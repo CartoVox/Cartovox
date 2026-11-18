@@ -285,9 +285,9 @@ def rebuild(cfg, *, log_callback=None, progress_callback=None, cancel_callback=N
             str(root/'02_biomes.png'), ground_surface=ground, ice_thickness=ice)
         image.save(root/'projection_sources/02_biomes.png')
         render.render_civilization(grid, land, civ, hyd, str(root/'12_civilisation.png'),
-                                  names=names, settlement=settle)
+                                  names=names, settlement=settle, cfg=cfg, elev=height)
         render.render_landmarks_routes(grid, height, land, civ, hyd, str(root/'20_landmarks_routes.png'),
-                                      names=names, settlement=settle, fantasy=values['fantasy'])
+                                      names=names, settlement=settle, fantasy=values['fantasy'], cfg=cfg)
         progress(.7, Text("Rebuilding the saved lore and handbooks…"))
         from .codex import build_codex_vault
         from .handbook import build_handbooks

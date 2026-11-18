@@ -27,3 +27,51 @@ def test_civilization_routes_split_at_longitude_seam():
         grid, [(2, 6), (2, 7), (2, 0), (2, 1)])
     assert len(segments) == 2
     assert all(len(segment) == 2 for segment in segments)
+
+
+def _settlement_world():
+    import numpy as np
+    grid = Grid(48, 24, 1000.0)
+    land = np.zeros((24, 48), dtype=bool)
+    land[6:18, 10:30] = True
+    civilization = SimpleNamespace(
+        suitability=np.where(land, 0.8, 0.0),
+        cradles=[{"lat": 0.0, "lon": -30.0}],
+        secondary=[{"lat": 15.0, "lon": -10.0}],
+        towns=[{"lat": -10.0, "lon": -50.0, "suitability": 0.9}],
+    )
+    hydro = SimpleNamespace(is_major_river=np.zeros_like(land))
+    settlement = SimpleNamespace(roads=[[(12, 12), (12, 20)]], road_class=["trunk"],
+                                 sea_lanes=[])
+    names = {"cities": {"C1": "Aster", "s1": "Blue Quay", "t1": "Fen"}}
+    return grid, land, civilization, hydro, settlement, names
+
+
+def test_the_settlement_sheet_is_a_bare_map_not_a_chart(tmp_path):
+    """No page, axes or colour bar: the whole picture is the world, so the
+    World map projects it and reads cells from it edge to edge."""
+    import numpy as np
+    from PIL import Image
+    from world.render import render_civilization
+    from world.sheet_style import SHEET_SEA
+    grid, land, civ, hydro, settlement, names = _settlement_world()
+    out = tmp_path / "12_civilisation.png"
+    render_civilization(grid, land, civ, hydro, str(out), names=names,
+                        settlement=settlement, elev=np.where(land, 400.0, -2000.0))
+    with Image.open(out) as image:
+        assert image.width == 2 * image.height
+        assert image.width % grid.w == 0 and image.width >= 1000
+        pixels = np.asarray(image.convert("RGB"))
+    # Every corner is open sea, not a white page.
+    for corner in (pixels[0, 0], pixels[0, -1], pixels[-1, 0], pixels[-1, -1]):
+        assert tuple(int(v) for v in corner) == SHEET_SEA
+
+
+def test_the_settlement_and_landmarks_keys_come_from_their_own_colours():
+    from world.sheet_style import (SUITABILITY_STOPS, landmarks_key,
+                                   settlement_key)
+    key = settlement_key()
+    assert key["label"] == "Settlement suitability"
+    assert len(key["gradient"]) == len(SUITABILITY_STOPS)
+    assert {row["label"] for row in key["swatches"]} >= {"Capital", "Road", "Sea lane"}
+    assert landmarks_key()["unit"] == "m"

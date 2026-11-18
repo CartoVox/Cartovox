@@ -985,7 +985,7 @@ STATIC_MAP_VIEWS = (
     },
     {
         "id": "civilization", "group": "life_society", "title": "Settlement",
-        "filename": "12_civilisation.png", "inspectable": True, "framed": True,
+        "filename": "12_civilisation.png", "inspectable": True,
         "description": "Settlement suitability, named cities and towns, roads, sea lanes, and cultural centres.",
         "tasks": {
             "peoples": "Cities, towns, roads and the ground people would settle",
@@ -995,7 +995,6 @@ STATIC_MAP_VIEWS = (
         "id": "landmarks_routes", "group": "life_society",
         "title": "Landmarks & routes",
         "filename": "20_landmarks_routes.png", "inspectable": True,
-        "framed": True,
         "description": "A story-planning sheet of named centres, roads, sea lanes, held passes, places of power, and author landmarks.",
         "tasks": {
             "travel": "Named centres, roads, sea lanes and held passes",
@@ -1927,6 +1926,20 @@ def relief_scale_for(elevation: np.ndarray, land: np.ndarray | None, style: str,
     }
 
 
+def _settlement_key() -> dict:
+    from .sheet_style import settlement_key
+    return settlement_key()
+
+
+def _landmarks_key() -> dict:
+    from .sheet_style import landmarks_key
+    return landmarks_key()
+
+
+#: Static sheets whose key the app draws from the sheet's own colours.
+SHEET_KEYS = {"civilization": _settlement_key, "landmarks_routes": _landmarks_key}
+
+
 def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
     # Task membership is published once, as the catalogue's `tasks`.
     row = {key: value for key, value in definition.items()
@@ -1974,6 +1987,11 @@ def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
         relief_scale = _relief_scale(world_dir)
         if relief_scale:
             row["value_scale"] = relief_scale
+    # The Settlement and Landmarks sheets are bare plates now, drawn like
+    # the maps; their keys are the app's own, from the colours they are
+    # painted with (world/render.py).
+    if definition["id"] in SHEET_KEYS and available:
+        row["value_scale"] = SHEET_KEYS[definition["id"]]()
 
     from .dynamic_map_controls import seasonal_source_issue
     source_issue = seasonal_source_issue(world_dir, definition["id"])
@@ -2318,7 +2336,7 @@ def _visual_contract(view: dict) -> dict:
         "sailing_chart",
         "tectonics", "glacial", "currents", "tides", "wind_midwinter",
         "wind_spring", "wind_midsummer", "wind_autumn", "biome_key",
-        "civilization", "seasonal_temperature", "seasonal_precipitation",
+        "seasonal_temperature", "seasonal_precipitation",
     }
     if value_scale:
         legend = {"mode": "continuous", "available": True,

@@ -3629,13 +3629,19 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
                  current_u=clim.current_u, current_v=clim.current_v,
                  sst_anomaly=clim.sst_anomaly), f"{o}/11_ocean_currents.png"), {}),
              beside=True)
-    civ_inputs = {'ground':ground_key, 'names':named,
+    # The Settlement and Landmarks sheets are lit and inked as maps
+    # (render._sheet_base): these settings change how they look.
+    sheet_look = tuple(getattr(cfg, key, None) for key in (
+        'hillshade_exaggeration', 'hillshade_azimuth_deg', 'lake_display_profile',
+        'river_threshold_km2'))
+    civ_inputs = {'ground':ground_key, 'names':named, 'look':sheet_look,
                   'civ':{key:getattr(civ, key) for key in ('suitability','towns','secondary','cradles')},
                   'settlement':{key:getattr(settle, key, None) for key in stage_checkpoint.READ['Settlements']}}
     civ_key = reuse.key(civ_inputs)
     if not (can_reuse_ground and reuse.can_keep('civilisation map', civ_key, ['12_civilisation.png'])):
         render.render_civilization(grid, land, civ, hyd,
-                                  f"{o}/12_civilisation.png", names=named, settlement=settle)
+                                  f"{o}/12_civilisation.png", names=named, settlement=settle,
+                                  cfg=cfg, elev=elev)
         reuse.record('civilisation map', civ_key, ['12_civilisation.png'])
 
     def seasons_of(key):
@@ -3696,7 +3702,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     if not (can_reuse_ground and reuse.can_keep('landmarks and routes map', landmarks_key, ['20_landmarks_routes.png'])):
         render.render_landmarks_routes(
             grid, elev, land, civ, hyd, f"{o}/20_landmarks_routes.png",
-            names=named, settlement=settle, fantasy=fant)
+            names=named, settlement=settle, fantasy=fant, cfg=cfg)
         reuse.record('landmarks and routes map', landmarks_key, ['20_landmarks_routes.png'])
     # The last frame: the map as it will open, already on disk. Only its
     # path goes out (world/live_preview.py).

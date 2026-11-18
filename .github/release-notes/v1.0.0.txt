@@ -461,6 +461,12 @@ since Delta V16.
   example world included) finishes building. Naming the world moved its
   folder, and the plates counted the folder as something they were drawn
   from; they now stay current until something they show really changes.
+- The Settlement and Landmarks & routes maps are drawn as maps now, not as
+  charts: no white page, axes, tick numbers or colour bar. Coasts are smooth
+  rather than stepped, the land is lit, towns and capitals have their own
+  marks and names in the map's lettering, and the World map shows them in
+  your chosen projection with their key in the map's own key panel. The
+  picture a new world finishes building on is this map too.
 
 ## Editing a built world
 

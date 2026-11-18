@@ -326,18 +326,31 @@ def test_the_plate_key_has_a_row_for_each_kind_of_wall_on_it():
     assert {"wall_great_wall", "wall_sea_wall", "wall_earthwork"} <= set(atlas_legend._RANK)
 
 
-def test_the_matplotlib_maps_draw_and_key_a_wall():
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    from world.render import _plot_walls
-    fig, ax = plt.subplots()
-    settle = SimpleNamespace(wall_points=[[[-30.0, 40.0], [10.0, 45.0]]], wall_class=["earthwork"],
-                             wall_names=["The Dyke"])
-    _plot_walls(ax, settle)
-    assert any(line.get_path_effects() for line in ax.get_lines())
-    assert [text.get_text() for text in ax.texts] == ["The Dyke"]
-    plt.close(fig)
+def test_the_settlement_sheet_draws_and_names_a_wall(tmp_path):
+    """The Settlement sheet is drawn as a map now (world/render.py): a wall
+    is its stone line with teeth, and its name is lettered beside it."""
+    import numpy as np
+    from PIL import Image
+    from world.render import render_civilization
+    from world.sphere import Grid
+    grid = Grid(48, 24, 1000.0)
+    land = np.ones((24, 48), dtype=bool)
+    civ = SimpleNamespace(suitability=np.full((24, 48), 0.3), cradles=[], secondary=[], towns=[])
+    hydro = SimpleNamespace(is_major_river=np.zeros_like(land))
+    drawn = {}
+    for label, walls in (("bare", []), ("walled", [[[-30.0, 40.0], [10.0, 45.0]]])):
+        settle = SimpleNamespace(wall_points=walls, wall_class=["earthwork"] * len(walls),
+                                 wall_names=["The Dyke"] * len(walls))
+        image = render_civilization(grid, land, civ, hydro, str(tmp_path / f"{label}.png"),
+                                    settlement=settle)
+        drawn[label] = np.asarray(Image.open(tmp_path / f"{label}.png").convert("RGB"), dtype=int)
+        assert image.size == (drawn[label].shape[1], drawn[label].shape[0])
+    changed = np.abs(drawn["walled"] - drawn["bare"]).sum(axis=2) > 30
+    # The wall's run, from 30 degrees west to 10 east, is inked; elsewhere not.
+    width = changed.shape[1]
+    inside = changed[:, int(width * 150 / 360):int(width * 190 / 360)]
+    assert inside.any()
+    assert not changed[:, int(width * 250 / 360):].any()
 
 
 def test_the_vector_map_has_a_walls_layer_with_teeth_a_key_and_the_name(fixture_world):

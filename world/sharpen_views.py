@@ -964,13 +964,13 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
 # ---------------------------------------------------------------------------
 
 #: The World map's Settlement view (world/map_catalog.py ``civilization``): a
-#: framed sheet with its towns, roads, sea lanes and names printed in, so it
-#: was never sharpened. On a window its suitability is a plate and its towns,
+#: sheet with its towns, roads, sea lanes and names printed in, so it is
+#: never sharpened whole. On a window its suitability is a plate and its towns,
 #: roads and sea lanes are lines over it (:func:`settlement_lines`), sharp at
 #: any zoom. web/map-sharpen.js VIEWS lists it too.
 SETTLEMENT = "civilization"
 #: Bumped when the plate or its lines change: kept plates go.
-SETTLEMENT_VERSION = 1
+SETTLEMENT_VERSION = 2
 
 #: matplotlib's line styles, as dashes in line widths (its own scaling).
 _DASHES = {"-": None, "--": (3.7, 1.6), "-.": (6.4, 1.6, 1.0, 1.6), ":": (1.0, 1.65)}
@@ -988,16 +988,16 @@ def draw_settlement(result: Mapping[str, Any], world_dir: str,
     its lines are drawn for (downscale ``window_geography``): the world's
     settlement suitability carried onto the window's fine land between land
     cell centres (a land-only measure, as :meth:`WindowCells.smooth_over`
-    carries one), in the sheet's ramp; the sea white, as the sheet leaves
-    it. The coast, rivers, roads, sea lanes and towns are lines. With
-    ``part``, only that part of a plate up to MAX_PARTED_WIDTH wide, as
-    :func:`draw` cuts one."""
+    carries one), in the sheet's ramp; the sea in the sheet's paper blue.
+    The coast, rivers, roads, sea lanes and towns are lines. With ``part``,
+    only that part of a plate up to MAX_PARTED_WIDTH wide, as :func:`draw`
+    cuts one."""
     import cv2
-    from matplotlib import colormaps
     from PIL import Image
 
     from . import downscale as ds
-    from .render import CIVILIZATION_CMAP
+    from .render import suitability_colours
+    from .sheet_style import SHEET_SEA
 
     from .planar_grid import sheet_of
     saved = _read(os.path.join(world_dir, "world_data.npz"), ("land", "suitability", "flat_inside"))
@@ -1021,8 +1021,8 @@ def draw_settlement(result: Mapping[str, Any], world_dir: str,
     if suitability.shape != (height, width):
         suitability = cv2.resize(suitability.astype(np.float32), (width, height),
                                  interpolation=cv2.INTER_LINEAR)
-    ramp = colormaps[CIVILIZATION_CMAP](np.clip(suitability, 0.0, 1.0))[..., :3] * 255.0
-    rgb = np.where(drawn_land[..., None], ramp, 255.0)
+    ramp = suitability_colours(suitability)
+    rgb = np.where(drawn_land[..., None], ramp, np.asarray(SHEET_SEA, dtype=np.float64))
     if "flat_inside" in read:
         from .flat_world import VOID_RGB
         inside = cv2.resize(np.asarray(read["flat_inside"], np.uint8), (width, height),

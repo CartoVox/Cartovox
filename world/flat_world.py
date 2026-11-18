@@ -769,17 +769,17 @@ def _draw_realms(grid, land, shade, clim, peoples):
 def saved_settlement_map(world_dir):
     """The Settlement plate for a saved sheet, including worlds built before the view."""
     from types import SimpleNamespace
-    from matplotlib import colormaps
     from .manifest import load_json
     from .planar_grid import saved_planar_grid
-    from .render import CIVILIZATION_CMAP
+    from .render import suitability_colours
+    from .sheet_style import SHEET_SEA
 
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         land = np.asarray(data["land"], bool)
         config = load_json(os.path.join(world_dir, "world_config.json"))
         grid = saved_planar_grid(config, land.shape[1], land.shape[0], inside=data["flat_inside"])
-        ramp = colormaps[CIVILIZATION_CMAP](np.clip(data["suitability"], 0, 1))[..., :3] * 255
-        rgb = np.where(land[..., None], ramp, 255.)
+        ramp = suitability_colours(data["suitability"])
+        rgb = np.where(land[..., None], ramp, np.asarray(SHEET_SEA, dtype=float))
         image = _finish(grid, rgb, smooth=False)
     source = load_json(os.path.join(world_dir, "atlas_source.json"))
     return _draw_transport(grid, image, SimpleNamespace(**source["settlement"]),

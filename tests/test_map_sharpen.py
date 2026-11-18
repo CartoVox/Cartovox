@@ -742,10 +742,11 @@ def test_the_settlement_view_is_sharpened_as_suitability_under_its_routes_and_to
     with Image.open(picture.path) as image:
         assert image.size == (body["width"], body["height"])
         pixels = np.asarray(image.convert("RGB")).reshape(-1, 3).astype(int)
-    # White sea and the ramp's warm land, nothing else.
-    white = (pixels == 255).all(axis=1)
-    assert 0.05 < white.mean() < 0.95
-    land = pixels[~white]
+    # The sheet's paper-blue sea and the ramp's warm land, nothing else.
+    from world.sheet_style import SHEET_SEA
+    sea = (pixels == np.asarray(SHEET_SEA)).all(axis=1)
+    assert 0.05 < sea.mean() < 0.95
+    land = pixels[~sea]
     assert (land[:, 0] >= land[:, 1]).all() and (land[:, 1] >= land[:, 2]).all()
     kinds = {path["kind"] for path in body["paths"]}
     assert {"coastline", "roads"} <= kinds

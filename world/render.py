@@ -2,9 +2,10 @@
 Map rendering.
 
 Two styles on purpose:
-  * the relief and biome sheets are composited by hand in numpy so they look
-    like maps rather than like plots -- hypsometric tints, hillshade, tapered
-    rivers, a drawn coastline;
+  * the relief, biome, Settlement and Landmarks sheets are composited by
+    hand in numpy so they look like maps rather than like plots --
+    hypsometric tints, hillshade, tapered rivers, a drawn coastline -- and
+    carry their keys in the app's key panel, not on the picture;
   * the physical sheets (winds, currents, plates, climate) are matplotlib, so
     they carry the scales and legends you need to actually read the numbers.
 """
@@ -21,9 +22,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import matplotlib.patheffects as path_effects
 from matplotlib.colors import LinearSegmentedColormap, ListedColormap, BoundaryNorm
-from matplotlib.lines import Line2D
 
 from .biomes import BIOME_COLORS, BIOME_NAMES
 from .surface import SOIL_COLORS
@@ -1601,125 +1600,391 @@ def _civilization_town_labels(civ, limit=54):
     return selected
 
 
-def _plot_railways(ax, grid, settlement):
-    """The author's railways on a matplotlib map: a line with ties across it."""
-    from .route_kinds import mpl_rail, rail_kind
+# ---------------------------------------------------------------------------
+# The Settlement and Landmarks sheets: drawn as maps, not as charts
+# ---------------------------------------------------------------------------
+#
+# Both used to be matplotlib figures -- a white page, axes, tick labels, a
+# colour bar and a legend -- and the Landmarks one was the picture a build
+# ended on. They are now bare equirectangular plates like the relief sheet:
+# the whole image is the world, coasts are traced between cell centres
+# rather than stepped, and the key lives in the app's own key panel
+# (world/map_catalog.py ``value_scale``), not on the picture.
+
+#: The sheets are drawn at a whole number of pixels a cell, reaching about
+#: this width, and never wider than SHEET_MAX_WIDTH.
+SHEET_TARGET_WIDTH = 2160
+SHEET_MAX_WIDTH = 4096
+#: Lines and symbols are drawn this many times finer and reduced, which is
+#: what smooths their edges (PIL draws lines without antialiasing).
+SHEET_SUPERSAMPLE = 2
+
+from .sheet_style import (  # noqa: E402 - the sheets' colours, shared with their keys
+    AUTHOR_MARK, CAPITAL_MARK, CENTRE_MARK, CIVILIZATION_ROAD_STYLE,
+    CIVILIZATION_SEA_LANE_STYLE, LANDMARK_GROUND_STOPS, LANDMARK_GROUND_TOP_M,
+    PASS_MARK, POWER_MARK, SHEET_COAST, SHEET_HALO, SHEET_LAKE, SHEET_RIVER,
+    SHEET_SEA, SHEET_SHORE, SUITABILITY_STOPS, TOWN_MARK, landmarks_key,
+    settlement_key)
+
+SUITABILITY_RAMP = _ramp(SUITABILITY_STOPS)
+LANDMARK_GROUND_RAMP = _ramp(LANDMARK_GROUND_STOPS)
+
+
+def suitability_colours(values):
+    """Settlement suitability (0 to 1) in the Settlement sheet's colours,
+    float RGB; the sharpened windows and the flat sheet paint with it."""
+    return SUITABILITY_RAMP(np.clip(np.asarray(values, dtype=np.float64), 0.0, 1.0))
+
+
+def _sheet_scale(grid):
+    """Pixels a cell for a settlement sheet of this grid."""
+    width = max(int(grid.w), 1)
+    scale = -(-SHEET_TARGET_WIDTH // width)
+    return int(max(1, min(scale, SHEET_MAX_WIDTH // width)))
+
+
+def _sheet_unit(width_px):
+    """Pixels a point on a sheet this wide: line widths, symbols and type
+    keep their proportion to the world whatever size the sheet is drawn."""
+    return max(0.75, float(width_px) / SHEET_TARGET_WIDTH) * 1.6
+
+
+def _sheet_upsample(field, scale, soften=0.0):
+    """A cell field at ``scale`` pixels a cell, smooth between cell centres
+    (bicubic) and continuous across the date line; ``soften`` blurs it by
+    that many cells more, across the date line too."""
+    field = np.asarray(field, dtype=np.float32)
+    if scale == 1 and not soften:
+        return field.copy()
+    h, w = field.shape
+    pad = 2 if w > 4 else 0
+    if pad:
+        field = np.concatenate([field[:, -pad:], field, field[:, :pad]], axis=1)
+    image = Image.fromarray(np.ascontiguousarray(field)).resize(
+        (field.shape[1] * scale, h * scale), Image.Resampling.BICUBIC)
+    out = np.asarray(image, dtype=np.float32)
+    if soften:
+        import cv2
+        out = cv2.GaussianBlur(out, (0, 0), sigmaX=float(soften) * scale,
+                               borderType=cv2.BORDER_REPLICATE)
+    return out[:, pad * scale:(pad + w) * scale] if pad else out
+
+
+def _sheet_coverage(mask, scale):
+    """How much of each pixel a cell mask covers, rounded between cell
+    centres: upsampled, then softened by under half a cell so the coast
+    turns its corners instead of stepping round them. A lone cell keeps
+    more than half its centre, so no island is lost."""
+    return _sheet_upsample(np.asarray(mask, dtype=np.float32), scale,
+                           soften=0.45 if scale > 1 else 0.0)
+
+
+def _fill_sea_from_land(values, land, steps=3):
+    """Carry a land-only field a few cells out to sea, so smoothing it does
+    not fade every coast toward the sea's value."""
+    values = np.where(land, np.asarray(values, dtype=np.float32), 0.0).astype(np.float32)
+    known = np.asarray(land, dtype=bool).copy()
+    for _ in range(int(steps)):
+        total = np.zeros_like(values)
+        count = np.zeros(values.shape, dtype=np.float32)
+        for axis, shift in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            total += np.roll(np.where(known, values, 0.0), shift, axis=axis)
+            count += np.roll(known, shift, axis=axis)
+        grow = ~known & (count > 0)
+        values[grow] = total[grow] / count[grow]
+        known |= grow
+    return values
+
+
+def _sheet_base(grid, cfg, elev, land, hydro, tint, scale):
+    """The ground of a settlement sheet, RGB uint8: ``tint`` (float RGB on
+    the grid, land only) under a soft hillshade, a sea with a shallow band
+    along the coast, lakes, a coast traced between cell centres and the
+    rivers. Returns the image and the land's coverage at its pixels."""
+    land = np.asarray(land, dtype=bool)
+    coverage = _sheet_coverage(land, scale)
+    # One to two pixels of edge whatever the scale: the coast is a line.
+    alpha = np.clip((coverage - 0.5) * scale + 0.5, 0.0, 1.0)[..., None]
+
+    height = np.asarray(elev, dtype=np.float64)
+    try:
+        shade = hillshade(grid, height, float(getattr(cfg, "hillshade_exaggeration", 5.0) or 5.0) * 0.8,
+                          float(getattr(cfg, "hillshade_azimuth_deg", 315.0) or 315.0))
+    except Exception:  # noqa: BLE001 - a flat sheet is still a sheet
+        shade = np.full(land.shape, np.sin(np.deg2rad(42.0)))
+    # 1 on level ground; the lit and shaded slopes either side of it.
+    shade = np.clip(1.0 + 0.62 * (np.asarray(shade, dtype=np.float32) - np.sin(np.deg2rad(42.0))),
+                    0.74, 1.12)
+    shade = _sheet_upsample(np.where(land, shade, 1.0), scale)[..., None]
+
+    ground = np.stack([_sheet_upsample(_fill_sea_from_land(tint[..., c], land), scale)
+                       for c in range(3)], axis=-1)
+    ground *= shade
+
+    # The shallow band: the land's coverage spread a little way out to sea.
+    reach = Image.fromarray((np.clip(coverage, 0.0, 1.0) * 255).astype(np.uint8)).filter(
+        ImageFilter.GaussianBlur(radius=max(2.0, 1.6 * scale)))
+    band = np.clip(np.asarray(reach, dtype=np.float32) / 255.0 * 2.4, 0.0, 1.0)[..., None]
+    sea = (np.asarray(SHEET_SEA, dtype=np.float32) * (1.0 - band)
+           + np.asarray(SHEET_SHORE, dtype=np.float32) * band)
+
+    rgb = ground * alpha + sea * (1.0 - alpha)
+    water = _shown_water(grid, hydro, cfg) if hydro is not None else None
+    if water is not None and np.any(water & land):
+        lake = np.clip((_sheet_coverage(water & land, scale) - 0.5) * scale + 0.5,
+                       0.0, 1.0)[..., None]
+        rgb = rgb * (1.0 - lake) + np.asarray(SHEET_LAKE, dtype=np.float32) * lake
+    # The coast's ink: the half-way line of the land's coverage.
+    ink = np.clip(1.0 - np.abs(coverage - 0.5) * scale / 0.8, 0.0, 1.0)[..., None] * 0.85
+    rgb = rgb * (1.0 - ink) + np.asarray(SHEET_COAST, dtype=np.float32) * ink
+    image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+
+    if hydro is not None:
+        try:
+            image = _composite_rivers(image, grid, hydro, cfg if cfg is not None else _SheetConfig(),
+                                      color=SHEET_RIVER, land=land, casing=False)
+        except Exception:  # noqa: BLE001 - a sheet without its rivers drawn
+            major = np.asarray(getattr(hydro, "is_major_river", np.zeros(land.shape)), dtype=bool)
+            if major.shape == land.shape and major.any():
+                river = np.clip((_sheet_upsample(major.astype(np.float32), scale) - 0.35) * 2.0,
+                                0.0, 1.0)[..., None] * 0.8
+                pixels = np.asarray(image, dtype=np.float32)
+                pixels = pixels * (1.0 - river) + np.asarray(SHEET_RIVER[:3], np.float32) * river
+                image = Image.fromarray(np.clip(pixels, 0, 255).astype(np.uint8), "RGB")
+    return image, coverage
+
+
+class _SheetConfig:
+    """What the river overlay reads of a config, for a caller without one."""
+    river_threshold_km2 = 2000.0
+    lake_display_profile = "balanced"
+
+
+_DASH_PATTERNS = {"-": None, "--": (3.7, 1.6), "-.": (6.4, 1.6, 1.0, 1.6), ":": (1.0, 1.65)}
+
+
+def _dash_pattern(style):
+    """A matplotlib line style as on/off lengths in line widths, or None."""
+    if isinstance(style, tuple):
+        return tuple(float(part) for part in style[1]) if len(style) > 1 and style[1] else None
+    return _DASH_PATTERNS.get(style)
+
+
+def _dashed(draw, points, fill, width, pattern):
+    """A polyline in dashes: ``pattern`` alternates on and off, in pixels."""
+    index, left, on = 0, float(pattern[0]), True
+    for (x0, y0), (x1, y1) in zip(points[:-1], points[1:]):
+        length = float(np.hypot(x1 - x0, y1 - y0))
+        at = 0.0
+        while length - at > 1e-6:
+            step = min(left, length - at)
+            if on:
+                t0, t1 = at / length, (at + step) / length
+                draw.line([(x0 + (x1 - x0) * t0, y0 + (y1 - y0) * t0),
+                           (x0 + (x1 - x0) * t1, y0 + (y1 - y0) * t1)], fill=fill, width=width)
+            at += step
+            left -= step
+            if left <= 1e-6:
+                index = (index + 1) % len(pattern)
+                left, on = float(pattern[index]), not on
+
+
+def _rgba(colour, alpha=1.0):
+    if isinstance(colour, str):
+        colour = tuple(int(colour[i:i + 2], 16) for i in (1, 3, 5))
+    return tuple(int(v) for v in colour[:3]) + (int(round(255 * float(alpha))),)
+
+
+class _SheetInk:
+    """Lines and marks on a settlement sheet, drawn finer and reduced."""
+
+    def __init__(self, size, unit):
+        self.ss = SHEET_SUPERSAMPLE
+        self.size = size
+        self.unit = unit
+        self.layer = Image.new("RGBA", (size[0] * self.ss, size[1] * self.ss), (0, 0, 0, 0))
+        self.draw = ImageDraw.Draw(self.layer, "RGBA")
+
+    def xy(self, lon, lat):
+        """Pixel of a longitude and latitude on the final sheet."""
+        return ((float(lon) + 180.0) / 360.0 * self.size[0],
+                (90.0 - float(lat)) / 180.0 * self.size[1])
+
+    def _points(self, segment):
+        return [(x * self.ss, y * self.ss) for x, y in (self.xy(lon, lat) for lon, lat in segment)]
+
+    def route(self, grid, path, width_pt, style, colour, alpha):
+        width = max(1, int(round(width_pt * self.unit * self.ss)))
+        fill = _rgba(colour, alpha)
+        pattern = _dash_pattern(style)
+        for segment in _civilization_route_segments(grid, path):
+            points = self._points(segment)
+            if pattern:
+                _dashed(self.draw, points, fill, width, [part * width for part in pattern])
+            else:
+                self.draw.line(points, fill=fill, width=width, joint="curve")
+
+    def railway(self, grid, path, kind):
+        from .route_kinds import pil_rail
+        for segment in _civilization_route_segments(grid, path):
+            pil_rail(self.draw, self._points(segment), kind, 9.0 * self.unit * self.ss)
+
+    def wall(self, run, kind):
+        from .route_kinds import pil_wall
+        pil_wall(self.draw, self._points(run), kind, 9.0 * self.unit * self.ss)
+
+    def mark(self, lon, lat, shape, radius_pt, fill, ring, ring_pt=1.0):
+        x, y = self.xy(lon, lat)
+        x, y = x * self.ss, y * self.ss
+        r = radius_pt * self.unit * self.ss
+        line = max(1, int(round(ring_pt * self.unit * self.ss)))
+        if shape == "capital":
+            self.draw.ellipse((x - r, y - r, x + r, y + r), fill=fill + (255,), outline=ring + (255,), width=line)
+            dot = r * 0.34
+            self.draw.ellipse((x - dot, y - dot, x + dot, y + dot), fill=ring + (255,))
+            return
+        if shape in ("o", "circle"):
+            self.draw.ellipse((x - r, y - r, x + r, y + r), fill=fill + (255,), outline=ring + (255,), width=line)
+            return
+        if shape in ("x", "X", "P"):
+            arm = r * 0.9
+            angle = 0.0 if shape == "P" else np.pi / 4
+            for turn in (0.0, np.pi / 2):
+                dx, dy = arm * np.cos(angle + turn), arm * np.sin(angle + turn)
+                self.draw.line([(x - dx, y - dy), (x + dx, y + dy)], fill=ring + (255,), width=line * 3)
+                self.draw.line([(x - dx, y - dy), (x + dx, y + dy)], fill=fill + (255,), width=line * 2)
+            return
+        corners = {
+            "s": ((-1, -1), (1, -1), (1, 1), (-1, 1)),
+            "^": ((0, -1.15), (1.05, 0.8), (-1.05, 0.8)),
+            "v": ((0, 1.15), (1.05, -0.8), (-1.05, -0.8)),
+            "D": ((0, -1.25), (1.0, 0), (0, 1.25), (-1.0, 0)),
+            "d": ((0, -1.2), (0.8, 0), (0, 1.2), (-0.8, 0)),
+        }.get(shape, ((0, -1.2), (0.8, 0), (0, 1.2), (-0.8, 0)))
+        self.draw.polygon([(x + cx * r, y + cy * r) for cx, cy in corners],
+                          fill=fill + (255,), outline=ring + (255,), width=line)
+
+    def onto(self, image):
+        reduced = self.layer.resize(self.size, Image.Resampling.LANCZOS)
+        return Image.alpha_composite(image.convert("RGBA"), reduced).convert("RGB")
+
+
+def _sheet_routes(ink, grid, settlement, road_styles, lane_style):
+    """Roads, railways, sea lanes and walls, under the marks."""
+    from .route_kinds import rail_kind, wall_kind
+    from .walls import wall_segments
+    if settlement is None:
+        return
+    classes = list(getattr(settlement, "road_class", []) or [])
+    kinds = kinds_of(classes, getattr(settlement, "road_kind", None))
+    lane_width, lane_dash, lane_colour, lane_alpha = lane_style
+    for route in getattr(settlement, "sea_lanes", []) or []:
+        ink.route(grid, route, lane_width, lane_dash, lane_colour, lane_alpha)
+    roads = list(enumerate(getattr(settlement, "roads", []) or []))
+    # Lesser roads first, so a trunk crosses over them.
+    ranked = sorted(roads, key=lambda item: road_styles.get(
+        kinds[item[0]] if item[0] < len(kinds) else "spur", road_styles["spur"])[0])
+    for index, route in ranked:
+        kind = kinds[index] if index < len(kinds) else "spur"
+        width, style, colour, alpha = road_styles.get(kind, road_styles["spur"])
+        ink.route(grid, route, width, style, colour, alpha)
     lines = list(getattr(settlement, "railway_class", []) or [])
     for index, route in enumerate(getattr(settlement, "railways", []) or []):
-        kind = rail_kind(lines[index] if index < len(lines) else None)
-        for segment in _civilization_route_segments(grid, route):
-            xs, ys = zip(*segment)
-            mpl_rail(ax, xs, ys, kind, zorder=2)
-
-
-def _plot_walls(ax, settlement, label_effect=None):
-    """The author's walls on a matplotlib map: the stone line with its teeth
-    (world/route_kinds.py), and the wall's name set along its middle."""
-    from .route_kinds import mpl_wall, wall_kind
-    from .walls import wall_segments
-    kinds = list(getattr(settlement, "wall_class", []) or [])
-    names = list(getattr(settlement, "wall_names", []) or [])
+        ink.railway(grid, route, rail_kind(lines[index] if index < len(lines) else None))
+    walls = list(getattr(settlement, "wall_class", []) or [])
     for index, points in enumerate(getattr(settlement, "wall_points", []) or []):
-        kind = wall_kind(kinds[index] if index < len(kinds) else None)
-        runs = wall_segments(points)
-        for run in runs:
-            xs, ys = zip(*run)
-            mpl_wall(ax, xs, ys, kind)
+        kind = wall_kind(walls[index] if index < len(walls) else None)
+        for run in wall_segments(points):
+            ink.wall(run, kind)
+
+
+def _sheet_wall_names(placer, ink, settlement, font):
+    """Each named wall's name beside the middle of its longest run."""
+    from .walls import wall_segments
+    names = list(getattr(settlement, "wall_names", []) or []) if settlement is not None else []
+    for index, points in enumerate(getattr(settlement, "wall_points", []) or [] if settlement is not None else []):
         name = names[index] if index < len(names) else None
+        runs = wall_segments(points)
         if not name or not runs:
             continue
         run = max(runs, key=len)
-        middle = len(run) // 2
-        (x0, y0), (x1, y1) = run[max(0, middle - 1)], run[min(len(run) - 1, middle + 1)]
-        angle = float(np.degrees(np.arctan2(y1 - y0, x1 - x0)))
-        # Read upright, on the side away from the teeth: below a wall drawn
-        # eastwards, above one drawn westwards.
-        westwards = angle > 90 or angle < -90
-        if angle > 90:
-            angle -= 180
-        elif angle < -90:
-            angle += 180
-        ax.text(run[middle][0], run[middle][1], name, fontsize=6.5, style="italic",
-                color="#2b2621", ha="center", va="bottom" if westwards else "top", rotation=angle,
-                rotation_mode="anchor", transform_rotates_text=True, zorder=6,
-                path_effects=label_effect or [])
+        lon, lat = run[len(run) // 2]
+        placer.point(ink.xy(lon, lat), str(name), font, fill=(43, 38, 33, 255), halo=SHEET_HALO,
+                     radius=4.0 * ink.unit, halo_w=2, want=None, key=f"wall {index}")
 
 
-#: The Settlement sheet's roads by kind, (width, style, colour, alpha), and
-#: its sea lanes: world/sharpen_views.py draws a sharpened window's in the
-#: same ink.
-CIVILIZATION_ROAD_STYLE = {
-    "trunk": (1.45, "-", "#60462e", 0.86),
-    "spur": (0.95, "-", "#73583d", 0.76),
-    "track": (0.72, "--", "#82694e", 0.66),
-    **ROAD_MPL_STYLE,
-}
-CIVILIZATION_SEA_LANE_STYLE = (0.8, (0, (4, 3)), "#287492", 0.68)
-#: Its suitability ramp, coast and major rivers.
-CIVILIZATION_CMAP = "YlOrRd"
-CIVILIZATION_COAST = "#111111"
-CIVILIZATION_RIVER = "#1f4e79"
+def _sheet_fonts(unit):
+    from .atlas import _font
+    return {
+        "capital": _font(max(9, int(round(9.0 * unit))), "display@600"),
+        "centre": _font(max(8, int(round(7.6 * unit))), "body@600"),
+        "town": _font(max(7, int(round(6.6 * unit))), "body"),
+        "landmark": _font(max(7, int(round(6.8 * unit))), "italic"),
+    }
+
+
+def _sheet_places(ink, civ, names, fonts, *, towns=True):
+    """Capitals, regional centres and (``towns``) the lettered towns: their
+    marks first, then their names in rank order, so a capital's name is
+    never the one that gives way."""
+    city_names = (names or {}).get("cities") or {}
+    cradles = list(getattr(civ, "cradles", []) or [])
+    secondary = list(getattr(civ, "secondary", []) or [])
+    minor = _civilization_town_labels(civ) if towns else []
+    for _number, town in minor:
+        ink.mark(town["lon"], town["lat"], "o", 1.5, *TOWN_MARK, ring_pt=0.55)
+    for city in secondary:
+        ink.mark(city["lon"], city["lat"], "o", 2.6, *CENTRE_MARK, ring_pt=0.8)
+    for city in cradles:
+        ink.mark(city["lon"], city["lat"], "capital", 4.2, *CAPITAL_MARK, ring_pt=0.9)
+    labels = []
+    for index, city in enumerate(cradles, 1):
+        labels.append((city, str(city_names.get(f"C{index}") or f"Capital {index}"),
+                       fonts["capital"], (30, 24, 18, 255), 4.6))
+    for index, city in enumerate(secondary, 1):
+        labels.append((city, str(city_names.get(f"s{index}") or f"Regional centre {index}"),
+                       fonts["centre"], (36, 30, 24, 255), 3.0))
+    for number, town in minor:
+        labels.append((town, str(city_names.get(f"t{number}") or f"Town {number}"),
+                       fonts["town"], (52, 44, 36, 255), 2.0))
+    return labels
+
+
+def _letter(placer, ink, labels):
+    for row, text, font, fill, radius in labels:
+        placer.point(ink.xy(row["lon"], row["lat"]), text, font, fill=fill, halo=SHEET_HALO,
+                     radius=radius * ink.unit, halo_w=2, want=None, key=f"{text}@{row['lon']},{row['lat']}")
+
+
+def _save_sheet(image, out_path):
+    image.save(out_path, optimize=False, compress_level=6)
 
 
 def render_civilization(grid, land, civ, hydro, out_path, names=None,
-                         settlement=None):
-    fig, ax = _base_fig(grid)
-    im = ax.pcolormesh(grid.lon_deg, grid.lat_deg,
-                       np.where(land, civ.suitability, np.nan),
-                       cmap=CIVILIZATION_CMAP, shading="auto", vmin=0, vmax=1)
-    ax.contour(grid.lon_deg, grid.lat_deg, hydro.is_major_river.astype(float),
-               levels=[0.5], colors=CIVILIZATION_RIVER, linewidths=0.6)
-    _coast(ax, grid, land, color=CIVILIZATION_COAST, lw=0.8)
+                         settlement=None, *, cfg=None, elev=None):
+    """The Settlement sheet: suitability on the ground, the named cities and
+    towns, roads and sea lanes, as a bare plate the World map can project.
 
-    city_names = (names or {}).get("cities") or {}
-    if settlement is not None:
-        classes = list(getattr(settlement, "road_class", []) or [])
-        kinds = kinds_of(classes, getattr(settlement, "road_kind", None))
-        road_style = CIVILIZATION_ROAD_STYLE
-        for index, route in enumerate(getattr(settlement, "roads", []) or []):
-            kind = kinds[index] if index < len(kinds) else "spur"
-            width, style, color, alpha = road_style.get(kind, road_style["spur"])
-            for segment in _civilization_route_segments(grid, route):
-                ax.plot(*zip(*segment), color=color, linewidth=width,
-                        linestyle=style, alpha=alpha, zorder=2)
-        _plot_railways(ax, grid, settlement)
-        lane_width, lane_style, lane_colour, lane_alpha = CIVILIZATION_SEA_LANE_STYLE
-        for route in getattr(settlement, "sea_lanes", []) or []:
-            for segment in _civilization_route_segments(grid, route):
-                ax.plot(*zip(*segment), color=lane_colour, linewidth=lane_width,
-                        linestyle=lane_style, alpha=lane_alpha, zorder=2)
-        _plot_walls(ax, settlement,
-                    [path_effects.withStroke(linewidth=2.2, foreground="white")])
-
-    label_effect = [path_effects.withStroke(linewidth=2.6, foreground="white")]
-    for k, c in enumerate(civ.cradles, 1):
-        ax.plot(c["lon"], c["lat"], marker="*", ms=17, color="#111",
-                markerfacecolor="#ffd447", mew=1.1, zorder=5)
-        label = ax.annotate(str(city_names.get(f"C{k}") or f"Capital {k}"),
-                            (c["lon"], c["lat"]), textcoords="offset points",
-                            xytext=(9, 6), fontsize=7.5, fontweight="bold",
-                            zorder=6)
-        label.set_path_effects(label_effect)
-    for k, c in enumerate(civ.secondary, 1):
-        ax.plot(c["lon"], c["lat"], marker="o", ms=6, color="#111",
-                markerfacecolor="#ffffff", mew=0.9, zorder=4)
-        label = ax.annotate(
-            str(city_names.get(f"s{k}") or f"Regional centre {k}"),
-            (c["lon"], c["lat"]), textcoords="offset points",
-            xytext=(6, 4), fontsize=6.5, fontweight="semibold", zorder=6)
-        label.set_path_effects(label_effect)
-    for k, c in _civilization_town_labels(civ):
-        ax.plot(c["lon"], c["lat"], marker="o", ms=2.8, color="#332b24",
-                markerfacecolor="#f6efe0", mew=0.55, zorder=3)
-        label = ax.annotate(
-            str(city_names.get(f"t{k}") or f"Town {k}"),
-            (c["lon"], c["lat"]), textcoords="offset points",
-            xytext=(4, 2), fontsize=5.35, color="#2e271f", zorder=5)
-        label.set_path_effects(label_effect)
-
-    _finish(fig, ax, "Settlement suitability, named cities, towns, roads and "
-                     "sea lanes", out_path, cbar=im,
-            label="suitability index")
+    ``elev`` lights the ground; a caller without it gets the suitability
+    unshaded."""
+    from .labels import LabelPlacer
+    land = np.asarray(land, dtype=bool)
+    scale = _sheet_scale(grid)
+    tint = suitability_colours(np.where(land, civ.suitability, 0.0))
+    image, _coverage = _sheet_base(grid, cfg, elev if elev is not None else np.zeros(land.shape),
+                                   land, hydro, tint, scale)
+    unit = _sheet_unit(image.width)
+    ink = _SheetInk(image.size, unit)
+    _sheet_routes(ink, grid, settlement, CIVILIZATION_ROAD_STYLE, CIVILIZATION_SEA_LANE_STYLE)
+    fonts = _sheet_fonts(unit)
+    labels = _sheet_places(ink, civ, names, fonts)
+    image = ink.onto(image)
+    placer = LabelPlacer(image, margin=2.0, ppc=float(scale))
+    _letter(placer, ink, labels)
+    _sheet_wall_names(placer, ink, settlement, fonts["town"])
+    placer.flush()
+    _save_sheet(image, out_path)
+    return image
 
 
 def _landmark_marker(kind, *, author=False):
@@ -1760,119 +2025,64 @@ def _landmark_label_rows(fantasy, limit=42):
     return selected
 
 
+#: The Landmarks sheet's roads: a shade darker and wider than the
+#: Settlement sheet's, since they cross relief rather than a pale wash.
+LANDMARK_ROAD_STYLE = {
+    "trunk": (1.65, "-", "#563b28", 0.9),
+    "spur": (1.05, "-", "#6f5137", 0.8),
+    "track": (0.75, "--", "#806a53", 0.7),
+    **ROAD_MPL_STYLE,
+}
+LANDMARK_SEA_LANE_STYLE = (1.05, (0, (5, 3)), "#287f98", 0.8)
+
+
 def render_landmarks_routes(grid, elev, land, civ, hydro, out_path, names=None,
-                            settlement=None, fantasy=None):
-    """Render a legible story-planning sheet from canonical saved features."""
-    fig, ax = _base_fig(grid)
-    land_values = np.asarray(elev)[np.asarray(land, dtype=bool)]
-    vmax = max(1600.0, float(np.percentile(land_values, 98))) \
-        if land_values.size else 1600.0
-    ax.set_facecolor("#dce8eb")
-    ax.pcolormesh(
-        grid.lon_deg, grid.lat_deg, np.where(land, elev, np.nan),
-        cmap="gist_earth", shading="auto", vmin=-250.0, vmax=vmax,
-        alpha=0.68, zorder=0)
-    major = np.asarray(getattr(hydro, "is_major_river", np.zeros_like(land)))
-    if major.any():
-        ax.contour(grid.lon_deg, grid.lat_deg, major.astype(float),
-                   levels=[0.5], colors="#3e8397", linewidths=0.55,
-                   alpha=0.72, zorder=1)
-    _coast(ax, grid, land, color="#273137", lw=0.8)
+                            settlement=None, fantasy=None, *, cfg=None):
+    """The Landmarks & routes sheet, a story-planning map from the saved
+    features: named centres, roads, sea lanes, held passes, places of power
+    and the author's landmarks over the lit ground, as a bare plate."""
+    from .labels import LabelPlacer
+    land = np.asarray(land, dtype=bool)
+    elev = np.asarray(elev, dtype=np.float64)
+    scale = _sheet_scale(grid)
+    tint = LANDMARK_GROUND_RAMP(np.clip(elev, 0.0, LANDMARK_GROUND_TOP_M))
+    image, _coverage = _sheet_base(grid, cfg, elev, land, hydro, tint, scale)
+    unit = _sheet_unit(image.width)
+    ink = _SheetInk(image.size, unit)
+    _sheet_routes(ink, grid, settlement, LANDMARK_ROAD_STYLE, LANDMARK_SEA_LANE_STYLE)
+    for fort in (getattr(settlement, "forts", []) or []) if settlement is not None else []:
+        row = int(np.clip(int(fort["row"]), 0, grid.h - 1))
+        col = int(fort["col"]) % grid.w
+        ink.mark(float(grid.lon_deg[col]), float(grid.lat_deg[row]), "x", 2.4, *PASS_MARK, ring_pt=0.6)
 
-    if settlement is not None:
-        classes = list(getattr(settlement, "road_class", []) or [])
-        kinds = kinds_of(classes, getattr(settlement, "road_kind", None))
-        styles = {
-            "trunk": (1.65, "-", "#563b28", 0.9),
-            "spur": (1.05, "-", "#6f5137", 0.8),
-            "track": (0.75, "--", "#806a53", 0.7),
-            **ROAD_MPL_STYLE,
-        }
-        for index, route in enumerate(getattr(settlement, "roads", []) or []):
-            width, style, colour, alpha = styles.get(
-                kinds[index] if index < len(kinds) else "spur",
-                styles["spur"])
-            for segment in _civilization_route_segments(grid, route):
-                ax.plot(*zip(*segment), color=colour, linewidth=width,
-                        linestyle=style, alpha=alpha, zorder=2)
-        _plot_railways(ax, grid, settlement)
-        for route in getattr(settlement, "sea_lanes", []) or []:
-            for segment in _civilization_route_segments(grid, route):
-                ax.plot(*zip(*segment), color="#287f98", linewidth=1.05,
-                        linestyle=(0, (5, 3)), alpha=0.8, zorder=2)
-        _plot_walls(ax, settlement,
-                    [path_effects.withStroke(linewidth=2.4, foreground="#f7f3e9")])
-        for fort in getattr(settlement, "forts", []) or []:
-            row, col = int(fort["row"]), int(fort["col"])
-            ax.scatter(grid.lon_deg[col], grid.lat_deg[row], marker="X",
-                       s=38, c="#a9c96f", edgecolors="#1c2518",
-                       linewidths=0.8, zorder=6)
-
-    city_names = (names or {}).get("cities") or {}
-    label_effect = [path_effects.withStroke(linewidth=2.7, foreground="#f7f3e9")]
-    for prefix, rows, marker, size in (
-            ("C", getattr(civ, "cradles", []) or [], "*", 150),
-            ("s", getattr(civ, "secondary", []) or [], "o", 38)):
-        for index, city in enumerate(rows, 1):
-            is_port = bool(city.get("port"))
-            ax.scatter(city["lon"], city["lat"],
-                       marker="^" if is_port and prefix != "C" else marker,
-                       s=size, c="#f4c85e" if prefix == "C" else "#f7f2e4",
-                       edgecolors="#191b1c", linewidths=0.9, zorder=7)
-            label = ax.annotate(
-                str(city_names.get(f"{prefix}{index}")
-                    or f"{'Capital' if prefix == 'C' else 'Centre'} {index}"),
-                (city["lon"], city["lat"]), textcoords="offset points",
-                xytext=(7, 5), fontsize=7 if prefix == "C" else 6.2,
-                fontweight="bold" if prefix == "C" else "semibold", zorder=8)
-            label.set_path_effects(label_effect)
-
+    fonts = _sheet_fonts(unit)
     power_names = (names or {}).get("powers") or {}
-    labelled = {number for number, _row in _landmark_label_rows(fantasy)} \
-        if fantasy is not None else set()
-    for index, site in enumerate(getattr(fantasy, "regions", []) or [], 1):
+    sites = list(getattr(fantasy, "regions", []) or []) if fantasy is not None else []
+    labelled = {number for number, _row in _landmark_label_rows(fantasy)} if fantasy is not None else set()
+    landmark_labels = []
+    for index, site in enumerate(sites, 1):
         author = bool(site.get("custom_lore") or site.get("author_named"))
-        marker = _landmark_marker(site.get("kind"), author=author)
-        colour = "#e37869" if author else "#bb70cf"
-        ax.scatter(float(site.get("lon", 0.0)), float(site.get("lat", 0.0)),
-                   marker=marker, s=58 if author else 46, c=colour,
-                   edgecolors="#24152a", linewidths=0.85, zorder=7)
+        lon, lat = float(site.get("lon", 0.0)), float(site.get("lat", 0.0))
+        fill, ring = AUTHOR_MARK if author else POWER_MARK
+        ink.mark(lon, lat, _landmark_marker(site.get("kind"), author=author),
+                 3.1 if author else 2.7, fill, ring, ring_pt=0.7)
         if index in labelled:
-            label = ax.annotate(
-                str(power_names.get(f"P{index}") or site.get("name")
-                    or f"Landmark {index}"),
-                (float(site.get("lon", 0.0)), float(site.get("lat", 0.0))),
-                textcoords="offset points", xytext=(7, -8), fontsize=6.2,
-                color="#35253c", zorder=8)
-            label.set_path_effects(label_effect)
-
-    legend = [
-        Line2D([0], [0], color="#563b28", lw=1.8, label="Road"),
-        Line2D([0], [0], color="#287f98", lw=1.2, ls="--", label="Sea lane"),
-        Line2D([0], [0], marker="*", color="none", markerfacecolor="#f4c85e",
-               markeredgecolor="#191b1c", markersize=10, label="Capital"),
-        Line2D([0], [0], marker="d", color="none", markerfacecolor="#bb70cf",
-               markeredgecolor="#24152a", markersize=7, label="Place of power"),
-        Line2D([0], [0], marker="D", color="none", markerfacecolor="#e37869",
-               markeredgecolor="#24152a", markersize=7, label="Author landmark"),
-        Line2D([0], [0], marker="X", color="none", markerfacecolor="#a9c96f",
-               markeredgecolor="#1c2518", markersize=7, label="Held pass"),
-    ]
-    # Each kind of wall the author drew, in its own symbol; only a world with
-    # a wall has the rows, so the rest keep their key as it was.
-    from .route_kinds import WALL_INK, WALL_KIND_LABELS, WALL_KINDS
-    drawn_kinds = set(getattr(settlement, "wall_class", None) or []) if settlement is not None else set()
-    for kind in WALL_KINDS:
-        if kind in drawn_kinds:
-            legend.append(Line2D([0], [0], color=WALL_INK[kind], lw=1.8,
-                                 label=WALL_KIND_LABELS[kind], path_effects=[
-                                     path_effects.Normal(),
-                                     path_effects.TickedStroke(angle=90, spacing=3.5, length=0.6,
-                                                               linewidth=1.2)]))
-    ax.legend(handles=legend, loc="lower center", bbox_to_anchor=(0.5, -0.115),
-              ncol=min(6, len(legend)), frameon=False, fontsize=7.2)
-    _finish(fig, ax, "Landmarks, settlements and consequential routes",
-            out_path)
+            landmark_labels.append((
+                {"lon": lon, "lat": lat},
+                str(power_names.get(f"P{index}") or site.get("name") or f"Landmark {index}"),
+                fonts["landmark"], (74, 44, 86, 255) if not author else (110, 40, 32, 255), 3.0))
+    # Centres only: the towns would bury the landmarks this sheet is for.
+    labels = _sheet_places(ink, civ, names, fonts, towns=False)
+    image = ink.onto(image)
+    placer = LabelPlacer(image, margin=2.0, ppc=float(scale))
+    centres = [row for row in labels if row[2] is fonts["capital"]]
+    _letter(placer, ink, centres)
+    _letter(placer, ink, landmark_labels)
+    _letter(placer, ink, [row for row in labels if row[2] is not fonts["capital"]])
+    _sheet_wall_names(placer, ink, settlement, fonts["town"])
+    placer.flush()
+    _save_sheet(image, out_path)
+    return image
 
 
 def _save_season_panel(fig, out_path, layout):
