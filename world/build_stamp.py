@@ -77,7 +77,7 @@ from .ui_text import Text
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 196
+GENERATOR_EPOCH = 197
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -586,6 +586,8 @@ GENERATOR_CHANGES = (
      "Rivers flow around paved ground, and storm drains discharge at the surrounding banks."),
     (196, "CartoVox 1.0",
      "Drawn and imported coasts keep their confirmed shape when a picture is resized."),
+    (197, "CartoVox 1.0",
+     "Winter storms form over the warm currents off the east coasts: the subtropical seas there get much more rain."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
