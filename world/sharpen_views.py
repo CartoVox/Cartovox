@@ -96,6 +96,7 @@ class WindowCells:
         from . import downscale as ds
 
         height, width = int(world_shape[0]), int(world_shape[1])
+        self.sheet = sheet
         self.scale = int(result["scale"])
         self.lat_step, self.lon_step = 180.0 / height, 360.0 / width
         row0, row1, col0, col1 = ds._window_slice(
@@ -143,6 +144,24 @@ class WindowCells:
         from . import downscale as ds
         coarse = np.asarray(field)[np.ix_(self.rows, self.cols)]
         return self._crop(ds._expand(coarse, self.scale))
+
+    def cell_aspect(self):
+        """East-west over north-south cell length at each refined row."""
+        if self.sheet is not None:
+            h, w = self.world_shape
+            return self.sheet.dx_km(w) / self.sheet.dy_km(h)
+        lat = np.deg2rad(np.clip(self.fine_lat(), -89.0, 89.0))[:, None]
+        return (self.lon_step / self.lat_step) * np.cos(lat)
+
+    def neighbour_classes(self, values, dy, dx):
+        rows, cols = self.rows - dy, self.cols - dx
+        h, w = self.world_shape
+        if self.sheet is None or self.sheet.wraps:
+            rows, cols = rows % h, cols % w
+        else:
+            rows, cols = rows.clip(0, h - 1), cols.clip(0, w - 1)
+        from .downscale import _expand
+        return self._crop(_expand(values[np.ix_(rows, cols)], self.scale))
 
     def fine_lat(self) -> np.ndarray:
         """Each reported fine row's latitude, in degrees."""
@@ -197,12 +216,12 @@ def _world_water_access(world_dir: str, stamp: tuple) -> Dict[str, Any]:
     from .decision_maps import _surface_water_distance, irrigation_sources
     from .field_source import WorldFieldSource
     from .species_ranges import saved_radius_km
-    from .sphere import Grid
+    from .grid_for import grid_for
     source = WorldFieldSource(world_dir)
     data = source.fields()
     radius_km = saved_radius_km(world_dir)
     land = np.asarray(data["land"], dtype=bool)
-    grid = Grid(land.shape[1], land.shape[0], radius_km)
+    grid = grid_for(world_dir, land.shape[1], land.shape[0], radius_km)
     distance = _surface_water_distance(data, land.shape, grid)
     river = np.asarray(data["is_river"], dtype=bool)
     gathered = np.asarray(data["drainage_km2"], dtype=float)[river]
@@ -225,8 +244,7 @@ def _window_irrigation(fields, cells: WindowCells, reach, km: float) -> np.ndarr
     river = np.asarray(fields.get("is_river", np.zeros(cells.shape)), dtype=bool)
     gathered = np.asarray(fields.get("drainage_km2", np.zeros(cells.shape)), dtype=float)
     water = (river & (gathered >= reach["channel_km2"])) | np.asarray(fields["lake"], dtype=bool)
-    lat = np.deg2rad(np.clip(cells.fine_lat(), -89.0, 89.0))
-    across = km * (cells.lon_step / cells.lat_step) * float(np.mean(np.cos(lat)))
+    across = km * float(np.mean(cells.cell_aspect()))
     cell_km = float(np.sqrt(km * max(across, 1e-6)))
     beside = np.ones((3, 3), dtype=np.uint8)
     out = np.zeros(cells.shape, dtype=np.int8)
@@ -269,7 +287,8 @@ def window_fields(result: Mapping[str, Any], world_dir: str, names=()) -> Dict[s
     plain = sorted(names - set(LAPSED) - set(SEASON_RAIN) - {"aridity"})
     saved = _read(path, ["elevation", "land", "temp_annual", "precip_annual", "aridity",
                          "temp_warmest", "temp_coldest", *plain])
-    cells = WindowCells(result, saved["elevation"].shape)
+    from .planar_grid import sheet_of
+    cells = WindowCells(result, saved["elevation"].shape, sheet_of(world_dir))
     land = np.asarray(result["land"], dtype=bool)
     out: Dict[str, np.ndarray] = {
         "elevation": np.asarray(result["elevation"], dtype=float),
@@ -316,6 +335,12 @@ def window_fields(result: Mapping[str, Any], world_dir: str, names=()) -> Dict[s
         for name in SEASON_RAIN:
             if name in seasons:
                 out[name] = np.maximum(cells.smooth(seasons[name]), 0.0)
+        if cells.sheet is not None and rain is not None:
+            annual = np.maximum(cells.smooth(saved["precip_annual"]), 0.0)
+            for name in SEASON_RAIN:
+                if name in out:
+                    share = np.divide(out[name], annual, out=np.ones_like(annual), where=annual > 0)
+                    out[name] = share * out["precip_annual"]
     if "aridity" in names and rain is not None and "aridity" in saved:
         out["aridity"] = _fine_aridity(out, saved, cells, world_dir)
     return out
@@ -362,10 +387,18 @@ def window_source(fields: Mapping[str, np.ndarray], result: Mapping[str, Any], w
     documents (config, orbit) the world's: what the world's classifiers
     read (koppen, vegetation_types, hazard_maps)."""
     from .field_source import MemoryFieldSource
-    from .frames import GlobalFrame
+    from .frames import GlobalFrame, LAEAFrame
     from .species_ranges import saved_radius_km
 
-    cells = WindowCells(result, _world_shape(world_dir))
+    from .planar_grid import sheet_of
+    cells = WindowCells(result, _world_shape(world_dir), sheet_of(world_dir))
+    if cells.sheet is not None:
+        north, south, west, east = result["extent"]
+        h, w = cells.shape
+        frame = LAEAFrame((north + south) / 2, (west + east) / 2,
+                          cells.sheet.dx_km(cells.world_shape[1]) / cells.scale,
+                          w, h, cells.sheet.radius_km, sheet=cells.sheet)
+        return MemoryFieldSource(fields, frame, world_dir=world_dir)
     frame = GlobalFrame(cells.world_shape[1] * cells.scale, cells.world_shape[0] * cells.scale,
                         saved_radius_km(world_dir))
     first = (cells.row0 + _margin()) * cells.scale
@@ -408,9 +441,8 @@ def _baseline_slope(elevation: np.ndarray, cells: WindowCells, km: float) -> np.
     soil rules were written for, read at every fine cell."""
     z = np.asarray(elevation, dtype=float)
     step = cells.scale
-    lat = np.deg2rad(np.clip(cells.fine_lat(), -89.0, 89.0))[:, None]
     dy = km * 1000.0
-    dx = km * 1000.0 * (cells.lon_step / cells.lat_step) * np.cos(lat)
+    dx = dy * cells.cell_aspect()
     padded = np.pad(z, step, mode="edge")
     height, width = z.shape
     best = np.zeros(z.shape)
@@ -607,9 +639,8 @@ def _central_baseline_slope(elevation, cells: WindowCells, km: float) -> np.ndar
     step = cells.scale
     padded = np.pad(z, step, mode="edge")
     height, width = z.shape
-    lat = np.deg2rad(np.clip(cells.fine_lat(), -89.0, 89.0))[:, None]
     dy = km * 1000.0 * step
-    dx = dy * (cells.lon_step / cells.lat_step) * np.maximum(np.cos(lat), 0.01)
+    dx = dy * cells.cell_aspect()
     east = (padded[step:step + height, 2 * step:2 * step + width]
             - padded[step:step + height, :width]) / (2.0 * dx)
     south = (padded[2 * step:2 * step + height, step:step + width]
@@ -671,9 +702,14 @@ def read_view(view: str, result: Mapping[str, Any], world_dir: str,
     from .upsample import SCALED_VIEW_REGISTRY
 
     fields = window_fields(result, world_dir, WORLD_INPUTS[view])
-    cells = WindowCells(result, _world_shape(world_dir))
+    from .planar_grid import sheet_of
+    cells = WindowCells(result, _world_shape(world_dir), sheet_of(world_dir))
     km = float(result.get("km_per_cell") or 1.0)
     base = {name: fields[name] for name in ("elevation", "land", "lake")}
+    if cells.sheet is not None:
+        inside = _read(os.path.join(world_dir, "world_data.npz"), ["flat_inside"]).get("flat_inside")
+        if inside is not None:
+            base["flat_inside"] = cells.cells(inside)
     if view in ("soils", "soil_properties", "agricultural_calendar"):
         saved = _read(os.path.join(world_dir, "world_data.npz"),
                       ("elevation", "land", "biome_id", "temp_annual", "precip_annual",
@@ -684,8 +720,8 @@ def read_view(view: str, result: Mapping[str, Any], world_dir: str,
         # Each fine cell's own world cell first, then the four beside it,
         # then the corners.
         fields["_analogues"] = [
-            (cells.cells(np.roll(saved["soil_id"], (dy, dx), (0, 1))),
-             cells.cells(np.roll(saved["biome_id"], (dy, dx), (0, 1))))
+            (cells.neighbour_classes(saved["soil_id"], dy, dx),
+             cells.neighbour_classes(saved["biome_id"], dy, dx))
             for dy, dx in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1),
                            (1, 1), (1, -1), (-1, 1), (-1, -1))]
         fields["_world_temp"] = cells.smooth(saved["temp_annual"])
@@ -720,6 +756,8 @@ def read_view(view: str, result: Mapping[str, Any], world_dir: str,
     from .natural_colour import native_rgb
     from .species_ranges import saved_radius_km
     bundle = {name: value for name, value in fields.items() if name != "is_river"}
+    if "flat_inside" in base:
+        bundle["flat_inside"] = base["flat_inside"]
     return {**base, "natural_colour_rgb": native_rgb(_Bundle(bundle), season,
                                                      radius_km=saved_radius_km(world_dir))}
 
@@ -961,17 +999,21 @@ def draw_settlement(result: Mapping[str, Any], world_dir: str,
     from . import downscale as ds
     from .render import CIVILIZATION_CMAP
 
-    saved = _read(os.path.join(world_dir, "world_data.npz"), ("land", "suitability"))
+    from .planar_grid import sheet_of
+    saved = _read(os.path.join(world_dir, "world_data.npz"), ("land", "suitability", "flat_inside"))
     if "suitability" not in saved:
         raise ValueError("This world saves no settlement suitability to sharpen")
     world_land = np.asarray(saved["land"]) > 0.5
-    cells = WindowCells(result, world_land.shape)
+    cells = WindowCells(result, world_land.shape, sheet_of(world_dir))
     suitability = cells.smooth_over(np.where(world_land, saved["suitability"], 0.0), world_land)
     widest = ds.MAX_PARTED_WIDTH if part else ds.MAX_DRAWN_WIDTH
     factor = ds.drawing_factor(result, pixels, widest) if pixels else 1
     box = None
+    read = {"suitability": suitability}
+    if "flat_inside" in saved:
+        read["flat_inside"] = cells.cells(saved["flat_inside"])
     if part:
-        result, read, _lat, box = _part_of(result, {"suitability": suitability},
+        result, read, _lat, box = _part_of(result, read,
                                            cells.fine_lat(), part, factor)
         suitability = read["suitability"]
     drawn_land = np.asarray(ds._drawn(result, factor)["land"], dtype=bool)
@@ -981,6 +1023,11 @@ def draw_settlement(result: Mapping[str, Any], world_dir: str,
                                  interpolation=cv2.INTER_LINEAR)
     ramp = colormaps[CIVILIZATION_CMAP](np.clip(suitability, 0.0, 1.0))[..., :3] * 255.0
     rgb = np.where(drawn_land[..., None], ramp, 255.0)
+    if "flat_inside" in read:
+        from .flat_world import VOID_RGB
+        inside = cv2.resize(np.asarray(read["flat_inside"], np.uint8), (width, height),
+                            interpolation=cv2.INTER_NEAREST)
+        rgb[inside == 0] = VOID_RGB
     if box is not None:
         rgb = rgb[box[1]:box[3], box[0]:box[2]]
     buffer = io.BytesIO()
@@ -1021,18 +1068,25 @@ def settlement_lines(world_dir: str, geography: Mapping[str, Any]) -> Dict[str, 
     margin_lat = (north - south) * 0.05
     margin_lon = (east - west) * 0.05
 
+    from .planar_grid import sheet_line_runs, sheet_of
+    sheet = sheet_of(world_dir)
+
     def onto(points):
-        """Degrees ([lon, lat]) to plate pixels, unwrapped along the line and
-        moved by whole turns to the window; None when no point is near it."""
+        """Visible copies of a route or site in the window's pixel frame."""
+        if sheet is not None:
+            bounds = (west - margin_lon, south - margin_lat, east + margin_lon, north + margin_lat)
+            for run in sheet_line_runs(points, (360., 180.), bounds, sheet.wraps):
+                yield np.column_stack(((run[:, 0] - west) * width / (east - west),
+                                       (north - run[:, 1]) * height / (north - south)))
+            return
         lon = np.degrees(np.unwrap(np.radians([float(point[0]) for point in points])))
         lat = np.asarray([float(point[1]) for point in points])
         lon += 360.0 * np.round((0.5 * (west + east) - lon.mean()) / 360.0)
         near = ((lat >= south - margin_lat) & (lat <= north + margin_lat)
                 & (lon >= west - margin_lon) & (lon <= east + margin_lon))
-        if not near.any():
-            return None
-        return np.column_stack([(lon - west) / (east - west) * width,
-                                (north - lat) / (north - south) * height])
+        if near.any():
+            yield np.column_stack([(lon - west) / (east - west) * width,
+                                   (north - lat) / (north - south) * height])
 
     def path(xy):
         return "M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in xy)
@@ -1052,33 +1106,30 @@ def settlement_lines(world_dir: str, geography: Mapping[str, Any]) -> Dict[str, 
             road_kind(properties.get("road_kind") or properties.get("route_class")),
             CIVILIZATION_ROAD_STYLE["spur"]))
         line_width, line_style, colour, alpha = style
-        for points in lines:
+        for index, points in enumerate(lines):
             points = [list(point) for point in points if len(point) >= 2]
             if len(points) < 2:
                 continue
             # A road ends at its towns' own sites (on a river bank or a
             # shore inside their cells), not at the cells' middles.
             if kind == "road" and len(ends) == 2:
-                for slot, end in ((0, ends[0]), (-1, ends[1])):
-                    if end is not None:
-                        points[slot] = [end[1], end[0]]
-            xy = onto(points)
-            if xy is None:
-                continue
-            row = {"d": path(xy), "kind": "roads" if kind == "road" else "sea_lanes",
-                   "colour": colour, "width": line_width, "opacity": alpha}
-            dash = _dash(line_style, line_width)
-            if dash:
-                row["dash"] = dash
-            paths.append(row)
+                if index == 0 and ends[0] is not None:
+                    points[0] = [ends[0][1], ends[0][0]]
+                if index == len(lines) - 1 and ends[1] is not None:
+                    points[-1] = [ends[1][1], ends[1][0]]
+            for xy in onto(points):
+                row = {"d": path(xy), "kind": "roads" if kind == "road" else "sea_lanes",
+                       "colour": colour, "width": line_width, "opacity": alpha}
+                dash = _dash(line_style, line_width)
+                if dash:
+                    row["dash"] = dash
+                paths.append(row)
     places = []
     marked = ([("C", index, row, "capital") for index, row in enumerate(civ.cradles, 1)]
               + [("s", index, row, "centre") for index, row in enumerate(civ.secondary, 1)]
               + [("t", index, row, "town") for index, row in _civilization_town_labels(civ)])
     for prefix, index, row, mark in marked:
-        xy = onto([[row["lon"], row["lat"]]])
-        if xy is None:
-            continue
-        places.append({"x": round(float(xy[0, 0]), 1), "y": round(float(xy[0, 1]), 1),
-                       "name": str(names.get(f"{prefix}{index}") or ""), "mark": mark})
+        for xy in onto([[row["lon"], row["lat"]]]):
+            places.append({"x": round(float(xy[0, 0]), 1), "y": round(float(xy[0, 1]), 1),
+                           "name": str(names.get(f"{prefix}{index}") or ""), "mark": mark})
     return {"paths": paths, "places": places}

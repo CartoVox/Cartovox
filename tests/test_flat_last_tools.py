@@ -212,7 +212,7 @@ def test_sharpen_falls_back_to_the_sheets_re_simulation(flat_world):
         assert classified.convert("RGB").tobytes() != relief.convert("RGB").tobytes()
     soils = dispatch_world_read_route(f"/api/worlds/{name}/downscale/sharpen",
                                       query={**query, "view": ["soils"]}, worlds_root=root)
-    assert soils.status == 200 and soils.body["available"] is False
+    assert isinstance(soils, FileResponse), getattr(soils, "body", None)
 
 
 def test_sharpened_flat_climates_distinguish_the_wet_half_of_the_year(tmp_path):

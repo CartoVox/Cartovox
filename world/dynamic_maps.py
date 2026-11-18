@@ -62,6 +62,12 @@ def _traced_lakes(data, render_data, scale: int, land: np.ndarray):
     return _FieldBundle({"lake": traced})
 
 
+def _mask_flat_sheet(image, inside):
+    from .flat_world import VOID_RGB
+    outside = Image.fromarray(~np.asarray(inside, dtype=bool))
+    image.paste(VOID_RGB, mask=outside.resize(image.size, Image.Resampling.NEAREST))
+
+
 def _render(data_path: str, view_id: str, variant_key: str,
             origin_key: str, season_key: str, direction_key: str,
             sea_level_delta_key: str, species_key: str, compare_species_key: str,
@@ -99,15 +105,26 @@ def _render(data_path: str, view_id: str, variant_key: str,
             raise ValueError("saved map fields do not share a two-dimensional grid")
         from .species_ranges import saved_radius_km
         radius_km = saved_radius_km(world_dir)
+        from .planar_grid import sheet_grid, sheet_of
+        sheet = sheet_of(world_dir)
+        native_shape = (elevation.shape[0] // scale, elevation.shape[1] // scale)
+        if sheet:
+            grid = sheet_grid(sheet, *elevation.shape)
+            east, north = grid.gradient(elevation / 1000.0)
+            grid.terrain_slopes = (east, -north)
+            frame = GlobalFrame.of(sheet_grid(sheet, *native_shape)) if scale > 1 else GlobalFrame.of(grid)
+        else:
+            grid = Grid(elevation.shape[1], elevation.shape[0], radius_km)
+            frame = GlobalFrame(native_shape[1], native_shape[0], radius_km)
         if view_id == "natural_colour":
-            from .natural_colour import png_from_fields
-            return png_from_fields(render_data, radius_km=radius_km)
-        # Relief is shaded on the planet's own size: slopes are metres of
-        # height over kilometres of ground.
-        grid = Grid(elevation.shape[1], elevation.shape[0], radius_km)
-        # The frame the map is drawn on: the saved world's own grid, of
-        # which the picture is ``scale`` pixels per cell.
-        frame = GlobalFrame(elevation.shape[1] // scale, elevation.shape[0] // scale, radius_km)
+            from .natural_colour import paint
+            image = Image.fromarray(paint(render_data["natural_colour_rgb"], elevation, land,
+                                          radius_km=radius_km, grid=grid), "RGB")
+            if sheet and "flat_inside" in data:
+                _mask_flat_sheet(image, data["flat_inside"])
+            output = BytesIO()
+            image.save(output, format="PNG", compress_level=4)
+            return output.getvalue()
         rgb, shade = _neutral_geography(grid, elevation, land, spec["map_style"],
                                         spec.get("shallows", "glow"))
         # A channel class map at 2x and beyond draws its classes along the
@@ -206,6 +223,8 @@ def _render(data_path: str, view_id: str, variant_key: str,
         if "atlas_routes" in render_data.files:
             from .atlas_scenarios import draw_routes
             draw_routes(image, render_data["atlas_routes"], scale)
+        if sheet and "flat_inside" in data:
+            _mask_flat_sheet(image, data["flat_inside"])
 
     output = BytesIO()
     image.save(output, format="PNG", compress_level=4)

@@ -145,7 +145,9 @@ def library_card(world_dir: str) -> Optional[Dict[str, Any]]:
 
 def map_catalog(world_id: str, world_dir: str) -> Dict[str, Any]:
     """The flat world's maps, as the World map's catalogue lists views."""
-    from .map_catalog import MAP_GROUPS
+    from .map_catalog import MAP_GROUPS, STATIC_MAP_VIEWS
+    from .dynamic_map_controls import dynamic_map_spec
+    from .sharpen_views import VIEWS as LAND_VIEWS
     flat = summary(world_dir)
     grid = flat.get("grid") or {}
     cell_km = float(grid.get("cell_km") or 0.0)
@@ -167,20 +169,43 @@ def map_catalog(world_id: str, world_dir: str) -> Dict[str, Any]:
             "id": view_id, "group": group, "title": Text(title),
             "description": Text(description), "available": available,
             "render_state": "ready" if available else "unavailable",
-            "inspectable": True, "layout": "world-map", "kind": "flat",
-            "url": url, "download_name": f"{name}.png", "flat": True,
+            "url": url, "download_name": f"{name}.png",
+            "source_size": size,
+        })
+    for definition in STATIC_MAP_VIEWS:
+        key = definition["id"]
+        if key not in LAND_VIEWS or key == "koppen":
+            continue
+        spec = dynamic_map_spec(world_dir, key)
+        if not spec:
+            continue
+        url = f"/api/worlds/{quote(world_id, safe='')}/dynamic-map?view={key}"
+        views.append({"id": key, "group": definition["group"], "title": definition["title"],
+                      "description": definition["description"], "available": True,
+                      "render_state": "ready", "url": url, "download_name": f"{key}.png",
+                      "dynamic": {**spec, "endpoint": url}, "source_size": None})
+    if all(os.path.isfile(os.path.join(world_dir, name)) for name in ("world_data.npz", "atlas_source.json")):
+        with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as archive:
+            settlement = {"land", "suitability", "flat_inside"}.issubset(archive.files)
+        if settlement:
+            definition = next(row for row in STATIC_MAP_VIEWS if row["id"] == "civilization")
+            size = next((row["source_size"] for row in views if row["id"] == HOME_VIEW), None)
+            views.append({"id": "civilization", "group": definition["group"],
+                          "title": definition["title"], "description": definition["description"],
+                          "available": True, "render_state": "ready", "source_size": size,
+                          "download_name": "settlement.png",
+                          "url": f"/api/worlds/{quote(world_id, safe='')}/dynamic-map?view=civilization"})
+    dimensions = {"width": grid.get("width"), "height": grid.get("height")}
+    for view in views:
+        view.update({
+            "inspectable": True, "layout": "world-map", "kind": "flat", "flat": True,
             "turnable": False,
             "projection": {"id": "flat_sheet", "frame": "sheet",
                            "label": Text("The flat sheet, drawn as it is")},
             "resolution": {"mode": "original", "km_per_cell": cell_km,
-                           "source_dimensions": size,
-                           "simulation": {"width": grid.get("width"),
-                                          "height": grid.get("height"),
-                                          "km_per_cell": cell_km},
-                           # Under the globe's name too: Sharpen as I zoom
-                           # sizes its windows by it (web/map-sharpen.js).
-                           "simulation_dimensions": {"width": grid.get("width"),
-                                                     "height": grid.get("height")}},
+                           "source_dimensions": view.pop("source_size") or dimensions,
+                           "simulation": {**dimensions, "km_per_cell": cell_km},
+                           "simulation_dimensions": dimensions},
         })
     used = {view["group"] for view in views}
     from .ui_text import sidecars

@@ -748,7 +748,6 @@ def _draw_realms(grid, land, shade, clim, peoples):
     """Each realm in its colour over the shaded land, its borders, the roads
     by class, the sea lanes, and the places: capitals as squares, regional
     centres as rings, towns as dots."""
-    from PIL import ImageDraw
     realm = np.asarray(peoples.settle.realm)
     held = land & (realm >= 0)
     colours = _realm_colours(int(realm.max()) + 1 if held.any() else 1)
@@ -761,27 +760,43 @@ def _draw_realms(grid, land, shade, clim, peoples):
     border = held & ((realm != grid.roll_x(realm, 1)) | (realm != grid.roll_y(realm, 1))
                      | (realm != grid.roll_x(realm, -1)) | (realm != grid.roll_y(realm, -1)))
     rgb[border] = 0.45 * rgb[border] + 0.55 * np.asarray(BORDER_RGB, dtype=float)
-    image = _finish(grid, rgb, smooth=False)
+    return _draw_transport(grid, _finish(grid, rgb, smooth=False), peoples.settle, peoples.civ)
+
+
+def saved_settlement_map(world_dir):
+    """The Settlement plate for a saved sheet, including worlds built before the view."""
+    from types import SimpleNamespace
+    from matplotlib import colormaps
+    from .manifest import load_json
+    from .planar_grid import saved_planar_grid
+    from .render import CIVILIZATION_CMAP
+
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        land = np.asarray(data["land"], bool)
+        config = load_json(os.path.join(world_dir, "world_config.json"))
+        grid = saved_planar_grid(config, land.shape[1], land.shape[0], inside=data["flat_inside"])
+        ramp = colormaps[CIVILIZATION_CMAP](np.clip(data["suitability"], 0, 1))[..., :3] * 255
+        rgb = np.where(land[..., None], ramp, 255.)
+        image = _finish(grid, rgb, smooth=False)
+    source = load_json(os.path.join(world_dir, "atlas_source.json"))
+    return _draw_transport(grid, image, SimpleNamespace(**source["settlement"]),
+                           SimpleNamespace(**source["civilization"]))
+
+
+def _draw_transport(grid, image, settle, civ):
+    from PIL import ImageDraw
+    from .planar_grid import sheet_line_runs
     draw = ImageDraw.Draw(image)
     scale = image.width / grid.w
 
-    def points(path):
-        cells = np.asarray(path, dtype=float).reshape(-1, 2)
-        return [((col + 0.5) * scale, (row + 0.5) * scale) for row, col in cells]
-
     def lines(path):
-        # A torus's route steps across the seam: drawn in pieces.
-        run = []
-        for point in points(path):
-            if run and (abs(point[0] - run[-1][0]) > 2 * scale or abs(point[1] - run[-1][1]) > 2 * scale):
-                if len(run) > 1:
-                    yield run
-                run = []
-            run.append(point)
-        if len(run) > 1:
-            yield run
+        centres = np.asarray(path, dtype=float).reshape(-1, 2)[:, ::-1] + 0.5
+        if not grid.wraps:
+            return [[tuple(point) for point in centres * scale]] if len(centres) > 1 else []
+        return [[tuple(point) for point in run * scale]
+                for run in sheet_line_runs(centres, (grid.w, grid.h), (0, 0, grid.w, grid.h), True)
+                if len(run) > 1]
 
-    settle = peoples.settle
     for path in getattr(settle, "sea_lanes", []) or []:
         for run in lines(path):
             draw.line(run, fill=SEA_LANE_RGB, width=max(1, int(scale * 0.25)))
@@ -791,7 +806,6 @@ def _draw_realms(grid, land, shade, clim, peoples):
         width = {"trunk": 0.5, "spur": 0.35}.get(rank, 0.25)
         for run in lines(path):
             draw.line(run, fill=ROAD_RGB.get(rank, ROAD_RGB["spur"]), width=max(1, int(scale * width)))
-    civ = peoples.civ
     for tier, rows in (("town", getattr(civ, "towns", []) or []), ("centre", civ.secondary),
                        ("capital", civ.cradles)):
         size = {"town": 0.35, "centre": 0.6, "capital": 0.8}[tier] * scale

@@ -198,42 +198,59 @@ def _night(_world_id: str, world_dir: str, query: Mapping, _body: Any):
 
 
 def _sharpen(world_id: str, world_dir: str, query: Mapping, _body: Any):
-    """Sharpen as I zoom on a flat world (docs/design/flat-worlds.md
-    sections 14 and 15): where a built continent or region map holds the
-    window, its own finer ground, drawn on the sheet as the map lies;
-    anywhere else the window re-simulated on the sheet as the globe's HD
-    region re-simulates one (world/downscale.py ``downscale_window`` with
-    the sheet: cells one size at every row), for the relief, biomes,
-    temperature, rainfall and monthly Köppen climates. The other land views a closer map draws, the
-    Settlement view and the cartographers' styles are answered only from a
-    built map."""
+    """Draw a built map where it covers the window, otherwise refine the sheet."""
     from world.downscale import MAP_STYLES
     from world.flat_closer import sheet_for
     from world.planar_grid import measuring
-    from world.sharpen_views import SETTLEMENT
-    from world.sharpen_window import built_cover, has_view
-    from world.ui_text import error_body
+    from world.sharpen_views import SETTLEMENT, VIEWS
     from .parsers import query_value
-    from .world_map_reads import _downscale_window, _flat_sharpen
+    from .world_map_reads import _flat_sharpen
+
     view = query_value(query, "view", "relief") or "relief"
+    if view not in MAP_STYLES and view not in VIEWS and view != SETTLEMENT:
+        return JsonResponse(unavailable(), 200)
     plain = {name: value for name, value in query.items()
              if name not in ("projection", "centre_lon", "sheet", "piece")}
     with measuring(sheet_for(world_dir)):
-        try:
-            bounds, _scale, _token = _downscale_window(plain)
-        except ValueError as exc:
-            return JsonResponse(error_body(exc), 400)
-        subject = None if view.startswith("style_") or view == SETTLEMENT \
-            else built_cover(world_dir, bounds)
-        if (subject is None or not has_view(subject, view)) and view not in (*MAP_STYLES, "koppen"):
-            return JsonResponse(unavailable(), 200)
         return _flat_sharpen(world_id, world_dir, plain, {"world_id": world_id})
+
+
+def _land_map(world_id: str, world_dir: str, query: Mapping, _body: Any):
+    from world.flat_closer import sheet_for
+    from world.planar_grid import measuring
+    from world.sharpen_views import VIEWS
+    from .parsers import query_value
+    from .world_map_reads import get_dynamic_map
+
+    view = query_value(query, "view", "")
+    if view == "civilization":
+        from world import render_cache
+        from world.flat_world import png_bytes, saved_settlement_map
+        from world.freshness import input_stamp
+        from world.ui_text import error_body
+        from .parsers import BinaryResponse
+        inputs = ("world_data.npz", "world_config.json", "atlas_source.json")
+        stamp = input_stamp(world_dir, inputs)
+        try:
+            body = render_cache.cached(
+                world_dir, render_cache.key("flat-settlement", 1, stamp),
+                lambda: png_bytes(saved_settlement_map(world_dir)),
+                keep=lambda: input_stamp(world_dir, inputs) == stamp)
+        except (KeyError, OSError, ValueError) as exc:
+            return JsonResponse(error_body(exc), 400)
+        return BinaryResponse(body, "image/png", body_etag=True)
+    if view not in VIEWS:
+        return JsonResponse(unavailable(), 200)
+    plain = {key: value for key, value in query.items() if key not in ("projection", "centre_lon", "caption", "globe")}
+    with measuring(sheet_for(world_dir)):
+        return get_dynamic_map(world_id, world_dir, plain, {"world_id": world_id})
 
 
 #: Answered by the flat world's own readers: (family, route tail) -> answer.
 FLAT_ANSWERS: dict[tuple[str, str], Callable[..., Any]] = {
     ("world_read", "cell"): _cell,
     ("world_read", "maps"): _maps,
+    ("world_read", "dynamic-map"): _land_map,
     ("world_read", "place-finder"): _places,
     ("world_read", "flat-world"): _record,
     ("world_read", "flat-world/night"): _night,

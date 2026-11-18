@@ -596,6 +596,33 @@ class Sheet:
         return self.dx_km(width) * self.dy_km(height)
 
 
+def sheet_line_runs(points, periods, bounds, wraps):
+    """A sheet polyline in a rectangular viewport, including each visible torus copy.
+
+    Points and periods use the same x/y units. Bounds are xmin, ymin, xmax, ymax.
+    The two axes can cross their seams in the same segment.
+    """
+    from .vector_map import clip_line
+    line = np.asarray(points, dtype=float)
+    if line.size == 0:
+        return
+    periods = np.asarray(periods, dtype=float)
+    low, high = np.asarray(bounds[:2]), np.asarray(bounds[2:])
+    if wraps:
+        line = np.unwrap(line / periods, axis=0, period=1.0) * periods
+        first = np.ceil((low - line.max(axis=0)) / periods).astype(int)
+        last = np.floor((high - line.min(axis=0)) / periods).astype(int)
+    else:
+        first = last = (0, 0)
+    for x in range(first[0], last[0] + 1):
+        for y in range(first[1], last[1] + 1):
+            pieces = [line + periods * (x, y)]
+            for axis in (0, 1):
+                for edge, greater in ((low[axis], True), (high[axis], False)):
+                    pieces = [run for piece in pieces for run in clip_line(piece, axis, edge, greater)]
+            yield from pieces
+
+
 def sheet_grid(sheet: "Sheet", height: int, width: int) -> PlanarGrid:
     """The sheet as a grid of ``height`` x ``width`` square cells, for the
     readers that take a plane (world/decision_maps.py ``plane``,

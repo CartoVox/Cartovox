@@ -105,7 +105,13 @@ def test_the_flat_world_answers_the_world_map(flat_world):
     catalog = map_catalog("flat-one", flat_world)
     ids = [view["id"] for view in catalog["views"]]
     assert ids[0] == "flat_relief" and catalog["presentation"]["home_view"] == "flat_relief"
-    assert all(view["available"] and "/file/maps/" in view["url"] for view in catalog["views"])
+    from world.flat_library import VIEWS
+    from world.sharpen_views import VIEWS as LAND_VIEWS
+    native = {row[0] for row in VIEWS}
+    assert set(ids) == native | (set(LAND_VIEWS) - {"koppen"}) | {"civilization"}
+    for view in catalog["views"]:
+        assert view["available"]
+        assert ("/file/maps/" if view["id"] in native else "/dynamic-map?view=") in view["url"]
     assert {group["id"] for group in catalog["groups"]} >= {"terrain", "climate"}
     card = record(flat_world)
     assert card["sheet_km"] == [6000.0, 3000.0] and card["sculpt"]["marks"] == []

@@ -60,9 +60,13 @@ def source_spec(data):
     names = _files(data)
     elevation = _grid(data, "elevation")
     shape = elevation.shape
-    _grid(data, "land", shape)
+    land = _grid(data, "land", shape)
     biomes = _grid(data, "biome_id", shape)
-    if biomes.dtype.kind not in "iu" or (biomes < 0).any() or (biomes >= len(BIOME_COLORS)).any():
+    invalid = (biomes < 0) | (biomes >= len(BIOME_COLORS))
+    if "flat_inside" in names and invalid.any():
+        void = ~np.asarray(_grid(data, "flat_inside", shape), dtype=bool) & ~land.astype(bool)
+        invalid &= ~(void & (biomes == -1))
+    if biomes.dtype.kind not in "iu" or invalid.any():
         raise ValueError("Saved biome_id contains unsupported biome classes")
     usable = set(REQUIRED_FIELDS)
     notes = []
@@ -146,7 +150,7 @@ def native_rgb(data, season="annual", *, radius_km, spec=None):
     elevation = np.asarray(data["elevation"], dtype=float)
     land = np.asarray(data["land"], dtype=bool)
     biomes = np.asarray(data["biome_id"], dtype=int)
-    rgb = BIOME_COLORS[biomes].astype(float)
+    rgb = BIOME_COLORS[np.maximum(biomes, 0)].astype(float)
     canopy = np.asarray(data["canopy"], dtype=float) if "canopy" in usable else np.zeros(land.shape)
     # A consistent brown/green continuum retains each biome's dry character.
     forest = (0.40 * canopy * land)[..., None]
@@ -174,8 +178,10 @@ def native_rgb(data, season="annual", *, radius_km, spec=None):
     # neither river paths nor unseen drainage geometry are invented.
     if river.any():
         from .sphere import Grid
-        grid = Grid(land.shape[1], land.shape[0], radius_km)
-        banks = np.roll(river, 1, axis=1) | np.roll(river, -1, axis=1)
+        from .planar_grid import current_sheet, sheet_grid
+        sheet = current_sheet()
+        grid = sheet_grid(sheet, *land.shape) if sheet else Grid(land.shape[1], land.shape[0], radius_km)
+        banks = grid.roll_x(river, 1) | grid.roll_x(river, -1)
         banks |= grid.roll_y(river, 1) | grid.roll_y(river, -1)
         banks &= land & ~lake & ~river
         rgb[banks] = rgb[banks] * .88 + np.array((54., 111., 61.)) * .12
@@ -201,11 +207,12 @@ def native_rgb(data, season="annual", *, radius_km, spec=None):
     return np.clip(rgb, 0., 255.)
 
 
-def paint(rgb, elevation, land, *, radius_km):
+def paint(rgb, elevation, land, *, radius_km, grid=None):
     """Subtle terrain light without cartographic coast lines or labels."""
     from .render import hillshade
     from .sphere import Grid
-    grid = Grid(land.shape[1], land.shape[0], radius_km)
+    if grid is None:
+        grid = Grid(land.shape[1], land.shape[0], radius_km)
     shade = .78 + .30 * hillshade(grid, elevation, vert_exag=3.)
     return np.clip(rgb * np.where(land, shade, 1.)[..., None], 0., 255.).astype(np.uint8)
 
