@@ -127,14 +127,20 @@ def get_gazetteer_entry(_world_id: str, world_dir: str, query: Query,
         # reader's language (world/ui_text.py). A realm's page read the
         # world's summary five times, a third of its time at Sketch; inside
         # shared_reads it is parsed once and held while it is unchanged.
-        with shared_reads():
-            dossier = build_gazetteer_entry(world_dir, entry_id)
-            # Its neighbours in the web of relations, drawn small on the page
-            # (web/gazetteer.js). Only here: the bulk builders (print, the
-            # player vault) never pay for the web.
-            from world.relations_graph import neighbourhood
-            dossier["relation_graph"] = neighbourhood(world_dir, entry_id, dossier)
-        return JsonResponse(sidecars(dossier))
+        def build():
+            with shared_reads():
+                dossier = build_gazetteer_entry(world_dir, entry_id)
+                # Its neighbours in the web of relations, drawn small on the page
+                # (web/gazetteer.js). Only here: the bulk builders (print, the
+                # player vault) never pay for the web.
+                from world.relations_graph import neighbourhood
+                dossier["relation_graph"] = neighbourhood(world_dir, entry_id, dossier)
+            return sidecars(dossier)
+
+        # Kept by the saved files it is drawn from (world/kept_answers.py).
+        from world.kept_answers import kept
+        return JsonResponse(kept(world_dir, "gazetteer-entry", build,
+                                 parts=[os.path.basename(world_dir), entry_id]))
     except KeyError as exc:
         return JsonResponse({"error": str(exc).strip("'\"")}, 404)
     except (OSError, ValueError) as exc:

@@ -1,0 +1,184 @@
+"""Read answers kept on disk by the saved files they are drawn from.
+
+Opening a world asked for its map catalogue first, and the World map waited
+for it: 1.4-1.7 s in a new session on a Quick world, almost all of it the
+first imports and parses of the hundred readers behind it, for an answer
+that is a pure function of the world's saved files and the running code.
+Kept here, a new session reads it back in a few milliseconds.
+
+The key is every saved file's stamp (name, size, modification and change times, inode)
+under the world folder, less the folders a read itself writes (the hidden
+caches and the projection warps) and ``sky_names.json``, plus the code
+revision and the request's own parts. A save of any file the answer could
+have read is a new key, so an answer can be stale only if its reader reads
+something outside the world folder; such a reader names it in ``roots``.
+The answer is stored as the text the server sends, and parsed back to the
+same object: ``json.dumps`` gives back the same bytes.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import threading
+from typing import Any, Callable, Iterable
+
+#: Where the answers are kept: hidden, so the stamp does not see them, and a
+#: cache of the world (world/storage.py CACHE_DIRS).
+KEPT_DIR = ".kept-answers"
+#: Bump to drop every kept answer after a change to how they are kept.
+VERSION = 1
+#: Written by reads (the Library's search names), never read by a kept
+#: answer's reader.
+UNSTAMPED_FILES = frozenset({"sky_names.json"})
+
+_LOCK = threading.Lock()
+_BUILDING: dict[str, threading.Lock] = {}
+
+
+def _tree(path: str, top: bool, rows: list) -> None:
+    try:
+        entries = sorted(os.scandir(path), key=lambda entry: entry.name)
+    except FileNotFoundError:
+        return
+    # The viewer's warped copies of saved sheets (world/presentation.py
+    # ``projected_cache_path``): written by the reads that open a world.
+    warps = os.path.basename(os.path.dirname(path)) == "projections"
+    for entry in entries:
+        name = entry.name
+        if top and (name.startswith(".") or name in UNSTAMPED_FILES):
+            continue
+        if warps and name.startswith("presentation"):
+            continue
+        try:
+            # Files only: a folder a read makes for its own output (a
+            # projection's warps) is not a change to the world.
+            if entry.is_dir(follow_symlinks=False):
+                _tree(entry.path, False, rows)
+                continue
+            stat = entry.stat(follow_symlinks=False)
+        except FileNotFoundError:
+            continue
+        rows.append((entry.path, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_ino))
+
+
+def files_stamp(world_dir: str, roots: Iterable[str] = ()) -> str:
+    """One digest of every saved file's stamp under ``world_dir`` (and under
+    each of ``roots``, whole), as described above."""
+    rows: list = []
+    _tree(os.path.realpath(world_dir), True, rows)
+    for root in roots:
+        rows.append((root, "root"))
+        _tree(os.path.realpath(root), False, rows)
+    base = os.path.realpath(world_dir)
+    text = json.dumps([[os.path.relpath(row[0], base), *row[1:]] for row in rows],
+                      separators=(",", ":"))
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _code_revision() -> str:
+    from .render_cache import app_revision
+    return app_revision()
+
+
+def _path(world_dir: str, name: str, parts: Any) -> str:
+    request = hashlib.sha256(json.dumps([name, parts], sort_keys=True,
+                                        default=str).encode("utf-8")).hexdigest()[:16]
+    return os.path.join(world_dir, KEPT_DIR, f"{name}-{request}.json")
+
+
+def _key(stamp: str, name: str, parts: Any) -> str:
+    return hashlib.sha256(json.dumps([VERSION, _code_revision(), name, parts, stamp],
+                                     sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+
+def _read(path: str, key: str) -> Any:
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            if handle.readline().rstrip("\n") != key:
+                return None
+            return json.loads(handle.read())
+    except (OSError, ValueError):
+        return None
+
+
+def _write(path: str, key: str, text: str) -> None:
+    from .windows_safe import atomic_write_text
+    try:
+        # Never makedirs: a world moved or put in the Trash meanwhile must
+        # not be made again as a folder holding only this.
+        try:
+            os.mkdir(os.path.dirname(path))
+        except FileExistsError:
+            pass
+        atomic_write_text(path, f"{key}\n{text}")
+    except OSError:
+        # A world on a read-only disk is answered as before, just not kept.
+        pass
+
+
+def kept(world_dir: str, name: str, build: Callable[[], Any], *, parts: Any = None,
+         roots: Iterable[str] = ()) -> Any:
+    """``build()``, or the answer it gave for the same saved files.
+
+    ``name`` and ``parts`` (anything JSON names: the world id, a query)
+    say which answer; ``roots`` are folders outside the world its reader
+    also reads. Two requests for an answer not yet kept build it once: the
+    second waits for the first. An answer the files moved under while it
+    was built is handed out but not kept. A kept answer comes back as
+    JSON parsed it: lists for tuples, string keys, null for non-finite
+    numbers, which the server sends as the same text.
+    """
+    from .manifest import json_safe
+    roots = tuple(roots)
+    path = _path(world_dir, name, parts)
+    with _LOCK:
+        building = _BUILDING.setdefault(path, threading.Lock())
+    with building:
+        stamp = files_stamp(world_dir, roots)
+        key = _key(stamp, name, parts)
+        answer = _read(path, key)
+        if answer is not None:
+            return answer
+        answer = build()
+        # The text the server sends (studio.py ``_send_json``).
+        text = json.dumps(json_safe(answer), allow_nan=False)
+        if files_stamp(world_dir, roots) == stamp:
+            _write(path, key, text)
+        return answer
+
+
+def map_catalog(world_id: str, world_dir: str) -> dict:
+    """The World map's catalogue (world/map_catalog.py), kept."""
+    from .manifest import shared_reads
+    from .map_catalog import build_map_catalog
+
+    def build() -> dict:
+        # Its readers ask for the same saved files again and again.
+        with shared_reads():
+            return build_map_catalog(world_id, world_dir)
+
+    return kept(world_dir, "maps", build, parts=world_id)
+
+
+def warm(world_id: str, world_dir: str, log: Callable[[str], None] | None = None) -> None:
+    """Keep the answers a world's first open waits for, once it is built.
+
+    Run on a thread beside the finished job: an open that asks meanwhile
+    waits for this answer rather than building it again.
+    """
+    if not os.path.isfile(os.path.join(world_dir, "world_data.npz")):
+        return
+    try:
+        map_catalog(world_id, world_dir)
+    except Exception as exc:  # noqa: BLE001 - a warm-up never fails a build
+        if log:
+            log(f"[open] the map catalogue was not kept ahead of the first open: {exc}")
+
+
+def warm_in_background(world_id: str, world_dir: str,
+                       log: Callable[[str], None] | None = None) -> threading.Thread:
+    thread = threading.Thread(target=warm, args=(world_id, world_dir, log),
+                              name=f"kept-answers-{world_id}", daemon=True)
+    thread.start()
+    return thread

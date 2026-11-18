@@ -491,6 +491,10 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
             outputs={"atlas_requested": atlas, "tier": spec.tier,
                      "atlas_render": stats.get("atlas_render") or {},
                      "atlas_edition": edition})
+        # The map catalogue its first open waits for, kept while the author
+        # reads the finished notice (world/kept_answers.py).
+        from .kept_answers import warm_in_background
+        warm_in_background(os.path.basename(out_dir), out_dir)
     except GenerationCancelled as exc:
         _discard_live_fields(out_dir)
         # A new world is built in its own opaque folder. Move the incomplete

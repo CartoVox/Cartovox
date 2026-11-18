@@ -192,7 +192,14 @@ def get_lore_map(_world_id: str, world_dir: str, _query: Query,
         # Its readers parsed world_summary.json eleven times (0.6 s at Quick).
         with document_lock(world_dir, timeout=None,
                            shared=not publication_pending(world_dir)), shared_reads():
-            return JsonResponse(build_lore_overlay(world_dir, prepare=False))
+            # Kept by the saved files it is drawn from (world/kept_answers.py);
+            # it also reads the scenes planned from the world's towns.
+            from world.kept_answers import kept
+            from world.scene_projects import root as scenes_root
+            return JsonResponse(kept(
+                world_dir, "lore-map",
+                lambda: build_lore_overlay(world_dir, prepare=False),
+                parts=os.path.basename(world_dir), roots=(str(scenes_root()),)))
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError) as exc:
@@ -246,14 +253,11 @@ def get_map_histogram(_world_id: str, world_dir: str, query: Query,
 def get_cartographer_packs(world_id: str, world_dir: str, _query: Query,
                            _params: Mapping[str, str]) -> JsonResponse:
     from world.cartographer_packs import build_cartographer_packs
-    from world.manifest import shared_reads
-    from world.map_catalog import build_map_catalog
+    from world.kept_answers import map_catalog
 
-    # The whole catalogue again, as GET maps reads it: inside shared_reads
-    # its readers parse world_summary.json once, not 25 times (1.0 -> 0.4 s).
-    with shared_reads():
-        return JsonResponse(build_cartographer_packs(
-            build_map_catalog(world_id, world_dir)))
+    # The whole catalogue again, as GET maps reads it, kept by the saved
+    # files it is drawn from (world/kept_answers.py).
+    return JsonResponse(build_cartographer_packs(map_catalog(world_id, world_dir)))
 
 
 def get_health(_world_id: str, world_dir: str, _query: Query,
@@ -723,13 +727,12 @@ def get_river_lines(_world_id: str, world_dir: str, _query: Query,
 
 def get_maps(world_id: str, world_dir: str, _query: Query,
              _params: Mapping[str, str]) -> JsonResponse:
-    from world.manifest import shared_reads
-    from world.map_catalog import build_map_catalog
+    from world.kept_answers import map_catalog
 
     try:
-        # Its readers ask for the same saved files again and again.
-        with shared_reads():
-            return JsonResponse(build_map_catalog(world_id, world_dir))
+        # Kept by the saved files it is drawn from (world/kept_answers.py):
+        # the World map waits for it before its first picture.
+        return JsonResponse(map_catalog(world_id, world_dir))
     except (EOFError, OSError, KeyError, TypeError, ValueError,
             zipfile.BadZipFile) as exc:
         return JsonResponse({

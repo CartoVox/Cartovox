@@ -1,0 +1,193 @@
+"""Read answers kept on disk by the saved files they are drawn from
+(world/kept_answers.py): kept once, built again whenever a file they could
+have read moves, and sent as the same bytes."""
+import json
+import math
+import os
+import threading
+import time
+
+from world import kept_answers
+from world.manifest import json_safe
+
+
+def _world(tmp_path):
+    world = tmp_path / "worlds" / "w1"
+    world.mkdir(parents=True)
+    (world / "world_summary.json").write_text('{"towns": []}')
+    (world / "plates").mkdir()
+    (world / "plates" / "00-world.webp").write_bytes(b"sheet")
+    return world
+
+
+def _counting(answer):
+    calls = []
+
+    def build():
+        calls.append(1)
+        return answer() if callable(answer) else answer
+    return build, calls
+
+
+def _sent(value):
+    return json.dumps(json_safe(value), allow_nan=False)
+
+
+def test_an_answer_is_built_once_and_read_back_while_the_files_hold(tmp_path):
+    world = _world(tmp_path)
+    build, calls = _counting({"views": [1, 2, 3]})
+    first = kept_answers.kept(str(world), "maps", build, parts="w1")
+    second = kept_answers.kept(str(world), "maps", build, parts="w1")
+    assert first == second == {"views": [1, 2, 3]}
+    assert len(calls) == 1
+    assert list((world / kept_answers.KEPT_DIR).iterdir())
+
+
+def test_a_kept_answer_is_sent_as_the_same_bytes(tmp_path):
+    world = _world(tmp_path)
+    answer = {"tuple": (1, 2.5, -0.0), "nan": math.nan, 3: "int key", "nested": [{"x": 1e-300}],
+              "text": "Æsir — “quoted”"}
+    build, calls = _counting(answer)
+    built = kept_answers.kept(str(world), "maps", build)
+    kept = kept_answers.kept(str(world), "maps", build)
+    assert len(calls) == 1
+    assert _sent(built) == _sent(kept) == _sent(answer)
+
+
+def test_any_saved_file_moving_builds_it_again(tmp_path):
+    world = _world(tmp_path)
+    count = [0]
+
+    def build():
+        count[0] += 1
+        return {"n": count[0]}
+
+    assert kept_answers.kept(str(world), "maps", build) == {"n": 1}
+    (world / "world_summary.json").write_text('{"towns": [1]}')
+    assert kept_answers.kept(str(world), "maps", build) == {"n": 2}
+    # A new file in a folder, and a file removed.
+    (world / "plates" / "10-region.webp").write_bytes(b"plate")
+    assert kept_answers.kept(str(world), "maps", build) == {"n": 3}
+    (world / "plates" / "00-world.webp").unlink()
+    assert kept_answers.kept(str(world), "maps", build) == {"n": 4}
+    assert kept_answers.kept(str(world), "maps", build) == {"n": 4}
+
+
+def test_caches_and_projection_warps_written_by_reads_do_not(tmp_path):
+    world = _world(tmp_path)
+    build, calls = _counting({"ok": True})
+    kept_answers.kept(str(world), "maps", build)
+    (world / ".map-tiles").mkdir()
+    (world / ".map-tiles" / "tile.png").write_bytes(b"tile")
+    (world / ".render-cache").mkdir()
+    (world / ".render-cache" / "x.png").write_bytes(b"x")
+    (world / "sky_names.json").write_text("{}")
+    warps = world / "projections" / "equal-earth" / "presentation-v3"
+    warps.mkdir(parents=True)
+    (warps / "01_relief.png").write_bytes(b"warp")
+    kept_answers.kept(str(world), "maps", build)
+    assert len(calls) == 1
+    # A projection sheet an author made is a map of the world.
+    (world / "projections" / "equal-earth" / "world.png").write_bytes(b"sheet")
+    kept_answers.kept(str(world), "maps", build)
+    assert len(calls) == 2
+
+
+def test_new_code_and_another_request_are_other_answers(tmp_path, monkeypatch):
+    world = _world(tmp_path)
+    build, calls = _counting({"ok": True})
+    kept_answers.kept(str(world), "gazetteer-entry", build, parts=["w1", "realms:C1"])
+    kept_answers.kept(str(world), "gazetteer-entry", build, parts=["w1", "realms:C2"])
+    assert len(calls) == 2
+    kept_answers.kept(str(world), "gazetteer-entry", build, parts=["w1", "realms:C1"])
+    assert len(calls) == 2
+    monkeypatch.setattr(kept_answers, "_code_revision", lambda: "a later build")
+    kept_answers.kept(str(world), "gazetteer-entry", build, parts=["w1", "realms:C1"])
+    assert len(calls) == 3
+
+
+def test_a_folder_outside_the_world_it_reads_is_part_of_the_key(tmp_path):
+    world = _world(tmp_path)
+    scenes = tmp_path / "scenes"
+    scenes.mkdir()
+    build, calls = _counting({"ok": True})
+    kept_answers.kept(str(world), "lore-map", build, roots=(str(scenes),))
+    kept_answers.kept(str(world), "lore-map", build, roots=(str(scenes),))
+    assert len(calls) == 1
+    (scenes / "scene_1").mkdir()
+    (scenes / "scene_1" / "scene.json").write_text("{}")
+    kept_answers.kept(str(world), "lore-map", build, roots=(str(scenes),))
+    assert len(calls) == 2
+
+
+def test_an_answer_the_files_moved_under_is_handed_out_but_not_kept(tmp_path):
+    world = _world(tmp_path)
+    count = [0]
+
+    def build():
+        count[0] += 1
+        if count[0] == 1:
+            (world / "world_summary.json").write_text('{"towns": [2]}')
+        return {"n": count[0]}
+
+    assert kept_answers.kept(str(world), "maps", build) == {"n": 1}
+    assert kept_answers.kept(str(world), "maps", build) == {"n": 2}
+    assert kept_answers.kept(str(world), "maps", build) == {"n": 2}
+
+
+def test_two_requests_at_once_build_it_once(tmp_path):
+    world = _world(tmp_path)
+    started = threading.Event()
+    calls = []
+
+    def build():
+        calls.append(1)
+        started.set()
+        time.sleep(0.2)
+        return {"ok": True}
+
+    answers = []
+    threads = [threading.Thread(target=lambda: answers.append(
+        kept_answers.kept(str(world), "maps", build))) for _ in range(3)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert answers == [{"ok": True}] * 3
+    assert len(calls) == 1
+
+
+def test_a_world_moved_while_its_answer_was_built_is_not_made_again(tmp_path):
+    world = _world(tmp_path)
+    moved = tmp_path / "worlds" / "w1-renamed"
+
+    def build():
+        os.rename(world, moved)
+        return {"ok": True}
+
+    assert kept_answers.kept(str(world), "maps", build) == {"ok": True}
+    assert not world.exists()
+    assert not (moved / kept_answers.KEPT_DIR).exists()
+
+
+def test_an_unreadable_kept_file_is_built_again(tmp_path):
+    world = _world(tmp_path)
+    build, calls = _counting({"ok": True})
+    kept_answers.kept(str(world), "maps", build)
+    for path in (world / kept_answers.KEPT_DIR).iterdir():
+        key = path.read_text().split("\n", 1)[0]
+        path.write_text(key + "\n{broken")
+    assert kept_answers.kept(str(world), "maps", build) == {"ok": True}
+    assert len(calls) == 2
+
+
+def test_the_warm_up_skips_a_folder_with_no_saved_world(tmp_path, monkeypatch):
+    world = _world(tmp_path)
+    monkeypatch.setattr(kept_answers, "map_catalog", lambda *_args: (_ for _ in ()).throw(AssertionError))
+    kept_answers.warm("w1", str(world))
+    assert not (world / kept_answers.KEPT_DIR).exists()
+
+
+def test_kept_answers_are_a_cache_of_the_world():
+    from world.storage import classify_path
+    assert classify_path(f"{kept_answers.KEPT_DIR}/maps-0123.json") == "derived_cache"

@@ -1444,12 +1444,18 @@ def get_annotations(_world_id: str, world_dir: str, _query: Query,
 
 def get_plates(world_id: str, world_dir: str, _query: Query,
                _params: Mapping[str, str]) -> JsonResponse:
+    from world.kept_answers import kept
     from world.manifest import shared_reads
 
-    # Freshness is reckoned for both letterings from the same saved sources:
-    # parsed once inside shared_reads (0.53 -> 0.2 s at Quick).
-    with shared_reads():
-        return _plates(world_id, world_dir)
+    def build() -> dict:
+        # Freshness is reckoned for both letterings from the same saved sources:
+        # parsed once inside shared_reads (0.53 -> 0.2 s at Quick).
+        with shared_reads():
+            return _plates(world_id, world_dir).body
+
+    # Kept by the saved files it is drawn from (world/kept_answers.py).
+    return JsonResponse(kept(world_dir, "plates", build, parts=world_id), body_etag=True,
+                        cache_control="private, no-cache, must-revalidate")
 
 
 def get_atlas_labels(_world_id: str, world_dir: str, query: Query,

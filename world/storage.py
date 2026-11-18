@@ -101,6 +101,8 @@ BACKUP_FILES = frozenset({"project_backup.cartovox"})
 # ``.geosites-cache`` holds the measured volcanoes, caves, coastal landforms,
 # springs and vents (world/geosites.py), measured again from the saved fields
 # whenever it is missing or stale.
+# ``.kept-answers`` holds read answers a world's open waits for (its map
+# catalogue, world/kept_answers.py), built again when the files move.
 # ``.render-cache`` holds map pictures already drawn (world/render_cache.py),
 # so a second visit to a view does not draw it again.
 # ``continents`` holds each continent map's record (world/continents.py),
@@ -109,7 +111,7 @@ BACKUP_FILES = frozenset({"project_backup.cartovox"})
 # bytes from the saved world.
 CACHE_DIRS = frozenset({".atlas-jobs", "previews", ".export-cache", ".stage-cache",
                         ".regional-refinements", ".deposits-cache", ".geosites-cache",
-                        ".render-cache", ".map-tiles", "continents"})
+                        ".render-cache", ".map-tiles", ".kept-answers", "continents"})
 CACHE_PREFIXES = ("codex/_generated/",)
 # Region maps (world/region_maps.py): regions/<id>/region.json is the
 # author's extent, everything else under regions/ is built from it.

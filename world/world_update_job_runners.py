@@ -499,6 +499,9 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
             outputs["rebuilt_area"] = dict(stats["rebuilt_area"])
         handle.complete(Text("Finished in {seconds}s", seconds=Figure(time.time() - t0, ".1f")), eta=None,
                         clear_atlas_phase=False, outputs=outputs)
+        # The map catalogue the reopened world waits for (world/kept_answers.py).
+        from .kept_answers import warm_in_background
+        warm_in_background(os.path.basename(world_dir), world_dir)
     except GenerationCancelled as exc:
         if previous_foundation is not None and not committed:
             terrain_snapshot.restore_files(world_dir, previous_foundation)
