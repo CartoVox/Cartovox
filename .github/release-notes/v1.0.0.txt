@@ -6,6 +6,21 @@ since Delta V16.
 
 ## Settings and the app
 
+- CartoVox follows your computer's light or dark setting from the start: a
+  computer in light mode opens on Parchment Light, one in dark mode on
+  CartoVox Dark. Choose a theme in Settings › Appearance to keep one.
+- One look across the whole app: every button is one of three kinds (a
+  filled main action, a quiet tone for everything else, and plain words),
+  buttons no longer mix outlines and fills side by side, page titles share
+  one size, and the instruments over the map cast one shadow.
+- The World map stays calm: the Planet card starts folded to its header, it
+  and a tool panel share the right edge one at a time, and Escape puts away
+  the front panel, then the World overview, then the Planet card.
+- Panels arrive from their own edge and a new map layer settles in rather
+  than snapping. With reduced motion on (in Settings or on your computer),
+  nothing moves.
+- Pages grow with large screens instead of stopping at a fixed width.
+
 - CartoVox no longer asks for an access code. The first time it opens it
   shows the licence to accept, and asks again only when the licence changes.
   The Delta unlock screen, its access codes and the check-in every 21 days

@@ -12,12 +12,13 @@
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
       ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
-    /* At laptop widths the planet card starts folded to its header: a
-       268px globe plus the Tools menu took a third of a 1280px map. The
-       author's own choice there is remembered; above it the card opens as
-       it always has. */
+    /* The planet card starts folded to its header at every width: open, its
+       globe and measurements covered the map's top right corner, and the
+       map is the product (1.0 calm workspace). The author's own choice is
+       remembered. It shares the right edge with the tool panels, one at a
+       time: a tool panel opening folds it, and unfolding it puts the right
+       edge's tool panel away (claimWorldPanel, handlePlanetFold). */
     const PLANET_FOLDED_KEY = 'cartovox.worldPlanetFolded';
-    const PLANET_FOLD_QUERY = '(max-width: 1280px)';
     const MAP_LIBRARY_ID = 'generated-map-library';
     const WORKBENCHES = Object.freeze([
       Object.freeze(['btn-open-sculptor', 'editor-toolbar']),
@@ -172,8 +173,6 @@
       }
 
       function planetFoldIsPreferred() {
-        // Above laptop widths the card always starts open.
-        if (!win.matchMedia?.(PLANET_FOLD_QUERY)?.matches) return false;
         try {
           return !storage || storage.getItem(PLANET_FOLDED_KEY) !== 'false';
         } catch (_error) {
@@ -216,6 +215,9 @@
         const next = !planetIsFolded();
         try { if (storage) storage.setItem(PLANET_FOLDED_KEY, String(next)); }
         catch (_error) { /* private browsing: it works, it just will not last */ }
+        // One panel on the right: the open planet takes the edge from the
+        // tool panel there (a pinned one stays, as the author asked).
+        if (!next) clearRightEdge({ persist: false, keepPinned: true });
         applyPlanetFold(next);
         // The control that was pressed is hidden now; its counterpart takes
         // the focus so the keyboard stays on the planet.
@@ -354,11 +356,16 @@
             hideWorldPanel(otherId, options);
           }
         });
-        if (zone === 'right' && options.persist !== false) {
-          rememberWorldRightPanel(panelId);
+        if (zone === 'right') {
+          // The planet card is the right edge's other panel: it folds to
+          // its header rather than sit beside a tool. Not remembered, so
+          // the author's own fold choice still holds at the next start.
+          if (node('world-planet') && !planetIsFolded()) applyPlanetFold(true);
+          if (options.persist !== false) rememberWorldRightPanel(panelId);
         }
         return true;
       }
+
 
       function clearRightEdge(options = {}) {
         WORLD_PANEL_ZONES.right.forEach(panelId => {
@@ -544,7 +551,8 @@
       }
 
       function handlePanelClaim(event) {
-        if (claimWorldPanel(event.detail?.panelId)) event.preventDefault?.();
+        const options = event.detail?.persist === false ? { persist: false } : {};
+        if (claimWorldPanel(event.detail?.panelId, options)) event.preventDefault?.();
       }
 
       function closeCompactWorldPanelsAfterNavigation(nextTabId) {
@@ -614,7 +622,6 @@
       create,
       PLANET_VISIBLE_KEY,
       PLANET_FOLDED_KEY,
-      PLANET_FOLD_QUERY,
       PINNABLE_PANELS,
       MAP_LIBRARY_ID,
       WORKBENCHES,

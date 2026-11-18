@@ -506,6 +506,12 @@
               hideCompetingPanel(panelId);
             }
           }
+          // A right-edge tool takes the edge from the planet card, however
+          // its own controller opened it (world-panel-manager.js folds it).
+          if (preferred !== 'lore-overlay-panel' && win.CustomEvent) {
+            doc.dispatchEvent?.(new win.CustomEvent('atlas:claim-world-panel',
+              { detail: { panelId: preferred, persist: false } }));
+          }
         }
         syncFromPanels();
       }
@@ -879,6 +885,30 @@
         return PANEL_TASK[panelId] === 'tools' ? toolMenu?.querySelector('summary') : null;
       }
 
+      /* After the tool panels, Escape goes on down the stack: the World
+         overview closes, then the planet card folds to its header. Each
+         press puts one thing away, so the map is never more than a few
+         presses from bare. Reports whether something was put away. */
+      function closeAmbientPanel() {
+        const layout = node('tab-studio')?.querySelector('.studio-layout');
+        if (layout && !layout.classList.contains('world-panel-collapsed')
+            && node('world-context-panel')?.getClientRects?.().length) {
+          setWorldPanel(false);
+          syncFromPanels();
+          doc.querySelector('[data-world-task="world"]')?.focus?.({ preventScroll: true });
+          return true;
+        }
+        const planet = node('world-planet');
+        if (planet && !planet.classList.contains('is-folded')
+            && !planet.classList.contains('is-put-away')
+            && planet.getClientRects?.().length) {
+          node('btn-fold-planet')?.click();
+          node('btn-unfold-planet')?.focus?.({ preventScroll: true });
+          return true;
+        }
+        return false;
+      }
+
       function closeFrontPanel(event) {
         if (!escapeIsFree(event)) return;
         // Controllers that answer Escape (the Sculptor's gestures, a picker,
@@ -886,7 +916,10 @@
         win.setTimeout?.(() => {
           if (event.defaultPrevented) return;
           const panelId = frontToolPanel();
-          if (!panelId) return;
+          if (!panelId) {
+            closeAmbientPanel();
+            return;
+          }
           const opener = panelOpener(panelId);
           if (WORKBENCH_BUTTONS[panelId]) {
             closeWorkbench(panelId);

@@ -290,12 +290,13 @@ def test_a_pinned_panel_stays_open_beside_the_next_and_lets_go_when_closed():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_the_planet_starts_folded_at_laptop_widths_and_remembers_the_author():
+def test_the_planet_starts_folded_at_every_width_and_remembers_the_author():
+    """The map is the product: the planet card starts folded to its header
+    on every screen (1.0 calm workspace), not only at laptop widths."""
     result = _run("""
       nodes.set('btn-fold-planet',control('btn-fold-planet'));
       const events=[];windowTarget.dispatchEvent=event=>events.push(event.type);
-      const queries=[];let laptop=true;
-      windowTarget.matchMedia=query=>{queries.push(query);return {matches:laptop};};
+      windowTarget.matchMedia=()=>({matches:false});
       const first=panels.create(context);first.setupPlanetToggle();
       const start={folded:first.planetIsFolded(),
         expanded:nodes.get('btn-fold-planet')['aria-expanded']};
@@ -303,22 +304,43 @@ def test_the_planet_starts_folded_at_laptop_widths_and_remembers_the_author():
       const opened={folded:first.planetIsFolded(),
         stored:storage.get(panels.PLANET_FOLDED_KEY),resized:events.includes('resize')};
       first.dispose();
-      // The author's choice holds at the next start...
+      // The author's choice holds at the next start.
       nodes.get('world-planet').classes.add('is-folded');
       const second=panels.create(context);second.setupPlanetToggle();
-      const remembered=second.planetIsFolded();
-      second.dispose();
-      // ...and above laptop widths the card always starts open.
-      storage.set(panels.PLANET_FOLDED_KEY,'true');laptop=false;
-      const third=panels.create(context);third.setupPlanetToggle();
-      process.stdout.write(JSON.stringify({start,opened,remembered,
-        wide:third.planetIsFolded(),query:queries[0]}));
+      process.stdout.write(JSON.stringify({start,opened,
+        remembered:second.planetIsFolded()}));
     """)
     assert result["start"] == {"folded": True, "expanded": "false"}
     assert result["opened"] == {"folded": False, "stored": "false", "resized": True}
     assert result["remembered"] is False
-    assert result["wide"] is False
-    assert result["query"] == "(max-width: 1280px)"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_planet_and_a_tool_panel_share_the_right_edge_one_at_a_time():
+    result = _run("""
+      nodes.set('btn-fold-planet',control('btn-fold-planet'));
+      windowTarget.dispatchEvent=()=>{};
+      storage.set(panels.PLANET_FOLDED_KEY,'false');
+      const controller=panels.create(context);controller.setupPlanetToggle();
+      const start=controller.planetIsFolded();
+      // A tool opening on the right folds the planet, and the author's own
+      // fold choice is not overwritten by it.
+      controller.showWorldPanel('climate-lab-panel',{persist:false});
+      const afterTool={folded:controller.planetIsFolded(),
+        stored:storage.get(panels.PLANET_FOLDED_KEY)};
+      // Unfolding the planet puts the tool away.
+      nodes.get('btn-fold-planet').click();
+      const afterPlanet={folded:controller.planetIsFolded(),
+        tool:controller.worldPanelIsOpen('climate-lab-panel')};
+      // A left-edge panel leaves the planet alone.
+      controller.showWorldPanel('lore-overlay-panel',{persist:false});
+      process.stdout.write(JSON.stringify({start,afterTool,afterPlanet,
+        left:controller.planetIsFolded()}));
+    """)
+    assert result["start"] is False
+    assert result["afterTool"] == {"folded": True, "stored": "false"}
+    assert result["afterPlanet"] == {"folded": False, "tool": False}
+    assert result["left"] is False
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
