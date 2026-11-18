@@ -802,6 +802,12 @@ since Delta V16.
   seas cooler (a sea at 45° now runs from about 10 °C to 17 °C, where it ran
   from 4 °C to 22 °C). The seas and coasts at 10–20° get a little more rain,
   closer to Earth's, and the westerlies still blow hardest in winter.
+- Winter storms now form over the warm currents off the east coasts and
+  run out across the sea, as they do over the Kuroshio and the Gulf Stream:
+  the seas at 25–40° beside a warm current get much more winter rain, the
+  subtropical seas as a whole now get about Earth's rain (some 15% more than
+  before), and the wettest belts of the westerlies a little less. The east
+  coasts themselves stay about as wet as before, and the deserts as dry.
 - A town where roads meet, or where a road crosses its river, now grows for
   it when the world is built, by up to 30%, instead of only in the city
   builder. The World map, the place's page, the gazetteer, the Compendium,
