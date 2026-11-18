@@ -30,6 +30,7 @@ import tempfile
 import threading
 import weakref
 from typing import Any, Dict, List, Mapping, Optional, Tuple
+from .blazon_languages import blazons
 from .windows_safe import replace_file
 
 SCHEMA_VERSION = 1
@@ -612,6 +613,7 @@ def realm_arms(world_dir: str, lore: Optional[Mapping[str, Any]] = None,
                      "authored": spec is not None, "spec": spec or generated, "generated": generated})
     for row in rows:
         row["blazon"] = blazon(row["spec"])
+        row["blazons"] = blazons(row["spec"])
     return rows
 
 
@@ -818,7 +820,7 @@ def _read_text(path: str) -> Optional[str]:
 def summary_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """What the world summary keeps of each realm's arms, for every reader."""
     return [{"id": row["id"], "key": row["key"], "name": row["name"], "blazon": row["blazon"],
-             "authored": row["authored"], "path": path_for(row["id"]), "png": png_path_for(row["id"])} for row in rows]
+             "blazons": row["blazons"], "authored": row["authored"], "path": path_for(row["id"]), "png": png_path_for(row["id"])} for row in rows]
 
 
 def ensure(world_dir: str) -> None:
@@ -1014,6 +1016,7 @@ def house_arms(world_dir: str, lore=None, summary=None, seed: Optional[int] = No
             row["spec"] = _difference(parent["spec"])
         _bear_authored(row, authored)
         row["blazon"] = blazon(row["spec"])
+        row["blazons"] = blazons(row["spec"])
     return rows
 
 
@@ -1089,6 +1092,7 @@ def place_arms(world_dir: str, lore=None, summary=None, seed: Optional[int] = No
     for row in out:
         _bear_authored(row, authored)
         row["blazon"] = blazon(row["spec"])
+        row["blazons"] = blazons(row["spec"])
     return out
 
 

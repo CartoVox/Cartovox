@@ -136,7 +136,7 @@ def test_a_worlds_arms_are_drawn_to_files_and_an_authors_design_wins(world):
     h.write(str(world))
     assert not (world / "arms" / "realm_9.svg").exists()
     assert h.summary_rows(rows)[0] == {"id": "realm_1", "key": "C1", "name": "Grimvhorzad",
-                                       "blazon": by_id["realm_1"]["blazon"], "authored": False,
+                                       "blazon": by_id["realm_1"]["blazon"], "blazons": h.blazons(by_id["realm_1"]["spec"]), "authored": False,
                                        "path": "arms/realm_1.svg", "png": "arms/realm_1.png"}
     # The picture beside each drawing, for manuscripts; drawn once per design.
     picture = world / "arms" / "realm_1.png"
@@ -155,6 +155,8 @@ def test_the_routes_read_the_arms_and_draw_a_design(world):
     drawn = post_arms_preview("w", str(world), {"spec": {"field": {"division": "plain", "tinctures": ["sable"]},
                                                           "charge": {"kind": "key", "arrangement": "two", "tincture": "or"}}}, {})
     assert drawn.status == 200 and drawn.body["valid"] and drawn.body["blazon"] == "Sable, two keys or."
+    assert drawn.body["blazons"]["fr"] == "De sable à deux clés d’or."
+    assert listed["realms"][0]["blazons"] == h.blazons(listed["realms"][0]["spec"])
     assert drawn.body["svg"].startswith("<svg")
     refused = post_arms_preview("w", str(world), {"spec": {"field": {"division": "plain", "tinctures": ["sable"]},
                                                             "charge": {"kind": "key", "tincture": "gules"}}}, {})
@@ -329,3 +331,27 @@ def test_a_design_changed_after_drawing_ahead_is_drawn_again(world, monkeypatch)
     rows = h.write(str(world))
     assert len(drawn) == 1
     assert (world / "arms" / "realm_2.png").read_bytes() == original(rows[1]["spec"], h.PNG_WIDTH)
+
+
+def test_blazons_inflect_the_field_ordinary_and_accompanying_charges():
+    design = h.clean_spec({"field": {"tinctures": ["azure"]},
+                           "ordinary": {"kind": "fess", "line": "wavy", "tincture": "argent"},
+                           "charge": {"kind": "mullet", "arrangement": "three", "tincture": "or"}})
+    assert h.blazons(design) == {
+        "fr": "D’azur à la fasce ondée d’argent accompagnée de trois étoiles d’or.",
+        "de": "In Blau ein silberner gewellter Balken, begleitet von drei goldenen Sternen.",
+        "pl": "W polu błękitnym pas falisty srebrny między trzema gwiazdami złotymi.",
+        "es": "De azur, una faja ondada de plata acompañada de tres estrellas de oro.",
+        "pt": "De azul, uma faixa ondada de prata acompanhada de três estrelas de ouro.",
+    }
+
+
+def test_every_valid_division_and_charge_has_a_counterchanged_blazon():
+    for division in h.DIVISIONS[1:]:
+        for kind in h.CHARGES:
+            spec = h.clean_spec({"field": {"division": division, "tinctures": ["argent", "vert"]},
+                                 "charge": {"kind": kind, "arrangement": "two"}})
+            descriptions = h.blazons(spec)
+            assert len(set(descriptions.values())) == 5
+            assert descriptions["de"].endswith("in verwechselten Farben.")
+            assert descriptions["pl"].endswith("barw przemiennych.")

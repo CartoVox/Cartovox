@@ -275,5 +275,8 @@
     }
     return out;
   }
-  return Object.freeze({LANGUAGES,normalize,catalog,message,english,install,t,say,sayAll});
+  function blazon(arms, fallback = arms.blazon) {
+    return arms.blazons?.[globalThis.__atlasInterfaceLanguage?.language?.()] || fallback;
+  }
+  return Object.freeze({LANGUAGES,normalize,catalog,message,english,install,t,say,sayAll,blazon});
 }));

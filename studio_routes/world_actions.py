@@ -66,7 +66,8 @@ def post_arms_preview(_world_id: str, _world_dir: str, body: Body,
         spec = heraldry.clean_spec(body.get("spec"))
     except ValueError as exc:
         return JsonResponse({"valid": False, "reason": str(exc)})
-    return JsonResponse({"valid": True, "spec": spec, "blazon": heraldry.blazon(spec), "svg": heraldry.svg(spec)})
+    return JsonResponse({"valid": True, "spec": spec, "blazon": heraldry.blazon(spec),
+                         "blazons": heraldry.blazons(spec), "svg": heraldry.svg(spec)})
 
 
 from studio_routes.map_views import post_map_views

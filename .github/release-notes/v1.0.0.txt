@@ -6,6 +6,8 @@ since Delta V16.
 
 ## Settings and the app
 
+- Read coats of arms in your interface language in the Arms editor, dossiers and Compendium captions.
+
 - CartoVox no longer asks for an access code. The first time it opens it
   shows the licence to accept, and asks again only when the licence changes.
   The Delta unlock screen, its access codes and the check-in every 21 days

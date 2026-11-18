@@ -4086,7 +4086,7 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
     arms = next((row for row in world.summary.get("arms") or []
                  if isinstance(row, Mapping) and row.get("id") == lore.get("id")), None)
     if arms and arms.get("blazon"):
-        facts.insert(0, _fact(Text("Arms"), str(arms["blazon"]), AUTHORED if arms.get("authored") else DERIVED))
+        facts.insert(0, _arms_fact(arms))
     dossier["sections"].append(_section("realm", Text("The realm"), facts))
     dossier["sections"].append(_relations_section(lore))
     dossier["sections"].append(_provinces_section(world, lore))
@@ -5748,6 +5748,13 @@ def _extreme_dossier(world: _World, fid: str) -> Dict[str, Any]:
     return _finish(world, dossier)
 
 
+def _arms_fact(row):
+    fact = _fact(Text("Arms"), row["blazon"], AUTHORED if row.get("authored") else DERIVED)
+    if row.get("blazons"):
+        fact["blazons"] = row["blazons"]
+    return fact
+
+
 def _arms_part(world: _World, dossier: Dict[str, Any], folder: str,
                row: Optional[Mapping[str, Any]], facts: Optional[list]) -> None:
     """A house's or a town's arms on its dossier: the blazon among its facts,
@@ -5756,7 +5763,7 @@ def _arms_part(world: _World, dossier: Dict[str, Any], folder: str,
     if not row:
         return
     if facts is not None:
-        facts.insert(0, _fact(Text("Arms"), str(row["blazon"]), AUTHORED if row.get("authored") else DERIVED))
+        facts.insert(0, _arms_fact(row))
     try:
         from .heraldry import drawn_arms
         drawn = drawn_arms(world.dir, folder, row)

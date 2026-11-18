@@ -562,3 +562,25 @@ def test_an_era_without_a_summary_shows_no_undefined_line():
     assert "*The plates, the rain.*" in page
     assert "## II. Unwritten\n\n- **12** — A ford is found." in page
     assert "## Untitled era" in page
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_realm_arms_caption_follows_the_reader_language_and_handles_old_summaries():
+    result = _run("""
+      require('./web/interface-language.js');
+      let language = 'fr';
+      globalThis.__atlasInterfaceLanguage = {
+        language: () => language,
+        t: (key, values) => key.replace(/\u007b(\\w+)\u007d/g, (_, k) => values[k]),
+      };
+      const controller = content.create({document:{}});
+      const realm = {id:'realm_1', name:'Refuge'};
+      const arms = {id:realm.id, path:'arms/realm_1.svg', blazon:'Azure.', blazons:{fr:'D’azur.'}};
+      const caption = () => controller.realms({realms:[realm]}, {id:'w', summary:{arms:[arms]}}).figures[0].caption;
+      const french = caption();
+      language = 'en';
+      const english = caption();
+      language = 'fr'; delete arms.blazons;
+      return [french, english, caption()];
+    """)
+    assert result == ["Arms of Refuge: D’azur.", "Arms of Refuge: Azure.", "Arms of Refuge: Azure."]

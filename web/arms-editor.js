@@ -46,7 +46,12 @@
     let data = null, current = null, epoch = 0, previewing = 0, mounted = false, valid = false;
     // Every house's and place's arms as last read, and which one the
     // controls are editing (`current.group` set) instead of the realm's.
-    let more = null;
+    let more = null, shownArms = null;
+    const words = row => globalThis.AtlasInterfaceLanguage?.blazon?.(row) ?? row.blazon;
+    function showBlazon(row) {
+      shownArms = row;
+      node('le-arms-blazon').textContent = words(row);
+    }
     // The world the arms in `data` were read from: the active world may
     // change, or be none, while they are read.
     let dataWorld = null;
@@ -115,6 +120,10 @@
           <div id="le-arms-more-list" class="le-arms-more-list"></div>
         </details>`;
       realm.after(group);
+      doc.defaultView?.addEventListener?.('atlas:interface-language-changed', () => {
+        if (shownArms) showBlazon(shownArms);
+        if (more && node('le-arms-more').open) renderMore(node('le-arms-more-list'));
+      });
       node('le-arms-more').addEventListener('toggle', () => { if (node('le-arms-more').open) loadMore(); });
       node('le-arms-more-list').addEventListener('click', event => {
         const file = event.target.closest?.('[data-more-arms]');
@@ -145,25 +154,29 @@
         if (!answer.ok) throw new Error(body.error || tr('The arms could not be drawn'));
         if (state.activeWorldId !== worldId) return;
         more = {houses: body.houses, places: body.places};
-        const card = (row, group) => `<figure class="le-arms-more-card">${row.svg}
-          <figcaption><strong>${escapeHtml(row.name)}</strong>
-            ${row.realm ? `<span class="side-note">${escapeHtml(row.realm)}</span>` : ''}
-            ${row.cadet_of ? `<span class="side-note">${escapeHtml(tr('cadet of {house}', {house: row.cadet_of}))}</span>` : ''}
-            ${row.authored ? `<span class="side-note">${escapeHtml(tr('Your arms'))}</span>` : ''}
-            <span>${escapeHtml(row.blazon)}</span>
-            <span class="btn-row"><button type="button" class="btn btn-ghost btn-sm" data-edit-arms="${escapeHtml(row.id)}" data-arms-group="${group}" aria-label="${escapeHtml(tr('Edit the arms of {name}', {name: row.name}))}">${escapeHtml(tr('Edit'))}</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-more-arms="${escapeHtml(row.id)}" data-format="svg" data-name="${escapeHtml(row.name)}" aria-label="${escapeHtml(tr('Download the arms of {name} as SVG', {name: row.name}))}">SVG</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-more-arms="${escapeHtml(row.id)}" data-format="png" data-name="${escapeHtml(row.name)}" aria-label="${escapeHtml(tr('Download the arms of {name} as PNG', {name: row.name}))}">PNG</button></span></figcaption></figure>`;
-        const towns = body.places.filter(row => row.kind === 'town');
-        const provinces = body.places.filter(row => row.kind === 'province');
-        const section = (title, rows, empty, group) => `<h4>${escapeHtml(tr(title))}</h4>${rows.length
-          ? `<div class="le-arms-more-grid">${rows.map(row => card(row, group)).join('')}</div>` : `<p class="side-note">${escapeHtml(tr(empty))}</p>`}`;
-        list.innerHTML = section('Noble houses', body.houses, 'No character page names a house yet.', 'houses')
-          + section('Seats and regional centres', towns, 'No realm seat is recorded.', 'places')
-          + section('Provinces', provinces, 'No provinces are recorded.', 'places');
+        renderMore(list);
       } catch (error) {
         list.innerHTML = `<p class="side-note">${escapeHtml(error.message)}</p>`;
       }
+    }
+
+    function renderMore(list) {
+      const card = (row, group) => `<figure class="le-arms-more-card">${row.svg}
+        <figcaption><strong>${escapeHtml(row.name)}</strong>
+          ${row.realm ? `<span class="side-note">${escapeHtml(row.realm)}</span>` : ''}
+          ${row.cadet_of ? `<span class="side-note">${escapeHtml(tr('cadet of {house}', {house: row.cadet_of}))}</span>` : ''}
+          ${row.authored ? `<span class="side-note">${escapeHtml(tr('Your arms'))}</span>` : ''}
+          <span>${escapeHtml(words(row))}</span>
+          <span class="btn-row"><button type="button" class="btn btn-ghost btn-sm" data-edit-arms="${escapeHtml(row.id)}" data-arms-group="${group}" aria-label="${escapeHtml(tr('Edit the arms of {name}', {name: row.name}))}">${escapeHtml(tr('Edit'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-more-arms="${escapeHtml(row.id)}" data-format="svg" data-name="${escapeHtml(row.name)}" aria-label="${escapeHtml(tr('Download the arms of {name} as SVG', {name: row.name}))}">SVG</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-more-arms="${escapeHtml(row.id)}" data-format="png" data-name="${escapeHtml(row.name)}" aria-label="${escapeHtml(tr('Download the arms of {name} as PNG', {name: row.name}))}">PNG</button></span></figcaption></figure>`;
+      const towns = more.places.filter(row => row.kind === 'town');
+      const provinces = more.places.filter(row => row.kind === 'province');
+      const section = (title, rows, empty, group) => `<h4>${escapeHtml(tr(title))}</h4>${rows.length
+        ? `<div class="le-arms-more-grid">${rows.map(row => card(row, group)).join('')}</div>` : `<p class="side-note">${escapeHtml(tr(empty))}</p>`}`;
+      list.innerHTML = section('Noble houses', more.houses, 'No character page names a house yet.', 'houses')
+        + section('Seats and regional centres', towns, 'No realm seat is recorded.', 'places')
+        + section('Provinces', provinces, 'No provinces are recorded.', 'places');
     }
 
     /* The controls take a house's or a place's arms; choosing a realm again
@@ -175,7 +188,7 @@
       node('le-arms-image').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(row.svg);
       node('le-arms-image').alt = tr('Arms of {name}', {name: row.name});
       node('le-arms-realm').textContent = row.name;
-      node('le-arms-blazon').textContent = row.blazon;
+      showBlazon(row);
       node('le-arms-origin').textContent = row.authored ? tr('Your arms for {name}.', {name: row.name})
         : (group === 'houses' ? tr('Drawn from the house’s realm and the meaning of its name.')
           : tr('Drawn from its realm’s colour and its own charge.'));
@@ -271,6 +284,7 @@
       current = chosen();
       const image = node('le-arms-image');
       if (!current) {
+        shownArms = null;
         node('le-arms-realm').textContent = '';
         image.removeAttribute('src');
         node('le-arms-blazon').textContent = data ? tr('Choose a realm above.') : '';
@@ -281,7 +295,7 @@
       image.src = `/api/worlds/${encodeURIComponent(dataWorld)}/file/${current.path}?v=${encodeURIComponent(current.blazon)}`;
       image.alt = tr('Arms of {name}', {name: current.name});
       node('le-arms-realm').textContent = current.name;
-      node('le-arms-blazon').textContent = current.blazon;
+      showBlazon(current);
       node('le-arms-origin').textContent = current.authored ? tr('Your arms for this realm.') : tr('Drawn from the realm\'s colour, land and rule.');
       fill(current.spec);
       valid = true;
@@ -326,7 +340,7 @@
         if (!value.valid) { valid = false; node('le-arms-keep').disabled = true; status(value.reason); return; }
         valid = true;
         node('le-arms-image').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(value.svg);
-        node('le-arms-blazon').textContent = value.blazon;
+        showBlazon(value);
         node('le-arms-keep').disabled = false;
         status(current.group ? tr('Not kept yet: Keep these arms to make them {name}’s.', {name: current.name})
           : tr('Not kept yet: Keep these arms to make them the realm\'s.'));

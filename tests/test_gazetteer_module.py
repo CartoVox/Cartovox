@@ -449,3 +449,14 @@ def test_crumbs_pager_kinds_and_a_to_z_render_their_links():
     assert 'data-gazetteer-kind="world"' not in result["kinds"]
     assert result["az"].count('data-gazetteer-letter=') == 4 and 'Realm, A to Z' in result["az"]
     assert 'data-gazetteer-id="realms:C1"' in result["history"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_dossier_arms_fact_uses_the_readers_blazon():
+    result = _run(DOSSIER + """
+        require('./web/interface-language.js');
+        globalThis.__atlasInterfaceLanguage = {language: () => 'pl', t: key => key};
+        dossier.sections[0].facts.unshift({ label:'Arms', value:'Azure.', blazons:{pl:'W polu błękitnym.'} });
+        return gazetteer.renderers({}).infoboxHtml(dossier);
+    """)
+    assert "W polu błękitnym." in result and "Azure." not in result

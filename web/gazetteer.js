@@ -42,6 +42,7 @@
   const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
   /* An index row's line in the reader's language: a realm's "capital …"
      carries its message beside the English the search reads. */
+  const factValue = fact => globalThis.AtlasInterfaceLanguage?.blazon?.(fact, fact.value) ?? fact.value;
   const subtitleOf = row => (row?.i18n ? sayAll(row).subtitle : row?.subtitle) || '';
   /* The panel's own words in the reader's language (web/interface-language.js). */
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
@@ -264,7 +265,7 @@
 
     function factsHtml(facts, statuses) {
       if (!facts?.length) return '';
-      return `<dl class="ms-facts">${facts.map(fact => `<div class="ms-fact"><dt>${esc(fact.label)}</dt><dd>${esc(fact.value)}${badgeHtml(fact.status, statuses)}${fact.note ? `<small>${esc(fact.note)}</small>` : ''}</dd></div>`).join('')}</dl>`;
+      return `<dl class="ms-facts">${facts.map(fact => `<div class="ms-fact"><dt>${esc(fact.label)}</dt><dd>${esc(factValue(fact))}${badgeHtml(fact.status, statuses)}${fact.note ? `<small>${esc(fact.note)}</small>` : ''}</dd></div>`).join('')}</dl>`;
     }
 
     function itemsHtml(items, statuses) {
@@ -1854,7 +1855,7 @@
         <p class="gazetteer-preview-kind">${escapeHtml(t(kind))}</p>
         <p class="gazetteer-preview-name">${escapeHtml(name)}</p>
         ${subtitle ? `<p class="gazetteer-preview-line">${escapeHtml(subtitle)}</p>` : ''}
-        ${facts.length ? `<dl>${facts.slice(0, 3).map(fact => `<div><dt>${escapeHtml(fact.label)}</dt><dd>${escapeHtml(fact.value)}</dd></div>`).join('')}</dl>` : ''}`;
+        ${facts.length ? `<dl>${facts.slice(0, 3).map(fact => `<div><dt>${escapeHtml(fact.label)}</dt><dd>${escapeHtml(factValue(fact))}</dd></div>`).join('')}</dl>` : ''}`;
     }
 
     function placePreview(card, node) {
