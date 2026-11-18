@@ -159,3 +159,27 @@ def test_a_painted_views_own_files_move_only_its_tiles(world):
     (world / "lore_overrides.json").write_text(json.dumps({"realm_colours": {"0": "#112233"}}))
     assert map_tiles.revision(str(world), "relief") == relief
     assert map_tiles.revision(str(world), "realms") != realms
+
+
+def test_a_painted_views_spec_is_made_once_for_its_revision(monkeypatch, tmp_path):
+    """Every tile asked for the view's spec again; given the tile revision it
+    is made once for it, handed out as a copy, and made again for another."""
+    from world import dynamic_map_controls, map_tile_views
+    calls = []
+
+    def spec(world_dir, view):
+        calls.append(view)
+        return {"categories": [{"key": "realm_1", "default": True}], "overlays": []}
+
+    monkeypatch.setattr(dynamic_map_controls, "dynamic_map_spec", spec)
+    monkeypatch.setattr(map_tile_views, "_SPECS", type(map_tile_views._SPECS)())
+    first = map_tile_views.tile_spec(str(tmp_path), "realms", "rev-a")
+    first["categories"].append({"key": "changed"})
+    again = map_tile_views.tile_spec(str(tmp_path), "realms", "rev-a")
+    assert again == {"categories": [{"key": "realm_1", "default": True}], "overlays": []}
+    assert len(calls) == 1
+    map_tile_views.tile_spec(str(tmp_path), "realms", "rev-b")
+    map_tile_views.tile_spec(str(tmp_path), "realms")
+    assert len(calls) == 3
+    assert map_tile_views.options(str(tmp_path), "realms", stamp="rev-a")["include"] == ["realm_1"]
+    assert len(calls) == 3

@@ -1094,9 +1094,13 @@ def render_tile(world_dir: str, view: str, level: int, x: int, y: int,
     if include is not None and not isinstance(include, (tuple, list)):
         raise ValueError("unknown map classes")
     if view in _tile_views.VIEWS:
+        # The spec its choices are checked against is kept by the view's
+        # revision (map_tile_views.tile_spec).
         options = _tile_views.options(world_dir, view, include=include, rivers=rivers,
                                       lakes=lakes, graticule=graticule, variant=variant,
-                                      palette=palette)
+                                      palette=palette,
+                                      stamp=(revision(world_dir, view)
+                                             if view in _tile_views.PAINTED_VIEWS else None))
     else:
         from .biomes import BIOME_INDEX
         if include is not None and set(include) - BIOME_INDEX.keys():

@@ -16,8 +16,11 @@ Nothing here is saved with the world: the tiles are a drawing of it.
 """
 from __future__ import annotations
 
+from collections import OrderedDict
+import copy
 import math
 import os
+import threading
 
 import numpy as np
 
@@ -64,10 +67,34 @@ BORDER_SMOOTHING_CELLS = 0.7
 BORDER_REACH_CELLS = 4
 
 
-def tile_spec(world_dir: str, view: str) -> dict | None:
-    """The dynamic map's classes, overlays and properties for a painted view."""
+#: Painted views' specs by their tile revision (``tile_spec``), newest last.
+_SPECS: OrderedDict = OrderedDict()
+_SPECS_LOCK = threading.Lock()
+SPECS_KEPT = 16
+
+
+def tile_spec(world_dir: str, view: str, stamp: str | None = None) -> dict | None:
+    """The dynamic map's classes, overlays and properties for a painted view.
+
+    ``stamp`` is the view's tile revision, which names every file the spec
+    is read from (``native`` keeps its spec by it too): given one, the spec
+    is made once for it. Every tile of the realms view asked for it again,
+    some 40 ms of parsing a tile, drawn or already on disk.
+    """
     from .dynamic_map_controls import dynamic_map_spec
-    return dynamic_map_spec(world_dir, view) or None
+    if stamp is None:
+        return dynamic_map_spec(world_dir, view) or None
+    key = (os.path.realpath(world_dir), view, stamp)
+    with _SPECS_LOCK:
+        if key in _SPECS:
+            _SPECS.move_to_end(key)
+            return copy.deepcopy(_SPECS[key])
+    spec = dynamic_map_spec(world_dir, view) or None
+    with _SPECS_LOCK:
+        _SPECS[key] = copy.deepcopy(spec)
+        while len(_SPECS) > SPECS_KEPT:
+            _SPECS.popitem(last=False)
+    return spec
 
 
 def drawable(world_dir: str, view: str) -> bool:
@@ -84,16 +111,16 @@ def drawable(world_dir: str, view: str) -> bool:
 
 
 def options(world_dir: str, view: str, *, include=None, rivers=None, lakes=None,
-            graticule=None, variant=None, palette=None) -> dict:
+            graticule=None, variant=None, palette=None, stamp: str | None = None) -> dict:
     """A painted or flow view's tile choices, checked against its map's own:
     the classes shown (its defaults when None), its rivers, lakes and
     graticule (its overlays' defaults when None), its property and its
-    colour gradient."""
+    colour gradient. ``stamp``: the view's tile revision (``tile_spec``)."""
     if view in FLOW_VIEWS:
         return {"include": None, "rivers": False, "lakes": False,
                 "graticule": bool(graticule), "variant": "", "palette": "default"}
     from .upsample import validate_view_variant
-    spec = tile_spec(world_dir, view)
+    spec = tile_spec(world_dir, view, stamp)
     if spec is None:
         raise FileNotFoundError(f"{view} is unavailable for this saved world")
     keys = [row["key"] for row in spec.get("categories") or []]
@@ -152,7 +179,7 @@ def native(source, view: str, variant: str = "", stamp: str | None = None) -> di
         made = {"fill": fill, "u": u, "v": v, "reference": reference}
     else:
         from .dynamic_map_fields import _resampled_fields
-        spec = tile_spec(source.world_dir, view)
+        spec = tile_spec(source.world_dir, view, stamp)
         with np.load(path, allow_pickle=False) as data:
             bundle = _resampled_fields(data, view, 1, source.world_dir, variant or None)
             fields = {name: np.asarray(bundle[name]) for name in bundle.files}
