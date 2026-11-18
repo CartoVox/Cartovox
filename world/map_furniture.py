@@ -567,6 +567,10 @@ def km_per_pixel(plan: Mapping[str, Any], radius_km: float, latitude: Optional[f
         latitude = centre_latitude(plan)
     span = (degrees["east"] - degrees["west"]) / 360.0
     ground = 2.0 * math.pi * radius_km * span * math.cos(math.radians(latitude))
+    sheet = plan.get("sheet")
+    if sheet:
+        # A flat world's sheet: its width in km, the same at every row.
+        ground = float(sheet[0]) * span
     return max(ground, 1e-9) / max(int(plan["resolution"]["width"]), 1)
 
 
@@ -859,8 +863,8 @@ def scale_bar(look: Look, plan: Mapping[str, Any], source: Any, cache: Dict[str,
         unit_word(reach, unit, -size * .7)
         unit_word(reach, other, size * .7, second)
         note_y = y + weight * 3 + size * 1.5
-    if scene:
-        # A scene is flat: the bar holds everywhere on it.
+    if scene or plan.get("sheet"):
+        # A scene, or a flat world's sheet, is flat: the bar holds everywhere on it.
         return ops
     latitude = centre_latitude(plan)
     ops.append(text((x + end) / 2, note_y,

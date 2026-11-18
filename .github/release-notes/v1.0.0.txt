@@ -187,8 +187,9 @@ since Delta V16.
   Settlement Studio and the city builder as a planet's does. A people is
   called cool-country by how cold its homeland is, not by how far up the
   sheet it lies. Living History runs on a flat world, its wars and trade
-  measured across the sheet. Atlas plates, Render Studio and continent and
-  region maps are not on a flat world yet.
+  measured across the sheet, and Render Studio draws a flat world in its
+  own shape with a km grid and a scale bar that holds everywhere. Atlas
+  plates and continent and region maps are not on a flat world yet.
 - Opening a flat world no longer fills the app's log with refused requests.
   Panels whose tools are not on flat worlds yet (the Atlas, campaigns and
   their templates, map symbols, rebuilt-world comparisons and the like) now

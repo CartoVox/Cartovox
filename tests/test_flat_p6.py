@@ -425,3 +425,20 @@ def test_living_history_runs_on_the_sheet(built, tmp_path):
     world_id = os.path.basename(folder)
     assert intercept("jobs", WORLD_JOB_ROUTES, f"/api/worlds/{world_id}/history/run", None,
                      root, body={}) is None
+
+
+def test_render_studio_draws_a_flat_world_on_its_sheet(built, tmp_path):
+    from world import map_furniture, render_studio
+    _cfg_, _root, folder, _lines = built
+    sheet_w, sheet_h = _read(folder, "world_summary.json")["planet"]["sheet_km"]
+    layers = ["land", "ocean", "relief", "coastline", "graticule", "scale_bar"]
+    plan = render_studio.plan(folder, resolution=600, layers=layers)
+    assert plan["resolution"] == {"width": 600, "height": int(round(600 * sheet_h / sheet_w))}
+    assert plan["sheet"] == [sheet_w, sheet_h, False]
+    assert f"One pixel is {sheet_w / 600:.1f} km" in plan["honesty"]["statement"]
+    assert map_furniture.km_per_pixel(plan, 1.0) == pytest.approx(sheet_w / 600)
+    window = render_studio.plan(folder, resolution=600, layers=layers,
+                                window={"north": 45.0, "south": -45.0, "west": -90.0, "east": 90.0})
+    assert window["resolution"]["height"] == int(round(600 * sheet_h / sheet_w))
+    out = render_studio.preview(folder, str(tmp_path / "sheet.png"), width=600, layers=layers)
+    assert (out["width"], out["height"]) == (600, plan["resolution"]["height"])

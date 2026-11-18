@@ -448,13 +448,19 @@ def detail_field(seed: int, shape: Tuple[int, int], stream: int = 0) -> np.ndarr
 # ---------------------------------------------------------------------------
 
 def honesty(columns: int, rows: int, radius_km: float, width: int,
-            *, detail: float = 0.0) -> Dict[str, Any]:
-    """The two resolutions, side by side, with the sentence that says so."""
+            *, detail: float = 0.0, sheet=None) -> Dict[str, Any]:
+    """The two resolutions, side by side, with the sentence that says so.
+
+    ``sheet`` (world/planar_grid.py ``Sheet``) is a flat world's: its km
+    across stand in for the circumference, and its shape for the 2:1."""
     columns = max(int(columns), 1)
     rows = max(int(rows), 1)
     width = max(int(width), 1)
     height = width // 2
     circumference_km = 2.0 * math.pi * float(radius_km)
+    if sheet is not None:
+        circumference_km = sheet.width_km
+        height = max(1, int(round(width * sheet.height_km / sheet.width_km)))
     km_per_cell = circumference_km / columns
     km_per_pixel = circumference_km / width
     pixels_per_cell = width / columns
@@ -617,6 +623,12 @@ class Source:
         self.cfg, self.saved_config = load_saved_config(self.world_dir)
         self.radius_km = float(self.saved_config.get(
             "radius_km", getattr(self.cfg, "radius_km", 6100.0)))
+        # A flat world's sheet (world/planar_grid.py): its frame degrees are
+        # km on the sheet, and its radius the one whose pi * r / h is a cell.
+        from .planar_grid import sheet_of
+        self.sheet = sheet_of(self.saved_config)
+        if self.sheet is not None:
+            self.radius_km = self.sheet.radius_km
         self.seed = int(self.saved_config.get(
             "seed", getattr(self.cfg, "seed", 0)) or 0)
         self.summary = read_json(
@@ -823,11 +835,19 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     # A whole-world sheet is 2:1 because the world is. A window takes its own
     # shape, or a sixteen-degree square would be drawn as a letterbox.
     window_box = window_degrees(window)
+    from .planar_grid import sheet_of
+    sheet = sheet_of(world_dir) if world_dir else None
     if whole_world(window_box):
         height = width // 2
     else:
         span_x = window_box["east"] - window_box["west"]
         span_y = window_box["north"] - window_box["south"]
+        height = max(1, int(round(width * span_y / max(span_x, 1e-9))))
+    if sheet is not None:
+        # A flat world's sheet has its own shape: a frame degree across is
+        # its width over 360, a degree down its height over 180.
+        span_x = (window_box["east"] - window_box["west"]) / 360.0 * sheet.width_km
+        span_y = (window_box["north"] - window_box["south"]) / 180.0 * sheet.height_km
         height = max(1, int(round(width * span_y / max(span_x, 1e-9))))
     chosen = _clean_layers(layers, base)
     appearance = cartography.clean_appearance(appearance, LAYER_IDS)
@@ -949,7 +969,8 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
     # a great deal on the ink layers, and never by a predictable factor.
     layer_bytes = width * height * 4
     estimate = layer_bytes * len(chosen)
-    report = honesty(source.columns, source.rows, source.radius_km, width, detail=detail) if source else None
+    report = (honesty(source.columns, source.rows, source.radius_km, width, detail=detail,
+                      sheet=getattr(source, "sheet", None)) if source else None)
     if scene_canvas:
         spec = appearance["scene"]
         said = (f"Flat author scene at {width} x {height} pixels. "
@@ -989,6 +1010,9 @@ def plan(world_dir: str, *, resolution: Any = "4k", base: str = "full",
         "caption_notes": map_lettering.notes(appearance,width,height) if "captions" in chosen else [],
         "caption_extents": map_lettering.extents(appearance, width, height),
         "resolution": {"width": width, "height": height},
+        # A flat world's sheet, for the readers of the plan that measure it
+        # (world/map_furniture.py's scale bar).
+        **({"sheet": [sheet.width_km, sheet.height_km, sheet.wraps]} if sheet is not None else {}),
         # What ground the sheet covers. The whole world unless an author asked
         # for less, and expressed the same way either way.
         "window": (resolve_window(source, window_box) if source is not None
@@ -1190,6 +1214,12 @@ class _Window:
         self.km_per_pixel_x = np.maximum(
             2.0 * math.pi * source.radius_km * share_x / max(width, 1)
             * np.cos(latitudes)[:, None], 1e-6)
+        sheet = getattr(source, "sheet", None)
+        if sheet is not None:
+            # A flat world's sheet: the same ground per pixel at every row.
+            self.km_per_pixel_y = sheet.height_km * share_y / max(height, 1)
+            self.km_per_pixel_x = np.full((self.size[1], 1),
+                                          sheet.width_km * share_x / max(width, 1))
 
         self.noise = None
         if noise is not None:
@@ -1471,6 +1501,21 @@ def _layer_graticule(window: _Window) -> np.ndarray:
     fx, fy, wx0, wy0 = sheet_factors(window.plan)
     columns = float(window.source.columns)
     rows = float(window.source.rows)
+    sheet = getattr(window.source, "sheet", None)
+    if sheet is not None:
+        # A flat world has no meridians: a grid of round km from the
+        # sheet's middle (its frame degrees are km on the sheet).
+        step_km = map_furniture._nice(sheet.width_km / 8.0)
+        for index in range(-int(sheet.width_km / step_km), int(sheet.width_km / step_km) + 1):
+            x = ((index * step_km + sheet.width_km / 2.0) / sheet.width_km * columns - wx0) * fx - ox
+            if -weight <= x <= window.size[0] + weight:
+                draw.line([(x, 0), (x, window.size[1])], fill=INK + (70,), width=weight)
+        for index in range(-int(sheet.height_km / step_km), int(sheet.height_km / step_km) + 1):
+            y = ((sheet.height_km / 2.0 - index * step_km) / sheet.height_km * rows - wy0) * fy - oy
+            if -weight <= y <= window.size[1] + weight:
+                draw.line([(0, y), (window.size[0], y)], fill=INK + (130 if index == 0 else 70,),
+                          width=weight * (2 if index == 0 else 1))
+        return np.asarray(image)
     longitude = -180.0
     while longitude <= 180.0 + 1e-6:
         x = ((longitude + 180.0) / 360.0 * columns - wx0) * fx - ox
@@ -3023,6 +3068,13 @@ def render(world_dir: str, out_dir: str, *, progress: Optional[Callable] = None,
 
     if plan_data['coordinates']['space'] == 'local':
         manifest["georeferencing"] = {"projection":"flat author scene; no geographic projection", "note":"No geographic world files. Grid spacing and author units are stored in appearance.scene."}
+    elif plan_data.get("sheet"):
+        sheet_w, sheet_h, _wraps = plan_data["sheet"]
+        manifest["georeferencing"] = {
+            "projection": "flat world sheet; no geographic projection",
+            "sheet_km": [sheet_w, sheet_h],
+            "note": ("Frame degrees on this sheet are a position, not a latitude: a degree "
+                     f"across is {sheet_w / 360.0:.3f} km and a degree down {sheet_h / 180.0:.3f} km.")}
     if "objects" in layer_ids:
         with open(os.path.join(out_dir, "objects.svg"), "w", encoding="utf-8") as handle:
             handle.write(map_objects.svg_document(
@@ -3354,6 +3406,8 @@ def sheet_elevation(source: Source,
     elevation = sample_continuous(source.surface, cells, (width, height))
     share_y = (cells[3] - cells[1]) / float(source.rows)
     metres = math.pi * source.radius_km * 1000.0 * share_y / max(height, 1)
+    if getattr(source, "sheet", None) is not None:
+        metres = source.sheet.height_km * 1000.0 * share_y / max(height, 1)
     return elevation, metres
 
 

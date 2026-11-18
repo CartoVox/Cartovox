@@ -262,6 +262,16 @@ TRAVEL_ACTIONS = frozenset({"travel/route", "travel/itinerary", "travel/roll", "
 #: east and west edges joined only on a torus).
 HISTORY_READS = frozenset({"history", "history/eras", "history/why"})
 
+#: Render Studio on a flat world (P6): its sheets take the flat world's
+#: shape, a km grid for meridians, a scale bar that holds everywhere and
+#: ground per pixel the same at every row (world/render_studio.py, the
+#: source's ``sheet``). The tilted camera, decorated seas and editable
+#: terrain stay refused.
+RENDER_TOOLS = frozenset({"render-studio/view", "render-studio/job", "render-studio/renders",
+                          "render-studio/download", "render-studio/{path}"})
+RENDER_ACTIONS = frozenset({"render-studio/plan", "render-studio/preview",
+                            "render-studio/preview-layers"})
+
 #: Let through: these routes read the author's own files (writing,
 #: measurements, pins, presentation), the saved archive's plain fields, the
 #: climate a flat world saves (:data:`CLIMATE_READS`) or its peoples
@@ -286,9 +296,10 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
     # P4: the Climate Lab's comparison answers a flat world from its own
     # climate (world/flat_lab.py, through world/climate_lab.py).
     "world_actions": frozenset({"place-shortlists", "sync-safety", "writing/import",
-                                "climate-compare"}) | NATION_ACTIONS | TRAVEL_ACTIONS,
-    "world_tools": frozenset(),
-    "jobs": frozenset({"flat-sculpt", "duplicate", "history/run"}),
+                                "climate-compare"}) | NATION_ACTIONS | TRAVEL_ACTIONS
+    | RENDER_ACTIONS,
+    "world_tools": RENDER_TOOLS,
+    "jobs": frozenset({"flat-sculpt", "duplicate", "history/run", "render-studio/render"}),
 }
 
 
