@@ -114,6 +114,10 @@
         rough: 0,             // 0..1: how ragged the brush's edge is
         mirror: 'off',        // 'off' | 'x' (east-west) | 'y' (north-south) | 'xy': strokes painted again reflected
         wrapEdges: false,     // brushes carry across the east-west seam
+        // Each tool's Overwrite box (OVERWRITE_TOOLS): new ground replaces
+        // what is under it instead of building on it. Kept with the drawing.
+        overwrite: { land: false, water: false, islands: false, outline: false },
+        exactOutline: false,  // the Outline tool's Exact shape box: the drawn line is the coast
         altHeld: false,       // Alt inverts land/water and raise/lower
         width: CANVAS_WIDTH,
         height: CANVAS_HEIGHT,

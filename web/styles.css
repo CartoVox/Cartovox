@@ -10878,6 +10878,13 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .wc-brush .wc-paint-only { display: none; }
 .wc-brush.is-relief .wc-relief-only,
 .wc-brush.is-paint .wc-paint-only { display: inline-flex; }
+/* Overwrite stands on the bar for Land, Water and Islands only. */
+.wc-brush .wc-overwrite-only { display: none; }
+.wc-brush.is-overwrite .wc-overwrite-only { display: inline-flex; }
+/* The Outline tool's fill boxes, beside its line on the options bar. */
+.wc-outline-options { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) 10px; }
+.wc-outline-options[hidden] { display: none; }
+.wc-outline-options .world-canvas-keep-coast { display: inline-flex; }
 .wc-brush:not(.is-flatten) .wc-flatten-only { display: none; }
 /* Flatten's Level stands with the relief settings, in no more room than
    the rough edge it takes the place of. */
@@ -10925,7 +10932,8 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
   /* A phone keeps its height for the drawing: the options bar shows only
      when a brush has settings to set. The line a pen gets on a desk would
      cost the stage two rows here. */
-  .wc-options:not(.has-brush) { display: none; }
+  .wc-options:not(.has-brush):not(.has-shape-options) { display: none; }
+  .wc-options.has-shape-options:not(.has-brush) .wc-options-note { display: none; }
 }
 
 }

@@ -277,6 +277,7 @@
               detection: session.coastline?.snapshot?.() || null,
               drawingBeforeTrace: state.drawingBeforeTrace,
               tool: state.tool,
+              shapeOptions: { overwrite: state.overwrite, exactOutline: state.exactOutline },
               pending: Object.fromEntries(['activeRiver', 'activeOutline', 'activeRealm',
                 'activeRoad', 'activeRange', 'activeRegion'].map(key => [key, whole[key] || null])),
             });
@@ -356,6 +357,8 @@
           state[key] = draft.pending?.[key] || null;
         }
         state.tool = draft.tool;
+        state.overwrite = draft.shapeOptions.overwrite;
+        state.exactOutline = draft.shapeOptions.exactOutline;
         state.traceOpacity = draft.traceOpacity;
         state.trace = null;
         state.traceEdges = null;

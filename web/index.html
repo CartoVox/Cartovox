@@ -10056,6 +10056,11 @@
               <label class="wc-relief-only world-canvas-keep-coast">
                 <input type="checkbox" id="world-canvas-keep-coast"> <span data-i18n="Keep coastline">Keep coastline</span>
               </label>
+              <!-- Land, Water and Islands: the Sculptor's Overwrite, per tool.
+                   world-canvas-controls.js gives it the tool's own tooltip. -->
+              <label class="wc-overwrite-only world-canvas-keep-coast" id="world-canvas-overwrite-field" title="Replace the ground instead of building on it: the brush sets it to lowland, higher ground included. One step, one Undo." data-i18n-attrs="title">
+                <input type="checkbox" id="world-canvas-overwrite"> <span data-i18n="Overwrite">Overwrite</span>
+              </label>
               <label class="world-canvas-slider wc-relief-only wc-flatten-only" title="The height Flatten levels to. Ctrl-click the drawing to pick one." data-i18n-attrs="title">
                 <select id="world-canvas-flatten-level" aria-label="Flatten level" data-i18n-attrs="aria-label">
                   <option value="0.30" data-i18n="Sea floor">Sea floor</option>
@@ -10081,6 +10086,16 @@
               </label>
             </div>
             <p class="wc-options-note" id="world-canvas-options-note" hidden></p>
+            <!-- The Outline tool's fill, as the Sculptor's drawn islands
+                 offer it: the drawn line kept exactly, and Overwrite. -->
+            <div class="wc-outline-options" id="world-canvas-outline-options" role="group" aria-label="Outline fill" data-i18n-attrs="aria-label" hidden>
+              <label class="world-canvas-keep-coast" title="The coast follows the outline exactly, corner to corner, with no soft shore or noise along it" data-i18n-attrs="title">
+                <input type="checkbox" id="world-canvas-outline-exact"> <span data-i18n="Exact shape">Exact shape</span>
+              </label>
+              <label class="world-canvas-keep-coast" title="Replace the ground instead of building on it: Fill land sets the inside to lowland, higher ground included, and puts old coast round it under the sea; Cut water sets it to open sea. One step, one Undo." data-i18n-attrs="title">
+                <input type="checkbox" id="world-canvas-outline-overwrite"> <span data-i18n="Overwrite">Overwrite</span>
+              </label>
+            </div>
           </div>
         <div id="world-canvas-stage" class="world-canvas-stage" tabindex="0">
           <canvas id="world-canvas-canvas" aria-label="Blank world canvas: an equirectangular map that wraps east to west" data-i18n-attrs="aria-label"></canvas>

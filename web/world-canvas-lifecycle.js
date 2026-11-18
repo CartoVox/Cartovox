@@ -282,6 +282,21 @@
         listen(node('world-canvas-keep-coast'), 'change', (event) => {
           state.keepCoast = Boolean(event.target?.checked);
         });
+        // Overwrite belongs to the tool in hand; the Outline tool has its own
+        // box beside Exact shape. Both are kept with the drawing.
+        listen(node('world-canvas-overwrite'), 'change', (event) => {
+          if (!['land', 'water', 'islands'].includes(state.tool)) return;
+          state.overwrite = { ...state.overwrite, [state.tool]: Boolean(event.target?.checked) };
+          actions.scheduleDraft();
+        });
+        listen(node('world-canvas-outline-overwrite'), 'change', (event) => {
+          state.overwrite = { ...state.overwrite, outline: Boolean(event.target?.checked) };
+          actions.scheduleDraft();
+        });
+        listen(node('world-canvas-outline-exact'), 'change', (event) => {
+          state.exactOutline = Boolean(event.target?.checked);
+          actions.scheduleDraft();
+        });
         listen(node('world-canvas-wrap'), 'change', (event) => {
           state.wrapEdges = Boolean(event.target?.checked);
           actions.requestDraw();

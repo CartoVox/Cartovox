@@ -82,12 +82,29 @@
        and nothing beyond it touched. The first version raised a fixed
        16-pixel shelf around every fill and flattened any land near a cut,
        which left a ring no brush ever makes -- "removing land with the
-       outline tool leaves marks behind, adding it leaves an extra line". */
+       outline tool leaves marks behind, adding it leaves an extra line".
+
+       `options.exact` (the Outline tool's Exact shape box) keeps the drawn
+       line itself as the coast: every pixel whose centre the outline holds
+       is filled, none beyond it is touched, and the fill is level lowland
+       or open sea with no noise along the shore. `options.overwrite`
+       replaces the ground instead of building on it, as the Sculptor's
+       Overwrite does: inside, higher ground comes down to lowland (or deep
+       sea up to the ocean floor), and round a land fill, old land the
+       outline does not cover goes under the sea, fading back into the old
+       ground over the margin's outer part, so a coast drawn over an old one
+       is the new coast alone. */
     function fillOutlines(field, width, height, outlines, mode = 'land', seed = 1,
-                          feather = 2.5) {
+                          feather = 2.5, options = {}) {
+      const exact = Boolean(options.exact);
+      const overwrite = Boolean(options.overwrite);
       const mask = new Uint8Array(width * height);
       outlines.forEach(outline => rasterOutline(outline.points, width, height, mask));
-      const soft = blurMask(mask, width, height, Math.max(1, feather));
+      const soft = exact ? null : blurMask(mask, width, height, Math.max(1, feather));
+      // How far round a land fill Overwrite clears the old coast: a few
+      // shores' widths, never less than a few pixels.
+      const margin = overwrite && mode === 'land' ? Math.max(6, feather * 3) : 0;
+      const near = margin ? blurMask(mask, width, height, margin) : null;
       let x0 = width; let y0 = height; let x1 = -1; let y1 = -1; let changed = false;
       // The depth the Water brush returns land to, so a cut reads as the
       // same sea as the ocean beside it rather than a paler patch.
@@ -99,16 +116,21 @@
           // offset so that open ocean filled to lowland (or lowland cut to
           // ocean) crosses sea level on the line itself: the coast lands
           // where it was traced, not a feather's width inside it.
-          const weight = mode === 'land'
+          const weight = exact ? mask[i] : mode === 'land'
             ? smoothstep(0.1, 0.7, soft[i]) : smoothstep(0.3, 0.9, soft[i]);
-          if (weight <= 0) continue;
+          // The share of the old ground Overwrite puts under the sea: all
+          // of it near the line, none at the margin's edge.
+          const clear = near && !mask[i] ? smoothstep(0, 0.15, near[i]) * (1 - weight) : 0;
+          if (weight <= 0 && clear <= 0) continue;
           const current = field[i];
           let next = current;
           if (mode === 'land') {
-            const texture = (valueNoise(x / width * 40, y / height * 20, 40, seed) - 0.5) * 0.05;
+            const texture = exact ? 0
+              : (valueNoise(x / width * 40, y / height * 20, 40, seed) - 0.5) * 0.05;
             const target = LAND_LEVEL + texture;
-            if (current < target) next = current + (target - current) * weight;
-          } else if (current > waterFloor) {
+            if (current < target || overwrite) next = current + (target - current) * weight;
+            if (clear > 0) next += (Math.min(next, waterFloor) - next) * clear;
+          } else if (current > waterFloor || overwrite) {
             next = current - (current - waterFloor) * weight;
           }
           if (next !== current) {
@@ -249,6 +271,31 @@
       const base = options.base || Float32Array.from(field);
       const mass = options.mass || new Float32Array(width * height);
       const power = clamp01(Number(strength ?? 0.7));
+      let bx0 = Infinity; let by0 = Infinity; let bx1 = -Infinity; let by1 = -Infinity;
+      /* Overwrite (the Islands tool's box): under the brush, old land and
+         shallows go down to the open ocean's floor before the islets rise,
+         fading out over the brush's outer fifth, so the islets stand alone
+         in the sea instead of joining the coast beneath them. The stroke's
+         base is cleared as it goes, so later dabs build on cleared ground. */
+      const cleared = options.overwrite ? new Set() : null;
+      if (cleared) {
+        const x0 = Math.floor(cx - radius); const x1 = Math.ceil(cx + radius);
+        const y0 = Math.max(0, Math.floor(cy - radius)); const y1 = Math.min(height - 1, Math.ceil(cy + radius));
+        for (let py = y0; py <= y1; py += 1) {
+          for (let px = x0; px <= x1; px += 1) {
+            if (!wrap && (px < 0 || px >= width)) continue;
+            const reach = Math.hypot(px + 0.5 - cx, py + 0.5 - cy) / radius;
+            if (reach >= 1) continue;
+            const index = py * width + (wrap ? wrapX(px, width) : px);
+            const ground = base[index];
+            if (!(ground > OCEAN_LEVEL)) continue;
+            base[index] = ground + (OCEAN_LEVEL - ground) * smoothstep(1, 0.8, reach);
+            cleared.add(index);
+            if (px < bx0) bx0 = px; if (px > bx1) bx1 = px;
+            if (py < by0) by0 = py; if (py > by1) by1 = py;
+          }
+        }
+      }
       // Rougher brushes scatter more, smaller islets.
       const count = Math.max(1, Math.round((1 + radius / 18) * (0.5 + power) * (1 + rough * 0.8)));
       // Coast noise at the scale of the brush, shared by every islet in it,
@@ -257,7 +304,6 @@
       const period = Math.max(1, Math.round(width / edgeScale));
       const wobble = 0.1 + rough * 0.55;
       const noiseSeed = (Number(options.noiseSeed ?? seed) || 1) >>> 0;
-      let bx0 = Infinity; let by0 = Infinity; let bx1 = -Infinity; let by1 = -Infinity;
       for (let k = 0; k < count; k += 1) {
         const angle = random() * Math.PI * 2;
         const distance = Math.sqrt(random()) * radius * 0.85;
@@ -308,10 +354,11 @@
         for (let px = bx0; px <= bx1; px += 1) {
           if (!wrap && (px < 0 || px >= width)) continue;
           const index = py * width + (wrap ? wrapX(px, width) : px);
-          if (!(mass[index] > 0)) continue;
+          if (!(mass[index] > 0) && !cleared?.has(index)) continue;
           const ground = base[index];
-          const next = Math.fround(clamp01(Math.max(ground,
-            islandHeightOf(islandMassOf(ground) + mass[index]))));
+          // A cleared cell no islet reaches is the cleared sea floor itself.
+          const next = Math.fround(clamp01(mass[index] > 0 ? Math.max(ground,
+            islandHeightOf(islandMassOf(ground) + mass[index])) : ground));
           if (next !== field[index]) {
             field[index] = next;
             changed = true;

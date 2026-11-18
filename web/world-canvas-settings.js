@@ -276,6 +276,10 @@
     const RELIEF_TOOLS = Object.freeze(
       ['raise', 'lower', 'smooth', 'flatten', 'mountains', 'roughen']);
 
+    /* The tools with an Overwrite box, as the Sculptor's brushes and
+       islands have: ticked, new ground replaces what is under it instead
+       of building on it. Each tool keeps its own answer. */
+    const OVERWRITE_TOOLS = Object.freeze(['land', 'water', 'islands', 'outline']);
     /* Alt inverts the tools that have an opposite. */
     const INVERSE_TOOLS = Object.freeze({
       land: 'water', water: 'land', raise: 'lower', lower: 'raise',
@@ -388,7 +392,7 @@
       MAX_REALM_POINTS, MAX_CITIES, MAX_ROADS, MAX_ROAD_POINTS, CITY_KINDS, MAX_OUTLINES,
       RANGE_SNAP_PX, MAX_RANGE_POINTS, CANVAS_SIZES, MAX_OUTLINE_POINTS, HD_MAX_WIDTH,
       HD_MAX_HEIGHT, HD_MAX_FACTOR, HD_MIN_SIDE, BRUSH_MIN_RADIUS, BRUSH_MAX_HEIGHT_SHARE,
-      BRUSH_SLIDER_STEPS, PAINT_TOOLS, RELIEF_TOOLS, INVERSE_TOOLS, LABEL_KINDS, LABEL_KIND_IDS,
+      BRUSH_SLIDER_STEPS, PAINT_TOOLS, RELIEF_TOOLS, OVERWRITE_TOOLS, INVERSE_TOOLS, LABEL_KINDS, LABEL_KIND_IDS,
       RANGE_BASE, ISLAND_FLOOR, ISLAND_TOP, ISLAND_GAIN, TEMPLATES, ROAD_RANKS, RAIL_KINDS, RAMP,
     };
 }));

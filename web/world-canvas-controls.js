@@ -26,6 +26,12 @@
       ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
     // `count` things, one or many, in the reader's language.
     const counted = (count, one, many) => (count === 1 ? t(one) : t(many, { count }));
+    /* What the brush bar's Overwrite box does for each brush that has one. */
+    const OVERWRITE_TIPS = Object.freeze({
+      land: 'Replace the ground instead of building on it: the brush sets it to lowland, higher ground included. One step, one Undo.',
+      water: 'Replace the ground instead of building on it: the brush sets it to open sea, deep water included. One step, one Undo.',
+      islands: 'Replace the ground instead of building on it: the islets stand alone, and old coast under the brush goes under the sea. One step, one Undo.',
+    });
     function create(environment) {
       const { actions, node, state } = environment;
 
@@ -73,7 +79,9 @@
           brush.classList?.toggle('is-paint', (PAINT_TOOLS.includes(state.tool) && state.tool !== 'flatten')
             || state.tool === 'islands');
           brush.classList?.toggle('is-flatten', state.tool === 'flatten');
+          brush.classList?.toggle('is-overwrite', Boolean(OVERWRITE_TIPS[state.tool]));
         }
+        syncShapeOptions();
         const level = node('world-canvas-flatten-level');
         if (level) {
           const wanted = state.flattenFromStart ? 'start' : state.flattenLevel.toFixed(2);
@@ -224,6 +232,33 @@
           }
         }
         syncControls();
+      }
+
+
+      /* The shape boxes: the brush bar's Overwrite for Land, Water and
+         Islands, with the tool's own tooltip, and the Outline tool's Exact
+         shape and Overwrite in the options bar beside its line. */
+      function syncShapeOptions() {
+        const tip = OVERWRITE_TIPS[state.tool];
+        const box = node('world-canvas-overwrite');
+        if (box && tip) box.checked = Boolean(state.overwrite?.[state.tool]);
+        const field = node('world-canvas-overwrite-field');
+        if (field && tip) {
+          // ui-hints reads the tooltip from data-tip once it drops the title.
+          const text = t(tip);
+          if (field.getAttribute?.('data-tip') !== text) {
+            field.title = text;
+            field.setAttribute?.('data-tip', text);
+          }
+        }
+        const outline = state.tool === 'outline';
+        node('world-canvas-options')?.classList?.toggle('has-shape-options', outline);
+        const group = node('world-canvas-outline-options');
+        if (group) group.hidden = !outline;
+        const exact = node('world-canvas-outline-exact');
+        if (exact) exact.checked = Boolean(state.exactOutline);
+        const overwrite = node('world-canvas-outline-overwrite');
+        if (overwrite) overwrite.checked = Boolean(state.overwrite?.outline);
       }
 
 

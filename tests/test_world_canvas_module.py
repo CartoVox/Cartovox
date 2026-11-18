@@ -1841,3 +1841,100 @@ def test_flatten_levels_to_its_level_and_ctrl_click_picks_it():
     assert result["fromStart"] == pytest.approx(0.8), "from its start a plateau stays as it is"
     assert result["picked"] == pytest.approx(0.7) and result["start"] is False
     assert result["input"] == "0.70" and result["painted"] == 0
+
+
+def test_overwrite_replaces_the_ground_and_exact_shape_keeps_the_drawn_line():
+    """The Sculptor's Overwrite and Exact shape on the blank canvas: new
+    ground replaces what is under it, and an exact outline is the coast."""
+    result = _run("""
+      const m=canvasModule;
+      const w=256,h=128;
+      const at=(field,x,y)=>field[Math.floor(y)*w+Math.floor(x)];
+      // Land over mountains: building on them leaves them; Overwrite brings
+      // them down to lowland. Water over the abyss likewise.
+      const kept=m.createField(w,h,0.85);
+      m.stamp(kept,w,h,{tool:'land',x:128,y:64,radius:10,strength:1,hardness:1});
+      const levelled=m.createField(w,h,0.85);
+      m.stamp(levelled,w,h,{tool:'land',x:128,y:64,radius:10,strength:1,hardness:1,overwrite:true});
+      const deep=m.createField(w,h,0.12);
+      m.stamp(deep,w,h,{tool:'water',x:128,y:64,radius:10,strength:1,hardness:1,overwrite:true});
+      // An exact square: every pixel inside at lowland, none outside touched.
+      const square=[{points:[[80,40],[176,40],[176,88],[80,88]]}];
+      const exact=m.createField(w,h,m.OCEAN_LEVEL);
+      m.fillOutlines(exact,w,h,square,'land',3,4,{exact:true});
+      const exactRow=[78,79,80,81,128,175,176,177].map(x=>at(exact,x,64));
+      // Overwrite over old land: mountains inside come down, the old land
+      // just outside goes under the sea, land far away is left alone.
+      const old=m.createField(w,h,0.8);
+      m.fillOutlines(old,w,h,square,'land',3,4,{exact:true,overwrite:true});
+      const overwritten={inside:at(old,128,64),beside:at(old,76,64),far:at(old,20,64)};
+      const built=m.createField(w,h,0.8);
+      m.fillOutlines(built,w,h,square,'land',3,4,{exact:true});
+      // Islands with Overwrite over a continent: the ground under the brush
+      // is cleared to the sea first, so the islets stand alone.
+      const plain=m.createField(w,h,m.LAND_LEVEL);
+      m.sprinkleIslands(plain,w,h,128,64,40,1,11);
+      const cleared=m.createField(w,h,m.LAND_LEVEL);
+      m.sprinkleIslands(cleared,w,h,128,64,40,1,11,{overwrite:true});
+      let sea=0,plainSea=0;
+      for(let y=40;y<88;y+=1)for(let x=104;x<152;x+=1){
+        if(at(cleared,x,y)<m.SEA_LEVEL)sea+=1;if(at(plain,x,y)<m.SEA_LEVEL)plainSea+=1;}
+      // The boxes are kept with the drawing.
+      const field=m.createField(32,16);
+      const text=m.serializeDraft(field,32,16,{shapeOptions:{overwrite:{land:true,islands:false,outline:true,bogus:true},exactOutline:true}});
+      const draft=m.deserializeDraft(text);
+      const bare=m.deserializeDraft(m.serializeDraft(field,32,16,{}));
+      process.stdout.write(JSON.stringify({kept:at(kept,128,64),levelled:at(levelled,128,64),
+        deep:at(deep,128,64),exactRow,overwritten,builtInside:at(built,128,64),
+        builtBeside:at(built,76,64),sea,plainSea,farIsland:at(cleared,20,64),
+        saved:JSON.parse(text).shape_options,draft:draft.shapeOptions,bare:bare.shapeOptions,
+        ocean:m.OCEAN_LEVEL,landLevel:m.LAND_LEVEL,seaLevel:m.SEA_LEVEL}));
+    """)
+    assert result["kept"] == pytest.approx(0.85)
+    assert result["levelled"] == pytest.approx(result["landLevel"], abs=1e-6)
+    assert result["deep"] == pytest.approx(result["ocean"], abs=1e-6)
+    ocean, land = result["ocean"], result["landLevel"]
+    assert result["exactRow"] == pytest.approx([ocean, ocean, land, land, land, land, ocean, ocean])
+    assert result["overwritten"]["inside"] == pytest.approx(land)
+    assert result["overwritten"]["beside"] < result["seaLevel"]
+    assert result["overwritten"]["far"] == pytest.approx(0.8)
+    assert result["builtInside"] == pytest.approx(0.8), "without Overwrite the fill builds on the ground"
+    assert result["builtBeside"] == pytest.approx(0.8)
+    assert result["plainSea"] == 0 and result["sea"] > 500
+    assert result["farIsland"] == pytest.approx(land)
+    assert result["saved"] == {"overwrite": ["land", "outline"], "exact_outline": True}
+    assert result["draft"] == {"overwrite": {"land": True, "water": False, "islands": False,
+                                             "outline": True}, "exactOutline": True}
+    assert result["bare"] == {"overwrite": {"land": False, "water": False, "islands": False,
+                                            "outline": False}, "exactOutline": False}
+
+
+def test_the_options_bar_offers_overwrite_and_exact_shape_for_their_tools():
+    result = _run("""
+      const controller=canvasModule.create({...base});
+      controller.open();flush();
+      const brush=nodes['world-canvas-brush'],group=nodes['world-canvas-outline-options'];
+      controller.setTool('islands');flush();
+      nodes['world-canvas-overwrite'].listeners.change({target:{checked:true}});
+      const islands={bar:brush.classList.contains('is-overwrite'),tip:nodes['world-canvas-overwrite-field'].title,
+        state:{...controller.state.overwrite}};
+      controller.setTool('raise');flush();
+      const raise=brush.classList.contains('is-overwrite');
+      controller.setTool('land');flush();
+      const land={checked:nodes['world-canvas-overwrite'].checked,tip:nodes['world-canvas-overwrite-field'].title,
+        hidden:group.hidden};
+      controller.setTool('outline');flush();
+      nodes['world-canvas-outline-exact'].listeners.change({target:{checked:true}});
+      nodes['world-canvas-outline-overwrite'].listeners.change({target:{checked:true}});
+      const outline={hidden:group.hidden,exact:controller.state.exactOutline,
+        overwrite:controller.state.overwrite.outline,
+        shape:nodes['world-canvas-options'].classList.contains('has-shape-options')};
+      process.stdout.write(JSON.stringify({islands,raise,land,outline}));
+    """)
+    assert result["islands"]["bar"] is True
+    assert "islets stand alone" in result["islands"]["tip"]
+    assert result["islands"]["state"]["islands"] is True and result["islands"]["state"]["land"] is False
+    assert result["raise"] is False
+    assert result["land"]["checked"] is False, "each tool keeps its own answer"
+    assert "lowland" in result["land"]["tip"] and result["land"]["hidden"] is True
+    assert result["outline"] == {"hidden": False, "exact": True, "overwrite": True, "shape": True}

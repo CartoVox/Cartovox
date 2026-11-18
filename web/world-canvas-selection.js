@@ -111,7 +111,7 @@
         state.islandMass.fill(0);
         return {
           base: state.islandBase, mass: state.islandMass, rough: state.rough,
-          wrap: wrapsEdges(),
+          wrap: wrapsEdges(), overwrite: overwrites('islands'),
           noiseSeed: (Number.isInteger(state.starterSeed) ? state.starterSeed : 0) + state.strokes * 131 + 29,
         };
       }
@@ -141,6 +141,13 @@
       }
 
 
+      /* Whether a tool's Overwrite box is ticked. The box belongs to the
+         tool in hand, so Alt turning Land into Water keeps Land's answer. */
+      function overwrites(tool = state.tool) {
+        return Boolean(state.overwrite?.[tool]);
+      }
+
+
       function brushAt(x, y) {
         return {
           tool: state.drag?.tool || effectiveTool(),
@@ -152,6 +159,7 @@
           wrap: wrapsEdges(),
           affect: state.affect,
           keepCoast: state.keepCoast,
+          overwrite: overwrites(),
           rough: (state.drag?.tool || effectiveTool()) === 'flatten' ? 0 : state.rough,
           // Anchored to the canvas and the stroke count, so one stroke's
           // dabs share one ragged edge and the next stroke differs.

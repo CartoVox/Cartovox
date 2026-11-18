@@ -6,7 +6,7 @@
   if (root) root.AtlasWorldCanvasDraftCodec = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function draft_codecModule() {
     'use strict';
-    const { DRAFT_VERSION, TOOL_IDS } = typeof module !== 'undefined' && module.exports
+    const { DRAFT_VERSION, OVERWRITE_TOOLS, TOOL_IDS } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-settings.js') : globalThis.AtlasWorldCanvasSettings;
     const {
       normaliseCities, normaliseLabels, normaliseOutlines, normaliseRanges, normaliseRealms,
@@ -65,6 +65,9 @@
           field.buffer, field.byteOffset, field.byteLength))} : {}),
         pending: extra.pending || {},
         tool: extra.tool || 'land',
+        // The shape boxes the author ticked, kept with the drawing: the
+        // tools whose Overwrite is on, and the Outline tool's Exact shape.
+        shape_options: shapeOptionsFor(extra.shapeOptions),
         reference: extra.lossless ? extra.reference || null : null,
         trace_opacity: extra.traceOpacity ?? 0.5,
         detection: extra.lossless ? extra.detection || null : null,
@@ -140,11 +143,34 @@
         outlines: normaliseOutlines(draft.outlines, width, height),
         pending,
         tool: TOOL_IDS.includes(draft.tool) || draft.tool === 'pan' ? draft.tool : 'land',
+        shapeOptions: shapeOptionsFrom(draft.shape_options),
         reference: typeof draft.reference === 'string' ? draft.reference : null,
         drawingBeforeTrace: previous || null,
         traceOpacity: Number.isFinite(draft.trace_opacity) ? clampOpacity(draft.trace_opacity) : 0.5,
       };
     }
     function clampOpacity(value) { return Math.min(1, Math.max(0, value)); }
+
+
+    /* The canvas's shape boxes as the draft writes them: the tools with
+       Overwrite ticked, by name, and the Exact shape box. */
+    function shapeOptionsFor(options) {
+      const overwrite = options?.overwrite || {};
+      return {
+        overwrite: OVERWRITE_TOOLS.filter(tool => overwrite[tool] === true),
+        exact_outline: options?.exactOutline === true,
+      };
+    }
+
+
+    /* The boxes as the canvas holds them: every Overwrite tool answered,
+       unticked unless the draft named it. */
+    function shapeOptionsFrom(raw) {
+      const ticked = Array.isArray(raw?.overwrite) ? raw.overwrite : [];
+      return {
+        overwrite: Object.fromEntries(OVERWRITE_TOOLS.map(tool => [tool, ticked.includes(tool)])),
+        exactOutline: raw?.exact_outline === true,
+      };
+    }
     return { toBase64, fromBase64, serializeDraft, deserializeDraft };
 }));

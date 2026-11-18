@@ -155,7 +155,8 @@
         const feather = Math.max(3, Math.min(40,
           state.radius * (1 - state.hardness) * 0.5));
         const rect = fillOutlines(state.field, state.width, state.height,
-          state.outlines, mode, seed, feather);
+          state.outlines, mode, seed, feather,
+          { exact: state.exactOutline, overwrite: Boolean(state.overwrite?.outline) });
         state.outlines = [];
         state.selected = null;
         state.strokes += 1;

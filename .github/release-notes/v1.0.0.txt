@@ -638,6 +638,14 @@ since Delta V16.
   widen it: letters of a name are no longer read as tree marks. Names whose
   letters run into each other, or two names written over one another, are no
   longer read as an inked river.
+- The Draw canvas has Overwrite, as Sculpt does. Tick it for Land, Water,
+  Islands or Outline and the new ground replaces what is under it instead of
+  building on it: Land brings mountains down to lowland, Water fills deep
+  sea up to open ocean, and new islands or a filled outline stand alone, the
+  old coast round them going under the sea. Each tool keeps its own answer.
+- Outline has Exact shape: the coast is the line you traced, corner to
+  corner, with no soft shore or wobble along it. Both choices are kept with
+  the drawing.
 
 ## The living world
 

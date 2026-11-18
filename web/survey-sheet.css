@@ -2864,7 +2864,8 @@ body.cmdk-open .ui-tip { display: none; }
    still leave the brushes they do not belong to. */
 #app .wc-brush:not(.is-relief) .wc-relief-only,
 #app .wc-brush:not(.is-paint) .wc-paint-only,
-#app .wc-brush:not(.is-flatten) .wc-flatten-only { display: none; }
+#app .wc-brush:not(.is-flatten) .wc-flatten-only,
+#app .wc-brush:not(.is-overwrite) .wc-overwrite-only { display: none; }
 #app .wc-strip-end { position: static; flex: 0 0 auto; max-width: 100%; overflow-x: auto; }
 #app .wc-desk .world-canvas-foot {
   flex-wrap: wrap; flex: 0 0 auto; max-height: 26dvh; overflow-y: auto;

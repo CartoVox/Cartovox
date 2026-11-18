@@ -53,7 +53,13 @@
         `affect` ('all' | 'land' | 'water') and `keepCoast` restrict the
         relief brushes; `rough` (0..1) frays the brush's edge with noise
         anchored to the canvas, so a stroke of dabs shares one ragged coast
-        instead of every dab being its own clean circle. */
+        instead of every dab being its own clean circle.
+
+        `overwrite` (the Land and Water brushes' Overwrite box) replaces the
+        ground instead of building on it: Land brings higher ground down to
+        lowland as well as raising the sea, and Water brings deep sea up to
+        the open ocean's floor as well as drowning land, so what is under
+        the brush becomes the brush's own ground. */
     function stamp(field, width, height, brush) {
       const tool = (PAINT_TOOLS.includes(brush.tool) || brush.tool === 'carve')
         ? brush.tool : 'land';
@@ -64,6 +70,7 @@
       const relief = RELIEF_TOOLS.includes(tool);
       const affect = relief && ['land', 'water'].includes(brush.affect) ? brush.affect : 'all';
       const keepCoast = relief && Boolean(brush.keepCoast);
+      const overwrite = (tool === 'land' || tool === 'water') && Boolean(brush.overwrite);
       const noiseSeed = (Number(brush.seed) || 1) >>> 0;
       const cx = Number(brush.x) || 0;
       const cy = Number(brush.y) || 0;
@@ -110,11 +117,11 @@
           if (affect === 'water' && value >= SEA_LEVEL) continue;
           let next = value;
           if (tool === 'land') {
-            if (value < LAND_LEVEL) {
+            if (value < LAND_LEVEL || overwrite) {
               next = value + (LAND_LEVEL - value) * Math.min(1, amount * 1.6);
             }
           } else if (tool === 'water') {
-            if (value > OCEAN_LEVEL) {
+            if (value > OCEAN_LEVEL || overwrite) {
               next = value - (value - OCEAN_LEVEL) * Math.min(1, amount * 1.6);
             }
           } else if (tool === 'raise') {
