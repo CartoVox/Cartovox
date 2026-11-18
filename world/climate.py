@@ -565,10 +565,24 @@ FRONT_TRAIL_KM = 400.0
 #: whose sea downstream of the spin runs warm by its current gets the full
 #: storm lift at ``EAST_COAST_STORM_WARMTH_C`` of warmth, out of summer,
 #: fading inland over ``EAST_COAST_STORM_REACH_KM``, from the cool season's
-#: ridge poleward (``EAST_COAST_STORM_LAT_DEG``, from the Hadley edge). The
-#: storms over the sea itself are the storm track's: lifted there too, they
-#: rained the current's air out offshore and the coast stayed dry (packet
-#: docs/scientific-evidence/v16-climate-2026-11-10, round three).
+#: ridge poleward (``EAST_COAST_STORM_LAT_DEG``, from the Hadley edge).
+#:
+#: Over the sea the same storms are the winter's. The seas off the east
+#: coasts are the wettest of their latitude, some 1,500-2,000 mm a year at
+#: 30-35° over the Kuroshio and the Gulf Stream against 300-500 over the
+#: eastern subtropical oceans (GPCP; Adler et al. 2018, Atmosphere 9:138),
+#: their winter rain the storms that form and deepen over the currents. The
+#: seasonal-mean westerlies are weak there in winter, so the sea's storm lift
+#: was the basin interior's, and the 30-35° western-boundary seas rained
+#: 1,008 mm, winter their driest season of any side of the basin (Balanced
+#: 1-4). In winter the sea takes the storm factor of the warm current
+#: upstream of it with the spin, full at ``EAST_COAST_STORM_WARMTH_C`` and
+#: decaying downstream as the storm track's storms do (``STORM_DRIFT_KM``);
+#: a coast ends it. Lifted at the equinox too, the sea's storms rained out
+#: the current's air the coast's equinox rain comes from: the 30-35° east
+#: coasts fell from 1,312 to 1,082 mm, as when the storms were spread round
+#: the current (packet docs/scientific-evidence/v16-climate-2026-11-10, round
+#: three; docs/scientific-evidence/v1-b6-rain-2026-11-18).
 EAST_COAST_STORM_WARMTH_C = 1.5
 EAST_COAST_STORM_REACH_KM = 600.0
 EAST_COAST_STORM_LAT_DEG = (-5.0, 2.0)
@@ -3154,12 +3168,15 @@ class Climate:
         """The storm factor, 0-1, of the cool season's storms on the land
         upwind of a warm current (``EAST_COAST_STORM_WARMTH_C``): the sea's
         current warmth carried upstream of the spin over the land, fading
-        over ``EAST_COAST_STORM_REACH_KM``. Nothing in summer, over the sea,
-        or without a sea anomaly and a declination to read."""
+        over ``EAST_COAST_STORM_REACH_KM``; and of the winter's storms over
+        the sea downstream of it, decaying over ``STORM_DRIFT_KM``. Nothing in
+        summer, over the sea at the equinox, or without a sea anomaly and a
+        declination to read."""
         if sst_anomaly is None or decl is None:
             return 0.0
         g, cfg = self.g, self.cfg
         warm = np.where(self.ocean, np.maximum(np.asarray(sst_anomaly, dtype=float), 0.0), 0.0)
+        source = warm.copy()
         h, w = warm.shape
         keep = np.exp(-np.broadcast_to(np.asarray(g.dlon_km, dtype=float), (h, w))[:, 0]
                       / EAST_COAST_STORM_REACH_KM)
@@ -3177,8 +3194,22 @@ class Climate:
         edge = float(cfg.hadley_edge_deg)
         band = smoothstep(edge + EAST_COAST_STORM_LAT_DEG[0],
                           edge + EAST_COAST_STORM_LAT_DEG[1], np.abs(lat))
-        return np.where(self.land, np.clip(warm / EAST_COAST_STORM_WARMTH_C, 0.0, 1.0)
-                        * cool * band, 0.0)
+        coast = np.where(self.land, np.clip(warm / EAST_COAST_STORM_WARMTH_C, 0.0, 1.0)
+                         * cool * band, 0.0)
+        # Over the sea, the winter's storms that form on the warm current
+        # run downstream with the spin and decay as the storm track's do
+        # (``STORM_DRIFT_KM``), each column taking the warmth of the one
+        # upstream of it, one column's fading on; a coast ends them.
+        keep = np.exp(-np.broadcast_to(np.asarray(g.dlon_km, dtype=float), (h, w))[:, 0]
+                      / STORM_DRIFT_KM)
+        ocean = np.asarray(self.ocean, dtype=bool)
+        for k in range(2 * w):
+            column = (k * step) % w
+            carried = np.maximum(source[:, column], source[:, (column - step) % w] * keep)
+            source[:, column] = np.where(ocean[:, column], carried, 0.0)
+        winter = np.clip(-sun * np.sign(lat), 0.0, 1.0)
+        return coast + (np.clip(source / EAST_COAST_STORM_WARMTH_C, 0.0, 1.0)
+                        * winter * band)
 
     def _storm_drift(self, storm, length_km=None, equatorward=False):
         """The storms' frontal lift carried poleward over their lives
