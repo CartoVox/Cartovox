@@ -2,30 +2,30 @@
   "environments": {
     "Pillow 12.2.0, NumPy 2.4.4, FreeType 2.14.3, Matplotlib 3.10.9": {
       "continent": {
-        "companion": "862924f849fc72f3800c9dfbb7552ff3d5ded916cb100b042c9e5cd894fae17f",
-        "named": "cdcc8052eb7a6fd0abc782d2119e528675d43e7209442c4a2ad5382d2806f750"
+        "companion": "fbbfe5b4a171b06eeb7ec868b6904c07af68f1d14a81f8bdbc41f72843723f11",
+        "named": "893e0d747228319892e10b2b81fd7b82c38180fc05a576a88389fae1cc5cd906"
       },
       "region": {
         "companion": "e5d1733dff4e8c3a82e2ca0728500366279794970a05a85b284fcced9eb973ac",
         "named": "a6430ef65696fb8d9060f619f552c1679e857fed5a8c3c65214d85e4666c43c9"
       },
       "world": {
-        "companion": "c89d37ff500adcfed983a4fd42abeef75ade9f5a9101e8a051d9513ce6023881",
-        "named": "19968b5f0de7ff09661108ecf8ba786cae5b108ff86f5774d58693a1bec82ba5"
+        "companion": "01786cc456c26fcff8785b040790d085ebd5e148712ccc9f24a9911cb762d5fa",
+        "named": "3e0c8f0d61da9a3d2c6e0f95c10f4f5bcd447e1d9bb171ba145426c5a554834f"
       }
     },
     "Pillow 12.3.0, NumPy 2.5.3, FreeType 2.14.3, Matplotlib 3.11.2": {
       "continent": {
-        "companion": "862924f849fc72f3800c9dfbb7552ff3d5ded916cb100b042c9e5cd894fae17f",
-        "named": "cdcc8052eb7a6fd0abc782d2119e528675d43e7209442c4a2ad5382d2806f750"
+        "companion": "fbbfe5b4a171b06eeb7ec868b6904c07af68f1d14a81f8bdbc41f72843723f11",
+        "named": "893e0d747228319892e10b2b81fd7b82c38180fc05a576a88389fae1cc5cd906"
       },
       "region": {
         "companion": "e5d1733dff4e8c3a82e2ca0728500366279794970a05a85b284fcced9eb973ac",
         "named": "a6430ef65696fb8d9060f619f552c1679e857fed5a8c3c65214d85e4666c43c9"
       },
       "world": {
-        "companion": "c89d37ff500adcfed983a4fd42abeef75ade9f5a9101e8a051d9513ce6023881",
-        "named": "19968b5f0de7ff09661108ecf8ba786cae5b108ff86f5774d58693a1bec82ba5"
+        "companion": "01786cc456c26fcff8785b040790d085ebd5e148712ccc9f24a9911cb762d5fa",
+        "named": "3e0c8f0d61da9a3d2c6e0f95c10f4f5bcd447e1d9bb171ba145426c5a554834f"
       }
     },
     "Pillow 12.3.0, NumPy 2.5.4, FreeType 2.14.3, Matplotlib 3.11.2": {
@@ -39,7 +39,7 @@
       },
       "world": {
         "companion": "01786cc456c26fcff8785b040790d085ebd5e148712ccc9f24a9911cb762d5fa",
-        "named": "c010a0e81de48dd7a1f36a6d62b043a510839802f1737b710908ecba6c90beb4"
+        "named": "3e0c8f0d61da9a3d2c6e0f95c10f4f5bcd447e1d9bb171ba145426c5a554834f"
       }
     }
   }

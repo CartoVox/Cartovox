@@ -40,6 +40,11 @@ every plate hashes the same as the NumPy 2.5.3 recording.
 Re-recorded 2026-10-29 for the NumPy 2.5.4 environment only: world and
 continent plates draw the rivers their scale calls for
 (world/river_display.py); region plates are unchanged.
+
+Re-recorded 2026-11-18 for all three environments. The named world plate
+now letters both capitals beside their symbols (3c795f91a). The two older
+environments also pick up the October river drawing. The six inspected
+plates agree across environments and between serial and parallel rendering.
 """
 
 from __future__ import annotations
