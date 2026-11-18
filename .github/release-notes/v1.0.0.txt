@@ -909,6 +909,12 @@ since Delta V16.
   the subtropics are about a degree colder, closer to the cold seas off
   California, Morocco, Chile and Namibia. Rain changes little; the
   subtropical lands are slightly drier.
+- The storm belt now runs poleward across each ocean as it crosses it, as it
+  does from Japan to Alaska and from Florida to Norway: the subtropical seas
+  off the west coasts of the continents get about half the rain they did,
+  close to the dry seas off California and Morocco, while the seas off the
+  east coasts get more. The west coasts at 30–35° are a little drier and
+  those at 40–45° a little wetter; the deserts stay as they were.
 - A town where roads meet, or where a road crosses its river, now grows for
   it when the world is built, by up to 30%, instead of only in the city
   builder. The World map, the place's page, the gazetteer, the Compendium,

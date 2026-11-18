@@ -576,6 +576,46 @@ STORM_DRIFT_KM = 3000.0
 #: interiors as they were; at 500 km 20-25° got 918 against Earth's 820
 #: (packet docs/scientific-evidence/v1-climate-2026-11-13).
 FRONT_TRAIL_KM = 400.0
+#: The storm track tilts poleward toward the east across every ocean basin.
+#: Cyclones form off the east coasts, where the westerlies cross the warm
+#: boundary currents, and run north-east (south-east in the south) as they
+#: cross the basin: the North Pacific's track runs from about 38° N off Japan
+#: to 50° N in the Gulf of Alaska, the North Atlantic's from 38° N off Cape
+#: Hatteras to 60° N off Norway, and the southern tracks spiral poleward the
+#: same way (Hoskins & Hodges 2002, J. Atmos. Sci. 59:1041-1061, and 2005,
+#: J. Climate 18:4108-4129; Chang, Lee & Swanson 2002, J. Climate
+#: 15:2163-2183). The eastern subtropical oceans therefore lie under the
+#: subtropical highs' eastern flanks, beyond the storms' reach, and rain
+#: 300-500 mm a year at 30-35° (California, Canaries, Peru-Chile, Benguela;
+#: GPCP, Adler et al. 2018, Atmosphere 9:138), against 1,500-2,000 over the
+#: western-boundary seas. Read from the zonal westerlies alone, the track ran
+#: straight across the basins and the eastern thirds of the 30-35° seas
+#: rained 894 mm, their western thirds 1,253 (Balanced 1-4; packet
+#: docs/scientific-evidence/v1-b14-eastern-rain-2026-11-18).
+#:
+#: Each sea cell of a basin reads the storm factor ``STORM_TRACK_TILT`` km
+#: poleward per km it lies downstream of the basin's middle (equatorward
+#: upstream of it), at most ``STORM_TRACK_TILT_MAX_KM`` either way: 0.15 is
+#: about 1.4° of latitude per 1,000 km, the North Pacific's slope and half
+#: the North Atlantic's. Upstream, the track is not carried into the trades:
+#: its equatorward shift fades out over the band the coast's cool-season
+#: storms form in (``EAST_COAST_STORM_LAT_DEG``, from the Hadley edge). The
+#: winter storms that form over the warm currents (below) climb the same
+#: slope from where they form, the basin's upstream shore. Over land the
+#: shift is the nearest sea's, fading inland over
+#: ``EAST_COAST_STORM_REACH_KM``, so the storms come ashore where they run.
+#: Measured untapered, the western seas' storms reached the trades: the
+#: zonal 20-30° rained 915-926 mm against Earth's 820.
+STORM_TRACK_TILT = 0.15
+STORM_TRACK_TILT_MAX_KM = 900.0
+#: Fronts die on the subtropical highs' eastern flanks: frontal frequency at
+#: 25-35° is greatest over the western and central basins and falls off
+#: over the eastern subtropical oceans, where the descending air of the
+#: highs dissolves them (Berry, Reeder & Jakob 2011, Geophys. Res. Lett.
+#: 38:L04809; Catto et al. 2012). The trailing fronts' reach
+#: (``FRONT_TRAIL_KM``) shortens to ``FRONT_TRAIL_EAST_KM`` from the first
+#: third of a broad basin (``OVERTURNING_BASIN_KM``) to its eastern wall.
+FRONT_TRAIL_EAST_KM = 150.0
 #: Cool-season storms off the east coasts. A seasonal-mean wind blows off a
 #: subtropical east coast in winter and at the equinoxes, so its storm
 #: lift, read from the mean westerlies, was weak there, and its offshore
@@ -2549,14 +2589,23 @@ class Climate:
         # storms run along its easterlies, and sinking air holds it back like
         # every other lift. The storms then travel poleward past the trough
         # (``_storm_drift``) and trail their cold fronts equatorward
-        # (``FRONT_TRAIL_KM``).
+        # (``FRONT_TRAIL_KM``, shorter on the basins' eastern sides:
+        # ``FRONT_TRAIL_EAST_KM``), and the track tilts poleward toward the
+        # east across each basin (``STORM_TRACK_TILT``).
         westerly = g.smooth_km(surface_u * self.spin, STORM_TRACK_SMOOTHING_KM)
         storm = np.clip(westerly / STORM_TRACK_WESTERLY_MS, 0.0, 1.0)
-        storm = np.maximum(self._storm_drift(storm),
-                           self._storm_drift(storm, FRONT_TRAIL_KM,
-                                             equatorward=True))
-        # Cool-season storms off the east coasts (``EAST_COAST_STORM_WARMTH_C``).
-        storm = np.maximum(storm, self._east_coast_storms(sst_anomaly, decl))
+        trail = self._storm_drift(storm, FRONT_TRAIL_KM, equatorward=True)
+        eastern = self._basin_tilt()["eastern"]
+        trail = trail + eastern * (self._storm_drift(
+            storm, FRONT_TRAIL_EAST_KM, equatorward=True) - trail)
+        storm = self._tilted(np.maximum(self._storm_drift(storm), trail), "track")
+        trail = eastern = None
+        # Cool-season storms off the east coasts (``EAST_COAST_STORM_WARMTH_C``),
+        # over the sea climbing the track's slope from where they form.
+        coast = np.broadcast_to(self._east_coast_storms(sst_anomaly, decl), storm.shape)
+        at_sea = np.where(self.ocean, coast, 0.0)
+        storm = np.maximum(storm, np.where(self.ocean, self._tilted(at_sea, "formed"), coast))
+        coast = at_sea = None
         # Easterly waves and tropical cyclones in the warm trades
         # (``TROPICAL_WAVE_LIFT``), read with the same spin.
         alat = np.abs(self.belt_lat_deg)
@@ -3285,6 +3334,86 @@ class Climate:
         return coast + (np.clip(source / EAST_COAST_STORM_WARMTH_C, 0.0, 1.0)
                         * winter * band)
 
+    def _basin_tilt(self):
+        """The storm track's tilt across the ocean basins
+        (``STORM_TRACK_TILT``), fixed for the world and kept: for each cell
+        the fractional row it reads its storm factor from (``"track"``, and
+        ``"formed"`` for the storms that form over the currents); and ``"eastern"``,
+        0-1, how far the cell lies into a broad basin's eastern two thirds
+        (``FRONT_TRAIL_EAST_KM``). Distances run along each row to the walls
+        that bound a basin (``_basin_barrier``) in the spin's frame, so a
+        retrograde world's track tilts the other way. A row of unbroken sea
+        has no basin and no tilt."""
+        kept = getattr(self, "_tilt_kept", None)
+        if kept is not None:
+            return kept
+        g = self.g
+        h, w = self.land.shape
+        barrier = self._basin_barrier()
+        walls = barrier if self.spin > 0 else barrier[:, ::-1]
+        columns = np.arange(2 * w)
+        twice = np.concatenate([walls, walls], axis=1)
+        following = np.minimum.accumulate(
+            np.where(twice, columns[None, :], 3 * w)[:, ::-1], axis=1)[:, ::-1][:, :w]
+        previous = np.maximum.accumulate(
+            np.where(twice, columns[None, :], -1), axis=1)[:, w:]
+        here = np.arange(w)[None, :]
+        dx = np.broadcast_to(np.asarray(g.dlon_km, dtype=float), (h, w))
+        from_east = (following - here) * dx
+        from_west = (here + w - previous) * dx
+        if self.spin <= 0:
+            from_east, from_west = from_east[:, ::-1], from_west[:, ::-1]
+        sea = np.asarray(self.ocean, dtype=bool)
+        basin = walls.any(axis=1)[:, None] & sea
+        span = from_west + from_east
+        limit = STORM_TRACK_TILT_MAX_KM
+        # Poleward downstream of the basin's middle, equatorward upstream,
+        # but not into the trades.
+        track = np.clip(STORM_TRACK_TILT * (from_west - 0.5 * span), -limit, limit)
+        edge = float(self.cfg.hadley_edge_deg)
+        lo, hi = EAST_COAST_STORM_LAT_DEG
+        trades = smoothstep(edge + lo, edge + hi, np.abs(self.belt_lat_deg))
+        track = np.where(basin, np.where(track < 0.0, track * trades, track), 0.0)
+        formed = np.where(basin, np.minimum(STORM_TRACK_TILT * from_west, limit), 0.0)
+        third = from_west / np.maximum(span, 1.0)
+        eastern = np.where(basin, smoothstep(1.0 / 3.0, 1.0, third)
+                           * smoothstep(*OVERTURNING_BASIN_KM, span), 0.0)
+
+        # Over land, the nearest sea's, fading inland.
+        share = g.smooth_km(sea.astype(float), STORM_TRACK_SMOOTHING_KM)
+        inland = np.exp(-self.dist_to_sea / EAST_COAST_STORM_REACH_KM)
+
+        def ashore(field):
+            spread = g.smooth_km(np.where(sea, field, 0.0), STORM_TRACK_SMOOTHING_KM)
+            return np.where(sea, field, spread / np.maximum(share, 1e-6) * inland)
+
+        track, eastern = ashore(track), ashore(eastern)
+        # Rows run north to south; neither shift crosses the equator.
+        half = h // 2
+        rows = np.arange(h, dtype=float)[:, None]
+        north = rows < half
+
+        def source(shift_km):
+            at = np.where(north, rows + shift_km / g.dlat_km, rows - shift_km / g.dlat_km)
+            return np.where(north, np.clip(at, 0.0, half - 1.0), np.clip(at, h - half, h - 1.0))
+
+        self._tilt_kept = {"track": source(track), "formed": source(formed),
+                           "eastern": eastern}
+        return self._tilt_kept
+
+    def _tilted(self, field, kind):
+        """``field`` read along the tilted storm track (``_basin_tilt``):
+        linearly between the two rows either side of the cell's source row,
+        both in the cell's own hemisphere."""
+        at = self._basin_tilt()[kind]
+        h = at.shape[0]
+        low = np.floor(at).astype(np.intp)
+        last = np.where(np.arange(h) < h // 2, h // 2 - 1, h - 1)[:, None]
+        high = np.minimum(low + 1, last)
+        share = at - low
+        cols = np.arange(field.shape[1])[None, :]
+        return field[low, cols] * (1.0 - share) + field[high, cols] * share
+
     def _storm_drift(self, storm, length_km=None, equatorward=False):
         """The storms' frontal lift carried poleward over their lives
         (``STORM_DRIFT_KM``): each latitude sees the strongest storm factor
@@ -3455,6 +3584,9 @@ class Climate:
         surface_ratio = self._surface_wind_ratio()
         rise_ground = self._rain_rise_ground()
         terrain_gradient = self._rain_terrain_gradient(rise_ground)
+        # Kept on the climate before the seasons start, so every season's
+        # worker reads the one tilt (``_basin_tilt``).
+        self._basin_tilt()
 
         # Pass 1: temperature and winds without ocean currents, so we can build
         # the currents; pass 2 folds the resulting SST anomalies back in.
