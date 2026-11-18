@@ -1432,6 +1432,11 @@ def library_summary(world_id: str, world_dir: str,
         out["size"] = disc_label(record["disc"])
         out["shape"] = "disc"
         out["disc"] = dict(record["disc"])
+        # Its card is framed a little past the rim (the title screen's
+        # first paint relies on that); the Library enlarges it by this
+        # share's inverse so the disc, not its frame, fills the card.
+        from .title_picture import rim_share
+        out["picture_rim_share"] = round(rim_share(record["disc"]), 4)
     rid, level = record.get("region"), record.get("level")
     if rid and level in rm.DETAIL_LEVELS:
         out["status"] = home_state(world_dir, str(rid), str(level))

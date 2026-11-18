@@ -929,3 +929,46 @@ def test_an_archived_card_offers_restore_beside_open():
     assert 'class="btn btn-ghost" data-ui-action="archive-world"' not in result["main"]
     assert 'class="btn btn-ghost" data-ui-action="archive-world" data-world-id="kept" data-archived="false"' in result["archived"]
     assert ">Restore</button>" in result["archived"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_disc_card_is_enlarged_to_its_rim_and_other_shapes_are_not():
+    """Owner report (2026-11-18): the latest-world card showed a disc small
+    in a big frame. A disc's card is framed a little past its rim, so its
+    picture is enlarged by the rim share's inverse; a globe, a flat sheet and
+    a region fill the frame as they are."""
+    result = _run_library("""
+        const node = {innerHTML: '', hidden: true, classList: {add() {}, remove() {}},
+                      style: {setProperty() {}, removeProperty() {}}, querySelectorAll() { return []; }};
+        const shown = world => {
+          library.create({
+            document: {getElementById: id => id === 'library-continue' ? node : null},
+            state: {}, elements: {}, value: String, displayUnit: () => '',
+          }).render([world]);
+          return node.innerHTML;
+        };
+        return {
+          disc: shown({id: 'd', name: 'D', ready: true, stats: {}, region_world: {
+            shape: 'disc', picture: '/api/worlds/d/region-world/picture', picture_rim_share: 0.9434}}),
+          region: shown({id: 'r', name: 'R', ready: true, stats: {}, region_world: {
+            picture: '/api/worlds/r/region-world/picture'}}),
+          flat: shown({id: 'f', name: 'F', ready: true, stats: {}, flat_world: {sheet_km: [6000, 4000]}}),
+        };
+    """)
+    assert 'class="card-picture-rim" style="--card-picture-zoom: 1.0600"' in result["disc"]
+    assert 'src="/api/worlds/d/region-world/picture"' in result["disc"]
+    for shape in ("region", "flat"):
+        assert "card-picture-rim" not in result[shape]
+    assert 'src="/api/worlds/f/file/02_biomes.png?caption=0"' in result["flat"]
+
+
+def test_every_card_picture_fills_its_frame():
+    """The continue band covers its 2:1 frame as the shelf's cards do (it
+    letterboxed a flat sheet or a disc), a disc is enlarged with ``scale``
+    so the card's hover transform is untouched, and a list row's height is
+    its words', never its picture's shape."""
+    css = (WEB / "library-workspace.css").read_text(encoding="utf-8")
+    assert "#app .library-continue-media img { display: block; width: 100%; height: 100%; object-fit: cover; }" in css
+    assert "object-fit: contain" not in css.split("/* --- continue")[1].split("#app .library-continue-body")[0]
+    assert "scale: var(--card-picture-zoom, 1)" in css
+    assert "#app #archive-grid.is-list .card-media-open { position: absolute; inset: 0; }" in css

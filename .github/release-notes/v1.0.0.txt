@@ -743,3 +743,12 @@ since Delta V16.
   or download anyway. Both are in Export › Presets as Ebook (EPUB) and
   Kindle. Comments and unaccepted suggestions are never included; footnotes
   become pop-up notes unless you choose to leave them out.
+
+## Saving, updating and the Library
+
+- Every world's picture fills its Library card the same way. A disc world
+  showed as a small disc in a wide empty frame on the Continue card; it now
+  fills the card edge to edge, centred, on the Continue card, the shelf and
+  the list. A flat world or a region whose map is not twice as wide as it is
+  tall fills the Continue card instead of sitting beside an empty band, and
+  every row of the list view is the same height whatever the world's shape.

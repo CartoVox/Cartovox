@@ -634,3 +634,20 @@ def test_a_candidate_preview_is_drawn_sharp_at_the_card_size(small_world):
     urls = rw._previews(str(world), fields, rows[:3], size)
     assert len(urls) == 3
     assert all(base64.b64decode(url.split(",", 1)[1])[:2] == b"\xff\xd8" for url in urls)
+
+
+def test_a_disc_world_card_says_how_far_past_its_rim_its_picture_is_framed():
+    """The Library enlarges a disc's card until its rim meets the frame
+    (web/library.js coverFor); the card itself stays framed past the rim,
+    as the title screen's first paint expects."""
+    from world.disc_worlds import FRAME_PAST_RIM
+    from world.title_picture import rim_share
+    disc = {"rim_deg": 27.0, "diameter_km": 3000.0, "rim_km": 1500.0}
+    record = {"size": {"width": 3180, "height": 3180, "unit": "km",
+                       "width_km": 3180.0, "height_km": 3180.0}, "disc": disc}
+    summary = rw.library_summary("w", "/nonexistent", {rw.MANIFEST_KEY: record})
+    assert summary["shape"] == "disc"
+    assert summary["picture_rim_share"] == round(rim_share(disc), 4)
+    assert summary["picture_rim_share"] == pytest.approx(1 / FRAME_PAST_RIM, abs=1e-4)
+    plain = rw.library_summary("w", "/nonexistent", {rw.MANIFEST_KEY: {"size": record["size"]}})
+    assert "picture_rim_share" not in plain

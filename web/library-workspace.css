@@ -59,7 +59,14 @@
   background: transparent;
   cursor: pointer;
 }
-#app .library-continue-media img { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* Every world's picture fills the band as a globe's 2:1 sheet does: a flat
+   sheet or a region of another shape is cropped, not letterboxed. */
+#app .library-continue-media img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* A disc's card is framed a little past its rim: enlarged until the rim
+   meets the frame's sides, centred (library.js coverImage). `scale` leaves
+   the card's own hover transform alone. */
+#app .card-media img.card-picture-rim,
+#app .library-continue-media img.card-picture-rim { object-fit: cover; scale: var(--card-picture-zoom, 1); }
 #app .library-continue-media.has-book-cover {
   display: grid; place-items: center; height: 280px; aspect-ratio: auto;
   container-type: size;
@@ -540,6 +547,9 @@
 #app #archive-grid.is-list .world-card { display: grid; grid-template-columns: 160px minmax(0, 1fr); align-items: stretch; }
 #app #archive-grid.is-list .world-card:hover { transform: none; }
 #app #archive-grid.is-list .card-media { aspect-ratio: auto; min-height: 80px; }
+/* The row's words set its height, never the picture's own shape: a disc's
+   square card made its row twice a globe's. */
+#app #archive-grid.is-list .card-media-open { position: absolute; inset: 0; }
 #app #archive-grid.is-list .card-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

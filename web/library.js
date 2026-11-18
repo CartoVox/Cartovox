@@ -359,18 +359,27 @@
     /* A card shows its world's biomes sheet without its title band, never
        the lens last tried in the viewer; a region world, its region, and
        never the planet it sits on: until its region is drawn the card has
-       no picture. */
+       no picture. Every picture fills its frame as a globe's does; a disc's
+       card is framed a little past its rim, so it is enlarged until the rim
+       meets the frame's sides (world/region_worlds.py picture_rim_share). */
     function coverFor(w) {
       const encodedWorldId = encodeURIComponent(w.id);
       const showcase = w.showcase;
       const coverUrl = showcase && design?.imageUrl(w.id, showcase.style?.cover_image);
       const region = w.region_world;
+      const rim = !coverUrl && Number(region?.picture_rim_share);
       return {
         showcase,
         book: showcase?.kind === 'book' && design ? design.coverHtml(w.id, showcase, showcase.style) : '',
         thumb: coverUrl || (region ? region.picture || '' : `/api/worlds/${encodedWorldId}/file/02_biomes.png?caption=0`),
         fallback: region ? '' : `/api/worlds/${encodedWorldId}/file/01_relief.png?caption=0`,
+        zoom: rim > 0 && rim < 1 ? 1 / rim : 0,
       };
+    }
+
+    function coverImage(cover) {
+      const zoom = cover.zoom ? ` class="card-picture-rim" style="--card-picture-zoom: ${cover.zoom.toFixed(4)}"` : '';
+      return `<img src="${escapeHtml(cover.thumb)}" alt=""${zoom} data-thumb-fallback="${escapeHtml(cover.fallback)}">`;
     }
 
     function wireThumbFallbacks(rootNode) {
@@ -605,7 +614,7 @@
         <button type="button" class="library-continue-media${cover.book ? ' has-book-cover' : ''}"
                 aria-label="${escapeHtml(t('Resume {name}', { name: world.name || '' }))}" tabindex="-1"
                 data-ui-action="open-world" data-world-id="${worldId}">
-          ${cover.book || `<img src="${escapeHtml(cover.thumb)}" alt="" data-thumb-fallback="${escapeHtml(cover.fallback)}">`}
+          ${cover.book || coverImage(cover)}
         </button>
         <div class="library-continue-body">
           <div class="library-continue-lead">
@@ -773,7 +782,7 @@
                 : `<button class="card-media-open" type="button"
                            aria-label="${escapeHtml(t('Open {name}', { name: w.name }))}"
                            data-ui-action="open-world" data-world-id="${worldId}">
-                     ${cover.book || `<img src="${escapeHtml(cover.thumb)}" alt="" data-thumb-fallback="${escapeHtml(cover.fallback)}">`}
+                     ${cover.book || coverImage(cover)}
                    </button>`}
               ${pending ? '' : `<button class="card-fav ${w.is_favorite ? 'starred' : ''}"
                       title="${escapeHtml(w.is_favorite ? t('Remove from favourites') : t('Add to favourites'))}"
