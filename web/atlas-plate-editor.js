@@ -756,7 +756,9 @@
 
       const framing = section(t('Frame'));
       if (isWorld()) {
-        framing.appendChild(el('p', 'atlas-label-hint', t('A world sheet keeps its projection’s frame; its title and layers can still change.')));
+        framing.appendChild(el('p', 'atlas-label-hint', view.data?.sheet_km
+          ? t('A flat world’s world sheet is the whole sheet; its title and layers can still change.')
+          : t('A world sheet keeps its projection’s frame; its title and layers can still change.')));
         target.appendChild(framing);
         return;
       }
@@ -774,13 +776,35 @@
         next[part][index] = value;
         saveFrame(next);
       };
-      grid.append(
-        field(t('Centre latitude'), numberInput('frame-lat', Number(edit.centre[0].toFixed(3)), -89, 89, 0.1, update(0, 'centre'))),
-        field(t('Centre longitude'), numberInput('frame-lon', Number(edit.centre[1].toFixed(3)), -180, 180, 0.1, update(1, 'centre'))),
-        field(t('Height (degrees)'), numberInput('frame-height', Number(edit.extent[0].toFixed(3)), 0.2, 180, 0.5, update(0, 'extent'))),
-        field(t('Width (degrees)'), numberInput('frame-width', Number(edit.extent[1].toFixed(3)), 0.2, 360, 0.5, update(1, 'extent'))),
-        field(t('Turn (degrees)'), numberInput('frame-turn', Number(edit.rotation || 0), -180, 180, 1,
-          value => saveFrame({ ...edit, rotation: value }))));
+      const sheet = view.data?.sheet_km;
+      if (Array.isArray(sheet) && sheet.length === 2) {
+        /* A flat world's frame in km on its sheet: a frame degree is a fixed
+           number of km across (width / 360) and down (height / 180). */
+        const [sheetW, sheetH] = sheet.map(Number);
+        const across = sheetW / 360;
+        const down = sheetH / 180;
+        const km = (value, per) => Math.round(value * per);
+        const updateKm = (index, part, per) => value => update(index, part)(value / per);
+        grid.append(
+          field(t('Middle, km east of the sheet’s middle'), numberInput('frame-east-km', km(edit.centre[1], across),
+            -sheetW / 2, sheetW / 2, 10, updateKm(1, 'centre', across))),
+          field(t('Middle, km north of the sheet’s middle'), numberInput('frame-north-km', km(edit.centre[0], down),
+            -sheetH / 2, sheetH / 2, 10, updateKm(0, 'centre', down))),
+          field(t('Frame height (km)'), numberInput('frame-height-km', km(edit.extent[0], down), Math.ceil(0.2 * down),
+            sheetH, 10, updateKm(0, 'extent', down))),
+          field(t('Frame width (km)'), numberInput('frame-width-km', km(edit.extent[1], across), Math.ceil(0.2 * across),
+            sheetW, 10, updateKm(1, 'extent', across))),
+          field(t('Turn (degrees)'), numberInput('frame-turn', Number(edit.rotation || 0), -180, 180, 1,
+            value => saveFrame({ ...edit, rotation: value }))));
+      } else {
+        grid.append(
+          field(t('Centre latitude'), numberInput('frame-lat', Number(edit.centre[0].toFixed(3)), -89, 89, 0.1, update(0, 'centre'))),
+          field(t('Centre longitude'), numberInput('frame-lon', Number(edit.centre[1].toFixed(3)), -180, 180, 0.1, update(1, 'centre'))),
+          field(t('Height (degrees)'), numberInput('frame-height', Number(edit.extent[0].toFixed(3)), 0.2, 180, 0.5, update(0, 'extent'))),
+          field(t('Width (degrees)'), numberInput('frame-width', Number(edit.extent[1].toFixed(3)), 0.2, 360, 0.5, update(1, 'extent'))),
+          field(t('Turn (degrees)'), numberInput('frame-turn', Number(edit.rotation || 0), -180, 180, 1,
+            value => saveFrame({ ...edit, rotation: value }))));
+      }
       framing.appendChild(grid);
       if (edit.rotation) {
         framing.appendChild(el('p', 'atlas-label-hint', t('A turned plate has no closer looks.')));

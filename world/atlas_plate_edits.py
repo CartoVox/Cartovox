@@ -1274,7 +1274,12 @@ def editor_state(world_dir: str, stem: str = "") -> Dict[str, Any]:
             listed.append({"file": added["file"], "title": added["title"], "kind": added.get("kind") or "region",
                            "added": True, "removed": False, "not_drawn": True})
     listed.sort(key=lambda row: row["file"])
+    from .planar_grid import sheet_of
+    sheet = sheet_of(world_dir)
     return {
+        # A flat world's sheet, km across and down: the editor frames its
+        # plates in km (a frame degree is a fixed number of km on a sheet).
+        **({"sheet_km": [sheet.width_km, sheet.height_km]} if sheet is not None else {}),
         "edits": doc,
         "plate": stem,
         "record": {key: record.get(key) for key in ("kind", "title", "mode", "region", "planned_region",

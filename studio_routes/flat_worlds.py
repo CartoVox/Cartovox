@@ -272,6 +272,19 @@ RENDER_TOOLS = frozenset({"render-studio/view", "render-studio/job", "render-stu
 RENDER_ACTIONS = frozenset({"render-studio/plan", "render-studio/preview",
                             "render-studio/preview-layers"})
 
+#: The atlas on a flat world (section 13 of docs/design/flat-worlds.md):
+#: the build frames its plates on the sheet in km (world/flat_atlas.py),
+#: the renderer draws them flat with a km grid and a km scale bar, and the
+#: label editor, the plate editor, closer looks, the bound atlas and the
+#: plates' freshness read them as a globe's.
+ATLAS_READS = frozenset({"plates", "atlas-labels", "atlas-plate-edits", "plate-poster",
+                         "plate-preview/{path}", "plate-zoom", "plate-zoom/block",
+                         "plate-zoom/labels"})
+ATLAS_MUTATIONS = frozenset({"atlas-labels", "atlas-plate-edits"})
+ATLAS_EXPORTS = frozenset({"export/atlas_pdf", "export/atlas_pdf/plan"})
+ATLAS_JOBS = frozenset({"atlas/render-deferred", "atlas/render-unlabelled",
+                        "atlas/render-variants", "export/atlas_pdf"})
+
 #: Let through: these routes read the author's own files (writing,
 #: measurements, pins, presentation), the saved archive's plain fields, the
 #: climate a flat world saves (:data:`CLIMATE_READS`) or its peoples
@@ -284,22 +297,23 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "manuscript", "manuscript/chapter", "manuscript/history", "manuscript/search",
         "manuscript/text", "manuscript/export", "manuscript/ebook-check", "manuscript/links", "manuscript/glossary",
     }) | CLIMATE_READS | PEOPLE_READS | REGION_READS | NATION_READS | TRAVEL_READS
-    | HISTORY_READS,
+    | HISTORY_READS | ATLAS_READS,
     "world_exports": frozenset({"export/heightmap", "export/project_backup", "recipe",
-                                "codex/zip"}),
+                                "codex/zip"}) | ATLAS_EXPORTS,
     "world_mutations": frozenset({
         "", "map-measurements", "presentation", "manuscript", "lore_overrides",
         "lore_overrides/merge", "weather-year/sheet",
         # Renaming in the Naming studio, one name or a batch (P5b).
         "names", "names/batch",
-    }) | NATION_MUTATIONS | frozenset({"history/pins"}),
+    }) | NATION_MUTATIONS | frozenset({"history/pins"}) | ATLAS_MUTATIONS,
     # P4: the Climate Lab's comparison answers a flat world from its own
     # climate (world/flat_lab.py, through world/climate_lab.py).
     "world_actions": frozenset({"place-shortlists", "sync-safety", "writing/import",
                                 "climate-compare"}) | NATION_ACTIONS | TRAVEL_ACTIONS
     | RENDER_ACTIONS,
     "world_tools": RENDER_TOOLS,
-    "jobs": frozenset({"flat-sculpt", "duplicate", "history/run", "render-studio/render"}),
+    "jobs": frozenset({"flat-sculpt", "duplicate", "history/run", "render-studio/render"})
+    | ATLAS_JOBS,
 }
 
 
