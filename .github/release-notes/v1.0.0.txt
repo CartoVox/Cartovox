@@ -538,6 +538,11 @@ since Delta V16.
 
 ## Speed and memory
 
+- The build window's progress bar moves more evenly. It now counts each step
+  by what it takes in today's builds rather than in October's, when the
+  climate was half of a Full world: the bar no longer hurries through the
+  climate and then waits on the maps, and its time left is closer from the
+  start, on a machine without the fast climate solver too.
 - Biome, soil and resource maps retain unchanged colour blocks during a
   rebuild, while redrawing current rivers, labels and other overlays.
 - Rebuilds reuse unchanged settlements' goods decisions, saved-field Checks

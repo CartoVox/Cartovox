@@ -35,62 +35,80 @@ FAMILY = {
     "local_rebuild": "local_rebuild",
 }
 
-# Measured 18 October 2026 on the reference machine (world/generation_preflight
-# REFERENCE_MACHINE) with the compiled transport kernel, from main at 56501422:
-# Studio's starter brief, seed 20260914, each tier's new world, then the same
-# world rebuilt whole with nine mountain edits (three drawn ranges, six peaks)
-# and rebuilt locally with one peak. The record and the replay of each run's
-# progress are in docs/scientific-evidence/estimates-memory-2026-10-18.
-# Shares of the build's wall clock from its first phase to its last; the
-# rebuild pipeline counts dossier, lore and handbooks under "names" and the
-# roads and realms under "fantasy", as world/progress.py's RESIM_PIPELINE does.
+# Re-derived 17 November 2026 (generator epoch 193) from the phases today's
+# pipeline records in build_history.json, on the reference machine (M5 Pro):
+#
+# - Quick, every family, measured: Balanced seed 4242 at 720 x 360, the two
+#   new worlds, three whole rebuilds and ten local rebuilds of one Paint land
+#   stroke that the routing measurements built that day; each
+#   phase is the median over the family's runs (new worlds 34.4 and 29.6 s,
+#   whole rebuilds 27.2-30.7 s, local rebuilds 22.6-26.4 s).
+# - Sketch new world, measured: Studio's starter brief, seed 20260914, one
+#   build through scripts/benchmark_generation.py (14.7 s, 14.4 s in phases).
+# - Full new world: its two climate phases are the 13 November tier
+#   reference's (docs/PERFORMANCE.md: 16.1 and 21.5 s of 95.8 s); every other
+#   phase is today's Quick phase times the October ratio of its Full share to
+#   its Quick share (how that phase grows from Quick to Full), scaled to fill
+#   the rest.
+# - Sketch and Full rebuilds and local rebuilds: today's Quick phases times
+#   the October ratio of that tier's share to Quick's, normalised; a Full
+#   whole rebuild's two climate phases take the Full new world's seconds,
+#   since both solve the same climate. The same ratio applied to the Quick
+#   new world gives the measured Sketch new world within 0.04 of every share.
+#
+# Since the 18 October figures these replace (main at 56501422, the record in
+# docs/scientific-evidence/estimates-memory-2026-10-18), the compiled kernels
+# took the climate from about half of a Full build to two-fifths, and the
+# data maps and styles grew while the lore and handbooks shrank, so the bar
+# sat on the maps and raced through the climate. Shares of the build's wall
+# clock from its first phase to its last; the rebuild pipeline counts dossier,
+# lore and handbooks under "names" and the roads and realms under "fantasy",
+# as world/progress.py's RESIM_PIPELINE does. A "sculpt" phase is a local
+# rebuild's ground read back and worn again before the climate opens.
 PHASE_SHARES: Dict[str, Dict[str, Dict[str, float]]] = {
     "generation": {
-        "sketch": {"tectonics": .033, "climate": .053, "glaciation": .002, "hydrology": .019,
-                   "climate_final": .062, "biomes": .005, "resources": .043,
-                   "civilisation": .007, "fantasy": .008, "settlement": .020, "names": .050,
-                   "dossier": .006, "lore": .253, "maps": .097, "handbooks": .219,
-                   "styles": .122},
-        "quick": {"tectonics": .074, "climate": .179, "glaciation": .003, "hydrology": .040,
-                  "climate_final": .149, "biomes": .010, "resources": .054,
-                  "civilisation": .008, "fantasy": .015, "settlement": .018, "names": .033,
-                  "dossier": .010, "lore": .148, "maps": .075, "handbooks": .070,
-                  "styles": .114},
-        "full": {"tectonics": .070, "climate": .323, "glaciation": .005, "hydrology": .050,
-                 "climate_final": .193, "biomes": .011, "resources": .048,
-                 "civilisation": .007, "fantasy": .015, "settlement": .018, "names": .018,
-                 "dossier": .009, "lore": .068, "maps": .044, "handbooks": .023,
-                 "styles": .097},
+        "sketch": {"tectonics": .028, "climate": .056, "glaciation": .002, "hydrology": .042,
+                   "climate_final": .097, "biomes": .007, "resources": .042,
+                   "civilisation": .014, "fantasy": .002, "settlement": .021, "names": .097,
+                   "dossier": .007, "lore": .042, "maps": .326, "handbooks": .014,
+                   "styles": .203},
+        "quick": {"tectonics": .041, "climate": .118, "glaciation": .006, "hydrology": .068,
+                  "climate_final": .191, "biomes": .011, "resources": .060,
+                  "civilisation": .013, "fantasy": .003, "settlement": .024, "names": .068,
+                  "dossier": .005, "lore": .043, "maps": .205, "handbooks": .006,
+                  "styles": .138},
+        "full": {"tectonics": .044, "climate": .168, "glaciation": .012, "hydrology": .095,
+                 "climate_final": .224, "biomes": .014, "resources": .060,
+                 "civilisation": .012, "fantasy": .004, "settlement": .027, "names": .042,
+                 "dossier": .005, "lore": .022, "maps": .135, "handbooks": .002,
+                 "styles": .134},
     },
     "rebuild": {
-        "sketch": {"tectonics": .033, "sculpt": .001, "climate": .054, "glaciation": .002,
-                   "hydrology": .020, "climate_final": .058, "biomes": .006,
-                   "resources": .048, "civilisation": .006, "fantasy": .027, "names": .329,
-                   "maps": .282, "styles": .136},
-        "quick": {"tectonics": .059, "sculpt": .002, "climate": .172, "glaciation": .004,
-                  "hydrology": .038, "climate_final": .171, "biomes": .012,
-                  "resources": .063, "civilisation": .009, "fantasy": .036, "names": .221,
-                  "maps": .099, "styles": .115},
-        "full": {"tectonics": .083, "sculpt": .002, "climate": .313, "glaciation": .004,
-                 "hydrology": .049, "climate_final": .207, "biomes": .012, "resources": .051,
-                 "civilisation": .007, "fantasy": .039, "names": .105, "maps": .058,
-                 "styles": .071},
+        "sketch": {"tectonics": .024, "sculpt": .002, "climate": .039, "glaciation": .003,
+                   "hydrology": .035, "climate_final": .063, "biomes": .005,
+                   "resources": .046, "civilisation": .009, "fantasy": .025, "names": .115,
+                   "maps": .467, "styles": .167},
+        "quick": {"tectonics": .047, "sculpt": .002, "climate": .134, "glaciation": .007,
+                  "hydrology": .072, "climate_final": .199, "biomes": .011,
+                  "resources": .065, "civilisation": .014, "fantasy": .036, "names": .083,
+                  "maps": .178, "styles": .152},
+        "full": {"tectonics": .085, "sculpt": .002, "climate": .144, "glaciation": .009,
+                 "hydrology": .119, "climate_final": .192, "biomes": .014, "resources": .068,
+                 "civilisation": .014, "fantasy": .050, "names": .051, "maps": .132,
+                 "styles": .120},
     },
     # A local rebuild solves no plates and no glaciers and runs the climate
-    # once; its edit here reached 6-8% of the land. "sculpt" is its ground
-    # read back and worn again before the climate opens: 2.7 s of 19.6 at
-    # Sketch, 9.5 of 52.7 at Quick and 28.7 of 106.7 at Full (seed 11, one
-    # 500 m peak, 11 November 2026); the other shares are scaled to make room.
+    # once, over the edit's reach.
     "local_rebuild": {
-        "sketch": {"sculpt": .140, "climate": .158, "hydrology": .031, "biomes": .009,
-                   "resources": .070, "civilisation": .007, "fantasy": .048, "names": .142,
-                   "maps": .190, "styles": .205},
-        "quick": {"sculpt": .180, "climate": .107, "hydrology": .062, "biomes": .017,
-                  "resources": .086, "civilisation": .008, "fantasy": .051, "names": .134,
-                  "maps": .145, "styles": .210},
-        "full": {"sculpt": .270, "climate": .128, "hydrology": .080, "biomes": .020,
-                 "resources": .081, "civilisation": .007, "fantasy": .052, "names": .108,
-                 "maps": .080, "styles": .174},
+        "sketch": {"sculpt": .150, "climate": .162, "hydrology": .035, "biomes": .009,
+                   "resources": .080, "civilisation": .012, "fantasy": .033, "names": .107,
+                   "maps": .234, "styles": .178},
+        "quick": {"sculpt": .193, "climate": .110, "hydrology": .070, "biomes": .018,
+                  "resources": .099, "civilisation": .013, "fantasy": .035, "names": .101,
+                  "maps": .179, "styles": .182},
+        "full": {"sculpt": .289, "climate": .131, "hydrology": .090, "biomes": .021,
+                 "resources": .093, "civilisation": .011, "fantasy": .036, "names": .081,
+                 "maps": .098, "styles": .150},
     },
 }
 
@@ -118,10 +136,12 @@ REFERENCE_SECONDS: Dict[str, Dict[str, float]] = {
 }
 
 #: How much longer the two climate phases take without the compiled transport
-#: kernel, from the 16 October reference builds (docs/PERFORMANCE.md: climate
-#: and final climate 2.7 s against 4.3 at Sketch, 13.8 against 29.9 at Quick,
-#: 80.2 against 240.8 at Full).
-CLIMATE_WITHOUT_KERNEL = {"sketch": 1.6, "quick": 2.2, "full": 3.0}
+#: kernel, from the 13 November tier reference (docs/PERFORMANCE.md: climate
+#: and final climate 0.8 + 1.4 s against 1.9 + 2.4 at Sketch, 3.4 + 5.6
+#: against 16.2 + 15.6 at Quick, 16.1 + 21.5 against 154.5 + 102.3 at Full).
+#: The 16 October factors (1.6, 2.2 and 3.0) predate V16's compiled noise,
+#: rain and air mixing, which only the kernel path has.
+CLIMATE_WITHOUT_KERNEL = {"sketch": 2.0, "quick": 3.5, "full": 6.8}
 CLIMATE_PHASES = ("climate", "climate_final")
 #: The phases a new world and a rebuild run alike, so a new world's timing of
 #: them says how fast this machine rebuilds.

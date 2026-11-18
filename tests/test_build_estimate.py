@@ -299,8 +299,14 @@ def test_a_recorded_full_rebuild_is_quoted_far_closer(scale, monkeypatch):
     monkeypatch.setattr("world.transport_kernel.available", lambda: True)
     errors, seconds = _replay(scale)
     assert errors["new"] < errors["old"] / 3
-    # Within about a tenth of the run on average, at either machine speed.
-    assert errors["new"] < 0.12 * seconds
+    # Within a fifth of the run on average, at either machine speed. The
+    # recording is an 18 October Full rebuild, half of it climate; since
+    # 17 November the reference shares follow today's pipeline, where the
+    # compiled kernels made the climate about a third of a Full rebuild, so
+    # the prior no longer matches this run's phases exactly (16-18% against
+    # under 12% when the shares were fitted to it). The reading from the
+    # phases behind it still keeps the error about a tenth of the old line's.
+    assert errors["new"] < 0.2 * seconds
 
 
 def test_a_real_build_reports_its_time_left_from_its_phases(tmp_path, monkeypatch):
@@ -511,3 +517,21 @@ def test_the_plate_stage_is_revised_once_the_plates_kept_are_known():
     # A finished phase keeps what it took.
     progress.revise("maps", 5.0)
     assert progress.expected("maps") == 100.0
+
+
+def test_the_reference_shares_follow_todays_pipeline():
+    """Re-derived 17 November 2026: every tier's shares are the whole build,
+    and the compiled kernels' climate is no longer half of a Full one while
+    the data maps and styles are the long tail of a small world."""
+    from world import build_estimate
+    for family, tiers in build_estimate.PHASE_SHARES.items():
+        for tier, shares in tiers.items():
+            assert sum(shares.values()) == pytest.approx(1.0, abs=0.003), (family, tier)
+            assert all(value > 0 for value in shares.values()), (family, tier)
+    full = build_estimate.PHASE_SHARES["generation"]["full"]
+    assert 0.3 < full["climate"] + full["climate_final"] < 0.45
+    sketch = build_estimate.PHASE_SHARES["generation"]["sketch"]
+    assert sketch["maps"] == max(sketch.values())
+    # Without the kernel the climate is several times slower at Full than Sketch.
+    factors = build_estimate.CLIMATE_WITHOUT_KERNEL
+    assert factors["sketch"] < factors["quick"] < factors["full"]
