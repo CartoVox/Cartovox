@@ -98,6 +98,13 @@ since Delta V16.
   to 2560 pixels, and from the moment CartoVox opens it shows the shape of
   the world you opened last, without the planet beneath it flashing up
   first. With no world yet, the example world turns there.
+- In German, French, Spanish, Portuguese and Polish, a town and a city are
+  no longer the same word: the city builder's sizes and the settlement ranks
+  on maps and keys read Kleinstadt and Stadt, petite ville and ville, and so
+  on. A long setting name in Advanced wraps with its unit and range whole
+  instead of spilling out of its row.
+- An Atlas sheet's status line ("Current. Matches the saved drawing inputs")
+  reads in the app's language.
 
 ## Create
 
