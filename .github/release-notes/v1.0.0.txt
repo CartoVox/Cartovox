@@ -670,6 +670,15 @@ since Delta V16.
 - Saving a description, a note or another lore edit takes about a third less
   time on a Quick world: the vault's calendars are drawn again only when
   something they show changed, and the world's saved fields are read once.
+- Lore saves are quicker again: a description or a note on a Quick world now
+  saves in about a quarter of a second, a third less than before. A save no
+  longer reads back the files it has just written, writes the lore once
+  instead of twice, and finds the realms' population without measuring the
+  ground again.
+- Running Checks again on a long book that names many places now takes about
+  a fifth of a second instead of half a second: the look-alike place names,
+  the claims about realms and kinds of place, and each year's history are
+  read once and kept.
 - A world's deposits are kept beside it when it is built, so the lore map,
   the cell inspector and the first lore save after opening the world no longer
   place every deposit again; the map catalogue also opens the world's data
