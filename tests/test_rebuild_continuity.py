@@ -120,3 +120,19 @@ def test_unnamed_positional_ids_and_invalid_coordinates_cannot_match(tmp_path):
     assert report(tmp_path,old,new)['counts']=={'original_only':1,'rebuilt_only':1}
     old['cradles'][0]['lat']='bad'
     assert report(tmp_path,old,new)['counts']=={'original_only':1,'rebuilt_only':1}
+
+
+@pytest.mark.parametrize("edge", ["sea", "wrap"])
+def test_flat_distances_and_identity_respect_both_sheet_edges(tmp_path, edge):
+    config = {"world_shape": "flat", "flat_width_km": 7200, "flat_height_km": 3600,
+              "flat_edge": edge, "flat_outline": "rectangle"}
+    (tmp_path / "world_config.json").write_text(json.dumps(config))
+    old = summary([("Corner", 88, -179), ("Rim", 0, 180)])
+    new = summary([("Corner", -88, 179), ("Rim", 0, -180)])
+    result = compare(tmp_path, tmp_path, old, new)
+    if edge == "sea":
+        assert result["counts"] == {"original_only": 2, "rebuilt_only": 2}
+    else:
+        assert result["counts"] == {"possible": 1, "unchanged": 1}
+        moved = next(row for row in places(result) if row["status"] == "possible")
+        assert moved["distance_km"] == pytest.approx((80**2 + 40**2)**0.5, abs=.001)

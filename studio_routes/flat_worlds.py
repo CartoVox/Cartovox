@@ -415,7 +415,7 @@ MEASURED: dict[str, frozenset[str]] = {
     | LARGE_MAP_ACTIONS,
     "world_mutations": CAMPAIGN_MUTATIONS,
     "world_exports": CAMPAIGN_EXPORTS,
-    "jobs": CLOSER_MAP_JOBS | CAMPAIGN_JOBS | LARGE_MAP_JOBS,
+    "jobs": CLOSER_MAP_JOBS | CAMPAIGN_JOBS | LARGE_MAP_JOBS | frozenset({"rebuild-drafts"}),
 }
 
 #: Let through: these routes read the author's own files (writing,
@@ -512,7 +512,7 @@ def intercept(family: str, routes: Iterable[Any], path: str, method: str | None,
         return Measured(sheet_for(world_dir))
     if tail in PASS_THROUGH.get(family, frozenset()):
         return None
-    if _reads(family, tail, body):
+    if family in READ_FAMILIES:
         return JsonResponse(unavailable(), 200)
     from world.ui_text import Text, error_body
     return JsonResponse({
@@ -565,14 +565,6 @@ def _measured_context(context: Mapping[str, Any], sheet: Sheet | None) -> dict[s
 READ_FAMILIES = frozenset({"world_read", "world_exports", "world_tools"})
 
 
-def _reads(family: str, tail: str, body: Any) -> bool:
-    if family in READ_FAMILIES:
-        return True
-    # The rebuild drafts' list is asked for by POST (studio_routes/jobs.py).
-    action = body.get("action", "list") if isinstance(body, Mapping) else None
-    return family == "jobs" and tail == "rebuild-drafts" and action == "list"
-
-
 def unavailable() -> dict[str, Any]:
     """The one answer for what a flat world does not have yet."""
     from world.ui_text import Text
@@ -595,8 +587,8 @@ def post_flat_sculpt(world_id: str, world_dir: str, body: Mapping[str, Any],
     world's, so marks made on a world that changed since are not pressed into
     the new one.
     """
-    from world.flat_library import is_flat_world, saved_grid
-    from world.flat_world import SCULPT_LIMIT, clean_mark, sculpt_marks
+    from world.flat_library import is_flat_world
+    from world.flat_world import submitted_marks
     from world.jobs import JobLaunch
     from world.manifest import load_manifest
     from world.ui_text import Text, error_body
@@ -609,22 +601,10 @@ def post_flat_sculpt(world_id: str, world_dir: str, body: Mapping[str, Any],
             **error_body(Text("This world changed after the edit list was loaded. Reload it before "
                               "applying changes.")),
             "active_revision": manifest.get("active_revision")}, 409)
-    raw = body.get("marks")
-    if not isinstance(raw, list):
-        return JsonResponse(error_body(Text("Send the Sculpt marks as a list")), 400)
-    grid = saved_grid(world_dir)
-    marks = sculpt_marks(world_dir) if body.get("append") else []
     try:
-        for item in raw:
-            if isinstance(item, Mapping) and "x_km" not in item and "lat" in item:
-                x_km, y_km = grid.frame_point(float(item["lat"]), float(item["lon"]))
-                item = {**item, "x_km": float(x_km), "y_km": float(y_km)}
-            marks.append(clean_mark(dict(item) if isinstance(item, Mapping) else item))
+        marks = submitted_marks(world_dir, body.get("marks"), append=body.get("append"))
     except (TypeError, ValueError, KeyError) as exc:
         return JsonResponse(error_body(exc), 400)
-    if len(marks) > SCULPT_LIMIT:
-        return JsonResponse(error_body(Text("A flat world keeps at most {count} Sculpt marks",
-                                            count=SCULPT_LIMIT)), 400)
     launch = context.get("launch")
     if launch is None:
         raise RuntimeError("Job route lacks context launch")

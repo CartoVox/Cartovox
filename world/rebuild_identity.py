@@ -22,7 +22,8 @@ def inventory(directory):
     from .rebuild_continuity import GROUPS, _settlements, _routes, _public_place, _public_route
     summary = read_json(str(Path(directory) / "world_summary.json"), {}) or {}
     groups = [group for group in GROUPS if isinstance(summary.get(group[0]), list)]
-    places, _ = _settlements(summary, groups)
+    from .planar_grid import sheet_of
+    places, _ = _settlements(summary, groups, sheet_of(directory))
     routes, _ = _routes(directory)
     values = [("settlement", _public_place(row)) for row in places]
     values += [("route", _public_route(row)) for row in (routes or [])]
@@ -161,8 +162,8 @@ def _paired_report(state):
                             ("endpoints", "Saved endpoints"), ("route_class", "Route class"), ("geometry_digest", "Saved path")]
                            if before.get(field) != after.get(field)]
         if left["category"] == "settlement":
-            from .rebuild_continuity import _distance
-            distance = _distance(before.get("position"), after.get("position"), report.get("radius_km"))
+            from .rebuild_continuity import _distance, saved_metric
+            distance = _distance(before.get("position"), after.get("position"), saved_metric(report))
             left["distance_km"] = round(distance, 3) if distance is not None else None
         else:
             a, b = before.get("length_km"), after.get("length_km")

@@ -192,13 +192,10 @@ def test_a_flat_world_answers_a_read_it_lacks_quietly_and_still_refuses_a_write(
         assert answer.body == {"available": False, "reason": "Not on flat worlds yet",
                                "i18n": {"reason": {"key": "Not on flat worlds yet", "values": {}}},
                                "flat_world": True}, tail
-    # The rebuild drafts' list is a read asked for by POST; starting one is not.
-    listed = intercept("jobs", WORLD_JOB_ROUTES, "/api/worlds/flat-one/rebuild-drafts", None,
-                       root, body={"action": "list"})
-    assert listed.status == 200 and listed.body["available"] is False
-    started = intercept("jobs", WORLD_JOB_ROUTES, "/api/worlds/flat-one/rebuild-drafts", None,
-                        root, body={"action": "start"})
-    assert started.status == 409 and started.body["flat_world"] is True and started.body["error"]
+    from studio_routes.flat_worlds import Measured
+    for action in ("list", "start"):
+        assert isinstance(intercept("jobs", WORLD_JOB_ROUTES, "/api/worlds/flat-one/rebuild-drafts", None,
+                                    root, body={"action": action}), Measured)
     written = intercept("world_mutations", WORLD_MUTATION_ROUTES,
                         "/api/worlds/flat-one/observatory", "PATCH", root, body={})
     assert written is None  # Saved sky setup is now editable on the sheet.
@@ -298,3 +295,64 @@ def test_flat_observatory_follows_the_sheet_and_keeps_the_authors_stars(flat_wor
     assert b"the numbered ticks are the months" not in chart.body
     config_file.write_text(json.dumps({**config, "flat_sun": "twin"}))
     assert len(read()["flat_sheet"]["suns"]) == 2
+
+
+def test_flat_rebuild_draft_keeps_original_and_uses_saved_outline(tmp_path):
+    import hashlib
+    from pathlib import Path
+    from PIL import Image
+    from studio_routes.registry import dispatch_job_route
+    from world.planar_grid import current_sheet
+    from tests.test_rebuild_drafts import Handle
+    from world.flat_world import build
+    from world.manifest import record_revision
+    source = tmp_path / "cut-sheet"
+    outline = tmp_path / "outline.png"
+    mask = np.full((60, 120), 255, dtype=np.uint8)
+    mask[:20, :25] = 0
+    Image.fromarray(mask).save(outline)
+    build(PlanetConfig(width=120, height=60, flat_width_km=6000, flat_height_km=3000,
+                       seed=11, world_shape="flat", flat_outline="mask", flat_mask_path=str(outline),
+                       out_dir=str(source)))
+    revision = record_revision(str(source), kind="generation")["id"]
+    outline.unlink()
+    (source / "author-note.md").write_text("Keep this map")
+    def fingerprint():
+        return {path.relative_to(source): hashlib.sha256(path.read_bytes()).digest()
+                for path in source.rglob("*") if path.is_file()}
+    before = fingerprint()
+    mark = {"mode": "raise", "lat": 0, "lon": 0, "radius_km": 300, "amount_m": 1500}
+    identifier = "f" * 32
+    body = {"action": "start", "id": identifier, "active_revision": revision,
+            "override_strategy": "append", "overrides": {"flat_sculpt": [mark]}}
+    def launch(job):
+        assert current_sheet().width_km == 6000
+        handle = Handle()
+        job.runner(handle)
+        assert handle.done, str(handle.error)
+        return {"status": "started"}, 200
+    def request(**kwargs):
+        return dispatch_job_route(f"/api/worlds/{source.name}/rebuild-drafts", worlds_root=str(source.parent),
+                                  body={**body, **kwargs}, context={"launch": launch})
+    assert request(action="list").body["drafts"] == []
+    assert request(active_revision="obsolete").status == 409
+    assert request(overrides={"elevation_nudges": []}).status == 400
+    assert request().status == 200
+    report = request(action="status").body["report"]
+    assert len(report["images"]) == 3
+    field = report["fields"][0]
+    change = report["change_maps"][0]
+    assert field["changed_cells"] > 0
+    assert field["changed_cells"] == change["changed_cells"]
+    assert field["percent"] == pytest.approx(100 * field["changed_cells"] / np.count_nonzero(mask))
+    assert request(action="cell", row=0, col=0).status == 400
+    cell = request(action="cell", row=30, col=60).body
+    assert cell["x_km"] == 25 and cell["y_km"] == -25
+    assert "Elevation" in cell["changed"]
+    accepted = request(action="accept")
+    assert accepted.status == 200, accepted.body
+    copy = source.parent / accepted.body["target_id"]
+    assert (copy / "author-note.md").read_text() == "Keep this map"
+    saved_mask = Path(json.loads((copy / "world_config.json").read_text())["flat_mask_path"])
+    assert saved_mask.is_relative_to(copy) and saved_mask.exists()
+    assert fingerprint() == before

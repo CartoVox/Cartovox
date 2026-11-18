@@ -376,6 +376,12 @@
       renderMarks();
     }
 
+    function comparisonSubmission() {
+      if (!open()) return null;
+      return { world_id: world.id, active_revision: world.active_revision || 'legacy',
+        override_strategy: 'replace', overrides: { flat_sculpt: allMarks().map(markRequest) } };
+    }
+
     async function rebuild() {
       if (!open() || busy) return;
       busy = true;
@@ -413,6 +419,8 @@
 
     /* Called as any world opens (app-library.js openWorldNow). */
     function worldOpened(record) {
+      const previousId = world?.id;
+      const previousRevision = world?.active_revision;
       const flat = record?.flat_world || null;
       const sheet = flat ? sheetOf(flat) : null;
       world = flat && sheet ? record : null;
@@ -420,6 +428,10 @@
       putAway = world ? storedPutAway() : false;
       saved = world ? [...(flat.sculpt?.marks || [])] : [];
       added = [];
+      win.AtlasRebuildDrafts?.placePanel?.();
+      if (previousId !== world?.id || previousRevision !== world?.active_revision) {
+        win.AtlasRebuildDrafts?.worldChanged?.();
+      }
       globalThis.AtlasFlatSheet = world ? sheet : null;
       doc.body?.classList?.toggle('flat-world-open', Boolean(world));
       if (!world) {
@@ -480,7 +492,7 @@
     }
 
     return Object.freeze({
-      init, worldOpened, rebuild, setPlacing,
+      init, worldOpened, rebuild, setPlacing, comparisonSubmission, worldId: () => world?.id,
       state: () => ({ open: open(), putAway, placing, busy, saved: [...saved], added: [...added] }),
     });
   }

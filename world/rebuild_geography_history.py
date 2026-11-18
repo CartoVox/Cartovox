@@ -10,8 +10,9 @@ import re
 import uuid
 
 from .freshness import digest
-from .name_continuity import FEATURE_LISTS, ID_PATTERNS, REACH_KM, _km
-from .rebuild_continuity import _number, _position
+from .name_continuity import FEATURE_LISTS, ID_PATTERNS, REACH_KM
+from .rebuild_continuity import _distance, _number, _position, metric_record, saved_metric
+from .planar_grid import sheet_of
 
 BUCKETS = tuple(row[0] for row in FEATURE_LISTS)
 # The summary carries the world's whole lore: 11-15 MB on worlds of every
@@ -48,6 +49,7 @@ def inventory(directory):
             raise ValueError('Named geography inventories are malformed')
     except (OSError, ValueError, KeyError, TypeError, RecursionError):
         return {bucket: None for bucket in BUCKETS}
+    sheet = sheet_of(directory)
     for bucket in BUCKETS:
         points, labels = sites.get(bucket), names.get(bucket)
         if (not isinstance(points, dict) or not isinstance(labels, dict)
@@ -57,7 +59,7 @@ def inventory(directory):
         rows = {}
         for ident, point in points.items():
             name = labels[ident]
-            position = (_position({'lat': point[0], 'lon': point[1]})
+            position = (_position({'lat': point[0], 'lon': point[1]}, sheet)
                         if isinstance(point, list) and len(point) == 2 else None)
             if (not isinstance(ident, str) or not re.fullmatch(ID_PATTERNS[bucket], ident) or not isinstance(name, str)
                     or not name.strip() or len(name) > 200 or position is None):
@@ -72,21 +74,22 @@ def compare(before, after):
     old, new = inventory(before), inventory(after)
     try:
         manifest = _read(before, 'world.json')
-        radius = _number(_read(before, 'world_config.json').get('radius_km'))
+        measure = metric_record(_read(before, 'world_config.json'))
     except (OSError, ValueError, TypeError, RecursionError):
-        manifest, radius = {}, None
+        manifest, measure = {}, {"radius_km": None}
+    metric = saved_metric(measure)
     origin = dict(world=manifest.get('id') or Path(before).name,
                   revision=manifest.get('active_revision'))
     buckets = {}
     for bucket in BUCKETS:
         a, b = old[bucket], new[bucket]
-        available = (a is not None and b is not None and radius is not None and radius > 0
+        available = (a is not None and b is not None and metric is not None
                      and len(a) * len(b) <= MAX_PAIR_CHECKS)
         unpaired = []
         if available:
             for ident, subject in a.items():
                 # An ambiguous nearby candidate is also enough to stay quiet.
-                if not any(_km(subject['position'], row['position'], radius) <= REACH_KM[bucket]
+                if not any(_distance(subject['position'], row['position'], metric) <= REACH_KM[bucket]
                            for row in b.values()):
                     unpaired.append(ident)
         records = {ident: dict(subject=subject, binding=digest(subject), source_identity=dict(
@@ -98,7 +101,7 @@ def compare(before, after):
             unpaired=sorted(unpaired))
     from .rebuild_region_history import compare as compare_regions
     from .rebuild_power_history import compare as compare_powers
-    evidence = dict(version=1, method='no-same-kind-site-within-reach', radius_km=radius,
+    evidence = dict(version=1, method='no-same-kind-site-within-reach', **measure,
                     buckets=buckets, natural_regions=compare_regions(before, after), powers=compare_powers(before, after))
     evidence['evidence_digest'] = digest(evidence)
     return evidence
@@ -117,6 +120,7 @@ def validate(evidence):
     if 'powers' in evidence:
         from .rebuild_power_history import validate as validate_powers
         validate_powers(evidence['powers'])
+    metric = saved_metric(evidence)
     for bucket, event in evidence['buckets'].items():
         if (not isinstance(event, dict) or not isinstance(event.get('status'), str)
                 or event['status'] not in {'recorded', 'unavailable'}
@@ -124,7 +128,7 @@ def validate(evidence):
                 or any(len(event[side]) > MAX_SUBJECTS for side in ('before', 'after'))
                 or _number(event.get('reach_km')) is None or _number(event['reach_km']) <= 0
                 or event['status'] == 'recorded' and (
-                    _number(evidence.get('radius_km')) is None or _number(evidence['radius_km']) <= 0
+                    metric is None
                     or len(event['before']) * len(event['after']) > MAX_PAIR_CHECKS)
                 or not isinstance(event.get('reason'), str)
                 or not isinstance(event.get('unpaired'), list)
@@ -149,8 +153,8 @@ def validate(evidence):
                             or not re.fullmatch(r'[a-f0-9]{32}', str(identity.get('entity_id', '')))):
                         raise ValueError('Invalid saved named-geography identity')
         for ident in event['unpaired']:
-            if any(_km(event['before'][ident]['subject']['position'], row['subject']['position'],
-                       _number(evidence['radius_km'])) <= _number(event['reach_km']) for row in event['after'].values()):
+            if any(_distance(event['before'][ident]['subject']['position'], row['subject']['position'],
+                       metric) <= _number(event['reach_km']) for row in event['after'].values()):
                 raise ValueError('Invalid saved named-geography correspondence')
 
 

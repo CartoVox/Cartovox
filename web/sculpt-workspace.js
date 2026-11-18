@@ -104,7 +104,10 @@ window.AtlasSculptWorkspace = {mount() {
   heading.textContent = t('Edits and rebuild plan'); heading.dataset.i18n = 'Edits and rebuild plan';
   edits.append(heading, node('editor-impact-preview'), node('sculpt-pending-list'),
     node('sculpt-pending-empty'), node('applied-edits-panel'), node('editor-edit-plan'));
-  panes.get('edits').append(edits, compare, node('rebuild-drafts-panel'));
+  const draftsPanel = node('rebuild-drafts-panel');
+  const draftsPlace = node('sculpt-rebuild-drafts-place');
+  panes.get('edits').append(edits, compare, draftsPlace);
+  if (draftsPanel.parentElement !== node('flat-rebuild-drafts-host')) draftsPlace.after(draftsPanel);
   heading.append(node('pending-edits-count'));
   const tabCount = document.createElement('span');
   tabCount.id = 'sculpt-task-count'; tabCount.className = 'badge'; tabCount.hidden = true;
@@ -161,7 +164,7 @@ window.AtlasSculptWorkspace = {mount() {
     const drafts = node('rebuild-drafts-panel');
     const listed = Boolean(drafts?.open || drafts?.querySelector('.rebuild-draft-card'));
     compare.hidden = !count;
-    if (drafts) drafts.hidden = !count && !listed;
+    if (drafts && drafts.parentElement !== node('flat-rebuild-drafts-host')) drafts.hidden = !count && !listed;
   }
   syncCompare(0);
   listen(node('sculpt-open-preview'), 'click', () => { node('sculpt-quick-look').open = true; });

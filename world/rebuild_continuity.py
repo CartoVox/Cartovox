@@ -3,6 +3,7 @@ from collections import Counter, defaultdict
 import math
 from pathlib import Path
 from .manifest import read_json
+from .planar_grid import Sheet, sheet_of
 
 GROUPS = (("cradles", "C", "Capital"), ("secondary_centres", "s", "Regional centre"), ("towns", "t", "Town"))
 MAX_NAME_MATCH_KM = 500
@@ -15,21 +16,48 @@ def _number(value):
     return result if math.isfinite(result) else None
 
 
-def _position(row):
+def metric_record(config):
+    """Persist the original world's measure for later identity decisions."""
+    sheet = sheet_of(config)
+    if sheet is not None:
+        return {"sheet": {"width_km": sheet.width_km, "height_km": sheet.height_km, "wraps": sheet.wraps}}
+    radius = _number(config.get("radius_km")) if isinstance(config, dict) else None
+    return {"radius_km": radius if radius and radius > 0 else None}
+
+
+def saved_metric(record):
+    if "sheet" in record:
+        sheet = record["sheet"]
+        if isinstance(sheet, dict) and type(sheet.get("wraps")) is bool:
+            width, height = _number(sheet.get("width_km")), _number(sheet.get("height_km"))
+            if width and height and min(width, height) > 0:
+                return Sheet(width, height, sheet["wraps"])
+        raise ValueError("Invalid saved sheet dimensions for the comparison")
+    radius = _number(record.get("radius_km"))
+    return radius if radius and radius > 0 else None
+
+
+def _position(row, metric=None):
     lat, lon = _number(row.get("lat")), _number(row.get("lon"))
     if lat is None or lon is None or not -90 <= lat <= 90 or not -180 <= lon <= 180: return None
+    if isinstance(metric, Sheet):
+        if not metric.wraps:
+            return round(lat, 6), round(lon, 6)
+        lat = (lat + 90) % 180 - 90
     return (round(lat, 6), round((lon + 180) % 360 - 180, 6))
 
 
 def _distance(a, b, radius):
     if not radius or a is None or b is None: return None
+    if isinstance(radius, Sheet):
+        return radius.km(*a, *b)
     p, q = math.radians(a[0]), math.radians(b[0])
     dlat, dlon = q-p, math.radians(b[1]-a[1])
     angle = 2 * math.asin(min(1, math.sqrt(math.sin(dlat/2)**2 + math.cos(p)*math.cos(q)*math.sin(dlon/2)**2)))
     return angle * radius
 
 
-def _settlements(summary, groups):
+def _settlements(summary, groups, metric):
     names = summary.get("names")
     names = names.get("cities") if isinstance(names, dict) else {}
     names = names if isinstance(names, dict) else {}
@@ -46,7 +74,7 @@ def _settlements(summary, groups):
             identifier = f"{prefix}{i}"
             name = canonical.get(identifier) or names.get(identifier) or row.get("name")
             result.append({"id": identifier, "name": str(name or identifier), "named": bool(name),
-                           "tier": tier, "position": _position(row), "kind": row.get("kind"), "port": row.get("port")})
+                           "tier": tier, "position": _position(row, metric), "kind": row.get("kind"), "port": row.get("port")})
     return result, invalid
 
 
@@ -66,7 +94,7 @@ def _public_place(row):
 
 def _places(old, new, radius):
     groups = [group for group in GROUPS if isinstance(old.get(group[0]), list) and isinstance(new.get(group[0]), list)]
-    a, invalid_a = _settlements(old, groups); b, invalid_b = _settlements(new, groups)
+    a, invalid_a = _settlements(old, groups, radius); b, invalid_b = _settlements(new, groups, radius)
     paired_a, paired_b, links, rows = set(), set(), {}, []
     for basis, key in [("Same location", lambda v: (v["tier"], v["position"]) if v["position"] else None),
                        ("Possible nearby name match", lambda v: (v["tier"], v["name"].casefold().strip()) if v["named"] else None)]:
@@ -96,7 +124,7 @@ def _places(old, new, radius):
     return rows, links, [group[2] for group in GROUPS if group not in groups], invalid_a + invalid_b
 
 
-def _geometry(feature):
+def _geometry(feature, metric=None):
     geometry = feature.get("geometry") or {}
     if not isinstance(geometry, dict): return None
     kind, coordinates = geometry.get("type"), geometry.get("coordinates")
@@ -108,7 +136,7 @@ def _geometry(feature):
         points = []
         for point in line:
             if not isinstance(point, list) or len(point) != 2: return None
-            pos = _position({"lon": point[0], "lat": point[1]})
+            pos = _position({"lon": point[0], "lat": point[1]}, metric)
             if pos is None: return None
             points.append(pos)
         points = tuple(points); result.append(min(points, points[::-1]))
@@ -118,6 +146,7 @@ def _geometry(feature):
 def _routes(directory):
     data = read_json(str(Path(directory) / "world_features.geojson"), {}) or {}
     if not isinstance(data, dict) or not isinstance(data.get("features"), list): return None, 0
+    metric = sheet_of(directory)
     rows, invalid = [], 0
     for i, feature in enumerate(data["features"]):
         if not isinstance(feature, dict): invalid += 1; continue
@@ -128,7 +157,7 @@ def _routes(directory):
             invalid += 1; continue
         rows.append({"id": str(props.get("id") or f"route_{i}"), "name": str(props.get("name") or props["type"]),
                      "tier": props["type"], "endpoints": ends, "route_class": props.get("route_class"),
-                     "length_km": _number(props.get("length_km")), "geometry": _geometry(feature)})
+                     "length_km": _number(props.get("length_km")), "geometry": _geometry(feature, metric)})
     return rows, invalid
 
 
@@ -139,9 +168,8 @@ def _public_route(row):
 
 def compare(before, after, old, new):
     config = read_json(str(Path(before) / "world_config.json"), {}) or {}
-    radius = _number(config.get("radius_km")) if isinstance(config, dict) else None
-    radius = radius if radius and radius > 0 else None
-    rows, links, missing, invalid = _places(old, new, radius)
+    measure = metric_record(config)
+    rows, links, missing, invalid = _places(old, new, saved_metric(measure))
     a, bad_a = _routes(before); b, bad_b = _routes(after)
     route_available = a is not None and b is not None
     if route_available:
@@ -177,5 +205,5 @@ def compare(before, after, old, new):
     from .rebuild_identity import enrich
     return enrich(before, {"rows": rows, "counts": counts, "missing_settlement_groups": missing,
             "routes_available": route_available, "invalid_records": invalid + bad_a + bad_b,
-            "radius_km": radius,
-            "notice": "Generated IDs are list positions, not proof of identity. Same-location pairs use unique coordinates within a settlement tier (six decimals). Unique names within that tier are only possible matches within 500 km, using the original world's radius. Duplicate or unmatched records are not automatically reconciled. Routes pair by matched endpoints and travel type, never route number. This review does not change canon or scene links."})
+            **measure,
+            "notice": "Generated IDs are list positions, not proof of identity. Same-location pairs use unique coordinates within a settlement tier (six decimals). Unique names within that tier are only possible matches within 500 km, measured on the original world. Duplicate or unmatched records are not automatically reconciled. Routes pair by matched endpoints and travel type, never route number. This review does not change canon or scene links."})

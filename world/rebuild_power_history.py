@@ -8,8 +8,9 @@ import re
 import uuid
 
 from .freshness import digest
-from .name_continuity import REACH_KM, _km
-from .rebuild_continuity import _number, _position
+from .name_continuity import REACH_KM
+from .rebuild_continuity import _distance, _number, _position, metric_record, saved_metric
+from .planar_grid import sheet_of
 
 MAX_SUBJECTS = 4096
 MAX_PAIR_CHECKS = 1_000_000
@@ -46,11 +47,12 @@ def inventory(directory):
         summary_rows = summary.get('places_of_power', [] if not rows else None)
         if not isinstance(summary_rows, list) or list(map(_placed, summary_rows)) != list(map(_placed, rows)):
             raise ValueError('Incomplete power summary')
+        sheet = sheet_of(directory)
         result, expected = {}, {}
         for index, row in enumerate(rows, 1):
             ident = f'P{index}'
             name = labels[ident]
-            if (not isinstance(row, dict) or _position(row) is None
+            if (not isinstance(row, dict) or _position(row, sheet) is None
                     or not isinstance(row.get('kind'), str) or not row['kind'].strip() or len(row['kind']) > 100
                     or not isinstance(name, str) or not name.strip() or len(name) > 200
                     or 'author_named' in row and type(row['author_named']) is not bool
@@ -59,7 +61,7 @@ def inventory(directory):
             # Cross-check exactly what the saved site producer emits. Even an
             # empty author description marks a custom pin, never a generated
             # identity for this advisory. Older site producers use truthiness.
-            position = _position(row)
+            position = _position(row, sheet)
             if not (row.get('custom_lore') or row.get('author_named')):
                 expected[ident] = position
             if 'custom_lore' not in row and not row.get('author_named'):
@@ -67,9 +69,9 @@ def inventory(directory):
         if points.keys() != expected.keys():
             raise ValueError('Incomplete generated power sites')
         for ident, point in points.items():
-            position = _position(dict(zip(('lat', 'lon'), point))) if isinstance(point, list) and len(point) == 2 else None
+            position = _position(dict(zip(('lat', 'lon'), point)), sheet) if isinstance(point, list) and len(point) == 2 else None
             # Sites are saved at four decimal places by name_continuity.
-            rounded = _position(dict(zip(('lat', 'lon'), [round(value, 4) for value in expected[ident]])))
+            rounded = _position(dict(zip(('lat', 'lon'), [round(value, 4) for value in expected[ident]])), sheet)
             if position is None or position != rounded:
                 raise ValueError('Power model and named site disagree')
         return result
@@ -82,13 +84,14 @@ def compare(before, after):
     a, b = inventory(before), inventory(after)
     try:
         manifest = _read(before, 'world.json')
-        radius = _number(_read(before, 'world_config.json').get('radius_km'))
+        measure = metric_record(_read(before, 'world_config.json'))
     except (OSError, ValueError, TypeError, RecursionError):
-        manifest, radius = {}, None
-    available = (a is not None and b is not None and radius is not None and radius > 0
+        manifest, measure = {}, {"radius_km": None}
+    metric = saved_metric(measure)
+    available = (a is not None and b is not None and metric is not None
                  and len(a) * len(b) <= MAX_PAIR_CHECKS)
     origin = dict(world=manifest.get('id') or Path(before).name, revision=manifest.get('active_revision'))
-    evidence = dict(version=1, method=METHOD, radius_km=radius, reach_km=REACH,
+    evidence = dict(version=1, method=METHOD, **measure, reach_km=REACH,
         status='recorded' if available else 'unavailable',
         reason='' if available else 'Complete power model, summary labels, generated sites, radius or bounded coverage are unavailable; no disappearance is inferred.',
         before={ident: dict(subject=row, binding=digest(row), source_identity=dict(
@@ -96,7 +99,7 @@ def compare(before, after):
             binding=digest(row))) for ident, row in (a or {}).items()},
         after={ident: dict(subject=row, binding=digest(row)) for ident, row in (b or {}).items()},
         unpaired=sorted(ident for ident, row in (a or {}).items() if available and not any(
-            _km(row['position'], other['position'], radius) <= REACH for other in b.values())))
+            _distance(row['position'], other['position'], metric) <= REACH for other in b.values())))
     evidence['evidence_digest'] = digest(evidence)
     return evidence
 
@@ -130,14 +133,14 @@ def validate(evidence):
                         or not re.fullmatch(r'[a-f0-9]{32}', str(identity.get('entity_id', '')))):
                     raise ValueError('Invalid saved power identity')
     if evidence['status'] == 'recorded':
-        radius = _number(evidence.get('radius_km'))
-        if radius is None or radius <= 0 or len(evidence['before']) * len(evidence['after']) > MAX_PAIR_CHECKS:
+        metric = saved_metric(evidence)
+        if metric is None or len(evidence['before']) * len(evidence['after']) > MAX_PAIR_CHECKS:
             raise ValueError('Invalid saved power coverage')
         # Each event is checked against the reach it was compared with, so
         # a later retune never invalidates saved history.
         reach = _number(evidence['reach_km'])
         expected = {ident for ident, record in evidence['before'].items() if not any(
-            _km(record['subject']['position'], other['subject']['position'], radius) <= reach
+            _distance(record['subject']['position'], other['subject']['position'], metric) <= reach
             for other in evidence['after'].values())}
         if set(evidence['unpaired']) != expected:
             raise ValueError('Invalid saved power correspondence')

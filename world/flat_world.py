@@ -356,6 +356,27 @@ def sculpt_marks(world_dir: str) -> list:
     return marks
 
 
+def submitted_marks(world_dir, raw, *, append=False):
+    """Resolve map clicks on the saved sheet and validate the whole edit list."""
+    from collections.abc import Mapping
+    from .flat_library import saved_grid
+    from .ui_text import Text
+    if not isinstance(raw, list):
+        raise ValueError(Text("Send the Sculpt marks as a list"))
+    marks = sculpt_marks(world_dir) if append else []
+    if len(marks) + len(raw) > SCULPT_LIMIT:
+        raise ValueError(Text("A flat world keeps at most {count} Sculpt marks", count=SCULPT_LIMIT))
+    grid = saved_grid(world_dir)
+    for item in raw:
+        if isinstance(item, Mapping):
+            item = dict(item)
+            if "x_km" not in item and "lat" in item:
+                x, y = grid.frame_point(float(item["lat"]), float(item["lon"]))
+                item.update(x_km=float(x), y_km=float(y))
+        marks.append(clean_mark(item))
+    return marks
+
+
 def apply_sculpt(grid, elevation, marks) -> np.ndarray:
     """The ground with the marks pressed into it, in order.
 

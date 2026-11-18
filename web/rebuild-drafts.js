@@ -21,7 +21,20 @@
   // ended, not "Saving…" for ever (a failed save leaves the draft ready).
   let pendingSave = null;
   const renderKeys = new WeakMap();
-  const owner = () => window.mapEditor?.currentWorldId;
+  const flatMap = () => window.AtlasFlatWorldMap?.instance;
+  const owner = () => flatMap()?.worldId?.() || window.mapEditor?.currentWorldId;
+  const submissionFor = () => flatMap()?.comparisonSubmission?.() || window.mapEditor.rebuildSubmission();
+  const sheetHost = node('flat-rebuild-drafts-host');
+  function placePanel() {
+    if (!sheetHost) return;
+    if (flatMap()?.worldId?.()) {
+      if (panel.parentNode !== sheetHost) sheetHost.append(panel);
+      panel.hidden = false;
+    } else if (panel.parentNode === sheetHost) {
+      node('sculpt-rebuild-drafts-place').after(panel);
+      panel.open = false;
+    }
+  }
   const message = text => {node('rebuild-draft-status').textContent = text;};
   const trackWork = (task, options) => window.AtlasHelpers.trackWork(task, options);
   const current = (world, ticket) => owner() === world && epoch === ticket;
@@ -29,8 +42,6 @@
     const response = await fetch(`/api/worlds/${world}/rebuild-drafts`, {
       method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), signal:AbortSignal.timeout(30000)});
     const data = await response.json();
-    // A flat world has no comparison drafts yet: an empty list that says so
-    // (web/shared-helpers.js notOnFlatWorld), not a failure.
     const unavailable = window.AtlasHelpers?.notOnFlatWorld?.(data);
     if (unavailable) return {drafts:[], unavailable};
     if (!response.ok) {const error=Error(data.error || uiText('The draft request failed.')); error.serverResponse=true; throw error;}
@@ -166,7 +177,8 @@
     for(const map of maps) {const option=document.createElement('option'); option.value=map.key; option.textContent=uiText(map.label); select.append(option);}
     section.append(label,select);
     const status=document.createElement('p'); status.setAttribute('role','status'); section.append(status);
-    const figure=document.createElement('figure'); const img=document.createElement('img'); const caption=document.createElement('figcaption'); caption.textContent=uiText('North at top · Longitude −180° to +180° · Click a place to read it'); figure.append(img,caption); section.append(figure);
+    const sheet = report.continuity?.sheet;
+    const figure=document.createElement('figure'); const img=document.createElement('img'); const caption=document.createElement('figcaption'); caption.textContent=sheet ? uiText('Sheet') : uiText('North at top · Longitude −180° to +180° · Click a place to read it'); figure.append(img,caption); section.append(figure);
     const legend=document.createElement('ul'); legend.className='rebuild-change-legend'; section.append(legend);
     const note=document.createElement('p'); section.append(note);
     const download=document.createElement('a'); download.className='btn btn-ghost btn-sm'; download.textContent=uiText('Download change map PNG'); section.append(download);
@@ -174,7 +186,9 @@
     // every compared field there before and after, from the draft's own pair.
     const probe=document.createElement('form'); probe.className='rebuild-cell-probe';
     const place=(text,min,max)=>{const field=document.createElement('label'); field.textContent=text; const input=document.createElement('input'); input.type='number'; input.step='0.1'; input.min=String(min); input.max=String(max); input.required=true; field.append(input); probe.append(field); return input;};
-    const latInput=place(uiText('Latitude'),-90,90), lonInput=place(uiText('Longitude'),-180,180);
+    const extentY = sheet ? sheet.height_km / 2 : 90, extentX = sheet ? sheet.width_km / 2 : 180;
+    const latInput=place(sheet ? uiText('North') + ' (km)' : uiText('Latitude'),-extentY,extentY);
+    const lonInput=place(sheet ? uiText('East') + ' (km)' : uiText('Longitude'),-extentX,extentX);
     const read=document.createElement('button'); read.type='submit'; read.className='btn btn-ghost btn-sm'; read.textContent=uiText('Read this cell'); probe.append(read);
     const readout=document.createElement('div'); readout.className='rebuild-cell-readout'; readout.setAttribute('role','status'); readout.setAttribute('aria-live','polite');
     section.append(probe,readout);
@@ -186,7 +200,7 @@
         const cell=await api(world,{action:'cell',id:draftId,row,col});
         if(!current(world,ticket)) return;
         const head=document.createElement('p');
-        head.textContent=uiText('Cell {col}, {row} · {lat}° {ns}, {lon}° {ew}',{col:cell.col,row:cell.row,lat:decimalText(Math.abs(cell.lat).toFixed(1)),ns:cell.lat>=0?'N':'S',lon:decimalText(Math.abs(cell.lon).toFixed(1)),ew:cell.lon>=0?'E':'W'})
+        head.textContent=(sheet ? [cell.x_km,cell.y_km].map(n=>deviceNumber(n)+' km').join(', ') : uiText('Cell {col}, {row} · {lat}° {ns}, {lon}° {ew}',{col:cell.col,row:cell.row,lat:decimalText(Math.abs(cell.lat).toFixed(1)),ns:cell.lat>=0?'N':'S',lon:decimalText(Math.abs(cell.lon).toFixed(1)),ew:cell.lon>=0?'E':'W'}))
           +(cell.inside_protection===true?uiText(' · inside protected ground'):cell.inside_protection===false?uiText(' · outside protected ground'):'')
           +` · ${cell.changed.length?uiText('changed: {fields}',{fields:cell.changed.join(', ')}):uiText('nothing measured changed here')}`;
         const table=document.createElement('table'); table.className='rebuild-cell-table';
@@ -208,15 +222,15 @@
       const map=maps.find(item=>item.key===select.value) || maps[0];
       const lat=Number(latInput.value), lon=Number(lonInput.value);
       if(!Number.isFinite(lat)||!Number.isFinite(lon)) return;
-      const row=Math.min(map.source_height-1,Math.max(0,Math.floor((90-lat)/180*map.source_height)));
-      const col=Math.min(map.source_width-1,Math.max(0,Math.floor((lon+180)/360*map.source_width)));
+      const row=Math.min(map.source_height-1,Math.max(0,Math.floor((extentY-lat)/(2*extentY)*map.source_height)));
+      const col=Math.min(map.source_width-1,Math.max(0,Math.floor((lon+extentX)/(2*extentX)*map.source_width)));
       readCell(row,col);
     });
     img.addEventListener('click',event=>{
       const box=img.getBoundingClientRect(); if(!box.width||!box.height) return;
       const fx=(event.clientX-box.left)/box.width, fy=(event.clientY-box.top)/box.height;
       if(fx<0||fx>1||fy<0||fy>1) return;
-      latInput.value=unsignedZero((90-fy*180).toFixed(1)); lonInput.value=unsignedZero((fx*360-180).toFixed(1));
+      latInput.value=unsignedZero((extentY*(1-2*fy)).toFixed(1)); lonInput.value=unsignedZero((extentX*(2*fx-1)).toFixed(1));
       probe.requestSubmit();
     });
     img.classList.add('is-pickable');
@@ -358,12 +372,12 @@
   }
   node('btn-build-draft').addEventListener('click',async()=>{
     if(busy || !owner()) return;
-    const submission=window.mapEditor.rebuildSubmission(), world=owner(), ticket=epoch;
+    const submission=submissionFor(), world=owner(), ticket=epoch;
     const key=JSON.stringify(submission);
     const approved=await window.AtlasEditorBridge?.requestConfirmation?.({title:'Build a separate comparison draft?',
       description:'This runs the full simulation and copies the project files, which needs additional time and disk space. The original world stays unchanged. You will review completed results before saving a separate world.',confirmLabel:'Build comparison draft'});
     if(!approved || !current(world,ticket)) return;
-    if(key!==JSON.stringify(window.mapEditor.rebuildSubmission())) {message(uiText('The edits changed during confirmation. Review them and try again.')); return;}
+    if(key!==JSON.stringify(submissionFor())) {message(uiText('The edits changed during confirmation. Review them and try again.')); return;}
     busy=true; refreshSequence++; node('btn-build-draft').disabled=true; message(uiText('Starting isolated rebuild…'));
     if(!retrySubmission || retrySubmission.key!==key) retrySubmission={key,id:crypto.randomUUID().replaceAll('-','')};
     try {const result=await trackWork(()=>api(world,{...submission,action:'start',id:retrySubmission.id}),{control:node('btn-build-draft'),working:'Starting…',notice:{title:'Still starting the comparison draft',detail:'The world is being copied so the rebuild can run beside it. The draft list updates once it starts.'}}); retrySubmission=null; if(current(world,ticket)) message(['started','queued','building'].includes(result.status) ? uiText('Draft started. Pending edits remain on your original world.') : uiText('Previous request found. Review its status below; use Build comparison draft again for a new run.'));}
@@ -388,5 +402,6 @@
   node('btn-refresh-drafts').addEventListener('click',()=>trackWork(()=>refresh(),{control:node('btn-refresh-drafts'),notice:false}));
   panel.addEventListener('toggle',()=>{if(panel.open) refresh(); else if(!pendingHandover) clearTimeout(timer);});
   node('sculpt-open-edits')?.addEventListener('click',()=>peek());
-  window.AtlasRebuildDrafts={worldChanged(){epoch++; clearTimeout(timer); retrySubmission=null; pendingSave=null; const handover=pendingHandover;pendingHandover=null;handover?.resume?.(); node('rebuild-draft-list').replaceChildren(); message(''); setTimeout(()=>panel.open ? refresh() : peek(),0);}};
+  window.AtlasRebuildDrafts={placePanel, worldChanged(){epoch++; clearTimeout(timer); retrySubmission=null; pendingSave=null; const handover=pendingHandover;pendingHandover=null;handover?.resume?.(); node('rebuild-draft-list').replaceChildren(); message(''); setTimeout(()=>panel.open ? refresh() : peek(),0);}};
+  placePanel();
 })();

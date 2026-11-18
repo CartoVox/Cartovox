@@ -417,6 +417,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "build_estimate": "generation_preflight",
     # Validates the saved recipe before recovering an interrupted build.
     "rebuild_recovery": "generation_preflight",
+    "rebuild_drafts": "generation_preflight",
     # Restores a saved world's records into its output folder before a
     # rebuild; the folder is the only setting it reads.
     "world_reproduction": "generation_preflight",

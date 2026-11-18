@@ -45,6 +45,7 @@ def test_closing_the_card_puts_it_away_until_the_toggle_brings_it_back():
       const out = {{ opened: nodes['flat-world-card'].hidden, toggle: nodes['btn-toggle-flat-world'].hidden }};
       nodes['btn-close-flat-world'].listeners.click();
       out.closed = nodes['flat-world-card'].hidden;
+      out.submission = map.comparisonSubmission();
       out.pressed = nodes['btn-toggle-flat-world'].attrs['aria-pressed'];
       out.stored = store['cartovox.worldPlanetVisible'];
       map.worldOpened(record);
@@ -53,13 +54,16 @@ def test_closing_the_card_puts_it_away_until_the_toggle_brings_it_back():
       out.back = nodes['flat-world-card'].hidden;
       map.worldOpened({{ id: 'globe' }});
       out.globeToggle = nodes['btn-toggle-flat-world'].hidden;
+      out.globeSubmission = map.comparisonSubmission();
       process.stdout.write(JSON.stringify(out));
     """
     result = subprocess.run([NODE, "-e", script], cwd=ROOT, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout) == {
         "opened": False, "toggle": False, "closed": True, "pressed": "false", "stored": "false",
-        "reopenedStaysAway": True, "back": False, "globeToggle": True}
+        "reopenedStaysAway": True, "back": False, "globeToggle": True, "globeSubmission": None,
+        "submission": {"active_revision":"legacy","override_strategy":"replace",
+                       "overrides":{"flat_sculpt":[]},"world_id":"w"}}
 
 
 def test_a_flat_worlds_atlas_form_offers_no_stretched_twin():

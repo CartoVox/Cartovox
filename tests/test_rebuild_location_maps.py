@@ -80,3 +80,18 @@ def test_long_route_fit_does_not_crop_the_continuous_path():
     script="const m=require('./web/rebuild-location-maps.js');console.log(JSON.stringify(m.fit([[[0,0],[0,170],[0,-170],[0,0]]])));"
     result=json.loads(subprocess.check_output(['/opt/homebrew/bin/node','-e',script],text=True,cwd=Path(__file__).resolve().parents[1]))
     assert result[2:]==[360,180]
+
+
+def test_sheet_preview_paths_cross_only_joined_edges():
+    script = """
+      const {sheetPaths,fitSheet} = require('./web/rebuild-location-maps.js');
+      const line = [[[88,179],[-88,-179]]];
+      console.log(JSON.stringify([sheetPaths(line,false),sheetPaths(line,true),fitSheet(line)]));
+    """
+    open_paths, wrapped, view = json.loads(subprocess.check_output(
+        ['/opt/homebrew/bin/node','-e',script], text=True, cwd=Path(__file__).resolve().parents[1]))
+    assert open_paths == [[[179,-88],[-179,88]]]
+    assert len(wrapped) == 4
+    for (x0,y0),(x1,y1) in wrapped:
+        assert (abs(x1-x0),abs(y1-y0)) == (2,4)
+    assert view == [-180,-90,360,180]

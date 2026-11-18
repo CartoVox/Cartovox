@@ -31,12 +31,18 @@ def _outline(mask):
     return mask & ~inside
 
 
-def change_map(before, after, land, *, key, label, unit, tolerance, protected=None):
+def change_map(before, after, land, *, key, label, unit, tolerance, protected=None, outline=None):
     source_height, source_width = before.shape
     scale = max(1, source_width / MAX_WIDTH, source_height / MAX_HEIGHT)
     width, height = math.ceil(source_width / scale), math.ceil(source_height / scale)
     delta = after.astype(float) - before.astype(float)
     increase, decrease = delta > tolerance, delta < -tolerance
+    source_cells = before.size
+    if outline is not None:
+        increase &= outline
+        decrease &= outline
+        land = land & outline
+        source_cells = int(outline.sum())
     changed = increase | decrease
     if key == "biome_id":
         increase, decrease = changed, np.zeros_like(changed)
@@ -68,6 +74,10 @@ def change_map(before, after, land, *, key, label, unit, tolerance, protected=No
     if inside is not None:
         legend.append({"color": PROTECTED, "label": f"Edge of protected ground ({inside:,} changed cells inside it)",
                        "cells": int(protected.sum())})
+    if outline is not None:
+        from .flat_world import VOID_RGB
+        pixels[~_pool(outline, height, width)] = VOID_RGB
+        legend.append({"color": "#%02x%02x%02x" % VOID_RGB, "label": "Outside the sheet"})
     legend.extend([{"color": LAND, "label": "No measured change / original land"},
                    {"color": OCEAN, "label": "No measured change / original sea"}])
     note = (f"Saved grid {source_width} × {source_height}; preview {width} × {height}. "
@@ -79,7 +89,7 @@ def change_map(before, after, land, *, key, label, unit, tolerance, protected=No
     canvas_width = max(640, width)
     display_scale = min(canvas_width / width, MAX_HEIGHT / height)
     map_width, map_height = round(width * display_scale), round(height * display_scale)
-    image = Image.new("RGB", (canvas_width, map_height + 300), "#15202e")
+    image = Image.new("RGB", (canvas_width, map_height + (322 if outline is not None else 300)), "#15202e")
     draw = ImageDraw.Draw(image)
     try:
         font = ImageFont.load_default(size=15)
@@ -87,8 +97,9 @@ def change_map(before, after, land, *, key, label, unit, tolerance, protected=No
         font = ImageFont.load_default()
     draw.text((16, 12), f"Completed rebuild - {label}", font=font, fill="white")
     count = int(changed.sum())
-    draw.text((16, 36), f"{count:,} of {before.size:,} cells changed ({100 * count / before.size:.2f}%)", font=font, fill="white")
-    draw.text((16, 59), "North at top | West -180° to east +180° | Latitude / longitude grid", font=font, fill="white")
+    draw.text((16, 36), f"{count:,} of {source_cells:,} cells changed ({100 * count / source_cells:.2f}%)", font=font, fill="white")
+    frame = "North at top | Flat sheet grid" if outline is not None else "North at top | West -180° to east +180° | Latitude / longitude grid"
+    draw.text((16, 59), frame, font=font, fill="white")
     image.paste(Image.fromarray(pixels).resize((map_width, map_height), Image.Resampling.NEAREST),
                 ((canvas_width - map_width) // 2, 84))
     y = map_height + 96
@@ -106,6 +117,6 @@ def change_map(before, after, land, *, key, label, unit, tolerance, protected=No
             "source_width": source_width, "source_height": source_height,
             "width": width, "height": height, "changed_cells": count,
             "changed_inside_protection": inside,
-            "percent": 100 * count / before.size,
+            "percent": 100 * count / source_cells,
             "preview_png": "data:image/png;base64," + base64.b64encode(preview.getvalue()).decode(),
             "png": "data:image/png;base64," + base64.b64encode(stream.getvalue()).decode()}

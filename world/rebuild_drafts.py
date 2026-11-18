@@ -162,6 +162,67 @@ def _own(source, identifier):
     return folder, state
 
 
+def _flat_marks(source, overrides, strategy, expected_revision):
+    """Validate the complete mark list against the saved sheet and revision."""
+    from .flat_world import submitted_marks
+    revision = str((load_manifest(str(source)) or {}).get("active_revision") or "legacy")
+    if not expected_revision or str(expected_revision) != revision:
+        raise RuntimeError("The active revision changed. Reopen the world and review again.")
+    if strategy not in {"append", "replace"} or not isinstance(overrides, dict) or set(overrides) != {"flat_sculpt"}:
+        raise ValueError("A flat comparison draft needs its sheet's Sculpt marks")
+    return submitted_marks(str(source), overrides["flat_sculpt"], append=strategy == "append")
+
+
+def _build_flat_copy(target, marks, handle):
+    from dataclasses import replace
+    from .config import load_saved_config
+    from .flat_world import build
+    overrides_path = target / "overrides.json"
+    overrides = read_json(str(overrides_path), {}) or {}
+    atomic_write_json(str(overrides_path), {**overrides, "flat_sculpt": marks})
+    recipe = read_json(str(target / "world_config.json"))
+    cfg, _ = load_saved_config(recipe)
+    # Older builds can have resolutions below today's Create minimum. Use
+    # their recorded sampling only when it reproduces the archived dimensions.
+    from .planar_grid import sheet_cells
+    width, height = recipe.get("width"), recipe.get("height")
+    if (width, height) != (cfg.width, cfg.height) and type(width) is int and type(height) is int and min(width, height) > 0:
+        with np.load(target / "world_data.npz", allow_pickle=False) as saved:
+            archived_shape = saved["elevation"].shape
+        if sheet_cells(cfg.flat_width_km, cfg.flat_height_km, width * height) == archived_shape[::-1]:
+            cfg = replace(cfg, width=width, height=height)
+    cfg = replace(cfg, out_dir=str(target))
+    if cfg.flat_outline == "mask":
+        from .planar_grid import outline_mask
+        import tempfile
+        mask_path = (target / (cfg.flat_mask_path or "")).resolve()
+        if not mask_path.is_relative_to(target.resolve()) or not mask_path.is_file():
+            mask_path = None
+        with np.load(target / "world_data.npz", allow_pickle=False) as saved:
+            outline = saved["flat_inside"] if "flat_inside" in saved else None
+        if outline is not None:
+            # A bundled image may also have been edited since generation.
+            try:
+                matches = mask_path and np.array_equal(outline, outline_mask(
+                    "mask", outline.shape[1], outline.shape[0], str(mask_path)))
+            except (OSError, ValueError):
+                matches = False
+            if not matches:
+                with tempfile.NamedTemporaryFile(prefix="draft-outline-", suffix=".png",
+                                                 dir=target, delete=False) as file:
+                    Image.fromarray(outline.astype(np.uint8) * 255).save(file, format="PNG")
+                    mask_path = Path(file.name)
+        if mask_path is None:
+            raise ValueError("This world has no saved outline for the comparison")
+        cfg = replace(cfg, flat_mask_path=str(mask_path))
+
+    def progress(fraction, label):
+        handle.cancel()
+        handle.progress(fraction, label)
+
+    build(cfg, log_callback=handle.log, progress_callback=progress)
+
+
 def reserve(source, submission, identifier):
     with LOCK:
         folder = _folder(source, identifier)
@@ -171,6 +232,7 @@ def reserve(source, submission, identifier):
             if state["submission"] != request:
                 raise ValueError("This draft identity was already used for different edits")
             return folder, state, False
+        source_signature = signature(source)
         manifest = load_manifest(str(source)) or {}
         name = str(manifest.get("name") or "World") + " — rebuilt copy"
         target_id = draft_target_id(name, identifier)
@@ -182,8 +244,13 @@ def reserve(source, submission, identifier):
         if sum(row["status"] not in {"discarded", "accepted", "restored", "failed", "cancelled"}
                for row in existing) >= 3:
             raise ValueError("Keep at most three drafts per world. Discard a draft before building another.")
-        review = review_world(str(source), Path(source).name, request["overrides"],
-                              request["override_strategy"], request["active_revision"])
+        from .grid_for import is_flat
+        if is_flat(source):
+            marks = _flat_marks(source, request["overrides"], request["override_strategy"], request["active_revision"])
+            review = {"flat_sculpt": marks}
+        else:
+            review = review_world(str(source), Path(source).name, request["overrides"],
+                                  request["override_strategy"], request["active_revision"])
         if REGISTRY.status_snapshot(Path(source).name, "", 0).get("status") in {"running", "queued"}:
             raise RuntimeError("Wait for the source world job before building a draft")
         config = read_json(str(Path(source) / "world_config.json"))
@@ -194,7 +261,6 @@ def reserve(source, submission, identifier):
             value = config.get(field)
             if value and not (Path(source) / value).resolve().is_relative_to(Path(source).resolve()):
                 raise ValueError("Copy imported simulation inputs into this world before building a draft")
-        source_signature = signature(source)
         folder.mkdir(parents=True)
         state = {"id": identifier, "source_id": Path(source).name,
                  "target_id": target_id, "status": "queued", "created_at": time.time(),
@@ -275,6 +341,17 @@ def _protected_ground(after, shape):
     return mask if mask.any() else None
 
 
+def _comparison_outline(old, new, shape):
+    """A cell must represent the same part of the sheet in both archives."""
+    if "flat_inside" not in old and "flat_inside" not in new:
+        return None
+    if "flat_inside" in old and "flat_inside" in new:
+        inside = np.asarray(old["flat_inside"], dtype=bool)
+        if inside.shape == shape and inside.any() and np.array_equal(inside, new["flat_inside"]):
+            return inside
+    raise ValueError("The saved world outlines differ or are unavailable for cell comparison")
+
+
 def compare(before, after):
     from .rebuild_change_maps import change_map
     rows, change_maps = [], []
@@ -283,25 +360,33 @@ def compare(before, after):
         if len(shape) != 2 or not all(shape):
             raise ValueError("A non-empty two-dimensional saved grid is required")
         original_land = np.asarray(old["land"], dtype=bool) if "land" in old.files and old["land"].shape == shape else old["elevation"] > 0
-        if not np.isfinite(new["elevation"]).all():
-            raise ValueError("Rebuilt elevations contain invalid values")
         if shape != new["elevation"].shape:
             raise ValueError("The rebuilt grid changed; cell comparisons are unavailable")
+        outline = _comparison_outline(old, new, shape)
+        valid = slice(None) if outline is None else outline
+        if not np.isfinite(new["elevation"][valid]).all():
+            raise ValueError("Rebuilt elevations contain invalid values")
+        count = original_land.size if outline is None else int(outline.sum())
         protected = _protected_ground(after, shape)
+        if protected is not None and outline is not None:
+            protected &= outline
         for key, label, unit, tolerance in FIELDS:
             if key not in old.files or key not in new.files:
                 rows.append({"label": label, "available": False})
                 continue
             a, b = np.asarray(old[key]), np.asarray(new[key])
-            if a.shape != shape or b.shape != shape or not np.isfinite(a).all() or not np.isfinite(b).all():
+            if a.shape != shape or b.shape != shape or not np.isfinite(a[valid]).all() or not np.isfinite(b[valid]).all():
                 rows.append({"label": label, "available": False})
                 continue
             delta = b.astype(float) - a.astype(float)
             mask = np.abs(delta) > tolerance
-            row = {"label": label, "available": True, "changed_cells": int(mask.sum()),
-                   "percent": float(mask.mean()*100), "tolerance": tolerance, "unit": unit}
+            if outline is not None:
+                mask &= outline
+            changed = int(mask.sum())
+            row = {"label": label, "available": True, "changed_cells": changed,
+                   "percent": changed / count * 100, "tolerance": tolerance, "unit": unit}
             if unit:
-                row.update(minimum=float(delta.min()), maximum=float(delta.max()))
+                row.update(minimum=float(delta[valid].min()), maximum=float(delta[valid].max()))
             if protected is not None:
                 # Inside and outside the protected ground, so an author can see
                 # the protection held where it promises to (elevation) and
@@ -311,10 +396,10 @@ def compare(before, after):
                            changed_outside_protection=int((mask & ~protected).sum()))
             rows.append(row)
             change_maps.append(change_map(a, b, original_land, key=key, label=label, unit=unit,
-                                          tolerance=tolerance, protected=protected))
+                                          tolerance=tolerance, protected=protected, outline=outline))
         from .rebuild_location_maps import capture as capture_locations
         rebuilt_land = np.asarray(new['land'], dtype=bool) if 'land' in new.files and new['land'].shape == shape else new['elevation'] > 0
-        location_maps = capture_locations(before, after, original_land, rebuilt_land)
+        location_maps = capture_locations(before, after, original_land, rebuilt_land, outline)
     old_summary = read_json(str(Path(before) / "world_summary.json"), {}) or {}
     new_summary = read_json(str(Path(after) / "world_summary.json"), {}) or {}
     from .rebuild_continuity import compare as compare_continuity
@@ -330,7 +415,12 @@ def compare(before, after):
                         "changed": a != b, "before_count": len(a) if isinstance(a, (list, dict)) else None,
                         "after_count": len(b) if isinstance(b, (list, dict)) else None})
     images = []
-    for file, label in (("01_relief.png", "Relief and water"), ("02_biomes.png", "Biomes"), ("12_civilisation.png", "Settlements and routes")):
+    from .grid_for import is_flat
+    image_files = (("maps/relief.png", "Relief and water"), ("maps/biomes.png", "Biomes"),
+                   ("maps/realms.png", "Settlements and routes")) if is_flat(before) else (
+                   ("01_relief.png", "Relief and water"), ("02_biomes.png", "Biomes"),
+                   ("12_civilisation.png", "Settlements and routes"))
+    for file, label in image_files:
         pair = {"label": label}
         for key, directory in (("before", before), ("after", after)):
             path = Path(directory) / file
@@ -371,6 +461,11 @@ def cell(folder, state, payload):
         shape = old["elevation"].shape
         if not (0 <= row < shape[0] and 0 <= col < shape[1]):
             raise ValueError(f"That cell is outside the {shape[1]} × {shape[0]} saved grid")
+        sheet_position = {}
+        if "flat_inside" in old:
+            if not old["flat_inside"][row, col]:
+                raise ValueError("That cell is outside the saved sheet outline")
+            sheet_position = {"x_km": float(old["flat_x_km"][col]), "y_km": float(old["flat_y_km"][row])}
         fields = []
         for key, label, unit, tolerance in FIELDS:
             if key not in old.files or key not in new.files or old[key].shape != shape or new[key].shape != shape:
@@ -390,7 +485,7 @@ def cell(folder, state, payload):
             fields.append(entry)
     protected = _protected_ground(after, shape)
     height, width = shape
-    return {"row": row, "col": col,
+    return {**sheet_position, "row": row, "col": col,
             "lat": round(90.0 - (row + 0.5) * 180.0 / height, 3),
             "lon": round(-180.0 + (col + 0.5) * 360.0 / width, 3),
             "inside_protection": None if protected is None else bool(protected[row, col]),
@@ -439,10 +534,18 @@ def run(handle, source, identifier):
         baseline = folder / "before"; baseline.mkdir()
         for name in ("rock_overrides.json", "world_data.npz", "world_summary.json", "name_sites.json", "physiography.json", "atlas_source.json", "world_config.json", "world_features.geojson", "world.json", "entity_identities.json", "lore_overrides.json", "name_choices.json", "campaigns.json", "regional_projects.json", "world_lore.json", "01_relief.png", "02_biomes.png", "12_civilisation.png"):
             if (target / name).is_file(): shutil.copy2(target / name, baseline / name)
-        from .override import resimulate_with_overrides
-        resimulate_with_overrides(state["target_id"], state["seed"], state["preset"], state["submission"]["overrides"],
-            output_dir=str(target), register=False, merge_existing=state["submission"]["override_strategy"] == "append",
-            log_callback=handle.log, progress_callback=handle.progress, cancel_callback=handle.cancel)
+        if "flat_sculpt" in (state.get("review") or {}):
+            for name in ("relief", "biomes", "realms"):
+                relative = Path("maps") / (name + ".png")
+                if (target / relative).is_file():
+                    (baseline / "maps").mkdir(exist_ok=True)
+                    shutil.copy2(target / relative, baseline / relative)
+            _build_flat_copy(target, state["review"]["flat_sculpt"], handle)
+        else:
+            from .override import resimulate_with_overrides
+            resimulate_with_overrides(state["target_id"], state["seed"], state["preset"], state["submission"]["overrides"],
+                output_dir=str(target), register=False, merge_existing=state["submission"]["override_strategy"] == "append",
+                log_callback=handle.log, progress_callback=handle.progress, cancel_callback=handle.cancel)
         handle.cancel()
         if (target / "world_data.npz").stat().st_mtime_ns == (baseline / "world_data.npz").stat().st_mtime_ns:
             raise ValueError("The rebuild did not write a new numerical archive")

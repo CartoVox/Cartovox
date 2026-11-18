@@ -28,6 +28,38 @@
     const width=Math.min(360,Math.max(points.length===1?10:2,Math.max(360-gap,span)*1.4,(Math.max(...ys)-Math.min(...ys))*2.8));
     return [x-width/2,Math.max(-90,Math.min(90-width/2,y-width/4)),width,width/2];
   }
+  // Flat snapshots use frame degrees to register paths against the saved pixels.
+  // Keep every vertex on the open sheet. On a torus, continue each segment
+  // across the nearest copy in both axes, then clip it at the picture edges.
+  function sheetPaths(lines, wraps) {
+    const result=[];
+    for(const line of lines) {
+      const points=line.filter(valid);
+      for(let i=0;i<points.length;i++) {
+        if(i===0 && points.length>1) continue;
+        const [lat,lon]=points[Math.max(0,i-1)], [nextLat,nextLon]=points[i];
+        const x=wraps?near(nextLon,lon):nextLon;
+        const y=wraps?nextLat+180*Math.round((lat-nextLat)/180):nextLat;
+        const xs=x>180?[-360,0]:x< -180?[0,360]:[0];
+        const ys=y>90?[-180,0]:y< -90?[0,180]:[0];
+        for(const dx of xs) for(const dy of ys) {
+          const segment=[[lon+dx,-lat-dy]];
+          if(i>0) segment.push([x+dx,-y-dy]);
+          result.push(segment);
+        }
+      }
+    }
+    return result;
+  }
+  function fitSheet(lines) {
+    const points=lines.flat().filter(valid);
+    if(!points.length) return [-180,-90,360,180];
+    const xs=points.map(p=>p[1]), ys=points.map(p=>-p[0]);
+    const left=Math.min(...xs), right=Math.max(...xs), top=Math.min(...ys), bottom=Math.max(...ys);
+    const width=Math.min(360,Math.max(10,(right-left)*1.4,(bottom-top)*2.8));
+    return [Math.max(-180,Math.min(180-width,(left+right-width)/2)),
+      Math.max(-90,Math.min(90-width/2,(top+bottom-width/2)/2)),width,width/2];
+  }
   function element(tag,attributes={},text){const node=document.createElementNS(NS,tag);for(const [key,value] of Object.entries(attributes))node.setAttribute(key,String(value));if(text!==undefined)node.textContent=text;return node;}
   function add(host,tag,text){const node=document.createElement(tag);node.textContent=text;host.append(node);return node;}
   function geometry(snapshot,row,side){
@@ -51,7 +83,9 @@
       const legend=add(detail,'p',t('● Original — gold   ■ Rebuilt — blue'));legend.className='location-map-legend';
       add(detail,'p',t('Both maps use the same view. Drag to pan, or focus a map and use arrow keys. + / − zoom; Home fits the locations.'));
       const controls=document.createElement('div');controls.className='btn-row';detail.append(controls);
-      const views=[],fitView=fit([...shapes.before.lines,...shapes.after.lines]);let view=state.view?.slice()||fitView.slice();
+      const sheet=snapshot?.projection==='flat';
+      const shifts=sheet?[0]:[-360,0,360];
+      const views=[],fitView=(sheet?fitSheet:fit)([...shapes.before.lines,...shapes.after.lines]);let view=state.view?.slice()||fitView.slice();
       const download=add(detail,'a',t('Download location comparison SVG'));download.className='btn btn-ghost btn-sm';download.download='location-comparison.svg';
       const description=add(detail,'p','');description.setAttribute('role','status');description.setAttribute('aria-label',t('Location map view'));
       function button(label,action){const node=add(controls,'button',t(label));node.type='button';node.className='btn btn-ghost btn-sm';node.addEventListener('click',action);return node;}
@@ -80,18 +114,18 @@
         svg.addEventListener('pointerup',()=>{drag=null;});svg.addEventListener('pointercancel',()=>{if(drag){view=drag.view;drag=null;draw();}});
       }
       function draw(){
-        view[0]=near(view[0]+view[2]/2,0)-view[2]/2;view[1]=Math.max(-90,Math.min(90-view[3],view[1]));state.view=view.slice();
+        view[0]=sheet?Math.max(-180,Math.min(180-view[2],view[0])):near(view[0]+view[2]/2,0)-view[2]/2;view[1]=Math.max(-90,Math.min(90-view[3],view[1]));state.view=view.slice();
         for(const {svg,side} of views){
           svg.replaceChildren();svg.setAttribute('viewBox',view.join(' '));
           svg.append(element('rect',{x:view[0],y:view[1],width:view[2],height:view[3],fill:'#1b2b3b'}));
           const png=snapshot?.[side]?.land_png;
-          for(const shift of [-360,0,360]){
+          for(const shift of shifts){
             if(typeof png==='string'&&png.startsWith('data:image/png;base64,'))svg.append(element('image',{href:png,x:-180+shift,y:-90,width:360,height:180,preserveAspectRatio:'none'}));
             for(let x=-180;x<=180;x+=30)svg.append(element('line',{x1:x+shift,y1:-90,x2:x+shift,y2:90,stroke:'#cbd5df','stroke-opacity':0.18,'stroke-width':view[2]/700}));
           }
           for(let y=-90;y<=90;y+=30)svg.append(element('line',{x1:view[0],y1:y,x2:view[0]+view[2],y2:y,stroke:'#cbd5df','stroke-opacity':0.18,'stroke-width':view[2]/700}));
-          for(const name of ['before','after'])for(const line of project(shapes[name].lines,view[0]+view[2]/2)){
-            for(const shift of [-360,0,360]){
+          for(const name of ['before','after'])for(const line of (sheet ? sheetPaths(shapes[name].lines,snapshot.wraps) : project(shapes[name].lines,view[0]+view[2]/2))){
+            for(const shift of shifts){
               if(row.category==='route')svg.append(element('polyline',{points:line.map(p=>`${p[0]+shift},${p[1]}`).join(' '),fill:'none',stroke:colors[name],'stroke-width':view[2]/(name==='before'?80:130),'stroke-dasharray':name==='before'?`${view[2]/40} ${view[2]/70}`:'none','stroke-linejoin':'round','data-location-side':name}));
               else {const [x,y]=line[0],size=view[2]/45;svg.append(name==='before'?element('circle',{cx:x+shift,cy:y,r:size,fill:'none',stroke:colors[name],'stroke-width':size/3,'data-location-side':name}):element('rect',{x:x+shift-size/2,y:y-size/2,width:size,height:size,fill:colors[name],'data-location-side':name}));}
             }
@@ -113,6 +147,6 @@
     detail.addEventListener('toggle',()=>{state.open=detail.open;if(detail.open)build();});if(detail.open)build();
     return detail;
   }
-  if(typeof module!=='undefined')module.exports={fit,project,valid};
+  if(typeof module!=='undefined')module.exports={fit,project,valid,sheetPaths,fitSheet};
   if(typeof window!=='undefined')window.AtlasRebuildLocationMaps={render,geometry};
 })();
