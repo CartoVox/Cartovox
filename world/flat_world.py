@@ -201,6 +201,9 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
     atomic_write_json(os.path.join(out_dir, "aquifers.json"), ground_reports["aquifers"])
     atomic_write_json(os.path.join(out_dir, "domestication.json"),
                       ground_reports["domestication"])
+    if ground_reports.get("biogeographic_realms") is not None:
+        from .biogeography import REALM_FILE
+        atomic_write_json(os.path.join(out_dir, REALM_FILE), ground_reports["biogeographic_realms"])
     os.makedirs(os.path.join(out_dir, "maps"), exist_ok=True)
     for name, image in draw_maps(grid, tec, sun, clim, peoples=peoples).items():
         image.save(os.path.join(out_dir, "maps", f"{name}.png"), optimize=True)
@@ -212,6 +215,9 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
     summary["ground"] = flat_ground.measures(ground)
     summary["peoples"] = {"counts": peoples.summary["counts"], "named": peoples.summary["named"]}
     world_summary = library_summary(summary, grid, tec, landmasses)
+    if getattr(ground, "biogeography", None) is not None:
+        from .biogeography import published as published_realms
+        world_summary["biogeographic_realms"] = published_realms(ground.biogeography)
     progress(0.9, "names and lore")
     # The places, realms, routes, names and lore into the world's files
     # (world/flat_publish.py), in the author's own tongues.

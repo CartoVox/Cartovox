@@ -177,10 +177,11 @@ since Delta V16.
   town, realm and name its edit did not reach, and the names you chose.
   A flat world now has natural regions too, named like a planet's and shown
   in the Regions panel, the gazetteer's lands and on the map, and you can
-  draw your own regions over them. The realm roster, the Nations panel,
-  roads and walls you draw, towns you move, add or remove, and the Realms &
-  settlements choices all work on a flat world and rebuild it in a few
-  seconds. The Journey Lab plans routes, itineraries, reach maps, news and
+  draw your own regions over them; its wild life is parted into realms by
+  sea, mountain and desert, and its crops spread within them. The realm
+  roster, the Nations panel, roads and walls you draw, towns you move, add
+  or remove, and the Realms & settlements choices all work on a flat world
+  and rebuild it in a few seconds. The Journey Lab plans routes, itineraries, reach maps, news and
   pointcrawls across a flat world in straight km, provinces, markets, trade
   flows and price lists are measured across the sheet, and a town opens in
   Settlement Studio and the city builder as a planet's does. A people is

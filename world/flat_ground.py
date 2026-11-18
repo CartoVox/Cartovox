@@ -26,9 +26,10 @@ noise coordinates), fed from the flat build's fields:
 
 What the flat build has no counterpart for is left out rather than invented:
 no glaciation history (ice caps are biomes only), no hotspots, interior
-basins or flood basalts, no tides, no biogeographic realms (the globe's
-realms measure on a sphere of their own; crops spread without them).
-Nothing here is read by a globe or a disc.
+basins or flood basalts, no tides. The biogeographic realms
+(world/biogeography.py) are measured on the sheet (P6), and the crops
+spread within them as on a globe. Nothing here is read by a globe or a
+disc.
 """
 
 from __future__ import annotations
@@ -206,13 +207,18 @@ def build(grid, cfg, tec, clim) -> SimpleNamespace:
     cover = canopy(grid, land, elevation, stage.hyd.max_slope, stage.clim, aridity, biome_id)
     surface = SurfaceGeology(grid, cfg, elevation, land, stage.tec, stage.clim, stage.hyd,
                              biome_id, aridity, glaciation=None).run()
+    # The realms of wild life on the sheet (P6), which the crops spread in.
+    from .biogeography import build_realms
+    from .planar_grid import sheet_of
+    biogeography = build_realms(land, elevation, radius_km=grid.radius_km, aridity=aridity,
+                                biome_id=biome_id, sheet=sheet_of(grid))
     resources = GeologicalResources(grid, cfg, elevation, land, stage.tec, stage.clim,
                                     stage.hyd, surface, glaciation=None).run()
     domestication = build_domestication(
         grid, land, temp_annual=stage.clim.temp_annual, temp_coldest=stage.clim.temp_coldest,
         precip_mm=stage.clim.precip_annual, moisture=aridity, elevation=elevation,
         biome_id=biome_id, soil_fertility=surface.fertility, slope=stage.hyd.max_slope,
-        biogeography=None)
+        biogeography=biogeography)
     aquifers = build_aquifers(
         grid, elevation, land,
         permeability=stage.hyd.substrate_permeability,
@@ -224,7 +230,8 @@ def build(grid, cfg, tec, clim) -> SimpleNamespace:
     return SimpleNamespace(
         tec=stage.tec, clim=stage.clim, hyd=stage.hyd, glacial=None,
         elevation=elevation, land=land, biome_id=biome_id, aridity=aridity, canopy=cover,
-        surface=surface, resources=resources, domestication=domestication, aquifers=aquifers)
+        surface=surface, resources=resources, domestication=domestication, aquifers=aquifers,
+        biogeography=biogeography)
 
 
 #: The resource layers the globe's archive saves (world/override.py
@@ -283,12 +290,16 @@ def archive_fields(ground) -> Dict[str, np.ndarray]:
     }
     for name, attribute in RESOURCE_FIELDS:
         out[name] = getattr(resources, attribute).astype(np.float32)
+    biogeography = getattr(ground, "biogeography", None)
+    if biogeography is not None:
+        out["bio_realm"] = np.asarray(biogeography["realm_map"]).astype(np.int16)
     return out
 
 
 def reports(ground) -> Dict[str, Any]:
     """The reports the globe writes beside its archive (``aquifers.json``,
     ``domestication.json``) and the ground's summary lines."""
+    from .biogeography import summarise as summarise_realms
     from .domestication import summarise
     aquifers = {key: value for key, value in ground.aquifers.items()
                 if key not in ("aquifer_map", "depth_to_water_m", "saturated_thickness_m",
@@ -297,7 +308,9 @@ def reports(ground) -> Dict[str, Any]:
     domestication["influenced_hearths"] = False
     return {"aquifers": aquifers, "domestication": domestication,
             "surface_geology": ground.surface.summary,
-            "geological_resources": ground.resources.summary}
+            "geological_resources": ground.resources.summary,
+            "biogeographic_realms": (summarise_realms(ground.biogeography)
+                                     if getattr(ground, "biogeography", None) is not None else None)}
 
 
 def measures(ground) -> Dict[str, Any]:
@@ -319,4 +332,5 @@ def measures(ground) -> Dict[str, Any]:
         "groundwater_storage_mm": mean(ground.hyd.groundwater_storage_mm),
         "farmable_share": round(float((farming > 0.05).mean()), 4) if farming.size else 0.0,
         "aquifers": len(ground.aquifers.get("aquifers") or []),
+        "biogeographic_realms": len((getattr(ground, "biogeography", None) or {}).get("realms") or []),
     }

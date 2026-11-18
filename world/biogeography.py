@@ -224,9 +224,12 @@ def unit_map(plate_id, terrane_id, crust_kind, n_plates: int) -> np.ndarray:
 # ---------------------------------------------------------------------------
 
 class _Work:
-    """The world's grid reduced to at most WORK_WIDTH, by block index."""
+    """The world's grid reduced to at most WORK_WIDTH, by block index.
 
-    def __init__(self, shape: Tuple[int, int], radius_km: float):
+    ``sheet`` (world/planar_grid.py ``Sheet``) is a flat world's: every
+    block the same size, its east and west edges joined only on a torus."""
+
+    def __init__(self, shape: Tuple[int, int], radius_km: float, sheet=None):
         h, w = shape
         self.fine = (h, w)
         self.w = min(w, WORK_WIDTH)
@@ -241,6 +244,12 @@ class _Work:
         self.dy = math.pi * self.radius_km / self.h
         self.dx = 2.0 * math.pi * self.radius_km / self.w * np.maximum(np.cos(lat), 1e-3)
         self.area = (self.dy * self.dx)[:, None] * np.ones((1, self.w))
+        self.sheet = sheet
+        self.wraps = sheet is None or sheet.wraps
+        if sheet is not None:
+            self.dy = sheet.dy_km(self.h)
+            self.dx = np.full(self.h, sheet.dx_km(self.w))
+            self.area = np.full((self.h, self.w), self.dy * sheet.dx_km(self.w))
 
     def count(self, mask) -> np.ndarray:
         return np.bincount(self.index, weights=np.asarray(mask, np.float64).ravel(),
@@ -276,8 +285,26 @@ class _Work:
         return out.reshape(self.h, self.w)
 
     def grid(self):
+        if self.sheet is not None:
+            from .planar_grid import PlanarGrid
+            return PlanarGrid(self.w, self.h, self.sheet.dx_km(self.w),
+                              edge="wrap" if self.sheet.wraps else "sea")
         from .sphere import Grid
         return Grid(self.w, self.h, self.radius_km)
+
+    def parts(self, mask) -> Tuple[np.ndarray, int]:
+        """8-connected parts of ``mask`` (world/geosite_ground.py
+        ``_components``), the east and west edges joined only where the
+        world's are: a sheet that is not a torus is read one closed column
+        wider."""
+        from .geosite_ground import _components
+        if self.wraps:
+            return _components(mask)
+        mask = np.asarray(mask, dtype=bool)
+        padded = np.zeros((mask.shape[0], mask.shape[1] + 1), dtype=bool)
+        padded[:, :-1] = mask
+        labels, count = _components(padded)
+        return labels[:, :-1], count
 
 
 def _flood(work: _Work, passable: np.ndarray, cost: np.ndarray, seeds: np.ndarray) -> np.ndarray:
@@ -294,6 +321,7 @@ def _flood(work: _Work, passable: np.ndarray, cost: np.ndarray, seeds: np.ndarra
     heapq.heapify(heap)
     dx = work.dx.tolist()
     dy = work.dy
+    wraps = work.wraps
     while heap:
         d, f = heapq.heappop(heap)
         if d > dist[f]:
@@ -306,6 +334,8 @@ def _flood(work: _Work, passable: np.ndarray, cost: np.ndarray, seeds: np.ndarra
             for dj in (-1, 0, 1):
                 if not di and not dj:
                     continue
+                if not wraps and not 0 <= j + dj < w:
+                    continue
                 g = ni * w + (j + dj) % w
                 if not ok[g]:
                     continue
@@ -317,9 +347,10 @@ def _flood(work: _Work, passable: np.ndarray, cost: np.ndarray, seeds: np.ndarra
     return np.asarray(own, np.int32).reshape(h, w)
 
 
-def _neighbour_pairs(labels: np.ndarray):
+def _neighbour_pairs(labels: np.ndarray, wraps: bool = True):
     """(a, b, cell a, cell b) for 8-neighbours with different non-negative
-    labels, longitude wrapping."""
+    labels, longitude wrapping (with ``wraps``: a flat sheet's edges meet
+    only on a torus)."""
     h, w = labels.shape
     out = []
     for di, dj in ((0, 1), (1, -1), (1, 0), (1, 1)):
@@ -328,6 +359,8 @@ def _neighbour_pairs(labels: np.ndarray):
         rows = np.arange(h - di)[:, None] * np.ones((1, w), int)
         cols = np.ones((h - di, 1), int) * np.arange(w)[None, :]
         diff = (a >= 0) & (b >= 0) & (a != b)
+        if not wraps:
+            diff &= (cols + dj >= 0) & (cols + dj < w)
         if diff.any():
             ra, ca = rows[diff], cols[diff]
             out.append((a[diff], b[diff], ra * w + ca, (ra + di) * w + (ca + dj) % w))
@@ -339,21 +372,29 @@ def _neighbour_pairs(labels: np.ndarray):
 # ---------------------------------------------------------------------------
 
 def build_realms(land, elevation, *, radius_km: float, aridity=None, biome_id=None,
-                 units=None, lineage: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+                 units=None, lineage: Optional[Mapping[str, Any]] = None,
+                 sheet=None) -> Dict[str, Any]:
     """Realms for one world: ``realm_map`` (int16, -1 at sea), the table,
     and the pairwise ``isolation_myr`` and ``gap_km`` between realms.
 
     ``units`` and ``lineage`` are a Deep Time world's blocks of crust
-    (:func:`unit_map`) and their history (:func:`lineage_from_history`)."""
-    from .geosite_ground import _components
+    (:func:`unit_map`) and their history (:func:`lineage_from_history`).
+
+    ``sheet`` (world/planar_grid.py ``Sheet``) is a flat world's: blocks
+    of one size, distances straight, the edges joined only on a torus,
+    the size rules scaled by the sheet's area, and realms named by the part
+    of the sheet they lie in."""
     from .sphere import jump_flood_distance
     land = np.asarray(land, bool)
     elevation = np.asarray(elevation, np.float64)
-    work = _Work(land.shape, radius_km)
+    work = _Work(land.shape, radius_km, sheet=sheet)
+    _components = work.parts
     shape = (work.h, work.w)
     land_c = work.count(land) > 0
     low_c = land_c | (work.share(land | (elevation > -LOWSTAND_M)) >= 0.5)
     scale = (float(radius_km) / EARTH_RADIUS_KM) ** 2
+    if sheet is not None:
+        scale = sheet.width_km * sheet.height_km / (4.0 * math.pi * EARTH_RADIUS_KM ** 2)
     land_km2 = float(work.area[land_c].sum())
     min_core = max(MIN_CORE_KM2 * scale, MIN_CORE_LAND_SHARE * land_km2)
 
@@ -475,7 +516,7 @@ def build_realms(land, elevation, *, radius_km: float, aridity=None, biome_id=No
     # Between realms: land links and the narrowest sea.
     linked = np.zeros((count, count), bool)
     link_barrier = np.zeros((count, count, 5), np.int64)
-    for a, b, fa, fb in _neighbour_pairs(np.where(low_c, labels, -1)):
+    for a, b, fa, fb in _neighbour_pairs(np.where(low_c, labels, -1), work.wraps):
         linked[a, b] = linked[b, a] = True
         kinds = np.maximum(barrier.ravel()[fa], barrier.ravel()[fb]).astype(np.int64)
         seam = (kinds == 0) & (group_c.ravel()[fa] != group_c.ravel()[fb])
@@ -604,12 +645,21 @@ _SIDES = {2: ("Western", "Eastern"), 3: ("Western", "Central", "Eastern"),
 _ROMAN = ("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X")
 
 
-def _names(rows: Sequence[Dict[str, Any]]) -> List[str]:
+def _sheet_band(lat: float, island: bool) -> str:
+    """A flat world's band: the third of the sheet a realm lies in, north
+    the top (its frame degrees are a position, never a latitude)."""
+    word = "Northern" if lat > 30.0 else "Southern" if lat < -30.0 else "Middle"
+    return word + (" island" if island else "")
+
+
+def _names(rows: Sequence[Dict[str, Any]], sheet=None) -> List[str]:
     """Names by where a realm lies: its latitude band, and west to east
-    within a band that holds several."""
+    within a band that holds several (on a flat world's ``sheet``, the third
+    of the sheet it lies in)."""
+    band_of = _band if sheet is None else _sheet_band
     bands: Dict[str, List[int]] = {}
     for index, row in enumerate(rows):
-        bands.setdefault(_band(row["centroid"]["latitude_deg"], row["island"]), []).append(index)
+        bands.setdefault(band_of(row["centroid"]["latitude_deg"], row["island"]), []).append(index)
     names = [""] * len(rows)
     for band, members in bands.items():
         if len(members) == 1:
@@ -643,6 +693,11 @@ def _table(work, labels, land_c, isolation, gap, linked, link_barrier, basis, is
         norm = float(np.linalg.norm(centre)) or 1.0
         lat = math.degrees(math.asin(max(-1.0, min(1.0, centre[2] / norm))))
         lon = math.degrees(math.atan2(centre[1], centre[0]))
+        if work.sheet is not None and cells.any():
+            # A flat sheet's middle is its blocks' mean in frame degrees.
+            rr, cc = np.nonzero(cells)
+            lat = float(90.0 - (rr.mean() + 0.5) * 180.0 / work.h)
+            lon = float(-180.0 + (cc.mean() + 0.5) * 360.0 / work.w)
         others = [b for b in range(count) if b != a]
         if others:
             iso = min(float(isolation[a, b]) for b in others)
@@ -671,7 +726,7 @@ def _table(work, labels, land_c, isolation, gap, linked, link_barrier, basis, is
             "sister_realms": [int(b) for b in sisters],
             "land_links": links,
         })
-    for row, name in zip(rows, _names(rows)):
+    for row, name in zip(rows, _names(rows, work.sheet)):
         row["name"] = name
     for row in rows:
         row["sister_names"] = [rows[b]["name"] for b in row["sister_realms"]]

@@ -372,3 +372,30 @@ def test_the_route_guard_opens_travel_trade_and_towns(built):
     for tail in ("travel/route", "travel/itinerary", "city-ground"):
         assert intercept("world_actions", WORLD_ACTION_ROUTES, f"/api/worlds/{world_id}/{tail}",
                          None, root) is None, tail
+
+
+def test_the_realms_of_wild_life_are_drawn_on_the_sheet(built):
+    from world.biogeography import _neighbour_pairs, build_realms
+    from world.planar_grid import Sheet
+    _cfg_, _root, folder, _lines = built
+    table = _read(folder, "biogeographic_realms.json")
+    assert table["realms"]
+    # Named by the part of the sheet they lie in, never a latitude band.
+    words = ("Northern", "Southern", "Middle", "North-", "South-")
+    assert all(any(word in row["name"] for word in words) for row in table["realms"])
+    assert not any("Tropical" in row["name"] or "Boreal" in row["name"] for row in table["realms"])
+    with np.load(os.path.join(folder, "world_data.npz")) as data:
+        bio = data["bio_realm"]
+        land = data["land"].astype(bool)
+    assert (bio[land] >= 0).any() and not (bio[~land] >= 0).any()
+    assert _read(folder, "world_summary.json")["biogeographic_realms"]["count"] == len(table["realms"])
+    # Two strips of land at the sheet's west and east edges are two realms
+    # on a sheet and one across a torus's seam.
+    land = np.zeros((40, 80), dtype=bool)
+    land[5:35, :12] = land[5:35, -12:] = True
+    elevation = np.where(land, 200.0, -3000.0)
+    apart = build_realms(land, elevation, radius_km=1000.0, sheet=Sheet(8000.0, 4000.0))
+    joined = build_realms(land, elevation, radius_km=1000.0, sheet=Sheet(8000.0, 4000.0, True))
+    assert len(apart["realms"]) > len(joined["realms"])
+    labels = np.array([[0, -1, 1]])
+    assert _neighbour_pairs(labels) and not _neighbour_pairs(labels, wraps=False)
