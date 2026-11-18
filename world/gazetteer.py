@@ -678,9 +678,67 @@ class _World:
                    or self.manifest.get("name") or "This world")
 
     @cached_property
+    def sheet(self) -> Optional[Tuple[float, float, bool]]:
+        """A flat world's sheet, (width km, height km, whether it wraps), or
+        None. Its points are frame degrees (world/planar_grid.py): a place on
+        a plane, measured and given in km, never a latitude."""
+        flat = self._json("flat_world.json", {}) or {}
+        size = flat.get("sheet_km") if isinstance(flat, Mapping) else None
+        if not isinstance(size, list) or len(size) != 2 or not all(_num(v) for v in size):
+            return None
+        return float(size[0]), float(size[1]), flat.get("edge") == "wrap"
+
+    @cached_property
     def radius_km(self) -> float:
+        if self.sheet is not None:
+            # The radius a globe of the sheet's rows would have: what turns
+            # the rows into the sheet's own cell size (coast_reading.cell_km).
+            return self.sheet[1] / math.pi
         return _num((self.summary.get("planet") or {}).get("radius_km")) \
             or _num(self.config.get("radius_km")) or 6371.0
+
+    def _sheet_offset(self, lat1: float, lon1: float, lat2: float, lon2: float
+                      ) -> Tuple[float, float]:
+        """(east, north) km from the first point to the second on the sheet."""
+        width, height, wraps = self.sheet
+        east = (float(lon2) - float(lon1)) / 360.0 * width
+        north = (float(lat2) - float(lat1)) / 180.0 * height
+        if wraps:
+            east -= width * round(east / width)
+            north -= height * round(north / height)
+        return east, north
+
+    def km(self, lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+        """The ground distance between two points: a great circle on a globe,
+        a straight line on a flat world's sheet."""
+        if self.sheet is None:
+            return _haversine_km(lat1, lon1, lat2, lon2, self.radius_km)
+        return math.hypot(*self._sheet_offset(lat1, lon1, lat2, lon2))
+
+    def bearing(self, lat1: float, lon1: float, lat2: float, lon2: float) -> str:
+        """The compass point from the first point toward the second; on a
+        flat world north is the top of the sheet."""
+        if self.sheet is None:
+            return _bearing(lat1, lon1, lat2, lon2)
+        east, north = self._sheet_offset(lat1, lon1, lat2, lon2)
+        deg = (math.degrees(math.atan2(east, north)) + 360.0) % 360.0
+        return COMPASS[int((deg + 11.25) // 22.5) % 16]
+
+    def where(self, lat: Any, lon: Any) -> Any:
+        """Where a point is: latitude and longitude on a globe, km from the
+        middle of the sheet on a flat world."""
+        if self.sheet is None:
+            return _coord(lat, lon)
+        la, lo = _num(lat), _num(lon)
+        if la is None or lo is None:
+            return "—"
+        east, north = self._sheet_offset(0.0, 0.0, la, lo)
+        values = dict(east=_fmt(abs(east)), north=_fmt(abs(north)))
+        if east >= 0:
+            return (Text("{east} km east and {north} km north of the middle", **values) if north >= 0
+                    else Text("{east} km east and {north} km south of the middle", **values))
+        return (Text("{east} km west and {north} km north of the middle", **values) if north >= 0
+                else Text("{east} km west and {north} km south of the middle", **values))
 
     @cached_property
     def cell_km(self) -> Optional[float]:
@@ -967,6 +1025,11 @@ class _World:
         if la is None or lo is None:
             return None
         try:
+            if self.sheet is not None:
+                # A flat world's cell is read by its own inspector
+                # (world/flat_library.py), which measures the sheet.
+                from .flat_library import cell as flat_cell
+                return flat_cell(self.dir, la, lo)
             from .cell_inspector import inspect_world_cell
             return inspect_world_cell(self.dir, la, lo, scope=self.scope)
         except (OSError, ValueError, KeyError, TypeError, ImportError):
@@ -1645,7 +1708,7 @@ def _name_build_section(world: _World, bucket: str, fid: str,
     intent = world.names.get("language_intent") or {}
     near = dialect_near(intent.get("assignments") if isinstance(intent, Mapping) else None,
                         positions, lang, _num(lat), _num(lon),
-                        lambda a, b, c, d: _haversine_km(a, b, c, d, world.radius_km))
+                        world.km)
     dialect = None
     if near and world.settlements_by_id.get(near["hearth_id"]):
         dialect = {"hearth": world.settlements_by_id[near["hearth_id"]]["name"],
@@ -2394,7 +2457,7 @@ def _nearest_settlements(world: _World, lat: Any, lon: Any, *, exclude: str = ""
     for row in world.settlements:
         if row["id"] == exclude or row["lat"] is None or row["lon"] is None:
             continue
-        distance = _haversine_km(la, lo, row["lat"], row["lon"], world.radius_km)
+        distance = world.km(la, lo, row["lat"], row["lon"])
         if radius_km is not None and distance > radius_km:
             continue
         rows.append((distance, row))
@@ -2406,7 +2469,7 @@ def _nearest_settlements(world: _World, lat: Any, lon: Any, *, exclude: str = ""
         out.append({
             "id": f"cities:{row['id']}", "name": row["name"], "kind": "cities",
             "tier": _said(row["tier"]), "distance_km": round(distance),
-            "bearing": _bearing(la, lo, row["lat"], row["lon"]),
+            "bearing": world.bearing(la, lo, row["lat"], row["lon"]),
             "realm": realm_names.get(realm_fid) if realm_fid else None,
             "port": bool(row["data"].get("port")),
         })
@@ -2502,12 +2565,12 @@ def _neighbours_for_settlement(world: _World, settlement: dict) -> List[dict]:
         other = world.settlements_by_id[other_id]
         if other["lat"] is None:
             continue
-        distance = _haversine_km(settlement["lat"], settlement["lon"], other["lat"], other["lon"], world.radius_km)
+        distance = world.km(settlement["lat"], settlement["lon"], other["lat"], other["lon"])
         realm_fid = world.settlement_realms.get(other_id)
         rows.append({
             "id": f"cities:{other_id}", "name": other["name"], "kind": "cities",
             "tier": _said(other["tier"]), "distance_km": round(distance),
-            "bearing": _bearing(settlement["lat"], settlement["lon"], other["lat"], other["lon"]),
+            "bearing": world.bearing(settlement["lat"], settlement["lon"], other["lat"], other["lon"]),
             "realm": (world.names.get("realms") or {}).get(realm_fid) if realm_fid else None,
             "port": bool(other["data"].get("port")),
         })
@@ -2541,7 +2604,7 @@ def _nearby_landmarks(world: _World, lat: Any, lon: Any, *, exclude_id: str = ""
             continue
         if entry["id"] == exclude_id or entry["lat"] is None or entry["lon"] is None:
             continue
-        distance = _haversine_km(la, lo, entry["lat"], entry["lon"], world.radius_km)
+        distance = world.km(la, lo, entry["lat"], entry["lon"])
         rows.append((distance, entry))
     rows.sort(key=lambda item: item[0])
     out = []
@@ -2553,7 +2616,7 @@ def _nearby_landmarks(world: _World, lat: Any, lon: Any, *, exclude_id: str = ""
         out.append({
             "id": entry["id"], "name": entry["name"], "kind": entry["kind"],
             "kind_label": Text(entry["kind_label"]), "distance_km": round(distance),
-            "bearing": _bearing(la, lo, entry["lat"], entry["lon"]),
+            "bearing": world.bearing(la, lo, entry["lat"], entry["lon"]),
             "note": Text("measured to the mouth") if entry["kind"] == "rivers" else Text("measured to the centre"),
         })
         if len(out) >= limit:
@@ -3324,7 +3387,7 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     dossier["edit"] = {"bucket": "settlements", "id": fid}
     cell = world.cell(settlement["lat"], settlement["lon"])
 
-    facts = [_fact(Text("Where"), _coord(settlement["lat"], settlement["lon"]))]
+    facts = [_fact(Text("Where"), world.where(settlement["lat"], settlement["lon"]))]
     authored_faith = any(str(row.get("id")) == fid and row.get("faith")
                          for row in world.lore.get("settlements") or [])
     if not authored_faith and world.settlement_faiths.get(fid):
@@ -4334,7 +4397,7 @@ def _religion_dossier(world: _World, fid: str) -> Dict[str, Any]:
 
     site_facts = []
     for site in sites:
-        bits = [bit for bit in (site.get("what"), _coord(site.get("lat"), site.get("lon"))
+        bits = [bit for bit in (site.get("what"), world.where(site.get("lat"), site.get("lon"))
                                 if site.get("lat") is not None else "") if bit]
         site_facts.append(_fact(site["name"], Joined(bits, " · ") if bits else Text("not a place on the map yet"),
                                 AUTHORED if canon else DERIVED))
@@ -4572,7 +4635,7 @@ def _range_dossier(world: _World, fid: str) -> Dict[str, Any]:
     if passes:
         facts.append(_fact(Text("Passes"), Joined([Text(
             "{height} pass ({climb} climb) at {where}, {crossing}", height=_m(pas.get("elev_m")),
-            climb=_m(pas.get("climb_m")), where=_coord(plat, plon), crossing=crossing_text(pas))
+            climb=_m(pas.get("climb_m")), where=world.where(plat, plon), crossing=crossing_text(pas))
             for pas, plat, plon in passes[:5]], "; "), DERIVED,
             Text("each pass closed and the cheapest overland route round it solved on the "
                  "terrain cost the roads were built on")
@@ -4594,7 +4657,7 @@ def _range_dossier(world: _World, fid: str) -> Dict[str, Any]:
             if warmest <= 0.0 or ice >= 0.5 else
             Text("the summit thaws in summer (warmest month {warmest} °C)", warmest=_fmt(warmest, 1))), DERIVED,
             Text("the saved climate at the range's highest cell")))
-    elif lat is not None:
+    elif lat is not None and world.sheet is None:
         snowline = max(0.0, 4800.0 - abs(lat) * 55.0)
         facts.append(_fact(Text("Snowline"), Text(
             "about {height} at this latitude — the summits carry snow all year", height=_m(snowline))
@@ -4650,7 +4713,7 @@ def _desert_dossier(world: _World, fid: str) -> Dict[str, Any]:
         alat, alon = _num(centroid.get("latitude_deg")), _num(centroid.get("longitude_deg"))
         if alat is None or lat is None:
             continue
-        if _haversine_km(lat, lon, alat, alon, world.radius_km) <= radius + math.sqrt((_num(aquifer.get("area_km2")) or 0.0) / math.pi):
+        if world.km(lat, lon, alat, alon) <= radius + math.sqrt((_num(aquifer.get("area_km2")) or 0.0) / math.pi):
             aquifers.append(aquifer)
     if aquifers:
         fossil = [a for a in aquifers if not a.get("renewable")]
@@ -4755,16 +4818,16 @@ def _river_dossier(world: _World, fid: str) -> Dict[str, Any]:
         # this one is a tributary.
         end_facts = [_fact(Text("Flow into the lake"), flow, DERIVED),
                      _fact(Text("Ends in"), Text("{lake} at {where}", lake=end_lake[1] if end_lake else Text("a lake"),
-                                                 where=_coord(lat, lon)), DERIVED)]
+                                                 where=world.where(lat, lon)), DERIVED)]
         if receiving_name:
             end_facts.append(_fact(Text("Drains on as"), Text("{river}, of which it is a tributary",
                                                               river=receiving_name), DERIVED))
     elif ends == "closed basin":
         end_facts = [_fact(Text("Flow where it ends"), flow, DERIVED),
-                     _fact(Text("Ends in"), Text("a closed basin at {where}", where=_coord(lat, lon)), DERIVED)]
+                     _fact(Text("Ends in"), Text("a closed basin at {where}", where=world.where(lat, lon)), DERIVED)]
     else:
         end_facts = [_fact(Text("Flow at the mouth"), flow, DERIVED),
-                     _fact(Text("Mouth"), _coord(lat, lon))]
+                     _fact(Text("Mouth"), world.where(lat, lon))]
     source = _parse_coord(row.get("source")) if row.get("source") else (None, None)
     crossed: Any = ", ".join(lake_name for _lake_id, lake_name in named_through)
     unnamed = len(through) - len(named_through)
@@ -4777,7 +4840,7 @@ def _river_dossier(world: _World, fid: str) -> Dict[str, Any]:
         _fact(Text("Length"), _km(row.get("length_km")), MEASURED,
               Text("from its farthest source, through the lakes it crosses") if through
               else Text("from its farthest source")),
-        _fact(Text("Rises"), _coord(*source)) if source[0] is not None else None,
+        _fact(Text("Rises"), world.where(*source)) if source[0] is not None else None,
         _fact(Text("Basin"), _km2(row.get("basin_km2"))),
         _fact(Text("Runs through"), crossed, DERIVED,
               Text("the river leaving each lake is this river")) if through else None,
@@ -4901,13 +4964,13 @@ def _sea_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
             if not coords:
                 continue
             mid = coords[len(coords) // 2]
-            if _haversine_km(lat, lon, mid[1], mid[0], world.radius_km) <= radius:
+            if world.km(lat, lon, mid[1], mid[0]) <= radius:
                 near.append(lane["properties"].get("name"))
         if near:
             facts.append(_fact(Text("Sea lanes"), ", ".join(str(n) for n in near[:6]), DERIVED))
     powers = [row for row in (world.summary.get("places_of_power") or []) if isinstance(row, Mapping) and row.get("theme") == "ocean"]
     for power in powers:
-        if lat is not None and _num(power.get("lat")) is not None and _haversine_km(lat, lon, power["lat"], power["lon"], world.radius_km) <= radius:
+        if lat is not None and _num(power.get("lat")) is not None and world.km(lat, lon, power["lat"], power["lon"]) <= radius:
             facts.append(_fact(Text("Something in the water"), f"{power.get('name')}: {power.get('why')}", MEASURED))
     dossier["sections"].append(_section("sea", Text("The water"), facts))
     _landmark_common(world, dossier, lat, lon, name=name, bucket=kind, fid=fid)
@@ -5591,7 +5654,7 @@ def _peak_range(world: _World, point: Mapping[str, Any]) -> Optional[Tuple[str, 
         rlat, rlon = _parse_coord(row.get("centroid"))
         if rlat is None:
             continue
-        distance = _haversine_km(lat, lon, rlat, rlon, world.radius_km)
+        distance = world.km(lat, lon, rlat, rlon)
         summit = _num(row.get("max_elev_m"))
         same = summit is not None and height is not None and abs(summit - height) <= 1.0
         reach = max(400.0, (_num(row.get("length_km")) or 0.0) * 0.5)
@@ -5616,7 +5679,7 @@ def _nearest_water(world: _World, point: Mapping[str, Any]) -> Optional[Tuple[st
                 slat, slon = _rowcol_latlon(site.get("row"), site.get("col"), h, w)
             if slat is None:
                 continue
-            distance = _haversine_km(point["lat"], point["lon"], slat, slon, world.radius_km)
+            distance = world.km(point["lat"], point["lon"], slat, slon)
             if best is None or distance < best[2]:
                 best = (f"{kind}:{prefix}{index}", str(site["name"]), distance)
     return best
@@ -5635,7 +5698,7 @@ def _extreme_dossier(world: _World, fid: str) -> Dict[str, Any]:
         _fact(Text("Height") if fid == "highest" else Text("Depth"),
               Text("{height} above the sea", height=depth) if height >= 0
               else Text("{depth} below the sea", depth=depth)),
-        _fact(Text("Where"), _coord(lat, lon)),
+        _fact(Text("Where"), world.where(lat, lon)),
     ]
     if fid == "highest":
         found = _peak_range(world, point)

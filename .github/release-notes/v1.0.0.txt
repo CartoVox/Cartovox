@@ -140,9 +140,8 @@ since Delta V16.
   on the World map as a flat sheet with a scale in km: its card stands where
   the Planet card does, the pointer reads km east and north of the middle,
   Measure draws straight lines in km, clicking the map reads the ground,
-  climate and water there, Find places lists its landmasses, highest ground,
-  rivers and lakes, and the map on screen, its heightmap and its features as
-  GeoJSON in km can be downloaded. Sculpt on its card raises or lowers the
+  climate and water there, and the map on screen, its heightmap and its
+  features as GeoJSON in km can be downloaded. Sculpt on its card raises or lowers the
   ground or paints land or sea, then rebuilds the whole world with your
   marks. A flat world's climate runs month by month from its own sun: the
   sea warms and cools more slowly than the land and lags behind it, snow
@@ -166,8 +165,17 @@ since Delta V16.
   Day & night on its card shows where it is night at any month and hour.
   A flat world now also gets its soils, rock, mineral resources, forest
   cover, wild crops and groundwater, worked out the way a planet's are and
-  measured straight across the sheet. Its peoples, towns, realms and names
-  are not shown yet, and the planet's other tools are not on a flat world
+  measured straight across the sheet. And it now has its peoples: capitals,
+  regional centres and towns, realms with borders, roads and sea lanes, all
+  named in the world's tongues (your own included), with histories, faiths,
+  provinces, arms and a Compendium. Town and realm names stand on the World
+  map, a new Realms and roads map shows them, clicking the map names the
+  realm and the nearest town, Find places lists every named place, the
+  gazetteer's pages say where a place lies in km from the middle of the
+  sheet, the Naming studio renames anything, and the GeoJSON download
+  carries the realms, roads and towns in km. A Sculpt rebuild keeps every
+  town, realm and name its edit did not reach, and the names you chose. The
+  impossible layer and the planet's other tools are not on a flat world
   yet.
 
 ## Maps and exports

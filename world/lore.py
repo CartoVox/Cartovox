@@ -319,6 +319,49 @@ class LoreForge:
             if isinstance(realm, dict) and realm.get("id") and realm.get("government")}
 
     @property
+    def sheet(self):
+        """A flat world's sheet, (width km, height km, whether it wraps), or
+        None: its places' frame degrees are a position on a plane
+        (world/planar_grid.py), measured straight and worded by the part of
+        the world they lie in, never as a latitude."""
+        if self.stats.get("world_shape") != "flat":
+            return None
+        planet = self.stats.get("planet") or {}
+        size = planet.get("sheet_km") or []
+        if len(size) != 2:
+            return None
+        flat = self.stats.get("flat_world") or {}
+        return float(size[0]), float(size[1]), flat.get("edge") == "wrap"
+
+    def _distance_km(self, left, right) -> float:
+        """The ground distance between two (lat, lon) points: a great circle,
+        or straight across a flat world's sheet."""
+        if self.sheet is None:
+            return spherical_distance_km(left, right, self.radius_km)
+        width, height, wraps = self.sheet
+        east = (float(right[1]) - float(left[1])) / 360.0 * width
+        north = (float(right[0]) - float(left[0])) / 180.0 * height
+        if wraps:
+            east -= width * round(east / width)
+            north -= height * round(north / height)
+        return math.hypot(east, north)
+
+    def _sheet_where(self, lat: float, lon: float) -> str:
+        """Where a point lies on a flat world's sheet, in km from its middle."""
+        width, height, _wraps = self.sheet
+        east, north = lon / 360.0 * width, lat / 180.0 * height
+        return (f"{abs(east):,.0f} km {'east' if east >= 0 else 'west'}, "
+                f"{abs(north):,.0f} km {'north' if north >= 0 else 'south'} of the middle")
+
+    def _sheet_part(self, lat: float, lon: float) -> str:
+        """The part of a flat world's sheet a point lies in: "in the north-west
+        of the world", "in the middle of the world"."""
+        ns = "north" if lat > 30.0 else "south" if lat < -30.0 else ""
+        ew = "west" if lon < -60.0 else "east" if lon > 60.0 else ""
+        part = "-".join(word for word in (ns, ew) if word) or "middle"
+        return f"in the {part} of the world"
+
+    @property
     def radius_km(self) -> float:
         """Use the same planet for every fact embedded in generated prose."""
         radius = (self.stats.get("planet") or {}).get("radius_km")
@@ -428,7 +471,7 @@ class LoreForge:
             point = self._nearest_point(lat, lon, course) if course is not None else coord(rec)
             if not name or point is None:
                 continue
-            distance = spherical_distance_km((lat, lon), point, self.radius_km)
+            distance = self._distance_km((lat, lon), point)
             if best is None or distance < best[0]:
                 best = (distance, name, f"{prefix}{index}", rec)
         if best:
@@ -557,15 +600,16 @@ class LoreForge:
             elev = cradle.get("elevation_m", 0.0)
             shore = shore_km(cradle)
             ns = "north" if lat >= 0 else "south"
-            where = f"{abs(lat):.0f}° {ns}"
+            at = (f"at {abs(lat):.0f}° {ns}" if self.sheet is None
+                  else self._sheet_part(lat, cradle.get("lon", 0.0)))
             if is_coastal(cradle):
                 # A port or near the sea's edge; how near, said as it is.
-                sit = (f"on the coast at {where}" if shore is None or shore <= 0.0 else
-                       f"near the coast at {where}, about {about(shore)} km from the shore")
+                sit = (f"on the coast {at}" if shore is None or shore <= 0.0 else
+                       f"near the coast {at}, about {about(shore)} km from the shore")
             elif elev > 1200:
-                sit = f"in the highlands at {where}, {round(elev):,} m above the sea"
+                sit = f"in the highlands {at}, {round(elev):,} m above the sea"
             else:
-                sit = f"inland at {where}"
+                sit = f"inland {at}"
             para = (
                 f"{people[0].upper() + people[1:]} are centred on [[{city}]], "
                 f"{KIND_LABEL.get(kind, 'a settled people')} {sit}. "
@@ -1498,7 +1542,7 @@ class LoreForge:
 
     def _question_distance_km(self, left: tuple[float, float],
                               right: tuple[float, float]) -> int:
-        return round(spherical_distance_km(left, right, self.radius_km))
+        return round(self._distance_km(left, right))
 
     def _generate_author_questions(
             self, realms: List[Dict[str, Any]], trade: Dict[str, Any],
@@ -1757,7 +1801,7 @@ class LoreForge:
     def _story_distance_km(self, left: tuple[float, float],
                            right: tuple[float, float]) -> int:
         """Great-circle distance for a hook's named, inspectable relationship."""
-        return round(spherical_distance_km(left, right, self.radius_km))
+        return round(self._distance_km(left, right))
 
     def _nearest_story_realm(self, realms: List[Dict[str, Any]],
                              lat: float, lon: float) -> Dict[str, Any] | None:
@@ -2007,7 +2051,8 @@ class LoreForge:
                     f"{'N' if reg.get('lat', 0) >= 0 else 'S'}, "
                     f"{abs(reg.get('lon', 0.0)):.1f}°"
                     f"{'E' if reg.get('lon', 0) >= 0 else 'W'}"
-                ),
+                ) if self.sheet is None else self._sheet_where(float(reg.get("lat", 0.0)),
+                                                                float(reg.get("lon", 0.0))),
                 "extent_km2": round(reg.get("area_km2", 0)),
                 "origin_legend": origin,
                 "supernatural_phenomenon": origin,
@@ -2063,7 +2108,8 @@ class LoreForge:
             "lat": round(lat, 4),
             "lon": round(lon, 4),
             "location": (f"{lat:z.1f}°{'N' if lat >= 0 else 'S'}, "
-                         f"{abs(lon):.1f}°{'E' if lon >= 0 else 'W'}"),
+                         f"{abs(lon):.1f}°{'E' if lon >= 0 else 'W'}" if self.sheet is None
+                         else self._sheet_where(lat, lon)),
             "extent_km2": round(float(area)) if area else None,
             "origin_legend": description,
             "supernatural_phenomenon": None,

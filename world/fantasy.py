@@ -87,6 +87,9 @@ class Fantasy:
         lies on the ground.
         """
         g = self.g
+        if getattr(g, "plane", False):
+            return self._sheet_blob(anchor_xyz, radius_km, warp_km, wind, stretch, offset_km,
+                                    octaves, freq, noise_offset)
         e_hat = np.array([-anchor_xyz[1], anchor_xyz[0], 0.0])
         if np.linalg.norm(e_hat) < 1e-9:
             e_hat = np.array([1.0, 0.0, 0.0])
@@ -121,6 +124,30 @@ class Fantasy:
         # rebuild that re-sited the place then moved).
         behind = np.einsum("ijk,k->ij", g.xyz, centre) <= 0.0
         dist = np.where(behind, np.inf, np.hypot(de, dn))
+        if noise_offset is None:
+            noise_offset = self.rng.uniform(0, 500)
+        dist = dist + self.noise.fbm(g.xyz, octaves, freq, 2.0, 0.55,
+                                     offset=noise_offset) * warp_km
+        return smoothstep(radius_km, radius_km * 0.35, dist)
+
+    def _sheet_blob(self, anchor_xyz, radius_km, warp_km, wind, stretch, offset_km,
+                    octaves, freq, noise_offset):
+        """:meth:`_blob` on a flat world's sheet: offsets in straight km from
+        the anchor (``anchor_xyz`` is its noise coordinate,
+        world/planar_grid.py ``points``), pushed downwind and stretched along
+        the wind as on a globe, with no far side to fold a ghost onto."""
+        g = self.g
+        x_km = float(anchor_xyz[0]) * g.noise_scale_km
+        y_km = float(anchor_xyz[1]) * g.noise_scale_km
+        wn = np.hypot(wind[0], wind[1]) if wind is not None else 0.0
+        if wn > 1e-9 and offset_km > 0:
+            x_km += wind[0] / wn * offset_km
+            y_km += wind[1] / wn * offset_km
+        de, dn = g.offsets_km(x_km, y_km)
+        if wn > 1e-9 and stretch != 1.0:
+            ux, uy = wind[0] / wn, wind[1] / wn
+            de, dn = (de * ux + dn * uy) / stretch, -de * uy + dn * ux
+        dist = np.hypot(de, dn)
         if noise_offset is None:
             noise_offset = self.rng.uniform(0, 500)
         dist = dist + self.noise.fbm(g.xyz, octaves, freq, 2.0, 0.55,
@@ -385,6 +412,8 @@ class Fantasy:
 
     def _dist_from(self, at):
         j, i = at
+        if getattr(self.g, "plane", False):
+            return np.hypot(*self.g.offsets_km(self.g.x_km[i], self.g.y_km[j]))
         p = self.g.xyz[j, i]
         return np.arccos(np.clip(np.einsum("ijk,k->ij", self.g.xyz, p), -1, 1)) \
             * self.g.radius_km
@@ -404,6 +433,8 @@ class Fantasy:
         themes = [r.get("theme") for r in self.regions]
         if len(nodes) < 2:
             return []
+        if getattr(g, "plane", False):
+            return self._sheet_leylines(nodes, themes)
         pts = []
         for lat, lon in nodes:
             la, lo = np.deg2rad(lat), np.deg2rad(lon)
@@ -448,4 +479,32 @@ class Fantasy:
             lat = np.rad2deg(np.arcsin(np.clip(arc[:, 2], -1, 1)))
             lon = np.rad2deg(np.arctan2(arc[:, 1], arc[:, 0]))
             lines.append(np.stack([lat, lon], axis=-1))
+        return lines
+
+    def _sheet_leylines(self, nodes, themes):
+        """:meth:`_leylines` on a flat world's sheet: the same spanning tree,
+        measured and drawn straight. Frame degrees are a linear position on
+        the sheet (world/planar_grid.py), so a straight line between two
+        sites is a straight run of (lat, lon) points. A torus's lines stay
+        inside the sheet rather than crossing its seam."""
+        g = self.g
+        x, y = g.frame_point(np.array([lat for lat, _lon in nodes]),
+                             np.array([lon for _lat, lon in nodes]))
+        d = np.hypot(x[:, None] - x[None, :], y[:, None] - y[None, :])
+        np.fill_diagonal(d, np.inf)
+        inside, outside, edges = [0], list(range(1, len(nodes))), []
+        while outside:
+            _, a, b = min((d[a, b], a, b) for a in inside for b in outside)
+            edges.append((a, b))
+            inside.append(b)
+            outside.remove(b)
+        lines = []
+        ts = np.linspace(0, 1, 48)[:, None]
+        for a, b in edges:
+            if themes[a] and themes[b] and themes[a] != themes[b]:
+                continue
+            if d[a, b] > self.cfg.leyline_max_km:
+                continue
+            start, end = np.array(nodes[a], dtype=float), np.array(nodes[b], dtype=float)
+            lines.append(start + (end - start) * ts)
         return lines

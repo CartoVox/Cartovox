@@ -18,9 +18,14 @@ world's folder, which is a Library world (P2):
 * ``flat_world.json``: what was built and its measures;
 * ``world_summary.json``: the world's summary as the Library reads one
   (``planet``, ``landmasses``, ``names``), with ``flat_world`` beside it;
-* ``maps/*.png``: relief, biomes, sunlight, temperature, rain, winds and
-  plates (:data:`MAPS`), and the relief and biome sheets again as
-  ``01_relief.png`` and ``02_biomes.png`` for the Library's cards.
+* ``maps/*.png``: relief, biomes, sunlight, temperature, rain, winds,
+  plates and the realms and roads (:data:`MAPS`), and the relief and biome
+  sheets again as ``01_relief.png`` and ``02_biomes.png`` for the Library's
+  cards;
+* the peoples (P5b): their places, realms, roads, sea lanes, names and
+  lore, under the globe's names and files (world/flat_peoples.py places
+  them, world/flat_publish.py writes them). A rebuild holds the places
+  whose ground did not change, and their names.
 
 The author's Sculpt marks (``overrides.json`` ``flat_sculpt``: raise,
 lower, paint land, paint sea) are pressed into the ground after the plates
@@ -47,10 +52,11 @@ from .planar_grid import planar_grid_for
 #: (P4, world/flat_hydrology.py): filled hollows, lakes by their balance,
 #: the rivers' months and regimes under the globe's names. 5: the ground
 #: the peoples read (P5a, world/flat_ground.py): soils, resources, canopy,
-#: wild crops and aquifers under the globe's names.
-SCHEMA_VERSION = 5
+#: wild crops and aquifers under the globe's names. 6: the peoples (P5b,
+#: world/flat_publish.py): places, realms, roads, sea lanes and names.
+SCHEMA_VERSION = 6
 MAPS = ("relief", "biomes", "sunlight", "temperature", "rain", "winds", "currents", "koppen",
-        "rivers", "plates")
+        "rivers", "plates", "realms")
 #: The globe archive's four seasons and the flat sun's months each is the
 #: mean of: the year turns from the sun's widest path (month 0 begins just
 #: after it), so midwinter, for the middle of the sheet, straddles the turn.
@@ -105,6 +111,10 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
 
     out_dir = cfg.out_dir
     os.makedirs(out_dir, exist_ok=True)
+    # The world as it stands, before anything is written: a rebuild holds
+    # its places and their names (world/flat_publish.py).
+    from . import flat_publish
+    previous = flat_publish.before(out_dir)
     grid = planar_grid_for(cfg)
     say(f"flat world (experimental): {grid.w}x{grid.h} cells of {grid.cell_km:.1f} km, "
         f"{grid.edge} edge, {flat_sun.clean_sun(cfg.flat_sun)} sun")
@@ -167,12 +177,23 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
     # of saved worlds and the peoples (world/flat_peoples.py) read.
     fields = world_fields(grid, tec, sun, clim, landmass_id)
     fields.update(flat_ground.archive_fields(ground))
+    t = lap("archive", t)
+    progress(0.84, "peoples")
+    # The peoples on the plane (world/flat_peoples.py), named in the
+    # author's own tongues, and saved with the rest of the world's fields.
+    from . import flat_peoples
+    from .names import installed_tongues
+    from .tongues import specs_from_world_dir
+    with installed_tongues(specs_from_world_dir(out_dir)):
+        peoples = flat_peoples.flat_civilisation(grid, fields, cfg, log=say, before=previous)
+    fields.update(flat_publish.archive_fields(peoples))
     _save_world_data(out_dir, fields)
+    t = lap("peoples", t)
     atomic_write_json(os.path.join(out_dir, "aquifers.json"), ground_reports["aquifers"])
     atomic_write_json(os.path.join(out_dir, "domestication.json"),
                       ground_reports["domestication"])
     os.makedirs(os.path.join(out_dir, "maps"), exist_ok=True)
-    for name, image in draw_maps(grid, tec, sun, clim).items():
+    for name, image in draw_maps(grid, tec, sun, clim, peoples=peoples).items():
         image.save(os.path.join(out_dir, "maps", f"{name}.png"), optimize=True)
         if name in CARD_SHEETS:
             image.save(os.path.join(out_dir, CARD_SHEETS[name]), optimize=True)
@@ -180,10 +201,18 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
     summary = _summary(cfg, grid, tec, sun, clim)
     summary["sculpt_marks"] = len(marks)
     summary["ground"] = flat_ground.measures(ground)
+    summary["peoples"] = {"counts": peoples.summary["counts"], "named": peoples.summary["named"]}
+    world_summary = library_summary(summary, grid, tec, landmasses)
+    progress(0.9, "names and lore")
+    # The places, realms, routes, names and lore into the world's files
+    # (world/flat_publish.py), in the author's own tongues.
+    with installed_tongues(specs_from_world_dir(out_dir)):
+        flat_publish.publish(out_dir, grid, cfg, peoples, world_summary, before=previous, log=say)
+    t = lap("publish", t)
+    # The summary is the world summary's ``flat_world`` too: timed once.
     summary["timings_s"] = dict(timings, total=round(time.time() - started, 3),
                                 climate_parts=climate_timings)
     atomic_write_json(os.path.join(out_dir, "flat_world.json"), summary)
-    world_summary = library_summary(summary, grid, tec, landmasses)
     atomic_write_json(os.path.join(out_dir, "world_summary.json"), world_summary)
     progress(1.0, "done")
     say(f"  done in {summary['timings_s']['total']:.1f} s")
@@ -514,9 +543,14 @@ def library_summary(flat: Dict[str, Any], grid, tec, landmasses) -> Dict[str, An
             "deepest_point_m": round(float(elevation[inside].min()), 1),
             "sheet_km": flat["sheet_km"],
             "cell_km": flat["grid"]["cell_km"],
+            # Not the radius of anything: the one whose rows give the sheet's
+            # cells (world/planar_grid.py), which the readers that size a
+            # cell as pi * radius / rows read here, as the routes' record does.
+            "radius_km": float(grid.radius_km),
         },
         # The Library lists landmasses down to the globe's smallest listed size.
-        "landmasses": [{key: value for key, value in row.items()}
+        # Each with its middle as the gazetteer reads a ``centroid``.
+        "landmasses": [dict(row, centroid={"lat": row["centroid_lat"], "lon": row["centroid_lon"]})
                        for row in landmasses if row["area_km2"] >= 8.0e3 or row["id"] <= 3],
         "land_cells": int(land.sum()),
     }
@@ -580,8 +614,9 @@ def _finish(grid, rgb, *, shade=None, rivers=None, smooth=True):
     return image
 
 
-def draw_maps(grid, tec, sun, clim) -> Dict[str, Any]:
-    """The flat world's maps, as PIL images by name (:data:`MAPS`)."""
+def draw_maps(grid, tec, sun, clim, peoples=None) -> Dict[str, Any]:
+    """The flat world's maps, as PIL images by name (:data:`MAPS`); the
+    realms and roads only with ``peoples`` (world/flat_peoples.py)."""
     from .biomes import BIOME_INDEX, GENERATED_BIOMES
     elev = tec.elevation
     land = tec.land
@@ -626,7 +661,95 @@ def draw_maps(grid, tec, sun, clim) -> Dict[str, Any]:
     plates[tec.btype == 2] = (64, 120, 214)
     plates[tec.btype == 3] = (236, 236, 236)
     maps["plates"] = _finish(grid, with_coast(plates), smooth=False)
+    if peoples is not None:
+        maps["realms"] = _draw_realms(grid, land, shade, clim, peoples)
     return maps
+
+
+#: The realms map's inks: a border, the roads by class, the sea lanes, and
+#: the places (capital, regional centre, town).
+BORDER_RGB = (60, 44, 36)
+SEA_RGB = (176, 198, 214)
+ROAD_RGB = {"trunk": (92, 54, 30), "spur": (128, 84, 52), "track": (150, 116, 84)}
+SEA_LANE_RGB = (40, 88, 150)
+PLACE_RGB = {"capital": (150, 28, 36), "centre": (40, 30, 28), "town": (70, 60, 56)}
+
+
+def _realm_colours(count: int) -> np.ndarray:
+    """A soft colour for each realm, the same for its number every time."""
+    rng = np.random.default_rng(23)
+    hues = (np.arange(count) * 0.618034 + rng.uniform(0, 1)) % 1.0
+    out = np.empty((count, 3))
+    for index, hue in enumerate(hues):
+        # Pastel: high value, low saturation, so the relief shows through.
+        k = (np.array([5.0, 3.0, 1.0]) + hue * 6.0) % 6.0
+        rgb = 1.0 - 0.34 * np.clip(np.minimum(k, 4.0 - k), 0.0, 1.0)
+        out[index] = rgb * 236.0
+    return out
+
+
+def _draw_realms(grid, land, shade, clim, peoples):
+    """Each realm in its colour over the shaded land, its borders, the roads
+    by class, the sea lanes, and the places: capitals as squares, regional
+    centres as rings, towns as dots."""
+    from PIL import ImageDraw
+    realm = np.asarray(peoples.settle.realm)
+    held = land & (realm >= 0)
+    colours = _realm_colours(int(realm.max()) + 1 if held.any() else 1)
+    rgb = np.where(land[..., None], np.array([214.0, 210.0, 200.0]), np.array(SEA_RGB))
+    rgb[held] = colours[realm[held]]
+    rgb = rgb * (0.8 + 0.3 * np.where(land, shade, 0.5)[..., None])
+    rgb[clim.lake] = OPEN_LAKE_RGB
+    # A border is drawn on both realms' sides, half-strength, so it reads as
+    # a line between them rather than a cell of its own.
+    border = held & ((realm != grid.roll_x(realm, 1)) | (realm != grid.roll_y(realm, 1))
+                     | (realm != grid.roll_x(realm, -1)) | (realm != grid.roll_y(realm, -1)))
+    rgb[border] = 0.45 * rgb[border] + 0.55 * np.asarray(BORDER_RGB, dtype=float)
+    image = _finish(grid, rgb, smooth=False)
+    draw = ImageDraw.Draw(image)
+    scale = image.width / grid.w
+
+    def points(path):
+        cells = np.asarray(path, dtype=float).reshape(-1, 2)
+        return [((col + 0.5) * scale, (row + 0.5) * scale) for row, col in cells]
+
+    def lines(path):
+        # A torus's route steps across the seam: drawn in pieces.
+        run = []
+        for point in points(path):
+            if run and (abs(point[0] - run[-1][0]) > 2 * scale or abs(point[1] - run[-1][1]) > 2 * scale):
+                if len(run) > 1:
+                    yield run
+                run = []
+            run.append(point)
+        if len(run) > 1:
+            yield run
+
+    settle = peoples.settle
+    for path in getattr(settle, "sea_lanes", []) or []:
+        for run in lines(path):
+            draw.line(run, fill=SEA_LANE_RGB, width=max(1, int(scale * 0.25)))
+    classes = list(getattr(settle, "road_class", []) or [])
+    for index, path in enumerate(getattr(settle, "roads", []) or []):
+        rank = classes[index] if index < len(classes) else "spur"
+        width = {"trunk": 0.5, "spur": 0.35}.get(rank, 0.25)
+        for run in lines(path):
+            draw.line(run, fill=ROAD_RGB.get(rank, ROAD_RGB["spur"]), width=max(1, int(scale * width)))
+    civ = peoples.civ
+    for tier, rows in (("town", getattr(civ, "towns", []) or []), ("centre", civ.secondary),
+                       ("capital", civ.cradles)):
+        size = {"town": 0.35, "centre": 0.6, "capital": 0.8}[tier] * scale
+        for rec in rows:
+            x, y = (int(rec["col"]) + 0.5) * scale, (int(rec["row"]) + 0.5) * scale
+            box = [x - size, y - size, x + size, y + size]
+            if tier == "capital":
+                draw.rectangle(box, fill=PLACE_RGB[tier], outline=(250, 244, 232))
+            elif tier == "centre":
+                draw.ellipse(box, fill=(250, 244, 232), outline=PLACE_RGB[tier],
+                             width=max(1, int(scale * 0.2)))
+            else:
+                draw.ellipse(box, fill=PLACE_RGB[tier])
+    return image
 
 
 #: The river regimes map: each regime's ink (world/flat_hydrology.py), and

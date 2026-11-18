@@ -18,7 +18,8 @@ later, and the route runs as it always did.
 
 ``POST /api/worlds/<id>/flat-sculpt`` keeps the author's Sculpt marks
 (raise, lower, paint land, paint sea) and rebuilds the whole flat world with
-them.
+them; the rebuild holds the places whose ground did not change and their
+names (world/flat_publish.py).
 """
 
 from __future__ import annotations
@@ -201,10 +202,28 @@ CLIMATE_READS = frozenset({
     "almanac", "almanac/file",
 })
 
+#: The peoples' readers a flat world opens (P5b): it saves its places,
+#: realms, roads, sea lanes, names and lore under the globe's names
+#: (world/flat_publish.py), and these read them as they read a globe's.
+#: Their few measurements of distance and position read the sheet: the
+#: gazetteer's distances, bearings and "Where" (world/gazetteer.py
+#: ``_World.sheet``), the routes' lengths (world/measurements.py
+#: ``route_length_km``) and the lore's (world/lore.py ``LoreForge.sheet``).
+PEOPLE_READS = frozenset({
+    # The World map's names: towns, realms and routes (the lore overlay),
+    # and the features' names at every zoom.
+    "lore-map", "map-names",
+    # The gazetteer's dossiers and hover cards, the Compendium's lore.
+    "gazetteer", "gazetteer/entry", "gazetteer/cards", "lore-detail", "settlement-catalog",
+    "arms", "flags", "coinage", "relations-graph",
+    # The Naming studio and the Lexicon's tools.
+    "names/by-meaning", "name-forge", "name-forge/file", "tongues/figure", "tongues/say",
+})
+
 #: Let through: these routes read the author's own files (writing,
-#: measurements, pins, presentation), the saved archive's plain fields, or
-#: the climate a flat world saves (:data:`CLIMATE_READS`). Every other route
-#: is refused on a flat world.
+#: measurements, pins, presentation), the saved archive's plain fields, the
+#: climate a flat world saves (:data:`CLIMATE_READS`) or its peoples
+#: (:data:`PEOPLE_READS`). Every other route is refused on a flat world.
 PASS_THROUGH: dict[str, frozenset[str]] = {
     "world_read": frozenset({
         "file/{path}", "presentation", "annotations", "lore_overrides", "lore_entry_history",
@@ -212,11 +231,14 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "title-picture",
         "manuscript", "manuscript/chapter", "manuscript/history", "manuscript/search",
         "manuscript/text", "manuscript/export", "manuscript/ebook-check", "manuscript/links", "manuscript/glossary",
-    }) | CLIMATE_READS,
-    "world_exports": frozenset({"export/heightmap", "export/project_backup", "recipe"}),
+    }) | CLIMATE_READS | PEOPLE_READS,
+    "world_exports": frozenset({"export/heightmap", "export/project_backup", "recipe",
+                                "codex/zip"}),
     "world_mutations": frozenset({
         "", "map-measurements", "presentation", "manuscript", "lore_overrides",
         "lore_overrides/merge", "weather-year/sheet",
+        # Renaming in the Naming studio, one name or a batch (P5b).
+        "names", "names/batch",
     }),
     # P4: the Climate Lab's comparison answers a flat world from its own
     # climate (world/flat_lab.py, through world/climate_lab.py).

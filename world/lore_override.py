@@ -835,9 +835,9 @@ def _rewrite_exports(world_dir: str, subs: Dict[str, str], names: Optional[Dict[
                                      and not any(label in old for old in subs)]
             source["names"] = {"cities": copy.deepcopy(names["cities"])}
             validate_transport_source(source)
-        grid = source["grid"]
+        from .transport_facts import saved_grid
         records = transport_records(SimpleNamespace(**source["settlement"]), source["names"],
-            grid=SimpleNamespace(w=grid["width"], h=grid["height"], radius_km=grid["radius_km"]))
+                                    grid=saved_grid(source))
         native_names = {row["id"]: row["name"] for row in records}
         literal_names = [row["name"] for row in records if row["edit_id"]]
 

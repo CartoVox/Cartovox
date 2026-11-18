@@ -113,12 +113,20 @@ def nearest_mask_distance_km(mask, radius_km, *, max_distance_km=None):
 
 
 def route_length_km(grid, points) -> float:
-    """Sum spherical arc lengths along the route's saved grid-cell path."""
+    """Sum spherical arc lengths along the route's saved grid-cell path
+    (straight steps on a flat world's sheet)."""
     points = np.asarray(points)
     if len(points) < 2:
         return 0.0
     if points.ndim != 2 or points.shape[1] != 2 or not np.isfinite(points).all():
         raise ValueError("Route points must be finite row/column pairs")
+    if getattr(grid, "plane", False):
+        # A flat world's sheet: straight steps of its square cells, the
+        # nearest way round on a torus (world/planar_grid.py).
+        steps = np.abs(np.diff(np.asarray(points, dtype=float), axis=0))
+        if getattr(grid, "wraps", False):
+            steps = np.minimum(steps, np.array([grid.h, grid.w], dtype=float) - steps)
+        return float(np.hypot(steps[:, 0], steps[:, 1]).sum() * float(grid.cell_km))
     rows = np.clip(points[:, 0], 0, grid.h - 1).astype(int)
     columns = np.mod(points[:, 1], grid.w).astype(int)
     # Work on route points only: saved-world audits must not allocate an

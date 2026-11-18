@@ -173,6 +173,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     # peoples, by the globe's stages on the plane.
     "flat_ground": "surface",
     "flat_peoples": "civilization",
+    "flat_publish": "civilization",
     # Wears the shores the tectonics raised back by wave exposure.
     "coastal_erosion": "tectonics",
     # A crisp island's outline, laid on the ground the tectonics raised and

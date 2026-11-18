@@ -466,8 +466,9 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
                    if item.get("id") == world_id), None)
     from .flat_library import is_flat_world
     if is_flat_world(world_dir):
-        # A flat world (experimental) has no realms to divide, no globe to
-        # check a brief against, and opens on its own card.
+        # A flat world (experimental) is divided as it is built
+        # (world/flat_publish.py), has no globe to check a brief against,
+        # and opens on its own card.
         return _flat_world_record(world_id, world_dir, cached)
     from .political_maps import ensure_saved
     ensure_saved(world_dir)
@@ -476,17 +477,7 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     summary_health = None
     if isinstance(summary, dict):
         summary_health = summary.get("simulation_health")
-        world["summary"] = {key: value for key, value in summary.items()
-                            if key not in RECORD_OMITS_SUMMARY}
-        # The name registry's records (1 MB at Sketch) wait for the rename
-        # and meaning flows and the naming pages, which read GET names
-        # (web/shared-helpers.js nameRegistry); its audit stays for the
-        # overview.
-        registry = world["summary"].get("name_registry")
-        if isinstance(registry, dict) and "records" in registry:
-            world["summary"]["name_registry"] = {
-                key: value for key, value in registry.items() if key != "records"}
-            world["name_registry_deferred"] = True
+        _trim_summary(world, summary)
     from .candidate_promise import promise_report, read as read_promise, saved_checks
     from .metrics import saved_continent_checks
     count = (world.get("stats") or {}).get("continent_count")
@@ -574,12 +565,7 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
             world["dossier_markdown"] = handle.read()
     except OSError:
         pass
-    from .political_maps import held_lore
-    lore = held_lore(world_dir, read_json(os.path.join(world_dir, "world_lore.json")))
-    if isinstance(lore, dict):
-        world["lore"] = {key: value for key, value in lore.items()
-                         if key not in DEFERRED_LORE}
-        world["lore_deferred"] = [key for key in DEFERRED_LORE if key in lore]
+    _attach_lore(world, world_dir)
     simulation_health = read_json(
         os.path.join(world_dir, "simulation_health.json"))
     if isinstance(simulation_health, dict):
@@ -593,6 +579,39 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
     plates_dir = os.path.join(world_dir, "plates")
     world["plates"] = (sorted(f for f in os.listdir(plates_dir) if is_sheet(f))
                        if os.path.isdir(plates_dir) else [])
+    _attach_lore_overrides(world, world_dir)
+    from .naming import names_revision
+    world["names_revision"] = names_revision(world_dir)
+    return world
+
+
+def _trim_summary(world: Dict[str, Any], summary: Dict[str, Any]) -> None:
+    """The record's summary, less what it leaves on disk."""
+    world["summary"] = {key: value for key, value in summary.items()
+                        if key not in RECORD_OMITS_SUMMARY}
+    # The name registry's records (1 MB at Sketch) wait for the rename
+    # and meaning flows and the naming pages, which read GET names
+    # (web/shared-helpers.js nameRegistry); its audit stays for the
+    # overview.
+    registry = world["summary"].get("name_registry")
+    if isinstance(registry, dict) and "records" in registry:
+        world["summary"]["name_registry"] = {
+            key: value for key, value in registry.items() if key != "records"}
+        world["name_registry_deferred"] = True
+
+
+def _attach_lore(world: Dict[str, Any], world_dir: str) -> None:
+    """The world's lore as the record carries it, the deferred parts named."""
+    from .political_maps import held_lore
+    lore = held_lore(world_dir, read_json(os.path.join(world_dir, "world_lore.json")))
+    if isinstance(lore, dict):
+        world["lore"] = {key: value for key, value in lore.items()
+                         if key not in DEFERRED_LORE}
+        world["lore_deferred"] = [key for key in DEFERRED_LORE if key in lore]
+
+
+def _attach_lore_overrides(world: Dict[str, Any], world_dir: str) -> None:
+    """The author's lore edits and their revision, as the editors read them."""
     try:
         from .lore_override import get_lore_overrides, lore_overrides_revision
         # The editors compare it with their copy's, so a rename or a colour
@@ -609,9 +628,6 @@ def get_world(world_id: str) -> Optional[Dict[str, Any]]:
         world["lore_overrides"] = overrides if has_edits else None
     except Exception:
         world["lore_overrides"] = None
-    from .naming import names_revision
-    world["names_revision"] = names_revision(world_dir)
-    return world
 
 
 def _flat_world_record(world_id: str, world_dir: str,
@@ -622,6 +638,8 @@ def _flat_world_record(world_id: str, world_dir: str,
     from .flat_library import record
     from .world_ids import export_stem
     world = _entry_from_dir(world_id, cached, include_summary=True)
+    if isinstance(world.get("summary"), dict):
+        _trim_summary(world, world["summary"])
     world["flat_world"] = record(world_dir)
     world["story_checks"] = []
     world["candidate_promise"] = None
@@ -638,8 +656,9 @@ def _flat_world_record(world_id: str, world_dir: str,
     world["files"] = [filename for filename in sorted(os.listdir(world_dir))
                       if filename.endswith((".png", ".jpg", ".md", ".json", ".npz"))]
     world["plates"] = []
-    world["lore_revision"] = None
-    world["lore_overrides"] = None
+    # Its peoples' lore, as a globe's (world/flat_publish.py write_lore).
+    _attach_lore(world, world_dir)
+    _attach_lore_overrides(world, world_dir)
     from .naming import names_revision
     world["names_revision"] = names_revision(world_dir)
     return world

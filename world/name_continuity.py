@@ -61,6 +61,8 @@ features.
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import copy
 import json
 import math
@@ -1266,7 +1268,42 @@ def _gazetteer_sites(world_dir: str) -> Dict[str, Dict[str, List[float]]]:
     return sites
 
 
+#: A flat world's sheet while its peoples are placed and named
+#: (:func:`on_sheet`): (width km, height km, whether it wraps). Unset on a
+#: globe or a disc, where every distance below is a great circle.
+_SHEET: contextvars.ContextVar = contextvars.ContextVar("name_continuity_sheet", default=None)
+
+
+@contextlib.contextmanager
+def on_sheet(grid: Any):
+    """Measure every pairing below on a flat world's plane while inside.
+
+    A site is saved in frame degrees on a flat world too
+    (world/planar_grid.py), so the same files serve both; only the distance
+    between two of them differs: straight km across the sheet, the nearest
+    way round on a torus, instead of a great circle. Outside a flat world
+    (``grid.plane`` unset) nothing changes.
+    """
+    if not getattr(grid, "plane", False):
+        yield
+        return
+    token = _SHEET.set((float(grid.width_km), float(grid.height_km), bool(grid.wraps)))
+    try:
+        yield
+    finally:
+        _SHEET.reset(token)
+
+
 def _km(a: List[float], b: List[float], radius: float) -> float:
+    sheet = _SHEET.get()
+    if sheet is not None:
+        width, height, wraps = sheet
+        east = (b[1] - a[1]) / 360.0 * width
+        north = (b[0] - a[0]) / 180.0 * height
+        if wraps:
+            east -= width * round(east / width)
+            north -= height * round(north / height)
+        return math.hypot(east, north)
     p1, p2 = math.radians(a[0]), math.radians(b[0])
     dl = math.radians(((b[1] - a[1] + 180.0) % 360.0) - 180.0)
     h = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2

@@ -5,7 +5,7 @@ import heapq
 from types import SimpleNamespace
 
 from .freshness import digest
-from .transport_facts import read_transport_source, transport_records
+from .transport_facts import read_transport_source, saved_grid, transport_records
 
 VERSION = 1
 # Cost is an index expressed in road-equivalent kilometres, not physical km.
@@ -18,10 +18,7 @@ def saved_records(world_dir, names):
     source = read_transport_source(world_dir)
     if source is None:
         return None  # Legacy worlds have no verified path source.
-    grid = source["grid"]
-    return transport_records(SimpleNamespace(**source["settlement"]), names,
-                             grid=SimpleNamespace(w=grid["width"], h=grid["height"],
-                                                  radius_km=grid["radius_km"]))
+    return transport_records(SimpleNamespace(**source["settlement"]), names, grid=saved_grid(source))
 
 
 def _network(records):

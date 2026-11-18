@@ -102,9 +102,12 @@ def write_transport_source(world_dir, settlement, grid, names):
         payload["route_places"] = {
             role: [int(row), int(col)] for role, row, col, _record in settlement._author_road_places()}
         payload["sea_lane_access"] = list(getattr(settlement, "sea_lane_access", []) or [])
+    saved_grid = {"width": int(grid.w), "height": int(grid.h), "radius_km": float(grid.radius_km)}
+    if getattr(grid, "plane", False):
+        # A flat world's sheet: its routes are measured in straight steps.
+        saved_grid["plane"] = {"cell_km": float(grid.cell_km), "wraps": bool(grid.wraps)}
     source = {
-        "schema_version": VERSION, "grid": {"width": int(grid.w), "height": int(grid.h),
-                                            "radius_km": float(grid.radius_km)},
+        "schema_version": VERSION, "grid": saved_grid,
         "coordinate_units": "grid row, column", "settlement": payload,
         "names": {"cities": (names or {}).get("cities") or {}}}
     validate_transport_source(source)
@@ -262,10 +265,22 @@ def _saved_transport_features(world_dir) -> list[dict]:
     if source is None:
         return [row for row in optional("world_features.geojson").get("features") or []
                 if isinstance(row, dict) and is_transport_feature(row)]
-    grid = source["grid"]
     summary = optional("world_summary.json") if optional("world_config.json").get("save_json", True) else {}
     return transport_features(SimpleNamespace(**source["settlement"]), summary.get("names") or source["names"],
-        grid=SimpleNamespace(w=grid["width"], h=grid["height"], radius_km=grid["radius_km"]))
+        grid=saved_grid(source))
+
+
+def saved_grid(source):
+    """The grid a saved transport source was laid on, as much of it as the
+    route readers measure with: its size and radius, and on a flat world
+    its sheet's cells (straight steps, world/measurements.route_length_km)."""
+    grid = source["grid"]
+    plane = grid.get("plane") if isinstance(grid.get("plane"), dict) else None
+    if plane is not None:
+        return SimpleNamespace(w=grid["width"], h=grid["height"], radius_km=grid["radius_km"],
+                               plane=True, cell_km=float(plane["cell_km"]),
+                               wraps=bool(plane.get("wraps")))
+    return SimpleNamespace(w=grid["width"], h=grid["height"], radius_km=grid["radius_km"])
 
 
 def lore_routes(settlement, names):

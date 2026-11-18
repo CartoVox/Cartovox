@@ -94,6 +94,11 @@ def _settlement_facts(rows, settlements, summary, path):
     config = read_json(str(path.parent / 'world_config.json'), {}) or {}
     cell = cell_km(height, (summary.get('planet') or {}).get('radius_km')
                    or config.get('radius_km') or 6371.0)
+    flat_cell = ((summary.get('flat_world') or {}).get('grid') or {}).get('cell_km')
+    if flat_cell:
+        # A flat world's cells are its sheet's (world/flat_world.py), not
+        # a globe's of its configured radius.
+        cell = float(flat_cell)
     for row in rows:
         if row['kind'] != 'cities':
             continue

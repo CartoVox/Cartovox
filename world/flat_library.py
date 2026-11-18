@@ -56,10 +56,11 @@ VIEWS = (
      "lakes blue, closed salt lakes teal."),
     ("flat_plates", "plates", "terrain", "Tectonic plates",
      "The plates of the plane and their boundaries: closing red, opening blue, sliding white."),
+    ("flat_realms", "realms", "life_society", "Realms and roads",
+     "Each realm in its own colour with its borders, the roads by their rank, the sea lanes, "
+     "and the places: capitals as squares, regional centres as rings, towns as dots."),
 )
 HOME_VIEW = "flat_relief"
-#: Find places: how many of each kind of place are listed.
-PLACE_LIMITS = {"lands": 24, "extremes": 8, "lakes": 16, "rivers": 16}
 #: The flat plane's coordinates in a GeoJSON export.
 PLANE_CRS = {
     "name": "CartoVox flat sheet",
@@ -206,7 +207,10 @@ CELL_FIELDS = ("elevation", "land", "lake", "is_river", "temp_annual", "temp_war
                "permanence_index", "channel_regime_id", "drainage_km2", "lake_regime_id",
                "lake_depth_m", "snowmelt_fraction",
                "discharge_midwinter_m3s", "discharge_spring_m3s", "discharge_midsummer_m3s",
-               "discharge_autumn_m3s")
+               "discharge_autumn_m3s", "realm", "suitability")
+#: The places' tiers as the summary lists them: (id prefix, summary key, tier).
+PLACE_TIERS = (("C", "cradles", "Capital"), ("s", "secondary_centres", "Regional centre"),
+               ("t", "towns", "Town"))
 
 
 def _koppen(index):
@@ -306,6 +310,7 @@ def cell(world_dir: str, latitude: float, longitude: float) -> Dict[str, Any]:
             "biome": Text(BIOME_NAMES[biome_id]) if biome_id is not None
             and biome_id < len(BIOME_NAMES) else None,
         },
+        "civilization": _civilization(world_dir, fields, grid, row, col),
         "flat": {
             "x_km": round(x_km, 1), "y_km": round(y_km, 1),
             "from_edge_km": round(max(edge_km, 0.0), 1),
@@ -314,6 +319,66 @@ def cell(world_dir: str, latitude: float, longitude: float) -> Dict[str, Any]:
         },
     }
     return sidecars(answer)
+
+
+def settlements(world_dir: str) -> List[Dict[str, Any]]:
+    """The flat world's places as saved (world/flat_publish.py), each with its
+    id (``C1``, ``s3``, ``t42``), name as it reads now, tier and cell."""
+    from .manifest import read_json
+    world_summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    names = (world_summary.get("names") or {}).get("cities") or {}
+    out = []
+    for prefix, key, tier in PLACE_TIERS:
+        for index, rec in enumerate(world_summary.get(key) or [], 1):
+            if not isinstance(rec, dict) or "row" not in rec or "col" not in rec:
+                continue
+            place_id = f"{prefix}{index}"
+            out.append({"id": place_id, "name": str(names.get(place_id) or place_id), "tier": tier,
+                        "row": int(rec["row"]), "col": int(rec["col"]), "record": rec})
+    return out
+
+
+def realm_names(world_dir: str) -> Dict[int, str]:
+    """Each realm's name by its value in the ``realm`` field (realm ``C<n>``
+    is value n - 1, as on a globe)."""
+    from .manifest import read_json
+    world_summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    out = {}
+    for key, name in ((world_summary.get("names") or {}).get("realms") or {}).items():
+        if isinstance(key, str) and key[:1] == "C" and key[1:].isdigit():
+            out[int(key[1:]) - 1] = str(name)
+    return out
+
+
+def _civilization(world_dir, fields, grid, row, col) -> Optional[Dict[str, Any]]:
+    """The cell's people as the globe's cell inspector words them: how well
+    it suits settling, the realm that holds it, the place standing on it and
+    the nearest place, measured straight across the sheet."""
+    if "realm" not in fields:
+        return None
+    value = _value(fields, "realm", row, col)
+    realm_id = int(value) if value is not None else -1
+    realm_key = f"C{realm_id + 1}" if realm_id >= 0 else None
+    here, nearest = None, None
+    x_km, y_km = float(grid.x_km[col]), float(grid.y_km[row])
+    for place in settlements(world_dir):
+        if (place["row"], place["col"]) == (row, col):
+            here = {"id": place["id"], "name": place["name"], "tier": Text(place["tier"]),
+                    "name_entity_id": f"cities:{place['id']}"}
+        away = float(grid.distance_km(x_km, y_km, grid.x_km[place["col"]], grid.y_km[place["row"]]))
+        if nearest is None or away < nearest["distance_km"]:
+            nearest = {"id": place["id"], "name": place["name"], "tier": Text(place["tier"]),
+                       "distance_km": away}
+    if nearest is not None:
+        nearest["distance_km"] = round(nearest["distance_km"])
+    return {
+        "settlement_suitability": _value(fields, "suitability", row, col, 3),
+        "realm_id": realm_id if realm_id >= 0 else None,
+        "realm": realm_names(world_dir).get(realm_id) if realm_key else None,
+        "realm_entity_id": f"realms:{realm_key}" if realm_key else None,
+        "settlement": here,
+        "nearest_settlement": nearest,
+    }
 
 
 def _hydrology(fields, row, col, lake) -> Dict[str, Any]:
@@ -346,139 +411,20 @@ def _hydrology(fields, row, col, lake) -> Dict[str, Any]:
 # Find places
 # ---------------------------------------------------------------------------
 
-def _place(identifier, name, kind, kind_label, subtitle, grid, row, col, facts, fields):
-    lat, lon = float(grid.lat_deg[row]), float(grid.lon_deg[col])
-    search = " ".join(str(part) for part in (name, kind_label, subtitle) if part).casefold()
-    entry = {
-        "id": identifier, "name": name, "kind": kind, "kind_label": kind_label,
-        "subtitle": subtitle, "lat": round(lat, 4), "lon": round(lon, 4), "search": search,
-        "cell": {"row": int(row), "col": int(col), "height": grid.h, "width": grid.w},
-        "x_km": round(float(grid.x_km[col]), 1), "y_km": round(float(grid.y_km[row]), 1),
-        "facts": {key: None for key in ("elevation", "temperature", "rainfall", "population",
-                                        "coast", "realm", "biome", "port")},
-        "sources": {}, "readings": {},
-    }
-    for key, field in (("elevation", "elevation"), ("temperature", "temp_annual"),
-                       ("rainfall", "precip_annual")):
-        value = _value(fields, field, row, col, 1)
-        if value is not None:
-            entry["facts"][key] = value
-            entry["sources"][key] = "Saved world cell at the map pin"
-    entry["facts"].update(facts)
-    return entry
-
-
-def _components(mask):
-    """Four-connected pieces of a mask (no wrap), largest first, as arrays
-    of flat indices."""
-    h, w = mask.shape
-    seen = np.zeros(mask.size, dtype=bool)
-    flat = mask.ravel()
-    pieces = []
-    for start in np.flatnonzero(flat).tolist():
-        if seen[start]:
-            continue
-        seen[start] = True
-        stack, cells = [start], []
-        while stack:
-            index = stack.pop()
-            cells.append(index)
-            r, c = divmod(index, w)
-            for nr, nc in ((r + 1, c), (r - 1, c), (r, c + 1), (r, c - 1)):
-                if 0 <= nr < h and 0 <= nc < w:
-                    other = nr * w + nc
-                    if flat[other] and not seen[other]:
-                        seen[other] = True
-                        stack.append(other)
-        pieces.append(np.array(cells))
-    pieces.sort(key=len, reverse=True)
-    return pieces
-
-
 def places(world_dir: str) -> Dict[str, Any]:
-    """Find places on a flat world: its landmasses, highest ground, lakes and
-    largest rivers. They have no names yet (naming comes in a later phase),
-    so each is called by what it is and its rank."""
-    from .ui_text import sidecars
-    fields = _fields(world_dir, CELL_FIELDS)
-    grid = saved_grid(world_dir, fields)
-    from .manifest import read_json
-    world_summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
-    rows: List[Dict[str, Any]] = []
-    area = grid.cell_km ** 2
-    for land in (world_summary.get("landmasses") or [])[:PLACE_LIMITS["lands"]]:
-        try:
-            row, col = grid.cell_at(float(land["x_km"]), float(land["y_km"]))
-        except (KeyError, TypeError, ValueError):
-            continue
-        kind = "continents" if float(land.get("area_km2") or 0) >= 2.0e6 else "lands"
-        rows.append(_place(
-            f"flat:land:{land['id']}", Text("Landmass {number}", number=land["id"]), kind,
-            Text("Continent") if kind == "continents" else Text("Landmass"),
-            Text("{area} km²", area=f"{float(land.get('area_km2') or 0):,.0f}"),
-            grid, row, col, {}, fields))
-    elevation = fields["elevation"]
-    land_mask = fields.get("land", elevation > 0).astype(bool)
-    if land_mask.any():
-        # The highest cell of each of the largest landmasses, then any others.
-        ids = fields.get("landmass_id")
-        order = np.argsort(np.where(land_mask, elevation, -np.inf), axis=None)[::-1]
-        taken: set = set()
-        for index in order.tolist():
-            if len([r for r in rows if r["kind"] == "extremes"]) >= PLACE_LIMITS["extremes"]:
-                break
-            row, col = divmod(index, grid.w)
-            if not land_mask[row, col]:
-                break
-            owner = int(ids[row, col]) if ids is not None else index
-            if owner in taken:
-                continue
-            taken.add(owner)
-            number = len(taken)
-            rows.append(_place(
-                f"flat:peak:{number}",
-                Text("Highest ground") if number == 1 else Text("High point {number}", number=number),
-                "extremes", Text("Highest point"),
-                Text("{height} m", height=f"{float(elevation[row, col]):,.0f}"),
-                grid, row, col, {}, fields))
-    lake = fields.get("lake")
-    if lake is not None and lake.any():
-        for number, cells in enumerate(_components(lake.astype(bool))[:PLACE_LIMITS["lakes"]], 1):
-            middle = cells[len(cells) // 2]
-            row, col = divmod(int(middle), grid.w)
-            rows.append(_place(
-                f"flat:lake:{number}", Text("Lake {number}", number=number), "lakes",
-                Text("Lake"), Text("{area} km²", area=f"{len(cells) * area:,.0f}"),
-                grid, row, col, {}, fields))
-    discharge = fields.get("discharge_mean_m3s")
-    river = fields.get("is_river")
-    if discharge is not None and river is not None and river.any():
-        # A river is named by its mouth: the largest flows that reach the
-        # sea or a lake, one per river.
-        flow = np.where(river.astype(bool), discharge, 0.0)
-        pieces = _components(river.astype(bool))
-        mouths = []
-        for cells in pieces:
-            best = int(cells[np.argmax(flow.ravel()[cells])])
-            mouths.append((float(flow.ravel()[best]), best))
-        mouths.sort(reverse=True)
-        for number, (value, index) in enumerate(mouths[:PLACE_LIMITS["rivers"]], 1):
-            row, col = divmod(index, grid.w)
-            rows.append(_place(
-                f"flat:river:{number}", Text("River {number}", number=number), "rivers",
-                Text("River"), Text("{flow} m³/s", flow=f"{value:,.0f}"),
-                grid, row, col, {}, fields))
-    order = {"continents": 0, "lands": 1, "extremes": 2, "rivers": 3, "lakes": 4}
-    rows.sort(key=lambda row: (order.get(row["kind"], 5), row["id"]))
-    return sidecars({
-        "version": 1, "flat_world": True,
-        "world_name": world_summary.get("world_name") or "",
-        "entries": rows,
-        "warnings": [Text("A flat world's places have no names yet; each is called by what it is.")],
-        "coverage": {key: sum(row["facts"][key] is not None for row in rows)
-                     for key in ("elevation", "temperature", "rainfall", "population", "coast",
-                                 "realm", "biome", "port")},
-    })
+    """Find places on a flat world: every named place the gazetteer files --
+    its capitals, regional centres and towns, realms, continents, ranges,
+    rivers, lakes, seas and the highest ground -- with the readings at its
+    pin (world/place_finder.py ``catalog``, which reads the gazetteer on the
+    sheet), and where each stands on the sheet in km."""
+    from .place_finder import catalog
+    found = catalog(world_dir)
+    grid = saved_grid(world_dir)
+    for entry in found["entries"]:
+        x_km, y_km = grid.frame_point(entry["lat"], entry["lon"])
+        entry["x_km"], entry["y_km"] = round(float(x_km), 1), round(float(y_km), 1)
+    found["flat_world"] = True
+    return found
 
 
 # ---------------------------------------------------------------------------
@@ -583,7 +529,8 @@ def _polygons(mask, grid) -> List[List[List[List[float]]]]:
 
 def geojson(world_dir: str) -> Dict[str, Any]:
     """The flat world's features on its own plane (:data:`PLANE_CRS`): its
-    outline, landmasses, lakes, rivers and highest points."""
+    outline, landmasses, lakes, rivers, highest points, realms, roads, sea
+    lanes and places, by their names as they read now."""
     fields = _fields(world_dir, CELL_FIELDS + ("landmass_id",))
     grid = saved_grid(world_dir, fields)
     features: List[Dict[str, Any]] = []
@@ -593,6 +540,8 @@ def geojson(world_dir: str) -> Dict[str, Any]:
     land_ids = fields.get("landmass_id")
     from .manifest import read_json
     world_summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    names = world_summary.get("names") or {}
+    continents = names.get("continents") or {}
     for land in world_summary.get("landmasses") or []:
         if land_ids is None:
             break
@@ -603,7 +552,7 @@ def geojson(world_dir: str) -> Dict[str, Any]:
             "type": "Feature",
             "geometry": {"type": "MultiPolygon", "coordinates": _polygons(mask, grid)},
             "properties": {"kind": "landmass", "id": int(land["id"]),
-                           "name": f"Landmass {land['id']}",
+                           "name": str(continents.get(f"L{land['id']}") or f"Landmass {land['id']}"),
                            "area_km2": land.get("area_km2")},
         })
     lake = fields.get("lake")
@@ -645,11 +594,72 @@ def geojson(world_dir: str) -> Dict[str, Any]:
             "properties": {"kind": "high_point", "name": str(entry["name"]),
                            "elevation_m": entry["facts"].get("elevation")},
         })
+    features.extend(_people_features(world_dir, grid, fields, names))
     flat = summary(world_dir)
     return {"type": "FeatureCollection",
+            "name": names.get("world") or world_summary.get("world_name") or None,
             "coordinate_system": dict(PLANE_CRS, sheet_km=flat.get("sheet_km"),
                                       cell_km=round(grid.cell_km, 3), edge=grid.edge),
             "features": features}
+
+
+def _people_features(world_dir, grid, fields, names) -> List[Dict[str, Any]]:
+    """The realms (their ground as polygons), the roads and sea lanes (lines
+    through their cells' middles, broken where a torus's route crosses the
+    seam) and the places (points), in sheet km."""
+    from types import SimpleNamespace
+    from .transport_facts import read_transport_source, transport_records
+    from .transport_facts import saved_grid as transport_grid
+    out: List[Dict[str, Any]] = []
+    realm = fields.get("realm")
+    realm_name = realm_names(world_dir)
+    if realm is not None:
+        for value in sorted(int(v) for v in np.unique(realm) if v >= 0):
+            out.append({
+                "type": "Feature",
+                "geometry": {"type": "MultiPolygon",
+                             "coordinates": _polygons((realm == value) & grid.inside, grid)},
+                "properties": {"kind": "realm", "id": f"C{value + 1}",
+                               "name": realm_name.get(value) or f"Realm {value + 1}"}})
+    source = read_transport_source(world_dir)
+    if source is not None:
+        settlement = SimpleNamespace(**source["settlement"])
+        paths = {"road": getattr(settlement, "roads", []) or [],
+                 "sea_lane": getattr(settlement, "sea_lanes", []) or [],
+                 "railway": getattr(settlement, "railways", []) or []}
+        classes = list(getattr(settlement, "road_class", []) or [])
+        for row in transport_records(settlement, names, grid=transport_grid(source)):
+            cells = np.asarray(paths[row["kind"]][row["index"]], dtype=float)
+            lines, run = [], []
+            for r, c in cells:
+                if run and (abs(c - run[-1][2]) > 1.5 or abs(r - run[-1][3]) > 1.5):
+                    lines.append(run)
+                    run = []
+                run.append((round(float(grid.x_km[int(c)]), 3), round(float(grid.y_km[int(r)]), 3), c, r))
+            lines.append(run)
+            coordinates = [[[x, y] for x, y, _c, _r in part] for part in lines if len(part) > 1]
+            if not coordinates:
+                continue
+            properties = {"kind": row["kind"], "id": row["id"], "name": row["name"],
+                          "length_km": row["length_km"], "endpoints": row["endpoints"]}
+            if row["kind"] == "road" and row["index"] < len(classes):
+                properties["road_class"] = classes[row["index"]]
+            out.append({"type": "Feature",
+                        "geometry": {"type": "MultiLineString", "coordinates": coordinates},
+                        "properties": properties})
+    for place in settlements(world_dir):
+        rec = place["record"]
+        owner = int(realm[place["row"], place["col"]]) if realm is not None else -1
+        out.append({
+            "type": "Feature",
+            "geometry": {"type": "Point", "coordinates": [round(float(grid.x_km[place["col"]]), 3),
+                                                          round(float(grid.y_km[place["row"]]), 3)]},
+            "properties": {"kind": "place", "id": place["id"], "name": place["name"],
+                           "tier": place["tier"], "population": rec.get("population"),
+                           "port": bool(rec.get("port")), "character": rec.get("kind"),
+                           "realm": realm_name.get(owner) if owner >= 0 else None,
+                           "elevation_m": rec.get("elevation_m")}})
+    return out
 
 
 def _downstream(world_dir: str) -> Optional[np.ndarray]:

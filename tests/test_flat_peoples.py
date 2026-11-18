@@ -119,5 +119,5 @@ def test_the_flat_build_saves_the_ground(tmp_path):
     assert read_json(os.path.join(folder, "aquifers.json"), None) is not None
     assert read_json(os.path.join(folder, "domestication.json"), None) is not None
     flat = summary["flat_world"]
-    assert flat["schema_version"] == SCHEMA_VERSION == 5
+    assert flat["schema_version"] == SCHEMA_VERSION == 6
     assert 0.0 < flat["ground"]["soil_fertility"] < 1.0
