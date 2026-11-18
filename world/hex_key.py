@@ -121,7 +121,7 @@ def _features(world_dir: str, sheet: Mapping[str, Any]) -> Dict[tuple, List[str]
     km_per_degree = 2 * math.pi * float(sheet["radius_km"]) / 360.0
     squeeze = max(math.cos(math.radians(sheet["middle_latitude"])), 0.05)
     found: Dict[tuple, List[str]] = {}
-    for entry in build_gazetteer_index(world_dir).get("entries", []):
+    for entry in build_gazetteer_index(world_dir, write_cache=False).get("entries", []):
         kind = FEATURES.get(entry.get("kind"))
         if not kind or entry.get("lat") is None or entry.get("lon") is None:
             continue

@@ -7,7 +7,7 @@ from contextlib import nullcontext
 from contextvars import ContextVar
 import hashlib
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, Mapping, Sequence
 from zipfile import BadZipFile
 
 import numpy as np
@@ -19,6 +19,9 @@ from .field_schema import (
     REQUIRED_V1_FIELDS, REQUIRED_V2_FIELDS, REQUIRED_V2_COMPANIONS,
     category_bounds, storage_contract,
 )
+
+if TYPE_CHECKING:
+    from .publication_cache import ResultMemo
 
 
 VALIDATION_SCHEMA_VERSION = 2
@@ -360,7 +363,7 @@ def _archive_report(results: Sequence[InvariantResult], version: int | None = No
     }
 
 
-def validate_archive_fields(archive: Mapping[str, Any], *, _memo=None) -> dict[str, Any]:
+def validate_archive_fields(archive: Mapping[str, Any], *, _memo: ResultMemo | None = None) -> dict[str, Any]:
     """Validate one mapping/NPZ without coercing invalid values into valid data.
 
     Dependent checks only run after their arrays pass. Complete generated saves

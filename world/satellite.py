@@ -33,7 +33,8 @@ from PIL import Image
 
 #: Bump when the native inputs below are derived differently.
 #: 2: the ground's snow is the year's least, not its mean.
-INPUTS_VERSION = 2
+#: 3: authored biomes take their host's photographic ground.
+INPUTS_VERSION = 3
 
 #: Photographic tones per biome id (world/biomes.py BIOMES order), sRGB.
 #: Water classes are never drawn from this table: the sea, lakes and salt
@@ -206,7 +207,11 @@ def land_albedo(biome_id, canopy, elevation, land, *, snow=None,
     cap biome is always snow. ``ice_thickness`` lifts an ice sheet to ice.
     """
     from .biomes import BIOME_INDEX
-    ids = np.clip(np.asarray(biome_id, dtype=np.int64), 0, len(BIOME_TONES) - 1)
+    from .custom_biomes import current, host_ids
+    ids = np.asarray(biome_id, dtype=np.int64)
+    if current().specs:
+        ids = host_ids(ids)
+    ids = np.clip(ids, 0, len(BIOME_TONES) - 1)
     land = np.asarray(land, dtype=bool)
     elevation = np.asarray(elevation, dtype=np.float32)
     rgb = BIOME_TONES[ids].copy()
@@ -261,16 +266,18 @@ def native_inputs(world_dir):
 
     ``albedo`` (H, W, 3) is the ground colour, carried a few cells out to
     sea; ``sea_ice`` and ``warmth`` (0-1) colour the water. Cached per
-    archive revision; the arrays are read-only.
+    archive revision and biome table; the arrays are read-only.
     """
     from .freshness import stat_stamp
+    from .custom_biomes import world_biomes
     path = os.path.realpath(os.path.join(world_dir, "world_data.npz"))
-    return _native_inputs(path, stat_stamp(path))
+    with world_biomes(world_dir) as table:
+        return _native_inputs(path, stat_stamp(path), table.fingerprint)
 
 
 @lru_cache(maxsize=2)
-def _native_inputs(path, stamp):
-    del stamp
+def _native_inputs(path, stamp, biome_fingerprint):
+    del stamp, biome_fingerprint
     with np.load(path, allow_pickle=False) as data:
         elevation = np.asarray(data["elevation"], dtype=np.float32)
         land = np.asarray(data["land"], dtype=bool)
@@ -543,7 +550,10 @@ def render_satellite_relief(grid, cfg, elev, bed, land, hydro, out_path, title, 
         if biome_id is None:
             from .biomes import BIOME_INDEX
             biome_id = np.where(land, BIOME_INDEX["temperate_grass"], BIOME_INDEX["ocean"])
-        inputs = {"albedo": land_albedo(biome_id, canopy, elev, land, ice_thickness=ice_thickness),
+        from .custom_biomes import installed
+        with installed(getattr(cfg, "custom_biomes", ())):
+            albedo = land_albedo(biome_id, canopy, elev, land, ice_thickness=ice_thickness)
+        inputs = {"albedo": albedo,
                   "sea_ice": np.zeros(land.shape, np.float32),
                   "warmth": np.full(land.shape, 0.5, np.float32)}
     img = _satellite_image(grid, cfg, elev, bed, land, hydro, names, inputs,

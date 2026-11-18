@@ -91,13 +91,21 @@ def test_grasslands_have_depth():
 
 
 def test_every_land_biome_reads_as_some_vegetation_and_the_sea_as_none():
+    from itertools import cycle
+    from world import custom_biomes
+    authored = [{"id": key, "name": key, "kind": kind}
+                for key, kind in zip(custom_biomes.SLOT_KEYS, cycle(custom_biomes.KINDS))]
     land_biomes = [index for key, index in BIOME_INDEX.items()
                    if key not in ("ocean", "shelf", "reef", "lake")]
     fields = _cells(*[(index, 0, 20, 800, 100, 0.5) for index in land_biomes])
-    values = vt.classify_arrays(**fields)[0]
-    assert (values > 0).all()
-    fields["land"][:] = False
-    assert (vt.classify_arrays(**fields) == 0).all()
+    with custom_biomes.installed(authored):
+        values = dict(zip(land_biomes, vt.classify_arrays(**fields)[0]))
+        assert all(value > 0 for value in values.values())
+        for row in authored:
+            host, _ = custom_biomes.KINDS[row["kind"]]
+            assert values[BIOME_INDEX[row["id"]]] == values[BIOME_INDEX[host]]
+        fields["land"][:] = False
+        assert (vt.classify_arrays(**fields) == 0).all()
     assert len({row[3] for row in vt.VEGETATION_CLASSES}) == len(vt.VEGETATION_CLASSES)
 
 

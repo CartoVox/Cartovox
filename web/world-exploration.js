@@ -80,6 +80,7 @@
     // its markers belong to the Sculptor (sculpt-landmarks.js).
     const sculpting = () => Boolean(context.sculptLandmarks?.());
     const ownedListeners = [];
+    let citiesChannel = null;
     const win = context.window || globalThis;
     let declutterTimer = null;
     // The map's deep zoom (map-workspace.js DEEP_ZOOM).
@@ -1183,8 +1184,8 @@
       // passed on as the event the World, continent and region maps listen for.
       const Channel = globalThis.BroadcastChannel;
       if (typeof Channel === 'function') {
-        const cities = new Channel('cartovox-cities');
-        cities.onmessage = message => {
+        citiesChannel = new Channel('cartovox-cities');
+        citiesChannel.onmessage = message => {
           const { type, worldId, placeId } = message.data || {};
           if (type === 'city-saved') doc.dispatchEvent(new CustomEvent('cartovox:city-saved', { detail: { worldId, placeId } }));
         };
@@ -1321,6 +1322,8 @@
     }
 
     function dispose() {
+      citiesChannel?.close();
+      citiesChannel = null;
       win.clearTimeout?.(declutterTimer);
       declutterTimer = null;
       regionReturn = null;

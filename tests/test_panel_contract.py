@@ -62,6 +62,7 @@ OWN_ESCAPE = {
     "custom-theme-picker": "app-settings.js closes the picker and keeps the dialog",
     "import-mosaic": "Escape is refused while a mosaic is being read",
     "title-screen": "title-screen.js: Esc goes to the Library, as its close does",
+    "whats-new-modal": "whats-new.js closes the tour and restores focus to its opener",
 }
 
 #: A close control whose name is not "Close ...", and why.

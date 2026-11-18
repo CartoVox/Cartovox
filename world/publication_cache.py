@@ -117,7 +117,7 @@ class ResultMemo:
         self.bytes = self.hits = self.misses = 0
         try:
             if self.path.stat().st_size <= self.MAX_BYTES:
-                data = json.loads(self.path.read_text())
+                data = json.loads(self.path.read_text(encoding="utf-8"))
                 if data.get('identity') == self.identity and isinstance(data.get('entries'), dict):
                     self.old = data['entries']
         except (OSError, ValueError, AttributeError):

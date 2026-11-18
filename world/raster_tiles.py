@@ -12,6 +12,7 @@ from zipfile import BadZipFile
 import numpy as np
 
 from .publication_reuse import fingerprint, renderer_identity
+from .windows_safe import replace_file
 
 TILE = 128
 MAX_BYTES = 64 * 1024**2
@@ -65,7 +66,7 @@ def pixels(out_path, fields, paint, *, identity=()):
             # Uncompressed: already byte-sized pixels, cheap to read next time.
             np.savez(handle, identity=signature, pixels=result,
                      keys=np.asarray(keys, dtype='<U64'), digests=np.asarray(digests, dtype='<U64'))
-        os.replace(temporary, path)
+        replace_file(temporary, path)
     except OSError:
         pass
     finally:

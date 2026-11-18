@@ -62,7 +62,7 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
 
     def index_input():
         read_json_input(world_dir, "world_summary.json")
-        return gz.build_gazetteer_index(world_dir)
+        return gz.build_gazetteer_index(world_dir, write_cache=False)
 
     index, index_error = _read(index_input, {"entries": []})
     # Dated settlements belong to this report, never the shared present-day index.

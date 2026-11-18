@@ -542,6 +542,10 @@ const SKIPPED = window.AtlasCreateWorkflow.SKIPPED;
 const createRoutingDomain = workspaceAssets.defer('create', () => appActions.composeCreateRoutingDomain(), {
   route: createRoute,
   skipped: SKIPPED,
+  reconcileDomesticationIntent: () => {
+    const surface = window.AtlasCreateWorkflow.surfaceModel(createRoute.surfaceMode, createRoute.resolved);
+    if (surface.domestication.clear) appActions.clearDomesticationIntent();
+  },
   clearDomesticationIntent: () => {
     const control = document.getElementById('brief-domestication-hearths');
     if (!control?.checked) return;

@@ -181,6 +181,14 @@ def _strip(value):
 
 def _same(a: Path, b: Path) -> bool:
     left, right = a.read_bytes(), b.read_bytes()
+    if a.parts[-2:] == (".deposits-cache", "deposits.json"):
+        from world.deposits import fingerprint
+        # Each build's freshness key includes its own files' stat stamps.
+        # Check both keys against their worlds and compare every deposit.
+        x, y = json.loads(left), json.loads(right)
+        return (x.pop("fingerprint") == fingerprint(str(a.parents[1]))
+                and y.pop("fingerprint") == fingerprint(str(b.parents[1]))
+                and x == y)
     if left == right:
         return True
     if a.suffix == ".json":

@@ -13178,6 +13178,7 @@ body.has-beside-build #map-build-preview { display: none; }
   }
 }
 
+@layer workspaces {
 /* A flat world (experimental) (flat-world-map.js, docs/design/flat-worlds.md):
    the sheet is the world, so the planet's card, its toggle and the globe's
    projections, turns and pictures give way to the flat world's own card
@@ -13255,6 +13256,9 @@ body.flat-world-open .finder-map { display: none; }
 .flat-sculpt-sea { stroke: var(--info); }
 body.flat-sculpt-placing #app #map-viewport { cursor: crosshair; }
 
+}
+
+@layer components {
 /* Who joined an invitation and what they may do (web/invite-grants.js),
    in the tabletop's and the Campaign's invite panels. */
 .invite-grants-everyone { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding: var(--space-2); border: 1px solid var(--line); border-radius: 6px; }
@@ -13280,3 +13284,4 @@ body.flat-sculpt-placing #app #map-viewport { cursor: crosshair; }
 .invite-grants-note > span { overflow-wrap: anywhere; }
 .invite-grants-travel { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .invite-grants-activity { display: grid; gap: var(--space-1); margin: 0; padding-left: var(--space-4); font-size: var(--text-sm); color: var(--ink-2); }
+}

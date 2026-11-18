@@ -26,7 +26,24 @@ SEASONS = clouds.SEASONS
 # ---------------------------------------------------------------------------
 
 def test_every_biome_has_a_photographic_tone():
-    assert satellite.BIOME_TONES.shape == (len(BIOMES), 3)
+    from world.custom_biomes import SLOT_KEYS, installed
+    assert satellite.BIOME_TONES.shape == (len(BIOMES) - len(SLOT_KEYS), 3)
+    with installed([{"name": "Glasswood", "kind": "conifer_forest"}]):
+        ids = np.array([[BIOME_INDEX[key] for key in ("custom_1", "taiga", "built_ground")]])
+        colors = satellite.land_albedo(ids, None, np.zeros(ids.shape), ids >= 0)
+        assert np.array_equal(colors[0, 0], colors[0, 1])
+        assert not np.array_equal(colors[0, 0], colors[0, 2])
+
+
+def test_saved_albedo_follows_a_changed_host_without_rewriting_the_fields(tmp_path):
+    grid = np.full((4, 8), BIOME_INDEX["custom_1"], dtype=np.int16)
+    np.savez(tmp_path / "world_data.npz", biome_id=grid, land=grid >= 0,
+             elevation=np.zeros(grid.shape))
+    for kind, host in (("conifer_forest", "taiga"), ("desert", "hot_desert")):
+        (tmp_path / "world_config.json").write_text(json.dumps({
+            "custom_biomes": [{"name": "Ashland", "kind": kind}]}))
+        image = satellite.native_inputs(str(tmp_path))["albedo"]
+        assert np.allclose(image, satellite.BIOME_TONES[BIOME_INDEX[host]])
 
 
 def test_satellite_is_a_map_look_with_its_own_water():

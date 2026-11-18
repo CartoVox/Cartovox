@@ -179,12 +179,16 @@ def test_card_globe_and_projection_export_follow_saved_style(tmp_path):
 
 def test_palette_breakpoints_and_class_identifiers_are_stable():
     from world.biomes import BIOMES
+    from world.custom_biomes import PLACEHOLDER_COLOUR, SLOT_KEYS
+    slots = {key: rgb for key, _, rgb in BIOMES if key in SLOT_KEYS}
+    assert slots == dict.fromkeys(SLOT_KEYS, PLACEHOLDER_COLOUR)
     baseline = ramp_stops('classic')
     for style in MAP_STYLES:
         land, sea = ramp_stops(style)
         assert [v for v, _ in land] == [v for v, _ in baseline[0]]
         assert [v for v, _ in sea] == [v for v, _ in baseline[1]]
-        colors = [grade_hex('#%02x%02x%02x' % rgb, style) for _, _, rgb in BIOMES]
+        colors = [grade_hex('#%02x%02x%02x' % rgb, style)
+                  for key, _, rgb in BIOMES if key not in SLOT_KEYS]
         assert len(set(colors)) == len(colors)
 
 

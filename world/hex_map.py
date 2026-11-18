@@ -622,7 +622,7 @@ class Reading:
 
         found: Dict[Tuple[int, int], Dict[str, Any]] = {}
         rows = []
-        for entry in build_gazetteer_index(self.world_dir)["entries"]:
+        for entry in build_gazetteer_index(self.world_dir, write_cache=False)["entries"]:
             if entry.get("kind") != "cities" or entry.get("lat") is None:
                 continue
             rank = int(entry.get("rank", 2))

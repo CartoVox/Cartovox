@@ -29,10 +29,14 @@ import math
 import os
 import re
 import time
-from collections.abc import Mapping
-from typing import Any, Callable
+from collections.abc import Iterable, Mapping
+from typing import TYPE_CHECKING, Any, Callable
 
 from .parsers import JsonResponse
+
+if TYPE_CHECKING:
+    from world.jobs import JobHandle, JobLaunch
+    from world.planar_grid import Sheet
 
 #: The sheet's settings, as the config names them.
 SHEET_FIELDS = ("flat_outline", "flat_width_km", "flat_height_km", "flat_edge", "flat_sun",
@@ -455,7 +459,7 @@ def _tail(pattern: str) -> str:
     return pattern[len(prefix):].lstrip("/") if pattern.startswith(prefix) else pattern
 
 
-def intercept(family: str, routes, path: str, method: str | None, worlds_root: str | None,
+def intercept(family: str, routes: Iterable[Any], path: str, method: str | None, worlds_root: str | None,
               query: Mapping | None = None, body: Any = None, context: Any = None) -> Any:
     """A flat world's answer for a route under ``/api/worlds/<id>/``, or None
     to let the family dispatch it as it always does.
@@ -518,7 +522,7 @@ class Measured:
 
     __slots__ = ("sheet",)
 
-    def __init__(self, sheet) -> None:
+    def __init__(self, sheet: Sheet | None) -> None:
         self.sheet = sheet
 
     def run(self, dispatcher: Callable[..., Any], args: tuple, kwargs: dict) -> Any:
@@ -530,14 +534,14 @@ class Measured:
             return dispatcher(*args, **kwargs)
 
 
-def _measured_context(context: Mapping[str, Any], sheet) -> dict[str, Any]:
+def _measured_context(context: Mapping[str, Any], sheet: Sheet | None) -> dict[str, Any]:
     """The job routes' context with a launch whose runner is measured."""
     launch = context["launch"]
 
-    def measured_launch(spec):
+    def measured_launch(spec: JobLaunch) -> tuple[dict[str, Any], int]:
         runner = spec.runner
 
-        def on_sheet(handle):
+        def on_sheet(handle: JobHandle) -> None:
             from world.planar_grid import measuring
             with measuring(sheet):
                 return runner(handle)
@@ -627,7 +631,7 @@ def post_flat_sculpt(world_id: str, world_dir: str, body: Mapping[str, Any],
     return JsonResponse(payload, status)
 
 
-def run_flat_rebuild(handle, world_dir: str, marks: list) -> None:
+def run_flat_rebuild(handle: JobHandle, world_dir: str, marks: list) -> None:
     """The job: keep the marks, build the whole flat world again in its folder,
     record the revision."""
     from world.config import load_saved_config
@@ -701,7 +705,7 @@ def post_flat_climate_apply(world_id: str, world_dir: str, body: Mapping[str, An
     return JsonResponse(payload, status)
 
 
-def run_flat_climate(handle, world_dir: str, planned: Mapping[str, Any]) -> None:
+def run_flat_climate(handle: JobHandle, world_dir: str, planned: Mapping[str, Any]) -> None:
     """The job: the change into the config, the flat world built again in its
     folder, a revision named for the change and the review of what it did.
     A failure puts the previous settings back."""
@@ -747,7 +751,8 @@ FLAT_JOBS[("jobs", "climate-apply")] = post_flat_climate_apply
 
 
 def _flat_edits(name: str) -> Callable[..., Any]:
-    def route(world_id, world_dir, body, context):
+    def route(world_id: str, world_dir: str, body: Mapping[str, Any],
+              context: Mapping[str, Callable[..., Any]]) -> JsonResponse:
         from . import flat_world_edits
         return getattr(flat_world_edits, name)(world_id, world_dir, body, context)
     return route

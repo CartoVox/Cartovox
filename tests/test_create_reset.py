@@ -13,7 +13,7 @@ CREATE_KEYS = [
     'fantasymap.worldBrief', 'fantasymap.worldBriefTouched', 'cartovox.nationBrief',
     'cartovox.generationOptions', 'fantasymap.planetProfile', 'cartovox.settingsDraft.v1',
     'cartovox.tectonicIntent', 'cartovox.tectonicIntentDraft', 'fantasymap.candidateWorkspace',
-    'cartovox.worldCanvasDraft', 'cartovox.regionChoices.v1']
+    'cartovox.worldCanvasDraft', 'cartovox.regionChoices.v1', 'cartovox.customBiomes.v1']
 
 
 def test_reset_is_visible_outside_advanced_and_covers_every_pending_input():
@@ -45,7 +45,8 @@ def test_reset_is_visible_outside_advanced_and_covers_every_pending_input():
         ['createRememberedDomain', 'snapshot', CREATE_KEYS], ['createRememberedDomain', 'pause'],
         ['createGenerationControlsDomain', 'resetPreferences'], ['syncPresetUI', 'balanced'],
         ['planetClassificationDomain', 'reset'], ['applyStarterBrief', 'balanced', True],
-        ['advancedSettingsDomain', 'loadSettingsSchema', {'reset': True}], ['celestialSettingsDomain', 'syncFromState'],
+        ['advancedSettingsDomain', 'loadSettingsSchema', {'reset': True, 'values': {}}],
+        ['celestialSettingsDomain', 'syncFromState'],
         ['nations'], ['intent'],
         ['clearTerrainImport'], ['worldCanvasDomain', 'clearDraft'], ['clearDomesticationIntent'],
         ['generationRecipesDomain', 'forgetSettingsDraft'],

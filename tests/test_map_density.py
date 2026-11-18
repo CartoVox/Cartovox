@@ -263,7 +263,7 @@ class MapDensityDashboardContractTests(unittest.TestCase):
           section.installCreateBoot();ready();return calls;
         """)
         # The run details are set up with Create's sheet (bootCreateSheet).
-        self.assertEqual(calls, [[name] for name in ('setupCreateRoute', 'setupCapabilityTour', 'loadCreateRoute',
+        self.assertEqual(calls, [[name] for name in ('installCreateChoices', 'setupCapabilityTour', 'loadCreateCatalogue',
                                                   'setupGenerationDock', 'setupMapResolutionBadge')])
         # Reading the badge must not toggle the disclosure underneath its control.
         self.assertIn("mapResolutionBadge?.addEventListener?.", MAP_DETAIL)

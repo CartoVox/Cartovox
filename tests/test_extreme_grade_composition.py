@@ -39,14 +39,27 @@ def test_cold_completes_only_the_unsupplied_part_of_the_ice_age(profile, preset)
     assert "already supplied by" in setting_sources(row)["polar_sst_c"]["text"]
 
 
+EVIDENCE = Path(__file__).resolve().parent / "fixtures/delta-v9/extreme-grades"
+
+
+def _legacy_values(config, recorded):
+    """Check newer settings retain their defaults and compare the original schema."""
+    values = dataclasses.asdict(config)
+    defaults = dataclasses.asdict(CONFIG)
+    for key in values.keys() - recorded.keys():
+        assert values[key] == defaults[key], key
+    return {key: values[key] for key in recorded}
+
+
 def test_all_earth_age_mountains_temperature_combinations_are_exact_legacy():
-    artifact = Path(__file__).resolve().parent / "fixtures/delta-v9/extreme-grades/earth-combinations.json"
+    artifact = EVIDENCE / "earth-combinations.json"
     before = json.loads(artifact.read_text())
+    recorded = json.loads((EVIDENCE / "before.json").read_text())["exact_controls"]["earth"]
     assert len(before["combinations"]) == 36
     for record in before["combinations"]:
         age, mountains, temperature = (record[name] for name in ("age", "mountains", "temperature"))
         _, row = chosen("earthlike", age=age, mountains=mountains, temperature=temperature)
-        payload = json.dumps(dataclasses.asdict(row["config"]), sort_keys=True, separators=(',', ':'))
+        payload = json.dumps(_legacy_values(row["config"], recorded), sort_keys=True, separators=(',', ':'))
         assert hashlib.sha256(payload.encode()).hexdigest() == record["config_sha256"], record
 
 
@@ -94,11 +107,13 @@ def test_reading_settings_search_preview_and_build_share_the_resolved_config(pro
 
 
 def test_blank_default_earth_and_saved_resolved_numbers_match_recorded_baseline():
-    evidence = Path(__file__).resolve().parent / "fixtures/delta-v9/extreme-grades/before.json"
+    evidence = EVIDENCE / "before.json"
     before = json.loads(evidence.read_text())
     for name, brief, profile in [("blank", None, None), ("default", B.DEFAULT_BRIEF, None),
                                  ("earth", B.DEFAULT_BRIEF, "earthlike")]:
-        assert json.loads(json.dumps(dataclasses.asdict(compose(brief, profile)["config"]))) == before["exact_controls"][name]
+        recorded = before["exact_controls"][name]
+        values = _legacy_values(compose(brief, profile)["config"], recorded)
+        assert json.loads(json.dumps(values)) == recorded
     # Saved resolved configs are numbers, not a request to compile grades.
     for case in before["cases"]:
         cfg = apply_dict_overrides(CONFIG, case["chosen_config"])

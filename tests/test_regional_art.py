@@ -25,7 +25,8 @@ def test_parent_art_families_draw_distinct_sheets_without_writing_world(parent):
     world, fields, town = parent
     before = _digest(world)
     images = [render_regional_image(str(world), 12, 22, 900, view) for view in art.ART_VIEWS]
-    assert len({digest(image) for image in images}) == 3
+    assert {'art_adventure', 'art_engraved', 'art_tabletop'} <= art.ART_VIEWS.keys()
+    assert len({digest(image) for image in images}) == len(art.ART_VIEWS)
     for body in images:
         image = Image.open(io.BytesIO(body))
         assert image.width == 1800 and image.height > 400
@@ -103,7 +104,7 @@ def test_refined_art_preserves_ground_annotations_freshness_and_portable_selecti
         rendered.add(digest(body))
         reopened = load_regional_projects(str(world), decorate=False)
         assert next(row for row in reopened['projects'] if row['id'] == project['id'])['view'] == view
-    assert len(rendered) == 3
+    assert len(rendered) == len(art.ART_VIEWS)
     assert scientific == {view:digest(rr.refined_sheet(str(world), before_project, view)) for view in scientific}
     assert _digest(world) == before
 

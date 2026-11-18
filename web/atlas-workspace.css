@@ -137,6 +137,7 @@
 /* Three short destinations keep one row at every width; their captions
    can wrap inside a tab without pushing the sheet list down. */
 
+@layer workspaces {
 /* The plate's key and its label editor (atlas-label-editor.js): a layer in
    shares of the picture, so it follows the zoom, and a panel over the
    viewport's corner. */
@@ -301,4 +302,5 @@
   #app .atlas-phone-sheet-tab[aria-selected="true"] { background: var(--accent-dim); color: var(--accent-hi); }
   #app .atlas-phone-sheet-tab:focus-visible,
   #app .atlas-phone-sheet-handle:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: -2px; }
+}
 }

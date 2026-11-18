@@ -6187,6 +6187,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   }
 }
 
+@layer workspaces {
 /* Flat world (experimental) (flat-world-create.js, docs/design/flat-worlds.md):
    the door in the import and draw stage and its sheet. */
 .flat-world-entry .side-note { margin: 0; }
@@ -6217,3 +6218,4 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 .flat-world-form :is(input, select) { width: 100%; min-width: 0; box-sizing: border-box; }
 .flat-world-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .flat-world-actions .side-note { margin: 0; }
+}

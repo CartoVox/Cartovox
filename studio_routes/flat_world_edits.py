@@ -20,9 +20,12 @@ import dataclasses
 import os
 import time
 from collections.abc import Mapping
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 from .parsers import JsonResponse
+
+if TYPE_CHECKING:
+    from world.jobs import JobHandle, JobLaunch
 
 #: The edit lists a flat world's rebuild reads (world/flat_author.py); the
 #: rest are a globe's ground and are Sculpted on a flat world with its
@@ -52,7 +55,7 @@ def post_flat_resimulate(world_id: str, world_dir: str, body: Mapping[str, Any],
     body["rebuild_scope"] = "whole"
     body.pop("recovery", None)
 
-    def launch(job):
+    def launch(job: JobLaunch) -> tuple[dict[str, Any], int]:
         label = Text("Applying your edits to the flat world…")
         return context["launch"](dataclasses.replace(
             job, first_line=f"[   0.0s] rebuilding the flat world {world_id} with your edits",
@@ -75,7 +78,7 @@ def post_flat_civilisation(world_id: str, world_dir: str, body: Mapping[str, Any
     world's config and the flat world built again."""
     from .jobs import LANE_SETTINGS, ROAD_SETTINGS, post_civilisation
 
-    def launch(job):
+    def launch(job: JobLaunch) -> tuple[dict[str, Any], int]:
         started = job.started_response
         wanted = {"civilisation": started["civilisation"],
                   "realm_source": started["realm_source"],
@@ -98,7 +101,7 @@ def post_flat_nation_tongues(world_id: str, world_dir: str, body: Mapping[str, A
     names are drawn again in its language (world/name_continuity.py
     ``retongued``)."""
 
-    def launch(job):
+    def launch(job: JobLaunch) -> tuple[dict[str, Any], int]:
         return context["launch"](dataclasses.replace(
             job, exclusive=True,
             runner=lambda handle: _rebuild(handle, world_dir, kind="naming", label=job.first_step,
@@ -109,7 +112,7 @@ def post_flat_nation_tongues(world_id: str, world_dir: str, body: Mapping[str, A
     return post_nation_tongues(world_id, world_dir, body, {**context, "launch": launch})
 
 
-def _rebuild(handle, world_dir: str, *, kind: str, label, settings: Mapping[str, Any] | None = None,
+def _rebuild(handle: JobHandle, world_dir: str, *, kind: str, label: str, settings: Mapping[str, Any] | None = None,
              extra: Mapping[str, Any] | None = None) -> None:
     """Build the flat world again in its folder with ``settings`` laid over
     its config, record the revision and finish the job. A failure puts the
@@ -139,7 +142,7 @@ def _rebuild(handle, world_dir: str, *, kind: str, label, settings: Mapping[str,
                     outputs={"rebuilt": "whole", "feature_edits": edits})
 
 
-def run_flat_edits(handle, world_dir: str, incoming: Mapping[str, Any], strategy: str) -> None:
+def run_flat_edits(handle: JobHandle, world_dir: str, incoming: Mapping[str, Any], strategy: str) -> None:
     """The job: the staged edits kept in ``overrides.json`` (appended to the
     ones there, or in their place), then the whole flat world built again.
     Its Sculpt marks stay as they are."""
@@ -158,7 +161,7 @@ def run_flat_edits(handle, world_dir: str, incoming: Mapping[str, Any], strategy
              extra={"flat_edits": count})
 
 
-def run_flat_settings(handle, world_dir: str, wanted: Mapping[str, Any], label) -> None:
+def run_flat_settings(handle: JobHandle, world_dir: str, wanted: Mapping[str, Any], label: str) -> None:
     """The job: the Realms & settlements choices into the config, and the
     whole flat world built again with them."""
     _rebuild(handle, world_dir, kind="civilisation", label=label, settings=wanted,

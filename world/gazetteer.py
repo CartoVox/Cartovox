@@ -1109,7 +1109,7 @@ def _entry(kind: str, fid: str, name: str, subtitle: str = "",
     return row
 
 
-def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
+def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[str, Any]:
     """Every named thing a writer can open, with enough to search and sort."""
     root = os.path.realpath(world_dir)
     home = _region_home(root)
@@ -1344,7 +1344,7 @@ def build_gazetteer_index(world_dir: str) -> Dict[str, Any]:
             entry["search"] += " landmark"
         entries.append(entry)
 
-    for kind, site in _geosite_rows(world_dir):
+    for kind, site in _geosite_rows(world_dir, write_cache=write_cache):
         entry = _entry(kind, str(site["id"]), str(site["name"]), _geosite_subtitle(site),
                        site.get("lat"), site.get("lon"),
                        aliases=_GEOSITE_SEARCH_WORDS.get(site["kind"], ()))
@@ -5096,7 +5096,7 @@ _GEOSITE_SEARCH_WORDS = {
 _GEOSITE_KIND_OF = {family: kind for kind, family in GEOSITE_KINDS.items()}
 
 
-def _geosite_rows(world_dir: str) -> List[Tuple[str, Dict[str, Any]]]:
+def _geosite_rows(world_dir: str, *, write_cache: bool = True) -> List[Tuple[str, Dict[str, Any]]]:
     """Every named volcano, cave and coastal landform with its gazetteer
     kind; none for a world whose fields cannot be read."""
     try:
@@ -5104,7 +5104,7 @@ def _geosite_rows(world_dir: str) -> List[Tuple[str, Dict[str, Any]]]:
         # Measured once per saved world and kept in its derived cache
         # (.geosites-cache, world/storage.py CACHE_DIRS), which a rebuild's new
         # fields make stale; the gazetteer writes nothing else.
-        sites = world_geosites(world_dir).get("sites") or []
+        sites = world_geosites(world_dir, write_cache=write_cache).get("sites") or []
     except (OSError, ValueError, KeyError, TypeError):
         return []
     return [(_GEOSITE_KIND_OF[site["family"]], site) for site in sites

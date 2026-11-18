@@ -242,7 +242,7 @@ def build(world_dir: str, size_km: float, bounds: Any = None, *, refined: Option
     names = summary.get("names") or {}
     realm_names = names.get("realms") or {}
     places: Dict[Tuple[int, int], List[str]] = {}
-    for entry in build_gazetteer_index(world_dir)["entries"]:
+    for entry in build_gazetteer_index(world_dir, write_cache=False)["entries"]:
         if entry.get("kind") != "cities" or entry.get("lat") is None:
             continue
         lat, lon = refined_site(entry, sites)

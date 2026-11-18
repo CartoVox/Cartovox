@@ -313,7 +313,7 @@ def places_kml(world_dir: str) -> Dict[str, Any]:
 
 def _places_kml(world_dir: str, model: Dict[str, Any] | None) -> Dict[str, Any]:
     """The KML document and its named-place, route and deposit counts."""
-    index = gz.build_gazetteer_index(world_dir)
+    index = gz.build_gazetteer_index(world_dir, write_cache=False)
     world = gz._World(world_dir)
     title = str(index.get("world") or "World")
     labels = {row["id"]: row["label"] for row in index.get("kinds") or []}

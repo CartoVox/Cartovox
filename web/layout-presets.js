@@ -97,6 +97,8 @@
     'region:map-tools-menu': 'Map toolbar: Tools menu',
     'region:map-view-menu': 'Map toolbar: Map appearance menu',
     'region:active-map-evidence': 'How this map was made',
+    'region:flat-world-night': 'Day & night',
+    'region:flat-world-sculpt': 'Sculpt',
     'region:applied-edits-panel': 'Applied author edits',
     'region:rebuild-drafts-panel': 'Rebuilt-world comparison',
     'region:world-rebuild-settings': 'Rebuild settings',

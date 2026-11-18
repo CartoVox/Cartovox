@@ -58,9 +58,8 @@ def _classify(**settings):
 
 @pytest.fixture(autouse=True)
 def _empty_slots():
-    custom_biomes.install(())
-    yield
-    custom_biomes.install(())
+    with custom_biomes.installed((), chosen=False):
+        yield
 
 
 def test_earth_lines_keep_every_biome_byte_for_byte():
