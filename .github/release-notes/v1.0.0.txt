@@ -604,6 +604,12 @@ since Delta V16.
 
 ## Speed and memory
 
+- CartoVox opens faster. The start screen is up about a third sooner, it
+  names the world to continue sooner, and the world you had open last shows
+  its map more than a second sooner than in Delta V16 (about 1.7 s from
+  launch instead of 2.9 s on a Quick world on a recent Mac). From the second
+  launch on, the app no longer re-checks its own interface files one by one
+  before it starts.
 - New worlds and rebuilds spend less time on the ground: measuring how far
   every place is from the coast or a mountain belt, carrying desert sand
   downwind, finding which seas join, layering the rivers, tidying biome
