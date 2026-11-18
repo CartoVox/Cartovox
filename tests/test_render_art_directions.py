@@ -12,7 +12,7 @@ def composed_appearance(direction, context="world"):
     result = deepcopy(cart.DEFAULTS)
     patch = direction[context]["appearance"]
     result["art_direction"] = direction["id"]
-    for key in ("map_style", "filter", "ocean_bands"):
+    for key in ("map_style", "filter", "ocean_bands", "stamp_style"):
         if key in patch:
             result[key] = patch[key]
     for key in ("label_layout", "scene", "lighting"):
@@ -24,10 +24,10 @@ def composed_appearance(direction, context="world"):
     return cart.clean_appearance(result, rs.LAYER_IDS)
 
 
-def test_catalog_offers_three_complete_and_valid_art_directions():
+def test_catalog_offers_eight_complete_and_valid_art_directions():
     catalog = rs.catalog()
     assert [item["id"] for item in catalog["art_directions"]] == [
-        "adventure", "engraved", "tabletop"]
+        "adventure", "engraved", "tabletop", "woodcut", "watercolour", "portolan", "admiralty", "night"]
     for direction in catalog["art_directions"]:
         assert len(direction["swatches"]) == 5
         assert direction["label"] and direction["note"] and direction["best_for"]
@@ -55,7 +55,7 @@ def test_world_directions_render_distinct_maps_without_changing_world(world, tmp
         hashes.add(hashlib.sha256(pixels.tobytes()).digest())
         assert manifest["appearance"]["art_direction"] == direction["id"]
         assert manifest["detail"] == direction["world"]["detail"]
-    assert len(hashes) == 3
+    assert len(hashes) == len(cart.ART_DIRECTIONS)
     assert hashlib.sha256(source.read_bytes()).digest() == before
 
 

@@ -871,7 +871,8 @@ LINE_ART = "line_art"
 #: Map style sets: name -> how its roles are painted. ``FOR_STYLE`` says which
 #: set each map look draws with; a look not listed draws the relief set.
 SETS = {"relief": _relief_paint, "illustrated": _illustrated_paint, LINE_ART: _line_art_paint}
-FOR_STYLE = {"illustrated": "illustrated", "ink_wash": LINE_ART}
+FOR_STYLE = {"illustrated": "illustrated", "ink_wash": LINE_ART, "woodcut": LINE_ART,
+             "portolan": LINE_ART}
 DEFAULT_SET = "relief"
 #: Looks whose symbols are on unless the author turns them off.
 SHOWN_BY_DEFAULT = frozenset(("illustrated",))

@@ -61,6 +61,11 @@
     natural: 'Natural region', city: 'City|place',
   };
   const MODES = [['stamps', 'Stamps'], ['frame', 'Frame'], ['layers', 'Layers'], ['plates', 'Plates']];
+  /* A plate's own look (world/config.py palette choices); '' draws it in
+     the atlas's. */
+  const PLATE_LOOKS = [['', 'The atlas look'], ['atlas', 'CartoVox'], ['parchment', 'Parchment'],
+    ['woodcut', 'Woodcut print'], ['watercolour', 'Watercolour wash'], ['portolan', 'Medieval portolan'],
+    ['admiralty', 'Admiralty chart']];
   const PLATE_URL = /^\/api\/worlds\/([^/]+)\/file\/plates\/([^?]+)/;
 
   function plateOf(src) {
@@ -797,6 +802,14 @@
       reset.disabled = !Object.keys(hidden).length;
       node.appendChild(reset);
       target.appendChild(node);
+
+      const looks = section(t('Look'));
+      looks.appendChild(field(t('Plate look'), selectInput('plate-look',
+        PLATE_LOOKS.map(([key, label]) => [key, t(label)]), plateRow().look || '',
+        value => save({ plate: view.plate.stem, look: value }))));
+      looks.appendChild(el('p', 'atlas-label-hint',
+        t('Woodcut, watercolour, portolan and chart looks repaint this plate’s ground, sea, coast and paper.')));
+      target.appendChild(looks);
     }
 
     function platesPanel(target) {

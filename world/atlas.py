@@ -17,7 +17,9 @@ northern ones, which is what gives a stamped map its sense of depth.
 
 import dataclasses
 import functools
+import inspect
 import os
+import threading
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -164,26 +166,122 @@ _ATLAS_PAINT = {
     "Built ground":               (158, 152, 144),
 }
 
+def _derived_paint(paint, lightness, spread, chroma, paper):
+    """The atlas ramp redrawn for another print look, in OKLab.
+
+    Each biome keeps its place on the value ladder -- desert lightest,
+    rainforest darkest -- but the ladder is squeezed to ``spread`` of its
+    height round ``lightness``, and its colour cut to ``chroma`` of itself
+    with the rest taken from the look's paper, so a woodcut's land stays
+    near the bare sheet and a watercolour's keeps its washes.
+    """
+    from .map_appearance import _from_oklab, _to_oklab
+    names = list(paint)
+    lab = _to_oklab(np.array([paint[name] for name in names], dtype=float))
+    tint = _to_oklab(np.array([paper], dtype=float))[0]
+    middle = float(lab[:, 0].mean())
+    lab[:, 0] = lightness + (lab[:, 0] - middle) * spread
+    lab[:, 1:] = lab[:, 1:] * chroma + tint[1:] * (1.0 - chroma)
+    rgb = np.clip(np.rint(_from_oklab(lab)), 0, 255).astype(int)
+    return {name: tuple(int(v) for v in rgb[i]) for i, name in enumerate(names)}
+
+
+#: Each look's ground: the biome paint, the colour a biome missing from it
+#: takes, and the sea's deep, middle and shallow tones. The four print looks
+#: after the first two are the atlas side of the Render Studio art
+#: directions of the same names (world/cartography.py ART_DIRECTIONS).
 PALETTES = {
     "atlas": (_ATLAS_PAINT, (176, 182, 132),
               (54, 84, 106), (86, 120, 142), (130, 168, 182)),
     "parchment": (_PARCHMENT_PAINT, (176, 182, 132),
                   (78, 106, 122), (104, 134, 148), (150, 180, 186)),
+    "woodcut": (_derived_paint(_ATLAS_PAINT, 0.9, 0.3, 0.12, (239, 227, 198)), (232, 220, 190),
+                (201, 203, 194), (212, 214, 204), (225, 226, 215)),
+    "watercolour": (_derived_paint(_ATLAS_PAINT, 0.84, 0.8, 0.9, (251, 247, 238)), (208, 214, 160),
+                    (90, 134, 180), (118, 162, 198), (181, 211, 226)),
+    "portolan": (_derived_paint(_ATLAS_PAINT, 0.86, 0.32, 0.3, (232, 212, 166)), (226, 206, 160),
+                 (217, 207, 174), (225, 215, 184), (233, 224, 197)),
+    "admiralty": (_derived_paint(_ATLAS_PAINT, 0.86, 0.28, 0.35, (230, 212, 159)), (226, 208, 156),
+                  (251, 252, 251), (232, 243, 247), (144, 197, 224)),
 }
+
+#: Each look's paper and inks: the sheet's paper (its margin and the halo
+#: under its lettering), the ink of coast, type and furniture, and the sea's
+#: linework -- the offshore hachures, the depth contours, the shelf break,
+#: the pale shelf just inside the shore and the rhumb web -- then the
+#: rivers, the lakes' shallow, deep and shore colours, the wash under a
+#: forest, and how far the terrain stamps are printed in the look's two
+#: inks rather than their own colours (``stamp_tone``, 0 to 1): all the way
+#: for a woodcut, part way for the vellum and the chart. A look with a pale
+#: sea draws its sea lines in ink, where a dark sea takes them pale.
+ATLAS_INKS = {
+    "atlas": {"paper": (232, 219, 190), "ink": (58, 46, 34), "sea_line": (224, 239, 242),
+              "depth": (236, 246, 250), "shelf": (40, 66, 84), "shore": (250, 250, 240), "rhumb": (232, 242, 248),
+              "river": (64, 104, 132, 255), "river_case": (38, 62, 82, 165),
+              "lake": ((132, 174, 192), (58, 104, 134), (44, 74, 92)), "forest": (46, 74, 48)},
+    "woodcut": {"paper": (241, 230, 204), "ink": (27, 23, 20), "sea_line": (42, 36, 32),
+                "depth": (42, 36, 32), "shelf": (42, 36, 32), "shore": (250, 244, 228), "rhumb": (42, 36, 32),
+                "river": (34, 30, 28, 255), "river_case": (34, 30, 28, 165), "stamp_tone": 1.0,
+                "lake": ((212, 214, 204), (190, 192, 182), (27, 23, 20)), "forest": (60, 52, 44)},
+    "watercolour": {"paper": (251, 247, 238), "ink": (74, 58, 44), "sea_line": (236, 244, 248),
+                    "depth": (236, 244, 248), "shelf": (52, 86, 124), "shore": (252, 250, 240), "rhumb": (236, 244, 248),
+                    "river": (82, 134, 182, 230), "river_case": (52, 96, 140, 120),
+                    "lake": ((150, 192, 214), (82, 134, 182), (52, 96, 140)), "forest": (52, 96, 56)},
+    "portolan": {"paper": (239, 227, 200), "ink": (43, 33, 26), "sea_line": (96, 74, 52),
+                 "depth": (96, 74, 52), "shelf": (96, 74, 52), "shore": (246, 236, 212), "rhumb": (168, 50, 30),
+                 "river": (63, 111, 134, 255), "river_case": (43, 33, 26, 150), "stamp_tone": 0.55,
+                 "lake": ((176, 192, 176), (126, 150, 140), (60, 66, 56)), "forest": (74, 92, 56)},
+    "admiralty": {"paper": (246, 241, 227), "ink": (28, 35, 40), "sea_line": (60, 111, 147),
+                  "depth": (60, 111, 147), "shelf": (60, 111, 147), "shore": (250, 248, 238), "rhumb": (163, 48, 122),
+                  "river": (60, 111, 147, 255), "river_case": (36, 67, 90, 165), "stamp_tone": 0.35,
+                  "lake": ((172, 212, 231), (127, 188, 220), (36, 67, 90)), "forest": (70, 96, 64)},
+}
+ATLAS_INKS["parchment"] = ATLAS_INKS["atlas"]
 
 # Module-level defaults, rebound per render by `_use_palette`.
 LAND_PAINT = _ATLAS_PAINT
 SEA_DEEP, SEA_MID, SEA_SHALLOW = PALETTES["atlas"][2:]
 _FALLBACK_PAINT = PALETTES["atlas"][1]
+SEA_LINE, DEPTH_LINE, SHELF_LINE, SHORE_GLOW, RHUMB = (
+    ATLAS_INKS["atlas"][key] for key in ("sea_line", "depth", "shelf", "shore", "rhumb"))
 
 
 def _use_palette(key):
-    """Select the ground ramp for this plate; unknown names fall back to atlas."""
+    """Select the ground ramp, paper and inks for this plate; unknown names
+    fall back to atlas."""
     global LAND_PAINT, SEA_DEEP, SEA_MID, SEA_SHALLOW, _FALLBACK_PAINT
-    paint, fallback, deep, mid, shallow = PALETTES.get(key, PALETTES["atlas"])
+    global PAPER, INK, SEA_LINE, DEPTH_LINE, SHELF_LINE, SHORE_GLOW, RHUMB
+    global RIVER_INK, RIVER_CASE, STAMP_TONE, LAKE_INKS, FOREST_WASH
+    key = key if key in PALETTES else "atlas"
+    paint, fallback, deep, mid, shallow = PALETTES[key]
     LAND_PAINT = paint
     _FALLBACK_PAINT = fallback
     SEA_DEEP, SEA_MID, SEA_SHALLOW = deep, mid, shallow
+    inks = ATLAS_INKS[key]
+    PAPER, INK = inks["paper"], inks["ink"]
+    SEA_LINE, DEPTH_LINE, SHELF_LINE, SHORE_GLOW, RHUMB = (
+        inks[name] for name in ("sea_line", "depth", "shelf", "shore", "rhumb"))
+    RIVER_INK, RIVER_CASE = inks["river"], inks["river_case"]
+    STAMP_TONE = float(inks.get("stamp_tone", 0.0))
+    LAKE_INKS, FOREST_WASH = inks["lake"], inks["forest"]
+
+
+def toned_stamp(sprite):
+    """A terrain stamp printed in the plate look's ink on its paper.
+
+    Each pixel's lightness picks its colour between the two, so the
+    drawing's shading and linework survive and only its colours go;
+    ``STAMP_TONE`` is how far. The stamp itself is returned under a look
+    that keeps its colours.
+    """
+    if STAMP_TONE <= 0.0 or sprite is None:
+        return sprite
+    pixels = np.asarray(sprite.convert("RGBA"), dtype=np.float32)
+    grey = (pixels[..., :3] @ np.array([0.299, 0.587, 0.114], np.float32)) / 255.0
+    grey = np.clip((grey - 0.12) / 0.8, 0.0, 1.0)[..., None]
+    duotone = np.array(INK, np.float32) + (np.array(PAPER, np.float32) - np.array(INK, np.float32)) * grey
+    pixels[..., :3] = pixels[..., :3] * (1.0 - STAMP_TONE) + duotone * STAMP_TONE
+    return Image.fromarray(np.clip(np.rint(pixels), 0, 255).astype(np.uint8), "RGBA")
 
 
 def _paint_for(name):
@@ -285,11 +383,15 @@ def _dashed(d, pts, fill, width, dash=16, gap=11):
                 on = not on
 
 
+# Rebound per render by `_use_palette`, with the look's other inks.
 RIVER_INK = (64, 104, 132, 255)
 RIVER_CASE = (38, 62, 82, 165)
+STAMP_TONE = 0.0
+LAKE_INKS = ((132, 174, 192), (58, 104, 134), (44, 74, 92))
+FOREST_WASH = (46, 74, 48)
 
 
-def _stroke(d, pts, widths, fill=RIVER_INK, case=RIVER_CASE,
+def _stroke(d, pts, widths, fill=None, case=None,
             case_extra=0.0, refine=True):
     """
     Draw a river as overlapping round segments, so it tapers smoothly.
@@ -301,6 +403,9 @@ def _stroke(d, pts, widths, fill=RIVER_INK, case=RIVER_CASE,
     """
     if len(pts) < 2:
         return
+    # The plate's look's river ink, read when drawn (``_use_palette``).
+    fill = RIVER_INK if fill is None else fill
+    case = RIVER_CASE if case is None else case
     n0 = len(pts)
     pts = _chaikin(pts) if refine else list(pts)
     # Resample the widths onto the subdivided polyline.
@@ -1186,7 +1291,61 @@ def _preflight(cfg, width_px, nrow, ncol, report=None, budget_bytes=None,
     return plan
 
 
+#: Plates are drawn side by side on threads (world/override.py
+#: ``_render_plates``), and a plate's look is module state (``_use_palette``).
+#: Plates in one look share it; a plate in another waits for them to finish.
+_LOOK_GATE = threading.Condition()
+_LOOK_HELD = {"key": None, "count": 0}
+
+
+def plate_palette(cfg, out_path, furniture=True, plate_edits=None):
+    """The look a plate is drawn in: the author's for that plate, or the atlas's."""
+    from .atlas_plate_edits import PlateLook
+    if plate_edits is not None:
+        look = plate_edits
+    elif furniture:
+        look = PlateLook.for_plate(getattr(cfg, "out_dir", None), out_path)
+    else:
+        look = None
+    return getattr(look, "palette", None) or getattr(cfg, "palette", "atlas")
+
+
+def _in_plate_look(render):
+    """Draw a plate with its look's paint and inks bound, and no plate in
+    another look drawn beside it while they are."""
+    signature = inspect.signature(render)
+
+    @functools.wraps(render)
+    def wrapper(*args, **kwargs):
+        bound = signature.bind(*args, **kwargs)
+        bound.apply_defaults()
+        values = bound.arguments
+        key = plate_palette(values["cfg"], values["out_path"], values["furniture"],
+                            values["plate_edits"])
+        key = key if key in PALETTES else "atlas"
+        with _LOOK_GATE:
+            while _LOOK_HELD["count"] and _LOOK_HELD["key"] != key:
+                _LOOK_GATE.wait()
+            if not _LOOK_HELD["count"]:
+                _use_palette(key)
+                _LOOK_HELD["key"] = key
+            _LOOK_HELD["count"] += 1
+        try:
+            return render(*args, **kwargs)
+        finally:
+            with _LOOK_GATE:
+                _LOOK_HELD["count"] -= 1
+                if not _LOOK_HELD["count"]:
+                    # Whatever is drawn between plates (the key page, a
+                    # legend) keeps the inks it always had.
+                    _use_palette("atlas")
+                    _LOOK_HELD["key"] = None
+                _LOOK_GATE.notify_all()
+    return wrapper
+
+
 @_releases_plate_caches
+@_in_plate_look
 def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                  civ=None, fantasy=None, settle=None, tec=None, names=None,
                  region=None, width_px=2600, title=None, seed=0, mode=None,
@@ -1292,7 +1451,6 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     from .fantasy import FANTASY_COLOR, FANTASY_INDEX
     from .atlas_plate_edits import PlateLook, TurnedSheet
     rng = np.random.default_rng(seed + 991)
-    _use_palette(getattr(cfg, "palette", "atlas"))
     if plate_edits is not None:
         look = plate_edits
     elif furniture:

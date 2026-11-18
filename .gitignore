@@ -214,6 +214,8 @@ node_modules/
 !web/title/*.webp
 # What's new in 1.0: the city engine's own city and village (tools/build_whats_new_art.py).
 !web/whats-new/*.webp
+# Render Studio's art direction cards, each drawn on a real world; tools/build_look_thumbnails.py.
+!web/assets/looks/*.webp
 
 # Visual regression baselines are evidence, not artefacts: keep them.
 !tests/e2e/baselines/**/*.png

@@ -669,7 +669,7 @@ def signed_px(resampler: Resampler, geometry: PlateGeometry,
 def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
                         geometry: PlateGeometry, resampler: Resampler,
                         cfg: Any) -> None:
-    from .atlas import INK, _shade
+    from .atlas import DEPTH_LINE, INK, RHUMB, SEA_LINE, SHELF_LINE, SHORE_GLOW, _shade
 
     _tint_rows, _band_rows = canvas.tint_rows, canvas.band_rows
     Ep, Lp, L, Lf = fields.Ep, fields.Lp, fields.L, fields.Lf
@@ -699,7 +699,7 @@ def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
             a = _band_rows(rows, off, unit_px * cfg.atlas_coast_weight_px * 0.5,
                            feather=unit_px * 0.7)
             _tint_rows(rows, a * (~Lp[rows]),
-                       (224, 239, 242, int(52 * (0.50 ** (k - 1)))))
+                       (*SEA_LINE, int(52 * (0.50 ** (k - 1)))))
 
     # The shelf break: one firmer line where the sea floor drops away. It is not
     # decoration -- the shelf is in the elevation field, so this is the map
@@ -712,7 +712,7 @@ def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
             edge = np.abs(gy_[inner]) + np.abs(gx_[inner])
             a = (np.clip(edge * (unit_px * 2.2), 0, 1) * (Ep[rows] < -200.0)
                  * (~Lp[rows]))
-            _tint_rows(rows, a, (40, 66, 84, 80))
+            _tint_rows(rows, a, (*SHELF_LINE, 80))
 
     # Depth contours: three engraved isobaths rather than a stipple.
     if cfg.atlas_depth_contours:
@@ -724,7 +724,7 @@ def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
                 f, gyD, gxD = f[inner], gyD[inner], gxD[inner]
                 dist = np.abs(f) / np.maximum(np.hypot(gxD, gyD), 1e-3)
                 a = np.clip((unit_px * 0.8 - dist) / max(unit_px * 0.8, 1e-3), 0, 1)
-                _tint_rows(rows, a * (~Lp[rows]), (236, 246, 250, alpha))
+                _tint_rows(rows, a * (~Lp[rows]), (*DEPTH_LINE, alpha))
 
     # Rhumb lines: a faint compass web over open water, the way a portolan
     # carries one. Anchored on the deepest point in frame so the rosette never
@@ -740,11 +740,11 @@ def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
             ang = 2 * np.pi * k / 16
             od.line([(rx0, ry0),
                      (rx0 + np.cos(ang) * reach, ry0 + np.sin(ang) * reach)],
-                    fill=(232, 242, 248, 12 if k % 4 else 20),
+                    fill=(*RHUMB, 12 if k % 4 else 20),
                     width=max(1, int(unit_px * 0.8)))
         rr = min(Wp, Hp) * 0.075
         od.ellipse([rx0 - rr, ry0 - rr, rx0 + rr, ry0 + rr],
-                   outline=(232, 242, 248, 20), width=max(1, int(unit_px)))
+                   outline=(*RHUMB, 20), width=max(1, int(unit_px)))
         del od
         web = np.asarray(ov)
         del ov
@@ -757,7 +757,7 @@ def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
         # Inner halo: a narrow pale shelf inside the shore, not the wide fog
         # that made the old coast read as soft.
         inner = np.clip((unit_px * 2.0 - sd[rows]) / (unit_px * 2.0), 0, 1) * Lp[rows]
-        _tint_rows(rows, inner ** 1.6, (250, 250, 240, 58))
+        _tint_rows(rows, inner ** 1.6, (*SHORE_GLOW, 58))
 
         # The coastline itself: one crisp dark stroke, drawn last so nothing
         # muddies it.
@@ -1012,8 +1012,9 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
     # the individual circle edges showing along every shore. Their shores
     # are smoothed at the scale of the ground's own cells.
     px_per_cell = ground_px(fields, geometry)
+    from .atlas import LAKE_INKS
     for m, shallow, deep, rim in (
-            (LAKE_DRAW, (132, 174, 192), (58, 104, 134), (44, 74, 92)),
+            (LAKE_DRAW, *LAKE_INKS),
             (PAN_DRAW, (242, 238, 224), (206, 198, 176), (150, 140, 118))):
         if not m.any():
             continue
@@ -1277,7 +1278,8 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
     if forest_ids:
         fmask = Lp & np.isin(Bp, forest_ids) & (FIDp == 0)
         if fmask.any():
-            deep = np.array([46, 74, 48], np.float32)
+            from .atlas import FOREST_WASH
+            deep = np.array(FOREST_WASH, np.float32)
             # Smoothed by a fraction of a *cell*, not of the sheet. The mask
             # comes from a nearest-neighbour biome grid, so the thing being
             # hidden is the cell grid itself: keyed to plate width instead, the
@@ -1547,10 +1549,18 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
 
     # ---- one sorted paste sweep ---------------------------------------
     drawn: list = []
+    from .atlas import toned_stamp
+    toned: dict = {}
     for y, x, kind, args, size, variant, flip, key, flags in stamps:
         spr = lib.get(kind, *args, size=size, variant=variant, flip=flip)
         if spr is None:
             continue
+        # The look's own inks, once per sprite: a plate stamps the same
+        # few dozen sprites many times over.
+        sprite_key = (kind, tuple(args), size, variant, flip)
+        if sprite_key not in toned:
+            toned[sprite_key] = toned_stamp(spr)
+        spr = toned[sprite_key]
         img.paste(spr, (int(x - spr.width * 0.5), int(y - spr.height * 0.86)), spr)
         if key is not None:
             from .atlas_plate_edits import KIND_GROUP

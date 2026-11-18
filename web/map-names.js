@@ -57,7 +57,8 @@
   const ON_WATER = new Set(['ocean', 'sea', 'bay', 'sound', 'cove', 'strait']);
   const SEA_SHADED_VIEWS = new Set(['relief', 'natural_colour', 'biomes', 'bathymetry', 'seafloor']);
   /* Looks whose open sea is pale: their water names stay dark. */
-  const PALE_SEA_LOOKS = new Set(['paper', 'parchment', 'fantasy', 'vintage', 'ink_wash', 'minimal']);
+  const PALE_SEA_LOOKS = new Set(['paper', 'parchment', 'fantasy', 'vintage', 'ink_wash', 'minimal',
+    'woodcut', 'watercolour', 'portolan', 'admiralty']);
   const OPEN_WATER = Object.freeze({ ink: 'rgb(218, 234, 244)', halo: 'rgba(8, 28, 48, 0.55)' });
   /* Light looks whose paper is not the cream the halo is by default: the
      halo is the look's own paper, and its width (in type sizes) the look's,
@@ -70,6 +71,10 @@
     ink_wash: { halo: 'rgba(242, 238, 228, 0.88)', ink: 'rgb(38, 36, 34)', width: 0.2 },
     minimal: { halo: 'rgba(255, 255, 255, 0.82)', width: 0.16 },
     fantasy: { halo: 'rgba(252, 249, 236, 0.9)' },
+    woodcut: { halo: 'rgba(241, 230, 204, 0.9)', ink: 'rgb(27, 23, 20)', width: 0.2 },
+    watercolour: { halo: 'rgba(251, 247, 238, 0.88)' },
+    portolan: { halo: 'rgba(239, 227, 200, 0.9)' },
+    admiralty: { halo: 'rgba(246, 241, 227, 0.9)' },
   });
   const SERIF_ITALIC = 'Newsreader, Georgia, serif';
   const ARCHED = new Set(['ocean', 'sea']);

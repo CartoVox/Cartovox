@@ -401,7 +401,7 @@
     /* The printed maps: every cartographic style (Tolkien sepia, the
        political base, black-and-white print...) and the relief in a paper
        look. On the planet they are a printed globe. */
-    const PAPER_LOOKS = new Set(['parchment', 'paper', 'vintage', 'ink_wash']);
+    const PAPER_LOOKS = new Set(['parchment', 'paper', 'vintage', 'ink_wash', 'woodcut', 'portolan']);
     function printedMap() {
       const st = appState();
       const view = Array.isArray(st.mapCatalog) ? st.mapCatalog.find(row => row.id === st.activeLayer) : null;

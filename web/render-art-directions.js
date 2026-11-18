@@ -12,7 +12,7 @@
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const clone = Helpers.cloneJson;
-  const ids = ['adventure', 'engraved', 'tabletop'];
+  const ids = ['adventure', 'engraved', 'tabletop', 'woodcut', 'watercolour', 'portolan', 'admiralty', 'night'];
   const clamp = Helpers.clamp;
 
   function validateCatalog(value) {
@@ -59,7 +59,7 @@
         if (!preserve || target[key] === undefined || same(target[key], before[key])) target[key] = clone(value);
       }
     }
-    for (const key of ['map_style', 'filter', 'ocean_bands']) {
+    for (const key of ['map_style', 'filter', 'ocean_bands', 'stamp_style']) {
       if (Object.hasOwn(values, key)) merge(appearance, {[key]: values[key]}, baseline);
     }
     for (const key of ['label_layout', 'scene', 'lighting']) {
@@ -104,7 +104,12 @@
     return result;
   }
 
-  const DIRECTION_NAMES = Object.freeze({adventure: 'Adventure', engraved: 'Engraved', tabletop: 'Tabletop'});
+  const DIRECTION_NAMES = Object.freeze({adventure: 'Adventure', engraved: 'Engraved', tabletop: 'Tabletop',
+    woodcut: 'Woodcut', watercolour: 'Watercolour', portolan: 'Portolan', admiralty: 'Admiralty', night: 'Night atlas'});
+  /* Each card shows the direction drawn on a real world
+     (tools/build_look_thumbnails.py); the palette sample below stands in
+     if the picture cannot load. */
+  const THUMBNAIL = id => `assets/looks/${id}.webp`;
 
   function mountPicker(container, directions, choose) {
     const doc = container.ownerDocument;
@@ -121,7 +126,18 @@
       button.setAttribute('aria-label', t(direction.label));
       button.setAttribute('data-i18n-attrs', 'aria-label');
       button.setAttribute('data-i18n-aria-label', direction.label);
-      button.title = `${direction.note} ${t('Illustrative palette sample.')}`;
+      button.title = t(direction.note);
+      const picture = doc.createElement('img');
+      picture.src = THUMBNAIL(direction.id); picture.alt = ''; picture.width = 320; picture.height = 170;
+      picture.decoding = 'async'; picture.loading = 'lazy';
+      picture.addEventListener('error', () => picture.replaceWith(sample(direction)), {once: true});
+      const label = doc.createElement('span'); label.textContent = t(names[direction.id] || direction.label);
+      label.dataset.i18n = names[direction.id] || direction.label;
+      button.append(picture, label);
+      button.addEventListener('click', () => choose(direction.id));
+      container.append(button); buttons.set(direction.id, button);
+    }
+    function sample(direction) {
       const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
       svg.setAttribute('viewBox', '0 0 160 85'); svg.setAttribute('aria-hidden', 'true');
       const [sea, water, green, sand, ink] = direction.swatches;
@@ -152,11 +168,7 @@
       }
       shape('path', {d: 'M138 55v21m-7-10h14m-7-11l-3 8 3-2 3 2Z', fill: land, stroke: land, 'stroke-width': .8});
       shape('path', {d: 'M12 77h23m-23-2v4m23-4v4', fill: 'none', stroke: ink, 'stroke-width': 1});
-      const label = doc.createElement('span'); label.textContent = t(names[direction.id] || direction.label);
-      label.dataset.i18n = names[direction.id] || direction.label;
-      button.append(svg, label);
-      button.addEventListener('click', () => choose(direction.id));
-      container.append(button); buttons.set(direction.id, button);
+      return svg;
     }
     return {select(id) {
       for (const [key, button] of buttons) button.setAttribute('aria-pressed', String(key === id));

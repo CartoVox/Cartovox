@@ -20,12 +20,13 @@ from typing import Any, Dict, Mapping, Tuple
 import numpy as np
 
 #: The textures an author can choose, the first being the default.
-DESIGNS: Tuple[str, ...] = ("parchment", "grain", "grunge", "linen")
+DESIGNS: Tuple[str, ...] = ("parchment", "grain", "grunge", "linen", "cold_press", "woodgrain")
 
 #: What the designs are called where an author chooses one.
 DESIGN_LABELS: Dict[str, str] = {
     "parchment": "Parchment", "grain": "Paper grain",
     "grunge": "Grunge", "linen": "Linen weave",
+    "cold_press": "Watercolour paper", "woodgrain": "Woodblock grain",
 }
 
 #: The stain ink a texture darkens towards until the author picks a colour.
@@ -100,6 +101,29 @@ def darkness(design: str, xs: np.ndarray, ys: np.ndarray, unit: float, seed: int
         scuff = fbm(xs * .25, ys * 2.5, unit * 2, seed + 5, 3)
         scratches = np.clip((np.abs(scuff - .5) < .012) * 1.0, 0, 1) * .5
         return np.clip(.08 + stains * .55 + dust * .8 + scratches * .35, 0, 1)
+    if design == "cold_press":
+        # Watercolour paper: pigment settles in the valleys of a rough sheet
+        # (granulation, a fine speckle in clumps), and a wash that dried
+        # unevenly leaves soft blooms with a darker rim where the water
+        # stopped.
+        tooth = fbm(xs, ys, max(unit * .3, .75), seed, 3)
+        clump = fbm(xs, ys, unit * 2.2, seed + 13, 2)
+        granules = np.clip((tooth - .5) * 1.6, 0, 1) * (.35 + .65 * clump)
+        bloom = fbm(xs, ys, unit * 16, seed + 41, 4)
+        rim = np.clip(1 - np.abs(bloom - .58) / .035, 0, 1)
+        pooled = np.clip((bloom - .58) / .25, 0, 1)
+        return np.clip(.03 + granules * .3 + rim * .14 + pooled * .1, 0, 1)
+    if design == "woodgrain":
+        # The block's grain printed through the ink: long rings that wander
+        # along the sheet, closer together where the knot pulls them, and
+        # the odd gouge left by the knife.
+        drift = (fbm(xs * .12, ys, unit * 6, seed, 3) - .5) * unit * 9
+        period = max(unit * .9, 3.0)
+        rings = .5 + .5 * np.sin(2 * np.pi * (ys[:, None] + drift) / period)
+        rings = rings ** 6
+        fleck = fbm(xs * .08, ys * 1.5, max(unit * .5, .75), seed + 23, 2)
+        gouge = np.clip((fleck - .78) / .12, 0, 1)
+        return np.clip(.04 + rings * .16 + gouge * .22, 0, 1)
     # Parchment: a mottled wash, darker stains with a tide mark at their edge,
     # and long fibres laid along the sheet.
     wash = fbm(xs, ys, unit * 22, seed, 5)

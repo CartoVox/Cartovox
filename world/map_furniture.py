@@ -32,7 +32,7 @@ from .ui_text import Figure, Text, say
 
 #: The designs each piece of furniture offers, the first being the default.
 DESIGNS: Dict[str, Tuple[str, ...]] = {
-    "compass": ("simple", "sixteen", "fleur", "nautical", "arrow", "star", "engraved"),
+    "compass": ("simple", "sixteen", "fleur", "nautical", "arrow", "star", "engraved", "wind_rose"),
     "scale_bar": ("line", "blocks", "ticks", "dual"),
     "cartouche": ("atlas", "engraved", "scroll", "ribbon", "shield"),
     "legend": ("box", "plain", "engraved"),
@@ -44,7 +44,7 @@ DESIGNS: Dict[str, Tuple[str, ...]] = {
 DESIGN_LABELS: Dict[str, str] = {
     "simple": "Simple eight-point", "sixteen": "Sixteen-point", "fleur": "Fleur-de-lis",
     "nautical": "Nautical with rhumb lines", "arrow": "Minimal arrow", "star": "Four-point star",
-    "engraved": "Engraved",
+    "engraved": "Engraved", "wind_rose": "Portolan wind rose",
     "line": "Ruled line", "blocks": "Alternating blocks", "ticks": "Graduated ticks",
     "dual": "Two units", "double": "Double rule",
     "atlas": "Atlas", "scroll": "Scroll", "ribbon": "Ribbon banner", "shield": "Shield",
@@ -53,6 +53,14 @@ DESIGN_LABELS: Dict[str, str] = {
     "corners": "Corner ornaments",
     "globe": "Globe", "world": "World map",
 }
+
+#: A portolan's rhumb lines in the chart-makers' own colours: the eight
+#: principal winds in the rose's ink, the eight half-winds green and the
+#: sixteen quarter-winds red.
+RHUMB_GREEN = (52, 112, 70, 255)
+RHUMB_RED = (168, 50, 30, 255)
+#: How far the rhumb web reaches past the rose, in rose radii.
+RHUMB_REACH = 9.0
 
 #: The furniture layers, in the order their default positions were chosen.
 LAYERS = tuple(DESIGNS)
@@ -723,6 +731,36 @@ def compass(look: Look, cache: Dict[str, Any]) -> List[Dict[str, Any]]:
             ops += _point_halves(x, y, angle, r, r * .20, ink, paper, w)
         ops.append(circle(x, y, r * .05, ink))
         letters(r * 1.0 + letter * .62)
+    elif design == "wind_rose":
+        # The rhumb web first, so the rose sits on it. Its lines are
+        # decoration over the map, not the piece: a drag picks the rose up
+        # by the rose alone (``extents``).
+        for index in range(32):
+            angle = index * 11.25
+            colour = ink if index % 4 == 0 else RHUMB_GREEN if index % 2 == 0 else RHUMB_RED
+            a = math.radians(angle)
+            ray = line([(x + math.sin(a) * r * .92, y - math.cos(a) * r * .92),
+                        (x + math.sin(a) * r * RHUMB_REACH, y - math.cos(a) * r * RHUMB_REACH)],
+                       _alpha(colour, .55 if index % 4 == 0 else .4), w * (.8 if index % 4 == 0 else .55))
+            ray["web"] = True
+            ops.append(ray)
+        ops.append(circle(x, y, r * .92, paper, ink, w * 1.2))
+        ops.append(circle(x, y, r * .84, None, _alpha(ink, .7), w * .6))
+        for angle in np.arange(11.25, 360, 22.5):
+            ops += _point_halves(x, y, float(angle), r * .5, r * .06, RHUMB_RED, paper, w * .8)
+        for angle in range(22, 360, 45):
+            ops += _point_halves(x, y, angle + .5, r * .66, r * .08, RHUMB_GREEN, paper, w * .8)
+        for angle in range(0, 360, 45):
+            ops += _point_halves(x, y, angle, r * (.98 if angle % 90 == 0 else .82),
+                                 r * .13, ink, paper, w)
+        ops.append(circle(x, y, r * .1, paper, ink, w))
+        ops.append(circle(x, y, r * .04, RHUMB_RED))
+        # North a fleur-de-lis and east the cross of the Levant, as the
+        # Catalan charts mark them.
+        ops += _fleur(x, y - r * .98, r * .5, ink, paper, w)
+        cx, cy, arm = x + r * 1.12, y, r * .13
+        ops.append(line([(cx - arm, cy), (cx + arm, cy)], RHUMB_RED, w * 2.2))
+        ops.append(line([(cx, cy - arm), (cx, cy + arm)], RHUMB_RED, w * 2.2))
     else:  # engraved
         ops.append(circle(x, y, r * .98, None, ink, w * 1.8))
         ops.append(circle(x, y, r * .92, None, ink, w * .6))
@@ -1606,7 +1644,7 @@ def extents(plan: Mapping[str, Any], source: Any, layer_ids: Sequence[str]
         ops = operations(plan, source, layer, cache)
         if not ops:
             continue
-        boxes = [_bounds(op, cache) for op in ops]
+        boxes = [_bounds(op, cache) for op in ops if not op.get("web")]
         left = min(box[0] for box in boxes)
         top = min(box[1] for box in boxes)
         right = max(box[2] for box in boxes)

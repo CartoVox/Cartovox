@@ -257,7 +257,17 @@ def _plate(raw: Any) -> Dict[str, Any]:
     layers = _layers(raw.get("layers"))
     if layers:
         out["layers"] = layers
+    look = _look(raw.get("look"))
+    if look:
+        out["look"] = look
     return out
+
+
+def _look(raw: Any) -> str:
+    """A plate's own look: one of the atlas looks (world/config.py
+    ``palette`` choices), or "" for the atlas's own."""
+    from .config import SETTING_CHOICES
+    return raw if isinstance(raw, str) and raw in {key for key, _label in SETTING_CHOICES["palette"]} else ""
 
 
 def _source(raw: Any) -> Optional[Dict[str, Any]]:
@@ -523,6 +533,11 @@ class PlateLook:
         return self.row.get("subtitle")
 
     @property
+    def palette(self) -> Optional[str]:
+        """The plate's own look, or None for the atlas's."""
+        return self.row.get("look")
+
+    @property
     def stamps(self) -> Dict[str, Dict[str, Any]]:
         return self.row.get("stamps") or {}
 
@@ -745,8 +760,8 @@ def apply_change(doc: Mapping[str, Any], change: Mapping[str, Any]) -> Tuple[Dic
       ``{"plate", "added_stamp": id, "edit"}`` (an empty edit removes it);
     * ``{"plate", "frame": {centre, extent, rotation?}}`` (empty resets);
     * ``{"plate", "title"}``, ``{"plate", "subtitle"}``, ``{"plate",
-      "layers": {name: bool}}``;
-    * ``{"plate", "reset": true | "stamps" | "frame" | "layers" | "titles"}``;
+      "layers": {name: bool}}``, ``{"plate", "look"}`` ("" for the atlas's);
+    * ``{"plate", "reset": true | "stamps" | "frame" | "layers" | "titles" | "look"}``;
     * ``{"add_plate": {title, region, source, kind?, mode?}}``;
     * ``{"duplicate": stem, "from": {title, region, kind?, mode?}}`` -- the
       route fills ``from`` in from the plate's record;
@@ -829,9 +844,10 @@ def apply_change(doc: Mapping[str, Any], change: Mapping[str, Any]) -> Tuple[Dic
     if reset is True:
         out["plates"].pop(stem, None)
         return normalise(out), made
-    if reset in ("stamps", "frame", "layers", "titles"):
+    if reset in ("stamps", "frame", "layers", "titles", "look"):
         for name in {"stamps": ("stamps", "added"), "frame": ("frame",),
-                     "layers": ("layers",), "titles": ("title", "subtitle")}[reset]:
+                     "layers": ("layers",), "titles": ("title", "subtitle"),
+                     "look": ("look",)}[reset]:
             row.pop(name, None)
     elif "stamp" in change:
         key = change.get("stamp")
@@ -894,6 +910,14 @@ def apply_change(doc: Mapping[str, Any], change: Mapping[str, Any]) -> Tuple[Dic
                     row[name] = text
                 else:
                     row.pop(name, None)
+    elif "look" in change:
+        look = _look(change.get("look"))
+        if change.get("look") and not look:
+            raise ValueError("Unknown plate look")
+        if look:
+            row["look"] = look
+        else:
+            row.pop("look", None)
     elif "layers" in change:
         if not isinstance(change.get("layers"), Mapping):
             raise ValueError("Layers must be named with on or off")

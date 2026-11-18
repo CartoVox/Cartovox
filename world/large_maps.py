@@ -129,6 +129,10 @@ LOOK_LETTERING = {
                   "water": "rgb(186, 220, 244)"},
     "graphical": {"halo": "rgba(8, 20, 38, 0.8)", "ink": "rgb(240, 238, 228)",
                   "water": "rgb(176, 226, 236)"},
+    "woodcut": {"halo": "rgba(241, 230, 204, 0.9)", "ink": "rgb(27, 23, 20)", "width": 0.24},
+    "watercolour": {"halo": "rgba(251, 247, 238, 0.88)"},
+    "portolan": {"halo": "rgba(239, 227, 200, 0.9)"},
+    "admiralty": {"halo": "rgba(246, 241, 227, 0.9)"},
 }
 #: An ocean is the World map's (world/world_labels.py), lettered as its seas.
 WATER_KINDS = frozenset(("ocean", "sea", "bay", "cove", "strait", "sound", "river", "tributary",

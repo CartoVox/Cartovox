@@ -197,6 +197,14 @@ since Delta V16.
 
 ## Maps and exports
 
+- Atlas plates have four new looks beside CartoVox and Parchment: Woodcut
+  print, Watercolour wash, Medieval portolan and Admiralty chart. Each
+  repaints the plate's ground, sea, coast lines, rivers, lakes and paper,
+  and the woodcut and portolan print their mountains and forests in ink.
+  Choose one for the whole atlas, or give a single plate its own look in
+  the plate editor's Layers panel. The four, with the woodcut's and
+  portolan's line-art symbols, are also World map looks.
+
 - Lakes and watersheds keep their identity when another appears elsewhere.
   Unchanged continent and region tiles keep their water, and lake names
   follow the same lake even when their size ranking changes. Changing Keep
@@ -468,6 +476,20 @@ since Delta V16.
   skies as the World map's tilted view, standing on that map's own terrain,
   and View shows the finished picture whole at its full size, fitted to the
   window or at actual size to scroll across.
+- Five new art directions, each a whole look in one click: Woodcut print
+  (bold black coasts with water lines cut round them, a cream paper ground
+  and red for roads and towns), Watercolour wash (soft washes, wet-edged
+  coasts, granulating paper and light hand lettering), Medieval portolan
+  (vellum land and sea, red and black names and a wind rose casting rhumb
+  lines in black, green and red), Admiralty chart (buff land, white deep
+  water over blue shallows and a magenta compass rose) and Night atlas
+  (glowing coasts and rivers and towns as points of gold light on a dark
+  sheet). Each sets the colours, coast and water, rivers, roads, borders,
+  lettering, symbols, paper and every piece of map furniture, and works on
+  continent, region and disc sheets and their large exports too. The art
+  direction cards now show each look drawn on a real map.
+- Two new papers, watercolour paper and woodblock grain, and a portolan
+  wind rose for the compass, for any sheet.
 
 ## Speed and memory
 

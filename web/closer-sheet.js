@@ -29,6 +29,11 @@
     { value: 'adventure', label: 'Illustrated adventure atlas', look: 'illustrated' },
     { value: 'engraved', label: 'Engraved parchment chronicle', look: 'paper' },
     { value: 'tabletop', label: 'Clear tabletop plan', look: 'natural' },
+    { value: 'woodcut', label: 'Woodcut print', look: 'woodcut' },
+    { value: 'watercolour', label: 'Watercolour wash', look: 'watercolour' },
+    { value: 'portolan', label: 'Medieval portolan', look: 'portolan' },
+    { value: 'admiralty', label: 'Admiralty chart', look: 'admiralty' },
+    { value: 'night', label: 'Night atlas', look: 'night' },
   ]);
   const TOOLS = Object.freeze([
     { value: 'brush', label: 'Brush' },

@@ -219,6 +219,46 @@ MAP_STYLES = {
         "land": ["#234b65", "#29546e", "#315e78", "#3b6a83", "#46768d", "#528098", "#608da1", "#769caf", "#9db9c7", "#d8e8ed"],
         "sea": ["#0d223b", "#112a44", "#15314b", "#193752", "#1d3d58", "#22435d", "#2a4c65", "#32566c"],
     },
+    # Four print traditions the art directions of the same names are built
+    # on (world/cartography.py ART_DIRECTIONS). Each ramp is only the ground:
+    # the linework, lettering, paper and furniture that make the look are the
+    # direction's.
+    #
+    # A woodcut is cut in one block and printed in black on bare paper: the
+    # land keeps the paper's colour, darkening only a little uphill (the
+    # hatching carries the relief), and the sea is a greyer paper the water
+    # lines are cut into.
+    "woodcut": {
+        "label": "Woodcut", "note": "Bare cream paper for land and a grey paper sea, for bold black linework.",
+        "land": ["#f1e6cc", "#efe3c6", "#ece0c0", "#e8dab8", "#e2d2ad", "#dac8a2", "#d0bd97", "#c8b592", "#e9e1cf", "#f6f0e2"],
+        "sea": ["#c9cbc2", "#cfd1c8", "#d4d6cc", "#d9dad0", "#dddfd4", "#e1e2d7", "#e4e5da", "#e7e7dc"],
+        "lake": "#cfd1c8", "river": "#2a2420", "river_casing": "#2a2420",
+    },
+    # Transparent washes: luminous sap greens, raw sienna uplands and rose
+    # madder peaks over a cerulean sea that pales to the shore.
+    "watercolour": {
+        "label": "Watercolour", "note": "Soft sap-green and sienna washes, rose peaks and a cerulean sea that pales to the shore.",
+        "land": ["#a8cf9a", "#b9d69c", "#cfdc9f", "#e3dca2", "#e9c995", "#e0ad8e", "#c99a9c", "#b8a9bd", "#e6e3ee", "#fbfaf7"],
+        "sea": ["#5a86b4", "#6693bd", "#76a2c6", "#89b2cf", "#9fc3d9", "#b5d3e2", "#cae1ea", "#ddedf0"],
+        "lake": "#7fb3d3", "river": "#5d93c0", "river_casing": "#3d6fa3",
+    },
+    # A medieval sea chart drawn on a calf's skin: land and sea both the
+    # vellum, the land a little warmer, its interior left almost blank.
+    "portolan": {
+        "label": "Portolan vellum", "note": "Warm vellum for land and sea alike, the interior left almost blank, as on a medieval sea chart.",
+        "land": ["#e9d6aa", "#e8d4a6", "#e5cf9f", "#e0c897", "#d9bf8d", "#cfb383", "#c4a87c", "#bba07a", "#e2d5bd", "#f2e8d4"],
+        "sea": ["#d9cfae", "#ddd3b3", "#e1d7b8", "#e4dbbd", "#e7dec2", "#eae2c7", "#ede5cc", "#efe8d1"],
+        "lake": "#9fb4a8", "river": "#5f7f86", "river_casing": "#3f4f4c",
+    },
+    # A hydrographic office's chart: buff land, deep water left white and
+    # the shallows tinted blue, palest where it is deepest -- the reverse of
+    # every other look, because on a chart danger is what gets the ink.
+    "admiralty": {
+        "label": "Admiralty chart", "note": "Buff land, white deep water and blue shallows, as a sea chart prints them.",
+        "land": ["#e9d9a6", "#e6d49f", "#e2ce97", "#ddc68e", "#d6bc85", "#ccb07d", "#c1a577", "#b89e76", "#ddd2bd", "#f1ebdf"],
+        "sea": ["#fbfcfb", "#fafcfb", "#f7fbfb", "#e8f3f7", "#c8e2ee", "#a9d2e7", "#90c5e0", "#7fbcdc"],
+        "lake": "#acd4e7", "river": "#3c6f93", "river_casing": "#24435a",
+    },
 }
 
 
@@ -449,6 +489,10 @@ def grade_colors(colors, style=DEFAULT_MAP_STYLE):
         "minimal": ((244, 243, 240), .45, (0, 0, 0)),
         "night": ((40, 46, 56), .55, (-6, -4, 4)),
         "illustrated": ((226, 244, 220), 1.08, (-2, 4, 0)),
+        "woodcut": ((240, 230, 206), .5, (4, 1, -4)),
+        "watercolour": ((250, 246, 236), .9, (2, 2, 0)),
+        "portolan": ((236, 220, 186), .6, (8, 2, -8)),
+        "admiralty": ((246, 240, 222), .8, (0, 0, 0)),
     }[style]
     luminance = np.sum(colors * [0.2126, 0.7152, 0.0722], axis=-1, keepdims=True)
     return np.clip((colors * saturation + luminance * (1 - saturation)) * (1 - paper_mix)

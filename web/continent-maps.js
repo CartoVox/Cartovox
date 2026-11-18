@@ -103,7 +103,8 @@
   /* A built city in the map's look (world/map_appearance.py MAP_STYLES): sepia
      ink on the paper looks, light lines on the dark ones, the plan's own
      browns elsewhere. `quarters` tints a quarter by what it is. */
-  const CITY_PAPER_LOOKS = new Set(['parchment', 'paper', 'vintage', 'ink_wash', 'fantasy', 'illustrated', 'classic']);
+  const CITY_PAPER_LOOKS = new Set(['parchment', 'paper', 'vintage', 'ink_wash', 'fantasy', 'illustrated', 'classic',
+    'woodcut', 'watercolour', 'portolan', 'admiralty']);
   const CITY_DARK_LOOKS = new Set(['satellite', 'night', 'dusk', 'ember', 'aurora', 'blueprint']);
   const CITY_INKS = Object.freeze({
     plan: { built: 'rgba(186, 150, 112, 0.28)', edge: 'rgba(70, 54, 38, 0.85)', wall: 'rgba(92, 78, 60, 0.95)',

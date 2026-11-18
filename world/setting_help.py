@@ -2029,8 +2029,11 @@ DEFINITIONS: Dict[str, str] = {
                 "use. The others stay unused.",
     "draw_leylines": "Whether lines of power are drawn between the places "
                      "of power, as a layer you can show or hide.",
-    "palette": "The colours of the ground on the illustrated maps: Atlas "
-               "for printed-atlas colours, Parchment for an old paper look.",
+    "palette": "The look of the illustrated maps: CartoVox for printed-atlas "
+               "colours, Parchment for an old paper look, or a woodcut print, "
+               "a watercolour wash, a medieval portolan or an Admiralty chart, "
+               "each with its own ground, sea, coast lines and paper. One plate "
+               "can take its own look in the plate editor.",
     "atlas_label_profile": "How many names the illustrated maps letter: "
                            "quiet for few, balanced, or reference for as "
                            "many as fit.",

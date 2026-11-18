@@ -67,6 +67,7 @@
     illustrated: 'adventure', paper: 'ink-and-wash', ink_wash: 'ink-and-wash',
     tints: 'atlas-colour', tints_fine: 'atlas-colour', graphical: 'atlas-colour', minimal: 'atlas-colour',
     night: 'night', dusk: 'night', ember: 'night', aurora: 'night', blueprint: 'survey',
+    woodcut: 'ink-and-wash', watercolour: 'adventure', portolan: 'engraved', admiralty: 'atlas-colour',
   });
 
   // The city plan sheets' palette (world/city_plans.py), so a town on the
