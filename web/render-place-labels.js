@@ -31,7 +31,7 @@
       return Number(v);
     }
     return {world: value.world, items: value.items.map(item => {
-      if (!item || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some(k => !['id', 'token', 'text', 'hidden', 'font', 'size', 'x', 'y', 'priority', 'placement', 'force', 'leader'].includes(k))
+      if (!item || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some(k => !['id', 'token', 'text', 'hidden', 'font', 'size', 'x', 'y', 'angle', 'priority', 'placement', 'force', 'leader'].includes(k))
         || typeof item.id !== 'string' || !/^[a-zA-Z0-9_:-]{1,80}$/.test(item.id) || seen.has(item.id)
         || typeof item.token !== 'string' || !/^[a-f0-9]{16}$/.test(item.token)) throw new Error(t('Invalid or duplicate place identity.'));
       seen.add(item.id);
@@ -62,6 +62,8 @@
       }
       if (('x' in item) !== ('y' in item)) throw new Error(t('Set both coordinates for a place label.'));
       for (const key of ['x', 'y', 'size']) if (key in item) clean[key] = number(item[key], key === 'size' ? .25 : 0, key === 'size' ? 4 : 100);
+      // A turned name: degrees anticlockwise, upright at 0.
+      if ('angle' in item) clean.angle = number(item.angle, -90, 90);
       return clean;
     })};
   }
@@ -97,6 +99,7 @@
       node('render-place-text').value = edit.text ?? place.name;
       node('render-place-font').value = edit.font || '';
       node('render-place-size').value = edit.size ?? 1;
+      const turn = node('render-place-angle'); if (turn) turn.value = edit.angle ?? 0;
       node('render-place-priority').value = edit.priority || '';
       node('render-place-side').value = edit.placement || '';
       node('render-place-force').checked = !!edit.force;
@@ -160,6 +163,7 @@
       const item = {id: place.id, token: place.token, text: node('render-place-text').value.trim(),
         size: Number(node('render-place-size').value), hidden: node('render-place-hidden').checked};
       const font = node('render-place-font').value; if (font) item.font = font;
+      const angle = Number(node('render-place-angle')?.value || 0); if (angle) item.angle = angle;
       const priority = node('render-place-priority').value; if (priority) item.priority = priority;
       const side = node('render-place-side').value;
       // Keep the automatic preference while exact placement is active, so an

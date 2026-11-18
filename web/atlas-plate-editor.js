@@ -65,7 +65,7 @@
      the atlas's. */
   const PLATE_LOOKS = [['', 'The atlas look'], ['atlas', 'CartoVox'], ['parchment', 'Parchment'],
     ['woodcut', 'Woodcut print'], ['watercolour', 'Watercolour wash'], ['portolan', 'Medieval portolan'],
-    ['admiralty', 'Admiralty chart'], ['night', 'Night atlas']];
+    ['admiralty', 'Admiralty chart'], ['admiralty_navy', 'Admiralty chart, cyan on navy'], ['night', 'Night atlas']];
   const PLATE_URL = /^\/api\/worlds\/([^/]+)\/file\/plates\/([^?]+)/;
 
   function plateOf(src) {

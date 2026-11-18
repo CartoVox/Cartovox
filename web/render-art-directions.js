@@ -45,7 +45,14 @@
     const appearance = result.appearance ||= {};
     const values = patch.appearance;
     appearance.art_direction = direction.id;
-    const previous = (options.catalog?.art_directions || []).find(item => item.id === settings.appearance?.art_direction);
+    let previous = (options.catalog?.art_directions || []).find(item => item.id === settings.appearance?.art_direction);
+    // Applied in one of its variants (known by the variant's own colours by
+    // height): that variant is the baseline the author's overrides are
+    // measured against.
+    const ramp = JSON.stringify(settings.appearance?.custom_ramp ?? null);
+    for (const [key, variant] of Object.entries(previous?.variants || {})) {
+      if (JSON.stringify(variant?.world?.appearance?.custom_ramp ?? undefined) === ramp) previous = withVariant(previous, key);
+    }
     const defaults = options.catalog?.appearance_defaults || {};
     const baseline = previous?.[context]?.appearance || defaults;
     const preserve = options.preserveOverrides === true;
@@ -61,6 +68,12 @@
     }
     for (const key of ['map_style', 'filter', 'ocean_bands', 'stamp_style']) {
       if (Object.hasOwn(values, key)) merge(appearance, {[key]: values[key]}, baseline);
+    }
+    // A variant's colours by height (the Admiralty chart's Cyan on navy) are
+    // its own: they come with it and leave with it.
+    if (Object.hasOwn(values, 'custom_ramp')) appearance.custom_ramp = clone(values.custom_ramp);
+    else if (appearance.custom_ramp && variantRamps(options.catalog).has(JSON.stringify(appearance.custom_ramp))) {
+      appearance.custom_ramp = null;
     }
     for (const key of ['label_layout', 'scene', 'lighting']) {
       if (!values[key]) continue;
@@ -101,6 +114,37 @@
       });
     }
     if (!preserve || settings.detail === undefined || same(settings.detail, previous?.[context]?.detail ?? 0)) result.detail = patch.detail;
+    return result;
+  }
+
+  /* Every variant's ramp, so leaving a variant can clear its colours. */
+  function variantRamps(catalog) {
+    const out = new Set();
+    for (const direction of catalog?.art_directions || []) {
+      for (const variant of Object.values(direction.variants || {})) {
+        const ramp = variant?.world?.appearance?.custom_ramp;
+        if (ramp) out.add(JSON.stringify(ramp));
+      }
+    }
+    return out;
+  }
+
+  /* A direction with one of its variants laid over it: the variant's
+     appearance over the direction's, layer by layer. */
+  function withVariant(direction, key) {
+    const variant = key && direction?.variants?.[key];
+    if (!variant) return direction;
+    const result = clone(direction);
+    const extra = variant.world?.appearance || {};
+    const appearance = result.world.appearance;
+    for (const [field, value] of Object.entries(extra)) {
+      if (field !== 'layer_styles') { appearance[field] = clone(value); continue; }
+      appearance.layer_styles ||= {};
+      for (const [layer, style] of Object.entries(value)) {
+        appearance.layer_styles[layer] = {...(appearance.layer_styles[layer] || {}), ...clone(style)};
+      }
+    }
+    if (Array.isArray(variant.swatches) && variant.swatches.length === 5) result.swatches = clone(variant.swatches);
     return result;
   }
 
@@ -187,10 +231,35 @@
     }
     function context() { return isLocal() ? 'local' : 'world'; }
     function definitions() { return validateCatalog(studio.catalog?.art_directions || []); }
-    function selected() { return definitions().find(item => item.id === node('render-art-direction')?.value); }
+    function selected() {
+      const direction = definitions().find(item => item.id === node('render-art-direction')?.value);
+      return withVariant(direction, node('render-art-direction-variant')?.value || '');
+    }
+    /* The chosen direction's own colour choices, when it has any. */
+    function listVariants(direction) {
+      const row = node('render-art-direction-variant-row');
+      const select = node('render-art-direction-variant');
+      if (!row || !select) return;
+      const variants = Object.entries(direction?.variants || {});
+      row.hidden = !variants.length;
+      const wanted = variants.map(([key]) => key).join('|');
+      if (select.dataset.direction === direction?.id && select.dataset.variants === wanted) return;
+      const previous = select.value;
+      select.replaceChildren();
+      const plain = doc.createElement('option'); plain.value = '';
+      plain.textContent = t('As printed'); plain.dataset.i18n = 'As printed'; select.append(plain);
+      for (const [key, variant] of variants) {
+        const option = doc.createElement('option'); option.value = key;
+        option.textContent = t(variant.label); option.dataset.i18n = variant.label; select.append(option);
+      }
+      select.value = variants.some(([key]) => key === previous) ? previous : '';
+      select.dataset.direction = direction?.id || ''; select.dataset.variants = wanted;
+    }
     function describe() {
       // Chosen before the catalogue came: render() describes it on arrival.
       if (!studio.catalog) return;
+      const plain = definitions().find(item => item.id === node('render-art-direction')?.value);
+      listVariants(plain);
       const direction = selected(); if (!direction) return;
       if (chosen && chosen !== direction.id) {
         node('render-art-direction-preview')?.querySelector('img')?.classList.add('hidden');
@@ -278,6 +347,7 @@
     function init() {
       listChoices();
       listen('render-art-direction', 'change', describe);
+      listen('render-art-direction-variant', 'change', describe);
       listen('btn-render-art-direction-preview', 'click', previewSelected);
       listen('btn-render-art-direction-apply', 'click', applySelected);
     }
@@ -285,5 +355,5 @@
       listeners.splice(0).forEach(([target, event, handler]) => target.removeEventListener(event, handler));
     }};
   }
-  return {ids, validateCatalog, compose, create, mountPicker};
+  return {ids, validateCatalog, compose, create, mountPicker, withVariant};
 }));

@@ -203,6 +203,10 @@ PALETTES = {
                  (217, 207, 174), (225, 215, 184), (233, 224, 197)),
     "admiralty": (_derived_paint(_ATLAS_PAINT, 0.86, 0.28, 0.35, (230, 212, 159)), (226, 208, 156),
                   (251, 252, 251), (232, 243, 247), (144, 197, 224)),
+    # The Admiralty chart by night: dark slate land, navy water deepening
+    # offshore, the linework in cyan.
+    "admiralty_navy": (_derived_paint(_ATLAS_PAINT, 0.38, 0.2, 0.15, (54, 70, 84)), (50, 66, 80),
+                       (8, 24, 44), (14, 38, 64), (34, 78, 112)),
     # Slate land on near-black water: the ladder kept, all of it dark.
     "night": (_derived_paint(_ATLAS_PAINT, 0.36, 0.45, 0.18, (64, 70, 82)), (62, 68, 78),
               (12, 16, 22), (18, 25, 33), (34, 48, 60)),
@@ -228,8 +232,8 @@ ATLAS_INKS = {
                 "lake": ((212, 214, 204), (190, 192, 182), (27, 23, 20)), "forest": (60, 52, 44)},
     "watercolour": {"paper": (251, 247, 238), "ink": (74, 58, 44), "sea_line": (236, 244, 248),
                     "depth": (236, 244, 248), "shelf": (52, 86, 124), "shore": (252, 250, 240), "rhumb": (236, 244, 248),
-                    "river": (82, 134, 182, 230), "river_case": (52, 96, 140, 120),
-                    "lake": ((150, 192, 214), (82, 134, 182), (52, 96, 140)), "forest": (52, 96, 56)},
+                    "river": (84, 108, 156, 195), "river_case": (52, 72, 120, 100),
+                    "lake": ((176, 206, 226), (128, 170, 204), (70, 104, 150)), "forest": (52, 96, 56)},
     "portolan": {"paper": (239, 227, 200), "ink": (43, 33, 26), "sea_line": (96, 74, 52),
                  "depth": (96, 74, 52), "shelf": (96, 74, 52), "shore": (246, 236, 212), "rhumb": (168, 50, 30),
                  "river": (63, 111, 134, 255), "river_case": (43, 33, 26, 150), "stamp_tone": 0.55,
@@ -238,6 +242,11 @@ ATLAS_INKS = {
                   "depth": (60, 111, 147), "shelf": (60, 111, 147), "shore": (250, 248, 238), "rhumb": (163, 48, 122),
                   "river": (60, 111, 147, 255), "river_case": (36, 67, 90, 165), "stamp_tone": 0.35,
                   "lake": ((172, 212, 231), (127, 188, 220), (36, 67, 90)), "forest": (70, 96, 64)},
+    "admiralty_navy": {"paper": (12, 24, 40), "ink": (200, 236, 242), "sea_line": (110, 214, 230),
+                       "depth": (110, 214, 230), "shelf": (110, 214, 230), "shore": (40, 64, 86),
+                       "rhumb": (224, 112, 192), "river": (92, 200, 230, 255), "river_case": (10, 20, 34, 150),
+                       "stamp_tone": 0.85, "lake": ((30, 66, 96), (18, 44, 70), (110, 214, 230)),
+                       "forest": (30, 50, 50)},
     # A dark sheet inverts the duotone: the stamps' linework comes out pale
     # on the slate, as chalk on a board.
     "night": {"paper": (20, 26, 34), "ink": (226, 222, 210), "sea_line": (111, 214, 230),
@@ -278,6 +287,17 @@ ATLAS_INKS["parchment"] = ATLAS_INKS["atlas"]
 #: a look tones its stamps between in place of its ink and paper, and
 #: ``stamp_alpha`` lets the ground show through them. ``coast_names``
 #: writes coastal places at right angles to the shore.
+#:
+#: Watercolour's own: ``sea`` ``wash`` lays the sea as glazes by distance
+#: from the shore, each drying with a pooled edge; ``blooms`` scatters
+#: cauliflower backruns through the washes; ``paper_lights`` leaves bare
+#: paper on the sunlit slopes and in a ragged margin inside the coast;
+#: ``stamp_wash`` paints each stamp group as a pale transparent wash in its
+#: own tint (group -> dark tint; other groups keep their colours) and ``stamp_bleed``
+#: softens their edges by that share of a stamp's width; ``border_band``
+#: colours a band inside each frontier in place of a ruled line, and
+#: ``road_ink`` draws each road as one fine line in that ink. ``hachure_ink``
+#: is the colour a chart's hachures are drawn in.
 PLATE_STYLE_DEFAULT = {
     "ground": "paint", "relief": "shade", "relief_strength": 1.0, "sea": "tint",
     "coast": "ink", "coast_weight": 1.0, "coast_lines": None, "forest_wash": 1.0,
@@ -285,6 +305,8 @@ PLATE_STYLE_DEFAULT = {
     "rhumb_roses": 0, "isobaths": (), "soundings": False,
     "realm_wash": 1.0, "border_ink": None, "uphill": 1.0, "paper_mix": 0.0, "coast_names": False,
     "stamp_cut": False, "stamp_duo": None, "duo_tone": 1.0, "stamp_alpha": 1.0,
+    "blooms": 0.0, "paper_lights": 0.0, "stamp_wash": None, "stamp_bleed": 0.0,
+    "border_band": False, "road_ink": None, "hachure_ink": (104, 82, 58),
 }
 PLATE_STYLES = {
     "woodcut": {"ground": "flat", "relief": "hatch", "relief_strength": 0.0, "sea": "lines",
@@ -292,10 +314,13 @@ PLATE_STYLES = {
                 "stamps": {"forest": 0.55, "mountain": 0.8}, "stamp_cut": True,
                 "stamp_inks": {"settlement": (178, 54, 31)}, "rivers": 0.42, "river_case": False,
                 "realm_wash": 0.0, "border_ink": (178, 54, 31), "uphill": 0.0},
-    "watercolour": {"ground": "wash", "relief_strength": 0.7, "coast": "wet", "coast_lines": 1,
-                    "forest_wash": 0.4, "rivers": 0.7, "river_case": False, "paper_mix": 0.42,
-                    "stamp_alpha": 0.78, "stamp_duo": ((92, 66, 46), (255, 252, 244)), "duo_tone": 0.4,
-                    "realm_wash": 0.6, "uphill": 0.5},
+    "watercolour": {"ground": "wash", "relief_strength": 0.55, "sea": "wash", "coast": "wet",
+                    "coast_lines": 0, "forest_wash": 0.25, "rivers": 0.45, "river_case": False,
+                    "paper_mix": 0.38, "stamp_alpha": 0.72, "duo_tone": 0.0,
+                    "stamp_wash": {"mountain": (100, 94, 124), "forest": (64, 110, 70)},
+                    "stamp_bleed": 0.025, "stamps": {"forest": 0.8},
+                    "blooms": 1.0, "paper_lights": 1.0, "realm_wash": 0.5, "border_band": True,
+                    "road_ink": (122, 88, 62, 190), "uphill": 0.3},
     "portolan": {"ground": "flat", "relief_strength": 0.35, "coast": "red", "coast_weight": 1.15,
                  "coast_lines": 0, "forest_wash": 0.0,
                  "stamps": {"forest": 0.12, "mountain": 0.4},
@@ -311,6 +336,10 @@ PLATE_STYLES = {
               "stamp_duo": ((10, 14, 20), (150, 160, 174)),
               "stamp_inks": {"settlement": (255, 211, 107)}},
 }
+
+PLATE_STYLES["admiralty_navy"] = {**PLATE_STYLES["admiralty"], "border_ink": (224, 112, 192),
+                                  "hachure_ink": (96, 170, 188),
+                                  "stamp_duo": ((8, 18, 30), (150, 196, 210))}
 
 #: The plate's lettering and margin by look: each name's ink and halo, the
 #: margin, frame and rule, ``faces`` mapping a ladder's face to the look's
@@ -380,6 +409,12 @@ LETTERINGS = {
                             (246, 241, 227), (28, 35, 40), power=(163, 48, 122),
                             locator_sea=(232, 243, 247), locator_land=(230, 212, 159),
                             faces={"display": "body@600"}),
+    # The chart by night: pale cyan names on navy halos, the waters cyan.
+    "admiralty_navy": _lettering((200, 236, 242), (10, 22, 38), (200, 236, 242), (110, 214, 230), (8, 22, 40),
+                                 (12, 24, 40), (110, 180, 196), power=(224, 112, 192),
+                                 mark=(200, 236, 242), mark_halo=(10, 22, 38), rule=(40, 72, 96),
+                                 locator_sea=(14, 38, 64), locator_land=(50, 66, 80),
+                                 faces={"display": "body@600"}),
     # Pale names on dark halos, the realms in a soft gold.
     "night": _lettering((234, 230, 218), (13, 17, 23), (232, 196, 120), (140, 204, 224), (10, 14, 20),
                         (20, 26, 34), (90, 104, 120), capital=(255, 222, 140), mark=(255, 211, 107),
@@ -435,6 +470,11 @@ def toned_stamp(sprite, group=None):
     stamp itself is returned under a look that keeps its colours.
     """
     own = PLATE_STYLE["stamp_inks"].get(group)
+    washes = PLATE_STYLE["stamp_wash"]
+    if washes is not None and sprite is not None and own is None:
+        # Terrain in pale washes; a town keeps its body colour, as a
+        # painter picks the towns out in gouache over the washes.
+        return _washed_stamp(sprite, washes[group]) if group in washes else sprite
     duo = PLATE_STYLE["stamp_duo"]
     tone = 1.0 if own is not None else PLATE_STYLE["duo_tone"] if duo is not None else STAMP_TONE
     alpha = float(PLATE_STYLE["stamp_alpha"])
@@ -459,6 +499,21 @@ def toned_stamp(sprite, group=None):
     pixels[..., :3] = pixels[..., :3] * (1.0 - tone) + duotone * tone
     pixels[..., 3] *= alpha
     return Image.fromarray(np.clip(np.rint(pixels), 0, 255).astype(np.uint8), "RGBA")
+
+
+def _washed_stamp(sprite, tint):
+    """A stamp painted as a pale transparent wash in ``tint``
+    (world/map_print_looks.py ``wash_stamp``), its edge run a little
+    (``stamp_bleed``) and the ground showing through (``stamp_alpha``)."""
+    from PIL import ImageFilter
+    from .map_print_looks import wash_stamp
+    pixels = wash_stamp(np.asarray(sprite.convert("RGBA")), tint)
+    pixels[..., 3] *= float(PLATE_STYLE["stamp_alpha"])
+    image = Image.fromarray(np.clip(np.rint(pixels), 0, 255).astype(np.uint8), "RGBA")
+    bleed = float(PLATE_STYLE["stamp_bleed"]) * sprite.width
+    if bleed >= 0.4:
+        image = image.filter(ImageFilter.GaussianBlur(bleed))
+    return image
 
 
 def _paint_for(name):

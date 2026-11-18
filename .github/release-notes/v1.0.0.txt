@@ -212,16 +212,21 @@ since Delta V16.
   drawn in its own tradition rather than recoloured. Woodcut print: bare
   paper land with engraved relief, a sea cut in level lines, mountains and
   trees cut in black and white, fine black rivers, towns and frontiers in
-  red and fewer, bolder woodtype names. Watercolour wash: soft washes that
-  bleed into each other and dry darker at their edges, granulating paper,
-  no inked coast and a light italic hand. Medieval portolan: vellum land
-  left nearly blank, coasts edged in red, a web of rhumb lines from nine
-  wind roses, and coastal towns written at right angles to the shore in
-  red and black. Admiralty chart: plain buff land with hachured hills,
-  soundings in fathoms and depth contours over the sea, and chart
-  lettering. Night atlas: slate land on dark water, moonlit stamps, gold
-  towns and pale names. Choose one for the whole atlas, or give a single
-  plate its own look in the plate editor's Layers panel. The first four,
+  red and fewer, bolder woodtype names. Watercolour wash: transparent
+  washes that overlap and darken where they meet, pool at their edges,
+  granulate and bloom, bare paper left on sunlit slopes and along the
+  coast, a sea laid in soft glazes that darken offshore with no inked
+  coastline, pale tinted mountains and trees, fine rivers and roads,
+  frontiers as bands of colour and a light italic hand. Medieval portolan:
+  vellum land left nearly blank, coasts edged in red, a web of rhumb lines
+  from nine wind roses (lighter on small plates), and coastal towns written
+  at right angles to the shore in red and black. Admiralty chart: plain
+  buff land with hills hachured by their true steepness, so gentle country
+  stays plain, soundings in fathoms and depth contours over the sea, and
+  chart lettering; or the same chart in cyan on navy. Night atlas: slate
+  land on dark water, moonlit stamps, gold towns and pale names. Choose one
+  for the whole atlas, or give a single plate its own look in the plate
+  editor's Layers panel. The first four,
   with the woodcut's and portolan's line-art symbols, are also World map
   looks.
 
@@ -500,18 +505,24 @@ since Delta V16.
 - Five new art directions, each a whole look in one click: Woodcut print
   (engraved relief, a sea cut in lines thickening towards the shore, fine
   black rivers, bold woodtype names and red for roads and towns),
-  Watercolour wash (washes that bleed into each other and dry darker at
-  their edges, a sea that pales towards the shore, granulating paper and
-  light hand lettering), Medieval portolan (vellum land and sea, coasts
-  edged in red, red and black names and a web of rhumb lines in black,
-  green and red from nine wind roses), Admiralty chart (plain buff land
-  with hachured hills, soundings in fathoms and depth contours over white
-  deep water and blue shallows, and a magenta chart rose with its magnetic
-  variation) and Night atlas (glowing coasts and rivers and towns as points
+  Watercolour wash (transparent washes that overlap, pool, granulate and
+  bloom, with bare paper left for the light, a sea laid in glazes that
+  darken offshore and no inked coastline, pale tinted mountains and trees
+  and light hand lettering), Medieval portolan (vellum land and sea, coasts
+  edged in red, coastal towns named at right angles to the shore, red and
+  black names and a web of rhumb lines in black, green and red from nine
+  wind roses, finer on small sheets), Admiralty chart (plain buff land
+  with hills hachured by their true steepness, soundings in fathoms and
+  depth contours over white deep water and blue shallows, and a magenta
+  chart rose with its magnetic variation; its Colours choice also prints
+  it in cyan on navy) and Night atlas (glowing coasts and rivers and towns as points
   of gold light on a dark sheet). Each sets the colours, coast and water, rivers, roads, borders,
   lettering, symbols, paper and every piece of map furniture, and works on
   continent, region and disc sheets and their large exports too. The art
   direction cards now show each look drawn on a real map.
+- Any place name on a Render Studio sheet can be turned to an angle in
+  place label editing, and the turned name keeps its angle in the SVG
+  export.
 - Two new papers, watercolour paper and woodblock grain, and two new
   compass roses, a portolan wind rose and a chart rose with magnetic
   variation, for any sheet.

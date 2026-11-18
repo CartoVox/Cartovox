@@ -2532,7 +2532,8 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
                  *, columns: int, rows: int, sheet_width: int, sheet_height: int, label_scale: float = 1,
                  font_face: str = "serif", halo_width: float = 1, density: str = "balanced",
                  window_cells: Optional[Sequence[float]] = None,
-                 marks: Optional[Mapping[str, Tuple[float, float, float, float, float]]] = None
+                 marks: Optional[Mapping[str, Tuple[float, float, float, float, float]]] = None,
+                 turns: Optional[Mapping[str, Tuple[float, float]]] = None
                  ) -> Tuple[List[Dict[str, Any]], int]:
     """Lay labels out once with hierarchy-aware, multi-position collision solving.
 
@@ -2546,6 +2547,13 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
     row, and how far it reaches from that point (half its width, above,
     below; ``cartography.painted_label_marks``). A name is set beside its own
     picture rather than over it, and over no other.
+
+    ``turns`` gives, by place id, the way inland from a coastal place as a
+    unit vector on the sheet: the name is written along it, starting at the
+    place, as a portolan letters its coast (world/map_print_looks.py
+    ``coast_turns``). A name an author turned (``label_edit["angle"]``,
+    degrees anticlockwise) is set at that angle. A turned name's ``angle`` is
+    recorded and its box is the box round the turned lettering.
     """
     # A regional sheet places its labels against its own window; without the
     # offset every name would be laid out for a world that is not on the page.
@@ -2620,6 +2628,10 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
         manual = "x" in edit
         if not wraps and not manual and not (0 <= x <= sheet_width and 0 <= y <= sheet_height):
             continue
+        bounds = measure.textbbox((0, 0), str(record["name"]), font=font, anchor="mm")
+        text_width, text_height = bounds[2] - bounds[0], bounds[3] - bounds[1]
+        turn = (turns or {}).get(record.get("id")) if "x" not in edit and "angle" not in edit else None
+        angle = float(edit.get("angle", 0.0))
         preferred = edit.get("placement")
         options = list(directions)
         if record.get("water") and not preferred:
@@ -2630,8 +2642,6 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
         if "x" in edit:
             candidates = [(edit["x"] / 100 * sheet_width, edit["y"] / 100 * sheet_height, "manual")]
         else:
-            bounds = measure.textbbox((0, 0), str(record["name"]), font=font, anchor="mm")
-            text_width, text_height = bounds[2] - bounds[0], bounds[3] - bounds[1]
             gap = max(3.0, size * .34)
             # Beside a picture, clear of it across; above or below it, clear
             # of its top or its foot.
@@ -2644,14 +2654,31 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
                 if "w" in side: dx *= -1
                 if "n" in side: dy *= -1
                 candidates.append((x + dx, y + dy, side))
+            if turn is not None:
+                # Along the way inland, starting just clear of the place:
+                # tried first, the usual sides kept in case it will not fit.
+                nx, ny = turn
+                reach = text_width / 2 + gap + (marks or {}).get(record.get("id"), (0.0,) * 5)[2]
+                candidates.insert(0, (x + nx * reach, y + ny * reach, "across"))
         chosen = None
         first = None
         for tx, ty, side in candidates:
-            left, top, right, bottom = measure.textbbox((tx, ty), str(record["name"]), font=font, anchor="mm")
+            spin = angle
+            if side == "across":
+                spin = math.degrees(math.atan2(-turn[1], turn[0]))
+                # Never upside down: past the vertical, read it from the other end.
+                spin = spin - 180.0 if spin > 90.0 else spin + 180.0 if spin < -90.0 else spin
+            if spin:
+                c, s_ = abs(math.cos(math.radians(spin))), abs(math.sin(math.radians(spin)))
+                half_w = (c * text_width + s_ * text_height) / 2
+                half_h = (s_ * text_width + c * text_height) / 2
+                left, top, right, bottom = tx - half_w, ty - half_h, tx + half_w, ty + half_h
+            else:
+                left, top, right, bottom = measure.textbbox((tx, ty), str(record["name"]), font=font, anchor="mm")
             pad = max(size * .18, round(max(1, size / 9) * halo_width) + 1) * padding_scale
             box = (left - pad, top - pad, right + pad, bottom + pad)
             clash = overlaps(box)
-            candidate = (tx, ty, side, box, clash)
+            candidate = (tx, ty, side, box, clash, spin)
             if first is None:
                 first = candidate
             # A regional sheet's edges cut a name as its top and bottom do.
@@ -2664,11 +2691,14 @@ def place_labels(records: Sequence[Dict[str, Any]], cache: Dict[str, Any],
         if chosen is None:
             dropped += 1
             continue
-        tx, ty, side, box, clash = chosen
+        tx, ty, side, box, clash, spin = chosen
         boxes.append(box)
-        placed.append({**record, "x": x, "y": y, "text_x": tx, "text_y": ty, "anchor": "mm",
-                       "font": face, "size": size, "box": box, "hierarchy": role,
-                       "placement": side, "collision": clash, "leader": bool(edit.get("leader"))})
+        entry = {**record, "x": x, "y": y, "text_x": tx, "text_y": ty, "anchor": "mm",
+                 "font": face, "size": size, "box": box, "hierarchy": role,
+                 "placement": side, "collision": clash, "leader": bool(edit.get("leader"))}
+        if spin:
+            entry["angle"] = round(float(spin), 3)
+        placed.append(entry)
     return placed, dropped
 
 
@@ -2708,7 +2738,8 @@ def placed_labels(source: "Source", plan_data: Dict[str, Any],
                 plan_data, cartography.style(plan_data, "labels").get("font", "serif")),
             halo_width=cartography.style(plan_data, "labels").get("halo_width", 1),
             density=plan_data["appearance"]["label_layout"]["density"],
-            marks=cartography.painted_label_marks(source, plan_data, cache))
+            marks=cartography.painted_label_marks(source, plan_data, cache),
+            turns=map_print_looks.coast_turns(source, plan_data, records))
         cache["placed_labels"] = placed
     return placed
 
@@ -2753,9 +2784,20 @@ def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
                 line_end_y = round(record["text_y"]) - oy
                 draw.line((line_start_x, line_start_y, line_end_x, line_end_y), fill=colour[:-1] + (155,),
                           width=max(1, round(record["size"] / 12)))
+            stroke = round(max(1, record["size"] / 9) * cartography.style(window.plan, "labels").get("halo_width", 1))
+            if record.get("angle"):
+                # A turned name is lettered upright on its own small sheet,
+                # turned, and laid down at a whole sheet pixel, so every tile
+                # lays down the same pixels.
+                turned = _turned_text(record["name"], font, colour, stroke,
+                                      cartography.halo_color(window.plan, "labels"), record["angle"])
+                left = int(round(record["text_x"] + shift - turned.width / 2)) - ox
+                top = int(round(record["text_y"] - turned.height / 2)) - oy
+                _composite_clipped(image, turned, left, top)
+                continue
             draw.text((record["text_x"] + shift - ox, record["text_y"] - oy),
                       record["name"], font=font, fill=colour, anchor=record["anchor"],
-                      stroke_width=round(max(1, record["size"] / 9) * cartography.style(window.plan, "labels").get("halo_width", 1)),
+                      stroke_width=stroke,
                       stroke_fill=cartography.halo_color(window.plan, "labels"))
         if not record.get("water") and "settlements" not in window.plan["layer_ids"]:
             radius = max(1.5, base_size * .14)
@@ -2764,6 +2806,31 @@ def _layer_labels(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
                 draw.ellipse([px-radius, py-radius, px+radius, py+radius], fill=INK+(255,),
                              outline=(255, 255, 255, 210), width=1)
     return np.asarray(image)
+
+
+def _turned_text(text: str, font: Any, colour: Tuple[int, ...], stroke: int,
+                 halo: Tuple[int, ...], angle: float) -> Image.Image:
+    """A name lettered upright with its halo, turned ``angle`` degrees
+    anticlockwise about its middle."""
+    measure = ImageDraw.Draw(Image.new("RGBA", (8, 8)))
+    left, top, right, bottom = measure.textbbox((0, 0), str(text), font=font, anchor="mm",
+                                                stroke_width=stroke)
+    pad = 2
+    width, height = int(math.ceil(right - left)) + 2 * pad, int(math.ceil(bottom - top)) + 2 * pad
+    sheet = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    ImageDraw.Draw(sheet, "RGBA").text((width / 2, height / 2), str(text), font=font, fill=colour,
+                                       anchor="mm", stroke_width=stroke, stroke_fill=halo)
+    return sheet.rotate(angle, resample=Image.Resampling.BICUBIC, expand=True)
+
+
+def _composite_clipped(image: Image.Image, layer: Image.Image, left: int, top: int) -> None:
+    """``alpha_composite`` of ``layer`` at a position that may lie partly
+    or wholly off ``image``."""
+    x0, y0 = max(0, left), max(0, top)
+    x1, y1 = min(image.width, left + layer.width), min(image.height, top + layer.height)
+    if x0 >= x1 or y0 >= y1:
+        return
+    image.alpha_composite(layer.crop((x0 - left, y0 - top, x1 - left, y1 - top)), dest=(x0, y0))
 
 
 def place_labels_svg(plan_data: Dict[str, Any], placed: Sequence[Dict[str, Any]],
@@ -2823,6 +2890,10 @@ def place_labels_svg(plan_data: Dict[str, Any], placed: Sequence[Dict[str, Any]]
             weight = str(record["font"]).partition("@")[2]
             if weight:
                 attrs["font-weight"] = weight
+            if record.get("angle"):
+                # SVG turns clockwise; the sheet's angle is anticlockwise.
+                attrs["transform"] = (f"rotate({-float(record['angle']):.3f} "
+                                      f"{record['text_x'] + shift:.6f} {record['text_y']:.6f})")
             halo_text = ET.SubElement(copy, "text", {**attrs, "fill": svg_colour(halo),
                                       "stroke": svg_colour(halo), "stroke-width": str(halo_width * 2),
                                       "stroke-linejoin": "round", "opacity": str(halo[3] / 255)})
@@ -2942,6 +3013,10 @@ def render_tile(source: Source, plan_data: Dict[str, Any], layer_id: str,
     if halo:
         pixels = pixels[halo:halo + int(tile["height"]),
                         halo:halo + int(tile["width"])]
+    if (layer_id in map_print_looks.SHEET_STAMP_TINTS
+            and map_print_looks.look_of(plan_data) == "watercolour"):
+        # Watercolour paints its stamps as pale washes (world/map_print_looks.py).
+        pixels = map_print_looks.watercolour_stamps(pixels, layer_id)
     return np.ascontiguousarray(finish(pixels, plan_data, layer_id))
 
 

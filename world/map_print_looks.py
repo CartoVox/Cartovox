@@ -26,7 +26,7 @@ from PIL import Image, ImageDraw
 #: Each look's rivers: how wide against the usual, and whether they are
 #: cased. A woodcut's are fine cut lines that swell only towards the mouth.
 RIVERS: Dict[str, Tuple[float, bool]] = {
-    "woodcut": (0.4, False), "watercolour": (0.75, False),
+    "woodcut": (0.4, False), "watercolour": (0.5, False),
     "portolan": (0.6, False), "admiralty": (0.7, False),
 }
 
@@ -176,19 +176,36 @@ def engraved_sea(window: Any, rgb: np.ndarray, ink: Tuple[int, int, int]) -> np.
 ISOBATHS = (-20.0, -50.0, -100.0, -200.0, -500.0, -1000.0, -2000.0, -4000.0)
 CHART_BLUE = (60, 111, 147)
 HACHURE_INK = (104, 82, 58)
+#: A chart printed on a dark sea (the Admiralty look's Cyan on navy,
+#: world/cartography.py DIRECTION_VARIANTS) inks its depth lines and
+#: soundings pale: (isobaths, soundings).
+CHART_INKS = {"paper": (CHART_BLUE, (36, 52, 64, 210)),
+              "navy": ((110, 214, 230), (176, 228, 238, 215))}
+
+
+def chart_inks(plan: Any) -> Tuple[Tuple[int, int, int], Tuple[int, int, int, int]]:
+    """A chart's depth-line and sounding inks: pale on a dark sea."""
+    ramp = ((plan or {}).get("appearance") or {}).get("custom_ramp")
+    if ramp and ramp.get("sea"):
+        from PIL import ImageColor
+        r, g, b = ImageColor.getrgb(ramp["sea"][-1][1])
+        if 0.2126 * r + 0.7152 * g + 0.0722 * b < 110:
+            return CHART_INKS["navy"]
+    return CHART_INKS["paper"]
 
 
 def chart_isobaths(window: Any, rgb: np.ndarray) -> np.ndarray:
     """Depth contours over a chart's sea, the shoal ones firmer."""
     elevation = window.elevation.astype(np.float64)
     sea = ~window.land
+    ink = np.asarray(chart_inks(window.plan)[0], np.float64)
     for index, depth in enumerate(ISOBATHS):
         f = elevation - depth
         gy, gx = np.gradient(f)
         dist = np.abs(f) / np.maximum(np.hypot(gx, gy), 1e-6)
         strength = 0.55 if index < 4 else 0.35
         alpha = np.clip((0.9 - dist) / 0.9, 0.0, 1.0) * strength * sea
-        rgb = rgb * (1.0 - alpha[..., None]) + np.asarray(CHART_BLUE, np.float64) * alpha[..., None]
+        rgb = rgb * (1.0 - alpha[..., None]) + ink * alpha[..., None]
     return rgb
 
 
@@ -252,9 +269,10 @@ def soundings(window: Any, image: Image.Image, cache: Dict[str, Any]) -> None:
     keep &= roll < np.where(depth < 200, 1.0, np.where(depth < 2000, 0.55, 0.28))
     ox, oy = window.origin
     draw = ImageDraw.Draw(image, "RGBA")
+    fill = chart_inks(window.plan)[1]
     for x, y, d in zip(xs[keep], ys[keep], depth[keep]):
         draw.text((x - ox, y - oy), str(int(round(d / 1.8288))), font=font,
-                  fill=(36, 52, 64, 210), anchor="mm")
+                  fill=fill, anchor="mm")
 
 
 def hachured_relief(window: Any) -> np.ndarray:
@@ -280,12 +298,18 @@ def hachured_relief(window: Any) -> np.ndarray:
     # Keep the lattice points that sit on a band's middle contour: a row.
     band = height / max(interval, 1e-6)
     off = np.abs(band - np.floor(band) - 0.5) * interval / np.maximum(grade, 1e-6)
-    keep = land & (off < step * 0.25) & (interval / np.maximum(grade, 1e-6) < step * 3.0)
+    # Gentle country is left plain, judged by the true slope rather than
+    # against the sheet's own steepest ground (world/atlas_stages.py
+    # HACHURE_GENTLE).
+    from .atlas_stages import HACHURE_GENTLE
+    gentle = HACHURE_GENTLE * max(float(window.km_per_pixel_y) * 1000.0, 1e-6)
+    keep = (land & (off < step * 0.25) & (interval / np.maximum(grade, 1e-6) < step * 3.0)
+            & (grade >= gentle))
     ox, oy = window.origin
     layer = Image.new("RGBA", window.size, (255, 255, 255, 0))
     draw = ImageDraw.Draw(layer, "RGBA")
     for x, y, dx, dy, g in zip(xs[keep], ys[keep], gx[keep], gy[keep], grade[keep]):
-        t = float(np.clip(g / steep_grade, 0.0, 1.0))
+        t = float(np.clip((g - gentle) / max(steep_grade - gentle, 1e-9), 0.0, 1.0))
         norm = math.hypot(dx, dy) or 1.0
         half = min(interval / max(g, 1e-6), step * 3.0) * 0.46
         ux, uy = dx / norm * half, dy / norm * half
@@ -315,6 +339,19 @@ def rhumb_centres(plan: Any) -> list:
     return out
 
 
+#: Below this many pixels across, a rhumb web fades and drops its
+#: quarter-winds; at RHUMB_FULL_WIDTH and above it is drawn in full.
+RHUMB_QUARTER_WIDTH = 1200
+RHUMB_FULL_WIDTH = 2000
+
+
+def rhumb_scale(width: float) -> Tuple[float, bool]:
+    """How strongly a rhumb web of a sheet this wide is inked, and whether
+    it draws the quarter-winds."""
+    fade = float(np.clip(width / RHUMB_FULL_WIDTH, 0.4, 1.0)) ** 0.5
+    return fade, width >= RHUMB_QUARTER_WIDTH
+
+
 def rhumb_web(window: Any, rgb: np.ndarray) -> np.ndarray:
     """The rhumb web over a portolan's sea: thirty-two lines out of each
     wind rose, in the chart-makers' black, green and red. Each pixel is
@@ -326,6 +363,9 @@ def rhumb_web(window: Any, rgb: np.ndarray) -> np.ndarray:
     step = 2 * math.pi / 32
     half = max(unit * 0.45, 0.5)
     inks = np.asarray(RHUMB_INKS, np.float64)
+    # A small sheet -- a picker card, a preview -- would be all web: its
+    # lines are fainter and its sixteen quarter-winds left out.
+    fade, quarters = rhumb_scale(window.plan["resolution"]["width"])
     for x0, y0 in rhumb_centres(window.plan):
         dx, dy = xs - x0, ys - y0
         reach = np.hypot(dx, dy)
@@ -334,13 +374,58 @@ def rhumb_web(window: Any, rgb: np.ndarray) -> np.ndarray:
         off = reach * np.abs(np.sin(bearing - index * step))
         wind = np.mod(index, 32).astype(int)
         kind = np.where(wind % 4 == 0, 0, np.where(wind % 2 == 0, 1, 2))
-        strength = np.where(kind == 0, 0.34, 0.24)
+        strength = np.where(kind == 0, 0.34, 0.24) * fade
+        if not quarters:
+            strength = np.where(kind == 2, 0.0, strength)
         alpha = np.clip((half + 0.6 - off) / 0.6, 0.0, 1.0) * strength
         ring = np.clip((half + 0.6 - np.abs(reach - unit * 5.0)) / 0.6, 0.0, 1.0) * 0.7
         colour = inks[kind]
         rgb = rgb * (1.0 - alpha[..., None]) + colour * alpha[..., None]
         rgb = rgb * (1.0 - ring[..., None]) + inks[2] * ring[..., None]
     return rgb
+
+
+#: How far inland, in cells, a Portolan place still counts as on the coast
+#: and has its name written across the shore.
+COAST_TURN_CELLS = 2.3
+
+
+def coast_turns(source: Any, plan: Any, records: Any) -> Dict[str, Tuple[float, float]]:
+    """Under the Portolan look, the way inland from each coastal place, as
+    a unit vector on the sheet (world/render_studio.py ``place_labels``
+    writes its name along it, at right angles to the shore, as the chart
+    makers did). Places further inland than COAST_TURN_CELLS, and waters,
+    are left as they are; any other look turns nothing."""
+    if look_of(plan) != "portolan":
+        return {}
+    smooth = getattr(source, "_print_shore_smooth", None)
+    if smooth is None:
+        import cv2
+        shore = shore_cells(source)
+        pad = 4
+        wrapped = np.concatenate([shore[:, -pad:], shore, shore[:, :pad]], axis=1)
+        smooth = cv2.GaussianBlur(wrapped, (0, 0), 1.2, borderType=cv2.BORDER_REPLICATE)[:, pad:-pad]
+        source._print_shore_smooth = smooth
+    shore = shore_cells(source)
+    rows, columns = smooth.shape
+    cells = (plan.get("window") or {}).get("cells")
+    # Sheet pixels a cell, across and down; a whole-world sheet's are equal.
+    fx = plan["resolution"]["width"] / max(cells[2] - cells[0], 1e-9) if cells else 1.0
+    fy = plan["resolution"]["height"] / max(cells[3] - cells[1], 1e-9) if cells else 1.0
+    out: Dict[str, Tuple[float, float]] = {}
+    for record in records:
+        if record.get("water") or record.get("id") is None:
+            continue
+        r = int(np.clip(round(float(record["row"])), 1, rows - 2))
+        c = int(round(float(record["column"]))) % columns
+        if not 0.0 < float(shore[r, c]) <= COAST_TURN_CELLS:
+            continue
+        gx = (smooth[r, (c + 1) % columns] - smooth[r, (c - 1) % columns]) / 2.0 / max(fx, 1e-9)
+        gy = (smooth[r + 1, c] - smooth[r - 1, c]) / 2.0 / max(fy, 1e-9)
+        norm = math.hypot(gx, gy)
+        if norm > 1e-9:
+            out[str(record["id"])] = (float(gx / norm), float(gy / norm))
+    return out
 
 
 def red_shore(window: Any, rgb: np.ndarray) -> np.ndarray:
@@ -360,9 +445,9 @@ def red_shore(window: Any, rgb: np.ndarray) -> np.ndarray:
 # Watercolour
 # ---------------------------------------------------------------------------
 
-def _noise(window: Any, scale: float, seed: int) -> np.ndarray:
-    """Smooth value noise in whole-sheet coordinates, roughly -1 to 1."""
-    xs, ys = _sheet_xy(window)
+def noise_xy(xs: np.ndarray, ys: np.ndarray, scale: float, seed: int) -> np.ndarray:
+    """Smooth value noise at whole-sheet pixel coordinates, roughly -1 to 1:
+    the same value at a point whichever tile asks for it."""
     gx, gy = xs / scale, ys / scale
     x0, y0 = np.floor(gx), np.floor(gy)
     tx, ty = gx - x0, gy - y0
@@ -377,45 +462,214 @@ def _noise(window: Any, scale: float, seed: int) -> np.ndarray:
     return a * (1 - ty) + b * ty
 
 
-def watercolour_biomes(window: Any, palette: np.ndarray) -> np.ndarray:
-    """The biomes as watercolour washes: each cell's colour bled into its
-    neighbours (sampled smoothly, not cell by cell), a darker rim where a
-    wash meets another and dried, and pigment granulating in the paper --
-    more in the darker washes."""
-    from .render_studio import sample_continuous
-    biome = np.clip(np.asarray(window.source.biome_id, dtype=np.int64), 0, len(palette) - 1)
-    colours = np.asarray(palette, dtype=np.float32)[biome]
-    # Bled across the cells' edges, the way a wet wash runs.
-    rgb = np.stack([sample_continuous(colours[..., k], window.box, window.size)
-                    for k in range(3)], axis=-1).astype(np.float64)
+def fractal_xy(xs: np.ndarray, ys: np.ndarray, scale: float, seed: int,
+               octaves: int = 3) -> np.ndarray:
+    """Value noise summed over halving scales, roughly -1 to 1: the ragged
+    edge of a wash or a bloom."""
+    total, amp, norm = 0.0, 1.0, 0.0
+    for k in range(octaves):
+        total = total + noise_xy(xs, ys, scale / (2 ** k), seed + 13 * k) * amp
+        norm += amp
+        amp *= 0.5
+    return total / norm
+
+
+def _noise(window: Any, scale: float, seed: int) -> np.ndarray:
+    """Smooth value noise in whole-sheet coordinates, roughly -1 to 1."""
+    xs, ys = _sheet_xy(window)
+    return noise_xy(xs, ys, scale, seed)
+
+
+# The watercolour engine, shared by Render Studio's sheets (below) and the
+# atlas plates (world/atlas_stages.py). Each step is a thing wet paint does:
+#
+# - a glaze is a transparent layer, so where two washes overlap the paper
+#   sees both colours multiplied, darker than either;
+# - a wash pools its pigment at its edge as it dries, leaving a darker rim;
+# - heavy pigments settle into the paper's tooth and granulate;
+# - water run back into a drying wash pushes the pigment out into a
+#   cauliflower bloom: a paler patch with a dark, ragged edge;
+# - and the painter leaves bare paper for the light.
+#
+# The callers bring their own noise (sheet-coordinate hashes on a sheet, so
+# tiles join; the plate's fields on a plate), each roughly -1 to 1.
+
+#: A watercolour sea's paper-white shore tint, and the glazes laid over it
+#: offshore: each the distance from the coast its wet edge stands at (in
+#: units of the sheet's ink weight) and the share of each channel it lets
+#: through. Four glazes, so the sea darkens offshore in soft steps.
+WASH_SEA_SHORE = (232, 241, 244)
+WASH_SEA_GLAZES = ((0.0, (0.89, 0.93, 0.96)), (26.0, (0.86, 0.91, 0.95)),
+                   (95.0, (0.86, 0.91, 0.95)))
+#: The paper a watercolour is laid on.
+WASH_PAPER = (251, 247, 238)
+#: How far a land wash lifts its colour towards the paper: a transparent
+#: wash, not body colour.
+WASH_LIFT = 0.74
+
+
+def bloom_marks(field: np.ndarray, share: float = 1.0) -> Tuple[np.ndarray, np.ndarray]:
+    """Where a ragged noise ``field`` makes cauliflower blooms: the paler
+    inside, and the dark rim where the pushed pigment dried."""
+    level = 0.42
+    inside = np.clip((field - level) / 0.06, 0.0, 1.0) * share
+    rim = np.clip(1.0 - np.abs(field - level) / 0.035, 0.0, 1.0) * share
+    return inside, rim
+
+
+def granules(fine: np.ndarray, clump: np.ndarray) -> np.ndarray:
+    """Pigment settled in the paper's tooth, clumped: 0 to 1."""
+    return np.clip(fine * (0.55 + 0.75 * clump) + 0.15, 0.0, 1.0)
+
+
+def wash_sea(out: np.ndarray, unit: float, wobble: np.ndarray, grain: np.ndarray,
+             bloom: np.ndarray, drift: np.ndarray) -> np.ndarray:
+    """A watercolour sea from each point's distance offshore (``out``, in
+    pixels): glazes laid one over another, each wet edge wandering with
+    ``wobble`` and drying darker, the shore's the darkest, the pigment
+    lying unevenly (``drift``, wet in wet), granulating more where it is
+    heavier, with a bloom here and there."""
+    rgb = np.empty(out.shape + (3,), np.float64)
+    rgb[...] = WASH_SEA_SHORE
+    weight = np.zeros(out.shape, np.float64)
+    for index, (reach, glaze) in enumerate(WASH_SEA_GLAZES):
+        edge = reach * unit + wobble * unit * (2.0 + 0.35 * reach)
+        past = out - edge
+        inside = np.clip(past / (unit * 1.4) + 0.5, 0.0, 1.0)
+        pool = np.exp(-np.maximum(past, 0.0) / (unit * (2.6 if index == 0 else 2.0))) * inside
+        rgb *= (1.0 - inside[..., None] * (1.0 - np.asarray(glaze)))
+        rgb *= (1.0 - (0.16 if index == 0 else 0.11) * pool)[..., None]
+        weight += inside
+    heavy = weight / len(WASH_SEA_GLAZES)
+    rgb *= (1.0 + 0.07 * drift * heavy)[..., None]
+    rgb *= (1.0 - (0.04 + 0.08 * heavy) * grain)[..., None]
+    inside, rim = bloom_marks(bloom)
+    rgb += (np.asarray(WASH_PAPER, np.float64) - rgb) * (0.2 * inside)[..., None]
+    rgb *= (1.0 - 0.1 * rim)[..., None]
+    return rgb
+
+
+def wash_land(first: np.ndarray, second: np.ndarray, light: np.ndarray, margin: np.ndarray,
+              grain: np.ndarray, bloom: np.ndarray, fleck: np.ndarray,
+              drift: np.ndarray) -> np.ndarray:
+    """Watercolour land from two readings of the ground's colours a little
+    apart (``first``, ``second``): where they differ two glazes overlap and
+    multiply, with a pooled edge; the darker washes granulate; blooms here
+    and there; bare paper left on the sunlit slopes (``light`` above zero),
+    in dry-brush flecks and in a ragged margin inside the coast (``margin``
+    1 at the shore). ``drift`` is how unevenly the pigment lies."""
+    paper = np.asarray(WASH_PAPER, np.float64)
+    lift = (WASH_LIFT * (1.0 + 0.16 * drift))[..., None]
+    one = paper - (paper - first) * lift
+    two = paper - (paper - second) * lift
+    differ = np.clip(np.abs(first - second).sum(axis=-1) / 50.0, 0.0, 1.0)
+    rgb = one * (1.0 - differ[..., None]) + (one * two / paper) * differ[..., None]
+    # The pooled edge of the overlap, darkest midway through it.
+    rgb *= (1.0 - 0.14 * 4.0 * differ * (1.0 - differ))[..., None]
     value = rgb @ np.array([0.299, 0.587, 0.114])
-    gy, gx = np.gradient(value)
-    edge = np.clip(np.hypot(gx, gy) / 6.0, 0.0, 1.0)
-    grain = _noise(window, 2.2, 7) * (0.6 + 0.4 * _noise(window, 14.0, 9))
-    dark = 1.0 - value / 255.0
-    factor = 1.0 - 0.25 * edge - (0.05 + 0.14 * dark) * grain
-    return rgb * factor[..., None]
+    dark = np.clip(1.0 - value / 255.0, 0.0, 1.0)
+    rgb *= (1.0 - (0.04 + 0.22 * dark) * grain)[..., None]
+    # Shadow glazed in a cool indigo, the light left as paper.
+    shadow = np.clip(-light, 0.0, 1.0)
+    rgb *= (1.0 - shadow[..., None] * np.array([0.16, 0.13, 0.04]))
+    lit = np.clip(light * 1.4 - 0.2, 0.0, 1.0) * 0.75
+    inside, rim = bloom_marks(bloom)
+    bare = np.maximum(np.maximum(lit, margin), np.clip((fleck - 0.62) / 0.08, 0.0, 1.0) * 0.8)
+    rgb += (paper - rgb) * np.maximum(bare, 0.22 * inside)[..., None]
+    rgb *= (1.0 - 0.12 * rim)[..., None]
+    return rgb
 
 
-#: A watercolour sea's wash, from the open water to the shore.
-WATERCOLOUR_SEA = ((90, 134, 180), (221, 237, 240))
+def wash_stamp(pixels: np.ndarray, tint: Tuple[int, int, int]) -> np.ndarray:
+    """A painted stamp (RGBA, 0-255) as a pale transparent wash in ``tint``:
+    its light and dark kept, its colour taken towards the tint, lifted
+    towards the paper so the ground shows through."""
+    out = np.array(pixels, dtype=np.float64, copy=True)
+    paper = np.asarray(WASH_PAPER, np.float64)
+    grey = (out[..., :3] @ np.array([0.299, 0.587, 0.114])) / 255.0
+    grey = np.clip(0.1 + 0.9 * grey, 0.0, 1.0)[..., None] ** 1.5
+    toned = np.asarray(tint, np.float64) + (paper - np.asarray(tint, np.float64)) * grey
+    colour = out[..., :3] * 0.25 + toned * 0.75
+    out[..., :3] = paper - (paper - colour) * 0.9
+    return out
+
+
+def _sheet_unit(window: Any) -> float:
+    """A watercolour's unit on a sheet: the ink weight."""
+    return _weight(window)
+
+
+def _wash_colours(source: Any, palette: np.ndarray) -> np.ndarray:
+    """The biome colours as a cell field, run a little into each other as a
+    wet wash runs; worked out once per world and palette."""
+    key = hash(np.asarray(palette, np.float32).tobytes())
+    cache = getattr(source, "_print_wash", None)
+    if cache is None or cache[0] != key:
+        import cv2
+        biome = np.clip(np.asarray(source.biome_id, dtype=np.int64), 0, len(palette) - 1)
+        colours = np.asarray(palette, dtype=np.float32)[biome]
+        # Run across the date line too: blurred with the far edge beside it.
+        pad = 4
+        wrapped = np.concatenate([colours[:, -pad:], colours, colours[:, :pad]], axis=1)
+        bled = cv2.GaussianBlur(wrapped, (0, 0), 0.7, borderType=cv2.BORDER_REPLICATE)[:, pad:-pad]
+        cache = (key, bled)
+        source._print_wash = cache
+    return cache[1]
+
+
+def watercolour_biomes(window: Any, palette: np.ndarray) -> np.ndarray:
+    """The biomes as watercolour (``wash_land``): the colours read twice a
+    little apart, the readings wandering on a ragged field, so neighbouring
+    washes overlap and their edges are the painter's, not the grid's."""
+    colours = _wash_colours(window.source, palette)
+    unit = _sheet_unit(window)
+    fx = _factor(window)
+    xs, ys = _sheet_xy(window)
+    xs, ys = np.broadcast_arrays(xs, ys)
+    reach = max(unit * 5.0, fx * 0.55)
+    wx = fractal_xy(xs, ys, unit * 30.0, 31) * reach
+    wy = fractal_xy(xs, ys, unit * 30.0, 37) * reach
+
+    def read(dx, dy):
+        columns, rows = _cells_at(window, xs + dx, ys + dy)
+        return np.stack([_field_at(colours[..., k], columns, rows) for k in range(3)], axis=-1)
+
+    first = read(wx, wy)
+    second = read(-wy * 0.9, wx * 0.9)
+    shade = window.hillshade(5.0, 315.0)
+    light = (shade - math.sin(math.radians(42.0))) / 0.25
+    shore = shore_px(window)
+    margin = np.clip(1.0 - (shore - unit * (1.2 + 1.4 * fractal_xy(xs, ys, unit * 14.0, 41)))
+                     / (unit * 0.8), 0.0, 1.0) * 0.9
+    grain = granules(noise_xy(xs, ys, max(1.2, unit * 0.9), 7), noise_xy(xs, ys, unit * 9.0, 9))
+    bloom = fractal_xy(xs, ys, unit * 80.0, 53, 4)
+    fleck = noise_xy(xs, ys, max(1.5, unit * 2.2), 61) * 0.6 + noise_xy(xs, ys, unit * 20.0, 67) * 0.4
+    drift = fractal_xy(xs, ys, unit * 60.0, 83)
+    return wash_land(first, second, light, margin, grain, bloom, fleck, drift)
 
 
 def watercolour_sea(window: Any, rgb: np.ndarray, rim: Tuple[int, int, int]) -> np.ndarray:
-    """A watercolour sea: one broad wash that pales towards the shore,
-    granulating in the paper, darker along the shore where it dried, and a
-    faint tide line further out. Laid by distance from the coast, not by
-    depth, so it is one smooth wash rather than a chart of the sea floor."""
-    unit = _weight(window)
-    out = -shore_px(window)
-    deep, shore = (np.asarray(colour, np.float64) for colour in WATERCOLOUR_SEA)
-    pale = np.exp(-np.maximum(out, 0.0) / (unit * 60.0))[..., None]
-    wobble = 1.0 + 0.05 * _noise(window, 90.0, 21)[..., None]
-    rgb = (deep * (1.0 - pale) + shore * pale) * wobble
-    grain = _noise(window, 2.6, 13) * (0.5 + 0.5 * _noise(window, 18.0, 17))
-    rgb = rgb * (1.0 - 0.06 * grain)[..., None]
-    edge = np.clip(1.0 - np.abs(out - unit * 1.5) / (unit * 2.5), 0.0, 1.0) * 0.3
-    tide = np.clip(1.0 - np.abs(out - unit * 14.0) / (unit * 1.6), 0.0, 1.0) * 0.14
-    alpha = (edge + tide) * (~window.land)
-    return rgb * (1.0 - alpha[..., None]) + np.asarray(rim, np.float64) * alpha[..., None]
+    """A watercolour sea (``wash_sea``): glazes laid by distance from the
+    coast, not by depth, so it is one painted sea rather than a chart of
+    the sea floor, darkening offshore in soft steps."""
+    unit = _sheet_unit(window)
+    xs, ys = _sheet_xy(window)
+    xs, ys = np.broadcast_arrays(xs, ys)
+    out = np.maximum(-shore_px(window), 0.0)
+    wobble = fractal_xy(xs, ys, unit * 70.0, 21, 4)
+    grain = granules(noise_xy(xs, ys, max(1.2, unit * 1.0), 13), noise_xy(xs, ys, unit * 12.0, 17))
+    bloom = fractal_xy(xs, ys, unit * 90.0, 71, 4)
+    drift = fractal_xy(xs, ys, unit * 110.0, 89)
+    return wash_sea(out, unit, wobble, grain, bloom, drift)
 
+
+#: Each stamp layer's watercolour tint on a sheet.
+SHEET_STAMP_TINTS = {"mountains": (100, 94, 124), "forests": (64, 110, 70)}
+
+
+def watercolour_stamps(pixels: np.ndarray, layer: str) -> np.ndarray:
+    """A sheet's mountain or forest stamps as pale washes in their tint,
+    a little transparent (``wash_stamp``)."""
+    out = wash_stamp(pixels, SHEET_STAMP_TINTS[layer])
+    out[..., 3] *= 0.8
+    return np.clip(np.rint(out), 0, 255).astype(np.uint8)

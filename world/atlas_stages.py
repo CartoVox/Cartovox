@@ -556,32 +556,120 @@ def stage_base_paint(fields: PlateFields, geometry: PlateGeometry,
     return Canvas(rgb)
 
 
+def _wash_unit(geometry: PlateGeometry) -> float:
+    """A watercolour's unit on a plate, in working pixels: an output
+    pixel, grown gently with the sheet as a Render Studio ink weight is."""
+    return float(geometry.unit_px) * 1.2 * max(1.0, (geometry.Wp / max(geometry.SS, 1)) / 1600.0) ** 0.5
+
+
+class _CoarseNoise:
+    """Plate noise held at a quarter of the working size and read a band
+    of rows at a time, bilinearly, so a watercolour's several fields cost
+    a sixteenth of the planes they would."""
+
+    K = 4
+
+    def __init__(self, rng: np.random.Generator, Hp: int, Wp: int, scale: float,
+                 octaves: int = 3) -> None:
+        from .atlas import _value_noise
+        k = self.K
+        self.Wp = Wp
+        plane = _value_noise(rng, (max(4, Hp // k + 2), max(4, Wp // k + 2)),
+                             max(2.0, scale / k), octaves=octaves)
+        # Roughly -1 to 1, as the sheet's noise is.
+        self.plane = np.clip(plane / max(float(np.abs(plane).max()), 1e-6) * 1.6, -1.0, 1.0
+                             ).astype(np.float32)
+
+    def rows(self, rows: slice) -> np.ndarray:
+        import cv2
+        k = float(self.K)
+        ys, xs = np.mgrid[rows.start:rows.stop, 0:self.Wp].astype(np.float32)
+        return cv2.remap(self.plane, xs / k, ys / k, cv2.INTER_LINEAR,
+                         borderMode=cv2.BORDER_REPLICATE)
+
+
 def _watercolour_wash(rgb: np.ndarray, fields: PlateFields, geometry: PlateGeometry,
                       resampler: Resampler) -> None:
-    """Dry the ground as watercolour, in place: a wash pools pigment at its
-    edge as it dries, so every change of colour gets a soft darker rim, and
-    pigment settles in the paper's tooth, so the colour granulates --
-    more in the dark washes, which carry more of it."""
-    from .atlas import _soft, _value_noise
+    """Paint the ground as watercolour, in place (world/map_print_looks.py
+    ``wash_land``): the colours read twice a little apart on a ragged field,
+    so neighbouring washes overlap, multiply and pool at their edges; the
+    dark washes granulate; blooms; bare paper on the sunlit slopes and in
+    dry-brush flecks. The coast's paper margin and the sea are laid with the
+    coast (``stage_coast_and_sea``), which knows where the shore is."""
+    import cv2
+    from .atlas import _value_noise
+    from .map_print_looks import granules, wash_land
 
     Wp, Hp = geometry.Wp, geometry.Hp
     unit_px = geometry.unit_px
+    unit = _wash_unit(geometry)
     rng = np.random.default_rng(int(Wp) * 7919 + int(Hp))
     L = np.asarray(resampler.up(fields.L.astype(np.float32)), np.float32) > 0.5
-    value = rgb @ np.array([0.299, 0.587, 0.114], np.float32)
-    near = _soft(value, max(1.0, unit_px * 2.5), exact=True)
-    far = _soft(value, max(2.0, unit_px * 9.0), exact=True)
     tooth = _value_noise(rng, (Hp, Wp), max(1.5, unit_px * 0.9), octaves=2)
-    clump = _value_noise(rng, (Hp, Wp), max(4.0, unit_px * 7.0), octaves=3)
+    tooth = np.clip(tooth / max(float(np.abs(tooth).max()), 1e-6) * 1.6, -1.0, 1.0)
+    clump = _CoarseNoise(rng, Hp, Wp, unit * 9.0, 2)
+    warp_x = _CoarseNoise(rng, Hp, Wp, unit * 30.0)
+    warp_y = _CoarseNoise(rng, Hp, Wp, unit * 30.0)
+    bloom = _CoarseNoise(rng, Hp, Wp, unit * 80.0, 4)
+    fleck = _CoarseNoise(rng, Hp, Wp, unit * 20.0, 3)
+    drift = _CoarseNoise(rng, Hp, Wp, unit * 60.0, 3)
+    # How far the two readings wander: half a cell of the ground, but never
+    # past the band a step behind this one, which is still unpainted.
+    reach = min(max(unit * 5.0, ground_px(fields, geometry) * 0.55), BAND_ROWS * 0.45)
+    held = None
     for rows in row_bands(Hp):
-        # The darker side of every edge, where the pigment ran to and dried.
-        rim = np.clip((far[rows] - near[rows]) / 12.0, 0.0, 1.0)
-        dark = 1.0 - value[rows] / 255.0
-        grain = np.clip(tooth[rows] * (0.6 + 0.6 * clump[rows]), -1.0, 1.0)
-        factor = 1.0 - 0.32 * rim - (0.06 + 0.16 * dark) * grain
-        # The sea granulates too, more gently: it is one broad wash.
-        sea = 1.0 - (0.03 + 0.08 * dark) * grain
-        rgb[rows] *= np.where(L[rows], factor, sea)[..., None]
+        ys, xs = np.mgrid[rows.start:rows.stop, 0:Wp].astype(np.float32)
+        wx, wy = warp_x.rows(rows) * reach, warp_y.rows(rows) * reach
+        first = cv2.remap(rgb, xs + wx, ys + wy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+        second = cv2.remap(rgb, xs - wy * 0.9, ys + wx * 0.9, cv2.INTER_LINEAR,
+                           borderMode=cv2.BORDER_REFLECT)
+        del xs, ys, wx, wy
+        strip, inner = with_halo(rows, Hp)
+        light = (relief_shade(fields.Ep[strip], geometry)[inner] - 1.0) / 0.1
+        grain = granules(tooth[rows], clump.rows(rows))
+        painted = wash_land(first.astype(np.float64), second.astype(np.float64), light,
+                            np.zeros(light.shape), grain, bloom.rows(rows),
+                            fleck.rows(rows) * 0.6 + tooth[rows] * 0.4, drift.rows(rows))
+        painted = np.where(L[rows][..., None], painted, rgb[rows]).astype(np.float32)
+        # Written a band late: the next band's readings reach back into this
+        # one's rows and must find them as they were.
+        if held is not None:
+            rgb[held[0]] = held[1]
+        held = (rows, painted)
+    if held is not None:
+        rgb[held[0]] = held[1]
+
+
+def _wash_sea_rows(canvas: Canvas, geometry: PlateGeometry, Lp: np.ndarray) -> None:
+    """A watercolour plate's sea (world/map_print_looks.py ``wash_sea``),
+    laid by distance from the shore, and a ragged margin of bare paper just
+    inside the coast where the land's wash stopped short of it."""
+    from .atlas import PAPER
+    from .map_print_looks import granules, wash_sea
+
+    Wp, Hp = geometry.Wp, geometry.Hp
+    unit = _wash_unit(geometry)
+    sd = canvas.sd
+    rng = np.random.default_rng(int(Wp) * 104729 + int(Hp))
+    wobble = _CoarseNoise(rng, Hp, Wp, unit * 70.0, 4)
+    clump = _CoarseNoise(rng, Hp, Wp, unit * 12.0, 2)
+    fine = _CoarseNoise(rng, Hp, Wp, max(8.0, unit * 4.0), 1)
+    bloom = _CoarseNoise(rng, Hp, Wp, unit * 90.0, 4)
+    drift = _CoarseNoise(rng, Hp, Wp, unit * 110.0, 3)
+    ragged = _CoarseNoise(rng, Hp, Wp, unit * 14.0, 3)
+    tooth = np.random.default_rng(int(Wp) + 7 * int(Hp))
+    for rows in row_bands(Hp):
+        part = canvas.rgb[rows]
+        sea = ~Lp[rows]
+        if sea.any():
+            out = np.maximum(-sd[rows], 0.0)
+            speckle = tooth.uniform(-1.0, 1.0, out.shape) * 0.5 + fine.rows(rows) * 0.5
+            wet = wash_sea(out, unit, wobble.rows(rows), granules(speckle, clump.rows(rows)),
+                           bloom.rows(rows), drift.rows(rows))
+            part[sea] = wet[sea].astype(np.float32)
+        margin = np.clip(1.0 - (sd[rows] - unit * (1.2 + 1.4 * ragged.rows(rows))) / (unit * 0.8),
+                         0.0, 1.0) * 0.9 * Lp[rows]
+        canvas.tint_rows(rows, margin, (*PAPER, 255))
 
 
 # ---------------------------------------------------------------------------
@@ -697,6 +785,12 @@ def _engraved_rows(Ep: np.ndarray, strip: slice, inner: slice, rows: slice,
     return alpha * Lp[rows]
 
 
+#: Hachured ground by its true slope, metres a metre: under the first it is
+#: left plain, at the second a hachure is drawn at full weight.
+HACHURE_GENTLE = 0.006
+HACHURE_STEEP = 0.024
+
+
 def _hachures(canvas: "Canvas", fields: PlateFields, geometry: PlateGeometry) -> None:
     """Hachured relief, as a sea chart shows the land: rows of short strokes
     down the fall line, each row filling the band between two contours, so
@@ -716,10 +810,19 @@ def _hachures(canvas: "Canvas", fields: PlateFields, geometry: PlateGeometry) ->
     del gy_, gx_
     if grade.size < 16:
         return
-    steep_grade = max(float(np.percentile(grade, 92)), 1e-6)
+    # Slopes in metres a metre, so a plate of gentle country is read as
+    # gentle: below HACHURE_GENTLE the ground is left plain, and a plate
+    # whose own steepest ground is milder than HACHURE_STEEP spaces its rows
+    # as if it were that steep -- fewer, fainter strokes, not the same
+    # dense comb stretched over low hills.
+    m_per_px = max(geometry.km_per_px * 1000.0 / geometry.SS, 1e-6)
+    steep_grade = max(float(np.percentile(grade, 92)), HACHURE_STEEP * m_per_px, 1e-6)
+    gentle_grade = HACHURE_GENTLE * m_per_px
+    full_grade = max(steep_grade, HACHURE_STEEP * m_per_px)
     # Rows on the steep ground about two stroke-gaps deep.
     interval = steep_grade * step * 2.2
-    ink = (104, 82, 58)
+    from .atlas import PLATE_STYLE
+    ink = tuple(PLATE_STYLE["hachure_ink"])
     layer = Image.new("RGBA", (Wp, Hp), (0, 0, 0, 0))
     draw = ImageDraw.Draw(layer, "RGBA")
     generator = contourpy.contour_generator(z=np.where(land, coarse, -1.0))
@@ -749,13 +852,14 @@ def _hachures(canvas: "Canvas", fields: PlateFields, geometry: PlateGeometry) ->
             slope = np.hypot(dzdx, dzdy)
             band = interval / np.maximum(slope, 1e-9)
             for x, y, dx, dy, g, length in zip(xs, ys, dzdx, dzdy, slope, band):
-                if length > step * 5.0:
+                if length > step * 5.0 or g < gentle_grade:
                     continue                # level ground: no hachure
-                t = float(np.clip(g / steep_grade, 0.0, 1.0))
+                t = float(np.clip((g - gentle_grade) / max(full_grade - gentle_grade, 1e-9),
+                                  0.0, 1.0))
                 ux, uy = dx / g, dy / g
                 half = min(length, step * 5.0) * 0.46
                 draw.line([(x - ux * half, y - uy * half), (x + ux * half, y + uy * half)],
-                          fill=(*ink, int(90 + 120 * t)),
+                          fill=(*ink, int(55 + 155 * t)),
                           width=max(1, int(round(unit_px * (0.3 + 0.9 * t)))))
         level += interval
     del draw
@@ -937,6 +1041,8 @@ def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
                                             web[rows]).astype(np.uint8))
         del web
 
+    if style["sea"] == "wash" and not (Lp.all() or not Lp.any()):
+        _wash_sea_rows(canvas, geometry, Lp)
     for rows in row_bands(Hp):
         # Inner halo: a narrow pale shelf inside the shore, not the wide fog
         # that made the old coast read as soft.
@@ -948,6 +1054,9 @@ def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
             ribbon = _band_rows(rows, unit_px * coast_px * 2.2, unit_px * coast_px * 2.0,
                                 feather=unit_px * 1.2)
             _tint_rows(rows, ribbon * Lp[rows], (178, 62, 40, 120))
+        if style["sea"] == "wash":
+            # The sea's glazes carry their own pooled shore (``_wash_sea_rows``).
+            continue
         if style["coast"] == "wet":
             # No inked shore: the sea's wash dried darker along its edge,
             # and a second, fainter tide line where it stopped further out.
@@ -995,12 +1104,18 @@ def _rhumb_web(canvas: "Canvas", fields: PlateFields, geometry: PlateGeometry,
     draw = ImageDraw.Draw(layer, "RGBA")
     reach = float(np.hypot(Wp, Hp))
     width = max(1, int(round(unit_px * 1.0)))
+    # A small plate is not all web: fainter, and no quarter-winds
+    # (world/map_print_looks.py ``rhumb_scale``).
+    from .map_print_looks import rhumb_scale
+    fade, quarters = rhumb_scale(Wp / max(geometry.SS, 1))
     for x0, y0 in centres:
         for k in range(32):
+            if k % 2 and not quarters:
+                continue
             angle = 2 * np.pi * k / 32
             ink = RHUMB_WIND_INKS[0 if k % 4 == 0 else 1 if k % 2 == 0 else 2]
             draw.line([(x0, y0), (x0 + np.cos(angle) * reach, y0 + np.sin(angle) * reach)],
-                      fill=(*ink, 150 if k % 4 == 0 else 115), width=width)
+                      fill=(*ink, int((150 if k % 4 == 0 else 115) * fade)), width=width)
         r = unit_px * 7.0
         draw.ellipse([x0 - r, y0 - r, x0 + r, y0 + r], outline=(*RHUMB_WIND_INKS[2], 200),
                      width=width)
@@ -1032,6 +1147,7 @@ def stage_realms(canvas: Canvas, fields: PlateFields, geometry: PlateGeometry,
     # frontier in one ink of its own.
     wash_alpha = int(round(40 * float(PLATE_STYLE["realm_wash"])))
     border_ink = PLATE_STYLE["border_ink"]
+    band_edge = bool(PLATE_STYLE["border_band"])
     up = resampler.up
     Lp, REALM, sd = fields.Lp, fields.REALM, canvas.sd
     Wp, Hp = geometry.Wp, geometry.Hp
@@ -1084,6 +1200,14 @@ def stage_realms(canvas: Canvas, fields: PlateFields, geometry: PlateGeometry,
                 dist = (v[rows] - 0.5) / np.maximum(np.hypot(gx_, gy_), 1e-6)
                 del gy_, gx_
                 inland = sd[rows] > px_per_cell * 0.7
+                if band_edge:
+                    # A watercolour frontier: the realm's colour run
+                    # along the inside of its border, strongest at the
+                    # line and fading inland, with no ruled line.
+                    inside = np.clip(1.0 - dist / (wid * 7.0), 0.0, 1.0) * (dist > 0) * inland
+                    _tint_rows(rows, inside * inside, (*col, 95))
+                    del dist, inland, inside
+                    continue
                 a = (np.abs(dist) < wid) & inland & dash[rows]
                 del dist, inland
                 if a.any():
@@ -1368,10 +1492,11 @@ def stage_soundings(img: Image.Image, fields: PlateFields, geometry: PlateGeomet
 
 def stage_roads(img: Image.Image, geometry: PlateGeometry,
                 resampler: Resampler, settle: Any) -> None:
-    from .atlas import _chaikin, _dashed
+    from .atlas import PLATE_STYLE, _chaikin, _dashed
 
     if settle is None:
         return
+    road_ink = PLATE_STYLE["road_ink"]
     d = ImageDraw.Draw(img, "RGBA")
     window = resampler.window
     r0, r1, c0, c1 = window.r0, window.r1, window.c0, window.c1
@@ -1433,6 +1558,10 @@ def stage_roads(img: Image.Image, geometry: PlateGeometry,
                 continue
             pts = _chaikin(pts, 2)
             if pil_road(d, pts, kind, sym * SS, _dashed):
+                continue
+            if road_ink is not None:
+                # One fine line in the look's ink, no casing.
+                d.line(pts, fill=tuple(road_ink), width=max(1, int(sym * SS * fill_w * 0.6)))
                 continue
             d.line(pts, fill=(74, 56, 40, 220),
                    width=max(2, int(sym * SS * casing_w)))

@@ -853,7 +853,7 @@ class PlanetConfig:
 
     atlas_margin: bool = True                  # legend and scale on paper, not on the map
     atlas_crop_to_land: bool = True            # world plate crops to the inhabited band
-    palette: str = "atlas"                     # plate look: atlas | parchment | woodcut | watercolour | portolan | admiralty | night
+    palette: str = "atlas"                     # plate look: atlas | parchment | woodcut | watercolour | portolan | admiralty | admiralty_navy | night
     # Coast and sea. Widths are in final-image pixels, so a line keeps its
     # weight whether the sheet is a world map or one river valley.
     atlas_coast_weight_px: float = 1.7         # the inked shoreline itself
@@ -1030,6 +1030,7 @@ SETTING_CHOICES = {
         ("watercolour", "Watercolour wash"),
         ("portolan", "Medieval portolan"),
         ("admiralty", "Admiralty chart"),
+        ("admiralty_navy", "Admiralty chart, cyan on navy"),
         ("night", "Night atlas"),
     ),
 }

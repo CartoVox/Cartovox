@@ -28,7 +28,7 @@ from test_render_studio import world  # noqa: F401  (the synthetic world fixture
 
 NEW_DIRECTIONS = ("woodcut", "watercolour", "portolan", "admiralty", "night")
 NEW_STYLES = ("woodcut", "watercolour", "portolan", "admiralty")
-PLATE_LOOKS = ("woodcut", "watercolour", "portolan", "admiralty", "night")
+PLATE_LOOKS = ("woodcut", "watercolour", "portolan", "admiralty", "admiralty_navy", "night")
 #: What a whole look decides on a world sheet.
 WORLD_LAYERS = ("relief", "coastline", "rivers", "roads", "sea_lanes", "borders", "contours",
                 "graticule", "labels", "captions", "settlements", "landmarks", "mountains",
@@ -208,7 +208,7 @@ def test_each_plate_look_sets_ground_paper_and_inks(look):
         assert atlas.PAPER == atlas.ATLAS_INKS[look]["paper"]
         assert atlas.SEA_LINE == atlas.ATLAS_INKS[look]["sea_line"]
         sprite = atlas.Image.new("RGBA", (4, 4), (40, 160, 60, 200))
-        toned = atlas.toned_stamp(sprite)
+        toned = atlas.toned_stamp(sprite, "forest")
         assert toned.size == sprite.size and toned.getpixel((0, 0))[:3] != (40, 160, 60)
     finally:
         atlas._use_palette("atlas")
@@ -311,3 +311,144 @@ def test_plates_in_different_looks_are_never_drawn_at_once(monkeypatch):
         thread.join()
     assert all(len(papers) == 1 for papers in seen)
     assert atlas.PAPER == atlas.ATLAS_INKS["atlas"]["paper"]
+
+
+# ---------------------------------------------------------------------------
+# Art pass two: watercolour, gentle hachures, small rhumb webs, turned
+# portolan names and the night chart.
+# ---------------------------------------------------------------------------
+
+def _wash_noise(shape, value=0.0):
+    return np.full(shape, value, dtype=np.float64)
+
+
+def test_a_watercolour_sea_darkens_offshore_and_pools_at_the_shore():
+    out = np.linspace(0.0, 400.0, 801)[None, :]
+    flat = _wash_noise(out.shape)
+    sea = map_print_looks.wash_sea(out, 2.0, flat, flat, flat - 1.0, flat)
+    value = sea @ np.array([0.299, 0.587, 0.114])
+    # Darker in the offing than inshore, in steps rather than a chart of depth.
+    assert value[0, -1] < value[0, 120] < value[0, 30]
+    # The shore's glaze dried darker at its edge than just beyond it.
+    assert value[0, 2] < value[0, 20]
+
+
+def test_watercolour_washes_overlap_darker_and_leave_paper_for_the_light():
+    shape = (1, 3)
+    first = np.array([[[200, 220, 150]] * 3], dtype=np.float64)
+    second = np.array([[[200, 220, 150], [230, 200, 140], [200, 220, 150]]], dtype=np.float64)
+    flat = _wash_noise(shape)
+    margin = np.array([[0.0, 0.0, 1.0]])
+    land = map_print_looks.wash_land(first, second, flat, margin, flat, flat - 1.0, flat - 1.0, flat)
+    value = land @ np.array([0.299, 0.587, 0.114])
+    assert value[0, 1] < value[0, 0], "two glazes over one another are darker than one"
+    paper = np.asarray(map_print_looks.WASH_PAPER, float)
+    assert np.allclose(land[0, 2], paper, atol=1.0), "the coast's margin is bare paper"
+    # A transparent wash: lighter than the colour it was mixed from.
+    assert value[0, 0] > float(first[0, 0] @ np.array([0.299, 0.587, 0.114]))
+
+
+def test_watercolour_paints_its_stamps_pale_and_drops_the_inked_coast():
+    sprite = np.zeros((2, 2, 4), dtype=np.uint8)
+    sprite[...] = (30, 40, 30, 255)
+    washed = map_print_looks.watercolour_stamps(sprite, "forests")
+    assert washed[..., :3].mean() > sprite[..., :3].mean() + 40
+    assert washed[0, 0, 3] < 255
+    styles = _direction("watercolour")["world"]["appearance"]["layer_styles"]
+    assert styles["coastline"]["opacity"] == 0
+    try:
+        atlas._use_palette("watercolour")
+        plate_sprite = atlas.Image.new("RGBA", (8, 8), (30, 40, 30, 255))
+        assert atlas.toned_stamp(plate_sprite, "mountain").getpixel((4, 4))[3] < 255
+        # A town keeps its body colour over the washes.
+        assert atlas.toned_stamp(plate_sprite, "settlement") is plate_sprite
+        assert atlas.PLATE_STYLE["sea"] == "wash" and atlas.PLATE_STYLE["road_ink"]
+    finally:
+        atlas._use_palette("atlas")
+
+
+def _hachure_window(slope_m_per_km):
+    """A small sheet window over a uniform slope."""
+    from types import SimpleNamespace
+    rows, columns = 24, 48
+    # Rising southward: rows are not wrapped as longitude is.
+    elevation = (np.arange(rows, dtype=np.float32)[:, None] * 55.0 * slope_m_per_km
+                 + 200.0) * np.ones((1, columns), np.float32)
+    source = SimpleNamespace(elevation=elevation)
+    # The world's steep reference comes from ground much steeper than this.
+    source._print_grades = {92: 55.0 * 30.0}
+    plan = {"resolution": {"width": 480, "height": 240},
+            "window": {"cells": [0.0, 0.0, float(columns), float(rows)]}}
+    return SimpleNamespace(source=source, plan=plan, origin=(0, 0), size=(480, 240),
+                           land=np.ones((240, 480), bool), km_per_pixel_y=55.0 / 10.0)
+
+
+def test_chart_hachures_leave_gentle_ground_plain():
+    gentle = map_print_looks.hachured_relief(_hachure_window(2.0))
+    hilly = map_print_looks.hachured_relief(_hachure_window(28.0))
+    assert gentle[..., 3].max() == 0, "two metres a kilometre is level ground on a chart"
+    assert hilly[..., 3].max() > 0
+
+
+def test_a_small_portolan_sheet_thins_its_rhumb_web():
+    small_fade, small_quarters = map_print_looks.rhumb_scale(640)
+    large_fade, large_quarters = map_print_looks.rhumb_scale(4000)
+    assert small_fade < large_fade == 1.0
+    assert not small_quarters and large_quarters
+
+
+def test_portolan_names_turn_across_the_coast(world):
+    from types import SimpleNamespace
+    rows, columns = 20, 40
+    shore = np.tile(np.arange(columns, dtype=np.float32)[None, :] - 10.0, (rows, 1))
+    source = SimpleNamespace(_print_shore=shore)
+    plan = {"map_style": "portolan", "resolution": {"width": 400, "height": 200},
+            "window": {"cells": [0.0, 0.0, float(columns), float(rows)]}}
+    records = [{"id": "c:1", "name": "Portus", "row": 10, "column": 11},
+               {"id": "c:2", "name": "Inland", "row": 10, "column": 30},
+               {"id": "w:1", "name": "Bay", "row": 10, "column": 11, "water": True}]
+    turns = map_print_looks.coast_turns(source, plan, records)
+    assert set(turns) == {"c:1"}
+    nx, ny = turns["c:1"]
+    assert nx > 0.99 and abs(ny) < 0.05, "inland is east of a coast running north to south"
+    assert map_print_looks.coast_turns(source, {**plan, "map_style": "admiralty"}, records) == {}
+    # A turn the label engine is given is written along it, from the place.
+    north = {"c:1": (0.0, -1.0)}
+    placed, _ = rs.place_labels(records[:1], {}, columns=columns, rows=rows, sheet_width=400,
+                                sheet_height=200, window_cells=(0, 0, columns, rows), turns=north)
+    entry = placed[0]
+    assert entry["placement"] == "across" and abs(entry["angle"] - 90.0) < 1e-6
+    assert entry["text_y"] < entry["y"]
+    left, top, right, bottom = entry["box"]
+    assert bottom - top > right - left, "the box is round the turned name"
+    svg = rs.place_labels_svg({"resolution": {"width": 400, "height": 200}, "layer_ids": ["labels", "settlements"],
+                               "appearance": cart.clean_appearance(deepcopy(cart.DEFAULTS), rs.LAYER_IDS)},
+                              placed)
+    assert "rotate(-90.000" in svg
+
+
+def test_an_author_may_turn_a_name():
+    item = {"id": "c:1", "token": "0123456789abcdef", "angle": 30}
+    assert cart.clean_label_edits({"world": "w", "items": [item]})["items"][0]["angle"] == 30.0
+    with pytest.raises(ValueError):
+        cart.clean_label_edits({"world": "w", "items": [{**item, "angle": 120}]})
+    records = [{"id": "c:1", "name": "Turned", "row": 5, "column": 5, "label_edit": {"angle": 30.0}}]
+    placed, _ = rs.place_labels(records, {}, columns=20, rows=10, sheet_width=400, sheet_height=200)
+    assert placed[0]["angle"] == 30.0
+
+
+def test_the_admiralty_chart_offers_cyan_on_navy():
+    from world.map_appearance import clean_custom_ramp
+    admiralty = _direction("admiralty")
+    navy = admiralty["variants"]["navy"]
+    ramp = navy["world"]["appearance"]["custom_ramp"]
+    assert clean_custom_ramp(deepcopy(ramp)) == ramp
+    assert len(navy["swatches"]) == 5
+    # Its depth lines and soundings are inked pale on the dark sea.
+    plan = {"appearance": {"custom_ramp": ramp}}
+    assert map_print_looks.chart_inks(plan) == map_print_looks.CHART_INKS["navy"]
+    assert map_print_looks.chart_inks({"appearance": {}}) == map_print_looks.CHART_INKS["paper"]
+    # And on the plates: a palette of its own, chosen in the settings.
+    assert "admiralty_navy" in {key for key, _label in SETTING_CHOICES["palette"]}
+    letters = atlas.LETTERINGS["admiralty_navy"]
+    assert sum(letters["city"]) > 600 and sum(letters["town_halo"]) < 100

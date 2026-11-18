@@ -241,23 +241,25 @@ ART_DIRECTIONS += (
             "map_style": "watercolour", "filter": "none", "ocean_bands": 0, "stamp_style": "painted",
             "label_layout": {"density": "balanced"},
             "layer_styles": {
-                "relief": {"opacity": .2}, "biomes": {"opacity": .6},
-                "coastline": {"color": "#4f7fa8", "opacity": .55, "width": .75,
-                              "coast_style": "water_lines", "lines": 2, "spacing": 1.8, "fade": .45},
-                "rivers": {"color": "#5d93c0", "width": .95}, "roads": {"color": "#a06a45", "width": .85},
-                "sea_lanes": {"color": "#7a9bb5", "width": .7},
-                "borders": {"color": "#b0607a", "width": .8, "dash": "dashed", "tint": 2.5, "tint_opacity": .3},
+                # The washes are the land (world/map_print_looks.py): opaque,
+                # with their own indigo shadows and paper lights, and no
+                # inked coast -- the sea's pooled edge draws the shore.
+                "relief": {"opacity": .12}, "biomes": {"opacity": 1},
+                "coastline": {"color": "#4f7fa8", "opacity": 0, "width": .6},
+                "rivers": {"color": "#56699a", "width": .6}, "roads": {"color": "#8a5f43", "width": .6},
+                "sea_lanes": {"color": "#7a9bb5", "width": .55},
+                "borders": {"color": "#b0607a", "width": .5, "dash": "dotted", "tint": 3, "tint_opacity": .26},
                 "contours": {"color": "#a58a6a", "opacity": .25, "width": .6},
                 "graticule": {"color": "#8aa4b8", "opacity": .3, "width": .6},
                 "labels": {"color": "#4a3a2c", "halo_color": "#fbf7ee", "halo_width": .9, "font": "italic", "size": 1.05,
                            "water_color": "#2f5f88"},
                 "captions": {"color": "#4a3a2c", "halo_color": "#fbf7ee", "halo_width": .9, "font": "italic", "size": 1.2},
-                "settlements": {"color": "#7a4a35", "size": .8, "symbol": "circle"},
-                "landmarks": {"color": "#a0506a", "size": .95, "symbol": "star"},
-                "mountains": {"size": 1, "density": .95}, "forests": {"size": 1, "density": .95},
+                "settlements": {"color": "#7a4a35", "size": .75, "symbol": "circle"},
+                "landmarks": {"color": "#a0506a", "size": .9, "symbol": "star"},
+                "mountains": {"size": 1.05, "density": .7}, "forests": {"size": 1.05, "density": .55},
                 **_furniture("#5b4636", "#fbf7ee", "italic", "sixteen", "line", "scroll", "plain", "corners", "globe"),
-                "paper": {"design": "cold_press", "opacity": .6, "color": "#7a6a58"},
-                "vignette": {"opacity": .3},
+                "paper": {"design": "cold_press", "opacity": .7, "color": "#7a6a58"},
+                "vignette": {"opacity": .15},
             },
         }},
         _local("#fbf7ee", "#8a7a68", .22, "#4a3a2c", "#fbf7ee", .26, "#2f3f55", "watercolour"),
@@ -377,6 +379,47 @@ ART_DIRECTIONS += (
          "shadow": .3, "shadow_blur": 4, "shadow_x": 0, "shadow_y": 0, "shadow_color": "#000000"},
     ),
 )
+
+# A look may offer its colours another way, chosen in the art direction
+# panel (web/render-art-directions.js): a variant's appearance is laid over
+# its direction's. The Admiralty chart's second is the chart a navigator
+# reads by night -- navy water, cyan linework and pale names -- with the land
+# still hachured and the soundings printed (world/map_print_looks.py reads
+# the dark sea and inks them pale).
+_CHART_NIGHT_INK, _CHART_NIGHT_HALO = "#bfeaf2", "#0b1a2c"
+DIRECTION_VARIANTS = {
+    "admiralty": {
+        "navy": {"label": "Cyan on navy", "swatches": ["#0b2038", "#24507a", "#2f4250", "#e070c0", "#7fe3f0"],
+                 "world": {"appearance": {
+                     "custom_ramp": {
+                         "land": [[0.0, "#2c3c48"], [600.0, "#324452"], [2000.0, "#3b4e5c"],
+                                  [5000.0, "#4a5d6b"], [9000.0, "#5a6c78"]],
+                         "sea": [[-11000.0, "#071729"], [-3000.0, "#0a1d33"], [-500.0, "#10294a"],
+                                 [-120.0, "#173a5e"], [-30.0, "#1f4a72"], [0.0, "#285a84"]]},
+                     "layer_styles": {
+                         "relief": {"color": "#7fd0e0"},
+                         "coastline": {"color": "#7fe3f0"}, "rivers": {"color": "#5cc8e6"},
+                         "lakes": {"color": "#2a5f8a"},
+                         "roads": {"color": "#8aa4b4"}, "sea_lanes": {"color": "#e070c0"},
+                         "borders": {"color": "#e070c0"}, "contours": {"color": "#4f8fa0"},
+                         "graticule": {"color": "#5fb8c8"},
+                         "labels": {"color": _CHART_NIGHT_INK, "halo_color": _CHART_NIGHT_HALO,
+                                    "water_color": "#7fe3f0"},
+                         "captions": {"color": _CHART_NIGHT_INK, "halo_color": _CHART_NIGHT_HALO},
+                         "settlements": {"color": _CHART_NIGHT_INK}, "landmarks": {"color": "#e070c0"},
+                         **{layer: {"color": "#7fe3f0", "halo_color": _CHART_NIGHT_HALO}
+                            for layer in ("scale_bar", "cartouche", "legend", "inset")},
+                         "border": {"color": "#4f9fb0", "halo_color": _CHART_NIGHT_HALO},
+                         "compass": {"color": "#e070c0", "halo_color": _CHART_NIGHT_HALO},
+                         "paper": {"design": "grain", "opacity": .12, "color": "#000000"},
+                     },
+                 }}},
+    },
+}
+for _row in ART_DIRECTIONS:
+    if _row["id"] in DIRECTION_VARIANTS:
+        _row["variants"] = DIRECTION_VARIANTS[_row["id"]]
+del _row
 
 ART_DIRECTION_IDS = tuple(item["id"] for item in ART_DIRECTIONS)
 
@@ -1903,7 +1946,7 @@ def clean_label_edits(value):
     result, seen = [], set()
     for item in items:
         if not isinstance(item, dict) or set(item) - {"id", "token", "text", "hidden", "font", "size", "x", "y",
-                                                            "priority", "placement", "force", "leader"}:
+                                                            "priority", "placement", "force", "leader", "angle"}:
             raise ValueError("unknown place label edit option")
         identifier, token = item.get("id"), item.get("token")
         if not isinstance(identifier, str) or not re.fullmatch(r"[a-zA-Z0-9_:-]{1,80}", identifier) or identifier in seen:
@@ -1943,6 +1986,9 @@ def clean_label_edits(value):
         for key in ("x", "y", "size"):
             if key in item:
                 clean[key] = _number(item[key], .25 if key == "size" else 0, 4 if key == "size" else 100, key)
+        if "angle" in item:
+            # A turned name, degrees anticlockwise (render_studio.place_labels).
+            clean["angle"] = _number(item["angle"], -90, 90, "angle")
         result.append(clean)
     return {"world": world, "items": result}
 
