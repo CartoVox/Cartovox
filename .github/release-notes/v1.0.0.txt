@@ -815,6 +815,13 @@ since Delta V16.
   subtropical seas as a whole now get about Earth's rain (some 15% more than
   before), and the wettest belts of the westerlies a little less. The east
   coasts themselves stay about as wet as before, and the deserts as dry.
+- Every wide ocean now has an overturning current, as the Atlantic does:
+  warm tropical water runs up its western side and colder water comes back
+  down its eastern side. The warm currents off the east coasts are a little
+  warmer and faster, and the seas off the west coasts of the continents in
+  the subtropics are about a degree colder, closer to the cold seas off
+  California, Morocco, Chile and Namibia. Rain changes little; the
+  subtropical lands are slightly drier.
 - A town where roads meet, or where a road crosses its river, now grows for
   it when the world is built, by up to 30%, instead of only in the city
   builder. The World map, the place's page, the gazetteer, the Compendium,
