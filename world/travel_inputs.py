@@ -68,7 +68,9 @@ def travel_places(world_dir: str, town_limit: Optional[int] = None,
             # Dated states are cached. Route-specific modes/cells must never
             # modify another reader's historical facts: each caller gets its
             # own rows and modes, made from the ones the state keeps.
-            kept_places, railed = history.kept("travel_places", lambda: _dated_places(history))
+            keep = getattr(history, "kept", None)
+            kept_places, railed = (keep("travel_places", lambda: _dated_places(history))
+                                   if callable(keep) else _dated_places(history))
             places = [{**row, "modes": list(row["modes"])} for row in kept_places]
     note = Text("Routes use the saved physical simulation and are story-scale estimates, "
                 "not turn-by-turn navigation.")
