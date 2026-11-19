@@ -499,7 +499,8 @@ since Delta V16.
   latitude and longitude are evenly spaced every 30°, and parts of the map
   with none of the world's main rivers no longer show thick blue worms.
 - Köppen climate maps group related climates in forest greens, ochres and
-  cool slates. Settlement maps use the relief map's ocean depths and colours.
+  cool slates, with stronger contrast where different climates meet.
+  Settlement maps use the relief map's ocean depths and colours.
   The Compendium opens on a projected relief map with clickable realms and
   pins. When you raise or lower ground in Sculpt, the lit map stays visible
   around the brush.

@@ -65,6 +65,23 @@ def test_temperate_and_continental_season_letters_follow_rain_timing():
         temperatures=(-40.0, 5.0, 15.0, 5.0)) == "Dfd"
 
 
+def test_close_koppen_neighbours_remain_distinct_in_the_default_map_key():
+    from PIL import ImageColor
+    from world.map_appearance import _to_oklab, categorical_hex
+
+    displayed = {
+        code: _to_oklab(ImageColor.getrgb(categorical_hex("#%02x%02x%02x" % rgb, "natural")))
+        for code, _, rgb in KOPPEN_CLASSES
+    }
+    # These zones share edges and were liable to merge visually in Eofordal.
+    # Use the renderer's OKLab conversion for a dependency-free smoke guard.
+    pairs = (("Aw", "Cwb"), ("As", "Cwa"), ("Am", "Cfb"), ("Dwa", "Dwb"),
+             ("Dfb", "Dfc"), ("ET", "EF"), ("BSh", "BSk"), ("Cwa", "Cwb"))
+    for first, second in pairs:
+        distance = np.linalg.norm(displayed[first] - displayed[second])
+        assert distance >= 0.055, (first, second, distance)
+
+
 def test_a_wet_summer_with_one_dry_warm_shoulder_is_not_mediterranean():
     # Seasons midwinter, spring, midsummer, autumn; the two warmest are
     # midsummer (wettest of the year) and spring/autumn (a dry shoulder).

@@ -891,7 +891,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         #    calendar reads it (koppen.py).
         # 3: the seasons' one shared reading, the frame with the annual
         #    mean's fine detail (seasonal_temperature.py).
-        "computed": "koppen", "recipe_version": 3,
+        # 4: separate adjoining classes in the displayed palette.
+        "computed": "koppen", "recipe_version": 4,
         # The deep-time era's orbit sets the season weights (koppen._season_weights).
         "cache_dependencies": ("orbital_forcing.json",),
     },
