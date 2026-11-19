@@ -209,11 +209,15 @@
 
     /* The title's planet is a clean ball with a breath of air at its limb:
        the World map's shell at full strength read as a glow round it, and
-       on paper as a smudge. Paper themes keep a trace. */
+       on paper as a smudge. Paper themes keep a trace. The sun's sharp
+       point in the sea goes too (its soft sheen stays): at the title's size
+       it read as a stray white dot on the ocean. */
     function thinAir() {
+      const point = globe?.material?.uniforms?.sunPoint;
+      if (point) point.value = 0;
       const air = globe?.atmosphere?.material?.uniforms?.strength;
       if (!air) return;
-      air.value = String(html.style.colorScheme || '').includes('light') ? 0.18 : 0.4;
+      air.value = String(html.style.colorScheme || '').includes('light') ? 0.18 : 0.32;
     }
     win.addEventListener?.('atlas:preferences-changed', thinAir);
 

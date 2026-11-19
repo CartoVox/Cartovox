@@ -334,6 +334,19 @@ def test_a_starter_cards_picture_frames_its_places_on_the_world_maps_tiles():
 
 
 @pytest.mark.skipif(not NODE, reason='node required')
+def test_each_template_card_frames_its_start_at_its_own_scale():
+    """Round 3: two starts close together were two near-identical coastal
+    crops. The intrigue is framed close on its capital, the one-shot on its
+    place, the hexcrawl wide over the wilds round its town."""
+    result = _run_campaign("""
+        const at = {lat: 10, lon: 20};
+        return Object.fromEntries(['intrigue', 'oneshot', 'quest', 'hexcrawl'].map(id =>
+          [id, campaign.starterArtFrame(at, null, 8, 720, id).level]));
+    """)
+    assert result['intrigue'] > result['oneshot'] > result['quest'] > result['hexcrawl']
+
+
+@pytest.mark.skipif(not NODE, reason='node required')
 def test_a_starter_card_on_a_world_without_relief_tiles_cuts_its_own_sheet():
     """Item 42: a flat sheet, a region or a planet without relief tiles
     shows the sheet it has, cut round the start, never a plain band."""

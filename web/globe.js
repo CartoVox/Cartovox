@@ -63,6 +63,7 @@ const SURFACE_FRAGMENT = `
   uniform vec3 sunDirection;
   uniform float realism;
   uniform float glint;
+  uniform float sunPoint;
   uniform sampler2D night;
   uniform float hasNight;
   uniform sampler2D snow;
@@ -136,7 +137,9 @@ const SURFACE_FRAGMENT = `
     vec3 h = normalize(l + v);
     float nh = max(dot(n, h), 0.0);
     float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
-    float spark = pow(nh, 1400.0) * 1.1 + pow(nh, 90.0) * 0.16 + pow(nh, 12.0) * 0.03;
+    // The sun's own point in the sea, then its spread: sunPoint 0 keeps the
+    // sheen and drops the point (the title's planet, where it read as a stray dot).
+    float spark = pow(nh, 1400.0) * 1.1 * sunPoint + pow(nh, 90.0) * 0.16 + pow(nh, 12.0) * 0.03;
     photo += vec3(1.0, 0.95, 0.86) * water * spark * (0.55 + fresnel) * smoothstep(0.0, 0.15, sun) * glint;
     // Lights on the night side's land, for a planet with no night picture of
     // its own (the title screen's): warm clusters with brighter specks in
@@ -413,6 +416,7 @@ class PlanetGlobe {
         sunDirection: { value: sun },
         realism: { value: 0 },
         glint: { value: 1 },
+        sunPoint: { value: 1 },
         night: { value: null },
         hasNight: { value: 0 },
         snow: { value: null },

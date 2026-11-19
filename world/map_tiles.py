@@ -495,6 +495,45 @@ def _sample_points(field, sx, sy, *, nearest=False):
     return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy
 
 
+class _PointReader:
+    """``_sample_points`` at one tile's pixels, read for field after field:
+    the cells and weights each pixel reads are worked out once a field
+    shape, not once a field (a projected tile reads some fifteen). The
+    same sums in the same order, so the same values."""
+
+    def __init__(self, sx, sy):
+        self.sx, self.sy = sx, sy
+        self.made = {}
+
+    def _plan(self, shape, nearest):
+        key = (shape, nearest)
+        if key not in self.made:
+            height, width = shape
+            if nearest:
+                self.made[key] = (np.clip(np.floor(self.sy + .5).astype(int), 0, height - 1) * width
+                                  + np.floor(self.sx + .5).astype(int) % width,)
+            else:
+                x, y = np.floor(self.sx).astype(int), np.floor(self.sy).astype(int)
+                fx, fy = self.sx - x, self.sy - y
+                top, bottom = np.clip(y, 0, height - 1) * width, np.clip(y + 1, 0, height - 1) * width
+                left, right = x % width, (x + 1) % width
+                self.made[key] = (top + left, top + right, bottom + left, bottom + right,
+                                  fx, fy, 1 - fx, 1 - fy)
+        return self.made[key]
+
+    def __call__(self, field, nearest=False):
+        field = np.asarray(field)
+        if field.ndim != 2:
+            return _sample_points(field, self.sx, self.sy, nearest=nearest)
+        plan = self._plan(field.shape, nearest)
+        flat = field.ravel()
+        if nearest:
+            return flat.take(plan[0])
+        ia, ib, ic, id_, fx, fy, gx, gy = plan
+        return ((flat.take(ia) * gx + flat.take(ib) * fx) * gy
+                + (flat.take(ic) * gx + flat.take(id_) * fx) * fy)
+
+
 def _shift_x(field, k: int, wrap: bool):
     """``field`` moved ``k`` columns east; round the world, or with its
     edge column repeated for a window that does not wrap."""
@@ -1238,8 +1277,9 @@ def _draw(source, view: str, bounds: dict, options: dict):
         valid = valid & (fx[None, :] >= 0) & (fx[None, :] <= 1) & (fy[:, None] >= 0) & (fy[:, None] <= 1)
         sx = (longitude + 180) / 360 * source.columns - .5
         sy = (90 - latitude) / 180 * source.rows - .5
-        continuous = lambda a: _sample_points(a, sx, sy)
-        categorical = lambda a: _sample_points(a, sx, sy, nearest=True)
+        points = _PointReader(sx, sy)
+        continuous = points
+        categorical = lambda a: points(a, nearest=True)
         mask = lambda a: continuous(a.astype(np.float32)) >= .5
     if latitude is None:
         # Pixel centres as cell indices, a centre at a whole number.
@@ -1287,7 +1327,7 @@ def _draw(source, view: str, bounds: dict, options: dict):
         if latitude is None:
             linear = lambda a: sample_linear(a, box, size)
         else:
-            linear = lambda a: _sample_points(a, sx, sy)
+            linear = points
         z_land = relief_detail.add(z_land, fine, *map(linear, source.land_envelope),
                                    relief_detail.LAND_SHARE)
     # The sea floor's shelf breaks, canyons, ridge fabric, abyssal hills
@@ -1297,7 +1337,13 @@ def _draw(source, view: str, bounds: dict, options: dict):
     # The shelf's edge is drawn on the floor without that finer relief
     # (``_sea_tone``): through it the isobath was a hairy fringe at 4x.
     z_floor = z_sea
-    z_sea, lit_sea = seafloor_detail.draw(z_sea, sx, sy, scale, source.sea_detail, ~land)
+    if view in _tile_views.FLOW_VIEWS:
+        # A flow view washes its sea with the field it shows, as its sheet
+        # does: the floor's fabric under the wash showed only as noise, and
+        # was a quarter of the tile's drawing.
+        lit_sea = z_sea
+    else:
+        z_sea, lit_sea = seafloor_detail.draw(z_sea, sx, sy, scale, source.sea_detail, ~land)
     z = np.where(land, z_land, z_sea)
     # A built island's paving at its height, the sea beside it the sea's
     # (world/built_islands.py).

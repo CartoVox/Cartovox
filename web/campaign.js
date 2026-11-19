@@ -179,18 +179,23 @@
      is a share of the frame, so the picture fits any card width. */
   const STARTER_ART_ASPECT = 0.42;
   const STARTER_ART_SPAN = 11;
+  /* Each template's own framing, as a share of STARTER_ART_SPAN: the
+     intrigue close on its capital's streets, the one-shot on its place of
+     power, the hexcrawl wide over the wilds round its frontier town. Two
+     starts a few hundred kilometres apart were two near-identical coasts. */
+  const STARTER_ART_ZOOM = { intrigue: 0.3, oneshot: 0.5, hexcrawl: 2.2 };
   // The share of the frame above its caption, where the places are drawn.
   const STARTER_ART_CLEAR = 0.72;
   const TILE_PX = 512;
 
   /* `deviceWidth`: the card's width in device pixels, so the level drawn
      has at least that many tile pixels across the frame. */
-  function starterArtFrame(start, destination, maxLevel = 8, deviceWidth = 512) {
+  function starterArtFrame(start, destination, maxLevel = 8, deviceWidth = 512, template = '') {
     const lon = Number(start?.lon), lat = Number(start?.lat);
     if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
     const there = Number.isFinite(Number(destination?.lon)) && Number.isFinite(Number(destination?.lat))
       ? { lon: Number(destination.lon), lat: Number(destination.lat) } : null;
-    let centreLon = lon, centreLat = lat, span = STARTER_ART_SPAN;
+    let centreLon = lon, centreLat = lat, span = STARTER_ART_SPAN * (STARTER_ART_ZOOM[template] || 1);
     if (there) {
       // Framed the shorter way round the world, with room about both.
       const eastward = ((there.lon - lon + 540) % 360) - 180;
@@ -1803,7 +1808,7 @@ function starterArt(row, deviceWidth) {
   const pictures = globalThis.AtlasTilePicture;
   const relief = pictures?.catalogueView(state, 'relief');
   const tiles = relief?.resolution?.tiles;
-  const frame = tiles ? starterArtFrame(row.start, row.destination, tiles.max_level, deviceWidth) : null;
+  const frame = tiles ? starterArtFrame(row.start, row.destination, tiles.max_level, deviceWidth, row.id) : null;
   if (!frame) return starterSheetArt(row);
   starterFrames.set(row.id, frame);
   const images = frame.tiles.map(tile => {

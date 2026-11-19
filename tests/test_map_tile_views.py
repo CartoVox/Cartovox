@@ -98,6 +98,46 @@ def test_a_projected_flow_tile_draws_the_sheets_streamlines(world):
         assert max(len(path["d"].split(" M")[0].split()) for path in lines) > 20, view
 
 
+def test_a_flow_views_tiles_drawn_side_by_side_trace_its_streamlines_once(world, monkeypatch):
+    # Round 3: the World map asks for a view's tiles at once, and each
+    # traced the same streamlines; the first view of the currents took 4 s.
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    traced = []
+    real = map_tile_views._projected_lines
+
+    def counted(*args):
+        traced.append(threading.get_ident())
+        return real(*args)
+    monkeypatch.setattr(map_tile_views, "_projected_lines", counted)
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda x: map_tiles.render_tile(str(world), "currents", 1, x, 0, geography=True,
+                                                      projection="equal-earth"), range(4)))
+    assert len(traced) == 1
+
+
+def test_winds_at_fit_rule_fewer_isobars_than_zoomed_in():
+    from world.sheet_style import ISOBAR_FINE_FROM_PX, ISOBAR_FINE_STEP_HPA, ISOBAR_STEP_HPA
+    from world.map_tiles import TILE_PX_PER_SCREEN_PX
+    assert ISOBAR_STEP_HPA == 2 * ISOBAR_FINE_STEP_HPA
+    # A fit World map is a screen or so across; the fine step waits for zoom.
+    assert ISOBAR_FINE_FROM_PX > 2560 and ISOBAR_FINE_FROM_PX * TILE_PX_PER_SCREEN_PX < 2 ** 13
+
+
+def test_the_point_reader_reads_what_sample_points_reads():
+    rng = np.random.default_rng(3)
+    field = rng.random((40, 80)).astype(np.float32)
+    flags = rng.random((40, 80)) > 0.5
+    sx = rng.uniform(-3, 85, (30, 30))
+    sy = rng.uniform(-2, 42, (30, 30))
+    points = map_tiles._PointReader(sx, sy)
+    assert np.array_equal(points(field), map_tiles._sample_points(field, sx, sy))
+    assert np.array_equal(points(flags, nearest=True),
+                          map_tiles._sample_points(flags, sx, sy, nearest=True))
+    # A second field of the same shape reuses the plan.
+    assert np.array_equal(points(field * 2), map_tiles._sample_points(field * 2, sx, sy))
+
+
 def test_traced_fill_meets_the_rounded_border_and_keeps_every_cell_centre():
     yy, xx = np.mgrid[:20, :20]
     field = np.where(xx + yy // 2 < 12, 3, 7)

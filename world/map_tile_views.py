@@ -89,6 +89,9 @@ BORDER_REACH_CELLS = 4
 #: Painted views' specs by their tile revision (``tile_spec``), newest last.
 _SPECS: OrderedDict = OrderedDict()
 _SPECS_LOCK = threading.Lock()
+#: One tracing of a flow view's streamlines a projection: the World map asks
+#: for a view's tiles side by side, and each traced the same lines at once.
+_FLOW_LOCK = threading.Lock()
 SPECS_KEPT = 16
 
 
@@ -665,14 +668,19 @@ def _paint_flow(source, view: str, ground: dict, shade: np.ndarray) -> np.ndarra
     if view != "currents" and np.ndim(values) == 2 and min(np.shape(values)) > 1:
         from .map_tiles import TILE_PX_PER_SCREEN_PX
         from .render import _ink_lines
-        from .sheet_style import ISOBAR_INK, ISOBAR_STEP_HPA
+        from .sheet_style import (ISOBAR_FINE_FROM_PX, ISOBAR_FINE_STEP_HPA, ISOBAR_INK,
+                                  ISOBAR_STEP_HPA)
+        # Fewer isobars while the whole world is in view: at fit, every
+        # 4 hPa was a ruled page of parallel lines between the winds.
+        across_px = ground["scale"] * source.columns / TILE_PX_PER_SCREEN_PX
+        step = ISOBAR_FINE_STEP_HPA if across_px >= ISOBAR_FINE_FROM_PX else ISOBAR_STEP_HPA
         pressure = np.asarray(values, dtype=np.float32)
         down, across = np.gradient(pressure)
-        level = np.abs(pressure / ISOBAR_STEP_HPA - np.round(pressure / ISOBAR_STEP_HPA)) * ISOBAR_STEP_HPA
+        level = np.abs(pressure / step - np.round(pressure / step)) * step
         level = level / np.maximum(np.hypot(down, across), 1e-6)
         rgb = np.asarray(rgb, dtype=np.float32)
         _ink_lines(rgb, np.where(np.isfinite(level), level, 1e6),
-                   0.3 * TILE_PX_PER_SCREEN_PX, ISOBAR_INK, 0.55)
+                   0.3 * TILE_PX_PER_SCREEN_PX, ISOBAR_INK, 0.45)
     return rgb
 
 
@@ -804,6 +812,7 @@ def _projected_lines(source, view: str, made: dict, projection: str) -> list:
     ink, width, lowest, highest)`` for each part."""
     from . import render
     from .presentation import forward_fraction
+    from .render import WIND_WIDTH_PT
     from .sheet_style import (CURRENT_COLD_INK, CURRENT_PLAIN_INK, CURRENT_WARM_INK,
                               WIND_INK)
     u, v = made["u"], made["v"]
@@ -837,7 +846,7 @@ def _projected_lines(source, view: str, made: dict, projection: str) -> list:
                               -1.0, 1.0))
             ink = plain + (warm - plain) * max(t, 0.0) + (cold - plain) * max(-t, 0.0)
         else:
-            width = 0.4 + 0.55 * math.sqrt(min(max(strength, 0.0), 3.0))
+            width = WIND_WIDTH_PT[0] + WIND_WIDTH_PT[1] * math.sqrt(min(max(strength, 0.0), 3.0))
             ink = np.asarray(WIND_INK, dtype=np.float64)
         lon = (line[:, 0] + 0.5) * 360.0 / columns - 180.0
         lat = 90.0 - (line[:, 1] + 0.5) * 180.0 / rows
@@ -860,7 +869,9 @@ def projected_flow_paths(source, view: str, projection: str, bounds: dict,
     made = native(source, view)
     held = made.setdefault("projected", {})
     if projection not in held:
-        held[projection] = _projected_lines(source, view, made, projection)
+        with _FLOW_LOCK:
+            if projection not in held:
+                held[projection] = _projected_lines(source, view, made, projection)
     head_px = ARROW_HEAD_PX * TILE_PX_PER_SCREEN_PX
     head = math.radians(ARROW_HEAD_DEG)
     reach = reach_px + head_px
@@ -886,6 +897,7 @@ def projected_flow_paths(source, view: str, projection: str, bounds: dict,
             right = tip - head_px * np.array((math.cos(angle + head), math.sin(angle + head)))
             line += (f" M{left[0]:.2f},{left[1]:.2f} L{tip[0]:.2f},{tip[1]:.2f}"
                      f" L{right[0]:.2f},{right[1]:.2f}")
-        paths.append({"d": line, "colour": colour, "width": width, "opacity": 0.85,
+        paths.append({"d": line, "colour": colour, "width": width,
+                      "opacity": 0.85 if view == "currents" else 0.92,
                       "kind": "currents" if view == "currents" else "winds"})
     return paths

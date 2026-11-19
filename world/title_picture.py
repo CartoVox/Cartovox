@@ -51,7 +51,7 @@ SIZES = (1600, 2048, 2560)
 #: its equator. At 2,048 the coasts on the turning planet were soft steps.
 GLOBE_SIZES = SIZES + (4096,)
 #: Bumped when the drawing changes, so kept pictures are drawn again.
-VERSION = 2
+VERSION = 3
 #: The widest globe texture: the World map's relief at tile level 2
 #: (thirty-two tiles); up to 2,048 wide it is drawn from level 1 (eight).
 GLOBE_MAX_PX = 4096
@@ -61,6 +61,9 @@ WEBP_QUALITY = 88
 #: The Library's pictures of a world's art (:func:`cover`), in pixels
 #: across: a card, the Continue band, and the band on a 4K screen.
 COVER_SIZES = (720, 1600, 2560)
+#: The shape of the card and the band a cover fills (web/styles.css
+#: ``.card-media``, library-workspace.css), width over height.
+COVER_ASPECT = 2.0
 #: The world's whole illustrated atlas plate, unlabelled first: on a card
 #: or the Continue band names at a tenth of their size are noise, and the
 #: art is the drawing (world/plates.py ``WORLD_PLATE_FILENAME``).
@@ -220,12 +223,39 @@ def _cover(world_dir: str, path: str, size: int) -> bytes:
         height = round(image.width * share)
         if 0 < height < image.height:
             image = image.crop((0, 0, image.width, height))
+    image = _card_shape(image)
     if image.width > size:
         image = image.resize((size, max(1, round(image.height * size / image.width))),
                              Image.Resampling.LANCZOS)
     buffer = io.BytesIO()
     image.save(buffer, format="WEBP", quality=WEBP_QUALITY, method=4)
     return buffer.getvalue()
+
+
+def _card_shape(image):
+    """``image`` widened or heightened to COVER_ASPECT with its own edge
+    colour, centred: the card fills its frame with the picture, and a plate
+    whose map is a little taller than the card cut the top and bottom of the
+    world off (1.0 re-audit 2)."""
+    import numpy as np
+    from PIL import Image
+    width, height = image.size
+    wide = max(width, round(height * COVER_ASPECT))
+    high = max(height, round(width / COVER_ASPECT))
+    if (wide, high) == (width, height):
+        return image
+    # The plate's paper: its four corners a little inside the neatline,
+    # outside a whole-world map's oval.
+    pixels = np.asarray(image)
+    x0, x1 = int(width * 0.02), max(int(width * 0.06), int(width * 0.02) + 1)
+    y0, y1 = int(height * 0.02), max(int(height * 0.06), int(height * 0.02) + 1)
+    corners = np.concatenate([pixels[a:b, c:d].reshape(-1, 3)
+                              for a, b in ((y0, y1), (height - y1, height - y0))
+                              for c, d in ((x0, x1), (width - x1, width - x0))])
+    edge = tuple(int(v) for v in np.median(corners, axis=0))
+    framed = Image.new("RGB", (wide, high), edge)
+    framed.paste(image, ((wide - width) // 2, (high - height) // 2))
+    return framed
 
 
 def rim_share(disc) -> float:

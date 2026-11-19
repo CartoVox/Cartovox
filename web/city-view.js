@@ -121,7 +121,7 @@ export class CityView extends EventTarget{
   const palette=header?.style?.palette;
   if(palette&&STYLES[palette]&&palette!==this.style)this._setStyle(palette);
   this.clearCache();
-  if(this.toolbar)this.toolbar.hidden=false;
+  if(this.toolbar){this.toolbar.hidden=false;this.toolbar.classList.remove('is-waiting');this.toolbar.inert=false;}
   this.fit();
   this._legendSoon();
  }
@@ -549,7 +549,13 @@ export class CityView extends EventTarget{
   bar.append(label,key,places,exp,menu);
   // The map's own pointer and key handling never sees clicks on its tools.
   for(const type of ['pointerdown','wheel','keydown'])bar.addEventListener(type,event=>event.stopPropagation());
-  if(this.toolsHost){bar.classList.add('is-docked');this.toolsHost.append(bar);}
+  // Docked beside the map, it holds its place, greyed and out of reach, until the
+  // first city: hidden, the toolbar grew a row and pushed the map down the moment
+  // a city was drawn (the app's [hidden] rule outranks any keep-its-room rule).
+  if(this.toolsHost){
+   bar.classList.add('is-docked','is-waiting');bar.hidden=false;bar.inert=true;
+   this.toolsHost.append(bar);
+  }
   else this.host.append(bar);
   this.toolbar=bar;this.styleSelect=select;this.keyToggle=key;
   this._showStyle();

@@ -6,6 +6,8 @@ since Delta V16.
 
 ## Settings and the app
 
+- The title screen's planet has a clean edge: no white sun dot on its
+  ocean, a thinner rim of air, and no warm haze in the sky beside it.
 - Help opens on its pictures: three large cards for the World map, the
   atlas and the table, then a row of smaller ones, each taking you to its
   chapter. The chapters read as one column at a comfortable width, and
@@ -828,13 +830,13 @@ since Delta V16.
   flowing lines, red where they carry warm water and blue where cold, wider
   where they are stronger, over a sea tinted by how much warmer or colder
   it is than its latitude. Each Winds map shows the season's winds as
-  flowing lines over its high and low pressure, with isobars, the highs and
-  lows lettered H and L, and a stipple where the season's rain is heavy.
-  The land is quiet paper with the map's own coast and light, and both
-  keys sit in the map's key panel in the same colours as the map. On the
-  World map in any projection other than the plain rectangle, currents and
-  winds now show these flowing lines too (before, only their colours), and
-  the Winds maps show their isobars at every zoom.
+  dark flowing lines over a faint tint of its high and low pressure, with
+  the land's own relief showing through, isobars every 8 hPa (every 4 hPa
+  once you zoom in), the highs and lows lettered H and L, and a stipple
+  where the season's rain is heavy. Both keys sit in the map's key panel
+  in the same colours as the map. On the World map in any projection other
+  than the plain rectangle, currents and winds now show these flowing lines
+  too (before, only their colours).
 
 - The World overview tells you, in plain words, how the world you built
   compares with the preview you picked ("The finished world kept all 3 of
@@ -1051,6 +1053,9 @@ since Delta V16.
 
 ## Speed and memory
 
+- The Ocean currents and Winds maps open in under a second the first time
+  you look at them (about 0.8 s on a Quick world, where they took 3 to 4
+  seconds), and at once after that.
 - Opening a world from the Library shows its map in well under a second,
   even while the app is still reopening your last world or drawing another
   world's atlas plates, and Resume goes straight to the map instead of
@@ -1199,6 +1204,13 @@ since Delta V16.
 
 ## Campaigns and the tabletop
 
+- The campaign template cards each frame their start in their own way:
+  City intrigue close on its capital's streets, One-shot on its place,
+  Sandbox hexcrawl wide over the wilds round its town, so two starts near
+  each other no longer show the same stretch of coast.
+- The City builder's toolbar keeps its height from the start: the map's
+  style, key, places and export buttons wait, greyed, in their row before
+  the first city, so the map no longer jumps down when a city is drawn.
 - The City builder gives the map the window, with settings and inspection
   panels you can fold away. Level towns can grow around surveyed blocks,
   river crossings can join two neighbourhoods, and hillside quarters lay
@@ -1442,6 +1454,9 @@ since Delta V16.
 
 ## Saving, updating and the Library
 
+- Library cards and the Continue band always show a world's whole
+  illustrated map: one whose shape differs from the card's is set on its
+  own paper, never cut to fit.
 - Library cards no longer show region and continent map sizes unless the
   shelf is sorted by size, and a world's last build reads "Built in
   1m 25s · Quick" in the Library and the World overview.

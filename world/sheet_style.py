@@ -81,23 +81,31 @@ CURRENT_ANOMALY_LIMIT_C = 6.0
 CURRENT_COLD_INK = (28, 76, 142)
 CURRENT_PLAIN_INK = (62, 70, 80)
 CURRENT_WARM_INK = (170, 50, 34)
-#: The season's sea-level pressure anomaly, hPa, low to high, washed over
-#: sea and land alike (the land keeps its paper under it).
+#: The season's sea-level pressure anomaly, hPa, low to high: a faint tint
+#: under the winds, not a weather chart. Its sea takes PRESSURE_SEA_WASH of
+#: it and its land PRESSURE_LAND_WASH, so the land keeps its own lit ground.
 PRESSURE_STOPS = (
-    (-16.0, (96, 126, 170)),
-    (-8.0, (154, 180, 206)),
-    (-2.0, (211, 221, 227)),
+    (-16.0, (122, 146, 178)),
+    (-8.0, (166, 188, 208)),
+    (-2.0, (214, 222, 227)),
     (0.0, (228, 229, 225)),
-    (2.0, (234, 225, 209)),
-    (8.0, (222, 189, 154)),
-    (16.0, (182, 124, 96)),
+    (2.0, (233, 226, 213)),
+    (8.0, (222, 198, 170)),
+    (16.0, (196, 156, 128)),
 )
 PRESSURE_LIMIT_HPA = 16.0
-#: Isobars every this many hPa, and the inks of the winds, the isobars,
-#: the highs' and lows' letters and the season's heavy rain.
-ISOBAR_STEP_HPA = 4.0
-WIND_INK = (38, 42, 50)
-ISOBAR_INK = (92, 88, 100)
+PRESSURE_SEA_WASH = 0.75
+PRESSURE_LAND_WASH = 0.3
+#: Isobars every this many hPa on a whole-world picture and a World map at
+#: fit, and every ISOBAR_FINE_STEP_HPA once the World map is zoomed until
+#: the world is ISOBAR_FINE_FROM_PX screen pixels across; and the inks of
+#: the winds, the isobars, the highs' and lows' letters and the season's
+#: heavy rain.
+ISOBAR_STEP_HPA = 8.0
+ISOBAR_FINE_STEP_HPA = 4.0
+ISOBAR_FINE_FROM_PX = 4000.0
+WIND_INK = (30, 36, 52)
+ISOBAR_INK = (112, 108, 118)
 HIGH_INK = (150, 76, 52)
 LOW_INK = (48, 82, 140)
 RAIN_INK = (34, 112, 124)
@@ -191,6 +199,6 @@ def winds_key():
         "gradient": _gradient_stops(PRESSURE_STOPS, -limit, limit), "log": False,
         "swatches": [
             {"label": "Prevailing wind", "colour": _hex(WIND_INK)},
-            {"label": "Isobar, every 4 hPa", "colour": _hex(ISOBAR_INK)},
+            {"label": "Isobar, every 8 hPa (4 hPa zoomed in)", "colour": _hex(ISOBAR_INK)},
         ],
     }

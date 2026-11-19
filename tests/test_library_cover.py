@@ -61,9 +61,14 @@ def test_the_cover_drops_the_key_band_and_is_never_enlarged(tmp_path):
     world = _plate_world(tmp_path / "w")
     image = Image.open(io.BytesIO(tp.cover(str(world), 720)))
     assert image.format == "WEBP"
-    # 200 tall less the 20-pixel band: the map and its frame, 180 of 400.
-    assert image.size == (400, 180)
-    assert image.getpixel((200, 175))[2] > 100, "the band is gone, the sea stays"
+    # 200 tall less the 20-pixel band: the map and its frame, 180 of 400,
+    # set on its own edge colour in the card's 2:1, so the card's cover
+    # crop cuts nothing.
+    assert image.size == (400, 200)
+    assert image.getpixel((200, 185))[2] > 100, "the band is gone, the sea stays"
+    tall = _plate_world(tmp_path / "tall", width=300, height=200)
+    picture = Image.open(io.BytesIO(tp.cover(str(tall), 720)))
+    assert picture.size == (360, 180), "a taller map is set in the card's shape whole"
     with pytest.raises(ValueError):
         tp.cover(str(world), 999)
     with pytest.raises(tp.NotPictured):

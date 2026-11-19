@@ -1521,8 +1521,8 @@ from .sheet_style import (  # noqa: E402 - the sheets' colours, shared with thei
     settlement_key)
 from .sheet_style import (  # noqa: E402 - the flow sheets' colours, shared with their keys
     CURRENT_ANOMALY_STOPS, CURRENT_COLD_INK, CURRENT_PLAIN_INK, CURRENT_WARM_INK,
-    FLOW_LAND, HIGH_INK, ISOBAR_INK, ISOBAR_STEP_HPA, LOW_INK, PRESSURE_STOPS,
-    RAIN_FROM_MM, RAIN_FULL_MM, RAIN_INK, WIND_INK)
+    FLOW_LAND, HIGH_INK, ISOBAR_INK, ISOBAR_STEP_HPA, LOW_INK, PRESSURE_LAND_WASH,
+    PRESSURE_STOPS, RAIN_FROM_MM, RAIN_FULL_MM, RAIN_INK, WIND_INK)
 
 SUITABILITY_RAMP = _ramp(SUITABILITY_STOPS)
 LANDMARK_GROUND_RAMP = _ramp(LANDMARK_GROUND_STOPS)
@@ -2008,9 +2008,16 @@ PRESSURE_RAMP = _ramp(PRESSURE_STOPS)
 #: Streamlines a sheet's width holds side by side: the currents', the winds'.
 CURRENT_LINES_ACROSS = 84
 WIND_LINES_ACROSS = 60
+#: A wind's streamline width, points: this much, and this much more by the
+#: square root of its strength against the season's 85th percentile.
+WIND_WIDTH_PT = (0.6, 0.7)
 #: A streamline's step, in cells of its field, and how far it may run each
-#: way from its seed, in separations.
+#: way from its seed, in separations. The step grows with the separation
+#: (STREAM_STEP_SHARE of one): a line's bends are a separation or more
+#: across, and a Quick sheet's thirty steps a separation took half a second
+#: of the currents' first view; ten draw them as smooth.
 STREAM_STEP_CELLS = 0.4
+STREAM_STEP_SHARE = 0.1
 STREAM_REACH = 24.0
 #: The ground a drawn line keeps to itself, as a share of a separation:
 #: another line stops where it reaches it.
@@ -2121,7 +2128,7 @@ def _stream_lines(dx, dy, speed, *, separation, floor, blocked=None):
     so a world draws the same lines on every machine."""
     rows, columns = dx.shape
     sep = max(float(separation), 1.0)
-    step = STREAM_STEP_CELLS
+    step = max(STREAM_STEP_CELLS, STREAM_STEP_SHARE * sep)
     steps = max(4, int(round(STREAM_REACH * sep / step)))
     rng = np.random.default_rng(20261119)
     sx, sy = np.meshgrid(np.arange(sep / 2.0 - 0.5, columns - 0.5, sep),
@@ -2396,7 +2403,7 @@ def render_winds(grid, land, season_name, data, out_path, *, elev=None):
     scale, ink = _flow_sheet(grid, land)
     pressure = _smooth(_on_cells(data["pressure"], land.shape), 1.0)
     image = _flow_ground(grid, elev, land, scale, PRESSURE_RAMP(pressure).astype(np.float32),
-                         ink.unit, land_share=0.45, isobars=pressure)
+                         ink.unit, land_share=PRESSURE_LAND_WASH, isobars=pressure)
     ss, unit = ink.ss, ink.unit
 
     if data.get("precip_mm") is not None:
@@ -2420,7 +2427,8 @@ def render_winds(grid, land, season_name, data, out_path, *, elev=None):
     lines = _stream_lines(dx, dy, speed, separation=separation, floor=0.04 * reference)
 
     def width_pt(x, y):
-        return 0.4 + 0.55 * np.sqrt(np.clip(_bilinear(speed, x, y) / reference, 0.0, 3.0))
+        return WIND_WIDTH_PT[0] + WIND_WIDTH_PT[1] * np.sqrt(
+            np.clip(_bilinear(speed, x, y) / reference, 0.0, 3.0))
 
     def colour(x, y):
         return np.broadcast_to(np.asarray(WIND_INK, dtype=np.float64), (len(x), 3))

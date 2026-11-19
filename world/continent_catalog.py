@@ -40,7 +40,8 @@ from typing import Any, Callable, Dict, List, Mapping, NamedTuple, Optional, Tup
 
 import numpy as np
 
-from .sheet_style import CURRENT_ANOMALY_STOPS, PRESSURE_STOPS, ramp_colours, ramp_gradient
+from .sheet_style import (CURRENT_ANOMALY_STOPS, PRESSURE_LAND_WASH, PRESSURE_SEA_WASH,
+                          PRESSURE_STOPS, ramp_colours, ramp_gradient)
 
 #: Pixels painted round a tile and cut off, so painters' edge rules (a
 #: border drawn where a class meets the picture's edge) never show.
@@ -92,6 +93,7 @@ DETAIL: Dict[str, str] = {
 FIGURES: Dict[str, Dict[str, Any]] = {
     "winds": {"title": "Pressure & winds", "group": "water_air", "cmap": "RdBu_r",
               "stops": PRESSURE_STOPS, "low": -16.0, "high": 16.0, "where": "all",
+              "wash": {"sea": PRESSURE_SEA_WASH, "land": PRESSURE_LAND_WASH},
               "seasonal": True, "unit": "Pressure above or below average (hPa)"},
     "currents": {"title": "Ocean currents", "group": "water_air", "field": "sst_anomaly",
                  "cmap": "RdBu_r", "stops": CURRENT_ANOMALY_STOPS, "low": -6.0, "high": 6.0,
@@ -1375,6 +1377,11 @@ def _paint_figure(view: str, fields: Mapping[str, np.ndarray], ground: Mapping[s
     else:
         painted = colormaps[row["cmap"]](np.nan_to_num(t))[..., :3] * 255.0
     lit = painted * (0.82 + 0.22 * ground["shade"][..., None])
+    if row.get("wash"):
+        # A faint tint over the map's own ground, the land fainter still,
+        # so the land reads as land under it.
+        share = np.where(land, row["wash"]["land"], row["wash"]["sea"])[..., None]
+        lit = rgb * (1.0 - share) + lit * share
     shown = np.isfinite(values)
     if row["where"] == "sea":
         shown &= ~land
