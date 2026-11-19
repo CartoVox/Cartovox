@@ -120,7 +120,7 @@ def geography_svg(source: Any, plan_data: Dict[str, Any], layer_ids: Sequence[st
             _group(root, "coastline", "Coastline",
                    {"fill": "none", "stroke": _hex(colour), "stroke-width": width_of("coastline", 1.4),
                     "stroke-linejoin": "round", "stroke-linecap": "round"},
-                   _paths(coast_polylines(source, cache), plan_data))
+                   _paths(coast_polylines(source, cache, plan_data), plan_data))
             _coast_look(root, source, plan_data, cache, colour, float(width_of("coastline", 1.4)))
         elif layer == "contours":
             lines = cartography.contour_lines(source, plan_data["appearance"]["contour_interval"], cache)

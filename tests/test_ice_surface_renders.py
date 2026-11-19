@@ -163,7 +163,7 @@ def test_painted_sheets_stand_dunes_along_a_coastal_belt_and_only_there(worlds):
     shore = ill._coastal_dunes(coast, plan, {}, 1024 / ill.MOUNTAIN_WIDTH_DIVISOR)
     row, col = ill._grid_index(coast, shore["x"] / 1024.0, shore["y"] / 512.0, plan)
     # Each stands on the sheet's land, at the belt or a cell from it.
-    land = rs.sample_continuous(coast.land_elevation, (0, 0, coast.columns, coast.rows), (1024, 512)) > 0
+    land = rs._Window(coast, plan, {"x": 0, "y": 0, "width": 1024, "height": 512}, None).land
     assert land[shore["y"].astype(int), shore["x"].astype(int)].all()
     belt = np.asarray(coast.dune_type) == COASTAL
     near = belt | np.roll(belt, 1, 0) | np.roll(belt, -1, 0) | np.roll(belt, 1, 1) | np.roll(belt, -1, 1)

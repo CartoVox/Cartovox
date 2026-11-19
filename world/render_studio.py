@@ -47,7 +47,9 @@ import math
 import os
 import tempfile
 import xml.etree.ElementTree as ET
+from collections import OrderedDict
 from collections.abc import Mapping
+from types import SimpleNamespace
 from typing import (Any, Callable, Dict, Iterable, Iterator, List, Optional,
                     Sequence, Tuple)
 
@@ -142,7 +144,7 @@ LAYERS: Tuple[Dict[str, Any], ...] = (
     {"id": "contours", "label": "Elevation contours", "kind": "ink",
      "note": "Measured land-elevation isolines at the chosen interval in metres."},
     {"id": "coastline", "label": "Coastline", "kind": "ink",
-     "note": "Marching-squares contour of elevation at the datum."},
+     "note": "The drawn coast, half way between land and sea cells, with a hand-drawn edge finer than a cell; never past a cell's centre."},
     {"id": "mountains", "label": "Mountains, hills and volcanoes", "kind": "symbol",
      "note": "Hand-drawn mountain, hill and volcano glyphs placed by saved relief and volcanic ground, "
              "with snow caps above each biome's snowline. Artwork; the terrain underneath is unchanged."},
@@ -1139,6 +1141,207 @@ def sheet_factors(plan_data: Dict[str, Any]) -> Tuple[float, float, float, float
 
 
 # ---------------------------------------------------------------------------
+# The drawn coast and the light
+# ---------------------------------------------------------------------------
+#
+# A sheet's coast used to be where the bicubic of the land-signed heights
+# crossed zero. Between a rim 1 m high and a sea 4 km deep that is a hair
+# from the land cells' centres, so the fill hugged the cells' staircase and
+# the coastline's ink, traced on the cells, ran a fraction of a cell beside
+# it: at 4x a pale rim stood between the two. Every sheet now draws its coast
+# as the World map does (world/coastline.py): where the land's smoothed sign
+# crosses zero, read along the world's seeded fractal edge, finer as the
+# sheet is drawn larger and never past a saved cell's centre. The fill's
+# edge, the coastline's ink, its water lines and the vector coast are all
+# that one line, anti-aliased from the sign's own distance in pixels.
+#
+# Each side is drawn from its own heights (the land's carried a few cells
+# out to sea, the sea floor's carried inland), so the shading has no cliff
+# at the coast, and the relief is lit by the map's one light
+# (world/relief_light.py) with relief finer than a cell
+# (world/relief_detail.py) once a cell spans a few pixels. Display only:
+# no saved field is read differently by anything else.
+
+#: Where a plain reading of the sign is this whole, the fractal edge cannot
+#: reach the line (as world/map_tiles.py ``EDGE_BAND_SIGN``).
+EDGE_BAND_SIGN = 0.98
+
+#: The sea floor softened over this many cells before it is drawn, so a
+#: shelf's edge is no staircase of pale squares (map_tiles' own softening).
+SEA_SOFTENING_CELLS = 0.8
+
+#: The most lattice points a sheet's vector coast is traced on, and the
+#: finest lattice: a few pixels a step is as fine as a drawn line needs.
+COAST_TRACE_SAMPLES = 8_000_000
+COAST_TRACE_STEP_PX = 2.5
+
+
+class _CoastParts:
+    """What a sheet's coast and light are read from, made once per world:
+    the land's and the lakes' sign fields, each side's own heights, the
+    envelope the finer relief keeps within, and the light's ambient and
+    valley terms on the cells."""
+
+    def __init__(self, source: "Source"):
+        from . import coastline, relief_detail, relief_light
+        from .map_tiles import _extend
+        cells = land_heights(source) > 0.0
+        self.cells = cells
+        self.sign = coastline.sign_field(cells)
+        self.lake_sign = coastline.sign_field(np.asarray(source.lake, dtype=bool))
+        sea_floor = source.elevation if source.walls is None else source.walls.sea_floor
+        # Each side's own heights, carried a few cells past the coast, so a
+        # sampler beside it reads one side only.
+        self.land_bed = _extend(source.elevation, cells)
+        self.land_surface = (self.land_bed if source.surface is source.elevation
+                             else _extend(source.surface, cells))
+        self.sea = coastline._smooth(_extend(sea_floor, ~cells), SEA_SOFTENING_CELLS)
+        self.low, self.high = relief_detail.envelope(self.land_surface)
+        rows = source.rows
+        sheet = getattr(source, "sheet", None)
+        if sheet is not None:
+            km_y = sheet.height_km / rows
+            km_x = np.full(rows, sheet.width_km / source.columns)
+        else:
+            km_y = math.pi * source.radius_km / rows
+            latitude = np.deg2rad(90.0 - (np.arange(rows) + 0.5) * 180.0 / rows)
+            km_x = np.maximum(2.0 * km_y * np.cos(latitude), 1e-3)
+        terms = relief_light.cell_terms(np.where(cells, self.land_surface, self.sea), cells,
+                                        km_x, km_y)
+        self.ambient, self.valley = terms["ambient"], terms["valley"]
+        # An author's crisp edges (world/crisp_coasts.py), drawn exactly.
+        from .crisp_coasts import world_edges
+        self.edges, self.edges_radius_km = world_edges(source.world_dir)
+
+
+def coast_parts(source: "Source") -> _CoastParts:
+    """The world's coast and light parts, made on first use and kept on it."""
+    parts = getattr(source, "_coast_parts", None)
+    if parts is None:
+        parts = _CoastParts(source)
+        source._coast_parts = parts
+    return parts
+
+
+def read_sign(field: np.ndarray, box: Sequence[float], size: Tuple[int, int],
+              columns: int, cell_px: float, *, salt: int = 0) -> np.ndarray:
+    """A sign field (world/coastline.py ``sign_field``) at a window's
+    pixels, along the world's seeded fractal edge where one shows: read
+    plainly, then read again through ``fractal_warp`` in the band along the
+    line. ``box`` is in cell units as ``sample_continuous`` takes it; the
+    edge is laid on the world's own cells, so neighbouring tiles, a preview
+    and a regional sheet of the same ground draw the same coast."""
+    from . import coastline
+    sign = sample_continuous(field, box, size).astype(np.float32)
+    if not coastline.fractal_shows(cell_px):
+        return sign
+    near = np.abs(sign) < EDGE_BAND_SIGN
+    if not near.any():
+        return sign
+    ys, xs = np.nonzero(near)
+    # Each pixel's centre in cells, a cell's centre at a whole number.
+    gx = box[0] - 0.5 + (xs + 0.5) * (box[2] - box[0]) / size[0]
+    gy = box[1] - 0.5 + (ys + 0.5) * (box[3] - box[1]) / size[1]
+    warp = coastline.fractal_warp(gx, gy, columns, cell_px,
+                                  salt=coastline.FRACTAL_SALT + salt)
+    sign[ys, xs] = coastline.sample_cubic(field, *warp)
+    return sign
+
+
+def edge_distance(sign: np.ndarray) -> np.ndarray:
+    """A sign field's signed distance from its zero line, in pixels,
+    positive inside: the sign over its own slope, which is exact beside the
+    line and only has to be large far from it."""
+    rows_slope, columns_slope = np.gradient(np.asarray(sign, dtype=np.float32))
+    slope = np.hypot(rows_slope, columns_slope)
+    return (sign / np.maximum(slope, 1e-3)).astype(np.float32)
+
+
+def edge_cover(sign: np.ndarray) -> np.ndarray:
+    """How much of each pixel lies inside a sign field's line, 0 to 1: an
+    anti-aliased fill edge."""
+    return np.clip(0.5 + edge_distance(sign), 0.0, 1.0)
+
+
+def _crisp_sign(source: "Source", parts: _CoastParts, sign: np.ndarray,
+                box: Sequence[float], size: Tuple[int, int]) -> np.ndarray:
+    """``sign`` with an author's crisp edges drawn exactly where the saved
+    cells agree with them (world/crisp_coasts.py ``drawn_coast``)."""
+    if not parts.edges:
+        return sign
+    from .crisp_coasts import RAMP_M_PER_CELL, drawn_coast
+    gx = box[0] - 0.5 + (np.arange(size[0]) + 0.5) * (box[2] - box[0]) / size[0]
+    gy = box[1] - 0.5 + (np.arange(size[1]) + 0.5) * (box[3] - box[1]) / size[1]
+    columns, rows = source.columns, source.rows
+    lon = -180.0 + (gx + 0.5) * 360.0 / columns
+    lat = 90.0 - (gy + 0.5) * 180.0 / rows
+    cx = np.rint(gx).astype(np.int64) % columns
+    cy = np.clip(np.rint(gy).astype(np.int64), 0, rows - 1)
+    cell_lon = -180.0 + (cx + 0.5) * 360.0 / columns
+    cell_lat = 90.0 - (cy + 0.5) * 180.0 / rows
+    cell_km = math.pi * float(parts.edges_radius_km) / rows
+    lat2, lon2 = np.broadcast_arrays(lat[:, None], lon[None, :])
+    clat2, clon2 = np.broadcast_arrays(cell_lat[:, None], cell_lon[None, :])
+    drawn = drawn_coast(sign * RAMP_M_PER_CELL, lat2, lon2, clat2, clon2,
+                        parts.cells[np.ix_(cy, cx)], parts.edges,
+                        parts.edges_radius_km, cell_km)
+    return np.clip(drawn / RAMP_M_PER_CELL, -1.0, 1.0).astype(np.float32)
+
+
+#: Ground readings kept per world for the last few windows: a sheet is drawn
+#: layer by layer, so a sheet of one or two tiles reads its ground once.
+GROUND_MEMO = 2
+
+
+def ground_reading(source: "Source", box: Sequence[float], size: Tuple[int, int],
+                   cell_px: float, cells_x: np.ndarray, cells_y: np.ndarray) -> SimpleNamespace:
+    """The drawn coast, each side's heights, the lakes and salt pans at a
+    window's pixels (``box`` in cells, ``size`` in pixels, ``cell_px``
+    pixels a cell; ``cells_x``, ``cells_y`` each pixel's centre in cells),
+    kept for the last GROUND_MEMO windows of the world."""
+    key = (tuple(round(float(v), 6) for v in box), tuple(int(v) for v in size),
+           round(float(cell_px), 6))
+    memo = getattr(source, "_ground_memo", None)
+    if memo is None:
+        memo = source._ground_memo = OrderedDict()
+    if key in memo:
+        memo.move_to_end(key)
+        return memo[key]
+    from .map_tiles import _within_cells
+    parts = coast_parts(source)
+    # The coast: the land's smoothed sign along the world's fractal edge
+    # (world/coastline.py), and an author's crisp edges as drawn.
+    coast = _crisp_sign(source, parts, read_sign(parts.sign, box, size, source.columns, cell_px),
+                        box, size)
+    land = coast > 0.0
+
+    # Each side from its own heights, held within the four cells round each
+    # pixel (a bicubic rings past a step), the sea floor softened.
+    def side(field):
+        return _within_cells(sample_continuous(field, box, size), field, cells_x, cells_y)
+    sea = sample_continuous(parts.sea, box, size)
+    elevation = np.where(land, side(parts.land_bed), sea).astype(np.float32)
+    surface = (elevation if parts.land_surface is parts.land_bed else
+               np.where(land, side(parts.land_surface), sea).astype(np.float32))
+    built = None
+    walls = getattr(source, "walls", None)
+    if walls is not None:
+        flat = surface is elevation
+        elevation, built = walls.stand(elevation, land,
+                                       lambda field: sample_categorical(field, box, size))
+        surface = elevation if flat else np.where(built, elevation, surface)
+    # Lakes as the coast is: a smoothed sign with its own fractal edge.
+    lake_sign = read_sign(parts.lake_sign, box, size, source.columns, cell_px, salt=1)
+    reading = SimpleNamespace(coast=coast, land=land, elevation=elevation, surface=surface,
+                              built=built, lake_sign=lake_sign, lake=lake_sign > 0.0,
+                              salt_pan=sample_mask(source.salt_pan, box, size))
+    memo[key] = reading
+    while len(memo) > GROUND_MEMO:
+        memo.popitem(last=False)
+    return reading
+
+
+# ---------------------------------------------------------------------------
 # Layer drawing
 # ---------------------------------------------------------------------------
 
@@ -1177,29 +1380,20 @@ class _Window:
                     wx0 + (self.origin[0] + self.size[0]) * sx,
                     wy0 + (self.origin[1] + self.size[1]) * sy)
 
-        walls = getattr(source, "walls", None)
-        self.elevation = sample_continuous(
-            source.elevation if walls is None else walls.sea_floor, self.box, self.size)
-        surface = getattr(source, "surface", source.elevation)
-        self.surface = (self.elevation if surface is source.elevation else
-                        sample_continuous(surface, self.box, self.size))
-        coast = land_heights(source)
-        self.land = (self.elevation if coast is source.elevation else
-                     sample_continuous(coast, self.box, self.size)) > 0.0
-        #: The drawn pixels of a built island's paving (world/built_islands.py).
-        self.built = None
-        if walls is not None:
-            flat = self.surface is self.elevation
-            self.elevation, self.built = walls.stand(
-                self.elevation, self.land,
-                lambda field: sample_categorical(field, self.box, self.size))
-            self.surface = (self.elevation if flat else
-                            np.where(self.built, self.elevation, self.surface))
-        self.lake = sample_mask(source.lake, self.box, self.size)
-        self.salt_pan = sample_mask(source.salt_pan, self.box, self.size)
+        #: Sheet pixels a source cell spans: how fine the coast's edge and
+        #: the relief's detail are drawn.
+        self.cell_px = float(min(fx, fy))
+        # Each pixel's centre in cells, a cell's centre at a whole number.
+        self.cells_x = (self.box[0] - 0.5 + (np.arange(self.size[0]) + 0.5)
+                        * (self.box[2] - self.box[0]) / self.size[0])[None, :]
+        self.cells_y = (self.box[1] - 0.5 + (np.arange(self.size[1]) + 0.5)
+                        * (self.box[3] - self.box[1]) / self.size[1])[:, None]
+        self._ground = None
         self._biome = None
         self._canopy = None
         self._realm = None
+        self._land_cover = None
+        self._fine_surface = None
 
         # Ground per pixel follows the window: a regional sheet covers less
         # world in the same pixels, and every scale bar, shadow and stroke
@@ -1232,6 +1426,57 @@ class _Window:
                  self.box[2] * scale, self.box[3] * scale),
                 self.size)
 
+    def _read_ground(self) -> SimpleNamespace:
+        """The drawn coast, each side's heights and the lakes at this
+        window's pixels (``ground_reading``), read on first use: a layer of
+        names or furniture never pays for them."""
+        if self._ground is None:
+            self._ground = ground_reading(self.source, self.box, self.size, self.cell_px,
+                                          self.cells_x, self.cells_y)
+        return self._ground
+
+    @property
+    def parts(self) -> "_CoastParts":
+        return coast_parts(self.source)
+
+    @property
+    def coast(self) -> np.ndarray:
+        """The land's sign at each pixel, positive on land (``read_sign``)."""
+        return self._read_ground().coast
+
+    @property
+    def land(self) -> np.ndarray:
+        return self._read_ground().land
+
+    @property
+    def elevation(self) -> np.ndarray:
+        """The bed's heights, each side's own: the land's on land, the sea
+        floor's (softened) at sea."""
+        return self._read_ground().elevation
+
+    @property
+    def surface(self) -> np.ndarray:
+        """The ground as it is seen: the ice sheets' surface over the bed;
+        the very array ``elevation`` is in a world without ice."""
+        return self._read_ground().surface
+
+    @property
+    def built(self) -> Optional[np.ndarray]:
+        """The drawn pixels of a built island's paving (world/built_islands.py)."""
+        return self._read_ground().built
+
+    @property
+    def lake_sign(self) -> np.ndarray:
+        return self._read_ground().lake_sign
+
+    @property
+    def lake(self) -> np.ndarray:
+        return self._read_ground().lake
+
+    @property
+    def salt_pan(self) -> np.ndarray:
+        return self._read_ground().salt_pan
+
     @property
     def biome(self) -> np.ndarray:
         if self._biome is None:
@@ -1260,6 +1505,52 @@ class _Window:
                 np.asarray(self.source.realm, dtype=np.int64),
                 self.box, self.size)
         return self._realm
+
+    @property
+    def land_cover(self) -> np.ndarray:
+        """How much of each pixel is land, 0 to 1: the fills' anti-aliased
+        edge along the drawn coast."""
+        if self._land_cover is None:
+            self._land_cover = edge_cover(self.coast)
+            if self.built is not None:
+                self._land_cover = np.where(self.built, 1.0, self._land_cover)
+        return self._land_cover
+
+    @property
+    def fine_surface(self) -> np.ndarray:
+        """The ground as it is seen, with relief finer than a cell on the
+        land once a cell spans a few pixels (world/relief_detail.py): a
+        share of the local relief, held within the saved heights round each
+        point. What the land is tinted and lit by; contours, the tilted
+        camera and every reading keep the saved heights."""
+        if self._fine_surface is None:
+            from . import relief_detail
+            from .map_tiles import _fine_relief, sample_linear
+            surface = self.surface
+            fine = _fine_relief(self.cells_x, self.cells_y, self.source.columns, self.cell_px)
+            if fine is not None:
+                low = sample_linear(self.parts.low, self.box, self.size)
+                high = sample_linear(self.parts.high, self.box, self.size)
+                detailed = relief_detail.add(surface, fine, low, high, relief_detail.LAND_SHARE)
+                # Detail never takes ground above the datum below it: a
+                # tint's step at zero would be drawn as speckle.
+                detailed = np.where(surface > 0.0, np.maximum(detailed, 1.0), detailed)
+                ground = self.land if self.built is None else self.land & ~self.built
+                surface = np.where(ground, detailed, surface)
+            self._fine_surface = surface
+        return self._fine_surface
+
+    def light(self) -> np.ndarray:
+        """The map's one light (world/relief_light.py) at this window's
+        pixels, 0 to 1, flat open ground at ``flat_light``: four suns on the
+        seen ground's own slopes at each pixel's real size, the sky's
+        openness and the valley floors from the world's cells."""
+        from . import relief_light
+        east, south = relief_light.slopes(self.fine_surface, self.km_per_pixel_x[:, 0],
+                                          float(self.km_per_pixel_y), wrap=False)
+        ambient = sample_continuous(self.parts.ambient, self.box, self.size)
+        valley = np.where(self.land, sample_continuous(self.parts.valley, self.box, self.size), 0.0)
+        return relief_light.shaded(relief_light.hillshade(east, south), ambient, valley)
 
     def hillshade(self, exaggeration: float = 5.0, azimuth_deg: float = 315.0,
                   altitude_deg: float = 42.0) -> np.ndarray:
@@ -1392,9 +1683,9 @@ def _layer_land(window: _Window) -> np.ndarray:
         tinted = _tint_stops(window, 0)
         if tinted is not None:
             from .map_appearance import land_band_fill
-            rgb = land_band_fill(window.surface, tinted)
+            rgb = land_band_fill(window.fine_surface, tinted)
         else:
-            rgb = land_ramp(window.surface, stops)
+            rgb = land_ramp(window.fine_surface, stops)
         if window.surface is not window.elevation:
             from .ice_sheets import wash_ice_sheets
             rgb = wash_ice_sheets(rgb, window.land,
@@ -1414,7 +1705,7 @@ def _layer_land(window: _Window) -> np.ndarray:
         if map_print_looks.look_of(window.plan) == "portolan":
             rgb = map_print_looks.red_shore(window, rgb)
         rgb = window.paint_texture(rgb, "land")
-    return _rgba(rgb, window.land.astype(np.float64))
+    return _rgba(rgb, window.land_cover)
 
 
 def _has_built_ground(source) -> bool:
@@ -1458,21 +1749,25 @@ def _layer_biomes(window: _Window) -> np.ndarray:
         except ValueError:
             continue
         rgb = window.paint_texture(rgb, slot, mask=(window.biome == wanted))
-    return _rgba(rgb, window.land.astype(np.float64))
+    return _rgba(rgb, window.land_cover)
 
 
 def _layer_relief(window: _Window) -> np.ndarray:
     cfg = window.source.cfg
     exaggeration = float(getattr(cfg, "hillshade_exaggeration", 5.0))
     azimuth = float(getattr(cfg, "hillshade_azimuth_deg", 315.0))
-    shade = window.hillshade(exaggeration, azimuth)
     # A woodcut engraves its relief and a chart hachures it, in place of
     # the shading (world/map_print_looks.py).
     look = map_print_looks.look_of(window.plan)
     if look == "woodcut":
-        return map_print_looks.engraved_relief(window, shade)
+        return map_print_looks.engraved_relief(window, window.hillshade(exaggeration, azimuth))
     if look == "admiralty":
         return map_print_looks.hachured_relief(window)
+    # The map's one light (world/relief_light.py): four suns on the seen
+    # ground's slopes, finer than a cell where a cell spans a few pixels,
+    # with the sky's openness and the valley floors. Each side is lit on its
+    # own heights, so no coast is shaded as a cliff into the sea floor.
+    shade = window.light()
     # Grey with alpha, meant to be multiplied: 0.5 grey is neutral, so the
     # layer darkens slopes facing away and lightens those facing the light
     # without carrying any colour of its own.
@@ -1486,7 +1781,7 @@ def _layer_relief(window: _Window) -> np.ndarray:
     if quality != "off":
         from .relief_depth import depth_shade
         value = value * depth_shade(
-            window.surface,
+            window.fine_surface,
             metres_per_pixel_x=window.km_per_pixel_x * 1000.0,
             metres_per_pixel_y=window.km_per_pixel_y * 1000.0,
             azimuth_deg=azimuth,
@@ -1495,7 +1790,8 @@ def _layer_relief(window: _Window) -> np.ndarray:
             strength=float(appearance.get("relief_depth_strength", 1.0)))
 
     rgb = np.repeat(np.clip(value, 0.0, 1.0)[..., None] * 255.0, 3, axis=-1)
-    alpha = np.where(window.land, 0.85, 0.35)
+    # The land's share and the sea's, met along the drawn coast.
+    alpha = 0.35 + 0.5 * window.land_cover
     return _rgba(rgb, alpha)
 
 
@@ -1523,7 +1819,8 @@ def _layer_lakes(window: _Window) -> np.ndarray:
     rgb[...] = np.array(water_inks(window.plan.get("map_style"), window.plan)["lake"], dtype=np.float64)
     rgb = np.where(window.salt_pan[..., None],
                    np.array([226, 222, 208], dtype=np.float64), rgb)
-    alpha = (window.lake | window.salt_pan).astype(np.float64)
+    # The lakes' edge anti-aliased from their own sign, as the coast's is.
+    alpha = np.maximum(edge_cover(window.lake_sign), window.salt_pan)
     return _rgba(rgb, alpha)
 
 
@@ -1685,19 +1982,58 @@ def _draw_polylines(window: _Window, polylines: Iterable[np.ndarray],
     return image
 
 
-def coast_polylines(source: "Source", cache: Dict[str, Any]) -> List[np.ndarray]:
-    """The coastline in (column, row) cell units, traced once per sheet."""
-    if cache.get("coast") is None:
-        cache["coast"] = contour_polylines(getattr(source, "coast_ink", source.elevation), 0.0)
-    return cache["coast"]
+def coast_polylines(source: "Source", cache: Dict[str, Any],
+                    plan_data: Optional[Mapping[str, Any]] = None) -> List[np.ndarray]:
+    """The drawn coast in (column, row) cell units, a cell's centre at a
+    whole number, traced once per sheet: where the land's smoothed sign
+    crosses zero (world/coastline.py). Without ``plan_data`` it is traced on
+    the world's own cells; with it, at the sheet's precision -- a lattice
+    a few pixels a step over the sheet's window, read along the same
+    fractal edge the sheet's fill is drawn with -- so the vector coast of a
+    16K sheet is the line its pixels show."""
+    parts = coast_parts(source)
+    columns, rows = source.columns, source.rows
+    step, c0, r0, c1, r1, cell_px = 1, 0.0, 0.0, float(columns), float(rows), 1.0
+    if plan_data is not None:
+        fx, fy, x0, y0 = sheet_factors(dict(plan_data))
+        cell_px = float(min(fx, fy))
+        width = plan_data["resolution"]["width"]
+        height = plan_data["resolution"]["height"]
+        if not (plan_data.get("window") or {}).get("whole_world", True):
+            # A window's own cells and two round it, so a line leaving the
+            # sheet runs on to its edge.
+            c0, r0 = math.floor(x0) - 2.0, max(0.0, math.floor(y0) - 2.0)
+            c1, r1 = math.ceil(x0 + width / fx) + 2.0, min(float(rows), math.ceil(y0 + height / fy) + 2.0)
+        step = max(1, int(math.ceil(cell_px / COAST_TRACE_STEP_PX)))
+        budget = COAST_TRACE_SAMPLES / max((c1 - c0) * (r1 - r0), 1.0)
+        step = int(max(1, min(step, 16, math.floor(math.sqrt(budget)))))
+    key = ("coast", step, c0, r0, c1, r1, round(cell_px, 3))
+    if cache.get(key) is None:
+        nx, ny = int(round((c1 - c0) * step)), int(round((r1 - r0) * step))
+        # Lattice point i at cell c0 + i / step, as sample_continuous reads
+        # pixel i of this box.
+        half = 0.5 - 0.5 / step
+        box = (c0 + half, r0 + half, c0 + half + nx / step, r0 + half + ny / step)
+        sign = read_sign(parts.sign, box, (nx, ny), columns, cell_px) if step > 1 \
+            else sample_continuous(parts.sign, box, (nx, ny)).astype(np.float32)
+        sign = _crisp_sign(source, parts, sign, box, (nx, ny))
+        cache[key] = [np.column_stack([c0 + line[:, 0] / step, r0 + line[:, 1] / step])
+                      for line in contour_polylines(sign, 0.0)]
+    return cache[key]
 
 
 def _layer_coastline(window: _Window, cache: Dict[str, Any]) -> np.ndarray:
-    polylines = coast_polylines(window.source, cache)
     weight = stroke_weight(window.plan["resolution"]["width"])
     colour = INK + (255,) if window.plan["base"] != "mono" else (0, 0, 0, 255)
     stroke = weight * 1.4 * cartography.style(window.plan, "coastline").get("width", 1)
-    image = _draw_polylines(window, polylines, colour, stroke)
+    # The coast's own line, inked along the drawn coast from its distance
+    # in pixels: the edge the land's fill stops at, anti-aliased, crisp at
+    # any size of sheet.
+    reach = np.abs(edge_distance(window.coast))
+    pixels = np.zeros(window.size[::-1] + (4,), dtype=np.uint8)
+    pixels[..., :3] = colour[:3]
+    pixels[..., 3] = np.clip((stroke * 0.5 + 0.5 - reach) * colour[3], 0, 255).astype(np.uint8)
+    image = Image.fromarray(pixels, "RGBA")
     look = cartography.line_style(window.plan, "coastline", "coast_style")
     if look == "water_lines":
         for opacity, lines in water_lines(window.source, window.plan, cache):
@@ -1743,8 +2079,10 @@ def _coast_distance(source: "Source", plan_data: Dict[str, Any], cache: Dict[str
     pad = int(math.ceil(reach_px / step)) + 4
     px, py = width / columns / fx, height / rows / fy
     box = (x0 - pad * px, y0 - pad * py, x0 + (columns + pad) * px, y0 + (rows + pad) * py)
-    shore = sample_continuous(getattr(source, "coast_ink", source.elevation), box,
-                              (columns + 2 * pad, rows + 2 * pad))
+    # The drawn coast (``read_sign``), at this field's own samples: an edge
+    # finer than a sample would be noise here.
+    shore = read_sign(coast_parts(source).sign, box, (columns + 2 * pad, rows + 2 * pad),
+                      source.columns, min(fx, fy) / step)
     land = shore > 0.0
     if land.all() or not land.any():
         distance = None
@@ -3528,7 +3866,12 @@ def sheet_elevation(source: Source,
     height = int(plan_data["resolution"]["height"])
     cells = (plan_data.get("window") or {}).get("cells") or [
         0.0, 0.0, float(source.columns), float(source.rows)]
-    elevation = sample_continuous(source.surface, cells, (width, height))
+    # The drawn coast's sides (``ground_reading``), as every tile reads them.
+    fx, fy, _x0, _y0 = sheet_factors(dict(plan_data))
+    cells_x = (cells[0] - 0.5 + (np.arange(width) + 0.5) * (cells[2] - cells[0]) / width)[None, :]
+    cells_y = (cells[1] - 0.5 + (np.arange(height) + 0.5) * (cells[3] - cells[1]) / height)[:, None]
+    elevation = ground_reading(source, cells, (width, height), float(min(fx, fy)),
+                               cells_x, cells_y).surface
     share_y = (cells[3] - cells[1]) / float(source.rows)
     metres = math.pi * source.radius_km * 1000.0 * share_y / max(height, 1)
     if getattr(source, "sheet", None) is not None:
@@ -3938,6 +4281,45 @@ def _stand_labels_upright(view: Dict[str, Any], document: Mapping[str, Any],
     return {**counts, "note": note}
 
 
+def world_stamp(world_dir: str) -> List[Tuple[str, int, int]]:
+    """Every file a sheet could be drawn from, by size and modification
+    time: the world's own files and folders, leaving out hidden caches and
+    finished renders. Any edit rewrites one of them."""
+    rows: List[Tuple[str, int, int]] = []
+    root = os.path.abspath(world_dir)
+    for folder, names, files in os.walk(root):
+        names[:] = sorted(name for name in names if not name.startswith(".")
+                          and not (folder == root and name == RENDERS_DIRNAME))
+        for name in sorted(files):
+            if name.startswith("."):
+                continue
+            path = os.path.join(folder, name)
+            try:
+                stat = os.stat(path)
+            except OSError:
+                continue
+            rows.append((os.path.relpath(path, root), int(stat.st_size), int(stat.st_mtime_ns)))
+    return rows
+
+
+def preview_key(world_dir: str, plan_data: Mapping[str, Any]) -> str:
+    """What names one preview picture: the plan (every choice the sheet is
+    drawn with, its textures' files included) and the world's files."""
+    from . import render_cache
+    textures = []
+    for slot, entry in sorted((plan_data.get("_resolved_textures") or {}).items()):
+        path = (entry or {}).get("path")
+        try:
+            stat = os.stat(path) if path else None
+        except OSError:
+            stat = None
+        textures.append((slot, path, None if stat is None else (stat.st_size, stat.st_mtime_ns)))
+    choices = {key: value for key, value in plan_data.items()
+               if not str(key).startswith("_") and key != "world_dir"}
+    return render_cache.key("render-studio-preview", json.dumps(choices, sort_keys=True, default=str),
+                            textures, world_stamp(world_dir))
+
+
 def preview(world_dir: str, out_path: str, *, width: int = 1024,
             **options) -> Dict[str, Any]:
     """A small flattened sheet of exactly the render that was asked for.
@@ -3947,16 +4329,35 @@ def preview(world_dir: str, out_path: str, *, width: int = 1024,
     get — a downscaled 16K sheet would show line weights and label density that
     the real output does not have.
     """
+    import io
     import tempfile
+    from . import render_cache
 
-    options.pop("resolution", None)
+    # A sheet asked for narrower than the preview (a style swatch) is drawn
+    # at its own width; every named size is wider and keeps the preview's.
+    asked = options.pop("resolution", None)
+    if asked is not None:
+        try:
+            width = min(int(width), resolution_width(asked))
+        except (TypeError, ValueError):
+            pass
     options.pop("plan", None)
     preview_plan = plan(world_dir, resolution=int(width), **options)
-    with tempfile.TemporaryDirectory() as scratch:
-        manifest = render(world_dir, scratch, plan=preview_plan)
-        sheet = flatten(manifest, scratch)
+
+    def draw() -> bytes:
+        with tempfile.TemporaryDirectory() as scratch:
+            manifest = render(world_dir, scratch, plan=preview_plan)
+            sheet = flatten(manifest, scratch)
+        buffer = io.BytesIO()
+        sheet.save(buffer, format="PNG")
+        return buffer.getvalue()
+    # Kept per world (world/render_cache.py): a second look at a style, or
+    # the swatches of every art direction, costs nothing until the world or
+    # the composition changes.
+    body = render_cache.cached(world_dir, preview_key(world_dir, preview_plan), draw)
     os.makedirs(os.path.dirname(os.path.abspath(out_path)) or ".", exist_ok=True)
-    sheet.save(out_path)
+    with open(out_path, "wb") as handle:
+        handle.write(body)
     return {"path": out_path, "width": preview_plan["resolution"]["width"],
             "height": preview_plan["resolution"]["height"],
             "honesty": preview_plan["honesty"],

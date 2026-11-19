@@ -23,12 +23,14 @@ SVG = {"s": "http://www.w3.org/2000/svg"}
 LAYERS = ["ocean", "land", "coastline", "borders", "mountains", "forests", "objects"]
 
 #: Every layer of a default 512-wide sheet of the synthetic world, and its
-#: geography.svg, as rendered before Delta V16's line styles existed.
+#: geography.svg, as rendered before Delta V16's line styles existed, then
+#: re-taken when 1.0 drew every sheet's coast from the World map's drawn
+#: coast (world/coastline.py): ocean, land, coastline and the svg changed.
 BEFORE = {
-    "ocean": "3822ffb19d86633c", "land": "6492adc36e6a428e",
-    "coastline": "85c1f5f514823789", "mountains": "6234be63f88cdff3",
+    "ocean": "2050e596d06f259a", "land": "b49ca1dcd68142b9",
+    "coastline": "f44b01c082bf5fc1", "mountains": "6234be63f88cdff3",
     "forests": "1a123af88fe36b2c", "borders": "aede78447c44e44b",
-    "objects": "07854d2fef297a06", "svg": "b74421a1f0fe84c7",
+    "objects": "07854d2fef297a06", "svg": "2b2d7131fbb376a5",
 }
 
 
@@ -66,10 +68,11 @@ def test_water_lines_add_ink_at_sea_only_and_fade_outwards(world, tmp_path):
     plain = _layer(world, tmp_path / "plain", "coastline", {})
     lined = _layer(world, tmp_path / "lined", "coastline", {"coastline": {"coast_style": "water_lines"}})
     added = (lined[..., 3] > 0) & (plain[..., 3] == 0)
-    assert added.sum() > 2 * (plain[..., 3] > 0).sum()
+    # Against the coast's own line, its anti-aliased fringe aside.
+    assert added.sum() > 2 * (plain[..., 3] > 127).sum()
     plan = rs.plan(world, resolution=512, layers=["coastline"])
     source = rs.Source(world)
-    land = rs.sample_continuous(source.coast_ink, (0, 0, source.columns, source.rows), (512, 256)) > 0
+    land = rs._Window(source, plan, {"x": 0, "y": 0, "width": 512, "height": 256}, None).land
     assert (added & land).sum() < 0.03 * added.sum()
     lines = rs.water_lines(source, plan, {})
     assert [round(opacity, 3) for opacity, _ in lines] == [

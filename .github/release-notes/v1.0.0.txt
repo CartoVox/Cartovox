@@ -383,6 +383,13 @@ since Delta V16.
 - The Map layers drawer shows every map as a small picture of your own
   world, with a plain line under its name saying what it shows. The
   pictures are drawn once and kept, so the drawer stays quick.
+- Opening the Atlas on a world with no plates drawn yet (a Quick world, say)
+  starts drawing its draft plates straight away, and they appear as they are
+  finished; the list of sheets still to draw is a single line you can open.
+  The plate's key and label panel stand beside the plate instead of over its
+  corner.
+- The SVG coastline in a Render Studio bundle is the line the sheet's pixels
+  show, traced at the sheet's own detail.
 - On a phone, the Appearance and export menus open below the map’s task buttons
   and stay within the screen as the toolbar changes height.
 - The whole-world atlas plate shows the entire globe, pole to pole, so
@@ -772,6 +779,23 @@ since Delta V16.
   card does; the Flat world button in the map's View bar brings it back.
 
 ## Render Studio
+
+- Render Studio sheets draw their coasts as the World map does: a crisp,
+  hand-drawn edge that gains detail the larger you render, with the coastline
+  ink lying exactly on the edge of the land instead of a pale rim apart from
+  it. Small bays and one-cell seas that used to be filled in as land are now
+  drawn as water, and a dry hollow below sea level is drawn as land, not as
+  an inked sea. Lakes have the same soft, clean edge.
+- Render Studio's relief is lit by the same light as the World map, with
+  ridges and gullies finer than the world's cells on large sheets and close
+  regional views, and coasts are no longer shaded as cliffs into the sea.
+- Render Studio opens with the sheet you are composing laid across the map's
+  stage, as large as the window allows, and every change repaints it there.
+  Choosing an art direction card shows it on the canvas at once.
+- The art direction cards show your own world drawn in each look, made the
+  first time you open Render Studio on a world and kept with it, so a second
+  look at a direction, or a second preview of the same composition, is
+  instant.
 
 - Render Studio on a continent, region or disc map now has the World map's
   art directions, painting and tilted camera, on that map's own ground at its

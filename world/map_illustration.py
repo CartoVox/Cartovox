@@ -971,7 +971,8 @@ def _coastal_dunes(source, plan, cache: Dict[str, Any],
                 np.rint(points[:, 0]).astype(np.int64) % columns)
 
     feet, inland = [], []
-    for line in coast_polylines(source, cache):
+    # The coast the sheet draws (render_studio.coast_polylines at its scale).
+    for line in coast_polylines(source, cache, plan):
         line = np.asarray(line, dtype=np.float64)
         seams = np.flatnonzero(np.abs(np.diff(line[:, 0])) > columns / 2.0) + 1
         for piece in np.split(line, seams):
