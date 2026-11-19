@@ -6,10 +6,15 @@ outline map, one island is swapped to sea with a click in Inspect the
 reading, and the corrected coastline carries on into the workshop.
 """
 
+import base64
+import io
 import os
 from pathlib import Path
 
+import cv2
+import numpy as np
 import pytest
+from PIL import Image
 
 from tests.e2e.test_v082_flow import open_create
 from tests.handdrawn_fixtures import ink_cream_photo, pencil_notebook_photo
@@ -52,21 +57,22 @@ def test_pencil_notebook_photo_reads_swaps_an_island_and_continues(atlas_page, t
     assert page.locator('#import-viewer-reading').inner_text() == 'Read as a drawn outline map'
     assert page.locator('#import-viewer-fix-regions').get_attribute('aria-pressed') == 'true'
     page.screenshot(path=str(shots / 'pencil-notebook-inspect.png'))
-    # The smallest land region is an island: find it and click its middle.
-    target = page.evaluate("""() => {
-      const s = importViewerDomain.state, fix = s.regionFix, {width, height} = s.regionSize;
-      const sizes = new Map(), sums = new Map();
-      for (let i = 0; i < fix.ids.length; i++) {
-        const id = fix.ids[i]; if (!id || !fix.mask[i]) continue;
-        sizes.set(id, (sizes.get(id) || 0) + 1);
-        const c = sums.get(id) || [0, 0]; c[0] += i % width; c[1] += Math.floor(i / width); sums.set(id, c);
-      }
-      const [id, size] = [...sizes].filter(([, n]) => n > 200).sort((a, b) => a[1] - b[1])[0];
-      const [sx, sy] = sums.get(id);
-      const ix = sx / size / width * s.sourceWidth, iy = sy / size / height * s.sourceHeight;
+    # An outline can also delimit a country inside the mainland. Pick the
+    # smallest connected island, then click safely inside its coastline.
+    mask_bytes = base64.b64decode(review['land_mask_data_url'].split(',', 1)[1])
+    with Image.open(io.BytesIO(mask_bytes)) as image:
+        land = np.asarray(image.convert('L')) > 0
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(land.astype(np.uint8))
+    island = 1 + int(np.argmin(stats[1:, cv2.CC_STAT_AREA]))
+    distance = cv2.distanceTransform((labels == island).astype(np.uint8), cv2.DIST_L2, 5)
+    row, col = np.unravel_index(distance.argmax(), distance.shape)
+    h, w = land.shape
+    target = page.evaluate("""([x, y]) => {
+      const s = importViewerDomain.state;
       const rect = document.getElementById('import-viewer-stage').getBoundingClientRect();
-      return {id, x: rect.left + s.view.x + ix * s.view.zoom, y: rect.top + s.view.y + iy * s.view.zoom};
-    }""")
+      return {x: rect.left + s.view.x + x * s.sourceWidth * s.view.zoom,
+              y: rect.top + s.view.y + y * s.sourceHeight * s.view.zoom};
+    }""", [(col + 0.5) / w, (row + 0.5) / h])
     page.mouse.click(target['x'], target['y'])
     assert 'Region swapped to sea' in page.locator('#import-viewer-status').inner_text()
     assert page.evaluate("importViewerDomain.state.regionFix.swapped") == 1
