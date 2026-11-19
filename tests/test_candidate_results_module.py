@@ -703,6 +703,7 @@ def test_the_24_more_start_after_the_last_name_a_progressive_twelve_holds():
 def test_the_24_variations_are_named_after_their_card_and_never_repeat_a_name():
     result = _run("""
       const twelve=Array.from({length:12},(_,i)=>({seed:100+i,label:`World ${String.fromCharCode(65+i)}`}));
+      twelve[1].name = twelve[1].label = 'Eofordal';
       const state={candidateWorlds:twelve,candidateCuration:{},compareSeeds:new Set(),
         candidateFilter:'all',candidateSort:'score',candidateSelected:101};
       const sent=[];
@@ -711,14 +712,14 @@ def test_the_24_variations_are_named_after_their_card_and_never_repeat_a_name():
         fetch:async(url,options)=>{sent.push([url,JSON.parse(options.body).parent_seed]);
           return {ok:true,json:async()=>({status:'completed',budget:24,pass_count:24,
             parent_seed:101,search_seed:101,variation_kind:'neighbour',
-            results:Array.from({length:24},(_,i)=>({seed:101,choice_id:2147483648+i}))})};}});
+            results:Array.from({length:24},(_,i)=>({seed:101,name:'Eofordal',choice_id:2147483648+i}))})};}});
       controller.init();controller.search(24,101).then(()=>process.stdout.write(JSON.stringify({
         sent,labels:state.candidateVariations.map(row=>row.label),view:state.candidateView,
         status:elements.scanStatusText.textContent,record:state.variationResult})));
     """)
     assert result['sent'] == [['/api/variations', 101]]
     assert result['view'] == 'variations'
-    assert result['labels'] == [f'World B·{index}' for index in range(1, 25)]
+    assert result['labels'] == [f'Eofordal·{index}' for index in range(1, 25)]
     assert result['status'] == 'Exploring 24 variations of this world…'
     assert result['record']['search_seed'] == 101
 

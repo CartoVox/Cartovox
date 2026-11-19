@@ -276,7 +276,7 @@
             || left.index - right.index);
         const taken = new Set();
         const names = new Map(ranked.map((entry, rank) => {
-          const name = ownName(entry.item, taken, nameOf(rank));
+          const name = nameOf(entry.item, rank, taken);
           taken.add(name);
           return [entry.index, name];
         }));
@@ -438,8 +438,13 @@
         }
         searchingView(count);
         const names = new Map();
-        const variationName = index => parent
-          ? `${candidateName(parent)}·${index + 1}` : moreName(index);
+        function resultName(row, index, taken) {
+          if (baseSeed === null) {
+            const fallback = index < 26 ? matchName(index) : `World ${index + 1}`;
+            return ownName(row, taken, fallback);
+          }
+          return parent ? `${candidateName(parent)}·${index + 1}` : moreName(index);
+        }
         let receivedProgress = false;
         let firstProgress = true;
         let startedSet = false;
@@ -462,13 +467,10 @@
                 || state.candidateCuration[String(candidateKey(row))]));
             rows = [...rows, ...kept].map(row => {
               const seed = candidateKey(row);
-              if (!names.has(seed)) names.set(seed, baseSeed === null
-                ? ownName(row, new Set(names.values()),
-                  names.size < 26 ? matchName(names.size) : `World ${names.size + 1}`)
-                : variationName(names.size));
+              if (!names.has(seed)) names.set(seed, resultName(row, names.size, new Set(names.values())));
               return Object.assign({}, row, { label: names.get(seed) });
             });
-          } else rows = nameResults(rows, baseSeed === null ? matchName : variationName);
+          } else rows = nameResults(rows, resultName);
           if (baseSeed === null) {
             // Which seed field the search started from, beside the seed it
             // was searched with (search_seed): the next search reads both.
