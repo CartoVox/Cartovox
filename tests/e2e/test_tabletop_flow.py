@@ -47,7 +47,7 @@ def test_tabletop_and_blank_canvas_open_inside_the_app_and_resume(atlas_page, tm
     expect(gm.locator('#tabletop-new-token')).to_have_attribute('title', 'Choose a saved scene above.')
     gm.get_by_role('link', name='Create or import a scene', exact=True).click()
     scene = studio_frame(atlas_page)
-    scene.locator('#scene-blank-start').click()
+    scene.locator('#scene-name').focus()
     expect(scene.locator('#scene-name')).to_be_focused()
     scene.locator('#scene-name').fill('Table in the app')
     scene.locator('#scene-create-submit').click()

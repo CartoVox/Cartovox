@@ -171,6 +171,61 @@
 
   const trackWork = (task, options) => Helpers.trackWork(task, options);
 
+  /* --- a starter card's picture --------------------------------------------
+     The world's own relief map round where the campaign starts, and where it
+     is bound when it travels: the World map's tiles (world/map_tiles.py,
+     equirectangular, 2^(level+1) by 2^level tiles of 512 pixels), which the
+     server keeps on disk and the browser keeps by revision. Every position
+     is a share of the frame, so the picture fits any card width. */
+  const STARTER_ART_ASPECT = 0.42;
+  const STARTER_ART_SPAN = 11;
+  // The share of the frame above its caption, where the places are drawn.
+  const STARTER_ART_CLEAR = 0.72;
+  const TILE_PX = 512;
+
+  function starterArtFrame(start, destination, maxLevel = 8) {
+    const lon = Number(start?.lon), lat = Number(start?.lat);
+    if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+    const there = Number.isFinite(Number(destination?.lon)) && Number.isFinite(Number(destination?.lat))
+      ? { lon: Number(destination.lon), lat: Number(destination.lat) } : null;
+    let centreLon = lon, centreLat = lat, span = STARTER_ART_SPAN;
+    if (there) {
+      // Framed the shorter way round the world, with room about both.
+      const eastward = ((there.lon - lon + 540) % 360) - 180;
+      centreLon = lon + eastward / 2;
+      centreLat = (lat + there.lat) / 2;
+      span = Math.max(span, Math.abs(eastward) * 1.5,
+        Math.abs(there.lat - lat) * 1.4 / (STARTER_ART_ASPECT * STARTER_ART_CLEAR));
+    }
+    span = Math.min(span, 360);
+    // The level that puts the span across 512 to 1024 tile pixels: sharp,
+    // and never more than three tiles across and two down.
+    const level = Math.max(0, Math.min(maxLevel, Math.floor(Math.log2(360 / span))));
+    const worldWidth = 2 * TILE_PX * 2 ** level, worldHeight = worldWidth / 2;
+    const width = span / 360 * worldWidth, height = Math.min(width * STARTER_ART_ASPECT, worldHeight);
+    const left = (centreLon + 180) / 360 * worldWidth - width / 2;
+    // The places sit in the top of the frame, clear of the caption along
+    // its foot; kept on the sheet north and south, wrapped east and west.
+    const top = Math.max(0, Math.min(worldHeight - height,
+      (90 - centreLat) / 180 * worldHeight - height * STARTER_ART_CLEAR / 2));
+    const columns = 2 ** (level + 1), rows = 2 ** level;
+    const tiles = [];
+    for (let row = Math.floor(top / TILE_PX); row * TILE_PX < top + height && row < rows; row += 1) {
+      for (let column = Math.floor(left / TILE_PX); column * TILE_PX < left + width; column += 1) {
+        tiles.push({
+          level, x: ((column % columns) + columns) % columns, y: row,
+          left: (column * TILE_PX - left) / width * 100, top: (row * TILE_PX - top) / height * 100,
+          width: TILE_PX / width * 100, height: TILE_PX / height * 100,
+        });
+      }
+    }
+    const mark = (place, kind) => {
+      const across = (((place.lon + 180) / 360 * worldWidth - left) % worldWidth + worldWidth) % worldWidth;
+      return { kind, x: across / width * 100, y: ((90 - place.lat) / 180 * worldHeight - top) / height * 100 };
+    };
+    return { level, tiles, marks: [mark({ lon, lat }, 'start'), ...(there ? [mark(there, 'destination')] : [])] };
+  }
+
   function create(context = {}) {
     const document = context.document || {};
     const state = context.state || {};
@@ -1672,6 +1727,25 @@ function loadCampaignStarters(force = false) {
   });
 }
 
+/* The card's picture (starterArtFrame): the relief tiles the World map
+   draws, at the revision the map catalogue names. A world whose relief is
+   not drawn as tiles keeps the plain paper band. */
+function starterArt(row) {
+  const tiles = (state.mapCatalog || []).find(view => view.id === 'relief')?.resolution?.tiles;
+  const frame = tiles?.endpoint ? starterArtFrame(row.start, row.destination, tiles.max_level) : null;
+  if (!frame) return '';
+  const pictures = frame.tiles.map(tile => {
+    const query = new URLSearchParams({ view: 'relief', rev: tiles.revision || '', level: tile.level,
+      x: tile.x, y: tile.y, projection: 'equirectangular' });
+    const at = `--tile-left:${tile.left.toFixed(3)}%;--tile-top:${tile.top.toFixed(3)}%;`
+      + `--tile-width:${tile.width.toFixed(3)}%;--tile-height:${tile.height.toFixed(3)}%`;
+    return `<img src="${escapeHtml(`${tiles.endpoint}?${query}`)}" alt="" loading="lazy" decoding="async" style="${at}">`;
+  }).join('');
+  const marks = frame.marks.map(mark =>
+    `<i class="campaign-starter-mark is-${mark.kind}" style="--mark-x:${mark.x.toFixed(2)}%;--mark-y:${mark.y.toFixed(2)}%"></i>`).join('');
+  return `<div class="campaign-starter-tiles" aria-hidden="true">${pictures}${marks}</div>`;
+}
+
 function starterCard(row) {
   const [title, blurb] = STARTER_WORDS[row.id] || [row.id, ''];
   const where = row.start.realm
@@ -1682,20 +1756,20 @@ function starterCard(row) {
     ? t('First day: {date} in the {calendar}, {season}', {
       date: say(row.i18n?.date, row.date), calendar: say(row.i18n?.calendar_name, row.calendar_name), season })
     : t('First day: the first of {season}', { season });
-  const bound = row.destination ? `<li>${escapeHtml(t('Bound for {place}', { place: row.destination.name }))}</li>` : '';
-  const hooks = (row.hooks || []).length
-    ? `<li>${escapeHtml(t('Hooks: {hooks}', { hooks: row.hooks.join(' · ') }))}</li>` : '';
+  const bound = row.destination ? `<span>${escapeHtml(t('Bound for {place}', { place: row.destination.name }))}</span>` : '';
+  // Three hooks, each a line of its own: the quests the campaign opens with.
+  const hooks = (row.hooks || []).slice(0, 3).map(hook => `<li>${escapeHtml(hook)}</li>`).join('');
   // Five buttons read "Start this campaign"; each is described by its card's title.
   const titleId = `campaign-starter-${escapeHtml(row.id)}-title`;
   return `<article class="campaign-starter" data-campaign-starter-card="${escapeHtml(row.id)}" aria-labelledby="${titleId}">
-    <strong id="${titleId}">${escapeHtml(t(title))}</strong>
-    <p>${escapeHtml(t(blurb))}</p>
-    <ul>
-      <li>${escapeHtml(where)}</li>${bound}
-      <li>${escapeHtml(when)}</li>${hooks}
-      <li>${escapeHtml(t('A party token, the first session’s strong start and {count} secrets', { count: row.secrets }))}</li>
-    </ul>
-    <button type="button" class="btn btn-ghost btn-sm" data-campaign-starter="${escapeHtml(row.id)}" aria-describedby="${titleId}">${escapeHtml(t('Start this campaign'))}</button>
+    <div class="campaign-starter-art">${starterArt(row)}<span class="campaign-starter-where">${escapeHtml(where)}</span></div>
+    <div class="campaign-starter-body">
+      <strong id="${titleId}">${escapeHtml(t(title))}</strong>
+      <p>${escapeHtml(t(blurb))}</p>
+      ${hooks ? `<ul class="campaign-starter-hooks" aria-label="${escapeHtml(t('Hooks'))}">${hooks}</ul>` : ''}
+      <p class="campaign-starter-meta">${bound}<span>${escapeHtml(when)}</span></p>
+      <button type="button" class="btn btn-primary btn-sm" data-campaign-starter="${escapeHtml(row.id)}" aria-describedby="${titleId}">${escapeHtml(t('Start this campaign'))}</button>
+    </div>
   </article>`;
 }
 
@@ -2219,5 +2293,5 @@ function setupCampaignStudio() {
     return controller;
   }
 
-  return { create, trackWeatherFromRoute, weatherTimelineMarkdown, weatherRouteStatus };
+  return { create, trackWeatherFromRoute, weatherTimelineMarkdown, weatherRouteStatus, starterArtFrame };
 }));

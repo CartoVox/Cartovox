@@ -188,6 +188,24 @@
 
   const trackWork = (task, options) => Helpers.trackWork(task, options);
 
+  /* Travel opens on a journey rather than an empty planner: from the
+     capital to its nearest port, the first road a party out of the seat
+     of power takes to the sea. A capital that is itself a port goes to
+     the next port along; a world (or region) without ports goes to the
+     capital's nearest neighbour. */
+  function suggestedEndpoints(places) {
+    if (!places || places.length < 2) return null;
+    const origin = places.find(place => place.tier === 'Capital') || places[0];
+    const others = places.filter(place => place.id !== origin.id);
+    const ports = others.filter(place => place.port);
+    const nearest = (ports.length ? ports : others).reduce((best, place) => {
+      const dlon = Math.min(Math.abs(place.lon - origin.lon), 360 - Math.abs(place.lon - origin.lon));
+      const score = (place.lat - origin.lat) ** 2 + (dlon * Math.cos(origin.lat * Math.PI / 180)) ** 2;
+      return !best || score < best.score ? { id: place.id, score } : best;
+    }, null);
+    return nearest ? { start: origin.id, end: nearest.id, port: ports.length > 0 } : null;
+  }
+
   function create(context = {}) {
     const doc = context.document;
     const win = context.window || (typeof window !== 'undefined' ? window : null);
@@ -1316,6 +1334,25 @@
       syncScope();
     }
 
+    /* Drawn once per world and scope, the first time Travel is shown with
+       nothing planned: a journey asked for from elsewhere (a Manuscript
+       scene, a campaign track, a place's Plan a journey) names its own
+       places and is not overwritten. */
+    let suggestedFor = null;
+
+    async function suggestJourney() {
+      const catalog = state.travelCatalog;
+      if (!catalog || state.travelResult || solving || (state.travelInclude || []).length) return;
+      const key = `${catalog.worldId}|${travelScope()}`;
+      if (suggestedFor === key) return;
+      suggestedFor = key;
+      const el = travelElements();
+      const suggested = suggestedEndpoints(catalog.places);
+      if (!suggested || el.start?.value !== suggested.start || el.end?.value !== suggested.end
+        || !el.solve || el.solve.disabled) return;
+      await solveTravelRoute({ suggested: suggested.port ? 'port' : 'neighbour' });
+    }
+
     /* The list names a place and its tier; its kind ("rain-fed agrarian
        heartland") is in the line under the list, so the chosen entry fits
        the list rather than being cut off in it. */
@@ -1358,7 +1395,14 @@
       return { include, key: `${state.activeWorldId}|${travelScope()}|${include.join(',')}|${el.year?.value || ''}|${el.historyBranch?.value || 'canon'}` };
     }
 
+    /* `suggest`: Travel is being shown (web/workspace-navigation.js), so a
+       world with nothing planned opens on its suggested journey. */
     async function loadTravelLab(options = {}) {
+      await readTravelLab(options);
+      if (options.suggest && state.activeWorldId) await suggestJourney();
+    }
+
+    async function readTravelLab(options = {}) {
       if (!doc.getElementById('tab-travel')) return;
       if (!state.activeWorldId) {
         resetTravelLab();
@@ -1411,15 +1455,10 @@
         const optionsHtml = catalog.places.map(placeOption).join('');
         el.start.innerHTML = optionsHtml;
         el.end.innerHTML = optionsHtml;
-        if (catalog.places.length > 1) {
-          const origin = catalog.places[0];
-          // A region's places stand close: the nearest is the next village.
-          const nearby = catalog.places.slice(1).reduce((best, place) => {
-            const dlon = Math.min(Math.abs(place.lon - origin.lon), 360 - Math.abs(place.lon - origin.lon));
-            const score = (place.lat - origin.lat) ** 2 + (dlon * Math.cos(origin.lat * Math.PI / 180)) ** 2;
-            return !best || score < best.score ? { id: place.id, score } : best;
-          }, null);
-          if (nearby) el.end.value = nearby.id;
+        const suggested = suggestedEndpoints(catalog.places);
+        if (suggested) {
+          el.start.value = suggested.start;
+          el.end.value = suggested.end;
         }
         // Seasons and route options are the catalogue's own words (world/travel_settings.py,
         // world/region_travel.py); t() says them in the reader's language.
@@ -2050,7 +2089,7 @@
       if (state.travelRoadOn) rollRoad();
     }
 
-    async function solveTravelRoute() {
+    async function solveTravelRoute(options = {}) {
       if (!state.activeWorldId) return;
       const el = travelElements();
       const solvedCatalogKey = catalogKey().key;
@@ -2096,14 +2135,26 @@
         });
         if (version !== solveVersion || catalogKey().key !== solvedCatalogKey) return;
         if (routeInputKey() !== inputKey) {
-          if (el.note) el.note.textContent = t('Inputs changed during calculation. Calculate journey again.');
+          // The author chose other places while the suggestion was drawn:
+          // theirs is the journey that counts, and nothing needs saying.
+          if (el.note && !options.suggested) el.note.textContent = t('Inputs changed during calculation. Calculate journey again.');
           return;
         }
         if (!response.ok) throw new Error(say(result.i18n?.error, result.error) || t('Could not solve that journey'));
         if (result.itinerary) renderItinerary(result);
         else renderTravelRoute(result);
-        if (el.note) el.note.textContent = '';
+        if (el.note) {
+          el.note.textContent = options.suggested === 'port'
+            ? t('A first journey, from the capital to its nearest port. Choose any two places to plan your own.')
+            : options.suggested ? t('A first journey, from the capital to its nearest neighbour. Choose any two places to plan your own.')
+              : '';
+        }
       } catch (error) {
+        // A suggestion the ground will not carry is simply not drawn.
+        if (options.suggested) {
+          if (version === solveVersion && el.note) el.note.textContent = say(state.travelCatalog?.i18n?.note, state.travelCatalog?.note) || '';
+          return;
+        }
         if (version === solveVersion && catalogKey().key === solvedCatalogKey && el.note) {
           el.note.textContent = error.message;
           /* The note sits under the town tools: with stops open it was
@@ -2430,5 +2481,5 @@
     return controller;
   }
 
-  return { create, journeyCsv, journeyGpx };
+  return { create, journeyCsv, journeyGpx, suggestedEndpoints };
 }));

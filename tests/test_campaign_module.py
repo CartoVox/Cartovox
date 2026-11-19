@@ -298,3 +298,36 @@ def test_pending_invite_cannot_survive_dispose_or_clobber_new_invitation(order):
     assert [item['url'] for item in result['closes']] == (
         [] if order == 'older_failed' else ['old'])
     assert all(item['campaign'] == 'campaign_a' for item in result['closes'])
+
+
+@pytest.mark.skipif(not NODE, reason='node required')
+def test_a_starter_cards_picture_frames_its_places_on_the_world_maps_tiles():
+    """Item 41: a template card shows the world's relief round where it
+    starts (and where it is bound), from the World map's 512 px tiles."""
+    result = _run_campaign("""
+        return {
+          lone: campaign.starterArtFrame({lat: 10, lon: 20}),
+          voyage: campaign.starterArtFrame({lat: 10, lon: 175}, {lat: 14, lon: -170}),
+          pole: campaign.starterArtFrame({lat: 89, lon: 0}),
+          missing: campaign.starterArtFrame({name: 'nowhere'}),
+        };
+    """)
+    lone = result['lone']
+    # A lone town: one start mark across the middle, in the frame's top part
+    # clear of the caption along its foot; a few tiles cover the frame.
+    assert lone['marks'] == [{'kind': 'start', 'x': pytest.approx(50), 'y': pytest.approx(36)}]
+    assert 1 <= len(lone['tiles']) <= 6
+    assert min(tile['left'] for tile in lone['tiles']) <= 0
+    assert max(tile['left'] + tile['width'] for tile in lone['tiles']) >= 100
+    assert min(tile['top'] for tile in lone['tiles']) <= 0
+    assert max(tile['top'] + tile['height'] for tile in lone['tiles']) >= 100
+    # A voyage across the dateline is framed the short way round, both
+    # places inside the frame, and its tiles wrap to the world's columns.
+    voyage = result['voyage']
+    assert [mark['kind'] for mark in voyage['marks']] == ['start', 'destination']
+    assert all(0 < mark['x'] < 100 and 0 < mark['y'] < 72 for mark in voyage['marks'])
+    columns = 2 ** (voyage['level'] + 1)
+    assert all(0 <= tile['x'] < columns for tile in voyage['tiles'])
+    # Near the pole the frame stays on the sheet.
+    assert min(tile['top'] for tile in result['pole']['tiles']) == pytest.approx(0)
+    assert result['missing'] is None

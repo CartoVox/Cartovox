@@ -382,9 +382,14 @@ def plan(world_dir: str, starter_id: Any, world: Optional[_World] = None) -> Dic
         "board": board,
     }
     preview = {
+        # Where the places stand, so the card can show the world's own map
+        # round them (web/campaign.js starterArt).
         "id": starter["id"], "start": {"id": start["id"], "name": start["name"], "tier": start.get("tier") or "",
-                                       "realm": realm_name, "port": bool(start.get("port"))},
-        "destination": {"id": destination["id"], "name": destination["name"]} if destination else None,
+                                       "realm": realm_name, "port": bool(start.get("port")),
+                                       "lat": round(float(start["lat"]), 4), "lon": round(float(start["lon"]), 4)},
+        "destination": {"id": destination["id"], "name": destination["name"],
+                        "lat": round(float(destination["lat"]), 4),
+                        "lon": round(float(destination["lon"]), 4)} if destination else None,
         "season": starter["season"], "southern": float(start["lat"]) < 0,
         "date": date.get("text") or "", "calendar_name": date.get("culture") or "",
         "hooks": [str(hook["title"]) for hook in hooks], "secrets": len(secrets),

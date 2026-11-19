@@ -140,3 +140,17 @@ def test_a_world_with_nothing_saved_to_read_offers_no_starters(tmp_path):
     # answered 400 and the Campaign tab asked again on every redraw of its
     # empty state, a request storm the region sweep caught.
     assert starters.previews(str(tmp_path)) == {"starters": []}
+
+
+def test_a_preview_says_where_its_places_stand_for_the_cards_picture(world):
+    """The card draws the world's own map round the start (and where it is
+    bound), so the preview carries each place's latitude and longitude."""
+    by_id = living_world.facts(world).by_id
+    rows = {row['id']: row for row in starters.previews(world)['starters']}
+    for row in rows.values():
+        town = by_id[row['start']['id']]
+        assert row['start']['lat'] == pytest.approx(town['lat'], abs=1e-3)
+        assert row['start']['lon'] == pytest.approx(town['lon'], abs=1e-3)
+    quest = rows['quest']['destination']
+    assert quest['lat'] == pytest.approx(by_id[quest['id']]['lat'], abs=1e-3)
+    assert quest['lon'] == pytest.approx(by_id[quest['id']]['lon'], abs=1e-3)

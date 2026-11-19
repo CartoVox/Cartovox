@@ -128,7 +128,7 @@
           loadAtlasPlates();
           schedule(fitAtlasPlate, 80);
         }
-        if (tabId === 'travel') loadTravelLab();
+        if (tabId === 'travel') loadTravelLab({ suggest: true });
         if (tabId === 'campaign') loadCampaigns();
         if (tabId === 'chronicle') loadHistoricalMap();
         if (tabId === 'manuscript') loadManuscript();

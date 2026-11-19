@@ -327,3 +327,25 @@ def test_a_route_downloads_as_gpx_with_its_track_heights_and_journal():
     ship = ET.fromstring(out["ship"])
     assert all(p.find("g:ele", ns) is None for p in ship.findall("g:trk/g:trkseg/g:trkpt", ns))
     assert out["none"] is None
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_travel_suggests_the_capital_to_its_nearest_port():
+    """Item 43: Travel opens on a journey from the capital to its nearest
+    port; with no port, to the capital's nearest neighbour."""
+    result = _run_travel("""
+        const places = [
+          {id: 'town', tier: 'Town', lat: 0, lon: 1},
+          {id: 'cap', tier: 'Capital', lat: 0, lon: 0},
+          {id: 'far-port', tier: 'Town', lat: 0, lon: 9, port: true},
+          {id: 'near-port', tier: 'Town', lat: 3, lon: 0, port: true},
+        ];
+        return {
+          port: travel.suggestedEndpoints(places),
+          inland: travel.suggestedEndpoints(places.filter(row => !row.port)),
+          alone: travel.suggestedEndpoints(places.slice(1, 2)),
+        };
+    """)
+    assert result['port'] == {'start': 'cap', 'end': 'near-port', 'port': True}
+    assert result['inland'] == {'start': 'cap', 'end': 'town', 'port': False}
+    assert result['alone'] is None

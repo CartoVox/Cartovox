@@ -336,14 +336,31 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 #app .campaign-map-canvas:has(#campaign-starters) > #campaign-empty { position: relative; inset: auto; overflow: visible; }
 #app .campaign-map:has(#campaign-starters) > .map-view-controls { display: none; }
 #app #campaign-empty .campaign-empty-content { width: min(760px, 100%); }
-#app .campaign-starters { margin-top: var(--space-4); text-align: left; }
-#app .campaign-starters h3 { margin: 0 0 var(--space-1); color: var(--ink); font-size: var(--text-sm); }
-#app .campaign-starter-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-2); margin-top: var(--space-2); }
-#app .campaign-starter { display: grid; gap: var(--space-1); align-content: start; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-panel); }
-#app .campaign-starter strong { font-size: var(--text-md); }
-#app .campaign-starter :is(p, ul) { margin: 0; color: var(--ink-3); font-size: var(--text-sm); line-height: 1.45; }
-#app .campaign-starter ul { padding-left: 1.1em; }
-#app .campaign-starter button { justify-self: start; height: auto; min-height: var(--control-h); white-space: normal; }
+/* With templates to show, the empty state is a gallery: as wide as the
+   atlas allows, up to three cards a row on a 4K screen. */
+#app #campaign-empty .campaign-empty-content:has(.campaign-starter-list) { width: min(1480px, 100%); }
+#app .campaign-starters { margin-top: var(--space-5); text-align: left; }
+#app .campaign-starters h3 { margin: 0 0 var(--space-1); color: var(--ink); font-size: var(--text-md); }
+#app .campaign-starter-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(19rem, 100%), 1fr)); gap: var(--space-4); margin-top: var(--space-3); }
+/* One template: the world's own map round where it starts, its name, three
+   hooks and one action. */
+#app .campaign-starter { display: grid; grid-template-rows: auto 1fr; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--bg-panel); box-shadow: var(--shadow-1); transition: border-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease); }
+#app .campaign-starter:is(:hover, :focus-within) { border-color: var(--accent-line); box-shadow: var(--shadow-2); }
+#app .campaign-starter-art { position: relative; aspect-ratio: 100 / 42; overflow: hidden; border-bottom: 1px solid var(--line); background: var(--map-canvas); }
+#app .campaign-starter-tiles { position: absolute; inset: 0; }
+#app .campaign-starter-tiles img { position: absolute; left: var(--tile-left); top: var(--tile-top); width: var(--tile-width); height: var(--tile-height); max-width: none; }
+#app .campaign-starter-mark { position: absolute; left: var(--mark-x); top: var(--mark-y); width: 12px; height: 12px; border: 2px solid var(--ink-inverse); border-radius: 50%; background: var(--accent); box-shadow: var(--shadow-1); transform: translate(-50%, -50%); }
+#app .campaign-starter-mark.is-destination { background: var(--ink-inverse); border-color: var(--accent); }
+#app .campaign-starter-where { position: absolute; left: var(--space-2); bottom: var(--space-2); max-width: calc(100% - 2 * var(--space-2)); padding: var(--space-1) var(--space-2); border-radius: var(--r-sm); background: var(--tip-bg); color: var(--tip-ink); font-size: var(--text-xs); line-height: 1.3; overflow-wrap: anywhere; }
+#app .campaign-starter-body { display: grid; grid-template-rows: auto auto 1fr auto auto; gap: var(--space-2); padding: var(--space-3) var(--space-4) var(--space-4); }
+#app .campaign-starter-body strong { color: var(--ink); font-family: var(--heading-face); font-size: var(--text-lg); line-height: 1.2; }
+#app .campaign-starter-body p { margin: 0; color: var(--ink-2); font-size: var(--text-sm); line-height: 1.45; }
+#app .campaign-starter-hooks { display: grid; gap: var(--space-1); align-content: start; margin: 0; padding: 0; list-style: none; }
+#app .campaign-starter-hooks li { position: relative; padding-left: var(--space-4); color: var(--ink); font-size: var(--text-sm); line-height: 1.4; overflow-wrap: anywhere; }
+#app .campaign-starter-hooks li::before { content: ''; position: absolute; left: var(--space-1); top: .55em; width: 6px; height: 6px; border-radius: var(--r-pill); background: var(--accent); }
+#app .campaign-starter-body .campaign-starter-meta { display: grid; gap: 2px; color: var(--ink-3); font-size: var(--text-xs); }
+#app .campaign-starter button { justify-self: stretch; height: auto; min-height: var(--control-h); white-space: normal; }
+[data-motion="reduced"] #app .campaign-starter { transition: none; }
 }
 
 /* Below 1100 px the desk is a drawer (campaign.js setCampaignDesk): stacked

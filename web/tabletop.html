@@ -83,7 +83,7 @@
     } catch (_error) { /* the meta tag is cosmetic */ }
   }());
 </script>
-<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="design-system.css"><link rel="stylesheet" href="tabletop.css">
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="design-system.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="tabletop.css">
 <script src="embedded-page.js" defer></script><script src="tabletop-launch.js" defer></script><script src="scene-fog-paint.js" defer></script>
 <script src="app-settings.js" defer></script><script src="interface-language.js" defer></script><script src="shared-helpers.js" defer></script><script src="tabletop-marks.js" defer></script><script src="invite-grants.js" defer></script><script src="tabletop.js" defer></script>
 </head><body class="tabletop-page">
@@ -97,30 +97,35 @@
 <main class="tabletop-layout">
   <section class="tabletop-map-area" aria-label="Encounter map" data-i18n-attrs="aria-label">
     <nav class="tabletop-tools" id="tabletop-tools" aria-label="Map tools" data-i18n-attrs="aria-label">
+<!-- Four groups of icon tools; each names itself in a tip on hover and
+     focus, with what it does under the name (tabletop.css .tabletop-tip). -->
 <div class="tabletop-tool-group" role="group" aria-label="Movement and measurement" data-i18n-attrs="aria-label">
-      <button class="btn btn-ghost" data-tool="select" aria-pressed="true" data-i18n="Move / pan">Move / pan</button>
-      <button class="btn btn-ghost" data-tool="ruler" aria-pressed="false" data-i18n="Measure">Measure</button>
-      <button class="btn btn-ghost" data-tool="area" aria-pressed="false" data-i18n="Area">Area</button>
+      <button class="btn btn-ghost tabletop-tool" data-tool="select" aria-pressed="true" aria-label="Move / pan" data-i18n-attrs="aria-label" style="--icn: var(--icn-tt-move)"><span class="tabletop-tip" aria-hidden="true"><b data-i18n="Move / pan">Move / pan</b><small data-i18n="Drag tokens to move or drag the background to pan.">Drag tokens to move or drag the background to pan.</small></span></button>
+      <button class="btn btn-ghost tabletop-tool" data-tool="ruler" aria-pressed="false" aria-label="Measure" data-i18n-attrs="aria-label" style="--icn: var(--icn-ruler)"><span class="tabletop-tip" aria-hidden="true"><b data-i18n="Measure">Measure</b><small data-i18n="Drag on the map to measure a distance.">Drag on the map to measure a distance.</small></span></button>
+      <button class="btn btn-ghost tabletop-tool" data-tool="area" aria-pressed="false" aria-label="Area" data-i18n-attrs="aria-label" style="--icn: var(--icn-tt-area)"><span class="tabletop-tip" aria-hidden="true"><b data-i18n="Area">Area</b><small data-i18n="Drag from the origin to place an area, or drag a placed area to move it; players see it too.">Drag from the origin to place an area, or drag a placed area to move it; players see it too.</small></span></button>
 </div>
 <div class="tabletop-tool-group" role="group" aria-label="Reveal and cover" data-i18n-attrs="aria-label">
-      <button class="btn btn-ghost" data-tool="sight" aria-pressed="false" data-i18n="Reveal by sight">Reveal by sight</button>
-      <button class="btn btn-ghost" data-tool="reveal" aria-pressed="false" data-i18n="Reveal area">Reveal area</button>
-      <button class="btn btn-ghost" data-tool="cover" aria-pressed="false" data-i18n="Cover area">Cover area</button>
+      <button class="btn btn-ghost tabletop-tool" data-tool="sight" aria-pressed="false" aria-label="Reveal by sight" data-i18n-attrs="aria-label" style="--icn: var(--icn-tt-sight)"><span class="tabletop-tip" aria-hidden="true"><b data-i18n="Reveal by sight">Reveal by sight</b><small data-i18n="Click a point to reveal its sight into manual fog.">Click a point to reveal its sight into manual fog.</small></span></button>
+      <button class="btn btn-ghost tabletop-tool" data-tool="reveal" aria-pressed="false" aria-label="Reveal area" data-i18n-attrs="aria-label" style="--icn: var(--icn-tt-reveal)"><span class="tabletop-tip" aria-hidden="true"><b data-i18n="Reveal area">Reveal area</b><small data-i18n="Drag on the map to reveal an area.">Drag on the map to reveal an area.</small></span></button>
+      <button class="btn btn-ghost tabletop-tool" data-tool="cover" aria-pressed="false" aria-label="Cover area" data-i18n-attrs="aria-label" style="--icn: var(--icn-tt-cover)"><span class="tabletop-tip" aria-hidden="true"><b data-i18n="Cover area">Cover area</b><small data-i18n="Drag on the map to cover an area.">Drag on the map to cover an area.</small></span></button>
+</div>
+<div class="tabletop-tool-group" role="group" aria-label="Mark the table" data-i18n-attrs="aria-label">
+      <button class="btn btn-ghost tabletop-tool" data-tool="draw" aria-pressed="false" aria-label="Draw" data-i18n-attrs="aria-label" style="--icn: var(--icn-draw)"><span class="tabletop-tip" aria-hidden="true"><b data-i18n="Draw">Draw</b><small data-i18n="Draw on the table with the pen; players see your drawing where they have explored">Draw on the table with the pen; players see your drawing where they have explored</small></span></button>
+      <button class="btn btn-ghost tabletop-tool" data-tool="erase" aria-pressed="false" aria-label="Erase drawing" data-i18n-attrs="aria-label" style="--icn: var(--icn-tt-erase)"><span class="tabletop-tip" aria-hidden="true"><b data-i18n="Erase drawing">Erase drawing</b><small data-i18n="Click a drawing to erase it">Click a drawing to erase it</small></span></button>
+      <button class="btn btn-ghost tabletop-tool" data-tool="point" aria-pressed="false" aria-label="Pointer" data-i18n-attrs="aria-label" style="--icn: var(--icn-tt-pointer)"><span class="tabletop-tip" aria-hidden="true"><b data-i18n="Pointer">Pointer</b><small data-i18n="Click to point at a place on the player window for a few seconds">Click to point at a place on the player window for a few seconds</small></span></button>
+      <button class="btn btn-ghost tabletop-tool" data-tool="pin" aria-pressed="false" aria-label="Pin a note" data-i18n-attrs="aria-label" style="--icn: var(--icn-pin)"><span class="tabletop-tip" aria-hidden="true"><b data-i18n="Pin a note">Pin a note</b><small data-i18n="Click the map to pin a note; show it to the players when they find it">Click the map to pin a note; show it to the players when they find it</small></span></button>
 </div>
 <div class="tabletop-tool-group" role="group" aria-label="Map view" data-i18n-attrs="aria-label">
-      <button id="tabletop-zoom-out" class="btn btn-ghost" aria-label="Zoom out" data-i18n-attrs="aria-label">−</button>
-      <button id="tabletop-fit" class="btn btn-ghost" title="Fit the entire map" data-i18n-attrs="title" data-i18n="Fit map">Fit map</button>
-      <button id="tabletop-zoom-in" class="btn btn-ghost" aria-label="Zoom in" data-i18n-attrs="aria-label">+</button>
+      <button id="tabletop-zoom-out" class="btn btn-ghost tabletop-tool" aria-label="Zoom out" data-i18n-attrs="aria-label" style="--icn: var(--icn-tt-zoom-out)"><span class="tabletop-tip" aria-hidden="true"><b data-i18n="Zoom out">Zoom out</b></span></button>
+      <button id="tabletop-fit" class="btn btn-ghost tabletop-tool" aria-label="Fit map" data-i18n-attrs="aria-label" style="--icn: var(--icn-tt-fit)"><span class="tabletop-tip" aria-hidden="true"><b data-i18n="Fit map">Fit map</b><small data-i18n="Fit the entire map">Fit the entire map</small></span></button>
+      <button id="tabletop-zoom-in" class="btn btn-ghost tabletop-tool" aria-label="Zoom in" data-i18n-attrs="aria-label" style="--icn: var(--icn-lens)"><span class="tabletop-tip" aria-hidden="true"><b data-i18n="Zoom in">Zoom in</b></span></button>
 </div>
+<!-- The chosen tool's settings: Snap always, the rest only with their tool. -->
+<div class="tabletop-tool-options" role="group" aria-label="Tool options" data-i18n-attrs="aria-label">
       <label class="tabletop-check" data-i18n="Snap"><input id="tabletop-snap" type="checkbox" checked> Snap</label>
       <label data-i18n="Distance">Distance<select id="tabletop-distance" title="Uses the saved scene's cell size and units. Calibrate imported images in Scene Studio → Canvas &amp; grid." data-i18n-attrs="title"><option value="direct" data-i18n="Straight line">Straight line</option><option value="grid" data-i18n="One per diagonal">One per diagonal</option><option value="alternating" data-i18n="Alternating diagonals">Alternating diagonals</option></select></label>
       <label data-i18n="Shape">Shape<select id="tabletop-area-shape" title="Drag from the origin. Areas stay on the table, players see them, and Turns &amp; dice lists them to remove." data-i18n-attrs="title"><option value="circle" data-i18n="Circle">Circle</option><option value="cone" data-i18n="Cone">Cone</option><option value="line" data-i18n="Line">Line</option><option value="square" data-i18n="Square">Square</option></select></label>
       <label data-i18n="Marks">Marks<input id="tabletop-area-label" list="tabletop-area-labels" maxlength="40" title="Written on the area, for the players too: difficult terrain, fire, a web…" data-i18n-attrs="title"><datalist id="tabletop-area-labels"></datalist></label>
-<div class="tabletop-tool-group" role="group" aria-label="Mark the table" data-i18n-attrs="aria-label">
-      <button class="btn btn-ghost" data-tool="draw" aria-pressed="false" title="Draw on the table with the pen; players see your drawing where they have explored" data-i18n="Draw" data-i18n-attrs="title">Draw</button>
-      <button class="btn btn-ghost" data-tool="erase" aria-pressed="false" title="Click a drawing to erase it" data-i18n="Erase drawing" data-i18n-attrs="title">Erase drawing</button>
-      <button class="btn btn-ghost" data-tool="point" aria-pressed="false" title="Click to point at a place on the player window for a few seconds" data-i18n="Pointer" data-i18n-attrs="title">Pointer</button>
-      <button class="btn btn-ghost" data-tool="pin" aria-pressed="false" title="Click the map to pin a note; show it to the players when they find it" data-i18n="Pin a note" data-i18n-attrs="title">Pin a note</button>
       <label data-i18n="Pen">Pen<input id="tabletop-pen-color" type="color" value="#e8473c"></label>
 </div>
     </nav>

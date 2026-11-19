@@ -1050,6 +1050,21 @@ since Delta V16.
   connection (with Tools shown set to Everything): you and your players join one private network and CartoVox
   shows the link to share, with no relay or web server of your own. The
   invite panel's How to play over the internet lists the steps.
+- The campaign templates a new world offers are now picture cards: each
+  shows your world's own relief map round the town it starts in (and the
+  place it is bound for), its three opening hooks and one Start this
+  campaign button, in place of a block of small print.
+- Travel now opens on a journey already drawn, from the capital to its
+  nearest port (or its nearest neighbour where there are no ports), rather
+  than an empty planner; choose any two places to plan your own.
+- A new blank scene starts from its canvas: the five canvases are pictures
+  ruled with the grid your size gives them, beside the scene's name and
+  size, and the separate "Set up a blank scene" card that led to the same
+  form is gone.
+- The tabletop's tools are four groups of icons (move and measure, reveal
+  and cover, mark the table, map view), each naming itself and saying what
+  it does when you point at it, with the chosen tool's settings after them,
+  in place of two rows of text buttons.
 
 ## Create
 

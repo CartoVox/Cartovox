@@ -95,14 +95,21 @@
 <section id="scene-library" aria-label="All scenes" data-i18n-attrs="aria-label">
 <section id="scene-start" class="scene-start" aria-labelledby="scene-start-title">
 <h2 id="scene-start-title" class="scene-start-title" data-i18n="Start another scene">Start another scene</h2>
+<section class="scene-blank-setup" id="scene-blank-setup" tabindex="-1" aria-labelledby="scene-blank-setup-title">
+<header class="scene-setup-head"><h2 id="scene-blank-setup-title" data-i18n="New blank scene">New blank scene</h2><p data-i18n="Choose a canvas, name the scene and give its size in feet or metres.">Choose a canvas, name the scene and give its size in feet or metres.</p></header>
+<!-- One picture per canvas, drawn from its proportions and the grid the
+     size below gives it (scene-studio.js renderCanvasTemplates). -->
+<div id="scene-templates" class="scene-templates" role="radiogroup" aria-label="Canvas" data-i18n-attrs="aria-label"></div>
+<form id="scene-create" class="scene-create"><label data-i18n="Scene name">Scene name<input id="scene-name" maxlength="80" value="My scene" required></label>
+<label class="scene-canvas-field sr-only" data-i18n="Canvas">Canvas<select id="scene-canvas" tabindex="-1"><option value="square" data-i18n="Square 1:1">Square 1:1</option><option value="wide" data-i18n="Wide 2:1">Wide 2:1</option><option value="landscape" data-i18n="Landscape 3:2">Landscape 3:2</option><option value="portrait" data-i18n="Portrait 2:3">Portrait 2:3</option><option value="tall" data-i18n="Tall 1:2">Tall 1:2</option></select></label>
+<fieldset class="scene-create-size"><legend data-i18n="Size">Size</legend>
+<label data-i18n="Width, left to right">Width, left to right<input id="scene-width" type="number" min="1" step="any" value="200" required aria-describedby="scene-size-note"></label>
+<label data-i18n="Unit">Unit<select id="scene-unit"><option value="ft" data-i18n="Feet">Feet</option><option value="m" data-i18n="Metres">Metres</option></select></label>
+<label data-i18n="Grid cell">Grid cell<input id="scene-cell" type="number" min="1" step="any" value="5" required aria-describedby="scene-size-note"></label>
+<p id="scene-size-note" class="scene-size-note" role="status"></p></fieldset>
+<button type="submit" id="scene-create-submit" class="btn btn-primary" disabled data-i18n="Create scene">Create scene</button></form>
+</section>
 <div class="scene-starters" aria-label="Start a scene" data-i18n-attrs="aria-label">
-<article class="scene-starter" aria-labelledby="scene-blank-title">
-<img src="assets/studio/scene-canvas.svg" alt="" width="420" height="180">
-<div class="scene-starter-body">
-<h2 id="scene-blank-title" data-i18n="Blank canvas">Blank canvas</h2><p data-i18n="Start fresh with an encounter, interior or landscape. Choose a canvas and make it your own.">Start fresh with an encounter, interior or landscape. Choose a canvas and make it your own.</p>
-<div class="scene-starter-actions"><button type="button" id="scene-blank-start" class="btn btn-secondary" data-i18n="Set up a blank scene">Set up a blank scene</button></div>
-</div>
-</article>
 <article class="scene-starter" aria-labelledby="scene-settlement-title">
 <img src="assets/studio/scene-settlement.svg" alt="" width="420" height="180">
 <div class="scene-starter-body">
@@ -121,17 +128,6 @@
 </div></div></article>
 </div>
 <section id="scene-atlas-choices" hidden><label data-i18n="Scene in this Atlas collection">Scene in this Atlas collection<select id="scene-atlas-choice"></select></label><div class="btn-row"><button id="scene-atlas-import-selected" type="button" class="btn btn-secondary" data-i18n="Import selected scene">Import selected scene</button><button id="scene-atlas-cancel" type="button" class="btn btn-ghost" data-i18n="Cancel import">Cancel import</button></div><p class="side-note" data-i18n="Creates a new scene; the original collection travels with its backup.">Creates a new scene; the original collection travels with its backup.</p></section>
-<section class="scene-blank-setup" id="scene-blank-setup" tabindex="-1" aria-labelledby="scene-blank-setup-title">
-<header class="scene-setup-head"><h2 id="scene-blank-setup-title" data-i18n="New blank scene">New blank scene</h2><p data-i18n="Give it a name, its proportions and its size in feet or metres.">Give it a name, its proportions and its size in feet or metres.</p></header>
-<form id="scene-create" class="scene-create"><label data-i18n="Scene name">Scene name<input id="scene-name" maxlength="80" value="My scene" required></label>
-<label data-i18n="Canvas">Canvas<select id="scene-canvas"><option value="square" data-i18n="Square 1:1">Square 1:1</option><option value="wide" data-i18n="Wide 2:1">Wide 2:1</option><option value="landscape" data-i18n="Landscape 3:2">Landscape 3:2</option><option value="portrait" data-i18n="Portrait 2:3">Portrait 2:3</option><option value="tall" data-i18n="Tall 1:2">Tall 1:2</option></select></label>
-<fieldset class="scene-create-size"><legend data-i18n="Size">Size</legend>
-<label data-i18n="Width, left to right">Width, left to right<input id="scene-width" type="number" min="1" step="any" value="200" required aria-describedby="scene-size-note"></label>
-<label data-i18n="Unit">Unit<select id="scene-unit"><option value="ft" data-i18n="Feet">Feet</option><option value="m" data-i18n="Metres">Metres</option></select></label>
-<label data-i18n="Grid cell">Grid cell<input id="scene-cell" type="number" min="1" step="any" value="5" required aria-describedby="scene-size-note"></label>
-<p id="scene-size-note" class="scene-size-note" role="status"></p></fieldset>
-<button type="submit" id="scene-create-submit" class="btn btn-primary" disabled data-i18n="Create scene">Create scene</button></form>
-</section>
 </section>
 <section id="scene-saved" class="scene-saved" aria-labelledby="scene-library-title">
 <header class="scene-library-head"><h2 id="scene-library-title" data-i18n="Your scenes">Your scenes</h2><span id="scene-library-count" class="scene-count" aria-label="Scene count" data-i18n-attrs="aria-label">0</span><p id="scene-library-scope" class="scene-library-scope" hidden></p></header>

@@ -19,12 +19,13 @@ let renderStudioDomain;
   const localLayers = new Set(['scene', 'objects', 'lighting', 'scene_grid', 'captions']);
   const scope = new URLSearchParams(location.search);
   node('scene-library-tabletop').dataset.tabletopWorld = scope.get('world_id') || '';
-  node('scene-blank-start').addEventListener('click', () => {
+  // Make's "Set up a blank scene" arrives at the new scene, ready to name.
+  const focusBlankSetup = () => {
     node('scene-blank-setup').scrollIntoView({block: 'center'});
     node('scene-name').focus({preventScroll: true});
     node('scene-name').select();
     status('Name your scene, choose a canvas, then choose Create scene.');
-  });
+  };
   const importPopup = node('scene-import-popup');
   node('scene-import-open').addEventListener('click', () => importPopup.showModal());
   node('scene-import-close').addEventListener('click', () => importPopup.close());
@@ -601,7 +602,74 @@ let renderStudioDomain;
       node('scene-size-note').textContent = error || note;
       node('scene-size-note').classList.toggle('is-error', Boolean(error));
       node('scene-width').setCustomValidity(error || '');
+      renderCanvasTemplates();
     }
+    /* The canvases as pictures, as a battle-map maker opens on its
+       templates: each drawn from its own proportions (world/map_scene.py
+       CANVASES) with the grid the size below gives it, so choosing a canvas
+       is choosing what the scene will look like. The hidden list beside the
+       form is still what the form sends; the pictures choose in it. */
+    const CANVAS_RATIOS = {square: [1, 1], wide: [2, 1], landscape: [3, 2], portrait: [2, 3], tall: [1, 2]};
+    function canvasPicture(canvas, columns) {
+      const [across, down] = CANVAS_RATIOS[canvas] || [1, 1];
+      const frameWidth = 120, frameHeight = 76;
+      const scale = Math.min((frameWidth - 10) / across, (frameHeight - 10) / down);
+      const width = across * scale, height = down * scale;
+      const left = (frameWidth - width) / 2, top = (frameHeight - height) / 2;
+      const rows = Math.max(1, Math.round(columns * down / across));
+      const lines = [];
+      // Every fifth line drawn stronger, as a battle map's grid is ruled.
+      for (let index = 1; index < columns; index += 1) {
+        const x = (left + index * width / columns).toFixed(2);
+        lines.push(`<path class="${index % 5 ? 'is-minor' : 'is-major'}" d="M${x} ${top.toFixed(2)}V${(top + height).toFixed(2)}"/>`);
+      }
+      for (let index = 1; index < rows; index += 1) {
+        const y = (top + index * height / rows).toFixed(2);
+        lines.push(`<path class="${index % 5 ? 'is-minor' : 'is-major'}" d="M${left.toFixed(2)} ${y}H${(left + width).toFixed(2)}"/>`);
+      }
+      return `<svg viewBox="0 0 ${frameWidth} ${frameHeight}" aria-hidden="true" focusable="false">`
+        + `<rect class="scene-template-ground" x="${left.toFixed(2)}" y="${top.toFixed(2)}" width="${width.toFixed(2)}" height="${height.toFixed(2)}" rx="1.5"/>`
+        + lines.join('')
+        + `<rect class="scene-template-edge" x="${left.toFixed(2)}" y="${top.toFixed(2)}" width="${width.toFixed(2)}" height="${height.toFixed(2)}" rx="1.5"/></svg>`;
+    }
+    function renderCanvasTemplates() {
+      const box = node('scene-templates'), select = node('scene-canvas');
+      if (!box || !select) return;
+      const {grid} = sceneGrid();
+      // A size the form refuses still draws: at its nearest allowed grid.
+      const columns = grid?.columns || Math.max(10, Math.min(100, Math.round(Number(node('scene-width').value) / Number(node('scene-cell').value)) || 40));
+      box.innerHTML = [...select.options].map(option => {
+        const [across, down] = CANVAS_RATIOS[option.value] || [1, 1];
+        const rows = Math.max(1, Math.round(columns * down / across));
+        const chosen = option.value === select.value;
+        return `<button type="button" class="scene-template" role="radio" data-canvas="${option.value}" aria-checked="${chosen}" tabindex="${chosen ? 0 : -1}">`
+          + canvasPicture(option.value, columns)
+          + `<span class="scene-template-name">${option.textContent.replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]))}</span>`
+          + `<span class="scene-template-grid">${t('{columns} × {rows} cells', {columns, rows})}</span></button>`;
+      }).join('');
+    }
+    function chooseCanvas(value, focus = false) {
+      const select = node('scene-canvas');
+      if (![...select.options].some(option => option.value === value)) return;
+      select.value = value;
+      renderCanvasTemplates();
+      if (focus) node('scene-templates').querySelector(`[data-canvas="${value}"]`)?.focus();
+    }
+    node('scene-templates').addEventListener('click', event => {
+      const button = event.target.closest('[data-canvas]');
+      if (button) chooseCanvas(button.dataset.canvas, true);
+    });
+    // A radio group moves with the arrow keys, as the list it stands for did.
+    node('scene-templates').addEventListener('keydown', event => {
+      const step = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[event.key];
+      if (!step) return;
+      event.preventDefault();
+      const values = [...node('scene-canvas').options].map(option => option.value);
+      const at = values.indexOf(node('scene-canvas').value);
+      chooseCanvas(values[(at + step + values.length) % values.length], true);
+    });
+    node('scene-canvas').addEventListener('change', renderCanvasTemplates);
+    addEventListener('atlas:interface-language-changed', renderCanvasTemplates);
     for (const id of ['scene-width', 'scene-unit', 'scene-cell']) node(id).addEventListener('input', showSceneGrid);
     // A unit change keeps the scene's size: 200 ft becomes 61 m, on 1.5 m cells.
     let lastUnit = node('scene-unit').value;
@@ -1064,8 +1132,8 @@ let renderStudioDomain;
     // regional context from the URL.
     await refresh();
     node('scene-create-submit').disabled = false;
-    // Make's "Set up a blank scene" arrives at the form, ready to name.
-    if (scope.get('start') === 'blank') node('scene-blank-start').click();
+    // Make's "Set up a blank scene" (focusBlankSetup).
+    if (scope.get('start') === 'blank') focusBlankSetup();
     if (scope.get('import') === 'image') {
       const button = node('scene-image-import').closest('label');
       button.scrollIntoView({block: 'center'}); button.focus();

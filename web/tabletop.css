@@ -46,18 +46,32 @@
 .tabletop-head > label { min-width: 0; }
 .tabletop-head .btn-row { flex-wrap: wrap; min-width: 0; }
 .tabletop-page .btn { white-space: normal; height: auto; min-height: var(--control-h-sm); }
-.tabletop-tool-group { display: flex; flex-wrap: wrap; gap: var(--space-1); padding-right: var(--space-2); border-right: 1px solid var(--line); }
-.tabletop-tools .btn { font-size: var(--text-sm); }
-.tabletop-tools > label { min-width: 0; }
-.tabletop-tools > label:has(#tabletop-distance) { margin-left: 0; flex: 0 1 260px; }
+/* The tool strip: four groups of icon buttons, each group a pill of its
+   own, and the chosen tool's settings after them. A tool names itself in a
+   tip under it on hover and keyboard focus, with what it does. */
+.tabletop-tools { gap: var(--space-3); padding: var(--space-2) var(--space-4); }
+.tabletop-tool-group { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-sunken); }
+.tabletop-tools .tabletop-tool { position: relative; display: inline-grid; place-items: center; width: var(--control-h); height: var(--control-h); min-height: 0; padding: 0; border: 1px solid transparent; border-radius: var(--r-sm); color: var(--ink-2); }
+.tabletop-tools .tabletop-tool::before { content: ''; width: 20px; height: 20px; background: currentColor; -webkit-mask: var(--icn) center / contain no-repeat; mask: var(--icn) center / contain no-repeat; }
+.tabletop-tools .tabletop-tool:hover:not(:disabled) { background: var(--bg-hover); color: var(--ink); }
+.tabletop-tools .tabletop-tool[aria-pressed="true"] { border-color: var(--state-selected-line); background: var(--state-selected-tint); color: var(--state-selected-ink); }
+.tabletop-tip { position: absolute; top: calc(100% + var(--space-2)); left: 50%; z-index: 20; display: grid; gap: 2px; width: max-content; max-width: 240px; padding: var(--space-2) var(--space-3); border-radius: var(--r-sm); background: var(--tip-bg); color: var(--tip-ink); box-shadow: var(--tip-shadow); font-size: var(--text-sm); line-height: 1.35; text-align: left; white-space: normal; pointer-events: none; opacity: 0; visibility: hidden; transform: translate(-50%, -2px); transition: opacity var(--dur-1) var(--ease), transform var(--dur-1) var(--ease), visibility 0s linear var(--dur-1); }
+.tabletop-tip b { font-weight: 600; }
+.tabletop-tip small { font-size: var(--text-xs); opacity: .82; }
+.tabletop-tool:is(:hover, :focus-visible) > .tabletop-tip { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition-delay: 250ms, 250ms, 0s; }
+/* The first group, at the window's edge, opens its tips rightwards. */
+.tabletop-tool-group:first-of-type .tabletop-tool > .tabletop-tip { left: 0; transform: translateY(-2px); }
+.tabletop-tool-group:first-of-type .tabletop-tool:is(:hover, :focus-visible) > .tabletop-tip { transform: none; }
+[data-motion="reduced"] .tabletop-tip { transition: none; }
+.tabletop-tool-options { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-width: 0; margin-left: auto; }
+.tabletop-tool-options > label { min-width: 0; margin: 0; }
+.tabletop-tool-options > label:has(#tabletop-distance) { flex: 0 1 260px; }
 .tabletop-tools #tabletop-distance { max-width: 100%; min-width: 0; }
-.tabletop-tools:not(:has([data-tool="area"][aria-pressed="true"])) > label:has(#tabletop-area-shape),
-.tabletop-tools:not(:has([data-tool="area"][aria-pressed="true"])) > label:has(#tabletop-area-label),
-.tabletop-tools:not(:has([data-tool="draw"][aria-pressed="true"])) label:has(#tabletop-pen-color) { display: none; }
+.tabletop-tools:not(:has([data-tool="area"][aria-pressed="true"])) label:has(#tabletop-area-shape),
+.tabletop-tools:not(:has([data-tool="area"][aria-pressed="true"])) label:has(#tabletop-area-label),
+.tabletop-tools:not(:has([data-tool="draw"][aria-pressed="true"])) label:has(#tabletop-pen-color),
+.tabletop-tools:not(:has([data-tool="ruler"][aria-pressed="true"])) label:has(#tabletop-distance) { display: none; }
 .tabletop-tools #tabletop-area-label { width: 150px; max-width: 100%; }
-.tabletop-tools:not(:has([data-tool="ruler"][aria-pressed="true"])) > label:has(#tabletop-distance) {
-  display: none;
-}
 .tabletop-page #tabletop-token-form { display: grid; gap: var(--space-2); }
 .tabletop-page #tabletop-token-form[hidden] { display: none; }
 .tabletop-page #tabletop-token-form > label { margin: 0; }
@@ -101,7 +115,7 @@
   .tabletop-tools .btn, .tabletop-tools label, .tabletop-map-foot .btn { font-size: var(--text-sm); }
   .tabletop-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tabletop-tabs button { font-size: var(--text-base); }
-  .tabletop-tools .tabletop-tool-group { border-right: 0; padding-right: 0; }
+  .tabletop-tool-options { margin-left: 0; }
   /* The empty-state action must take up layout space, including when the
      wrapped toolbar is taller than the usual map band. */
   .tabletop-map-area:has(#tabletop-empty:not([hidden])) { height: auto; min-height: 65dvh; }

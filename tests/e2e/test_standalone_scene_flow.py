@@ -2,6 +2,7 @@
 import shutil
 from contextlib import contextmanager
 import pytest
+from playwright.sync_api import expect
 
 from conftest import reveal
 pytestmark=pytest.mark.e2e
@@ -52,9 +53,9 @@ def test_standalone_scene_library_and_backup(atlas_page,tmp_path):
         page.goto(atlas_page.server.url.rstrip('/') + '/scene-studio.html')
     page.get_by_text('No scenes yet. Create a canvas above.',exact=True).wait_for()
     assert page.locator('#scene-library-count').inner_text() == '0'
-    page.locator('#scene-blank-start').click()
-    assert page.locator('#scene-name').evaluate('el => el === document.activeElement')
-    assert 'choose Create scene' in page.locator('#scene-status').inner_text()
+    page.locator('#scene-templates [data-canvas="tall"]').click()
+    expect(page.locator('#scene-templates [data-canvas="tall"]')).to_have_attribute('aria-checked', 'true')
+    assert page.locator('#scene-canvas').input_value() == 'tall'
     assert page.locator('#scene-library-tabletop').is_visible()
     page.locator('#scene-name').fill('Quiet tower')
     page.locator('#scene-canvas').select_option('tall')
