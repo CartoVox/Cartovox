@@ -76,3 +76,19 @@ def test_the_settlement_and_landmarks_keys_come_from_their_own_colours():
     assert len(key["gradient"]) == len(SUITABILITY_STOPS)
     assert {row["label"] for row in key["swatches"]} >= {"Capital", "Road", "Sea lane"}
     assert landmarks_key()["unit"] == "m"
+
+
+def test_lowest_settlement_suitability_reads_as_land_on_paper():
+    import numpy as np
+
+    from world.map_appearance import _to_oklab, ramp_stops
+    from world.render import suitability_colours
+    from world.sheet_style import settlement_key
+
+    lowland_paper = ramp_stops("paper")[0][0][1]
+    scores = np.array([0.0, 0.3, 0.55, 0.78, 1.0])
+    colours = suitability_colours(scores)
+    assert np.array_equal(colours[0], lowland_paper)
+    assert np.all(np.diff(_to_oklab(colours)[:, 0]) < 0)
+    assert colours[2:].tolist() == [[226, 182, 118], [205, 128, 80], [158, 72, 52]]
+    assert settlement_key()["gradient"][0] == "#e8d9b6 0.0%"

@@ -999,7 +999,7 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
 #: any zoom. web/map-sharpen.js VIEWS lists it too.
 SETTLEMENT = "civilization"
 #: Bumped when the plate or its lines change: kept plates go.
-SETTLEMENT_VERSION = 3
+SETTLEMENT_VERSION = 4
 
 #: matplotlib's line styles, as dashes in line widths (its own scaling).
 _DASHES = {"-": None, "--": (3.7, 1.6), "-.": (6.4, 1.6, 1.0, 1.6), ":": (1.0, 1.65)}

@@ -31,10 +31,11 @@ SHEET_RIVER = (72, 128, 178, 170)
 SHEET_HALO = (248, 243, 231, 235)
 
 #: Settlement suitability on land, poorest to best: paper, wheat, ochre,
-#: terracotta. The Settlement view's key is painted from the same stops.
+#: terracotta. Start at the Old paper relief's lowland colour, so the
+#: poorest ground still looks like land. The key uses these same stops.
 SUITABILITY_STOPS = (
-    (0.0, (240, 235, 219)),
-    (0.3, (236, 220, 172)),
+    (0.0, (232, 217, 182)),
+    (0.3, (229, 208, 162)),
     (0.55, (226, 182, 118)),
     (0.78, (205, 128, 80)),
     (1.0, (158, 72, 52)),

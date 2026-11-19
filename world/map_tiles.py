@@ -174,10 +174,11 @@ def revision(world_dir: str, view: str | None = None) -> str:
                                       look["map_style"], look["shallows"],
                                       look["rivers"])).encode()).hexdigest()[:24]
     if view == "civilization":
+        from .sheet_style import SUITABILITY_STOPS
         from .transport_facts import FEATURE_INPUTS
         from .walls import SAVED_FILE
         routes = input_stamp(world_dir, (*FEATURE_INPUTS, SAVED_FILE))
-        return hashlib.sha256(json.dumps((base, view, routes)).encode()).hexdigest()[:24]
+        return hashlib.sha256(json.dumps((base, view, routes, SUITABILITY_STOPS)).encode()).hexdigest()[:24]
     if view not in _tile_views.PAINTED_VIEWS:
         return base
     from .render_cache import view_records

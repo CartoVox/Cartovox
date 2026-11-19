@@ -3686,7 +3686,9 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     sheet_look = tuple(getattr(cfg, key, None) for key in (
         'hillshade_exaggeration', 'hillshade_azimuth_deg', 'lake_display_profile',
         'river_threshold_km2'))
+    from .sheet_style import SUITABILITY_STOPS
     civ_inputs = {'ground':ground_key, 'names':named, 'look':sheet_look,
+                  'palette':SUITABILITY_STOPS,
                   'civ':{key:getattr(civ, key) for key in ('suitability','towns','secondary','cradles')},
                   'settlement':{key:getattr(settle, key, None) for key in stage_checkpoint.READ['Settlements']}}
     civ_key = reuse.key(civ_inputs)

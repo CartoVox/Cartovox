@@ -462,7 +462,9 @@ since Delta V16.
 ## Maps and exports
 
 - A paper margin above and below the Equal Earth atlas map keeps both poles in view on the printed plate and its Library card.
-- The Settlement map shows named towns and routes on sharp terrain from the first world view. Its sea keeps its depth colours when you zoom in.
+- The Settlement map shows named towns and routes on sharp terrain from the
+  first world view. Its sea keeps its depth colours when you zoom in, and
+  the least suitable ground is a warm paper colour.
 
 - The Atlas opens on its most important sheet: the whole world, then a
   continent, a region, and a town's plan only when there is nothing else.
