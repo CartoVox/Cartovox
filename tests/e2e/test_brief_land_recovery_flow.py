@@ -10,6 +10,17 @@ from e2e.test_v082_flow import open_create
 pytestmark = pytest.mark.e2e
 
 
+def _restore_offline_storage(atlas_page, script, arg=None):
+    """Seed the saved session while the editor and its autosave are closed."""
+    try:
+        atlas_page.leave()
+    finally:
+        atlas_page.failures.ignore_navigation_aborts = False
+    atlas_page.page.evaluate(script, arg)
+    atlas_page.page.goto(atlas_page.server.url, wait_until="domcontentloaded")
+    atlas_page.wait_until_settled()
+
+
 def test_restored_target_release_starter_and_reload_are_deliberate(atlas_page, tmp_path):
     from playwright.sync_api import expect
     from world.brief import starter_brief
@@ -25,12 +36,11 @@ def test_restored_target_release_starter_and_reload_are_deliberate(atlas_page, t
     legacy = starter_brief()
     legacy.update(schema_version=2, thesis=authored)
     legacy["topology"]["land_fraction"] = [.26, .36]
-    page.evaluate("""brief => {
+    _restore_offline_storage(atlas_page, """brief => {
       localStorage.setItem('fantasymap.worldBrief',JSON.stringify(brief));
       localStorage.removeItem('fantasymap.worldBriefTouched');
       localStorage.setItem('fantasymap.planetProfile','thin_cold');
     }""", legacy)
-    atlas_page.reload()
     open_create(atlas_page)
     page.locator("#brief-tab-land").click()
     page.wait_for_function("planetClassificationDomain.currentProfile()==='thin_cold'")
@@ -88,12 +98,11 @@ def test_restored_target_release_starter_and_reload_are_deliberate(atlas_page, t
     expect(release).to_be_visible()
 
     # An API/recipe range between named bands stays exact across prose edits.
-    page.evaluate("""() => {
+    _restore_offline_storage(atlas_page, """() => {
       const brief=JSON.parse(localStorage.getItem('fantasymap.worldBrief'));
       brief.topology.land_fraction=[.285,.325];
       localStorage.setItem('fantasymap.worldBrief',JSON.stringify(brief));
     }""")
-    atlas_page.reload()
     open_create(atlas_page)
     page.locator("#brief-tab-land").click()
     expect(note).to_contain_text("targets 30.5% land")
