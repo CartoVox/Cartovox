@@ -146,7 +146,11 @@ READ: Dict[str, frozenset] = {
         "outlet_incision_m",
         'groundwater_recharge_mm_yr', 'groundwater_baseflow_mm_yr',
         'surface_liquid_season_names', 'surface_liquid_seasonal_mm', 'surface_liquid_annual_mm',
-        "terrain_slope_m_m"}),
+        "terrain_slope_m_m",
+        # The Settlement and Landmarks sheets trace their rivers on the
+        # hydrology's own land and basins (world/render.py river_field,
+        # _shown_water).
+        "land", "drainage_basin_id"}),
     "SurfaceGeology": frozenset({"fertility", "soil_depth_m", "drainage", "rockiness"}),
     "GeologicalResources": frozenset({"development_potential"}),
     "Tides": frozenset({"stats"}),

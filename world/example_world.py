@@ -40,6 +40,7 @@ import zipfile
 from typing import Any, Dict, Optional
 
 from .manifest import atomic_write_json, load_manifest
+from .windows_safe import replace_file
 
 
 #: Marks the project as the generated example. It is an ordinary manifest key,
@@ -220,7 +221,7 @@ def pack_example(world_dir: str, archive_path: str, *, plates: bool = False) -> 
             stored = relative.lower().endswith(_STORED_SUFFIXES)
             archive.write(path, relative, compress_type=(
                 zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED))
-    os.replace(partial, archive_path)
+    replace_file(partial, archive_path)
     return {"files": len(files), "bytes": total,
             "archive_bytes": os.path.getsize(archive_path), "plates": bool(plates)}
 

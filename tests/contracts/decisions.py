@@ -732,8 +732,9 @@ RENAMED: dict[str, tuple[str, str]] = {
         "Delta V5 panel contract: once the title-row x carries data-panel-close "
         "the manual's foot Close is the only bare one."),
     "data:button:data-close-tour=": (
-        "data:button:data-close-tour=;data-panel-close=",
-        "Delta V5 panel contract: the welcome's x is marked as its panel close."),
+        "id:title-welcome-close",
+        "Delta V5 panel contract: the welcome's x is marked as its panel close; "
+        "1.0 polish 2A moved it onto the title screen's welcome card with an id."),
     "data:button:data-name-meaning-close=": (
         "data:button:data-name-meaning-close=;data-panel-close=",
         "Delta V5 panel contract: Name by meaning's x is marked as its panel "

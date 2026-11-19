@@ -11239,6 +11239,7 @@ details > summary .side-note { margin-left: auto; color: var(--ink-3); font-size
 /* Rules that had no counterpart in this sheet; they carry the same
    declarations they had under the #app prefix. */
 #btn-toggle-planet { --icn: var(--icn-planet); }
+#btn-toggle-flat-world { --icn: var(--icn-atlas-rectangle); }
 #btn-focus-map { --icn: var(--icn-focus); }
 #btn-map-measure { --icn: var(--icn-ruler); }
 #btn-lore-overlay { --icn: var(--icn-pin); }
