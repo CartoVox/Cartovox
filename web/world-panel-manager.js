@@ -380,8 +380,9 @@
         for (const [buttonId, id] of WORKBENCHES) {
           const panel = node(id);
           const button = node(buttonId);
-          // A pinned workbench stays open beside the other.
-          if (id !== panelId && (!open || id === pinnedPanelId)) continue;
+          // Opening a peer preserves a pin. Closing a named panel affects
+          // that panel alone. A null id closes both for the finished map.
+          if (id !== panelId && (open ? id === pinnedPanelId : panelId != null)) continue;
           if (id === pinnedPanelId && !open) setPinnedPanel(null);
           const wanted = open && id === panelId;
           if (panel) panel.open = wanted;

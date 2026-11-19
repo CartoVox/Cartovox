@@ -871,6 +871,8 @@ since Delta V16.
 
 ## Render Studio
 
+- Viewing a finished render returns to the map and puts the drawing tools away.
+
 - The composition preview draws for the width and pixel density of your screen.
   Coastlines and lettering stay sharp on larger displays, and sheets with many
   layers use a smaller preview to keep memory use in check.

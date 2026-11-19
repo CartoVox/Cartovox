@@ -122,6 +122,27 @@ def test_claiming_a_right_panel_closes_every_peer_and_persists_only_restorable_o
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_viewing_a_finished_map_closes_both_workbenches_and_clears_the_pin():
+    result = _run("""
+      const controller=panels.create(context);
+      controller.setWorkbenchOpen('editor-toolbar',true);
+      controller.setPinnedPanel('editor-toolbar');
+      controller.setWorkbenchOpen('render-studio',true);
+      const states=()=>['editor-toolbar','render-studio'].map(id=>nodes.get(id).open);
+      const both=states();
+      controller.setWorkbenchOpen('render-studio',false);
+      const justPinned=states();
+      controller.setWorkbenchOpen('render-studio',true);
+      controller.setWorkbenchOpen(null,false);
+      process.stdout.write(JSON.stringify({both,justPinned,closed:states(),
+        expanded:['btn-open-sculptor','btn-open-render'].map(id=>nodes.get(id)['aria-expanded']),
+        pinned:controller.pinnedPanel()}));
+    """)
+    assert result == {"both": [True, True], "justPinned": [True, False],
+                      "closed": [False, False], "expanded": ["false", "false"], "pinned": None}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_focus_map_restores_the_exact_panel_snapshot_without_touching_map_state():
     result = _run("""
       const controller=panels.create(context);
