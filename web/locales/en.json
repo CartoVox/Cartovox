@@ -6876,6 +6876,7 @@
     "Edits applied. Recovery storage is unavailable; save a scene before leaving.": "Edits applied. Recovery storage is unavailable; save a scene before leaving.",
     "Edits change only “{title}”; canon is not touched.": "Edits change only “{title}”; canon is not touched.",
     "Edits change the canon history.": "Edits change the canon history.",
+    "Edits rebuilt locally leave deltas, sandbars and reefs far from the edit as they were, and cut lake outlets once.": "Edits rebuilt locally leave deltas, sandbars and reefs far from the edit as they were, and cut lake outlets once.",
     "Edits that lost their deposit ({count})": "Edits that lost their deposit ({count})",
     "Edits the drawing": "Edits the drawing",
     "Edits the exact saved footprint of the selected island or natural region.": "Edits the exact saved footprint of the selected island or natural region.",

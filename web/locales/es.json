@@ -6876,6 +6876,7 @@
     "Edits applied. Recovery storage is unavailable; save a scene before leaving.": "Ediciones aplicadas. El almacenamiento de recuperación no está disponible; guarda una escena antes de salir.",
     "Edits change only “{title}”; canon is not touched.": "Los cambios solo afectan a «{title}»; el canon no se toca.",
     "Edits change the canon history.": "Los cambios afectan a la historia canónica.",
+    "Edits rebuilt locally leave deltas, sandbars and reefs far from the edit as they were, and cut lake outlets once.": "Las ediciones reconstruidas localmente dejan intactos los deltas, barras y arrecifes lejanos, y cortan los desagües de los lagos una sola vez.",
     "Edits that lost their deposit ({count})": "Cambios sin yacimiento ({count})",
     "Edits the drawing": "Edita el dibujo",
     "Edits the exact saved footprint of the selected island or natural region.": "Edita la huella exacta guardada de la isla o región natural seleccionada.",

@@ -77,7 +77,7 @@ from .ui_text import Text
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 200
+GENERATOR_EPOCH = 201
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -594,6 +594,8 @@ GENERATOR_CHANGES = (
      "The storm track runs poleward across each ocean: eastern subtropical seas drier, western ones wetter, as on Earth."),
     (200, "CartoVox 1.0",
      "City plans can grow across two riverbanks or climb hillsides in terraces."),
+    (201, "CartoVox 1.0",
+     "Edits rebuilt locally leave deltas, sandbars and reefs far from the edit as they were, and cut lake outlets once."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
@@ -627,6 +629,7 @@ GROUND_KEEPING_EPOCHS = frozenset({
     182,  # towns grow at their crossroads
     194,  # flat-world torus networks and realms
     200,  # city sheets and their street plans
+    201,  # local rebuilds keep the far coast, one outlet pass (whole rebuilds unchanged)
 })
 
 
