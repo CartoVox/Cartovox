@@ -242,6 +242,7 @@
         title: doc.getElementById('travel-title'),
         subtitle: doc.getElementById('travel-subtitle'),
         image: doc.getElementById('travel-map-image'),
+        tiles: doc.getElementById('travel-map-tiles'),
         overlay: doc.getElementById('travel-route-overlay'),
         empty: doc.getElementById('travel-map-empty'),
         results: doc.getElementById('travel-results'),
@@ -767,6 +768,7 @@
 
     function syncSheet() {
       const el = travelElements();
+      if (travelShown() && !el.tiles?.childElementCount) scheduleTravelTiles(0);
       if (!el.image || !sheetWanted || sheetWanted === sheetShown || !travelShown()) return;
       if (sheetRead?.url === sheetWanted) return;
       const world = state.activeWorldId;
@@ -805,6 +807,7 @@
       const el = travelElements();
       el.image?.removeAttribute?.('src');
       if (el.image?.dataset) delete el.image.dataset.sheet;
+      win?.AtlasTilePicture?.clear?.(el.tiles);
       if (sheetBlob) (win?.URL || globalThis.URL).revokeObjectURL(sheetBlob);
       sheetBlob = '';
     }
@@ -870,7 +873,11 @@
     function applyTravelMapView(id) {
       const el = travelElements();
       if (!el.image || !state.activeWorldId) return;
-      if (regionCatalog()) { applyRegionMapView(id); return; }
+      if (regionCatalog()) {
+        win?.AtlasTilePicture?.clear?.(el.tiles);
+        applyRegionMapView(id);
+        return;
+      }
       clearRegionMapBox();
       const chosen = TRAVEL_MAP_VIEWS.some(([key]) => key === id) ? id : '01_relief';
       travelMapFile = chosen;
@@ -878,6 +885,7 @@
       travelMapDetail = 0;
       try { storage?.setItem?.(TRAVEL_MAP_VIEW_KEY, chosen); } catch (_error) { /* private mode */ }
       syncTravelMapDetail();
+      scheduleTravelTiles(0);
     }
 
     /* The journey map is the world's own sheet in the world's projection,
@@ -915,8 +923,9 @@
       const el = travelElements();
       if (!el.image || !state.activeWorldId || regionCatalog()) return;
       const row = TRAVEL_MAP_VIEWS.find(([key]) => key === travelMapFile);
-      // A view the scaled-map endpoint cannot redraw stays the drawing.
-      const wanted = !row?.[2] ? 1 : view.scale >= 4 ? 3 : view.scale >= 2 ? 2 : 1;
+      // A view the scaled-map endpoint cannot redraw stays the drawing, and
+      // one the World map's tiles draw needs no denser picture under them.
+      const wanted = !row?.[2] || travelTileView() ? 1 : view.scale >= 4 ? 3 : view.scale >= 2 ? 2 : 1;
       if (wanted === travelMapDetail) return;
       travelMapDetail = wanted;
       const world = encodeURIComponent(state.activeWorldId);
@@ -927,6 +936,42 @@
         const query = presentedQuery();
         requestSheet(`/api/worlds/${world}/file/${travelMapFile}.png${query}`);
       }
+    }
+
+    /* The World map's tiles over the sheet (tile-picture.js), for the
+       part of the plate on screen at the screen's pixels: the views the
+       World map draws as tiles with the same ground. Realms and roads is
+       not one: the realm tiles carry no roads. */
+    const TILED_TRAVEL_VIEWS = new Set(['relief', 'biomes', 'soils']);
+    let tileTimer = 0;
+
+    function travelTileView() {
+      if (regionCatalog()) return null;
+      const id = TRAVEL_MAP_VIEWS.find(([key]) => key === travelMapFile)?.[2];
+      if (!TILED_TRAVEL_VIEWS.has(id)) return null;
+      return win?.AtlasTilePicture?.catalogueView?.(state, id) || null;
+    }
+
+    /* Asked for once a pan, zoom or resize has settled: during a gesture
+       the tiles already drawn move with the stage. */
+    function scheduleTravelTiles(delay = 140) {
+      win?.clearTimeout?.(tileTimer);
+      tileTimer = win?.setTimeout?.(paintTravelTiles, delay) || 0;
+    }
+
+    function paintTravelTiles() {
+      const el = travelElements();
+      const pictures = win?.AtlasTilePicture;
+      if (!el.tiles || !pictures || !travelShown()) return;
+      const tileView = state.activeWorldId ? travelTileView() : null;
+      const box = el.map?.getBoundingClientRect?.();
+      if (!tileView || !box?.width) { pictures.clear(el.tiles); return; }
+      // From the view, not the stage's box: a fit's transition is still
+      // under way when this runs.
+      const plate = { left: box.left + view.x, top: box.top + view.y,
+        width: box.width * view.scale, height: box.height * view.scale };
+      pictures.paintPlate(el.tiles, { view: tileView, projection: travelProjection, plate,
+        viewport: box, zoom: view.scale });
     }
 
     function fillTravelMapViews() {
@@ -956,6 +1001,7 @@
       el.stage.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
       el.stage.style.setProperty('--travel-zoom', String(view.scale));
       syncTravelMapDetail();
+      scheduleTravelTiles(settle ? 360 : 140);
     }
 
     function clampTravelView() {
@@ -2329,6 +2375,9 @@
           view.y *= ratio;
           clampTravelView();
           applyTravelView(false);
+        } else if (next) {
+          // Shown for the first time, or back from hidden: its tiles.
+          scheduleTravelTiles();
         }
         width = next;
       }) : null;

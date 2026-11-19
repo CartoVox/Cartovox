@@ -67,6 +67,15 @@
 }
 #app :is(.travel-map, .campaign-map):is(:fullscreen, .map-surface-fallback) > .map-view-controls { width: 100%; }
 
+/* The World map's tiles over a smaller map's picture (tile-picture.js):
+   the journey map, the campaign map and its cards, the Compendium's maps.
+   The layer fills the plate; its group is laid out at its size on screen
+   and scaled back by the stage's zoom, so it never takes a pointer. */
+.tile-picture { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.tile-picture-group { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.tile-picture-tile { position: absolute; }
+.tile-picture-tile > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
 /* A map layer change settles in rather than snapping. The last sheet stays
    on screen while the next one loads (map-catalog.js marks it is-filtering),
    so there is never a blank frame; when the new sheet arrives it rises from

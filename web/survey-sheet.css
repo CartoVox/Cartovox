@@ -1531,8 +1531,10 @@ body {
 
 /* Travel map: a stage that pans and zooms, with its own controls. */
 #app .travel-map { overflow: hidden; touch-action: none; }
-#app .travel-map-stage { position: absolute; inset: 0; transform-origin: 0 0; will-change: transform; cursor: grab; }
-#app .travel-map-stage.is-panning { cursor: grabbing; }
+/* Composited only while dragged: a stage kept on its own layer is drawn
+   at the scale it had when promoted, and its tiles went soft at 6x. */
+#app .travel-map-stage { position: absolute; inset: 0; transform-origin: 0 0; cursor: grab; }
+#app .travel-map-stage.is-panning { cursor: grabbing; will-change: transform; }
 #app .travel-map-stage.is-settling { transition: transform var(--dur-3) var(--ease); }
 #app .travel-map-stage > img, #app .travel-map-stage > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 #app .travel-map-stage > img { object-fit: fill; opacity: .9; }

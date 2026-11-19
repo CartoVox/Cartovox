@@ -1101,6 +1101,12 @@ since Delta V16.
 - Travel now opens on a journey already drawn, from the capital to its
   nearest port (or its nearest neighbour where there are no ports), rather
   than an empty planner; choose any two places to plan your own.
+- The maps in Travel, the campaign map and its template cards, and the
+  Compendium's home map and place locators are now drawn the way the World
+  map is, sharp at your screen's full resolution with crisp coasts and
+  rivers, instead of a soft enlarged picture. Zooming into a journey keeps
+  the ground sharp, and routes, pins and the locator dot stay on their
+  places.
 - A new blank scene starts from its canvas: the five canvases are pictures
   ruled with the grid your size gives them, beside the scene's name and
   size, and the separate "Set up a blank scene" card that led to the same

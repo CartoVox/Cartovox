@@ -232,7 +232,7 @@
       fogLayer.setAttribute('viewBox', '0 0 1000 500');
       fogLayer.setAttribute('preserveAspectRatio', 'none');
       fogLayer.setAttribute('aria-hidden', 'true');
-      (node('campaign-map-image') || overlay).after(fogLayer);
+      (node('campaign-map-tiles') || node('campaign-map-image') || overlay).after(fogLayer);
       const layer = doc.createElementNS(SVG, 'svg');
       layer.id = 'campaign-table-layer';
       layer.setAttribute('viewBox', '0 0 1000 500');

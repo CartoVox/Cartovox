@@ -639,7 +639,7 @@
       }
       if (mapSrc && place && Number.isFinite(place.lat) && Number.isFinite(place.lon)) {
         const point = locatorPoint(place.lat, place.lon);
-        parts.push(`<figure class="gazetteer-locator"><div class="gazetteer-locator-frame"><img src="${esc(mapSrc)}" alt="${esc(t('Where {name} lies on the world', { name: dossier.name }))}" loading="lazy"><span class="gazetteer-locator-dot" style="--x:${point.x}%;--y:${point.y}%" aria-hidden="true"></span></div><figcaption>${esc(coordinates(place.lat, place.lon))}</figcaption></figure>`);
+        parts.push(`<figure class="gazetteer-locator"><div class="gazetteer-locator-frame"><img src="${esc(mapSrc)}" alt="${esc(t('Where {name} lies on the world', { name: dossier.name }))}" loading="lazy"><div class="tile-picture" data-world-tiles aria-hidden="true"></div><span class="gazetteer-locator-dot" style="--x:${point.x}%;--y:${point.y}%" aria-hidden="true"></span></div><figcaption>${esc(coordinates(place.lat, place.lon))}</figcaption></figure>`);
       }
       if (first) {
         parts.push(`<p class="gazetteer-infobox-heading">${esc(first.title)}</p>${factsHtml(first.facts, statuses)}`);
@@ -1461,6 +1461,24 @@
       }
     }
 
+    /* The locator's and the home map's relief drawn from the World map's
+       tiles (tile-picture.js) at the frame's size in device pixels, over
+       the flat sheet they show first. The sheet is equirectangular, as the
+       tiles are asked for, so a dot or pin placed by locatorPoint stays on
+       its ground. */
+    function paintWorldTiles(root) {
+      const pictures = globalThis.AtlasTilePicture;
+      const worldId = view.worldId;
+      if (!pictures || !worldId) return;
+      for (const layer of root?.querySelectorAll?.('[data-world-tiles]') || []) {
+        pictures.watch(layer, () => {
+          const relief = layer.isConnected && state.activeWorldId === worldId
+            ? pictures.catalogueView(state, 'relief', worldId) : null;
+          return relief ? { view: relief, projection: 'equirectangular' } : null;
+        });
+      }
+    }
+
     /* The dossier's body beside its infobox. The infobox carries the first
        section when that section is facts alone; the body then starts at the
        second. Also used for every page of a printed kind. */
@@ -1578,6 +1596,7 @@
       target.querySelectorAll?.('.gazetteer-locator img')?.forEach?.(img => img.addEventListener('error', () => {
         img.closest('.gazetteer-locator')?.remove();
       }, { once: true }));
+      paintWorldTiles(target);
       renderResults();
       renderPage();
       if (indexStale(worldId)) loadIndex().then(() => { if (active() && state.activeWorldId === worldId) redrawInPlace(); });
@@ -1973,7 +1992,7 @@
         return `<button type="button" class="compendium-home-pin" data-compendium-open="${escapeHtml(row.id)}" style="--x:${point.x}%;--y:${point.y}%"><span>${escapeHtml(row.name)}</span></button>`;
       }).join('');
       const map = mapSrc ? `<figure class="compendium-home-map">
-          <div class="compendium-home-map-frame"><img src="${escapeHtml(mapSrc)}" alt="${escapeHtml(t('Map of {name}', { name: worldName }))}">${realmAreasHtml(homeAreas.shapes)}${pins}</div>
+          <div class="compendium-home-map-frame"><img src="${escapeHtml(mapSrc)}" alt="${escapeHtml(t('Map of {name}', { name: worldName }))}"><div class="tile-picture" data-world-tiles aria-hidden="true"></div>${realmAreasHtml(homeAreas.shapes)}${pins}</div>
           <figcaption>${escapeHtml(realms.length ? t('Choose a realm on the map to read its page.') : t('The world, as built.'))}</figcaption>
         </figure>` : '';
       const day = Math.floor(Date.now() / 86400000);
@@ -2051,11 +2070,13 @@
       home.querySelector('.compendium-home-map img')?.addEventListener('error', () => {
         home.querySelector('.compendium-home-map')?.remove();
       }, { once: true });
+      paintWorldTiles(home);
       if (!home.querySelector('.compendium-home-realms')) {
         loadRealmAreas(worldId)?.then?.(shapes => {
           const frame = home.querySelector('.compendium-home-map-frame');
           if (!shapes || !frame?.isConnected || frame.querySelector('.compendium-home-realms')) return;
-          frame.querySelector('img')?.insertAdjacentHTML('afterend', realmAreasHtml(shapes));
+          (frame.querySelector('[data-world-tiles]') || frame.querySelector('img'))
+            ?.insertAdjacentHTML('afterend', realmAreasHtml(shapes));
         });
       }
       // The featured realm's arms come with its dossier. Not while the home

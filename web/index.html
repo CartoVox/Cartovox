@@ -7018,6 +7018,10 @@
                      drag to pan; a solved journey zooms itself into view. -->
                 <div id="travel-map-stage" class="travel-map-stage">
                   <img id="travel-map-image" alt="Physical map beneath the travel route" data-i18n-attrs="alt">
+                  <!-- The World map's tiles for the part on screen, at the
+                       screen's pixels (tile-picture.js); the picture above
+                       shows while they load. -->
+                  <div id="travel-map-tiles" class="tile-picture" aria-hidden="true"></div>
                   <svg id="travel-route-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none"
                        role="img" aria-label="Calculated travel route" data-i18n-attrs="aria-label"></svg>
                 </div>
@@ -7387,6 +7391,8 @@
                  data-map-label="Campaign map">
               <div class="campaign-map-canvas">
               <img id="campaign-map-image" alt="Spoiler-safe campaign map" data-i18n-attrs="alt">
+              <!-- The World map's tiles over the picture (tile-picture.js). -->
+              <div id="campaign-map-tiles" class="tile-picture" aria-hidden="true"></div>
               <svg id="campaign-map-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none"
                    role="img" aria-label="Revealed places and campaign journeys" data-i18n-attrs="aria-label"></svg>
               <div id="campaign-empty" class="travel-map-empty">
@@ -11412,6 +11418,7 @@
   <script src="generation-jobs.js" defer></script>
   <script src="map-projection.js" defer></script>
   <script src="map-annotations.js" defer></script>
+  <script src="tile-picture.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="travel.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="campaign-labels.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="invite-grants.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

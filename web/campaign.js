@@ -183,7 +183,9 @@
   const STARTER_ART_CLEAR = 0.72;
   const TILE_PX = 512;
 
-  function starterArtFrame(start, destination, maxLevel = 8) {
+  /* `deviceWidth`: the card's width in device pixels, so the level drawn
+     has at least that many tile pixels across the frame. */
+  function starterArtFrame(start, destination, maxLevel = 8, deviceWidth = 512) {
     const lon = Number(start?.lon), lat = Number(start?.lat);
     if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
     const there = Number.isFinite(Number(destination?.lon)) && Number.isFinite(Number(destination?.lat))
@@ -198,9 +200,11 @@
         Math.abs(there.lat - lat) * 1.4 / (STARTER_ART_ASPECT * STARTER_ART_CLEAR));
     }
     span = Math.min(span, 360);
-    // The level that puts the span across 512 to 1024 tile pixels: sharp,
-    // and never more than three tiles across and two down.
-    const level = Math.max(0, Math.min(maxLevel, Math.floor(Math.log2(360 / span))));
+    // The first level with as many tile pixels across the span as the card
+    // has device pixels: sharp on a Retina screen and at 2560, and only a
+    // few tiles across and down.
+    const wanted = Math.max(256, Number(deviceWidth) || 512);
+    const level = Math.max(0, Math.min(maxLevel, Math.ceil(Math.log2(wanted * 360 / (span * 2 * TILE_PX)))));
     const worldWidth = 2 * TILE_PX * 2 ** level, worldHeight = worldWidth / 2;
     const width = span / 360 * worldWidth, height = Math.min(width * STARTER_ART_ASPECT, worldHeight);
     const left = (centreLon + 180) / 360 * worldWidth - width / 2;
@@ -422,6 +426,7 @@ function campaignElements() {
     everyCharacter: document.getElementById('campaign-token-all-characters'),
     exitPresent: document.getElementById('campaign-exit-present'),
     image: document.getElementById('campaign-map-image'),
+    tiles: document.getElementById('campaign-map-tiles'),
     overlay: document.getElementById('campaign-map-overlay'),
     empty: document.getElementById('campaign-empty'),
     emptyTitle: document.getElementById('campaign-empty-title'),
@@ -883,9 +888,21 @@ function presentedSheet(url, view) {
   return `${url}${url.includes('?') ? '&' : '?'}caption=0`;
 }
 
+/* The World map's tiles over the campaign's picture (tile-picture.js),
+   for a planet sheet drawn as tiles; any other picture shows alone. */
+function paintCampaignTiles(view) {
+  const layer = campaignElements().tiles;
+  const pictures = globalThis.AtlasTilePicture;
+  if (!layer || !pictures) return;
+  const tiled = view && pictures.catalogueView(state, view.id) ? view : null;
+  pictures.watch(layer, () => (tiled
+    ? { view: tiled, projection: String(tiled.projection?.id || 'equirectangular') } : null));
+}
+
 function renderCampaignMap(campaign = activeCampaign()) {
   const el = campaignElements();
   if (!campaign || !state.activeWorldId) {
+    paintCampaignTiles(null);
     if (el.image) el.image.removeAttribute('src');
     if (el.overlay) el.overlay.innerHTML = '';
     if (el.emptyTitle) el.emptyTitle.textContent = state.activeWorldId
@@ -904,7 +921,11 @@ function renderCampaignMap(campaign = activeCampaign()) {
   }
   document.getElementById('campaign-starters')?.remove();
   const region = campaignRegion();
-  if (region) { renderRegionCampaignMap(campaign, region); return; }
+  if (region) {
+    paintCampaignTiles(null);
+    renderRegionCampaignMap(campaign, region);
+    return;
+  }
   placeSheet(el.image, null);
   const visibleViews = campaignMapViews().filter(view =>
     campaign.visible_map_views?.includes(view.id));
@@ -913,6 +934,7 @@ function renderCampaignMap(campaign = activeCampaign()) {
     : visibleViews.some(view => view.id === campaign.base_map_view)
       ? campaign.base_map_view : visibleViews[0]?.id;
   if (!chosenId) {
+    paintCampaignTiles(null);
     if (el.image) el.image.removeAttribute('src');
     if (el.overlay) el.overlay.innerHTML = '';
     if (el.empty) {
@@ -934,6 +956,7 @@ function renderCampaignMap(campaign = activeCampaign()) {
   const view = visibleViews.find(row => row.id === chosenId);
   const url = presentedSheet(mapViewUrl(view), view);
   if (el.image?.getAttribute('src') !== url) el.image.src = url;
+  paintCampaignTiles(view);
   el.emptyAction?.classList.add('hidden');
   el.empty?.classList.add('hidden');
 
@@ -1728,25 +1751,57 @@ function loadCampaignStarters(force = false) {
 }
 
 /* The card's picture (starterArtFrame): the relief tiles the World map
-   draws, at the revision the map catalogue names. A world whose relief is
+   draws, at the revision the map catalogue names, chosen for the card's
+   width in device pixels. Shown at once as pictures, then redrawn with the
+   World map's coast and river ink (inkStarterArt). A world whose relief is
    not drawn as tiles keeps the plain paper band. */
-function starterArt(row) {
-  const tiles = (state.mapCatalog || []).find(view => view.id === 'relief')?.resolution?.tiles;
-  const frame = tiles?.endpoint ? starterArtFrame(row.start, row.destination, tiles.max_level) : null;
+const starterFrames = new Map();
+let shownStarters = { box: null, html: '' };
+
+function starterArt(row, deviceWidth) {
+  const pictures = globalThis.AtlasTilePicture;
+  const relief = pictures?.catalogueView(state, 'relief');
+  const tiles = relief?.resolution?.tiles;
+  const frame = tiles ? starterArtFrame(row.start, row.destination, tiles.max_level, deviceWidth) : null;
   if (!frame) return '';
-  const pictures = frame.tiles.map(tile => {
-    const query = new URLSearchParams({ view: 'relief', rev: tiles.revision || '', level: tile.level,
-      x: tile.x, y: tile.y, projection: 'equirectangular' });
+  starterFrames.set(row.id, frame);
+  const images = frame.tiles.map(tile => {
     const at = `--tile-left:${tile.left.toFixed(3)}%;--tile-top:${tile.top.toFixed(3)}%;`
       + `--tile-width:${tile.width.toFixed(3)}%;--tile-height:${tile.height.toFixed(3)}%`;
-    return `<img src="${escapeHtml(`${tiles.endpoint}?${query}`)}" alt="" loading="lazy" decoding="async" style="${at}">`;
+    return `<img src="${escapeHtml(pictures.tileUrl(relief, 'equirectangular', tile))}" alt="" loading="lazy" decoding="async" style="${at}">`;
   }).join('');
+  // The marks beside the tiles, not in them: the inked redraw replaces the
+  // tiles' layer whole.
   const marks = frame.marks.map(mark =>
     `<i class="campaign-starter-mark is-${mark.kind}" style="--mark-x:${mark.x.toFixed(2)}%;--mark-y:${mark.y.toFixed(2)}%"></i>`).join('');
-  return `<div class="campaign-starter-tiles" aria-hidden="true">${pictures}${marks}</div>`;
+  return `<div class="campaign-starter-tiles tile-picture" data-starter-art="${escapeHtml(row.id)}" aria-hidden="true">${images}</div>${marks}`;
 }
 
-function starterCard(row) {
+/* Each card's picture redrawn as the World map draws it: the same tiles,
+   with the coasts and rivers inked over them as vectors. */
+function inkStarterArt(box) {
+  const pictures = globalThis.AtlasTilePicture;
+  const relief = pictures?.catalogueView(state, 'relief');
+  if (!relief) return;
+  for (const layer of box.querySelectorAll?.('[data-starter-art]') || []) {
+    const frame = starterFrames.get(layer.dataset.starterArt);
+    if (frame) pictures.paint(layer, frame.tiles, { view: relief, projection: 'equirectangular' });
+  }
+}
+
+/* A card's width in device pixels, from the list's width and its grid
+   (campaign.css: columns of at least 19rem, a space-4 gap). */
+function starterDeviceWidth(box) {
+  const width = box?.clientWidth || 0;
+  const ratio = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+  if (!width) return 360 * ratio;
+  const rem = parseFloat(globalThis.getComputedStyle?.(document.documentElement)?.fontSize) || 16;
+  const gap = rem;
+  const columns = Math.max(1, Math.floor((width + gap) / (19 * rem + gap)));
+  return (width - (columns - 1) * gap) / columns * ratio;
+}
+
+function starterCard(row, deviceWidth) {
   const [title, blurb] = STARTER_WORDS[row.id] || [row.id, ''];
   const where = row.start.realm
     ? t('Starts at {town}, {realm}', { town: row.start.name, realm: row.start.realm })
@@ -1762,7 +1817,7 @@ function starterCard(row) {
   // Five buttons read "Start this campaign"; each is described by its card's title.
   const titleId = `campaign-starter-${escapeHtml(row.id)}-title`;
   return `<article class="campaign-starter" data-campaign-starter-card="${escapeHtml(row.id)}" aria-labelledby="${titleId}">
-    <div class="campaign-starter-art">${starterArt(row)}<span class="campaign-starter-where">${escapeHtml(where)}</span></div>
+    <div class="campaign-starter-art">${starterArt(row, deviceWidth)}<span class="campaign-starter-where">${escapeHtml(where)}</span></div>
     <div class="campaign-starter-body">
       <strong id="${titleId}">${escapeHtml(t(title))}</strong>
       <p>${escapeHtml(t(blurb))}</p>
@@ -1790,11 +1845,20 @@ function renderCampaignStarters() {
   const heading = `<h3>${escapeHtml(t('Or start from a template'))}</h3>
     <p class="side-note">${escapeHtml(t('Each is seeded from this world’s own towns, lore and calendar, and is yours to change.'))}</p>`;
   if (!rows) {
+    shownStarters = { box: null, html: '' };
     box.innerHTML = heading + `<p class="side-note" role="status">${escapeHtml(campaignStarters.error || t('Reading the world for starting places…'))}</p>`;
     return;
   }
-  box.innerHTML = heading + (rows.length ? `<div class="campaign-starter-list">${rows.map(starterCard).join('')}</div>`
+  const deviceWidth = starterDeviceWidth(box);
+  starterFrames.clear();
+  const html = heading + (rows.length ? `<div class="campaign-starter-list">${rows.map(row => starterCard(row, deviceWidth)).join('')}</div>`
     : `<p class="side-note">${escapeHtml(t('This world has no towns to start a campaign in.'))}</p>`);
+  // The campaign map redraws often with no campaign; the same cards stay,
+  // inked, rather than flashing back to their bare pictures each time.
+  if (shownStarters.box === box && shownStarters.html === html) return;
+  shownStarters = { box, html };
+  box.innerHTML = html;
+  inkStarterArt(box);
 }
 
 async function campaignStarterAction(event) {

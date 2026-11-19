@@ -237,7 +237,8 @@
       image.className = 'travel-reach-layer';
       image.alt = '';
       image.hidden = true;
-      const beneath = doc.getElementById('travel-map-image');
+      // Over the map's tiles (tile-picture.js) as well as its picture.
+      const beneath = doc.getElementById('travel-map-tiles') || doc.getElementById('travel-map-image');
       if (beneath?.nextSibling) stage.insertBefore(image, beneath.nextSibling);
       else stage.append(image);
     }
