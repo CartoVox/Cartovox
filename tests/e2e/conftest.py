@@ -117,6 +117,15 @@ def pytest_collection_modifyitems(config: pytest.Config,
     items.sort(key=lambda item: not _isolated(item.nodeid, ISOLATED))
 
 
+def pytest_terminal_summary(terminalreporter) -> None:
+    """Say how many journey worlds this run built and how many it copied."""
+    prebuilt = sys.modules.get("e2e.prebuilt")
+    if E2E_ENABLED and prebuilt is not None and any(prebuilt.COUNTS.values()):
+        terminalreporter.write_line(
+            f"journey worlds: {prebuilt.COUNTS['built']} built, "
+            f"{prebuilt.COUNTS['copied']} copied (tests/e2e/prebuilt.py)")
+
+
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[Any]):
     """Expose the call outcome to fixture teardown for failure-only artifacts."""

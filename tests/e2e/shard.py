@@ -140,7 +140,7 @@ def load_weights(environ=None) -> dict[str, float]:
 
     The file maps JUnit names (`junit_key`) to seconds; run_local_ci.py
     writes it from the last run's `durations.json`. Missing or unreadable
-    means no weights, and the division falls back to `partition`.
+    means no weights: every test then counts the same.
     """
     import json
     env = os.environ if environ is None else environ
@@ -158,8 +158,8 @@ def selection(node_ids: Sequence[str], environ=None,
               groups: Mapping[str, str] | None = None) -> List[str] | None:
     """The ids this job should run, or None when sharding is switched off.
 
-    With measured weights (`WEIGHTS_ENV`) the division balances time and
-    keeps `groups` together; without them it deals tests round-robin.
+    The division balances measured time (`WEIGHTS_ENV`; without it every
+    test counts the same) and keeps `groups` together.
     """
     env = os.environ if environ is None else environ
     try:
@@ -173,9 +173,11 @@ def selection(node_ids: Sequence[str], environ=None,
         raise SystemExit(
             f"{INDEX_ENV}={index} is outside 1..{shards}; a job asked for a "
             "shard that does not exist, so part of the suite would not run")
+    # Without measured times every test counts the same. The division is
+    # still `balanced`, not `partition`: the visual gate's shard takes
+    # ordinary work after its screens instead of idling, which with two
+    # shards (a per-merge check) would leave one doing all the journeys.
     measured = load_weights(env)
-    if not measured:
-        return partition(node_ids, shards)[index - 1]
     weights = {node: measured[junit_key(node)] for node in node_ids
                if junit_key(node) in measured}
     return balanced(node_ids, shards, weights, groups)[index - 1]

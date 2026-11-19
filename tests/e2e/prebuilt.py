@@ -29,6 +29,10 @@ import shutil
 import tempfile
 from pathlib import Path
 
+# Imported here, not in the function, so scripts/impact_selection.py sees
+# that a journey building a world exercises the whole pipeline.
+import generate
+
 #: Where the finished folders wait, one per configuration. Set by the
 #: browser harness to a directory of the session's own temporary root, so
 #: the copies go when pytest's temporary directories do.
@@ -65,7 +69,7 @@ def _empty(folder: Path) -> bool:
 
 def build_world(cfg, **options):
     """`generate.build_world`, built once per configuration in this process."""
-    from generate import build_world as real_build
+    real_build = generate.build_world
 
     destination = Path(cfg.out_dir)
     callbacks = any(callable(value) for value in options.values())
