@@ -149,7 +149,9 @@ def test_variant_records_do_not_double_the_simulated_plate_count(tmp_path):
         ("unlabelled", "none", "plates/00-world-unlabelled.png"),
     ]
     assert simulated_plate_count(records) == 1
-    assert "named + no labels" in plate_progress_label(plate)
+    # Progress names the plate as the author knows it, not its lettered copies.
+    assert plate_progress_label(plate) == "World"
+    assert plate_progress_label({**plate, "title": "Eofordal"}) == "Eofordal"
 
 
 def test_unlabelled_only_plate_is_still_one_completed_authored_sheet(tmp_path):
@@ -170,7 +172,7 @@ def test_unlabelled_only_plate_is_still_one_completed_authored_sheet(tmp_path):
     assert [(row["variant"], row["source_file"]) for row in records] == [
         ("unlabelled", "01-testland")]
     assert simulated_plate_count(records) == 1
-    assert "no labels" in plate_progress_label(plate)
+    assert plate_progress_label(plate) == "Testland"
 
 
 def test_saved_world_can_add_missing_continent_companion_with_current_title(tmp_path):

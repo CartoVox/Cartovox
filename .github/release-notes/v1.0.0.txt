@@ -6,6 +6,14 @@ since Delta V16.
 
 ## Settings and the app
 
+- When a world opens and its atlas plates draw in the background, progress
+  is one quiet line at the foot of the window, such as "Drawing the atlas
+  plates · 7 of 24", with the time left. The plate's name and what is being
+  drawn show when you point at the line, and Details opens the full log. It
+  stays off Create, so the "First world?" buttons are no longer hidden, and
+  it gives the other workspaces back most of the space the two-line notice
+  took. Plates are named as you know them ("Aopara"), not by file name with
+  "(named + no labels)".
 - The welcome card and desert tour show Eofordal's current coastline and
   relief. The first-hour guide follows the shipped example through a climate
   reading, a Sketch build, a settlement rename and a terrain edit, with the

@@ -552,3 +552,50 @@ def test_the_provisional_picture_reaches_the_dock_and_the_world_being_rebuilt():
         "view": True,
     }
     assert result["again"] and result["elsewhere"] and result["done"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_background_atlas_drawing_is_one_quiet_line_with_details_on_demand():
+    """Board item 45: the atlas drawn after a world opens held the foot of
+    every workspace with two lines of engine talk. It is one plain line --
+    "Drawing the atlas plates · 7 of 24" and how long -- the plate and its
+    stage only behind it; a build keeps its full notice."""
+    result = _run_module("""
+        function node() {
+          const values = new Set(['hidden']);
+          return {classList: {add: v => values.add(v), remove: v => values.delete(v),
+                              contains: v => values.has(v),
+                              toggle(v, f) { f ? values.add(v) : values.delete(v); }},
+                  dataset: {}, style: {}, textContent: ''};
+        }
+        const ids = {};
+        for (const id of ['generation-dock', 'dock-title', 'dock-step', 'dock-clock',
+                          'dock-progress-bar', 'dock-spinner', 'btn-dock-open',
+                          'btn-dock-details', 'btn-dock-dismiss', 'dock-reassurance']) ids[id] = node();
+        const text = {title: ''};
+        ids['dock-title'].parentElement = text;
+        const controller = jobs.create({
+          document: {getElementById: id => ids[id] || null}, body: node(),
+          state: {}, fetch: async () => ({ok: false}),
+        });
+        const read = () => ({title: ids['dock-title'].textContent, clock: ids['dock-clock'].textContent,
+          quiet: ids['generation-dock'].classList.contains('is-quiet'),
+          reassured: !ids['dock-reassurance'].classList.contains('hidden'), tip: text.title});
+        controller.render({world_id: 'w', kind: 'atlas_deferred', status: 'running', progress: 29,
+          current_step: 'Drawing the atlas plates · 7 of 24 — Aopara — stamping mountains, forests and towns',
+          elapsed: 42, eta: 61, eta_confidence: 'medium'});
+        const atlas = read();
+        controller.render({world_id: 'w', kind: 'generation', status: 'running', progress: 42,
+          current_step: 'Hydrology', elapsed: 125, eta: 60});
+        const build = read();
+        return {atlas, build};
+    """)
+    assert result["atlas"] == {
+        "title": "Drawing the atlas plates · 7 of 24",
+        "clock": "29% · about 1m 01s left",
+        "quiet": True, "reassured": False,
+        "tip": "Drawing the atlas plates · 7 of 24 — Aopara — stamping mountains, forests and towns",
+    }
+    assert result["build"]["title"] == "Building your world"
+    assert result["build"]["quiet"] is False and result["build"]["reassured"] is True
+    assert result["build"]["tip"] == ""

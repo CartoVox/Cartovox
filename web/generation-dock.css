@@ -34,6 +34,24 @@ body.has-generation-dock .main-content { padding-bottom: var(--generation-dock-h
 .generation-dock.is-collapsed .dock-text span,
 .generation-dock.is-collapsed .dock-reassurance,
 .generation-dock.is-collapsed .dock-live-work { display: none; }
+/* Quiet: background atlas drawing (generation-jobs.js) is one slim line --
+   spinner, "Drawing the atlas plates · 7 of 24", how long, Details -- over a
+   hairline bar. The plate and its stage are the line's tooltip and Details. */
+.generation-dock.is-quiet .dock-bar { padding-top: var(--space-1); padding-bottom: var(--space-1); }
+.generation-dock.is-quiet .dock-text strong { font-size: var(--text-sm); font-weight: 500; color: var(--ink-2); }
+.generation-dock.is-quiet .dock-text span,
+.generation-dock.is-quiet .dock-collapse,
+.generation-dock.is-quiet .dock-reassurance,
+.generation-dock.is-quiet .dock-live-work,
+.generation-dock.is-quiet .dock-preview { display: none; }
+.generation-dock.is-quiet .dock-progress { height: 2px; }
+.generation-dock.is-quiet.is-done .dock-text strong { color: var(--ok); }
+
+/* Create has nothing to do with the open world's atlas: the quiet line
+   stays off it, and its foot is not held back for a line it does not show. */
+body[data-active-workspace="create"] .generation-dock.is-quiet { display: none; }
+body.has-generation-dock[data-active-workspace="create"]:has(.generation-dock.is-quiet) .main-content { padding-bottom: 0; }
+
 .dock-collapse .icon { width: 14px; height: 14px; transform: rotate(90deg); transition: transform var(--dur-1) var(--ease); }
 .generation-dock.is-collapsed .dock-collapse .icon { transform: rotate(-90deg); }
 

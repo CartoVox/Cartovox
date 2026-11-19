@@ -380,8 +380,12 @@ def render_deferred_atlas(
             still_deferred.extend(
                 deferred_plate(plate) for plate in requested_deferred[index:])
             break
-        heading = Text("Rendering the atlas plates — plate {number} of {total}, {plate}",
-                       number=index + 1, total=total, plate=plate_progress_label(plate))
+        # "Drawing the atlas plates · 7 of 24" leads every line, so the
+        # dock's quiet line can say just that (web/generation-jobs.js);
+        # the plate's name and its stage follow after a dash.
+        count = Text("Drawing the atlas plates · {number} of {total}",
+                     number=index + 1, total=total)
+        heading = Joined((count, plate_progress_label(plate)), " — ")
         if progress_callback:
             progress_callback(index / max(total, 1), heading)
 
@@ -419,8 +423,7 @@ def render_deferred_atlas(
                 requested_deferred[index], note))
             if progress_callback:
                 progress_callback((index + 1) / max(total, 1),
-                                  Text("Rendering the atlas plates — deferred plate {number} of {total}",
-                                       number=index + 1, total=total))
+                                  Joined((count, Text("left for later: not enough memory")), " — "))
             continue
         records = plate_variant_records(
             plate, world_dir, paths["named"], atlas.PLATE_AUDITS,
@@ -433,8 +436,7 @@ def render_deferred_atlas(
             log_callback(f"{plate['file']} drawn in {timing}")
         if progress_callback:
             progress_callback((index + 1) / max(total, 1),
-                              Text("Rendering the atlas plates — completed plate {number} of {total}: {plate}",
-                                   number=index + 1, total=total, plate=plate_progress_label(plate)))
+                              Joined((count, Text("{plate} drawn", plate=plate_progress_label(plate))), " — "))
         if stop_callback and stop_callback() and index + 1 < total:
             still_deferred.extend(
                 deferred_plate(plate)
@@ -751,8 +753,9 @@ def render_saved_atlas_variants(
                     "named" if missing_named else "unlabelled")
                 paths = plate_output_paths(plate, plates_dir)
 
-        heading = Text("Rendering current atlas lettering — plate {number} of {total}, {plate}",
-                       number=index + 1, total=total, plate=plate_progress_label(plate))
+        heading = Joined((Text("Redrawing the atlas lettering · {number} of {total}",
+                               number=index + 1, total=total),
+                          plate_progress_label(plate)), " — ")
         if progress_callback:
             progress_callback(index / max(total, 1), heading)
 

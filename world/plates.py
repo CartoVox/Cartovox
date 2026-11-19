@@ -161,14 +161,15 @@ def plate_output_paths(plate, plates_dir):
 
 
 def plate_progress_label(plate):
-    """Human-readable plate product without changing the plate count."""
-    label = str(plate.get("file") or "plate")[3:]
-    output = plate_label_output(plate)
-    if output == "both":
-        return Text("{plate} (named + no labels)", plate=label)
-    if output == "unlabelled":
-        return Text("{plate} (no labels)", plate=label)
-    return label
+    """The plate as the author knows it, for progress lines: its title
+    ("Aopara"), not its file stem ("04-aopara") nor which lettered copies
+    it writes -- the audit found "aopara (named + no labels)" in the dock."""
+    title = str(plate.get("title") or "").strip()
+    if title:
+        return title
+    stem = str(plate.get("file") or "plate")
+    stem = stem[3:] if stem[:2].isdigit() and stem[2:3] in "-_" else stem
+    return stem.replace("-", " ").replace("_", " ").strip().title() or "Plate"
 
 
 def plate_variant_records(plate, world_dir, named_path=None, audits=None,

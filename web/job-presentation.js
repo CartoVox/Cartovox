@@ -32,7 +32,7 @@
     region_map: ['Building the region map', 'Region map ready', 'Region map failed', 'Region map stopped'],
     large_map_export: ['Exporting a large map', 'Large map ready', 'Large map export failed', 'Large map export stopped'],
   });
-  const ATLAS = ['Rendering the atlas', 'Atlas ready', 'Atlas rendering failed', 'Atlas rendering stopped'];
+  const ATLAS = ['Drawing the atlas plates', 'Atlas ready', 'Atlas rendering failed', 'Atlas rendering stopped'];
   /* A disc world's map is its disc (world/region_generation.run_job sets the
      job's subject): the author never sees a region or the globe under it. */
   const DISC_MAP = ['Building the disc map', 'Disc map ready', 'Disc map failed', 'Disc map stopped'];

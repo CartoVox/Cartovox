@@ -199,14 +199,20 @@
         : job.status === 'failed' ? 'failed'
           : job.status === 'cancelled' ? 'deferred' : 'completed';
 
+      // Background atlas drawing is quiet: one line saying how far it has
+      // got, never the two-line notice a build gets. It began on its own
+      // when a world opened, and held the foot of every workspace (Create's
+      // first-world buttons too) for a minute or two. A failed atlas still
+      // says so in full; the step stays behind the line for Details.
+      const quiet = copy.atlas && job.status !== 'failed';
       el.root.classList.remove('hidden');
-      el.root.classList.toggle('is-collapsed', collapsed());
+      el.root.classList.toggle('is-quiet', quiet);
+      el.root.classList.toggle('is-collapsed', !quiet && collapsed());
       el.root.classList.toggle('is-running', running);
       el.root.classList.toggle('is-failed', job.status === 'failed');
       el.root.classList.toggle('is-done', job.status === 'completed');
       body?.classList.add('has-generation-dock');
 
-      el.title.textContent = copy.title;
       el.open.textContent = copy.openLabel;
       // A queued job says what it waits behind and how long, not "0%".
       const waiting = presentation.queueText?.(job, formatting.duration) || null;
@@ -216,6 +222,10 @@
         .replace(/\b(the|is|are|a|an)\b/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
       const step = presentation.stepText(job);
       const lastStep = gist(step) === gist(copy.title) ? '' : step;
+      // The quiet line is the step's own head ("Drawing the atlas plates ·
+      // 7 of 24"), before the plate's name and stage that follow a dash.
+      const head = String(step).split(' — ')[0].trim();
+      el.title.textContent = quiet && running && !waiting && head ? head : copy.title;
       el.step.textContent = waiting ? waiting.step : running
         ? (step || t('Working…'))
         : (job.status === 'failed'
@@ -233,7 +243,9 @@
       const elapsed = Number(job.elapsed || 0);
       const left = presentation.timeLeft(
         job, formatting.duration, interactionState?.estimateConfidence);
-      el.clock.textContent = waiting ? waiting.clock : running
+      el.clock.textContent = waiting ? waiting.clock : quiet
+        ? (running ? [`${Math.round(pct)}%`, ...left.slice(0, 1)].join(' · ') : '')
+        : running
         ? [`${Math.round(pct)}%`,
           ...(elapsed ? [formatting.duration(elapsed)] : []),
           ...left].join(' · ')
@@ -242,8 +254,15 @@
       el.open.classList.toggle('hidden', job.status !== 'completed');
       el.dismiss.classList.toggle('hidden', running);
       el.reassurance.classList.toggle(
-        'hidden', !running
-          && !['completed', 'failed', 'cancelled'].includes(job.status));
+        'hidden', quiet || (!running
+          && !['completed', 'failed', 'cancelled'].includes(job.status)));
+      // The whole step, plate and stage, on demand. ui-hints turns a title
+      // into its tooltip and removes it, so the last one given is kept here.
+      const tip = quiet && step ? step : '';
+      if (el.title.parentElement && dock.tip !== tip) {
+        dock.tip = tip;
+        el.title.parentElement.title = tip;
+      }
       // Someone working elsewhere watches this line, not the build window,
       // so a run that has gone quiet or is short of memory says so here too.
       const warning = running && job.status === 'running'
