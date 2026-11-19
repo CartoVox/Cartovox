@@ -9,8 +9,7 @@ pytestmark = pytest.mark.e2e
 def test_a_round_trip_by_way_of_a_stop_is_one_journey_of_two_legs(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    atlas_page.open_tab('travel')
-    expect(page.locator('#travel-start')).to_be_enabled()
+    atlas_page.open_fixture_journey_setup()
     page.locator('#travel-start').select_option('C1')
     page.locator('#travel-end').select_option('C1')
     page.locator('#travel-mode').select_option('foot')

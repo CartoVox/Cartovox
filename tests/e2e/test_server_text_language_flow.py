@@ -34,8 +34,7 @@ def test_journal_map_controls_and_gallery_read_in_german(atlas_page):
     expect(page.locator('#map-viewport')).to_have_attribute('aria-label', german_viewport)
 
     # The journal's days are said from the messages the server sent.
-    atlas_page.open_tab('travel')
-    expect(page.locator('#travel-start')).to_be_enabled()
+    atlas_page.open_fixture_journey_setup()
     page.locator('#travel-start').select_option('C1')
     page.locator('#travel-end').select_option('s1')
     with page.expect_response(lambda response: '/travel/route' in response.url) as response:

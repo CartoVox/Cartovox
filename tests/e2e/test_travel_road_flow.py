@@ -9,8 +9,7 @@ pytestmark = pytest.mark.e2e
 def test_a_journey_rolls_its_road_and_one_day_rolls_again(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    atlas_page.open_tab('travel')
-    expect(page.locator('#travel-start')).to_be_enabled()
+    atlas_page.open_fixture_journey_setup()
     page.locator('#travel-start').select_option('C1')
     page.locator('#travel-end').select_option('s1')
     page.locator('#travel-mode').select_option('foot')

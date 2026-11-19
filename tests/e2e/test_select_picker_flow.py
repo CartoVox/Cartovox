@@ -206,7 +206,7 @@ def test_a_short_select_keeps_its_native_menu_and_clicking_away_closes(atlas_pag
 def test_the_main_app_journey_lists_and_a_dialog_get_the_picker(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    atlas_page.open_tab("travel")
+    atlas_page.open_fixture_journey_setup()
     start = page.locator("#travel-start")
     page.wait_for_function("!document.querySelector('#travel-start').disabled")
     # A world of a few hundred settlements, as the journey lists hold them.

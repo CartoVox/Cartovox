@@ -10,8 +10,7 @@ def test_reach_bands_lie_on_the_map_and_the_chart_and_pointcrawl_open_beside_it(
         pytest.skip('Desktop composition')
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    atlas_page.open_tab('travel')
-    page.wait_for_function("!document.querySelector('#travel-start').disabled")
+    atlas_page.open_fixture_journey_setup()
 
     page.locator('#travel-open-reach').click()
     panel = page.locator('#travel-sheet')

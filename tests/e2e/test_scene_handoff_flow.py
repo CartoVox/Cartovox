@@ -23,8 +23,7 @@ def test_solved_travel_inputs_survive_scene_handoff_checks_reload_and_route_reop
     shutil.rmtree(directory, ignore_errors=True)
     try:
         atlas_page.open_fixture_world()
-        atlas_page.open_tab('travel')
-        page.wait_for_function("!document.querySelector('#travel-start').disabled")
+        atlas_page.open_fixture_journey_setup()
         page.locator('#travel-start').select_option('C1')
         page.locator('#travel-end').select_option('s1')
         page.locator('#travel-mode').select_option('horse')

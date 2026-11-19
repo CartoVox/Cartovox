@@ -120,7 +120,7 @@ def test_map_travel_and_fullscreen_controls(atlas_page):
     """)
     assert focus.get_attribute("aria-pressed") == "false"
 
-    atlas_page.open_tab("travel")
+    atlas_page.open_fixture_journey_setup()
     start = page.locator("#travel-start")
     start.wait_for(state="visible")
     page.wait_for_function(
