@@ -91,7 +91,7 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 
 @media (max-width: 620px) {
 @layer workspaces {
-  #app .campaign-head { gap:var(--space-2); }
+  #app .campaign-head { gap: var(--space-1) var(--space-2); }
   #app .campaign-head > div:first-child p { margin:var(--space-1) 0 0; }
   #app .campaign-head #campaign-player-controls:not(.hidden) {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1) var(--space-2);

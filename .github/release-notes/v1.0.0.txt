@@ -1104,3 +1104,4 @@ since Delta V16.
 - Place Finder keeps the shortlist open when you move there just after a search.
 - Restoring a world keeps the Chronicle panel folded if you closed it.
 - Dialog close buttons fit at the largest interface text size.
+- The compact Campaign header leaves more room for the map while keeping Board and Battle side by side.
