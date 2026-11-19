@@ -15,17 +15,25 @@ def _setup(page):
         expect(page.locator('#travel-solve')).to_be_visible()
 
 
-def _solve(atlas_page, mode='foot'):
+def _prepare_route(atlas_page, mode):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     atlas_page.open_fixture_journey_setup()
     page.locator('#travel-start').select_option('C1')
     page.locator('#travel-end').select_option('s1')
     page.locator('#travel-mode').select_option(mode)
+
+
+def _calculate_route(page):
     with page.expect_response(lambda response: '/travel/route' in response.url) as response:
         page.locator('#travel-solve').click()
     expect(page.locator('#travel-write-scene')).to_be_enabled()
     return response.value.json()
+
+
+def _solve(atlas_page, mode='foot'):
+    _prepare_route(atlas_page, mode)
+    return _calculate_route(atlas_page.page)
 
 
 @pytest.mark.parametrize('appearance', [('cartovox-dark', 'comfortable', 1),

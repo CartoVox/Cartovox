@@ -12,16 +12,17 @@ pytestmark = pytest.mark.e2e
 
 def test_campaign_keeps_route_weather_settings_and_exports_recorded_plan(atlas_page):
     from test_environment_atlas_flow import _environment_fields
-    from test_travel_result_flow import _solve
+    from test_travel_result_flow import _calculate_route, _prepare_route
     from world.weather_sheet import save_weather_sheet
     directory = atlas_page.server.world_dir
     _environment_fields(directory)
     save_weather_sheet(str(directory), {'seed': 123, 'frequency': 1.5,
         'intensity': 0.5, 'variability': 0.75})
     page = atlas_page.page
-    with page.expect_response(lambda response: '/weather-year/route' in response.url) as reading:
-        _solve(atlas_page, mode='ship')
-    result = reading.value.json()
+    _prepare_route(atlas_page, 'ship')
+    with page.expect_request(lambda req: '/weather-year/route' in req.url) as reading:
+        _calculate_route(page)
+    result = reading.value.response().json()
     assert result['available']
     expect(page.locator('#travel-weather-summary')).to_contain_text('Verdict')
     page.locator('#travel-save-campaign').click()
@@ -54,7 +55,7 @@ def test_campaign_keeps_route_weather_settings_and_exports_recorded_plan(atlas_p
 def test_campaign_keeps_actual_ground_readings_and_marks_an_edited_path(atlas_page, tmp_path):
     import numpy as np
     from test_environment_atlas_flow import _environment_fields
-    from test_travel_result_flow import _solve
+    from test_travel_result_flow import _calculate_route, _prepare_route
     from world.biomes import BIOME_INDEX
     directory = atlas_page.server.world_dir
     _environment_fields(directory)
@@ -76,9 +77,10 @@ def test_campaign_keeps_actual_ground_readings_and_marks_an_edited_path(atlas_pa
     np.savez_compressed(path, **fields)
     saved_climate = path.read_bytes()
     page = atlas_page.page
-    with page.expect_response(lambda response: '/weather-year/route' in response.url) as reading:
-        _solve(atlas_page, mode='foot')
-    result = reading.value.json()
+    _prepare_route(atlas_page, 'foot')
+    with page.expect_request(lambda req: '/weather-year/route' in req.url) as reading:
+        _calculate_route(page)
+    result = reading.value.response().json()
     assert result['available'], result.get('note')
     assert result['chosen']['summary']['ground_days'] > 0
     page.locator('#travel-save-campaign').click()
