@@ -129,3 +129,60 @@ def test_a_lake_the_edit_reaches_at_the_crop_edge_settles_the_world():
     reached = np.zeros((60, 120), dtype=bool)
     reached[crop.row0 + EDGE_CELLS - 1, int(crop.cols[5])] = True
     assert crop.settled(water, reached) is None
+
+
+def test_erosion_replays_both_halves_when_the_crop_exposes_an_enclosed_basin(monkeypatch):
+    from dataclasses import replace
+
+    import pytest
+
+    from world.config import CONFIG
+    from world.local_rebuild import wear
+    from world.surface_water_boundary import OceanBoundaryError, surface_heads
+
+    grid = _grid()
+    footprint = np.zeros((grid.h, grid.w), dtype=bool)
+    footprint[30:34, 50:56] = True
+    crop = Crop.around(grid, footprint, halo=4)
+    height = np.full(footprint.shape, 50.0)
+    land = np.ones_like(footprint)
+    row = 31
+    west, east = crop.cols[[0, -1]]
+    height[row, west] = -200.0
+    land[row, west] = False
+    height[row, east] = -20.0  # enclosed on the world but exposed across the crop seam
+    surface_heads(grid, height, land)
+    with pytest.raises(OceanBoundaryError, match="Below-sea coastal land"):
+        surface_heads(crop.grid, crop.cut(height), crop.cut(land))
+
+    delta = np.zeros_like(height)
+    delta[31, 52] = 30.0
+    cfg = replace(CONFIG, erosion_passes=1)
+    expected, full_record, _ = wear(grid, cfg, height, delta, height, land, footprint)
+    actual, crop_record, _ = wear(grid, cfg, height, delta, height, land, footprint, crop=crop)
+    assert np.array_equal(actual, expected)
+    assert crop_record == full_record
+    assert actual[~footprint].tobytes() == height[~footprint].tobytes()
+
+    # A genuine ocean neighbour on the other side of the crop still
+    # violates the same boundary, now on the world's coordinates.
+    real_sea = (east + 1) % grid.w
+    height[row, real_sea] = -200.0
+    land[row, real_sea] = False
+    with pytest.raises(OceanBoundaryError, match="Below-sea coastal land") as exposed:
+        wear(grid, cfg, height, delta, height, land, footprint, crop=crop)
+    assert exposed.value.cells == (row * grid.w + east,)
+
+    from world.generation_performance import worker_limit
+    from world.hydrology import Hydrology
+
+    grids = []
+
+    def unrelated_failure(self, **kwargs):
+        grids.append(self.g)
+        raise RuntimeError("an unrelated erosion failure")
+
+    monkeypatch.setattr(Hydrology, "run", unrelated_failure)
+    with worker_limit(1), pytest.raises(RuntimeError, match="unrelated erosion failure"):
+        wear(grid, cfg, height, delta, height, land, footprint, crop=crop)
+    assert grids == [crop.grid, crop.grid]

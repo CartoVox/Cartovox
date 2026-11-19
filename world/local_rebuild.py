@@ -283,10 +283,12 @@ def wear(grid, cfg, unworn: np.ndarray, delta: np.ndarray, worn: np.ndarray,
     moves the coast. With ``crop`` (world/local_crop.py, holding the
     footprint) both runs wear only the crop's cells: the passes read a
     catchment's own cells and their neighbours, and every basin of the
-    footprint drains inside it.
+    footprint drains inside it. If the crop's wrapped boundaries cannot
+    support the ocean head, both runs use the actual world grid instead.
     """
     from .feature_edits import configure_hydrology_feature_removals, hydrology_feature_masks
     from .hydrology import Hydrology
+    from .surface_water_boundary import OceanBoundaryError
     passes = int(getattr(cfg, "erosion_passes", 0) or 0)
     if passes <= 0:
         return worn + delta, None, saved_cut
@@ -297,7 +299,7 @@ def wear(grid, cfg, unworn: np.ndarray, delta: np.ndarray, worn: np.ndarray,
                                else (protection, protection))
     saved_land, edited_land = land if isinstance(land, tuple) else (land, land)
 
-    def run(height, operations, held, land):
+    def run(height, operations, held, land, crop):
         if crop is None:
             water = Hydrology(grid, cfg, height, land, None, None, sealed=sealed,
                               terrain_protection=held)
@@ -317,13 +319,29 @@ def wear(grid, cfg, unworn: np.ndarray, delta: np.ndarray, worn: np.ndarray,
         return (crop.paste(np.asarray(height, dtype=np.float64), water.elev),
                 None if cut is None else crop.paste(np.zeros(np.shape(height)), cut))
 
-    # The two runs share only their inputs: the saved ground's beside the
-    # edited ground's.
-    saved_run = _beside(run, unworn, removals[0], saved_held, saved_land,
-                        room=int(np.size(unworn)) * ROUTING_BYTES_PER_CELL)
-    after, edited_cut = run(unworn + delta, removals[1], edited_held, edited_land)
-    before, _cut = saved_run.result()
-    saved_run = None
+    def paired(crop):
+        # The two runs share only their inputs: the saved ground's beside
+        # the edited ground's, both on the same grid.
+        saved_run = _beside(run, unworn, removals[0], saved_held, saved_land, crop,
+                            room=int(np.size(unworn)) * ROUTING_BYTES_PER_CELL)
+        try:
+            after, edited_cut = run(unworn + delta, removals[1], edited_held, edited_land, crop)
+        except OceanBoundaryError:
+            # Let the companion finish before the whole-grid pair starts.
+            saved_run.exception()
+            raise
+        before, _cut = saved_run.result()
+        return before, after, edited_cut
+
+    try:
+        before, after, edited_cut = paired(crop)
+    except OceanBoundaryError as error:
+        if crop is None or not crop.edge[crop.flat[list(error.cells)]].all():
+            raise
+        # The crop can join distant sea and enclosed land at its own seam.
+        # Revalidate both halves on actual neighbours and keep only the
+        # resulting wear inside the same local footprint below.
+        before, after, edited_cut = paired(None)
     footprint = np.asarray(footprint, dtype=bool)
     change = after - before
     kept = np.where(footprint, change, 0.0)
