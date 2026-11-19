@@ -1290,6 +1290,8 @@ since Delta V16.
 
 ## Writing, lore and history
 
+- Chronicle opens a saved era on its chosen map. A world with an empty
+  Chronicle still shows its own ground behind the first page.
 - Read coats of arms in your interface language in the Arms editor, dossiers and Compendium captions.
 - Give a town its own faith in Describe, or leave Faith blank to follow its
   realm's written faith. The town's dossier, Compendium page and search all

@@ -1,5 +1,6 @@
 """An authored historical railway is the same journey throughout Writing."""
 import json
+import re
 import shutil
 
 import numpy as np
@@ -31,17 +32,16 @@ def test_native_routes_without_optional_vectors_reach_historical_travel(atlas_pa
         grid, summary['names'])
     (world / 'world_features.geojson').unlink(missing_ok=True)
     run_history(str(world), {'span': 100})
-    # Start on the physical sheet used under dated borders. This route journey
-    # does not exercise cancellation of the present-day realms image when the
-    # asynchronously loaded history changes the Chronicle's initial base map.
+    # The authored era opens on its saved relief sheet beneath the dated borders.
     update_historical_map(str(world), {'action': 'set_base_map', 'base_map_view': 'relief'})
 
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    atlas_page.open_workspace('world', 'travel')
-    page.wait_for_function("!document.querySelector('#travel-start').disabled")
+    expect(page.locator('#chronicle-map-image')).to_have_attribute(
+        'src', re.compile(r'/file/01_relief\.png(?:\?|$)'))
+    atlas_page.open_fixture_journey_setup()
     expect(page.locator('#travel-mode option[value="rail"]')).to_have_count(1)
-    page.locator('#travel-assumptions').evaluate('(node) => { node.open = true; }')
+    page.locator('#travel-assumptions > summary').click()
     year = page.locator('#travel-year')
     year.fill('0')
     with page.expect_response(lambda response: '/travel/places' in response.url):
@@ -106,9 +106,8 @@ def test_chronicle_map_change_dates_travel_handoff_reload_and_show_route(atlas_p
         event = next(row for era in saved['eras'] for row in era['events'] if row['id'] == 'dated-rail-event')
         assert event['state_changes'][0]['route']['properties']['type'] == 'railway'
 
-        atlas_page.open_workspace('world','travel')
-        page.wait_for_function("!document.querySelector('#travel-start').disabled")
-        page.locator('#travel-assumptions').evaluate('(node) => { node.open = true; }')
+        atlas_page.open_fixture_journey_setup()
+        page.locator('#travel-assumptions > summary').click()
         year = page.locator('#travel-year')
         year.fill('49')
         with page.expect_response(lambda response:'/travel/places' in response.url):

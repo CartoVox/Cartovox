@@ -773,14 +773,16 @@ function presentedSheet(url, view) {
 }
 
 function renderChronicleMap() {
-  const data = state.historicalMapData;
-  const era = activeHistoricalEra();
+  const data = state.historicalMapData?.worldId === state.activeWorldId
+    ? state.historicalMapData : null;
+  const era = data && activeHistoricalEra();
   const el = chronicleElements();
   if (!era || !state.activeWorldId) {
-    // The world's own map stays under the first page, dimmed, rather than
-    // a blank box: the Chronicle is about this ground.
-    const ground = state.activeWorldId ? chronicleMapViews().find(row => row.id === 'style_realms')
-      || chronicleMapViews().find(row => row.id === 'relief') : null;
+    // Only an empty Chronicle needs the first-page backdrop. While the
+    // saved history loads, its era may still choose a different sheet.
+    const views = data ? chronicleMapViews() : [];
+    const ground = views.find(row => row.id === 'style_realms')
+      || views.find(row => row.id === 'relief');
     const groundUrl = ground ? presentedSheet(mapViewUrl(ground), ground) : '';
     if (groundUrl) {
       if (el.image?.getAttribute('src') !== groundUrl) el.image.src = groundUrl;
