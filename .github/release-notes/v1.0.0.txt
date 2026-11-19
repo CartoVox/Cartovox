@@ -162,6 +162,8 @@ since Delta V16.
 
 ## Create
 
+- Build lists settings applied by your description once, under the words
+  that set them. Its override list shows the choices you made by hand.
 - Each nearby variation keeps its parent world’s name and a distinct number
   on its card, in comparisons and on the Build sheet.
 - Previewing a seed carries the same geography rules you see on its Create sheet through to the full-size preview map.

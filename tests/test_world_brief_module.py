@@ -814,7 +814,8 @@ def test_the_build_account_names_the_choices_that_beat_the_shape_and_drops_one_b
         controls[id]=node(id);
       const state={{activePreset:'balanced',activeBrief:null,briefStarters:[]}};
       // The reading reports the coasts as beating a phrase of the description.
-      const ACCOUNT={{used:[{{state:'set',field:'geology.age',label:'young geology',clause:'young land'}}],
+      const ACCOUNT={{used:[{{state:'set',field:'geology.age',label:'young geology',clause:'young land'}},
+        {{state:'set',field:'settings.itcz_land_boost+itcz_shift_deg',label:'strong monsoon',clause:'monsoon sky'}}],
         yours:[{{state:'manual',field:'geology.coasts',label:'drowned coasts',
           clause:'drowned shores',overrides:{{by:'brief',current:'Broken'}}}}],
         unresolved:[{{state:'pending',field:'civilisation.maritime',label:'a sea-dominant civilisation',
@@ -822,7 +823,8 @@ def test_the_build_account_names_the_choices_that_beat_the_shape_and_drops_one_b
       const fetch=async url=>({{ok:true,json:async()=>(String(url).includes('/reading')
         ? {{account:ACCOUNT,cues:[],ledger:{{rows:[]}}}} : {{briefs:STARTERS}})}});
       const controller=worldBrief.create({{document,state,storage,fetch,
-        advancedChanges:()=>[{{name:'sea_level',label:'Sea level',value:0.6,preset:0.5,unit:''}}]}});
+        advancedChanges:()=>[{{name:'sea_level',label:'Sea level',value:0.6,preset:0.5,unit:''}},
+          {{name:'itcz_shift_deg',label:'ITCZ shift',value:13,preset:9,unit:'°'}}]}});
       controller.init();
       (async()=>{{
         await controller.load();
@@ -855,6 +857,7 @@ def test_the_build_account_names_the_choices_that_beat_the_shape_and_drops_one_b
     assert 'data-account-apply="geology.coasts"' in markup
     assert 'data-account-apply="civilisation.maritime"' in markup
     assert 'data-account-revert="sea_level"' in markup
+    assert 'data-account-revert="itcz_shift_deg"' not in markup
     assert "3 of your choices win" in markup
     # Dropping the override puts the shape's value back, and the control is
     # no longer the author's.

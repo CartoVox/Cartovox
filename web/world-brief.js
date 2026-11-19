@@ -2264,7 +2264,8 @@
       /* The Advanced values changed from the land shape's own, less those a
          suggestion of the reading already reports. */
       function advancedChoices() {
-        const reported = new Set((lastReading?.account?.yours || []).flatMap(item =>
+        const account = lastReading?.account || {};
+        const reported = new Set([...(account.used || []), ...(account.yours || [])].flatMap(item =>
           String(item.field || '').startsWith('settings.') ? item.field.slice(9).split('+') : []));
         const shape = starterFor(state.activePreset)?.name || state.activePreset || '';
         const unit = row => (row.unit ? ` ${row.unit}` : '');
