@@ -967,14 +967,16 @@ def test_neighbouring_style_windows_draw_the_same_marks_where_they_overlap(tmp_p
     """A style window's relief marks, tree tufts, soundings, roses, grain
     and vignette are placed by their place on the world, not the window,
     so two windows over the same ground draw it alike there; the sheet the
-    world keeps is drawn as it was."""
+    world keeps is drawn as it was. Modern's graticule is the world's
+    too, and a window draws no key of its own: each window's twelve
+    meridians and pale key box were seams across the map at 4x."""
     from types import SimpleNamespace
 
     from tests.professionalization_world import build_professionalization_world
     from world import styles
 
     world = build_professionalization_world(tmp_path)
-    for style in ("tolkien", "nautical", "ink"):
+    for style in ("tolkien", "nautical", "ink", "modern"):
         # Five of the fixture's 7.5-degree cells each, three shared: drawn
         # alike, a cell the same pixels in both.
         west, west_extent = styles.draw_style_window(str(world), style, (22.5, 0.0, -37.5, 0.0), 1024)

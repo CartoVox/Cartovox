@@ -25,6 +25,7 @@ from PIL import Image
 
 from . import coastline as _coastline
 from . import map_tile_views as _tile_views
+from .map_appearance import SHELF_BREAK_M
 from .windows_safe import replace_file
 
 TILE_SIZE = 512
@@ -60,7 +61,11 @@ BLEED = 2
 #: land cover drawn with the biome map's smooth class edges.
 #: 19: the sea floor finer than a cell (world/seafloor_detail.py): shelf
 #: breaks, canyons, ridge fabric, abyssal hills and seamounts.
-VERSION = 19
+#: 20: class edges smoothed at every zoom (SMOOTH_CLASSES_FROM); the shelf
+#: one tone with a crisp edge (``_sea_tone``), quiet under the data maps;
+#: the rainfall, natural colour and measures as tiles
+#: (map_tile_views.FIELD_MAPS, MEASURE_MAPS).
+VERSION = 20
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -74,9 +79,11 @@ TILE_PX_PER_SCREEN_PX = 1.5
 TERRAIN_VIEWS = frozenset(("relief", "biomes"))
 VIEWS = TERRAIN_VIEWS | _tile_views.VIEWS
 CACHE_BYTES = 128 * 1024 * 1024
-#: Tile pixels per simulation cell from which class edges are smoothed. Below
-#: it a cell is a few pixels and its square edge is already invisible.
-SMOOTH_CLASSES_FROM = 4
+#: Tile pixels per simulation cell from which class edges are smoothed. At
+#: the whole world's fit a cell is two or three tile pixels and its
+#: staircase showed on every coast and class edge; below one pixel a cell
+#: is no step at all.
+SMOOTH_CLASSES_FROM = 1
 #: How far, in cells, a class edge may wander from its interpolated line,
 #: and how many seeded waves make the wandering (map_tiles._class_sampler).
 WARP_CELLS = 0.35
@@ -101,6 +108,16 @@ SEA_SOFTENING_CELLS = 0.8
 RIPPLE_SPACING_PX = 4.5
 RIPPLE_OPACITY = 0.55
 RIPPLE_FADE = 0.62
+#: The shelf under Shelf glow (world/map_appearance.py ``shelf_step``) is
+#: the sea floor above SHELF_EDGE_M, drawn as one tone to a crisp edge
+#: (``_sea_tone``): coloured by the softened floor, its edge was a haze a
+#: cell or two wide, pale clouds round every coast at the whole world's fit.
+SHELF_EDGE_M = -0.5 * (SHELF_BREAK_M[0] + SHELF_BREAK_M[1])
+#: Under a data map the shelf is drawn at this depth's tone and the open sea
+#: no shallower than QUIET_SEA_M: the sea is quiet beside the land's
+#: classes and measures, its shelf a calm step, not the ramp's palest tones.
+QUIET_SHELF_M = -1200.0
+QUIET_SEA_M = -2600.0
 #: The relief looks coloured by the land's biomes (world/render.py
 #: ``_graphical_landcover``): their classes are smoothed as the biome
 #: map's are. The others read a biome only for built ground.
@@ -1030,6 +1047,38 @@ def _crisp_ice(source, continuous, scale: float):
     return np.where(inside > 0, thickness * inside, 0.0).astype(np.float32)
 
 
+def _sea_tone(z_sea, z_floor, shallows: str, *, quiet: bool = False):
+    """The depth a tile's sea is coloured as, or None where its look draws
+    no shelf (only Shelf glow does). ``z_sea`` is the floor the tile draws,
+    with its finer relief (world/seafloor_detail.py); ``z_floor`` the same
+    softened floor without it.
+
+    The shelf's edge is the SHELF_EDGE_M isobath of ``z_floor``,
+    anti-aliased over a pixel by the floor's own slope: inside it the
+    floor is held above the shelf's break, outside below it, so
+    ``shelf_step`` draws one tone to a crisp edge instead of the softened
+    floor's haze across the break. ``quiet`` (a data map): the shelf one
+    calm tone and the open sea no paler than QUIET_SEA_M. Only the colour
+    moves; the floor the tile is lit by, and every saved depth, are
+    unchanged.
+    """
+    if shallows != "glow":
+        return None
+    z_sea = np.asarray(z_sea, dtype=np.float32)
+    z_floor = np.asarray(z_floor, dtype=np.float32)
+    gy, gx = np.gradient(z_floor)
+    # Pixels from the isobath, positive on the shelf.
+    across = (z_floor - SHELF_EDGE_M) / np.maximum(np.hypot(gx, gy), 1e-3)
+    inside = np.clip(np.nan_to_num(0.5 + across, nan=0.0), 0.0, 1.0)
+    if quiet:
+        shelf = np.full(z_sea.shape, QUIET_SHELF_M, dtype=np.float32)
+        open_sea = np.minimum(z_sea, QUIET_SEA_M)
+    else:
+        shelf = np.clip(z_sea, -SHELF_BREAK_M[0], 0.0)
+        open_sea = np.minimum(z_sea, -SHELF_BREAK_M[1])
+    return (shelf * inside + open_sea * (1.0 - inside)).astype(np.float32)
+
+
 def _lit(image, source, grid, continuous, land, water, shallows, *, ice=None,
          directional=False):
     """A terrain view lit by the map's one light (world/relief_light.py):
@@ -1188,6 +1237,9 @@ def _draw(source, view: str, bounds: dict, options: dict):
     # and seamounts, held within its saved cells round each point
     # (world/seafloor_detail.py), lit below by the map's one light.
     from . import seafloor_detail
+    # The shelf's edge is drawn on the floor without that finer relief
+    # (``_sea_tone``): through it the isobath was a hairy fringe at 4x.
+    z_floor = z_sea
     z_sea, lit_sea = seafloor_detail.draw(z_sea, sx, sy, scale, source.sea_detail, ~land)
     z = np.where(land, z_land, z_sea)
     # A built island's paving at its height, the sea beside it the sea's
@@ -1227,6 +1279,11 @@ def _draw(source, view: str, bounds: dict, options: dict):
     look = load_presentation(source.world_dir)
     style, shallows = look["map_style"], look["shallows"]
     ground = categorical(source.ground_surface) if source.ground_surface is not None else None
+    # The shelf one tone to a crisp edge, quiet under a data map; None
+    # where the look draws no shelf. The natural colour draws its own water.
+    sea_tone = (None if satellite_look or view == "natural_colour" or view in _tile_views.FLOW_VIEWS
+                else _sea_tone(z_sea, z_floor, shallows, quiet=view != "relief"))
+    shown = land if built is None else (land | built)
     if view == "relief":
         satellite = None
         if satellite_look:
@@ -1250,7 +1307,8 @@ def _draw(source, view: str, bounds: dict, options: dict):
         # The relief's own sun is left out: the shared light below is the
         # map's (world/relief_light.py), on every terrain view alike.
         cfg = source.cfg if satellite_look else replace(source.cfg, hillshade_exaggeration=0.0)
-        image = render_relief(grid, cfg, z, land, hydro, None,
+        image = render_relief(grid, cfg, z if sea_tone is None else np.where(shown, z, sea_tone),
+                              land, hydro, None,
                               map_style=style, shallows=shallows,
                               biome_id=classes_of(biome_px),
                               canopy=continuous(source.canopy), ground_surface=ground,
@@ -1273,14 +1331,24 @@ def _draw(source, view: str, bounds: dict, options: dict):
             "continuous": continuous, "categorical": categorical,
             "lake": hydro.lake, "style": style, "shallows": shallows,
             "bounds": bounds, "halo": halo, "projection": projection,
-            "columns": source.columns, "source": source})
+            "columns": source.columns, "source": source, "sea_tone": sea_tone,
+            "floor": z_floor})
+        # The natural colour is the ground seen from above: lit by the map's
+        # sun too, as the relief is.
         image = _lit(Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB"),
-                     source, grid, continuous, land, hydro.lake, shallows)
-        river_colour = "#468fcc"
+                     source, grid, continuous, land, hydro.lake, shallows,
+                     directional=view == "natural_colour")
+        # The natural colour's rivers in its own water, as its lakes are.
+        from .natural_colour import WATER_RGB
+        river_colour = ("#{:02x}{:02x}{:02x}".format(*map(int, WATER_RGB))
+                        if view == "natural_colour" else "#468fcc")
     else:
-        from .dynamic_map_paint import _neutral_geography, _paint_categories, _paint_lakes
+        from .dynamic_map_paint import (_neutral_geography, _paint_categories, _paint_lakes,
+                                        neutral_colours)
         from .dynamic_map_types import _FieldBundle
         rgb, shade = _neutral_geography(grid, z, land, style, shallows)
+        if sea_tone is not None:
+            rgb = neutral_colours(np.where(shown, z, sea_tone), land, shade, style, shallows)
         categories = source.biome_spec["categories"]
         selected = set(options["include"] if options["include"] is not None
                        else (row["key"] for row in categories))
@@ -1418,11 +1486,12 @@ def _trim(cache_dir: Path):
 def render_tile(world_dir: str, view: str, level: int, x: int, y: int,
                 *, expected_revision: str | None = None, geography=False,
                 include=None, rivers=None, lakes=None, graticule=None,
-                projection='equirectangular', variant=None, palette=None) -> Path:
+                projection='equirectangular', variant=None, palette=None,
+                season=None) -> Path:
     """One tile's picture (or, with ``geography``, its ink) of ``view``.
     ``rivers``, ``lakes`` and ``graticule`` left None take the view's own
     defaults; ``variant`` and ``palette`` are a painted measure's property
-    and colour gradient."""
+    and colour gradient, ``season`` a seasonal view's season."""
     if view not in VIEWS:
         raise ValueError(f"interactive tiles support {', '.join(sorted(VIEWS))}")
     bounds = tile_bounds(level, x, y)
@@ -1437,7 +1506,7 @@ def render_tile(world_dir: str, view: str, level: int, x: int, y: int,
         # revision (map_tile_views.tile_spec).
         options = _tile_views.options(world_dir, view, include=include, rivers=rivers,
                                       lakes=lakes, graticule=graticule, variant=variant,
-                                      palette=palette,
+                                      palette=palette, season=season,
                                       stamp=(revision(world_dir, view)
                                              if view in _tile_views.PAINTED_VIEWS else None))
     else:
@@ -1493,7 +1562,8 @@ def _draw_into(world_dir, stamp, view, bounds, options, cache_dir, png_path, jso
             if view in _tile_views.VIEWS:
                 # Its saved fields read once, under the lock, beside the
                 # source they are kept on.
-                _tile_views.native(source, view, options["variant"], stamp=stamp)
+                _tile_views.native(source, view, options["variant"], stamp=stamp,
+                                   season=options.get("season", ""))
         png, vectors = _draw(source, view, bounds, options)
     if revision(world_dir, view) != stamp:
         raise OSError("The world changed while the tile was drawing.")

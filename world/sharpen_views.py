@@ -36,7 +36,10 @@ VIEWS = ("soils", "soil_properties", "vegetation_types", "natural_colour", "kopp
          "aridity", "snow_depth", "snow_season", "rugosity", "agricultural_calendar")
 #: Bumped when a view's reading or drawing here changes: kept plates go.
 #: 2: the natural colour's cover softened between fine cells (SOFTEN_CELLS).
-VERSION = 2
+#: 3: the sea under a view quiet, its shelf one tone to a crisp edge
+#: (world/map_tiles.py ``_sea_tone``); the natural colour's open water over
+#: the drawn floor; the rainfall over the map's own sea.
+VERSION = 3
 #: How far, in fine cells, the natural colour is softened once a plate draws
 #: a fine cell three or more pixels wide: its forest and grass step from
 #: cell to cell, and drawn that large each cell was a square.
@@ -930,9 +933,25 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
         dx = sheet.dx_km(cells.world_shape[1]) / cells.scale
     shade = _shade(elevation, drawn.get("gradients"), km, dx, exag)
     if view == "natural_colour":
-        colour = np.stack([measure(read["natural_colour_rgb"][..., k], soften=True)
-                           for k in range(3)], -1)
-        rgb = np.nan_to_num(colour) * np.where(drawn_land, 0.78 + 0.30 * shade, 1.0)[..., None]
+        from .natural_colour import ICE_RGB, open_water
+        fine_rgb = np.asarray(read["natural_colour_rgb"], dtype=float)
+        colour = np.stack([measure(fine_rgb[..., k], soften=True) for k in range(3)], -1)
+        # The open water over the floor the plate draws, whitened where the
+        # sea's own colour is its ice: read from the fine cells' colours, its
+        # depth tint stepped from cell to cell in rings round every basin.
+        fine_water = open_water(np.asarray(result["elevation"], dtype=float))
+        reach = np.asarray(ICE_RGB) - fine_water
+        ice = np.sum((fine_rgb - fine_water) * reach, axis=-1) / np.maximum(
+            np.sum(reach * reach, axis=-1), 1e-6)
+        frozen = np.clip(np.nan_to_num(measure(np.where(land, np.nan, np.clip(ice, 0.0, 1.0)))),
+                         0.0, 1.0)[..., None]
+        # Tinted by the floor softened over a fine cell: the canyons and
+        # hills finer than that show in the light, not as spikes of tint.
+        softened = cv2.GaussianBlur(elevation.astype(np.float32), (0, 0), max(1.0, float(factor)),
+                                    borderType=cv2.BORDER_REPLICATE)
+        water = open_water(softened) * (1.0 - frozen) + np.asarray(ICE_RGB) * frozen
+        colour = np.where(drawn_land[..., None], np.nan_to_num(colour), water)
+        rgb = colour * np.where(drawn_land, 0.78 + 0.30 * shade, 1.0)[..., None]
     else:
         bundle = {"elevation": elevation, "land": drawn_land}
         if drawn.get("lake") is not None:
@@ -942,11 +961,21 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
                 continue
             value = np.asarray(value)
             bundle[name] = classes(value) if value.dtype.kind in "iub" else measure(value)
-        rgb = neutral_colours(elevation, drawn_land, shade, *chosen["look"])
+        # The sea quiet under a data map, its shelf one tone to a crisp
+        # edge, as the World map's tiles draw it (map_tiles ``_sea_tone``).
+        from .map_tiles import _sea_tone
+        floor = cv2.GaussianBlur(elevation.astype(np.float32), (0, 0), max(0.5, 0.5 * factor),
+                                 borderType=cv2.BORDER_REPLICATE)
+        tone = _sea_tone(elevation, floor, chosen["look"][1], quiet=True)
+        rgb = neutral_colours(elevation if tone is None else np.where(drawn_land, elevation, tone),
+                              drawn_land, shade, *chosen["look"])
+        sea = rgb.copy()
         rgb = paint_view(view, rgb, shade, _FieldBundle(bundle), chosen["spec"],
                          set(chosen["selected"]), drawn_land, frame=None, world_dir=world_dir,
                          variant_key=chosen.get("variant") or "",
                          palette_key=chosen.get("palette") or "default")
+        if view == "precipitation":
+            rgb = np.where(drawn_land[..., None], rgb, sea)
         rgb = _paint_lakes(rgb, _FieldBundle(bundle), bool(chosen.get("lakes")))
     if "flat_inside" in read:
         from .flat_world import VOID_RGB

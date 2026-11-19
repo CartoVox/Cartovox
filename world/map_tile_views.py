@@ -32,12 +32,31 @@ import numpy as np
 #: sites, dune crests, unit names) stays a picture.
 CLASS_MAPS = frozenset(("koppen", "soils", "vegetation_types", "bedrock",
                         "biogeographic_regions", "drainage_basins", "dryland_landforms",
-                        "endorheic_basins", "seafloor"))
+                        "endorheic_basins", "seafloor", "marine_zones", "snow_depth",
+                        "snow_season", "tsunami_exposure"))
+#: The measures drawn as tiles: every one painted from its saved field alone
+#: whose only choice besides its property is its colour gradient. Upscaled
+#: from a whole-world picture, each was the world's squares at 4x; read
+#: smoothly at the tile's pixels it is a continuous field at any zoom.
+MEASURE_MAPS = frozenset((
+    "temperature", "aridity", "seasonal_range", "drainage", "fisheries", "bathymetry",
+    "rugosity", "annual_insolation", "doldrums", "isotherms", "mantle_activity",
+    "ocean_biodiversity", "annual_evaporation", "bioluminescence", "settlement_distribution",
+    "crust_history", "soil_properties", "water_security", "agricultural_calendar",
+    "ridge_systems", "moisture_provenance", "floodplain_exposure", "border_trade", "karst",
+    "biodiversity", "uv_exposure"))
+#: The rainfall bands, cut from the annual rain read smoothly, and the
+#: natural colour, its ground's colours read smoothly between cells and lit
+#: by the map's one light with its season (``SEASON_VIEWS``).
+FIELD_MAPS = frozenset(("precipitation", "natural_colour"))
+#: The painted views with a season to choose: each season's tiles its own.
+SEASON_VIEWS = frozenset(("natural_colour",))
 #: Dynamic maps drawn as tiles: the realms and their states and counties,
-#: the faiths and tongues, the sea ice and the storm climates, and the
-#: ground's class maps.
+#: the faiths and tongues, the sea ice and the storm climates, the ground's
+#: class maps, its measures, the rainfall and the natural colour.
 PAINTED_VIEWS = frozenset(("realms", "states", "counties", "faiths", "languages",
-                           "sea_ice", "storm_climate", "tropical_cyclones", *CLASS_MAPS))
+                           "sea_ice", "storm_climate", "tropical_cyclones", *CLASS_MAPS,
+                           *MEASURE_MAPS, *FIELD_MAPS))
 #: The planet's flow sheets drawn as tiles, with the season each reads.
 FLOW_VIEWS = {"currents": None, "wind_midwinter": "midwinter", "wind_spring": "spring",
               "wind_midsummer": "midsummer", "wind_autumn": "autumn"}
@@ -111,14 +130,17 @@ def drawable(world_dir: str, view: str) -> bool:
 
 
 def options(world_dir: str, view: str, *, include=None, rivers=None, lakes=None,
-            graticule=None, variant=None, palette=None, stamp: str | None = None) -> dict:
+            graticule=None, variant=None, palette=None, season=None,
+            stamp: str | None = None) -> dict:
     """A painted or flow view's tile choices, checked against its map's own:
     the classes shown (its defaults when None), its rivers, lakes and
-    graticule (its overlays' defaults when None), its property and its
-    colour gradient. ``stamp``: the view's tile revision (``tile_spec``)."""
+    graticule (its overlays' defaults when None), its property, its colour
+    gradient and, for a SEASON_VIEWS view, its season. ``stamp``: the view's
+    tile revision (``tile_spec``)."""
     if view in FLOW_VIEWS:
         return {"include": None, "rivers": False, "lakes": False,
-                "graticule": bool(graticule), "variant": "", "palette": "default"}
+                "graticule": bool(graticule), "variant": "", "palette": "default",
+                "season": ""}
     from .upsample import validate_view_variant
     spec = tile_spec(world_dir, view, stamp)
     if spec is None:
@@ -133,6 +155,19 @@ def options(world_dir: str, view: str, *, include=None, rivers=None, lakes=None,
             raise ValueError("unknown map classes: " + ", ".join(sorted(unknown)))
         selected = sorted(set(include))
     overlays = {row["key"]: bool(row.get("default", False)) for row in spec.get("overlays") or []}
+    if view == "natural_colour":
+        # Its sheet painted the river and lake cells into its colours; a
+        # tile draws them as the relief does, its lakes filled and its
+        # rivers as lines.
+        overlays.update(rivers=True, lakes=True)
+    chosen_season = ""
+    if view in SEASON_VIEWS:
+        seasons = next(([str(row.get("key")) for row in parameter.get("options") or []]
+                        for parameter in spec.get("parameters") or []
+                        if parameter.get("key") == "season"), ["annual"])
+        chosen_season = str(season or "annual")
+        if chosen_season not in seasons:
+            raise ValueError("season must be one of " + ", ".join(seasons))
     chosen_palette = str(palette or "default")
     if chosen_palette != "default":
         from .map_palettes import PALETTES
@@ -143,7 +178,7 @@ def options(world_dir: str, view: str, *, include=None, rivers=None, lakes=None,
             "lakes": overlays.get("lakes", False) if lakes is None else bool(lakes),
             "graticule": overlays.get("graticule", False) if graticule is None else bool(graticule),
             "variant": str(validate_view_variant(view, variant) or ""),
-            "palette": chosen_palette}
+            "palette": chosen_palette, "season": chosen_season}
 
 
 def _flow_names(view: str) -> tuple:
@@ -153,15 +188,17 @@ def _flow_names(view: str) -> tuple:
     return (f"season_{season}_pressure", f"season_{season}_wind_u", f"season_{season}_wind_v")
 
 
-def native(source, view: str, variant: str = "", stamp: str | None = None) -> dict:
+def native(source, view: str, variant: str = "", stamp: str | None = None,
+           season: str = "") -> dict:
     """The view's saved fields on the world's grid, read once a world and
     kept on its tile source: the fields its painter reads, the spec, and
     for a measure the range its key prints. ``stamp`` is the view's tile
     revision: a painted view's own files (its provinces, lore, realm
     colours) can change while the world's ground does not, and then its
-    fields are read again. Without one, whatever is held is used."""
+    fields are read again. Without one, whatever is held is used.
+    ``season``: a SEASON_VIEWS view's."""
     held = source.__dict__.setdefault("tile_views", {})
-    key = (view, variant)
+    key = (view, variant, season)
     if key in held and (stamp is None or held[key][0] == stamp):
         return held[key][1]
     path = os.path.join(source.world_dir, "world_data.npz")
@@ -177,6 +214,9 @@ def native(source, view: str, variant: str = "", stamp: str | None = None) -> di
         finite = speed[np.isfinite(speed)]
         reference = max(float(np.percentile(finite, 85)), 1e-9) if finite.size else 1.0
         made = {"fill": fill, "u": u, "v": v, "reference": reference}
+    elif view == "natural_colour":
+        made = {"rgb": _natural_ground(source, path, season or "annual"),
+                "spec": tile_spec(source.world_dir, view, stamp)}
     else:
         from .dynamic_map_fields import _resampled_fields
         spec = tile_spec(source.world_dir, view, stamp)
@@ -192,6 +232,42 @@ def native(source, view: str, variant: str = "", stamp: str | None = None) -> di
         made = {"fields": fields, "spec": spec, "measures": measures}
     held[key] = (stamp, made)
     return made
+
+
+def _natural_ground(source, path: str, season: str) -> tuple:
+    """The natural colour of the world's cells in ``season``
+    (world/natural_colour.py ``native_rgb``), unlit: ``(land, ice)``, the
+    land's colours carried a few cells out to sea, and the share of each sea
+    cell's colour that is its ice carried a few cells inland. Its
+    rivers and lakes are left out: a tile draws them as lines and fills at
+    its own pixels, where the sheet's were each river cell's square of
+    water."""
+    from .natural_colour import ICE_RGB, native_rgb, open_water, source_spec
+    from .map_tiles import _extend, _smooth
+    from .species_ranges import saved_radius_km
+    with np.load(path, allow_pickle=False) as data:
+        spec = source_spec(data)
+        spec = {**spec, "optional_source_fields": [
+            name for name in spec["optional_source_fields"] if name not in ("is_river", "lake")]}
+        rgb = native_rgb(data, season, radius_km=saved_radius_km(source.world_dir), spec=spec)
+        water = open_water(np.asarray(data["elevation"], dtype=np.float32))
+    cell_land = source.coast_sign > 0
+    # Softened among the land cells (world/sharpen_views.py SOFTEN_CELLS
+    # softens a window's): the cover steps from biome to biome, and read
+    # smoothly as it was each cell was a soft square at 4x.
+    from .sharpen_views import SOFTEN_CELLS
+    weight = _smooth(cell_land.astype(np.float32), SOFTEN_CELLS)
+    land = np.stack([_extend(np.where(cell_land, _smooth(np.where(cell_land, rgb[..., channel], 0.0)
+                                                         .astype(np.float32), SOFTEN_CELLS)
+                                      / np.maximum(weight, 1e-6), 0.0).astype(np.float32),
+                             cell_land)
+                     for channel in range(3)], axis=-1)
+    # The sea's ice: how far each sea cell's colour has gone from its open
+    # water towards the ice's, so a tile colours its open water by the floor
+    # it draws and whitens it where the sheet did.
+    reach = np.asarray(ICE_RGB) - water
+    ice = np.sum((rgb - water) * reach, axis=-1) / np.maximum(np.sum(reach * reach, axis=-1), 1e-6)
+    return land, _extend(np.clip(ice, 0.0, 1.0).astype(np.float32), ~cell_land)
 
 
 def _value_scale(view: str, variant: str, fields: dict) -> dict | None:
@@ -456,18 +532,25 @@ def paint(source, view: str, options: dict, ground: dict) -> np.ndarray:
     ``grid``, its pixels' cell positions ``sx``/``sy`` (a centre at a whole
     number), its samplers ``continuous`` and ``categorical``, its ``scale``
     in pixels a cell, its ``lake`` and the map's look (``style``,
-    ``shallows``). Class edges are smoothed from SMOOTH_CLASSES_FROM.
+    ``shallows``), and ``sea_tone``, the depth its sea is coloured as
+    (map_tiles ``_sea_tone``). Class edges are smoothed from
+    SMOOTH_CLASSES_FROM.
     """
-    from .dynamic_map_paint import _neutral_geography, _paint_lakes
+    from .dynamic_map_paint import _neutral_geography, _paint_lakes, neutral_colours
     land = ground["land"]
     rgb, shade = _neutral_geography(ground["grid"], ground["z"], land, ground["style"],
                                     ground["shallows"])
     if view in FLOW_VIEWS:
         return _paint_flow(source, view, ground, shade)
+    if ground.get("sea_tone") is not None:
+        rgb = neutral_colours(np.where(land, ground["z"], ground["sea_tone"]), land, shade,
+                              ground["style"], ground["shallows"])
+    if view == "natural_colour":
+        return _paint_natural(source, options, ground, rgb)
     from .dynamic_map_types import _FieldBundle, _VIEW_ARRAY
     from .dynamic_maps import paint_view
     from .map_tiles import SMOOTH_CLASSES_FROM
-    made = native(source, view, options["variant"])
+    made = native(source, view, options["variant"], season=options.get("season", ""))
     spec = dict(made["spec"])
     spec["map_style"], spec["shallows"] = ground["style"], ground["shallows"]
     primary = _VIEW_ARRAY.get(view)
@@ -495,10 +578,40 @@ def paint(source, view: str, options: dict, ground: dict) -> np.ndarray:
     sampled["elevation"] = ground["z"]
     sampled["land"] = land
     sampled["lake"] = ground["lake"]
+    sea = rgb.copy()
     rgb = paint_view(view, rgb, shade, _FieldBundle(sampled), spec, set(options["include"]),
                      land, frame=None, world_dir=source.world_dir,
                      variant_key=options["variant"], palette_key=options["palette"], scale=1)
+    if view == "precipitation":
+        # The rainfall is a land map: its sea is the map's own, not the flat
+        # pale sheet its picture had.
+        rgb = np.where(land[..., None], rgb, sea)
     return _paint_lakes(rgb, _FieldBundle({"lake": ground["lake"]}), options["lakes"])
+
+
+def _paint_natural(source, options: dict, ground: dict, sea: np.ndarray) -> np.ndarray:
+    """The natural colour at a tile's pixels: the land's colours
+    (``_natural_ground``) read smoothly between its cell centres on the drawn
+    land, the open water over the floor the tile draws and whitened by the
+    sea's ice read the same way, and the lakes filled to their drawn edge.
+    Unlit: the tile lights it with the map's one light, its sun too, as the
+    relief is lit. ``sea`` stands where a colour cannot be read."""
+    from .natural_colour import ICE_RGB, WATER_RGB, open_water
+    made = native(source, "natural_colour", "", season=options.get("season", ""))
+    land_rgb, ice = made["rgb"]
+    land = ground["land"]
+    read = ground["continuous"]
+    frozen = np.clip(read(ice), 0.0, 1.0)[..., None]
+    # Tinted by the floor without its finer relief (``floor``), which shows
+    # in the light instead: through the tint every canyon was a dark spike.
+    water = open_water(ground.get("floor", ground["z"])) * (1.0 - frozen) \
+        + np.asarray(ICE_RGB) * frozen
+    rgb = np.where(land[..., None], np.stack([read(land_rgb[..., k]) for k in range(3)], axis=-1),
+                   water)
+    if options["lakes"]:
+        rgb = np.where(np.asarray(ground["lake"], dtype=bool)[..., None],
+                       np.asarray(WATER_RGB), rgb)
+    return np.where(np.isfinite(rgb), rgb, sea)
 
 
 def _carried(value: np.ndarray, cell_land: np.ndarray):

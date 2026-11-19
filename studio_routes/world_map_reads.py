@@ -1126,7 +1126,8 @@ def get_map_tile(_world_id: str, world_dir: str, query: Query,
             # Left out, the view's own defaults.
             rivers=_optional_flag(query, "rivers"), lakes=_optional_flag(query, "lakes"),
             graticule=_optional_flag(query, "graticule"),
-            variant=query_value(query, "variant"), palette=query_value(query, "palette"))
+            variant=query_value(query, "variant"), palette=query_value(query, "palette"),
+            season=query_value(query, "season"))
         return FileResponse(str(path), content_type=("application/json" if kind == "geography" else "image/png"),
                             cache_control=("private, max-age=31536000, immutable" if query_value(query, "rev")
                                            else "private, no-cache, must-revalidate"),

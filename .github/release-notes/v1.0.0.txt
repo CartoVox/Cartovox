@@ -419,6 +419,18 @@ since Delta V16.
 
 ## Maps and exports
 
+- The World map's data maps are drawn as finely as its relief. Biomes,
+  Köppen climates, languages and the other class maps have smooth class
+  edges and coasts from the first whole-world view, not cell steps. Annual
+  rainfall, natural colour, temperature, aridity and the other measures are
+  redrawn for your screen at every zoom instead of an enlarged picture, read
+  smoothly between the simulation's cells. Natural colour is lit by the
+  map's sun, with its own rivers and lakes. The sea under a data map is
+  quiet, with the shelf as one calm tone, and rainfall keeps the map's own
+  sea. On every map the shelf has a crisp edge instead of a pale haze round
+  the coasts. Modern at 4x has no pale streak across the sea, its lines of
+  latitude and longitude are evenly spaced every 30°, and parts of the map
+  with none of the world's main rivers no longer show thick blue worms.
 - The World map's names are easier to read. Summits are set from 13 px down
   to 11 px by height, and no name on the World map is smaller than 11 px.
   Town names are 12 px and capitals 13 px. Each name sits on a thin halo of

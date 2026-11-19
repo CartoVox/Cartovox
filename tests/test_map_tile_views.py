@@ -32,6 +32,7 @@ def world(tmp_path):
         lake=np.zeros_like(land), salt_pan=np.zeros_like(land), is_river=np.zeros_like(land),
         biome_id=np.where(land, 12, 0), canopy=np.zeros_like(elevation), realm=realm,
         drainage_km2=np.ones_like(elevation),
+        precip_annual=(600 + 500 * np.sin(yy * np.pi / 48)).astype(np.float32),
         current_u=np.where(land, 0.0, 0.3).astype(np.float32),
         current_v=np.zeros_like(elevation), sst_anomaly=np.zeros_like(elevation), **season)
     (root / "world_config.json").write_text(json.dumps({"width": 96, "height": 48,
@@ -183,3 +184,61 @@ def test_a_painted_views_spec_is_made_once_for_its_revision(monkeypatch, tmp_pat
     assert len(calls) == 3
     assert map_tile_views.options(str(tmp_path), "realms", stamp="rev-a")["include"] == ["realm_1"]
     assert len(calls) == 3
+
+
+def test_the_rainfall_natural_colour_and_measures_are_tiles(world):
+    """The rainfall and natural colour are drawn as tiles (upscaled from a
+    1,440-pixel picture they were the world's squares at 4x), each season
+    of the natural colour its own; a measure whose only choice is its
+    gradient is a tile too. Nothing saved changes."""
+    for view in ("precipitation", "natural_colour", "temperature", "aridity", "bathymetry"):
+        assert view in map_tile_views.PAINTED_VIEWS
+    assert map_tile_views.SEASON_VIEWS <= map_tile_views.PAINTED_VIEWS
+    before = _saved(world)
+    for view in ("precipitation", "natural_colour"):
+        capability = map_tiles.capability("w", str(world), view)
+        assert capability, view
+        path = map_tiles.render_tile(str(world), view, 3, 5, 3,
+                                     expected_revision=capability["revision"])
+        with Image.open(path) as image:
+            assert image.size == (512 + 2 * map_tiles.BLEED,) * 2
+    options = map_tile_views.options(str(world), "natural_colour")
+    assert options["season"] == "annual" and options["rivers"] and options["lakes"]
+    with pytest.raises(ValueError):
+        map_tile_views.options(str(world), "natural_colour", season="monsoon")
+    assert map_tile_views.options(str(world), "precipitation", season="spring")["season"] == ""
+    assert _saved(world) == before
+
+
+def test_the_rainfall_tile_keeps_the_maps_own_sea(world):
+    """The rainfall's picture painted its sea one flat pale colour; its tile
+    leaves the map's sea under the bands on the land."""
+    from world.dynamic_map_paint import PRECIPITATION_OCEAN_COLOR, ImageColor_getrgb
+    path = map_tiles.render_tile(str(world), "precipitation", 2, 3, 1)
+    with Image.open(path) as image:
+        rgb = np.asarray(image.convert("RGB"), dtype=float)
+    pale = np.asarray(ImageColor_getrgb(PRECIPITATION_OCEAN_COLOR), dtype=float)
+    assert np.mean(np.all(np.abs(rgb - pale) < 6, axis=-1)) < 0.01
+
+
+def test_the_shelf_is_one_tone_to_a_crisp_edge_and_quiet_under_a_data_map():
+    """Under Shelf glow the shelf's edge is an isobath of the drawn floor,
+    a pixel or two wide: inside it the floor is held above the shelf's
+    break, outside below it; under a data map the shelf is one calm tone
+    and the open sea no paler than QUIET_SEA_M. Other shallows draw no
+    shelf, and nothing is changed but the colour."""
+    from world.map_appearance import SHELF_BREAK_M
+    floor = np.tile(np.linspace(-20.0, -1500.0, 200, dtype=np.float32), (3, 1))
+    assert map_tiles._sea_tone(floor, floor, "soft") is None
+    assert map_tiles._sea_tone(floor, floor, "flat") is None
+    kept = floor.copy()
+    tone = map_tiles._sea_tone(floor, floor, "glow")
+    assert np.array_equal(floor, kept)
+    shelf = tone >= -SHELF_BREAK_M[0]
+    deep = tone <= -SHELF_BREAK_M[1]
+    # Every pixel is one side or the other but for the edge's one or two.
+    assert np.all((~shelf & ~deep).sum(axis=1) <= 2)
+    assert np.all(shelf[:, 0]) and np.all(deep[:, -1])
+    quiet = map_tiles._sea_tone(floor, floor, "glow", quiet=True)
+    assert np.allclose(quiet[:, :5], map_tiles.QUIET_SHELF_M)
+    assert np.all(quiet[:, -5:] <= map_tiles.QUIET_SEA_M)

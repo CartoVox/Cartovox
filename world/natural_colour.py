@@ -141,6 +141,22 @@ def _saved_source_issue(path, stamp):
     return None
 
 
+#: The open sea, shallow and at DEEP_WATER_M and below; lakes and rivers;
+#: sea ice (``native_rgb``, and the World map's tiles and sharpened windows,
+#: which colour the open water over the floor they draw).
+SHALLOW_WATER_RGB = (32.0, 100.0, 118.0)
+DEEP_WATER_RGB = (12.0, 35.0, 64.0)
+DEEP_WATER_M = 1800.0
+WATER_RGB = (35.0, 88.0, 101.0)
+ICE_RGB = (220.0, 236.0, 238.0)
+
+
+def open_water(elevation):
+    """The open sea's colour over a floor at ``elevation`` (RGB, float)."""
+    depth = np.clip(-np.asarray(elevation, dtype=float) / DEEP_WATER_M, 0.0, 1.0)[..., None]
+    return np.asarray(SHALLOW_WATER_RGB) * (1.0 - depth) + np.asarray(DEEP_WATER_RGB) * depth
+
+
 def native_rgb(data, season="annual", *, radius_km, spec=None):
     """Unshaded native-grid RGB; source arrays are never changed."""
     spec = spec or source_spec(data)
@@ -168,12 +184,11 @@ def native_rgb(data, season="annual", *, radius_km, spec=None):
     # Exposed rock is confined to elevated, sparsely vegetated saved land.
     rock = (np.clip((elevation - 1800.) / 3200., 0., 1.) * (1. - canopy) * land * .65)[..., None]
     rgb = rgb * (1. - rock) + np.array((141., 135., 123.)) * rock
-    depth = np.clip(-elevation / 1800., 0., 1.)[..., None]
-    water = np.array((32., 100., 118.)) * (1. - depth) + np.array((12., 35., 64.)) * depth
+    water = open_water(elevation)
     rgb[~land] = water[~land]
     lake = np.asarray(data["lake"], bool) if "lake" in usable else np.zeros(land.shape, bool)
     river = np.asarray(data["is_river"], bool) & land if "is_river" in usable else np.zeros(land.shape, bool)
-    rgb[lake | river] = (35., 88., 101.)
+    rgb[lake | river] = WATER_RGB
     # The actual saved river cells receive a restrained green bank tint;
     # neither river paths nor unseen drainage geometry are invented.
     if river.any():
@@ -194,7 +209,7 @@ def native_rgb(data, season="annual", *, radius_km, spec=None):
     elif "ice_fraction" in usable:
         sea_ice[~land] = np.asarray(data["ice_fraction"])[~land]
     sea_ice = pack_ice(sea_ice)
-    rgb = rgb * (1. - sea_ice[..., None]) + np.array((220., 236., 238.)) * sea_ice[..., None]
+    rgb = rgb * (1. - sea_ice[..., None]) + np.array(ICE_RGB) * sea_ice[..., None]
     from .snow_reflection import saved_reflection, reflection_fraction, VERSION_FIELD
     if VERSION_FIELD in usable:
         snow = saved_reflection(data, land.shape)

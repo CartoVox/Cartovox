@@ -400,12 +400,16 @@ class _Sheet:
     def sea_depth(self):
         """The depth a sea pixel is coloured as: the floor softened over a
         cell, so a shelf's edge is no staircase of pale squares, and the
-        shelf drawn as a chart draws it, one tone stepping down at its edge
-        (map_appearance ``shelf_step``)."""
+        shelf drawn as a chart draws it, one tone to a crisp edge at its
+        isobath (the World map's own, world/map_tiles.py ``_sea_tone``),
+        stepping down there (map_appearance ``shelf_step``). Coloured by the
+        softened floor alone, the shelf's edge was a pale haze."""
         from .coastline import _smooth
         from .map_appearance import shelf_step
+        from .map_tiles import _sea_tone
         floor = np.minimum(np.asarray(self.elev_cells, dtype=np.float32), 0.0)
-        return shelf_step(self.up(_smooth(floor, 0.8, self.anchor is None)))
+        drawn = self.up(_smooth(floor, 0.8, self.anchor is None))
+        return shelf_step(_sea_tone(drawn, drawn, "glow"))
 
     def shadow(self, gain=1.0):
         """How shaded each pixel is by the map's light, 0 lit or flat to 1:
@@ -436,6 +440,11 @@ class _Sheet:
         """
         rivers = sorted(getattr(self.hydro, "rivers", []),
                         key=lambda r: -r["drainage_km2"])[:top]
+        if not rivers and getattr(self.hydro, "traced", False):
+            # A window none of the world's largest rivers crosses: it has
+            # none to draw. The mask below drew every river cell in it as a
+            # fat worm of water at 4x.
+            return img
         if not rivers:
             # Saved raw worlds retain the river mask even when their traced
             # polyline catalogue predates this style. Use that measured mask
@@ -963,16 +972,33 @@ def render_modern_style(grid, elev, land, hydro, names=None, width_px=1440,
                    hachures=3, spacing=4.0, hachure_colour=(228, 240, 246, 120), fade=0.4)
 
     d = ImageDraw.Draw(img, "RGBA")
+    # Every 30 degrees on the world: a window (draw_style_window) places
+    # them by its place on the world, not as if it were the world, which
+    # spread twelve meridians across every window at 4x.
+    if sh.anchor is None:
+        x0, y0, world_w, world_h = 0, 0, sh.W, sh.H
+    else:
+        a = sh.anchor
+        x0, y0, world_w, world_h = a.x0, a.y0, a.world_w, a.world_h
     for lat in range(-60, 90, 30):
-        y = int((90 - lat) / 180 * sh.H)
-        d.line([(0, y), (sh.W, y)], fill=(255, 255, 255, 40), width=1)
+        y = (90 - lat) / 180 * world_h - y0
+        if 0 <= y < sh.H:
+            d.line([(0, y), (sh.W, y)], fill=(255, 255, 255, 40), width=1)
     for lon in range(-150, 180, 30):
-        x = int((lon + 180) / 360 * sh.W)
-        d.line([(x, 0), (x, sh.H)], fill=(255, 255, 255, 40), width=1)
+        across = (lon + 180) / 360 * world_w - x0
+        # Longitude wraps: a window past the seam meets the line again.
+        for x in (across - world_w, across, across + world_w):
+            if 0 <= x < sh.W:
+                d.line([(x, 0), (x, sh.H)], fill=(255, 255, 255, 40), width=1)
 
     img = sh.label(img, names, ink=(250, 250, 250), halo=(30, 40, 52),
                    sea_ink=(232, 244, 250), sea_halo=(20, 44, 70),
                    face="body", track=2, scale=0.95)
+    if sh.anchor is not None:
+        # A window of the World map: its key is the map's, and it has no
+        # frame of its own. Drawn in every window, the key's pale box was a
+        # streak across the open sea at 4x.
+        return img.convert("RGB")
 
     # Hypsometric key, because this is the style that owes the reader one.
     d = ImageDraw.Draw(img, "RGBA")
@@ -1489,7 +1515,9 @@ STYLE_RIVERS = 44
 #: Bumped when a window's drawing changes: kept windows go. 2: marks, tufts,
 #: soundings, roses, grain and vignette placed by the world's position.
 #: 3: the fractal coast, one coastal band and the map's one light.
-STYLE_WINDOW_VERSION = 3
+#: 4: Modern's graticule placed on the world and no key or frame in a
+#: window; the shelf one tone to a crisp edge (``_Sheet.sea_depth``).
+STYLE_WINDOW_VERSION = 4
 
 
 def style_window_size(world_shape, bounds, pixels):
@@ -1642,7 +1670,8 @@ def draw_style_window(world_dir, style_key, bounds, pixels):
                 run = []
         if run:
             rivers.append({**river, "path": run})
-    hydro = SimpleNamespace(is_river=window.rivers, lake=window.lakes, rivers=rivers)
+    hydro = SimpleNamespace(is_river=window.rivers, lake=window.lakes, rivers=rivers,
+                            traced=bool(largest))
     if window.drainage is not None:
         hydro.drainage_km2 = window.drainage
     drawn_width = columns.size * cell_px
