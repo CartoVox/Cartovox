@@ -4,6 +4,11 @@
 
 pytest>=8.0,<10
 
+# The release gate runs the suite in parallel worker processes (owner
+# approved 2026-11-19); development only, absent from the desktop runtime.
+pytest-xdist==3.8.0
+execnet==2.1.2
+
 # Opt-in Python coverage; absent from desktop runtime/build inputs.
 # Coverage's subprocess patch is used instead of pytest-cov's retired hook.
 pytest-cov==7.1.0

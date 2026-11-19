@@ -18,6 +18,9 @@ __all__ = ("code_between", "strip_comments")
 # not ~440 quiet skips; see tests/node_requirement.py.
 from node_requirement import pytest_configure, pytest_runtest_makereport  # noqa: E402,F401
 
+# In a parallel gate the slowest files start first; see tests/file_order.py.
+from file_order import pytest_collection_modifyitems  # noqa: E402,F401
+
 
 # The optional native allocator, when `scripts/build_native.py` has built it
 # for this interpreter. Only the tests look here; without it they skip.

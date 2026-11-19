@@ -173,7 +173,8 @@ def _foreign_run(root, history_id, pid, *, beat_age=None, status="running", age=
     return directory
 
 
-@pytest.mark.parametrize("pid", [1, os.getppid()])
+# The parent's pid differs from run to run, so it is no stable test id.
+@pytest.mark.parametrize("pid", [1, os.getppid()], ids=["init", "parent"])
 def test_a_reused_or_foreign_pid_does_not_keep_a_dead_run_running(tmp_path, registry, pid):
     """PID 1 answers PermissionError and the parent process is alive: neither
     is the server that started the run. Only its heartbeat says it runs."""

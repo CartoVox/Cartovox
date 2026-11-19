@@ -104,7 +104,10 @@ def test_a_tab_separated_file_is_a_spreadsheet_too(tmp_path):
     assert (page["title"], page["kind"], page["fields"]) == ("Ashford", "place", {"notes, with a comma": "A ford, old."})
 
 
-@pytest.mark.parametrize("data", [b"not a zip", workbook([]), workbook([["", ""]])])
+# The workbooks carry the moment they were zipped, so their bytes are no
+# stable test id: parallel workers collecting a second apart would disagree.
+@pytest.mark.parametrize("data", [b"not a zip", workbook([]), workbook([["", ""]])],
+                         ids=["not-a-zip", "no-rows", "blank-row"])
 def test_unreadable_or_empty_sheets_are_refused_by_name(tmp_path, data):
     with pytest.raises(ValueError, match="people.xlsx"):
         li.prepare(tmp_path, [source("people.xlsx", data)])

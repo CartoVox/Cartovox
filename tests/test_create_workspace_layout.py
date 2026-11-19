@@ -1163,8 +1163,10 @@ PIXEL = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAA
 def _cards(page, count=12, selected=None, compare=()):
     """Render `count` candidates with candidate-results.js and wire
     candidate-choice.js and candidate-view.js to them, the way app.js does.
-    The quick preview answers from `window.previewDelay` ms later, and every
-    request it got is kept in `window.previewCalls`."""
+    The quick preview answers from `window.previewDelay` ms later (and not
+    before `window.previewHold` settles, when a test sets one), every request
+    it got is kept in `window.previewCalls`, and `window.previewPending`
+    counts the ones not yet answered."""
     _publish(page, "describe candidates", progress="choose")
     page.locator("#create-step-candidates").click()
     page.add_script_tag(path=str(WEB / "candidate-seeds.js"))
@@ -1204,6 +1206,7 @@ def _cards(page, count=12, selected=None, compare=()):
       results.init();
       window.previewCalls = [];
       window.previewDelay = 0;
+      window.previewPending = 0;
       window.view = AtlasCandidateView.create({ document, window, state, elements, results,
         Image: window.Image,
         escapeHtml: value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
@@ -1216,7 +1219,13 @@ def _cards(page, count=12, selected=None, compare=()):
         fetch: async (url, options) => {
           const body = JSON.parse(options.body);
           window.previewCalls.push({ url, seed: body.seed, width: body.width });
-          await new Promise(resolve => setTimeout(resolve, window.previewDelay));
+          window.previewPending += 1;
+          try {
+            await new Promise(resolve => setTimeout(resolve, window.previewDelay));
+            await window.previewHold;
+          } finally {
+            window.previewPending -= 1;
+          }
           return { ok: true, json: async () => ({ seed: body.seed, thumbnail: pixel,
             stats: { continent_count: 4, land_fraction_pct: 30 },
             metrics: { island_count: 9, largest_land_share: .5, major_continent_count: 4 },
@@ -1800,9 +1809,15 @@ def test_choose_draws_the_world_sharp_in_the_soft_ones_place(browser):
         page.locator('#create-choose-strip [data-seed="1002"]').click()
         assert host.get_attribute("data-preview") == "sharp"
         # Swapping quickly asks for one map at a time, the last one asked.
-        page.evaluate("() => { window.previewDelay = 200; window.previewCalls.length = 0; }")
+        # World F's map may still be on its way (a loaded machine is slow to
+        # answer even an instant preview); let it land, then hold the next
+        # request open until every swap is clicked, however long clicks take.
+        page.wait_for_function("window.previewPending === 0")
+        page.evaluate("""() => { window.previewCalls.length = 0;
+          window.previewHold = new Promise(resolve => { window.releasePreview = resolve; }); }""")
         for seed in ("1007", "1008", "1009", "1010"):
             page.locator(f'#create-choose-strip [data-seed="{seed}"]').click()
+        page.evaluate("() => { window.previewHold = null; window.releasePreview(); }")
         page.wait_for_function("document.getElementById('create-choose').dataset.preview === 'sharp'"
                                " && window.choice && document.getElementById('create-chosen-seed')"
                                ".textContent === '1010'")
