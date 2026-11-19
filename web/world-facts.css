@@ -6,9 +6,6 @@
    accent kept for the section and the sort a column is read by. */
 @layer workspaces {
 
-#app {
-  --icn-facts: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M4 20h16'/><path d='M7 16V9'/><path d='M12 16V5'/><path d='M17 16v-4'/></svg>");
-}
 #app #btn-world-facts { --icn: var(--icn-facts); }
 
 /* Wider than a workbench column on a wide screen; below 900px it is a

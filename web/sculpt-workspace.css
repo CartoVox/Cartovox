@@ -80,7 +80,7 @@
 #editor-toolbar .sculpt-active-tool .eyebrow { display: none; }
 #editor-toolbar .sculpt-active-tool { position: relative; padding-left: 36px; min-height: 36px; }
 #editor-toolbar .sculpt-selected-icon { position: absolute; left: 0; top: 0; color: var(--dock-accent-hi); }
-#editor-toolbar .sculpt-selected-icon .icon { width: 26px; height: 26px; stroke-width: 1.4; }
+#editor-toolbar .sculpt-selected-icon .icon { width: 26px; height: 26px; }
 #editor-toolbar .sculpt-active-tool strong { font-size: var(--text-lg); font-weight: 650; }
 #editor-toolbar .sculpt-active-tool :is(small, p),
 #editor-toolbar .sculpt-gesture-hint { font-size: var(--text-xs); line-height: 1.45; }
@@ -179,7 +179,7 @@
   white-space: normal; overflow-wrap: normal; word-break: normal;
 }
 #editor-toolbar .sculpt-tool-group .editor-tool-btn .icon {
-  width: 22px; height: 22px; color: var(--sculpt-pigment); stroke-width: 1.4;
+  width: 22px; height: 22px; color: var(--sculpt-pigment);
 }
 #editor-toolbar .sculpt-tool-group[data-tool-group="navigate"] .editor-tool-btn { min-height: 64px; }
 #editor-toolbar .sculpt-tool-group[data-tool-group="navigate"] .icon { width: 20px; height: 20px; }

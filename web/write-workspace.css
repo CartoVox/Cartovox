@@ -213,8 +213,8 @@ body.write-workspace-ready {
   background: currentColor;
   opacity: .55;
   transition: transform .15s;
-  -webkit-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6l4 4 4-4'/></svg>") center / contain no-repeat;
-          mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6l4 4 4-4'/></svg>") center / contain no-repeat;
+  -webkit-mask: var(--icn-caret) center / contain no-repeat;
+          mask: var(--icn-caret) center / contain no-repeat;
 }
 
 :where(body.write-workspace-ready) #tab-manuscript .write-menu[open] > .write-menu-trigger::after {
@@ -1142,9 +1142,9 @@ body.write-workspace-ready {
 #app .write-panel-bar [data-side-tab="plan"] { --write-tab-icon: var(--icn-panel); }
 #app .write-panel-bar [data-side-tab="draft"] { --write-tab-icon: var(--icn-library); }
 #app .write-panel-bar [data-side-tab="world"] { --write-tab-icon: var(--icn-planet); }
-#app .write-panel-bar [data-side-tab="search"] { --write-tab-icon: var(--icn-lens); }
+#app .write-panel-bar [data-side-tab="search"] { --write-tab-icon: var(--icn-search); }
 #app .write-panel-bar [data-side-tab="style"] { --write-tab-icon: var(--icn-render); }
-#app .write-panel-bar [data-side-tab="insights"] { --write-tab-icon: var(--icn-detail); }
+#app .write-panel-bar [data-side-tab="insights"] { --write-tab-icon: var(--icn-facts); }
 #app .write-panel-bar [data-side-tab="trash"] { --write-tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6.5h16M9 6.5V4.5h6v2M6.5 6.5 7.5 20h9l1-13.5M10.5 10v6M13.5 10v6'/%3E%3C/svg%3E"); }
 :root[data-ui-density="compact"] #app .write-panel-bar :is(.btn, #manuscript-side-tabs button) {
   min-height: 28px; font-size: var(--text-sm);

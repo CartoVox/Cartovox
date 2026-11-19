@@ -144,29 +144,9 @@ body[data-active-workspace="home"].layout-hide-submenu:not(.layout-hide-topbar) 
 .context-nav-row .tab-btn.active::after { right: 10px; bottom: -5px; left: 10px; }
 .context-nav-slot { min-width: 0; }
 
-/* One layout controller in the normal chrome replaces a field of per-panel
-   hide icons. Dedicated desktop/mobile recovery entries remain available if
-   the user hides that chrome. */
-.layout-launcher {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 34px;
-  padding: 6px 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--ink-2);
-  font: 650 var(--text-sm)/1 var(--sans);
-  cursor: pointer;
-}
-.layout-launcher:hover,
-.layout-launcher[aria-expanded="true"] {
-  border-color: var(--accent-line);
-  background: var(--bg-active);
-  color: var(--ink);
-}
+/* Layout lives in App settings (Workspace & layout). A recovery handle
+   stays available if the author hides the top bar, and the settings button
+   with it. */
 .layout-hidden-count {
   min-width: 18px;
   padding: 2px var(--space-1);
@@ -178,7 +158,6 @@ body[data-active-workspace="home"].layout-hide-submenu:not(.layout-hide-topbar) 
   text-align: center;
 }
 
-.layout-mobile-launcher,
 .layout-recovery-launcher { display: none; }
 .layout-recovery-launcher {
   position: fixed;
@@ -223,48 +202,17 @@ body.layout-drawer-open .layout-recovery-launcher { display: none; }
 @layer components {
 
 
-.layout-drawer-backdrop {
-  position: fixed;
-  z-index: 320;
-  inset: 0;
-  display: none;
-  width: 100%;
-  height: 100%;
-  padding: 0;
-  border: 0;
-  background: var(--overlay-scrim);
-  cursor: default;
-}
+/* The Layout panel, inside App settings' Workspace & layout section: it
+   flows with the section and scrolls with it. */
 .layout-drawer {
-  position: fixed;
-  z-index: 330;
-  top: 12px;
-  right: 12px;
-  bottom: 12px;
-  display: none;
-  width: min(390px, calc(100vw - 24px));
+  display: grid;
+  gap: var(--space-2);
   min-width: 0;
-  overflow: hidden;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-lg);
-  background: var(--bg-raised);
-  box-shadow: var(--shadow-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
 }
-body.layout-drawer-open .layout-drawer { display: grid; }
-body.layout-drawer-open .layout-drawer-backdrop { display: block; }
-
-.layout-drawer-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding: 18px 18px 14px;
-  border-bottom: 1px solid var(--line);
-}
-.layout-drawer-head h2 { margin-top: 2px; font-size: var(--text-2xl); }
-.layout-drawer-scroll { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.layout-drawer-scroll .layout-groups { overflow: visible; }
+.layout-drawer[hidden] { display: none; }
+.layout-drawer .layout-groups { overflow: visible; }
 .layout-preset-picker {
   display: grid;
   gap: var(--space-2);
@@ -1163,31 +1111,6 @@ body.has-map-surface-fallback { overflow: hidden; }
     padding: var(--space-1) 2px;
     font-size: var(--text-2xs);
   }
-  .layout-launcher { display: none; }
-  .layout-mobile-launcher {
-    position: relative;
-    display: flex;
-    min-width: 0;
-    min-height: 50px;
-    align-items: center;
-    justify-content: center;
-    flex-direction: column;
-    gap: var(--space-1);
-    padding: var(--space-1) 2px;
-    border: 0;
-    border-radius: var(--r-sm);
-    background: transparent;
-    color: var(--ink-3);
-    font: 600 var(--text-2xs)/1 var(--sans);
-    cursor: pointer;
-  }
-  .layout-mobile-launcher:hover,
-  .layout-mobile-launcher[aria-expanded="true"] { background: var(--bg-hover); color: var(--ink); }
-  .layout-mobile-launcher .layout-hidden-count {
-    position: absolute;
-    top: 3px;
-    right: 14%;
-  }
   .workspace-btn.active::after { right: 22%; bottom: 1px; left: 22%; }
   .header-actions { grid-column: 2; }
   .context-nav-row { grid-template-columns: auto minmax(0, 1fr); padding-inline: 10px; }
@@ -1214,7 +1137,6 @@ body.has-map-surface-fallback { overflow: hidden; }
   .context-nav-row .tab-btn.active::after { top: auto; bottom: -5px; }
   .context-nav-row .tab-count { position: static; min-width: 16px; line-height: 15px; }
   .context-nav-slot { display: none; }
-  .layout-drawer { top: 8px; right: 8px; bottom: 70px; width: min(390px, calc(100vw - 16px)); }
   .candidate-preview-context { align-items: stretch; flex-direction: column; gap: var(--space-2); }
   .candidate-preview-context .btn-row { width: 100%; }
   .candidate-preview-context .btn { flex: 1 1 0; }

@@ -29,7 +29,7 @@
     ["question", "Question", "M-2-2a2 2 0 1 1 3 1.7C.4.1 0 .5 0 1.4M0 3.4v.1"],
     ["exclamation", "Warning", "M0-4.5V1M0 3.4v.1"],
     ["crown", "Crown", "M-4 3h8M-4 3-4.5-3l2.5 2L0-4l2 3 2.5-2L4 3"],
-    ["anchor", "Anchor", "M0-3.5v8M-2-1.8h4M-4 1.5c.5 2 2 3 4 3s3.5-1 4-3M0-3.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"],
+    ["anchor", "Anchor", "M0-3v7.5M-2-1.4h4M-4 1.5c.5 2 2 3 4 3s3.5-1 4-3M0-3a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z"],
     ["tree", "Tree", "M0 4.5v-3M-3.5 1.5h7L0-4.8Z"],
     ["mountain", "Mountain", "M-4.8 4-1.5-2.5.4.8l1.4-2L4.8 4ZM-2.7-.2l1.2.9.9-.8"],
     ["house", "House", "M-3.8 3.5V-1L0-4l3.8 3v4.5ZM-1 3.5V.8h2v2.7"],

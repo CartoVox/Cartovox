@@ -5,7 +5,7 @@
    world's data, never from a literal here. */
 @layer workspaces {
 
-#app #btn-regions { --icn: var(--icn-draw); }
+#app #btn-regions { --icn: var(--icn-regions); }
 /* "Your own and the natural ones" is a long eyebrow: it wraps beside the
    head's buttons rather than pushing the close onto a line of its own. */
 #app #regions-panel .explorer-panel-head > div:first-child { flex: 1 1 0; min-width: 0; }

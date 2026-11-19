@@ -956,9 +956,11 @@ class WorkspaceAndCreationDefaultsTests(unittest.TestCase):
 
     def test_app_settings_survives_hidden_chrome(self):
         # Section 4.1: hiding the top bar hides the launcher, so the fixed
-        # recovery handle has to offer a way back to settings as well.
-        self.assertIn("data-open-app-settings", self.shell)
-        self.assertIn("window.atlasAppSettingsSurface?.open()", self.shell)
+        # recovery handle has to offer a way back to settings as well. Since
+        # Layout lives in Settings, the handle opens Settings on it.
+        self.assertIn("recoveryLauncher.dataset.layoutLauncher = 'true'", self.shell)
+        self.assertIn("launcher.addEventListener('click', () => { openLayoutDrawer(); })", self.shell)
+        self.assertIn("window.atlasAppSettingsSurface?.open?.('workspace')", self.shell)
 
 
 class DataPrivacyAndSupportTests(unittest.TestCase):

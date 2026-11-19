@@ -222,7 +222,6 @@ body.world-workspace-ready[data-world-state="empty"] #app #tab-studio :is(
 :where(body.world-workspace-ready) #tab-studio .world-task-button .icon {
   width: 15px;
   height: 15px;
-  stroke-width: 1.6;
 }
 
 :where(body.world-workspace-ready) #tab-studio .world-task-button:hover,
@@ -439,15 +438,9 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
 }
 
 :where(body.world-workspace-ready) #tab-studio #btn-view-render-studio { --icn: var(--icn-render); }
-:where(body.world-workspace-ready) #tab-studio {
-  --icn-atlas-rectangle: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M7 9l3-2 4 2 3-2v8l-3 2-4-2-3 2zM10 7v8M14 9v8'/></svg>");
-}
 :where(body.world-workspace-ready) #tab-studio #btn-atlas-rectangle { --icn: var(--icn-atlas-rectangle); }
 :where(body.world-workspace-ready) #tab-studio #map-viewport.is-selecting-atlas #active-map-img {
   cursor: crosshair;
-}
-:where(body.world-workspace-ready) #tab-studio {
-  --icn-lettering: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M3 7V4h12v3M9 4v16M6 20h6M19 12l3 4-3 4-3-4z'/></svg>");
 }
 :where(body.world-workspace-ready) #tab-studio #btn-map-lettering { --icn: var(--icn-lettering); }
 
@@ -652,7 +645,6 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
 :where(body.world-workspace-ready) #tab-studio .workbench-close .icon {
   width: 14px;
   height: 14px;
-  stroke-width: 1.8;
 }
 
 :where(body.world-workspace-ready) #tab-studio .workbench-close:hover,

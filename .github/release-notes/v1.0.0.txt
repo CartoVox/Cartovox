@@ -10,6 +10,20 @@ since Delta V16.
   relief. The first-hour guide follows the shipped example through a climate
   reading, a Sketch build, a settlement rename and a terrain edit, with the
   places and measurements you can check along the way.
+- Every icon in the app is now drawn as one family: the side rail, the
+  section tabs, the map's tools, panels and story pins share one line
+  weight, one grid and one corner style, so a small tab icon and a large
+  rail icon look like they belong together. Places that used to share a
+  picture now each have their own: Review, Saved views, Render Studio, the
+  Map gallery, Scene maps, the Compendium, Manuscript, Report, Weather,
+  Tectonics and Working maps no longer borrow another tool's icon.
+- Help's manual opens each section on a picture of Eofordal, the example
+  world, so what it describes is something you can open and look at.
+- Layout is now part of Settings, under Workspace & layout, beneath Tools
+  shown: panel arrangements, Show all panels and the list of panels to hide
+  are in one place, and ⌘⇧L (Ctrl+Shift+L) opens it there. The separate
+  Layout button on the side rail is gone.
+
 - An "Ask or do anything" bar sits at the top of every workspace. Type a
   thing ("rain", a town's name, "rivers") and the matching maps and places
   come first, each map with a small picture of your own world; type a deed
@@ -1140,6 +1154,12 @@ since Delta V16.
   become pop-up notes unless you choose to leave them out.
 
 ## Saving, updating and the Library
+
+- The Map gallery opens on one shelf per world: its best sheet large, then
+  one card for each kind of sheet (continents, regions, city plans, style
+  renders) saying how many there are, with "See all" to open the rest.
+  Twenty city plans are one card that says twenty, not twenty look-alike
+  tiles, and a sheet and its unlabelled copy count as one drawing.
 
 - Every world's picture fills its Library card the same way. A disc world
   showed as a small disc in a wide empty frame on the Continue card; it now

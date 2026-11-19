@@ -91,7 +91,6 @@ body.create-workspace-ready {
 :where(body.create-workspace-ready) #tab-explorer .create-route-segment .icon {
   width: 14px;
   height: 14px;
-  stroke-width: 1.6;
 }
 
 /* Hover only lifts the words: with the same tone as the chosen route, a
@@ -694,7 +693,6 @@ body.create-workspace-ready {
 :where(body.create-workspace-ready) #tab-explorer .brief-index-icon {
   width: 22px;
   height: 22px;
-  stroke-width: 1.6;
   color: inherit;
 }
 

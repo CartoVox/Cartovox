@@ -445,7 +445,7 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
 
     def layout():
         sweep.world()
-        page.locator("#layout-mobile-launcher" if compact else "#layout-launcher").click()
+        page.evaluate("atlasLayout.open()")
         page.locator("#layout-drawer").wait_for(state="visible")
         sweep.scan("layout-drawer")
 

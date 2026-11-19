@@ -300,6 +300,13 @@
   --dur-2:    200ms;
   --dur-3:    320ms;
   --panel-slide: 12px;
+
+  /* --- icons: one line --------------------------------------------------
+     Every line icon (the sprite in index.html, the masks in icons.css, the
+     pin chooser) draws this many pixels wide at any size; each shape is
+     non-scaling, so a 14px section tab and a 20px rail icon match.
+     tools/build_icons.py LINE holds the same number. */
+  --icon-line: 1.4px;
 }
 
 :where(:root):not(:has(> .scene-page)) {

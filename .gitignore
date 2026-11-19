@@ -218,6 +218,8 @@ node_modules/
 !web/whats-new/*.webp
 # Render Studio's art direction cards, each drawn on a real world; tools/build_look_thumbnails.py.
 !web/assets/looks/*.webp
+# Help's pictures of the example world, one per manual section; tools/build_help_pictures.py.
+!web/help/*.webp
 
 # Visual regression baselines are evidence, not artefacts: keep them.
 !tests/e2e/baselines/**/*.png

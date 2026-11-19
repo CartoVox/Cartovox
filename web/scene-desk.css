@@ -217,7 +217,7 @@ html:has(body.scene-desk-open), .scene-desk-open { overflow: clip; }
 /* Fullscreen (scene-desk.js): the canvas, its tool rail and the folding
    sidebar fill the screen; the page behind it does not scroll. */
 .scene-fullscreen-toggle { display: inline-flex; align-items: center; gap: var(--space-1); }
-.scene-fullscreen-toggle .icon { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.scene-fullscreen-toggle .icon { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: var(--icon-line); stroke-linecap: round; stroke-linejoin: round; }
 #render-object-viewport { overscroll-behavior: contain; }
 .scene-desk-open .scene-authoring-workspace:is(:fullscreen, .is-fullscreen) {
   position: fixed; inset: 0; z-index: 1000; width: 100vw; height: 100dvh;

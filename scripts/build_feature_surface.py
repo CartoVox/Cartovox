@@ -52,6 +52,21 @@ RETIRED_SINCE_BASELINE: dict[str, dict[str, str]] = {
     # of its own. The Updates row's one remaining action is recorded as a
     # rename, not a retirement, because finding a newer build still works.
     "controls": {
+        # 1.0 polish 5C (19 November 2026): Layout is folded into App
+        # settings' Workspace & layout section (dashboard-shell.js moves the
+        # Layout panel in there), so Settings no longer opens a separate
+        # Layout drawer, and its second "Show all panels" and its "Expand
+        # default panels" now sit in that panel, built by script.
+        "data:button:data-settings-layout=open": (
+            "1.0 polish 5C (2026-11-19): Layout lives in App settings' "
+            "Workspace & layout section; there is no separate drawer to open, "
+            "and Ctrl/Cmd+Shift+L opens that section."),
+        "data:button:data-settings-layout=show-everything": (
+            "1.0 polish 5C (2026-11-19): the Layout panel's own Show all panels "
+            "(data-layout-reset) sits in the same Settings section now."),
+        "data:button:data-settings-layout=expand-panels": (
+            "1.0 polish 5C (2026-11-19): Expand default panels moved into the "
+            "Layout panel dashboard-shell.js builds in Settings."),
         "id:btn-settings-generate": (
             "User-requested Delta V7 consolidation (2026-10-11): "
             "Advanced edits settings; step 3 Build owns world generation "

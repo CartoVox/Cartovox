@@ -116,7 +116,7 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
 .app-settings-tab[data-settings-section="creation"] { --settings-tab-icon: var(--icn-planet); }
 .app-settings-tab[data-settings-section="data"] { --settings-tab-icon: var(--icn-library); }
 .app-settings-tab[data-settings-section="updates"] { --settings-tab-icon: var(--icn-export); }
-.app-settings-tab[data-settings-section="releases"] { --settings-tab-icon: var(--icn-detail); }
+.app-settings-tab[data-settings-section="releases"] { --settings-tab-icon: var(--icn-report); }
 .app-settings-tab.is-current {
   background: var(--accent-dim);
   color: var(--accent-hi);
@@ -135,8 +135,8 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   width: 14px;
   height: 14px;
   background: var(--ink-3);
-  -webkit-mask: var(--icn-lens) center / contain no-repeat;
-  mask: var(--icn-lens) center / contain no-repeat;
+  -webkit-mask: var(--icn-search) center / contain no-repeat;
+  mask: var(--icn-search) center / contain no-repeat;
   pointer-events: none;
   z-index: 1;
 }

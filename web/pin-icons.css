@@ -1,6 +1,9 @@
 /* Pin icons (web/pin-icons.js): the chooser in the story-pin and child-map
    pin dialogs, and the icon drawn white on a pin's coloured disc. The glyph
-   is a map mark, white on any pin colour in every theme. */
+   is a map mark, white on any pin colour in every theme. Pins are drawn in
+   the icon family's line (--icon-line, non-scaling), so a pin on the map, in
+   the chooser and on the rail weigh the same; the glyphs keep its grid
+   (tests/test_icon_family.py). */
 @layer workspaces {
 
 .pin-style-form,
@@ -12,15 +15,17 @@
 .pin-icon-choice input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
 .pin-icon-choice svg { width: 1.5rem; height: 1.5rem; pointer-events: none; }
 .pin-icon-choice svg path,
-.pin-icon-choice svg circle { fill: none; stroke: var(--ink); stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
+.pin-icon-choice svg circle { fill: none; stroke: var(--ink); stroke-width: var(--icon-line); stroke-linecap: round; stroke-linejoin: round;
+  vector-effect: non-scaling-stroke; }
 .pin-icon-choice:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .pin-icon-choice:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pin-colour-choice { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--ink-2); }
 
-.map-pin-glyph path { fill: none; stroke: #fff; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round;
+.map-pin-glyph path { fill: none; stroke: #fff; stroke-width: var(--icon-line); stroke-linecap: round; stroke-linejoin: round;
   vector-effect: non-scaling-stroke; pointer-events: none; }
 .regional-pin-symbol svg { width: 1.1rem; height: 1.1rem; }
 .regional-pin-symbol svg circle { fill: var(--pin-colour); stroke: none; }
-.regional-pin-symbol svg path { fill: none; stroke: #fff; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
+.regional-pin-symbol svg path { fill: none; stroke: #fff; stroke-width: var(--icon-line); stroke-linecap: round; stroke-linejoin: round;
+  vector-effect: non-scaling-stroke; }
 
 }

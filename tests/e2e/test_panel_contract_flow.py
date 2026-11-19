@@ -39,15 +39,13 @@ def test_app_settings_and_layout_close_on_escape_and_refocus_their_launcher(atla
     if settings is not None:
         _escape_returns_focus(page, settings, "#app-settings",
                               lambda panel: expect(panel).to_be_hidden())
-    layout = _visible_launcher(page, "[data-layout-launcher]")
-    assert layout is not None
-    _escape_returns_focus(page, layout, "#layout-drawer",
-                          lambda panel: expect(panel).to_be_hidden())
-    # Both name their close the same way.
-    layout.click()
+    # Layout is a section of App settings (1.0): Escape closes the dialog
+    # around it, and it goes with it.
+    page.evaluate("atlasLayout.open()")
     drawer = page.locator("#layout-drawer")
-    expect(drawer.get_by_role("button", name="Close layout", exact=True)).to_be_visible()
-    drawer.get_by_role("button", name="Close layout", exact=True).click()
+    expect(drawer).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.locator("#app-settings")).to_be_hidden()
     expect(drawer).to_be_hidden()
 
 
@@ -94,17 +92,14 @@ def test_a_floating_tool_panel_closes_on_escape_and_focus_returns_to_tools(atlas
 
 
 def test_tools_shown_in_layout_is_the_app_settings_choice(atlas_page):
-    """Layout says which Tools shown is on and links to App settings, the
-    one place it is chosen (Delta V16: two homes read as two settings)."""
+    """Layout lives under the Tools shown field in App settings, the one
+    place it is chosen (Delta V16: two homes read as two settings)."""
     page = atlas_page.page
     page.evaluate("atlasAppSettings.set({workspace:{surface:'essentials'}})")
-    layout = _visible_launcher(page, "[data-layout-launcher]")
-    layout.click()
+    page.evaluate("atlasLayout.open()")
     drawer = page.locator("#layout-drawer")
-    expect(drawer.locator("#layout-tools-shown-description")).to_contain_text("Essentials:")
+    expect(drawer).to_be_visible()
     assert drawer.locator("[data-tools-shown]").count() == 0
-    drawer.get_by_role("button", name="Change in App settings").click()
-    expect(drawer).to_be_hidden()
     expect(page.locator("#settings-panel-workspace")).to_be_visible()
     expect(page.locator('#settings-panel-workspace input[name="surface"][value="essentials"]')).to_be_checked()
     page.locator('#settings-panel-workspace label:has(input[name="surface"][value="everything"])').click()

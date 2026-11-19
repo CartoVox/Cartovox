@@ -245,6 +245,8 @@
        frame later and moved the whole Continue block. -->
   <link rel="preload" href="vendor/fonts/Newsreader-Italic-Variable-UI.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="map-art-directions.css">
+  <!-- The icon family's masks (tools/build_icons.py writes them). -->
+  <link rel="stylesheet" href="icons.css">
   <!-- The "what does this change?" panel on Advanced Settings. Additive: the
        sheet renders correctly without this file, only unexplained. -->
   <link rel="stylesheet" href="settings-help.css">
@@ -367,104 +369,122 @@
 
   <!-- Icon sprite. Line icons at a single 1.5px stroke weight, so the chrome
        reads as one drawing instead of as a bag of emoji from six vendors. -->
+  <!-- The icon family (tools/build_icons.py writes this sprite and web/icons.css;
+       edit the drawings there, then run it with --write). -->
   <svg class="icon-sprite" aria-hidden="true" focusable="false">
-    <symbol id="i-wc-navigate" viewBox="0 0 24 24"><path d="M5 4l14 7-6 2-2 6z"/></symbol>
-    <symbol id="i-wc-land" viewBox="0 0 24 24"><path d="M4 15c2-5 5-7 9-7s7 2 7 6c0 2-2 4-6 4H8c-3 0-4-1-4-3z"/><path d="M3 20h18"/></symbol>
-    <symbol id="i-wc-relief" viewBox="0 0 24 24"><path d="M3 19l5-9 3 5 3-8 7 12z"/></symbol>
-    <symbol id="i-wc-cover" viewBox="0 0 24 24"><path d="M12 3l5 7h-3l4 6H6l4-6H7z"/><path d="M12 16v5"/></symbol>
-    <symbol id="i-wc-water" viewBox="0 0 24 24"><path d="M3 8c3-2 5 2 8 0s5 2 8 0M3 13c3-2 5 2 8 0s5 2 8 0M3 18c3-2 5 2 8 0s5 2 8 0"/></symbol>
-    <symbol id="i-wc-territory" viewBox="0 0 24 24"><path d="M5 21V4M5 4h10l-2 3 2 3H5"/><circle cx="16" cy="17" r="2.5"/></symbol>
-    <symbol id="i-wc-annotate" viewBox="0 0 24 24"><path d="M5 5h14M12 5v14M8 19h8"/></symbol>
-    <symbol id="i-wc-world" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16"/></symbol>
-    <symbol id="i-wc-reference" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 16l5-5 4 4 3-3 4 4"/><circle cx="16" cy="9" r="1.5"/></symbol>
-    <symbol id="i-generate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
-    <symbol id="i-brief-story" viewBox="0 0 24 24"><path d="M12 6C9 4 6 4 3 5v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14M6 8h3M6 11h3M15 8h3M15 11h3"/></symbol>
-    <symbol id="i-brief-planet" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M6 8c-3 .5-4.5 1.5-4 3 1 2.5 6.3 4.9 12 5.3 5.2 .4 8.5-.7 8-2.8-.3-1-1.5-2.2-3.2-3.3" transform="rotate(-30 12 12)"/><path d="M10 8c1-1 3-1 4 0"/></symbol>
-    <symbol id="i-brief-land" viewBox="0 0 24 24"><path d="m2 20 7-12 4 7 3-11 6 16H2zM6.7 12l2.3 2 2.3-2M14.5 9l1.5 1.5 1.5-1.5"/></symbol>
-    <symbol id="i-brief-peoples" viewBox="0 0 24 24"><circle cx="12" cy="7" r="3"/><path d="M7 20v-3a5 5 0 0 1 10 0v3H7zM5 5a2.5 2.5 0 0 0 0 5M4 13a3 3 0 0 0-2 3v3h2M19 5a2.5 2.5 0 0 1 0 5M20 13a3 3 0 0 1 2 3v3h-2"/></symbol>
-    <symbol id="i-brief-tongues" viewBox="0 0 24 24"><path d="M4 4h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8l-4 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM20 9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2v2l-4-2h-5a2 2 0 0 1-2-2M6 8h7M6 11h4"/></symbol>
-    <symbol id="i-brief-tectonics" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8l10-5zM2 12l10 5 10-5M2 16l10 5 10-5M13 3.5l-3 4 4 1.5-3 3.5"/></symbol>
-    <symbol id="i-brief-limits" viewBox="0 0 24 24"><path d="M8 3H4v18h4M16 3h4v18h-4M4 8h16M4 16h16M9 8v8M15 8v8"/></symbol>
-    <symbol id="i-brief-advanced" viewBox="0 0 24 24"><path d="M3 6h3M10 6h11M3 12h11M18 12h3M3 18h5M12 18h9"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></symbol>
-    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5l1.8 6.7 6.7 1.8-6.7 1.8-1.8 6.7-1.8-6.7-6.7-1.8 6.7-1.8z" fill="currentColor" stroke="none" opacity=".9"/><path d="M12 6.5v11M6.5 12h11" opacity=".45"/></symbol>
-    <symbol id="i-atlas" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.8v12.7L9 17.2l6 2.3 5.5-2.3V4.5L15 6.8 9 4.5z"/><path d="M9 4.5v12.7M15 6.8v12.7"/></symbol>
-    <symbol id="i-lore" viewBox="0 0 24 24"><path d="M12 3c3 3 5 7 5 11l-5 7-5-7c0-4 2-8 5-11z"/><path d="M12 9v9"/><circle cx="12" cy="9" r="1.2"/></symbol>
-    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></symbol>
-    <symbol id="i-library" viewBox="0 0 24 24"><path d="M5 5h10v15H5zM8 3h11v15"/><path d="M8 9h4M8 12h4"/></symbol>
-    <symbol id="i-dice" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3.5"/><circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 7h4l3.5 5 3.5 5h4M3 17h4l3.5-5M14 7h4"/><path d="m18 4 3 3-3 3M18 14l3 3-3 3"/></symbol>
-    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7.5 10.5 12 15l4.5-4.5M4 20h16"/></symbol>
-    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z"/></symbol>
-    <symbol id="i-rename" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></symbol>
-    <symbol id="i-copy" viewBox="0 0 24 24"><path d="M8.5 8.5h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-10a1 1 0 0 1-1-1v-10a1 1 0 0 1 1-1zM15.5 8.5V5a1 1 0 0 0-1-1h-9a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3"/></symbol>
-    <symbol id="i-archive" viewBox="0 0 24 24"><path d="M3.5 5h17v4h-17zM5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9M10 13h4"/></symbol>
-    <symbol id="i-unarchive" viewBox="0 0 24 24"><path d="M3.5 5h17v4h-17zM5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9M12 18v-6.5M9.5 14l2.5-2.5 2.5 2.5"/></symbol>
-    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 6.5h16M9 6.5V4.5h6v2M6.5 6.5 7.5 20h9l1-13.5M10.5 10v6M13.5 10v6"/></symbol>
-    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.7 5.6 6.1.8-4.4 4.3 1.1 6.1-5.5-2.9-5.5 2.9 1.1-6.1L3.2 9.9l6.1-.8L12 3.5z"/></symbol>
-    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 4.5 4.5"/></symbol>
-    <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8.5 8.5M18 13.5V19a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 19V8a1.5 1.5 0 0 1 1.5-1.5H11"/></symbol>
-    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4.5h-4.5"/></symbol>
-    <symbol id="i-disks" viewBox="0 0 24 24"><circle cx="6.5" cy="12" r="5.5"/><circle cx="17.5" cy="12" r="5.5"/><circle cx="6.5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="17.5" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="i-contrast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17A8.5 8.5 0 0 0 12 3.5z" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="i-disc" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="4.5"/><path d="M3 12v1.6c0 2.5 4 4.5 9 4.5s9-2 9-4.5V12" opacity=".6"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3"/></symbol>
-    <symbol id="i-voxels" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12L4 7.5M12 12v9"/></symbol>
-    <symbol id="i-sculpt" viewBox="0 0 24 24"><path d="M3 20h18M6 20l5-9 3 5 2-3 4 7"/><circle cx="8.5" cy="6" r="2"/></symbol>
-    <symbol id="i-route" viewBox="0 0 24 24"><circle cx="5" cy="18" r="2.3"/><circle cx="19" cy="6" r="2.3"/><path d="M7.2 18h2.3c4.5 0 2.5-7 7-7H19M5 15.7V9.5c0-2 1.5-3.5 3.5-3.5H11"/></symbol>
-    <symbol id="i-chronicle" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="8" cy="5" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="19" r="2"/></symbol>
-    <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M9 4v16M6.2 9.2 8.8 12l-2.6 2.8"/></symbol>
-    <symbol id="i-split" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M12 4v16"/></symbol>
-    <symbol id="i-view-cards" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></symbol>
-    <symbol id="i-view-list" viewBox="0 0 24 24"><rect x="4" y="5" width="4" height="4" rx="1"/><rect x="4" y="15" width="4" height="4" rx="1"/><path d="M11 7h9M11 17h9"/></symbol>
-    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m8 5 7 7-7 7"/></symbol>
-    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.5" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="i-sc-hand" viewBox="0 0 24 24"><path d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11M11 10V5a1.5 1.5 0 0 1 3 0v6M14 10.5V7a1.5 1.5 0 0 1 3 0v6.5c0 4-2.5 7-6 7-2.4 0-3.8-1.1-5.2-3.2L4.3 14a1.4 1.4 0 0 1 2.3-1.6L8 14"/></symbol>
-    <symbol id="i-sc-select" viewBox="0 0 24 24"><path d="M5 4l13 7-6 1.5L9.5 19z"/></symbol>
-    <symbol id="i-sc-raise" viewBox="0 0 24 24"><path d="M3 19c3 0 4-8 9-8s6 8 9 8"/><path d="M12 3v5M9.5 5.5 12 3l2.5 2.5"/></symbol>
-    <symbol id="i-sc-lower" viewBox="0 0 24 24"><path d="M3 11c3 0 4 8 9 8s6-8 9-8"/><path d="M12 3v6M9.5 6.5 12 9l2.5-2.5"/></symbol>
-    <symbol id="i-sc-weather" viewBox="0 0 24 24"><path d="M3 18l5-8 3 4 3-6 7 10" opacity=".45"/><path d="M3 18c3-3 5-4 8-4s6 1 10 4"/></symbol>
-    <symbol id="i-sc-smooth" viewBox="0 0 24 24"><path d="M3 15c2-4 4-4 6 0s4 4 6 0 4-4 6 0" opacity=".45"/><path d="M3 12h18"/></symbol>
-    <symbol id="i-sc-flatten" viewBox="0 0 24 24"><path d="M3 18l4-6h10l4 6"/><path d="M5 9h14"/></symbol>
-    <symbol id="i-sc-mountains" viewBox="0 0 24 24"><path d="M2 19l5-9 3 5 4-8 8 12z"/><path d="M12.2 10.5l1.8 1.5 1.3-1.2"/></symbol>
-    <symbol id="i-sc-roughen" viewBox="0 0 24 24"><path d="M3 17l2-3 2 2 2-5 2 4 2-3 2 3 2-4 2 3 2-2"/></symbol>
-    <symbol id="i-sc-terrace" viewBox="0 0 24 24"><path d="M3 19h4v-4h4v-4h4V7h6"/></symbol>
-    <symbol id="i-sc-cliff" viewBox="0 0 24 24"><path d="M3 18h6l3-10h9"/><path d="M10.6 12h2M9.7 15h2" opacity=".45"/></symbol>
-    <symbol id="i-sc-erode" viewBox="0 0 24 24"><path d="M2 18l6-10 4 6 3-4 7 8" opacity=".45"/><path d="M8 8v4m4 2v3m3-7v4"/></symbol>
-    <symbol id="i-sc-river-carve" viewBox="0 0 24 24"><path d="M3 7l5 3 4-2 5 4 4-1" opacity=".45"/><path d="M3 13c3 0 4 3 7 3s4-3 7-3 3 2 4 2"/></symbol>
-    <symbol id="i-sc-smooth-coast" viewBox="0 0 24 24"><path d="M3 9l3 2-2 3 4 1-1 3 4 1" opacity=".45"/><path d="M4 8c2 3 2 7 4 10M14 4c4 2 6 7 7 13" /></symbol>
-    <symbol id="i-sc-canyon" viewBox="0 0 24 24"><path d="M2 6h5l2 13h6l2-13h5"/><path d="M12 4v10m-2-2 2 2 2-2" opacity=".45"/></symbol>
-    <symbol id="i-sc-forest" viewBox="0 0 24 24"><path d="M12 3l5 7h-3l4 6h-5v4h-2v-4H6l4-6H7z"/></symbol>
-    <symbol id="i-sc-clearing" viewBox="0 0 24 24"><path d="M5 20h14M8 20v-6h8v6"/><path d="M6 14h12" opacity=".45"/><path d="M10 14l1.5-4M14 14l-1.5-4" opacity=".45"/></symbol>
-    <symbol id="i-sc-land" viewBox="0 0 24 24"><path d="M4 15c1-4 5-7 9-6s6 4 7 7"/><path d="M3 19h18" opacity=".45"/><circle cx="17" cy="6" r="1.2"/></symbol>
-    <symbol id="i-sc-sea" viewBox="0 0 24 24"><path d="M3 10c3-2 5 2 8 0s5 2 8 0M3 15c3-2 5 2 8 0s5 2 8 0"/><path d="M6 19h12" opacity=".45"/></symbol>
-    <symbol id="i-sc-coast" viewBox="0 0 24 24"><path d="M4 5c3 2 2 5 5 6s3 5 7 5 4 3 4 3"/><path d="M3 20c2-1 3 1 5 0" opacity=".5"/></symbol>
-    <symbol id="i-sc-peak" viewBox="0 0 24 24"><path d="M3 19l9-14 9 14z"/></symbol>
-    <symbol id="i-sc-plateau" viewBox="0 0 24 24"><path d="M3 19l4-9h10l4 9"/></symbol>
-    <symbol id="i-sc-basin" viewBox="0 0 24 24"><path d="M3 8l4 9h10l4-9"/></symbol>
-    <symbol id="i-sc-crater" viewBox="0 0 24 24"><path d="M2 15h3l2-5 2 6h6l2-6 2 5h3"/><path d="M11 16l1-2 1 2"/></symbol>
-    <symbol id="i-sc-stamp" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M6 17l4-7 3 4 2-2 3 5"/></symbol>
-    <symbol id="i-sc-island" viewBox="0 0 24 24"><path d="M5 14c1-4 3-6 7-6s6 3 7 6"/><path d="M3 18c3-2 5 2 8 0s5 2 8 0"/></symbol>
-    <symbol id="i-sc-move-island" viewBox="0 0 24 24"><path d="M3 17c1.5-2.5 4-3 6-1.5s4 1.5 5.5-.5"/><path d="M13 4h7v7M20 4l-8 8"/></symbol>
-    <symbol id="i-sc-mountain-guide" viewBox="0 0 24 24"><path d="M3 19l6-9 4 5 3-4 5 8z"/><path d="M4 5c3 2 6-2 9 0s5 1 7-1" stroke-dasharray="2 2"/></symbol>
-    <symbol id="i-sc-plate-motion" viewBox="0 0 24 24"><path d="M3 20l5-9 4 3 4-8 5 14"/><path d="M4 7h8M9 4l3 3-3 3"/></symbol>
-    <symbol id="i-sc-built-island" viewBox="0 0 24 24"><path d="M5 15V8h14v7"/><path d="M5 11h14M9 8v3M15 8v3M12 11v4"/><path d="M3 19c3-2 5 2 8 0s5 2 8 0"/></symbol>
-    <symbol id="i-sc-range" viewBox="0 0 24 24"><path d="M2 18l4-7 3 4 4-9 4 6 5 6"/><circle cx="6" cy="11" r="1.4"/><circle cx="13" cy="6" r="1.4"/></symbol>
-    <symbol id="i-sc-valley" viewBox="0 0 24 24"><path d="M4 4c2 4 6 5 7 9s-1 5 1 7"/><path d="M9 4c1 3 5 4 6 8" opacity=".45"/></symbol>
-    <symbol id="i-sc-protect" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></symbol>
-    <symbol id="i-sc-preserve" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
-    <symbol id="i-sc-settlement" viewBox="0 0 24 24"><path d="M4 20V11l5-4 5 4v9M14 20v-7h6v7M3 20h18"/></symbol>
-    <symbol id="i-sc-pin" viewBox="0 0 24 24"><path d="M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/></symbol>
-    <symbol id="i-sc-region" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2" stroke-dasharray="3 2"/><path d="M8 10h8M8 14h5"/></symbol>
-    <symbol id="i-sc-realm" viewBox="0 0 24 24"><path d="M4 6l6-2 5 3 5-1v12l-5 2-5-3-6 2z" stroke-dasharray="3 2"/><path d="M11 9v6M11 9l3 1.2-3 1.2"/></symbol>
-    <symbol id="i-sc-river-line" viewBox="0 0 24 24"><path d="M4 4c3 2 1 6 4 8s5 0 6 3-2 4 1 5"/><path d="M14 4c-1 3 2 5 0 8" opacity=".45"/><circle cx="4" cy="4" r="1.6"/><circle cx="15" cy="20" r="1.6"/></symbol>
-    <symbol id="i-sc-road" viewBox="0 0 24 24"><path d="M3 19c4-1 5-6 9-7s6-5 9-7"/><circle cx="3.5" cy="19" r="1.6"/><circle cx="20.5" cy="5" r="1.6"/></symbol>
-    <symbol id="i-sc-wall" viewBox="0 0 24 24"><path d="M2 17h20"/><path d="M4 17v-4h3v4M10.5 17v-4h3v4M17 17v-4h3v4"/></symbol>
-    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7"/></symbol>
-    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9.5" rx="1.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
-    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></symbol>
-    <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/></symbol>
-    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
-    <symbol id="i-remove-tab" viewBox="0 0 24 24"><path d="M4 6.5h6l2 2h8v10H4z"/><path d="M8 13.5h8"/></symbol>
+    <symbol id="i-wc-navigate" viewBox="0 0 24 24"><path d="M5 4l14 7-6 2-2 6z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-wc-land" viewBox="0 0 24 24"><path d="M4 15c2-5 5-7 9-7s7 2 7 6c0 2-2 4-6 4H8c-3 0-4-1-4-3z" vector-effect="non-scaling-stroke"/><path d="M3 20.5h18" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-wc-relief" viewBox="0 0 24 24"><path d="M3 19l5-9 3 5 3-8 7 12z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-wc-cover" viewBox="0 0 24 24"><path d="M12 3l5 7h-3l4 6H6l4-6H7z" vector-effect="non-scaling-stroke"/><path d="M12 16v5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-wc-water" viewBox="0 0 24 24"><path d="M3 8c3-2 5 2 8 0s5 2 8 0M3 13c3-2 5 2 8 0s5 2 8 0M3 18c3-2 5 2 8 0s5 2 8 0" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-wc-territory" viewBox="0 0 24 24"><path d="M5 21V4M5 4h10l-2 3 2 3H5" vector-effect="non-scaling-stroke"/><circle cx="16" cy="17" r="2.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-wc-annotate" viewBox="0 0 24 24"><path d="M5 5h14M12 5v14M8 19h8" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-wc-world" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" vector-effect="non-scaling-stroke"/><path d="M3 12h18" vector-effect="non-scaling-stroke"/><path d="M12 3c2.6 2.4 3.8 5.4 3.8 9s-1.2 6.6-3.8 9c-2.6-2.4-3.8-5.4-3.8-9S9.4 5.4 12 3z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-wc-reference" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2" vector-effect="non-scaling-stroke"/><path d="M4 16l5-5 4 4 3-3 4 4" vector-effect="non-scaling-stroke"/><circle cx="16" cy="9" r="1.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-generate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5" vector-effect="non-scaling-stroke"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-brief" viewBox="0 0 24 24"><path d="M4 6h8M4 10h5M4 14h3" vector-effect="non-scaling-stroke"/><path d="M19.6 7.4 11 16l-3.2.9.9-3.2 8.6-8.6a1.6 1.6 0 0 1 2.3 2.3z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-deep-time" viewBox="0 0 24 24"><path d="M7 3h10M7 21h10M8 3c0 5 8 6 8 9s-8 4-8 9M16 3c0 5-8 6-8 9s8 4 8 9" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-brief-story" viewBox="0 0 24 24"><path d="M12 6.5C9.8 5 6.8 4.6 3.5 5.2v13.3c3.3-.6 6.3-.2 8.5 1.3 2.2-1.5 5.2-1.9 8.5-1.3V5.2C17.2 4.6 14.2 5 12 6.5z" vector-effect="non-scaling-stroke"/><path d="M12 6.5v13.3" vector-effect="non-scaling-stroke"/><path d="M6 9h3M6 12h3M15 9h3M15 12h3" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-brief-planet" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" vector-effect="non-scaling-stroke"/><path d="M6.2 10.4C3.6 11 2 11.8 2 12.8c0 1.8 4.5 3.2 10 3.2s10-1.4 10-3.2c0-1-1.6-1.8-4.2-2.4" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-brief-land" viewBox="0 0 24 24"><path d="m2.5 19.5 6.5-11 4 6.5 3-10 6 14.5z" vector-effect="non-scaling-stroke"/><path d="M6.8 12.5 9 14.3l2.2-1.8M14.6 9.5l1.4 1.4 1.4-1.4" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-brief-peoples" viewBox="0 0 24 24"><circle cx="12" cy="7.5" r="3" vector-effect="non-scaling-stroke"/><path d="M7 20v-2.5a5 5 0 0 1 10 0V20z" vector-effect="non-scaling-stroke"/><path d="M5.5 6a2.5 2.5 0 0 0 0 5M4.5 14A3 3 0 0 0 2.5 17v2.5h2M18.5 6a2.5 2.5 0 0 1 0 5M19.5 14a3 3 0 0 1 2 3v2.5h-2" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-brief-tongues" viewBox="0 0 24 24"><path d="M4.5 4h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8.5L5 17v-3h-.5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" vector-effect="non-scaling-stroke"/><path d="M19.5 9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H19v2l-3.5-2h-4a2 2 0 0 1-2-2" vector-effect="non-scaling-stroke"/><path d="M6 8h7M6 11h4" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-brief-tectonics" viewBox="0 0 24 24"><path d="m12 3 9.5 5-9.5 5-9.5-5z" vector-effect="non-scaling-stroke"/><path d="m2.5 12.5 9.5 5 9.5-5M2.5 16.5l9.5 5 9.5-5" vector-effect="non-scaling-stroke"/><path d="m13 3.5-3 4 4 1.5-3 3.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-brief-limits" viewBox="0 0 24 24"><path d="M8 3H4v18h4M16 3h4v18h-4M4 8h16M4 16h16M9 8v8M15 8v8" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-brief-advanced" viewBox="0 0 24 24"><path d="M3 6h3M10 6h11M3 12h11M18 12h3M3 18h5M12 18h9" vector-effect="non-scaling-stroke"/><circle cx="8" cy="6" r="2" vector-effect="non-scaling-stroke"/><circle cx="16" cy="12" r="2" vector-effect="non-scaling-stroke"/><circle cx="10" cy="18" r="2" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" vector-effect="non-scaling-stroke"/><path d="M3 12h18" vector-effect="non-scaling-stroke"/><path d="M12 3c2.6 2.4 3.8 5.4 3.8 9s-1.2 6.6-3.8 9c-2.6-2.4-3.8-5.4-3.8-9S9.4 5.4 12 3z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.8v12.7L9 17.2l6 2.3 5.5-2.3V4.5L15 6.8 9 4.5z" vector-effect="non-scaling-stroke"/><path d="M9 4.5v12.7M15 6.8v12.7" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-atlas" viewBox="0 0 24 24"><path d="M12 6.5C9.8 5 6.8 4.6 3.5 5.2v13.3c3.3-.6 6.3-.2 8.5 1.3 2.2-1.5 5.2-1.9 8.5-1.3V5.2C17.2 4.6 14.2 5 12 6.5z" vector-effect="non-scaling-stroke"/><path d="M12 6.5v13.3" vector-effect="non-scaling-stroke"/><path d="M5.8 13.5 7.6 11l1.8 2.5M14.6 13.5l1.8-2.5 1.8 2.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-lore" viewBox="0 0 24 24"><path d="M19 3.5C12.5 4.5 8.5 9 7 16" vector-effect="non-scaling-stroke"/><path d="M19 3.5c.5 6-3.5 10.5-10 12" vector-effect="non-scaling-stroke"/><path d="M4 20.5h11" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-make" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.8" vector-effect="non-scaling-stroke"/><path d="M11.1 6.6 6 20.5M12.9 6.6 18 20.5M8.2 14.5h7.6" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-guide" viewBox="0 0 24 24"><path d="M12 3v18M8.5 21h7" vector-effect="non-scaling-stroke"/><path d="M12 5h5.5l2 2-2 2H12M12 11H6.5l-2 2 2 2H12" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-campaign" viewBox="0 0 24 24"><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" vector-effect="non-scaling-stroke"/><path d="M12 8l4.3 7.5H7.7z" vector-effect="non-scaling-stroke"/><path d="M12 3v5M4.2 16.5l3.5-1M19.8 16.5l-3.5-1" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-scene" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" vector-effect="non-scaling-stroke"/><path d="M4 12h5M12 4v5M12 12v8M12 12h3M18 12h2" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-compendium" viewBox="0 0 24 24"><path d="M5 18.5V5a2 2 0 0 1 2-2h12v15H7a2 2 0 0 0-2 2 2 2 0 0 0 2 2h12v-3" vector-effect="non-scaling-stroke"/><path d="M10 3v6.5l2-1.5 2 1.5V3" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-manuscript" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" vector-effect="non-scaling-stroke"/><path d="M14 3v5h5" vector-effect="non-scaling-stroke"/><path d="M8.5 12.5h7M8.5 16h5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-review" viewBox="0 0 24 24"><rect x="5" y="4.5" width="14" height="16.5" rx="2" vector-effect="non-scaling-stroke"/><path d="M9 4.5V3h6v1.5" vector-effect="non-scaling-stroke"/><path d="m8.5 13 2.5 2.5 4.5-5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" vector-effect="non-scaling-stroke"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7" vector-effect="non-scaling-stroke"/><circle cx="12" cy="16.8" r="1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-gallery" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2" vector-effect="non-scaling-stroke"/><rect x="13" y="3" width="8" height="8" rx="2" vector-effect="non-scaling-stroke"/><rect x="3" y="13" width="8" height="8" rx="2" vector-effect="non-scaling-stroke"/><rect x="13" y="13" width="8" height="8" rx="2" vector-effect="non-scaling-stroke"/><path d="m5 9 2-2.5L9 9M15 19l2-2.5 2 2.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M7 3.5h10a1 1 0 0 1 1 1V21l-6-4-6 4V4.5a1 1 0 0 1 1-1z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-render" viewBox="0 0 24 24"><path d="M20 4 11.5 12.5" vector-effect="non-scaling-stroke"/><path d="M11.5 12.5c-2.6-.4-4.5 1.2-4.5 3.8 0 1.6-1 2.6-3 3.2 4.6 1.4 9 .2 9.3-4.2z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M10.3 5.6L10.8 3.5L13.2 3.5L13.7 5.6L15.3 6.3L17.2 5.1L18.9 6.8L17.7 8.7L18.4 10.3L20.5 10.8L20.5 13.2L18.4 13.7L17.7 15.3L18.9 17.2L17.2 18.9L15.3 17.7L13.7 18.4L13.2 20.5L10.8 20.5L10.3 18.4L8.7 17.7L6.8 18.9L5.1 17.2L6.3 15.3L5.6 13.7L3.5 13.2L3.5 10.8L5.6 10.3L6.3 8.7L5.1 6.8L6.8 5.1L8.7 6.3z" vector-effect="non-scaling-stroke"/><circle cx="12" cy="12" r="2.8" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-library" viewBox="0 0 24 24"><rect x="4" y="4" width="4.5" height="16" rx="1" vector-effect="non-scaling-stroke"/><rect x="8.5" y="4" width="4.5" height="16" rx="1" vector-effect="non-scaling-stroke"/><path d="m14.6 5.4 3.6-1 3 14.6-3.6 1z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.5C9.8 5 6.8 4.6 3.5 5.2v13.3c3.3-.6 6.3-.2 8.5 1.3 2.2-1.5 5.2-1.9 8.5-1.3V5.2C17.2 4.6 14.2 5 12 6.5z" vector-effect="non-scaling-stroke"/><path d="M12 6.5v13.3" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M4 19h16" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-dice" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" vector-effect="non-scaling-stroke"/><circle cx="8.5" cy="8.5" r="1.25" fill="currentColor" stroke="none"/><circle cx="15.5" cy="15.5" r="1.25" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 7h4l3.5 5 3.5 5h4M3 17h4l3.5-5M14 7h4" vector-effect="non-scaling-stroke"/><path d="m18 4 3 3-3 3M18 14l3 3-3 3" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7.5 10.5 12 15l4.5-4.5M4 20h16" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5V18a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-rename" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="12" height="12" rx="2" vector-effect="non-scaling-stroke"/><path d="M15.5 8.5V5.5a2 2 0 0 0-2-2h-8a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h3" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="4.5" rx="1" vector-effect="non-scaling-stroke"/><path d="M5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9M10 13h4" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-unarchive" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="4.5" rx="1" vector-effect="non-scaling-stroke"/><path d="M5 9v9.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V9M12 18v-6.5M9.5 14l2.5-2.5 2.5 2.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 6.5h16M9 6.5v-2h6v2M6.5 6.5 7.5 20h9l1-13.5M10.5 10v6M13.5 10v6" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.7 5.6 6.1.8-4.4 4.3 1.1 6.1-5.5-2.9-5.5 2.9 1.1-6.1L3.2 9.9l6.1-.8L12 3.5z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" vector-effect="non-scaling-stroke"/><path d="m15.5 15.5 5 5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8.5 8.5M18 13.5V19a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 19V8a1.5 1.5 0 0 1 1.5-1.5H11" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4.5h-4.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-disks" viewBox="0 0 24 24"><circle cx="7" cy="12" r="5" vector-effect="non-scaling-stroke"/><circle cx="17" cy="12" r="5" vector-effect="non-scaling-stroke"/><circle cx="7" cy="12" r="1.25" fill="currentColor" stroke="none"/><circle cx="17" cy="12" r="1.25" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-contrast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" vector-effect="non-scaling-stroke"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-disc" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="4.5" vector-effect="non-scaling-stroke"/><path d="M3 12v1.6c0 2.5 4 4.5 9 4.5s9-2 9-4.5V12" vector-effect="non-scaling-stroke" opacity=".5"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" vector-effect="non-scaling-stroke"/><circle cx="12" cy="12" r="3" vector-effect="non-scaling-stroke"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-voxels" viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" vector-effect="non-scaling-stroke"/><path d="M12 12l8-4.5M12 12 4 7.5M12 12v9" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sculpt" viewBox="0 0 24 24"><path d="m3 19 6-11 4 7 2-3 6 7z" vector-effect="non-scaling-stroke"/><path d="m15 3.5 2 2-2 2-2-2z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-route" viewBox="0 0 24 24"><circle cx="5" cy="18" r="2.3" vector-effect="non-scaling-stroke"/><circle cx="19" cy="6" r="2.3" vector-effect="non-scaling-stroke"/><path d="M7.2 18h2.3c4.5 0 2.5-7 7-7H19M5 15.7V9.5c0-2 1.5-3.5 3.5-3.5H11" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-chronicle" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16" vector-effect="non-scaling-stroke"/><circle cx="8" cy="5" r="2" vector-effect="non-scaling-stroke"/><circle cx="15" cy="12" r="2" vector-effect="non-scaling-stroke"/><circle cx="11" cy="19" r="2" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" vector-effect="non-scaling-stroke"/><path d="M9 4v16" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-split" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" vector-effect="non-scaling-stroke"/><path d="M12 4v16" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-view-cards" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1" vector-effect="non-scaling-stroke"/><rect x="13" y="4" width="7" height="7" rx="1" vector-effect="non-scaling-stroke"/><rect x="4" y="13" width="7" height="7" rx="1" vector-effect="non-scaling-stroke"/><rect x="13" y="13" width="7" height="7" rx="1" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-view-list" viewBox="0 0 24 24"><rect x="4" y="5" width="4" height="4" rx="1" vector-effect="non-scaling-stroke"/><rect x="4" y="15" width="4" height="4" rx="1" vector-effect="non-scaling-stroke"/><path d="M11 7h9M11 17h9" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.5" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-sc-hand" viewBox="0 0 24 24"><path d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11M11 10V5a1.5 1.5 0 0 1 3 0v6M14 10.5V7a1.5 1.5 0 0 1 3 0v6.5c0 4-2.5 7-6 7-2.4 0-3.8-1.1-5.2-3.2L4.3 14a1.4 1.4 0 0 1 2.3-1.6L8 14" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-select" viewBox="0 0 24 24"><path d="M5 4l13 7-6 1.5L9.5 19z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-raise" viewBox="0 0 24 24"><path d="M3 19c3 0 4-8 9-8s6 8 9 8" vector-effect="non-scaling-stroke"/><path d="M12 3v5M9.5 5.5 12 3l2.5 2.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-lower" viewBox="0 0 24 24"><path d="M3 11c3 0 4 8 9 8s6-8 9-8" vector-effect="non-scaling-stroke"/><path d="M12 3v6M9.5 6.5 12 9l2.5-2.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-weather" viewBox="0 0 24 24"><path d="M3 18l5-8 3 4 3-6 7 10" vector-effect="non-scaling-stroke" opacity=".5"/><path d="M3 18c3-3 5-4 8-4s6 1 10 4" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-smooth" viewBox="0 0 24 24"><path d="M3 15c2-4 4-4 6 0s4 4 6 0 4-4 6 0" vector-effect="non-scaling-stroke" opacity=".5"/><path d="M3 12h18" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-flatten" viewBox="0 0 24 24"><path d="M3 18l4-6h10l4 6" vector-effect="non-scaling-stroke"/><path d="M5 9h14" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-mountains" viewBox="0 0 24 24"><path d="M2.5 19l4.5-9 3 5 4-8 7.5 12z" vector-effect="non-scaling-stroke"/><path d="M12.2 10.5l1.8 1.5 1.3-1.2" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-roughen" viewBox="0 0 24 24"><path d="M3 17l2-3 2 2 2-5 2 4 2-3 2 3 2-4 2 3 2-2" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-terrace" viewBox="0 0 24 24"><path d="M3 19h4v-4h4v-4h4V7h6" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-cliff" viewBox="0 0 24 24"><path d="M3 18h6l3-10h9" vector-effect="non-scaling-stroke"/><path d="M10.6 12h2M9.7 15h2" vector-effect="non-scaling-stroke" opacity=".5"/></symbol>
+    <symbol id="i-sc-erode" viewBox="0 0 24 24"><path d="M2.5 18l5.5-10 4 6 3-4 6.5 8" vector-effect="non-scaling-stroke" opacity=".5"/><path d="M8 8v4m4 2v3m3-7v4" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-river-carve" viewBox="0 0 24 24"><path d="M3 7l5 3 4-2 5 4 4-1" vector-effect="non-scaling-stroke" opacity=".5"/><path d="M3 13c3 0 4 3 7 3s4-3 7-3 3 2 4 2" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-smooth-coast" viewBox="0 0 24 24"><path d="M3 9l3 2-2 3 4 1-1 3 4 1" vector-effect="non-scaling-stroke" opacity=".5"/><path d="M4 8c2 3 2 7 4 10M14 4c4 2 6 7 7 13" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-canyon" viewBox="0 0 24 24"><path d="M2.5 6H7l2 13h6l2-13h4.5" vector-effect="non-scaling-stroke"/><path d="M12 4v10m-2-2 2 2 2-2" vector-effect="non-scaling-stroke" opacity=".5"/></symbol>
+    <symbol id="i-sc-forest" viewBox="0 0 24 24"><path d="M12 3l5 7h-3l4 6h-5v4h-2v-4H6l4-6H7z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-clearing" viewBox="0 0 24 24"><path d="M5 20h14M8 20v-6h8v6" vector-effect="non-scaling-stroke"/><path d="M6 14h12M10 14l1.5-4M14 14l-1.5-4" vector-effect="non-scaling-stroke" opacity=".5"/></symbol>
+    <symbol id="i-sc-land" viewBox="0 0 24 24"><path d="M4 15c1-4 5-7 9-6s6 4 7 7" vector-effect="non-scaling-stroke"/><path d="M3 19h18" vector-effect="non-scaling-stroke" opacity=".5"/><circle cx="17" cy="6" r="1.25" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-sea" viewBox="0 0 24 24"><path d="M3 10c3-2 5 2 8 0s5 2 8 0M3 15c3-2 5 2 8 0s5 2 8 0" vector-effect="non-scaling-stroke"/><path d="M6 19h12" vector-effect="non-scaling-stroke" opacity=".5"/></symbol>
+    <symbol id="i-sc-coast" viewBox="0 0 24 24"><path d="M4 5c3 2 2 5 5 6s3 5 7 5 4 3 4 3" vector-effect="non-scaling-stroke"/><path d="M3 20c2-1 3 1 5 0" vector-effect="non-scaling-stroke" opacity=".5"/></symbol>
+    <symbol id="i-sc-peak" viewBox="0 0 24 24"><path d="M3 19l9-14 9 14z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-plateau" viewBox="0 0 24 24"><path d="M3 19l4-9h10l4 9" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-basin" viewBox="0 0 24 24"><path d="M3 8l4 9h10l4-9" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-crater" viewBox="0 0 24 24"><path d="M2.5 15H5l2-5 2 6h6l2-6 2 5h2.5" vector-effect="non-scaling-stroke"/><path d="M11 16l1-2 1 2" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-stamp" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2" vector-effect="non-scaling-stroke"/><path d="M6 17l4-7 3 4 2-2 3 5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-island" viewBox="0 0 24 24"><path d="M5 14c1-4 3-6 7-6s6 3 7 6" vector-effect="non-scaling-stroke"/><path d="M3 18c3-2 5 2 8 0s5 2 8 0" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-move-island" viewBox="0 0 24 24"><path d="M3 17c1.5-2.5 4-3 6-1.5s4 1.5 5.5-.5" vector-effect="non-scaling-stroke"/><path d="M13 4h7v7M20 4l-8 8" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-mountain-guide" viewBox="0 0 24 24"><path d="M3 19l6-9 4 5 3-4 5 8z" vector-effect="non-scaling-stroke"/><path d="M4 5c3 2 6-2 9 0s5 1 7-1" vector-effect="non-scaling-stroke" stroke-dasharray="2.5 2.5"/></symbol>
+    <symbol id="i-sc-plate-motion" viewBox="0 0 24 24"><path d="M3 20l5-9 4 3 4-8 5 14" vector-effect="non-scaling-stroke"/><path d="M4 7h8M9 4l3 3-3 3" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-built-island" viewBox="0 0 24 24"><path d="M5 15V8h14v7" vector-effect="non-scaling-stroke"/><path d="M5 11h14M9 8v3M15 8v3M12 11v4" vector-effect="non-scaling-stroke"/><path d="M3 19c3-2 5 2 8 0s5 2 8 0" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-range" viewBox="0 0 24 24"><path d="M2.5 18l3.5-7 3 4 4-9 4 6 4.5 6" vector-effect="non-scaling-stroke"/><circle cx="6" cy="11" r="1.4" vector-effect="non-scaling-stroke"/><circle cx="13" cy="6" r="1.4" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-valley" viewBox="0 0 24 24"><path d="M4 4c2 4 6 5 7 9s-1 5 1 7" vector-effect="non-scaling-stroke"/><path d="M9 4c1 3 5 4 6 8" vector-effect="non-scaling-stroke" opacity=".5"/></symbol>
+    <symbol id="i-sc-protect" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-preserve" viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" vector-effect="non-scaling-stroke"/><path d="M8.5 12l2.5 2.5 4.5-5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-settlement" viewBox="0 0 24 24"><path d="M4 20V11l5-4 5 4v9M14 20v-7h6v7M3 20h18" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-pin" viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z" vector-effect="non-scaling-stroke"/><circle cx="12" cy="10" r="2.2" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-region" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2" vector-effect="non-scaling-stroke" stroke-dasharray="2.5 2.5"/><path d="M8 10h8M8 14h5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-realm" viewBox="0 0 24 24"><path d="M4 6l6-2 5 3 5-1v12l-5 2-5-3-6 2z" vector-effect="non-scaling-stroke" stroke-dasharray="2.5 2.5"/><path d="M11 9v6M11 9l3 1.2-3 1.2" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-river-line" viewBox="0 0 24 24"><path d="M4 4c3 2 1 6 4 8s5 0 6 3-2 4 1 5" vector-effect="non-scaling-stroke"/><path d="M14 4c-1 3 2 5 0 8" vector-effect="non-scaling-stroke" opacity=".5"/><circle cx="4" cy="4" r="1.6" vector-effect="non-scaling-stroke"/><circle cx="15" cy="20" r="1.6" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-road" viewBox="0 0 24 24"><path d="M3.5 19c4-1 5-6 8.5-7s5.5-5 8.5-7" vector-effect="non-scaling-stroke"/><circle cx="3.5" cy="19" r="1.5" vector-effect="non-scaling-stroke"/><circle cx="20.5" cy="5" r="1.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-sc-wall" viewBox="0 0 24 24"><path d="M2.5 17h19" vector-effect="non-scaling-stroke"/><path d="M4 17v-4h3v4M10.5 17v-4h3v4M17 17v-4h3v4" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="10" rx="2" vector-effect="non-scaling-stroke"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-remove-tab" viewBox="0 0 24 24"><path d="M4 6.5h6l2 2h8v10H4z" vector-effect="non-scaling-stroke"/><path d="M8 13.5h8" vector-effect="non-scaling-stroke"/></symbol>
   </svg>
 
   <!-- ================================================ Title screen ==== -->
@@ -645,7 +665,7 @@
     <header class="app-header">
       <!-- The logo goes back to the start screen (title-screen.js), from
            anywhere and with nothing beneath it closed. It stands alone;
-           Search heads the rail's lower group, above Layout. -->
+           Search heads the rail's lower group. -->
       <div class="brand-group">
         <button type="button" id="rail-start" class="brand-start" data-open-start-screen
                 title="Back to the start screen · ⌘⇧H" aria-label="Start screen" data-i18n-attrs="title aria-label">
@@ -672,19 +692,19 @@
           <svg class="icon"><use href="#i-library"/></svg><span data-i18n="Library">Library</span>
         </button>
         <button class="workspace-btn" type="button" id="make-open" data-workspace="make" data-default-tab="make" aria-controls="tab-make" title="Guides to a playable region, chapter maps and finished artwork" data-i18n-attrs="title">
-          <svg class="icon" aria-hidden="true"><use href="#i-route"/></svg><span data-i18n="Make">Make</span>
+          <svg class="icon" aria-hidden="true"><use href="#i-make"/></svg><span data-i18n="Make">Make</span>
         </button>
       </nav>
 
       <div class="header-actions" data-extension-slot="header-actions">
-        <!-- Layout (dashboard-shell.js) is placed after Search. -->
+        <!-- Layout lives in App settings (Workspace and layout; ⌘⇧L). -->
         <button type="button" id="rail-search" class="app-settings-launcher" title="Search · ⌘K"
                 aria-label="Open search" aria-haspopup="dialog" data-i18n-attrs="title aria-label">
           <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="Search">Search</span>
         </button>
         <button type="button" id="review-open" class="app-settings-launcher" aria-haspopup="dialog"
                 aria-controls="project-review" title="Review this world’s sheets, names, continuity and open questions" data-i18n-attrs="title">
-          <svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span data-i18n="Review">Review</span>
+          <svg class="icon" aria-hidden="true"><use href="#i-review"/></svg><span data-i18n="Review">Review</span>
         </button>
         <button type="button" id="app-settings-launcher" class="app-settings-launcher"
                 data-app-settings-launcher aria-controls="app-settings"
@@ -703,13 +723,13 @@
       <span id="workspace-context-label" class="workspace-context-label" data-i18n="Library">Library</span>
       <nav class="nav-tabs" aria-label="Workspace sections" data-i18n-attrs="aria-label">
         <button class="tab-btn" data-workspace="create" data-tab="explorer" aria-label="Brief" aria-controls="tab-explorer" title="Describe and shortlist a world" data-i18n-attrs="aria-label title">
-          <svg class="icon"><use href="#i-generate"/></svg><span data-i18n="Brief">Brief</span>
+          <svg class="icon"><use href="#i-brief"/></svg><span data-i18n="Brief">Brief</span>
         </button>
         <button class="tab-btn" data-workspace="create" data-tab="history" aria-label="Deep Time geology" aria-controls="tab-history" title="Geological history before people and realms" data-i18n-attrs="aria-label title">
-          <svg class="icon"><use href="#i-rotate"/></svg><span data-i18n="Deep Time">Deep Time</span>
+          <svg class="icon"><use href="#i-deep-time"/></svg><span data-i18n="Deep Time">Deep Time</span>
         </button>
         <button class="tab-btn" data-workspace="world" data-tab="studio" aria-label="Map" aria-controls="tab-studio" title="Explore the active world" data-i18n-attrs="aria-label title">
-          <svg class="icon"><use href="#i-globe"/></svg><span data-i18n="Map">Map</span>
+          <svg class="icon"><use href="#i-map"/></svg><span data-i18n="Map">Map</span>
         </button>
         <button class="tab-btn" data-workspace="world" data-tab="atlas" aria-label="Atlas" aria-controls="tab-atlas" title="Illustrated atlas plates" data-i18n-attrs="aria-label title">
           <svg class="icon"><use href="#i-atlas"/></svg><span data-i18n="Atlas">Atlas</span>
@@ -718,26 +738,26 @@
           <svg class="icon"><use href="#i-route"/></svg><span data-i18n="Travel">Travel</span>
         </button>
         <button class="tab-btn" data-workspace="world" data-tab="campaign" aria-label="Campaign" aria-controls="tab-campaign" title="Campaign and player-safe world view" data-i18n-attrs="aria-label title">
-          <svg class="icon"><use href="#i-target"/></svg><span data-i18n="Campaign">Campaign</span>
+          <svg class="icon"><use href="#i-campaign"/></svg><span data-i18n="Campaign">Campaign</span>
         </button>
         <button id="world-scenes" class="tab-btn" data-workspace="world" data-tab="scenes" aria-label="Scene maps" aria-controls="tab-scenes" title="Draw encounter maps, interiors and settlements" data-i18n-attrs="aria-label title">
-          <svg class="icon"><use href="#i-lore"/></svg><span data-i18n="Scene maps">Scene maps</span>
+          <svg class="icon"><use href="#i-scene"/></svg><span data-i18n="Scene maps">Scene maps</span>
         </button>
         <button class="tab-btn" data-workspace="write" data-tab="chronicle" aria-label="Chronicle people and realms" aria-controls="tab-chronicle" title="Authored history of people, realms, wars, and migrations" data-i18n-attrs="aria-label title">
           <svg class="icon"><use href="#i-chronicle"/></svg><span data-i18n="Chronicle">Chronicle</span>
         </button>
         <button class="tab-btn" data-workspace="write" data-tab="dossier" aria-label="Compendium" aria-controls="tab-dossier" title="Lore and writing" data-i18n-attrs="aria-label title">
-          <svg class="icon"><use href="#i-lore"/></svg><span data-i18n="Compendium">Compendium</span>
+          <svg class="icon"><use href="#i-compendium"/></svg><span data-i18n="Compendium">Compendium</span>
         </button>
         <button class="tab-btn" data-workspace="write" data-tab="manuscript" aria-label="Manuscript" aria-controls="tab-manuscript" title="Write the book inside the world's vault" data-i18n-attrs="aria-label title">
-          <svg class="icon"><use href="#i-chronicle"/></svg><span data-i18n="Manuscript">Manuscript</span>
+          <svg class="icon"><use href="#i-manuscript"/></svg><span data-i18n="Manuscript">Manuscript</span>
         </button>
         <button class="tab-btn active" data-workspace="home" data-tab="archive" aria-label="Library" aria-controls="tab-archive" aria-current="page" title="Saved worlds and recoverable trash" data-i18n-attrs="aria-label title">
           <svg class="icon"><use href="#i-library"/></svg><span data-i18n="Library">Library</span>
           <span class="tab-count" id="archive-count">0</span>
         </button>
         <button class="tab-btn" data-workspace="make" data-tab="make" aria-label="Making guides" aria-controls="tab-make" title="Routes to finished maps and books" data-i18n-attrs="aria-label title">
-          <svg class="icon" aria-hidden="true"><use href="#i-route"/></svg><span data-i18n="Guides">Guides</span>
+          <svg class="icon" aria-hidden="true"><use href="#i-guide"/></svg><span data-i18n="Guides">Guides</span>
         </button>
       </nav>
       <div class="context-nav-slot" data-extension-slot="workspace-tools"></div>
@@ -3205,7 +3225,7 @@
                 </button>
                 <button id="btn-map-views" class="world-task-button" type="button"
                         aria-haspopup="dialog" aria-controls="saved-map-views" title="Keep and reopen named map views" data-i18n-attrs="title">
-                  <svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span data-i18n="Saved views">Saved views</span>
+                  <svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg><span data-i18n="Saved views">Saved views</span>
                 </button>
                 <button id="btn-place-finder" class="world-task-button" type="button"
                         aria-haspopup="dialog" aria-controls="place-finder" title="Find named places by geography and keep shortlists" data-i18n-attrs="title">
@@ -3224,7 +3244,7 @@
                         type="button" aria-expanded="false"
                         aria-controls="render-studio"
                         title="Render Studio: edit artwork, colours and tilted terrain views" data-i18n-attrs="title">
-                  <svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg>
+                  <svg class="icon" aria-hidden="true"><use href="#i-render"/></svg>
                   <span data-i18n="Render Studio">Render Studio</span>
                 </button>
                 <button id="btn-toggle-map-library"
@@ -8841,7 +8861,7 @@
                 <span><strong data-i18n="A disc world">A disc world</strong></span>
               </button>
               <button type="button" class="home-start-card" data-open-tab="history">
-                <svg class="icon"><use href="#i-rotate"/></svg>
+                <svg class="icon"><use href="#i-deep-time"/></svg>
                 <span><strong data-i18n="Begin with Deep Time">Begin with Deep Time</strong></span>
               </button>
             </div>
@@ -8860,7 +8880,7 @@
             <div class="btn-row library-actions" id="library-actions">
               <a class="btn btn-ghost" href="/scene-studio.html"><svg class="icon" aria-hidden="true"><use href="#i-wc-territory"/></svg><span data-i18n="Scene maps and settlements">Scene maps and settlements</span></a>
               <button class="btn btn-ghost" type="button" id="library-open-tabletop" data-open-tabletop=""><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg><span data-i18n="Tabletop">Tabletop</span></button>
-              <button id="btn-open-gallery" type="button" class="btn btn-ghost"><svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span data-i18n="Map gallery">Map gallery</span></button>
+              <button id="btn-open-gallery" type="button" class="btn btn-ghost"><svg class="icon" aria-hidden="true"><use href="#i-gallery"/></svg><span data-i18n="Map gallery">Map gallery</span></button>
               <button type="button" class="btn btn-ghost" data-open-drawing-drafts><svg class="icon" aria-hidden="true"><use href="#i-sculpt"/></svg><span data-i18n="Drawings &amp; drafts">Drawings &amp; drafts</span></button>
               <button id="btn-import-project" type="button" class="btn btn-ghost"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span data-i18n="Import project backup">Import project backup</span></button>
               <input id="project-backup-file" class="hidden" type="file" accept=".cartovox,.zip,application/zip">
@@ -10612,6 +10632,7 @@
           </div>
           <p class="manual-intro" data-i18n="Preview candidates first; spend the long build on a seed you like."><strong data-i18n="CartoVox is a desktop instrument.">CartoVox is a desktop instrument.</strong>
              Preview candidates first; spend the long build on a seed you like.</p>
+          <p class="manual-pictures-note" data-i18n="The pictures are of Eofordal, the example world: open it from the Library to see each one for yourself.">The pictures are of Eofordal, the example world: open it from the Library to see each one for yourself.</p>
 
           <!-- The guided tutorials (guided-tutorial.js, loaded on the first
                press). Resume shows while one is unfinished (app-help.js). -->
@@ -10655,6 +10676,10 @@
 
           <div class="manual-grid">
             <section class="manual-section">
+              <figure class="manual-figure">
+                <img src="help/create.webp" alt="" width="720" height="270" loading="lazy" decoding="async">
+                <figcaption data-i18n="Candidate globes, side by side.">Candidate globes, side by side.</figcaption>
+              </figure>
               <h3 data-i18n="Create screen">Create screen</h3>
               <p data-i18n-html="The step bar says where you are: Describe, Candidates, Build. {c1} searches a batch of previews against your brief; nothing is saved. Click a candidate to choose it, or compare two to six side by side. Brief constraints decide eligibility; favourites and rejection reasons gently guide later searches. {c2} keeps the chosen world&#x27;s seed and plate layout, tries small changes to its coasts and relief, and shows the closest candidates. Each variation keeps its own settings through comparison, preview, reload and build. {c3} is always a new search, with a fresh seed; choosing a card does not change what it finds, and {c4} keeps the last ten sets. Build combines its large preview, seed and statistics with the output choices and estimates. Open {c5} to enter a seed without searching: {c6} evaluates that one seed, and building it makes the saved world.">The step bar says where you are: Describe, Candidates, Build.
                  <strong data-i18n="Find 12 strong matches">Find 12 strong matches</strong> searches a batch of previews
@@ -10685,6 +10710,10 @@
                  of moons would not last.</p>
             </section>
             <section class="manual-section">
+              <figure class="manual-figure">
+                <img src="help/build.webp" alt="" width="720" height="270" loading="lazy" decoding="async">
+                <figcaption data-i18n="Biomes: climate, water and life from one seed.">Biomes: climate, water and life from one seed.</figcaption>
+              </figure>
               <h3 data-i18n="What a full build does">What a full build does</h3>
               <p data-i18n-html="A finished world derives elevation, seasonal climate, glacial history, oceans, rivers, bedrock, soils, resource prospects, biomes, settlements, realms, names, lore, and exportable data from the same seed and settings. Enable {c1} for coarser testing; publication atlas plates can account for much of the total runtime.">A finished world derives elevation, seasonal climate, glacial history, oceans,
                  rivers, bedrock, soils, resource prospects, biomes, settlements, realms, names,
@@ -10715,6 +10744,10 @@
                  estimate plus a 1 GiB safety reserve will not fit.</p>
             </section>
             <section class="manual-section">
+              <figure class="manual-figure">
+                <img src="help/world.webp" alt="" width="720" height="270" loading="lazy" decoding="async">
+                <figcaption data-i18n="The World map’s shaded relief.">The World map’s shaded relief.</figcaption>
+              </figure>
               <h3 data-i18n="World workspace">World workspace</h3>
               <p data-i18n-html="The {c1} library groups every available terrain, climate, seasonal, wind, water, society, cartographic, atlas, and projection image, including Mercator, Gott double-disk and the other projections as live views rather than exports only. Use {c2}, {c3}, or {c4} drawing density on eligible saved-field maps, then {c5} to save the exact view. Higher density reduces zoom blur but interpolates the same simulated cells; it does not add terrain or increase simulation resolution. Static illustrated and composite sheets remain Original-only, while the vector sheet keeps linework sharp at arbitrary scale.">The <strong data-i18n="Generated views">Generated views</strong> library groups every available terrain,
                  climate, seasonal, wind, water, society, cartographic, atlas, and projection
@@ -10781,6 +10814,10 @@
                  reopens committed worlds.</p>
             </section>
             <section class="manual-section">
+              <figure class="manual-figure">
+                <img src="help/continents.webp" alt="" width="720" height="270" loading="lazy" decoding="async">
+                <figcaption data-i18n="A continent drawn as its own finer plate.">A continent drawn as its own finer plate.</figcaption>
+              </figure>
               <h3 data-i18n="Continent and region maps">Continent and region maps</h3>
               <p data-i18n="World › Tools › Continents &amp; regions builds any continent of your world, or any region you draw on it, as its own finer map. Open shows it in the World map with every view, a key, four projections, its own borders, roads and names, Sculpt, atlas plates and a large map export up to 16,384 pixels. Esc goes back to the world.">World › Tools › Continents &amp; regions builds any continent of your world, or any region you draw on it, as its own finer map. Open shows it in the World map with every view, a key, four projections, its own borders, roads and names, Sculpt, atlas plates and a large map export up to 16,384 pixels. Esc goes back to the world.</p>
               <p data-i18n="Create › Region world makes a world that is one region at its true size, from 50 miles across to a continent, at Standard, High or Ultra (16K) detail; an imported or drawn map can be one too. Climate and water are simulated down to cells of about 1 km, finer relief, coasts and streams are drawn to match them, and a click on the map says which. A region world has its own towns, roads and divisions, and its own Travel and Campaign tables.">Create › Region world makes a world that is one region at its true size, from 50 miles across to a continent, at Standard, High or Ultra (16K) detail; an imported or drawn map can be one too. Climate and water are simulated down to cells of about 1 km, finer relief, coasts and streams are drawn to match them, and a click on the map says which. A region world has its own towns, roads and divisions, and its own Travel and Campaign tables.</p>
@@ -10795,6 +10832,10 @@
                  you back to the same map.</p>
             </section>
             <section class="manual-section">
+              <figure class="manual-figure">
+                <img src="help/drawing.webp" alt="" width="720" height="270" loading="lazy" decoding="async">
+                <figcaption data-i18n="The illustrated world plate.">The illustrated world plate.</figcaption>
+              </figure>
               <h3 data-i18n="Drawing on top of the simulation">Drawing on top of the simulation</h3>
               <p data-i18n-html="{c1} is the drawing desk for a finished world. Coordinate the whole sheet with {c2}, {c3} or {c4}, preview the real result, then apply palette, linework, lettering, markers and atmosphere as one undoable step. {c5} saved realms, regions, rivers, roads and sea lanes: the chooser reads the open world&#x27;s own masks and route geometry, places names with a hierarchy-aware layout that tries eight sides before omitting anything, and never renames or moves canonical geography."><strong data-i18n="Render Studio">Render Studio</strong> is the drawing desk for a finished world. Coordinate
                  the whole sheet with <strong data-i18n="Illustrated adventure">Illustrated adventure</strong>,
@@ -10848,6 +10889,10 @@
               <p data-i18n="Import your own symbol packs, a folder or zip of PNG or SVG pictures, under Artwork › Draw and arrange › Custom art library › Your symbol packs; Render Studio's Symbol pack choice then draws the sheet's mountains and forests with them, and the World map's Symbol drawing menu offers each pack. The painting brush has sea serpents, whales, krakens, galleons, wind heads and compass roses: Decorate the seas lays a few on open water, clear of coasts and names, and Keep these ornaments keeps them for the next roll.">Import your own symbol packs, a folder or zip of PNG or SVG pictures, under Artwork › Draw and arrange › Custom art library › Your symbol packs; Render Studio's Symbol pack choice then draws the sheet's mountains and forests with them, and the World map's Symbol drawing menu offers each pack. The painting brush has sea serpents, whales, krakens, galleons, wind heads and compass roses: Decorate the seas lays a few on open water, clear of coasts and names, and Keep these ornaments keeps them for the next roll.</p>
             </section>
             <section class="manual-section">
+              <figure class="manual-figure">
+                <img src="help/deep-time.webp" alt="" width="720" height="270" loading="lazy" decoding="async">
+                <figcaption data-i18n="The same planet, turned to another face.">The same planet, turned to another face.</figcaption>
+              </figure>
               <h3 data-i18n="Deep Time, Chronicle and exports">Deep Time, Chronicle and exports</h3>
               <p data-i18n="Deep Time is an experimental supercontinent-cycle authoring tool: sketch or generate an initial landmass, run eras, inspect diagnostics, and promote one era into the normal world pipeline. Play the result at four speeds, pause on any frame, loop the history, or drag the wide era control; the narration identifies the dominant event in each frame. Playback never promotes an era automatically.">Deep Time is an experimental supercontinent-cycle authoring tool: sketch or
                  generate an initial landmass, run eras, inspect diagnostics, and promote one
@@ -10883,6 +10928,10 @@
               <p data-i18n="Export › Game engine pack makes a heightmap, splatmaps, water, trees, river splines and towns for Unity, Unreal Engine or Godot, from the World map or a continent or region map. The Obsidian vault carries a Leaflet map of the world, Calendarium calendars and a Fantasy Statblocks block for every bestiary creature, and a city exports as a 3D model (GLB) in which every district and lot is a named part.">Export › Game engine pack makes a heightmap, splatmaps, water, trees, river splines and towns for Unity, Unreal Engine or Godot, from the World map or a continent or region map. The Obsidian vault carries a Leaflet map of the world, Calendarium calendars and a Fantasy Statblocks block for every bestiary creature, and a city exports as a 3D model (GLB) in which every district and lot is a named part.</p>
             </section>
             <section class="manual-section">
+              <figure class="manual-figure">
+                <img src="help/reading.webp" alt="" width="720" height="270" loading="lazy" decoding="async">
+                <figcaption data-i18n="Realms, towns and roads read off the map.">Realms, towns and roads read off the map.</figcaption>
+              </figure>
               <h3 data-i18n="Reading the map">Reading the map</h3>
               <p data-i18n-html="The World map names its oceans, seas, continents, ranges, summits, rivers, lakes, deserts and natural regions as you zoom ({c1} and {c2} under Text and symbols), and has four more looks: Vintage atlas, Ink and wash, Modern minimal and Night atlas. {c3} draws any look&#x27;s symbols in pen and ink, and {c4} rings every coast with water lines.">The World map names its oceans, seas, continents, ranges, summits, rivers, lakes,
                  deserts and natural regions as you zoom (<strong data-i18n="Geographic names">Geographic names</strong>
@@ -10908,6 +10957,10 @@
                  share one date.</p>
             </section>
             <section class="manual-section">
+              <figure class="manual-figure">
+                <img src="help/writing.webp" alt="" width="720" height="270" loading="lazy" decoding="async">
+                <figcaption data-i18n="A realm’s own plate, ready for a chapter.">A realm’s own plate, ready for a chapter.</figcaption>
+              </figure>
               <h3 data-i18n="Writing the book">Writing the book</h3>
               <p data-i18n-html="The Manuscript&#x27;s {c1} tab takes a whole-book target and a finish date; chapters carry a status, colour labels and your own scene fields. {c2} is a planning board with drag and drop, story-structure templates, filters and saved collections, a {c3} in story time and a {c4}. The Draft tab keeps an {c5}, and {c6} shows only the page.">The Manuscript's <strong data-i18n="Plan">Plan</strong> tab takes a whole-book target and a finish date;
                  chapters carry a status, colour labels and your own scene fields. <strong data-i18n="Book › Outline">Book ›
@@ -10931,6 +10984,10 @@
               <p data-i18n="Each book has a research shelf in the Draft tab: pictures, PDFs and clippings, opened beside the chapter or linked from it with [[their title]], and never exported. In Your lore, Start from a template makes a writer's bible or a game master's world book from the world, showing every page before anything is made, and Add several makes one page for each name in a list you paste. Each faith question the world asks has its own Compendium page; a page keeps its other actions in a More menu beside Write with it and Show on map, and the home map shades every realm's ground.">Each book has a research shelf in the Draft tab: pictures, PDFs and clippings, opened beside the chapter or linked from it with [[their title]], and never exported. In Your lore, Start from a template makes a writer's bible or a game master's world book from the world, showing every page before anything is made, and Add several makes one page for each name in a list you paste. Each faith question the world asks has its own Compendium page; a page keeps its other actions in a More menu beside Write with it and Show on map, and the home map shades every realm's ground.</p>
             </section>
             <section class="manual-section">
+              <figure class="manual-figure">
+                <img src="help/table.webp" alt="" width="720" height="270" loading="lazy" decoding="async">
+                <figcaption data-i18n="A capital’s town plan, ready for the table.">A capital’s town plan, ready for the table.</figcaption>
+              </figure>
               <h3 data-i18n="At the table">At the table</h3>
               <p data-i18n-html="The tabletop&#x27;s turn order is a combat tracker: {c1}, hit points typed as -8 or +5, temporary hit points, a Defeated tick, condition chips that count down and group initiative. The {c2} tool places circles, cones, lines and squares; dice keep the highest or lowest ({c3}); {c4} names someone the party might meet there; and Scene Studio lays a battle map out {c5}, in any season.">The tabletop's turn order is a combat tracker: <strong data-i18n="Roll the rest">Roll the rest</strong>,
                  hit points typed as -8 or +5, temporary hit points, a Defeated tick, condition chips
@@ -10952,6 +11009,10 @@
               <p data-i18n="Landmarks and routes adds Wrecks along the sea lanes and Hoards at lairs, caves and fallen towns, and Export › Treasure map handout draws a map to one of them, or to any named place, with clues read from the ground. In Scene Studio, the Room key numbers every room with a line for the game master, the animated battle map loops the scene's flickering lights and shimmering water, and the Foundry export carries difficult ground and named areas as Regions.">Landmarks and routes adds Wrecks along the sea lanes and Hoards at lairs, caves and fallen towns, and Export › Treasure map handout draws a map to one of them, or to any named place, with clues read from the ground. In Scene Studio, the Room key numbers every room with a line for the game master, the animated battle map loops the scene's flickering lights and shimmering water, and the Foundry export carries difficult ground and named areas as Regions.</p>
             </section>
             <section class="manual-section">
+              <figure class="manual-figure">
+                <img src="help/library.webp" alt="" width="720" height="270" loading="lazy" decoding="async">
+                <figcaption data-i18n="One of the sheets a saved world keeps.">One of the sheets a saved world keeps.</figcaption>
+              </figure>
               <h3 data-i18n="Library, keys and settings">Library, keys and settings</h3>
               <p data-i18n-html="A Library card&#x27;s {c1} menu holds Rename, {c2}, Archive (Show › Archived brings it back) and {c3}. The shelf shows cards or a list, sorts by size on disk, and walks by arrow keys; {c4} searches it.">A Library card's <strong data-i18n="More">More</strong> menu holds Rename, <strong data-i18n="Duplicate">Duplicate</strong>,
                  Archive (Show › Archived brings it back) and <strong data-i18n="Build another like this">Build another like this</strong>.
@@ -11016,7 +11077,7 @@
       <button type="button" id="review-close" class="icon-btn" data-panel-close aria-label="Close project review" data-i18n-attrs="aria-label">×</button></header>
     <p class="review-intro" data-i18n="A reading desk for your atlas, names, and stories. Follow a thread to make it yours.">A reading desk for your atlas, names, and stories. Follow a thread to make it yours.</p>
     <div id="review-sources" role="group" aria-label="Review sources" data-i18n-attrs="aria-label">
-      <button type="button" id="review-source-atlas" data-review-source="atlas" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span data-i18n="Atlas sheets">Atlas sheets<small id="review-source-atlas-count" data-i18n="Not read">Not read</small></span></button><button type="button" id="review-source-naming" data-review-source="naming" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-lore"/></svg><span data-i18n="Names">Names<small id="review-source-naming-count" data-i18n="Not read">Not read</small></span></button><button type="button" id="review-source-continuity" data-review-source="continuity" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-chronicle"/></svg><span data-i18n="Continuity">Continuity<small id="review-source-continuity-count" data-i18n="Not read">Not read</small></span></button><button type="button" id="review-source-questions" data-review-source="questions" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="Author questions">Author questions<small id="review-source-questions-count" data-i18n="Not read">Not read</small></span></button>
+      <button type="button" id="review-source-atlas" data-review-source="atlas" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span data-i18n="Atlas sheets">Atlas sheets<small id="review-source-atlas-count" data-i18n="Not read">Not read</small></span></button><button type="button" id="review-source-naming" data-review-source="naming" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-compendium"/></svg><span data-i18n="Names">Names<small id="review-source-naming-count" data-i18n="Not read">Not read</small></span></button><button type="button" id="review-source-continuity" data-review-source="continuity" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-chronicle"/></svg><span data-i18n="Continuity">Continuity<small id="review-source-continuity-count" data-i18n="Not read">Not read</small></span></button><button type="button" id="review-source-questions" data-review-source="questions" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="Author questions">Author questions<small id="review-source-questions-count" data-i18n="Not read">Not read</small></span></button>
     </div>
     <div class="review-toolbar"><button type="button" id="review-all" class="btn btn-ghost btn-sm" aria-pressed="true" data-i18n="All">All</button>
       <p id="review-status" role="status"></p><button type="button" id="review-reload" class="btn btn-ghost btn-sm" data-i18n="Refresh reports">Refresh reports</button></div>

@@ -116,22 +116,19 @@ def test_choosing_everything_removes_the_entries_and_essentials_brings_them_back
 
 # --- the three names, everywhere they appear --------------------------------
 
-def test_layout_leads_with_tools_shown_then_panel_arrangement():
+def test_layout_follows_tools_shown_in_one_settings_section():
+    # 1.0 polish item 46: Layout lives in App settings' Workspace & layout,
+    # under the Tools shown field, so Tools shown is said once, not twice.
+    workspace = SETTINGS_MARKUP[SETTINGS_MARKUP.index('id="settings-panel-workspace"'):]
+    workspace = workspace[:workspace.index("</section>")]
+    tools = workspace.index("<legend>Tools shown</legend>")
+    host = workspace.index('id="settings-layout-host"')
+    assert tools < host, "fixed order: Tools shown, then Panel arrangement and the list"
     drawer = SHELL[SHELL.index("drawer.innerHTML = `"):]
-    drawer = drawer[:drawer.index("</footer>`;")]
-    tools = drawer.index('<span class="eyebrow">Tools shown</span>')
-    arrangement = drawer.index('<span class="eyebrow">Panel arrangement</span>')
-    hide_list = drawer.index('id="layout-groups"')
-    assert tools < arrangement < hide_list, "fixed order: Tools shown, Panel arrangement, list"
-    # One home (Delta V16): Layout says which is on and opens the App
-    # settings section that chooses it; it does not choose it itself.
-    section = drawer[tools:arrangement]
-    assert 'data-open-app-settings-section="workspace"' in section
-    assert "data-tools-shown" not in section and 'role="radio"' not in section
+    drawer = drawer[:drawer.index("</p>`;")]
+    assert "Tools shown" not in drawer and "data-tools-shown" not in drawer
+    assert drawer.index('<span class="eyebrow">Panel arrangement</span>') < drawer.index('id="layout-groups"')
     assert "window.atlasAppSettings.set" not in SHELL
-    assert "window.addEventListener('atlas:preferences-changed', renderToolsShown)" in SHELL
-    order = re.findall(r"id: '(essentials|everything)', label:", SHELL)
-    assert order == ["essentials", "everything"]
 
 
 def test_app_settings_and_the_welcome_name_it_tools_shown_in_the_same_order():
@@ -143,7 +140,7 @@ def test_app_settings_and_the_welcome_name_it_tools_shown_in_the_same_order():
     tour = tour[:tour.index("</fieldset>")]
     assert "<legend>Tools shown</legend>" in tour
     assert tour.index('value="essentials"') < tour.index('value="everything"')
-    assert "Panel arrangement" in SETTINGS_MARKUP
+    assert "Panel arrangement" in SHELL and 'id="settings-layout-host"' in SETTINGS_MARKUP
     for markup in (INDEX, SETTINGS_MARKUP):
         assert "Hidden panels and controls" not in markup
         assert "How much to show at once" not in markup
@@ -159,7 +156,7 @@ def test_show_all_panels_is_not_confused_with_everything():
     """"Show everything" reset hidden panels while "Everything" was a tools
     depth. The panel reset says what it does now."""
     assert "data-layout-reset>Show all panels" in SHELL
-    assert 'data-settings-layout="show-everything">Show all panels' in SETTINGS_MARKUP
+    assert "Show everything" not in SHELL and "Show everything" not in SETTINGS_MARKUP
 
 
 def test_the_welcome_offers_tools_shown_once_and_never_traps():

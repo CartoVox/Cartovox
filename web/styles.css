@@ -311,13 +311,14 @@ a { color: inherit; text-decoration: none; }
 
 .icon-sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
 
-/* One stroke weight for every icon in the product. */
+/* One line for every icon in the product: the icon family's shapes are
+   non-scaling (tools/build_icons.py), so this is pixels at any size. */
 .icon {
   width: 16px; height: 16px;
   flex: none;
   fill: none;
   stroke: currentColor;
-  stroke-width: 1.6;
+  stroke-width: var(--icon-line);
   stroke-linecap: round;
   stroke-linejoin: round;
 }
@@ -1766,7 +1767,7 @@ a { color: inherit; text-decoration: none; }
   letter-spacing: .06em;
   text-transform: uppercase;
   white-space: nowrap;
-  --icn: var(--icn-detail);
+  --icn: var(--icn-detail-preview);
 }
 .map-detail-control select {
   min-width: 82px;
@@ -5349,7 +5350,7 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
   content: ''; position: absolute; left: calc(var(--space-5) + 9px);
   top: calc(var(--space-3) + var(--control-h-sm) / 2 - 7px);
   width: 14px; height: 14px; background: var(--ink-3); pointer-events: none;
-  -webkit-mask: var(--icn-lens) center / contain no-repeat; mask: var(--icn-lens) center / contain no-repeat;
+  -webkit-mask: var(--icn-search) center / contain no-repeat; mask: var(--icn-search) center / contain no-repeat;
 }
 .manual-find input { flex: 1 1 16rem; min-height: var(--control-h-sm); --field-pad-left: 28px; }
 .manual-find-count { color: var(--ink-3); font-size: var(--text-xs); line-height: 1.4; }
@@ -11239,21 +11240,21 @@ details > summary .side-note { margin-left: auto; color: var(--ink-3); font-size
 /* Rules that had no counterpart in this sheet; they carry the same
    declarations they had under the #app prefix. */
 #btn-toggle-planet { --icn: var(--icn-planet); }
-#btn-toggle-flat-world { --icn: var(--icn-atlas-rectangle); }
+#btn-toggle-flat-world { --icn: var(--icn-flat-world); }
 #btn-focus-map { --icn: var(--icn-focus); }
 #btn-map-measure { --icn: var(--icn-ruler); }
 #btn-lore-overlay { --icn: var(--icn-pin); }
 #btn-add-hotspot { --icn: var(--icn-hotspot); }
 #btn-climate-explain { --icn: var(--icn-climate); }
 #btn-region-lens { --icn: var(--icn-lens); }
-#btn-saved-child-maps { --icn: var(--icn-layers); }
+#btn-saved-child-maps { --icn: var(--icn-working-maps); }
 #btn-climate-adjust { --icn: var(--icn-thermo); }
 #btn-climate-lab { --icn: var(--icn-lab); }
-#btn-weather-year { --icn: var(--icn-climate); }
+#btn-weather-year { --icn: var(--icn-weather); }
 #btn-day-night { --icn: var(--icn-daynight); }
-#btn-director-audit { --icn: var(--icn-layers); }
+#btn-director-audit { --icn: var(--icn-tectonics); }
 #btn-erosion-lab { --icn: var(--icn-erosion); }
-#btn-report-map { --icn: var(--icn-flag); }
+#btn-report-map { --icn: var(--icn-report); }
 #btn-turn-world { --icn: var(--icn-turn); }
 #btn-export-dropdown { --icn: var(--icn-export); }
 #btn-export-dropdown > .icon:not(.icon-caret) { display: none; }
@@ -12287,20 +12288,12 @@ body.has-beside-build #map-build-preview { display: none; }
 .sculpt-landmark-categories i.is-route { height: 0; border-radius: 0; border-top: 2px solid var(--marker-colour); background: none; }
 }
 
-@layer tokens {
-
-
+@layer components {
 
 /* ============================================================ deposits == */
 /* Named mineral and gem deposits (deposits-layer.js, world/deposits.py):
    pins over the world map, and a right-edge panel that shares the place
    card's geometry (it carries .lore-feature-card for that). */
-:root {
-  --icn-gem: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M6 4h12l3.5 5L12 20.5 2.5 9z'/><path d='M2.5 9h19M9 4 7.5 9 12 20.5 16.5 9 15 4'/></svg>");
-}
-}
-
-@layer components {
 
 #btn-deposits { --icn: var(--icn-gem); }
 .deposit-map-overlay {

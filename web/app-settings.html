@@ -367,18 +367,10 @@
               </div>
             </fieldset>
 
-            <fieldset class="settings-field">
-              <legend data-i18n="Panel arrangement">Panel arrangement</legend>
-              <p class="settings-hint" id="settings-layout-summary" data-keep-note></p>
-              <div class="settings-options">
-                <button type="button" class="btn btn-ghost btn-sm"
-                        data-settings-layout="open" data-i18n="Open Layout">Open Layout</button>
-                <button type="button" class="btn btn-ghost btn-sm"
-                        data-settings-layout="show-everything" data-i18n="Show all panels">Show all panels</button>
-                <button type="button" class="btn btn-ghost btn-sm"
-                        data-settings-layout="expand-panels" data-i18n="Expand default panels">Expand default panels</button>
-              </div>
-            </fieldset>
+            <!-- Layout: the panel arrangement and the list of panels to hide
+                 (dashboard-shell.js builds it and moves it in here; ⌘⇧L
+                 opens this section on it). -->
+            <div id="settings-layout-host" class="settings-field settings-layout-host"></div>
 
             <button type="button" class="btn btn-ghost btn-sm"
                     data-settings-reset-section="workspace" data-i18n="Restore workspace defaults">

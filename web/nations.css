@@ -10,10 +10,6 @@
 
 /* The rest of the Peoples group: a quill for the Name forge, a road between
    two markets for Trade flows. */
-#app {
-  --icn-name-forge: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><path d='M20 4c-6 0-11 4-13 11l-2 5'/><path d='M20 4c0 6-4 10-10 11'/><path d='M9 11h5'/></svg>");
-  --icn-trade-flows: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'><circle cx='5' cy='17' r='2.5'/><circle cx='19' cy='7' r='2.5'/><path d='M7.5 16c4-1 6-4 9-8'/><path d='M13 8h3.5v3.5'/></svg>");
-}
 #app #btn-name-forge { --icn: var(--icn-name-forge); }
 #app #btn-trade-flows { --icn: var(--icn-trade-flows); }
 

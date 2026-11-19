@@ -104,8 +104,8 @@ def test_campaign_sections_and_export_menu_keep_profile_drafts(atlas_page, tmp_p
 def test_layout_preview_and_filtered_panels_remain_reachable(atlas_page, theme, scale, tmp_path):
     page = atlas_page.page
     page.evaluate('([theme,textScale]) => atlasAppSettings.set({appearance:{theme,textScale}})', [theme, scale])
-    launcher = '#layout-mobile-launcher' if atlas_page.viewport['name'] == 'compact' else '#layout-launcher'
-    page.locator(launcher).click()
+    page.evaluate('atlasLayout.open()')
+    page.locator('#layout-drawer').wait_for(state='visible')
     page.locator('[data-layout-preset="writer"]').click()
     apply = page.locator('[data-layout-preset-apply="writer"]')
     apply.scroll_into_view_if_needed()

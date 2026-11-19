@@ -96,28 +96,39 @@ FAKE_DOM = """
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_loading_lists_every_sheet_newest_first_with_filters_populated():
+def test_loading_opens_one_shelf_per_world_with_filters_populated():
     result = _run(FAKE_DOM + """
-      return domain.load().then(() => ({
-        requests,
-        cards: (nodes.get('gallery-grid').innerHTML.match(/<article class="gallery-card"/g) || []).length,
-        first: nodes.get('gallery-grid').innerHTML.indexOf('Vesper') < nodes.get('gallery-grid').innerHTML.indexOf('Karesato'),
-        count: nodes.get('gallery-count').textContent,
-        worldOptions: (nodes.get('gallery-world').innerHTML.match(/<option/g) || []).length,
-        kindOptions: nodes.get('gallery-kind').innerHTML,
-        stale: nodes.get('gallery-grid').innerHTML.includes('Before the terrain was edited'),
-        lazy: (nodes.get('gallery-grid').innerHTML.match(/loading="lazy"/g) || []).length,
-        status: nodes.get('gallery-status').textContent,
-      }));
+      return domain.load().then(() => {
+        const html = nodes.get('gallery-grid').innerHTML;
+        return {
+          requests,
+          shelves: (html.match(/<section class="gallery-shelf"/g) || []).length,
+          cards: (html.match(/<article class="gallery-card/g) || []).length,
+          heroes: (html.match(/gallery-card gallery-hero/g) || []).length,
+          first: html.indexOf('Vesper') < html.indexOf('Hanahara'),
+          twin: html.includes('00-world-unlabelled'),
+          count: nodes.get('gallery-count').textContent,
+          worldOptions: (nodes.get('gallery-world').innerHTML.match(/<option/g) || []).length,
+          kindOptions: nodes.get('gallery-kind').innerHTML,
+          stale: html.includes('Before the terrain was edited'),
+          lazy: (html.match(/loading="lazy"/g) || []).length,
+          status: nodes.get('gallery-status').textContent,
+          visible: domain.visible().map(row => row.world_id + ':' + row.file),
+        };
+      });
     """)
     assert result["requests"] == ["/api/gallery"]
-    assert result["cards"] == 5 and result["first"] is True
+    # Vesper (drawn last) first: its world sheet, then its style render;
+    # Hanahara's named world sheet speaks for its unlabelled twin.
+    assert result["shelves"] == 2 and result["heroes"] == 2 and result["cards"] == 4
+    assert result["first"] is True and result["twin"] is False
+    assert result["visible"] == ["w2:00-world.png", "w2:style_ink.png", "w1:00-world.png", "w1:01-karesato.png"]
     assert result["count"] == "5 sheets across 2 worlds"
     assert result["worldOptions"] == 3
     assert "World sheets (3)" in result["kindOptions"]
     assert "Regional sheets" not in result["kindOptions"], "empty kinds are not offered"
     assert result["stale"] is True
-    assert result["lazy"] == 5, "every thumbnail is lazy"
+    assert result["lazy"] == 4, "every thumbnail is lazy"
     assert result["status"] == ""
 
 
@@ -148,7 +159,8 @@ def test_filters_narrow_the_wall_and_say_how_many_remain():
 def test_a_card_opens_the_lightbox_and_the_lightbox_leads_into_the_atlas():
     result = _run(FAKE_DOM + """
       return domain.load().then(async () => {
-        fire('gallery-grid', 'click', { target: { closest: () => ({ dataset: { galleryOpen: '1' } }) } });
+        fire('gallery-grid', 'click', { target: { closest: selector => selector === '[data-gallery-open]'
+          ? { dataset: { galleryOpen: '2' } } : null } });
         const lightbox = nodes.get('gallery-lightbox');
         const shown = {
           open: lightbox.open,
@@ -191,6 +203,48 @@ def test_an_empty_library_explains_where_sheets_come_from():
       return domain.load().then(() => nodes.get('gallery-grid').innerHTML);
     """)
     assert "No drawn sheets yet" in result
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_twenty_city_plans_are_one_card_that_says_twenty():
+    result = _run(FAKE_DOM + """
+      for (let n = 0; n < 20; n += 1) {
+        payload.items.push(item('w2', 'Vesper', 'city', 'Town ' + n, 'named', 'city_' + n + '.png', 100 + n));
+      }
+      return domain.load().then(() => {
+        const html = nodes.get('gallery-grid').innerHTML;
+        const cities = (html.match(/data-kind="city"/g) || []).length;
+        const seeAll = html.includes('See all 20') && html.includes('best of 20');
+        fire('gallery-grid', 'click', { target: { closest: selector => selector === '[data-gallery-shelf]'
+          ? { dataset: { galleryShelf: 'w2', galleryShelfKind: 'city' } } : null } });
+        return { cities, seeAll, after: domain.visible().length, filters: domain.filters(),
+                 world: nodes.get('gallery-world').value, kind: nodes.get('gallery-kind').value };
+      });
+    """)
+    assert result["cities"] == 1 and result["seeAll"] is True
+    assert result["after"] == 20, "See all opens the flat wall of that world's city plans"
+    assert result["filters"]["world"] == "w2" and result["filters"]["kind"] == "city"
+    assert result["world"] == "w2" and result["kind"] == "city"
+
+
+def test_the_best_sheet_speaks_for_a_world():
+    result = _run("""
+      const rows = [
+        { world_id: 'a', world_name: 'A', kind: 'city', variant: 'named', file: 'c.png', title: 'C', drawn_at: 9 },
+        { world_id: 'a', world_name: 'A', kind: 'region', variant: 'named', file: 'r.png', title: 'R', drawn_at: 5 },
+        { world_id: 'a', world_name: 'A', kind: 'world', variant: 'unlabelled', file: '00-world-unlabelled.png', title: 'W', drawn_at: 2 },
+        { world_id: 'a', world_name: 'A', kind: 'world', variant: 'named', file: '00-world.png', title: 'W', drawn_at: 2 },
+        { world_id: 'b', world_name: 'B', kind: 'world', variant: 'named', file: 'old.png', title: 'Old', drawn_at: 1, stale: { reason: 'x' } },
+        { world_id: 'b', world_name: 'B', kind: 'world', variant: 'named', file: 'new.png', title: 'New', drawn_at: 3 },
+      ];
+      return gallery.shelves(rows).map(row => ({ world: row.world_id, best: row.best.file, count: row.count,
+        kinds: row.kinds.map(kind => kind.kind + ':' + kind.best.file + ':' + kind.count) }));
+    """)
+    # A world sheet over a newer city plan, named over its twin, fresh over stale.
+    assert result == [
+        {"world": "a", "best": "00-world.png", "count": 4, "kinds": ["region:r.png:1", "city:c.png:1"]},
+        {"world": "b", "best": "new.png", "count": 2, "kinds": ["world:old.png:2"]},
+    ]
 
 
 def test_the_pure_filter_and_sort_helpers():

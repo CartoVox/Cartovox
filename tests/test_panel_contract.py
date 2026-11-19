@@ -51,7 +51,6 @@ OWN_ESCAPE = {
     "generated-map-library": "world-workspace.js lets search clear first, then closes",
     "world-planet": "world-panel-manager.js closes and refocuses Appearance",
     "app-settings": "app-settings.js closes and refocuses its launcher",
-    "layout-drawer": "dashboard-shell.js closes and refocuses its launcher",
     "title-welcome": "title-screen.js: Esc closes the welcome first, then goes to the Library",
     "world-canvas": "Escape cancels a stroke before it closes the canvas",
     "import-viewer": "Escape cancels a trace before it closes the reading",
@@ -73,7 +72,6 @@ NAMED_OTHERWISE = {
 #: Panels that report what their own actions did, and where.
 STATUS = {
     "app-settings": "app-settings-status",
-    "layout-drawer": "layout-status",
     "atlas-pdf-modal": "atlas-pdf-status",
     "vector-map-modal": "vector-map-status",
     "print-stl-modal": "print-stl-plan",
@@ -159,13 +157,6 @@ class Tree(HTMLParser):
         self.stack[-1].text += data
 
 
-def _layout_drawer_markup():
-    block = SHELL[SHELL.index("drawer.innerHTML = `") + len("drawer.innerHTML = `"):]
-    block = block[:block.index("</footer>`;") + len("</footer>")]
-    block = re.sub(r"\$\{[^}]*\}", "", block)
-    return f'<aside id="layout-drawer" role="dialog">{block}</aside>'
-
-
 def _panels():
     tree = Tree(INDEX)
     found = {}
@@ -176,8 +167,6 @@ def _panels():
         if node.attrs.get("role") == "dialog" or node.tag == "dialog" \
                 or node.attrs.get("data-panel") in {"floating", "ambient"}:
             found[identifier] = node
-    drawer = Tree(_layout_drawer_markup()).root.children[0]
-    found["layout-drawer"] = drawer
     for identifier in EXEMPT:
         found.pop(identifier, None)
     return found
@@ -214,7 +203,7 @@ def _first_element(panel):
 
 
 def test_the_inventory_found_every_kind_of_panel():
-    for expected in ("app-settings", "layout-drawer", "title-welcome",
+    for expected in ("app-settings", "title-welcome",
                      "manual-modal", "atlas-pdf-modal", "climate-lab-panel",
                      "erosion-lab-panel", "gallery-lightbox", "world-context-panel",
                      "generated-map-library", "world-planet"):
@@ -333,17 +322,15 @@ def test_no_other_panel_marks_a_status_it_does_not_declare():
     assert undeclared == []
 
 
-def test_layout_and_app_settings_share_the_same_head_and_foot():
-    """The drawer and the dialog differ in geometry only."""
-    settings = PANELS["app-settings"]
-    drawer = PANELS["layout-drawer"]
-    for panel in (settings, drawer):
-        head = _first_element(panel)
-        assert head.tag == "header"
-        assert any(node.classes() & {"eyebrow"} for node in head.walk())
-        assert any(node.tag == "h2" for node in head.walk())
-        foot = [node for node in panel.walk() if node.tag == "footer"]
-        assert len(foot) == 1
-        status = [node for node in foot[0].walk() if "data-panel-status" in node.attrs]
-        assert status and foot[0].children.index(status[0]) == 0, (
-            "the status line leads the foot")
+def test_layout_is_a_section_of_app_settings_not_a_panel_of_its_own():
+    """1.0 polish item 46: Layout duplicated Settings; its panel is built by
+    dashboard-shell.js and moved into Workspace & layout, so it has no head,
+    close or Escape of its own (App settings' are its)."""
+    assert "layout-drawer" not in PANELS
+    drawer = SHELL[SHELL.index("drawer.innerHTML = `"):]
+    drawer = drawer[:drawer.index("</p>`;")]
+    assert "data-panel-close" not in drawer and "role', 'dialog'" not in SHELL
+    assert 'id="layout-status"' in drawer and "data-panel-status" in drawer
+    settings = (WEB / "app-settings.html").read_text(encoding="utf-8")
+    assert 'id="settings-layout-host"' in settings
+

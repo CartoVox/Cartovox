@@ -1,8 +1,12 @@
 /* Map gallery: every drawn sheet across every world, on one wall.
  *
  * The Atlas tab shows one world's plates. This surface lists the plates,
- * style renders and city plans of every committed world in the library,
- * newest first, with filters by world, kind and lettering. It reads one
+ * style renders and city plans of every committed world in the library. It
+ * opens as one shelf per world: that world's best sheet large, then one card
+ * per kind (the best city plan, the best regional sheet...) saying how many
+ * there are, so twenty city plans read as one card that says twenty, not
+ * twenty look-alike tiles. A shelf's "See all", or any filter, shows the
+ * flat wall, with filters by world, kind and lettering. It reads one
  * endpoint and never draws anything; thumbnails are the Atlas tab's own
  * preview cache, built on first view. A sheet opens in a lightbox, and from
  * there in the world's Atlas tab at that very plate, or as the world itself.
@@ -37,6 +41,86 @@
     title: (a, b) => String(a.title).localeCompare(String(b.title))
       || String(a.world_name).localeCompare(String(b.world_name)),
   });
+
+  /* Which sheet speaks for a world or a kind: a whole-world sheet over a
+     continent over a region over a style render over a city plan; a named
+     sheet over its unlabelled twin; one drawn for the world as it is now
+     over one that predates an edit; then the newest. */
+  const KIND_RANK = Object.freeze({ world: 0, continent: 1, region: 2, style: 3, city: 4 });
+
+  function sheetRank(item) {
+    return [
+      KIND_RANK[item.kind] ?? 9,
+      item.variant === 'unlabelled' ? 1 : 0,
+      item.stale ? 1 : 0,
+      -(Number(item.drawn_at) || 0),
+    ];
+  }
+
+  function bestFirst(a, b) {
+    const left = sheetRank(a);
+    const right = sheetRank(b);
+    for (let index = 0; index < left.length; index += 1) {
+      if (left[index] !== right[index]) return left[index] - right[index];
+    }
+    return String(a.title).localeCompare(String(b.title));
+  }
+
+  /* A named sheet and its unlabelled twin are one drawing, twice. */
+  function twinKey(item) {
+    const file = String(item.file || item.title).replace(/-unlabelled(?=\.|$)/, '');
+    return `${item.world_id}|${item.kind}|${file}`;
+  }
+
+  function withoutTwins(items) {
+    const kept = new Map();
+    for (const item of (items || []).slice().sort(bestFirst)) {
+      const key = twinKey(item);
+      if (!kept.has(key)) kept.set(key, item);
+    }
+    return [...kept.values()];
+  }
+
+  /* One shelf per world, its best sheet first:
+       [{world_id, world_name, best, count, kinds: [{kind, best, count}]}]
+     A world's count is its sheets, as the wall's own count says them; a
+     kind's count is its drawings (a named sheet and its unlabelled twin are
+     one), which is what its card stands for. The hero already shows its own kind's best, so that kind's card shows
+     the next one (or is left out when there is none). Worlds drawn most
+     recently come first. Pure, so it can be tested without a document. */
+  function shelves(items) {
+    const sheetsOf = new Map();
+    for (const item of items || []) sheetsOf.set(item.world_id, (sheetsOf.get(item.world_id) || 0) + 1);
+    const byWorld = new Map();
+    for (const item of withoutTwins(items)) {
+      if (!byWorld.has(item.world_id)) byWorld.set(item.world_id, []);
+      byWorld.get(item.world_id).push(item);
+    }
+    const rows = [...byWorld.values()].map(sheets => {
+      sheets.sort(bestFirst);
+      const best = sheets[0];
+      const byKind = new Map();
+      for (const sheet of sheets) {
+        if (!byKind.has(sheet.kind)) byKind.set(sheet.kind, []);
+        byKind.get(sheet.kind).push(sheet);
+      }
+      const kinds = [...byKind.entries()].map(([kind, list]) => ({
+        kind,
+        count: list.length,
+        best: list[0] === best ? list[1] || null : list[0],
+      })).filter(row => row.best);
+      return {
+        world_id: best.world_id,
+        world_name: best.world_name,
+        best,
+        count: sheetsOf.get(best.world_id),
+        newest: Math.max(...sheets.map(sheet => Number(sheet.drawn_at) || 0)),
+        kinds,
+      };
+    });
+    return rows.sort((a, b) => b.newest - a.newest
+      || String(a.world_name).localeCompare(String(b.world_name)));
+  }
 
   /* Pure, so the filter can be tested without a document. */
   function filterItems(items, filters = {}) {
@@ -131,7 +215,7 @@
       select.value = filters.kind;
     }
 
-    function cardHtml(item, index) {
+    function cardHtml(item, index, shelf = null) {
       const lettering = letteringLabel(item);
       const meta = [item.world_name, kindNoun(item), lettering]
         .filter(Boolean).map(escapeHtml).join(' · ');
@@ -140,18 +224,78 @@
         ? `<span class="gallery-stale" title="${escapeHtml(item.stale.label || t('Earlier saved world'))}">`
           + `${escapeHtml(t('Before {reason}', { reason: staleReason(item) }))}</span>`
         : '';
+      // On a world's shelf a kind's card says which kind it stands for and
+      // how many there are; on the flat wall each card is one sheet.
+      const kindName = KIND_LABELS[item.kind] ? t(KIND_LABELS[item.kind]) : item.kind;
+      const kindLine = shelf && !shelf.hero
+        ? `<span class="gallery-kind-line"><b>${escapeHtml(kindName)}</b>`
+          + `${shelf.count > 1 ? ` · ${escapeHtml(t('best of {count}', { count: shelf.count }))}` : ''}</span>`
+        : '';
+      const seeAll = shelf && !shelf.hero && shelf.count > 1
+        ? `<button type="button" class="text-btn gallery-see-all" data-gallery-shelf="${escapeHtml(item.world_id)}"`
+          + ` data-gallery-shelf-kind="${escapeHtml(item.kind)}">${escapeHtml(t('See all {count}', { count: shelf.count }))}</button>`
+        : '';
+      // A shelf's hero is shown large, so it reads the 720-wide preview; a
+      // card offers that one to a sharp screen.
+      const wide = item.preview_url
+        ? `${item.preview_url}${item.preview_url.includes('?') ? '&' : '?'}w=720` : '';
+      const source = shelf?.hero && wide ? wide : (item.preview_url || item.url);
+      const sharp = !shelf?.hero && wide
+        ? ` srcset="${escapeHtml(item.preview_url)} 1x, ${escapeHtml(wide)} 2x"` : '';
       return `
-        <article class="gallery-card" data-gallery-item="${index}" data-kind="${escapeHtml(item.kind)}">
+        <article class="gallery-card${shelf?.hero ? ' gallery-hero' : ''}" data-gallery-item="${index}" data-kind="${escapeHtml(item.kind)}">
           <button type="button" class="gallery-card-open" data-gallery-open="${index}"
                   aria-label="${escapeHtml(t('View {title} from {world}', { title: item.title, world: item.world_name }))}">
-            <img src="${escapeHtml(item.preview_url || item.url)}" alt="" loading="lazy" decoding="async">
+            <img src="${escapeHtml(source)}"${sharp} alt="" loading="lazy" decoding="async">
           </button>
           <div class="gallery-card-body">
+            ${kindLine}
             <strong>${escapeHtml(item.title)}</strong>
-            <span>${meta}</span>
+            ${shelf ? '' : `<span>${meta}</span>`}
             <small>${drawn}${drawn && stale ? ' · ' : ''}${stale}</small>
+            ${seeAll}
           </div>
         </article>`;
+    }
+
+    function grouped() {
+      return !filters.world && !filters.kind && !filters.lettering;
+    }
+
+    /* The opening wall: one shelf per world. `visible` holds every sheet the
+       shelves show, so the lightbox opens any of them by index. */
+    function shelvesHtml() {
+      visible = [];
+      const place = item => { visible.push(item); return visible.length - 1; };
+      return shelves(data.items).map(row => {
+        const hero = cardHtml(row.best, place(row.best), { hero: true, count: 1 });
+        const kinds = row.kinds.map(kind => cardHtml(kind.best, place(kind.best), kind)).join('');
+        const summary = row.count === 1 ? t('1 sheet') : t('{count} sheets', { count: row.count });
+        const every = row.count > 1
+          ? `<button type="button" class="btn btn-ghost btn-sm" data-gallery-shelf="${escapeHtml(row.world_id)}"`
+            + ` data-gallery-shelf-kind="">${escapeHtml(t('See every sheet'))}</button>`
+          : '';
+        return `
+        <section class="gallery-shelf" data-gallery-world="${escapeHtml(row.world_id)}" aria-label="${escapeHtml(row.world_name)}">
+          <header class="gallery-shelf-head">
+            <h2>${escapeHtml(row.world_name)}</h2>
+            <span>${escapeHtml(summary)}</span>
+            ${every}
+          </header>
+          <div class="gallery-shelf-body">${hero}${kinds ? `<div class="gallery-shelf-kinds">${kinds}</div>` : ''}</div>
+        </section>`;
+      }).join('');
+    }
+
+    /* A shelf's "See all": the flat wall, narrowed to that world (and kind). */
+    function openShelf(worldId, kind = '') {
+      filters.world = String(worldId || '');
+      filters.kind = String(kind || '');
+      const world = el('gallery-world');
+      const kindSelect = el('gallery-kind');
+      if (world) world.value = filters.world;
+      if (kindSelect) kindSelect.value = filters.kind;
+      render();
     }
 
     function render() {
@@ -180,6 +324,10 @@
       }
       if (!visible.length) {
         grid.innerHTML = `<div class="empty-state"><p>${escapeHtml(t('Nothing matches these filters.'))}</p></div>`;
+        return;
+      }
+      if (grouped()) {
+        grid.innerHTML = shelvesHtml();
         return;
       }
       grid.innerHTML = visible.map((item, index) => cardHtml(item, index)).join('');
@@ -289,6 +437,11 @@
       bindFilter('gallery-lettering', 'lettering');
       bindFilter('gallery-sort', 'sort');
       listen(el('gallery-grid'), 'click', event => {
+        const shelf = event?.target?.closest?.('[data-gallery-shelf]');
+        if (shelf) {
+          openShelf(shelf.dataset.galleryShelf, shelf.dataset.galleryShelfKind);
+          return;
+        }
         const open = event?.target?.closest?.('[data-gallery-open]');
         if (open) openLightbox(open.dataset.galleryOpen);
       });
@@ -308,7 +461,7 @@
     }
 
     const controller = {
-      init, load, render, dispose, openLightbox, closeLightbox, openInAtlas, openWorldMap,
+      init, load, render, dispose, openLightbox, closeLightbox, openInAtlas, openWorldMap, openShelf,
       filters: () => ({ ...filters }),
       visible: () => visible.slice(),
       current: () => current,
@@ -316,5 +469,5 @@
     return controller;
   }
 
-  return { create, filterItems, sortItems, KIND_LABELS };
+  return { create, filterItems, sortItems, shelves, withoutTwins, KIND_LABELS };
 }));

@@ -33,7 +33,7 @@
       node('saved-map-list').innerHTML = (data?.views || []).map(view => `
         <article class="saved-map-entry" data-saved-view="${escape(view.id)}">
           <button type="button" class="saved-map-open" data-view-action="open" ${busy ? 'disabled' : ''}>
-            <svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg>
+            <svg class="icon" aria-hidden="true"><use href="#i-bookmark"/></svg>
             <span><strong>${escape(view.name)}</strong><small>${escape(view.layer_title)} · ${Math.round((view.map ? view.map.zoom : view.camera.zoom) * 100)}%</small></span>
             <span aria-hidden="true">↗</span>
           </button>

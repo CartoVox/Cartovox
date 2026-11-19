@@ -50,6 +50,32 @@
   background: var(--accent-dim); color: var(--accent); font-weight: 600;
 }
 
+/* The opening wall: one shelf per world, its best sheet large beside one
+   card per kind. The grid gives way to a column of shelves. */
+.gallery-grid:has(> .gallery-shelf) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+.gallery-shelf { display: grid; gap: var(--space-3); min-width: 0; }
+.gallery-shelf-head {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3);
+  padding-bottom: var(--space-2); border-bottom: 1px solid var(--line);
+}
+.gallery-shelf-head h2 { margin: 0; font-size: var(--text-xl); }
+.gallery-shelf-head span { color: var(--ink-3); font-size: var(--text-base); }
+.gallery-shelf-head .btn { margin-left: auto; }
+.gallery-shelf-body {
+  display: grid; gap: var(--space-4); align-items: start;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 4fr);
+}
+.gallery-shelf-body:not(:has(.gallery-shelf-kinds)) { grid-template-columns: minmax(0, 1fr); max-width: 56rem; }
+.gallery-shelf-kinds {
+  display: grid; gap: var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+.gallery-hero .gallery-card-open { aspect-ratio: 3 / 2; }
+.gallery-hero .gallery-card-body strong { font-size: var(--text-xl); }
+.gallery-kind-line { font-size: var(--text-sm); color: var(--ink-3); }
+.gallery-kind-line b { font-weight: 600; color: var(--accent); }
+.gallery-see-all { justify-self: start; margin-top: var(--space-1); }
+
 /* The lightbox: a look at one sheet, with the ways out of it. */
 .gallery-lightbox {
   width: min(96vw, 1280px); max-height: 94vh; padding: 0; border: 1px solid var(--line-strong);
@@ -80,6 +106,8 @@
 @layer components {
 
   .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  .gallery-shelf-body { grid-template-columns: minmax(0, 1fr); }
+  .gallery-shelf-kinds { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .gallery-toolbar select { min-width: 0; width: 100%; }
   .gallery-toolbar label { flex: 1 1 45%; }
   .gallery-count { margin-left: 0; flex-basis: 100%; }

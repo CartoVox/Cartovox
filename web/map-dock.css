@@ -472,7 +472,7 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
   -webkit-mask: var(--icn) center / contain no-repeat; mask: var(--icn) center / contain no-repeat;
 }
 #tab-studio #map-viewport #map-view-menu > .map-dock-trigger { --icn: var(--icn-layers); }
-#tab-studio #map-viewport #map-tools-menu > .map-dock-trigger { --icn: var(--icn-detail); }
+#tab-studio #map-viewport #map-tools-menu > .map-dock-trigger { --icn: var(--icn-tools); }
 /* The caret points where the menus open: down from a bar near the top. */
 #tab-studio #map-viewport .map-dock-trigger::after { display: inline-block; }
 #tab-studio #map-viewport .map-dock[data-opens="down"] .map-dock-trigger::after { transform: rotate(180deg); }

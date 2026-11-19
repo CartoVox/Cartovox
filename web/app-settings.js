@@ -1433,13 +1433,6 @@
       set('title-screen', prefs.workspace.titleScreen ? 'on' : 'off');
       set('title-sounds', prefs.workspace.titleSounds ? 'on' : 'off');
       syncGenerationControls();
-      const layoutNote = doc.getElementById('settings-layout-summary');
-      const hidden = context.atlasLayout?.hiddenCount?.();
-      if (layoutNote && typeof hidden === 'number') {
-        layoutNote.textContent = hidden
-          ? (hidden === 1 ? t('1 item hidden.') : t('{count} items hidden.', { count: hidden }))
-          : t('Nothing hidden.');
-      }
       // Following the system is only honest if it says what it resolved to.
       const note = doc.getElementById('app-theme-system-note');
       if (note) {
@@ -1617,7 +1610,6 @@
       if (layoutAction) {
         const layout = context.atlasLayout;
         const action = layoutAction.dataset.settingsLayout;
-        if (action === 'open') { close(); layout?.open?.(); return; }
         if (action === 'show-everything') { layout?.showEverything?.(); }
         if (action === 'expand-panels') { layout?.resetCollapsedPanels?.(); }
         syncControls();

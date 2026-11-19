@@ -11,13 +11,9 @@ LAYOUT_STORE = "cartovox.layoutPreferences.v1"
 
 
 def _open_layout(atlas_page):
+    # Layout lives in App settings' Workspace & layout section (1.0).
     page = atlas_page.page
-    launcher_id = (
-        "#layout-mobile-launcher"
-        if atlas_page.viewport["name"] == "compact"
-        else "#layout-launcher"
-    )
-    page.locator(launcher_id).click()
+    page.evaluate("atlasLayout.open()")
     drawer = page.locator("#layout-drawer")
     drawer.wait_for(state="visible")
     return drawer

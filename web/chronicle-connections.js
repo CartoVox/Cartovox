@@ -45,7 +45,7 @@
         ${event.description ? `<p class="chronicle-connection-description">${esc(event.description)}</p>` : ''}
         <div class="chronicle-connection-actions"><button type="button" class="btn btn-ghost btn-sm" data-connection-edit data-i18n="Edit event">Edit event</button><button type="button" class="btn btn-ghost btn-sm" data-connection-map ${event.geometry?.coordinates?.length ? '' : 'disabled'} data-i18n="Show mapped event">Show mapped event</button></div>
         <div class="chronicle-connection-columns"><section aria-label="Places for this event" data-i18n-attrs="aria-label">
-          <label for="chronicle-connection-place" data-i18n="Place for this scene"><svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg> Place for this scene</label>
+          <label for="chronicle-connection-place" data-i18n="Place for this scene"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg> Place for this scene</label>
           <select id="chronicle-connection-place"><option value="" data-i18n="Choose a place…">Choose a place…</option>${choices(named, 'Event connections')}${choices(others, 'Other world places')}</select>
           <p class="side-note" data-keep-note>${esc(named.length ? t('Event connections use recorded names, map targets or the exact mapped point.') : t('No named place is linked to this event. Choose a world place for your scene.'))}</p>
           <p class="side-note" data-keep-note>${esc(data.history.note || '')}</p>

@@ -61,16 +61,6 @@
     { key: 'play.travel-results', selector: '#travel-results, #travel-report', label: 'Journey analysis results', note: 'Solved routes, time, risk, and alternatives' },
     { key: 'play.campaign-footer', selector: '#tab-campaign .campaign-player-footer', label: 'Campaign knowledge lists', note: 'Player-safe known and hidden information' },
   ]);
-  /* Tools shown, as Layout reports it: the depth preference App settings
-     owns (`workspace.surface`). Layout says which is on and links to the
-     one place it is chosen (fresh-eyes walkthrough, Delta V16: two homes
-     for one choice read as two settings). Fixed order, fixed words. */
-  const TOOLS_SHOWN = Object.freeze([
-    Object.freeze({ id: 'essentials', label: 'Essentials',
-      description: 'Essentials: specialist labs and analytical maps wait behind More.' }),
-    Object.freeze({ id: 'everything', label: 'Everything',
-      description: 'Everything: every tool is shown.' }),
-  ]);
   const t = (key, values = {}) => window.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const MAP_TOOL_PANELS = Object.freeze({
@@ -95,7 +85,6 @@
   const workspaceTabs = readWorkspaceTabState();
   const layoutZones = new Map();
   let layoutDiscoveryTimer = null;
-  let layoutLastLauncher = null;
   let layoutGroupsSignature = '';
 
   function readPanelState() {
@@ -1050,20 +1039,6 @@
     updateLayoutGroupCounts();
   }
 
-  function currentToolsShown() {
-    const surface = window.atlasAppSettings?.get?.()?.workspace?.surface;
-    return TOOLS_SHOWN.some(choice => choice.id === surface) ? surface : 'everything';
-  }
-
-  function renderToolsShown() {
-    const current = TOOLS_SHOWN.find(choice => choice.id === currentToolsShown());
-    const description = document.getElementById('layout-tools-shown-description');
-    if (description) {
-      description.dataset.i18n = current.description;
-      description.textContent = t(current.description);
-    }
-  }
-
   function sayLayout(message) {
     const status = document.getElementById('layout-status');
     if (status) status.textContent = message;
@@ -1161,89 +1136,95 @@
     renderLayoutGroups();
   }
 
-  function openLayoutDrawer() {
-    discoverLayoutZones();
-    renderLayoutGroups();
-    renderToolsShown();
-    sayLayout('');
-    document.body.classList.add('layout-drawer-open');
+  /* Layout lives in App settings since 1.0 (Workspace & layout): the rail's
+     own Layout button and its drawer duplicated a section of Settings, and
+     Tools shown was said twice. The panel is built here, once, and moved
+     into the settings dialog when that mounts (app-settings.html is fetched
+     on first open); this file stays its only writer. `layout-drawer-open`
+     means the panel is on screen, so live discovery re-renders it. */
+  function layoutPanelShown() {
+    const dialog = document.getElementById('app-settings');
+    const section = document.getElementById('settings-panel-workspace');
     const drawer = document.getElementById('layout-drawer');
-    drawer?.setAttribute('aria-hidden', 'false');
-    document.querySelectorAll('[data-layout-launcher]')
-      .forEach(launcher => launcher.setAttribute('aria-expanded', 'true'));
-    window.setTimeout(() => document.getElementById('layout-search')?.focus(), 0);
+    return Boolean(dialog && !dialog.hidden && section && !section.hidden
+      && drawer && section.contains(drawer));
   }
 
-  function closeLayoutDrawer({ restoreFocus = true } = {}) {
+  function showLayoutPanel() {
+    discoverLayoutZones();
+    renderLayoutGroups();
+    sayLayout('');
+    document.body.classList.add('layout-drawer-open');
+    document.getElementById('layout-drawer')?.setAttribute('aria-hidden', 'false');
+  }
+
+  function hideLayoutPanel() {
     document.body.classList.remove('layout-drawer-open');
     document.getElementById('layout-drawer')?.setAttribute('aria-hidden', 'true');
-    const launchers = Array.from(document.querySelectorAll('[data-layout-launcher]'));
-    launchers.forEach(launcher => launcher.setAttribute('aria-expanded', 'false'));
-    if (restoreFocus) {
-      const target = layoutLastLauncher?.getClientRects().length
-        ? layoutLastLauncher : launchers.find(launcher => launcher.getClientRects().length);
-      target?.focus();
+  }
+
+  function mountLayoutInSettings() {
+    const host = document.getElementById('settings-layout-host');
+    const drawer = document.getElementById('layout-drawer');
+    if (!host || !drawer || host.contains(drawer)) return Boolean(host && drawer);
+    host.append(drawer);
+    drawer.hidden = false;
+    const dialog = document.getElementById('app-settings');
+    if (dialog && typeof MutationObserver !== 'undefined') {
+      // Settings shows one section at a time and hides itself on close; the
+      // panel follows, so a hidden list is not re-rendered on every change.
+      new MutationObserver(() => {
+        if (layoutPanelShown()) {
+          if (!document.body.classList.contains('layout-drawer-open')) showLayoutPanel();
+        } else if (document.body.classList.contains('layout-drawer-open')) {
+          hideLayoutPanel();
+        }
+      }).observe(dialog, { attributes: true, attributeFilter: ['hidden'], subtree: true });
     }
+    return true;
+  }
+
+  function openLayoutDrawer() {
+    return Promise.resolve(window.atlasAppSettingsSurface?.open?.('workspace')).then(() => {
+      if (!mountLayoutInSettings()) return;
+      showLayoutPanel();
+      document.getElementById('layout-drawer')?.scrollIntoView?.({ block: 'start' });
+      window.setTimeout(() => document.getElementById('layout-search')?.focus(), 0);
+    });
+  }
+
+  function closeLayoutDrawer() {
+    hideLayoutPanel();
+    window.atlasAppSettingsSurface?.close?.();
   }
 
   function buildLayoutCustomizer() {
-    const makeLauncher = (id, className, label = true) => {
-      const button = document.createElement('button');
-      button.id = id;
-      button.className = className;
-      button.type = 'button';
-      button.dataset.layoutLauncher = 'true';
-      button.setAttribute('aria-controls', 'layout-drawer');
-      button.setAttribute('aria-expanded', 'false');
-      button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-panel"></use></svg>'
-        + (label ? '<span data-i18n="Layout">Layout</span>' : '')
-        + '<span class="layout-hidden-count" data-layout-hidden-count hidden></span>';
-      return button;
-    };
-    const launcher = makeLauncher('layout-launcher', 'layout-launcher');
-    const mobileLauncher = makeLauncher('layout-mobile-launcher', 'layout-mobile-launcher');
-    const recoveryLauncher = makeLauncher(
-      'layout-recovery-launcher', 'layout-recovery-launcher', false);
+    // Hiding the top bar hides the settings button with it. This handle is
+    // fixed to the viewport, so it stays the way back to Layout.
+    const recoveryLauncher = document.createElement('button');
+    recoveryLauncher.id = 'layout-recovery-launcher';
+    recoveryLauncher.className = 'layout-recovery-launcher';
+    recoveryLauncher.type = 'button';
+    recoveryLauncher.dataset.layoutLauncher = 'true';
+    recoveryLauncher.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-panel"></use></svg>'
+      + '<span class="layout-hidden-count" data-layout-hidden-count hidden></span>';
 
-    const backdrop = document.createElement('button');
-    backdrop.type = 'button';
-    backdrop.className = 'layout-drawer-backdrop';
-    backdrop.setAttribute('aria-label', t('Close layout'));
-    backdrop.tabIndex = -1;
-
-    const drawer = document.createElement('aside');
+    const drawer = document.createElement('section');
     drawer.id = 'layout-drawer';
     drawer.className = 'layout-drawer';
-    drawer.setAttribute('role', 'dialog');
-    drawer.setAttribute('aria-modal', 'false');
+    drawer.hidden = true;
     drawer.setAttribute('aria-hidden', 'true');
-    drawer.setAttribute('aria-labelledby', 'layout-title');
+    drawer.setAttribute('aria-labelledby', 'layout-preset-title');
     const presetButtons = LayoutPresets.PRESETS.map(preset => `
       <button type="button" class="layout-preset-choice"
               data-layout-preset="${preset.id}" aria-pressed="false">
         ${preset.label}
       </button>`).join('');
-    /* Three ways to make CartoVox simpler, named apart (see surface-depth.js):
-       Tools shown is the first thing here, said with a way to the App
-       settings section that chooses it, so it has one home. Panel
-       arrangement is the presets; the list under it hides one panel at a
-       time. Build output is Create's to ask. The order is fixed. */
+    /* Two ways to make CartoVox simpler live here, named apart (see
+       surface-depth.js): Panel arrangement is the presets; the list under it
+       hides one panel at a time. Tools shown is the Settings field above
+       this panel; Build output is Create's to ask. */
     drawer.innerHTML = `
-      <header class="layout-drawer-head">
-        <div><span class="eyebrow" data-i18n="Your workspace">Your workspace</span><h2 id="layout-title" data-i18n="Layout">Layout</h2></div>
-        <button type="button" class="icon-btn" data-layout-close data-panel-close
-                aria-label="Close layout" data-i18n-attrs="aria-label">&times;</button>
-      </header>
-      <section id="layout-tools-shown" class="layout-preset-picker layout-tools-shown"
-               aria-labelledby="layout-tools-shown-title">
-        <div class="layout-preset-head">
-          <div><span class="eyebrow" data-i18n="Tools shown">Tools shown</span>
-            <strong id="layout-tools-shown-title" data-i18n="How much of CartoVox to show">How much of CartoVox to show</strong></div>
-        </div>
-        <p id="layout-tools-shown-description" class="layout-preset-description"></p>
-        <button type="button" class="btn btn-ghost btn-sm" data-open-app-settings-section="workspace"
-                data-i18n="Change in App settings">Change in App settings</button>
-      </section>
       <section id="layout-preset-picker" class="layout-preset-picker"
                aria-labelledby="layout-preset-title">
         <div class="layout-preset-head">
@@ -1271,6 +1252,8 @@
       <div class="layout-drawer-intro">
         <p id="layout-summary" data-i18n="Every panel is visible">Every panel is visible</p>
         <button type="button" class="btn btn-ghost btn-sm" data-layout-reset data-i18n="Show all panels">Show all panels</button>
+        <button type="button" class="btn btn-ghost btn-sm"
+                data-settings-layout="expand-panels" data-i18n="Expand default panels">Expand default panels</button>
       </div>
       <label class="layout-search-field">
         <svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
@@ -1281,31 +1264,16 @@
         <span><strong data-i18n="Expert customization">Expert customization</strong></span>
       </label>
       <div id="layout-groups" class="layout-groups"></div>
-      <footer class="layout-drawer-foot">
+      <p class="layout-drawer-foot">
         <span id="layout-status" class="layout-status" role="status"
               aria-live="polite" data-panel-status></span>
-        <button type="button" class="text-btn" data-open-app-settings data-i18n="App settings">App settings</button>
         <span><kbd>${/Mac/.test(navigator.platform) ? '⌘' : 'Ctrl'} ⇧ L</kbd></span>
-      </footer>`;
-    const headerActions = document.querySelector('.header-actions');
-    // Search heads the rail's lower group; Layout comes next.
-    const railSearch = headerActions?.querySelector('#rail-search');
-    if (railSearch) railSearch.after(launcher);
-    else if (headerActions) headerActions.prepend(launcher);
-    else document.body.appendChild(launcher);
-    document.querySelector('.workspace-nav')?.appendChild(mobileLauncher);
-    document.body.append(backdrop, drawer, recoveryLauncher);
-    // Presets and panel choices share one scroll area. A preview must not
-    // consume the only scrollable space and strand the panel list below it.
-    const scroll = document.createElement('div');
-    scroll.className = 'layout-drawer-scroll';
-    const search = drawer.querySelector('.layout-search-field');
-    const head = drawer.querySelector('.layout-drawer-head');
-    const foot = drawer.querySelector('.layout-drawer-foot');
-    for (const child of [...drawer.children]) {
-      if (![head, search, foot].includes(child)) scroll.append(child);
-    }
-    head.after(search, scroll);
+      </p>`;
+    document.body.append(drawer, recoveryLauncher);
+    window.addEventListener('atlas:settings-mounted', () => {
+      // The fragment's markup is in place a moment before its controller.
+      window.setTimeout(mountLayoutInSettings, 0);
+    });
   }
 
   function setupLayoutCustomizer() {
@@ -1320,20 +1288,9 @@
     window.addEventListener('atlas:interface-language-changed', updateLayoutLauncher);
 
     document.querySelectorAll('[data-layout-launcher]').forEach(launcher => {
-      launcher.addEventListener('click', event => {
-        layoutLastLauncher = event.currentTarget;
-        if (document.body.classList.contains('layout-drawer-open')) closeLayoutDrawer();
-        else openLayoutDrawer();
-      });
+      launcher.addEventListener('click', () => { openLayoutDrawer(); });
     });
-    document.querySelector('.layout-drawer-backdrop')?.addEventListener('click', () => closeLayoutDrawer());
     document.getElementById('layout-drawer')?.addEventListener('click', event => {
-      // App settings opens itself on the same click (app-settings.js);
-      // Layout steps out of its way.
-      if (event.target.closest('[data-open-app-settings-section]')) {
-        closeLayoutDrawer({ restoreFocus: false });
-        return;
-      }
       const preset = event.target.closest('[data-layout-preset]');
       if (preset) {
         previewLayoutPreset(preset.dataset.layoutPreset);
@@ -1362,14 +1319,6 @@
           toggle.getAttribute('aria-checked') === 'true');
         return;
       }
-      // Hiding the top bar hides the settings launcher with it. This handle is
-      // fixed to the viewport, so it stays the way back to both.
-      if (event.target.closest('[data-open-app-settings]')) {
-        closeLayoutDrawer({ restoreFocus: false });
-        window.atlasAppSettingsSurface?.open();
-        return;
-      }
-      if (event.target.closest('[data-layout-close]')) closeLayoutDrawer();
       if (event.target.closest('[data-layout-reset]')) {
         markLayoutCustom();
         layoutHidden.clear();
@@ -1388,21 +1337,13 @@
         document.getElementById('layout-groups')?.scrollIntoView({block: 'start'});
       }
     });
-    window.addEventListener('atlas:preferences-changed', renderToolsShown);
     document.addEventListener('keydown', event => {
       if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'l') {
         event.preventDefault();
-        layoutLastLauncher = Array.from(document.querySelectorAll('[data-layout-launcher]'))
-          .find(launcher => launcher.getClientRects().length) || null;
-        if (document.body.classList.contains('layout-drawer-open')) closeLayoutDrawer();
+        if (layoutPanelShown()) closeLayoutDrawer();
         else openLayoutDrawer();
-        return;
-      }
-      if (event.key === 'Escape' && document.body.classList.contains('layout-drawer-open')) {
-        closeLayoutDrawer();
       }
     });
-
     const main = document.querySelector('.main-content');
     if (main && typeof MutationObserver !== 'undefined') {
       new MutationObserver(records => {
