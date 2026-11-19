@@ -321,7 +321,9 @@
             fetch: (...args) => window.fetch(...args),
             setTimeout: (callback, delay) => window.setTimeout(callback, delay),
             clearTimeout: timer => window.clearTimeout(timer),
-            inputs: () => actions.generationInputs(),
+            // Drawing the map is a read. Collecting the form also saves it,
+            // which could recreate a draft just cleared by Start a new brief.
+            inputs: () => actions.generationInputs({ brief: state.activeBrief || null }),
             seed: () => actions.generationSeedValue?.(),
             preset: () => state.activePreset || 'balanced',
           }).init();

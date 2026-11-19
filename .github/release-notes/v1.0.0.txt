@@ -398,7 +398,8 @@ since Delta V16.
   question before a search. A word that would replace something you set by
   hand waits for you with Use this.
 - Your world so far is a real map now: a moment after you stop typing, it
-  redraws a quick map of your seed with everything your brief says.
+  redraws a quick map of your seed with everything your brief says. Starting
+  a new brief keeps the saved draft clear while the new map draws.
 - Search candidates on Describe always starts the search. It no longer
   stops on an empty "Ready to search" page that needed a second press.
 - Candidate pictures are lit relief maps with smooth coasts, in the atlas's

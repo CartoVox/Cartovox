@@ -94,7 +94,18 @@ def test_an_earlier_roster_is_shown_asked_about_and_removed_from_the_build(atlas
 def test_start_a_new_brief_empties_every_create_input_and_undo_brings_it_back(atlas_page, tmp_path):
     page = _describe(atlas_page)
     page.locator("#brief-tab-story").click()
-    page.locator("#brief-thesis").fill("A cold sea between two quarrelling crowns.")
+    thesis = "A cold sea between two quarrelling crowns."
+
+    def preview_of(text):
+        def matches(request):
+            if request.method != "POST" or not request.url.endswith("/api/preview"):
+                return False
+            payload = request.post_data_json
+            return (payload.get("brief") or {}).get("thesis") == text
+        return matches
+
+    with page.expect_request(preview_of(thesis)):
+        page.locator("#brief-thesis").fill(thesis)
     page.locator("#brief-tab-peoples").click()
     page.locator("#btn-add-realm").click()
     page.locator('#nation-brief-realms [data-realm-field="name"]').fill("Corvane")
@@ -103,14 +114,17 @@ def test_start_a_new_brief_empties_every_create_input_and_undo_brings_it_back(at
     page.locator("#btn-reset-create-defaults").click()
     dialog = page.locator("#text-input-modal")
     expect(dialog).to_contain_text("Start a new brief?")
-    dialog.get_by_role("button", name="Start a new brief", exact=True).click()
-    page.wait_for_function("document.getElementById('brief-thesis').value === ''")
+    # Drawing the cleared sheet must leave storage empty too.
+    with page.expect_request(preview_of("")):
+        dialog.get_by_role("button", name="Start a new brief", exact=True).click()
+    # The roster and text fields clear before the asynchronous draft reset finishes.
+    undo = page.locator("#create-new-brief-undo")
+    expect(undo).to_be_visible()
+    expect(page.locator("#brief-thesis")).to_have_value("")
     expect(page.locator("#nation-brief-realms [data-realm-index]")).to_have_count(0)
     assert page.evaluate("nationBriefDomain.payload()") is None
     assert _stored(page) == []
     expect(page.locator("#create-remembered")).to_be_hidden()
-    undo = page.locator("#create-new-brief-undo")
-    expect(undo).to_be_visible()
     expect(undo).to_contain_text("A new brief is started.")
     page.screenshot(path=str(tmp_path / f"new-brief-undo-{atlas_page.viewport['name']}.png"))
 
