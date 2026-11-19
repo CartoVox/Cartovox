@@ -2788,15 +2788,14 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
 :where(body.create-workspace-ready) #tab-explorer .create-choose-checks li.left-out > span { color: var(--ink-3); }
 
 :where(body.create-workspace-ready) #tab-explorer .create-choose-checks em {
-  margin-left: 6px;
   color: var(--ink-3);
-  font: normal 400 var(--text-xs)/1.35 var(--mono);
+  font: normal 400 var(--text-sm)/1.35 var(--sans);
 }
 
-/* Must, Prefer or Avoid before each check's words. */
+/* "If possible" or "Avoid" before a check's words; a must says nothing. */
 :where(body.create-workspace-ready) #tab-explorer .create-choose-checks .check-mode {
-  color: var(--ink-3);
-  font: 500 var(--text-xs)/1.35 var(--mono);
+  color: var(--ink-2);
+  font: 600 var(--text-sm)/1.35 var(--sans);
 }
 
 :where(body.create-workspace-ready) #tab-explorer .create-choose-stories {
@@ -5627,6 +5626,13 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   grid-row: 1 / span 4;
   align-self: center;
   margin: 0;
+}
+/* At 80px a whole coast read the same at every size, so each picture is
+   shown close up on one stretch of rivers and hills: Sketch soft, Quick
+   finer, Full crisp. The picture is the same world at each size's grid. */
+:where(body.create-workspace-ready) #tab-explorer .create-build-side .create-make-art > img {
+  transform: scale(2.75);
+  transform-origin: 70% 62%;
 }
 :where(body.create-workspace-ready) #tab-explorer .create-build-side .create-make-option > :not(input, .create-make-art) {
   grid-column: 2;

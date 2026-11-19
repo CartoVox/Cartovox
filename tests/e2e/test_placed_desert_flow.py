@@ -105,4 +105,4 @@ def test_the_testers_desert_is_applied_searched_shown_built_and_kept(atlas_page)
     # The world's own summary lists it among the saved-world checks.
     listed = page.locator(".saved-story-checks li").filter(has_text="Placed desert")
     listed.first.wait_for(state="attached")
-    assert "Saved-world check" in listed.first.text_content()
+    assert "Kept:" in listed.first.text_content()

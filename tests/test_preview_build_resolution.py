@@ -50,3 +50,27 @@ def test_preview_refuses_unknown_tiers(tier):
         response = post_preview(dict(seed=991, tier=tier), {}, {})
     assert response.status == 400
     draw.assert_not_called()
+
+
+def test_picture_scale_covers_the_screen_without_passing_the_cap():
+    from world.preview import LIT_RELIEF_SCALE, MAX_PICTURE_WIDTH, picture_scale
+
+    assert picture_scale(720) == LIT_RELIEF_SCALE
+    assert picture_scale(720, 'wide') == LIT_RELIEF_SCALE
+    assert picture_scale(720, 1440) == 2
+    assert picture_scale(720, 3400) == 4  # a 2560 screen at 2x: 1,700 px box
+    assert picture_scale(1440, 3400) == MAX_PICTURE_WIDTH // 1440
+    assert picture_scale(360, 200) == 1
+
+
+def test_a_picture_for_the_screen_changes_the_picture_not_the_measurements():
+    import base64
+    import io
+
+    from PIL import Image
+
+    small = generate_preview(991, width=96, height=48)
+    large = generate_preview(991, width=96, height=48, picture_width=400)
+    assert small['metrics'] == large['metrics'] and small['stats'] == large['stats']
+    width = Image.open(io.BytesIO(base64.b64decode(large['thumbnail'].split(',', 1)[1]))).width
+    assert width == 96 * 5

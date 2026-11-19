@@ -279,6 +279,9 @@ def post_preview(body: Body, _params: Mapping[str, str],
     preset = body.get("preset", "balanced")
     width = body.get("width", 720)
     height = body.get("height", 360)
+    # The width the picture shows at, in device pixels: the picture is drawn
+    # for it; the grid and its measurements are not touched.
+    picture = {"picture_width": body["picture_width"]} if body.get("picture_width") else {}
     # The build's own structural inputs, read the way the search reads them:
     # a preview of a seed is the world that seed builds, drawn smaller.
     inputs = structural_inputs(body)
@@ -298,7 +301,8 @@ def post_preview(body: Body, _params: Mapping[str, str],
                                    climate_zones=zones["applied"],
                                    measured_zones=zones["measured"],
                                    region_briefs=normalised.get("region_briefs"),
-                                   mountain_guide=normalised.get("mountain_guide") or None)
+                                   mountain_guide=normalised.get("mountain_guide") or None,
+                                   **picture)
         preview["contract"] = evaluate_brief_contract(
             normalised, preview["metrics"], inputs["planet_profile"],
             effective_config=compose(normalised, inputs["planet_profile"], inputs["overrides"])["config"])
@@ -312,7 +316,7 @@ def post_preview(body: Body, _params: Mapping[str, str],
         preview = generate_preview(seed, preset=preset, width=width,
                                    height=height, overrides=overrides,
                                    **({"tier": tier} if tier is not None else {}),
-                                   tectonic_intent=intent)
+                                   tectonic_intent=intent, **picture)
     preview["inputs_hash"] = inputs_hash(inputs)
     return JsonResponse(preview)
 

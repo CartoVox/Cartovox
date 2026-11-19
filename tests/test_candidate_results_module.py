@@ -446,14 +446,15 @@ def test_a_check_row_says_must_prefer_or_avoid_what_was_measured_and_what_was_wa
         missed:controller.fitSummary(preferred)}}));
     """)
     must, prefer, avoid, unread = result['rows']
-    assert '<b class="check-mode">Must</b> tropical — measured 34.1%' in must
-    assert '<em>wanted ≥ 30%</em>' in must and 'class="pass"' in must
-    assert '<b class="check-mode">Prefer</b> inner sea — measured 0.2M km²' in prefer
+    # A must is the plain case; the line reads as a sentence, not a form.
+    assert '<span>✓</span>tropical: 34.1%' in must and 'check-mode' not in must
+    assert '<em>(you asked for ≥ 30%)</em>' in must and 'class="pass"' in must
+    assert '<b class="check-mode">If possible:</b> inner sea: 0.2M km²' in prefer
     assert 'class="miss"' in prefer
-    assert 'measured 1 major continent' in avoid
-    assert '<em>wanted not exactly 1 major continent</em>' in avoid
+    assert ': 1 major continent' in avoid and '<b class="check-mode">Avoid:</b>' in avoid
+    assert '<em>(you asked for not exactly 1 major continent)</em>' in avoid
     # Unread words keep their own "Avoid:", said once, and are left to you.
-    assert '<b class="check-mode">Avoid</b> dragons' in unread
+    assert '<b class="check-mode">Avoid:</b> dragons' in unread
     assert 'Avoid: dragons' not in unread and 'measured' not in unread
     assert '<em>left to you</em>' in unread and 'class="unscored"' in unread
     assert 'data-check="range-1"' in must

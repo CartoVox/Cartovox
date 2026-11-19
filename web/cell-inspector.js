@@ -21,11 +21,9 @@
     // from the messages the cell and climate-why routes send beside their
     // English (world/ui_text.py sidecars); in English, the answer itself.
     const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
+    // How much each piece of evidence weighs, said as a reader would.
     const ROLE_LABELS = Object.freeze({
-      decisive: 'Decisive', supporting: 'Supporting', uncertain: 'Uncertain',
-    });
-    const WATER_BODY_WORDS = Object.freeze({
-      lake: 'lake', ocean: 'ocean', land: 'land', water: 'water',
+      decisive: 'Main reason', supporting: 'Also matters', uncertain: 'Not worked out',
     });
 
     function create(context = {}) {
@@ -479,7 +477,7 @@
             <p>${escapeHtml(target.summary)}</p>
           </div>
           <div class="cell-causal-evidence">${evidence}</div>
-          <p class="cell-grid-note"><strong data-i18n="Boundary:">Boundary:</strong> ${escapeHtml(target.limitation)}</p>
+          <p class="cell-grid-note"><strong data-i18n="What this cannot tell you:">What this cannot tell you:</strong> ${escapeHtml(target.limitation)}</p>
           <div class="cell-why-actions" aria-label="Why-here author actions" data-i18n-attrs="aria-label">
             <button type="button" class="btn btn-ghost btn-sm"
               data-why-action="accept" data-why-target="${escapeHtml(target.id)}" data-i18n="Accept evidence">
@@ -519,8 +517,8 @@
         return `
           <section id="cell-section-why-here" class="cell-why-here" tabindex="-1">
             <h4 data-i18n="Why here?">Why here?</h4>
-            <label class="cell-why-target-label" for="cell-why-target" data-i18n="Explain selected subject">
-              Explain selected subject
+            <label class="cell-why-target-label" for="cell-why-target" data-i18n="Explain">
+              Explain
             </label>
             <select id="cell-why-target" class="input">${options}</select>
             <div id="cell-why-here-content">${whyHereDetail(preferred)}</div>
@@ -804,9 +802,11 @@
         if (elements.cellInspectorTitle) {
           // A built island is the author's own ground, titled by its name,
           // not by the natural region round it as plain land.
+          // The place's own name: "Open ocean · ocean" said the water twice
+          // and "· land" said nothing the name did not.
           elements.cellInspectorTitle.textContent = s.built_island && !isWater
             ? `${s.built_island.name || t('Built island')} · ${t('Built ground')}`
-            : `${(isWater ? e.biome : nr.name || e.biome) || t('Unclassified')} · ${t(WATER_BODY_WORDS[s.water_body || s.kind] || s.water_body || s.kind || 'unknown')}`;
+            : (isWater ? e.biome : nr.name || e.biome) || t('Unclassified');
         }
         if (!elements.cellInspectorBody) return;
         // A settlement at this cell gets the same place-action row as its
@@ -1013,7 +1013,7 @@
             <h4 data-i18n="Why is the climate here?">Why is the climate here?</h4>
             <button type="button" id="cell-why-run" class="btn btn-ghost btn-sm" data-i18n="Explain this cell">Explain this cell</button>
           </section>
-          <p class="cell-grid-note">${escapeHtml(t('Grid cell {row}, {column} · centre {latitude}, {longitude}', {
+          <p class="cell-grid-note">${escapeHtml(t('Square {row}, {column} of the world grid · centre {latitude}, {longitude}', {
             row: data.coordinates.row + 1, column: data.coordinates.column + 1,
             latitude: `${decimalText(Math.abs(data.coordinates.cell_center_latitude).toFixed(2))}°${data.coordinates.cell_center_latitude >= 0 ? 'N' : 'S'}`,
             longitude: `${decimalText(Math.abs(data.coordinates.cell_center_longitude).toFixed(2))}°${data.coordinates.cell_center_longitude >= 0 ? 'E' : 'W'}`,

@@ -1853,11 +1853,11 @@ def test_choose_shows_the_checks_at_the_size_a_quick_build_simulates(browser):
         changed = page.locator("#create-choose-checks li.changed")
         assert changed.count() == 1, "a share that moved but still passes is no change"
         assert changed.text_content() == (
-            "≠Major continent variety — on the card: 3; at this detail: 2")
+            "≠Major continent variety: 3 on the card, 2 at this size")
         # The share moved too: said, in its own row, as a number that moved.
         moved = page.locator("#create-choose-checks li.moved")
-        assert moved.text_content() == ("→No overwhelming landmass — on the card: 48%; "
-                                        "at this detail: 51%; this bound still passes")
+        assert moved.text_content() == ("→No overwhelming landmass: 48% on the card, "
+                                        "51% at this size (still what you asked for)")
         assert "2" in page.locator("#create-choose-figures").inner_text()
         assert page.script_errors == []
     finally:

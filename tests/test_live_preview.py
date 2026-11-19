@@ -17,7 +17,7 @@ import pytest
 
 from generate import build_world
 from world.config import CONFIG
-from world.live_preview import (FIELD_FILES, FRAMES, PREVIEW_DIRNAME, SEA_RGB, WATER_RGB,
+from world.live_preview import (FIELD_FILES, FRAMES, PACK_ICE_RGB, PREVIEW_DIRNAME, SEA_RGB, WATER_RGB,
                                  biome_frame, climate_frame, discard_pictures, emitter)
 from world.sphere import Grid
 
@@ -204,7 +204,8 @@ def test_the_frame_is_described_rather_than_left_as_a_bare_image():
     presentation = (Path(__file__).resolve().parents[1] / "web" / "job-presentation.js").read_text(
         encoding="utf-8")
     assert "drawn while the world builds" in presentation
-    assert "Provisional picture {index} of {count}" in presentation
+    assert "Still taking shape" in presentation
+    assert "Provisional picture" not in presentation
 
 
 # --- the stages added for streaming --------------------------------------------
@@ -228,6 +229,21 @@ def test_the_climate_frame_whitens_frozen_ground_and_greens_wet_ground(tmp_path)
     assert wet[1] > wet[0] and wet[1] > wet[2]     # rain reads green
     assert dry[0] > dry[2]                         # dry ground reads tan
     assert tuple(pixels[3, 7]) == SEA_RGB          # a warm sea stays flat
+    # A frozen sea is pack ice, not a grey fade between sea and ice.
+    assert tuple(pixels[0, 7]) == PACK_ICE_RGB
+
+
+def test_a_cool_sea_short_of_pack_ice_stays_open_water(tmp_path):
+    from PIL import Image
+
+    grid = Grid(8, 4, CONFIG.radius_km)
+    land = np.zeros((4, 8), dtype=bool)
+    temperature = np.array([[-20.0] * 8, [-5.0] * 8, [5.0] * 8, [25.0] * 8])
+    path = climate_frame(str(tmp_path), grid, np.full((4, 8), -3000.0), land,
+                         temperature, np.zeros((4, 8)))
+    pixels = np.asarray(Image.open(tmp_path / path).convert("RGB"))
+    rows = [tuple(pixels[row, 3]) for row in range(4)]
+    assert rows == [PACK_ICE_RGB, SEA_RGB, SEA_RGB, SEA_RGB]
 
 
 def test_the_biome_frame_draws_the_rivers_and_lakes_on_land_only(tmp_path):

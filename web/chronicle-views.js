@@ -76,7 +76,7 @@
       const right = ((row.end ?? row.start) - min) / width * 100;
       return `<li>${button(row)}<div class="gantt-track" aria-hidden="true"><i class="${row.end === null ? 'gantt-point' : 'gantt-bar'}" style="left:${left}%;width:${Math.max(0, right-left)}%"></i></div></li>`;
     }).join('');
-    return `<p class="side-note">${esc(t('Years {min}–{max}. Bars show explicit durations; dots mark events without an end year. Persistent consequences remain recorded in the event.', {min, max}))}</p><ol class="date-gantt">${plotted}</ol>${list.some(row => row.start === null) ? `<h4 data-i18n="Undated">Undated</h4>${timeline(list.filter(row => row.start === null))}` : ''}`;
+    return `<p class="side-note">${esc(t('Years {min}–{max}. Bars show how long events lasted; dots mark events with no end year. Lasting effects stay noted in each event.', {min, max}))}</p><ol class="date-gantt">${plotted}</ol>${list.some(row => row.start === null) ? `<h4 data-i18n="Undated">Undated</h4>${timeline(list.filter(row => row.start === null))}` : ''}`;
   }
   /* One bar per character from birth to death (to the last dated year for
      the living), with a dot at each Chronicle event they take part in and
@@ -237,5 +237,73 @@
   }
   // For tests: the people the ages are read from.
   const setPeople = list => { people = peopleBy(list); };
-  return {rows,date,timeline,gantt,lifelinesMarkup,ageIn,setPeople,monthBlocks,calendarMarkup,festivalsOn,create};
+
+  /* ---- Map labels: placed, never cut ----------------------------------
+     The Chronicle map used to write every event's title to the right of
+     its dot, cut at 35 characters with "…": names ran into each other and
+     off the sheet. Each title is now wrapped onto at most a few short lines
+     and placed greedily, in the given order, at the first of eight spots
+     round its dot that stays on the sheet and clear of every dot and of
+     the labels placed before it. A title with no free spot is left off the
+     map rather than drawn over another; its dot keeps the full title as
+     its tooltip, and the list beside the map names it. Sizes are in the
+     sheet's own units (the overlay's 1000 x 500 viewBox). */
+  const LABEL = Object.freeze({font: 10.5, lineHeight: 1.2, charWidth: 0.56, gap: 3, pad: 2});
+
+  function wrapLabel(text, maxChars = 24, maxLines = 3) {
+    const words = String(text ?? '').trim().split(/\s+/).filter(Boolean);
+    const lines = [];
+    for (const word of words) {
+      const last = lines[lines.length - 1];
+      if (last !== undefined && (last + ' ' + word).length <= maxChars) lines[lines.length - 1] = `${last} ${word}`;
+      else lines.push(word);
+    }
+    // Too many lines at this width: a wider measure, never a cut.
+    return lines.length > maxLines && maxChars < 40 ? wrapLabel(text, maxChars + 8, maxLines) : lines;
+  }
+
+  function placeLabels(points, {width = 1000, height = 500, font = LABEL.font} = {}) {
+    const line = font * LABEL.lineHeight;
+    const overlaps = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+    // Every dot is ground no label may cover.
+    const taken = points.map(point => {
+      const r = (Number(point.radius) || 7) + 1;
+      return {x0: point.x - r, x1: point.x + r, y0: point.y - r, y1: point.y + r};
+    });
+    return points.map((point, index) => {
+      const lines = wrapLabel(point.text);
+      if (!lines.length) return null;
+      const w = Math.max(...lines.map(row => row.length)) * font * LABEL.charWidth + LABEL.pad * 2;
+      const h = lines.length * line + LABEL.pad * 2;
+      const r = (Number(point.radius) || 7) + LABEL.gap;
+      const {x, y} = point;
+      // Right, left, above, below, then the four corners.
+      const spots = [
+        [x + r, y - h / 2, 'start'], [x - r - w, y - h / 2, 'end'],
+        [x - w / 2, y - r - h, 'middle'], [x - w / 2, y + r, 'middle'],
+        [x + r * 0.7, y - r * 0.7 - h, 'start'], [x + r * 0.7, y + r * 0.7, 'start'],
+        [x - r * 0.7 - w, y - r * 0.7 - h, 'end'], [x - r * 0.7 - w, y + r * 0.7, 'end'],
+      ];
+      for (const [left, top, anchor] of spots) {
+        const box = {x0: left, x1: left + w, y0: top, y1: top + h};
+        if (box.x0 < 0 || box.y0 < 0 || box.x1 > width || box.y1 > height) continue;
+        if (taken.some((other, at) => at !== index && overlaps(box, other))) continue;
+        taken.push(box);
+        const textX = anchor === 'start' ? left + LABEL.pad : anchor === 'end' ? left + w - LABEL.pad : left + w / 2;
+        return {index, lines, anchor, x: textX, y: top + LABEL.pad + font * 0.85, lineHeight: line, box};
+      }
+      return null;
+    });
+  }
+
+  function labelMarkup(placed, className = 'chronicle-event-label') {
+    if (!placed) return '';
+    const x = placed.x.toFixed(1);
+    const spans = placed.lines.map((row, at) =>
+      `<tspan x="${x}"${at ? ` dy="${placed.lineHeight.toFixed(1)}"` : ''}>${esc(row)}</tspan>`).join('');
+    return `<text class="${esc(className)}" x="${x}" y="${placed.y.toFixed(1)}" text-anchor="${placed.anchor}">${spans}</text>`;
+  }
+
+  return {rows,date,timeline,gantt,lifelinesMarkup,ageIn,setPeople,monthBlocks,calendarMarkup,festivalsOn,create,
+    wrapLabel,placeLabels,labelMarkup};
 }));

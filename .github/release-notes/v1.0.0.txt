@@ -739,6 +739,19 @@ since Delta V16.
   your chosen projection with their key in the map's own key panel. The
   picture a new world finishes building on is this map too.
 
+- The World overview tells you, in plain words, how the world you built
+  compares with the preview you picked ("The finished world kept all 3 of
+  the things its preview showed"), and each of your wishes reads "Kept" or
+  "Missed" with what you asked for, without grid sizes or notes about
+  structural estimates.
+- Clicking a place on the map gives plain words: the panel is headed
+  "Place on the map" with the place's own name (no more "Open ocean ·
+  ocean"), each reason is marked "Main reason", "Also matters" or "Not
+  worked out", explanations say "This is sea…" or "This is a lake…"
+  instead of "this cell's class follows…", and the evidence and map labels
+  read "Measured in your world", "Worked out from your world", "A rough
+  estimate" and "A reasoned guess".
+
 ## Editing a built world
 
 - A terrain edit rebuilt locally leaves deltas, sandbars, lagoons and reefs
@@ -1143,6 +1156,18 @@ since Delta V16.
   will be, and the Climate panel moves them on a built disc. A disc left at
   its usual settings is built exactly as before.
 
+- Create's Build step speaks plainly. Each check reads as a sentence
+  ("Largest landmass share: 29.8% (you asked for at most 55%)") rather than
+  a mono "Must … measured … wanted" line, preferences say "If possible", and
+  the note under them simply says the finished world is measured again. The
+  "collectible edition draw" box is now "Surprise me", which says what it
+  does. Each size's picture shows a close-up of its own detail, so Sketch,
+  Quick and Full no longer look identical, and the large preview is drawn
+  for your screen's pixels instead of being enlarged from a small map.
+- While a world builds, its pictures are captioned "Still taking shape"
+  instead of "Provisional picture 2 of 4", and the frozen poles on the rain
+  and warmth picture are crisp pack ice rather than grey blurred bands.
+
 ## Imported and drawn worlds
 
 - A world built from a drawing or imported picture follows the coastline you
@@ -1277,6 +1302,14 @@ since Delta V16.
   scale and legend beside the map rather than below it. "Initialize from
   Lore" is now "Begin from the world's history", and "Refresh Lore events"
   is "Bring in new Compendium events".
+
+- The Chronicle's map places each event's name where it has room: names no
+  longer run into each other or off the edge, long names wrap onto short
+  lines instead of being cut with "…", and a name with no free room is left
+  to its dot's tooltip and the list. The list beside the map wraps long
+  titles in full, and its small print says "not yet accepted", "on the map"
+  and "lasts into later eras" instead of engine words; "Persistent
+  consequences" is now "Show lasting events from earlier eras".
 
 ## Saving, updating and the Library
 

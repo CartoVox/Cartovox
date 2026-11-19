@@ -193,6 +193,30 @@ def _upsample(field: np.ndarray, scale: int) -> np.ndarray:
 #: the land between cells instead of stepping with them.
 LIT_RELIEF_SCALE = 2
 
+#: The widest picture a preview asked for its screen's pixels is drawn at.
+MAX_PICTURE_WIDTH = 3200
+
+
+def picture_scale(grid_width: int, picture_width: Any = None) -> int:
+    """How many times the grid's size a card picture is drawn.
+
+    Without ``picture_width`` it is :data:`LIT_RELIEF_SCALE`. With it (the
+    width the picture shows at, in device pixels), the smallest whole
+    factor that covers it, so a 2560 screen gets a picture at its own
+    pixels rather than a soft enlargement; never above
+    :data:`MAX_PICTURE_WIDTH` and never below one. Only the picture
+    changes: the grid, and every number measured on it, is the same.
+    """
+    try:
+        wanted = float(picture_width)
+    except (TypeError, ValueError):
+        return LIT_RELIEF_SCALE
+    if not np.isfinite(wanted) or wanted <= 0:
+        return LIT_RELIEF_SCALE
+    width = max(1, int(grid_width))
+    ceiling = max(1, MAX_PICTURE_WIDTH // width)
+    return int(max(1, min(ceiling, int(np.ceil(wanted / width)))))
+
 
 def _carry_up(picture: Image.Image, base: Image.Image, painted: Image.Image) -> Image.Image:
     """``picture`` (drawn finer than the grid) with what painting changed of
@@ -409,9 +433,14 @@ def generate_preview(
     region_briefs: Optional[List[Dict[str, Any]]] = None,
     tier: Optional[str] = None,
     mountain_guide: Optional[Dict[str, Any]] = None,
+    picture_width: Optional[int] = None,
 ) -> Dict[str, Any]:
     """
     Generate a fast preview of a world in ~0.3-0.6 seconds.
+
+    ``picture_width`` is the width the picture will show at in device
+    pixels (:func:`picture_scale`); it changes the picture, never the grid
+    or what is measured.
 
     ``tectonic_intent`` is the author's tectonic drawing as the build will
     read it (``generation_inputs.intent_as_built``), or None.
@@ -593,7 +622,8 @@ def generate_preview(
             "are approximate and still require suitable land and climate.")
 
     if include_image:
-        img = render_lit_relief(grid, elev, land)
+        img = render_lit_relief(grid, elev, land,
+                                scale=picture_scale(grid.w, picture_width))
         overlaid = (placed_climates is not None or region_tint is not None
                     or cfg.illumination_mode == "fixed")
         if overlaid:

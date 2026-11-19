@@ -270,6 +270,13 @@ def relief_frame(world_dir: str, grid, elevation, land,
 #: The flat ocean of the climate and biome frames, and their fresh water.
 SEA_RGB = (24, 44, 66)
 WATER_RGB = (46, 96, 158)
+#: Pack ice on the climate frame, and the yearly mean below which a sea
+#: draws as it: about where the climate's sea-ice cover passes one half
+#: (world/climate.py, freezing onset less half of SEA_ICE_RAMP_C). One
+#: crisp edge, as the finished map draws its pack ice, rather than the grey
+#: haze a cold sea used to fade into across every polar band.
+PACK_ICE_RGB = (226, 234, 240)
+SEA_ICE_FRAME_C = -9.0
 
 
 def climate_frame(world_dir: str, grid, elevation, land, temperature,
@@ -278,7 +285,8 @@ def climate_frame(world_dir: str, grid, elevation, land, temperature,
 
     Dry ground is tan and wet ground green, on a log scale so a desert and
     a rainforest both read; ground below freezing on average whitens toward
-    ice, and so does a sea that cold. A look at the climate, not a legend.
+    ice. A sea is open water or pack ice, with one edge between them
+    (:data:`SEA_ICE_FRAME_C`). A look at the climate, not a legend.
     """
     from PIL import Image
     from .preview import _fast_hillshade
@@ -296,7 +304,9 @@ def climate_frame(world_dir: str, grid, elevation, land, temperature,
     shade = np.clip((_fast_hillshade(grid, np.asarray(elevation, dtype=np.float32)) - 0.5)
                     * 0.75 + 1.0, 0.4, 1.4)[..., None]
     rgb = rgb * shade
-    sea = np.array(SEA_RGB, dtype=np.float32) + (ice * 0.8 - np.array(SEA_RGB)) * cold
+    frozen_sea = (np.asarray(temperature, dtype=np.float32) < SEA_ICE_FRAME_C)[..., None]
+    sea = np.where(frozen_sea, np.array(PACK_ICE_RGB, dtype=np.float32),
+                   np.array(SEA_RGB, dtype=np.float32))
     rgb = np.where(land[..., None], rgb, sea)
     image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), mode="RGB")
     return _write(world_dir, name or FRAMES["climate"]["file"], image)

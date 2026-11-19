@@ -547,7 +547,7 @@ def test_the_provisional_picture_reaches_the_dock_and_the_world_being_rebuilt():
     """ % presentation)
     assert result["first"].startswith("/api/worlds/world_open/file/previews/live-climate.png?frame=")
     assert result["shown"] == {
-        "dock": True, "map": True, "tag": "Provisional picture 2 of 4",
+        "dock": True, "map": True, "tag": "Still taking shape",
         "label": "Rain and warmth", "alt": "Rain and warmth, drawn while the world builds",
         "view": True,
     }

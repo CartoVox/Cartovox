@@ -26,10 +26,10 @@
     const NOT_CHOSEN = 'Pick a candidate first';
     const STALE = 'The brief or its settings changed since this search';
     const TOO_FEW = 'Pick two to six with Compare';
-    const DISCOVER_CANDIDATE = 'A chosen candidate builds from its own seed, so Discover, '
-      + 'which draws a fresh one, is off.';
-    const DISCOVER_MAP = 'An imported map builds on its own coastline, so Discover, '
-      + 'which draws a fresh seed, is off.';
+    const DISCOVER_CANDIDATE = 'A chosen candidate builds from its own seed, so Surprise me, '
+      + 'which picks a fresh one, is off.';
+    const DISCOVER_MAP = 'An imported map builds on its own coastline, so Surprise me, '
+      + 'which picks a fresh seed, is off.';
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
       ?? key.replace(/\{(\w+)\}/g,(match,name)=>Object.hasOwn(values,name)?String(values[name]):match);
 
@@ -465,17 +465,12 @@
                 ? `<li class="moved"><span>→</span>${escapeHtml(row.line)}</li>`
                 : `<li class="changed"><span>≠</span>${escapeHtml(row.line)}</li>`).join('');
           if (shown?.preview?.approximate) {
-            const resolution = shown.preview.resolution || [];
-            // The server's note begins by naming the preview itself; the
-            // line used to say "Structural preview" twice in a row.
-            const note = String(shown.preview.note || '')
-              .replace(/^Structural preview at the selected build grid\.\s*/, '');
+            // Said for a map-maker, not the engine: the server's note names
+            // grids, structural previews and coast stress diagnostics.
+            const necks = shown.preview.coastline_sensitivity?.sensitive;
             checks.innerHTML += `<li class="preview-basis"><span>≈</span>${escapeHtml(
-              resolution.length === 2
-                ? t('Structural preview at {width} × {height}.', {
-                  width: Number(resolution[0]), height: Number(resolution[1]) })
-                : t('Structural preview.'))} ${
-              escapeHtml(note || t('Saved-world checks measure the finished simulation.'))}</li>`;
+              t('This is a quick preview. Building adds erosion, finer coasts and the real climate, and the finished world is measured again.'))}${
+              necks ? ` ${escapeHtml(t('Some land here meets at narrow necks, so the finished coasts may join or part a few landmasses.'))}` : ''}</li>`;
           }
         }
         const stories = node('create-choose-stories');

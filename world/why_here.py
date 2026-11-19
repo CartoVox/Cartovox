@@ -82,9 +82,9 @@ def _target(target_id: str, label: str, subject: str, summary: str,
             row: int, column: int, latitude: Any, longitude: Any,
             limitation: str) -> dict[str, Any]:
     role_label = {
-        "decisive": "Decisive",
-        "supporting": "Supporting",
-        "uncertain": "Uncertain",
+        "decisive": "Main reason",
+        "supporting": "Also matters",
+        "uncertain": "Not worked out",
     }
     lines = [
         f"# Why here? — {subject}",
@@ -92,7 +92,7 @@ def _target(target_id: str, label: str, subject: str, summary: str,
         f"**Subject:** {label}",
         f"**Location:** {_number(latitude, '°', 3)}, "
         f"{_number(longitude, '°', 3)} · grid cell {row + 1}, {column + 1}",
-        f"**Evidence class:** {classification}",
+        f"**How it is known:** {classification}",
         "",
         summary,
         "",
@@ -145,9 +145,9 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
         subject = _said(settlement.get("name"), Text("Settlement"))
         targets.append(_target(
             "settlement", Text("Settlement · {subject}", subject=subject), subject,
-            Text("The saved settlement location is explained by its local modelled "
-                 "fit and physical context; author intent and future growth remain separate."),
-            Text("Planning estimate"),
+            Text("The town stands where the ground, water and climate suited a settlement "
+                 "best; why its people came, and how it grows, is yours to write."),
+            Text("A rough estimate"),
             [
                 _evidence(
                     Text("Settlement fit"),
@@ -236,18 +236,18 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                               "salts stay behind in a lake with no outlet.")))
         targets.append(_target(
             "biome", Text("Water · {subject}", subject=subject), subject,
-            ((Text("This cell is standing water on land: the hollow filled until "
-                   "evaporation and seepage balanced what flows in, and it overflows its rim.")
+            ((Text("This is a lake: the hollow filled until evaporation and seepage "
+                   "balanced what flows in, and it overflows its rim.")
               if budget.get("spills") else
-              Text("This cell is standing water on land: the hollow filled until "
-                   "evaporation and seepage balanced what flows in, below its rim, so it has no outlet."))
+              Text("This is a lake: the hollow filled until evaporation and seepage "
+                   "balanced what flows in, below its rim, so it has no outlet."))
              if budget is not None else
-             Text("This cell is standing water on land: a lake left by the drainage "
-                  "solution, classed by whether it drains or evaporates."))
+             Text("This is a lake: water gathered in a hollow, named by whether it "
+                  "drains away or dries up."))
             if lake else
-            Text("This cell is sea: its class follows the saved seafloor depth and "
-                 "surface temperature, not a land climate."),
-            Text("Calculated from simulation"),
+            Text("This is sea. How deep the seabed lies and how warm the water is "
+                 "decide what kind of sea it is."),
+            Text("Worked out from your world"),
             [
                 _evidence(
                     Text("Lake or sea"), Text("lake") if lake else Text("sea"),
@@ -256,9 +256,9 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                     inspector_section="cell-section-ground" if not lake else "cell-section-water",
                     inspector_label=Text("Ground & plate") if not lake else Text("Water"),
                     source_field="land" if not lake else "lake",
-                    note=(Text("The land mask decides that this is open water.")
+                    note=(Text("This spot lies off the coast, in open water.")
                           if not lake else
-                          Text("The drainage solution filled this depression with water."))),
+                          Text("Water running downhill filled this hollow."))),
                 *budget_evidence,
                 _evidence(
                     Text("Seafloor elevation") if not lake else Text("Lake-bed elevation"),
@@ -267,7 +267,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                     source_map_label=Text("Physical relief"),
                     inspector_section="cell-section-ground",
                     inspector_label=Text("Ground & plate"), source_field="elevation",
-                    note=(Text("Shallow water within the shelf depth is shelf sea; deeper is open ocean.")
+                    note=(Text("Water over the shallow continental shelf is shelf sea; deeper water is open ocean.")
                           if not lake else
                           Text("Saved terrain beneath the lake; this is not its water-surface level."))),
                 _evidence(
@@ -277,11 +277,11 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                     source_map_label=Text("Annual temperature"),
                     inspector_section="cell-section-climate",
                     inspector_label=Text("Climate"), source_field="temp_annual",
-                    note=(Text("Warm shallow water may be classed as reef; cold water may freeze.")
+                    note=(Text("Warm shallow water can grow reefs; cold water can freeze.")
                           if not lake else Text("Cold lakes freeze in winter; warm ones do not."))),
                 _evidence(
                     (Text("Lake currents, tides and local bathymetry") if lake else
-                     Text("Local currents, tide timing and sub-cell bathymetry")),
+                     Text("Local currents, tide times and small-scale depths")),
                     Text("not resolved"),
                     # The catalogue calls this map `currents`; `ocean_currents`
                     # is the PNG's filename, and naming it here meant the
@@ -297,7 +297,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                                "banks and channels are not resolved."))),
             ], row=row, column=column, latitude=latitude,
             longitude=longitude,
-            limitation=Text("A grid-cell water class is not a chart: no soundings or hazards are implied.")))
+            limitation=Text("This is the general kind of water here, not a sea chart: it shows no soundings or hazards.")))
     elif biome_id is not None and isinstance(surface.get("built_island"), Mapping):
         # A built island's Built ground is the author's, not the climate's
         # (world/built_islands.py): the classifier gives its cells their own
@@ -309,7 +309,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
             Text("This ground was built by the author as a built island: paved stone "
                  "standing at its own height behind a sea wall. It is not classified "
                  "from the climate; whatever the climate here, its cells are Built ground."),
-            Text("author-built ground"),
+            Text("Built by you"),
             [
                 _evidence(
                     Text("Built by the author"), subject,
@@ -355,7 +355,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                  rainfall=_number(climate["precipitation_annual_mm"], " mm"))
             if climate.get("temperature_annual_c") is not None and climate.get("precipitation_annual_mm") is not None
             else Text("The local biome is {biome}.", biome=subject),
-            Text("Calculated from simulation"),
+            Text("Worked out from your world"),
             [
                 _evidence(
                     Text("Köppen climate"), _said(koppen.get("code"), Text("not recorded")),
@@ -363,7 +363,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                     source_map_label=Text("Köppen climate"),
                     inspector_section="cell-section-climate",
                     inspector_label=Text("Climate"), source_field="koppen",
-                    note=Text("The climate class is the primary biome-classification input.")),
+                    note=Text("The climate type is the main thing that decides the biome.")),
                 _evidence(
                     Text("Annual temperature"),
                     _number(climate.get("temperature_annual_c"), " °C", 1),
@@ -396,7 +396,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                     inspector_label=Text("Life"), source_field="canopy",
                     note=Text("Vegetation density supports the displayed ecological character.")),
                 _evidence(
-                    Text("Sub-cell ecology and disturbance"), Text("not resolved"),
+                    Text("Small-scale habitats and disturbance"), Text("not resolved"),
                     "uncertain", source_map="biomes",
                     source_map_label=Text("Biomes"),
                     inspector_section="cell-section-life",
@@ -404,7 +404,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                     note=Text("Fire, succession, land use, and local habitat mosaics are not resolved here.")),
             ], row=row, column=column, latitude=latitude,
             longitude=longitude,
-            limitation=Text("A grid-cell biome is not a field survey or a claim of uniform local habitat.")))
+            limitation=Text("This is the general biome of this part of the map, not a field survey: smaller habitats can differ.")))
 
     hydrology = cell.get("hydrology") if isinstance(cell.get("hydrology"), Mapping) else {}
     if hydrology.get("river"):
@@ -421,7 +421,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
             "river", Text("River · {subject}", subject=subject), subject,
             Text("A channel runs here because enough ground drains through this cell; "
                  "its flow is the runoff of everything upstream, in the world's own year."),
-            Text("Calculated from simulation"),
+            Text("Worked out from your world"),
             [
                 _evidence(
                     Text("Upstream drainage area"),
@@ -477,9 +477,9 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
         subject = _said(resources.get("primary"), Text("Resource province"))
         targets.append(_target(
             "resource", Text("Resource province · {subject}", subject=subject), subject,
-            Text("The province identifies the strongest saved geological potential, "
-                 "with its substrate evidence kept separate from commercial interpretation."),
-            Text("Planning estimate"),
+            Text("The province is named for the most promising minerals in the ground "
+                 "here; whether they are worth mining is a separate question."),
+            Text("A rough estimate"),
             [
                 _evidence(
                     Text("Dominant prospectivity"), _percent(resources.get("prospectivity")),
@@ -488,7 +488,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                     inspector_section="cell-section-resources",
                     inspector_label=Text("Geological resources"),
                     source_field="resource_prospectivity",
-                    note=Text("The strongest normalized geological potential selects the displayed province.")),
+                    note=Text("The kind of ground with the strongest mineral promise names the province.")),
                 _evidence(
                     Text("Bedrock"), _said(geology.get("bedrock"), Text("not recorded")),
                     "supporting", source_map="bedrock",
@@ -497,7 +497,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                     inspector_label=geology_label, source_field="bedrock_id",
                     note=Text("The substrate supplies part of the geological context.")),
                 _evidence(
-                    Text("Surface-parent crust age"),
+                    Text("Age of the rock beneath"),
                     _number(geology.get("surface_crust_age_myr"), " Myr"),
                     "supporting", source_map="crust_history",
                     source_map_label=Text("Crust age & igneous provinces"),
@@ -520,9 +520,9 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
     rainfall = _number(climate.get("precipitation_annual_mm"), " mm")
     targets.append(_target(
         "rainfall", Text("Rainfall area · {rainfall} annually", rainfall=rainfall), Text("Local rainfall"),
-        Text("The saved rainfall reading can be traced to the climate maps and its "
-             "local physical context; the fitted climate explanation remains available separately."),
-        Text("Simulation output"),
+        Text("This rainfall comes from your world's climate; the climate maps and "
+             "the ground around show why, and Why is the climate here? explains it in full."),
+        Text("Measured in your world"),
         [
             _evidence(
                 Text("Annual rainfall"), rainfall, "decisive",
@@ -546,7 +546,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
                 inspector_label=Text("Climate"), source_field="wind_u/wind_v",
                 note=Text("Saved winds provide transport context; use Explain climate for fitted attribution.")),
             _evidence(
-                Text("Storms and sub-grid moisture recycling"), Text("not resolved"),
+                Text("Single storms and small-scale rain"), Text("not resolved"),
                 "uncertain", source_map="precipitation",
                 source_map_label=Text("Annual rainfall"),
                 inspector_section="cell-section-climate",
@@ -565,10 +565,10 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
             "route", Text("Route · {subject}", subject=subject), subject,
             Text("This cell intersects a saved least-cost route; local going and "
                  "network context are evidence, while political motives remain authored."),
-            Text("Calculated from simulation"),
+            Text("Worked out from your world"),
             [
                 _evidence(
-                    Text("Saved network intersection"), _said(route.get("detail") or route.get("type"), None),
+                    Text("Where routes meet"), _said(route.get("detail") or route.get("type"), None),
                     "decisive", source_map="landmarks_routes",
                     source_map_label=Text("Landmarks & routes"),
                     inspector_section="cell-section-story",
@@ -608,7 +608,7 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
             "place_of_power", Text("Place of power · {subject}", subject=subject), subject,
             Text("The site occupies a saved magical region whose footprint and local "
                  "physical context are measurable; its meaning and wider effects remain canon choices."),
-            Text("Rule-based interpretation"),
+            Text("A reasoned guess"),
             [
                 _evidence(
                     Text("Magical-region intensity"), _percent(fantasy.get("intensity")),

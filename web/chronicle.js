@@ -126,7 +126,7 @@
     const status = event?.canon_status;
     if (status === 'living_history') return {kind: 'run', label: t(PROVENANCE.run)};
     if (status === 'generated_proposal') {
-      return {kind: 'proposal', label: t('From the lore · awaiting acceptance')};
+      return {kind: 'proposal', label: t('From the lore · not yet accepted')};
     }
     if (!status || status === 'author_canon') {
       return {kind: 'yours', label: t(PROVENANCE.yours), fromRun: String(event?.id || '').startsWith('lh_')};
@@ -667,18 +667,20 @@ function shownTitle(event) {
   return rest.charAt(0).toLocaleUpperCase() + rest.slice(1);
 }
 
-function chronicleEventGeometry(event, historical = false, change = '') {
+/* `labelled` false leaves a point's title off its mark: the map's labels
+   are placed together (chronicleLabels) so they never overlap or run off
+   the sheet. A draft's short "Draft event" stays on its mark. */
+function chronicleEventGeometry(event, historical = false, change = '', labelled = true) {
   const geometry = event.geometry || {};
   const classes = `chronicle-event chronicle-${escapeHtml(event.type || 'other')}${historical ? ' is-persistent' : ''}${change ? ` is-${change}` : ''}${event.id && event.id === highlightedEvent?.id && state.activeWorldId === highlightedEvent.world && state.historicalMapData?.branch_id === highlightedEvent.branch ? ' is-linked' : ''}`;
   // One renderer for every mark on a map: the same projection and seam
   // handling as a campaign track or a regional route.
   if (geometry.type === 'point' && geometry.coordinates?.length >= 2) {
     const [lon, lat] = geometry.coordinates;
-    const named = shownTitle(event);
-    const label = named.length > 38 ? `${named.slice(0, 35)}…` : named;
     return annotations.pointMarkup(lon, lat, {
       className: classes, colourVar: annotations.COLOUR_VARIABLES.event, colour: event.colour,
-      radius: 7, labelOffset: 11, label, title: event.description || event.title,
+      radius: 7, labelOffset: 11, label: labelled ? shownTitle(event) : '',
+      title: event.description || event.title,
     });
   }
   if ((geometry.type === 'line' || geometry.type === 'area') && geometry.coordinates?.length >= 2) {
@@ -688,6 +690,25 @@ function chronicleEventGeometry(event, historical = false, change = '') {
     });
   }
   return '';
+}
+
+/* The point events' titles, wrapped and placed clear of each other and of
+   every dot (chronicle-views.js placeLabels); this era's events first, so
+   an earlier era's lasting events give way to them. */
+function chronicleLabels(rows) {
+  if (!DateViews?.placeLabels) return '';
+  const points = [];
+  for (const row of [...rows].sort((a, b) => Number(a.historical) - Number(b.historical))) {
+    const geometry = row.event.geometry || {};
+    if (geometry.type !== 'point' || !(geometry.coordinates?.length >= 2)) continue;
+    const projected = annotations.projectWorld(Number(geometry.coordinates[0]), Number(geometry.coordinates[1]));
+    if (!projected) continue;
+    points.push({x: projected.x, y: projected.y, radius: 7, text: shownTitle(row.event), historical: row.historical});
+  }
+  const placed = DateViews.placeLabels(points, {width: annotations.PLATE_WIDTH, height: annotations.PLATE_HEIGHT});
+  const markup = placed.map((label, at) => DateViews.labelMarkup(label,
+    `chronicle-event-label${points[at].historical ? ' is-persistent' : ''}`)).join('');
+  return markup ? `<g class="chronicle-labels" aria-hidden="true">${markup}</g>` : '';
 }
 
 function visibleChronicleEvents() {
@@ -807,7 +828,8 @@ function renderChronicleMap() {
   // The run's political map replaces the realms-growing shading: both are
   // the realms in a year, and the run's is what happened.
   el.overlay.innerHTML = (political || growthMarkup()) + events.map(row =>
-    chronicleEventGeometry(row.event, row.historical, row.change)).join('') + chronicleDraftMarkup();
+    chronicleEventGeometry(row.event, row.historical, row.change, false)).join('')
+    + chronicleLabels(events) + chronicleDraftMarkup();
   el.overlay.classList?.toggle('is-history', Boolean(political));
   renderGrowthNote();
 }
@@ -1111,7 +1133,7 @@ function renderChronicle() {
     const drag = orderable ? ` draggable="true" data-chronicle-order="${escapeHtml(event.id)}"` : '';
     const keys = orderable ? ' aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : '';
     return `
-    <article role="listitem"${selected ? ' class="is-selected"' : ''}${drag}><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}${keys}><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(shownTitle(event))}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(event.type)}${escapeHtml(yearText(event))} · ${escapeHtml(event.geometry?.coordinates?.length ? t('mapped') : t('unplaced'))}${eventMeasure(event)}${event.persistent ? ` · ${escapeHtml(t('persists'))}` : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="${escapeHtml(t('Places and writing for {title}', {title: event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></article>`;
+    <article role="listitem"${selected ? ' class="is-selected"' : ''}${drag}><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}${keys}><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(shownTitle(event))}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(event.type)}${escapeHtml(yearText(event))} · ${escapeHtml(event.geometry?.coordinates?.length ? t('on the map') : t('not on the map'))}${eventMeasure(event)}${event.persistent ? ` · ${escapeHtml(t('lasts into later eras'))}` : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="${escapeHtml(t('Places and writing for {title}', {title: event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></article>`;
   }).join('')
     : `<p class="side-note" data-keep-note>${escapeHtml(byYear() ? t('Nothing recorded in this year.') : t('No events in this era.'))}</p>`;
   renderReadLine(era);

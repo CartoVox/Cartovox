@@ -523,11 +523,12 @@
             const card = (world.candidate_promise?.checks || []).find(row => row.id && row.id === check.id);
             const measured = check.actual || savedCount(check);
             const label = check.label && !String(measured).includes(check.label)
-              ? `${escapeHtml(check.label)} — ` : '';
-            return `<li class="${check.passed ? 'pass' : 'miss'}"${check.method ? ` data-tip="${escapeHtml(check.method)}"` : ''}><strong>${escapeHtml(check.passed ? t('Saved-world check:') : t('Saved-world mismatch:'))}</strong>
-              ${label}${escapeHtml(t('{measured}; wanted {target}.', { measured, target: check.target }))}${
-              card?.changed || card?.measurement_changed ? ` ${escapeHtml(t('On the card: {card}.', { card: card.on_card }))}${
-                card.measurement_changed && !card.changed ? ` ${escapeHtml(card.saved_passed ? t('The measured value moved; this bound still passes.') : t('The measured value moved; this bound remains missed.'))}` : ''}` : ''}</li>`;
+              ? `${escapeHtml(check.label)}: ` : '';
+            // Said as a reader would: what the finished world has, what was
+            // asked for, and what the preview showed when it differs.
+            return `<li class="${check.passed ? 'pass' : 'miss'}"${check.method ? ` data-tip="${escapeHtml(check.method)}"` : ''}><strong>${escapeHtml(check.passed ? t('Kept:') : t('Missed:'))}</strong>
+              ${label}${escapeHtml(t('{measured}, where you asked for {target}.', { measured, target: check.target }))}${
+              card?.changed || card?.measurement_changed ? ` ${escapeHtml(t('The preview showed {card}.', { card: card.on_card }))}` : ''}</li>`;
           }).join('')}</ul>` : ''}
           ${!regionWorld && (preview.contract?.checks || []).some(check => check.scored === false)
             ? `<ul class="preview-story-checks">${preview.contract.checks
@@ -610,8 +611,10 @@
           </section>`;
       }
 
-      /* A world built from a chosen candidate: how many of its card's
-         promises the saved world kept (world/candidate_promise.py). */
+      /* A world built from a chosen candidate: how many of the things its
+         preview showed the finished world kept (world/candidate_promise.py).
+         The preview's grid and its method note stay out of it: they are the
+         engine's business, and the rows below say what moved. */
       function renderPromise(promise) {
         const rows = (promise?.checks || []).filter(row =>
           row.card_passed && row.saved_passed !== null && row.saved_passed !== undefined);
@@ -619,18 +622,19 @@
         if (!rows.length && !reviews.length) return '';
         const held = rows.filter(row => row.held).length;
         const inputs = promise.inputs_match ? ''
-          : ` ${escapeHtml(t('It was built from different settings than the card.'))}`;
-        const measured = rows.length
-          ? escapeHtml(t('{held} of {total} of its measured promises held in the saved world.', { held, total: rows.length })) : '';
+          : ` ${escapeHtml(t('It was built from different settings than the preview.'))}`;
+        const measured = !rows.length ? ''
+          : escapeHtml(rows.length === 1
+            ? (held ? t('The finished world kept the one thing its preview showed.')
+              : t('The finished world did not keep the one thing its preview showed.'))
+            : held === rows.length
+              ? t('The finished world kept all {total} of the things its preview showed.', { total: rows.length })
+              : t('The finished world kept {held} of the {total} things its preview showed.', { held, total: rows.length }));
         const review = reviews.length
           ? ` ${escapeHtml(t('{count} left for you to judge: {labels}.', { count: reviews.length, labels: reviews.map(row => row.label).join(', ') }))}` : '';
         const tone = held !== rows.length ? 'miss' : reviews.length ? 'review' : 'pass';
-        const basis = promise.comparison_note ? ` ${escapeHtml(promise.comparison_note)}` : '';
-        const resolution = promise.resolution;
-        const cardGrid = Array.isArray(resolution) && resolution.length === 2
-          ? ` ${escapeHtml(t('Card grid: {width} × {height}.', { width: Number(resolution[0]), height: Number(resolution[1]) }))}` : '';
-        return `<li class="${tone}"><strong data-i18n="Chosen card:">Chosen card:</strong>
-          ${measured}${inputs}${review}${cardGrid}${basis}</li>`;
+        return `<li class="${tone}"><strong data-i18n="The preview you picked:">The preview you picked:</strong>
+          ${measured}${inputs}${review}</li>`;
       }
 
       /* Update to this version (world/version_update.py): the offer on a

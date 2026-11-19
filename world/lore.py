@@ -1510,8 +1510,8 @@ class LoreForge:
                 # propose, and the era would stand empty under a summary that
                 # promises proposals.
                 "summary": (
-                    "Measured prompts for the author to accept, revise, or reject; "
-                    "none of these early-history proposals is canon yet."
+                    "Early history suggested by the lore: accept, change or delete "
+                    "each event; none of it is part of your world until you accept it."
                     if early_proposals else
                     "No realm has a hearth yet, so there is no early history to "
                     "propose: it begins with the realms the author draws."),
@@ -1520,7 +1520,8 @@ class LoreForge:
             {
                 "era": "III. The present",
                 "summary": (
-                    "Present-day measurements with social interpretations left open."),
+                    "The world as it stands today; what its peoples make of it is "
+                    "yours to write."),
                 "events": events_now,
             },
         ]

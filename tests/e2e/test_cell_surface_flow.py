@@ -48,7 +48,7 @@ def test_lake_inspection_and_return_to_land_keep_readings_in_their_domain(atlas_
         page.locator("#cell-inspector").wait_for(state="visible")
 
     inspect(10, 10)
-    assert page.locator("#cell-inspector-title").inner_text() == "Freshwater lake · lake"
+    assert page.locator("#cell-inspector-title").inner_text() == "Freshwater lake"
     climate = page.locator("#cell-section-climate")
     # Canopy is read under Life, beside the biome.
     life = page.locator("#cell-section-life")

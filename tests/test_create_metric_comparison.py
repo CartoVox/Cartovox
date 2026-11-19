@@ -100,9 +100,10 @@ def test_saved_world_shows_same_status_card_movement_and_method():
           measurement_changed:true,on_card:'27%'}]}});
       process.stdout.write(JSON.stringify(dashboard.innerHTML));
     ''')
-    assert '1 of 1 of its measured promises held' in result
-    assert 'On the card: 27%. The measured value moved; this bound still passes.' in result
-    assert 'Card grid: 240 × 120.' in result and 'data-tip="Area of all land."' in result
+    assert 'The finished world kept the one thing its preview showed.' in result
+    assert 'The preview showed 27%.' in result and 'data-tip="Area of all land."' in result
+    # The preview's grid and method note are the engine's, not the author's.
+    assert 'Card grid' not in result and 'Preview estimate.' not in result
 
 
 def test_choose_compares_stable_ids_and_visible_values_without_null_coercion():
@@ -115,9 +116,9 @@ def test_choose_compares_stable_ids_and_visible_values_without_null_coercion():
       const now={checks:[check('a',56,true,'Renamed share'),check('b',56.002),check('c',0),check('d',44.999,false)]};
       process.stdout.write(JSON.stringify(view.changedChecks(old,now)));
     '''.replace('MODULE', json.dumps(str(WEB / 'candidate-view.js'))))
-    assert result == [{'kind': 'moved', 'line': 'Renamed share — on the card: 27%; at this detail: 56%; '
-                                                'this bound still passes'},
-                      {'kind': 'changed', 'line': 'Share — on the card: 45%; at this detail: 45%'}]
+    assert result == [{'kind': 'moved', 'line': 'Renamed share: 27% on the card, 56% at this size '
+                                                '(still what you asked for)'},
+                      {'kind': 'changed', 'line': 'Share: 45% on the card, 45% at this size'}]
     # The first row moved but still passes, so it is disclosed, not a change.
     # The last row is an actual threshold flip despite identical rounded
     # values; the subprecision movement and missing legacy number stay quiet.

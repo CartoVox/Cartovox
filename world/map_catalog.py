@@ -425,46 +425,46 @@ def turnable_view(view: Mapping[str, Any]) -> bool:
 
 MAP_EVIDENCE_CLASSES = (
     {
-        "id": "simulated_field", "label": "Simulation output",
+        "id": "simulated_field", "label": "Measured in your world",
         "description": (
-            "A numeric value solved and saved by the world simulation."),
+            "A value your world's own weather, water and ground worked out "
+            "and saved."),
     },
     {
         "id": "deterministic_derivative",
-        "label": "Calculated from simulation",
+        "label": "Worked out from your world",
         "description": (
-            "A repeatable calculation or classification made from saved "
-            "simulation values."),
+            "Read the same way every time from what your world saved, such "
+            "as a climate type from its warmth and rain."),
     },
     {
-        "id": "proxy", "label": "Planning estimate",
+        "id": "proxy", "label": "A rough estimate",
         "description": (
-            "A comparative worldbuilding estimate built from measurable "
-            "inputs, not a literal forecast."),
+            "A comparison to help you plan, built from what can be measured; "
+            "not a forecast."),
     },
     {
-        "id": "heuristic", "label": "Rule-based interpretation",
+        "id": "heuristic", "label": "A reasoned guess",
         "description": (
-            "A structured plausibility rule that interprets saved world data; "
-            "it is not an observed fact."),
+            "A rule of thumb applied to what your world saved; useful, but "
+            "not something the world measured."),
     },
     {
-        "id": "render_only_detail", "label": "Visual presentation",
+        "id": "render_only_detail", "label": "Drawing only",
         "description": (
-            "A projection or illustration of existing data that adds no new "
-            "simulated geography."),
+            "A way of drawing what is already there; it adds no new "
+            "geography."),
     },
     {
-        "id": "authored_override", "label": "Author-edited layer",
+        "id": "authored_override", "label": "Your own edits",
         "description": (
-            "Author-owned content layered over generated material and kept "
-            "separate from simulation output."),
+            "What you wrote or drew, kept apart from what the world made."),
     },
     {
         "id": "scenario", "label": "What-if preview",
         "description": (
-            "A reversible what-if result kept separate from the canonical "
-            "world until it is adopted."),
+            "A what-if you can undo, kept apart from your world until you "
+            "keep it."),
     },
 )
 

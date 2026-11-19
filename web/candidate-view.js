@@ -580,10 +580,11 @@
           const moved = before.metric === check.metric && before.unit === check.unit
             && measured(before.value) && measured(check.value)
             && checkText(before) !== checkText(check);
-          const line = `${check.label} — on the card: ${checkText(before)}; at this detail: ${checkText(check)}`;
+          const line = t('{label}: {card} on the card, {now} at this size', {
+            label: check.label, card: checkText(before), now: checkText(check) });
           if (flipped || (moved && check.metric === 'major_continent_count')) return [{ kind: 'changed', line }];
           return moved ? [{ kind: 'moved',
-            line: `${line}; this bound ${check.passed ? 'still passes' : 'remains missed'}` }] : [];
+            line: `${line} ${check.passed ? t('(still what you asked for)') : t('(still not what you asked for)')}` }] : [];
         });
       }
 
@@ -665,7 +666,16 @@
         });
       }
 
+      /* The width Choose's picture shows at, in device pixels, so the build
+         size's map is drawn for this screen rather than enlarged (a 2560
+         screen used to see a 720-wide picture stretched to 1,700 px). */
+      function pictureWidth() {
+        const box = node('create-choose-image')?.parentElement?.clientWidth || 0;
+        return Math.round(box * (win.devicePixelRatio || 1));
+      }
+
       async function fetchPreview(subject, pass) {
+        const picture = pass.tier ? pictureWidth() : 0;
         const response = await request('/api/preview', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -675,6 +685,7 @@
             width: pass.width,
             height: pass.height,
             ...(pass.tier ? { tier: pass.tier } : {}),
+            ...(picture > 0 ? { picture_width: picture } : {}),
             ...generationInputs({ candidate: subject.choice_id ?? (subject.candidate ? subject.seed : null) }),
           }),
         });

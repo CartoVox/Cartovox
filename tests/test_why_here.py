@@ -74,8 +74,8 @@ def test_why_here_builds_all_six_selectable_subjects_with_linked_evidence():
         assert all(factor["inspector_label"] for factor in target["evidence"])
         assert target["canon_slug"].startswith(f"why-here-{target['id']}-5-8")
         assert "## Measured evidence" in target["provenance_markdown"]
-        assert "**Decisive" in target["provenance_markdown"]
-        assert "**Uncertain" in target["provenance_markdown"]
+        assert "**Main reason" in target["provenance_markdown"]
+        assert "**Not worked out" in target["provenance_markdown"]
 
 
 def test_why_here_keeps_proxy_and_authorship_boundaries_explicit():
@@ -197,7 +197,7 @@ def test_a_lake_without_a_saved_budget_keeps_the_general_explanation():
     cell = _lake_cell()
     del cell["hydrology"]["lake_budget"]
     target = next(t for t in build_why_here(cell)["targets"] if t["id"] == "biome")
-    assert "classed by whether it drains or evaporates" in target["summary"]
+    assert "named by whether it drains away or dries up" in target["summary"]
     assert "Settled water budget" not in {row["label"] for row in target["evidence"]}
 
 

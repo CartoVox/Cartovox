@@ -173,7 +173,7 @@ def test_every_event_says_where_it_came_from_in_one_set_of_words():
     assert result["editedRun"]["label"] == "Your event"
     assert result["editedRun"]["fromRun"] is True
     assert result["lore"]["label"] == result["measured"]["label"] == "From the lore"
-    assert result["proposal"]["label"] == "From the lore · awaiting acceptance"
+    assert result["proposal"]["label"] == "From the lore · not yet accepted"
     assert result["notes"]["run"].startswith("From your history run.")
     assert "reruns keep it" in result["notes"]["run"]
     assert result["notes"]["editedRun"].startswith("Your event, edited from a run")
@@ -244,3 +244,46 @@ def test_late_history_reads_cannot_replace_another_worlds_state(failed):
       })();
     """.replace('FAILED', 'true' if failed else 'false'))
     assert result == {'untouched': True, 'outcome': False}
+
+
+def _run_views(script):
+    module = (WEB / "chronicle-views.js").as_posix()
+    source = f"const views = require({json.dumps(module)});\n" \
+        f"process.stdout.write(JSON.stringify((() => {{ {script} }})()));"
+    result = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    if result.returncode != 0:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_map_labels_wrap_whole_and_never_overlap_or_leave_the_sheet():
+    """The Chronicle map's titles were cut at 35 characters with "…" and
+    drawn over each other; now each wraps whole and takes a free spot."""
+    result = _run_views("""
+      const title = 'Northofordoy is founded as the seat of Hold of Fenmarrow';
+      const points = [
+        {x: 500, y: 250, text: title}, {x: 512, y: 252, text: 'Qelzigil is founded as the seat of Thror'},
+        {x: 520, y: 246, text: 'Azothkarak is founded'}, {x: 995, y: 250, text: 'Traffic between Taimotu and Onetaiti'},
+        {x: 5, y: 3, text: 'The Black Water of Qellun first marks the land'},
+      ];
+      const placed = views.placeLabels(points, {width: 1000, height: 500});
+      return {placed, wrapped: views.wrapLabel(title), markup: views.labelMarkup(placed[0])};
+    """)
+    placed = [row for row in result["placed"] if row]
+    assert len(placed) >= 4
+    words = "Northofordoy is founded as the seat of Hold of Fenmarrow"
+    assert " ".join(result["wrapped"]) == words and len(result["wrapped"]) <= 3
+    assert "…" not in result["markup"] and "<tspan" in result["markup"]
+    for row in placed:
+        box = row["box"]
+        assert box["x0"] >= 0 and box["y0"] >= 0 and box["x1"] <= 1000 and box["y1"] <= 500
+    for a in placed:
+        for b in placed:
+            if a is b:
+                continue
+            assert not (a["box"]["x0"] < b["box"]["x1"] and b["box"]["x0"] < a["box"]["x1"]
+                        and a["box"]["y0"] < b["box"]["y1"] and b["box"]["y0"] < a["box"]["y1"])
+    # The label by the sheet's right edge moved to the dot's left.
+    edge = next(row for row in placed if row["index"] == 3)
+    assert edge["anchor"] == "end"

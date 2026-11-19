@@ -140,6 +140,11 @@
 #app .chronicle-event-list article > button { border-radius: 0; padding-block: var(--space-2); }
 #app .chronicle-event-list strong { font: 500 var(--text-base)/1.4 var(--serif); }
 #app .chronicle-event-list small { font-size: var(--text-xs); }
+/* Titles and their small print wrap: a title cut with "…" hid the very
+   name the reader was looking for. */
+#app .chronicle-event-list :is(strong, small) {
+  overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere;
+}
 
 /* The entry editor: each block a ruled section with a serif heading, its
    fields stacked label over control, as the Compendium's lore desk. */

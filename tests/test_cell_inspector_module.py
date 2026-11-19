@@ -209,7 +209,7 @@ def test_inspector_distinguishes_water_surface_from_underlying_geology(water_bod
             assert label not in html
         assert ("Lake-bed elevation" if water_body == "lake" else "Seafloor elevation") in html
         if water_body == "lake":
-            assert result["title"] == "Freshwater lake · lake"
+            assert result["title"] == "Freshwater lake"
             assert "Not modelled for lakes" in html
     else:
         for label in ("Soil &", "Profile depth", "Rockiness", "Köppen climate", ">Canopy<"):
@@ -290,7 +290,7 @@ def test_latest_cell_request_wins_and_preserves_report_context():
       process.stdout.write(JSON.stringify({{title:title.textContent,
         claims,report:state.reportPlace,body:body.innerHTML}}));
     """)
-    assert result["title"] == "Second Vale · land"
+    assert result["title"] == "Second Vale"
     assert result["claims"] == ["cell-inspector", "cell-inspector"]
     assert result["report"] == {
         "latitude": 7, "longitude": 8, "layer": "relief"}

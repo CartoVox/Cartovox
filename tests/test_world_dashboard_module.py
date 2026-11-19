@@ -85,9 +85,9 @@ def test_saved_story_mismatch_is_visible_beside_the_thesis():
           label:'Three continents',target:'exactly 3 major continents'}]});
       process.stdout.write(JSON.stringify({html:dashboard.innerHTML}));
     """)
-    assert 'Saved-world mismatch' in result['html']
-    assert '5 major continents; wanted exactly 3 major continents' in result['html']
-    assert result['html'].index('Saved-world mismatch') < result['html'].index('dashboard-facts')
+    assert 'Missed:' in result['html']
+    assert '5 major continents, where you asked for exactly 3 major continents' in result['html']
+    assert result['html'].index('Missed:') < result['html'].index('dashboard-facts')
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -108,10 +108,12 @@ def test_a_world_built_from_a_card_says_which_of_its_promises_held():
       process.stdout.write(JSON.stringify({html:dashboard.innerHTML}));
     """)
     html = result['html']
-    assert 'Chosen card:' in html and '1 of 2 of its measured promises held' in html
-    assert ('three continents — 2 major continents; wanted exactly 3 major continents.'
-            ' On the card: 3 major continents.') in html
-    assert 'No overwhelming landmass — 51%; wanted ≤ 82%.</li>' in html
+    assert 'The preview you picked:' in html
+    assert 'The finished world kept 1 of the 2 things its preview showed.' in html
+    assert ('three continents: 2 major continents, where you asked for exactly 3 major continents.'
+            ' The preview showed 3 major continents.') in html
+    assert 'No overwhelming landmass: 51%, where you asked for ≤ 82%.</li>' in html
+    assert 'Card grid' not in html and 'Chosen card' not in html
     assert 'different settings' not in html
 
 
@@ -381,8 +383,8 @@ def test_rift_review_is_separate_from_measured_saved_promises(measured):
       process.stdout.write(JSON.stringify({html:dashboard.innerHTML}));
     """.replace('MEASURED', json.dumps(measured)))
     assert '1 left for you to judge: Rift valleys and flooded grabens &lt;author&gt;.' in result['html']
-    assert ('1 of 1 of its measured promises held' in result['html']) is measured
-    assert '<li class="review"><strong data-i18n="Chosen card:">Chosen card:</strong>' in result['html']
+    assert ('kept the one thing its preview showed' in result['html']) is measured
+    assert '<li class="review"><strong data-i18n="The preview you picked:">The preview you picked:</strong>' in result['html']
     assert 'The Old Empire calls this the Rift.' in result['html']
 
 

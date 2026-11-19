@@ -7086,7 +7086,10 @@ circle.regional-sculpt-stroke.is-lower { fill: #7fb2e0; }
 .chronicle-map > img:not([src]) { display: none; }
 .chronicle-map > svg { touch-action: none; }
 .chronicle-event circle { fill: var(--event-colour); stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; }
-.chronicle-event text {
+/* An event's title on the Chronicle map: on its mark (a draft) or placed
+   clear of the others in their own layer (chronicle-views.js placeLabels). */
+.chronicle-event text,
+.chronicle-event-label {
   fill: #fff; paint-order: stroke; stroke: rgba(8,10,14,.95);
   stroke-width: 3px; stroke-linejoin: round; font-size: var(--text-2xs); font-weight: 600;
 }
@@ -7094,7 +7097,9 @@ polyline.chronicle-event { fill: none; stroke: var(--event-colour); stroke-width
 polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: var(--event-colour); stroke-width: 3; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .chronicle-migration { stroke-dasharray: 10 5; }
 .chronicle-border { stroke-dasharray: 4 3; }
-.chronicle-event.is-persistent { opacity: .58; }
+.chronicle-event.is-persistent,
+.chronicle-event-label.is-persistent { opacity: .58; }
+.chronicle-labels { pointer-events: none; }
 /* The chronicle read by year: two years compared (web/chronicle.js). */
 .chronicle-years { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 .chronicle-scale select { width: auto; min-height: 0; }

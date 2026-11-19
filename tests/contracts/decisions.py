@@ -1395,6 +1395,15 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "Refresh Lore events", "Bring in new Compendium events",
         "1.0 polish 5A (19 November 2026): the lore is the Compendium on screen; "
         "the button names where the events come from and what it does."),
+    "collection-discover": (
+        "Discover a world: use a fresh random seed and receive one collectible edition draw.",
+        "Surprise me: build from a fresh random seed and add its card, in a random edition, to your collection.",
+        "1.0 round 2, item 50 (19 November 2026): the Build step's random-seed "
+        "box says what it does in plain words instead of \"edition draw\"."),
+    "chronicle-cumulative": (
+        "Persistent consequences", "Show lasting events from earlier eras",
+        "1.0 round 2, item 52 (19 November 2026): the Chronicle switch says what "
+        "it shows rather than naming the model's persistent-consequence flag."),
 }
 
 # D-06: the saved-world GET registry delegates to map, climate, manuscript and

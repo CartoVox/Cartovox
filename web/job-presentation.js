@@ -344,24 +344,21 @@
     };
   }
 
-  /* A provisional picture of the world while it builds
-     (world/live_preview.py): what it shows, that it is provisional and how
-     far the pictures have come, in the reader's language. Null when the
-     job has no picture yet. The build window, the dock, Create's Build step
-     and the World tab all caption it the same way. */
+  /* A picture of the world while it builds (world/live_preview.py): what
+     it shows and that it is still taking shape, in the reader's language.
+     Null when the job has no picture yet. The build window, the dock,
+     Create's Build step and the World tab all caption it the same way. How
+     far the build has come is the stage ladder's to say, not a "picture 2
+     of 4" count. */
   function livePicture(frame) {
     if (!frame || typeof frame !== 'object' || !frame.file) return null;
     const label = frame.label ? t(frame.label) : '';
-    const index = Number(frame.index);
-    const count = Number(frame.count);
     return {
       stage: String(frame.stage || ''),
       file: String(frame.file),
       label,
       note: frame.note ? t(frame.note) : '',
-      tag: index > 0 && count > 0
-        ? t('Provisional picture {index} of {count}', { index, count })
-        : t('Provisional picture'),
+      tag: t('Still taking shape'),
       alt: label ? t('{label}, drawn while the world builds', { label })
         : t('The world as it is being built'),
     };

@@ -783,11 +783,14 @@
           .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
       }
 
-      /* One check: whether it held, Must / Prefer / Avoid, the author's words,
-         what this world measured and what was wanted. A part is dropped only
-         when another part already says it: a count's label is often its
-         target, which is how "exactly 1 major continent — 1 major continent ·
-         exactly 1 major continent" once ended up on a 250px card. */
+      /* One check as a reader would say it: whether it held, the author's
+         words, what this world has and what was asked for ("Largest landmass
+         share: 29.8% (you asked for ≤ 55%)"). A must is the plain case; a
+         preference says "If possible" and an avoid says "Avoid". A part is
+         dropped only when another part already says it: a count's label is
+         often its target, which is how "exactly 1 major continent — 1 major
+         continent · exactly 1 major continent" once ended up on a 250px card. */
+      const PLAIN_MODE_WORDS = Object.freeze({ prefer: 'If possible:', avoid: 'Avoid:' });
       function checkRow(check) {
         const unread = check.scored === false;
         const label = checkLabel(check);
@@ -796,12 +799,12 @@
         const found = unread ? '' : measured(check);
         const target = plainText(check.target);
         const saysTarget = target && target !== plainText(label);
-        const mode = modeWord(check);
+        const mode = PLAIN_MODE_WORDS[check?.mode] ? t(PLAIN_MODE_WORDS[check.mode]) : '';
         return `<li class="${tone}"${check.id ? ` data-check="${escapeHtml(check.id)}"` : ''}${
           check.unmeasured || check.method ? ` data-tip="${escapeHtml(check.unmeasured || check.method)}"` : ''}><span>${
-          mark}</span>${mode ? `<b class="check-mode">${mode}</b> ` : ''}${escapeHtml(label)}${
-          found ? ` — ${escapeHtml(t('measured {value}', { value: found }))}` : ''}${
-          saysTarget ? ` <em>${escapeHtml(unread ? check.target : t('wanted {target}', { target: check.target }))}</em>` : ''}</li>`;
+          mark}</span>${mode ? `<b class="check-mode">${escapeHtml(mode)}</b> ` : ''}${escapeHtml(label)}${
+          found ? `: ${escapeHtml(found)}` : ''}${
+          saysTarget ? ` <em>${escapeHtml(unread ? check.target : t('(you asked for {target})', { target: check.target }))}</em>` : ''}</li>`;
       }
 
       /* The land shape's checks a brief with no world ocean leaves out

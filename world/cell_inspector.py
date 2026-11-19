@@ -1199,7 +1199,7 @@ def inspect_world_cell(world_dir: str, latitude: float,
                     }
                 else:
                     sea_ice = {
-                        "key": "open", "name": Text("No mapped sea ice"),
+                        "key": "open", "name": Text("No sea ice"),
                     }
             except (FileNotFoundError, OSError, KeyError, TypeError,
                     ValueError):

@@ -105,10 +105,10 @@ def test_saved_card_rechecks_its_rifts_without_rewriting_author_files(atlas_page
         digests = {path.name: hashlib.sha256(path.read_bytes()).hexdigest() for path in paths}
         atlas_page.open_fixture_world()
         panel = atlas_page.open_world_panel()
-        chosen = panel.locator('.saved-story-checks li').filter(has_text='Chosen card:')
+        chosen = panel.locator('.saved-story-checks li').filter(has_text='The preview you picked:')
         # The card promised its great continent and missed its rifts; the
         # saved world keeps the one promise and finds no rift either.
-        expect(chosen).to_contain_text('1 of 1 of its measured promises held')
+        expect(chosen).to_contain_text('kept the one thing its preview showed')
         expect(chosen).not_to_contain_text('left for you to judge')
         expect(chosen).to_have_class('pass')
         expect(panel).to_contain_text(brief['thesis'])
