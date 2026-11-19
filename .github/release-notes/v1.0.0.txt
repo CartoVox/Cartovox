@@ -363,6 +363,8 @@ since Delta V16.
 
 ## Maps and exports
 
+- On a phone, the Appearance and export menus open below the map’s task buttons
+  and stay within the screen as the toolbar changes height.
 - The whole-world atlas plate shows the entire globe, pole to pole, so
   its oval is never sliced off at the top and bottom.
 - Zoomed in, the World map's terrain is no longer a soft blur: ridges,

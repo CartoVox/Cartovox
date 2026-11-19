@@ -2,16 +2,15 @@
 import hashlib
 import json
 import zipfile
-from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
 from PIL import Image
+from world.map_appearance import MAP_STYLES
 
 from test_environment_atlas_flow import _environment_fields
 
 pytestmark = pytest.mark.e2e
-SHOTS = Path('out/test-artifacts/map-tool-audit')
 
 
 def _appearance(page, control=None):
@@ -32,7 +31,7 @@ def _ready(page):
     }""", timeout=90000)
 
 
-def test_appearance_menus_clear_the_rail_and_controls_keep_their_names(atlas_page):
+def test_appearance_menus_clear_the_rail_and_controls_keep_their_names(atlas_page, tmp_path):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     # Include the intermediate floating-toolbar width that first exposed the overlap.
@@ -57,8 +56,7 @@ def test_appearance_menus_clear_the_rail_and_controls_keep_their_names(atlas_pag
     _appearance(page)
     expect(page.get_by_role('combobox', name='Map look', exact=True)).to_be_enabled()
     expect(page.get_by_role('combobox', name='Shallows', exact=True)).to_be_enabled()
-    SHOTS.mkdir(parents=True, exist_ok=True)
-    page.screenshot(path=str(SHOTS / f"appearance-{atlas_page.viewport['name']}.png"))
+    page.screenshot(path=str(tmp_path / f"appearance-{atlas_page.viewport['name']}.png"))
 
 
 def test_minimap_split_stack_planet_and_grid_controls_change_the_map(atlas_page):
@@ -109,7 +107,7 @@ def test_minimap_split_stack_planet_and_grid_controls_change_the_map(atlas_page)
     expect(page.locator('.map-grid-overlay')).to_be_hidden()
 
 
-def test_climate_comparison_review_and_erosion_preview_preserve_saved_ground(atlas_page):
+def test_climate_comparison_review_and_erosion_preview_preserve_saved_ground(atlas_page, tmp_path):
     page = atlas_page.page
     _environment_fields(atlas_page.server.world_dir)
     archive = atlas_page.server.world_dir / 'world_data.npz'
@@ -154,8 +152,7 @@ def test_climate_comparison_review_and_erosion_preview_preserve_saved_ground(atl
     }""")
     assert geometry < 1.5
     assert overlay.evaluate("el=>{const c=document.createElement('canvas'); c.width=el.naturalWidth; c.height=el.naturalHeight; const g=c.getContext('2d'); g.drawImage(el,0,0); return g.getImageData(0,0,1,1).data[3]===0}")
-    SHOTS.mkdir(parents=True, exist_ok=True)
-    page.screenshot(path=str(SHOTS / f"erosion-{atlas_page.viewport['name']}.png"))
+    page.screenshot(path=str(tmp_path / f"erosion-{atlas_page.viewport['name']}.png"))
     atlas_page.open_world_tool('#btn-planet-advisor')
     expect(page.locator('#erosion-lab-panel')).to_be_hidden()
     expect(overlay).to_be_hidden()
@@ -172,9 +169,7 @@ def test_every_map_look_and_shallows_option_redraws_without_changing_simulation(
     _appearance(page)
     look = page.get_by_role('combobox', name='Map look', exact=True)
     options = look.locator('option').evaluate_all('nodes=>nodes.map(n=>n.value)')
-    # The Satellite look joined in 6215c1678; Vintage atlas, Ink and wash,
-    # Modern minimal and Night atlas in ec5c65f1c.
-    assert len(options) == 20
+    assert sorted(options) == sorted(MAP_STYLES)
     for value in options:
         look.select_option(value)
         _ready(page)

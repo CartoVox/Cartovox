@@ -386,8 +386,13 @@
         const rail = el('world-task-rail')?.getBoundingClientRect();
         const ceiling = Math.max(host.getBoundingClientRect().top, rail?.bottom || 0) + EDGE;
         for (const [panel] of popovers()) {
-          const natural = parseFloat(win.getComputedStyle(panel).maxHeight) || panel.scrollHeight;
-          const room = panel.getBoundingClientRect().bottom - ceiling;
+          const style = win.getComputedStyle(panel);
+          const natural = parseFloat(style.maxHeight) || panel.scrollHeight;
+          // The entrance animation translates the panel down from its final
+          // position. Size a fixed menu from its CSS inset, before the motion.
+          const inset = style.position === 'fixed' ? parseFloat(style.bottom) : NaN;
+          const bottom = Number.isFinite(inset) ? win.innerHeight - inset : panel.getBoundingClientRect().bottom;
+          const room = bottom - ceiling;
           panel.style.maxHeight = `${Math.max(0, Math.floor(Math.min(natural, room)))}px`;
         }
         return;
@@ -473,7 +478,6 @@
       } else {
         delete dock.dataset.opens;
       }
-      placePopovers();
       // Right-edge tools clear only the stable command bar. The World card
       // also clears the variable reading stack. Keeping those measurements
       // separate prevents a class legend from resizing the map library.
@@ -556,6 +560,7 @@
             'atlas:map-readout-resized'));
         }
       }
+      placePopovers();
     }
     /* The "?" says on hover what its card says on a click: the sentence
        map-detail.js writes for this world, or its gist where that sentence
