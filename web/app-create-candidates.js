@@ -79,6 +79,7 @@
           escapeHtml: actions.escapeHtml,
           fetch: (...args) => window.fetch(...args),
           // globe.js loads with three.js, after this is composed.
+          ensurePlanet: () => services.workspaceAssets.ensure('planet'),
           get Globe() { return typeof PlanetGlobe === 'function' ? PlanetGlobe : null; },
           select: seed => services.candidateChoiceDomain.select(seed),
           generationInputs: options => actions.generationInputs(options),

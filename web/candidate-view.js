@@ -76,6 +76,7 @@
       let chooseSubject = null;
       let globe = null;
       let globeTexture = '';
+      let requestedGlobeTexture = '';
       let chooseObserver = null;
       let globeObserver = null;
 
@@ -737,12 +738,20 @@
         }
       }
 
-      function wrapGlobe(url) {
+      async function wrapGlobe(url) {
         const host = node('create-choose-globe');
-        // Read when drawn: the planet arrives with Create's workspace.
-        const Globe = context.Globe || null;
-        if (!host || !Globe || !url) return false;
-        if (!chooseVisible()) return false;
+        if (!host || !url || !chooseVisible()) return false;
+        requestedGlobeTexture = url;
+        if (!context.Globe) {
+          // The Library prepares Create's routes. Only a visible candidate
+          // picture needs its globe, and its texture can change during load.
+          const key = subjectKey;
+          try { await context.ensurePlanet?.(); }
+          catch (_error) { return false; }
+          if (!initialized || subjectKey !== key || requestedGlobeTexture !== url || !chooseVisible()) return false;
+        }
+        const Globe = context.Globe;
+        if (!Globe) return false;
         host.hidden = false;
         if (!globe) {
           if (win.ResizeObserver) {
