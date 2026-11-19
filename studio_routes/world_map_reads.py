@@ -1120,9 +1120,41 @@ def _optional_flag(query: Query, name: str) -> bool | None:
     return None if query_value(query, name) is None else query_flag(query, name, True)
 
 
-def get_map_tile(_world_id: str, world_dir: str, query: Query,
+def _map_tile_redirect(query: Query, current: str, path: str = "") -> JsonResponse:
+    from world.map_tiles import StaleTileRevision
+
+    moved = {name: list(values) for name, values in query.items()}
+    moved["rev"] = [current]
+    return JsonResponse({**error_body(StaleTileRevision(current)), "revision": current}, 307,
+                        headers={"Location": path + "?" + urllib.parse.urlencode(moved, doseq=True)})
+
+
+def _retry_changed_map_tile(world_id: str, world_dir: str, query: Query,
+                            failure: OSError) -> JsonResponse:
+    from studio_routes.request import resolve_world_directory
+    from world.document_lock import document_lock
+    from world.map_tiles import revision
+
+    # A canon save can move the folder as well as the relief revision. Wait
+    # for that save to publish both before naming the replacement tile.
+    with document_lock(world_dir, timeout=None, shared=True):
+        if not os.path.isdir(world_dir):
+            root, prior_id = os.path.split(world_dir)
+            resolved, error = resolve_world_directory(root, prior_id)
+            if error or resolved is None:
+                return JsonResponse(error_body(failure), 409)
+            world_dir = resolved
+        current = revision(world_dir, query_value(query, "view", "relief"))
+        target_id = os.path.basename(world_dir)
+    if target_id == world_id and current == query_value(query, "rev"):
+        return JsonResponse(error_body(failure), 409)
+    path = "" if target_id == world_id else f"/api/worlds/{urllib.parse.quote(target_id, safe='')}/map-tile"
+    return _map_tile_redirect(query, current, path)
+
+
+def get_map_tile(world_id: str, world_dir: str, query: Query,
                  _params: Mapping[str, str]) -> RouteResponse:
-    from world.map_tiles import StaleTileRevision, render_tile
+    from world.map_tiles import StaleTileRevision, TileChangedWhileDrawing, render_tile
     try:
         kind = query_value(query, "kind", "terrain")
         if kind not in {"terrain", "geography"}:
@@ -1149,10 +1181,9 @@ def get_map_tile(_world_id: str, world_dir: str, query: Query,
         # same tile at the current one. Not an error the page reports; the
         # World map reads the revision it lands on and asks for the rest
         # of the view there (web/map-tiles.js).
-        moved = {name: list(values) for name, values in query.items()}
-        moved["rev"] = [exc.current]
-        return JsonResponse({**error_body(exc), "revision": exc.current}, 307,
-                            headers={"Location": "?" + urllib.parse.urlencode(moved, doseq=True)})
+        return _map_tile_redirect(query, exc.current)
+    except TileChangedWhileDrawing as exc:
+        return _retry_changed_map_tile(world_id, world_dir, query, exc)
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 409)
     except (ValueError, TypeError, KeyError, EOFError, zipfile.BadZipFile) as exc:

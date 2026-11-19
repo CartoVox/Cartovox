@@ -4,7 +4,7 @@ import io
 import json
 from pathlib import Path
 import subprocess
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlsplit
 
 import numpy as np
 from PIL import Image
@@ -140,6 +140,53 @@ def test_edit_during_draw_is_not_published(world, monkeypatch):
     with pytest.raises(OSError, match="changed while"):
         map_tiles.render_tile(str(world), "relief", 1, 0, 0)
     assert not list((world / ".map-tiles").glob('*.png'))
+
+
+def test_tile_changed_during_draw_redirects_to_the_renamed_world(world, monkeypatch):
+    from world.world_move import _record_alias
+
+    live = world.with_name("renamed_world")
+    stamp = map_tiles.revision(str(world), "relief")
+    query = {"rev": [stamp], "projection": ["equal-earth"], "kind": ["geography"],
+             "level": ["1"], "x": ["0"], "view": ["relief"], "rivers": ["0"]}
+    render = map_tiles.render_tile
+
+    def interrupted(*_args, **_kwargs):
+        world.rename(live)
+        _record_alias(str(world.parent), world.name, live.name)
+        raise map_tiles.TileChangedWhileDrawing("Changed during a rename")
+
+    monkeypatch.setattr(map_tiles, "render_tile", interrupted)
+    answer = get_map_tile(world.name, str(world), query, {})
+    assert answer.status == 307 and answer.cache_control == "no-store"
+    location = urlsplit(answer.headers["Location"])
+    assert location.path == f"/api/worlds/{live.name}/map-tile"
+    expected = {**query, "rev": [map_tiles.revision(str(live), "relief")]}
+    assert parse_qs(location.query) == expected
+
+    monkeypatch.setattr(map_tiles, "render_tile", render)
+    assert get_map_tile(live.name, str(live), expected, {}).status == 200
+
+
+def test_tile_redirect_requires_progress_and_preserves_other_io_errors(world, monkeypatch):
+    stamp = map_tiles.revision(str(world), "relief")
+
+    def interrupted(*_args, **_kwargs):
+        raise map_tiles.TileChangedWhileDrawing("Changed mid-draw")
+
+    monkeypatch.setattr(map_tiles, "render_tile", interrupted)
+    versioned = get_map_tile(world.name, str(world), {"rev": [stamp]}, {})
+    assert versioned.status == 409 and versioned.body == {"error": "Changed mid-draw"}
+    unversioned = get_map_tile(world.name, str(world), {}, {})
+    assert unversioned.status == 307
+    assert parse_qs(urlsplit(unversioned.headers["Location"]).query) == {"rev": [stamp]}
+
+    def unreadable(*_args, **_kwargs):
+        raise OSError("Unreadable tile cache")
+
+    monkeypatch.setattr(map_tiles, "render_tile", unreadable)
+    rejected = get_map_tile(world.name, str(world), {"rev": ["old"]}, {})
+    assert rejected.status == 409 and rejected.body == {"error": "Unreadable tile cache"}
 
 
 @pytest.mark.parametrize('query', [
