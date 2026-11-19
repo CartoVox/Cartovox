@@ -51,7 +51,7 @@ SIZES = (1600, 2048, 2560)
 #: its equator. At 2,048 the coasts on the turning planet were soft steps.
 GLOBE_SIZES = SIZES + (4096,)
 #: Bumped when the drawing changes, so kept pictures are drawn again.
-VERSION = 3
+VERSION = 4
 #: The widest globe texture: the World map's relief at tile level 2
 #: (thirty-two tiles); up to 2,048 wide it is drawn from level 1 (eight).
 GLOBE_MAX_PX = 4096
@@ -127,21 +127,51 @@ def picture(world_dir: str, size: int) -> bytes:
     if kind != "globe" and size not in SIZES:
         raise ValueError(f"A title picture is {', '.join(str(s) for s in SIZES)} pixels")
     if kind == "globe":
-        from .map_tiles import revision
-        stamps = [("relief-tiles", revision(world_dir, "relief"))]
-    else:
-        stamps = [(name, stat_stamp(os.path.join(world_dir, name))) for name in _sources(world_dir, kind)]
+        return _globe_picture(world_dir, size)
+    stamps = [(name, stat_stamp(os.path.join(world_dir, name))) for name in _sources(world_dir, kind)]
     key = render_cache.key("title-picture", VERSION, kind, size, stamps)
     return render_cache.cached(world_dir, key, lambda: _draw(world_dir, kind, size))
 
 
+def _globe_picture(world_dir: str, size: int) -> bytes:
+    from . import render_cache
+    from .map_tiles import StaleTileRevision, TileChangedWhileDrawing, revision
+
+    stamp = revision(world_dir, "relief")
+    key = render_cache.key("title-picture", VERSION, "globe", size, [("relief-tiles", stamp)])
+
+    def draw() -> bytes:
+        body = _webp(_globe(world_dir, size, stamp))
+        if revision(world_dir, "relief") != stamp:
+            raise TileChangedWhileDrawing("The world changed while the title picture was drawing.")
+        return body
+
+    try:
+        return render_cache.cached(world_dir, key, draw)
+    except (StaleTileRevision, TileChangedWhileDrawing):
+        # The already-drawn relief is a complete equirectangular map without
+        # a caption. Leave it out of the sharp picture cache during a rebuild.
+        from PIL import Image
+        from .globe_texture import spherical_pixels
+        path = os.path.join(world_dir, "projection_sources", "01_relief.png")
+        try:
+            with Image.open(path) as saved:
+                return _webp(spherical_pixels(saved, None).convert("RGB"))
+        except FileNotFoundError:
+            pass
+        # With no saved relief, keep the original transient failure visible.
+        raise
+
+
 def _draw(world_dir: str, kind: str, size: int) -> bytes:
-    if kind == "globe":
-        image = _globe(world_dir, size)
-    elif kind == "flat":
+    if kind == "flat":
         image = _flat(world_dir, size)
     else:
         image = _region(world_dir, size, kind == "disc")
+    return _webp(image)
+
+
+def _webp(image) -> bytes:
     buffer = io.BytesIO()
     image.save(buffer, format="WEBP", quality=WEBP_QUALITY, method=4)
     return buffer.getvalue()
@@ -374,7 +404,8 @@ def _globe_level(size: int) -> int:
     return level
 
 
-def relief_sheet(world_dir: str, size: int, projection: str, *, display_width: int | None = None):
+def relief_sheet(world_dir: str, size: int, projection: str, *, display_width: int | None = None,
+                 expected_revision: str | None = None):
     """The whole World map from its relief tiles and vector coast and river ink."""
     import json
     from PIL import Image, ImageColor, ImageDraw
@@ -386,11 +417,13 @@ def relief_sheet(world_dir: str, size: int, projection: str, *, display_width: i
     ground = Image.new("RGBA", (width, height))
     for y in range(rows):
         for x in range(columns):
-            with Image.open(render_tile(world_dir, "relief", level, x, y, projection=projection)) as tile:
+            with Image.open(render_tile(world_dir, "relief", level, x, y, projection=projection,
+                                        expected_revision=expected_revision)) as tile:
                 bleed = (tile.width - TILE_SIZE) // 2
                 ground.paste(tile.convert("RGBA").crop((bleed, bleed, bleed + TILE_SIZE, bleed + TILE_SIZE)),
                              (x * TILE_SIZE, y * TILE_SIZE))
-            with open(render_tile(world_dir, "relief", level, x, y, geography=True, projection=projection),
+            with open(render_tile(world_dir, "relief", level, x, y, geography=True,
+                                  projection=projection, expected_revision=expected_revision),
                       encoding="utf-8") as handle:
                 drawn = json.load(handle)
             # Clip the ink at tile seams. The interactive map gives rivers
@@ -428,7 +461,8 @@ def relief_sheet(world_dir: str, size: int, projection: str, *, display_width: i
     return ground
 
 
-def _globe(world_dir: str, size: int):
+def _globe(world_dir: str, size: int, stamp: str):
     """Wrap the equirectangular relief sheet onto the title planet."""
     from .globe_texture import spherical_pixels
-    return spherical_pixels(relief_sheet(world_dir, size, "equirectangular"), None).convert("RGB")
+    relief = relief_sheet(world_dir, size, "equirectangular", expected_revision=stamp)
+    return spherical_pixels(relief, None).convert("RGB")

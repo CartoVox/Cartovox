@@ -1477,6 +1477,8 @@ since Delta V16.
 
 ## Saving, updating and the Library
 
+- The Library’s Continue panel can show the saved relief map while a world
+  rebuilds, then draw a fresh, sharper map when the rebuild is complete.
 - Library cards and the Continue band always show a world's whole
   illustrated map: one whose shape differs from the card's is set on its
   own paper, never cut to fit.

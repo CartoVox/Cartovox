@@ -160,6 +160,10 @@ class StaleTileRevision(OSError):
         self.current = current
 
 
+class TileChangedWhileDrawing(OSError):
+    """The source revision changed before the finished tile could be saved."""
+
+
 def revision(world_dir: str, view: str | None = None) -> str:
     """What a view's tiles are drawn from. A painted view reads its own
     files as well (provinces, lore, the author's realm colours): its
@@ -1770,7 +1774,7 @@ def _draw_into(world_dir, stamp, view, bounds, options, cache_dir, png_path, jso
                                    season=options.get("season", ""))
         png, vectors = _draw(source, view, bounds, options)
     if revision(world_dir, view) != stamp:
-        raise OSError("The world changed while the tile was drawing.")
+        raise TileChangedWhileDrawing("The world changed while the tile was drawing.")
     for path, body in ((png_path, png), (json_path, json.dumps(vectors).encode())):
         with tempfile.NamedTemporaryFile(dir=cache_dir, suffix='.tmp', delete=False) as output:
             temporary = Path(output.name)

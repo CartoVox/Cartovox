@@ -557,3 +557,77 @@ def test_a_globe_texture_may_be_4096_round_and_a_sheet_may_not(tmp_path):
         tp.picture(str(tmp_path), 4096)
     with pytest.raises(ValueError):
         tp.picture(str(tmp_path), 3000)
+
+
+def test_title_picture_pins_raster_and_ink_to_one_relief_revision(tmp_path, monkeypatch):
+    import io
+    from PIL import Image
+    from world import map_tiles, title_picture
+
+    saved = tmp_path / "projection_sources" / "01_relief.png"
+    saved.parent.mkdir()
+    Image.new("RGB", (32, 16), "#526f75").save(saved)
+    tile = tmp_path / "tile.png"
+    ink = tmp_path / "tile.json"
+    Image.new("RGB", (map_tiles.TILE_SIZE, map_tiles.TILE_SIZE), "#6f8950").save(tile)
+    ink.write_text('{"paths": []}')
+    stamp = "before"
+    requests = []
+
+    def render_tile(_world_dir, _view, _level, _x, _y, *, projection,
+                    expected_revision, geography=False):
+        nonlocal stamp
+        assert projection == "equirectangular"
+        requests.append((expected_revision, geography))
+        if expected_revision != stamp:
+            raise map_tiles.StaleTileRevision(stamp)
+        if stamp == "before":
+            stamp = "after"
+        return ink if geography else tile
+
+    monkeypatch.setattr(map_tiles, "revision", lambda *_: stamp)
+    monkeypatch.setattr(map_tiles, "render_tile", render_tile)
+
+    fallback = title_picture.picture(str(tmp_path), 1600)
+    assert requests == [("before", False), ("before", True)]
+    assert Image.open(io.BytesIO(fallback)).size == (32, 16)
+    cache = tmp_path / ".render-cache"
+    assert not cache.exists() or not list(cache.iterdir())
+
+    sharp = title_picture.picture(str(tmp_path), 1600)
+    assert Image.open(io.BytesIO(sharp)).size == (1600, 800)
+    assert {revision for revision, _ in requests[2:]} == {"after"}
+    assert list(cache.iterdir())
+
+
+@pytest.mark.parametrize("change", ["during_tile", "after_tiles"])
+def test_title_picture_does_not_cache_a_race_or_mask_other_io(tmp_path, monkeypatch, change):
+    import io
+    from PIL import Image
+    from world import map_tiles, title_picture
+
+    saved = tmp_path / "projection_sources" / "01_relief.png"
+    saved.parent.mkdir()
+    Image.new("RGB", (32, 16), "#526f75").save(saved)
+    stamp = "before"
+    monkeypatch.setattr(map_tiles, "revision", lambda *_: stamp)
+
+    def racing(*_):
+        nonlocal stamp
+        if change == "during_tile":
+            raise map_tiles.TileChangedWhileDrawing("Source revision changed")
+        stamp = "after"
+        return Image.new("RGB", (1600, 800))
+
+    monkeypatch.setattr(title_picture, "_globe", racing)
+    body = title_picture.picture(str(tmp_path), 1600)
+    assert Image.open(io.BytesIO(body)).size == (32, 16)
+    cache = tmp_path / ".render-cache"
+    assert not cache.exists() or not list(cache.iterdir())
+
+    def unreadable(*_):
+        raise OSError("Unreadable relief tiles")
+
+    monkeypatch.setattr(title_picture, "_globe", unreadable)
+    with pytest.raises(OSError, match="Unreadable relief tiles"):
+        title_picture.picture(str(tmp_path), 1600)
