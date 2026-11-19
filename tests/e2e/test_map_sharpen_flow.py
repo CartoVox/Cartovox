@@ -8,7 +8,7 @@ saved world is unchanged. The plates lie under every overlay, their lines
 drawn at the screen's pixels. On a curved map they are warped onto the
 sheet as the map is.
 The land views (soils, Köppen climates and the rest) are sharpened too.
-Turned off, the map is the saved cells, magnified, as before.
+Turned off, the relief map shows its usual drawn detail on the saved grid.
 """
 import hashlib
 
@@ -205,13 +205,15 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
     assert back['reused'] > moved['reused']
     assert back['cachedBytes'] <= page.evaluate('AtlasMapSharpen.CACHE_BYTES')
 
-    # Turned off from View, the map is its saved cells again, magnified.
+    # Turning off Sharpen leaves the relief drawn by the base map tiles.
     _view_menu(page)
     toggle.uncheck()
     _view_menu(page, False)
     page.wait_for_function(SETTLED, arg=['off'], timeout=60_000)
     assert page.evaluate("document.querySelector('.map-sharpen-layer .map-sharpen-plate')") is None
-    expect(page.locator('#map-resolution-summary')).to_contain_text('magnified')
+    resolution = page.locator('#map-resolution-summary')
+    expect(resolution).to_contain_text('relief detail added')
+    expect(resolution).to_contain_text('48 × 24 simulation')
     assert page.evaluate("localStorage.getItem('cartovox.mapSharpen')") == 'off'
     # Back on, the view's tiles are found kept.
     _view_menu(page)
