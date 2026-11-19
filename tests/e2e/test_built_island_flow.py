@@ -12,12 +12,15 @@ The browser fixture's world is drawn rather than simulated, so it cannot be
 rebuilt; like the local-rebuild journey this one builds a small Sketch world
 once and starts every viewport from a fresh copy of it.
 """
+import base64
+import io
 import json
 import shutil
 from pathlib import Path
 
 import numpy as np
 import pytest
+from PIL import Image
 
 from compendium_helpers import open_compendium_section
 from test_sculpt_protection_flow import raise_sculptor
@@ -104,7 +107,7 @@ def _show_controls(page):
         page.locator('#btn-minimize-sculptor').click()
 
 
-def test_a_built_island_is_drawn_applied_and_used(atlas_page):
+def test_a_built_island_is_drawn_applied_and_used(atlas_page, tmp_path):
     page = atlas_page.page
     world_dir = _fresh_world()
     sea = _open_sea(world_dir)
@@ -174,7 +177,8 @@ def test_a_built_island_is_drawn_applied_and_used(atlas_page):
         c = int((record["lon"] + 180.0) / 360.0 * w) % w
         assert float(saved["elevation"][r, c]) == 4.0
         from world.biomes import BIOME_INDEX
-        assert int(saved["biome_id"][r, c]) == BIOME_INDEX["built_ground"]
+        paved = saved["biome_id"] == BIOME_INDEX["built_ground"]
+        assert paved[r, c]
     page.locator("#btn-view-generated-world").wait_for(state="visible", timeout=120_000)
     page.locator("#btn-view-generated-world").click()
     page.locator("#tab-studio.active").wait_for(state="visible", timeout=120_000)
@@ -198,10 +202,33 @@ def test_a_built_island_is_drawn_applied_and_used(atlas_page):
     # A settlement can stand on it.
     raise_sculptor(page)
     page.get_by_label("Sculpt tool", exact=True).select_option("settlement")
+    page.wait_for_function("() => window.mapEditor.settlementFit?.overlay")
+    overlay = page.evaluate("window.mapEditor.settlementFit.overlay")
+    with Image.open(io.BytesIO(base64.b64decode(overlay.split(",", 1)[1]))) as image:
+        pixels = np.asarray(image.convert("RGBA"))
+    from world.built_islands import island_mask
+    from world.sphere import Grid
+    config = json.loads((world_dir / "world_config.json").read_text())
+    platform = island_mask(Grid(w, h, config["radius_km"]), record)
+    sites = np.argwhere(platform & paved & (pixels[..., 1] > pixels[..., 0]) & (pixels[..., 3] > 0))
+    assert len(sites), "The settlement tool marked no cell of the built island as habitable"
+    row, col = min(sites, key=lambda cell: (cell[0] - r)**2 + (cell[1] - c)**2)
     _hide_controls(page)
-    spot = _screen(page, record["lat"], record["lon"])
+    lat, lon = 90 - (row + 0.5) * 180 / h, (col + 0.5) * 360 / w - 180
+    # On a narrow map one screen pixel can span several saved cells.
+    for _ in range(2):
+        spot = _screen(page, lat, lon)
+        zoom = page.evaluate("state.mapZoom")
+        page.mouse.move(*spot)
+        page.mouse.wheel(0, -500)
+        page.wait_for_function("before => state.mapZoom > before", arg=zoom)
+    spot = tuple(round(v) for v in _screen(page, lat, lon))
     _on_map(page, spot)
-    page.mouse.click(*spot)
+    with page.expect_response('**/feature-civilization-operation') as placement:
+        page.mouse.click(*spot)
+    assert placement.value.ok, (placement.value.request.post_data_json, placement.value.json())
+    placed = placement.value.json()["operation"]
+    assert (placed["target_row"], placed["target_col"]) == (row, col)
     page.wait_for_function("""() => (window.mapEditor.pendingEdits.feature_removals || [])
       .some(row => row.domain === 'civilization')""", timeout=60_000)
     _show_controls(page)
@@ -215,6 +242,4 @@ def test_a_built_island_is_drawn_applied_and_used(atlas_page):
     assert "built island" in entry.first.inner_text().lower()
     entry.first.click()
     page.locator(".gazetteer-article header h3", has_text=ISLAND_NAME).wait_for()
-    artifact = Path("out/test-artifacts/built-island")
-    artifact.mkdir(parents=True, exist_ok=True)
-    page.screenshot(path=str(artifact / f"built-island-{atlas_page.viewport['name']}.png"))
+    page.screenshot(path=str(tmp_path / f"built-island-{atlas_page.viewport['name']}.png"))
