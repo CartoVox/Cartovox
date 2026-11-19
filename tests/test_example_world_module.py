@@ -68,7 +68,7 @@ def _run(script):
         const requests = [];
         let answers = [];
         const fetchStub = async (url, options) => {{
-          requests.push({{ url, method: (options && options.method) || 'GET' }});
+          requests.push({{ url, method: (options && options.method) || 'GET', opened: [...opened] }});
           const answer = answers.shift() || {{ ok: true, body: {{ status: 'absent' }} }};
           return {{ ok: answer.ok !== false, status: answer.status || 200,
                    json: async () => answer.body }};
@@ -198,6 +198,22 @@ def test_a_ready_example_opens_instead_of_building_a_second_one():
     """)
     assert result["opened"] == ["world_x"]
     assert "POST" not in result["methods"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_installed_example_opens_before_missing_plates_start():
+    result = _run("""
+      answers = [
+        { ok: true, body: { status: 'absent', bundled: true } },
+        { ok: true, body: { status: 'installed', world_id: 'new-world', plates: 'missing' } }
+      ];
+      await controller.refresh();
+      await controller.activate();
+      console.log(JSON.stringify({ opened, requests }));
+    """)
+    assert result["opened"] == ["new-world"]
+    assert result["requests"][-1] == {
+        "url": "/api/worlds/new-world/atlas/render-variants", "method": "POST", "opened": ["new-world"]}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

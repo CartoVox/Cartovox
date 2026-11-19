@@ -1897,7 +1897,7 @@
         }
       }
 
-      async function loadMapCatalog() {
+      async function loadMapCatalog(openingCatalog = null) {
         if (presentationPause && presentationPause.worldId !== state.activeWorldId) {
           releasePresentationDrawing();
         }
@@ -1911,7 +1911,7 @@
         let lastError = null;
         for (let attempt = 0; attempt < 3; attempt += 1) {
           try {
-            const response = await request(
+            const response = openingCatalog && attempt === 0 ? await openingCatalog : await request(
               `/api/worlds/${encodeURIComponent(worldId)}/maps`,
               { cache: 'no-store' });
             const text = await response.text();

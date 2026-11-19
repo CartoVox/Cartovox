@@ -780,6 +780,7 @@ since Delta V16.
 
 ## Speed and memory
 
+- Eofordal opens with its finished relief map, calendars and lore ready. Missing illustrated plates begin drawing once the map is open.
 - CartoVox opens faster. The start screen is up about a third sooner, it
   names the world to continue sooner, and the world you had open last shows
   its map more than a second sooner than in Delta V16 (about 1.7 s from

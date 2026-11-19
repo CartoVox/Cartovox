@@ -11,11 +11,11 @@ NODE = shutil.which('node')
 HARNESS = """
 const source = (name, group) => ({dataset:{workspaceAsset:group},getAttribute:() => name});
 const sources = [source('first.js','write'), source('second.js','write'), source('world.js','world')];
-const appended = [], live = [], preloaded = [];
+const appended = [], live = [], preloaded = [], hints = [];
 const doc = {baseURI:'http://localhost:1234/', querySelectorAll:() => sources,
   createElement:() => ({remove(){this.removed=true;}}),
   head:{appendChild(tag){
-    if (tag.rel === 'preload') { preloaded.push(new URL(tag.href).pathname); return; }
+    if (tag.rel === 'preload') { preloaded.push(new URL(tag.href).pathname); hints.push(tag); return; }
     appended.push(new URL(tag.src).pathname); live.push(tag);}}};
 const assets = library.create({document:doc,tabGroups:{manuscript:'write'}});
 const tick = () => new Promise(resolve => setImmediate(resolve));
@@ -184,3 +184,20 @@ def test_a_large_workspace_asks_only_a_few_scripts_ahead_of_the_one_running():
     """)
     assert result['before'] == [f'/s{i}.js' for i in range(8)]
     assert result['preloaded'] == result['appended'] == [f'/s{i}.js' for i in range(12)]
+
+
+@pytest.mark.skipif(not NODE, reason='node is required for workspace loader checks')
+def test_explicit_preparation_queues_ordered_scripts_after_all_downloads_succeed():
+    result = run("""
+      const pending = assets.prepareGroup('write');
+      hints[1].onload(); await tick();
+      const before = [...appended];
+      hints[0].onload(); await tick();
+      const ordered = live.every(tag => tag.async === false);
+      const during = [...appended];
+      live.forEach(tag => tag.onload());
+      await pending;
+      return {before, during, ordered, loaded: assets.isLoaded('write')};
+    """)
+    assert result == {'before': [], 'during': ['/first.js', '/second.js'],
+                      'ordered': True, 'loaded': True}

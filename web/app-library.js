@@ -72,7 +72,8 @@
         return window.CartoVoxExampleWorld.create({
           document,
           fetch: (...args) => window.fetch(...args),
-          openWorld: worldId => loadWorldIntoStudio(worldId, { fresh: true }),
+          prepareWorld: () => services.workspaceAssets.prepareGroup('world'),
+          openWorld: (worldId, options) => loadWorldIntoStudio(worldId, { fresh: true, ...options }),
           startJob: (worldId, options) => services.generationRunnerDomain.attach(worldId, options),
           reviewUnusable: () => {
             actions.switchTab('archive');
@@ -232,6 +233,11 @@
             // shown (wholeRecord).
             const detail = fetch(`/api/worlds/${worldId}?part=head`);
             detail.catch(() => {});
+            // Installation already prepared the example catalogue. Read it
+            // beside the head and scripts so the first sheet can use it at once.
+            const openingCatalog = options.installedExample
+              ? fetch(`/api/worlds/${encodeURIComponent(worldId)}/maps`, { cache: 'no-store' }) : null;
+            openingCatalog?.catch(() => {});
             await services.workspaceAssets.ensure('world');
             // A range input can still be inside the short draft debounce when the
             // author opens or imports a world. Commit that pending sheet before the
@@ -321,7 +327,7 @@
             // puts the planet's back.
             const flatWorld = Boolean(world.flat_world);
             window.AtlasFlatWorldMap?.instance?.worldOpened(world);
-            await actions.loadMapCatalog();
+            await actions.loadMapCatalog(openingCatalog);
             // The author who opened a world sees it on its map at once: a
             // card click used to leave them on the Library behind a spinner
             // until every panel had read (1.0 polish audit). The panels go

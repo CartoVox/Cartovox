@@ -82,20 +82,35 @@
        fetched long before their turn, and the browser warned about forty of
        them as "preloaded but not used". */
     const PRELOAD_AHEAD = 8;
-    const preloaded = new Set();
+    const preloaded = new Map();
+    const prepared = new Map();
     function preload(sources) {
       if (!doc.createElement) return;
       for (const source of sources) {
         const url = new URL(source.getAttribute('src'), doc.baseURI);
         if (url.origin !== new URL(doc.baseURI).origin) continue;
         if (scripts.has(url.href) || preloaded.has(url.href)) continue;
-        preloaded.add(url.href);
         const link = doc.createElement('link');
         link.rel = 'preload';
         link.as = 'script';
         link.href = url.href;
+        const ready = new Promise(resolve => {
+          link.onload = () => resolve(true);
+          link.onerror = () => { preloaded.delete(url.href); resolve(false); };
+        });
+        preloaded.set(url.href, ready);
         doc.head.appendChild(link);
       }
+    }
+
+    function prepareGroup(group) {
+      if (!groups.has(group)) {
+        const sources = sourceScripts(group);
+        preload(sources);
+        prepared.set(group, Promise.all(sources.map(source =>
+          preloaded.get(new URL(source.getAttribute('src'), doc.baseURI).href))));
+      }
+      return ensure(group);
     }
 
     function ensure(group) {
@@ -104,9 +119,17 @@
         for (const dependency of context.dependencies?.[group] || []) await ensure(dependency);
         // Preserve the entry point's dependency order, even on warm caches.
         const sources = sourceScripts(group);
-        for (let index = 0; index < sources.length; index += 1) {
-          preload(sources.slice(index, index + PRELOAD_AHEAD));
-          await script(sources[index]);
+        const downloads = prepared.get(group);
+        prepared.delete(group);
+        if (downloads && (await downloads).every(Boolean)) {
+          // All bytes arrived. Native ordered classic scripts can execute
+          // without a separate event-loop round trip between every pair.
+          await Promise.all(sources.map(script));
+        } else {
+          for (let index = 0; index < sources.length; index += 1) {
+            preload(sources.slice(index, index + PRELOAD_AHEAD));
+            await script(sources[index]);
+          }
         }
         for (const initialize of registrations.get(group) || []) await initialize();
         loaded.add(group);
@@ -166,7 +189,7 @@
       return group && !loaded.has(group) ? ensure(group) : null;
     }
 
-    return {ensure, defer, register, ready: () => ready, prepareTab,
+    return {ensure, defer, register, prepareGroup, ready: () => ready, prepareTab,
       isLoaded: group => loaded.has(group)};
   }
 

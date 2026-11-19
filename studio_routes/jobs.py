@@ -1537,12 +1537,9 @@ def post_example_world(_body: Body, context: Context) -> JsonResponse:
             return JsonResponse(error_body(Text("The example world could not be opened: {error}",
                                                 error=str(exc))), 500)
         world_dir = os.path.join(worlds_root, world_id)
-        plates = None
-        if plates_missing(world_dir):
-            plates = post_atlas_render_variants(
-                world_id, world_dir, {"label_output": "both", "missing_only": True}, context).status
+        # The client starts missing plates once the installed map has opened.
         return JsonResponse({"status": "installed", "world_id": world_id,
-                             "plates": "drawing" if plates == 200 else None})
+                             "plates": "missing" if plates_missing(world_dir) else None})
 
     # No name override: the simulation names the world, as it does for every
     # other project, and the recipe is deterministic so it is always the same.

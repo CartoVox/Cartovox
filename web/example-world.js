@@ -183,11 +183,14 @@
           action.textContent = t('Starting…');
         });
         try {
-          const response = await request('/api/example-world', {
+          const installation = request('/api/example-world', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: '{}',
           });
+          // Start the unpack first, then get the World workspace ready in parallel.
+          if (state?.bundled) context.prepareWorld?.().catch(() => {});
+          const response = await installation;
           const body = await response.json().catch(() => ({}));
           if (!response.ok) {
             startedAt = 0;
@@ -202,10 +205,18 @@
             /* Unpacked already: open it, as a finished example opens. */
             startedAt = 0;
             render({ ...state, ...body, status: 'ready' });
-            await trackWork(() => openWorld(body.world_id), {
+            await trackWork(() => openWorld(body.world_id, { installedExample: true }), {
               control: buttons(), working: 'Opening…',
               notice: { title: 'Still opening the example world', detail: 'Its maps and dossier are being read from the library.' },
             });
+            if (body.plates === 'missing') {
+              // Drawing shares the CPU with the first map. The Atlas also
+              // offers missing plates when a build could not be admitted.
+              await request(`/api/worlds/${encodeURIComponent(body.world_id)}/atlas/render-variants`, {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ label_output: 'both', missing_only: true }),
+              }).catch(() => {});
+            }
             return;
           }
           if (!body.world_id) {

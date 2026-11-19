@@ -2690,7 +2690,20 @@ def map_contract_report(views_or_catalog) -> dict:
     }
 
 
-def build_map_catalog(world_id: str, world_dir: str) -> dict:
+def apply_picture_revisions(views: list, world_dir: str) -> None:
+    """Stamp picture addresses with the build and inputs at their installed location."""
+    world_stamp = _world_stamp(world_dir)
+    revisions = {}
+    for view in views:
+        for owner, key in ((view, "url"), (view, "original_url"), (view.get("dynamic") or {}, "endpoint")):
+            url = owner.get(key)
+            if url:
+                if world_stamp:
+                    url = _with_query(url, "world_revision", world_stamp)
+                owner[key] = _with_picture_revision(url, world_dir, revisions)
+
+
+def build_map_catalog(world_id: str, world_dir: str, *, with_revisions: bool = True) -> dict:
     """Return the complete ordered dashboard catalogue for one saved world."""
     resolution_context = _saved_grid_context(world_dir)
     views = []
@@ -2977,8 +2990,6 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
         view["_projection_id"] = projection_id
 
     interaction_points = _domestication_interaction_points(world_dir)
-    world_stamp = _world_stamp(world_dir)
-    revisions: dict[str, str | None] = {}
 
     # A numeric world can rebuild the clean 1x relief even when an old or
     # partial project lost its durable PNG. Make that recovery path visible.
@@ -3003,26 +3014,6 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
                 view["value_scale"] = _relief_scale(world_dir)
             # Availability changed after capability construction; its source
             # dimensions already describe the 1x result that route will draw.
-        # Every picture of the world names the build it shows. A browser
-        # keeps a decoded image for as long as its URL is unchanged, so after
-        # a re-simulation the same URL went on showing the old world -- and
-        # a pan that swapped between two decodes of it made sculpted edits
-        # "flicker in and out of existence". A new build is a new URL.
-        if world_stamp:
-            for key in ("url", "original_url"):
-                if view.get(key):
-                    view[key] = _with_query(view[key], "world_revision", world_stamp)
-            if view.get("dynamic") and view["dynamic"].get("endpoint"):
-                view["dynamic"]["endpoint"] = _with_query(
-                    view["dynamic"]["endpoint"], "world_revision", world_stamp)
-        # And names exactly what it is drawn from, so a picture already seen
-        # is shown again without asking: see `_with_picture_revision`.
-        for key in ("url", "original_url"):
-            if view.get(key):
-                view[key] = _with_picture_revision(view[key], world_dir, revisions)
-        if view.get("dynamic") and view["dynamic"].get("endpoint"):
-            view["dynamic"]["endpoint"] = _with_picture_revision(
-                view["dynamic"]["endpoint"], world_dir, revisions)
         view["resolution"] = capability
         from .map_tile_views import FLOW_VIEWS
         from .map_tiles import TERRAIN_VIEWS, VIEWS as TILE_VIEWS
@@ -3047,6 +3038,8 @@ def build_map_catalog(world_id: str, world_dir: str) -> dict:
         view.pop("_framed", None)
         view.pop("_unavailable_reason", None)
 
+    if with_revisions:
+        apply_picture_revisions(views, world_dir)
     from .map_appearance import style_options
     can_style = any(view.get("id") == "relief"
                     and view.get("resolution", {}).get("mode") == "saved_field_rerender"

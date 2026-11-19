@@ -358,6 +358,18 @@
     /* The example's door says it is opening until the work is done: the
        map shows and the menu leaves, or a notice says why it could not. */
     function markOpening(done) {
+      // A fast first click can open the World tab before atlas:ready starts
+      // watching navigation. This explicit choice already has a destination.
+      const studio = doc.getElementById('tab-studio');
+      const opened = () => {
+        const id = context.exampleState?.()?.world_id;
+        if (id && context.activeWorldId?.() === id && context.activeTab() === 'studio') leave();
+      };
+      if (studio && win.MutationObserver) {
+        const navigation = new win.MutationObserver(opened);
+        navigation.observe(studio, { attributes: true, attributeFilter: ['class'] });
+        Promise.resolve(done).finally(() => { navigation.disconnect(); opened(); }).catch(() => {});
+      }
       const item = screen.querySelector('[data-title-action="example"]');
       const note = item?.querySelector('.title-item-note');
       if (!item || item.hidden || item.getAttribute('aria-busy') === 'true') return;

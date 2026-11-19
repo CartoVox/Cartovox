@@ -755,9 +755,8 @@ def _kept_picture(world_dir: str, query: Query, view: str, parts: tuple,
     records = render_cache.view_records(world_dir, view)
 
     def key_for(chosen: tuple[str, str]) -> str:
-        return render_cache.key("picture", view, parts, list(chosen), records,
-                                projection, keep_caption, round(centre_lon, 4), keyed,
-                                "spherical-v1" if globe else None)
+        return render_cache.picture_key(view, parts, chosen, records, projection,
+                                        keep_caption, centre_lon, keyed, globe)
 
     def answer(body: bytes, cache_key: str, control: str) -> BinaryResponse:
         return BinaryResponse(body, "image/png", cache_control=control,

@@ -158,6 +158,9 @@ BUNDLED_ARCHIVE = ("assets", "example-world", "example-world.zip")
 #: The archive's own record: the folder name and world name it was packed
 #: from, the generator epoch that built it and whether its plates came too.
 ARCHIVE_RECORD = "example-world.json"
+OPENING_MAP = "example-opening-map.png"
+OPENING_READS = "example-opening-reads.json"
+CATALOG_WORLD_ID = "__cartovox_packed_world_id__"
 #: Storage categories (world/storage.py ``classify_path``) the archive
 #: carries. Caches are drawn again on demand, revisions are history the
 #: Library's copy starts afresh, and plates come only when asked for.
@@ -193,7 +196,23 @@ def _packed_files(world_dir: str, *, plates: bool):
             yield relative
 
 
-def pack_example(world_dir: str, archive_path: str, *, plates: bool = False) -> Dict[str, Any]:
+def _packed_catalog(world_dir: str, files: list[str]) -> dict:
+    """Catalogue the shipped files. Build-only caches and omitted plates affect availability."""
+    import shutil
+    import tempfile
+    from .map_catalog import build_map_catalog
+
+    with tempfile.TemporaryDirectory(prefix="cartovox-example-catalog-") as staging:
+        for relative in files:
+            target = os.path.join(staging, relative)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            shutil.copyfile(os.path.join(world_dir, relative), target)
+        return build_map_catalog(CATALOG_WORLD_ID, staging, with_revisions=False)
+
+
+def pack_example(world_dir: str, archive_path: str, *, plates: bool = False,
+                 opening_map: bytes | None = None,
+                 opening_reads: Optional[dict] = None) -> Dict[str, Any]:
     """Pack a built example world into ``archive_path`` for an installer.
 
     Returns what went in: ``files``, ``bytes`` before packing and the
@@ -214,6 +233,12 @@ def pack_example(world_dir: str, archive_path: str, *, plates: bool = False) -> 
         record = {"world_id": os.path.basename(os.path.normpath(world_dir)),
                   "name": manifest.get("name") or NAME, "epoch": GENERATOR_EPOCH,
                   "recipe": dict(RECIPE), "plates": bool(plates)}
+        if opening_map:
+            from . import render_cache
+            record["opening_renderer"] = render_cache.app_revision()
+            archive.writestr(OPENING_MAP, opening_map, compress_type=zipfile.ZIP_STORED)
+            reads = dict(opening_reads or {}, maps=_packed_catalog(world_dir, files))
+            archive.writestr(OPENING_READS, json.dumps(reads), compress_type=zipfile.ZIP_DEFLATED)
         archive.writestr(ARCHIVE_RECORD, json.dumps(record, indent=1, sort_keys=True))
         for relative in files:
             path = os.path.join(world_dir, relative)
@@ -229,7 +254,7 @@ def pack_example(world_dir: str, archive_path: str, *, plates: bool = False) -> 
 def _safe_members(archive: zipfile.ZipFile):
     for member in archive.infolist():
         name = member.filename
-        if name == ARCHIVE_RECORD or member.is_dir():
+        if name in (ARCHIVE_RECORD, OPENING_MAP, OPENING_READS) or member.is_dir():
             continue
         parts = name.split("/")
         if name.startswith("/") or "\\" in name or ".." in parts or ":" in parts[0]:
@@ -255,6 +280,8 @@ def install_example(worlds_root: str, archive_path: Optional[str] = None) -> str
         raise FileNotFoundError("This copy of CartoVox has no example world to open")
     with zipfile.ZipFile(archive_path) as archive:
         record = json.loads(archive.read(ARCHIVE_RECORD))
+        picture = archive.read(OPENING_MAP) if OPENING_MAP in archive.namelist() else None
+        reads = json.loads(archive.read(OPENING_READS)) if OPENING_READS in archive.namelist() else {}
         world_id = create_world_identity(worlds_root, str(record.get("name") or NAME))
         target = os.path.join(worlds_root, world_id)
         staging = os.path.join(worlds_root, f".{world_id}.unpacking")
@@ -287,6 +314,44 @@ def install_example(worlds_root: str, archive_path: Optional[str] = None) -> str
         ensure(target)
     except (OSError, ValueError, RuntimeError):
         pass
+    if picture:
+        from .build_stamp import GENERATOR_EPOCH
+        from . import render_cache
+        from .presentation import look, viewing_projection
+        current = render_cache.app_revision()
+        packed = record.get("opening_renderer", "")
+        # The installer packs with Python sources, then freezes the same
+        # release. Only source runs have a renderer source digest.
+        matching_release = (isinstance(packed, str) and current.endswith("/frozen")
+                            and current.rsplit("/", 1)[0] == packed.rsplit("/", 1)[0])
+        if record.get("epoch") == GENERATOR_EPOCH and (current == packed or matching_release):
+            # The installed files acquired their own inodes and timestamps.
+            # The normal map route will miss this key after any change of ground or look.
+            key = render_cache.picture_key(
+                "relief", ("scaled", 1, None), look(target), render_cache.view_records(target, "relief"),
+                viewing_projection(target), True, 0.0, False, False)
+            render_cache.store(target, key, picture)
+            from .kept_answers import kept
+            from .scene_projects import root as scene_root
+            if "maps" in reads:
+                from .map_catalog import apply_picture_revisions
+                from .map_tiles import revision as tile_revision
+                catalog = json.loads(json.dumps(reads["maps"]).replace(CATALOG_WORLD_ID, world_id))
+                for view in catalog["views"]:
+                    tiles = view["resolution"].get("tiles")
+                    if tiles:
+                        tiles["revision"] = tile_revision(target, view["id"])
+                apply_picture_revisions(catalog["views"], target)
+                kept(target, "maps", lambda: catalog, parts=world_id)
+            for name in ("calendars", "lore-map"):
+                if name not in reads:
+                    continue
+                roots = (scene_root(),) if name == "lore-map" else ()
+                if any(root.exists() and any(root.iterdir()) for root in roots):
+                    continue
+                # Opening a newly installed world uses the ordinary read keys.
+                # The first edit invalidates these just like a locally built answer.
+                kept(target, name, lambda: reads[name], parts=world_id, roots=roots)
     rebuild_index(worlds_root)
     invalidate_search_index(worlds_root)
     return world_id

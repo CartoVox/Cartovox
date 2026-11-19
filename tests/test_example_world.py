@@ -231,22 +231,46 @@ def test_the_shipped_example_opens_as_a_world_of_the_authors_own(tmp_path, monke
     assert not any(name.endswith(".unpacking") for name in __import__("os").listdir(library))
 
 
-def test_the_route_opens_the_shipped_example_and_draws_its_plates(tmp_path, monkeypatch):
+def test_install_rebinds_the_opening_picture_and_readings_to_the_new_world(tmp_path, monkeypatch):
+    from world import example_world, kept_answers, render_cache
+    from world.presentation import look, viewing_projection
+
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(example_world, "_packed_catalog", lambda *_: {"views": []})
+    built = _built_example(tmp_path / "build")
+    archive = tmp_path / "example.zip"
+    example_world.pack_example(str(built), str(archive), opening_map=b"rendered relief",
+                               opening_reads={"calendars": {"cultures": []}})
+    library = tmp_path / "worlds"
+    ident = example_world.install_example(str(library), str(archive))
+    world = str(library / ident)
+    assert ident != built.name
+    key = render_cache.picture_key("relief", ("scaled", 1, None), look(world),
+                                   render_cache.view_records(world, "relief"),
+                                   viewing_projection(world), True, 0.0, False, False)
+    assert render_cache.lookup(world, key) == b"rendered relief"
+    assert kept_answers.held(world, "maps", parts=ident)
+    assert kept_answers.kept(world, "calendars", lambda: pytest.fail("cold read"),
+                             parts=ident) == {"cultures": []}
+    (library / ident / "world_lore.json").write_text('{"cultures": []}')
+    assert not kept_answers.held(world, "calendars", parts=ident)
+
+
+def test_the_route_installs_the_example_and_reports_missing_plates(tmp_path, monkeypatch):
     monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "data"))
     from world.example_world import pack_example
     archive = tmp_path / "example-world.zip"
     pack_example(str(_built_example(tmp_path / "build")), str(archive))
     library = tmp_path / "library"
     library.mkdir()
-    drawing = JsonResponse({"status": "started"}, 200)
     with patch("world.example_world.bundled_archive", return_value=str(archive)), \
-            patch("studio_routes.jobs.post_atlas_render_variants", return_value=drawing) as plates, \
+            patch("studio_routes.jobs.post_atlas_render_variants") as plates, \
             patch("studio_routes.jobs.post_generate") as generate:
         response = post_example_world({}, _context(library))
     assert response.status == 200 and response.body["status"] == "installed"
-    assert response.body["plates"] == "drawing"
+    assert response.body["plates"] == "missing"
     generate.assert_not_called()
-    assert plates.call_args.args[2] == {"label_output": "both", "missing_only": True}
+    plates.assert_not_called()
     assert find_example(str(library)) == response.body["world_id"]
 
 

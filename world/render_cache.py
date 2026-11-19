@@ -150,6 +150,14 @@ def key(*parts) -> str:
     return digest([app_revision(), *parts], ensure_ascii=True, default=str)
 
 
+def picture_key(view: str, parts: tuple, appearance: tuple, records: list,
+                projection: str, caption: bool, centre_lon: float,
+                keyed: bool, globe: bool) -> str:
+    """Identity of the final projected picture, including any viewing controls."""
+    return key("picture", view, parts, list(appearance), records, projection, caption,
+               round(centre_lon, 4), keyed, "spherical-v1" if globe else None)
+
+
 def etag(cache_key: str) -> str:
     return f'"cv-{cache_key[:40]}"'
 
