@@ -129,8 +129,8 @@ def test_the_planet_starts_folded_at_laptop_width_and_remembers_the_author(atlas
     card = planet.bounding_box()
     assert abs(card["y"] - rail["y"]) <= 1 and abs(card["height"] - rail["height"]) <= 1, (card, rail)
     assert card["width"] < 160, card
-    line = page.locator("#map-viewport > .map-dock-resolution").bounding_box()
-    assert line["x"] + line["width"] <= card["x"], (line, card)
+    # The resolution line is off the map surface (board item 49).
+    expect(page.locator("#map-resolution-badge")).to_be_hidden()
     pill.focus()
     page.keyboard.press("Enter")
     expect(page.locator("#globe-container")).to_be_visible()

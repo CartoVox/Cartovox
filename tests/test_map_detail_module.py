@@ -323,6 +323,26 @@ def test_resolution_refresh_before_catalog_has_no_viewport_drawing(view):
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_resolution_words_are_the_readout_tooltip_not_a_line_on_the_map():
+    """Board item 49: the line is off the map surface; what it said is the
+    bottom left readout's tooltip, given again only when it changes."""
+    result = _run("""
+      const readout=control('world-readout-line');controls['world-readout-line']=readout;
+      let titles=0;const set=readout.setAttribute.bind(readout);
+      readout.setAttribute=(name,value)=>{if(name==='title')titles+=1;set(name,value);};
+      const state={activeWorldId:'world-a',mapViewportDrawing:null};
+      const controller=mapDetail.create({document,body:document.body,state,elements,
+        Image,mapDensity:{honestySummary:()=> '720 × 360 simulation'},
+        currentMapView:()=>({id:'relief'})});
+      controller.updateResolutionBadge();controller.updateResolutionBadge();
+      process.stdout.write(JSON.stringify({tip:readout.getAttribute('title'),titles}));
+    """)
+    assert result["tip"].startswith("720 × 360 simulation\n")
+    assert "below the saved simulation grid" in result["tip"]
+    assert result["titles"] == 1
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_saved_picture_explains_why_its_seasonal_redraw_is_disabled():
     result = _run("""
       const controller=mapDetail.create({document,body:document.body,state:{},elements});

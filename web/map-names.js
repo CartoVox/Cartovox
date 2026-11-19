@@ -56,6 +56,11 @@
      chart letters its oceans, not as dark stickers on white. */
   const ON_WATER = new Set(['ocean', 'sea', 'bay', 'sound', 'cove', 'strait']);
   const SEA_SHADED_VIEWS = new Set(['relief', 'natural_colour', 'biomes', 'bathymetry', 'seafloor']);
+  /* Cartographers' sheets whose sea is deep navy or black (world/styles.py
+     SEA_COLOR_RAMP, the grimdark sea), lettered over once magnified: their
+     water names are pale on the dark halo too. Dark ink on a cream halo read
+     as hollow outlines over Modern's navy sea. */
+  const DARK_SEA_STYLES = new Set(['style_modern', 'style_grimdark']);
   /* Looks whose open sea is pale: their water names stay dark. */
   const PALE_SEA_LOOKS = new Set(['paper', 'parchment', 'fantasy', 'vintage', 'ink_wash', 'minimal',
     'woodcut', 'watercolour', 'portolan', 'admiralty']);
@@ -314,7 +319,8 @@
     /* Whether the open sea under the water names is drawn dark. */
     function darkSea() {
       const style = node('map-style-select')?.value || '';
-      return SEA_SHADED_VIEWS.has(currentMapView()?.id) && !PALE_SEA_LOOKS.has(style);
+      const id = currentMapView()?.id;
+      return DARK_SEA_STYLES.has(id) || (SEA_SHADED_VIEWS.has(id) && !PALE_SEA_LOOKS.has(style));
     }
 
     function draw(body, zoom, plate, screenWidth) {
@@ -356,7 +362,9 @@
         const ink = open ? OPEN_WATER.ink : dark ? (water ? DARK.water : DARK.ink)
           : paper?.ink || face.ink;
         const halo = open ? OPEN_WATER.halo : dark ? DARK.halo : paper?.halo || face.halo;
-        const haloWidth = open ? 0.18 : paper?.width || 0.22;
+        // A tight halo: enough paper to part the name from the ground, not
+        // a band round it that smudges small type.
+        const haloWidth = open ? 0.18 : paper?.width || 0.2;
         // Water is lettered in an italic face, its capitals included: a
         // display face's capitals do not slope.
         const family = face.italic ? SERIF_ITALIC : face.family;
@@ -370,7 +378,7 @@
         if (face.italic) group.setAttribute('font-style', 'italic');
         group.setAttribute('fill', ink);
         group.setAttribute('stroke', halo);
-        group.setAttribute('stroke-width', (Math.max(2, shape.size * haloWidth) * k).toFixed(3));
+        group.setAttribute('stroke-width', (Math.max(1.8, shape.size * haloWidth) * k).toFixed(3));
         // The name set along a line through its letters' centres, in the
         // face's own spacing stretched to the width the placement kept
         // clear, so letters neither crowd nor gape as single glyphs did.

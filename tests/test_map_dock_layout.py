@@ -396,11 +396,9 @@ def test_menus_preserve_controls_events_and_timeline_clearance(page):
     assert page.locator('#export-dropdown-menu').is_visible()
     page.locator('#map-view-menu > summary').click()
     page.wait_for_function("document.getElementById('export-dropdown-menu').classList.contains('hidden')")
-    page.locator('#map-resolution-toggle').click()
-    page.wait_for_function("!document.getElementById('map-view-menu').open")
-    assert page.locator('#map-resolution-explanation').is_visible()
+    # The resolution line and its "What this means" are off the map surface
+    # (board item 49), so it no longer takes part in closing the menus.
     page.keyboard.press('Escape')
-    assert not page.locator('#map-resolution-explanation').is_visible()
     page.set_viewport_size({"width": 1600, "height": 1000})
     page.evaluate("""() => {
       AtlasMapDock.instance.resize();
@@ -650,19 +648,13 @@ def test_any_other_bar_or_corner_action_closes_an_open_popover(page):
         page.keyboard.press('Escape')
 
 
-def test_the_resolution_line_reads_at_the_top_right(page):
-    host = page.locator('#map-viewport').bounding_box()
-    line = page.locator('#map-dock-resolution').bounding_box()
+def test_the_resolution_line_is_off_the_map_surface(page):
+    """Board item 49: the mono resolution line ("Redrawn for your screen ·
+    720 × 360 simulation") is not drawn on the World map; it is the bottom
+    left readout's tooltip instead (map-detail.js). Its container stays for a
+    continent's own detail line and takes no room on the World map."""
     assert page.locator('#map-dock-resolution > #map-resolution-badge').count() == 1
-    assert abs((line['x'] + line['width']) - (host['x'] + host['width'])) <= 12
-    assert line['y'] - host['y'] <= 12
-    assert line['height'] <= 32
-    toggle = page.locator('#map-resolution-toggle')
-    page.locator('#map-resolution-explanation').evaluate(
-        "e => { e.textContent = 'This product does not claim detail below the saved grid.'; }")
-    page.wait_for_function(
-        "document.getElementById('map-resolution-toggle').title.includes('does not claim')")
-    toggle.click()
-    card = page.locator('#map-resolution-explanation').bounding_box()
-    assert card['y'] >= line['y'] + line['height']
-    assert card['x'] + card['width'] <= host['x'] + host['width'] + 1
+    assert not page.locator('#map-resolution-badge').is_visible()
+    assert not page.locator('#map-resolution-summary').is_visible()
+    line = page.locator('#map-dock-resolution').bounding_box()
+    assert line is None or line['height'] == 0

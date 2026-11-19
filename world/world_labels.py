@@ -53,7 +53,8 @@ from . import continent_labels
 #: 5: the largest natural regions, in spaced capitals.
 #: 6: the author's own regions, and natural regions as edited; region type
 #:    sized by area.
-VERSION = 6
+#: 7: no name under READABLE_PX; summits set from SUMMIT_PX.
+VERSION = 7
 #: Natural regions lettered on the World map: the largest this many, each
 #: at least this large. A mountain or desert region is its range's or its
 #: desert's, named as those are.
@@ -72,6 +73,15 @@ RANKED_SIZE_KINDS = frozenset(("ocean", "sea", "bay", "continent", "range", "riv
 AUTHOR_REGION_PRIORITY = 74.0
 AUTHOR_REGION_LIMIT = 120
 RANK_SIZE_RANGE = (1.2, 0.9)
+#: The smallest type the World map sets (px at the zoom a name is placed
+#: for): the 1.0 audit read its summits at about 9 px. Every name is placed
+#: at its own size, so a larger one takes its room and the collision rules
+#: still keep names apart.
+READABLE_PX = 11.0
+#: A summit's type before its rank sizes it: the continent maps' point size
+#: is set for their closer view; on the whole world the high peaks are read
+#: from 13 px down to READABLE_PX.
+SUMMIT_PX = 11.0
 #: How a summit's height is written after its name, by unit system.
 HEIGHT_UNITS = {"metric": (1.0, "m"), "imperial": (3.28083989501312, "ft")}
 #: Every saved file the names are read from.
@@ -401,17 +411,20 @@ def _author_region_features(world_dir: str, shape: Tuple[int, int]) -> List[Dict
 def _rank_sizes(candidates: List[Dict[str, Any]]) -> None:
     """Type sized by importance within each kind, as an atlas sets it: the
     largest ocean, river or range a fifth larger than its kind's type, the
-    least a tenth smaller, the rest between by rank (half-pixel steps)."""
+    least a tenth smaller, the rest between by rank (half-pixel steps); a
+    summit from SUMMIT_PX, and none smaller than READABLE_PX."""
     counts: Dict[str, int] = {}
     for candidate in candidates:
         counts[candidate["kind"]] = counts.get(candidate["kind"], 0) + 1
     for candidate in candidates:
-        if candidate["kind"] not in RANKED_SIZE_KINDS:
-            continue
-        spread = max(counts[candidate["kind"]] - 1, 1)
-        share = min(max(int(candidate["rank"]) - 1, 0), spread) / spread
-        size = float(candidate["size"]) * (RANK_SIZE_RANGE[0] - (RANK_SIZE_RANGE[0] - RANK_SIZE_RANGE[1]) * share)
-        candidate["size"] = round(size * 2.0) / 2.0
+        if candidate["kind"] == "peak":
+            candidate["size"] = max(float(candidate["size"]), SUMMIT_PX)
+        if candidate["kind"] in RANKED_SIZE_KINDS:
+            spread = max(counts[candidate["kind"]] - 1, 1)
+            share = min(max(int(candidate["rank"]) - 1, 0), spread) / spread
+            size = float(candidate["size"]) * (RANK_SIZE_RANGE[0] - (RANK_SIZE_RANGE[0] - RANK_SIZE_RANGE[1]) * share)
+            candidate["size"] = round(size * 2.0) / 2.0
+        candidate["size"] = max(float(candidate["size"]), READABLE_PX)
 
 
 def clean_heights(value: Any) -> Optional[str]:

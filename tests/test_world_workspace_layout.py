@@ -625,12 +625,10 @@ def test_the_key_and_the_planet_keep_their_corners(page):
     assert page.locator("#world-context-panel #world-planet").count() == 0
     assert planet.is_visible()
     box = _rect(page, "#world-planet")
-    # The resolution line takes the top right corner; the planet's column
-    # starts right under it.
-    resolution = _rect(page, "#map-dock-resolution")
-    assert resolution["y"] - viewport["y"] <= 9
-    assert abs((resolution["x"] + resolution["width"]) - (box["x"] + box["width"])) <= 1
-    assert 0 <= box["y"] - (resolution["y"] + resolution["height"]) <= 8
+    # The resolution line is off the map surface (board item 49), so the
+    # planet's column starts at the top right corner itself.
+    assert not page.locator("#map-resolution-badge").is_visible()
+    assert box["y"] - viewport["y"] <= 9
     assert abs((box["x"] + box["width"]) - (viewport["x"] + viewport["width"])) <= 9
     assert box["y"] + box["height"] <= legend["y"]
     page.evaluate("document.getElementById('world-planet').classList.add('is-put-away')")

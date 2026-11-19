@@ -317,6 +317,7 @@
         }
         explanation.textContent = resolution.honesty?.notice
           || t('This product does not claim detail below the saved simulation grid.');
+        sayDetailOnDemand();
         if (drawn) {
           explanation.textContent += ' ' + t('Auto redraws the visible terrain for your screen; coastlines and rivers are vector ink. Whole-map downloads use the selected saved sheet. For new terrain, use detail preview or a refined working map.');
           if (state.mapSharpened) {
@@ -336,6 +337,22 @@
         } else if (view && state.mapSharpened) {
           explanation.textContent += ' ' + t('Sharpen as I zoom lays finer ground over the view: a generated continent or region map’s own where one holds it, otherwise re-simulated from the saved cells like a detail preview. The saved world is unchanged.');
         }
+        sayDetailOnDemand();
+      }
+
+      /* The resolution line is no longer drawn on the map (map-dock.css):
+         what it says, and why, is the tooltip of the readout at the map's
+         bottom left (scale and coordinates), there for whoever asks. */
+      function sayDetailOnDemand() {
+        const readout = node('world-readout-line');
+        const summary = elements.mapResolutionSummary?.textContent?.trim() || '';
+        const explanation = elements.mapResolutionExplanation?.textContent?.trim() || '';
+        const said = [summary, explanation].filter(Boolean).join('\n');
+        // ui-hints takes the title into its own tooltip and removes it, so
+        // the last words given are remembered here rather than read back.
+        if (!readout || readout.cartovoxDetailSaid === said) return;
+        readout.cartovoxDetailSaid = said;
+        readout.setAttribute?.('title', said);
       }
 
       /* The clause for ground that could not be drawn: part of the view

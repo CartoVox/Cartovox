@@ -3512,9 +3512,9 @@ g.plate-mark * { vector-effect: none; }
   overflow: visible;
   pointer-events: none;
   z-index: 3;
-  /* A faint lift, as a printed sheet's ink sits on its paper: the deep
-     shadow it had made every symbol a sticker over the map. */
-  filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.35));
+  /* No drop shadow over the overlay: it blurred every name's halo into a
+     smudge (the 1.0 audit's "Soraruk Peak"). Names stand on their own tight
+     paper halo and symbols on their own paper disc. */
   /* Routes, borders and outlines grow with the zoom up to the map's deep
      zoom and keep that width past it, where a town's streets are on screen
      (world-exploration.js scaleLettering). */
@@ -10966,7 +10966,7 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
    is haloed in the map's paper. */
 .lore-label-text {
   fill: var(--name-ink); font: 500 var(--text-xs) 'Newsreader', Georgia, serif;
-  paint-order: stroke fill; stroke: var(--name-halo); stroke-width: 3px; stroke-linejoin: round;
+  paint-order: stroke fill; stroke: var(--name-halo); stroke-width: 2.5px; stroke-linejoin: round;
   pointer-events: none;
 }
 .lore-label { --name-scale: 1; }
@@ -11030,8 +11030,10 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
   font-family: 'Newsreader', Georgia, serif; font-variant: small-caps; font-size: var(--text-2xs);
   letter-spacing: .07em; opacity: .9; pointer-events: auto;
 }
-.lore-place-name { font-size: var(--text-2xs); pointer-events: none; }
-.lore-marker[data-lore-category="capitals"] .lore-place-name { font-size: var(--text-xs); font-weight: 650; }
+/* Towns read at 12 px and capitals a step larger and heavier: at 10.5 px
+   under a wide halo they were the audit's unreadable names. */
+.lore-place-name { font-size: var(--text-sm); pointer-events: none; }
+.lore-marker[data-lore-category="capitals"] .lore-place-name { font-size: var(--text-base); font-weight: 650; }
 .lore-place-name.is-crowded { visibility: hidden; }
 /* A lesser town a realm's name could not step clear of, at this zoom. */
 .lore-marker.is-under-name { visibility: hidden; }

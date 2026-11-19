@@ -96,6 +96,12 @@
   background: var(--dock-surface); color: var(--dock-ink-2); font: var(--text-sm)/1.5 var(--sans);
   box-shadow: var(--shadow-instrument);
 }
+/* The World map's own resolution line is off the map surface: a mono
+   readout ("Redrawn for your screen · 720 × 360 simulation") on every map
+   was engine talk over the picture. Its words stay current as the bottom
+   left readout's tooltip (map-detail.js); the line's container still holds
+   a continent's own detail and its "Finer detail here". */
+#app #tab-studio #map-viewport > .map-dock-resolution > #map-resolution-badge { display: none; }
 /* Popovers resolve against the whole dock, not the row that holds their
    trigger, so they open clear of the resolution line above that row. */
 #app #tab-studio .map-dock-menu,
