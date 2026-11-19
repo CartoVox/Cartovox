@@ -645,6 +645,8 @@ since Delta V16.
 
 ## Editing a built world
 
+- Refreshing a rebuild draft keeps its open identity and reference reviews
+  in place and tells you when the saved decisions have finished loading.
 - The Settlement tool shows tenths of a percent when explaining a refused site,
   so a score just below the minimum no longer appears to meet it.
 - After replacing a world with its rebuilt draft, you can put the original

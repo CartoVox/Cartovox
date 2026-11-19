@@ -292,6 +292,14 @@
             } finally {busy=false;}
           }
         });
+        // A refresh can replace this draft after a saved decision. Keep the
+        // review sections the author was reading open in the new report.
+        if (prior) {
+          for (const selector of ['.rebuild-continuity', '.rebuild-reference-impact']) {
+            const section = card.querySelector(selector);
+            if (section && prior.querySelector(selector)?.open) section.open = true;
+          }
+        }
         for(const record of row.report.records) paragraph(card, `${record.label}: ${record.available ? record.changed ? uiText('saved collection changed') : uiText('unchanged') : uiText('comparison unavailable')}`);
         const maps=document.createElement('details'); const title=document.createElement('summary'); title.textContent=uiText('Compare map thumbnails'); maps.append(title);
         for(const pair of row.report.images) {
@@ -328,6 +336,7 @@
   async function refresh(clearMessage = true) {
     clearTimeout(timer); const world=owner(), ticket=epoch, sequence=++refreshSequence;
     if(!world || (!panel.open && !pendingHandover) || busy) return;
+    if(clearMessage) message(uiText('Updating draft…'));
     try {
       const data=await api(world,{action:'list'});
       if(!current(world,ticket) || sequence!==refreshSequence) return;

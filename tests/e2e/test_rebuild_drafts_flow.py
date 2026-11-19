@@ -815,9 +815,16 @@ def test_reference_application_failed_selection_refresh_reload(atlas_page,uncert
         assert atlas_page.failures.console_errors.count(expected)==1
         atlas_page.failures.console_errors.remove(expected)
     assert drafts.act(source,state['id'],'status')['report']['continuity']['reference_impact']['selection_count']==int(uncertain)
-    page.unroute('**/rebuild-drafts');page.locator('#btn-refresh-drafts').click()
+    page.unroute('**/rebuild-drafts')
+    held=[]
+    page.route('**/rebuild-drafts', lambda route: held.append(route))
+    page.locator('#btn-refresh-drafts').click()
+    page.locator('#rebuild-draft-status').get_by_text('Updating draft…', exact=True).wait_for()
+    assert len(held) == 1
+    held[0].continue_()
+    page.unroute('**/rebuild-drafts')
     page.locator('#rebuild-draft-status').get_by_text('Drafts refreshed.',exact=False).wait_for()
-    refs=reference_panel(identity_panel(page))
+    assert refs.evaluate('el => el.open && el.closest(".rebuild-continuity").open')
     if not uncertain: include_reference(refs,location)
     atlas_page.reload();atlas_page.open_fixture_world()
     raise_sculptor(page)
