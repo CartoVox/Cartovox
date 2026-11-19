@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from playwright.sync_api import expect
 
 
 pytestmark = pytest.mark.e2e
@@ -140,7 +141,8 @@ def test_layout_drawer_presets_remain_within_the_viewport(atlas_page):
     drawer = _open_layout(atlas_page)
     drawer.locator('[data-layout-preset="simulation"]').click()
     drawer.locator("#layout-preset-preview").wait_for(state="visible")
-    bounds = drawer.bounding_box()
+    # Layout now flows inside the scrollable Workspace & layout settings pane.
+    bounds = page.get_by_role("dialog").filter(has=drawer).bounding_box()
     assert bounds is not None
     assert bounds["x"] >= 0
     assert bounds["y"] >= 0
@@ -149,8 +151,9 @@ def test_layout_drawer_presets_remain_within_the_viewport(atlas_page):
     apply_button = drawer.locator(
         '#layout-preset-preview [data-layout-preset-apply="simulation"]')
     apply_button.scroll_into_view_if_needed()
-    assert apply_button.is_visible()
-    assert apply_button.bounding_box()["y"] < atlas_page.viewport["height"]
+    expect(apply_button).to_be_in_viewport(ratio=1)
+    apply_button.click()
+    assert _layout_state(page)["preset"] == "simulation"
 
 
 def test_layout_zones_are_named_by_purpose_not_by_what_they_say(atlas_page):
