@@ -97,10 +97,12 @@ def visible_patches(fid_crop: np.ndarray, fid: int,
     return out
 
 
-def visible_kinds(fid_crop: np.ndarray, min_cells: int) -> List[int]:
-    """The kinds of magical ground with at least one keyed patch, in id order."""
+def visible_kinds(fid_crop: np.ndarray, min_cells: int, to_px, width: float) -> List[int]:
+    """The kinds with at least one patch visible on the drawn sheet."""
     present = sorted(int(v) for v in np.unique(np.asarray(fid_crop)) if int(v) > 0)
-    return [fid for fid in present if visible_patches(fid_crop, fid, min_cells)]
+    return [fid for fid in present
+            if any(_drawn_patch(patch, to_px, width)
+                   for patch in visible_patches(fid_crop, fid, min_cells))]
 
 
 def plate_key(regions: Sequence[Mapping[str, Any]], powers: Mapping[str, str],
@@ -158,6 +160,13 @@ def drawn_box(patch: Mapping[str, Any], to_px) -> List[float]:
     return [min(xs), min(ys), max(xs), max(ys)]
 
 
+def _drawn_patch(patch: Mapping[str, Any], to_px, width: float) -> bool:
+    side = KEY_MIN_SHARE * width
+    left, top, right, bottom = drawn_box(patch, to_px)
+    w, h = right - left, bottom - top
+    return w * h >= side * side and min(w, h) >= side / 2
+
+
 def drawn_key(rows: Sequence[Mapping[str, Any]], to_px, width: float) -> List[Dict[str, Any]]:
     """The key rows whose ground is large enough to see as the plate is drawn.
 
@@ -169,15 +178,9 @@ def drawn_key(rows: Sequence[Mapping[str, Any]], to_px, width: float) -> List[Di
     width squared in area, and no thinner than half that side -- and a row
     with no patch left is dropped, so the key names only what can be found.
     """
-    side = KEY_MIN_SHARE * float(width)
     kept = []
     for row in rows:
-        patches = []
-        for patch in row["patches"]:
-            left, top, right, bottom = drawn_box(patch, to_px)
-            w, h = right - left, bottom - top
-            if w * h >= side * side and min(w, h) >= side / 2:
-                patches.append(patch)
+        patches = [patch for patch in row["patches"] if _drawn_patch(patch, to_px, width)]
         if patches:
             kept.append({**row, "patches": patches, "count": len(patches)})
     return kept

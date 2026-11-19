@@ -472,7 +472,8 @@ since Delta V16.
   takes the light theme's colours. The key beside a plate is headed
   "Places of power", says what kind of ground each one is, and no longer
   names a place whose ground is only a hairline at the edge of the world
-  plate; the plate's own printed key follows the same rule.
+  plate; the plate's own printed key follows the same rule. The bound PDF
+  atlas also leaves out patches too thin to find on its printed pages.
 - The Export menu opens on five tiles, each with its own picture and one
   line on what it makes: Print a poster, Play at the table, Game engines
   and GIS, Back up this world, and All formats.

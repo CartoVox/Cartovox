@@ -88,13 +88,6 @@ def test_key_drops_ground_the_projection_draws_as_a_hairline():
     assert record["kind"] == "Silverwood"
 
 
-def test_bound_atlas_legend_uses_the_same_visibility_rule():
-    fid = np.zeros((40, 100), dtype=np.int16)
-    fid[0, 0] = 2
-    fid[10:20, 10:20] = 5
-    assert atlas_key.visible_kinds(fid, atlas_key.min_patch_cells(100)) == [5]
-
-
 # --------------------------------------------------------------------------
 # The saved edits
 # --------------------------------------------------------------------------

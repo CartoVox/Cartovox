@@ -44,7 +44,8 @@ def _plate(path, width, height, seed=0):
 REGION = [_lat(79) - 0.25, _lat(40) + 0.25, _lon(160) - 0.5, _lon(219) + 0.5]
 
 
-def _world(tmp_path, *, source=True, projection="equirectangular", leylines=True):
+def _world(tmp_path, *, source=True, projection="equirectangular", leylines=True,
+           polar_power=False):
     """Two plates: the world, and a region with a town, a fort, a track and
     a ley line in it. A second town and a track lie outside the region."""
     root = tmp_path / "world_edition"
@@ -80,6 +81,10 @@ def _world(tmp_path, *, source=True, projection="equirectangular", leylines=True
     realm = np.where(land, 0, -1).astype(np.int16)
     fantasy = np.zeros((H, W), dtype=np.int16)
     fantasy[100:110, 60:70] = 3                 # fungal ground, outside the region
+    if polar_power:
+        from world.fantasy import FANTASY_INDEX
+        fantasy[0:2, 120:180] = FANTASY_INDEX["sunken"]
+        fantasy[65:73, 178:188] = FANTASY_INDEX["fungal"]
     river = np.zeros((H, W), dtype=bool)
     river[70, 165:200] = True
     lake = np.zeros((H, W), dtype=bool)
@@ -238,6 +243,22 @@ def test_the_world_plates_projection_is_keyed_and_a_folded_one_has_no_single_sca
     folded = atlas_plan(_world(tmp_path / "b", projection="cahill"))
     assert folded["legend"]["scales"][0]["denominator"] is None
     assert folded["legend"]["scales"][1]["denominator"] is not None
+
+
+def test_the_bound_legend_keys_power_ground_as_drawn_on_the_page(tmp_path):
+    world = _world(tmp_path / "projected", projection="equal-earth", polar_power=True)
+    straight = _world(tmp_path / "straight", polar_power=True)
+    assert "power_sunken" in atlas_plan(straight)["legend"]["keyed"]
+    plan = atlas_plan(world, page="a4")
+    assert "power_sunken" not in plan["legend"]["keyed"]
+    assert {"power_fungal", "capital", "town", "road_track"} <= set(plan["legend"]["keyed"])
+
+    target = str(tmp_path / "projected.pdf")
+    build_pdf_atlas(world, target, page="a4")
+    text = " ".join(pypdf.PdfReader(target).pages[2].extract_text().split())
+    from world.fantasy import FANTASY_INDEX, FANTASY_NAME
+    assert FANTASY_NAME[FANTASY_INDEX["sunken"]] not in text
+    assert FANTASY_NAME[FANTASY_INDEX["fungal"]] in text
 
 
 def test_a_world_without_its_renderer_source_keys_scales_only(tmp_path):

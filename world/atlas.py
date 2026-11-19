@@ -2439,6 +2439,20 @@ def projected_sheet(projection, W, H, lat_south, lat_north):
     return to_sheet, from_sheet
 
 
+def projected_cell_positions(grid, projection, to_sheet):
+    """Map world cell centres into the projected plate's pixel frame."""
+    from .presentation import forward_fraction
+
+    def xy(row, col):
+        lon = -180.0 + (np.asarray(col) + 0.5) * 360.0 / grid.w
+        lat = 90.0 - (np.asarray(row) + 0.5) * 180.0 / grid.h
+        fx, fy = forward_fraction(projection, lon, lat)
+        x, y = to_sheet(fx, fy)
+        return float(x), float(y)
+
+    return xy
+
+
 def _projected_label_frame(grid, projection, W, H, r0, r1, c0, c1,
                            lat_south, lat_north):
     """Point positions and inverse subject lookup matching ``project_band``.
@@ -2448,15 +2462,9 @@ def _projected_label_frame(grid, projection, W, H, r0, r1, c0, c1,
     to retain the geographic checks without allocating a full-size field for
     each named feature.
     """
-    from .presentation import forward_fraction, inverse_fraction
+    from .presentation import inverse_fraction
     to_sheet, from_sheet = projected_sheet(projection, W, H, lat_south, lat_north)
-
-    def xy(row, col):
-        lon = -180.0 + (np.asarray(col) + 0.5) * 360.0 / grid.w
-        lat = 90.0 - (np.asarray(row) + 0.5) * 180.0 / grid.h
-        fx, fy = forward_fraction(projection, lon, lat)
-        x, y = to_sheet(fx, fy)
-        return float(x), float(y)
+    xy = projected_cell_positions(grid, projection, to_sheet)
 
     mw = min(W, max(720, c1 - c0))
     mh = max(1, int(np.ceil(H * mw / W)))

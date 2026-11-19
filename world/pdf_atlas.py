@@ -369,6 +369,7 @@ def _plan(world_dir: str, *, page: str, labelled: bool, edges: str,
             source_bytes += os.path.getsize(plate["path"])
             with Image.open(plate["path"]) as image:
                 pixel_width, pixel_height = image.size
+            plate["pixel_width"] = pixel_width
             placement = _plate_placement(
                 page, pixel_width, pixel_height)
             printed_width[plate["file"]] = placement["printed_inches"][0]

@@ -345,7 +345,8 @@ def measure(world_dir: str, plates: Sequence[Mapping[str, Any]],
     ground_cells: Dict[str, int] = {}
     land_total = 0
     if inputs is not None and shape is not None:
-        land_total = _measure_marks(inputs, plates, windows, mark, ground_cells)
+        land_total = _measure_marks(inputs, plates, windows, mark, ground_cells,
+                                    projection="equirectangular" if fogged else projection)
     if fogged:
         for plate in plates:
             mark("ground", "veil", "Not yet explored: the map lies under a veil",
@@ -369,7 +370,37 @@ def measure(world_dir: str, plates: Sequence[Mapping[str, Any]],
     }
 
 
-def _measure_marks(inputs, plates, windows, mark, ground_cells) -> int:
+def _visible_powers(grid, plate, window, fantasy_ids, projection):
+    """Apply the plate key's area and minimum-thickness rule at printed scale.
+
+    The book fits each plate uniformly, so the ratio to plate width is the
+    same in print as in delivered pixels. Use the same cell-edge geometry
+    as the plate's key, including the world projection's squeeze.
+    """
+    from .plate_memory import plate_height
+    from .presentation import normalise_projection
+
+    projection = normalise_projection(projection)
+    width = plate.get("pixel_width") or 2600
+    height = plate_height(width, window.nrow, window.ncol)
+    if projection != "equirectangular" and plate_mode(plate) == "world" and not getattr(grid, "plane", False):
+        from .atlas import projected_cell_positions, projected_sheet
+
+        south = 90.0 - window.r1 * 180.0 / grid.h
+        north = 90.0 - window.r0 * 180.0 / grid.h
+        to_sheet, _ = projected_sheet(projection, width, height, south, north)
+        position = projected_cell_positions(grid, projection, to_sheet)
+
+        def to_px(row, col):
+            return position(row + window.r0 - 0.5, col + window.c0 - 0.5)
+    else:
+        def to_px(row, col):
+            return col * width / window.ncol, row * height / window.nrow
+
+    return visible_kinds(fantasy_ids, min_patch_cells(window.ncol), to_px, width)
+
+
+def _measure_marks(inputs, plates, windows, mark, ground_cells, *, projection) -> int:
     from .biomes import BIOME_NAMES
     from .fantasy import FANTASY_COLOR, FANTASY_INDEX, FANTASY_NAME
     from .tectonics import ARC, SUBDUCT
@@ -512,7 +543,7 @@ def _measure_marks(inputs, plates, windows, mark, ground_cells) -> int:
         # -- places of power: their ground is repainted in their colour. Only
         # ground a reader can see at the plate's scale is keyed, by the rule
         # the plate's own key follows (world/atlas_key.py).
-        for fid in visible_kinds(FID, min_patch_cells(window.ncol)):
+        for fid in _visible_powers(inputs["grid"], plate, window, FID, projection):
             key = kind_of.get(fid)
             if key is None:
                 continue
