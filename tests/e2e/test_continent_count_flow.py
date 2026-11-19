@@ -1,7 +1,7 @@
 """Browser journey: thirty continents in five zones, written as a tester wrote it.
 
 "Both 6 strong matches and preview seed gave 4-6 continents only." The
-reading has to hear the count and the zones, Apply all has to carry both to
+reading has to hear the count and the zones, the live reading has to carry both to
 the controls that build the world, and the preview's Measured card has to
 count about thirty.
 """
@@ -29,7 +29,7 @@ def open_brief(atlas_page):
 def test_thirty_continents_in_five_zones_reach_the_measured_card(atlas_page):
     page = open_brief(atlas_page)
     page.locator('#brief-thesis').fill(TESTER)
-    page.locator('[data-thesis-apply="must_have.continent_count"]').wait_for()
+    page.locator('.thesis-chip.is-applied').filter(has_text='about 30 major continents').wait_for()
     reading = page.locator('#brief-thesis-reading')
     reading.filter(has_text='5 zones of continents').wait_for()
     text = reading.inner_text()
@@ -38,7 +38,6 @@ def test_thirty_continents_in_five_zones_reach_the_measured_card(atlas_page):
     # What it could not do is said, not dropped.
     assert 'add up to 6, not 5' in text
 
-    page.locator('[data-thesis-apply-all]').click()
     page.wait_for_function(
         "() => document.getElementById('brief-must-have').value"
         ".includes('about 30 major continents')")

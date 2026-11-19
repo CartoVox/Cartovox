@@ -23,7 +23,6 @@ def test_measured_rifts_and_glaciated_scenario_survive_real_search_and_sharper_p
     page.locator('#create-step-candidates').click()
     page.locator('#candidate-search-depth').select_option('24')
     page.locator('#btn-roll-batch').click()
-    atlas_page.answer_suggestions('without')
     page.locator('#seed-grid .candidate-pick').first.wait_for(timeout=120_000)
     page.wait_for_function("document.getElementById('seed-grid').getAttribute('aria-busy') === 'false'",
                            timeout=240_000)

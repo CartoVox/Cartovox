@@ -94,9 +94,10 @@ def test_coordinate_and_bearing_vocabulary_remain_reviewed_local_features(atlas_
     page=_describe(atlas_page)
     page.locator('#brief-thesis').fill('forests at 25 N, 60 W with radius 500 miles; day length 30 hours')
     page.wait_for_function('state.briefReading?.places?.proposals.length===1 && state.briefReading.cues.length===1')
-    cue=page.locator('.thesis-cue').filter(has=page.locator('[data-thesis-apply="settings.day_length_hours"]'))
+    cue=page.locator('.thesis-chip.is-applied').filter(has_text='day length')
+    cue.wait_for()
     assert cue.locator('[data-keyword-cue]').count()==0
-    assert page.locator('[data-thesis-apply="settings.day_length_hours"]').is_visible()
+    assert page.evaluate('Number(state.settingsValues.day_length_hours)') == 30
     assert page.evaluate('state.activeBrief.region_briefs.length')==0
     page.get_by_role('button',name='Apply area',exact=True).click()
     page.wait_for_function('state.activeBrief.region_briefs.length===1')

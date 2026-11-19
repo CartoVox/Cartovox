@@ -28,19 +28,15 @@ def _describe(atlas_page):
     return page
 
 
-def test_a_rule_offers_its_rainfall_and_only_apply_sets_it(atlas_page):
+def test_a_rainfall_chip_applies_the_rule_and_can_restore_the_previous_value(atlas_page):
     page = _describe(atlas_page)
     page.locator("#brief-tab-limits").click()
     page.locator("#brief-avoid").fill("jungles")
-    cue = page.locator("#brief-thesis-reading .thesis-cue").filter(
-        has_text="Rainfall: Arid (from “Avoid: jungles”)")
-    cue.wait_for(state="visible")
-    # The reading changed nothing: Rainfall is what the page says it is.
-    assert page.locator("#brief-wetness").input_value() == "auto"
-    cue.get_by_role("button", name="Apply").click()
-    page.wait_for_function(
-        "document.getElementById('brief-wetness').value === 'arid'")
-    cue.locator("em", has_text="set").wait_for(state="visible")
+    cue = page.locator('#brief-thesis-reading .thesis-chip.is-applied').filter(has_text='Rainfall')
+    cue.wait_for()
+    assert page.locator('#brief-wetness').input_value() == 'arid'
+    cue.locator('[data-thesis-chip-remove]').click()
+    page.wait_for_function("document.getElementById('brief-wetness').value === 'auto'")
 
 
 def test_prefer_is_a_box_whose_checks_score_and_it_survives_a_reload(atlas_page):

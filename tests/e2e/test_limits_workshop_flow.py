@@ -75,7 +75,6 @@ def test_guided_ranges_are_evaluated_in_the_real_shortlist_and_conflicts_stop_se
     with page.expect_response(lambda response: response.url.endswith('/api/search')
                               and response.json().get('status') == 'completed', timeout=90_000) as pending:
         page.locator('#btn-roll-batch').click()
-        atlas_page.answer_suggestions('without')
     data = whole_search(atlas_page, pending.value.json())
     assert data['budget'] == 24 and data['compiled_overrides']['continent_target'] == 2
     assert data['brief']['prefer'][0]['max'] == 1
@@ -94,7 +93,6 @@ def test_guided_ranges_are_evaluated_in_the_real_shortlist_and_conflicts_stop_se
     with page.expect_response(lambda response: response.url.endswith('/api/search')
                               and response.json().get('status') == 'completed') as conflict:
         page.locator('#btn-roll-batch').click()
-        atlas_page.answer_suggestions('without')
     assert conflict.value.json()['budget'] == 0
 
 

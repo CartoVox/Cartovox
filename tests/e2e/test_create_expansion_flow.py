@@ -70,16 +70,11 @@ def test_weighted_requirements_and_authored_areas_survive_reopening(atlas_page,t
 
 
 @pytest.mark.viewports('desktop',reason='Exact numeric Apply uses the same controls at every viewport.')
-def test_numeric_prose_applies_exact_values_only_after_review(atlas_page):
+def test_numeric_prose_sets_exact_values_as_typed(atlas_page):
     page = _describe(atlas_page)
     page.locator('#brief-thesis').fill('day length 30 hours, plate count 24')
-    day = page.locator('[data-thesis-apply="settings.day_length_hours"]')
-    day.wait_for(state='visible')
-    assert page.evaluate('Number(state.settingsValues.day_length_hours)') != 30
-    day.click()
-    page.wait_for_function('Number(state.settingsValues.day_length_hours)===30')
-    page.locator('[data-thesis-apply="settings.n_plates"]').click()
-    page.wait_for_function('Number(state.settingsValues.n_plates)===24')
+    page.locator('.thesis-chip.is-applied').filter(has_text='day length').wait_for()
+    page.wait_for_function('Number(state.settingsValues.n_plates)===24 && Number(state.settingsValues.day_length_hours)===30')
     atlas_page.reload();_describe(atlas_page)
     page.wait_for_function('Number(state.settingsValues.day_length_hours)===30 && Number(state.settingsValues.n_plates)===24')
 
@@ -113,11 +108,7 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,
     from world.search import controlled_variations, search_candidates, wire_result
     page = _describe(atlas_page)
     page.locator('#brief-thesis').fill('tides off, disable city maps, global annual rainfall 40 inches/year, polar sea temperature 23 °F, air pressure 1.2 bar, town spacing 100 miles, minor realm count 12, unclaimed land share 35%, automatic foundation waterline off, foundation land heights guide, atlas palette parchment, atlas titles off, name apostrophe policy forbid, magic system cost moderate, atlas depth contours off')
-    page.locator('#brief-suggestion-search').fill('town spacing')
-    page.locator('[data-thesis-apply-matching]').click()
     page.wait_for_function('Math.abs(Number(state.settingsValues.town_min_separation_km)-160.9344)<1e-9')
-    page.locator('[data-review-filter-reset]').click()
-    page.locator('[data-thesis-apply-all]').click()
     page.wait_for_function('state.settingsValues.tides_enabled===false && !document.getElementById("header-city-maps").checked && Number(state.settingsValues.global_mean_precip_mm)===1016')
     page.locator('#brief-tab-planet').click()
     if page.locator('#celestial-designer').get_attribute('open') is None:

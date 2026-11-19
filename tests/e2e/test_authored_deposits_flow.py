@@ -17,9 +17,6 @@ def test_metal_rich_mountains_brief_applies_and_survives_reload(atlas_page):
     page = open_create(atlas_page)
     page.locator('#brief-thesis').fill('A world with metal-rich mountains.')
     abundance = page.evaluate('state.settingsValues.resource_abundance')
-    cue = page.locator('[data-thesis-apply="settings.resource_mountain_bias"]')
-    cue.wait_for()
-    cue.click()
     page.wait_for_function('state.settingsValues.resource_mountain_bias === 1')
     assert page.evaluate('state.settingsValues.resource_abundance') == abundance
     recipe = page.evaluate('collectWorldRecipe()')

@@ -65,7 +65,6 @@ def test_a_moon_of_a_giant_is_built_and_its_host_is_in_the_sky(atlas_page, candi
     page.locator('#create-step-candidates').click()
     page.locator('#candidate-search-depth').select_option('24')
     page.locator('#btn-roll-batch').click()
-    atlas_page.answer_suggestions('without')
     page.locator('#seed-grid .candidate-card').first.wait_for(state='visible')
     page.locator('#seed-grid .candidate-pick').first.click()
     page.locator('#btn-create-to-choose').click()

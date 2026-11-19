@@ -18,6 +18,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterator
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -301,13 +302,6 @@ class AtlasBrowserPage:
         self.page.locator(f"#create-step-{step}").click()
         self.page.locator(self.CREATE_STAGES[step]).wait_for(state="visible")
 
-    def answer_suggestions(self, answer: str = "without", wait_ms: int = 1500) -> bool:
-        """Searches no longer ask about the description's suggestions: its
-        words apply as they are typed (world-brief.js liveApply) and the
-        search waits for them (web/search-suggestions.js). Kept for the
-        journeys that called it; it always reports that nothing was asked."""
-        return False
-
     def open_tab(self, tab_id: str) -> None:
         self.page.locator(f'.tab-btn[data-tab="{tab_id}"]').click()
         self.page.locator(f"#tab-{tab_id}.active").wait_for(state="visible")
@@ -369,10 +363,7 @@ class AtlasBrowserPage:
             self.failures.ignore_navigation_aborts = False
         self.page.locator("#archive-grid article.world-card").first.wait_for(
             state="visible")
-        self.page.wait_for_function("""
-          document.querySelector('#tab-explorer')?.dataset.createRouteState
-            !== 'loading' && workspaceAssets.isLoaded('brief')
-        """, timeout=10_000)
+        self.wait_until_settled()
 
     def wait_until_settled(self) -> None:
         """Wait for atlas:ready: the Library, the world a reload reopens
@@ -821,6 +812,13 @@ def atlas_page(
             # Each inspected cell disposes the last one's rock editor, which
             # cancels its rock catalogue read (rock-editor.js AbortController).
             return
+        if request_.method == "GET" and "ERR_ABORTED" in detail:
+            path = urlsplit(request_.url).path
+            # The Create summary replaces its land-shape thumbnail with the
+            # live preview. Opening another world aborts the old town-plan index.
+            if ((request_.resource_type == "image" and re.fullmatch(r"/shapes/[\w-]+\.jpg", path))
+                    or re.fullmatch(r"/api/worlds/[^/]+/town-plans", path)):
+                return
         if failures.ignore_navigation_aborts and "ERR_ABORTED" in detail:
             return
         if "ERR_ABORTED" in detail:

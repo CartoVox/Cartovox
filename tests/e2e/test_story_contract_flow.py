@@ -1,6 +1,7 @@
 """Browser journey: see, apply and audit the checks a shortlist actually uses."""
 from e2e.browser_helpers import whole_search
 import pytest
+from playwright.sync_api import expect
 
 pytestmark = pytest.mark.e2e
 
@@ -13,24 +14,16 @@ def open_brief(atlas_page):
     return page
 
 
-
-
 def test_search_checks_use_the_world_panel_and_failed_readings_can_retry(atlas_page, tmp_path):
     page = open_brief(atlas_page)
     page.locator('#brief-thesis').fill('Three continents surround a contested sea.')
-    page.locator('.thesis-pending-note').filter(has_text='suggestion').wait_for()
-    assert page.locator('#btn-brief-review-checks').count() == 0
-    assert page.locator('#brief-must-have').input_value() == ''
+    page.locator('.thesis-chip.is-applied').filter(has_text='exactly 3 major continents').wait_for()
     checks = page.locator('.thesis-search-contract')
-    assert checks.get_attribute('open') is not None
-    assert '2 active checks' in checks.inner_text()
-    assert '≥ 3 and ≤ 7' in checks.inner_text()
     checks.locator('summary').click()
     assert checks.get_attribute('open') is None
     checks.locator('summary').press('Enter')
     assert checks.get_attribute('open') is not None
     assert checks.locator('summary').evaluate('el => el === document.activeElement')
-    page.locator('[data-thesis-apply="must_have.continent_count"]').click()
     page.wait_for_function("document.getElementById('brief-must-have').value === 'exactly 3 major continents'")
     page.locator('.thesis-checklist').filter(has_text='exactly 3 major continents').wait_for()
     assert 'Major continent variety' not in checks.inner_text()
@@ -57,22 +50,19 @@ def test_search_checks_use_the_world_panel_and_failed_readings_can_retry(atlas_p
 def test_thesis_check_survives_reload_and_is_measured_in_the_real_shortlist(atlas_page):
     page = open_brief(atlas_page)
     page.locator('#brief-thesis').fill('Three continents surround a contested sea.')
-    apply = page.locator('[data-thesis-apply="must_have.continent_count"]')
-    apply.wait_for()
-    assert 'exactly 3' not in page.locator('#brief-must-have').input_value()
-    apply.click()
+    page.locator('.thesis-chip.is-applied').filter(has_text='exactly 3 major continents').wait_for()
     page.locator('.thesis-search-contract').filter(has_text='2 active checks').wait_for()
-    assert page.locator('#brief-must-have').input_value() == 'exactly 3 major continents'
+    expect(page.locator('#brief-must-have')).to_have_value('exactly 3 major continents')
     atlas_page.reload()
     atlas_page.open_workspace('create', 'explorer')
-    assert page.locator('#brief-must-have').input_value() == 'exactly 3 major continents'
+    expect(page.locator('#brief-must-have')).to_have_value('exactly 3 major continents')
+    page.locator('.thesis-chip.is-applied').filter(has_text='exactly 3 major continents').wait_for()
+    page.locator('.thesis-search-contract').filter(has_text='2 active checks').wait_for()
     page.locator('#create-step-candidates').click()
     page.locator('#candidate-search-depth').select_option('24')
     with page.expect_response(lambda response: response.url.endswith('/api/search')
                               and response.json().get('status') == 'completed', timeout=90_000) as pending:
         page.locator('#btn-roll-batch').click()
-        # "Contested" is still a suggestion; this searches as written.
-        atlas_page.answer_suggestions('without')
     data = whole_search(atlas_page, pending.value.json())
     page.locator('#seed-grid .candidate-card').first.wait_for()
     assert data['brief']['must_have'][0]['rule'] == 'exactly 3 major continents'
@@ -103,7 +93,6 @@ def test_conflicting_checks_stop_search_and_return_focus_to_the_brief(atlas_page
     with page.expect_response(lambda response: response.url.endswith('/api/search')
                               and response.json().get('status') == 'completed') as pending:
         page.locator('#btn-roll-batch').click()
-        atlas_page.answer_suggestions('without')
     assert pending.value.json()['budget'] == 0
     page.locator('#seed-grid').filter(has_text='Two of your checks disagree').wait_for(
         state='attached')

@@ -70,7 +70,6 @@ def candidate_grid(atlas_page, candidate_packet, variation_packets):
     page.locator('#create-step-candidates').click()
     page.locator('#candidate-search-depth').select_option('24')
     page.locator('#btn-roll-batch').click()
-    atlas_page.answer_suggestions('without')
     page.locator('#seed-grid .candidate-card').nth(11).wait_for(state='visible')
     return page
 

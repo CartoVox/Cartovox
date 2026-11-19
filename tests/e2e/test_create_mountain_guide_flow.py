@@ -110,8 +110,6 @@ def test_a_belt_marked_in_create_is_searched_shown_and_built_as_mountains(atlas_
                               and response.json().get("status") == "completed",
                               timeout=SEARCH_TIMEOUT) as pending:
         page.locator("#btn-roll-batch").click()
-        if page.locator("#search-suggestions-modal").is_visible():
-            atlas_page.answer_suggestions("without")
     searched = next(body for body in sent if body and "brief" in body)
     assert len(searched["brief"]["mountain_guide"]["strokes"]) == 1
     data = whole_search(atlas_page, pending.value.json())

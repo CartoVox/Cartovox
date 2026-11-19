@@ -3,6 +3,7 @@ numbers the description cannot use are reported with where they live."""
 import json
 from pathlib import Path
 import pytest
+from playwright.sync_api import expect
 
 from e2e.test_create_expansion_flow import _describe
 from world.brief import normalize_brief
@@ -87,25 +88,19 @@ def test_biome_thresholds_named_in_prose_point_at_advanced_which_sets_and_keeps_
 
 
 @pytest.mark.parametrize('theme',['dark','light'])
-def test_setup_checks_distinguish_pending_current_and_repaired_settings(atlas_page,theme,tmp_path):
+def test_setup_checks_show_current_and_repaired_settings(atlas_page,theme,tmp_path):
     page=_describe(atlas_page);atlas_page.set_theme(theme)
     page.locator('#brief-thesis').fill('tides off, moon mass 2 lunar masses')
     tides=page.locator('[data-setup-check="tides_disabled"]')
-    tides.filter(has_text='With pending Advanced suggestions').wait_for()
-    assert float(page.evaluate('state.settingsValues.moon_mass_lunar'))!=2
-    page.locator('[data-thesis-apply-all]').click()
     tides.filter(has_text='Current setup').wait_for()
+    assert tides.evaluate('node => node.scrollWidth <= node.clientWidth + 1')
+    tides.screenshot(path=str(tmp_path / f'setup-check-{theme}.png'))
     tides.locator('[data-setup-review-setting]').click()
     page.locator('#brief-section-advanced:not([hidden])').wait_for()
     page.locator('[data-setting-row="tides_enabled"]').wait_for(state='visible')
     assert float(page.evaluate('state.settingsValues.moon_mass_lunar'))==2
     page.locator('#brief-tab-story').click()
     page.locator('#brief-thesis').fill('tides on, moon mass 2 lunar masses')
-    tides.filter(has_text='Pending Advanced suggestions address this check.').wait_for()
-    tides.scroll_into_view_if_needed();page.mouse.move(2,2)
-    page.screenshot(path=str(tmp_path/'setup-check-review.png'),full_page=True)
-    assert page.evaluate('document.scrollingElement.scrollWidth<=innerWidth+1')
-    page.locator('[data-thesis-apply="settings.tides_enabled"]').click()
     page.wait_for_function('state.briefReading?.setup_checks.length===0')
     atlas_page.reload();_describe(atlas_page)
     page.wait_for_function('state.briefReading?.setup_checks.length===0')
@@ -113,61 +108,31 @@ def test_setup_checks_distinguish_pending_current_and_repaired_settings(atlas_pa
 
 
 @pytest.mark.parametrize('theme',['dark','light'])
-def test_matching_review_actions_preserve_hidden_selections_and_original_apply(atlas_page,theme,tmp_path):
-    from e2e.test_brief_selection_flow import _selection
-    page=_describe(atlas_page);atlas_page.set_theme(theme)
-    page.locator('#brief-thesis').fill('day length 30 hours, town spacing 100 miles, mountain height 26,000 ft, tides off, disable city maps')
-    page.wait_for_function('state.briefReading?.cues.length===5')
-    _selection(page,'settings.day_length_hours').check()
-    search=page.locator('#brief-suggestion-search');search.fill('spacing')
-    assert page.locator('.thesis-cue').count()==1
-    assert page.locator('[data-thesis-hidden-selected]').inner_text()=='1 selected outside this filter.'
-    page.locator('[data-thesis-select-matching]').click()
-    assert page.locator('[data-thesis-selected-count]').inner_text()=='2 selected'
-    page.locator('[data-thesis-clear-matching]').click()
-    assert page.locator('[data-thesis-selected-count]').inner_text()=='1 selected'
-    page.locator('[data-thesis-apply-matching]').click()
+def test_restoring_a_removed_chip_leaves_the_other_controls_in_place(atlas_page,theme,tmp_path):
+    page = _describe(atlas_page)
+    atlas_page.set_theme(theme)
+    page.locator('#brief-thesis').fill('day length 30 hours, town spacing 100 miles, '
+                                      'mountain height 26,000 ft, tides off, disable city maps')
+    expect(page.locator('.thesis-chip.is-applied')).to_have_count(5)
+    chip = page.locator('.thesis-chip').filter(has_text='town spacing')
+    chip.locator('[data-thesis-chip-remove]').click()
+    expect(page.locator('.thesis-chip.is-applied')).to_have_count(4)
+    chip.get_by_role('button', name='Offer again').click()
+    expect(page.locator('.thesis-chip.is-applied')).to_have_count(5)
     page.wait_for_function('Math.abs(Number(state.settingsValues.town_min_separation_km)-160.9344)<1e-8')
-    assert float(page.evaluate('state.settingsValues.day_length_hours'))!=30
-    assert page.locator('[data-thesis-hidden-selected]').is_visible()
-    page.locator('#brief-suggestion-status').select_option('applied')
-    page.locator('.thesis-cue.agrees').wait_for()
-    assert page.locator('.thesis-cue.agrees').count()==1
-    assert page.locator('[data-thesis-apply-matching]').is_disabled()
-    page.locator('#brief-suggestion-kind').select_option('output')
-    assert page.locator('.thesis-cue').count()==0
-    page.get_by_text('No suggestions match these filters.',exact=True).wait_for()
-    page.locator('[data-review-filter-reset]').click()
-    assert page.locator('.thesis-cue').count()==5
-    page.locator('[data-thesis-apply-selected]').click()
-    page.wait_for_function('Number(state.settingsValues.day_length_hours)===30')
-    assert page.locator('#header-city-maps').is_checked()
-    page.locator('#brief-suggestion-kind').select_option('output')
-    page.locator('[data-thesis-apply-matching]').click()
-    page.wait_for_function('document.getElementById("header-city-maps").checked===false')
-    search.scroll_into_view_if_needed();page.mouse.move(2,2)
-    page.screenshot(path=str(tmp_path/'filtered-review.png'),full_page=True)
-    assert page.evaluate('document.scrollingElement.scrollWidth<=innerWidth+1')
-    atlas_page.reload();_describe(atlas_page)
-    assert search.input_value()==''
-    assert float(page.evaluate('state.settingsValues.day_length_hours'))==30
-    assert not page.locator('#header-city-maps').is_checked()
+    atlas_page.reload()
+    _describe(atlas_page)
+    assert float(page.evaluate('state.settingsValues.day_length_hours')) == 30
+    expect(page.locator('#header-city-maps')).not_to_be_checked()
 
 
-def test_matching_filters_survive_readings_and_include_previously_folded_suggestions(atlas_page):
-    page=_describe(atlas_page)
+def test_long_reading_exposes_each_applied_word(atlas_page):
+    page = _describe(atlas_page)
     page.locator('#brief-thesis').fill('day length 30 hours, plate count 24, air pressure 1.5 bar, ocean salinity 40 ppt, '
-        'town spacing 100 miles, global annual rainfall 1300 mm/year')
-    page.wait_for_function('state.briefReading?.cues.length===6')
-    search=page.locator('#brief-suggestion-search');search.click();search.press_sequentially('spacing')
-    assert search.input_value()=='spacing'
-    assert search.evaluate('node=>node===document.activeElement && node.selectionStart===7')
-    assert page.locator('[data-thesis-apply="settings.town_min_separation_km"]').is_visible()
-    page.evaluate('worldBriefDomain.readThesis()')
-    assert search.input_value()=='spacing'
-    page.locator('[data-thesis-apply-matching]').click()
+                                      'town spacing 100 miles, global annual rainfall 1300 mm/year')
+    expect(page.locator('.thesis-chip.is-applied')).to_have_count(6)
+    assert page.evaluate('Number(state.settingsValues.surface_pressure_bar)') == 1.5
     page.wait_for_function('Math.abs(Number(state.settingsValues.town_min_separation_km)-160.9344)<1e-8')
-    assert float(page.evaluate('state.settingsValues.surface_pressure_bar'))!=1.5
 
 
 @pytest.mark.viewports('desktop',reason='All viewports share review filtering and the language runtime.')
@@ -178,12 +143,12 @@ def test_completion_review_translates_filter_controls_and_setup_guidance(atlas_p
     page.locator('#brief-thesis').fill('tides off, moon mass 2 lunar masses, day length 30 hours, '
                                        'town spacing 100 miles, mountain height 26,000 ft')
     page.locator('[data-setup-check="tides_disabled"]').wait_for()
-    page.locator('#brief-suggestion-search').wait_for()
+    expect(page.locator('.thesis-chip.is-applied')).to_have_count(5)
     messages=json.loads((Path(__file__).parents[2]/'web/locales/de.json').read_text())['messages']
     page.locator('[data-app-settings-launcher]:visible').click();page.locator('#interface-language').select_option('de')
     page.wait_for_function('document.documentElement.lang==="de"');page.locator('[data-app-settings-close]').click()
-    assert page.locator('label').filter(has=page.locator('#brief-suggestion-search')).inner_text()==messages['Search suggestions']
+    expect(page.locator('.thesis-chips')).to_have_attribute('aria-label', messages['Words CartoVox understood'])
     assert messages['Setup checks'] in page.locator('.thesis-setup-checks').inner_text()
-    assert messages['With pending Advanced suggestions'] in page.locator('.thesis-setup-checks').inner_text()
+    assert messages['Current setup'] in page.locator('.thesis-setup-checks').inner_text()
     page.locator('.thesis-setup-checks').scroll_into_view_if_needed()
     page.screenshot(path=str(tmp_path/'translated-setup-review.png'),full_page=True)

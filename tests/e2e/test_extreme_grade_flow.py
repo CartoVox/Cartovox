@@ -56,7 +56,6 @@ def test_selected_grade_recovery_card_preview_and_saved_config_agree(
     with page.expect_response(lambda response: response.url.endswith('/api/search')
                               and response.json().get('status') == 'completed', timeout=240_000) as pending:
         page.locator('#btn-roll-batch').click()
-        atlas_page.answer_suggestions('without')
     answer = whole_search(atlas_page, pending.value.json())
     search = next(row['payload'] for row in sent if row['url'].endswith('/api/search') and row['payload'].get('brief'))
     inputs = structural_inputs(search)

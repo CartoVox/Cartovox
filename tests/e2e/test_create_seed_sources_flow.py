@@ -82,13 +82,9 @@ def test_seed_modes_replay_rank_copy_and_restore_without_changing_the_world(atla
 def test_new_numeric_vocabulary_selectively_applies_and_survives_reload(atlas_page):
     page=_describe(atlas_page)
     page.locator('#brief-thesis').fill('unclaimed land share 35%, town spacing 100 miles, minor realm count 12')
-    keys=['wilderness_share','town_min_separation_km','n_minor_realms']
-    for field in keys: page.locator(f'[data-thesis-apply="settings.{field}"]').wait_for(state='visible')
-    before=page.evaluate('Number(state.settingsValues.n_minor_realms)')
-    page.locator('[data-thesis-apply="settings.wilderness_share"]').click()
-    page.locator('[data-thesis-apply="settings.town_min_separation_km"]').click()
+    page.locator('.thesis-chip.is-applied').filter(has_text='minor realm count').wait_for()
     page.wait_for_function('Math.abs(Number(state.settingsValues.wilderness_share)-.35)<1e-8 && Math.abs(Number(state.settingsValues.town_min_separation_km)-160.9344)<1e-8')
-    assert page.evaluate('Number(state.settingsValues.n_minor_realms)')==before
+    assert int(page.evaluate('state.settingsValues.n_minor_realms')) == 12
     page.locator('#btn-brief-vocabulary').click()
     page.locator('#brief-vocabulary-kind').select_option('numbers')
     page.locator('#brief-vocabulary-search').fill('unclaimed land share')
@@ -96,7 +92,7 @@ def test_new_numeric_vocabulary_selectively_applies_and_survives_reload(atlas_pa
     atlas_page.reload();_describe(atlas_page)
     page.wait_for_function('Math.abs(Number(state.settingsValues.wilderness_share)-.35)<1e-8')
     assert page.evaluate('Number(state.settingsValues.town_min_separation_km)')==pytest.approx(160.9344)
-    assert page.evaluate('Number(state.settingsValues.n_minor_realms)')==before
+    assert page.evaluate('Number(state.settingsValues.n_minor_realms)') == 12
 
 
 @pytest.mark.viewports('desktop',reason='The same language runtime translates these controls at all sizes.')

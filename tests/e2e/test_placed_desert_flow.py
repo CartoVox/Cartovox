@@ -4,7 +4,7 @@
 continent. No matter how I prompt it, I never get a desert." The sentence
 was read and offered as a placed climate, but a search started straight
 after typing ignored it, no card showed it and nothing measured it. Now
-Search candidates asks about the suggestion, the cards apply and measure
+Search candidates waits for the live reading, the cards apply and measure
 the desert, and the built world is re-checked against its card
 (world/card_climate.py, world/climate_zones.py, web/search-suggestions.js).
 """
@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import pytest
 
-from e2e.clipped_text import format_rows, scan
 from e2e.candidate_helpers import BUILD_TIMEOUT, SEARCH_TIMEOUT, whole_search
 
 pytestmark = pytest.mark.e2e
@@ -37,48 +36,16 @@ def test_the_testers_desert_is_applied_searched_shown_built_and_kept(atlas_page)
     page.locator("#candidate-search-depth").select_option("24")
     page.locator("#create-step-describe").click()
 
-    # Typed, then Search candidates straight away: the reading has not
-    # caught up. The step opens and the search is asked about.
-    page.locator("#brief-thesis").fill(SENTENCE)
-    page.locator("#btn-create-to-candidates").click()
-    dialog = page.locator("#search-suggestions-modal")
-    dialog.wait_for(state="visible")
-    page.locator("#tab-explorer .candidate-stage").wait_for(state="visible")
-    items = dialog.locator("#search-suggestions-list li")
-    texts = items.all_text_contents()
-    assert any("a large desert across the centre of the largest continent" in text
-               and SENTENCE.lower()[2:] in text for text in texts), texts
-    apply = page.locator("#btn-apply-suggestions-search")
-    count = len(texts)
-    assert apply.inner_text() == (f"Apply {count} suggestion{'s' if count > 1 else ''} "
-                                  "and search")
-    # Focus is in the dialog, and it can be left with nothing done.
-    assert page.evaluate("document.getElementById('search-suggestions-modal')"
-                         ".contains(document.activeElement)")
-    page.keyboard.press("Escape")
-    dialog.wait_for(state="hidden")
-    assert page.evaluate("(state.activeBrief?.climate_zones || []).length") == 0
-    assert page.locator("#seed-grid .candidate-card").count() == 0
-    # The step's own search asks the same, and waits for the answer.
-    page.locator("#btn-roll-batch").click()
-    dialog.wait_for(state="visible")
-    assert page.locator("#seed-grid .candidate-card").count() == 0
-    # Nothing in it is cut off.
-    for selector in ("#btn-apply-suggestions-search", "#btn-search-without-suggestions",
-                     "#search-suggestions-title"):
-        assert page.locator(selector).evaluate(
-            "el => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1"), selector
-    clipped = [row for row in scan(page) if "suggestion" in row["selector"]]
-    assert not clipped, format_rows(clipped)
-
+    # Search immediately after typing. Its single request must carry the
+    # live reading even if the debounce has not finished yet.
     sent = []
     page.on("request", lambda request: sent.append(request.post_data_json)
             if request.url.endswith("/api/search") and request.method == "POST" else None)
     with page.expect_response(lambda response: response.url.endswith("/api/search")
                               and response.json().get("status") == "completed",
                               timeout=SEARCH_TIMEOUT) as pending:
-        apply.click()
-    dialog.wait_for(state="hidden")
+        page.locator("#brief-thesis").fill(SENTENCE)
+        page.locator("#btn-create-to-candidates").click()
     searched = next(body for body in sent if body and "brief" in body)
     assert searched["brief"]["climate_zones"] == [
         {"climate": "desert", "where": "centre", "size": "large"}]
