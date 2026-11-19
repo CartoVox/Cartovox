@@ -1888,19 +1888,6 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     # rows into the apparatus band.
     all_legend_entries = (_legend_entries(fantasy, names, FID, grid, r0, r1, c0, c1)
                           if look.shows("magic") else [])
-    # Continent and regional sheets carry a locator inset at the right of
-    # the margin band: a whole-world silhouette with this sheet's frame on
-    # it, so a reader always knows where the sheet lies.
-    locator_w = int(W * 0.115) if (mode != "world" and cfg.atlas_margin) else 0
-    locator_h = (max(8, int(locator_w * grid.height_km / grid.width_km)) if flat_sheet
-                 else locator_w // 2)
-    legend_rows = _legend_layout(
-        all_legend_entries, W, _legend_font(W),
-        reserve=(locator_w + int(W * 0.02)) if locator_w else 0)[1]
-    band = max(38, int(W * 0.045), int(24 + legend_rows * W * 0.018),
-               int((locator_h * 1.3 if flat_sheet else locator_w * 0.65) + 12)) \
-        if cfg.atlas_margin else 0
-    frame_pad = max(2, int(min(W, H + band) * 0.006))
     plate_projection = "equirectangular"
     label_xy, cell_lookup, label_ppc = None, None, None
     if turned is not None:
@@ -1930,6 +1917,30 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         base_img = warp.image(base_img)
         label_xy, cell_lookup, label_ppc = warp.label_frame(r0, r1, c0, c1)
     names_w, names_h = (W, H) if warp is None else base_img.size
+
+    def key_px(row, col):
+        """A frame cell's place on the delivered plate, projected or not."""
+        if label_xy is not None:
+            return label_xy(row + r0 - 0.5, col + c0 - 0.5)
+        return col * W / ncol, row * H / nrow
+
+    # Measured as drawn: a patch the projection squeezes to a hairline is
+    # not keyed (world/atlas_key.py drawn_key).
+    from .atlas_key import drawn_key
+    all_legend_entries = drawn_key(all_legend_entries, key_px, W)
+    # Continent and regional sheets carry a locator inset at the right of
+    # the margin band: a whole-world silhouette with this sheet's frame on
+    # it, so a reader always knows where the sheet lies.
+    locator_w = int(W * 0.115) if (mode != "world" and cfg.atlas_margin) else 0
+    locator_h = (max(8, int(locator_w * grid.height_km / grid.width_km)) if flat_sheet
+                 else locator_w // 2)
+    legend_rows = _legend_layout(
+        all_legend_entries, W, _legend_font(W),
+        reserve=(locator_w + int(W * 0.02)) if locator_w else 0)[1]
+    band = max(38, int(W * 0.045), int(24 + legend_rows * W * 0.018),
+               int((locator_h * 1.3 if flat_sheet else locator_w * 0.65) + 12)) \
+        if cfg.atlas_margin else 0
+    frame_pad = max(2, int(min(W, H + band) * 0.006))
 
     def finalize(active_label_mode, target_path):
         img = base_img.copy()
@@ -2074,13 +2085,10 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
             plate_audit["stamps"] = stamp_audit
         if has_names and fantasy is not None:
             from .atlas_key import key_record
+            from .fantasy import FANTASY_NAME
 
-            def key_px(row, col):
-                if label_xy is not None:
-                    return label_xy(row + r0 - 0.5, col + c0 - 0.5)
-                return col * W / ncol, row * H / nrow
-
-            plate_audit["key"] = [key_record(row, key_px, FANTASY_COLOR.get(row["fid"]))
+            plate_audit["key"] = [key_record(row, key_px, FANTASY_COLOR.get(row["fid"]),
+                                             FANTASY_NAME.get(row["fid"], ""))
                                   for row in all_legend_entries]
         if locator_w:
             _locator(img, land, grid, W, sheet_height, band, pad, locator_w,

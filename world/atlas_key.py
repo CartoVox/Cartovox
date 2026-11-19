@@ -148,19 +148,51 @@ def plate_key(regions: Sequence[Mapping[str, Any]], powers: Mapping[str, str],
     return [row for row in rows if row["label"]]
 
 
-def key_record(row: Mapping[str, Any], to_px, colour: Optional[Sequence[int]]) -> Dict[str, Any]:
+def drawn_box(patch: Mapping[str, Any], to_px) -> List[float]:
+    """A patch's pixel box ``[left, top, right, bottom]`` on the delivered
+    plate, from its four corners placed by ``to_px(row, col)``."""
+    (top, bottom), (left, right) = patch["rows"], patch["cols"]
+    corners = [to_px(r, c) for r in (top, bottom) for c in (left, right)]
+    xs = [x for x, _y in corners]
+    ys = [y for _x, y in corners]
+    return [min(xs), min(ys), max(xs), max(ys)]
+
+
+def drawn_key(rows: Sequence[Mapping[str, Any]], to_px, width: float) -> List[Dict[str, Any]]:
+    """The key rows whose ground is large enough to see as the plate is drawn.
+
+    ``plate_key`` counts cells, and a cell is not the same size everywhere on
+    a projected sheet: on the Equal Earth world plate a patch near a pole is
+    a hairline along the top of the map, yet it was keyed as "1 area shown"
+    beside a place the reader could find. Each patch is measured again on the
+    delivered plate -- its box at least ``KEY_MIN_SHARE`` of the plate's
+    width squared in area, and no thinner than half that side -- and a row
+    with no patch left is dropped, so the key names only what can be found.
+    """
+    side = KEY_MIN_SHARE * float(width)
+    kept = []
+    for row in rows:
+        patches = []
+        for patch in row["patches"]:
+            left, top, right, bottom = drawn_box(patch, to_px)
+            w, h = right - left, bottom - top
+            if w * h >= side * side and min(w, h) >= side / 2:
+                patches.append(patch)
+        if patches:
+            kept.append({**row, "patches": patches, "count": len(patches)})
+    return kept
+
+
+def key_record(row: Mapping[str, Any], to_px, colour: Optional[Sequence[int]],
+               kind: str = "") -> Dict[str, Any]:
     """A key row as the plate's audit carries it for the Atlas screen.
 
     ``to_px(row, col)`` places a frame cell on the delivered plate; each
-    patch becomes the pixel box of its four corners there.
+    patch becomes the pixel box of its four corners there. ``kind`` is the
+    kind of ground ("Silverwood"), which the screen's key says under a
+    place's own name.
     """
-    areas = []
-    for patch in row["patches"]:
-        (top, bottom), (left, right) = patch["rows"], patch["cols"]
-        corners = [to_px(r, c) for r in (top, bottom) for c in (left, right)]
-        xs = [x for x, _y in corners]
-        ys = [y for _x, y in corners]
-        areas.append([round(min(xs), 1), round(min(ys), 1),
-                      round(max(xs), 1), round(max(ys), 1)])
+    areas = [[round(v, 1) for v in drawn_box(patch, to_px)] for patch in row["patches"]]
     return {"label": str(row["label"]), "ref": row.get("ref"), "count": int(row["count"]),
+            "kind": str(kind or ""),
             "colour": [int(v) for v in (colour or (128, 128, 128))], "areas": areas}

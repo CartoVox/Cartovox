@@ -190,6 +190,24 @@
     max-width: calc(100% - var(--atlas-key-w) - var(--space-4));
   }
 }
+/* The zoom bar is a strip of its own under the plate, never over it: lying
+   on the plate's corner it covered the locator inset in the margin. The
+   plate's Fit is measured on the room above it (atlas-browser.js). */
+@media (min-width: 900px) {
+  /* In the sheet's own colours: a dark dock strip read as a black bar
+     across the parchment in the light theme. */
+  #app #tab-atlas #atlas-viewport > .map-view-controls {
+    position: static; order: 2; width: auto; max-width: none;
+    justify-content: flex-end; gap: var(--space-1);
+    border: 0; border-top: 1px solid var(--rule); border-radius: 0; box-shadow: none;
+    background: var(--bg-panel); color: var(--ink-2);
+  }
+  #app #tab-atlas #atlas-viewport > .map-view-controls > :is(button, .map-fullscreen-toggle) { color: var(--ink-2); }
+  #app #tab-atlas #atlas-viewport > .map-view-controls > button:hover { background: var(--sheet-3); color: var(--ink); }
+  #app #tab-atlas #atlas-viewport > .map-view-controls > .map-view-scale {
+    order: 0; margin-left: 0; min-width: 4ch; text-align: end;
+  }
+}
 #app .atlas-label-panel h3 { margin: 0 0 var(--space-2); font-size: var(--text-sm); }
 #app .atlas-label-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 #app .atlas-label-head h3 { margin: 0; }

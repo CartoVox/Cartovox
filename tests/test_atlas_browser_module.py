@@ -284,3 +284,101 @@ def test_every_reading_desk_says_plainly_what_it_is_for():
     by_id = {pack["id"]: pack["subtitle"] for pack in PACKS}
     assert by_id["royal_surveyor"] == "Physical geography"
     assert by_id["bluewater_navigator"] == "Maritime routes"
+
+
+_FIRST_VIEW = """
+  return (async () => {
+    // Only what loadAtlasPlates touches: lists keep their markup, and a
+    // list's thumbnails are read back from it.
+    const PLATES = __PLATES__;
+    const nodes = new Map();
+    const thumbs = html => Array.from(String(html).matchAll(
+      /data-url="([^"]*)" data-title="([^"]*)"(?: data-kind="([^"]*)")?(?: data-atlas-sheet-open="([^"]*)")?/g))
+      .map(([, url, title, kind, open]) => ({ dataset: { url, title, kind, atlasSheetOpen: open },
+        classList: { add() {}, remove() {} }, addEventListener() {}, removeEventListener() {} }));
+    const node = id => {
+      if (!nodes.has(id)) nodes.set(id, {
+        id, style: {}, dataset: {}, textContent: '', innerHTML: '', hidden: false,
+        classList: { contains: () => id === 'tab-atlas', toggle() {}, remove() {}, add() {} },
+        addEventListener() {}, removeEventListener() {}, setAttribute() {}, getAttribute() {},
+        querySelector: () => null,
+        querySelectorAll(selector) {
+          return /atlas-thumb|sheet-open/.test(selector) ? thumbs(this.innerHTML) : [];
+        },
+      });
+      return nodes.get(id);
+    };
+    const state = { activeWorldId: 'w', pendingAtlasPlate: null };
+    const answer = body => ({ ok: true, json: async () => body });
+    const controller = atlas.create({
+      document: { getElementById: node, querySelectorAll: () => [] },
+      window: {}, state,
+      fetch: async url => answer(url.endsWith('/plates') ? PLATES : { packs: [] }),
+    });
+    const title = () => node('atlas-plate-title').textContent;
+    const out = {};
+    await controller.load();
+    out.opened = [title(), node('atlas-plate-kind').textContent];
+    __SCRIPT__
+    return out;
+  })();
+"""
+
+
+def _first_view(plates, styles, script=""):
+    body = json.dumps({"plates": plates, "styles": styles})
+    return _run(_FIRST_VIEW.replace("__PLATES__", body).replace("__SCRIPT__", script))
+
+
+def _plate(file, kind, title):
+    return {"file": file, "url": f"/api/worlds/w/file/plates/{file}", "kind": kind,
+            "title": title, "variant": "named"}
+
+
+_STYLES = [{"key": "ink", "title": "Black & white print", "url": "/api/worlds/w/styles/ink"},
+           {"key": "tolkien", "title": "Tolkien sepia", "url": "/api/worlds/w/styles/tolkien"}]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_atlas_opens_on_its_most_important_sheet():
+    """Re-audit 2, #14: a Quick world opened on "Taimotu — city plan" because
+    the city plans are listed first. The world leads, then a continent, a
+    region, and a town's plan last."""
+    plates = [_plate("city_a.png", "city", "Taimotu — city plan"),
+              _plate("region_b.png", "region", "Garjarl"),
+              _plate("continent_c.png", "continent", "Aopara"),
+              _plate("world.png", "world", "Illustrated world")]
+    assert _first_view(plates, _STYLES)["opened"] == ["Illustrated world", "World"]
+    assert _first_view(plates[:3], _STYLES)["opened"] == ["Aopara", "Continent"]
+    assert _first_view(plates[:2], _STYLES)["opened"] == ["Garjarl", "Region"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_while_the_plates_draw_the_atlas_shows_the_whole_world_not_a_town():
+    """Only city plans drawn yet (the atlas is still drawing): the whole
+    world leads, in its most atlas-like map style, not a town's plan."""
+    cities = [_plate("city_a.png", "city", "Taimotu — city plan")]
+    assert _first_view(cities, _STYLES)["opened"] == ["Tolkien sepia", "Map style"]
+    assert _first_view([], _STYLES)["opened"] == ["Tolkien sepia", "Map style"]
+    # No style drawn either (a Quick world draws its styles with the atlas):
+    # the World map's own picture, never a town.
+    assert _first_view(cities, [])["opened"] == ["World map", "World map"]
+    assert _first_view([], [])["opened"] == ["World map", "World map"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_sheet_the_reader_opened_stays_when_the_list_is_read_again():
+    plates = [_plate("city_a.png", "city", "Taimotu — city plan"),
+              _plate("world.png", "world", "Illustrated world")]
+    result = _first_view(plates, _STYLES, """
+      const list = node('atlas-plate-list');
+      const handlers = [];
+      list.addEventListener = (type, handler) => handlers.push(handler);
+      await controller.load();
+      const open = { dataset: { atlasSheetOpen: 'city_a.png' } };
+      handlers.at(-1)({ target: { closest: () => open } });
+      await controller.load();
+      out.reread = title();
+    """)
+    assert result["opened"] == ["Illustrated world", "World"]
+    assert result["reread"] == "Taimotu — city plan"

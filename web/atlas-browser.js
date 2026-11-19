@@ -362,11 +362,19 @@
     /* What the badge beside the plate's title says, never the record key. */
     const KIND_LABEL = Object.freeze({
       world: 'World', continent: 'Continent', region: 'Region', city: 'City plan',
-      style: 'Map style', 'cartographer pack': 'Reading desk',
+      style: 'Map style', relief: 'World map', 'cartographer pack': 'Reading desk',
     });
     /* Past this many sheets a name search earns its place. */
     const SEARCH_FROM = 12;
     const sheetView = { worldId: null, kind: 'all', query: '', review: false, lettering: 'named', sheets: [], current: null, canRefresh: false };
+    /* What the reader opened themselves on this world: a sheet's source or a
+       style's address. A list read again (the atlas finishing, say) keeps it
+       on screen rather than jumping back to the lead sheet. */
+    let readerChoice = { worldId: null, sheet: null, style: null };
+    /* Before its plates are drawn the Atlas shows the whole world: in one of
+       its map styles, the closest to an atlas plate first, or else as the
+       World map draws it. */
+    const LEAD_STYLES = ['tolkien', 'nautical', 'modern', 'imhof'];
     const REVIEW_STATUS = ['older', 'unknown'];
     const FRESHNESS_LABEL = { older: 'Needs refresh', unknown: 'Unverified', current: 'Current' };
 
@@ -437,6 +445,19 @@
       if (sheetView.review && !needsReview(sheet)) return false;
       const query = sheetView.query.trim().toLowerCase();
       return !query || sheet.title.toLowerCase().includes(query);
+    }
+
+    /* The sheet the Atlas opens on: the most important one it has -- the
+       world, then a continent, a region, and a town's plan last. It used to
+       be whichever came first, so a Quick world opened on a city plan. */
+    function leadSheet() {
+      const shown = sheetView.sheets.filter(sheetMatches);
+      const pool = shown.length ? shown : sheetView.sheets;
+      for (const kind of SHEET_ORDER) {
+        const sheet = pool.find(row => row.kind === kind);
+        if (sheet) return sheet;
+      }
+      return null;
     }
 
     function sheetCardHtml(sheet) {
@@ -665,6 +686,7 @@
       const home = worldId && state.activeWorldData?.id === worldId ? state.activeWorldData.region_world : null;
       const regionLeads = !sheetAsked && Boolean(home?.built && home.region);
       let firstSheet = null;
+      let worldLeads = false;
       if (!worldId) {
         loadRegionPlates(null, version, false);
         removeListeners(renderListeners);
@@ -728,6 +750,8 @@
           sheetView.review = false;
         }
         renderSheetBar();
+        // Nothing drawn yet: the whole world leads while it is.
+        worldLeads = !plates.length && !unavailable;
         if (!plates.length && unavailable) {
           list.innerHTML = `<div class="empty-state"><p>${escapeHtml(unavailable)}</p></div>`;
         } else if (!plates.length) {
@@ -758,9 +782,19 @@
             }
           }
           if (opened) setLettering(sheetView.lettering);
-          const first = opened || sheetView.sheets.find(sheetMatches)?.source
-            || sheetView.sheets[0]?.source;
-          if (first && (opened || !regionLeads)) showSheet(first);
+          const kept = readerChoice.worldId === worldId
+            && sheetView.sheets.some(sheet => sheet.source === readerChoice.sheet)
+            ? readerChoice.sheet : null;
+          const lead = leadSheet();
+          // A style the reader chose stays; and with only city plans so far
+          // (a Quick world's atlas is still being drawn) the whole world
+          // leads instead of a town.
+          const styleKept = !opened && readerChoice.worldId === worldId
+            && (data.styles || []).some(style => style.url === readerChoice.style);
+          worldLeads = !opened && !kept && !styleKept && lead?.kind === 'city';
+          const first = opened || kept || lead?.source;
+          if (styleKept || worldLeads) firstSheet = null;
+          else if (first && (opened || kept || !regionLeads)) showSheet(first);
           else firstSheet = first;
         }
         // A world with nothing drawn yet (a Quick world, say) draws its
@@ -796,7 +830,9 @@
         }
         listenForRender(list, 'click', event => {
           const open = event.target?.closest?.('[data-atlas-sheet-open]');
-          if (open) showSheet(open.dataset.atlasSheetOpen);
+          if (!open) return;
+          readerChoice = { worldId, sheet: open.dataset.atlasSheetOpen, style: null };
+          showSheet(open.dataset.atlasSheetOpen);
         });
         listenForRender(doc.getElementById('atlas-sheet-kinds'), 'click', event => {
           const button = event.target?.closest?.('[data-atlas-sheet-kind]');
@@ -861,16 +897,36 @@
             </button>`;
           }).join('');
           styles.querySelectorAll('.atlas-thumb').forEach(button => {
-            listenForRender(button, 'click', () => showAtlasPlate(
-              button.dataset.url, button.dataset.title, 'style', button));
+            listenForRender(button, 'click', () => {
+              readerChoice = { worldId, sheet: null, style: button.dataset.url };
+              showAtlasPlate(button.dataset.url, button.dataset.title, 'style', button);
+            });
           });
+          const buttons = Array.from(styles.querySelectorAll('.atlas-thumb'));
           const wantedStyle = takePendingPlate(worldId);
-          const styleButton = wantedStyle && Array.from(styles.querySelectorAll('.atlas-thumb'))
-            .find(button => button.dataset.url === wantedStyle);
+          const styleButton = wantedStyle && buttons.find(button => button.dataset.url === wantedStyle);
+          const keptStyle = !styleButton && !sheetView.current
+            && readerChoice.worldId === worldId && readerChoice.style
+            && buttons.find(button => button.dataset.url === readerChoice.style);
           if (styleButton) {
             selectCollection('styles');
             showAtlasPlate(styleButton.dataset.url, styleButton.dataset.title, 'style', styleButton);
+          } else if (keptStyle) {
+            showAtlasPlate(keptStyle.dataset.url, keptStyle.dataset.title, 'style', keptStyle);
+          } else if (worldLeads && buttons.length) {
+            const keys = styleRows.map(style => style.key);
+            const key = LEAD_STYLES.find(name => keys.includes(name)) || keys[0];
+            const button = buttons[keys.indexOf(key)] || buttons[0];
+            showAtlasPlate(button.dataset.url, button.dataset.title, 'style', button);
+            worldLeads = false;
           }
+        }
+        // No style drawn either: the World map's own relief picture, until
+        // the world plate is drawn.
+        if (worldLeads) {
+          const name = state.activeWorldData?.id === worldId ? state.activeWorldData.name : '';
+          showAtlasPlate(`/api/worlds/${encodeURIComponent(worldId)}/file/01_relief.png?caption=0`,
+            name || t('World map'), 'relief', null);
         }
         // Spent, whether or not a list held it: a stale request must not
         // steer the next world's Atlas tab.

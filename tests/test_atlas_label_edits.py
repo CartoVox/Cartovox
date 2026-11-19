@@ -68,6 +68,26 @@ def test_key_counts_patches_and_falls_back_to_the_kind_without_a_place():
     assert record["areas"][0] == [120.0, 60.0, 140.0, 72.0]
 
 
+def test_key_drops_ground_the_projection_draws_as_a_hairline():
+    """Re-audit 2, #14: the Equal Earth world plate keyed a polar place whose
+    ground was an 8-pixel sliver along the top of the map, "1 area shown"."""
+    fid = np.zeros((40, 100), dtype=np.int16)
+    fid[0:4, 20:60] = 9          # near the pole: wide, and squeezed flat as drawn
+    fid[20:30, 40:50] = 4        # mid-latitude: drawn as it is
+    rows = atlas_key.plate_key([], {}, fid, lambda region: (0, 0),
+                               {4: "Silverwood", 9: "Drowned ruins"}, 4)
+    assert [row["label"] for row in rows] == ["Silverwood", "Drowned ruins"]
+
+    def squeezed(row, col):
+        # 10 px a cell, but the top rows pressed into a few pixels.
+        return col * 10.0, (row * 0.5 if row <= 4 else 2.0 + (row - 4) * 10.0)
+
+    kept = atlas_key.drawn_key(rows, squeezed, 1000)
+    assert [(row["label"], row["count"]) for row in kept] == [("Silverwood", 1)]
+    record = atlas_key.key_record(kept[0], squeezed, (1, 2, 3), "Silverwood")
+    assert record["kind"] == "Silverwood"
+
+
 def test_bound_atlas_legend_uses_the_same_visibility_rule():
     fid = np.zeros((40, 100), dtype=np.int16)
     fid[0, 0] = 2

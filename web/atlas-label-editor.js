@@ -437,7 +437,11 @@
       // Marked, so a phone's sheet can show the key and the labels under
       // their own tabs (atlas-phone-sheet.js).
       const section = el('section', 'atlas-label-section atlas-key-section');
-      section.appendChild(el('h3', '', t('Key')));
+      // Said what it keys: a bare "Key" over two invented names, each "1
+      // area shown", told the reader nothing (re-audit 2, #14).
+      section.appendChild(el('h3', '', t('Places of power')));
+      section.appendChild(el('p', 'atlas-label-hint',
+        t('Magic ground the plate paints in its own colour. Choose one to outline it.')));
       const list = el('ul', 'atlas-key-list');
       rows.forEach((row, index) => {
         const item = el('li');
@@ -448,9 +452,13 @@
         const swatch = el('span', 'atlas-key-swatch');
         swatch.setAttribute('aria-hidden', 'true');
         swatch.style.background = `rgb(${(row.colour || [128, 128, 128]).join(',')})`;
-        button.append(swatch, el('span', 'atlas-key-name', row.label),
-          el('small', 'atlas-key-count', row.count === 1
-            ? t('1 area shown') : t('{count} areas shown', { count: row.count })));
+        // Under the name, what kind of ground it is, and how many separate
+        // patches only when there is more than one to find.
+        const kind = row.kind && row.kind !== row.label ? t(row.kind) : '';
+        const count = row.count > 1 ? t('{count} areas shown', { count: row.count }) : '';
+        const detail = [kind, count].filter(Boolean).join(' · ');
+        button.append(swatch, el('span', 'atlas-key-name', row.label));
+        if (detail) button.appendChild(el('small', 'atlas-key-count', detail));
         button.addEventListener('mouseenter', () => setHighlight(index));
         button.addEventListener('mouseleave', () => setHighlight(null));
         button.addEventListener('focus', () => setHighlight(index));
