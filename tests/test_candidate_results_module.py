@@ -792,7 +792,7 @@ def test_native_comparison_localizes_live_without_changing_authored_names_or_foc
             inspect:ui.message(messages,'Inspect at {tier} detail',{tier}),
             unchecked:messages['Not checked'],
             fit:ui.message(messages,'{passed} of {total} active checks passed',{passed:1,total:1}),
-            tip:messages['Structural preview at the selected build grid; the finished simulation is checked after generation.']},
+            tip:messages['A quick preview at the size you chose; the finished world is checked again once it is built.']},
           focus:document.activeElement?.dataset.seed,
           focusKind:document.activeElement?.classList.contains('compare-pick')});
       }

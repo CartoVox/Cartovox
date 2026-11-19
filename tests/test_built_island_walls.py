@@ -145,7 +145,7 @@ def test_why_here_says_the_author_built_it_not_the_climate(rebuilt):  # noqa: F8
     # On main: "Biome · Built ground", "a deterministic classification of the
     # saved climate", with the Köppen code as the decisive evidence.
     assert target["label"] == "Built ground · Harbour Mole"
-    assert target["classification"] == "author-built ground"
+    assert target["classification"] == "Built by you"
     assert "built by the author" in target["summary"]
     assert "not classified from the climate" in target["summary"]
     decisive = {row["label"] for row in target["evidence"] if row["role"] == "decisive"}

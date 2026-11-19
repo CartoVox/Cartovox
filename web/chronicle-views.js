@@ -248,7 +248,7 @@
      map rather than drawn over another; its dot keeps the full title as
      its tooltip, and the list beside the map names it. Sizes are in the
      sheet's own units (the overlay's 1000 x 500 viewBox). */
-  const LABEL = Object.freeze({font: 10.5, lineHeight: 1.2, charWidth: 0.56, gap: 3, pad: 2});
+  const LABEL = Object.freeze({font: 10.5, lineHeight: 1.3, charWidth: 0.56, gap: 3, pad: 2});
 
   function wrapLabel(text, maxChars = 24, maxLines = 3) {
     const words = String(text ?? '').trim().split(/\s+/).filter(Boolean);

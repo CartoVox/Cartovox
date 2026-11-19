@@ -2121,7 +2121,7 @@
         if (!eligible.length) {
           if (status) {
             status.textContent =
-              t('This saved world has no maps that can be redrawn from numerical fields.');
+              t('This world has no maps that can be redrawn sharper.');
           }
           return;
         }

@@ -1360,7 +1360,7 @@
           for (const [label, read] of nativeRows) {
             body.push(`<tr class="compare-native"><th scope="row">${escapeHtml(label)}</th>${
               selected.map((_, index) => cell(read(index),
-                t('Structural preview at the selected build grid; the finished simulation is checked after generation.'))).join('')}</tr>`);
+                t('A quick preview at the size you chose; the finished world is checked again once it is built.'))).join('')}</tr>`);
           }
           body.push(`<tr class="compare-detail-actions"><th scope="row"></th>${
             selected.map(item => `<td><button type="button" class="text-btn compare-check"

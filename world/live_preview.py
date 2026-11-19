@@ -270,13 +270,43 @@ def relief_frame(world_dir: str, grid, elevation, land,
 #: The flat ocean of the climate and biome frames, and their fresh water.
 SEA_RGB = (24, 44, 66)
 WATER_RGB = (46, 96, 158)
-#: Pack ice on the climate frame, and the yearly mean below which a sea
-#: draws as it: about where the climate's sea-ice cover passes one half
-#: (world/climate.py, freezing onset less half of SEA_ICE_RAMP_C). One
-#: crisp edge, as the finished map draws its pack ice, rather than the grey
-#: haze a cold sea used to fade into across every polar band.
-PACK_ICE_RGB = (226, 234, 240)
-SEA_ICE_FRAME_C = -9.0
+
+#: The width the climate and biome frames are drawn up to: a Sketch grid
+#: (360 cells) shown full-screen read as a pixel mosaic with stepped
+#: coasts. Never more than eight times the grid, and a grid this wide or
+#: wider is drawn as it is.
+FRAME_WIDTH = 1440
+
+
+def _frame_scale(width: int) -> int:
+    return int(max(1, min(8, -(-FRAME_WIDTH // max(1, int(width))))))
+
+
+def _up(field, scale: int, smooth: bool):
+    """One 2-D field drawn ``scale`` times larger: bilinear, or by cell."""
+    from PIL import Image
+    height, width = field.shape
+    image = Image.fromarray(np.ascontiguousarray(field, dtype=np.float32), mode="F")
+    return np.asarray(image.resize((width * scale, height * scale),
+                                   Image.BILINEAR if smooth else Image.NEAREST),
+                      dtype=np.float32)
+
+
+def _with_coast(land_rgb, sea_rgb, land, *, smooth_land: bool):
+    """Land over sea at :data:`FRAME_WIDTH`, the coast where the land's
+    interpolated share crosses one half (as the candidate cards draw it), so
+    it never moves more than half a cell from the simulation's own coast."""
+    from PIL import Image
+    land = np.asarray(land, dtype=bool)
+    scale = _frame_scale(land.shape[1])
+    if scale == 1:
+        rgb = np.where(land[..., None], land_rgb, sea_rgb)
+    else:
+        ground = np.stack([_up(land_rgb[..., c], scale, smooth_land) for c in range(3)], axis=-1)
+        water = np.stack([_up(sea_rgb[..., c], scale, True) for c in range(3)], axis=-1)
+        alpha = np.clip((_up(land.astype(np.float32), scale, True) - 0.38) / 0.24, 0.0, 1.0)[..., None]
+        rgb = ground * alpha + water * (1.0 - alpha)
+    return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), mode="RGB")
 
 
 def climate_frame(world_dir: str, grid, elevation, land, temperature,
@@ -285,10 +315,10 @@ def climate_frame(world_dir: str, grid, elevation, land, temperature,
 
     Dry ground is tan and wet ground green, on a log scale so a desert and
     a rainforest both read; ground below freezing on average whitens toward
-    ice. A sea is open water or pack ice, with one edge between them
-    (:data:`SEA_ICE_FRAME_C`). A look at the climate, not a legend.
+    ice. The sea is one flat colour to the poles, as the finished map fills
+    it: a cold sea used to fade into grey haze across every polar band. A
+    look at the climate, not a legend.
     """
-    from PIL import Image
     from .preview import _fast_hillshade
 
     land = np.asarray(land, dtype=bool)
@@ -304,11 +334,8 @@ def climate_frame(world_dir: str, grid, elevation, land, temperature,
     shade = np.clip((_fast_hillshade(grid, np.asarray(elevation, dtype=np.float32)) - 0.5)
                     * 0.75 + 1.0, 0.4, 1.4)[..., None]
     rgb = rgb * shade
-    frozen_sea = (np.asarray(temperature, dtype=np.float32) < SEA_ICE_FRAME_C)[..., None]
-    sea = np.where(frozen_sea, np.array(PACK_ICE_RGB, dtype=np.float32),
-                   np.array(SEA_RGB, dtype=np.float32))
-    rgb = np.where(land[..., None], rgb, sea)
-    image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), mode="RGB")
+    sea = np.broadcast_to(np.array(SEA_RGB, dtype=np.float32), rgb.shape)
+    image = _with_coast(rgb, sea, land, smooth_land=True)
     return _write(world_dir, name or FRAMES["climate"]["file"], image)
 
 
@@ -316,20 +343,22 @@ def biome_frame(world_dir: str, biome_id, land, rivers=None,
                 lakes=None, name: Optional[str] = None) -> Optional[str]:
     """Draw the classified world, sea kept flat so the land reads, with the
     rivers and lakes the hydrology found on it."""
-    from PIL import Image
     from .biomes import BIOME_COLORS
 
     ids = np.asarray(biome_id)
     rgb = BIOME_COLORS[np.clip(ids, 0, len(BIOME_COLORS) - 1)]
-    rgb = np.asarray(rgb, dtype=np.uint8).copy()
+    rgb = np.asarray(rgb, dtype=np.float32).copy()
     # One flat ocean rather than whatever the classifier assigned to water:
     # this frame exists to show the land's answer, not to be scientific.
     land = np.asarray(land, dtype=bool)
-    rgb[~land] = SEA_RGB
     for water in (rivers, lakes):
         if water is not None:
             rgb[np.asarray(water, dtype=bool) & land] = WATER_RGB
-    return _write(world_dir, name or FRAMES["biomes"]["file"], Image.fromarray(rgb))
+    sea = np.broadcast_to(np.array(SEA_RGB, dtype=np.float32), rgb.shape)
+    # The classes keep their own edges (drawn by cell); only the coast is
+    # smoothed.
+    image = _with_coast(rgb, sea, land, smooth_land=False)
+    return _write(world_dir, name or FRAMES["biomes"]["file"], image)
 
 
 def map_frame(world_dir: str, name: str) -> Optional[str]:

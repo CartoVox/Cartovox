@@ -17,9 +17,19 @@ import pytest
 
 from generate import build_world
 from world.config import CONFIG
-from world.live_preview import (FIELD_FILES, FRAMES, PACK_ICE_RGB, PREVIEW_DIRNAME, SEA_RGB, WATER_RGB,
-                                 biome_frame, climate_frame, discard_pictures, emitter)
+from world.live_preview import (FIELD_FILES, FRAMES, PREVIEW_DIRNAME, SEA_RGB, WATER_RGB,
+                                 _frame_scale, biome_frame, climate_frame, discard_pictures, emitter)
 from world.sphere import Grid
+
+
+def _cell(pixels, row, column):
+    """The picture's colour at the centre of grid cell (row, column)."""
+    scale = pixels.shape[1] // 8 if pixels.shape[1] % 8 == 0 else 1
+    return pixels[row * scale + scale // 2, column * scale + scale // 2]
+
+
+def _near(colour, want, tolerance=18):
+    return all(abs(int(a) - int(b)) <= tolerance for a, b in zip(colour, want))
 
 
 def _tiny_fields(width=48, height=24):
@@ -76,10 +86,19 @@ def test_the_biome_frame_shows_the_land_answer_against_a_flat_sea(tmp_path):
     image = Image.open(os.path.join(tmp_path, path))
     pixels = np.asarray(image.convert("RGB"))
 
-    # Every water cell takes the same colour, whatever the classifier said.
-    assert len({tuple(pixel) for pixel in pixels[~land]}) == 1
+    # Every water cell away from the coast takes the same colour, whatever
+    # the classifier said.
+    scale = _frame_scale(8)
+    open_sea = np.repeat(np.repeat(~land, scale, axis=0), scale, axis=1)
+    far = np.repeat(np.repeat(np.pad(~land, 1, constant_values=True)[2:, 1:-1]
+                              & np.pad(~land, 1, constant_values=True)[:-2, 1:-1]
+                              & np.pad(~land, 1, constant_values=True)[1:-1, 2:]
+                              & np.pad(~land, 1, constant_values=True)[1:-1, :-2]
+                              & ~land, scale, axis=0), scale, axis=1)
+    assert open_sea.shape == pixels.shape[:2]
+    assert len({tuple(pixel) for pixel in pixels[far]}) == 1
     assert tuple(pixels[0, 0]) == (24, 44, 66)
-    assert tuple(pixels[2, 2]) != (24, 44, 66)
+    assert tuple(_cell(pixels, 2, 2)) != (24, 44, 66)
 
 
 def test_a_frame_is_never_readable_half_drawn(tmp_path):
@@ -222,18 +241,20 @@ def test_the_climate_frame_whitens_frozen_ground_and_greens_wet_ground(tmp_path)
     rain = np.zeros((4, 8))
     rain[2, :] = 2500.0
     path = climate_frame(str(tmp_path), grid, elevation, land, temperature, rain)
-    pixels = np.asarray(Image.open(tmp_path / path).convert("RGB")).astype(int)
+    image = Image.open(tmp_path / path).convert("RGB")
+    assert image.size == (8 * _frame_scale(8), 4 * _frame_scale(8))
+    pixels = np.asarray(image).astype(int)
 
-    frozen, wet, dry = pixels[0, 2], pixels[2, 2], pixels[3, 2]
+    frozen, wet, dry = _cell(pixels, 0, 2), _cell(pixels, 2, 2), _cell(pixels, 3, 2)
     assert frozen.min() > 200                      # ice reads white
     assert wet[1] > wet[0] and wet[1] > wet[2]     # rain reads green
     assert dry[0] > dry[2]                         # dry ground reads tan
-    assert tuple(pixels[3, 7]) == SEA_RGB          # a warm sea stays flat
-    # A frozen sea is pack ice, not a grey fade between sea and ice.
-    assert tuple(pixels[0, 7]) == PACK_ICE_RGB
+    assert _near(_cell(pixels, 3, 7), SEA_RGB)     # a warm sea stays flat
+    # A frozen sea is the same flat sea, not a grey fade toward ice.
+    assert _near(_cell(pixels, 0, 7), SEA_RGB)
 
 
-def test_a_cool_sea_short_of_pack_ice_stays_open_water(tmp_path):
+def test_a_sea_is_one_flat_colour_to_the_poles(tmp_path):
     from PIL import Image
 
     grid = Grid(8, 4, CONFIG.radius_km)
@@ -241,9 +262,9 @@ def test_a_cool_sea_short_of_pack_ice_stays_open_water(tmp_path):
     temperature = np.array([[-20.0] * 8, [-5.0] * 8, [5.0] * 8, [25.0] * 8])
     path = climate_frame(str(tmp_path), grid, np.full((4, 8), -3000.0), land,
                          temperature, np.zeros((4, 8)))
-    pixels = np.asarray(Image.open(tmp_path / path).convert("RGB"))
-    rows = [tuple(pixels[row, 3]) for row in range(4)]
-    assert rows == [PACK_ICE_RGB, SEA_RGB, SEA_RGB, SEA_RGB]
+    pixels = np.asarray(Image.open(tmp_path / path).convert("RGB")).astype(int)
+    rows = [_cell(pixels, row, 3) for row in range(4)]
+    assert all(tuple(row) == SEA_RGB for row in rows)
 
 
 def test_the_biome_frame_draws_the_rivers_and_lakes_on_land_only(tmp_path):
@@ -256,10 +277,28 @@ def test_the_biome_frame_draws_the_rivers_and_lakes_on_land_only(tmp_path):
     lakes = np.zeros((6, 8), dtype=bool)
     lakes[4, 3] = True
     path = biome_frame(str(tmp_path), np.full((6, 8), 3), land, rivers=rivers, lakes=lakes)
-    pixels = np.asarray(Image.open(tmp_path / path).convert("RGB"))
+    pixels = np.asarray(Image.open(tmp_path / path).convert("RGB")).astype(int)
 
-    assert tuple(pixels[2, 3]) == WATER_RGB and tuple(pixels[4, 3]) == WATER_RGB
-    assert tuple(pixels[2, 0]) == SEA_RGB          # a river cell at sea is sea
+    assert _near(_cell(pixels, 2, 3), WATER_RGB) and _near(_cell(pixels, 4, 3), WATER_RGB)
+    assert _near(_cell(pixels, 2, 0), SEA_RGB)     # a river cell at sea is sea
+
+
+def test_a_small_grid_is_drawn_up_with_a_smooth_coast(tmp_path):
+    """A Sketch grid shown full-screen read as a pixel mosaic: the frames
+    are drawn up to FRAME_WIDTH, the coast between cells rather than on
+    their edges."""
+    from PIL import Image
+
+    assert _frame_scale(360) == 4 and _frame_scale(1440) == 1 and _frame_scale(8) == 8
+    land = np.zeros((6, 8), dtype=bool)
+    land[1:5, 1:7] = True
+    path = biome_frame(str(tmp_path), np.full((6, 8), 3), land)
+    pixels = np.asarray(Image.open(tmp_path / path).convert("RGB")).astype(int)
+    # Across the coast from land (column 1) to sea (column 0) the colour
+    # passes through blends, not one hard step.
+    row = pixels[3 * 8 + 4, 0:16]
+    distinct = {tuple(pixel) for pixel in row}
+    assert len(distinct) > 2
 
 
 def test_the_map_frame_points_at_the_world_map_and_draws_nothing(tmp_path):

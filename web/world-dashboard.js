@@ -356,7 +356,7 @@
             : Number(continentCount) === 1 ? t('{count} major continent shapes the known world.', { count: value(continentCount) })
               : t('{count} major continents shape the known world.', { count: value(continentCount) }),
           lore.realms?.length
-            ? t('{count} named polities occupy the simulated frontiers.', { count: lore.realms.length })
+            ? t('{count} named realms share the land.', { count: lore.realms.length })
             : null,
           audit.total
             ? t('{count} names keep to their places through every rebuild.', { count: audit.total })
@@ -557,8 +557,8 @@
               width: value(savedResolution.width), height: value(savedResolution.height) }), t('Best-quality drawings'))}</span>` : ''}
             ${simulationUpgradeAvailable ? `<span>${leadIn(t('{lead} uses the same seed and saved recipe in a separate {width} × {height} project, then rebuilds the complete Map Library. Broad geography should remain familiar, but finer coastlines, rivers, climate boundaries, settlements, names, and generated lore can change. This project stays untouched.', {
               width: value(savedResolution.full_width), height: value(savedResolution.full_height) }), t('Full simulation rebuild'))}</span>` : ''}
-            ${atlasLater ? '<span data-i18n="The saved numerical fields and plate framing are ready. Creating the atlas later does not re-run terrain, climate, rivers, settlements, names, or lore.">The saved numerical fields and plate framing are ready. Creating the atlas later does not re-run terrain, climate, rivers, settlements, names, or lore.</span>' : ''}
-            ${simulationUpgradeAvailable ? '<label data-i18n="Terrain for the finer project">Terrain for the finer project <select id="resolution-upgrade-terrain-mode"><option value="recipe" data-i18n="Rebuild the saved recipe">Rebuild the saved recipe</option><option value="keep_ground" data-i18n="Keep current ground and coastline">Keep current ground and coastline</option></select></label><span data-i18n="Keep current ground resamples saved metre heights and the categorical coast. It adds cells without inventing finer terrain; climate, rivers, ice, settlements and lore can change.">Keep current ground resamples saved metre heights and the categorical coast. It adds cells without inventing finer terrain; climate, rivers, ice, settlements and lore can change.</span>' : ''}
+            ${atlasLater ? '<span data-i18n="Everything the atlas needs is saved. Making it later does not rebuild terrain, climate, rivers, towns, names or lore.">Everything the atlas needs is saved. Making it later does not rebuild terrain, climate, rivers, towns, names or lore.</span>' : ''}
+            ${simulationUpgradeAvailable ? '<label data-i18n="Terrain for the finer project">Terrain for the finer project <select id="resolution-upgrade-terrain-mode"><option value="recipe" data-i18n="Rebuild the saved recipe">Rebuild the saved recipe</option><option value="keep_ground" data-i18n="Keep current ground and coastline">Keep current ground and coastline</option></select></label><span data-i18n="Keep current ground stretches today’s heights and coast onto the finer map without inventing new detail; climate, rivers, ice, towns and lore can still change.">Keep current ground stretches today’s heights and coast onto the finer map without inventing new detail; climate, rivers, ice, towns and lore can still change.</span>' : ''}
             <div class="dashboard-output-actions">
               ${simulationUpgradeAvailable ? '<button type="button" class="btn btn-primary btn-sm" data-ui-action="upgrade-simulation-resolution" data-i18n="Rebuild at full simulation resolution">Rebuild at full simulation resolution</button>' : ''}
               ${bestDrawingAvailable ? `<button type="button" class="btn ${simulationUpgradeAvailable ? 'btn-ghost' : 'btn-primary'} btn-sm" data-ui-action="use-best-quality-maps">${escapeHtml(bestDrawingEnabled ? t('Use automatic map detail') : t('Use best-quality drawings'))}</button>` : ''}
@@ -1420,7 +1420,7 @@
       function renderHealth(report, canLoad, reviewFindings = []) {
         if (!report) {
           return canLoad
-            ? `<div class="simulation-health is-loading"><span class="health-kicker">${t('Simulation health')}</span><p>${t('Reading saved numerical fields…')}</p></div>`
+            ? `<div class="simulation-health is-loading"><span class="health-kicker">${t('Simulation health')}</span><p>${t('Checking the saved world…')}</p></div>`
             : '';
         }
         const counts = report.counts || {};
