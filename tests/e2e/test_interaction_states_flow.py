@@ -133,21 +133,30 @@ def test_tracked_work_shows_itself_and_hands_the_control_back(atlas_page):
     assert probe.inner_text().strip() == "Probing… 1 min 07 s"
     page.evaluate("async () => { window.releaseProbe(); await window.probeDone; }")
     assert notice.count() == 0
-    assert "is-active" not in bar.get_attribute("class")
     assert not probe.is_disabled()
     assert probe.get_attribute("aria-busy") is None
     assert probe.get_attribute("aria-disabled") != "true"
     assert page.evaluate(
         "() => document.getElementById('track-probe').innerHTML === window.restingProbe")
     assert probe.get_attribute("data-disabled-reason") is None
+    # Idle workspace reads share the bar. The probe has handed back its
+    # control, and the bar clears when the remaining requests finish.
+    page.locator("#app-activity-bar.is-active").wait_for(state="detached")
 
 
 def test_a_slow_request_raises_the_activity_bar(atlas_page):
     page = atlas_page.page
     atlas_page.open_workspace("home", "archive")
     held = []
-    page.route("**/api/settings*", lambda route: held.append(route))
+
+    def hold_probe(route):
+        held.append(route)
+        page.evaluate("window.activityProbeHeld = true")
+
+    # Let the idle workspace load its own settings and help requests.
+    page.route(lambda url: url.endswith("/api/settings?probe=1"), hold_probe)
     page.evaluate("() => { window.slowRequest = fetch('/api/settings?probe=1'); }")
+    page.wait_for_function("window.activityProbeHeld === true")
     bar = page.locator("#app-activity-bar.is-active")
     bar.wait_for(state="attached", timeout=5000)
     held[0].fulfill(status=200, content_type="application/json", body="{}")
