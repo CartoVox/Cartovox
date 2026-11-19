@@ -13,6 +13,7 @@ import os
 import threading
 
 MAX_WORKERS = 4
+MAX_PUBLICATION_WORKERS = 8
 #: The most threads one compiled transport call splits into. Measured on an
 #: Apple M5 Pro (18 cores): a lone Full season gains little beyond eight,
 #: where it is waiting on memory rather than arithmetic.
@@ -70,9 +71,34 @@ def kernel_threads(seasons: int = 1, *, cpus=None) -> int:
     return max(1, min(MAX_KERNEL_THREADS, int(cpus) // max(1, int(seasons))))
 
 
+@contextlib.contextmanager
+def publication_limit(limit: int):
+    """Limit the number of publication workers independently of the climate solver."""
+    previous = getattr(_SCOPE, 'publication', None)
+    _SCOPE.publication = max(1, min(MAX_PUBLICATION_WORKERS, int(limit)))
+    try:
+        yield
+    finally:
+        _SCOPE.publication = previous
+
+
+def publication_workers(bytes_per_worker: int, city_room: int = 0) -> int:
+    """Admit pool processes together, reserving the city sheets and the parent."""
+    policy = getattr(_SCOPE, 'limit', None)
+    ceiling = getattr(_SCOPE, 'publication', None) or MAX_PUBLICATION_WORKERS
+    if policy is not None:
+        ceiling = min(ceiling, policy)
+    requested = min(max(1, (os.cpu_count() or 1) - 1), ceiling)
+    return _admit_artwork(requested, bytes_per_worker, city_room)
+
+
 def artwork_workers(count: int, bytes_per_worker: int = 128 * 1024**2) -> int:
     """Small independent drawings, bounded by spare RAM and the run's policy."""
     requested = min(current_limit(), max(1, count), os.cpu_count() or 1)
+    return _admit_artwork(requested, bytes_per_worker)
+
+
+def _admit_artwork(requested: int, bytes_per_worker: int, reserved: int = 0) -> int:
     if requested <= 1:
         return 1
     from .plate_memory import machine_memory
@@ -87,7 +113,7 @@ def artwork_workers(count: int, bytes_per_worker: int = 128 * 1024**2) -> int:
         if resident <= 0:
             return 1
         available = min(available, max(0, allowance - resident))
-    spare = max(0, available - max(RESERVE_BYTES, available // 5))
+    spare = max(0, available - max(RESERVE_BYTES, available // 5) - reserved)
     return max(1, min(requested, spare // max(1, bytes_per_worker)))
 
 

@@ -276,8 +276,8 @@ def test_generation_and_resimulation_draw_the_plans_before_the_codex():
     # One pipeline builds and rebuilds a world (world.override).
     source = (ROOT / "world" / "override.py").read_text(encoding="utf-8")
     # Drawn on a worker beside the data maps, and taken before the codex.
-    assert "ctx, build_city_plans, out_dir" in source
-    assert (source.index("ctx, build_city_plans, out_dir")
+    assert "city_plans = maps.cities(" in source
+    assert (source.index("city_plans = maps.cities(")
             < source.index('stats["city_plans"] = city_plans()')
             < source.rindex("build_codex_vault("))
     # And the maps the codex embeds are drawn before it, too: written first,

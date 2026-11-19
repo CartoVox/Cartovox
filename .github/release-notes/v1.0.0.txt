@@ -879,6 +879,11 @@ since Delta V16.
 
 ## Speed and memory
 
+- On computers with spare memory and cores, city plans and data maps draw
+  at the same time. Low memory draws them one at a time. Settings now has
+  a Performance section for the atlas memory allowance and optional Metal
+  acceleration on supported Macs.
+
 - Eofordal opens with its finished relief map, calendars and lore ready. Missing illustrated plates begin drawing once the map is open.
 - CartoVox opens faster. The start screen is up about a third sooner, it
   names the world to continue sooner, and the world you had open last shows

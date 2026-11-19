@@ -14,7 +14,7 @@ def test_gpu_choice_and_cpu_fallback_remain_accessible(atlas_page,theme):
     page=atlas_page.page;atlas_page.set_theme(theme)
     source=atlas_page.server.world_dir/'world_data.npz';before=hashlib.sha256(source.read_bytes()).hexdigest()
     page.locator('[data-app-settings-launcher]:visible').click()
-    page.locator('[data-settings-section="creation"]').click()
+    page.locator('[data-settings-section="performance"]').click()
     selector=page.locator('#settings-gpu-backend');note=page.locator('#settings-gpu-note')
     expect(selector).to_be_enabled()
     available=selector.locator('[value="metal"]').is_enabled()
@@ -25,7 +25,7 @@ def test_gpu_choice_and_cpu_fallback_remain_accessible(atlas_page,theme):
         assert json.loads(stored.read_text())['gpu_backend']=='metal'
         atlas_page.reload()
         page.locator('[data-app-settings-launcher]:visible').click()
-        page.locator('[data-settings-section="creation"]').click()
+        page.locator('[data-settings-section="performance"]').click()
         expect(selector).to_have_value('metal')
         selector.select_option('cpu');expect(note).to_contain_text('Saved; new generation and rendering')
         assert json.loads(stored.read_text())['gpu_backend']=='cpu'

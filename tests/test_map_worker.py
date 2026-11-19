@@ -60,3 +60,17 @@ def test_a_sheet_that_fails_in_the_worker_fails_the_wait(tmp_path):
     assert (tmp_path / "after.png").is_file()
     assert maps.pool is None
     maps.wait()
+
+
+def test_maps_share_a_budget_with_city_sheets_and_leave_a_core_free(monkeypatch):
+    from world.generation_performance import publication_limit, publication_workers
+    gib = 1024**3
+    monkeypatch.setattr('world.plate_memory.machine_memory', lambda: (10*gib, 16*gib))
+    monkeypatch.setattr('world.performance.allowance_bytes', lambda: 0)
+    monkeypatch.setattr('os.cpu_count', lambda: 6)
+    assert publication_workers(gib) == 5
+    assert publication_workers(gib, 5*gib) == 3
+    with publication_limit(2):
+        assert publication_workers(gib) == 2
+        with worker_limit(1):
+            assert publication_workers(gib) == 1

@@ -39,6 +39,11 @@
             Creation defaults
           </button>
           <button type="button" class="app-settings-tab"
+                  data-settings-section="performance"
+                  aria-controls="settings-panel-performance" data-i18n="Performance">
+            Performance
+          </button>
+          <button type="button" class="app-settings-tab"
                   data-settings-section="data"
                   aria-controls="settings-panel-data" data-i18n="Data &amp; privacy">
             Data &amp; privacy
@@ -439,12 +444,19 @@
               </select>
             </fieldset>
 
+          </section>
+
+          <section id="settings-panel-performance" class="app-settings-panel"
+                   data-settings-panel="performance"
+                   aria-labelledby="settings-heading-performance" hidden>
+            <h3 id="settings-heading-performance" data-i18n="Performance">Performance</h3>
             <fieldset class="settings-field" id="settings-gpu">
               <legend data-i18n="GPU acceleration">GPU acceleration</legend>
-              <select id="settings-gpu-backend" aria-label="GPU acceleration" data-i18n-attrs="aria-label" aria-describedby="settings-gpu-note" disabled>
+              <select id="settings-gpu-backend" aria-label="GPU acceleration" data-i18n-attrs="aria-label" aria-describedby="settings-gpu-precision settings-gpu-note" disabled>
                 <option value="cpu" data-i18n="CPU · reproducible default">CPU · reproducible default</option>
                 <option value="metal" data-i18n="Metal · experimental">Metal · experimental</option>
               </select>
+              <p class="settings-hint" id="settings-gpu-precision" data-keep-note data-i18n="Metal can draw maps and smooth terrain faster. The results can differ slightly between computers. CPU is the default.">Metal can draw maps and smooth terrain faster. The results can differ slightly between computers. CPU is the default.</p>
               <p class="settings-hint" id="settings-gpu-note" data-keep-note data-i18n="CPU is the default. Checking this computer&#x27;s acceleration…">CPU is the default. Checking this computer's acceleration…</p>
             </fieldset>
 

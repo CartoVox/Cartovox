@@ -3461,22 +3461,27 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         heraldry.draw_ahead(out_dir, lore=lore_data, summary=stats, seed=int(cfg.seed))
     except Exception as exc:  # noqa: BLE001 - heraldry.write draws them itself
         step(f"  the arms were not drawn ahead: {type(exc).__name__}: {exc}")
-    from .city_plans import build_city_plans, city_sites, fields_from_objects
+    from .city_plans import city_sites, fields_from_objects
+    from .map_worker import MapWorker
+    from .custom_biomes import from_config as biome_specs
     city_plans = None
+    maps = None
+    if not resumed or cfg.generate_city_maps:
+        maps = MapWorker(grid, log=step, biome_specs=biome_specs(cfg),
+                         city_room=DRAWN_BESIDE_BYTES if cfg.generate_city_maps else 0)
+        ctx.drawn_beside.append(lambda quiet=False: _waited(maps.wait, quiet))
     if cfg.generate_city_maps:
         step("drawing city plans")
-        # The plans hold the interpreter, as the data maps do; but a sheet's
-        # resampling and encoding, and the maps' array work and encoding, let
-        # it go. Drawn on a worker beside the maps, they are taken before the
-        # Compendium, which shows them. Their key keeps its place meanwhile.
+        # Freeze the sites before the rest of publication updates names and lore.
+        # City sheets share the admitted map processes and finish before the Compendium.
         plan_fields = fields_from_objects(land, elev, hyd, canopy, settle, radius_km=cfg.radius_km)
         sites = copy.deepcopy(city_sites(
             named, list(stats.get("cradles") or civ.cradles),
             list(stats.get("secondary_centres") or civ.secondary),
             list(lore_data.get("realms") or []), plan_fields.get("realm")))
-        city_plans = _drawn_beside(
-            ctx, build_city_plans, out_dir, names=named, cradles=[], secondary=[], realms=[],
-            fields=plan_fields, seed=story_seed, log=step, sites=sites)
+        city_plans = maps.cities(
+            out_dir, names={}, cradles=[], secondary=[], realms=[],
+            fields=plan_fields, seed=story_seed, sites=sites)
         stats["city_plans"] = None
     else:
         step("city maps deferred; settlements and lore kept")
@@ -3514,13 +3519,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     map_reuse = PublicationReuse(o, name='data-maps')
     render_inputs = {key: value for key, value in ground.items() if key != 'ground'}
     kept_maps = []
-    # The data maps are drawn in a worker process while this thread goes on
-    # with the rest of the publication (world/map_worker.py); they are on
-    # disk, and recorded, before anything reads them (``maps.wait`` below).
-    from .map_worker import MapWorker
-    maps = MapWorker(grid, log=step) if not resumed else None
-    if maps is not None:
-        ctx.drawn_beside.append(lambda quiet=False: _waited(maps.wait, quiet))
+    # All map files are joined before their reuse records and checks read them.
     drawn_maps = []
 
     def data_map(product, files, inputs, draw, beside=False):

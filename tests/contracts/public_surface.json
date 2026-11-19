@@ -177,6 +177,7 @@
     "data:button:data-settings-section=appearance": "button",
     "data:button:data-settings-section=creation": "button",
     "data:button:data-settings-section=data": "button",
+    "data:button:data-settings-section=performance": "button",
     "data:button:data-settings-section=releases": "button",
     "data:button:data-settings-section=updates": "button",
     "data:button:data-settings-section=workspace": "button",

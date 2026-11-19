@@ -1,129 +1,138 @@
-"""The data maps drawn in a worker process, beside the rest of a publication.
-
-Every analytical sheet (world/render.py) is a matplotlib figure, and drawing
-one holds the interpreter for nearly all of its ~0.15 s at Quick: drawn on a
-thread beside the names, goods and Compendium they only took turns with
-them. A process of its own draws them at the same time. It runs the same
-render code on the same arrays, so each sheet is the same file to the byte
-as one drawn in place.
-
-:class:`MapWorker` takes the sheets the publication would draw in place
-(``draw``) and hands back their errors when waited on. A run held to one
-worker (Low memory), a machine without the room for a second process, and a
-worker that could not start draw in place, in turn, exactly as before.
-"""
-
+"""Draw independent publication products in memory-admitted worker processes."""
 from __future__ import annotations
 
-from typing import Any, Callable, List, Optional
+from collections import deque
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
+import multiprocessing
+import pickle
 
-#: What the worker holds besides the sheets' fields: the interpreter, numpy
-#: and matplotlib (89 MB when started, measured) and one figure's planes.
-WORKER_BYTES = 128 * 1024 ** 2
-#: And for each cell of the grid: the fields of the sheets waiting to be
-#: drawn (about 150 bytes a cell at Quick), held here and in the worker.
+from . import generation_performance
+
+#: Interpreter, numpy, plotting fonts and one active figure. Field arrays and
+#: the immutable queued copy grow with the grid. The city drawing, if enabled,
+#: is reserved separately; it includes two high-resolution sheet writers.
+WORKER_BYTES = 160 * 1024**2
 WORKER_BYTES_PER_CELL = 600
-
-# The worker's grid, handed over once, as its first task.
 _GRID = None
 
 
-def _start(payload: bytes) -> None:
+def _start(grid, biome_specs):
     global _GRID
-    import pickle
-    from . import render  # noqa: F401 - imported before the first sheet asks
-    _GRID = pickle.loads(payload)
+    from .custom_biomes import install
+    install(biome_specs)
+    _GRID = grid
 
 
-def _draw(payload: bytes) -> None:
-    import pickle
+def _draw(grid, payload):
     from . import render
+    from .allocator import release_freed_blocks
     name, density, args, kwargs = pickle.loads(payload)
     with render.figure_density(density):
-        getattr(render, name)(_GRID, *args, **kwargs)
+        getattr(render, name)(grid, *args, **kwargs)
+    release_freed_blocks()
+
+
+def _draw_map(payload):
+    _draw(_GRID, payload)
+
+
+def _draw_cities(world_dir, kwargs):
+    from .city_plans import build_city_plans
+    lines = []
+    result = build_city_plans(world_dir, **kwargs, log=lines.append)
+    return result, lines
 
 
 class MapWorker:
-    """Sheets drawn in one worker process, in the order they are asked for.
+    """Dispatch maps and the city sheets. Join before recording their files.
 
-    ``draw(name, *args, **kwargs)`` draws ``render.<name>(grid, *args,
-    **kwargs)``, on the worker when there is one, else at once. ``wait``
-    returns once every sheet is on disk and raises the first sheet's error.
+    The parent keeps at most two pending map snapshots per worker, so a
+    slow figure cannot leave copies of every field in the publication queued.
+    A process failure replays the affected product using its original inputs.
     """
 
-    def __init__(self, grid, *, log: Callable[[str], None] = lambda _line: None):
+    def __init__(self, grid, *, log=lambda _line: None, city_room=0, biome_specs=None):
         self.grid = grid
         self.log = log
         self.pool = None
-        self.jobs: List[Any] = []
-        from .generation_performance import artwork_workers, current_limit
-        room = WORKER_BYTES + WORKER_BYTES_PER_CELL * int(grid.w) * int(grid.h)
-        if current_limit() <= 1 or artwork_workers(2, room) < 2:
-            return
-        import multiprocessing
-        from concurrent.futures import ProcessPoolExecutor
-        import pickle
-        try:
-            self.pool = ProcessPoolExecutor(
-                max_workers=1, mp_context=multiprocessing.get_context("spawn"))
-            # Started now, so it has imported matplotlib before the first
-            # sheet. The grid goes as a task, not with the process: a
-            # process's arguments are written before it starts, and this
-            # thread waited for the new interpreter to read them.
-            self.jobs.append((None, self.pool.submit(
-                _start, pickle.dumps(grid, protocol=pickle.HIGHEST_PROTOCOL))))
-        except (OSError, RuntimeError, ValueError) as exc:
-            self.log(f"  the data maps are drawn in turn: no worker could start ({exc})")
-            self.pool = None
+        self.jobs = deque()
+        self.error = None
+        from .render import _FIGURE_DENSITY
+        density = max(1, _FIGURE_DENSITY.get())
+        # Extra figure pixels, including the Agg buffer and encoder copies.
+        room = (WORKER_BYTES + 32 * 1024**2 * (density*density - 1)
+                + WORKER_BYTES_PER_CELL * int(grid.w) * int(grid.h))
+        self.workers = generation_performance.publication_workers(room, city_room)
+        if self.workers > 1:
+            from .custom_biomes import active
+            specs = active() if biome_specs is None else biome_specs
+            try:
+                self.pool = ProcessPoolExecutor(
+                    max_workers=self.workers, mp_context=multiprocessing.get_context("spawn"),
+                    initializer=_start, initargs=(grid, specs))
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.log(f"  publication runs in place: no workers could start ({exc})")
 
-    def draw(self, name: str, *args, **kwargs) -> None:
+    def cities(self, world_dir, **kwargs):
+        if self.pool is not None:
+            try:
+                future = self.pool.submit(_draw_cities, world_dir, kwargs)
+            except (OSError, RuntimeError) as exc:
+                self.log(f"  drawing city plans in place ({exc})")
+            else:
+                def wait():
+                    try:
+                        result, lines = future.result()
+                    except BrokenProcessPool:
+                        result, lines = _draw_cities(world_dir, kwargs)
+                    for line in lines:
+                        self.log(line)
+                    return result
+                return wait
+        result, lines = _draw_cities(world_dir, kwargs)
+        for line in lines:
+            self.log(line)
+        return lambda: result
+
+    def draw(self, name, *args, **kwargs):
         from . import render
         density = render._FIGURE_DENSITY.get()
-        if self.pool is not None:
-            import pickle
-            # Taken now: the arrays as they are when the sheet is asked for,
-            # whatever the build does with them while it waits its turn.
-            payload = pickle.dumps((name, density, args, kwargs), protocol=pickle.HIGHEST_PROTOCOL)
-            try:
-                self.jobs.append((payload, self.pool.submit(_draw, payload)))
-                return
-            except RuntimeError as exc:  # a broken pool takes no more work
-                self.log(f"  the data maps are drawn in turn: the worker stopped ({exc})")
-                self._close()
-        _draw_here(self.grid, name, density, args, kwargs)
-
-    def wait(self) -> None:
-        from concurrent.futures.process import BrokenProcessPool
-        jobs, self.jobs = self.jobs, []
-        error: Optional[BaseException] = None
+        if self.pool is None:
+            with render.figure_density(density):
+                getattr(render, name)(self.grid, *args, **kwargs)
+            from .allocator import release_freed_blocks
+            release_freed_blocks()
+            return
+        payload = pickle.dumps((name, density, args, kwargs), protocol=pickle.HIGHEST_PROTOCOL)
+        if len(self.jobs) >= 2*self.workers:
+            self._finish_one()
         try:
-            for payload, future in jobs:
-                try:
-                    future.result()
-                except BrokenProcessPool:
-                    if payload is None:
-                        continue
-                    # The worker died under the sheet (killed, or out of
-                    # memory): it and those after it are drawn here.
-                    import pickle
-                    _draw_here(self.grid, *pickle.loads(payload))
-                except BaseException as exc:  # noqa: BLE001 - the first error is the build's
-                    if error is None:
-                        error = exc
+            self.jobs.append((payload, self.pool.submit(_draw_map, payload)))
+        except (OSError, RuntimeError) as exc:
+            self.log(f"  drawing data maps in place ({exc})")
+            self.wait()
+            _draw(self.grid, payload)
+
+    def _finish_one(self):
+        payload, future = self.jobs.popleft()
+        try:
+            try:
+                future.result()
+            except BrokenProcessPool:
+                _draw(self.grid, payload)
+        except Exception as exc:
+            if self.error is None:
+                self.error = exc
+
+    def wait(self):
+        try:
+            while self.jobs:
+                self._finish_one()
         finally:
-            self._close()
+            if self.pool is not None:
+                self.pool.shutdown(wait=True)
+                self.pool = None
+        error, self.error = self.error, None
         if error is not None:
             raise error
-
-    def _close(self) -> None:
-        if self.pool is not None:
-            self.pool.shutdown(wait=True, cancel_futures=True)
-            self.pool = None
-
-
-def _draw_here(grid, name: str, density: int, args, kwargs) -> None:
-    from . import render
-    with render.figure_density(density):
-        getattr(render, name)(grid, *args, **kwargs)
-    from .allocator import release_freed_blocks
-    release_freed_blocks()

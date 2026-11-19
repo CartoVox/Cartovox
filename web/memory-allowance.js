@@ -1,5 +1,5 @@
 'use strict';
-/* Settings, Creation defaults: how much memory the atlas may use on this
+/* Settings, Performance: how much memory the atlas may use on this
    computer (world/performance.py). Automatic draws one plate at a time, sized
    to the memory free when it starts; an allowance draws plates side by side
    while they fit in it together. It belongs to the computer, so it is kept by

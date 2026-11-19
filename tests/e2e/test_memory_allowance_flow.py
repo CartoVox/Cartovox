@@ -1,4 +1,4 @@
-"""Settings, Creation defaults: the atlas memory allowance is chosen and kept by the computer."""
+"""Settings, Performance: the atlas memory allowance is chosen and kept by the computer."""
 import json
 import pytest
 from playwright.sync_api import expect
@@ -8,7 +8,7 @@ pytestmark = pytest.mark.e2e
 def test_the_memory_allowance_is_chosen_saved_and_put_back(atlas_page, tmp_path):
     page = atlas_page.page
     page.locator("[data-app-settings-launcher]:visible").click()
-    page.locator('[data-settings-section="creation"]').click()
+    page.locator('[data-settings-section="performance"]').click()
     select = page.locator('#settings-memory-allowance')
     expect(select).to_be_visible()
     note = page.locator('#settings-memory-note')

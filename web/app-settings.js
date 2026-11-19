@@ -1450,7 +1450,7 @@
        search never lists them. */
     const find = doc.getElementById('app-settings-find');
     const findCount = doc.getElementById('app-settings-find-count');
-    const SEARCHED = ['appearance', 'accessibility', 'workspace', 'creation', 'data', 'updates'];
+    const SEARCHED = ['appearance', 'accessibility', 'workspace', 'creation', 'performance', 'data', 'updates'];
     const folded = value => String(value || '').normalize('NFKD')
       .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
     let shownSection = 'appearance';
