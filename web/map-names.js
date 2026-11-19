@@ -81,6 +81,29 @@
     portolan: { halo: 'rgba(239, 227, 200, 0.9)' },
     admiralty: { halo: 'rgba(246, 241, 227, 0.9)' },
   });
+  /* A cartographer's sheet zoomed into and lettered here (map-sharpen.js):
+     the ink and the paper its own names are set in (world/styles.py
+     ``sh.label``), so the names drawn over its sharpened windows match the
+     ones on the sheet, and a summit's name stands clear of Tolkien's
+     hatching on the parchment rather than on a white sticker. */
+  const STYLE_LETTERING = Object.freeze({
+    style_tolkien: { ink: 'rgb(52, 40, 26)', halo: 'rgb(242, 232, 208)', seaInk: 'rgb(96, 82, 60)', seaHalo: 'rgb(232, 222, 198)' },
+    style_nautical: { ink: 'rgb(56, 46, 34)', halo: 'rgb(240, 232, 210)', seaInk: 'rgb(48, 78, 92)', seaHalo: 'rgb(226, 236, 234)' },
+    style_modern: { ink: 'rgb(250, 250, 250)', halo: 'rgb(30, 40, 52)', seaInk: 'rgb(232, 244, 250)', seaHalo: 'rgb(20, 44, 70)' },
+    style_ink: { ink: 'rgb(0, 0, 0)', halo: 'rgb(255, 255, 255)', seaInk: 'rgb(54, 54, 54)', seaHalo: 'rgb(255, 255, 255)' },
+    style_grimdark: { ink: 'rgb(222, 220, 216)', halo: 'rgb(10, 12, 16)', seaInk: 'rgb(150, 158, 172)', seaHalo: 'rgb(8, 10, 14)' },
+    style_imhof: { ink: 'rgb(62, 54, 48)', halo: 'rgb(236, 236, 232)', seaInk: 'rgb(64, 92, 122)', seaHalo: 'rgb(222, 232, 240)' },
+  });
+  /* The default light lettering's paper: a warm cream, opaque, so the
+     ground under a halo does not show through it as a muddy band. */
+  const PAPER_HALO = 'rgb(248, 243, 230)';
+  /* Mountain names in a deep sepia: the continent maps' relief brown read
+     muddy on the brown of high ground. */
+  const RELIEF_INK = 'rgb(66, 42, 22)';
+  /* A halo's reach each side of a letter's stroke, in screen pixels; on a
+     cartographer's sheet a little more, to part a name from its hatching. */
+  const HALO_PX = [1, 1.5];
+  const SHEET_HALO_PX = [2, 2.5];
   const SERIF_ITALIC = 'Newsreader, Georgia, serif';
   const ARCHED = new Set(['ocean', 'sea']);
 
@@ -92,6 +115,69 @@
     const zoom = Math.floor(Math.log2(Math.max(1, across) / 512) + 1e-9);
     const [first, last] = zooms || [0, 9];
     return Math.max(first, Math.min(last, Number.isFinite(zoom) ? zoom : 0));
+  }
+
+  /* The label zoom whose names a plate this wide asks for: the nearer
+     zoom, so a view half way to the next zoom already shows its names.
+     They are drawn at their own size; any that would then touch are left
+     out on screen (`declutter`), so zooming in reveals names between those
+     already shown rather than the same few spread wider. */
+  function nameZoom(screenWidth, frame, zooms) {
+    const longer = Math.max(frame.width, frame.height);
+    const across = screenWidth * longer / Math.max(1, frame.width);
+    const zoom = Math.round(Math.log2(Math.max(1, across) / 512));
+    const [first, last] = zooms || [0, 9];
+    return Math.max(first, Math.min(last, Number.isFinite(zoom) ? zoom : 0));
+  }
+
+  /* Screen pixels kept clear round every name on screen. */
+  const CLEAR_PX = 2;
+  /* The workspace's own panels over the map (the task rail, the Planet
+     card, the dock and its key): a name under one could not be read, so
+     each counts as a name already set (here and in the Landmarks overlay,
+     web/world-exploration.js). */
+  const CHROME_SELECTOR = '#world-task-rail, #world-planet, #map-dock-readout > *, #map-dock, #map-dock-corner';
+
+  /* Every name kept clear of every other on screen, greatest first, and of
+     the map's edge: the server places them apart on the world's grid, but
+     the projection draws that grid narrower towards the poles and a deeper
+     zoom's names at this zoom's size, so two names placed apart can still
+     meet on screen ("Ithiwen Spir" over "SELION" at the top of Equal
+     Earth). `entries`: { label, boxes: [[x0, y0, x1, y1]] } in screen
+     pixels of the plate; `onMap(x, y)`: whether a point lies on the drawn
+     world (inside the plate and the projection's outline); `obstacles`:
+     boxes already taken (the Landmarks' town marks). Returns the entries
+     kept, in the order given. */
+  function declutter(entries, onMap, obstacles = []) {
+    const CELL = 64;
+    const cells = new Map();
+    const keys = box => {
+      const out = [];
+      for (let x = Math.floor(box[0] / CELL); x <= Math.floor(box[2] / CELL); x += 1) {
+        for (let y = Math.floor(box[1] / CELL); y <= Math.floor(box[3] / CELL); y += 1) out.push(`${x},${y}`);
+      }
+      return out;
+    };
+    const meets = (a, b) => a[0] - CLEAR_PX < b[2] && a[2] + CLEAR_PX > b[0]
+      && a[1] - CLEAR_PX < b[3] && a[3] + CLEAR_PX > b[1];
+    const hits = box => keys(box).some(key => (cells.get(key) || []).some(other => meets(box, other)));
+    const file = box => keys(box).forEach(key => {
+      if (cells.has(key)) cells.get(key).push(box); else cells.set(key, [box]);
+    });
+    obstacles.forEach(file);
+    const kept = new Set();
+    const order = [...entries].sort((a, b) => (Number(b.label.priority) - Number(a.label.priority))
+      || String(a.label.id).localeCompare(String(b.label.id)));
+    for (const entry of order) {
+      const boxes = entry.boxes || [];
+      if (!boxes.length) continue;
+      const inside = boxes.every(box => onMap(box[0], box[1]) && onMap(box[2], box[1])
+        && onMap(box[0], box[3]) && onMap(box[2], box[3]));
+      if (!inside || boxes.some(hits)) continue;
+      boxes.forEach(file);
+      kept.add(entry);
+    }
+    return entries.filter(entry => kept.has(entry));
   }
 
   /* A frame fraction (x across from 180° W, y down from the pole) as
@@ -323,7 +409,38 @@
       return DARK_SEA_STYLES.has(id) || (SEA_SHADED_VIEWS.has(id) && !PALE_SEA_LOOKS.has(style));
     }
 
-    function draw(body, zoom, plate, screenWidth) {
+    /* The workspace's panels over the map and the Landmarks overlay's town
+       marks on screen, as boxes in the plate's screen pixels: the names
+       keep clear of them. */
+    function townMarks(screen) {
+      if (!screen) return [];
+      const out = [];
+      const take = element => {
+        const rect = element.getBoundingClientRect?.();
+        if (!rect?.width || !element.offsetParent) return;
+        out.push([rect.left - screen.left, rect.top - screen.top, rect.right - screen.left, rect.bottom - screen.top]);
+      };
+      doc.querySelectorAll?.(CHROME_SELECTOR)?.forEach(take);
+      const overlay = node('lore-map-overlay');
+      if (!overlay || overlay.classList?.contains('hidden')) return out;
+      overlay.querySelectorAll?.('.lore-marker:not(.lore-label):not(.is-crowded-mark) .lore-marker-ring')
+        ?.forEach(ring => {
+          const rect = ring.getBoundingClientRect?.();
+          if (!rect?.width) return;
+          out.push([rect.left - screen.left, rect.top - screen.top, rect.right - screen.left, rect.bottom - screen.top]);
+        });
+      return out;
+    }
+
+    /* Whether the Landmarks overlay draws the towns: the World map's own
+       settlement names then stand aside, so no town is named twice. */
+    function landmarksDrawTowns() {
+      const overlay = node('lore-map-overlay');
+      return Boolean(overlay && !overlay.classList?.contains('hidden')
+        && overlay.querySelector?.('.lore-marker[data-lore-category="capitals"], .lore-marker[data-lore-category="settlements"]'));
+    }
+
+    function draw(body, zoom, plate, screenWidth, screen = null, setZoom = zoom) {
       const frame = body.frame;
       const k = plate.width / screenWidth;
       const screenHeight = plate.height / k;
@@ -339,32 +456,50 @@
       };
       const dark = look();
       const sea = darkSea();
+      const sheet = STYLE_LETTERING[currentMapView()?.id || ''] || null;
       const paper = dark ? null : LOOK_HALOS[node('map-style-select')?.value || ''] || null;
+      const towns = !landmarksDrawTowns();
+      // The drawn world: inside the plate and the projection's outline.
+      const plateRect = { left: 0, top: 0, width: screenWidth, height: screenHeight };
+      const onMap = (x, y) => (geometry.pointToLatLon
+        ? Boolean(geometry.pointToLatLon(plateRect, x, y))
+        : x >= 0 && y >= 0 && x <= screenWidth && y <= screenHeight);
+      // Lowest priority first, so the most important names are drawn on top.
+      const labels = [...(body.labels || [])]
+        .filter(label => (regions || !REGION_KINDS.has(label.kind)) && (towns || label.kind !== 'place'))
+        .sort((a, b) => (a.priority - b.priority)
+        || String(b.id).localeCompare(String(a.id)));
+      const entries = [];
+      for (const raw of labels) {
+        const label = { ...raw, set_zoom: setZoom,
+          style: { ...(raw.style || {}), size_px: Number(raw.style?.size_px || 10) * textScale } };
+        const shape = lettering.geometry?.(label, view);
+        if (!shape || !shape.glyphs.length) continue;
+        const lines = Array.isArray(label.lines) && label.lines.length > 1;
+        if (!lines && broken(shape)) continue;
+        entries.push({ label, shape, boxes: shape.boxes || [] });
+      }
       const fragment = doc.createDocumentFragment();
       const defs = doc.createElementNS(SVG, 'defs');
       fragment.appendChild(defs);
       let drawnCount = 0;
       const kept = [];
-      // Lowest priority first, so the most important names are drawn on top.
-      const labels = [...(body.labels || [])].filter(label => regions || !REGION_KINDS.has(label.kind))
-        .sort((a, b) => (a.priority - b.priority)
-        || String(b.id).localeCompare(String(a.id)));
-      for (const raw of labels) {
-        const label = { ...raw, set_zoom: zoom,
-          style: { ...(raw.style || {}), size_px: Number(raw.style?.size_px || 10) * textScale } };
-        const shape = lettering.geometry?.(label, view);
-        if (!shape || !shape.glyphs.length || broken(shape)) continue;
+      for (const { label, shape } of declutter(entries, onMap, townMarks(screen))) {
         shape.width = shape.glyphs.reduce((sum, glyph) => sum + (glyph.advance || 0), 0);
         // An ocean is lettered as the continent maps letter a sea.
         const face = lettering.letteringFor?.(label.kind === 'ocean' ? { ...label, kind: 'sea' } : label, {}) || {};
         const water = face.group === 'water';
         const open = sea && ON_WATER.has(label.kind);
-        const ink = open ? OPEN_WATER.ink : dark ? (water ? DARK.water : DARK.ink)
-          : paper?.ink || face.ink;
-        const halo = open ? OPEN_WATER.halo : dark ? DARK.halo : paper?.halo || face.halo;
-        // A tight halo: enough paper to part the name from the ground, not
-        // a band round it that smudges small type.
-        const haloWidth = open ? 0.18 : paper?.width || 0.2;
+        const ink = sheet ? (water ? sheet.seaInk : sheet.ink)
+          : open ? OPEN_WATER.ink : dark ? (water ? DARK.water : DARK.ink)
+            : paper?.ink || (face.group === 'relief' ? RELIEF_INK : face.ink);
+        const halo = sheet ? (water ? sheet.seaHalo : sheet.halo)
+          : open ? OPEN_WATER.halo : dark ? DARK.halo : paper?.halo || PAPER_HALO;
+        // A clean halo a pixel to a pixel and a half wide each side, in the
+        // map's paper: enough to part the name from the ground, not a band
+        // round it that smudges small type.
+        const reach = sheet ? SHEET_HALO_PX : HALO_PX;
+        const haloPx = Math.max(reach[0], Math.min(reach[1], shape.size * (paper?.width || 0.1)));
         // Water is lettered in an italic face, its capitals included: a
         // display face's capitals do not slope.
         const family = face.italic ? SERIF_ITALIC : face.family;
@@ -378,41 +513,72 @@
         if (face.italic) group.setAttribute('font-style', 'italic');
         group.setAttribute('fill', ink);
         group.setAttribute('stroke', halo);
-        group.setAttribute('stroke-width', (Math.max(1.8, shape.size * haloWidth) * k).toFixed(3));
-        // The name set along a line through its letters' centres, in the
-        // face's own spacing stretched to the width the placement kept
-        // clear, so letters neither crowd nor gape as single glyphs did.
-        const pathId = `cvx-map-name-${drawnCount}`;
-        const line = doc.createElementNS(SVG, 'path');
-        line.id = pathId;
-        // Oceans and seas arch gently across their water; the arch stays
-        // within the room the placement kept round the name's box.
-        const straight = shape.glyphs.every(glyph => !glyph.angle);
-        const bow = straight && ARCHED.has(label.kind) ? Math.min(shape.width * 0.04, shape.size * 0.6) : 0;
-        line.setAttribute('d', namePath(shape, k, bow));
-        defs.appendChild(line);
-        const text = doc.createElementNS(SVG, 'text');
-        const along = doc.createElementNS(SVG, 'textPath');
-        along.setAttribute('href', `#${pathId}`);
-        along.setAttribute('startOffset', '50%');
-        along.setAttribute('textLength', (shape.width * k).toFixed(2));
-        along.setAttribute('lengthAdjust', 'spacing');
-        along.textContent = String(label.text || '');
-        text.appendChild(along);
+        group.setAttribute('stroke-width', (haloPx * 2 * k).toFixed(3));
         if (shape.mark) {
-          // A summit's mark: a small triangle on the peak, in the name's
-          // ink on its halo, as the continent maps draw it.
           const r = shape.mark.size / 2;
           const { x, y } = shape.mark;
-          const mark = doc.createElementNS(SVG, 'path');
+          const town = label.kind === 'place';
+          const mark = doc.createElementNS(SVG, town ? 'circle' : 'path');
           mark.setAttribute('class', 'map-name-mark');
-          mark.setAttribute('d', `M ${(x * k).toFixed(2)} ${((y - r) * k).toFixed(2)} `
-            + `L ${((x + r) * k).toFixed(2)} ${((y + r * 0.8) * k).toFixed(2)} `
-            + `L ${((x - r) * k).toFixed(2)} ${((y + r * 0.8) * k).toFixed(2)} Z`);
+          if (town) {
+            // A town's mark: a ring in the name's ink, a capital's filled.
+            mark.setAttribute('cx', (x * k).toFixed(2));
+            mark.setAttribute('cy', (y * k).toFixed(2));
+            mark.setAttribute('r', (r * k).toFixed(2));
+            if (label.class !== 'capital') mark.setAttribute('fill', halo);
+            mark.setAttribute('stroke', ink);
+          } else {
+            // A summit's mark: a small triangle on the peak, in the name's
+            // ink on its halo, as the continent maps draw it.
+            mark.setAttribute('d', `M ${(x * k).toFixed(2)} ${((y - r) * k).toFixed(2)} `
+              + `L ${((x + r) * k).toFixed(2)} ${((y + r * 0.8) * k).toFixed(2)} `
+              + `L ${((x - r) * k).toFixed(2)} ${((y + r * 0.8) * k).toFixed(2)} Z`);
+          }
           mark.setAttribute('stroke-width', (1.6 * k).toFixed(3));
           group.appendChild(mark);
         }
-        group.appendChild(text);
+        if (Array.isArray(label.lines) && label.lines.length > 1) {
+          // A long place name on two lines beside its mark: each line set
+          // straight, centred on its own letters.
+          let start = 0;
+          for (const line of label.lines) {
+            const count = Array.from(String(line)).length;
+            const row = shape.glyphs.slice(start, start + count);
+            start += count;
+            if (!row.length) continue;
+            const left = row[0].x - (row[0].advance || 0) / 2;
+            const right = row[row.length - 1].x + (row[row.length - 1].advance || 0) / 2;
+            const text = doc.createElementNS(SVG, 'text');
+            text.setAttribute('x', ((left + right) / 2 * k).toFixed(2));
+            text.setAttribute('y', (row[0].y * k).toFixed(2));
+            text.setAttribute('textLength', ((right - left) * k).toFixed(2));
+            text.setAttribute('lengthAdjust', 'spacing');
+            text.textContent = String(line);
+            group.appendChild(text);
+          }
+        } else {
+          // The name set along a line through its letters' centres, in the
+          // face's own spacing stretched to the width the placement kept
+          // clear, so letters neither crowd nor gape as single glyphs did.
+          const pathId = `cvx-map-name-${drawnCount}`;
+          const line = doc.createElementNS(SVG, 'path');
+          line.id = pathId;
+          // Oceans and seas arch gently across their water; the arch stays
+          // within the room the placement kept round the name's box.
+          const straight = shape.glyphs.every(glyph => !glyph.angle);
+          const bow = straight && ARCHED.has(label.kind) ? Math.min(shape.width * 0.04, shape.size * 0.6) : 0;
+          line.setAttribute('d', namePath(shape, k, bow));
+          defs.appendChild(line);
+          const text = doc.createElementNS(SVG, 'text');
+          const along = doc.createElementNS(SVG, 'textPath');
+          along.setAttribute('href', `#${pathId}`);
+          along.setAttribute('startOffset', '50%');
+          along.setAttribute('textLength', (shape.width * k).toFixed(2));
+          along.setAttribute('lengthAdjust', 'spacing');
+          along.textContent = String(label.text || '');
+          text.appendChild(along);
+          group.appendChild(text);
+        }
         // Its middle, about which it is held at its size while the map
         // zooms (holdSize).
         const xs = shape.glyphs.map(glyph => glyph.x), ys = shape.glyphs.map(glyph => glyph.y);
@@ -428,6 +594,9 @@
       layer.dataset.zoom = String(zoom);
       layer.dataset.count = String(kept.length);
       drawn = { zoom, count: kept.length, names: kept };
+      // The Landmarks' names keep clear of these, so they are set again.
+      const Event = doc.defaultView?.CustomEvent;
+      if (Event) doc.dispatchEvent?.(new Event('cartovox:map-names-drawn'));
     }
 
     async function render() {
@@ -444,7 +613,10 @@
       const screen = geometry.geoRectForImage?.(image, currentGeoFrame());
       const screenWidth = screen?.width || plate.width * Math.max(0.1, state.mapZoom || 1);
       const frame = { width: 2, height: 1 };
-      const zoom = labelZoom(screenWidth, frame, zooms);
+      // The names of the nearer label zoom, set at the size the zoom below
+      // gives them (``nameZoom``).
+      const setZoom = labelZoom(screenWidth, frame, zooms);
+      const zoom = Math.max(setZoom, nameZoom(screenWidth, frame, zooms));
       const mine = ++token;
       try {
         const body = await names(zoom);
@@ -452,7 +624,7 @@
         const current = fit();
         if (!current) return 'unplaced';
         const now = geometry.geoRectForImage?.(image, currentGeoFrame());
-        draw(body, zoom, current, now?.width || screenWidth);
+        draw(body, zoom, current, now?.width || screenWidth, now, setZoom);
         layer.classList.remove('hidden');
         return true;
       } catch (_error) {
@@ -594,5 +766,5 @@
     return controller.init();
   }
 
-  return { create, start, labelZoom, fractionToLatLon, broken, namePath, STORE_KEY, HEIGHTS_KEY, REGIONS_KEY };
+  return { create, start, labelZoom, nameZoom, declutter, CHROME_SELECTOR, fractionToLatLon, broken, namePath, STORE_KEY, HEIGHTS_KEY, REGIONS_KEY };
 }));

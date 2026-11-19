@@ -120,6 +120,28 @@ def test_variant_category_static_and_missing_legends_keep_distinct_contracts():
     assert result["missingHidden"] is True
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_folded_class_key_is_one_line_of_its_shown_swatches():
+    """Board item 56 (#11): a class key opened over the map's lower left. Folded
+    it is its title and a strip of the shown classes' swatches; any other key
+    drawn after it is whole again."""
+    result = _run("""
+      const controller=legendModule.create({...base,mapClassesAreCollapsed:()=>true});
+      const view={id:'biomes',title:'Biomes',dynamic:{mode:'categories',categories:[
+        {key:'forest',label:'Forest',color:'#183'},{key:'heath',label:'Heath',color:'#a85'},
+        {key:'ice',label:'Ice',color:'#eee'}]}};
+      filters.set('biomes',{selected:new Set(['forest','ice']),expanded:false,overlays:{}});
+      controller.render(view);
+      const folded=classes.has('is-folded'), html=target.innerHTML;
+      controller.render({id:'precipitation'});
+      process.stdout.write(JSON.stringify({folded,html,after:classes.has('is-folded')}));
+    """)
+    assert result["folded"] is True and result["after"] is False
+    strip = result["html"].split('class="map-filter-strip"', 1)[1].split("</div>", 1)[0]
+    assert strip.count("--swatch:") == 2 and "#a85" not in strip
+    assert "is-collapsed" in result["html"]
+
+
 def test_app_commands_use_injected_controllers():
     from app_composition_probe import assert_app_commands
     assert_app_commands('world-maps', 'mapLegendDomain', [

@@ -577,6 +577,8 @@
       function paint(source) {
         const view = localView(source);
         if (!target) return;
+        // Only a class key folds to its swatch strip; any other key is whole.
+        target.classList.remove('is-folded');
         if (view?.dynamic?.mode === 'natural') {
           const filter = context.dynamicMapFilter?.(view) || {};
           target.innerHTML = `
@@ -805,6 +807,10 @@
                 </button>
               </div>
             </div>
+            ${classesCollapsed ? `
+              <div class="map-filter-strip" aria-hidden="true">${categories
+                .filter(category => filter.selected.has(category.key))
+                .map(category => `<i style="--swatch:${escape(category.color)}"></i>`).join('')}</div>` : ''}
             <div id="map-filter-class-options"
                  class="map-filter-options ${filter.expanded ? 'is-expanded' : ''} ${classesCollapsed ? 'is-collapsed' : ''}"
                  role="group" aria-label="${escape(t('Visible {title} classes', { title: view.title }))}">
@@ -828,6 +834,7 @@
                   </label>`).join('')}
               </div>` : ''}`;
           target.classList.add('is-interactive');
+          if (classesCollapsed) target.classList.add('is-folded');
           target.classList.remove('is-variant');
           target.classList.remove('hidden');
           return;

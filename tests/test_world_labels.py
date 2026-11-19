@@ -226,3 +226,80 @@ def test_a_water_written_with_only_its_latitude_and_longitude_is_still_named(wor
     features, _land = world_labels.world_features(str(world))
     names = {feature["name"]["name"] for feature in features}
     assert "Public sea" in names and "Nowhere Peak" not in names
+
+
+def _settle(root: Path) -> None:
+    """Hearths, a regional centre and towns on Westmark; one hearth is a
+    realm's capital by the lore."""
+    summary = json.loads((root / "world_summary.json").read_text())
+
+    def at(row, col):
+        return {"row": row, "col": col, "lat": 90.0 - (row + 0.5) * 2.0,
+                "lon": (col + 0.5) * 2.0 - 180.0}
+    summary["cradles"] = [{**at(40, 40), "suitability": 0.9}, {**at(52, 58), "suitability": 0.8}]
+    summary["secondary_centres"] = [{**at(30, 45), "suitability": 0.7}]
+    summary["towns"] = [{**at(35 + i, 30 + 3 * i), "suitability": 0.5 - i * 0.01} for i in range(8)]
+    summary["names"]["cities"] = {"C1": "Highseat", "C2": "Lowford", "s1": "Midmarch",
+                                  **{f"t{i + 1}": f"Town {i + 1}" for i in range(8)}}
+    (root / "world_summary.json").write_text(json.dumps(summary))
+    (root / "world_lore.json").write_text(json.dumps({
+        "realms": [{"id": "r1", "name": "Westrealm", "capital": "Highseat"}],
+        "realm_settlements": {"r1": ["C1", "C2", "s1"]}}))
+
+
+def test_settlements_are_named_from_a_closer_look_capitals_first(world):
+    """Board item 56: at 4.8x the World map named two peaks and a sea. The
+    settlements are named now, each class from a deeper zoom than the
+    last, beside a mark, kept clear of the other names."""
+    _settle(world)
+    places = {row["id"]: row for row in world_labels.world_places(str(world), (90, 180))}
+    assert places["place:C1"]["class"] == "capital"
+    assert places["place:C2"]["class"] == "city" and places["place:s1"]["class"] == "city"
+    assert places["place:t1"]["class"] == "town" and places["place:t1"]["rank"] == 1
+    placed = world_labels.placed_names(str(world))
+    by_id = {label["id"]: label for label in placed["labels"]}
+    assert by_id["place:C1"]["text"] == "Highseat" and by_id["place:C1"]["mark"]
+    assert by_id["place:C1"]["min_zoom"] >= world_labels.PLACE_ZOOM["capital"]
+    towns = [label for label in placed["labels"] if label.get("class") == "town"]
+    assert towns and min(label["min_zoom"] for label in towns) >= world_labels.PLACE_ZOOM["town"]
+    # More names deeper in, and still apart at every zoom.
+    shape = tuple(placed["shape"])
+    counts = []
+    for zoom in range(placed["zooms"][0], placed["zooms"][1] + 1):
+        shown = [label for label in placed["labels"] if label["min_zoom"] <= zoom <= label["max_zoom"]]
+        counts.append(len(shown))
+        boxes = [(label["id"], box) for label in shown
+                 for box in continent_labels.layout(label, label["variant"], zoom, shape)["boxes"]]
+        for i, (one, a) in enumerate(boxes):
+            for other, b in boxes[i + 1:]:
+                assert one == other or not continent_labels.boxes_overlap(a, b, pad=-1.0)
+    assert counts[-1] > counts[1]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node to run the browser module")
+def test_names_that_meet_on_screen_or_leave_the_map_give_way_greatest_first():
+    """Board item 56: "Ithiwen Spir" sat on "SELION" at the top of Equal
+    Earth, placed apart on the grid but drawn together. On screen the
+    greater name keeps its place, the lesser gives way, a name over the
+    map's edge or under a panel is left out, and the nearer label zoom's
+    names are asked for."""
+    script = """
+const api = require(process.argv[1]);
+const entry = (id, priority, box) => ({ label: { id, priority }, boxes: [box] });
+const selion = entry('L1', 100, [100, 10, 180, 30]);
+const spire = entry('M4', 80, [120, 2, 200, 14]);
+const edge = entry('O1', 98, [-10, 200, 60, 220]);
+const panelled = entry('R1', 72, [300, 300, 340, 312]);
+const clear = entry('P1', 48, [400, 100, 460, 112]);
+const onMap = (x, y) => x >= 0 && y >= 0 && x <= 1000 && y <= 500;
+const kept = api.declutter([spire, selion, edge, panelled, clear], onMap, [[290, 290, 360, 330]])
+  .map(e => e.label.id);
+const frame = { width: 720, height: 360 };
+const zooms = [1000, 1500, 3000, 6400].map(w => api.nameZoom(w, frame, [0, 6]));
+process.stdout.write(JSON.stringify({ kept, zooms }));
+"""
+    result = subprocess.run(["node", "-e", script, str(ROOT / "web" / "map-names.js")],
+                            check=True, capture_output=True, text=True)
+    out = json.loads(result.stdout)
+    assert out["kept"] == ["L1", "P1"]
+    assert out["zooms"] == [1, 2, 3, 4]

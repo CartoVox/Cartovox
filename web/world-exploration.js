@@ -265,6 +265,38 @@
     const MARK_OVERLAP = .3;
     // Screen pixels between a town's symbol and its name.
     const NAME_GAP = 3;
+    /* What a political map names at each zoom (the map's own, 1 at fit):
+       the realms at every zoom, their provinces from twice, the counties
+       and baronies below them from four times (a level deeper, deeper
+       still), the cities from twice and the towns from three times. At
+       the whole world the Realms map was a wall of about 150 names. */
+    const PROVINCE_ZOOM = 1.9;
+    const DIVISION_ZOOM = 3.8;
+    const DIVISION_LEVEL_ZOOM = 1.6;
+    const CITY_ZOOM = 1.9;
+    const TOWN_ZOOM = 2.8;
+    /* At most this many names stand in any DENSITY_CELL-pixel square of the
+       screen (counted at each name's middle), the greatest first, so a
+       crowded realm reads as a few names rather than a block of type. */
+    const DENSITY_CELL = 200;
+    const DENSITY_LIMIT = 3;
+    function zoomAllows(label, political) {
+      if (!political) return true;
+      const zoom = Math.max(1, Number(state.mapZoom) || 1);
+      if (label.classList.contains('is-province')) return zoom >= PROVINCE_ZOOM;
+      if (label.classList.contains('is-division')) {
+        const level = Math.max(2, Number(label.dataset.level) || 2);
+        return zoom >= DIVISION_ZOOM + (level - 2) * DIVISION_LEVEL_ZOOM;
+      }
+      return true;
+    }
+    function markZoomAllows(marker, political) {
+      if (!political || !CULLED_MARKS.has(marker.dataset.loreCategory)) return true;
+      const zoom = Math.max(1, Number(state.mapZoom) || 1);
+      const tier = Math.floor(Number(marker.dataset.rank || 0) / 1e13);
+      if (tier >= NAME_TIERS.capital) return true;
+      return zoom >= (tier >= NAME_TIERS.city ? CITY_ZOOM : TOWN_ZOOM);
+    }
     let fontsWatched = false;
     function declutterProvinceNames() {
       win.clearTimeout?.(declutterTimer);
@@ -315,15 +347,37 @@
       labels.forEach(label => {
         if (label.dataset.nameStep) textOf(label)?.removeAttribute('transform');
       });
-      // A name steps only within the map's window, never off its edge.
+      // A name stands only within the map's window and on the drawn world,
+      // never off either edge: the map's edge counts as a name already set.
       const frame = doc.getElementById?.('map-viewport')?.getBoundingClientRect?.();
-      const inside = box => !frame || (box.left >= frame.left && box.right <= frame.right
-        && box.top >= frame.top && box.bottom <= frame.bottom);
-      // The World map's own names are kept already: the overlay's step clear.
+      const plate = mapGeometry.geoRectForImage?.(elements.activeMapImg, currentGeoFrame());
+      const onWorld = (x, y) => !plate || !mapGeometry.pointToLatLon
+        || Boolean(mapGeometry.pointToLatLon(plate, x, y));
+      const inside = box => (!frame || (box.left >= frame.left && box.right <= frame.right
+        && box.top >= frame.top && box.bottom <= frame.bottom))
+        && onWorld(box.left, box.top) && onWorld(box.right, box.top)
+        && onWorld(box.left, box.bottom) && onWorld(box.right, box.bottom);
+      const political = isPoliticalMap();
+      // How many names stand in each DENSITY_CELL square, by their middles.
+      const density = new Map();
+      const densityKey = box => `${Math.floor((box.left + box.right) / 2 / DENSITY_CELL)},`
+        + `${Math.floor((box.top + box.bottom) / 2 / DENSITY_CELL)}`;
+      const roomy = box => (density.get(densityKey(box)) || 0) < DENSITY_LIMIT;
+      const count = box => density.set(densityKey(box), (density.get(densityKey(box)) || 0) + 1);
+      // The World map's own names are kept already, and the workspace's
+      // panels over the map hide what is under them: the overlay's names
+      // step clear of both (web/map-names.js CHROME_SELECTOR).
       doc.querySelectorAll?.('.map-name-layer .map-name')?.forEach(name => {
         const rect = name.getBoundingClientRect?.();
         if (rect?.width) file(cells, rectOf(rect));
       });
+      const chrome = win.AtlasMapNames?.CHROME_SELECTOR;
+      if (chrome) {
+        doc.querySelectorAll?.(chrome)?.forEach(panel => {
+          const rect = panel.getBoundingClientRect?.();
+          if (rect?.width && panel.offsetParent) file(cells, rectOf(rect));
+        });
+      }
       // 1. The symbols, greatest first.
       const crowdedMarks = new Set();
       const ringOf = new Map();
@@ -332,6 +386,11 @@
         .filter(row => row.ring)
         .sort((a, b) => Number(b.marker.dataset.rank || 0) - Number(a.marker.dataset.rank || 0))
         .forEach(({ marker, ring }) => {
+          // A town too small for this zoom waits for a closer look.
+          if (!markZoomAllows(marker, political)) {
+            crowdedMarks.add(marker);
+            return;
+          }
           const rect = ring.getBoundingClientRect();
           if (!rect.width) return;
           const box = rectOf(rect);
@@ -349,6 +408,11 @@
         const marker = label.closest('.lore-marker');
         // A hidden town's own name takes no room.
         if (under.has(marker) || crowdedMarks.has(marker)) return;
+        // A province's or a county's name below its zoom waits for it.
+        if (!zoomAllows(label, political)) {
+          crowded.add(label);
+          return;
+        }
         const box = rectOf(label.getBoundingClientRect());
         if (!(box.right > box.left)) return;
         if (!label.classList.contains('lore-label')) {
@@ -362,7 +426,7 @@
             [middle, ring.bottom + NAME_GAP - box.top]] : [[0, 0]];
           const side = sides.find(([dx, dy]) => {
             const place = moved(box, dx, dy);
-            return !hits(cells, place) && !covered(place, marker) && (!(dx || dy) || inside(place));
+            return !hits(cells, place) && !covered(place, marker) && inside(place) && roomy(place);
           });
           if (!side) {
             crowded.add(label);
@@ -370,6 +434,7 @@
           }
           if (side[0] || side[1]) steps.set(label, side);
           file(cells, moved(box, side[0], side[1]));
+          count(moved(box, side[0], side[1]));
           return;
         }
         let placed = box;
@@ -389,7 +454,7 @@
             if (!count) break;
           }
         }
-        if (hits(cells, placed)) {
+        if (hits(cells, placed) || !inside(placed) || !roomy(placed)) {
           crowded.add(label);
           steps.delete(label);
           return;
@@ -404,6 +469,7 @@
           coveredBy(placed).forEach(town => under.add(town.marker));
         }
         file(cells, placed);
+        count(placed);
       });
       overlay?.querySelectorAll('.lore-marker:not(.lore-label)').forEach(marker => {
         if (marker.classList.contains('is-under-name') !== under.has(marker)) marker.classList.toggle('is-under-name');
@@ -603,6 +669,7 @@
           const centred = named;
           return `<g class="lore-marker lore-label is-${escapeHtml(feature.label_kind || 'place')}"
                      data-rank="${nameRank(feature.label_kind, feature.area_km2)}"
+                     ${feature.level ? `data-level="${Number(feature.level)}"` : ''}
                      tabindex="0" role="button"
                      aria-label="${escapeHtml(feature.name)}" data-lore-feature="${escapeHtml(feature.id)}"
                      data-lat="${Number(feature.lat)}" data-lon="${Number(feature.lon)}"
@@ -1288,6 +1355,9 @@
       // A pin drawn differently now (a story pin's chosen symbol) is read
       // again with the rest of the overlay.
       listen(doc, 'cartovox:lore-overlay-stale', () => loadWorldExploration({ force: true }));
+      // The World map's own names were set again: the overlay's names are
+      // placed clear of them in the one collision space (web/map-names.js).
+      listen(doc, 'cartovox:map-names-drawn', declutterLater);
       // A city saved in the city builder: its town's name and the size its
       // people make it are read again, with no rebuild of the world.
       listen(doc, 'cartovox:city-saved', event => {

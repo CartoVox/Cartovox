@@ -1365,17 +1365,27 @@
         } catch (_) { return null; }
       }
 
+      /* A thematic map's class key opens folded to its one-line swatch
+         strip on a screen narrower than this, so it never covers the map;
+         wider, the open list stands in the map's corner, clear of its
+         centre (map-dock.css). The author's own choice is kept. */
+      const WIDE_KEY_PX = 1800;
       function mapClassesAreCollapsed() {
         if (state.mapClassesCollapsed !== null) {
           return state.mapClassesCollapsed;
         }
+        let saved = null;
         try {
-          state.mapClassesCollapsed =
-            storage.getItem(MAP_CLASSES_COLLAPSE_KEY) === 'true';
+          saved = storage.getItem(MAP_CLASSES_COLLAPSE_KEY);
         } catch (_error) {
-          state.mapClassesCollapsed = false;
+          saved = null;
         }
-        return state.mapClassesCollapsed;
+        if (saved === 'true' || saved === 'false') {
+          state.mapClassesCollapsed = saved === 'true';
+          return state.mapClassesCollapsed;
+        }
+        // Not chosen yet: the screen decides, each time the key is drawn.
+        return Number((context.window || globalThis).innerWidth) < WIDE_KEY_PX;
       }
 
       function setMapClassesCollapsed(collapsed) {

@@ -23,9 +23,16 @@ saved world already holds:
   not named, a repainted one is named over its new ground);
 * the author's own regions -- a West Coast, an old kingdom's bounds -- set
   along the region's long axis over land and sea alike, their type sized
-  by area.
+  by area;
+* the settlements, beside a mark: the realms' capitals from a close look,
+  then the larger towns, then the rest, each class deeper than the last
+  and the most important of a class first, so zooming in reveals towns
+  between the names already shown. Where the Landmarks overlay draws the
+  towns, the viewer leaves these out (web/map-names.js).
 
-Places are left to the lore overlay (Landmarks), which draws their marks.
+The World map shows few names at whole-world zoom and more as it is
+zoomed: rivers, regions and lakes too small to hold a name at one zoom are
+named at the next, down to the deepest label zoom.
 The names are the world's current ones: the summary's, with the name
 registry's canonical form laid over it, so an author's rename shows.
 
@@ -54,13 +61,15 @@ from . import continent_labels
 #: 6: the author's own regions, and natural regions as edited; region type
 #:    sized by area.
 #: 7: no name under READABLE_PX; summits set from SUMMIT_PX.
-VERSION = 7
+#: 8: settlements, and more rivers, regions and lakes for the deeper zooms.
+VERSION = 8
 #: Natural regions lettered on the World map: the largest this many, each
-#: at least this large. A mountain or desert region is its range's or its
-#: desert's, named as those are.
-REGION_LIMIT = 40
+#: at least this large; a smaller one first shows at a deeper zoom, where
+#: its ground holds its name. A mountain or desert region is its range's or
+#: its desert's, named as those are.
+REGION_LIMIT = 160
 REGION_NAMED_ELSEWHERE = frozenset(("range", "desert"))
-REGION_MIN_KM2 = 300000.0
+REGION_MIN_KM2 = 60000.0
 #: Their priority: after every other kind the World map names but the
 #: smallest waters, so a region's name takes the room the others leave.
 REGION_PRIORITY = 58.0
@@ -86,15 +95,25 @@ SUMMIT_PX = 11.0
 HEIGHT_UNITS = {"metric": (1.0, "m"), "imperial": (3.28083989501312, "ft")}
 #: Every saved file the names are read from.
 DEPENDENCIES = ("world_data.npz", "world_summary.json", "hydrology_graph.json",
-                "name_registry.json", "physiography.json", "own_regions.json")
-#: Rivers named on the World map, largest first (the atlas plates' limit).
-RIVER_LIMIT = 60
+                "name_registry.json", "physiography.json", "own_regions.json",
+                "world_lore.json")
+#: Rivers named on the World map, largest first; the lesser show deeper,
+#: where their course is long enough on screen to hold the name.
+RIVER_LIMIT = 120
 #: Ranges: the high ground the atlas plates name (world/atlas._draw_labels).
 RANGE_FLOOR_M = 1800.0
 RANGE_MIN_KM2 = 25000.0
 RANGE_LIMIT = 40
 #: A lake smaller than this is not lettered on the World map.
-LAKE_MIN_KM2 = 4000.0
+LAKE_MIN_KM2 = 1500.0
+#: Settlements on the World map, by class: the shallowest label zoom the
+#: class's first shows at (deeper by rank, continent_labels._size_zoom) and
+#: its priority. Below the physical names that span the land, so a town
+#: takes the room they leave rather than pushing a river's name deeper.
+PLACE_ZOOM = {"capital": 2, "city": 2, "town": 3}
+PLACE_PRIORITY = {"capital": 70.0, "city": 56.0, "town": 40.0}
+#: Towns named on the World map, best sited first.
+TOWN_LIMIT = 400
 #: How the water bodies' own kinds are lettered.
 WATER_KINDS = {"sea": "sea", "bay": "bay", "gulf": "bay", "bight": "bay",
                "strait": "strait", "sound": "sound", "cove": "cove"}
@@ -408,6 +427,33 @@ def _author_region_features(world_dir: str, shape: Tuple[int, int]) -> List[Dict
     return out
 
 
+def world_places(world_dir: str, shape: Tuple[int, int]) -> List[Dict[str, Any]]:
+    """The settlements as place candidates (``continent_labels.candidates``):
+    each realm's capital, the founding hearths and regional centres as
+    cities, and the best-sited towns, ranked within their class by how well
+    they are sited; their names the registry's."""
+    from .manifest import read_json
+    from .provinces import capitals, settlements
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+    names = current_names(world_dir, summary)
+    rows = settlements(summary, names)
+    seats = capitals(lore if isinstance(lore, Mapping) else {}, summary, names) if rows else {}
+    by_class: Dict[str, List[Dict[str, Any]]] = {"capital": [], "city": [], "town": []}
+    for row in rows:
+        cls = "capital" if row["id"] in seats else "city" if row["tier"] < 2 else "town"
+        by_class[cls].append(row)
+    out: List[Dict[str, Any]] = []
+    for cls, members in by_class.items():
+        members.sort(key=lambda row: (-row["score"], row["id"]))
+        if cls == "town":
+            members = members[:TOWN_LIMIT]
+        for rank, row in enumerate(members, 1):
+            out.append({"id": f"place:{row['id']}", "class": cls, "name": row["name"],
+                        "cell": list(_cell_of(row["lat"], row["lon"], shape)), "rank": rank})
+    return out
+
+
 def _rank_sizes(candidates: List[Dict[str, Any]]) -> None:
     """Type sized by importance within each kind, as an atlas sets it: the
     largest ocean, river or range a fifth larger than its kind's type, the
@@ -449,9 +495,16 @@ def placed_names(world_dir: str, heights: Optional[str] = None) -> Dict[str, Any
             return _PLACED[key]
     features, land = world_features(world_dir, heights)
     shape = land.shape
-    candidates = continent_labels.candidates(features, [], shape)
+    candidates = continent_labels.candidates(features, world_places(world_dir, shape), shape)
     for candidate in candidates:
-        if candidate["kind"] == "region":
+        if candidate["kind"] == "place":
+            # Settlements show from a closer look than on a continent map,
+            # each class a zoom deeper than the last (PLACE_ZOOM).
+            cls = candidate["class"]
+            style_priority = continent_labels.PLACE_STYLES[cls][3]
+            candidate["zoom"] = PLACE_ZOOM[cls]
+            candidate["priority"] = round(PLACE_PRIORITY[cls] + (candidate["priority"] - style_priority), 3)
+        elif candidate["kind"] == "region":
             # The continent maps' region is a top-level name; on the whole
             # world it is the last of the land's, below its rivers and lakes.
             candidate["priority"] = round(REGION_PRIORITY + candidate["priority"] / 100.0, 3)

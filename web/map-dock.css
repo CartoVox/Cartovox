@@ -22,7 +22,19 @@
   grid-template-columns: minmax(0, 1fr);
 }
 #app #tab-studio .map-dock-readout:has(#map-layer-legend.is-interactive) {
-  width: min(680px, 100%); max-width: 100%;
+  width: min(680px, 100%); max-width: min(100%, 34vw);
+}
+/* A class key docks in the map's corner and never reaches its centre: on a
+   small screen it opens folded to its title and one line of swatches
+   (map-catalog.js mapClassesAreCollapsed), and opened it keeps to the
+   corner's third of the width. */
+#app #tab-studio .map-dock-readout:has(#map-layer-legend.is-folded) { width: min(360px, 100%); }
+#app #tab-studio #map-layer-legend.is-folded :is(.map-filter-overlays, .map-reading-note) { display: none; }
+#app #tab-studio #map-layer-legend .map-filter-strip {
+  display: flex; flex-wrap: nowrap; gap: 2px; min-width: 0; overflow: hidden;
+}
+#app #tab-studio #map-layer-legend .map-filter-strip i {
+  flex: 1 1 0; min-width: 4px; max-width: 18px; height: 8px; border-radius: 2px; background: var(--swatch);
 }
 /* An open library owns the right edge. Class controls use the map
    space beside it instead of extending underneath and becoming unclickable. */
