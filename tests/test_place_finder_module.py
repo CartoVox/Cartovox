@@ -83,3 +83,19 @@ def test_old_world_write_response_does_not_replace_new_world_lists():
       assert.ok(!node('finder-saved').innerHTML.includes('Wrong world'));
       assert.equal(node('finder-shortlist-tab').textContent,'Shortlist · 0');
     ''')
+
+
+def test_typing_before_opening_a_shortlist_keeps_the_shortlist_open():
+    run('''
+      request=async url=>ok(url.endsWith('place-finder') ? empty : {version:1,revision:0,shortlists:[]});
+      await controller.open();
+      const timers=new Map();
+      globalThis.setTimeout=fn=>{timers.set(1,fn);return 1;};
+      globalThis.clearTimeout=id=>timers.delete(id);
+      node('finder-filters').listeners.get('input')();
+      assert.equal(timers.size,1);
+      node('finder-shortlist-tab').listeners.get('click')();
+      for(const fn of timers.values()) fn();
+      assert.equal(node('finder-shortlist-tools').hidden,false);
+      assert.equal(node('finder-shortlist-tab').getAttribute('aria-pressed'),'true');
+    ''')

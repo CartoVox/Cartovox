@@ -1101,3 +1101,4 @@ since Delta V16.
   you opened, and the world switcher at the top names the world while it
   opens and asks you to choose one when none is open, instead of saying
   "No world open" beside a Library full of worlds.
+- Place Finder keeps the shortlist open when you move there just after a search.

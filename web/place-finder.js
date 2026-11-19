@@ -171,6 +171,7 @@
       await Promise.allSettled([reload(), reloadLists()]);
     }
     function close() {
+      globalThis.clearTimeout(typingTimer);
       generation += 1; saveGeneration += 1; loading = false; saving = false;
       dialog().close(); doc.getElementById('btn-place-finder').focus();
     }
@@ -230,6 +231,7 @@
       });
       listen(node('filters'), 'submit', event => {
         event.preventDefault();
+        globalThis.clearTimeout(typingTimer);
         try {
           criteria = readCriteria(); page = 0; mode = 'results'; render({resetScroll: true});
           node('filter-toggle').setAttribute('aria-expanded', 'false'); dialog().dataset.filtersOpen = 'false';
@@ -241,7 +243,10 @@
       // nothing until Find places was pressed (fresh-eyes walk, Delta V16).
       listen(node('filters'), 'input', filterAsTyped);
       listen(node('clear'), 'click', () => { criteria = {}; fillCriteria(); page = 0; mode = 'results'; if (catalog) options(); render({resetScroll: true}); });
-      for (const tab of ['results', 'shortlist']) listen(node(`${tab}-tab`), 'click', () => { mode = tab; page = 0; render({resetScroll: true}); });
+      for (const tab of ['results', 'shortlist']) listen(node(`${tab}-tab`), 'click', () => {
+        globalThis.clearTimeout(typingTimer);
+        mode = tab; page = 0; render({resetScroll: true});
+      });
       for (const [id, delta] of [['previous', -1], ['next', 1]]) listen(node(id), 'click', () => { page += delta; render({resetScroll: true}); node('count').focus(); });
       listen(node('results'), 'change', event => {
         const id = event.target.dataset.selectPlace; if (!id || saving) return;
