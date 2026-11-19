@@ -347,3 +347,55 @@ def test_hotspot_navigation_awaits_the_first_manuscript_load(command, arguments)
     expected = (['article', 'vault/Salt.md', {'reveal': True}] if command == 'openArticle'
                 else ['chapter', 'book-1', 'chapter-2'])
     assert result['after'] == [['tab', 'manuscript'], expected]
+
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_landmark_names_reserve_the_displayed_style_boxes_until_sharpened():
+    result = _run("""
+      return (async () => {
+        const rect = (left, top, right, bottom) => ({left, right, top, bottom,
+          width: right-left, height: bottom-top});
+        const classes = new Set(['lore-label', 'is-province']);
+        const label = {dataset: {}, closest: () => null, querySelector: () => null,
+          getBoundingClientRect: () => rect(23, 25, 43, 40),
+          classList: {contains: name => classes.has(name),
+            toggle: name => classes.has(name) ? classes.delete(name) : classes.add(name)}};
+        const svg = {dataset: {}, style: {getPropertyValue: () => '', setProperty() {}},
+          querySelectorAll: selector => selector.startsWith('.lore-label.is-province') ? [label] : []};
+        let source = '/api/worlds/test/styles/ink', deferred, scheduled;
+        const urls = [], state = {};
+        const controller = exploration.create({
+          document: {getElementById: () => ({getBoundingClientRect: () => rect(0, 0, 100, 100)})},
+          window: {URL, location: {href: 'http://localhost/'},
+            setTimeout: callback => (scheduled = callback)},
+          elements: {loreMapOverlay: svg, activeMapImg: {complete: true, naturalWidth: 256,
+            getAttribute: () => source}},
+          state, currentMapView: () => ({id: 'style_ink'}),
+          mapGeometry: {geoRectForImage: () => rect(0, 0, 100, 100)},
+          fetch: url => {
+            urls.push(url);
+            return new Promise(resolve => { deferred = resolve; });
+          },
+        });
+        const settle = async boxes => {
+          deferred({ok: true, json: async () => ({boxes})});
+          await new Promise(resolve => setImmediate(resolve));
+          scheduled();
+          return classes.has('is-crowded');
+        };
+        controller.syncLettering(); scheduled();
+        const original = await settle([[.2, .2, .5, .45]]);
+        source = '/api/worlds/test/scaled-map?view=style_ink&scale=2';
+        controller.syncLettering(); scheduled();
+        const dense = await settle([[.1, .1, .8, .8]]);
+        state.mapSharpened = {source: 'style'};
+        controller.syncLettering(); scheduled();
+        return {original, dense, sharp: classes.has('is-crowded'), urls};
+      })();
+    """)
+    assert result == {
+        "original": True, "dense": True, "sharp": False,
+        "urls": ["/api/worlds/test/styles/ink?label_boxes=1",
+                 "/api/worlds/test/scaled-map?view=style_ink&scale=2&label_boxes=1"],
+    }

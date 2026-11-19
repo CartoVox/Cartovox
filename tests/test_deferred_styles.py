@@ -91,3 +91,56 @@ def test_legacy_cached_style_without_archive_stays_usable(tmp_path):
     before=output.read_bytes()
     assert styles.render_saved_derived_style(str(tmp_path),'tolkien')==str(output)
     assert output.read_bytes()==before
+
+
+
+def test_original_and_denser_styles_serve_their_drawn_name_bounds(world):
+    from studio_routes.world_map_reads import get_scaled_map, get_style
+
+    root = Path(world)
+    with np.load(root / "world_data.npz") as data:
+        fields = dict(data)
+    fields["land"][:] = False
+    fields["elevation"][:] = -500
+    fields["is_river"][:] = False
+    fields["lake"][:] = False
+    np.savez_compressed(root / "world_data.npz", **fields)
+    (root / "world_summary.json").write_text(json.dumps({"names": {
+        "ocean_sites": [{"row": 22, "col": 47, "name": "Near Sea"}],
+    }}))
+    original = styles.render_saved_derived_style(world, "ink", 256)
+    with Image.open(original) as image:
+        boxes = json.loads(image.info[styles.STYLE_LABEL_BOXES])
+        assert boxes
+        pixels = image.copy()
+    query = {"label_boxes": ["1"]}
+    raw = get_style("test", world, {}, {"path": "ink"})
+    assert raw.path == original
+    with Image.open(raw.path) as image:
+        assert image.tobytes() == pixels.tobytes()
+    held = get_style("test", world, query, {"path": "ink"}).body["boxes"]
+    assert held == styles.style_label_boxes(original, "equirectangular", 0)
+    assert held
+
+    request = {"view": ["style_ink"], "scale": ["2"]}
+    drawn = get_scaled_map("test", world, request, {})
+    with Image.open(drawn.path) as image:
+        assert image.size == (256 * 2, 128 * 2)
+        assert image.info.get("Software") and image.info.get(styles.STYLE_LABEL_BOXES)
+    query = {**request, **query}
+    assert get_scaled_map("test", world, query, {}).body["boxes"]
+    warped = get_scaled_map("test", world, {**query, "projection": ["equal-earth"]}, {})
+    assert warped.body["boxes"] != held
+    assert warped.body["boxes"]
+
+
+def test_a_name_crossing_the_turned_meridian_reserves_its_two_visible_pieces(tmp_path):
+    source = Image.new("RGB", (360, 180))
+    source.info[styles.STYLE_LABEL_BOXES] = json.dumps([[160, 70, 200, 90]])
+    path = tmp_path / "style.png"
+    source.save(path, pnginfo=styles.style_png_info(source))
+    pieces = sorted(styles.style_label_boxes(path, "equirectangular", 180))
+    assert pieces == [
+        [0, 70/180, 20/360, 90/180],
+        [340/360, 70/180, 1, 90/180],
+    ]

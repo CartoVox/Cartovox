@@ -854,6 +854,12 @@ def _scaled_sheet(world_id: str, world_dir: str, query: Query,
             query_value(query, "scale", "") or "")
     except ValueError as exc:
         return JsonResponse(error_body(exc), 400)
+    if query_flag(query, "label_boxes", False) and view.startswith("style_"):
+        # The browser asks after this exact drawing has loaded. Reading
+        # its metadata must not select or produce a fresh drawing.
+        path = (sheet_density.original_path(world_dir, view) if scale == 1
+                else sheet_density.output_path(world_dir, view, scale))
+        return _style_label_boxes(path, world_dir, query)
     if view == "biome_key" and query_flag(query, "key", False):
         from world.map_key import refreshed_biome_key
         body = refreshed_biome_key(world_dir)
@@ -1661,12 +1667,25 @@ def world_plate_records(world_id: str, world_dir: str) -> dict:
 STYLE_KEY_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 
 
+def _style_label_boxes(path: str, world_dir: str, query: Query) -> JsonResponse:
+    from world.styles import style_label_boxes
+    try:
+        projection, _, centre_lon = _viewing(query, world_dir)
+        return JsonResponse({"boxes": style_label_boxes(path, projection, centre_lon)})
+    except FileNotFoundError:
+        return JsonResponse({"boxes": []})
+    except (OSError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def get_style(_world_id: str, world_dir: str, query: Query,
               params: Mapping[str, str]) -> RouteResponse:
     style_key = params.get("path", "tolkien")
     if not STYLE_KEY_RE.fullmatch(style_key):
         return JsonResponse(error_body(Text("Invalid style")), 400)
     style_path = os.path.join(world_dir, "styles", f"style_{style_key}.png")
+    if query_flag(query, "label_boxes", False):
+        return _style_label_boxes(style_path, world_dir, query)
     if style_key in {"tolkien", "nautical", "modern", "ink", "political", "realms", "grimdark", "imhof"}:
         try:
             from world.styles import (

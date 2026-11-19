@@ -85,6 +85,7 @@
     let citiesChannel = null;
     const win = context.window || globalThis;
     let declutterTimer = null;
+    let bakedNames = null;
     // The map's deep zoom (map-workspace.js DEEP_ZOOM).
     const ROUTE_ZOOM = 16;
     let initialized = false, regionRequest = 0;
@@ -297,6 +298,29 @@
       if (tier >= NAME_TIERS.capital) return true;
       return zoom >= (tier >= NAME_TIERS.city ? CITY_ZOOM : TOWN_ZOOM);
     }
+    function bakedNameBoxes() {
+      const image = elements.activeMapImg;
+      const source = image?.getAttribute?.('src');
+      const view = currentMapView();
+      if (!source || !view?.id?.startsWith('style_') || view.key_mode || !image.complete
+          || !image.naturalWidth || !request) return [];
+      // A complete sharpening batch replaces the visible style with
+      // name-free windows. The live names occupy their own screen boxes.
+      if (state.mapSharpened?.source === 'style' && !state.mapSharpening) return [];
+      if (bakedNames?.source === source) return bakedNames.boxes;
+      const target = new win.URL(source, win.location.href);
+      target.searchParams.set('label_boxes', '1');
+      const entry = { source, boxes: [] };
+      bakedNames = entry;
+      request(`${target.pathname}${target.search}`).then(response =>
+        response.ok ? response.json() : null).then(result => {
+        if (bakedNames !== entry || image.getAttribute('src') !== source) return;
+        entry.boxes = result?.boxes || [];
+        declutterLater();
+      }).catch(() => {});
+      return entry.boxes;
+    }
+
     let fontsWatched = false;
     function declutterProvinceNames() {
       win.clearTimeout?.(declutterTimer);
@@ -371,6 +395,17 @@
         const rect = name.getBoundingClientRect?.();
         if (rect?.width) file(cells, rectOf(rect));
       });
+      if (plate && labels.length) {
+        for (const [left, top, right, bottom] of bakedNameBoxes()) {
+          const box = {
+            left: Math.max(frame?.left ?? -Infinity, plate.left + left * plate.width),
+            top: Math.max(frame?.top ?? -Infinity, plate.top + top * plate.height),
+            right: Math.min(frame?.right ?? Infinity, plate.left + right * plate.width),
+            bottom: Math.min(frame?.bottom ?? Infinity, plate.top + bottom * plate.height),
+          };
+          if (box.right > box.left && box.bottom > box.top) file(cells, box);
+        }
+      }
       const chrome = win.AtlasMapNames?.CHROME_SELECTOR;
       if (chrome) {
         doc.querySelectorAll?.(chrome)?.forEach(panel => {
@@ -1358,6 +1393,8 @@
       // The World map's own names were set again: the overlay's names are
       // placed clear of them in the one collision space (web/map-names.js).
       listen(doc, 'cartovox:map-names-drawn', declutterLater);
+      listen(doc, 'cartovox:map-sharpened', declutterLater);
+      listen(elements.activeMapImg, 'load', declutterLater);
       // A city saved in the city builder: its town's name and the size its
       // people make it are read again, with no rebuild of the world.
       listen(doc, 'cartovox:city-saved', event => {
@@ -1509,6 +1546,7 @@
       citiesChannel = null;
       win.clearTimeout?.(declutterTimer);
       declutterTimer = null;
+      bakedNames = null;
       regionReturn = null;
       regionRequest++; state.pendingRegion = null;
       loadVersion += 1;

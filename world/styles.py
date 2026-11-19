@@ -41,7 +41,7 @@ from collections import deque
 from types import SimpleNamespace
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, PngImagePlugin
 
 from .sphere import Grid
 from .windows_safe import replace_file
@@ -703,6 +703,7 @@ class _Sheet:
                 lp.area(cands, nm, f_cont, fill=ink, halo=halo, halo_w=4, pad=12,
                         on=dilate(m, 2), on_min=0.80)
         lp.flush()
+        img.info[STYLE_LABEL_BOXES] = json.dumps([list(box) for box, _group in lp.boxes])
         return img
 
 
@@ -1082,10 +1083,14 @@ def realm_colour_hex(realm_id, author=None):
     return "#%02x%02x%02x" % tuple(realm_colour(realm_id, author))
 
 
+STYLE_LABEL_BOXES = "cartovox_style_label_boxes"
+
+
+#: 4/3: keep name bounds in the exact image the label placer produced.
 #: 3/2: the World map's coast (a fractal edge on the cells' smoothed sign),
 #: one coastal band for the concentric strokes, and the map's one light.
-DERIVED_STYLE_VERSIONS = {"political": 3, "grimdark": 3, "imhof": 2,
-                          "tolkien": 2, "nautical": 2, "modern": 2, "ink": 2, "realms": 2}
+DERIVED_STYLE_VERSIONS = {"political": 3, "grimdark": 4, "imhof": 3,
+                          "tolkien": 3, "nautical": 3, "modern": 3, "ink": 3, "realms": 2}
 _STYLE_DRAW_LOCK = threading.Lock()
 
 
@@ -1719,6 +1724,69 @@ def _style_source(world_dir, style_key=None):
     return source
 
 
+def style_png_info(image, info=None):
+    """Carry the baked name rectangles when a style is saved or re-encoded."""
+    if info is None:
+        info = PngImagePlugin.PngInfo()
+    boxes = image.info.get(STYLE_LABEL_BOXES)
+    if boxes is not None:
+        info.add_text(STYLE_LABEL_BOXES, boxes)
+    return info
+
+
+def style_label_boxes(path, projection, centre_lon):
+    """Return image-fraction rectangles covering only its rendered names."""
+    with Image.open(path) as image:
+        width, height = image.size
+        try:
+            boxes = json.loads(image.info.get(STYLE_LABEL_BOXES, "[]"))
+        except (ValueError, TypeError):
+            return []
+    if not isinstance(boxes, list):
+        return []
+    source_boxes = [
+        (max(0, math.floor(left)), max(0, math.floor(top)),
+         min(width, math.ceil(right)), min(height, math.ceil(bottom)))
+        for box in boxes if isinstance(box, list) and len(box) == 4
+        and all(isinstance(value, (int, float)) and math.isfinite(value) for value in box)
+        for left, top, right, bottom in [box]
+    ]
+    source_boxes = [box for box in source_boxes if box[0] < box[2] and box[1] < box[3]]
+    if not source_boxes:
+        return []
+    # Match the raster's whole-pixel roll. A name crossing the new seam
+    # leaves two small boxes at the edges, not one across the whole sheet.
+    shift = int(round(centre_lon / 360.0 * width))
+    turned = []
+    for left, top, right, bottom in source_boxes:
+        x = (left - shift) % width
+        end = x + right - left
+        turned.append([x / width, top / height, min(width, end) / width, bottom / height])
+        if end > width:
+            turned.append([0.0, top / height, (end - width) / width, bottom / height])
+    if projection == "equirectangular":
+        return turned
+
+    import cv2
+    from .presentation import project_image
+
+    # Sample the occupied rectangles on the same projection as the picture.
+    # A mask at ordinary style-sheet width is sufficient for placement and
+    # keeps the work bounded when the displayed image is a denser drawing.
+    mask_width = min(width, 1440)
+    mask_height = max(2, round(mask_width * height / width))
+    mask = np.zeros((mask_height, mask_width, 4), dtype=np.uint8)
+    for left, top, right, bottom in turned:
+        x0, x1 = math.floor(left * mask_width), math.ceil(right * mask_width)
+        y0, y1 = math.floor(top * mask_height), math.ceil(bottom * mask_height)
+        mask[y0:y1, x0:x1] = 255
+    drawn = project_image(Image.fromarray(mask), projection)
+    ink = np.asarray(drawn.getchannel("A"), dtype=np.uint8) > 0
+    _, _, components, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=4)
+    return [[x / drawn.width, y / drawn.height, (x + w) / drawn.width, (y + h) / drawn.height]
+            for x, y, w, h, _area in components[1:]]
+
+
 def render_saved_derived_style(world_dir, style_key, width_px=1440):
     """Draw a style on first use; serialize, verify inputs and publish atomically."""
     if style_key not in STYLE_RENDERERS:
@@ -1736,7 +1804,7 @@ def render_saved_derived_style(world_dir, style_key, width_px=1440):
         os.makedirs(styles_dir, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix='.style-draw-', dir=styles_dir) as temporary:
             ready = os.path.join(temporary, 'style.png')
-            image.save(ready)
+            image.save(ready, pnginfo=style_png_info(image))
             if _style_source(world_dir, style_key) != before:
                 raise ValueError('The saved world changed while drawing this style. Select it again to retry; previous artwork was kept.')
             replace_file(ready, output)

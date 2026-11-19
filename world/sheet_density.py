@@ -321,7 +321,11 @@ def cache_key(world_dir: str, view_id: str, scale: int) -> str:
         "scale": int(scale),
         "dependencies": _dependency_records(world_dir, view_id),
     }
-    if SHEET_REGISTRY[view_id]["kind"] == "globes":
+    spec = SHEET_REGISTRY[view_id]
+    if spec["kind"] == "style":
+        from .styles import DERIVED_STYLE_VERSIONS
+        payload["style_version"] = DERIVED_STYLE_VERSIONS[spec["style"]]
+    if spec["kind"] == "globes":
         # The globes are wrapped from the relief's own denser drawing, so
         # they are stale whenever it is.
         from .upsample import scaled_source_cache_key
@@ -428,10 +432,11 @@ def draw(world_dir: str, view_id: str, scale: int, path: str) -> None:
         with render.figure_density(scale):
             _draw_figure(world_dir, view_id, path)
     elif kind == "style":
-        from .styles import draw_saved_derived_style
+        from .styles import draw_saved_derived_style, style_png_info
         basis = basis_dimensions(world_dir, view_id, None)
         width = int((basis or {"width": _STYLE_WIDTH})["width"]) * scale
-        draw_saved_derived_style(world_dir, spec["style"], width).save(path)
+        image = draw_saved_derived_style(world_dir, spec["style"], width)
+        image.save(path, pnginfo=style_png_info(image))
     elif kind == "globes":
         from .upsample import render_scaled_source
         if scale == 1:
@@ -536,9 +541,11 @@ def render_sheet(world_dir: str, view_id: str, scale: int) -> str:
                 # drawing the dashboard serves.
                 with Image.open(drawn) as image:
                     image.load()
-                    image.save(published, format="PNG", compress_level=4,
-                               pnginfo=_metadata(world_dir, view_id, scale,
-                                                 image))
+                    info = _metadata(world_dir, view_id, scale, image)
+                    if _spec(view_id)["kind"] == "style":
+                        from .styles import style_png_info
+                        style_png_info(image, info)
+                    image.save(published, format="PNG", compress_level=4, pnginfo=info)
                 if cache_key(world_dir, view_id, scale) != key:
                     if attempt == 0:
                         continue
