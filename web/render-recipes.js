@@ -326,7 +326,10 @@
         return previewSettings(value);
       },
       message, isLocal: () => sceneOnly || studio.appearance?.scene?.space === 'local'
-        || studio.layers?.some(id => id === 'scene' || id === 'scene_grid')});
+        || studio.layers?.some(id => id === 'scene' || id === 'scene_grid'),
+      // Each card shows this world in its direction (render-art-directions.js).
+      swatch: typeof previewBlob === 'function' ? previewBlob : null,
+      owner: () => state?.activeWorldId});
     const showcaseEditor = showcaseTools.create({document: doc, studio, settings,
       apply: applyDirectionSettings, previewBlob, renderSettings, message, request,
       ownerId: () => state.activeWorldId, URL: urls,

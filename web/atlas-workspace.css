@@ -171,6 +171,25 @@
   color: var(--ink); font-size: var(--text-sm);
 }
 #app .atlas-label-panel[hidden] { display: none; }
+/* The key off the plate: past a phone's width the key and label panel is a
+   column of its own beside the plate, full height, and the plate (and Fit)
+   take only the room left; over the plate's corner it hid what it keyed. */
+@media (min-width: 761px) {
+  #app #atlas-viewport { --atlas-key-w: min(20rem, 34%); }
+  #app #atlas-viewport:has(> .atlas-label-panel:not(.atlas-plate-panel):not([hidden])) {
+    padding-right: var(--atlas-key-w);
+  }
+  #app #atlas-viewport > .atlas-label-panel:not(.atlas-plate-panel) {
+    top: 0; right: 0; bottom: 0; width: var(--atlas-key-w); max-height: none;
+    align-content: start; box-sizing: border-box;
+    border-width: 0 0 0 1px; box-shadow: none; background: var(--bg-panel);
+  }
+  /* The zoom bar stays on the plate's side of the key. */
+  #app #atlas-viewport:has(> .atlas-label-panel:not(.atlas-plate-panel):not([hidden])) > .map-view-controls {
+    right: calc(var(--atlas-key-w) + var(--space-2));
+    max-width: calc(100% - var(--atlas-key-w) - var(--space-4));
+  }
+}
 #app .atlas-label-panel h3 { margin: 0 0 var(--space-2); font-size: var(--text-sm); }
 #app .atlas-label-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 #app .atlas-label-head h3 { margin: 0; }

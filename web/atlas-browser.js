@@ -46,6 +46,9 @@
     const atlasView = { zoom: 0, naturalW: 0, naturalH: 0, posterUrl: '' };
     let initialized = false;
     let loadVersion = 0;
+    /* Worlds whose atlas this session has begun drawing on its own: a world
+       with nothing drawn draws its plates as the Atlas opens on it, once. */
+    const drawnOnOpen = new Set();
     let labelRefreshWorld = null;
     let pendingLabelRefresh = null;
     let rectangleWorld = null,rectangleFirst = null;
@@ -219,13 +222,19 @@
       // a sheet with its own reason (a missing file, a memory limit) says it
       // on its row. Twenty rows repeating one sentence read as twenty faults.
       const plain = row => !row.reason || row.reason === NOT_DRAWN_REASON;
-      const missingCard = missing.length ? `<div class="atlas-deferred-card">
+      // A count and what to do about it; the sheets' names are folded
+      // away (a Quick world's list ran to two dozen lines), and a sheet
+      // with a reason of its own opens the list so the reason is read.
+      const missingCard = missing.length ? `<div class="atlas-deferred-card atlas-missing-card">
         <strong>${escapeHtml(missing.length === 1 ? t('1 sheet version not drawn') : t('{count} sheet versions not drawn', { count: missing.length }))}</strong>
         ${missing.some(plain) ? `<p data-i18n="Framed from the saved world and waiting to be drawn.">Framed from the saved world and waiting to be drawn.</p>` : ''}
-        <ul class="atlas-deferred-list">${missing.map(row => `<li>
-          <strong>${escapeHtml(row.title || row.file)} · ${escapeHtml(row.lettering)}</strong>
-          ${plain(row) ? '' : `<span>${escapeHtml(t(row.reason))}</span>`}</li>`).join('')}</ul>
         <button type="button" id="atlas-show-generation" class="btn btn-ghost btn-sm" data-i18n="Choose sheets to draw">Choose sheets to draw</button>
+        <details class="atlas-missing-sheets" ${missing.every(plain) ? '' : 'open'}>
+          <summary data-i18n="Which sheets">Which sheets</summary>
+          <ul class="atlas-deferred-list">${missing.map(row => `<li>
+            <strong>${escapeHtml(row.title || row.file)} · ${escapeHtml(row.lettering)}</strong>
+            ${plain(row) ? '' : `<span>${escapeHtml(t(row.reason))}</span>`}</li>`).join('')}</ul>
+        </details>
       </div>` : '';
       if (!freshness || !['older', 'unknown'].includes(freshness.status)) return missingCard;
       return `<div class="atlas-deferred-card" role="status">
@@ -754,6 +763,29 @@
           if (first && (opened || !regionLeads)) showSheet(first);
           else firstSheet = first;
         }
+        // A world with nothing drawn yet (a Quick world, say) draws its
+        // plates now, at draft quality, without a dialog over the Atlas:
+        // the plates arrive here as the job finishes.
+        const drawnSheets = plates.filter(plate => plate.kind !== 'city').length;
+        // Only when the Atlas itself is open: a world opened elsewhere reads
+        // its plates in the background and draws nothing.
+        const atlasShown = Boolean(doc.getElementById?.('tab-atlas')?.classList?.contains('active'));
+        if (!drawnSheets && atlasShown && data.atlas_render?.available_later && !unavailable
+            && !drawnOnOpen.has(worldId) && !state.isGenerating) {
+          drawnOnOpen.add(worldId);
+          list.innerHTML = `<div class="atlas-deferred-card atlas-drawing-card" role="status" id="atlas-drawing-card">
+            <strong data-i18n="Drawing this world's atlas">Drawing this world's atlas</strong>
+            <p data-i18n="Draft plates from the saved world; each appears here when it is finished. The world itself is not changed.">Draft plates from the saved world; each appears here when it is finished. The world itself is not changed.</p>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-atlas-drawing-progress" data-i18n="Show progress">Show progress</button>
+          </div>` + list.innerHTML;
+          // What is being drawn is no longer a choice to offer beside it.
+          list.querySelectorAll?.('.atlas-deferred-card:not(#atlas-drawing-card)')
+            .forEach(card => card.remove());
+          listenForRender(doc.getElementById('btn-atlas-drawing-progress'), 'click', () => {
+            elements.generationModal?.classList?.remove('hidden');
+          });
+          void resumeDeferredAtlas('draft', { quiet: true });
+        }
         for (const choice of deferredChoices) {
           const control = doc.getElementById(choice.id);
           if (!control || control.disabled) continue;
@@ -892,7 +924,7 @@
       return !state.isGenerating && Boolean(worldId) && state.activeWorldId === worldId;
     }
 
-    async function resumeDeferredAtlas(quality = '') {
+    async function resumeDeferredAtlas(quality = '', { quiet = false } = {}) {
       if (!(await afterCurrentJob(doc.getElementById(
         quality === 'draft' ? 'btn-render-deferred-atlas-draft' : 'btn-render-deferred-atlas')))) return;
       const labelOutput = doc.getElementById(
@@ -905,7 +937,8 @@
       const regionOutline = doc.getElementById('deferred-atlas-region-outline');
       state.isGenerating = true;
       presentJob({ kind: 'atlas_deferred', status: 'running' });
-      elements.generationModal.classList.remove('hidden');
+      // Drawn on open, the job's dialog waits behind Show progress.
+      if (!quiet) elements.generationModal.classList.remove('hidden');
       elements.generationProgressBar.style.width = '0%';
       elements.generationProgressBar.classList.add('working');
       elements.generationProgressBar.classList.remove('failed');
@@ -938,6 +971,8 @@
         });
       } catch (error) {
         presentJob({ kind: 'atlas_deferred', status: 'failed' });
+        // A failure is said where it can be read, drawn on open or not.
+        elements.generationModal.classList.remove('hidden');
         state.isGenerating = false;
         state.activeJobId = null;
         setGenerationCancellationAvailable(false);

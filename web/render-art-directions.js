@@ -214,17 +214,50 @@
       shape('path', {d: 'M12 77h23m-23-2v4m23-4v4', fill: 'none', stroke: ink, 'stroke-width': 1});
       return svg;
     }
+    const painted = new Map();
     return {select(id) {
       for (const [key, button] of buttons) button.setAttribute('aria-pressed', String(key === id));
+    },
+    /* The card's picture replaced by this world drawn in the direction
+       (a swatch from the Render Studio preview); the printed thumbnail
+       stays until it arrives, and if it never does. */
+    paint(id, blob) {
+      const button = buttons.get(id);
+      const urls = doc.defaultView?.URL || globalThis.URL;
+      if (!button || !blob || !urls?.createObjectURL) return;
+      const url = urls.createObjectURL(blob);
+      let picture = button.querySelector('img');
+      if (!picture) {
+        picture = doc.createElement('img'); picture.alt = ''; picture.width = 320; picture.height = 170;
+        button.querySelector('svg')?.replaceWith(picture);
+        if (!picture.isConnected) button.prepend(picture);
+      }
+      picture.src = url;
+      button.dataset.swatch = 'world';
+      if (painted.has(id)) urls.revokeObjectURL?.(painted.get(id));
+      painted.set(id, url);
+    },
+    release() {
+      const urls = doc.defaultView?.URL || globalThis.URL;
+      for (const url of painted.values()) urls?.revokeObjectURL?.(url);
+      painted.clear();
     }};
   }
 
-  function create({document: doc, studio, settings, apply, preview, message, isLocal}) {
+  /* A swatch is this world drawn small in a direction: wide enough to read
+     the coasts and the ink on a card, small enough that every direction is
+     drawn in a few seconds the first time and kept by the world after. */
+  const SWATCH_WIDTH = 512;
+
+  function create({document: doc, studio, settings, apply, preview, message, isLocal, swatch, owner}) {
     const node = id => doc.getElementById(id);
     const listeners = [];
     let chosen = '';
     let observedApplied = 'custom';
     let picker = null;
+    // Whose swatches the cards show, and the run painting them.
+    let swatchOwner = '';
+    let swatchRun = 0;
     function listen(id, event, handler) {
       const target = node(id); if (!target) return;
       target.addEventListener(event, handler); listeners.push([target, event, handler]);
@@ -296,16 +329,39 @@
         chosen = ids.includes(applied) ? applied : context() === 'local' ? 'tabletop' : 'adventure';
       }
       if (!picker && node('render-art-direction-cards')) {
+        // Choosing a card repaints the canvas in it at once: a direction
+        // is chosen by looking, not by reading and then pressing Preview.
         picker = mountPicker(node('render-art-direction-cards'), definitions, id => {
-          select.value = id; describe();
+          select.value = id; describe(); void previewSelected();
         });
       }
+      void paintSwatches();
       select.value = chosen;
       describe();
       const current = definitions.find(item => item.id === applied);
       node('render-art-direction-status').textContent = current
         ? t('Last applied direction: {direction}. Individual controls may refine it.', {direction: t(current.label)})
         : t('No coordinated direction has been applied to this composition yet.');
+    }
+    /* Each card drawn as this world in its direction, one after another so
+       the machine stays cool, kept by the world on the server; a new world
+       paints them again. A scene keeps the printed thumbnails. */
+    async function paintSwatches() {
+      if (typeof swatch !== 'function' || !picker || context() === 'local') return;
+      const who = String(owner?.() || '');
+      if (!who || who === swatchOwner) return;
+      swatchOwner = who;
+      const run = ++swatchRun;
+      for (const direction of definitions()) {
+        if (run !== swatchRun) return;
+        try {
+          const blob = await swatch({...proposal(direction), resolution: SWATCH_WIDTH});
+          if (run !== swatchRun || String(owner?.() || '') !== who) return;
+          picker.paint(direction.id, blob);
+        } catch {
+          // The printed thumbnail stays on this card.
+        }
+      }
     }
     function proposal(direction) {
       return compose(settings(), direction, context(), node('render-art-direction-objects').checked, {
@@ -352,6 +408,9 @@
       listen('btn-render-art-direction-apply', 'click', applySelected);
     }
     return {init, render, compose, dispose() {
+      swatchRun += 1;
+      swatchOwner = '';
+      picker?.release?.();
       listeners.splice(0).forEach(([target, event, handler]) => target.removeEventListener(event, handler));
     }};
   }

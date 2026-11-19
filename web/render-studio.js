@@ -195,6 +195,9 @@
       }) || null;
       // Where the preview stood before the larger preview borrowed it.
       let previewHome = null;
+      // The author closed the full stage: until Render Studio is opened
+      // again, the preview stays in the panel.
+      let stageDismissed = false;
       let renderVersion = 0;
       let listVersion = 0;
       let pollVersion = 0;
@@ -662,26 +665,74 @@
         return line;
       }
 
-      /* The larger preview: the same picture, moved beside the panel at the
-         size of the map stage, so the panel's controls stay in reach and the
-         furniture frames (render-recipes.js) follow it there. */
+      /* The full stage: the same picture, moved onto the map's own stage
+         beside the panel, so the sheet being composed is the canvas and the
+         panel's controls stay in reach; the furniture frames
+         (render-recipes.js) follow it there. Render Studio opens on it. */
       function previewStageOpen() {
         const stage = doc.getElementById?.('render-preview-stage');
         return Boolean(stage && !stage.hidden);
       }
 
-      function openPreviewStage() {
+      /* Over the map's stage, from the panel's right edge to the stage's
+         own: measured, so a docked panel, a pinned world bar or a narrow
+         window each leave the canvas the room that is really there. */
+      function placePreviewStage() {
+        const stage = doc.getElementById?.('render-preview-stage');
+        if (!stage || stage.hidden) return;
+        const win = doc.defaultView;
+        const panel = doc.getElementById('render-studio')?.getBoundingClientRect?.();
+        const map = doc.getElementById('map-viewport')?.getBoundingClientRect?.();
+        if (!win || !map?.width) {
+          stage.style.left = panel?.right ? `${Math.round(panel.right + 12)}px` : '';
+          return;
+        }
+        const left = Math.max(map.left, panel?.right ? panel.right + 8 : map.left);
+        Object.assign(stage.style, {
+          left: `${Math.round(left)}px`, top: `${Math.round(map.top)}px`,
+          right: `${Math.max(0, Math.round(win.innerWidth - map.right))}px`,
+          bottom: `${Math.max(0, Math.round(win.innerHeight - map.bottom))}px`,
+        });
+      }
+
+      /* The sheet as large as the stage holds it, enlarged as well as
+         reduced: a 1,024 px preview on a 2560 screen was a postcard in an
+         empty room. Sized in pixels, not letterboxed by object-fit, so the
+         furniture frames and the live canvas laid over it still match the
+         picture's box. */
+      function fitStageImage() {
+        const stage = doc.getElementById?.('render-preview-stage');
+        const body = doc.getElementById?.('render-preview-stage-body');
+        const image = doc.getElementById?.('render-preview-img');
+        if (!stage || stage.hidden || !body || !image || image.parentElement !== body) return;
+        const win = doc.defaultView;
+        const style = win?.getComputedStyle?.(body);
+        const room = body.getBoundingClientRect?.();
+        if (!style || !room?.width || !image.naturalWidth || !image.naturalHeight) return;
+        const width = room.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const height = room.height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+        const scale = Math.min(width / image.naturalWidth, height / image.naturalHeight);
+        if (!(scale > 0)) return;
+        image.style.width = `${Math.floor(image.naturalWidth * scale)}px`;
+        image.style.height = `${Math.floor(image.naturalHeight * scale)}px`;
+        recipes?.refreshFurnitureHandles?.();
+      }
+
+      function openPreviewStage(focus = true) {
         const stage = doc.getElementById?.('render-preview-stage');
         const body = doc.getElementById?.('render-preview-stage-body');
         const image = doc.getElementById?.('render-preview-img');
         if (!stage || !body || !image || image.classList.contains('hidden')) return;
         previewHome = image.parentElement;
-        const panel = doc.getElementById('render-studio')?.getBoundingClientRect?.();
-        stage.style.left = panel?.right ? `${Math.round(panel.right + 12)}px` : '';
+        stage.classList.add('is-full-stage');
         stage.hidden = false;
+        stageDismissed = false;
+        placePreviewStage();
         body.append(image);
+        fitStageImage();
         recipes?.refreshFurnitureHandles?.();
-        doc.getElementById('btn-render-preview-stage-close')?.focus();
+        // Opened by the studio itself, the focus stays in the panel.
+        if (focus) doc.getElementById('btn-render-preview-stage-close')?.focus();
       }
 
       function closePreviewStage() {
@@ -689,6 +740,7 @@
         const image = doc.getElementById?.('render-preview-img');
         if (!stage || stage.hidden) return;
         stage.hidden = true;
+        if (image?.style) { image.style.width = ''; image.style.height = ''; }
         const home = previewHome?.isConnected ? previewHome
           : doc.getElementById('render-preview-dock') || doc.getElementById('render-task-view-export');
         if (image && home) home.prepend(image);
@@ -791,11 +843,11 @@
           if (!context.sceneOnly && previewStageOpen()) {
             // The larger preview keeps the picture it is showing.
             doc.getElementById('render-preview-stage-body')?.append(image);
-          } else if (!context.sceneOnly) {
+          } else if (!context.sceneOnly && destination) {
             const target = doc.getElementById(destination === 'look' ? 'render-art-direction-preview' : 'render-task-view-export');
             if (target) target.prepend(image.closest?.('.render-preview-dock') || image);
           }
-          selectTask(destination);
+          if (destination) selectTask(destination);
           return true;
         } catch (error) {
           if (currentWorld(version, previewVersion, worldId) && progress) {
@@ -1126,6 +1178,14 @@
           await documents?.open();
           await refreshPlan();
           if (!initialized || version !== openVersion) return;
+          // The sheet is drawn and laid on the stage as the studio opens:
+          // every change after this repaints the canvas it is made on.
+          if (!context.sceneOnly && state.activeWorldId && !stageDismissed) {
+            // Drawn where it is, so the panel stays on the task it opened on.
+            const drawn = await runPreview(null, null);
+            if (drawn && initialized && version === openVersion
+                && doc.getElementById?.('render-studio')?.open) openPreviewStage(false);
+          }
           await loadList();
         } catch (error) {
           const progress = doc.getElementById?.('render-progress');
@@ -1365,9 +1425,12 @@
         listen(doc.defaultView, 'atlas:interface-language-changed', sayAgain, { capture: true });
         listen(panel, 'toggle', () => {
           if (panel.open) open();
-          // Render Studio closing takes its larger preview with it.
-          else closePreviewStage();
+          // Render Studio closing takes its stage with it.
+          else { closePreviewStage(); stageDismissed = false; }
         });
+        listen(doc.defaultView, 'resize', () => { placePreviewStage(); fitStageImage(); });
+        // A new sheet (another size, a regional window) refits the stage.
+        listen(doc.getElementById?.('render-preview-img'), 'load', fitStageImage);
         listen(doc.getElementById?.('render-resolution'), 'change', event => {
           const before = payload();
           studio.resolution = event.target.value;
@@ -1403,7 +1466,10 @@
         listen(doc.getElementById?.('btn-render-preview'), 'click', () => runPreview());
         listen(doc.getElementById?.('btn-render-preview-large'), 'click', openPreviewStage);
         listen(doc.getElementById?.('btn-render-preview-fold'), 'click', togglePreviewFold);
-        listen(doc.getElementById?.('btn-render-preview-stage-close'), 'click', closePreviewStage);
+        listen(doc.getElementById?.('btn-render-preview-stage-close'), 'click', () => {
+          stageDismissed = true;
+          closePreviewStage();
+        });
         listen(doc.getElementById?.('btn-render-bundle'), 'click', () => startBundle());
         listen(doc.getElementById?.('btn-render-map-detail'), 'click', () => {
           setWorkbenchOpen(null, false);
