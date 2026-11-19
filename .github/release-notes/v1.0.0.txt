@@ -6,6 +6,9 @@ since Delta V16.
 
 ## Settings and the app
 
+- Messages no longer cover the title screen's keys, Planet picture and
+  Start with the title screen; a world still opening behind the title
+  waits to say so until its map is up.
 - The Library and the map gallery use the whole of a large screen. On a
   2560 or 4K display they sat in a narrow column with half the screen
   empty; now the page spans the window, Library cards grow larger instead

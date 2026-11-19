@@ -31,6 +31,14 @@
 }
 /* The app underneath does not scroll or show its own scroll bars. */
 :root[data-title-screen="shown"] body { overflow: hidden; }
+/* Notices sit above the title's foot (keys, Planet picture, Start with the
+   title screen), never on it. A world still opening behind the title says so
+   on the title itself, so its "Still opening" notice waits for the map. */
+:root[data-title-screen="shown"] .interaction-notices { bottom: 112px; }
+:root[data-title-screen="shown"] .interaction-notice.is-loading { display: none; }
+@media (max-width: 820px) {
+  :root[data-title-screen="shown"] .interaction-notices { bottom: 168px; }
+}
 
 /* --- the backdrop ------------------------------------------------------- */
 
