@@ -967,11 +967,15 @@ since Delta V16.
 
 ## Speed and memory
 
-- "Rebuild locally" after a terrain edit finishes about four seconds sooner
-  on a Quick world (about 16 s instead of 20 s on a recent Mac under load,
-  against about 24 s for a whole rebuild): the coast far from your edit is
-  kept rather than rebuilt, lake outlets are cut in one pass, and the air
-  over your edit is worked out while its lakes settle.
+- "Rebuild locally" after a terrain edit finishes several seconds sooner on
+  a Quick world (about 17–18 s instead of 20–22 s on a recent Mac under
+  load, against about 25 s for a whole rebuild; wider edits gain the most):
+  the coast far from your edit is kept rather than rebuilt, lake outlets
+  are cut in one pass and worked out on the edited river basins alone, and
+  the air over your edit is worked out while its lakes settle.
+- Every rebuild draws its relief, biome, settlement, landmark, soil and
+  resource maps alongside the rest of its work, about a second sooner on a
+  Quick world.
 - Large worlds lay out their continental crust faster. The same tectonic distance and relief calculations run on each platform.
 
 - On computers with spare memory and cores, city plans and data maps draw
