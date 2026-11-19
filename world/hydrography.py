@@ -263,7 +263,9 @@ def condition_terrain(grid, cfg, elevation: np.ndarray,
         grid, z, L, neighbours=neighbours)
     depth = np.where(L, np.maximum(filled - z, 0.0), 0.0)
     candidate = L & (depth > float(cfg.hydro_depression_epsilon_m))
-    labels, components = label_components(grid, candidate, min_area_km2=0.0)
+    # Only each hollow's cells, id and area are read: their centroids and
+    # extents were measured for nothing on every fill (0.3 s at Quick).
+    labels, components = label_components(grid, candidate, min_area_km2=0.0, describe=False)
     # Component labels are temporary grouping indices. Published identities
     # belong to the ground, so a distant new hollow cannot renumber this one.
     depression_id = np.full(z.shape, -1, dtype=np.int32)

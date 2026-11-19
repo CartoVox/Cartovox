@@ -300,6 +300,25 @@ def test_pictures_drawn_ahead_are_the_ones_written(world, tmp_path_factory, monk
     assert h._drawn_ahead(str(world)) == {}
 
 
+def test_arms_already_on_disk_are_not_drawn_ahead(world, tmp_path_factory, monkeypatch):
+    """A rebuild keeps every realm's arms whose design marker and picture
+    are on disk, so drawing them ahead beside it is work for nothing."""
+    from world import generation_performance
+    kept = tmp_path_factory.mktemp("kept")
+    for name in ("world_config.json", "world_summary.json", "world_lore.json"):
+        (kept / name).write_bytes((world / name).read_bytes())
+    h.write(str(kept))
+    monkeypatch.setattr(generation_performance, "artwork_workers", lambda count, *a: 2)
+    assert h.draw_ahead(str(kept)) == 0
+    # A picture gone from disk is drawn ahead again, and only that one.
+    picture = sorted((kept / "arms").glob("*.png"))[0]
+    picture.unlink()
+    assert h.draw_ahead(str(kept)) == 1
+    h.write(str(kept))
+    assert picture.is_file()
+    assert h._drawn_ahead(str(kept)) == {}
+
+
 def test_no_more_than_two_pictures_are_drawn_ahead_at_once(world, monkeypatch):
     """Four supersampled canvases at once, beside the city plans and the
     first data maps, set a Quick build's peak; two finish before ``write``

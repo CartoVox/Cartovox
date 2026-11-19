@@ -15,25 +15,34 @@ a small part of the land, :func:`rebuild_ground` starts from the saved ground
    outside the footprint it is the saved ground to the byte. A river line the
    edit adds cuts its valley there. The drainage repair then runs again on
    the edited ground, and the lakes whose water or spill path the edited
-   ground reaches cut their outlets again, as a full rebuild cuts them, the
-   first pass on the climate a full rebuild's first pass read
-   (world/basin_outlets.py, :func:`reopened_outlets`, :func:`first_climate`);
-   every other outlet stands as it was cut. The deltas whose rivers run
-   through the edited basins are built again, and new ones at the mouths in
-   them, as a full rebuild builds them (world/delta_building.py,
-   :func:`build_again`); every other delta stands as it was built. The
-   valleys and estuaries the sea drowned within reach of the edited ground
-   are drowned again on it, as a full rebuild
-   drowns them (world/coastal_forms.py, :func:`drown_again`); every other
-   stands as the sea left it. The barriers, lagoons, spits and reefs are
-   laid out on the edited coast and on the saved one, and the saved world
-   takes the difference (world/coastal_deposits.py, :func:`deposit_again`):
-   a system the edit's sand or coast changes is built again whole, and
-   every other stands as the sea built it. Ground the repair or the sea's
-   rise moves just past the edit's basins joins the footprint.
+   ground reaches cut their outlets again, in one pass on the climate a full
+   rebuild's first pass read (world/basin_outlets.py,
+   :func:`reopened_outlets`, :func:`first_climate`); a saved cut that pass
+   opens and does not cut again, away from the moved ground, is put back,
+   and every other outlet stands as it was cut. A full rebuild's second
+   pass, on its final rain, is not run again. The coast's own works are
+   built again only within a valley's reach (world/coastal_forms.MAX_REACH_KM)
+   of the ground the edit moves: the deltas whose rivers run through the
+   edited basins there are built again, and new ones at the mouths there,
+   as a full rebuild builds them (world/delta_building.py,
+   :func:`build_again`); every other delta stands as it was built, its
+   river's new load left to the next whole rebuild. The valleys and
+   estuaries the sea drowned within reach of the edited ground are drowned
+   again on it, as a full rebuild drowns them (world/coastal_forms.py,
+   :func:`drown_again`); every other stands as the sea left it. Where the
+   edited basins meet the sea within that reach, the barriers, lagoons,
+   spits and reefs are laid out on the edited coast and on the saved one,
+   and the saved world takes the difference (world/coastal_deposits.py,
+   :func:`deposit_again`): a system the edit's sand or coast changes is
+   built again whole, and every other stands as the sea built it. Ground
+   the repair or the sea's rise moves just past the edit's basins joins the
+   footprint.
 2. **Climate.** A window around the climate's footprint is solved again with
    the saved world as its boundary (world/local_climate.py); outside it the
-   saved climate is kept, cell for cell.
+   saved climate is kept, cell for cell. When the coast works leave the
+   coast as it was, the edited ground's window is solved beside the lake
+   passes, on the saved ground with the worn edit laid on it: the air reads
+   the edit, not the one-cell outlet channels cut into it.
 3. **Water.** Routed again over the whole world on the worn ground, as the
    last step of every full rebuild routes it. Outside the basins the edit reaches
    the routing, rivers, lakes and basins come out as they were; the routing is
@@ -329,6 +338,50 @@ GLACIAL_FIELDS = ("intensity", "maximum_ice_thickness_m", "ice_flux", "erosion_m
                   "lake_density_per_10000_km2", "fjord_density")
 
 
+def _ice_could_answer(grid, cfg, glacial, pre: np.ndarray, delta: np.ndarray,
+                      lift: np.ndarray, climate, land: np.ndarray) -> bool:
+    """Whether the ice age could reach the edit at all (world/glaciation.py
+    ``Glaciation._extent``), before or after it.
+
+    Ice stands where a sheet spreads from its seeds and the cold phase lets
+    it, or where an alpine glacier's height and summer allow one. The edit
+    moves neither seeds nor reach unless its own cells become a seed; when no
+    ice stood, or could stand, within two cells of the ground it moves (the
+    ice's flow reads its neighbours' surface), both runs of the ice age give
+    the same ice, and the two whole-world runs are not paid for.
+    """
+    from .edit_influence import _dilate
+    from .glaciation import ALPINE_FLOOR_M, ALPINE_WARMEST_C, SHEET_LATITUDE_DEG, SHEET_SEED_C
+    from .sphere import jump_flood_distance
+    near = _dilate(delta != 0, 2)
+    if np.any(np.asarray(glacial.intensity)[near] > 0.0):
+        return True
+    strength = float(np.clip(cfg.glacial_history_strength, 0.0, 2.0))
+    cooling = float(cfg.glacial_max_cooling_c) * strength
+    polar_gain = 0.70 + 0.30 * np.abs(np.sin(grid.lat2d))
+    temp = np.asarray(climate.temp_annual, dtype=float)
+    warmest = np.asarray(climate.temp_warmest, dtype=float)
+    land = np.asarray(land, dtype=bool)
+    # The seeds of the saved run, and the cells the edit could make seeds.
+    present_ice = np.asarray(getattr(climate, "ice_fraction", np.zeros(land.shape)), dtype=float)
+    high = np.abs(grid.lat2d_deg) >= SHEET_LATITUDE_DEG
+    seeds = land & (((pre > 1550.0) & (warmest - cooling < 4.0))
+                    | (high & ((present_ice > 0.16) | (temp - cooling * polar_gain < SHEET_SEED_C))))
+    after = pre + delta
+    if np.any(near & land & (high | ((after > 1550.0) & (warmest - lift - cooling < 4.0)))):
+        return True
+    for ground, summer in ((pre, warmest), (after, warmest - lift)):
+        if np.any(near & land & (ground > ALPINE_FLOOR_M) & (summer - cooling < ALPINE_WARMEST_C)):
+            return True
+    if not seeds.any():
+        return False
+    reach = float(cfg.glacial_sheet_reach_km) * float(np.clip(strength, 0.15, 1.6))
+    distance = jump_flood_distance(grid, seeds)[0]
+    # A sheet stands where it reaches and the cold phase is under 10 °C.
+    cold_phase = np.minimum(temp, temp - lift) - cooling * polar_gain
+    return bool(np.any(near & land & (distance < reach) & (cold_phase < 10.0)))
+
+
 def glaciate_again(grid, cfg, glacial, unworn: np.ndarray, delta: np.ndarray,
                    land: np.ndarray, climate, footprint: np.ndarray, *, tectonics=None,
                    protection: Tuple[Any, Any] = (None, None), held=None
@@ -362,6 +415,8 @@ def glaciate_again(grid, cfg, glacial, unworn: np.ndarray, delta: np.ndarray,
            + np.asarray(glacial.rebound_m, dtype=np.float64))
     lapse = float(getattr(cfg, "lapse_rate_c_per_km", 6.5))
     lift = (np.maximum(pre + delta, 0.0) - np.maximum(pre, 0.0)) / 1000.0 * lapse
+    if not _ice_could_answer(grid, cfg, glacial, pre, delta, lift, climate, land_before):
+        return delta, glacial, None
     edited = SimpleNamespace(
         temp_annual=np.asarray(climate.temp_annual, dtype=np.float64) - lift,
         temp_warmest=np.asarray(climate.temp_warmest, dtype=np.float64) - lift,
@@ -1041,7 +1096,16 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # stands as the last full rebuild built it.
     saved_fans = list(getattr(hyd_saved, "built_deltas", None) or [])
     fan = fan_cells(land.shape, saved_fans)
-    edited = _dilate(masks["water"], 1).reshape(-1)
+    from .coastal_forms import MAX_REACH_KM, lowstand_m
+    reach = int(np.ceil(MAX_REACH_KM / (np.pi * float(grid.radius_km) / grid.h)))
+    # The coast's own works (deltas, barriers, spits, reefs) are built again
+    # only within a valley's reach of the ground the edit moves. An edit far
+    # inland changes the sand its rivers bring them by some per cent, and a
+    # whole rebuild lays them out again; a local one leaves them as the sea
+    # built them, and with them the coast and every map's coastline
+    # (docs/scientific-evidence/v1-38-local-rebuild-2026-11-19).
+    coast_reach = _dilate(delta != 0, reach)
+    edited = (_dilate(masks["water"], 1) & coast_reach).reshape(-1)
     fans_taken = [built for built in saved_fans
                   if edited[np.asarray([built["apex"], *built["cells"]], dtype=np.int64)].any()]
     fans_held = [built for built in saved_fans
@@ -1066,8 +1130,6 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     saved_form = (np.zeros(land.shape) if form is None
                   else np.asarray(form, dtype=np.float64))
     formed = saved_form != 0
-    from .coastal_forms import MAX_REACH_KM, lowstand_m
-    reach = int(np.ceil(MAX_REACH_KM / (np.pi * float(grid.radius_km) / grid.h)))
     # Barriers, lagoons, spits, reefs and atoll islands the sea built
     # (world/coastal_deposits.py) are read off the coast and the sand the
     # rivers bring it, spread along it by the drift. When the edit's basins
@@ -1197,7 +1259,26 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # Then everything the passes moved with it: a river line's valley is cut
     # by them and is in no sculpt, and held ground keeps its saved heights
     # only if the edit's ground comes nowhere near it.
+    # A delta held because it lies past a valley's reach of the edit keeps
+    # its saved ground whatever the passes' arithmetic leaves on it.
+    far_fans = fan_held & ~coast_reach
+    if far_fans.any():
+        before = np.where(far_fans, saved_before, before)
     refuse_held_ground(before != saved_before)
+    # The air reads the worn edit, not the one-cell outlet channels the lake
+    # passes below cut into it: the edited ground's window is solved beside
+    # those passes, on the saved ground with the worn edit laid on it, and
+    # taken at step 2 when the coast it was solved against is the coast they
+    # leave (a delta or a barrier built again moves it).
+    early_air = early_land = None
+    if masks["climate"].any():
+        early_land = np.array(edited_land, dtype=bool, copy=True)
+        early_elev = (old_elev + (before - saved_before)).astype(np.float32).astype(np.float64)
+        early_air = _beside(
+            solve, grid, cfg, saved.clim, old_elev, early_elev, early_land, masks["climate"],
+            old_land=None if np.array_equal(early_land, land) else land, ahead=saved_air,
+            room=int(np.size(land)) * ROUTING_BYTES_PER_CELL)
+        early_elev = None
     protected = np.zeros(land.shape, dtype=bool)
     if wear_protection is not None:
         protected |= wear_protection.mask
@@ -1272,7 +1353,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # stands as the sea left it.
     moved = (delta != 0) | (before != saved_before) | changed
     still_formed = formed & ~drowned_reach(grid, formed, moved, masks["water"], reach)[1]
-    held, within, edited_lakes = incised, None, None
+    held, within = incised, None
     outlets_record = None
     stage(0.2, Text("settling the lakes and their outlets"))
     if changed.any():
@@ -1293,7 +1374,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
 
         # A channel the sea drowned after it was cut stands as the sea left it.
         drowned_cut = incised & (fan_held | still_formed | deposited)
-        held, within, edited_lakes = reopened_outlets(
+        held, within, _water = reopened_outlets(
             grid, changed, incised & ~drowned_cut,
             np.where(drowned_cut, cut_ground, repaired), cut_ground, settle_first)
         held = held | drowned_cut
@@ -1313,8 +1394,18 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                                graben=graben, within=within)
         repaired = first.elevation
         incision = incision + first.change_m
+        # One pass, not a full rebuild's two: the outlets a full rebuild cut
+        # on its final rain are not sought again on the window's. A saved
+        # cut this pass opened and did not cut again, where the moved ground
+        # does not meet it, is put back as it was cut, so its lake stays the
+        # one the saved world drained (0.6 s of a whole-world settle at Quick).
+        restored = incised & ~held & ~(first.change_m < 0.0) & ~_dilate(changed, 1)
+        if restored.any():
+            repaired = np.where(restored, cut_ground, repaired)
+            incision = np.where(restored, cut_ground - base, incision)
         outlets_record = {"lakes_reached": first.report["lakes_considered"],
-                          "reopened_cells": int((incised & ~held).sum()),
+                          "reopened_cells": int((incised & ~held & ~restored).sum()),
+                          "restored_cells": int(restored.sum()),
                           "held_cells": int(held.sum()), "first": first.report}
     # The deltas whose rivers run through the edited basins are built again
     # on the ground the outlets left, before any fan, with new ones at the
@@ -1327,7 +1418,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     delta_published = (saved.published or {}).get("delta_building")
     ground = np.where(fan_held, old_elev, repaired)
     ground_land = read_land | fan_held
-    mouths = masks["water"].copy().reshape(-1)
+    mouths = (masks["water"] & coast_reach).reshape(-1)
     for built in fans_taken:
         mouths[int(built["apex"])] = True
     mouths = mouths.reshape(land.shape)
@@ -1487,7 +1578,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
                            "cells_changed": int(changed.sum()),
                            "cells_held": int((deposited & ~result["systems"]).sum())}
     if (len(deposit_fields) == len(DEPOSIT_FIELDS)
-            and (_dilate(masks["water"], 1) & ~land).any()):
+            and (_dilate(masks["water"] & coast_reach, 1) & ~land).any()):
         from .built_islands import built_mask
         if routed is None:
             routed = mouths_routing(repaired)
@@ -1587,11 +1678,17 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         step("climate: the air around the edit, solved again inside the saved world",
              phase="climate")
         try:
-            clim, record["climate"] = solve(
-                grid, cfg, clim, old_elev, elev, land, masks["climate"], step=step,
-                old_land=None if land is saved_land else saved_land, ahead=saved_air)
+            if early_air is not None and np.array_equal(early_land, land):
+                from .local_climate import report as report_climate
+                clim, record["climate"] = early_air.result()
+                report_climate(step, record["climate"])
+            else:
+                clim, record["climate"] = solve(
+                    grid, cfg, clim, old_elev, elev, land, masks["climate"], step=step,
+                    old_land=None if land is saved_land else saved_land, ahead=saved_air)
         except ValueError as exc:
             raise LocalUnavailable(str(exc)) from exc
+        early_air = None
         saved_air = None
     else:
         clim = copy.copy(clim)
@@ -1615,41 +1712,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
              f"the edit's sand, coast and air reach ({deposits_record['cells_built_again']} "
              "built again); every other stands as the sea built it")
         laid = deposit_edited = deposit_saved = None
-    late_cuts = None
-    final_water = None
-    final_water_ground = None
-
-    def settle_final(ground):
-        nonlocal final_water, final_water_ground
-        final_water = hydrology(ground, land, clim, built_deltas)
-        # This is also the final river pass's inventory, when no outlet
-        # changes the ground. Settling without it would omit lake basin ids.
-        final_water.fill_depressions()
-        final_water.settle_lakes()
-        final_water_ground = np.array(ground, copy=True)
-        return final_water
-
     if within is not None:
-        # The second pass, on the final climate, as a full rebuild's: the
-        # basins its rain fills and the pockets of the old lake floors that
-        # overflow on their own. Built deltas, drowned valleys and coastal
-        # deposits stand; the climate is not solved again for these channels.
-        late = incise_outlets(
-            grid, cfg, elev, land,
-            settle_final,
-            protected=outlet_protected | formed | fans_now | deposited, glacial=glacial,
-            graben=graben, already_cut=incision < 0.0,
-            within=within | edited_lakes | (first.change_m < 0.0))
-        outlets_record["after_climate"] = late.report
-        if late.report["cut_cells"]:
-            elev = np.where(late.change_m < 0.0, late.elevation, elev).astype(
-                np.float32).astype(np.float64)
-            incision = incision + late.change_m
-            late_cuts = late.report
-            take_moved_ground("the lake outlets cut on the final climate")
-        late = None
-        outlets_record["cut_again"] = sum(
-            outlets_record[key]["outcomes"].get("applied", 0) for key in ("first", "after_climate"))
+        outlets_record["cut_again"] = outlets_record["first"]["outcomes"].get("applied", 0)
         step(f"  lake outlets: {outlets_record['lakes_reached']} lakes the edit reaches "
              f"settled again, {outlets_record['cut_again']} cutting their outlets; every other "
              "outlet stands as it was cut")
@@ -1657,14 +1721,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     # 3. Water, routed again on the edited ground without erosion.
     step("hydrology: routing the edited ground and its rain, without erosion",
          phase="hydrology")
-    if final_water is not None and np.array_equal(final_water_ground, elev):
-        # No new outlet cut: finish the exact water state just read, instead
-        # of filling, routing and settling the same terrain a second time.
-        hyd = final_water
-        hyd.trace_rivers()
-    else:
-        hyd = hydrology(elev, land, clim, built_deltas).run(erosion_passes=0)
-    final_water = final_water_ground = None
+    hyd = hydrology(elev, land, clim, built_deltas).run(erosion_passes=0)
     # Reuse belongs to the outlet passes, not the published hydrology or
     # its checkpoint. Release it before the remaining ground stages peak.
     del hyd.local_soil_readings, hyd.local_lake_readings
@@ -1768,12 +1825,6 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             terrain_repair[key] = saved_repair[key]
     if outlets_record is not None:
         terrain_repair["outlet_incision_local"] = outlets_record
-    if late_cuts is not None:
-        coupling["outlet_cuts_after_climate"] = {
-            "cells": late_cuts["cut_cells"], "maximum_cut_m": late_cuts["maximum_cut_m"],
-            "scope": ("Lake outlets the edited basins' water cut on the final climate, one cell "
-                      "wide; the climate was solved on the ground before them "
-                      "(world/basin_outlets.py).")}
 
     record.update({
         "decision": influence.report.get("decision"),

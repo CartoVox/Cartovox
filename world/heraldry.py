@@ -746,8 +746,16 @@ def draw_ahead(world_dir: str, lore: Optional[Mapping[str, Any]] = None,
     from .generation_performance import artwork_workers
     from .heraldry_png import png
     rows = realm_arms(world_dir, lore, summary, seed)
+    folder = os.path.join(world_dir, FOLDER)
     designs = {}
     for row in rows:
+        # Only the pictures ``write`` will draw: a rebuild keeps the arms of
+        # every realm whose design marker and picture are already on disk
+        # (3 s of drawing on the workers beside a local rebuild, for nothing).
+        text = svg(row["spec"], title=f"Arms of {row['name']}: {row['blazon']}")
+        if (_read_text(os.path.join(folder, f"{row['id']}.svg")) == text
+                and os.path.isfile(os.path.join(folder, f"{row['id']}.png"))):
+            continue
         designs.setdefault(_design_key(row["spec"]), row["spec"])
     workers = artwork_workers(min(AHEAD_WORKERS, len(designs)))
     if workers <= 1 or not designs:

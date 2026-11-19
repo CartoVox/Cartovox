@@ -419,11 +419,15 @@ def build_aquifers(grid, elevation, land, *, permeability=None,
         confined = land & (field > PRODUCTIVITY_FLOOR) & (cover < 0.30)
 
     mask = land & (field >= PRODUCTIVITY_FLOOR)
-    label_map, components = label_components(grid, mask)
+    # Each body's own centre and extent are measured below.
+    label_map, components = label_components(grid, mask, describe=False)
 
     bodies = []
     for order, component in enumerate(
             sorted(components, key=lambda row: -row["area_km2"])):
+        if component["area_km2"] < minimum_km2:
+            # Measured before its mask is: most of the pieces are too small.
+            continue
         body = label_map == component["id"]
         body &= mask
         if not body.any() or component["area_km2"] < minimum_km2:

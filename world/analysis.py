@@ -102,19 +102,22 @@ def listed_island_count(areas_km2):
                for area in areas_km2)
 
 
-def label_components(grid, mask, min_area_km2=0.0):
+def label_components(grid, mask, min_area_km2=0.0, *, describe=True):
+    """``describe=False`` leaves out each component's centroid, latitude
+    span and extent (:func:`_describe_components`) for a caller that reads
+    only its cells, id and area; the components come in the same order."""
     cache = getattr(_COMPONENT_SCOPE, 'cache', None)
     if cache is None:
-        return _label_components(grid, mask, min_area_km2)
+        return _label_components(grid, mask, min_area_km2, describe=describe)
     mask = np.ascontiguousarray(mask, dtype=bool)
     # A Grid's cells follow from its width, height and radius, so the mask is
     # all that has to be hashed.
     key = (grid.w, grid.h, float(grid.radius_km), float(min_area_km2), mask.shape,
-           hashlib.sha256(memoryview(mask).cast('B')).digest())
+           hashlib.sha256(memoryview(mask).cast('B')).digest(), bool(describe))
     if key in cache:
         cache.move_to_end(key)
         return _handed_out(cache[key][0])
-    result = _label_components(grid, mask, min_area_km2)
+    result = _label_components(grid, mask, min_area_km2, describe=describe)
     # Include a conservative allowance for each Python record and array header.
     size = result[0].nbytes + sum(row['cells'].nbytes + 2048 for row in result[1])
     if size <= COMPONENT_CACHE_BYTES:
@@ -135,7 +138,7 @@ def _handed_out(result):
     return labels.copy(), [dict(row) for row in rows]
 
 
-def _label_components(grid, mask, min_area_km2=0.0):
+def _label_components(grid, mask, min_area_km2=0.0, *, describe=True):
     """
     Flood-fill connected regions of `mask`, four-connected.
 
@@ -171,7 +174,7 @@ def _label_components(grid, mask, min_area_km2=0.0):
             comps.append({"id": cur, "area_km2": float(areas[cur]), "cells": cells,
                           "n_cells": len(cells)})
         comps = [c for c in comps if c["area_km2"] >= min_area_km2]
-        _describe_components(grid, comps, area)
+        _describe_components(grid, comps, area, describe=describe)
         return lab, comps
 
     # The fill visits every masked cell once in Python, so its state lives
@@ -215,7 +218,7 @@ def _label_components(grid, mask, min_area_km2=0.0):
     lab = np.array(lab, dtype=np.int32).reshape(h, w)
 
     comps = [c for c in comps if c["area_km2"] >= min_area_km2]
-    _describe_components(grid, comps, area)
+    _describe_components(grid, comps, area, describe=describe)
     return lab, comps
 
 
@@ -245,9 +248,9 @@ def label_by_id(grid, ids, min_area_km2=0.0):
     return comps
 
 
-def _describe_components(grid, comps, area):
+def _describe_components(grid, comps, area, *, describe=True):
     """Centroid, latitude span and extent of each component, then largest first."""
-    for c in comps:
+    for c in (comps if describe else ()):
         cells = c["cells"]
         xyz = grid.xyz[cells[:, 0], cells[:, 1]]
         centroid = np.average(xyz, axis=0,

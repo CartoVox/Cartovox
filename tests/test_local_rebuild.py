@@ -600,6 +600,26 @@ def test_a_local_rebuild_holds_the_outlets_outside_the_edited_basins(worlds):
                                   built["elevation"][cut & outside])
 
 
+def test_deltas_and_barriers_past_a_valleys_reach_of_the_edit_stand_as_built(worlds):
+    """The coast's own works are built again only within a drowned valley's
+    reach (world/coastal_forms.MAX_REACH_KM) of the ground the edit moves:
+    past it a delta and a barrier stand as the sea built them, their river's
+    new load left to the next whole rebuild (board item 38, the owner's
+    rule that a local rebuild may differ from a whole one)."""
+    from world.coastal_forms import MAX_REACH_KM
+    from world.edit_influence import _dilate
+    names = ("delta_built_ground", "coastal_deposit_kind")
+    built, local = _fields(worlds.built, *names), _fields(worlds.local, *names)
+    h = built["delta_built_ground"].shape[0]
+    radius = float(json.loads((worlds.built / "world_config.json").read_text()).get(
+        "radius_km", 6371.0))
+    reach = int(np.ceil(MAX_REACH_KM / (np.pi * radius / h)))
+    far = ~_dilate(np.asarray(worlds.influence.delta) != 0, reach)
+    assert far.any()
+    for name in names:
+        np.testing.assert_array_equal(local[name][far], built[name][far], err_msg=name)
+
+
 def _outlet_site(world: Path):
     """A cut lake outlet inland, clear of ice, of the ground the ice age wore
     and of the ground the sea shaped."""

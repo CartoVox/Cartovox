@@ -35,7 +35,7 @@ from __future__ import annotations
 import copy
 import math
 import time
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Mapping, Optional, Tuple
 
 import numpy as np
 
@@ -426,14 +426,22 @@ def solve(grid, cfg, clim, old_elev: np.ndarray, new_elev: np.ndarray,
                    "rain sources and evaporation (change factor)"],
         "seconds": round(seconds, 2),
     }
-    if step is not None:
-        step(f"  climate solved again in a window of {window.rows[1] - window.rows[0]}x"
-             f"{window.cols[1] - window.cols[0]} cells "
-             f"({record['window']['share_of_planet']:.1%} of the planet) in {seconds:.1f} s: "
-             f"rain changed on {record['rain_changed_cells']} cells, "
-             f"temperature on {record['temperature_changed_cells']}, "
-             f"winds on {record['wind_changed_cells']}")
+    report(step, record)
     return out, record
+
+
+def report(step, record: Mapping[str, Any]) -> None:
+    """The line a solve says of itself (:func:`solve`), for a caller that ran
+    it on another thread and says it on its own."""
+    if step is None:
+        return
+    window = record["window"]
+    step(f"  climate solved again in a window of {window['rows'][1] - window['rows'][0]}x"
+         f"{window['columns'][1] - window['columns'][0]} cells "
+         f"({window['share_of_planet']:.1%} of the planet) in {record['seconds']:.1f} s: "
+         f"rain changed on {record['rain_changed_cells']} cells, "
+         f"temperature on {record['temperature_changed_cells']}, "
+         f"winds on {record['wind_changed_cells']}")
 
 
 def _season_statistics(out, mask: np.ndarray, weights: np.ndarray, names) -> None:

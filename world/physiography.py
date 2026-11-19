@@ -668,6 +668,9 @@ def build_physiography(grid, elevation, land, *, moisture=None,
     landmasses_at, coasts = flat(landmass_map), flat(coast_km)
     land_total = max(area[land].sum(), 1.0)
     seam = _seam(grid)
+    if dune_type is not None:
+        from .dune_fields import in_sand_sea
+        sand_sea = in_sand_sea(dune_type)
 
     regions = []
     for order, region in enumerate(sorted(areas, key=lambda r: -areas[r])):
@@ -741,7 +744,9 @@ def build_physiography(grid, elevation, land, *, moisture=None,
                     entry["naming_kind"] = wetland["naming_kind"]
                     entry["label"] = _label_for(
                         form, WETLAND_LABELS[wetland["naming_kind"]])
-        if dune_type is not None and dune_drift is not None and not is_corridor:
+        if (dune_type is not None and dune_drift is not None and not is_corridor
+                and sand_sea.reshape(-1)[cells].any()):
+            # Only a region holding some of a sand sea has one to describe.
             from .dune_fields import field_summary
             mask = np.zeros(labels.shape, dtype=bool)
             mask.reshape(-1)[cells] = True
