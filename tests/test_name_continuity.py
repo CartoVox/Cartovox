@@ -116,6 +116,16 @@ def test_a_culture_survives_its_capital_becoming_a_minor_seat_and_returning():
         before = {"names": named, "sites": sites}
 
 
+def test_a_minor_seats_inherited_culture_respects_the_spoken_languages():
+    site = [4, -25]
+    sites = {"cities": {"s1": site}, "realm_seats": {"C2": site}}
+    before = {"sites": sites, "names": {"cultures": {"C2": "The Ashen"},
+              "etymology": {"realms": {"C2": {"lang": "former"}}}}}
+    named = {"cultures": {}}
+    nc.carry(before, named, sites, spoken={"current"})
+    assert named["cultures"] == {}
+
+
 def test_a_feature_carries_within_its_reach_one_to_one_nearest_first():
     before = {"names": {"lakes": {"K1": "Stillwater", "K2": "Mirror"}},
               "sites": {"lakes": {"K1": [0.0, 0.0], "K2": [0.0, 1.0]}}}

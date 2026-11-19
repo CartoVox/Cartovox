@@ -1388,6 +1388,10 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
         if not isinstance(record, Mapping) and bucket in HEARTH_BUCKETS:
             # A people is named from its capital, in its capital's tongue.
             record = (old_etymology.get("cities") or {}).get(old_id)
+            if record is None:
+                # A former hearth may now seat a minor realm. Its seat's
+                # record still identifies the tongue that named its people.
+                record = (old_etymology.get("realms") or {}).get(old_id)
         lang = record.get("lang") if isinstance(record, Mapping) else None
         return bool(lang) and lang not in speaks
 
