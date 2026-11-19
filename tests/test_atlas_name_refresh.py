@@ -20,6 +20,10 @@ class Handle:
     def progress(self, *args):
         pass
 
+    # Background plates report through the progress that also gives way to
+    # a search or build (world/jobs.py JobHandle.yielding_progress).
+    yielding_progress = progress
+
     def stop_requested(self):
         return False
 

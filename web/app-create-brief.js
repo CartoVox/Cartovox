@@ -313,6 +313,12 @@
             document,
             brief: () => services.worldBriefDomain,
             scanning: () => Boolean(state.isScanning),
+            // A search pressed while its button is held starts by itself
+            // once it is free; the author is told so, with the reason.
+            // (announceInteraction says its words from the catalog.)
+            onQueued: reason => actions.announceInteraction?.('loading',
+              'Your search starts as soon as it can',
+              reason || 'It starts by itself; nothing else is needed.'),
           }).init();
         }
         if (!briefLivePreview && window.AtlasBriefLivePreview) {

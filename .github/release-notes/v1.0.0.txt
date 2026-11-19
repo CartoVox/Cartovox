@@ -14,6 +14,12 @@ since Delta V16.
   it gives the other workspaces back most of the space the two-line notice
   took. Plates are named as you know them ("Aopara"), not by file name with
   "(named + no labels)".
+- When the background plates are finished, the line says "Atlas plates
+  ready" for a few seconds and then fades away by itself; it no longer waits
+  at the foot of every workspace until you close it. A failed atlas still
+  stays until you have read it.
+- Opening the example world shows one "Still opening" message, not two
+  stacked on top of each other.
 - The welcome card and desert tour show Eofordal's current coastline and
   relief. The first-hour guide follows the shipped example through a climate
   reading, a Sketch build, a settlement rename and a terrain edit, with the
@@ -210,6 +216,15 @@ since Delta V16.
 
 ## Create
 
+- Your own search or build always comes first. Pressing Search candidates
+  while a world's atlas plates are still drawing in the background (for
+  about a minute and a half after the example world opens) starts the search
+  at once and it runs at full speed: on the example it finished in 1.6
+  seconds, where before it waited 75 seconds behind the plates. The plates
+  pause while you search or build and carry on afterwards; their line says
+  so. Build is no longer greyed out while plates draw.
+- A search you ask for while the search button is busy is never dropped:
+  it starts by itself as soon as it can, and a message tells you so.
 - A continent count in your description stays applied when you change the seed or preview the world.
 
 - On large screens the twelve candidates take more of the page and their

@@ -599,3 +599,56 @@ def test_background_atlas_drawing_is_one_quiet_line_with_details_on_demand():
     assert result["build"]["title"] == "Building your world"
     assert result["build"]["quiet"] is False and result["build"]["reassured"] is True
     assert result["build"]["tip"] == ""
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_finished_background_atlas_says_so_briefly_then_clears_itself():
+    """Board item 54 (re-audit #10): "Atlas ready" stayed at the foot of every
+    workspace until dismissed. The quiet line says "Atlas plates ready", fades
+    and goes by itself; a failed atlas stays. Background plates never hold
+    Build back: the build starts and the plates pause for it."""
+    result = _run_module("""
+        function node() {
+          const values = new Set(['hidden']);
+          return {classList: {add: v => values.add(v), remove: v => values.delete(v),
+                              contains: v => values.has(v),
+                              toggle(v, f) { f ? values.add(v) : values.delete(v); }},
+                  dataset: {}, style: {}, textContent: ''};
+        }
+        const ids = {};
+        for (const id of ['generation-dock', 'dock-title', 'dock-step', 'dock-clock',
+                          'dock-progress-bar', 'dock-spinner', 'btn-dock-open',
+                          'btn-dock-details', 'btn-dock-dismiss', 'dock-reassurance',
+                          'btn-generate-full', 'btn-quick-preview']) ids[id] = node();
+        const timers = [];
+        const blocked = [];
+        const controller = jobs.create({
+          document: {getElementById: id => ids[id] || null}, body: node(),
+          state: {}, fetch: async () => ({ok: false}),
+          setTimeout: (callback, delay) => { timers.push({callback, delay}); return timers.length; },
+          clearTimeout: () => {},
+          interactionState: {setDisabled: (control, value) => blocked.push(Boolean(value))},
+        });
+        const hidden = () => ids['generation-dock'].classList.contains('hidden');
+        controller.render({world_id: 'w', kind: 'atlas_variants', status: 'running', progress: 40,
+          current_step: 'Drawing the atlas plates · 3 of 12 — Aopara'});
+        const runningBlocks = blocked.slice();
+        controller.render({world_id: 'w', kind: 'atlas_variants', status: 'completed', progress: 100,
+          outputs: {atlas_render: {}}});
+        const done = {title: ids['dock-title'].textContent, hidden: hidden(), timers: timers.length,
+                      first: timers[0] && timers[0].delay};
+        timers.shift().callback();
+        const fading = ids['generation-dock'].classList.contains('is-fading');
+        timers.shift().callback();
+        const gone = hidden();
+        controller.render({world_id: 'w2', kind: 'atlas_variants', status: 'failed', progress: 10,
+          error: 'out of memory'});
+        const failedTimers = timers.length;
+        controller.render({world_id: 'w3', kind: 'generation', status: 'running', progress: 5});
+        return {runningBlocks, done, fading, gone, failedTimers, buildBlocks: blocked.slice(-2)};
+    """)
+    assert result["runningBlocks"] == [False, False]
+    assert result["done"] == {"title": "Atlas plates ready", "hidden": False, "timers": 1, "first": 6000}
+    assert result["fading"] is True and result["gone"] is True
+    assert result["failedTimers"] == 0
+    assert result["buildBlocks"] == [True, True]

@@ -23,6 +23,11 @@
   const CONFLICTING_CONTROLS = Object.freeze([
     'btn-generate-full', 'btn-quick-preview',
   ]);
+  /* How long a finished background atlas says "Atlas plates ready" before
+     the quiet line fades away by itself, and how long the fade takes. It
+     used to stay until dismissed, at the foot of every workspace. */
+  const QUIET_DONE_MS = 6000;
+  const QUIET_FADE_MS = 400;
 
   /* A finished job's file ({url, name}, job-presentation.js) saved through
      a plain link, so the file streams from the server however large it is
@@ -56,6 +61,32 @@
     let initialized = false;
     let restoreToken = 0;
     let heightObserver = null;
+    // The finished quiet line's own clearing (QUIET_DONE_MS).
+    let quietTimer = null;
+    const setTimer = context.setTimeout || ((callback, delay) => setTimeout(callback, delay));
+    const clearTimer = context.clearTimeout || (timer => clearTimeout(timer));
+
+    function cancelQuietClear() {
+      if (quietTimer) clearTimer(quietTimer);
+      quietTimer = null;
+      elements().root?.classList?.remove('is-fading');
+    }
+
+    /* A finished background atlas says so briefly, then fades and goes, as
+       if dismissed; a failure stays until the author has read it. */
+    function clearQuietLater(worldId) {
+      cancelQuietClear();
+      quietTimer = setTimer(() => {
+        elements().root?.classList?.add('is-fading');
+        quietTimer = setTimer(() => {
+          quietTimer = null;
+          if (dock.worldId !== worldId || dock.status !== 'completed') return;
+          dock.dismissed = true;
+          forget();
+          hide();
+        }, QUIET_FADE_MS);
+      }, QUIET_DONE_MS);
+    }
     // The dock folds to one line (title, clock, bar) so a run that takes
     // twenty minutes does not hold the foot of the map: a tester found the
     // World map's corner and toolbar cut off under it. Kept for the session.
@@ -166,6 +197,7 @@
     }
 
     function hide() {
+      cancelQuietClear();
       dock.worldId = null;
       dock.status = null;
       showPicture(null, null);
@@ -205,6 +237,7 @@
       // first-world buttons too) for a minute or two. A failed atlas still
       // says so in full; the step stays behind the line for Details.
       const quiet = copy.atlas && job.status !== 'failed';
+      if (!quiet || job.status !== 'completed') cancelQuietClear();
       el.root.classList.remove('hidden');
       el.root.classList.toggle('is-quiet', quiet);
       el.root.classList.toggle('is-collapsed', !quiet && collapsed());
@@ -225,7 +258,9 @@
       // The quiet line is the step's own head ("Drawing the atlas plates ·
       // 7 of 24"), before the plate's name and stage that follow a dash.
       const head = String(step).split(' — ')[0].trim();
-      el.title.textContent = quiet && running && !waiting && head ? head : copy.title;
+      el.title.textContent = quiet && running && !waiting && head ? head
+        : quiet && job.status === 'completed' && copy.title === t('Atlas ready')
+          ? t('Atlas plates ready') : copy.title;
       el.step.textContent = waiting ? waiting.step : running
         ? (step || t('Working…'))
         : (job.status === 'failed'
@@ -278,7 +313,10 @@
           : job.status === 'failed'
             ? copy.recovery
             : t('Stopped at a safe point. Details shows any partial project kept.');
-      updateConflicts(running);
+      // Background plate drawing holds no build back: the build starts and
+      // the plates pause until it is done (job-presentation.js).
+      updateConflicts(running && !presentation.yieldsToAuthor?.(job.kind));
+      if (quiet && job.status === 'completed' && !quietTimer) clearQuietLater(job.world_id);
       syncHeight();
       // What the dock says, for a surface that shows the same job in place
       // (Create's Build step); its buttons stay the dock's.
@@ -427,6 +465,7 @@
 
     function dispose() {
       if (!initialized) return;
+      cancelQuietClear();
       restoreToken += 1;
       const el = elements();
       el.details?.removeEventListener('click', handlers.details);
@@ -464,5 +503,5 @@
     return controller;
   }
 
-  return { CONFLICTING_CONTROLS, create, downloadFile };
+  return { CONFLICTING_CONTROLS, QUIET_DONE_MS, QUIET_FADE_MS, create, downloadFile };
 }));

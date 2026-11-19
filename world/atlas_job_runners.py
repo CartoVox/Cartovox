@@ -49,10 +49,13 @@ def run_atlas_variants(handle: JobHandle, spec: AtlasVariantsSpec) -> None:
             again = spec.refresh_labels and attempt < LABEL_REFRESH_ATTEMPTS
             source_before = sources(world_dir)
             try:
+                # Drawn in the background: each report is also where the
+                # plates pause for a search or build the author starts
+                # meanwhile (jobs.YIELDING_KINDS).
                 result = render_saved_atlas_variants(
                     world_dir, label_output=spec.label_output,
                     missing_only=spec.missing_only,
-                    progress_callback=handle.progress,
+                    progress_callback=handle.yielding_progress,
                     stop_callback=handle.stop_requested, log_callback=handle.log,
                     quality=spec.quality, only=spec.plates,
                     **({"atlas_options": spec.atlas_options}
@@ -349,7 +352,7 @@ def run_deferred_atlas(handle: JobHandle, spec: DeferredAtlasSpec) -> None:
     world_dir = spec.world_dir
     try:
         result = render_deferred_atlas(
-            world_dir, progress_callback=handle.progress,
+            world_dir, progress_callback=handle.yielding_progress,
             stop_callback=handle.stop_requested, log_callback=handle.log,
             quality=spec.quality, label_output=spec.label_output,
             region_plates=spec.region_plates, region_frame=spec.region_frame,

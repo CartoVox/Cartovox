@@ -62,6 +62,9 @@
       trashData: null,
       isScanning: false,
       isGenerating: false,
+      // The kind of the job isGenerating follows (generation-runner.js);
+      // background plate drawing gives way to a build or a search.
+      generationJobKind: null,
       activeJobId: null,
       activeGeologicHistory: null,
       activeGeologicSnapshot: 0,

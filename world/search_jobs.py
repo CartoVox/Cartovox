@@ -178,10 +178,12 @@ class SearchJobs:
 
         # Use the same gate as world generation and sheet rendering. Reserve
         # under its lock so simultaneous requests cannot both start work.
+        # Background plate drawing does not hold a search back: it pauses
+        # until the search is done (jobs.YIELDING_KINDS).
         with self.gate.lock:
-            if self.gate.occupant() is not None:
+            if self.gate.blocker("candidate_search") is not None:
                 job["queued_at"] = time.time()
-                self.gate.enqueue("candidate_search", job_id, start)
+                self.gate.enqueue("candidate_search", job_id, start, "candidate_search")
             else:
                 self.gate.acquire("candidate_search", job_id, "candidate_search")
                 start()

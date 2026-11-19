@@ -547,6 +547,12 @@
         clearTimers();
       }
 
+      /* The job this page follows is background plate drawing, which gives
+         way to a build the author starts (job-presentation.js). */
+      function yielding() {
+        return Boolean(state.isGenerating && presentation.yieldsToAuthor?.(state.generationJobKind));
+      }
+
       function resetStartFailure(error) {
         presentJob({ kind: 'generation', status: 'failed' });
         state.isGenerating = false;
@@ -620,7 +626,7 @@
 
       async function start(seed, preset, options = {}) {
         if (!initialized || namingPending) return false;
-        if (state.isGenerating) {
+        if (state.isGenerating && !yielding()) {
           elements.generationModal?.classList?.remove('hidden');
           return false;
         }
@@ -634,7 +640,10 @@
         }
         // Remembered inputs from an earlier session are asked about once.
         if (context.confirmRemembered && !await context.confirmRemembered()) return false;
-        if (!initialized || state.isGenerating) return false;
+        if (!initialized || (state.isGenerating && !yielding())) return false;
+        // The build takes this page's one job line from the background
+        // plates, which pause on the server until it is done.
+        if (state.isGenerating) invalidatePoll();
         askToNotify();
 
         const imported = state.terrainImportUpload;
@@ -663,6 +672,7 @@
 
         const version = ++operationVersion;
         state.isGenerating = true;
+        state.generationJobKind = 'generation';
         state.cancelWhenStarted = false;
         const normalizedSeed = context.seedValue?.(seed);
         seed = normalizedSeed === null || normalizedSeed === undefined
@@ -808,7 +818,7 @@
       function attach(worldId, options = {}) {
         if (!initialized || !worldId) return false;
         if (state.isGenerating && state.activeJobId
-            && state.activeJobId !== worldId) {
+            && state.activeJobId !== worldId && !yielding()) {
           return false;
         }
 
@@ -816,6 +826,7 @@
         state.isGenerating = true;
         state.activeJobId = worldId;
         const kind = options.kind || 'generation';
+        state.generationJobKind = kind;
         const stepText = options.startText || t('Setting the world in motion…');
 
         hideLivePreview();
@@ -886,6 +897,7 @@
         const token = pollVersion;
         state.isGenerating = true;
         state.activeJobId = worldId;
+        state.generationJobKind = options.kind || 'generation';
         context.resetDockDismissal?.();
         try {
           if (sessionStorage?.setItem) {
@@ -956,6 +968,7 @@
             if (!currentRequest()) return;
             if (!response.ok) throw new Error(data.error || t('Could not read job status'));
             kind = data.kind || kind;
+            state.generationJobKind = kind;
             if (changesOpenWorld(kind)) {
               // Reload recovery can attach before the open world loads.
               if (!ownedDrawing.some(hold => drawingHolds.has(hold))

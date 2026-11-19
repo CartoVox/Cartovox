@@ -12,6 +12,11 @@
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   const ATLAS_KINDS = new Set(['atlas_deferred', 'atlas_variants', 'atlas_unlabelled']);
+  /* Background plate drawing gives way to what the author asks for next: a
+     search or a build starts beside it and the plates pause until it is
+     done (world/jobs.py YIELDING_KINDS), so it holds no control back. */
+  const YIELDING_KINDS = new Set(['atlas_deferred', 'atlas_variants']);
+  const yieldsToAuthor = kind => YIELDING_KINDS.has(String(kind || ''));
   const OPERATIONS = Object.freeze({
     generation: ['Building your world', 'Your world is ready', 'The world could not be built', 'Build stopped'],
     city_plans: ['Drawing city plans', 'City plans ready', 'City drawing failed', 'City drawing stopped'],
@@ -365,5 +370,5 @@
   }
 
   return { describe, workerWarning, durationRange, timeLeft, plainTimeLeft, buildStage, queueText, stepText,
-    livePicture, WORKER_IDLE_WARNING_SECONDS };
+    livePicture, yieldsToAuthor, WORKER_IDLE_WARNING_SECONDS };
 }));

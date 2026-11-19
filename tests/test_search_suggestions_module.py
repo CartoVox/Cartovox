@@ -113,11 +113,42 @@ def test_describe_does_not_start_a_second_search_while_one_runs():
     assert log == ["clicked btn-create-to-candidates", "settled"]
 
 
-def test_a_disabled_search_button_is_left_alone():
-    log = _run("""
+def test_a_search_asked_for_while_its_button_is_held_waits_and_then_runs():
+    """Board item 54: a held button used to drop the search without a word,
+    so a newcomer pressing Search candidates while the example's plates drew
+    landed on an idle grid. The search waits for the button and starts."""
+    result = _run("""
       nodes['btn-roll-batch'].disabled = true;
       nodes['btn-create-to-candidates'].click();
       await settle(); await settle();
-      console.log(JSON.stringify(log));
+      const waiting = controller.isQueued();
+      const before = log.slice();
+      nodes['btn-roll-batch'].disabled = false;
+      await new Promise(resolve => setTimeout(resolve, 400));
+      console.log(JSON.stringify({before, waiting, log, after: controller.isQueued()}));
     """)
-    assert log == ["clicked btn-create-to-candidates", "settled"]
+    assert result["before"] == ["clicked btn-create-to-candidates", "settled"]
+    assert result["waiting"] is True and result["after"] is False
+    assert result["log"][-1] == "clicked btn-roll-batch"
+
+
+def test_a_press_on_a_search_held_by_aria_disabled_is_queued_not_dropped():
+    result = _run("""
+      nodes['btn-roll-batch'].attributes['aria-disabled'] = 'true';
+      nodes['btn-roll-batch'].click();
+      const waiting = controller.isQueued();
+      delete nodes['btn-roll-batch'].attributes['aria-disabled'];
+      await new Promise(resolve => setTimeout(resolve, 400));
+      console.log(JSON.stringify({waiting, log}));
+    """)
+    assert result["waiting"] is True
+    assert result["log"] == ["held btn-roll-batch", "clicked btn-roll-batch"]
+
+
+def test_a_search_already_running_is_the_one_asked_for():
+    log = _run("""
+      nodes['btn-roll-batch'].attributes['aria-disabled'] = 'true';
+      nodes['btn-roll-batch'].click();
+      console.log(JSON.stringify([...log, controller.isQueued()]));
+    """, scanning=True)
+    assert log == ["clicked btn-roll-batch", False]

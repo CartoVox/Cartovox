@@ -46,6 +46,10 @@ body.has-generation-dock .main-content { padding-bottom: var(--generation-dock-h
 .generation-dock.is-quiet .dock-preview { display: none; }
 .generation-dock.is-quiet .dock-progress { height: 2px; }
 .generation-dock.is-quiet.is-done .dock-text strong { color: var(--ok); }
+/* Finished, the quiet line says "Atlas plates ready" for a few seconds and
+   fades away by itself (generation-jobs.js QUIET_DONE_MS). */
+.generation-dock.is-quiet { transition: opacity calc(var(--dur-3) * 2) var(--ease); }
+.generation-dock.is-quiet.is-fading { opacity: 0; }
 
 /* Create has nothing to do with the open world's atlas: the quiet line
    stays off it, and its foot is not held back for a line it does not show. */

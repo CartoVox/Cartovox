@@ -335,7 +335,11 @@
         if (depth && budget && depth.value !== budget.value) depth.value = budget.value;
         if (depth) depth.disabled = Boolean(state.isScanning) || node('candidate-seed-source')?.value==='list';
         const search = node('btn-roll-batch');
-        setDisabled(search, state.isScanning || state.isGenerating, 'Wait for the current search or build to finish.');
+        // Held only by a search already running (its label says Searching…).
+        // A build or background plate drawing does not hold it: the search
+        // starts beside the plates, which pause for it, or waits its turn
+        // behind a build and says so on the grid (world/jobs.py).
+        setDisabled(search, state.isScanning, 'Wait for the current search to finish.');
         const searchLabel = node('candidate-search-label');
         if (searchLabel) {
           const count = Number(node('candidate-result-count')?.value || 12);

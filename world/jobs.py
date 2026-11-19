@@ -49,12 +49,21 @@ RENDER_KINDS = frozenset({
     "player_atlas", "atlas_pdf",
 })
 PLATE_BATCH_KINDS = frozenset({"atlas_variants", "atlas_deferred"})
+#: Background plate drawing gives way to whatever the author asks for next.
+#: It starts on its own when a world opens or a build ends and draws for a
+#: minute or more; a candidate search pressed meanwhile used to queue behind
+#: it at the memory gate and start only when the last plate was drawn. Work
+#: of any other kind that finds only these at the gate starts at once, and
+#: the plates pause at their next drawing stage until it has finished
+#: (``MemoryGate.wait_while_preempted``, ``JobHandle.give_way``).
+YIELDING_KINDS = PLATE_BATCH_KINDS
 
 
 #: Jobs that run beside a world build rather than taking its turn. A Deep
 #: Time history is a small grid in a folder of its own; it never blocked a
-#: build before it became a background job, and it does not now.
-BESIDE_BUILDS = frozenset({"geologic_history"})
+#: build before it became a background job, and it does not now. Background
+#: plate drawing pauses for the build instead (YIELDING_KINDS).
+BESIDE_BUILDS = frozenset({"geologic_history"}) | YIELDING_KINDS
 
 
 class GenerationCancelled(RuntimeError):
@@ -628,6 +637,46 @@ class JobHandle:
             job = self.job()
             return bool(job and job.get("skip_remaining_atlas"))
 
+    def give_way(self) -> float:
+        """Pause background plate drawing while work the author asked for
+        runs beside it (YIELDING_KINDS); the seconds it paused.
+
+        Called on the job's own thread between drawing stages, where it holds
+        no lock. A stop asked for while paused ends the pause, so the job
+        stops at its next plate as it would have."""
+        gate = self.registry.gate
+        if not gate.preempted(self.registry.name, self.world_id):
+            return 0.0
+        work = gate.occupant_kind()
+        with self.lock:
+            job = self.job()
+            if job is None:
+                return 0.0
+            step = job.get("current_step")
+            job["paused_for"] = work
+            job["current_step"] = (
+                Text("Atlas plates paused for your candidate search; they carry on after it")
+                if work == OCCUPANT_WORDS["candidate_search"] else
+                Text("Atlas plates paused for your other work; they carry on after it"))
+            job["logs"].append(f"[yield] plates paused for {work}")
+        waited = gate.wait_while_preempted(
+            self.registry.name, self.world_id, stop=self.stop_requested)
+        with self.lock:
+            job = self.job()
+            if job is not None:
+                job.pop("paused_for", None)
+                job["current_step"] = step
+                job["paused_seconds"] = round(
+                    float(job.get("paused_seconds") or 0) + waited, 1)
+                job["logs"].append(f"[yield] plates resumed after {waited:.1f} s")
+        return waited
+
+    def yielding_progress(self, fraction: float, message: str) -> None:
+        """``progress`` for background plate drawing: each report, at a plate
+        or a drawing stage's start, is also where it gives way."""
+        self.progress(fraction, message)
+        self.give_way()
+
     def protect(self, note: str) -> None:
         """Withdraw cancellation for the rest of this job.
 
@@ -753,22 +802,75 @@ class MemoryGate:
 
     def __init__(self) -> None:
         self.lock = threading.RLock()
+        #: Told whenever the running work changes, for paused plates.
+        self._changed = threading.Condition(self.lock)
         self._running: dict[tuple[str, str], str] = {}
         self._pending: list[tuple[str, str, Callable[[], None]]] = []
+        #: The kind each queued request will run as (``blocker``).
+        self._pending_kinds: dict[tuple[str, str], str] = {}
         #: How each registry describes one of its jobs (``occupant_card``).
         self._describers: dict[str, Callable[[str], dict[str, Any] | None]] = {}
 
+    def _ordered(self) -> list[tuple[tuple[str, str], str]]:
+        """The running work, background plates last: a queued job waits
+        behind the work that holds it, not behind plates paused for it."""
+        rows = list(self._running.items())
+        return ([row for row in rows if row[1] not in YIELDING_KINDS]
+                + [row for row in rows if row[1] in YIELDING_KINDS])
+
     def occupant(self) -> str | None:
         with self.lock:
-            for (_registry, world_id), _kind in self._running.items():
+            for (_registry, world_id), _kind in self._ordered():
                 return world_id
         return None
+
+    def blocker(self, kind: str = "") -> str | None:
+        """The running work a newcomer of ``kind`` must wait behind, or None.
+
+        Background plate drawing (YIELDING_KINDS) holds back only more
+        plate drawing; anything else starts beside it, and the plates
+        pause until it is done."""
+        with self.lock:
+            for (_registry, key), running in self._ordered():
+                if kind in YIELDING_KINDS or running not in YIELDING_KINDS:
+                    return key
+        return None
+
+    def _preempted(self, registry: str, key: str) -> bool:
+        if self._running.get((registry, key)) not in YIELDING_KINDS:
+            return False
+        return any(kind not in YIELDING_KINDS
+                   for slot, kind in self._running.items() if slot != (registry, key))
+
+    def preempted(self, registry: str, key: str) -> bool:
+        """Whether this background plate job should pause now: work the
+        author asked for is running beside it."""
+        with self.lock:
+            return self._preempted(registry, key)
+
+    def wait_while_preempted(self, registry: str, key: str, *,
+                             stop: Callable[[], bool] | None = None,
+                             poll: float = 0.5) -> float:
+        """Hold a paused plate job until the work it gave way to is done, or
+        ``stop`` says the job is ending; the seconds it waited.
+
+        ``stop`` is asked with the gate's lock released: it reads its own
+        registry, whose lock is taken before the gate's elsewhere."""
+        started = time.monotonic()
+        while True:
+            if stop is not None and stop():
+                break
+            with self._changed:
+                if not self._preempted(registry, key):
+                    break
+                self._changed.wait(poll)
+        return time.monotonic() - started
 
     def occupant_kind(self) -> str:
         """The running high-memory work's kind in words, for a log line.
         Reads no registry, so a registry may call it holding its own lock."""
         with self.lock:
-            for (registry, _key), kind in self._running.items():
+            for (registry, _key), kind in self._ordered():
                 kind = registry if kind == "starting" else kind
                 return OCCUPANT_WORDS.get(kind, str(kind).replace("_", " "))
         return "other work"
@@ -787,7 +889,7 @@ class MemoryGate:
         registry calls the gate while holding that lock.
         """
         with self.lock:
-            running = list(self._running.items())
+            running = self._ordered()
             describers = dict(self._describers)
         for (registry, key), kind in running:
             card: dict[str, Any] = {"id": key, "registry": registry,
@@ -804,22 +906,35 @@ class MemoryGate:
     def acquire(self, registry: str, world_id: str, kind: str) -> None:
         with self.lock:
             self._running[(registry, world_id)] = kind
+            self._changed.notify_all()
 
     def enqueue(self, registry: str, world_id: str,
-                start: Callable[[], None]) -> None:
+                start: Callable[[], None], kind: str = "") -> None:
         with self.lock:
             self._pending.append((registry, world_id, start))
+            self._pending_kinds[(registry, world_id)] = kind
 
     def release(self, registry: str, world_id: str) -> None:
+        starts = []
         with self.lock:
             self._running.pop((registry, world_id), None)
-            if self._running or not self._pending:
-                return
-            next_registry, next_world_id, start = self._pending.pop(0)
-            # Mark the successor as the occupant before its thread exists so
-            # a second release racing this one cannot start a third job.
-            self._running[(next_registry, next_world_id)] = "starting"
-        start()
+            self._changed.notify_all()
+            # The queue starts in order while nothing holds its head back:
+            # a search queued behind a build starts when the build ends,
+            # even with background plates still paused beside it.
+            while self._pending:
+                next_registry, next_world_id, start = self._pending[0]
+                kind = self._pending_kinds.get((next_registry, next_world_id), "")
+                if self.blocker(kind) is not None:
+                    break
+                self._pending.pop(0)
+                self._pending_kinds.pop((next_registry, next_world_id), None)
+                # Mark the successor as the occupant before its thread exists
+                # so a second release racing this one cannot start a third job.
+                self._running[(next_registry, next_world_id)] = kind or "starting"
+                starts.append(start)
+        for start in starts:
+            start()
 
     def pending(self) -> list[tuple[str, str]]:
         with self.lock:
@@ -831,6 +946,7 @@ class MemoryGate:
         with self.lock:
             self._pending = [entry for entry in self._pending
                              if entry[:2] != (registry, world_id)]
+            self._pending_kinds.pop((registry, world_id), None)
 
 
 MEMORY_GATE = MemoryGate()
@@ -1175,10 +1291,7 @@ class JobRegistry:
         return {"status": "cancelling", "world_id": world_id}, 200
 
     def _drop_pending(self, world_id: str) -> None:
-        with self.gate.lock:
-            self.gate._pending = [
-                row for row in self.gate._pending
-                if not (row[0] == self.name and row[1] == world_id)]
+        self.gate.cancel_pending(self.name, world_id)
 
     # -- launching --------------------------------------------------------
 
@@ -1214,7 +1327,7 @@ class JobRegistry:
             self._checkpoints[spec.world_id] = checkpoint
             occupant = None
             if spec.memory_class == HIGH_MEMORY:
-                occupant = self.gate.occupant()
+                occupant = self.gate.blocker(spec.kind)
             if occupant is not None:
                 # The log says what the occupant is, not only its id: a
                 # search id read as an opaque hash in the build window.
@@ -1230,7 +1343,7 @@ class JobRegistry:
                     f"{job['memory']['note']}")
                 self.gate.enqueue(
                     self.name, spec.world_id,
-                    lambda: self._start(spec, checkpoint))
+                    lambda: self._start(spec, checkpoint), spec.kind)
                 checkpoint.write(job, force=True)
                 response = {"status": "queued", "world_id": spec.world_id,
                             "queued_behind": occupant}
@@ -1361,7 +1474,7 @@ class RenderJobRegistry:
                 "statement": statement,
                 "memory": memory_budget(memory_estimate_bytes),
             }
-            occupant = self.gate.occupant()
+            occupant = self.gate.blocker(self.name)
         if occupant is not None:
             with self.lock:
                 job = self.jobs[world_id]
@@ -1370,7 +1483,8 @@ class RenderJobRegistry:
                 job["queued_at"] = time.time()
                 job["current_step"] = Text("Waiting for other work to finish")
             self.gate.enqueue(
-                self.name, world_id, lambda: self._start(world_id, name, runner))
+                self.name, world_id, lambda: self._start(world_id, name, runner),
+                "render_studio")
             return {"status": "queued", "name": name,
                     "queued_behind": occupant}, 202
         self._start(world_id, name, runner)

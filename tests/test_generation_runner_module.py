@@ -792,7 +792,9 @@ def test_navigation_aborts_only_the_pending_poll_and_a_cancelled_navigation_can_
     assert result["afterNavigation"]["errors"] == []
     assert result["afterNavigation"]["aborted"] is True
     assert result["afterNavigation"]["state"] == {
-        "isGenerating": True, "activeJobId": "world-reload"}
+        "isGenerating": True, "activeJobId": "world-reload",
+        # The kind followed, so background plates can give way (item 54).
+        "generationJobKind": "generation"}
     assert "Lost touch" not in result["afterNavigation"]["step"]
     assert result["afterRetry"]["errors"] == ["Poll error:"]
     assert result["afterRetry"]["aborted"] is False

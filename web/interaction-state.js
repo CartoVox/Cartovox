@@ -618,6 +618,14 @@
   const ACTIVITY_SHOW_AFTER_MS = 600;
 
   const activityState = new WeakMap();
+  // Tracked waits that may hold a notice, oldest first, per document.
+  const noticeQueues = new WeakMap();
+
+  function noticeHolders(doc) {
+    const key = doc || globalThis;
+    if (!noticeQueues.has(key)) noticeQueues.set(key, []);
+    return noticeQueues.get(key);
+  }
 
   function activityFor(doc) {
     if (!doc?.body) return null;
@@ -813,11 +821,18 @@
     const regions = list(options.region).map(busyRegion);
     const noticeOptions = options.notice === false ? null : (options.notice || {});
     let notice = null;
+    // One held notice at a time: a wait inside another (the example's open
+    // runs the world's own open) is said by the outer one alone. Opening
+    // the example stacked "Still opening the example world" over "Still
+    // opening this world".
+    const holder = {};
+    const holders = noticeOptions ? noticeHolders(doc) : null;
+    holders?.push(holder);
     const tick = () => {
       const elapsed = Date.now() - started;
       controls.forEach(control => control.tick(elapsed));
       options.onTick?.(elapsed);
-      if (noticeOptions && !notice
+      if (noticeOptions && !notice && holders[0] === holder
           && elapsed >= Number(noticeOptions.after ?? BUSY_NOTICE_AFTER_MS)) {
         notice = notify(doc, {
           kind: 'loading',
@@ -833,6 +848,7 @@
     } finally {
       clearInterval(ticker);
       notice?.remove();
+      if (holders?.includes(holder)) holders.splice(holders.indexOf(holder), 1);
       regions.forEach(restore => restore());
       controls.forEach(control => control.restore());
       endActivity();

@@ -401,6 +401,7 @@ def test_a_deferred_run_that_draws_the_last_plate_binds_the_requested_book(tmp_p
         def __init__(self):
             self.lines, self.done, self.fields = [], None, {}
         progress = staticmethod(lambda *_a: None)
+        yielding_progress = progress
         stop_requested = staticmethod(lambda: False)
 
         def log(self, line):
