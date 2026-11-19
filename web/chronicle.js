@@ -343,7 +343,7 @@ function chronicleContext() {
    the button that opened the context, found again after any re-render. */
 let contextOpener = null;
 
-function setChronicleContext(name, {focus = null, opener = null} = {}) {
+function setChronicleContext(name, {focus = null, opener = null, reveal = true} = {}) {
   const el = chronicleElements();
   const next = CONTEXTS.includes(name) ? name : 'read';
   state.chronicleContext = next;
@@ -356,7 +356,7 @@ function setChronicleContext(name, {focus = null, opener = null} = {}) {
   if (el.panel) {
     el.panel.dataset.chronicleContext = next;
     // A collapsed panel opens for the context it was asked to show.
-    if (el.panel.classList?.contains('is-panel-collapsed')) {
+    if (reveal && el.panel.classList?.contains('is-panel-collapsed')) {
       el.panel.querySelector?.(':scope > .panel-collapse-bar button')?.click();
     }
   }
@@ -594,7 +594,7 @@ async function loadHistoricalMap(options = {}) {
     state.chronicleEraEditId = null;
     clearChronicleEventForm();
     contextOpener = null;
-    setChronicleContext('read');
+    setChronicleContext('read', {reveal: false});
   }
   const turn = ++chronicleTurn;
   try {
