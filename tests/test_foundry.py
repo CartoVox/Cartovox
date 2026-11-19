@@ -162,11 +162,12 @@ class StudioQualityGuardTests(unittest.TestCase):
           const brief={theme:'Keep the next world'};state.activeBrief=brief;
           await openWorld();
           return {sameBrief:state.activeBrief===brief,
-            loads:calls.filter(call=>call[0]==='loadSettingsSchema'),
+            loads:calls.filter(call=>call[0]==='loadSettingsSchema').map(
+              ([name,{signal,...options}])=>[name,options,signal instanceof AbortSignal && !signal.aborted]),
             savedConfig:state.activeWorldData.resolved_config};
         """)
         self.assertTrue(result['sameBrief'])
-        self.assertEqual(result['loads'], [['loadSettingsSchema', {'reset': True}]])
+        self.assertEqual(result['loads'], [['loadSettingsSchema', {'reset': True}, True]])
         self.assertEqual(result['savedConfig'],
                          {'width': 120, 'height': 60, 'moisture_iterations': 2})
 
