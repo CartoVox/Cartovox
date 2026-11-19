@@ -60,7 +60,14 @@ def test_a_tongue_page_says_a_line_in_the_tongue(atlas_page):
             box.get_by_role("button", name="Say it").click()
         body = said.value.json()
         result = page.locator("[data-tongue-say-result]")
-        expect(result.locator(".tongue-say-line")).to_have_text(body["line"])
+        spoken = result.locator(".tongue-say-line")
+        expect(spoken).to_be_visible()
+        # Folded Help notes can add an Explain button beside the words.
+        assert spoken.evaluate("""line => {
+          const prose = line.cloneNode(true);
+          prose.querySelectorAll('button.hint-mark').forEach(mark => mark.remove());
+          return prose.textContent;
+        }""") == body["line"]
         expect(result.locator(".tongue-say-words li")).to_have_count(len(body["words"]))
         expect(result).to_contain_text("Westhaven")
         image = result.locator(".ms-tongue-figure img")
