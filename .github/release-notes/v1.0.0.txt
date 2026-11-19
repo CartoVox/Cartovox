@@ -1128,6 +1128,8 @@ since Delta V16.
   shows your world's own relief map round the town it starts in (and the
   place it is bound for), its three opening hooks and one Start this
   campaign button, in place of a block of small print.
+- The travel journal explains when you can change the road seed and when
+  its encounter rolls are ready to download.
 - Travel now opens on a journey already drawn, from the capital to its
   nearest port (or its nearest neighbour where there are no ports), rather
   than an empty planner; choose any two places to plan your own.
