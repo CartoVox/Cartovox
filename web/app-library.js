@@ -270,7 +270,7 @@
             state.activeWorldData = world;
             services.voxelViewer.syncWorld();
             actions.refreshNationBriefVocabulary(world.id);
-            if (changedWorld) actions.setMapMeasureEnabled(false);
+            if (changedWorld || fresh) actions.setMapMeasureEnabled(false);
             else actions.refreshMapMeasurementVisibility();
             await services.mapMeasurementDomain?.reload?.();
             state.previewReturnWorldId = null;
@@ -319,6 +319,11 @@
             if (fresh) {
               // Its home view, or the catalogue's default when it names none --
               // never the layer the last world was left on.
+              // Close the previous world's tools before exposing this map.
+              // Slower panel reads must leave any tool the author opens alone.
+              services.worldPanelDomain.closeAllWorldTools();
+              state.loreOverlayEnabled = false;
+              actions.renderLoreOverlay();
               services.mapCatalogDomain.forgetView?.(world.id);
               state.activeLayer = null;
             }
@@ -353,12 +358,6 @@
                 actions.renderWorldDashboard(world);
               } catch (error) {
                 console.warn('The flat world dashboard is partial:', error);
-              }
-              if (fresh) {
-                services.worldPanelDomain.closeAllWorldTools();
-                actions.setMapMeasureEnabled(false);
-                state.loreOverlayEnabled = false;
-                actions.renderLoreOverlay();
               }
               if (options.restoreTab !== false
                   && (state.primaryNavigationRevision || 0) === openingNavigationRevision) {
@@ -399,16 +398,7 @@
             services.syncSafetyDomain.clear();
             services.notesInboxDomain.clear();
             actions.loadAtlasPlates();
-            if (fresh) {
-              services.worldPanelDomain.closeAllWorldTools();
-              actions.setMapMeasureEnabled(false);
-              // The overlay choice stays saved for when the author turns it on
-              // again; it just does not greet them on open.
-              state.loreOverlayEnabled = false;
-              actions.renderLoreOverlay();
-            } else {
-              actions.restoreWorldPanelArrangement();
-            }
+            if (!fresh) actions.restoreWorldPanelArrangement();
 
             // A region world opens on its region (continent-maps.js).
             if (fresh) window.AtlasContinentMaps?.instance?.openHome(world);

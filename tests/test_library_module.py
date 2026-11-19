@@ -633,6 +633,7 @@ def test_world_open_waits_for_assets_and_respects_navigation_during_loading():
       const calls=[];let ready;
       state.savedWorlds=[{id:'saved',name:'Saved'}];state.primaryNavigationRevision=1;
       state.activeWorldId=null;
+      services.worldPanelDomain={closeAllWorldTools:()=>calls.push(['closeTools'])};
       document.getElementById=()=>null;
       elements.headerSeedInput={};elements.activeWorldTitle={};
       services.workspaceAssets={ensure:group=>{calls.push(['assets',group]);return new Promise(resolve=>ready=resolve);}};
@@ -659,6 +660,8 @@ def test_world_open_waits_for_assets_and_respects_navigation_during_loading():
     fetches = [call for call in result['calls'] if call[0] == 'fetch']
     assert fetches == [['fetch','/api/worlds/saved?part=head'],['fetch','/api/worlds/saved']]
     assert result['calls'].index(['fetch','/api/worlds/saved']) > result['calls'].index(['loadMapCatalog'])
+    assert result['calls'].count(['closeTools']) == 1
+    assert result['calls'].index(['closeTools']) < result['calls'].index(['loadMapCatalog'])
     assert result['whole']
     assert ['editor','saved'] in result['calls']
     assert not any(call[0] == 'tab' for call in result['calls'])
