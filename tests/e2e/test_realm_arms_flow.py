@@ -36,9 +36,9 @@ def test_arms_are_shown_changed_refused_and_kept(atlas_page, tmp_path):
     # A metal on the colour is fine: drawn, blazoned, and kept as the realm's arms.
     page.locator('#le-arms-charge-tincture').select_option('or')
     expect(blazon).to_have_text('Gules, an anchor or.')
-    page.evaluate("window.__atlasInterfaceLanguage.set('fr')")
+    page.evaluate("() => { void window.__atlasInterfaceLanguage.set('fr'); }")
     expect(blazon).to_have_text('De gueules à l’ancre d’or.')
-    page.evaluate("window.__atlasInterfaceLanguage.set('en')")
+    page.evaluate("() => { void window.__atlasInterfaceLanguage.set('en'); }")
     expect(blazon).to_have_text('Gules, an anchor or.')
     expect(page.locator('#le-arms-keep')).to_be_enabled()
     arms.screenshot(path=str(tmp_path / 'arms-editor.png'))
