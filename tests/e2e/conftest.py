@@ -354,7 +354,7 @@ class AtlasBrowserPage:
           && state.activeWorldData?.manifest?.health?.maps_stale !== true""",
                                     timeout=timeout * 1000)
 
-    def reload(self) -> None:
+    def reload(self, *, wait_for_settled: bool = True) -> None:
         """Reload deliberately without treating superseded fetches as faults."""
         self.failures.ignore_navigation_aborts = True
         try:
@@ -363,7 +363,8 @@ class AtlasBrowserPage:
             self.failures.ignore_navigation_aborts = False
         self.page.locator("#archive-grid article.world-card").first.wait_for(
             state="visible")
-        self.wait_until_settled()
+        if wait_for_settled:
+            self.wait_until_settled()
 
     def wait_until_settled(self) -> None:
         """Wait for atlas:ready: the Library, the world a reload reopens

@@ -16,15 +16,17 @@ def test_resume_while_the_app_reopens_the_world_shows_one_notice(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     world_id = page.evaluate("() => state.activeWorldId")
-    details, held = [], []
+    heads, details, held = [], [], []
+    detail_url = f"{atlas_page.server.url.rstrip('/')}/api/worlds/{world_id}"
+    page.on("request", lambda req: details.append(req.url) if req.url == detail_url else None)
 
     def slow_detail(route):
-        # Only the world's own detail read, held until the notice is on show.
-        details.append(route.request.url)
+        # Hold the first read before the map opens so Resume can join it.
+        heads.append(route.request.url)
         held.append(route)
 
-    page.route(f"**/api/worlds/{world_id}", slow_detail)
-    atlas_page.reload()
+    page.route(detail_url + "?part=head", slow_detail)
+    atlas_page.reload(wait_for_settled=False)
     # The app is reopening the world on its own; Resume asks for it again.
     resume = page.locator(f'[data-ui-action="open-world"][data-world-id="{world_id}"]').first
     resume.wait_for(state="visible")
@@ -39,6 +41,7 @@ def test_resume_while_the_app_reopens_the_world_shows_one_notice(atlas_page):
       document.getElementById('active-world-title')?.textContent
         ?.includes('Meridian Test World')
     """)
+    atlas_page.wait_until_settled()
     assert notices.count() == 0
     # One open, one detail read: the panels were not filled twice.
-    assert len(details) == 1
+    assert len(heads) == len(details) == 1
