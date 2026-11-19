@@ -63,8 +63,8 @@
   const LAND_STOPS = [
     [0.0, [128, 158, 106]], [150.0, [150, 172, 112]], [400.0, [176, 184, 122]],
     [900.0, [192, 176, 122]], [1600.0, [186, 154, 112]], [2400.0, [168, 132, 104]],
-    [3200.0, [150, 124, 112]], [4200.0, [176, 168, 168]], [5200.0, [238, 242, 246]],
-    [9000.0, [255, 255, 255]],
+    [3200.0, [150, 124, 112]], [4200.0, [176, 168, 168]], [5200.0, [199, 207, 211]],
+    [9000.0, [222, 228, 230]],
   ];
   const SEA_STOPS = [
     [-11000.0, [6, 18, 46]], [-6000.0, [12, 32, 70]], [-4000.0, [20, 50, 96]],
@@ -74,7 +74,7 @@
   /* Land below sea level -- a dry hollow the ocean does not reach -- in its
      own band, as every saved map draws it:
      world/map_appearance.below_sea_land_colour(LAND_STOPS). */
-  const BELOW_SEA_LAND = [96, 125, 74];
+  const BELOW_SEA_LAND = [134, 111, 65];
   /* How long the field must rest before the sea is flooded again. */
   const WATER_DELAY_MS = 120;
   const MAX_LUT_WIDTH = 1600;

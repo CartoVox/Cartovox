@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 from PIL import ImageColor
 
-APPEARANCE_VERSION = 2
+APPEARANCE_VERSION = 3
 DEFAULT_MAP_STYLE = "natural"
 
 LAND_RAMP_STOPS = (
@@ -20,8 +20,8 @@ LAND_RAMP_STOPS = (
     (2400.0, (168, 132, 104)),
     (3200.0, (150, 124, 112)),
     (4200.0, (176, 168, 168)),
-    (5200.0, (238, 242, 246)),
-    (9000.0, (255, 255, 255)),
+    (5200.0, (199, 207, 211)),
+    (9000.0, (222, 228, 230)),
 )
 
 
@@ -90,9 +90,9 @@ def sea_colour_depth(elevation, shallows=DEFAULT_SHALLOWS):
 #: The shelf as a bathymetric chart draws it (``shelf_step``): the depths
 #: the shelf's tone runs between at the coast and at its edge, where the
 #: step down starts and ends, and the depth the slope below it takes.
-SHELF_COAST_M = 25.0
-SHELF_EDGE_M = 115.0
-SHELF_BREAK_M = (160.0, 420.0)
+SHELF_COAST_M = 105.0
+SHELF_EDGE_M = 205.0
+SHELF_BREAK_M = (100.0, 260.0)
 SLOPE_M = 750.0
 
 
@@ -129,7 +129,7 @@ _SEA_DEPTHS = [value for value, _ in SEA_RAMP_STOPS]
 MAP_STYLES = {
     "natural": {
         "label": "Natural", "note": "Sage lowlands, sandstone ridges and deep teal seas.",
-        "land": ["#7f9f80", "#a3b38c", "#c2c29b", "#d3c5a3", "#c4aa88", "#aa8d78", "#a39a91", "#c4c6bd", "#eceee5", "#fafbf7"],
+        "land": ["#7f9f80", "#a3b38c", "#c2c29b", "#d3c5a3", "#c4aa88", "#aa8d78", "#a39a91", "#b9bcb5", "#cbd4d4", "#dee5e4"],
         # The shallowest water a step deeper than the near-white it was, so
         # a broad shelf reads as sea under the shelf glow, not as a blotch.
         "sea": ["#101f35", "#19374a", "#22546a", "#307387", "#508f9c", "#76acb4", "#9cc4c6", "#b7d5d2"],
@@ -418,6 +418,11 @@ def below_sea_land_colour(land_stops):
     """The colour land below the datum is drawn in under these land stops."""
     lab = _to_oklab(np.asarray([land_stops[0][1]], dtype=float)[:, :3])
     lab[:, 0] -= BELOW_SEA_LAND_DARKEN
+    # Give dry hollows an earthy ochre cast. Neutral print palettes keep
+    # their own ink, and a saturated palette retains its original character.
+    chroma = min(1.0, float(np.hypot(lab[0, 1], lab[0, 2])) / .08)
+    lab[0, 1] = lab[0, 1] * (1 - .65 * chroma) + .028 * chroma
+    lab[0, 2] = lab[0, 2] * (1 - .35 * chroma) + .030 * chroma
     return np.clip(_from_oklab(lab)[0], 0.0, 255.0)
 
 

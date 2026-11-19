@@ -65,7 +65,8 @@ BLEED = 2
 #: one tone with a crisp edge (``_sea_tone``), quiet under the data maps;
 #: the rainfall, natural colour and measures as tiles
 #: (map_tile_views.FIELD_MAPS, MEASURE_MAPS).
-VERSION = 20
+#: 21: thinner glacier margins and muted shelves following the drawn coast.
+VERSION = 21
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -267,6 +268,7 @@ def _source(world_dir: str, stamp: str):
     from .sea_basins import land_heights
     coast_cells = land_heights(source) > 0
     source.coast_sign = _sign_field(coast_cells)
+    source.shelf_reach = _shelf_reach(coast_cells)
     source.lake_sign = _sign_field(source.displayed.lake)
     source.saved_lake_sign = _sign_field(source.lake)
     sea_floor = source.elevation if source.walls is None else source.walls.sea_floor
@@ -294,9 +296,6 @@ def _source(world_dir: str, stamp: str):
         lit_ground = lit_ground + np.where(coast_cells, np.maximum(source.ice_thickness, 0.0), 0.0)
     source.light = relief_light.cell_terms(
         lit_ground, coast_cells, np.maximum(2 * dlat_km * np.cos(latitude), 1e-3), dlat_km)
-    # The ice sheets' edge as the coast's is drawn: a smoothed sign, crisp.
-    source.ice_sign = (None if source.ice_thickness is None
-                       else _sign_field(np.asarray(source.ice_thickness) > 0.0))
     # Keep one world only: native fields can be large on ordinary laptops.
     _SOURCES.clear()
     _SOURCES[key] = source
@@ -1024,30 +1023,31 @@ def _edge_reader(sx, sy, columns: int, scale: float, fallback, salt: int = 0):
     return read
 
 
-#: The ice a relief washes fully white (world/ice_sheets.py
-#: ``wash_ice_sheets``): an ice sheet is drawn as ice to its edge.
-ICE_EDGE_M = 300.0
-
-
-def _crisp_ice(source, continuous, scale: float):
-    """The ice sheets' thickness at a tile's pixels, with a crisp edge.
-
-    Read as it was, a smooth thickness washed the ground white over its
-    first 300 m, so an ice cap's edge was a white haze a cell or two wide
-    at every zoom. Here the edge is where the ice cells' smoothed sign
-    crosses zero, anti-aliased over about a pixel, and the ice inside it is
-    at least ICE_EDGE_M thick to the eye. The saved thickness is unchanged.
-    """
-    if source.ice_thickness is None or getattr(source, "ice_sign", None) is None:
+def _surface_ice(source, continuous):
+    """Snow and ice thin at the glacier margin as the saved thickness does."""
+    if source.ice_thickness is None:
         return None
-    if not np.any(source.ice_thickness > 0):
-        return continuous(source.ice_thickness)
-    inside = np.clip(0.5 + continuous(source.ice_sign) * max(scale, 1.0) / 1.4, 0.0, 1.0)
-    thickness = np.maximum(continuous(source.ice_thickness), ICE_EDGE_M)
-    return np.where(inside > 0, thickness * inside, 0.0).astype(np.float32)
+    return np.maximum(continuous(source.ice_thickness), 0.0)
 
 
-def _sea_tone(z_sea, z_floor, shallows: str, *, quiet: bool = False):
+def _shelf_reach(land):
+    """Distance to shore in source cells, bounded to the drawn shelf.
+
+    Wrap the longitude seam before measuring, so adjacent tiles sample one
+    distance field. Half a cell puts zero at the shore between cell centres.
+    """
+    import cv2
+    reach = max(1.0, land.shape[1] / 240.0)
+    if not land.any():
+        return np.full(land.shape, reach + 1, dtype=np.float32)
+    pad = int(np.ceil(reach)) + 2
+    sea = np.pad(~land, ((0, 0), (pad, pad)), mode="wrap")
+    distance = cv2.distanceTransform(sea.astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    distance = distance[:, pad:-pad] - .5
+    return np.clip(distance, -.5, reach + 1).astype(np.float32)
+
+
+def _sea_tone(z_sea, z_floor, shallows: str, *, quiet: bool = False, shore_weight=None):
     """The depth a tile's sea is coloured as, or None where its look draws
     no shelf (only Shelf glow does). ``z_sea`` is the floor the tile draws,
     with its finer relief (world/seafloor_detail.py); ``z_floor`` the same
@@ -1059,8 +1059,8 @@ def _sea_tone(z_sea, z_floor, shallows: str, *, quiet: bool = False):
     ``shelf_step`` draws one tone to a crisp edge instead of the softened
     floor's haze across the break. ``quiet`` (a data map): the shelf one
     calm tone and the open sea no paler than QUIET_SEA_M. Only the colour
-    moves; the floor the tile is lit by, and every saved depth, are
-    unchanged.
+    moves. The optional coastal weight fades shallow shoals into open water
+    with distance from the shore. Lighting still reads the original floor.
     """
     if shallows != "glow":
         return None
@@ -1070,6 +1070,8 @@ def _sea_tone(z_sea, z_floor, shallows: str, *, quiet: bool = False):
     # Pixels from the isobath, positive on the shelf.
     across = (z_floor - SHELF_EDGE_M) / np.maximum(np.hypot(gx, gy), 1e-3)
     inside = np.clip(np.nan_to_num(0.5 + across, nan=0.0), 0.0, 1.0)
+    if shore_weight is not None:
+        inside *= shore_weight
     if quiet:
         shelf = np.full(z_sea.shape, QUIET_SHELF_M, dtype=np.float32)
         open_sea = np.minimum(z_sea, QUIET_SEA_M)
@@ -1279,10 +1281,19 @@ def _draw(source, view: str, bounds: dict, options: dict):
     look = load_presentation(source.world_dir)
     style, shallows = look["map_style"], look["shallows"]
     ground = categorical(source.ground_surface) if source.ground_surface is not None else None
-    # The shelf one tone to a crisp edge, quiet under a data map; None
-    # where the look draws no shelf. The natural colour draws its own water.
-    sea_tone = (None if satellite_look or view == "natural_colour" or view in _tile_views.FLOW_VIEWS
-                else _sea_tone(z_sea, z_floor, shallows, quiet=view != "relief"))
+    # Only Shelf glow draws a coastal shelf. Natural colour and the flow
+    # views use their own water.
+    sea_tone = None
+    if (shallows == "glow" and not satellite_look and view != "natural_colour"
+            and view not in _tile_views.FLOW_VIEWS):
+        # Anchor the inner margin to the same shaped coast as the vector
+        # ink. Farther out, shoals fade with distance as well as depth.
+        width_cells = max(1.0, source.columns / 240.0)
+        distance = np.maximum(continuous(source.shelf_reach), -shore / 1.4)
+        fade = np.clip(distance / width_cells, 0.0, 1.0)
+        weight = 1.0 - fade * fade * (3.0 - 2.0 * fade)
+        sea_tone = _sea_tone(z_sea, z_floor, shallows, quiet=view != "relief",
+                             shore_weight=weight)
     shown = land if built is None else (land | built)
     if view == "relief":
         satellite = None
@@ -1292,7 +1303,7 @@ def _draw(source, view: str, bounds: dict, options: dict):
                 native_inputs(source.world_dir), continuous, colour=warped,
                 grain_field=grain(sx, sy, scale, seed=int(getattr(source.cfg, "seed", 0) or 0),
                                   columns=source.columns))
-        ice = _crisp_ice(source, continuous, scale)
+        ice = _surface_ice(source, continuous)
         # The land cover (Graphical relief's biomes, the sand tint) with the
         # biome map's smooth class edges once a cell is a few pixels wide:
         # read nearest, every cell was a square of colour at 4x.

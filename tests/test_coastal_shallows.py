@@ -64,7 +64,8 @@ def test_the_ring_is_gone_in_soft_and_flat_on_the_realm_view():
         rgb, _shade = _neutral_geography(grid, elevation, land, "natural", key)
         contrast[key] = _ring_contrast(rgb.mean(axis=-1), land)
     assert contrast["glow"] > 40, contrast
-    assert contrast["soft"] < contrast["glow"] / 3, contrast
+    assert 0 < contrast["soft"] < 35, contrast
+    assert contrast["glow"] > 2 * contrast["soft"], contrast
     assert abs(contrast["flat"]) < 1, contrast
 
 
@@ -102,13 +103,11 @@ def test_the_relief_map_follows_the_choice(tmp_path):
 
 
 def test_shelf_glow_draws_the_shelf_as_one_tone_stepping_down_at_its_edge():
-    """Polish 1A item 48: the shelf's floor wandering between 40 m and 150 m
-    is one pale tone, not clouds; past the shelf break the colour steps to
-    the slope's, and the open sea keeps its own depth."""
-    depths = np.array([-5.0, -40.0, -100.0, -150.0, -300.0, -450.0, -3000.0])
+    """The narrow inner shelf has a muted tone, falling through a slope
+    to the original depth in the open sea."""
+    depths = np.array([-5., -40., -80., -100., -150., -200., -260., -3000.])
     coloured = shelf_step(depths)
-    shelf = coloured[:4]
-    assert np.ptp(shelf) < 100.0 and np.all(shelf > -120.0)
-    assert np.all(np.diff(coloured) <= 0.0)
-    assert coloured[5] <= -700.0
-    assert coloured[6] == -3000.0
+    assert -115 < coloured[0] <= -105
+    assert -210 < coloured[3] <= -200
+    assert coloured[3] > coloured[4] > coloured[5] > coloured[6]
+    assert coloured[6] == -750. and coloured[7] == -3000.

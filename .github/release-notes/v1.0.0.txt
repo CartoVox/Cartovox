@@ -603,10 +603,10 @@ since Delta V16.
   engraved hatching in the Antique chart and Black & white styles, a pale
   coastal tint in Modern atlas and Swiss relief, an ink wash in Grimdark.
 
-- Under Shelf glow, shallow seas are drawn as a chart draws them: one pale
-  shelf, palest against the coast, stepping down softly at its edge,
-  instead of pale clouds. Modern atlas and Swiss relief draw their shelves
-  the same way.
+- Snow on peaks and ice sheets picks up the light and shade of the ground,
+  from the candidate cards to the illustrated plates. Shelf glow follows
+  the shoreline and fades out to sea. Dry basins below sea level have
+  their own ochre tint on the natural relief map.
 
 - Sea ice in Natural colour has an edge: solid pack ice with ragged bays
   and tongues, and only a faint tint where it thins, instead of a white

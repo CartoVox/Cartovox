@@ -255,8 +255,8 @@ REEF = np.array([196, 240, 224], dtype=np.float64)
 ROCK_LIT = (178, 186, 174)
 ROCK_SHADE = (104, 112, 104)
 ROCK_FOOT = (124, 154, 104)
-SNOW_LIT = (247, 249, 247)
-SNOW_SHADE = (206, 214, 214)
+SNOW_LIT = (223, 232, 234)
+SNOW_SHADE = (173, 192, 202)
 ROCK_INK = (52, 60, 56)
 HILL_LIT = (172, 198, 112)
 HILL_SHADE = (130, 158, 84)
@@ -270,7 +270,7 @@ WATER_WASH = (222, 250, 246)
 FOREST_FLOOR = np.array([52, 96, 44], dtype=np.float64)
 UPLAND = np.array([152, 160, 108], dtype=np.float64)
 ROCK = np.array([166, 170, 164], dtype=np.float64)
-SNOW = np.array([244, 247, 246], dtype=np.float64)
+SNOW = np.array([213, 225, 229], dtype=np.float64)
 
 #: The look every colour above was painted for. Under any other look, or the
 #: author's own colours by height, the artwork's colours move with the ramps
@@ -1572,7 +1572,13 @@ def render_paint(window, cache: Dict[str, Any]) -> np.ndarray:
     floor = (0.28 * canopy)[..., None]
     rgb = rgb * (1.0 - floor) + colours["forest_floor"] * floor
     snowy = snow[..., None]
-    rgb = rgb * (1.0 - snowy) + colours["snow"] * snowy
+    if snow.any():
+        from .relief_light import flat_light
+        # The glacier fill is an opaque paint layer. Carry the sheet's
+        # terrain light into its paint so that ridges remain legible.
+        light = np.clip(window.light() - flat_light(), -.6, .4)
+        glacier = colours["snow"] * (0.96 + .22 * light[..., None])
+        rgb = rgb * (1.0 - snowy) + glacier * snowy
     # Ash and cinders on volcanic ground; embers in the Firelands.
     volcanic = np.clip(sample_continuous(grid["volcanic"], window.box, window.size), 0.0, 1.0)
     ashen = (0.4 * volcanic * (1.0 - snow))[..., None]

@@ -89,9 +89,13 @@ def test_render_studio_tints_shades_and_tilts_the_ice_surface_but_keeps_the_coas
     bare = _layer(worlds["bare"], tmp_path / "bare", layers)
     for changed in ("land", "relief", "contours"):
         assert not np.array_equal(iced[changed], bare[changed]), changed
-    # The south, where the ice lies, is washed toward white; the coast is the bed's.
+    # Compare snow on occupied land pixels. Transparent ocean carries an unused RGB value.
     south = slice(3 * iced["land"].shape[0] // 4 + 4, None)
-    assert iced["land"][south, :, :3].mean() > bare["land"][south, :, :3].mean() + 20
+    opaque = iced["land"][south, :, 3] == 255
+    snow = iced["land"][south, :, :3][opaque]
+    ground = bare["land"][south, :, :3][opaque]
+    assert snow.mean() > ground.mean() + 20
+    assert np.percentile(snow, 99) < 245
     assert np.array_equal(iced["coastline"], bare["coastline"])
     assert np.array_equal(iced["ocean"], bare["ocean"])
 

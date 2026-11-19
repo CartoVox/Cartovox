@@ -173,8 +173,8 @@ def ground_under_ice(elevation, land, ice_thickness):
 
 
 #: The white an ice sheet is washed toward on a tinted sheet, and how far.
-ICE_SHEET_WHITE = (236.0, 241.0, 245.0)
-ICE_SHEET_WASH = 0.82
+ICE_SHEET_WHITE = (211.0, 223.0, 230.0)
+ICE_SHEET_WASH = 0.76
 #: Rows of a sheet washed at once (bounds the memory).
 WASH_BAND_ROWS = 256
 

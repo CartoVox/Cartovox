@@ -83,12 +83,12 @@ class ChoiceTests(unittest.TestCase):
     def test_the_look_token_says_when_the_rivers_are_hidden(self):
         """Rivers shown keep the address a look always had, so every picture
         already kept under it is still found; hidden adds one word."""
-        self.assertEqual(pr.look_token("natural", "glow"), "2-natural-glow")
-        self.assertEqual(pr.look_token("natural", "glow", True), "2-natural-glow")
-        self.assertEqual(pr.look_token("natural", "glow", False), "2-natural-glow-norivers")
-        self.assertEqual(pr.parse_look_token("2-natural-glow"), ("natural", "glow", True))
-        self.assertEqual(pr.parse_look_token("2-natural-glow-norivers"), ("natural", "glow", False))
-        for stale in ("2-natural-glow-rivers", "2-natural-glow-norivers-x", "1-natural-glow-norivers"):
+        self.assertEqual(pr.look_token("natural", "glow"), "3-natural-glow")
+        self.assertEqual(pr.look_token("natural", "glow", True), "3-natural-glow")
+        self.assertEqual(pr.look_token("natural", "glow", False), "3-natural-glow-norivers")
+        self.assertEqual(pr.parse_look_token("3-natural-glow"), ("natural", "glow", True))
+        self.assertEqual(pr.parse_look_token("3-natural-glow-norivers"), ("natural", "glow", False))
+        for stale in ("3-natural-glow-rivers", "3-natural-glow-norivers-x", "2-natural-glow-norivers"):
             self.assertIsNone(pr.parse_look_token(stale), stale)
 
 

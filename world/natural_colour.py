@@ -37,7 +37,7 @@ COLOUR_KEY = (
     {"label": "Dense vegetation", "colour": "#1e4627"},
     {"label": "Dormant vegetation", "colour": "#837753"},
     {"label": "Exposed rock", "colour": "#8d877b"},
-    {"label": "Snow and ice", "colour": "#edf2ef"},
+    {"label": "Snow and ice", "colour": "#d5e1e5"},
     {"label": "Open water", "colour": "#0c2340"},
 )
 
@@ -218,8 +218,11 @@ def native_rgb(data, season="annual", *, radius_km, spec=None):
         cover = reflection_fraction(data["snowpack_mm"])
     else:
         cover = np.zeros(land.shape)
-    cover = np.maximum(cover, biomes == BIOME_INDEX["ice_cap"]) * land * ~lake
-    rgb = rgb * (1. - cover[..., None]) + np.array((237., 242., 239.)) * cover[..., None]
+    # The biome supplies a perennial snow floor. Saved fractional cover
+    # still distinguishes a thawing edge from the interior of the ice cap.
+    cap = biomes == BIOME_INDEX["ice_cap"]
+    cover = np.where(cap, .62 + .38 * cover, cover) * land * ~lake
+    rgb = rgb * (1. - cover[..., None]) + np.array((213., 225., 229.)) * cover[..., None]
     return np.clip(rgb, 0., 255.)
 
 

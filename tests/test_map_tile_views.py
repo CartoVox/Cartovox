@@ -256,3 +256,17 @@ def test_the_shelf_is_one_tone_to_a_crisp_edge_and_quiet_under_a_data_map():
     quiet = map_tiles._sea_tone(floor, floor, "glow", quiet=True)
     assert np.allclose(quiet[:, :5], map_tiles.QUIET_SHELF_M)
     assert np.all(quiet[:, -5:] <= map_tiles.QUIET_SEA_M)
+
+
+def test_the_shelf_fades_offshore_and_meets_across_the_longitude_seam():
+    land = np.zeros((8, 720), dtype=bool)
+    land[4, 0] = True
+    distance = map_tiles._shelf_reach(land)
+    assert np.allclose(distance[4, [0, 1, -1, 2, -2]], [-.5, .5, .5, 1.5, 1.5])
+    assert np.isclose(distance[3, -1], np.sqrt(2) - .5)
+    assert np.all(distance[:, 10:-10] == 4)
+    assert np.all(map_tiles._shelf_reach(np.zeros_like(land)) == 4)
+    floor = np.full((3, 3), -40., dtype=np.float32)
+    weight = np.broadcast_to([1., .5, 0.], floor.shape)
+    tone = map_tiles._sea_tone(floor, floor, "glow", shore_weight=weight)
+    assert np.all(tone[:, 0] > tone[:, 1]) and np.all(tone[:, 1] > tone[:, 2])
