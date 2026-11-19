@@ -79,6 +79,14 @@ def _region_world(atlas_page, brief=BRIEF, seed=None, *, site_index=0):
         "() => window.AtlasContinentMaps?.instance?.current()?.home === true", timeout=400_000)
 
 
+def _matches_post(response, endpoint, **fields):
+    request = response.request
+    if request.method != "POST" or not response.url.endswith(endpoint):
+        return False
+    payload = request.post_data_json
+    return all(payload.get(key) == value for key, value in fields.items())
+
+
 def _journey(atlas_page):
     page = atlas_page.page
     _region_world(atlas_page)
@@ -99,18 +107,24 @@ def _journey(atlas_page):
                                         (a.at[1] - b.at[1]) * catalog.frame.height * km);
       for (const a of villages) for (const b of villages) {
         const d = gap(a, b);
-        if (a.id !== b.id && d >= 3 && d <= 15) return [a.id, b.id, d];
+        if (a.id !== b.id && d >= 3 && d <= 15) return [a.id, b.id, d, a.name, b.name];
       }
       return null;
     }""")
     assert pair, "two villages a walk apart"
-    start, end, straight_km = pair
+    start, end, straight_km, start_name, end_name = pair
     page.locator("#travel-start").select_option(start)
     page.locator("#travel-end").select_option(end)
     page.locator("#travel-mode").select_option("foot")
-    with page.expect_response(lambda response: "/weather-year/route" in response.url,
-                              timeout=60_000) as weather:
-        with page.expect_response(lambda response: "/travel/route" in response.url) as answer:
+    # The suggested journey may still be returning when we start our own.
+    with page.expect_response(
+            lambda response: _matches_post(response, "/weather-year/route", scope="region",
+                                           mode="foot", start_name=start_name, end_name=end_name),
+            timeout=60_000) as weather:
+        with page.expect_response(
+                lambda response: _matches_post(response, "/travel/route", scope="region",
+                                               mode="foot", start_id=start, end_id=end,
+                                               profile="balanced")) as answer:
             page.locator("#travel-solve").click()
     result = answer.value.json()
     # The journey's weather: the planet's year on the region's own ground.
@@ -153,7 +167,10 @@ def _journey(atlas_page):
         page.locator("#travel-assumptions summary").click()
     expect(page.locator("#travel-profile option")).to_have_count(4)
     page.locator("#travel-profile").select_option("trade")
-    with page.expect_response(lambda response: "/travel/route" in response.url) as answer:
+    with page.expect_response(
+            lambda response: _matches_post(response, "/travel/route", scope="region",
+                                           mode="foot", start_id=start, end_id=end,
+                                           profile="trade")) as answer:
         page.locator("#travel-solve").click()
     traded = answer.value.json()
     assert traded["profile"] == "trade" and traded["travel_hours"] > 0
