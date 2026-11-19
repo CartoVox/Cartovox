@@ -6,6 +6,8 @@ since Delta V16.
 
 ## Settings and the app
 
+- Workspace & layout keeps its panel search in reach while scrolling, and
+  its controls fit narrow windows.
 - The title screen's planet has a clean edge: no white sun dot on its
   ocean, a thinner rim of air, and no warm haze in the sky beside it.
 - Help opens on its pictures: three large cards for the World map, the

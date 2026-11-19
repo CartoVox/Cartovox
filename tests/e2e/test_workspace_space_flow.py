@@ -116,7 +116,13 @@ def test_layout_preview_and_filtered_panels_remain_reachable(atlas_page, theme, 
     rows = page.locator('#layout-groups [data-layout-row-key]:visible')
     assert rows.count() > 0
     rows.first.scroll_into_view_if_needed()
-    assert page.locator('#layout-search').bounding_box()['y'] >= 0
+    search = page.locator('#layout-search')
+    pane = page.locator('.app-settings-panels').bounding_box()
+    search_bounds = search.bounding_box()
+    row_bounds = rows.first.bounding_box()
+    assert pane['y'] <= search_bounds['y']
+    assert search_bounds['y'] + search_bounds['height'] <= row_bounds['y']
+    assert row_bounds['y'] + row_bounds['height'] <= pane['y'] + pane['height']
     assert page.locator('#layout-drawer').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
     page.screenshot(path=str(tmp_path / 'layout-preview-search.png'))
     page.keyboard.press('Escape')

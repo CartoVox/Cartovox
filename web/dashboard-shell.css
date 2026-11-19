@@ -206,11 +206,15 @@ body.layout-drawer-open .layout-recovery-launcher { display: none; }
    flows with the section and scrolls with it. */
 .layout-drawer {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
   min-width: 0;
   padding-top: var(--space-3);
   border-top: 1px solid var(--line);
 }
+/* App settings already scrolls the outer pane. Keep the inner section
+   from intercepting the Layout filter's sticky position. */
+#settings-panel-workspace { overflow: visible; }
 .layout-drawer[hidden] { display: none; }
 .layout-drawer .layout-groups { overflow: visible; }
 .layout-preset-picker {
@@ -283,9 +287,15 @@ body.layout-drawer-open .layout-recovery-launcher { display: none; }
   overflow-y: auto;
   color: var(--ink-3);
 }
-.layout-preset-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.layout-preset-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
 .layout-drawer-intro {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -298,6 +308,9 @@ body.layout-drawer-open .layout-recovery-launcher { display: none; }
 .layout-drawer-intro .btn { flex: none; }
 
 .layout-search-field {
+  position: sticky;
+  z-index: 1;
+  inset-block-start: 0;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -370,6 +383,8 @@ body.layout-drawer-open .layout-recovery-launcher { display: none; }
 .layout-option-list { display: grid; gap: 2px; padding: 0 2px 10px; }
 .layout-option {
   position: relative;
+  /* Clear the sticky filter and the settings pane’s top padding. */
+  scroll-margin-block-start: calc(44px + var(--space-5));
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr);
   align-items: center;
