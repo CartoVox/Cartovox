@@ -6,6 +6,17 @@ import pytest
 pytestmark=pytest.mark.e2e
 
 
+def wait_for_style(page, key):
+    """The selected style may already have swapped to its screen-density drawing."""
+    page.wait_for_function("""key => {
+      const image = document.querySelector('#active-map-img');
+      if (!image?.complete || !image.naturalWidth || state.activeLayer !== 'style_' + key) return false;
+      const url = new URL(image.currentSrc);
+      return url.pathname.endsWith('/styles/' + key)
+        || (url.pathname.endsWith('/scaled-map') && url.searchParams.get('view') === 'style_' + key);
+    }""", arg=key, timeout=120_000)
+
+
 def test_first_use_style_is_visible_then_kept_without_editing_numeric_fields(atlas_page):
     page=atlas_page.page
     root=atlas_page.server.world_dir
@@ -43,22 +54,13 @@ def test_first_use_style_is_visible_then_kept_without_editing_numeric_fields(atl
     # deferred label, then complete it before selecting any other drawing.
     with page.expect_request(pattern):
         atlas_page.select_map_group("cartography",before_settle=inspect_first_use)
-    page.wait_for_function("""() => {
-      const image=document.querySelector('#active-map-img');
-      return image?.src.includes('/styles/tolkien') && image.complete && image.naturalWidth>0;
-    }""",timeout=120000)
+    wait_for_style(page, 'tolkien')
     assert 'deferred' not in page.locator('[data-layer="style_tolkien"]').inner_text().lower()
     assert output.is_file()
     stamp=output.stat().st_mtime_ns
     page.locator('[data-layer="style_modern"]').click()
-    page.wait_for_function("""() => {
-      const image=document.querySelector('#active-map-img');
-      return image?.src.includes('/styles/modern') && image.complete && image.naturalWidth>0;
-    }""",timeout=120000)
+    wait_for_style(page, 'modern')
     page.locator('[data-layer="style_tolkien"]').click()
-    page.wait_for_function("""() => {
-      const image=document.querySelector('#active-map-img');
-      return image?.src.includes('/styles/tolkien') && image.complete && image.naturalWidth>0;
-    }""")
+    wait_for_style(page, 'tolkien')
     assert output.stat().st_mtime_ns==stamp
     assert hashlib.sha256((root/'world_data.npz').read_bytes()).hexdigest()==before
