@@ -53,14 +53,15 @@ def test_world_showcase_compares_looks_and_retains_manifest(atlas_page, tmp_path
     page.locator("#render-showcase-notes").fill(note)
     page.locator("#render-resolution").select_option("1k")
     page.locator("#btn-render-showcase-retain").click()
-    # Retaining starts a real bundle. Its completion deliberately shows the
-    # finished sheet and closes the workbench, so finish that transition before
-    # exercising the retained settings in command history.
+    # The download is ready before the render list selects the finished sheet
+    # and closes the workbench. The Tools menu is visible only after that switch.
     page.wait_for_function(
         "document.querySelector('#render-progress a[download]')",
         timeout=60_000)
     page.wait_for_function(
         "document.querySelector('#render-showcase-saved').textContent.includes('1 retained')")
+    page.wait_for_function("""() => state.activeLayer?.startsWith('render_studio:')
+      && !document.getElementById('render-studio').open""", timeout=60_000)
     atlas_page.open_world_tool('#btn-open-render')
     reach(page, "#btn-object-undo")
     assert "retain coastal region and journey review" in page.locator("#btn-object-undo").get_attribute('aria-label').lower()
@@ -82,7 +83,6 @@ def test_world_showcase_compares_looks_and_retains_manifest(atlas_page, tmp_path
     assert {"roads", "sea_lanes", "borders", "contours"} <= set(
         manifest["composite_order"])
 
-    atlas_page.open_world_tool('#btn-open-render')
     reach(page, "#render-recipe-name")
     page.locator("#render-recipe-name").fill("Reviewed coastal brief")
     with page.expect_download() as download:
@@ -99,7 +99,8 @@ def test_world_showcase_compares_looks_and_retains_manifest(atlas_page, tmp_path
     panel = open_showcase(page)
     page.locator("#render-showcase-brief").select_option("coastal-region")
     assert page.locator("#render-showcase-notes").input_value() == note
-    assert "1 retained" in page.locator("#render-showcase-saved").inner_text()
+    page.wait_for_function(
+        "document.querySelector('#render-showcase-saved').textContent.includes('1 retained')")
     page.locator("#render-showcase-cohort-summary").wait_for()
     page.wait_for_function(
         "document.querySelector('#render-showcase-cohort-summary').textContent.includes('1 need correction')")
