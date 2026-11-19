@@ -153,6 +153,51 @@ def test_a_tiled_render_is_identical_to_a_single_piece_render(world, tmp_path):
         assert np.array_equal(a, b), f"tile seam in the {one['id']} layer"
 
 
+def test_seafloor_detail_stays_in_open_ocean_and_keeps_depth_bands(world, monkeypatch):
+    from world import seafloor_detail
+
+    plan_data = rs.plan(world, resolution=2048, layers=["ocean", "relief"])
+    bands_plan = rs.plan(world, resolution=2048, layers=["ocean"],
+                         appearance={"ocean_bands": 8})
+    tile = {"x": 660, "y": 360, "width": 768, "height": 384}
+
+    def layers(source):
+        window = rs._Window(source, plan_data, tile, noise=None)
+        banded = rs._Window(source, bands_plan, tile, noise=None)
+        return (window, rs._layer_ocean(window), rs._layer_relief(window), rs._layer_ocean(banded))
+
+    with monkeypatch.context() as plain:
+        plain.setattr(seafloor_detail, "shows", lambda _scale: False)
+        before, ocean_before, relief_before, bands_before = layers(rs.Source(world))
+    after, ocean_after, relief_after, bands_after = layers(rs.Source(world))
+    open_ocean = (after.land_cover == 0) & ~after.lake
+    assert open_ocean.any() and not open_ocean.all()
+    for earlier, later in ((ocean_before, ocean_after), (relief_before, relief_after)):
+        assert np.any(earlier[open_ocean, :3] != later[open_ocean, :3])
+        np.testing.assert_array_equal(earlier[~open_ocean], later[~open_ocean])
+        np.testing.assert_array_equal(earlier[..., 3], later[..., 3])
+    np.testing.assert_array_equal(bands_before, bands_after)
+    for field in ("elevation", "surface", "coast", "lake_sign"):
+        np.testing.assert_array_equal(getattr(before, field), getattr(after, field))
+
+
+def test_small_studio_edit_preview_skips_seafloor_detail(world, monkeypatch):
+    from world import seafloor_detail
+
+    plan_data = rs.plan(world, resolution=1024, layers=["ocean", "relief"])
+    tile = {"x": 0, "y": 0, "width": 512, "height": 256}
+    window = rs._Window(rs.Source(world), plan_data, tile, noise=None)
+    assert seafloor_detail.shows(window.cell_px)
+
+    def fail(*args, **kwargs):
+        pytest.fail("1024 edit preview asked for sea-floor detail")
+
+    monkeypatch.setattr(seafloor_detail, "draw", fail)
+    rs._layer_ocean(window)
+    rs._layer_relief(window)
+    assert not hasattr(window._read_ground(), "sea")
+
+
 def test_tiles_cover_the_sheet_exactly():
     tiles = rs.tile_grid(8192, 2048)
     assert len(tiles) == 4 * 2

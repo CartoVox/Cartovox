@@ -1009,6 +1009,9 @@ since Delta V16.
 - Render Studio's relief is lit by the same light as the World map, with
   ridges and gullies finer than the world's cells on large sheets and close
   regional views, and coasts are no longer shaded as cliffs into the sea.
+- In close previews and large Render Studio sheets, shelf breaks, canyons
+  and seamounts come through in the sea colour and shading, staying within
+  the surrounding depths of the saved sea floor.
 - Render Studio opens with the sheet you are composing laid across the map's
   stage, as large as the window allows, and every change repaints it there.
   Choosing an art direction card shows it on the canvas at once.

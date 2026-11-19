@@ -485,7 +485,7 @@ SAMPLES_A_STEP = 2.5
 
 
 def streaks(gx, gy, columns: int, cell_px: float, bearing_x, bearing_y, *,
-            salt: int = SALT, where=None, origin=None):
+            salt: int = SALT, where=None, origin=None, min_step: int = 1):
     """Grooves running down each point's bearing (0 to 1, deepest on their
     lines) and lineations across it (-1 to 1, crests on theirs), or None
     when no octave shows. The noise is fractal, drawn out along four fixed
@@ -493,7 +493,8 @@ def streaks(gx, gy, columns: int, cell_px: float, bearing_x, bearing_y, *,
     takes the two fixed bearings either side of its own, and the grooves and
     crests are where that bearing's noise crosses zero, so they branch and
     wander as gullies do. ``where`` (pixels) limits the work to the pixels
-    that use it; the others read 0."""
+    that use it; the others read 0. An optional power-of-two minimum stride
+    on regular pixel grids reduces noise sampling for large sheet exports."""
     gx = np.asarray(gx, dtype=np.float64)
     gy = np.broadcast_to(np.asarray(gy, dtype=np.float64), gx.shape)
     grid = gx.ndim == 2
@@ -505,7 +506,7 @@ def streaks(gx, gy, columns: int, cell_px: float, bearing_x, bearing_y, *,
         step_px = float(cell_px) / frequency
         fade = _fade(step_px)
         if fade > 0.0:
-            step = _step(step_px) if grid else 1
+            step = max(min_step, _step(step_px)) if grid else 1
             octaves.append((octave, frequency, STREAK_PERSISTENCE ** octave * fade, step))
     if not octaves:
         return None
@@ -793,7 +794,7 @@ def shelf(z, low, high, gx, gy, columns: int, fade: float) -> np.ndarray:
     return z
 
 
-def lay(z, gx, gy, cell_px: float, floor: Floor) -> np.ndarray:
+def lay(z, gx, gy, cell_px: float, floor: Floor, *, streak_step: int = 1) -> np.ndarray:
     """``z`` (sea floor heights at pixels, world cell positions ``gx``,
     ``gy``, drawn ``cell_px`` pixels a cell) with the floor's finer
     features, held within the envelope of the saved floor round each point
@@ -823,7 +824,7 @@ def lay(z, gx, gy, cell_px: float, floor: Floor) -> np.ndarray:
     ridge = 0.0 if floor.ridge is None else read[4]
     fabric = np.clip(0.7 * deep * (1.0 - slope) + ridge, 0.0, 1.0)
     drawn = streaks(gx, gy, columns, cell_px, bearing_x, bearing_y,
-                    where=(slope > 0.0) | (fabric > 0.0))
+                    where=(slope > 0.0) | (fabric > 0.0), min_step=streak_step)
     cut = np.zeros(z.shape, dtype=np.float32)
     if drawn is not None:
         grooves, lines = drawn
@@ -839,7 +840,7 @@ def lay(z, gx, gy, cell_px: float, floor: Floor) -> np.ndarray:
     return np.clip(z, low, high).astype(np.float32)
 
 
-def draw(z, gx, gy, cell_px: float, floor: Floor, sea):
+def draw(z, gx, gy, cell_px: float, floor: Floor, sea, *, streak_step: int = 1):
     """The sea floor ``z`` as drawn (``lay``) and as lit (``lit``), laid
     only over the rows and columns about the ``sea`` pixels: a tile or a
     plate that is mostly land pays for its sea alone."""
@@ -856,7 +857,8 @@ def draw(z, gx, gy, cell_px: float, floor: Floor, sea):
         block = (slice(max(rows[0] - 2, 0), rows[-1] + 3),
                  slice(max(cols[0] - 2, 0), cols[-1] + 3))
     drawn = z.copy()
-    drawn[block] = lay(z[block], gx[block], gy[block], cell_px, floor)
+    drawn[block] = lay(z[block], gx[block], gy[block], cell_px, floor,
+                       streak_step=streak_step)
     return drawn, lit(z, drawn, cell_px)
 
 

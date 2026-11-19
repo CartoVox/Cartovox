@@ -97,6 +97,12 @@ SINGLE_IMAGE_MAX_WIDTH = 8192
 #: per channel and matches what most texture pipelines expect.
 TILE_SIZE = 2048
 
+#: Advance when preview pixels change without a different plan or world.
+PREVIEW_DRAW_VERSION = 2
+
+#: Keep the small edit preview on its original sea rendering path.
+OCEAN_DETAIL_MIN_WIDTH = 2048
+
 
 def resolution_width(resolution: Any) -> int:
     """Accept either a named resolution or a raw pixel width."""
@@ -1197,6 +1203,7 @@ class _CoastParts:
                              else _extend(source.surface, cells))
         self.sea = coastline._smooth(_extend(sea_floor, ~cells), SEA_SOFTENING_CELLS)
         self.low, self.high = relief_detail.envelope(self.land_surface)
+        self._sea_detail = None
         rows = source.rows
         sheet = getattr(source, "sheet", None)
         if sheet is not None:
@@ -1212,6 +1219,21 @@ class _CoastParts:
         # An author's crisp edges (world/crisp_coasts.py), drawn exactly.
         from .crisp_coasts import world_edges
         self.edges, self.edges_radius_km = world_edges(source.world_dir)
+
+    def sea_detail(self, source: "Source"):
+        """Shared detail bounded by the saved (unsoftened) sea floor."""
+        if self._sea_detail is None:
+            from .map_tiles import _extend
+            from .seafloor_detail import Floor
+            from .tectonics import RIDGE
+            sheet = getattr(source, "sheet", None)
+            wrap = sheet is None or sheet.wraps
+            depth = source.elevation if source.walls is None else source.walls.sea_floor
+            sea = ~self.cells & ~np.asarray(source.lake, dtype=bool)
+            self._sea_detail = Floor(_extend(depth, sea, wrap=wrap), sea, wrap=wrap,
+                                     drainage=source.drainage, ridge=source.boundary_type == RIDGE,
+                                     igneous=source.igneous)
+        return self._sea_detail
 
 
 def coast_parts(source: "Source") -> _CoastParts:
@@ -1294,13 +1316,14 @@ GROUND_MEMO = 2
 
 
 def ground_reading(source: "Source", box: Sequence[float], size: Tuple[int, int],
-                   cell_px: float, cells_x: np.ndarray, cells_y: np.ndarray) -> SimpleNamespace:
+                   cell_px: float, cells_x: np.ndarray, cells_y: np.ndarray, *,
+                   keep_sea: bool = False) -> SimpleNamespace:
     """The drawn coast, each side's heights, the lakes and salt pans at a
     window's pixels (``box`` in cells, ``size`` in pixels, ``cell_px``
     pixels a cell; ``cells_x``, ``cells_y`` each pixel's centre in cells),
     kept for the last GROUND_MEMO windows of the world."""
     key = (tuple(round(float(v), 6) for v in box), tuple(int(v) for v in size),
-           round(float(cell_px), 6))
+           round(float(cell_px), 6), keep_sea)
     memo = getattr(source, "_ground_memo", None)
     if memo is None:
         memo = source._ground_memo = OrderedDict()
@@ -1335,6 +1358,8 @@ def ground_reading(source: "Source", box: Sequence[float], size: Tuple[int, int]
     reading = SimpleNamespace(coast=coast, land=land, elevation=elevation, surface=surface,
                               built=built, lake_sign=lake_sign, lake=lake_sign > 0.0,
                               salt_pan=sample_mask(source.salt_pan, box, size))
+    if keep_sea:
+        reading.sea = sea.astype(np.float32)
     memo[key] = reading
     while len(memo) > GROUND_MEMO:
         memo.popitem(last=False)
@@ -1383,6 +1408,7 @@ class _Window:
         #: Sheet pixels a source cell spans: how fine the coast's edge and
         #: the relief's detail are drawn.
         self.cell_px = float(min(fx, fy))
+        self.draw_ocean_detail = width >= OCEAN_DETAIL_MIN_WIDTH
         # Each pixel's centre in cells, a cell's centre at a whole number.
         self.cells_x = (self.box[0] - 0.5 + (np.arange(self.size[0]) + 0.5)
                         * (self.box[2] - self.box[0]) / self.size[0])[None, :]
@@ -1432,7 +1458,8 @@ class _Window:
         names or furniture never pays for them."""
         if self._ground is None:
             self._ground = ground_reading(self.source, self.box, self.size, self.cell_px,
-                                          self.cells_x, self.cells_y)
+                                          self.cells_x, self.cells_y,
+                                          keep_sea=self.draw_ocean_detail)
         return self._ground
 
     @property
@@ -1540,14 +1567,63 @@ class _Window:
             self._fine_surface = surface
         return self._fine_surface
 
+    def ocean_detail(self) -> Optional[Tuple[np.ndarray, np.ndarray, np.ndarray]]:
+        """The depth and light corrections on the fully open ocean pixels.
+
+        Leave the coast's antialiasing, the land and inland water to their
+        own layers. Both sea layers reuse this reading where they share a tile.
+        """
+        from . import seafloor_detail
+        if not seafloor_detail.shows(self.cell_px):
+            return None
+        ground = self._read_ground()
+        if not hasattr(ground, "ocean_detail"):
+            ocean = (self.land_cover == 0.0) & ~ground.lake
+            ground.ocean_detail = None
+            if ocean.any():
+                floor = self.parts.sea_detail(self.source)
+                # At sheet density the directional texture can interpolate
+                # between alternate pixels. The depth envelope and authored
+                # coastline keep their own sampling.
+                streak_step = 2 if self.cell_px >= 4.5 else 1
+                drawn, lit = seafloor_detail.draw(
+                    ground.sea, self.cells_x, self.cells_y, self.cell_px, floor, ocean,
+                    streak_step=streak_step)
+                # The detail field normalises its first visible octave.
+                # Bring that octave in gradually so the shelf does not grow
+                # dark bristles as soon as it crosses the screen threshold.
+                first_octave = min(seafloor_detail.STREAK_OCTAVES)
+                scale = np.clip((self.cell_px / first_octave - seafloor_detail.MIN_PX)
+                                / seafloor_detail.FADE_PX, 0.0, 1.0)
+                scale = scale * scale * (3.0 - 2.0 * scale)
+                # The pale shelf tint is steepest in the shallows. Keep it
+                # smooth there and let the relief emerge down the slope.
+                depth = np.clip((-ground.sea - 260.0) / 1000.0, 0.0, 1.0)
+                weight = np.where(ocean, scale * depth * depth * (3.0 - 2.0 * depth), 0.0)
+                # Keep the largest cuts readable as relief rather than
+                # forcing the steepest shelves through the whole colour ramp.
+                def moderated(delta, limit):
+                    return weight * delta / (1.0 + np.abs(delta) / limit)
+
+                ground.ocean_detail = (ocean, moderated(drawn - ground.sea, 160.0),
+                                       moderated(lit - ground.sea, 360.0))
+        return ground.ocean_detail
+
     def light(self) -> np.ndarray:
         """The map's one light (world/relief_light.py) at this window's
         pixels, 0 to 1, flat open ground at ``flat_light``: four suns on the
         seen ground's own slopes at each pixel's real size, the sky's
         openness and the valley floors from the world's cells."""
         from . import relief_light
-        east, south = relief_light.slopes(self.fine_surface, self.km_per_pixel_x[:, 0],
-                                          float(self.km_per_pixel_y), wrap=False)
+        km_x = self.km_per_pixel_x[:, 0]
+        km_y = float(self.km_per_pixel_y)
+        east, south = relief_light.slopes(self.fine_surface, km_x, km_y, wrap=False)
+        detail = self.ocean_detail() if self.draw_ocean_detail else None
+        if detail is not None:
+            ocean, _, lit = detail
+            east_detail, south_detail = relief_light.slopes(lit, km_x, km_y, wrap=False)
+            east += np.where(ocean, east_detail, 0.0)
+            south += np.where(ocean, south_detail, 0.0)
         ambient = sample_continuous(self.parts.ambient, self.box, self.size)
         valley = np.where(self.land, sample_continuous(self.parts.valley, self.box, self.size), 0.0)
         return relief_light.shaded(relief_light.hillshade(east, south), ambient, valley)
@@ -1633,6 +1709,12 @@ def _layer_ocean(window: _Window) -> np.ndarray:
             from .map_appearance import band_fill
             rgb = band_fill(np.minimum(depths, -1e-6), tinted)
         else:
+            # Keep depth contours and the shelf's tint on the base floor:
+            # fine detail through a hard break would make a fringe.
+            detail = window.ocean_detail() if window.draw_ocean_detail and not bands else None
+            if detail is not None:
+                _, drawn, _ = detail
+                depths = np.minimum(depths + drawn, 0.0)
             rgb = ramp(depths, stops)
             shelf = window.elevation > -260.0
             rgb = np.where(shelf[..., None],
@@ -4316,7 +4398,8 @@ def preview_key(world_dir: str, plan_data: Mapping[str, Any]) -> str:
         textures.append((slot, path, None if stat is None else (stat.st_size, stat.st_mtime_ns)))
     choices = {key: value for key, value in plan_data.items()
                if not str(key).startswith("_") and key != "world_dir"}
-    return render_cache.key("render-studio-preview", json.dumps(choices, sort_keys=True, default=str),
+    return render_cache.key("render-studio-preview", PREVIEW_DRAW_VERSION,
+                            json.dumps(choices, sort_keys=True, default=str),
                             textures, world_stamp(world_dir))
 
 
