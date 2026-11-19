@@ -9,6 +9,7 @@ import os
 import threading
 
 from studio_routes.parsers import JsonResponse, RouteResponse, query_flag, query_value
+from studio_routes.request import resolve_world_directory
 from world.manifest import UnreadableProjectFile, read_json
 
 
@@ -55,9 +56,20 @@ def document_snapshot_read(adapter: RouteAdapter) -> RouteAdapter:
         from world.document_lock import document_lock
         from world.political_maps import publication_pending
         import_snapshot_readers()
-        with document_lock(world_dir, timeout=None,
-                           shared=not publication_pending(world_dir)):
-            return adapter(world_id, world_dir, query, params)
+        while True:
+            with document_lock(world_dir, timeout=None,
+                               shared=not publication_pending(world_dir)):
+                if os.path.isdir(world_dir):
+                    return adapter(world_id, world_dir, query, params)
+                # The save we waited for may have moved the folder. Resolve
+                # its alias while a new save cannot move it again, then leave
+                # this lock before taking a snapshot at the new path.
+                root, prior_id = os.path.split(world_dir)
+                resolved, error = resolve_world_directory(root, prior_id)
+                if error:
+                    return JsonResponse(error.body, error.status)
+                assert resolved is not None
+            world_dir = resolved
     return read
 
 

@@ -357,3 +357,52 @@ def test_a_moved_world_still_building_is_never_taken_for_an_interrupted_run(libr
         with REGISTRY.lock:
             REGISTRY.jobs.pop("world-1a2b3c4d", None)
             REGISTRY.aliases.pop("dhurrond-1a2b3c4d", None)
+
+
+def test_dossier_read_follows_renames_while_waiting_for_its_snapshot(library, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from studio_routes.world_manuscript_reads import get_gazetteer_entry
+    from world import gazetteer, political_maps, relations_graph
+    from world.document_lock import document_lock
+
+    old = make_world(library, "world-1a2b3c4d")
+    middle = library / "dhurrond-1a2b3c4d"
+    final = library / "ember-coast-1a2b3c4d"
+    waiting = Event()
+    snapshots = []
+
+    def publication_pending(folder):
+        if folder == str(old):
+            waiting.set()
+        if folder == str(middle):
+            # The second save lands as the reader heads for its new lock.
+            wm.move_world(str(library), middle.name, final.name)
+        return False
+
+    def dossier(folder, entry_id):
+        snapshots.append(Path(folder))
+        if entry_id != "realms:C1" or not Path(folder).is_dir():
+            raise KeyError(entry_id)
+        return {"id": entry_id, "sections": []}
+
+    monkeypatch.setattr(political_maps, "publication_pending", publication_pending)
+    monkeypatch.setattr(gazetteer, "build_gazetteer_entry", dossier)
+    monkeypatch.setattr(relations_graph, "neighbourhood", lambda *_: {})
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        with document_lock(str(old)):
+            # The route has resolved the old URL, and is waiting for the save.
+            answer = executor.submit(get_gazetteer_entry, old.name, str(old),
+                                     {"id": ["realms:C1"]}, {})
+            assert waiting.wait(10)
+            wm.move_world(str(library), old.name, middle.name)
+        response = answer.result(timeout=10)
+
+    assert response.status == 200
+    assert response.body["id"] == "realms:C1"
+    assert snapshots == [final]
+    missing = get_gazetteer_entry(old.name, str(old), {"id": ["realms:absent"]}, {})
+    assert missing.status == 404
+    assert missing.body == {"error": "realms:absent"}
