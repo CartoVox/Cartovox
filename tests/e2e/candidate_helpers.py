@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 
 import pytest
+from playwright.sync_api import expect
 
 from e2e.browser_helpers import whole_search
 
@@ -40,38 +41,26 @@ def candidate_packet():
         search_seed=60613, width=60, height=30)), 'status': 'completed', 'job_id': 'ui-fixture'}
 
 
-@pytest.fixture(scope='session')
-def variation_packets():
-    """Finished neighbour searches, whole, one per parent seed asked for."""
-    from world.search import controlled_variations, wire_result
-    from world.variation_controls import prepare
-    packets = {}
-
-    def packet(body):
-        parent = int(body['parent_seed'])
-        if parent not in packets:
-            # Read once, as the route does; the search trusts what it is given.
-            options, count, budget = prepare(body.get('variation_options'), int(body.get('count') or 24))
-            packets[parent] = {**wire_result(controlled_variations(
-                parent, None, count=count, budget=budget, width=60, height=30,
-                variation_options=options)),
-                'status': 'completed', 'job_id': f'ui-fixture-{parent}'}
-        return packets[parent]
-    return packet
-
-
 @pytest.fixture
-def candidate_grid(atlas_page, candidate_packet, variation_packets):
-    """Candidates showing the fixture's twelve; variations answer the same way."""
+def candidate_grid(atlas_page):
+    """Answer each search whole at coarse resolution, using the submitted brief."""
     page = _brief(atlas_page)
-    page.route('**/api/search', lambda route: route.fulfill(json=candidate_packet))
-    page.route('**/api/variations', lambda route: route.fulfill(
-        json=variation_packets(route.request.post_data_json)))
+
+    def completed(route):
+        body = {**route.request.post_data_json, 'progressive': False, 'width': 60, 'height': 30}
+        response = route.fetch(post_data=body, timeout=SEARCH_TIMEOUT)
+        assert response.ok
+        route.fulfill(json={**response.json(), 'status': 'completed'})
+
+    page.route('**/api/search', completed)
+    page.route('**/api/variations', completed)
     page.locator('#create-step-candidates').click()
     page.locator('#candidate-search-depth').select_option('24')
-    page.locator('#btn-roll-batch').click()
+    with page.expect_response(lambda response: response.url.endswith('/api/search'),
+                              timeout=SEARCH_TIMEOUT) as pending:
+        page.locator('#btn-roll-batch').click()
     page.locator('#seed-grid .candidate-card').nth(11).wait_for(state='visible')
-    return page
+    return page, pending.value.json()
 
 
 def answered_whole(atlas_page, answer, endpoint='/api/search'):
@@ -180,7 +169,9 @@ def review_grid(atlas_page, page, data):
     # A click chooses; arrows move the choice; the way on names it.
     names = page.locator('#seed-grid .candidate-name').all_text_contents()
     assert len(names) == len(set(names)) == 12
-    assert all(re.fullmatch(r'World (?:[A-Z]|[1-9]\d*)', label) for label in names)
+    generated_names = {row['name'] for row in data['results']}
+    assert all(any(label == base or label.startswith(base + ' ') for base in generated_names)
+               for label in names), names
     third = page.locator("#seed-grid .candidate-pick").nth(2)
     third.click()
     name = third.locator(".candidate-name").inner_text()
@@ -298,7 +289,7 @@ def review_build(atlas_page, page, seed, name):
     page.keyboard.press("Enter")
     page.locator("#create-stage-build").wait_for(state="visible")
     assert _current(page) == "Build"
-    assert page.locator("#create-choose-title").inner_text() == name
+    expect(page.locator("#create-choose-title")).to_have_text(name)
     assert page.locator("#create-chosen-seed").inner_text() == seed
     assert page.locator("#header-seed-input").input_value() == seed
     assert page.locator("#create-choose-image").is_visible()
