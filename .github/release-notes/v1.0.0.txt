@@ -396,6 +396,10 @@ since Delta V16.
 
 ## Maps and exports
 
+- After you look at the Winds maps, Tolkien, Modern and other maps without
+  seasons no longer say "Midsummer retained for compatible maps…" in their
+  key. The season you chose still applies the next time you open a seasonal
+  map.
 - Choose a poster, a tabletop map, game or GIS files, or a backup from Export.
   Each choice previews your world and offers two formats. All formats opens
   the complete list. Sculpt keeps the lit terrain at full size under its tools.

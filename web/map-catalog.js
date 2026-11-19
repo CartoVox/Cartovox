@@ -258,15 +258,18 @@
           ? (options.some(row => row.key === preferred) ? preferred
             : options.some(row => row.key === 'annual') ? 'annual' : parameter.default || options[0]?.key)
           : null);
-        if (!options.length && preferred === 'annual') return null;
+        // A map with no seasons (relief, a style, a yearly figure) says
+        // nothing about them. It used to carry the season last chosen on
+        // Winds or Natural colour into its key ("Midsummer retained for
+        // compatible maps…") on Tolkien and Modern, where no season applies.
+        // The preference itself is kept for the next seasonal map.
+        if (!options.length) return null;
         const seasonLabel = key => (SEASON_LABELS[key] ? t(SEASON_LABELS[key]) : key);
         return {preferred, effective, options,
           label: seasonLabel(preferred),
           note: effective === preferred ? t('Season follows compatible maps in this world.')
-            : effective ? t('{preferred} unavailable here; showing {effective}. Your preferred season is retained.', {
-              preferred: seasonLabel(preferred), effective: seasonLabel(effective) })
-            : t('{preferred} retained for compatible maps. This view keeps its saved annual, composite or nonseasonal content.', {
-              preferred: seasonLabel(preferred) })};
+            : t('{preferred} unavailable here; showing {effective}. Your preferred season is retained.', {
+              preferred: seasonLabel(preferred), effective: seasonLabel(effective) })};
       }
       function restoreMapSeason(view, value) {
         value = value || windSeason(view);

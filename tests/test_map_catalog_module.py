@@ -905,8 +905,8 @@ def test_shared_season_retains_preference_across_supported_legacy_and_worlds():
     assert result['fallback']['preferred'] == 'midsummer'
     assert result['fallback']['effective'] == 'annual'
     assert 'unavailable here' in result['fallback']['note']
-    assert result['unsupported']['effective'] is None
-    assert 'saved annual, composite or nonseasonal' in result['unsupported']['note']
+    # A map with no seasons says nothing about them (board item 47).
+    assert result['unsupported'] is None
     assert result['scenarioSeason'] == 'spring' and result['rejected'] is False
     assert 'season=midsummer' in result['originalWorld']
     assert result['perView'] == {'origin': 'port-a', 'variant': 'travel'}
@@ -939,6 +939,34 @@ def test_shared_season_uses_real_saved_wind_entries_and_restores_saved_views():
     assert result['refused'] is False
     assert result['restored'] == 'wind_midwinter'
     assert result['returned'] == 'midwinter'
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_seasonless_map_after_winds_has_no_season_in_its_key():
+    """Board item 47: after Winds, Tolkien and Modern (relief in a style,
+    no seasons) kept "Midsummer retained for compatible maps…" in their key.
+    Switching to a seasonless map rebuilds its key without any season line,
+    and the season chosen on Winds still waits for the next seasonal map."""
+    result = _run("""
+      const seasons=['annual','midwinter','spring','midsummer','autumn'].map(key=>({key,label:key}));
+      const natural={id:'natural_colour',title:'Natural',group:'terrain',available:true,url:'/natural',
+        dynamic:{mode:'natural',endpoint:'/map?view=natural_colour',parameters:[{key:'season',default:'annual',options:seasons}]}};
+      const winds=['midwinter','midsummer'].map(key=>({id:'wind_'+key,title:key+' winds',
+        available:true,group:'water_air',url:'/wind_'+key+'.png',layout:'world-map'}));
+      const relief={id:'relief',title:'Relief',group:'terrain',available:true,url:'/relief.png',layout:'world-map'};
+      const state={...baseState,mapCatalog:[relief,natural,...winds],activeLayer:'relief'};
+      const controller=mapCatalog.create({document,window:windowTarget,state,elements,mapWorkspace,URL,origin:'http://local',requestAnimationFrame:()=>{}});
+      controller.init();
+      controller.selectMapView('wind_midsummer');
+      const onWinds=controller.mapSeason(winds[1]);
+      controller.selectMapView('relief');
+      const onRelief=controller.mapSeason(relief);
+      const tolkien=controller.mapSeason({...relief,id:'style_tolkien'});
+      controller.selectMapView('natural_colour');
+      const kept=controller.dynamicMapFilter(natural).parameters.season;
+      process.stdout.write(JSON.stringify({onWinds:onWinds&&onWinds.effective,onRelief,tolkien,kept}));
+    """)
+    assert result == {'onWinds': 'midsummer', 'onRelief': None, 'tolkien': None, 'kept': 'midsummer'}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

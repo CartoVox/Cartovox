@@ -56,9 +56,10 @@ def test_natural_colour_seasons_and_picture_exports(atlas_page, tmp_path):
         assert winter.shape == summer.shape
         assert winter.mean() > summer.mean() + 30
         # The preference follows compatible views and survives an unsupported
-        # annual map. Its existing legend picker remains the only season control.
+        # annual map, which says nothing about seasons. Its existing legend
+        # picker remains the only season control.
         _open(atlas_page, "annual_insolation", "climate")
-        assert "Midsummer retained for compatible maps" in legend.inner_text()
+        assert "Midsummer" not in legend.inner_text()
         assert legend.locator('[data-map-parameter="season"]').count() == 0
         _open(atlas_page, "natural_colour", "terrain")
         _shows(page, "natural_colour", season="midsummer")

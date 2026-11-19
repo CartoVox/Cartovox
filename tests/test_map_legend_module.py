@@ -397,17 +397,18 @@ def test_shared_season_uses_one_existing_picker_and_explains_unsupported_view():
         parameters:[{key:'season',label:'Season',default:'annual',options}]}};
       filters.set(view.id,{parameters:{season:'midsummer'}});controller.render(view);
       const natural=target.innerHTML;
-      preference.options=[];preference.effective=null;
-      preference.note='Midsummer retained for compatible maps. This view keeps its saved annual, composite or nonseasonal content.';
-      controller.render({id:'temperature'});
+      // A seasonless map (map-catalog.js mapSeason gives null) rebuilds its
+      // key with no season line left over from the last one (item 47).
+      const seasonless=legendModule.create({...base,mapSeason:()=>null});
+      seasonless.render({id:'temperature'});
       process.stdout.write(JSON.stringify({natural,unsupported:target.innerHTML,hidden:classes.has('hidden')}));
     """)
     assert result['natural'].count('<select') == 1
     assert 'data-map-parameter="season"' in result['natural']
     assert 'value="midsummer"' in result['natural']
     assert '<select' not in result['unsupported']
-    assert 'Midsummer retained' in result['unsupported']
-    assert result['hidden'] is False
+    assert 'data-map-season-note' not in result['unsupported']
+    assert 'Midsummer' not in result['unsupported']
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
