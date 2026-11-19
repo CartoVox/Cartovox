@@ -1397,9 +1397,10 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "the button names where the events come from and what it does."),
     "collection-discover": (
         "Discover a world: use a fresh random seed and receive one collectible edition draw.",
-        "Surprise me: build from a fresh random seed and add its card, in a random edition, to your collection.",
-        "1.0 round 2, item 50 (19 November 2026): the Build step's random-seed "
-        "box says what it does in plain words instead of \"edition draw\"."),
+        "Surprise me: build from a new random seed instead, and add its card to your collection.",
+        "1.0 round 2, item 50, and round 3, item 58 (19 November 2026): the Build "
+        "step's checkbox describes replacing the chosen seed and adding the "
+        "resulting card to the collection."),
     "chronicle-cumulative": (
         "Persistent consequences", "Show lasting events from earlier eras",
         "1.0 round 2, item 52 (19 November 2026): the Chronicle switch says what "
