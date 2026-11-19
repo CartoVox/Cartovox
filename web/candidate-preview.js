@@ -145,6 +145,14 @@
         }
 
         try {
+          // Take the inputs from Create while its authored sheet is still open.
+          // Preparing World can yield and switch the controls to their map state.
+          const body = JSON.stringify({
+            seed, preset, width: 720, height: 360,
+            ...(tier ? { tier } : {}),
+            ...generationInputs({ candidate: matchingChoice }),
+          });
+          const signature = inputSignature();
           if (context.prepareWorld) {
             await context.prepareWorld();
             if (!isCurrent(version)) return null;
@@ -199,18 +207,10 @@
           }
           previewContext?.classList?.remove('hidden');
 
-          const signature = inputSignature();
           const response = await request('/api/preview', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              seed,
-              preset,
-              width: 720,
-              height: 360,
-              ...(tier ? { tier } : {}),
-              ...generationInputs({ candidate: matchingChoice }),
-            }),
+            body,
           });
           if (!isCurrent(version)) return null;
           const data = await response.json();

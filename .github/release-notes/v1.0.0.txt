@@ -160,6 +160,8 @@ since Delta V16.
 
 ## Create
 
+- Previewing a seed carries the same geography rules you see on its Create sheet through to the full-size preview map.
+
 - Building a world is a show, not a log window. The whole screen becomes
   the world taking shape: its pictures fade one into the next as the plates
   settle, the climate arrives, rivers find the sea, forests and deserts take
