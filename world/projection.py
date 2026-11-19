@@ -434,6 +434,54 @@ def _gott_inverse(x: np.ndarray, y: float) -> tuple[np.ndarray, np.ndarray, np.n
     return longitude, latitude, valid
 
 
+CURVED_MERIDIANS = frozenset(("equal-earth", "mollweide", "robinson"))
+
+
+def left_meridian(projection, y_fraction):
+    """Left edge of a single curved world sheet, as a fraction of its width."""
+    from .presentation import forward_fraction, inverse_fraction
+    _, latitude, _ = inverse_fraction(projection, .5, y_fraction)
+    left, _ = forward_fraction(projection, -180., latitude)
+    return np.clip(left, 0., .5)
+
+
+def soften_limb(rgba, projection, sheet_size, origin=(0, 0)):
+    """Give pixels crossed by a curved meridian their covered share of ink.
+
+    Whole sheets and tiles measure the same projected outline in sheet pixels.
+    Interior pixels, including transparent parts of the source, keep their ink.
+    """
+    if projection not in CURVED_MERIDIANS:
+        return
+
+    width, height = sheet_size
+    x, y = origin
+    rows, columns = rgba.shape[:2]
+    valid_rows = np.arange(max(0, -y), min(rows, height - y))
+    if not valid_rows.size:
+        return
+    # Integrate the exact horizontal coverage at eight heights in the pixel.
+    # The middle read provides the nearest pixel on the map when a centre
+    # falls outside but part of the pixel still belongs to the world.
+    offsets = np.append((np.arange(8) + .5) / 8, .5)
+    fy = (y + valid_rows[:, None] + offsets) / height
+    edge = left_meridian(projection, fy) * width
+    first = np.floor(edge.min(axis=1)).astype(int)
+    stop = np.ceil(edge.max(axis=1)).astype(int)
+    inside = np.ceil(edge[:, -1] - .5).astype(int)
+    for pixels, start_x in ((rgba, x), (rgba[:, ::-1], width - x - columns)):
+        for j in np.flatnonzero((first < start_x + columns) & (stop > start_x)):
+            cols = np.arange(max(first[j], start_x), min(stop[j], start_x + columns))
+            if not cols.size:
+                continue
+            local = cols - start_x
+            coverage = np.clip(cols[:, None] + 1. - edge[j, :-1], 0., 1.).mean(axis=1)
+            sample = np.clip(np.maximum(cols, inside[j]) - start_x, 0, columns - 1)
+            ink = pixels[valid_rows[j], sample].copy()
+            ink[:, 3] = np.rint(ink[:, 3] * coverage).astype(np.uint8)
+            pixels[valid_rows[j], local] = ink
+
+
 def reproject_compromise_image(image: Image.Image, projection: str, *,
                                width: Optional[int] = None) -> Image.Image:
     """Render a full-world Equal Earth, Mollweide, Robinson, Gott double-disk,
@@ -491,6 +539,7 @@ def reproject_compromise_image(image: Image.Image, projection: str, *,
         longitude, latitude, valid = inverse(x, y)
         output[row] = _sample_projection_row(
             source, longitude, latitude, valid)
+    soften_limb(output, spec["id"], (output_width, output_height))
     return Image.fromarray(output, mode="RGBA")
 
 

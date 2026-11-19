@@ -597,3 +597,48 @@ def test_a_new_session_draws_its_tiles_from_the_kept_source_byte_for_byte(world,
     with map_tiles._LOCK:
         source = map_tiles._source(str(world), map_tiles.revision(str(world)))
     assert source.courses and all(points.dtype == np.float64 for points, *_ in source.courses)
+
+@pytest.mark.parametrize("projection", ["equal-earth", "mollweide", "robinson"])
+def test_curved_limb_matches_the_sheet_on_both_sides_of_a_tile_edge(projection):
+    from world.presentation import inverse_fraction, project_image
+    from world.projection import soften_limb
+    solid = Image.new("RGB", (512, 256), (83, 111, 122))
+    whole = np.asarray(project_image(solid, projection, width=512))
+    height, width = whole.shape[:2]
+    assert np.count_nonzero((whole[..., 3] > 0) & (whole[..., 3] < 255)) >= height
+    for top, bottom in [(0, height // 2 + 2), (height // 2 - 2, height)]:
+        fx = (np.arange(width) + .5) / width
+        fy = (np.arange(top, bottom) + .5) / height
+        _, _, valid = inverse_fraction(projection, fx[None, :], fy[:, None])
+        tile = np.zeros((bottom - top, width, 4), dtype=np.uint8)
+        tile[valid] = (83, 111, 122, 255)
+        soften_limb(tile, projection, (width, height), (0, top))
+        assert np.array_equal(tile, whole[top:bottom])
+
+
+def test_a_drawn_shore_only_shows_biomes_from_its_side():
+    from types import SimpleNamespace
+    field = np.tile(np.array([0, 1, 2, 8, 9, 9, 9, 9]), (6, 1))
+    water = field < 3
+    source = SimpleNamespace(biome_id=field, columns=8, class_edges={})
+    sx, sy = np.meshgrid(np.arange(8), np.arange(6))
+    categorical = lambda a: a[sy, sx]
+    land = ~water.copy()
+    land[2, 2] = True
+    land[3, 3] = False
+    drawn = map_tiles._coastal_biomes(source, field.copy(), land, ~water, sx, sy, 9., categorical)
+    assert set(np.unique(drawn[land])) <= {8, 9}
+    assert set(np.unique(drawn[~land])) <= {0, 1, 2}
+    assert np.array_equal(drawn[land == ~water], field[land == ~water])
+
+
+def test_vector_ink_is_clipped_only_on_tiles_crossing_the_limb():
+    inner = map_tiles.tile_bounds(2, 3, 1)
+    assert map_tiles._limb_clip("equal-earth", inner) is None
+    outer = map_tiles.tile_bounds(2, 0, 0)
+    assert map_tiles._limb_clip("equirectangular", outer) is None
+    clip = map_tiles._limb_clip("equal-earth", outer)
+    assert clip.startswith("polygon(") and clip.endswith(")")
+    for pair in clip[8:-1].split(","):
+        x, y = (float(value.rstrip("%")) for value in pair.split())
+        assert 0 <= x <= 100 and 0 <= y <= 100

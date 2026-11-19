@@ -30,7 +30,7 @@ from .windows_safe import replace_file
 
 PRESENTATION_FILE = "presentation.json"
 #: Bump when the warp or caption handling changes, so kept copies are rebuilt.
-PRESENTATION_CACHE_VERSION = 7
+PRESENTATION_CACHE_VERSION = 8
 DEFAULT_PROJECTION = "equal-earth"
 
 #: The projections a world's sheets can be shown in, in the order the studio

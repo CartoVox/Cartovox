@@ -112,7 +112,7 @@ def test_tiles_replace_the_layer_only_once_all_have_loaded_with_their_ink():
       const asked = [];
       const fetch = async url => {{
         asked.push(url);
-        return {{ok: true, json: async () => ({{bleed: 2, paths: [{{kind: 'coast', d: 'M0 0L9 9', colour: '#123', width: 1}},
+        return {{ok: true, json: async () => ({{bleed: 2, limb_clip: 'polygon(0% 1%,100% 0%,100% 100%)', paths: [{{kind: 'coast', d: 'M0 0L9 9', colour: '#123', width: 1}},
           {{kind: 'rivers', d: 'M1 1L5 5', colour: '#456', width: 0.8}}]}})}};
       }};
       const view = {{id: 'relief', url: '/x', resolution: {{tiles: {CAPABILITY}}}}};
@@ -125,7 +125,7 @@ def test_tiles_replace_the_layer_only_once_all_have_loaded_with_their_ink():
       const strokes = svg.children[1].children.map(path => path.attributes.stroke);
       return {{drawn, again, asked: asked.length, groupClass: group.className, tiles: group.children.length,
         left: tile.style.left, width: tile.style.width, image: svg.children[0].attributes,
-        strokes, level: layer.dataset.tileLevel}};
+        strokes, clip: svg.children[1].style.clipPath, level: layer.dataset.tileLevel}};
     """)
     assert result['drawn'] is True and result['again'] is True
     # One geography read per tile; the same tiles asked again read nothing.
@@ -136,6 +136,7 @@ def test_tiles_replace_the_layer_only_once_all_have_loaded_with_their_ink():
     assert 'level=0' in result['image']['href'] and 'view=relief' in result['image']['href']
     # The coast, then the river's casing under its core.
     assert result['strokes'] == ['#123', '#244354', '#456']
+    assert result['clip'] == 'polygon(0% 1%,100% 0%,100% 100%)'
     assert result['level'] == '0'
 
 

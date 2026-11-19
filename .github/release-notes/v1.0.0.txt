@@ -496,6 +496,9 @@ since Delta V16.
   the coasts. Modern at 4x has no pale streak across the sea, its lines of
   latitude and longitude are evenly spaced every 30°, and parts of the map
   with none of the world's main rivers no longer show thick blue worms.
+- The Biomes map draws reef and shelf edges as curves, with the water colours
+  meeting the shore. Biomes, Natural colour and Languages follow the same
+  inked coastline. The rounded edges of the world stay smooth on large screens.
 - The World map's names are easier to read. Summits are set from 13 px down
   to 11 px by height, and no name on the World map is smaller than 11 px.
   Town names are 12 px and capitals 13 px. Each name sits on a thin halo of

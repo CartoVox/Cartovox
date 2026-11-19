@@ -426,26 +426,30 @@ def _ashore(made: dict, name: str, cell_land: np.ndarray) -> np.ndarray:
     sea cell's class there left a grey rim along the coast."""
     held = made.setdefault("ashore", {})
     if name not in held:
-        field = np.asarray(made["fields"][name])
-        out = field.copy()
-        known = cell_land.copy()
-        rows = field.shape[0]
-        for _ in range(3):
-            reached = np.zeros(known.shape, dtype=bool)
-            for dy in (-1, 0, 1):
-                index = np.clip(np.arange(rows) + dy, 0, rows - 1)
-                for dx in (-1, 0, 1):
-                    if dx == dy == 0:
-                        continue
-                    near = np.roll(known[index], -dx, axis=1)
-                    take = ~known & ~reached & near
-                    out = np.where(take, np.roll(out[index], -dx, axis=1), out)
-                    reached |= take
-            if not reached.any():
-                break
-            known |= reached
-        held[name] = out
+        held[name] = carry_coastal_classes(np.asarray(made["fields"][name]), cell_land)
     return held[name]
+
+
+def carry_coastal_classes(field, cells):
+    """Extend saved class identifiers across the shore for subcell drawing."""
+    out = field.copy()
+    known = cells.copy()
+    rows = field.shape[0]
+    for _ in range(3):
+        reached = np.zeros(known.shape, dtype=bool)
+        for dy in (-1, 0, 1):
+            index = np.clip(np.arange(rows) + dy, 0, rows - 1)
+            for dx in (-1, 0, 1):
+                if dx == dy == 0:
+                    continue
+                near = np.roll(known[index], -dx, axis=1)
+                take = ~known & ~reached & near
+                out = np.where(take, np.roll(out[index], -dx, axis=1), out)
+                reached |= take
+        if not reached.any():
+            break
+        known |= reached
+    return out
 
 
 def _inside(ring: np.ndarray, width: int, height: int) -> np.ndarray:

@@ -66,7 +66,8 @@ BLEED = 2
 #: the rainfall, natural colour and measures as tiles
 #: (map_tile_views.FIELD_MAPS, MEASURE_MAPS).
 #: 21: thinner glacier margins and muted shelves following the drawn coast.
-VERSION = 21
+#: 22: thematic coast ink and antialiased curved projection limbs.
+VERSION = 22
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -865,6 +866,41 @@ def _edge_smoothed(source, name: str, field, cell_land, nearest, land, sx, sy, c
     return out
 
 
+def _coastal_biomes(source, classes, land, cell_land, sx, sy, scale, categorical):
+    """Paint the shore from each side's own biomes, with curved shelf and reef edges."""
+    edges = categorical(_class_edge_cells(source, "biome_id", source.biome_id, cell_land)).astype(bool)
+    cells_on_land = categorical(cell_land).astype(bool)
+    sea_edge = ~land & edges
+    land_edge = land & ~cells_on_land
+    if not (sea_edge.any() or land_edge.any()):
+        return classes
+    with _LOCK:
+        coast = getattr(source, "biome_coast", None)
+        if coast is None:
+            field = source.biome_id
+            offshore = _tile_views.carry_coastal_classes(field, ~cell_land)
+            coast = (_tile_views.carry_coastal_classes(field, cell_land),
+                     [(value, _sign_field(offshore == value))
+                      for value in np.unique(field[~cell_land])])
+            source.biome_coast = coast
+    ashore, marine = coast
+    if land_edge.any():
+        classes[land_edge] = categorical(ashore)[land_edge]
+    if sea_edge.any() and marine:
+        x = np.broadcast_to(sx, land.shape)[sea_edge]
+        y = np.broadcast_to(sy, land.shape)[sea_edge]
+        if _coastline.fractal_shows(scale):
+            x, y = _coastline.fractal_warp(x, y, source.columns, scale, salt=_coastline.FRACTAL_SALT)
+        best = np.full(x.shape, -np.inf, dtype=np.float32)
+        picked = classes[sea_edge].copy()
+        for value, sign in marine:
+            weight = _coastline.sample_cubic(sign, x, y)
+            picked[weight > best] = value
+            np.maximum(best, weight, out=best)
+        classes[sea_edge] = picked
+    return classes
+
+
 def _class_sampler(sx, sy, seed: int, columns: int, origin=(0.0, 0.0)):
     """Bilinear sampling at a seeded, gently warped position, for class edges.
 
@@ -1156,6 +1192,25 @@ def sample_linear(field, box, size) -> np.ndarray:
     return np.asarray(grown, dtype=np.float32)
 
 
+def _limb_clip(projection, bounds):
+    """A tile-local vector clip for ink where the sheet meets its curved edge."""
+    from .projection import CURVED_MERIDIANS, left_meridian
+    if projection not in CURVED_MERIDIANS:
+        return None
+    # Extra samples at the ends resolve the arc of Mollweide's polar tip.
+    dy = np.unique(np.r_[[0, .25, 1, 2], np.arange(4, TILE_SIZE, 4),
+                         [TILE_SIZE - 2, TILE_SIZE - 1, TILE_SIZE - .25, TILE_SIZE]])
+    left = left_meridian(projection, (bounds["y"] + dy) / bounds["height"]) * bounds["width"]
+    right = bounds["width"] - left
+    x = bounds["x"]
+    if np.max(left) <= x and np.min(right) >= x + TILE_SIZE:
+        return None
+    def points(edge, ys):
+        return [f"{100 * np.clip((p - x) / TILE_SIZE, 0., 1.):.3f}% {100 * y / TILE_SIZE:.3f}%"
+                for p, y in zip(edge, ys)]
+    return "polygon(" + ",".join(points(left, dy) + points(right[::-1], dy[::-1])) + ")"
+
+
 def _draw(source, view: str, bounds: dict, options: dict):
     from .render_studio import sample_continuous, sample_categorical, sample_mask
     from .render import render_relief
@@ -1367,6 +1422,7 @@ def _draw(source, view: str, bounds: dict, options: dict):
         if scale >= SMOOTH_CLASSES_FROM:
             classes = _edge_smoothed(source, "biome_id", source.biome_id, coast > 0, classes,
                                      land, sx, sy, categorical)
+            classes = _coastal_biomes(source, classes, land, coast > 0, sx, sy, scale, categorical)
         classes = classes_of(classes)
         rgb = _paint_categories(rgb, shade, classes,
                                 categories, selected, land, view)
@@ -1379,8 +1435,12 @@ def _draw(source, view: str, bounds: dict, options: dict):
     # Trace from these same interpolated samples so the ink matches the fill.
     lakes = (shown_lakes if view == "relief" else
              saved_lakes if options["lakes"] else np.full(size, -1.0))
+    # Give the dark sea in Biomes and Natural colour a light shore;
+    # political and language maps need dark ink against their lighter water.
+    coast_ink = "#b3bdb2" if view in ("biomes", "natural_colour") else "#344d51"
+    coast_width = 1.15 if view != "relief" else .7
     for field, level, colour, weight, kind in () if satellite_look else (
-            (shore, 0, "#364a39", 0.7, "coastline"),
+            (shore, 0, "#364a39" if view == "relief" else coast_ink, coast_width, "coastline"),
             (lakes, 0, "#477a88", 0.65, "lakes")):
         field = np.ma.array(field, mask=~valid)
         if field.count() and field.min() < level < field.max():
@@ -1451,8 +1511,12 @@ def _draw(source, view: str, bounds: dict, options: dict):
             for p in _project_run(points, projection, bounds, source):
                 paths.append({'d': _path(p), 'colour': '#526675', 'width': .45, 'kind': 'graticule'})
     if projection != 'equirectangular':
-        image = image.convert('RGBA')
-        image.putalpha(Image.fromarray(valid.astype(np.uint8) * 255))
+        from .projection import soften_limb
+        rgba = np.array(image.convert("RGBA"))
+        rgba[..., 3] = valid.astype(np.uint8) * 255
+        soften_limb(rgba, projection, (bounds["width"], bounds["height"]),
+                    origin=(bounds["x"] - halo, bounds["y"] - halo))
+        image = Image.fromarray(rgba)
     image = image.crop((halo - BLEED, halo - BLEED,
                         halo + TILE_SIZE + BLEED, halo + TILE_SIZE + BLEED))
     png = io.BytesIO()
@@ -1471,7 +1535,12 @@ def _draw(source, view: str, bounds: dict, options: dict):
         honesty(source.columns, source.rows, source.radius_km, bounds["width"]),
         "Interactive map tile", extra={"bounds": bounds, **drawn})
     image.save(png, format="PNG", pnginfo=metadata, compress_level=3)
-    return png.getvalue(), {"size": TILE_SIZE, "bleed": BLEED, "paths": paths, **drawn}
+    geography = {"size": TILE_SIZE, "bleed": BLEED, "paths": paths, **drawn}
+    if paths:
+        clip = _limb_clip(projection, bounds)
+        if clip:
+            geography["limb_clip"] = clip
+    return png.getvalue(), geography
 
 
 def _trim(cache_dir: Path):

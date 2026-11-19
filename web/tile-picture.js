@@ -150,6 +150,7 @@
         ['height', String(TILE_PX)], ['viewBox', `0 0 ${TILE_PX} ${TILE_PX}`], ['overflow', 'hidden']]) {
         ink.setAttribute(name, value);
       }
+      if (shape.limb_clip) ink.style.clipPath = shape.limb_clip;
       const rivers = paths.filter(path => path.kind === 'rivers');
       const others = paths.filter(path => path.kind !== 'rivers');
       // Every river's casing before any river's core, so a confluence is

@@ -202,7 +202,8 @@ class WarpTests(unittest.TestCase):
             self.assertEqual(warped.mode, "RGBA")
             self.assertAlmostEqual(warped.width / warped.height, pr.sheet_aspect(projection), delta=0.02)
             # The sky beyond the world's rim is transparent; the caption sits over it.
-            self.assertEqual(warped.getpixel((0, warped.height // 2))[3], 255)
+            self.assertGreaterEqual(warped.getpixel((0, warped.height // 2))[3], 245)
+            self.assertEqual(warped.getpixel((1, warped.height // 2))[3], 255)
             self.assertEqual(warped.getpixel((0, warped.height - 1))[3], 0)
             self.assertEqual(warped.getpixel((5, 5))[3], 110)
         self.assertEqual(pr.project_png_bytes(data, "equirectangular"), data)
