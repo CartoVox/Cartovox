@@ -3895,12 +3895,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--shadow-ink) 50%, transparent), 0 28px 70px -18px color-mix(in srgb, var(--shadow-ink) 90%, transparent);
 }
 /* The first thing a new author sees gets the strongest frame. */
-#app #tour-modal .modal-content, #tour-modal .modal-content {
-  background: var(--sheet-3);
-  border-color: var(--accent-line);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--shadow-ink) 60%, transparent), 0 0 0 5px color-mix(in srgb, var(--accent) 8%, transparent),
-    0 32px 90px -16px color-mix(in srgb, var(--shadow-ink) 95%, transparent);
-}
 #app .modal-head h2, .modal-head h2 { font-family: var(--serif); font-weight: 500; font-size: var(--text-xl); letter-spacing: 0; }
 #app .modal-foot, .modal-foot { border-top: 1px solid var(--rule); }
 
@@ -4483,92 +4477,9 @@ body { --graticule: none; }
 
 /* The welcome's one-time Tools shown choice: a quiet line, two radios and a
    sentence. Tone, not a frame. */
-#tour-modal .tour-tools-shown {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3);
-  min-width: 0; margin: 0; padding: var(--space-2) var(--space-3);
-  border: 0; border-radius: var(--r-sm);
-  background: var(--bg-sunken);
-  color: var(--ink-2); font-size: var(--text-sm);
-}
-#tour-modal .tour-tools-shown.hidden { display: none; }
-#tour-modal .tour-tools-shown legend {
-  float: left; margin: 0; padding: 0;
-  color: var(--ink-3); font: 600 var(--text-xs)/1.6 var(--sans);
-  letter-spacing: .06em; text-transform: uppercase;
-}
-#tour-modal .tour-tools-shown label { display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; }
-#tour-modal .tour-tools-shown small { flex-basis: 100%; color: var(--ink-3); font-size: var(--text-xs); line-height: 1.4; }
 }
 
 
-/* ================================================================= sheet 0 */
-/* The welcome is a card on the desk, not a sheet that covers it: the plate at
-   left in its own 8:7 (960x840, so never cropped), a margin column at right
-   with the title, two sentences, the panel numerals and the actions. Same
-   ids, same controller. It used to be 1180x720 and swallowed a laptop screen. */
-@media (min-width: 900px) {
-@layer components {
-
-  #tour-modal .tour-content {
-    display: grid;
-    grid-template-columns: 420px minmax(0, 1fr);
-    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto auto;
-    width: min(840px, 92vw);
-    max-width: none;
-    height: auto;
-    max-height: 90vh;
-    padding: 0;
-    overflow: hidden;
-  }
-  #tour-modal .tour-body, #tour-modal .tour-foot { display: contents; }
-  #tour-modal .tour-figure {
-    grid-column: 1; grid-row: 1 / -1;
-    align-self: stretch;
-    min-height: calc(420px * 7 / 8);
-    margin: 0; padding: 0;
-    border: 0; border-right: 1px solid var(--rule-2); border-radius: 0;
-    background: var(--well);
-    display: flex; align-items: center; justify-content: center;
-    overflow: hidden;
-  }
-  #tour-modal .tour-art { width: 100%; height: 100%; object-fit: cover; }
-  #tour-modal .modal-head {
-    grid-column: 2; grid-row: 1;
-    display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3);
-    padding: 22px 20px 0 var(--space-5);
-    border: 0;
-  }
-  #tour-modal .modal-head > div { min-width: 0; }
-  #tour-modal .modal-head .eyebrow { display: block; margin-bottom: var(--space-2); }
-  #tour-modal .modal-head .eyebrow::before {
-    content: '';
-    display: inline-block; vertical-align: middle;
-    width: 16px; height: 16px; margin-right: var(--space-2);
-    background: url("app-icon-192.png") center / contain no-repeat;
-  }
-  #tour-modal .modal-head h2.tour-title { font-family: var(--serif); font-weight: 500; font-size: var(--text-4xl); line-height: 1.15; letter-spacing: -.01em; }
-  /* Inside the card, where a reader looks for it; it used to be positioned
-     against the viewport and landed in the app header. */
-  #tour-modal .close-modal { position: static; margin: -6px -6px 0 0; }
-  #tour-modal .tour-text { grid-column: 2; grid-row: 2; margin: 10px var(--space-5) 0 var(--space-5); font-family: var(--serif); font-style: italic; font-size: var(--text-md); line-height: 1.45; color: var(--ink-2); }
-  #tour-modal .tour-note { grid-column: 2; grid-row: 3; margin: var(--space-2) var(--space-5) 0 var(--space-5); }
-  /* The first panel's answer takes the free row, so a reading never makes
-     the card taller than the plate beside it. */
-  #tour-modal .tour-why { grid-column: 2; grid-row: 2 / 5; margin: var(--space-3) var(--space-5) 0 var(--space-5); contain: size; }
-  #tour-modal .tour-text:not(.hidden) ~ .tour-why { grid-row: 3 / 5; }
-  /* Tools shown sits in the free row above the panel numerals, so offering
-     it never makes the last panel taller than the plate beside it. */
-  #tour-modal .tour-tools-shown { grid-column: 2; grid-row: 4; align-self: end; margin: var(--space-3) var(--space-5) 0 var(--space-5); }
-  #tour-modal .tour-dots { grid-column: 2; grid-row: 5; align-self: end; margin: var(--space-4) var(--space-5) 0 var(--space-5); }
-  #tour-modal .tour-actions { grid-column: 2; grid-row: 6; margin: 10px var(--space-5) 20px var(--space-5); padding: 0; border: 0; }
-  /* The guided-tutorial offer reads under the actions, in the margin column;
-     left to auto-placement it fell under the plate, against the card's edge. */
-  #tour-modal .tour-tutorial-offer { grid-column: 2; grid-row: 7; margin: 0 var(--space-5) 18px var(--space-5); }
-  #tour-modal .tour-content:has(#tour-tutorial-offer:not(.hidden)) .tour-actions { margin-bottom: var(--space-2); }
-  #tour-modal .tour-actions .btn { height: var(--control-h-sm); }
-}
-
-}
 @layer components {
 
 
@@ -4859,8 +4770,6 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
 /* empty areas and figures: a quiet well, no outline */
 #app .empty-state { border: 0; outline: 0; }
 #app .workspace-empty-state { outline: 0; border: 0; }
-#tour-modal .tour-figure { outline: 0; }
-#tour-modal .tour-content { border: 0; }
 
 /* instruments keep only their brass top edge */
 #app #tab-studio .map-head .title-group,
@@ -4895,7 +4804,6 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
 #app .theme-swatch { border: 0; }
 #app .theme-swatch::before { outline: 0; }
 #app .settings-group-count { border: 0; padding: 0; }
-#tour-modal .modal-head > div .eyebrow::before { border: 0; }
 .cmdk-box { border: 0; }
 .cmdk-kbd, .cmdk-cheat-grid kbd { border: 0; background: var(--sheet-3); }
 .ui-tip { box-shadow: var(--shadow-instrument); }

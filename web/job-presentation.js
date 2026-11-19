@@ -238,7 +238,7 @@
      machine nearly out of memory, gets a sentence; a healthy run gets none.
      It never stops anything: a Full build can legitimately go quiet. */
   const WORKER_IDLE_WARNING_SECONDS = 180;
-  function workerWarning(worker) {
+  function workerWarning(worker, { dock = false } = {}) {
     if (!worker || typeof worker !== 'object') return '';
     const idle = Math.max(0, Number(worker.idle_seconds || 0));
     const available = Number(worker.available_bytes || 0);
@@ -247,7 +247,10 @@
       return t('Memory is nearly full; the machine may be paging. Close other apps or choose Draft plates.');
     }
     if (idle >= WORKER_IDLE_WARNING_SECONDS) {
-      return t('Nothing has been reported for a while. If the worker is idle too, copy the log from this dialog into a report.');
+      // The progress dock has no log of its own; its Details opens it.
+      return dock
+        ? t('Nothing has been reported for a while. If the worker is idle too, copy the log from Details into a report.')
+        : t('Nothing has been reported for a while. If the worker is idle too, copy the log from this dialog into a report.');
     }
     return '';
   }

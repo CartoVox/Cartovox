@@ -247,7 +247,7 @@
       // Someone working elsewhere watches this line, not the build window,
       // so a run that has gone quiet or is short of memory says so here too.
       const warning = running && job.status === 'running'
-        ? presentation.workerWarning(job.worker).replace('from this dialog', 'from Show details')
+        ? presentation.workerWarning(job.worker, { dock: true })
         : '';
       el.reassurance.classList.toggle('is-warning', Boolean(warning));
       el.reassurance.textContent = warning

@@ -999,7 +999,7 @@
       };
       bridge().pollGenerationLogs?.(worldId, {
         kind: 'continent_map',
-        onFailure: () => after(t('The continent map could not be built. Show details in the build dock says why.')),
+        onFailure: () => after(t('The continent map could not be built. Details in the build dock says why.')),
         onCancel: () => after(t('The continent map was stopped.')),
         onComplete: () => {
           // Rebuilt while it is the map on screen: there is nothing to open.

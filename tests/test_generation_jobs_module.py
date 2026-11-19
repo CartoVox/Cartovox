@@ -319,7 +319,7 @@ def test_the_dock_says_when_a_run_has_gone_quiet_or_is_short_of_memory():
     assert result["healthy"]["text"].startswith("Keeps running while you work elsewhere")
     assert result["quiet"]["warning"] is True
     assert "Nothing has been reported for a while" in result["quiet"]["text"]
-    assert "from Show details" in result["quiet"]["text"]
+    assert "from Details" in result["quiet"]["text"]
     assert result["paging"]["warning"] is True and "paging" in result["paging"]["text"]
     assert result["recovered"] == result["healthy"]
 
