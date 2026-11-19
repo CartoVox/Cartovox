@@ -203,8 +203,19 @@
       // Back a little from the World map's framing, so the planet's
       // atmosphere fits inside the canvas instead of being cut square.
       globe.camera.position.z = 2.62;
+      thinAir();
       wrap(texture(title.world()), title.world());
     }
+
+    /* The title's planet is a clean ball with a breath of air at its limb:
+       the World map's shell at full strength read as a glow round it, and
+       on paper as a smudge. Paper themes keep a trace. */
+    function thinAir() {
+      const air = globe?.atmosphere?.material?.uniforms?.strength;
+      if (!air) return;
+      air.value = String(html.style.colorScheme || '').includes('light') ? 0.18 : 0.4;
+    }
+    win.addEventListener?.('atlas:preferences-changed', thinAir);
 
     /* --- parallax --------------------------------------------------------- */
     let frame = 0;

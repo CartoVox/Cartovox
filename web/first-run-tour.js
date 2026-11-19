@@ -96,6 +96,15 @@
       return lines;
     }
 
+    /* A baked climate class or biome in plain words, in the reader's
+       language. A class is baked with its code ("BWh · Hot desert"); a
+       newcomer is told only "Hot desert": the code is the cell inspector's,
+       for those who already read Köppen. */
+    function plainName(text) {
+      const parts = String(text).split(' · ');
+      return t(parts[parts.length - 1]);
+    }
+
     const SEEN_KEY = 'cartovox.tourSeenVersion.v1';
     /* Whether the last panel has offered Tools shown (Essentials or
        Everything). Offered once, ever: a later version's welcome does not
@@ -243,17 +252,13 @@
           ...(air.gave_up_mm ? [t('rain it gave up on the way {amount} mm', { amount: air.gave_up_mm })] : []),
           ...(air.above_m ? [t('highest ground crossed {height} m above here', { height: air.above_m })] : []),
         ].join(' · ') || t('crossed water {percent}% of the way', { percent: air.over_water }) : '';
-        /* The Köppen class and biome are catalog names ("BWh · Hot desert"
-           keeps its code); the natural region's is the world's own. */
-        const named = text => {
-          const [code, name] = String(text).split(' · ');
-          return name === undefined ? t(code) : `${code} · ${t(name)}`;
-        };
-        const climate = names[cell.k] && named(names[cell.k]);
-        const biome = names[cell.b] && named(names[cell.b]);
-        // A dry cell read "BWk · Cold desert · Cold desert": the biome is
-        // said once when the climate class already names it.
-        const sameName = climate && biome && climate.endsWith(` · ${biome}`);
+        /* The Köppen class and biome are catalog names, said plainly
+           (plainName); the natural region's is the world's own. */
+        const climate = names[cell.k] && plainName(names[cell.k]);
+        const biome = names[cell.b] && plainName(names[cell.b]);
+        // A dry cell read "Cold desert · Cold desert": the biome is said
+        // once when the climate class already names it.
+        const sameName = climate && biome && climate === biome;
         const where = [names[cell.g], climate, sameName ? '' : biome]
           .filter(Boolean).map(escapeText).join(' · ');
         return `<span class="tour-why-ask">${escapeText(dry
@@ -503,5 +508,5 @@
     }
 
     return { create, SEEN_KEY, TOOLS_OFFERED_KEY, WHATS_NEW_KEY, WHATS_NEW_RELEASES,
-             WELCOME_ATTRIBUTE, WHY_URL, whyLines, releaseOf, welcomeFor, markWhatsNewSeen };
+             WELCOME_ATTRIBUTE, WHY_URL, whyLines, plainName, releaseOf, welcomeFor, markWhatsNewSeen };
   }));

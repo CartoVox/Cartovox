@@ -1478,13 +1478,15 @@ a { color: inherit; text-decoration: none; }
   width: 27px; height: 27px;
   border: 0;
   border-radius: 50%;
-  background: var(--map-scrim-veil);
+  /* A chip of the theme's own surface on the picture: on paper the map
+     scrim made it a solid dark square with its grey star lost inside. */
+  background: color-mix(in srgb, var(--bg-raised) 82%, transparent);
   backdrop-filter: blur(6px);
-  color: var(--ink-3);
+  color: var(--ink-2);
   cursor: pointer;
   transition: color var(--dur-1), background var(--dur-1);
 }
-.card-fav:hover { color: var(--ink); background: var(--map-scrim-strong); }
+.card-fav:hover { color: var(--ink); background: var(--bg-raised); }
 .card-fav.starred { color: var(--accent); }
 .card-fav.starred .icon { fill: currentColor; }
 

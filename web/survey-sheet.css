@@ -3767,7 +3767,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
   mix-blend-mode: screen;
   pointer-events: none;
 }
-#app .card-fav { width: 26px; height: 26px; border-radius: 0; border: 1px solid rgba(255,255,255,.18); backdrop-filter: none; }
+#app .card-fav { width: 26px; height: 26px; border-radius: 0; border: 1px solid var(--line); backdrop-filter: none; }
 #app .card-title { font-family: var(--serif); font-weight: 500; font-size: var(--heading-work); letter-spacing: 0; }
 #app .figure-label { font-size: var(--text-2xs); letter-spacing: .10em; font-stretch: 88%; }
 #app .figure-value { font-family: var(--mono); font-weight: 400; font-size: var(--text-base); }
@@ -4188,7 +4188,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
 #app #tab-studio .dropdown-menu { border-radius: 0; border: 1px solid var(--rule-2); background: var(--sheet); box-shadow: var(--shadow-instrument); padding: var(--space-1); }
 #app #tab-studio .dropdown-menu a { border-radius: 0; }
 
-/* the map's letterbox is the desk */
+/* The map's letterbox is a night stage in every theme, as the build reveal
+   is: the instruments, scrims and text laid straight on it (#tab-studio
+   aliases --ink to the dock's night inks) are drawn for dark ground, so
+   Parchment Light keeps it too. Paper surrounds the stage, never under it. */
 #app #tab-studio .map-viewport { background: var(--map-canvas); }
 
 /* instrument fixes after the first render */
@@ -4810,8 +4813,9 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
   #app .page :is(.page-head p, .side-note, .empty-state p) { max-width: 72ch; }
   #app .home-hero { max-width: none; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 48px; }
   /* A card grows with the page rather than the shelf gaining tiny columns:
-     about six across at 2560px, eight at 3840px. */
-  #app #archive-grid { grid-template-columns: repeat(auto-fill, minmax(clamp(220px, 14vw, 480px), 1fr)); gap: clamp(12px, 0.8vw, 32px); }
+     about four across from 1440px to 2560px (six at 2560px left each
+     card's picture a thumbnail) and five at 3840px. */
+  #app #archive-grid { grid-template-columns: repeat(auto-fill, minmax(clamp(220px, 18vw, 600px), 1fr)); gap: clamp(12px, 0.8vw, 32px); }
 }
 
 }

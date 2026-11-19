@@ -1256,7 +1256,7 @@ def _rows(page, selector="#seed-grid .candidate-card"):
 
 
 @pytest.mark.parametrize("width,height,across", [
-    (1920, 1080, 3), (1440, 900, 3), (1280, 720, 3),
+    (1920, 1080, 4), (1440, 900, 3), (1280, 720, 3),
     (1000, 800, 3), (820, 1000, 3), (390, 844, 2)])
 def test_twelve_and_twenty_four_fill_every_row(browser, width, height, across):
     page = _open(browser, width=width, height=height)

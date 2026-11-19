@@ -196,9 +196,24 @@ since Delta V16.
 - The welcome's map is today's example world, Eofordal, with smooth
   borders between its deserts, grassland and forests instead of square
   cells, and on wide screens its illustrated atlas plate sits beside it.
+- The welcome's map is drawn the way the World map draws relief: lit
+  hills and mountains, the sea floor, a natural coastline and fine rivers,
+  instead of flat patches of colour with stepped edges. On large screens the
+  atlas plate beside it says what it is along its top edge, where the words
+  no longer sit on the plate's own title.
+- The welcome's dry and wet readings name a climate in plain words ("Hot
+  desert"), without the Köppen code in front of it.
+- The title planet has a clean edge with only a breath of air around it: no
+  faint ring floating outside it once the welcome closes, and the warm
+  smoke in the night sky behind it is a trace of colour instead of a glow
+  beside the planet.
 
 ## Create
 
+- On large screens the twelve candidates take more of the page and their
+  cards are bigger: at 1920 × 1080 all twelve fit without scrolling, and at
+  2560 × 1440 the rows reach down the page instead of leaving its lower
+  third empty.
 - Build lists settings applied by your description once, under the words
   that set them. Its override list shows the choices you made by hand.
 - Each nearby variation keeps its parent world’s name and a distinct number
@@ -417,6 +432,10 @@ since Delta V16.
   seasons no longer say "Midsummer retained for compatible maps…" in their
   key. The season you chose still applies the next time you open a seasonal
   map.
+- The city builder's empty map is the theme's own ground until a city is
+  drawn, instead of a cream sheet under dark panels at night, and its map
+  tools keep their place in the toolbar, so the map no longer jumps down when
+  the first city appears.
 - Choose a poster, a tabletop map, game or GIS files, or a backup from Export.
   Each choice previews your world and offers two formats. All formats opens
   the complete list. Sculpt keeps the lit terrain at full size under its tools.
@@ -1236,6 +1255,9 @@ since Delta V16.
 
 ## Saving, updating and the Library
 
+- Library cards grow with large screens, about four across at 2560 pixels
+  instead of six small ones, and the favourite star is a light chip you can
+  see in Parchment Light instead of a solid dark square.
 - The Map gallery opens on one shelf per world: its best sheet large, then
   one card for each kind of sheet (continents, regions, city plans, style
   renders) saying how many there are, with "See all" to open the rest.

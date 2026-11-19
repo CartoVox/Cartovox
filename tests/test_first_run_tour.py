@@ -551,6 +551,26 @@ def test_the_readings_are_said_in_the_readers_language(language):
             assert "for this latitude" not in " ".join(said) and "{" not in " ".join(said)
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_reading_names_its_climate_without_the_koppen_code():
+    """The dry place read "BWh · Hot desert": a newcomer is told the class in
+    plain words, and every baked class still has a name to say."""
+    source = textwrap.dedent("""
+      const fs = require('fs');
+      const root = process.argv[1];
+      const tour = require(root + '/web/first-run-tour.js');
+      const data = JSON.parse(fs.readFileSync(root + '/web/tour/why.json'));
+      const classes = [...new Set(data.cells.filter(Boolean).map(cell => data.names[cell.k]))].filter(Boolean);
+      process.stdout.write(JSON.stringify(classes.map(name => [name, tour.plainName(name)])));
+    """)
+    said = json.loads(subprocess.run([NODE, "-e", source, str(ROOT)], check=True,
+                                     capture_output=True, text=True).stdout)
+    assert any(baked.startswith("BWh · ") for baked, _ in said)
+    for baked, plain in said:
+        assert plain and " · " not in plain, (baked, plain)
+        assert plain == baked.split(" · ")[-1]
+
+
 def test_the_tools_shown_offer_says_it_can_be_changed_later():
     # A first-run choice that reads as final is a trap of its own: the
     # offer says where the same setting lives afterwards.

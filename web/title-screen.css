@@ -192,6 +192,10 @@
 }
 #title-screen.has-globe #title-globe-canvas { opacity: 1; }
 #title-screen.has-globe .title-planet-still { opacity: 0; }
+/* The halo is the still planet's: the turning globe draws its own air at
+   its own limb, and is drawn smaller than the still disc in the same box
+   (its camera stands back), so the halo floated off it as a ghost ring. */
+#title-screen.has-globe .title-planet::before { opacity: 0; transition: opacity 900ms ease; }
 
 /* --- a world that is not a globe ----------------------------------------- */
 /* Only the planet changes with the last world (data-title-shape on the
@@ -723,12 +727,16 @@
   }
   .title-welcome-plate img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform var(--dur-3) var(--ease); }
   .title-welcome-plate:hover img { transform: scale(1.03); }
+  /* Along the plate's top edge: its foot is the plate's own title cartouche
+     and key, which a caption laid there covered once the card grew tall
+     enough to show them (2560 px). Light text on the dark scrim in every
+     theme, as the map's own overlays are. */
   .title-welcome-plate-caption {
     position: absolute;
-    inset: auto 0 0;
-    padding: var(--space-4) var(--space-3) var(--space-2);
-    background: linear-gradient(0deg, color-mix(in srgb, var(--map-scrim) 80%, transparent), transparent);
-    color: var(--ink);
+    inset: 0 0 auto;
+    padding: var(--space-2) var(--space-3) var(--space-4);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--map-scrim) 80%, transparent), transparent);
+    color: var(--dock-ink);
     font-size: var(--text-xs);
     text-align: left;
   }

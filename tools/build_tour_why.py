@@ -12,9 +12,14 @@ rainfall, and the inspector's "Why is the climate here?" section
 that module's own sentences.
 
 It is baked, not computed live, so the first thing a newcomer sees has no
-wait and needs no world in their library: a 960x840 crop of the biome map as
-the World map draws it (`world.map_tiles`: smooth class edges, relief shading,
-traced coasts and rivers) and a small JSON of readings beside it. The world is the generated example
+wait and needs no world in their library: a 960x840 crop of the relief map as
+the World map draws it (`world.map_tiles`: the fractal coast of
+world/coastline.py, the shared light of world/relief_light.py, relief finer
+than a cell from world/relief_detail.py, land cover with smooth class edges,
+the sea floor, rivers as vector ink) and a small JSON of readings beside it.
+It sits on the welcome card beside the example's illustrated plate, so it is
+drawn by the same renderer as the World map and the title planet; the biome
+map it used to show was flat categorical colour with cell-stepped edges. The world is the generated example
 (`world.example_world.RECIPE`), the same one the welcome's last panel offers
 to build, so what the reader questioned on panel one is what they can open.
 
@@ -38,7 +43,7 @@ import time
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -53,20 +58,13 @@ from world import map_tiles  # noqa: E402
 OUT = ROOT / "web" / "tour"
 WIDTH, HEIGHT = 960, 840          # the welcome's plate: 8:7, twice its 420px frame
 COLUMNS, ROWS = 24, 21            # sample blocks across the crop, also 8:7
-VIEW = "biomes"                   # deserts read as deserts, forests as forests
+VIEW = "relief"                   # lit ground; deserts tan, forests green
 FRAME_CSS_PX = 420                # the plate's width on the welcome card
 #: The window is drawn at least this many times the plate's width before it
 #: is reduced, so the biome edges, coasts and rivers arrive anti-aliased.
 SUPERSAMPLE = 1.8
 #: Ink is stroked this many times finer than the plate, then reduced.
 INK_SUPERSAMPLE = 3
-#: The biome classes are rounded over a window this many cells wide before
-#: the plate is reduced (a mode filter: each pixel takes its neighbourhood's
-#: commonest class). The tiles fill each class to the cell's edge, so at the
-#: plate's zoom every border was a staircase and the plate read as
-#: nearest-neighbour pixels. A little over one cell rounds the steps off
-#: without losing the small lakes and woods.
-CLASS_SMOOTH_CELLS = 1.15
 SCHEMA_VERSION = 1
 
 
@@ -140,8 +138,10 @@ def draw_plate(world_dir: str, window, shape) -> Image.Image:
     """The window as the World map draws it, at the plate's size.
 
     The interactive map's tiles (world/map_tiles.py) are the app's sharpest
-    drawing of the biomes: class edges smoothed between cell centres, relief
-    shading, a coast traced from a smoothed land sign. They are drawn here
+    drawing of the ground: one light, relief finer than a cell, a fractal
+    coast, land cover with smooth class edges. Nothing is filtered after
+    them: a mode filter that rounded the old biome tiles' cell steps also
+    flattened their shading into flat colour. They are drawn here
     finer than the plate and reduced, so every edge arrives anti-aliased.
     Their coast, lake and river ink is vector, which the map strokes in the
     browser (web/map-tiles.js). It is taken from the level the map would
@@ -164,9 +164,6 @@ def draw_plate(world_dir: str, window, shape) -> Image.Image:
             canvas.paste(tile.convert("RGB").crop(
                 (bleed, bleed, bleed + size, bleed + size)),
                 (tx * size - origin[0], ty * size - origin[1]))
-    cell_px = 2 ** (level + 1) * size / columns
-    window_px = max(3, int(round(cell_px * CLASS_SMOOTH_CELLS)) | 1)
-    canvas = canvas.filter(ImageFilter.ModeFilter(window_px))
     plate = canvas.resize((WIDTH, HEIGHT), Image.LANCZOS, box=(
         box[0] - origin[0], box[1] - origin[1], box[2] - origin[0], box[3] - origin[1]))
 

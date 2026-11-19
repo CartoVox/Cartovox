@@ -320,6 +320,9 @@ export class CityView extends EventTarget{
   ctx.setTransform(1,0,0,1,0,0);
   ctx.fillStyle=(STYLES[this.style]||STYLES.plan).paper;
   ctx.fillRect(0,0,W,H);
+  // No city yet: the stage is the theme's own ground, not a sheet of paper
+  // (a cream field under dark panels at night); the paper comes with the city.
+  this.canvas.style.visibility=this.header?'':'hidden';
   if(!this.header){this._drawFurniture(W,H);return;}
   if(!this.gesturing)this.settledZ=this.idealZoom();
   const z=this.settledZ,[sx,sy,side]=tileSquare(this.header),size=side/2**z,range=this._visible(z);

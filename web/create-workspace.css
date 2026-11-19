@@ -6231,6 +6231,17 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 }
 }
 
+/* Candidates on a big screen: the twelve worlds take nine of the twelve
+   columns. At seven, four 336 px cards ran three rows and left the lower
+   third of a 2560 x 1440 window empty beside a side panel that was mostly
+   air; at nine each card is a third larger and the rows reach down the
+   page. The spread and the numbers still fit the side panel's three. */
+@media (min-width: 1521px) and (min-height: 1000px) {
+@layer workspaces {
+  :where(body.create-workspace-ready) #tab-explorer .candidate-board { --create-main-cols: 9; }
+}
+}
+
 @layer workspaces {
 
 /* The words the reading understood, as chips under it. Applied words read
