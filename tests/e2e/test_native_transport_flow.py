@@ -45,7 +45,7 @@ def test_generated_native_road_reaches_travel_without_optional_vectors(atlas_pag
     (world / 'world_features.geojson').unlink()
 
     atlas_page.open_fixture_world()
-    atlas_page.open_workspace('world', 'travel')
+    atlas_page.open_fixture_journey_setup()
     page = atlas_page.page
     expect(page.locator('#travel-start')).to_be_enabled()
     page.locator('#travel-start').select_option('C1')
@@ -91,7 +91,7 @@ def test_generated_native_sea_lane_stays_readable_in_travel(atlas_page, tmp_path
     (world / 'world_features.geojson').unlink()
 
     atlas_page.open_fixture_world()
-    atlas_page.open_workspace('world','travel')
+    atlas_page.open_fixture_journey_setup()
     page = atlas_page.page
     expect(page.locator('#travel-start')).to_be_enabled()
     page.locator('#travel-start').select_option('C1')
