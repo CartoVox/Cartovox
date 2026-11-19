@@ -62,7 +62,7 @@ def test_a_new_land_shape_brings_its_own_values_and_keeps_the_authors(atlas_page
         arg=fjordland["geology"]["coasts"])
     note = page.locator("#brief-geography-note")
     note.wait_for(state="visible")
-    assert note.inner_text().startswith("Fjordland")
+    assert note.inner_text().startswith("Choosing Fjordland")
     # One choice of the author's own, then another shape.
     page.locator("#brief-tab-planet").click()
     page.locator("#brief-wetness").select_option("lush")

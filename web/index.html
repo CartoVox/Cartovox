@@ -485,6 +485,11 @@
     <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-remove-tab" viewBox="0 0 24 24"><path d="M4 6.5h6l2 2h8v10H4z" vector-effect="non-scaling-stroke"/><path d="M8 13.5h8" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-ex-poster" viewBox="0 0 24 24"><path d="M12 3 8 7M12 3l4 4" vector-effect="non-scaling-stroke"/><rect x="4" y="7" width="16" height="13" rx="2" vector-effect="non-scaling-stroke"/><path d="m7 17 3-4 2.5 2.5L15 12l2 5z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-ex-table" viewBox="0 0 24 24"><path d="M6 4.5h5l2.5 4.3-2.5 4.3H6L3.5 8.8z" vector-effect="non-scaling-stroke"/><circle cx="17" cy="11" r="2" vector-effect="non-scaling-stroke"/><path d="m14 20.5 1.2-5h3.6l1.2 5z" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-ex-engine" viewBox="0 0 24 24"><path d="M8 6 3.5 12 8 18M16 6l4.5 6-4.5 6" vector-effect="non-scaling-stroke"/><path d="m9.5 15 2.5-4 1.5 2 1-1.5" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-ex-backup" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7.5" ry="3" vector-effect="non-scaling-stroke"/><path d="M4.5 6v12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3V6M4.5 12c0 1.7 3.4 3 7.5 3s7.5-1.3 7.5-3" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-ex-formats" viewBox="0 0 24 24"><rect x="8" y="3" width="12" height="15" rx="2" vector-effect="non-scaling-stroke"/><path d="M5 7v12a2 2 0 0 0 2 2h9" vector-effect="non-scaling-stroke"/><path d="M11 8h6M11 11.5h6M11 15h3" vector-effect="non-scaling-stroke"/></symbol>
   </svg>
 
   <!-- ================================================ Title screen ==== -->
@@ -2202,6 +2207,7 @@
                 <button type="button" id="btn-candidate-search-next" class="btn btn-ghost btn-sm candidate-history-step" disabled
                         aria-label="Next search" title="Next search" data-i18n-attrs="aria-label title"><span aria-hidden="true">→</span></button>
               </div>
+              <p id="candidate-history-brief" class="candidate-history-brief" hidden></p>
               <p id="candidate-history-status" class="candidate-history-status" role="status" data-i18n="Your recent searches will be kept here.">Your recent searches will be kept here.</p>
               </details>
               <p id="candidate-input-status" class="candidate-input-status" role="status" hidden></p>
@@ -6068,37 +6074,37 @@
                       <div class="export-menu-scroll">
                         <div class="export-intents">
                           <details class="export-intent" name="export-intent">
-                            <summary data-export-fold role="menuitem" aria-expanded="false" data-i18n="Print a poster">Print a poster</summary>
+                            <summary data-export-fold role="menuitem" aria-expanded="false" aria-labelledby="export-intent-poster" aria-describedby="export-intent-poster-note"><svg class="icon export-intent-icon" aria-hidden="true"><use href="#i-ex-poster"/></svg><span class="export-intent-text"><span class="export-intent-title" id="export-intent-poster" data-i18n="Print a poster">Print a poster</span><span class="export-intent-note" id="export-intent-poster-note" data-i18n="A large, sharp map or a bound atlas, ready to print.">A large, sharp map or a bound atlas, ready to print.</span></span></summary>
                             <img class="export-intent-preview" alt="" hidden>
                             <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-large-map"><span class="export-item-title" data-i18n="Large map">Large map</span><span class="export-badge">PNG · SVG · PDF</span></button>
                             <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-atlas-pdf"><span class="export-item-title" data-i18n="Bound atlas">Bound atlas</span><span class="export-badge">PDF</span></button>
                           </details>
                           <details class="export-intent" data-preview-view="realms" name="export-intent">
-                            <summary data-export-fold role="menuitem" aria-expanded="false" data-i18n="Play at the table">Play at the table</summary>
+                            <summary data-export-fold role="menuitem" aria-expanded="false" aria-labelledby="export-intent-table" aria-describedby="export-intent-table-note"><svg class="icon export-intent-icon" aria-hidden="true"><use href="#i-ex-table"/></svg><span class="export-intent-text"><span class="export-intent-title" id="export-intent-table" data-i18n="Play at the table">Play at the table</span><span class="export-intent-note" id="export-intent-table-note" data-i18n="Hex maps and a Foundry module for your games.">Hex maps and a Foundry module for your games.</span></span></summary>
                             <img class="export-intent-preview" alt="" hidden>
                             <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-hexcrawl"><span class="export-item-title" data-i18n="Hexcrawl or hex map">Hexcrawl or hex map</span><span class="export-badge">ZIP · PNG</span></button>
                             <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-foundry-module"><span class="export-item-title" data-i18n="Foundry world module">Foundry world module</span><span class="export-badge">ZIP</span></button>
                           </details>
                           <details class="export-intent" data-preview-view="relief" name="export-intent">
-                            <summary data-export-fold role="menuitem" aria-expanded="false" data-i18n="Game engines and GIS">Game engines and GIS</summary>
+                            <summary data-export-fold role="menuitem" aria-expanded="false" aria-labelledby="export-intent-engine" aria-describedby="export-intent-engine-note"><svg class="icon export-intent-icon" aria-hidden="true"><use href="#i-ex-engine"/></svg><span class="export-intent-text"><span class="export-intent-title" id="export-intent-engine" data-i18n="Game engines and GIS">Game engines and GIS</span><span class="export-intent-note" id="export-intent-engine-note" data-i18n="Heights and map layers for game engines and GIS tools.">Heights and map layers for game engines and GIS tools.</span></span></summary>
                             <img class="export-intent-preview" alt="" hidden>
                             <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-engine-pack"><span class="export-item-title" data-i18n="Game engine pack">Game engine pack</span><span class="export-badge">ZIP</span></button>
                             <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-gpkg"><span class="export-item-title" data-i18n="Map features in layers">Map features in layers</span><span class="export-badge">GPKG</span></button>
                           </details>
                           <details class="export-intent" data-preview-view="natural_colour" name="export-intent">
-                            <summary data-export-fold role="menuitem" aria-expanded="false" data-i18n="Back up this world">Back up this world</summary>
+                            <summary data-export-fold role="menuitem" aria-expanded="false" aria-labelledby="export-intent-backup" aria-describedby="export-intent-backup-note"><svg class="icon export-intent-icon" aria-hidden="true"><use href="#i-ex-backup"/></svg><span class="export-intent-text"><span class="export-intent-title" id="export-intent-backup" data-i18n="Back up this world">Back up this world</span><span class="export-intent-note" id="export-intent-backup-note" data-i18n="Everything in one file, to keep or to move.">Everything in one file, to keep or to move.</span></span></summary>
                             <img class="export-intent-preview" alt="" hidden>
                             <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-project-backup"><span class="export-item-title" data-i18n="Complete project backup">Complete project backup</span><span class="export-badge">CARTOVOX</span></button>
                             <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-rebuild-map"><span class="export-item-title" data-i18n="Rebuild map">Rebuild map</span><span class="export-badge">NPZ</span></button>
                           </details>
                         </div>
                         <details class="export-formats" name="export-intent" id="export-all-formats">
-                          <summary data-export-fold role="menuitem" aria-expanded="false" data-i18n="All formats">All formats</summary>
+                          <summary data-export-fold role="menuitem" aria-expanded="false" aria-labelledby="export-intent-formats" aria-describedby="export-intent-formats-note"><svg class="icon export-intent-icon" aria-hidden="true"><use href="#i-ex-formats"/></svg><span class="export-intent-text"><span class="export-intent-title" id="export-intent-formats" data-i18n="All formats">All formats</span><span class="export-intent-note" id="export-intent-formats-note" data-i18n="Every picture, vector, data and table export.">Every picture, vector, data and table export.</span></span></summary>
                         <div class="export-menu-columns">
                           <div class="export-menu-column">
                             <section class="export-group" role="group" aria-labelledby="export-group-pictures">
                               <h3 class="export-group-title" id="export-group-pictures" role="presentation" data-i18n="Pictures">Pictures</h3>
-                              <div class="export-item export-chooser" role="none">
+                              <div class="export-item export-chooser" role="none" data-command-fold="projection">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Current map in a projection">Current map in a projection</span>
                                 </span>
@@ -10683,6 +10689,25 @@
              Preview candidates first; spend the long build on a seed you like.</p>
           <p class="manual-pictures-note" data-i18n="The pictures are of Eofordal, the example world: open it from the Library to see each one for yourself.">The pictures are of Eofordal, the example world: open it from the Library to see each one for yourself.</p>
 
+          <!-- Help opens on its pictures (re-audit 2, #19): each card scrolls to
+               its chapter below (workspace-navigation.js). -->
+          <nav class="manual-chapters" aria-label="Chapters of the manual" data-i18n-attrs="aria-label">
+            <div class="manual-chapters-featured">
+              <button type="button" class="manual-chapter is-featured" data-manual-chapter="world"><img src="help/world.webp" alt="" width="720" height="270" decoding="async"><span class="manual-chapter-title" data-i18n="World workspace">World workspace</span><span class="manual-chapter-note" data-i18n="The World map’s shaded relief.">The World map’s shaded relief.</span></button>
+              <button type="button" class="manual-chapter is-featured" data-manual-chapter="drawing"><img src="help/drawing.webp" alt="" width="720" height="270" decoding="async"><span class="manual-chapter-title" data-i18n="Drawing on top of the simulation">Drawing on top of the simulation</span><span class="manual-chapter-note" data-i18n="The illustrated world plate.">The illustrated world plate.</span></button>
+              <button type="button" class="manual-chapter is-featured" data-manual-chapter="table"><img src="help/table.webp" alt="" width="720" height="270" decoding="async"><span class="manual-chapter-title" data-i18n="At the table">At the table</span><span class="manual-chapter-note" data-i18n="A capital’s town plan, ready for the table.">A capital’s town plan, ready for the table.</span></button>
+            </div>
+            <div class="manual-chapters-more">
+              <button type="button" class="manual-chapter" data-manual-chapter="create"><img src="help/create.webp" alt="" width="720" height="270" decoding="async"><span class="manual-chapter-title" data-i18n="Create screen">Create screen</span></button>
+              <button type="button" class="manual-chapter" data-manual-chapter="build"><img src="help/build.webp" alt="" width="720" height="270" decoding="async"><span class="manual-chapter-title" data-i18n="What a full build does">What a full build does</span></button>
+              <button type="button" class="manual-chapter" data-manual-chapter="continents"><img src="help/continents.webp" alt="" width="720" height="270" decoding="async"><span class="manual-chapter-title" data-i18n="Continent and region maps">Continent and region maps</span></button>
+              <button type="button" class="manual-chapter" data-manual-chapter="reading"><img src="help/reading.webp" alt="" width="720" height="270" decoding="async"><span class="manual-chapter-title" data-i18n="Reading the map">Reading the map</span></button>
+              <button type="button" class="manual-chapter" data-manual-chapter="writing"><img src="help/writing.webp" alt="" width="720" height="270" decoding="async"><span class="manual-chapter-title" data-i18n="Writing the book">Writing the book</span></button>
+              <button type="button" class="manual-chapter" data-manual-chapter="deep-time"><img src="help/deep-time.webp" alt="" width="720" height="270" decoding="async"><span class="manual-chapter-title" data-i18n="Deep Time, Chronicle and exports">Deep Time, Chronicle and exports</span></button>
+              <button type="button" class="manual-chapter" data-manual-chapter="library"><img src="help/library.webp" alt="" width="720" height="270" decoding="async"><span class="manual-chapter-title" data-i18n="Library, keys and settings">Library, keys and settings</span></button>
+            </div>
+          </nav>
+
           <!-- The guided tutorials (guided-tutorial.js, loaded on the first
                press). Resume shows while one is unfinished (app-help.js). -->
           <section class="manual-tutorials" aria-labelledby="manual-tutorials-title">
@@ -10697,31 +10722,34 @@
             </div>
           </section>
 
-          <!-- The tools this author has never used (untried-tools.js): after
-               the first session they are listed here and in the command
-               palette, not over the map. Hidden once all are tried. -->
-          <section id="help-untried-tools" aria-labelledby="help-untried-tools-title" hidden>
-            <h3 id="help-untried-tools-title" data-i18n="Tools you have not tried">Tools you have not tried</h3>
-            <p id="help-untried-tools-count"></p>
-            <ul id="help-untried-tools-items"></ul>
-          </section>
+          <details class="manual-more">
+            <summary data-i18n="Tools you have not tried, the workspaces and the order of work">Tools you have not tried, the workspaces and the order of work</summary>
+            <!-- The tools this author has never used (untried-tools.js): after
+                 the first session they are listed here and in the command
+                 palette, not over the map. Hidden once all are tried. -->
+            <section id="help-untried-tools" aria-labelledby="help-untried-tools-title" hidden>
+              <h3 id="help-untried-tools-title" data-i18n="Tools you have not tried">Tools you have not tried</h3>
+              <p id="help-untried-tools-count"></p>
+              <ul id="help-untried-tools-items"></ul>
+            </section>
 
-          <section class="manual-workspace-tour" data-extension-slot="tutorial-catalog"
-                   aria-label="Workspace tour" data-i18n-attrs="aria-label">
-            <article><strong data-i18n="Create">Create</strong><span data-i18n="Brief, Deep Time, shortlist, compare, and generate.">Brief, Deep Time, shortlist, compare, and generate.</span></article>
-            <article><strong data-i18n="World">World</strong><span data-i18n="Map, Atlas, Travel and Campaign: explore, edit, draw, plan journeys, and prepare play.">Map, Atlas, Travel and Campaign: explore, edit, draw, plan journeys, and prepare play.</span></article>
-            <article><strong data-i18n="Write">Write</strong><span data-i18n="Chronicle, Compendium and Manuscript: history, lore, and the book itself.">Chronicle, Compendium and Manuscript: history, lore, and the book itself.</span></article>
-            <article><strong data-i18n="Library">Library</strong><span data-i18n="Resume, duplicate or archive worlds, open Scene maps and the Map gallery, import projects, or recover trash.">Resume, duplicate or archive worlds, open Scene maps and the Map gallery, import projects, or recover trash.</span></article>
-          </section>
+            <section class="manual-workspace-tour" data-extension-slot="tutorial-catalog"
+                     aria-label="Workspace tour" data-i18n-attrs="aria-label">
+              <article><strong data-i18n="Create">Create</strong><span data-i18n="Brief, Deep Time, shortlist, compare, and generate.">Brief, Deep Time, shortlist, compare, and generate.</span></article>
+              <article><strong data-i18n="World">World</strong><span data-i18n="Map, Atlas, Travel and Campaign: explore, edit, draw, plan journeys, and prepare play.">Map, Atlas, Travel and Campaign: explore, edit, draw, plan journeys, and prepare play.</span></article>
+              <article><strong data-i18n="Write">Write</strong><span data-i18n="Chronicle, Compendium and Manuscript: history, lore, and the book itself.">Chronicle, Compendium and Manuscript: history, lore, and the book itself.</span></article>
+              <article><strong data-i18n="Library">Library</strong><span data-i18n="Resume, duplicate or archive worlds, open Scene maps and the Map gallery, import projects, or recover trash.">Resume, duplicate or archive worlds, open Scene maps and the Map gallery, import projects, or recover trash.</span></article>
+            </section>
 
-          <ol class="manual-workflow" aria-label="Recommended workflow" data-i18n-attrs="aria-label">
-            <li><span>1</span><strong data-i18n="Write a brief">Write a brief</strong><small data-i18n="Set the mood, must-haves, and things to avoid.">Set the mood, must-haves, and things to avoid.</small></li>
-            <li><span>2</span><strong data-i18n="Find candidates">Find candidates</strong><small data-i18n="Search 24 to 512 seeds without creating full projects.">Search 24 to 512 seeds without creating full projects.</small></li>
-            <li><span>3</span><strong data-i18n="Curate">Curate</strong><small data-i18n="Favourite, reject, compare, and note what works.">Favourite, reject, compare, and note what works.</small></li>
-            <li><span>4</span><strong data-i18n="Generate">Generate</strong><small data-i18n="Build climate, rivers, settlements, lore, and optional atlas art.">Build climate, rivers, settlements, lore, and optional atlas art.</small></li>
-            <li><span>5</span><strong data-i18n="Inspect and revise">Inspect and revise</strong><small data-i18n="Query cells, sculpt terrain, re-simulate, and export.">Query cells, sculpt terrain, re-simulate, and export.</small></li>
-            <li><span>6</span><strong data-i18n="Draw and publish">Draw and publish</strong><small data-i18n="Letter the map in Render Studio, plan a town, write the book.">Letter the map in Render Studio, plan a town, write the book.</small></li>
-          </ol>
+            <ol class="manual-workflow" aria-label="Recommended workflow" data-i18n-attrs="aria-label">
+              <li><span>1</span><strong data-i18n="Write a brief">Write a brief</strong><small data-i18n="Set the mood, must-haves, and things to avoid.">Set the mood, must-haves, and things to avoid.</small></li>
+              <li><span>2</span><strong data-i18n="Find candidates">Find candidates</strong><small data-i18n="Search 24 to 512 seeds without creating full projects.">Search 24 to 512 seeds without creating full projects.</small></li>
+              <li><span>3</span><strong data-i18n="Curate">Curate</strong><small data-i18n="Favourite, reject, compare, and note what works.">Favourite, reject, compare, and note what works.</small></li>
+              <li><span>4</span><strong data-i18n="Generate">Generate</strong><small data-i18n="Build climate, rivers, settlements, lore, and optional atlas art.">Build climate, rivers, settlements, lore, and optional atlas art.</small></li>
+              <li><span>5</span><strong data-i18n="Inspect and revise">Inspect and revise</strong><small data-i18n="Query cells, sculpt terrain, re-simulate, and export.">Query cells, sculpt terrain, re-simulate, and export.</small></li>
+              <li><span>6</span><strong data-i18n="Draw and publish">Draw and publish</strong><small data-i18n="Letter the map in Render Studio, plan a town, write the book.">Letter the map in Render Studio, plan a town, write the book.</small></li>
+            </ol>
+          </details>
 
           <div class="manual-grid">
             <section class="manual-section">
@@ -11138,39 +11166,43 @@
   </dialog>
 
   <dialog id="place-finder" aria-labelledby="finder-title">
+    <!-- Find places is a finder, not a form (re-audit 2, #15): a name field
+         and the kinds first, results with a small locator each, and the
+         numeric filters folded under More filters (place-finder.js). -->
     <header class="finder-head">
-      <div><span class="eyebrow" data-i18n="A field notebook for">A field notebook for <span id="finder-world" data-i18n="your world">your world</span></span><h2 id="finder-title" data-i18n="Find a place to begin.">Find a place to begin.</h2></div>
+      <div><span class="eyebrow" data-i18n="Places in">Places in <span id="finder-world" data-i18n="your world">your world</span></span><h2 id="finder-title" data-i18n="Find places">Find places</h2></div>
       <button type="button" id="finder-close" class="icon-btn" data-panel-close aria-label="Close place finder" data-i18n-attrs="aria-label">×</button>
     </header>
-    <figure class="finder-map"><img id="finder-map-preview" alt=""/><figcaption data-i18n="Follow the geography. Keep the possibilities.">Follow the geography. Keep the possibilities.</figcaption></figure>
-    <p class="finder-scope" data-i18n="Search named places with saved map pins. Geography describes the cell at each pin, including a region’s centre or a river’s mouth; it does not describe the whole feature. Danger, story suitability and travel times are not inferred.">Search named places with saved map pins. Geography describes the cell at each pin, including a region’s centre or a river’s mouth; it does not describe the whole feature. Danger, story suitability and travel times are not inferred.</p>
-    <div class="finder-status-row"><p id="finder-status" role="status"></p><button type="button" id="finder-reload" class="btn btn-ghost btn-sm" data-i18n="Reload places">Reload places</button></div>
-    <button id="finder-filter-toggle" type="button" class="btn btn-ghost btn-sm" aria-controls="finder-filters" aria-expanded="false" data-i18n="Criteria">Criteria</button>
-    <div class="finder-layout">
-      <form id="finder-filters">
-        <div class="finder-filter-title"><svg class="icon" aria-hidden="true"><use href="#i-wc-navigate"/></svg><h3 data-i18n="Your bearings">Your bearings</h3></div>
-        <label data-i18n="Name or keyword">Name or keyword<input id="finder-query" data-criterion="q" maxlength="120" placeholder="A name, a landscape…" autocomplete="off"/ data-i18n-attrs="placeholder"></label>
+    <img id="finder-map-preview" alt="" hidden/>
+    <form id="finder-filters">
+      <div class="finder-search">
+        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+        <input id="finder-query" data-criterion="q" maxlength="120" type="search" placeholder="A name, or a landscape like “marsh”" aria-label="Find a place by name or landscape" autocomplete="off" data-i18n-attrs="placeholder aria-label"/>
+      </div>
+      <div id="finder-kinds" class="finder-kinds" role="group" aria-label="Kind of place" data-i18n-attrs="aria-label"></div>
+      <div id="finder-more" class="finder-more">
         <label data-i18n="Kind of place">Kind of place<select id="finder-kind" data-criterion="kind"><option value="" data-i18n="Any">Any</option></select></label>
-        <div class="finder-filter-pair"><label data-i18n="Realm at pin">Realm at pin<select id="finder-realm" data-criterion="realm"><option value="" data-i18n="Any">Any</option></select></label><label data-i18n="Biome at pin">Biome at pin<select id="finder-biome" data-criterion="biome"><option value="" data-i18n="Any">Any</option></select></label></div>
+        <div class="finder-filter-pair"><label data-i18n="Realm here">Realm here<select id="finder-realm" data-criterion="realm"><option value="" data-i18n="Any">Any</option></select></label><label data-i18n="Biome here">Biome here<select id="finder-biome" data-criterion="biome"><option value="" data-i18n="Any">Any</option></select></label></div>
         <div id="finder-ranges"></div>
-        <label data-i18n="Saved port status">Saved port status<select id="finder-port" data-criterion="port"><option value="" data-i18n="Either">Either</option><option value="yes" data-i18n="Port">Port</option><option value="no" data-i18n="Not a port">Not a port</option></select></label>
-        <p class="finder-evidence-note" data-i18n="Population, port status and distance to sea come from saved settlement summaries. Missing evidence stays unknown.">Population, port status and distance to sea come from saved settlement summaries. Missing evidence stays unknown.</p>
-        <div class="finder-filter-actions"><button id="finder-search" type="submit" class="btn btn-primary btn-sm" data-i18n="Find places">Find places</button><button id="finder-clear" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear">Clear</button></div>
-      </form>
-      <section class="finder-notebook" aria-label="Places and shortlists" data-i18n-attrs="aria-label">
-        <div class="finder-tabs"><button type="button" id="finder-results-tab" aria-pressed="true" data-i18n="Matches">Matches</button><button type="button" id="finder-shortlist-tab" aria-pressed="false" data-i18n="Shortlist · 0">Shortlist · 0</button></div>
-        <div id="finder-shortlist-tools" hidden>
-          <label data-i18n="Saved shortlists">Saved shortlists<select id="finder-saved"><option value="" data-i18n="Unsaved selection">Unsaved selection</option></select></label>
-          <div class="finder-list-name"><label data-i18n="Name this shortlist">Name this shortlist<input id="finder-name" maxlength="80" placeholder="Towns for the opening chapter"/ data-i18n-attrs="placeholder"></label><button id="finder-save-new" type="button" class="btn btn-primary btn-sm" data-i18n="Save new list">Save new list</button></div>
-          <div class="finder-list-actions"><button id="finder-update" type="button" class="btn btn-ghost btn-sm" data-i18n="Update list">Update list</button><button id="finder-restore-criteria" type="button" class="btn btn-ghost btn-sm" data-i18n="Restore filters">Restore filters</button><button id="finder-delete" type="button" class="btn btn-ghost btn-sm" data-i18n="Delete list">Delete list</button><button id="finder-reload-lists" type="button" class="btn btn-ghost btn-sm" data-i18n="Reload saved lists">Reload saved lists</button></div>
-          <div id="finder-confirm-delete" hidden data-i18n="Delete this saved list?">Delete this saved list? <button type="button" id="finder-confirm-delete-button" class="btn btn-ghost btn-sm" data-i18n="Delete">Delete</button><button type="button" id="finder-cancel-delete" class="btn btn-ghost btn-sm" data-i18n="Cancel">Cancel</button></div>
-          <p id="finder-save-status" role="status"></p><div class="finder-list-actions"><p id="finder-selection-count"></p><button id="finder-clear-selection" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear selection">Clear selection</button></div>
-        </div>
-        <p id="finder-count" tabindex="-1" aria-live="polite"></p>
-        <div id="finder-results"></div>
-        <nav id="finder-pagination" aria-label="Place result pages" hidden data-i18n-attrs="aria-label"><button type="button" id="finder-previous" class="btn btn-ghost btn-sm" data-i18n="Previous">Previous</button><span id="finder-page"></span><button type="button" id="finder-next" class="btn btn-ghost btn-sm" data-i18n="Next">Next</button></nav>
-      </section>
-    </div>
+        <label data-i18n="Port">Port<select id="finder-port" data-criterion="port"><option value="" data-i18n="Either">Either</option><option value="yes" data-i18n="Port">Port</option><option value="no" data-i18n="Not a port">Not a port</option></select></label>
+        <p class="finder-evidence-note" data-i18n="Readings are taken at each place’s map pin, such as a region’s centre or a river’s mouth. A place with no reading for a filter is left out rather than guessed.">Readings are taken at each place’s map pin, such as a region’s centre or a river’s mouth. A place with no reading for a filter is left out rather than guessed.</p>
+        <div class="finder-filter-actions"><button id="finder-search" type="submit" class="btn btn-primary btn-sm" data-i18n="Find places">Find places</button><button id="finder-clear" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear">Clear</button><button type="button" id="finder-reload" class="btn btn-ghost btn-sm" data-i18n="Reload places">Reload places</button></div>
+      </div>
+    </form>
+    <div class="finder-status-row"><p id="finder-status" role="status"></p><button id="finder-filter-toggle" type="button" class="btn btn-ghost btn-sm" aria-controls="finder-more" aria-expanded="false" data-i18n="More filters">More filters</button></div>
+    <section class="finder-notebook" aria-label="Places and shortlists" data-i18n-attrs="aria-label">
+      <div class="finder-tabs"><button type="button" id="finder-results-tab" aria-pressed="true" data-i18n="Matches">Matches</button><button type="button" id="finder-shortlist-tab" aria-pressed="false" data-i18n="Shortlist · 0">Shortlist · 0</button></div>
+      <div id="finder-shortlist-tools" hidden>
+        <label data-i18n="Saved shortlists">Saved shortlists<select id="finder-saved"><option value="" data-i18n="Unsaved selection">Unsaved selection</option></select></label>
+        <div class="finder-list-name"><label data-i18n="Name this shortlist">Name this shortlist<input id="finder-name" maxlength="80" placeholder="Towns for the opening chapter"/ data-i18n-attrs="placeholder"></label><button id="finder-save-new" type="button" class="btn btn-primary btn-sm" data-i18n="Save new list">Save new list</button></div>
+        <div class="finder-list-actions"><button id="finder-update" type="button" class="btn btn-ghost btn-sm" data-i18n="Update list">Update list</button><button id="finder-restore-criteria" type="button" class="btn btn-ghost btn-sm" data-i18n="Restore filters">Restore filters</button><button id="finder-delete" type="button" class="btn btn-ghost btn-sm" data-i18n="Delete list">Delete list</button><button id="finder-reload-lists" type="button" class="btn btn-ghost btn-sm" data-i18n="Reload saved lists">Reload saved lists</button></div>
+        <div id="finder-confirm-delete" hidden data-i18n="Delete this saved list?">Delete this saved list? <button type="button" id="finder-confirm-delete-button" class="btn btn-ghost btn-sm" data-i18n="Delete">Delete</button><button type="button" id="finder-cancel-delete" class="btn btn-ghost btn-sm" data-i18n="Cancel">Cancel</button></div>
+        <p id="finder-save-status" role="status"></p><div class="finder-list-actions"><p id="finder-selection-count"></p><button id="finder-clear-selection" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear selection">Clear selection</button></div>
+      </div>
+      <p id="finder-count" tabindex="-1" aria-live="polite"></p>
+      <div id="finder-results"></div>
+      <nav id="finder-pagination" aria-label="Place result pages" hidden data-i18n-attrs="aria-label"><button type="button" id="finder-previous" class="btn btn-ghost btn-sm" data-i18n="Previous">Previous</button><span id="finder-page"></span><button type="button" id="finder-next" class="btn btn-ghost btn-sm" data-i18n="Next">Next</button></nav>
+    </section>
   </dialog>
 
   <dialog id="saved-map-views" aria-labelledby="saved-map-title">

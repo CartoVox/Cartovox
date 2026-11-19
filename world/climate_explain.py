@@ -468,8 +468,9 @@ def _cause(name: str) -> str:
         "continentality": Text("continentality"),
         "distance from the sea": Text("distance from the sea"),
         # "Upwind fetch" is the meteorologist's word; a newcomer read
-        # "Upwind fetch: -734 mm" as a negative fetch.
-        "upwind fetch": Text("sea the wind crossed"),
+        # "Upwind fetch: -734 mm" as a negative fetch, and "Sea the wind
+        # crossed" as a broken sentence.
+        "upwind fetch": Text("sea on the wind's way here"),
         "orographic lift": Text("orographic lift"),
         "rain shadow": Text("rain shadow"),
         "ocean current": Text("ocean current"),
@@ -852,9 +853,9 @@ def _note_for(name: str, value: float) -> str:
         return (Text("The water upwind runs {value} C warmer than its latitude.", value=figure) if above
                 else Text("The water upwind runs {value} C cooler than its latitude.", value=figure))
     if name == "upwind fetch":
-        return (Text("{value}% more of the air's approach was over water than is usual at this latitude.",
+        return (Text("The wind crosses {value}% more sea on its way here than is usual at this latitude.",
                      value=figure) if above
-                else Text("{value}% less of the air's approach was over water than is usual at this latitude.",
+                else Text("The wind crosses {value}% less sea on its way here than is usual at this latitude.",
                           value=figure))
     if name == "orographic lift":
         return Text("The air rose {value} m net on its way here.", value=figure)

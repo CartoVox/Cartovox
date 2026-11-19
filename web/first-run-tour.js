@@ -86,10 +86,10 @@
       if (lines.length > 1 && Array.isArray(said) && messages[said[0]] && messages[said[2]]) {
         // What the cause does, as the cell inspector says it: "736 mm
         // drier", not a signed "-736 mm" that read as a negative amount of
-        // sea crossed.
+        // sea crossed; and as two sentences, the cause's own and what it
+        // does, not the inspector's row label before a colon.
         const effect = Number(said[1]);
-        lines[1] = t('{cause}: {effect}. {note}', {
-          cause: t(messages[said[0]]),
+        lines[1] = t('{note} That makes it {effect}.', {
           effect: t(effect < 0 ? '{amount} drier' : '{amount} wetter', { amount: `${Math.abs(effect)} mm` }),
           note: t(messages[said[2]], { value: said[3] }) });
       }

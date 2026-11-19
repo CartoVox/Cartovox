@@ -172,6 +172,12 @@
     let scanTimer = 0;
     let active = false;
     let lastNavKeyAt = 0;
+    /* Where the last press landed, until the pointer moves away from it.
+       A press often swaps the page under a resting pointer (Search
+       candidates opens the Candidates step with Taste right under it), and
+       the browser reports that as the pointer arriving: a tip then sat over
+       the controls after every search. Only a moving pointer earns one. */
+    let pressedAt = null;
 
     function shouldFold() {
       return doc.documentElement?.getAttribute('data-explanations') !== 'always';
@@ -340,7 +346,7 @@
 
     function onPointerOver(event) {
       const target = tipTarget(event.target);
-      if (!target || target === tipOwner) return;
+      if (!target || target === tipOwner || pressedAt) return;
       showTip(target, target.classList.contains('hint-mark'));
     }
     function onPointerOut(event) {
@@ -369,6 +375,11 @@
     let pointerLocation = null;
     function onPointerMove(event) {
       pointerLocation = { x: event.clientX, y: event.clientY };
+      if (pressedAt && Math.hypot(event.clientX - pressedAt.x, event.clientY - pressedAt.y) > 3) {
+        pressedAt = null;
+        const target = tipTarget(event.target);
+        if (target && target !== tipOwner) showTip(target, target.classList.contains('hint-mark'));
+      }
       if (!(tipOwner || pendingTipOwner) || moveFrame) return;
       moveFrame = win.requestAnimationFrame(() => {
         moveFrame = 0;
@@ -381,7 +392,10 @@
             || !(under && owner.contains(under))) hideTip();
       });
     }
-    function onPointerDown() { hideTip(); }
+    function onPointerDown(event) {
+      pressedAt = Number.isFinite(event?.clientX) ? { x: event.clientX, y: event.clientY } : null;
+      hideTip();
+    }
     function ownerStillVisible() {
       if (!tipOwner) return;
       if (!tipOwner.isConnected || !tipOwner.getClientRects().length) hideTip();

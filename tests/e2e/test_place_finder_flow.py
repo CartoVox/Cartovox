@@ -18,7 +18,7 @@ def test_find_keep_reload_update_and_delete_places(atlas_page, theme):
             bounds = control.bounding_box()
             assert bounds['x'] >= 0 and bounds['x'] + bounds['width'] <= atlas_page.viewport['width'] + 1
     page.locator('#btn-place-finder').click()
-    expect(page.locator('#finder-status')).to_contain_text('named places with map pins', timeout=30000)
+    expect(page.locator('#finder-status')).to_contain_text('named places to search', timeout=30000)
     # Finding starts with typing: the name field holds the focus when shown,
     # and a map key typed in the dialog never opens a tool behind it.
     if page.locator('#finder-query').is_visible():
@@ -55,7 +55,7 @@ def test_find_keep_reload_update_and_delete_places(atlas_page, theme):
     assert page.locator('#place-finder').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
     page.keyboard.press('Escape'); expect(page.locator('#btn-place-finder')).to_be_focused()
     page.reload(); atlas_page.open_fixture_world(); page.locator('#btn-place-finder').click()
-    expect(page.locator('#finder-status')).to_contain_text('named places with map pins', timeout=30000)
+    expect(page.locator('#finder-status')).to_contain_text('named places to search', timeout=30000)
     page.locator('#finder-shortlist-tab').click()
     page.locator('#finder-saved').select_option(saved['id'])
     expect(page.locator('#finder-name')).to_have_value('Opening chapter')
@@ -95,7 +95,7 @@ def test_find_keep_reload_update_and_delete_places(atlas_page, theme):
     expect(page.locator('.map-focus-marker')).to_have_count(0)
     expect(page.locator('#map-focus-status')).not_to_be_visible()
     page.locator('#btn-place-finder').click()
-    expect(page.locator('#finder-status')).to_contain_text('named places with map pins')
+    expect(page.locator('#finder-status')).to_contain_text('named places to search')
     page.locator('#finder-shortlist-tab').click()
     page.locator('[data-place-action="dossier"]').click()
     expect(page.locator('#place-finder')).not_to_be_visible()
@@ -105,7 +105,7 @@ def test_find_keep_reload_update_and_delete_places(atlas_page, theme):
     if not page.locator('#tab-studio').is_visible():
         page.locator('.tab-btn[data-tab="studio"]').click()
     page.locator('#btn-place-finder').click()
-    expect(page.locator('#finder-status')).to_contain_text('named places with map pins')
+    expect(page.locator('#finder-status')).to_contain_text('named places to search')
     page.locator('#finder-shortlist-tab').click()
     page.locator('#finder-delete').click(); page.locator('#finder-cancel-delete').click()
     assert len(json.loads(path.read_text())['shortlists']) == 1
@@ -117,7 +117,7 @@ def test_find_keep_reload_update_and_delete_places(atlas_page, theme):
 def test_unknown_evidence_and_shortlist_conflict_preserve_selection(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world(); page.locator('#btn-place-finder').click()
-    expect(page.locator('#finder-status')).to_contain_text('named places with map pins', timeout=30000)
+    expect(page.locator('#finder-status')).to_contain_text('named places to search', timeout=30000)
     if page.locator('#finder-filter-toggle').is_visible():
         page.locator('#finder-filter-toggle').click()
     page.locator('#finder-kind').select_option('cities'); page.locator('#finder-search').click()

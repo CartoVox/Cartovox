@@ -326,6 +326,10 @@ def _ask_page(browser, width=1440):
         <div class="export-item export-chooser"><span class="export-item-text">
           <span class="export-item-title">Terrain surface</span></span><span class="export-badge">3D</span>
           <span class="export-chips"><a href="#" id="btn-dl-stl" class="export-chip">STL</a></span></div>
+        <div class="export-item export-chooser" data-command-fold="projection"><span class="export-item-text">
+          <span class="export-item-title">Current map in a projection</span></span><span class="export-badge">PNG</span>
+          <span class="export-chips"><a href="#" id="btn-dl-robinson" class="export-chip">Robinson</a>
+            <a href="#" id="btn-dl-mollweide" class="export-chip">Mollweide</a></span></div>
         <a href="#" id="btn-dl-treasure-map" class="export-item"><span class="export-item-text">
           <span class="export-item-title">Treasure map handout</span></span></a>`;
       document.body.appendChild(exports);
@@ -400,6 +404,11 @@ def test_a_verb_finds_the_deed_and_export_finds_every_format(playwright_browser)
         assert 'Terrain surface: STL' in labels
         # The treasure map is an action already, listed once.
         assert labels.count('Treasure map handout') <= 1
+        # The nine projections are one result; each still answers its own name.
+        assert labels.count('Current map in another projection…') == 1
+        assert not [label for label in labels if label.startswith('Current map in a projection:')]
+        robinson = page.evaluate("AtlasCommand.instance.find('robinson')")
+        assert 'export:btn-dl-robinson' in [row['id'] for row in robinson]
         assert page.evaluate("AtlasCommandFeatures.intent('rename the realm')") == 'verb'
         assert page.evaluate("AtlasCommandFeatures.intent('rivers')") == 'noun'
     finally:

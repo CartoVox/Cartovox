@@ -336,11 +336,38 @@
    the card's edges above its heading so a section is found by its picture. */
 .manual-pictures-note { margin: calc(var(--space-2) * -1) 0 var(--space-4); color: var(--ink-3); font-size: var(--text-sm); }
 .manual-figure {
-  margin: calc(var(--space-4) * -1) calc(var(--space-4) * -1) var(--space-3);
+  margin: 0 0 var(--space-3);
   overflow: hidden;
-  border-bottom: 1px solid var(--line);
-  border-radius: var(--r-md) var(--r-md) 0 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
   background: var(--bg-sunken);
+}
+/* Help's first screen: the chapters as pictures. Three large cards for what
+   most people open Help for (the map, the atlas, the table), then the rest
+   as a strip of smaller ones; each scrolls to its chapter. */
+.manual-chapters { margin: 0 0 var(--space-5); }
+.manual-chapters-featured { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.manual-chapters-more {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.manual-chapter {
+  display: flex; flex-direction: column; gap: var(--space-1); min-width: 0;
+  padding: 0 0 var(--space-2); overflow: hidden; text-align: start; cursor: pointer;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-raised); color: var(--ink);
+}
+.manual-chapter:hover { border-color: var(--accent-line); }
+.manual-chapter:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.manual-chapter img { display: block; width: 100%; height: auto; aspect-ratio: 8 / 3; object-fit: cover; }
+.manual-chapter.is-featured img { aspect-ratio: 16 / 9; }
+.manual-chapter-title { padding: 0 var(--space-2); font: 600 var(--text-xs)/1.3 var(--sans); overflow-wrap: anywhere; }
+.manual-chapter.is-featured .manual-chapter-title { padding: var(--space-1) var(--space-3) 0; font: 500 var(--text-lg)/1.25 var(--display); }
+.manual-chapter-note { padding: 0 var(--space-3); color: var(--ink-3); font-size: var(--text-xs); line-height: 1.4; }
+.manual-more { margin: 0 0 var(--space-5); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.manual-more > summary { padding: var(--space-3) 0; cursor: pointer; color: var(--ink-2); font-size: var(--text-sm); font-weight: 600; }
+.manual-more[open] > summary { margin-bottom: var(--space-2); }
+@media (max-width: 620px) {
+  .manual-chapters-featured { grid-template-columns: minmax(0, 1fr); }
 }
 .manual-figure img { display: block; width: 100%; height: auto; aspect-ratio: 8 / 3; object-fit: cover; }
 .manual-figure figcaption {

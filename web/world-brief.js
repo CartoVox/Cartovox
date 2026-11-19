@@ -231,7 +231,7 @@
     /* "a, b and c". */
     function listing(items) {
       return items.length > 1
-        ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+        ? t('{items} and {last}', { items: items.slice(0, -1).join(', '), last: items[items.length - 1] })
         : items.join('');
     }
 
@@ -1039,15 +1039,17 @@
             comparable(path, getPath(next, path))
               !== comparable(path, getPath(starter.brief, path))));
         const name = starter.name || archetype;
-        const says = (id, value) => `${controlLabel(id)} to ${value}`;
+        // One plain sentence: "Choosing Fjordland also changed Coasts (now
+        // Fjorded)", not the engine's "Fjordland set Coasts to Fjorded".
+        const says = id => t('{control} (now {value})', { control: controlLabel(id), value: controlState(id).text });
         const parts = [changed.length
-          ? `${name} set ${listing(changed.map(id => says(id, controlState(id).text)))}.`
-          : `${name} changed nothing else on the sheet.`];
+          ? t('Choosing {name} also changed {changes}.', { name, changes: listing(changed.map(says)) })
+          : t('Choosing {name} changed nothing else on the sheet.', { name })];
         if (kept.length) {
-          parts.push(`Your own ${listing(kept.map(id =>
-            `${controlLabel(id)} (${controlState(id).text})`))} ${
-            kept.length === 1 ? 'stays' : 'stay'} as you set ${
-            kept.length === 1 ? 'it' : 'them'}.`);
+          const choices = listing(kept.map(id => `${controlLabel(id)} (${controlState(id).text})`));
+          parts.push(kept.length === 1
+            ? t('Your own {choices} stays as you set it.', { choices })
+            : t('Your own {choices} stay as you set them.', { choices }));
         }
         lastSwitch = {
           geography: archetype,
@@ -1488,8 +1490,13 @@
             ? ` ${escapeHtml(t('Left out: {checks}.', { checks: left.labels.join(', ') }))}` : ''}</p>` : '';
         // The list stands open; how the checks are measured is one (i)
         // away: ui-hints folds the note behind a mark beside its caption.
-        const active = measured.length === 1 ? t('1 active check')
-          : t('{count} active checks', { count: measured.length });
+        // "3 active checks · 0 left to you" read as the engine's tally: the
+        // summary says what the search measures, and what it leaves to the
+        // author only when there is something.
+        const active = measured.length === 1 ? t('it measures 1 thing')
+          : t('it measures {count} things', { count: measured.length });
+        const yours = review.length === 1 ? t('1 is yours to judge')
+          : review.length ? t('{count} are yours to judge', { count: review.length }) : '';
         const modeWord = check => !check.scored ? t('Left to you')
           : t({ must: 'Must have', prefer: 'Prefer', avoid: 'Avoid' }[check.mode] || 'Check');
         const explanation = [t('Match scores cover these checks.'),
@@ -1499,7 +1506,7 @@
           <details class="thesis-search-contract"${
             foldAttr('search-checks', true)}>
             <summary><strong data-i18n="What the search checks">What the search checks</strong> · ${
-              escapeHtml(active)} · ${escapeHtml(t('{count} left to you', { count: review.length }))}</summary>
+              escapeHtml(active)}${yours ? ` · ${escapeHtml(yours)}` : ''}</summary>
             <ul class="thesis-checklist">${checks.map(check => `<li class="${
               check.scored ? 'is-measured' : 'is-yours'}"><strong>${escapeHtml(modeWord(check))}:</strong> ${
               escapeHtml(check.label)}${check.scored ? ` <span>(${escapeHtml(check.target)})</span>` : ''}</li>`).join('')}</ul>

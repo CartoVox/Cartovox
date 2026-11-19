@@ -108,7 +108,7 @@ def test_find_places_is_a_reachable_dialog(atlas_page):
         page.locator('#map-tools-menu > summary').click()
     button.click()
     dialog = page.locator('#place-finder[open]')
-    assert_dialog_is_exposed(atlas_page, dialog, 'Find a place to begin', ['Close place finder'])
+    assert_dialog_is_exposed(atlas_page, dialog, 'Find places', ['Close place finder'])
     page.keyboard.press('Escape')
     expect(page.locator('#place-finder')).not_to_have_attribute('open', '')
 

@@ -66,7 +66,46 @@
         control.title = control.disabled ? t('No saved evidence for this criterion in this world.') : '';
       }
       for (const [key] of model.METRICS) node(`${key}-coverage`).textContent = t('{count} places with saved evidence', { count: catalog.coverage[key] });
+      const counts = new Map();
+      for (const row of catalog.entries) counts.set(row.kind, (counts.get(row.kind) || 0) + 1);
+      kindRows = [...kinds].map(([id, name]) => [id, name, counts.get(id) || 0])
+        .sort((a, b) => b[2] - a[2] || a[1].localeCompare(b[1]));
       fillCriteria();
+    }
+    /* The commonest kinds as one row of chips under the name field:
+       "Settlement 441". Every kind (a world has twenty or more) stays in the
+       select under More filters; a rarer one chosen there joins the row. */
+    const KIND_CHIPS = 6;
+    let kindRows = [], kindsShown = '';
+    function renderKinds() {
+      const shown = kindRows.slice(0, KIND_CHIPS);
+      const chosen = kindRows.find(([id]) => id === criteria.kind);
+      if (chosen && !shown.includes(chosen)) shown.push(chosen);
+      const key = shown.map(([id]) => id).join('|');
+      if (key !== kindsShown) {
+        kindsShown = key;
+        node('kinds').innerHTML = (catalog ? [['', t('All'), catalog.entries.length], ...shown] : [])
+          .map(([id, name, count]) => `<button type="button" class="finder-kind" data-kind="${esc(id)}" aria-pressed="false">${
+            esc(name)} <span>${esc(localeNumber(count))}</span></button>`).join('')
+          + (kindRows.length > shown.length
+            ? `<button type="button" class="finder-kind is-more" data-more-kinds aria-controls="finder-more">${esc(t('More kinds…'))}</button>` : '');
+      }
+      syncKinds();
+    }
+    /* Where a place sits on the whole map, as a dot on a 2:1 thumbnail of
+       the relief (world/map_thumbnails.py): a globe's latitude and
+       longitude only; a disc's or flat sheet's place keeps its icon. */
+    let locatorSource = '';
+    function locatorFor(found) {
+      if (!locatorSource || found.hub || !Number.isFinite(found.lat) || !Number.isFinite(found.lon)) return '';
+      const left = ((found.lon + 180) / 360) * 100, top = ((90 - found.lat) / 180) * 100;
+      return `<span class="finder-locator" aria-hidden="true" style="background-image:url('${esc(locatorSource)}')"><i style="left:${
+        left.toFixed(1)}%;top:${top.toFixed(1)}%"></i></span>`;
+    }
+    function syncKinds() {
+      for (const chip of node('kinds')?.querySelectorAll?.('[data-kind]') || []) {
+        chip.setAttribute('aria-pressed', String((criteria.kind || '') === chip.dataset.kind));
+      }
     }
     function updateSavedControls() {
       node('saved').innerHTML = option('', t('Unsaved selection')) + (saved?.shortlists || []).map(row => option(row.id, `${row.name} · ${row.places.length}`)).join('');
@@ -91,23 +130,31 @@
       return globalThis.AtlasInterfaceLanguage?.t('{distance} km from the hub, bearing {bearing}°', values)
         ?? `${values.distance} km from the hub, bearing ${values.bearing}°`;
     }
-    function card(row, index) {
+    /* One calm row a place: where it is on the map, its name, what it is
+       and the one reading that places it (realm, else biome); the rest of
+       the readings fold under it. */
+    function card(row) {
       const id = row.id, found = entry(id), checked = selection.has(id);
       const icon = ['cities', 'regionplaces'].includes(found?.kind) ? 'sc-settlement' : ['rivers', 'lakes', 'waters', 'oceans'].includes(found?.kind) ? 'wc-water' : 'sc-mountains';
+      const readings = found ? model.evidence(found) : [];
+      const setting = found?.facts?.realm?.name || found?.facts?.biome || '';
+      const line = found ? [found.kind_label, setting].filter(Boolean).join(' · ') : t('Missing place');
       return `<article class="finder-place" data-place-id="${esc(id)}">
-        <div class="finder-place-heading"><span class="finder-number" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span>
-          <svg class="icon" aria-hidden="true"><use href="#i-${icon}"/></svg>
-          <div><h3>${esc(found?.name || row.name)}</h3><p>${esc(found?.kind_label || t('Missing place'))} · ${found ? where(found) : esc(t('Kept for review'))}</p></div>
+        <div class="finder-place-heading">
+          ${(found && locatorFor(found)) || `<svg class="icon" aria-hidden="true"><use href="#i-${icon}"/></svg>`}
+          <div><h3>${esc(found?.name || row.name)}</h3><p>${esc(line)}</p></div>
           <label class="finder-keep"><input type="checkbox" data-select-place="${esc(id)}" ${checked ? 'checked' : ''} aria-label="${esc(t('Keep {name}', { name: found?.name || row.name }))}" ${saving ? 'disabled' : ''}/><span data-i18n="Keep">Keep</span></label></div>
-        ${found ? `<dl>${model.evidence(found).map(([label, value, source]) => `<div><dt>${esc(label)}</dt><dd title="${esc(source)}">${esc(value)}</dd></div>`).join('')}</dl>
-          <div class="finder-place-actions"><span data-i18n="Cell readings at the map pin">Cell readings at the map pin</span><button type="button" class="btn btn-ghost btn-sm" data-place-action="map" data-i18n="Show on map ↗">Show on map ↗</button><button type="button" class="btn btn-ghost btn-sm" data-place-action="dossier" data-i18n="Dossier">Dossier</button></div>`
-          : '<p data-i18n="This saved place has no current map pin. Its reference is kept; uncheck Keep to remove it.">This saved place has no current map pin. Its reference is kept; uncheck Keep to remove it.</p>'}
+        ${found ? `<div class="finder-place-actions"><button type="button" class="btn btn-ghost btn-sm" data-place-action="map" data-i18n="Show on map ↗">Show on map ↗</button><button type="button" class="btn btn-ghost btn-sm" data-place-action="dossier" data-i18n="Dossier">Dossier</button>
+            ${readings.length ? `<details class="finder-readings"><summary>${esc(t('Readings here · {where}', { where: where(found) }))}</summary><dl>${readings.map(([label, value, source]) => `<div><dt>${esc(t(label))}</dt><dd title="${esc(source)}">${esc(value)}</dd></div>`).join('')}</dl></details>` : ''}</div>`
+          : `<p>${esc(t('This saved place has no current map pin. Its reference is kept; uncheck Keep to remove it.'))}</p>`}
       </article>`;
     }
     function render({resetScroll = false} = {}) {
       updateSavedControls();
-      node('filter-toggle').textContent = Object.keys(criteria).length
-        ? t('Criteria · {count}', { count: Object.keys(criteria).length }) : t('Criteria');
+      // The name and the kind are on show; More filters counts the rest.
+      const folded = Object.keys(criteria).filter(key => key !== 'q' && key !== 'kind').length;
+      node('filter-toggle').textContent = folded ? t('More filters · {count}', { count: folded }) : t('More filters');
+      renderKinds();
       node('results-tab').setAttribute('aria-pressed', String(mode === 'results'));
       node('shortlist-tab').setAttribute('aria-pressed', String(mode === 'shortlist'));
       node('shortlist-tools').hidden = mode !== 'shortlist';
@@ -151,13 +198,14 @@
         if (!current(token)) return;
         catalog = value; options();
         node('world').textContent = value.world_name;
-        status(value.warnings.join(' ') || t('{count} named places with map pins. Combine any of the available criteria.', { count: value.entries.length }));
+        status(value.warnings.join(' ') || t('{count} named places to search.', { count: localeNumber(value.entries.length) }));
       } catch (error) { if (current(token)) { catalog = null; status(error.message); } }
       finally { if (current(token)) { loading = false; node('reload').disabled = false; render(); } }
     }
     async function open() {
       if (world !== state.activeWorldId) {
         world = state.activeWorldId; catalog = null; saved = null; criteria = {}; selection = new Map(); selectedList = ''; page = 0; mode = 'results'; node('name').value = '';
+        kindRows = []; kindsShown = null;
       }
       dialog().showModal(); node('confirm-delete').hidden = true;
       // Finding a place starts with typing it. The dialog's own first stop is
@@ -166,6 +214,8 @@
       if (node('query')?.offsetParent) node('query').focus();
       const preview = doc.getElementById('active-map-img');
       node('map-preview').src = preview?.currentSrc || preview?.src || '';
+      const relief = (state.mapCatalog || []).find(row => row.id === 'relief');
+      locatorSource = globalThis.AtlasMapCatalog?.thumbnailUrl?.(world, relief) || '';
       render({resetScroll: true});
       if (!world) { status('Open a saved world to find places.'); return; }
       await Promise.allSettled([reload(), reloadLists()]);
@@ -242,6 +292,22 @@
       // The matches follow the fields as they are typed: a name filtered
       // nothing until Find places was pressed (fresh-eyes walk, Delta V16).
       listen(node('filters'), 'input', filterAsTyped);
+      // A kind chip filters at once, as its select does.
+      listen(node('kinds'), 'click', event => {
+        if (event.target.closest?.('[data-more-kinds]')) {
+          node('filter-toggle').setAttribute('aria-expanded', 'true');
+          dialog().dataset.filtersOpen = 'true';
+          node('kind').focus();
+          return;
+        }
+        const chip = event.target.closest?.('[data-kind]');
+        if (!chip) return;
+        globalThis.clearTimeout(typingTimer);
+        node('kind').value = chip.dataset.kind;
+        try { criteria = readCriteria(); }
+        catch (error) { status(error.message); return; }
+        page = 0; mode = 'results'; render({resetScroll: true});
+      });
       listen(node('clear'), 'click', () => { criteria = {}; fillCriteria(); page = 0; mode = 'results'; if (catalog) options(); render({resetScroll: true}); });
       for (const tab of ['results', 'shortlist']) listen(node(`${tab}-tab`), 'click', () => {
         globalThis.clearTimeout(typingTimer);

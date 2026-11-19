@@ -563,6 +563,15 @@
     resolution_upgrade: 'Resolution upgrade',
   });
   const BUILD_TIERS = Object.freeze({ sketch: 'Sketch', quick: 'Quick', full: 'Full' });
+  /* A build said in one phrase with its time ("Rebuilt locally in 3m 10s"):
+     the card, the Library's details and the World overview's record. */
+  const BUILT_IN = Object.freeze({
+    new: 'Built in {time}',
+    whole_rebuild: 'Rebuilt in {time}',
+    local_rebuild: 'Rebuilt locally in {time}',
+    update: 'Updated in {time}',
+    resolution_upgrade: 'Upgraded in {time}',
+  });
 
   /* A region world's region as its Library card, the Library's Continue and
      the World overview say it (world/region_worlds.py region_facts), not
@@ -660,6 +669,7 @@
     PROVENANCE,
     BUILD_KINDS,
     BUILD_TIERS,
+    BUILT_IN,
     trackWork,
     WORLD_DATE_EVENT,
     shareWorldDate,

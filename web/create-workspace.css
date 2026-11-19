@@ -1436,7 +1436,7 @@ body.create-workspace-ready {
   flex: 0 0 auto;
   margin: 0;
   color: var(--ink-3);
-  font: 400 var(--text-xs)/1.4 var(--mono);
+  font: 400 var(--text-xs)/1.4 var(--sans);
 }
 
 :where(body.create-workspace-ready) #tab-explorer .brief-reading-counts:empty { display: none; }
@@ -5715,12 +5715,22 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
     min-width: 0;
     max-width: 640px;
   }
+  /* The menu names a search in a few words and the description wraps
+     under it: a select cannot wrap, and it ended long briefs in "…". */
   :where(body.create-workspace-ready) #tab-explorer .candidate-history-field select {
     flex: 1;
     width: 0;
     min-width: 0;
-    text-overflow: ellipsis;
   }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-history-brief {
+    margin: var(--space-1) 0 0;
+    color: var(--ink-2);
+    font-size: var(--text-xs);
+    line-height: 1.4;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-history-brief[hidden] { display: none; }
   :where(body.create-workspace-ready) #tab-explorer :is(.candidate-history-status, .candidate-input-status) {
     flex: 1 1 100%;
     margin: 0;

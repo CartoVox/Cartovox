@@ -1330,44 +1330,56 @@
         return match ? Number(match[0]) : 0;
       }
 
-      function plural(count, word) {
-        return `${count} ${word}${count === 1 ? '' : 's'}`;
+      // A count in the reader's language: "1 realm", "3 realms".
+      function counted(count, one, many) {
+        return count === 1 ? t(one) : t(many, { count });
       }
 
       function setOrDefault(count) {
-        return count ? `${count} set` : 'default';
+        return count ? t('{count} set', { count }) : t('default');
       }
 
-      function briefStates() {
-        const words = String(node('brief-thesis')?.value || '').trim()
-          .split(/\s+/).filter(Boolean).length;
+      /* How much each section holds, as numbers: the index's words and the
+         reading's counts line are both said from these. */
+      function briefCounts() {
         const planet = activePill('planet-pills', 'profile');
         const land = activePill('preset-pills', 'preset');
-        const limits = listCount('brief-must-have') + listCount('brief-prefer')
-          + listCount('brief-avoid');
-        const realms = node('nation-brief-realms')?.querySelectorAll?.('[data-realm-index]')?.length || 0;
-        const tongues = node('brief-tongues')?.querySelectorAll?.('.tongue-card')?.length || 0;
-        const pinned = /nothing/i.test(node('director-count')?.textContent || '')
-          ? 0 : numberIn('director-count');
         return {
-          story: words ? plural(words, 'word') : 'empty',
-          planet: setOrDefault(changedFields(briefSectionNamed('planet'))
-            + (planet && planet !== 'earthlike' ? 1 : 0)),
-          land: setOrDefault(changedFields(briefSectionNamed('land'))
-            + (land && land !== 'balanced' ? 1 : 0)),
-          peoples: realms ? plural(realms, 'realm')
-            : setOrDefault(changedFields(briefSectionNamed('peoples'))),
-          tongues: tongues ? plural(tongues, 'tongue')
-            : setOrDefault(changedFields(briefSectionNamed('tongues'))),
-          tectonics: pinned ? `${pinned} pinned` : 'none',
-          limits: limits ? plural(limits, 'limit') : 'none',
+          words: String(node('brief-thesis')?.value || '').trim()
+            .split(/\s+/).filter(Boolean).length,
+          planet: changedFields(briefSectionNamed('planet'))
+            + (planet && planet !== 'earthlike' ? 1 : 0),
+          land: changedFields(briefSectionNamed('land'))
+            + (land && land !== 'balanced' ? 1 : 0),
+          peoples: changedFields(briefSectionNamed('peoples')),
+          tongueFields: changedFields(briefSectionNamed('tongues')),
+          rules: listCount('brief-must-have') + listCount('brief-prefer')
+            + listCount('brief-avoid'),
+          realms: node('nation-brief-realms')?.querySelectorAll?.('[data-realm-index]')?.length || 0,
+          tongues: node('brief-tongues')?.querySelectorAll?.('.tongue-card')?.length || 0,
+          pinned: /nothing/i.test(node('director-count')?.textContent || '')
+            ? 0 : numberIn('director-count'),
+        };
+      }
+
+      function briefStates(count = briefCounts()) {
+        return {
+          story: count.words ? counted(count.words, '1 word', '{count} words') : t('empty'),
+          planet: setOrDefault(count.planet),
+          land: setOrDefault(count.land),
+          peoples: count.realms ? counted(count.realms, '1 realm', '{count} realms')
+            : setOrDefault(count.peoples),
+          tongues: count.tongues ? counted(count.tongues, '1 tongue', '{count} tongues')
+            : setOrDefault(count.tongueFields),
+          tectonics: count.pinned ? t('{count} pinned', { count: count.pinned }) : t('none'),
+          limits: count.rules ? counted(count.rules, '1 search rule', '{count} search rules') : t('none'),
         };
       }
 
       /* Your world so far: the land's picture and the planet's, the shape
          and planet names under them (create-presets.js writes those), and
          how much the brief asks for. */
-      function syncWorldSoFar(states) {
+      function syncWorldSoFar(count) {
         const land = activePill('preset-pills', 'preset');
         const planet = activePill('planet-pills', 'profile');
         const picture = (id, src, label) => {
@@ -1398,12 +1410,13 @@
         if (counts) {
           const advanced = Number(String(node('advanced-settings-count')?.textContent || '0')
             .replace(/\D+/g, '')) || 0;
+          // In words, not the mono tally "1 limit" it was.
           const parts = [
-            states.limits !== 'none' ? states.limits : '',
-            /realm/.test(states.peoples) ? states.peoples : '',
-            /tongue/.test(states.tongues) ? states.tongues : '',
-            states.tectonics !== 'none' ? `${states.tectonics} plates` : '',
-            advanced ? plural(advanced, 'advanced change') : '',
+            count.rules ? counted(count.rules, '1 search rule you set', '{count} search rules you set') : '',
+            count.realms ? counted(count.realms, '1 realm', '{count} realms') : '',
+            count.tongues ? counted(count.tongues, '1 tongue', '{count} tongues') : '',
+            count.pinned ? counted(count.pinned, '1 plate pinned', '{count} plates pinned') : '',
+            advanced ? counted(advanced, '1 Advanced change', '{count} Advanced changes') : '',
           ].filter(Boolean);
           const text = parts.join(' · ');
           if (counts.textContent !== text) counts.textContent = text;
@@ -1411,14 +1424,15 @@
       }
 
       function syncBrief() {
-        const states = briefStates();
+        const count = briefCounts();
+        const states = briefStates(count);
         for (const [name, text] of Object.entries(states)) {
           const slot = doc.querySelector?.(`#brief-index [data-brief-state="${name}"]`);
           if (slot && slot.textContent !== text) slot.textContent = text;
           const button = slot?.closest?.('[role="tab"]');
           if (button) button.dataset.tip = `${button.querySelector('.brief-index-name')?.textContent.trim() || name}: ${text}`;
         }
-        syncWorldSoFar(states);
+        syncWorldSoFar(count);
         // The brief reading already carries search guidance.
         setStepStatus('describe', '');
       }

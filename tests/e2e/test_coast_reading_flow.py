@@ -22,13 +22,15 @@ def test_find_places_the_dossier_and_travel_give_one_coast_reading(atlas_page):
 
     atlas_page.open_fixture_world()
     page.locator('#btn-place-finder').click()
-    expect(page.locator('#finder-status')).to_contain_text('named places with map pins', timeout=30000)
+    expect(page.locator('#finder-status')).to_contain_text('named places to search', timeout=30000)
     if page.locator('#finder-filter-toggle').is_visible():
         page.locator('#finder-filter-toggle').click()
     page.locator('#finder-kind').select_option('cities')
     page.locator('#finder-search').click()
     row = page.locator('#finder-results .finder-place[data-place-id="cities:C1"]')
     expect(row).to_be_visible()
+    # The readings fold under each result (Find places is a finder now).
+    row.locator('.finder-readings > summary').click()
     evidence = row.locator('dl div').filter(has_text='Distance to sea')
     expect(evidence).to_contain_text('on the coast')
     # Its basis is the reading's tooltip (ui-hints keeps it as data-tip).

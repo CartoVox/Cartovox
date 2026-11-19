@@ -264,7 +264,8 @@
     const menu = doc.getElementById('export-dropdown-menu');
     if (!menu) return [];
     const out = [];
-    const add = (control, title, formats) => {
+    // `onlyByName`: a folded chip, found only by its own name.
+    const add = (control, title, formats, onlyByName) => {
       if (!control.id || EXPORTS_AS_ACTIONS.includes(control.id) || control.classList.contains('hidden')) return;
       out.push({
         id: `export:${control.id}`, group: 'Export', label: title,
@@ -272,6 +273,7 @@
         keywords: `export download save ${formats.replace(/·/g, ' ')}`,
         aliases: [`${title} ${formats.replace(/·/g, ' ')}`],
         needsWorld: true,
+        ...(onlyByName ? { onlyByName } : {}),
         run: () => { go('studio'); after(() => click(control.id), 80); },
       });
     };
@@ -282,10 +284,39 @@
       const formats = badge ? plainCaption(badge) : '';
       if (!title) return;
       if (item.classList.contains('export-chooser')) {
+        const chips = [...item.querySelectorAll('.export-chip[id]:not(.export-toggle)')]
+          .filter(chip => !chip.classList.contains('hidden'));
         // A chooser's chips are its exports: "Terrain surface: STL".
-        item.querySelectorAll('.export-chip[id]:not(.export-toggle)').forEach(chip => {
-          add(chip, `${title}: ${plainCaption(chip)}`, formats);
+        if (!item.dataset.commandFold) {
+          chips.forEach(chip => add(chip, `${title}: ${plainCaption(chip)}`, formats));
+          return;
+        }
+        /* A long chooser is one result, "Current map in another projection…",
+           that opens the menu at its chips: "export" listed nine near-identical
+           projection rows first (re-audit 2, #17). Each chip still answers to
+           its own name: "robinson" finds the Robinson PNG. */
+        const names = chips.map(chip => plainCaption(chip));
+        out.push({
+          id: `export:${item.dataset.commandFold}`, group: 'Export',
+          label: uiText('Current map in another projection…'),
+          hint: [uiText('World · Map'), uiText('Export'), formats].filter(Boolean).join(' · '),
+          keywords: `export download save projection ${formats.replace(/·/g, ' ')} ${names.join(' ')}`,
+          aliases: [uiText('Export in a projection'), title],
+          needsWorld: true,
+          run: () => {
+            go('studio');
+            after(() => {
+              if (doc.getElementById('export-dropdown-menu')?.classList.contains('hidden')) click('btn-export-dropdown');
+              after(() => {
+                const all = doc.getElementById('export-all-formats');
+                if (all && !all.open) all.open = true;
+                item.scrollIntoView?.({ block: 'nearest' });
+                chips[0]?.focus?.();
+              }, 60);
+            }, 80);
+          },
         });
+        chips.forEach((chip, index) => add(chip, `${title}: ${names[index]}`, formats, [names[index]]));
       } else {
         add(item, title, formats);
       }

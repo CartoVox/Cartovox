@@ -855,8 +855,8 @@ def test_a_card_and_its_details_say_how_long_the_last_builds_took():
     assert 'class="card-details card-build"' in result["timed"]
     assert "Rebuilt locally in 3m 10s</span>" in result["timed"] and "<span>Full</span>" in result["timed"]
     assert "card-build" not in result["older"]
-    assert "<dt>Last build</dt><dd>Local rebuild · Full · 3m 10s</dd>" in result["details"]
-    assert "<dt>Earlier builds</dt><dd>Whole rebuild · 12m 04s\nNew build · 1m 15s</dd>" in result["details"]
+    assert "<dt>Last build</dt><dd>Rebuilt locally in 3m 10s · Full</dd>" in result["details"]
+    assert "<dt>Earlier builds</dt><dd>Rebuilt in 12m 04s\nBuilt in 1m 15s</dd>" in result["details"]
     assert "a guess" not in result["details"]
 
 

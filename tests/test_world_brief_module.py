@@ -462,8 +462,9 @@ def test_a_new_geography_brings_its_starter_values_to_every_field_not_set_by_the
     name = next(row["name"] for row in starters if row["id"] == first)
     assert result["note"]["hidden"] is False
     assert result["note"]["text"] == result["oneSwitch"]["text"]
+    # A plain sentence, not the engine's "Fjordland set Coasts to Fjorded".
     assert result["note"]["text"].startswith(
-        f"{name} set " if expected else f"{name} changed nothing")
+        f"Choosing {name} also changed " if expected else f"Choosing {name} changed nothing")
     # The author's two choices survive the next geography; the rest is its own.
     two, own = result["two"], starter_brief(second)
     assert (two["climate"]["wetness"], two["geology"]["coasts"]) == ("lush", "broken")

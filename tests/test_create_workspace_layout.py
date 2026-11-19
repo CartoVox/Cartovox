@@ -1119,9 +1119,9 @@ def test_each_section_says_in_a_word_what_it_holds(page):
     page.locator("#brief-coasts").select_option("fjorded")
     page.wait_for_function("""() => document.querySelector(
       '#brief-index [data-brief-state="land"]').textContent === '1 set'""")
-    assert state("limits") == "2 limits"
+    assert state("limits") == "2 search rules"
     assert state("story") == "7 words"
-    assert "2 limits" in page.locator("#brief-reading-counts").inner_text()
+    assert "2 search rules you set" in page.locator("#brief-reading-counts").inner_text()
 
 
 def test_the_purpose_question_is_a_balanced_list_not_four_and_an_orphan(page):

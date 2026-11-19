@@ -439,7 +439,7 @@ def test_the_readings_are_baked_small_and_beside_their_plate():
 def test_every_reading_is_the_inspectors_own_words():
     """world.climate_explain._summarise wrote these; nothing is hand copy."""
     from world.climate_explain import _NOTES, _cause
-    # The inspector's words for its causes ("Sea the wind crossed").
+    # The inspector's words for its causes ("Sea on the wind's way here").
     causes = {str(_cause(name)).capitalize() for name in _NOTES}
     for cell in (cell for cell in WHY["cells"] if cell):
         assert re.fullmatch(
@@ -540,11 +540,15 @@ def test_the_readings_are_said_in_the_readers_language(language):
     assert len(result) > 100
     for english, said in result:
         if language == "en":
-            def worded(match):
+            # "Rain shadow: -709 mm. The air crossed ..." is said as the note,
+            # then what it does: "The air crossed ... That makes it 709 mm drier."
+            def worded(line):
+                match = re.fullmatch(r"[^:]+: ([+-]?\d+) mm\. (.+)", line)
+                if not match:
+                    return line
                 amount = int(match.group(1))
-                return f": {abs(amount)} mm {'drier' if amount < 0 else 'wetter'}."
-            assert said == [english[0], *(re.sub(r": ([+-]?\d+) mm\.", worded, line, count=1)
-                                          for line in english[1:])]
+                return f"{match.group(2)} That makes it {abs(amount)} mm {'drier' if amount < 0 else 'wetter'}."
+            assert said == [english[0], *(worded(line) for line in english[1:])]
         else:
             assert len(said) == len(english) == 2
             assert all(line != baked for line, baked in zip(said, english)), said

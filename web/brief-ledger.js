@@ -27,16 +27,18 @@
     /* Each state's name, in the order the summary counts them. A saved
        world adds what the build measured: held, missed, and the suggestions
        that were never applied, so were never built. */
+    // The summary's phrases are a reader's, not the ledger's state names:
+    // "1 held · 4 set · 1 approximate" read as an engine's tally.
     const STATES = Object.freeze([
-      ['held', 'Held', '{count} held'], ['missed', 'Missed', '{count} missed'],
-      ['checked', 'Checked', '{count} checked'], ['set', 'Set', '{count} set'],
-      ['approximate', 'Approximate', '{count} approximate'],
+      ['held', 'Held', '{count} came out as asked'], ['missed', 'Missed', '{count} came out differently'],
+      ['checked', 'Checked', '{count} checked by the search'], ['set', 'Set', '{count} set from your words'],
+      ['approximate', 'Approximate', '{count} only roughly'],
       ['pending', 'Not applied yet', '{count} not applied yet'],
       ['not_built', 'Not built', '{count} not built'],
       ['manual', 'Set by hand', '{count} set by hand'],
       ['conflict', 'Conflicts', '{count} in conflict'],
       ['dismissed', 'Dismissed', '{count} dismissed'],
-      ['unsupported', 'Not supported yet', '{count} not supported yet'],
+      ['unsupported', 'Not supported yet', '{count} CartoVox does not make yet'],
       ['unread', 'Not understood', '{count} not understood'],
     ]);
     const LABELS = Object.freeze(Object.fromEntries(STATES.map(([key, label]) => [key, label])));

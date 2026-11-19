@@ -47,8 +47,8 @@
   function evidence(row) {
     const facts = row.facts;
     const result = [];
-    if (facts.realm) result.push(['Realm at pin', facts.realm.name, row.sources.realm]);
-    if (facts.biome) result.push(['Biome at pin', facts.biome, row.sources.biome]);
+    if (facts.realm) result.push(['Realm here', facts.realm.name, row.sources.realm]);
+    if (facts.biome) result.push(['Biome here', facts.biome, row.sources.biome]);
     for (const [key, label, unit] of METRICS) {
       // A reading in words ("on the coast") is what every other view says;
       // the number beside it is what the range filters compare.

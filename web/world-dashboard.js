@@ -1171,7 +1171,8 @@
         } catch (_error) { finished = ''; }
         // Said as the Library's card says it (web/formatting.js).
         const took = globalThis.AtlasFormatting?.duration?.(Number(row.seconds)) ?? formatSeconds(row.seconds);
-        return [t(Helpers.BUILD_KINDS[row.kind]), tier ? t(tier) : '', took, finished]
+        // One phrase, as the Library says it: "Rebuilt locally in 3m 10s".
+        return [t(Helpers.BUILT_IN[row.kind] || 'Built in {time}', { time: took }), tier ? t(tier) : '', finished]
           .filter(Boolean).join(' · ');
       }
 

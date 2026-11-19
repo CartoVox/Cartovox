@@ -6,6 +6,13 @@ since Delta V16.
 
 ## Settings and the app
 
+- Help opens on its pictures: three large cards for the World map, the
+  atlas and the table, then a row of smaller ones, each taking you to its
+  chapter. The chapters read as one column at a comfortable width, and
+  the list of tools you have not tried folds away until you want it.
+- A tooltip no longer pops up over the controls when a click changes the
+  page under a resting pointer, such as after Search candidates. Tips
+  appear again as soon as the pointer moves.
 - When a world opens and its atlas plates draw in the background, progress
   is one quiet line at the foot of the window, such as "Drawing the atlas
   plates · 7 of 24", with the time left. The plate's name and what is being
@@ -225,6 +232,17 @@ since Delta V16.
   so. Build is no longer greyed out while plates draw.
 - A search you ask for while the search button is busy is never dropped:
   it starts by itself as soon as it can, and a message tells you so.
+- Create speaks plainly. Choosing a land shape says "Choosing Shattered
+  Archipelago also changed Climate (now From the planet)…", the checks
+  read "What the search checks · it measures 3 things", and the reading's
+  footer says "1 search rule you set" in place of "1 limit". A saved
+  world's brief reads "1 came out as asked · 4 set from your words".
+- Recent searches name each search in a few words, and the chosen
+  search's description wraps in full under the menu, instead of being cut
+  off with "…".
+- Asking a place why it is wet or dry reads in sentences: "The wind
+  crosses 85% less sea on its way here than is usual at this latitude.
+  That makes it 709 mm drier.", on the welcome's map too.
 - A continent count in your description stays applied when you change the seed or preview the world.
 
 - On large screens the twelve candidates take more of the page and their
@@ -441,6 +459,17 @@ since Delta V16.
 
 ## Maps and exports
 
+- The Export menu opens on five tiles, each with its own picture and one
+  line on what it makes: Print a poster, Play at the table, Game engines
+  and GIS, Back up this world, and All formats.
+- Typing "export" in Ask or do anything lists one "Current map in another
+  projection…" entry, which opens the menu at the projections, in place
+  of nine near-identical rows. A projection's own name, such as
+  "Robinson", still finds it directly.
+- Find places is a calm finder beside the map: type a name or a landscape,
+  or pick one of the commonest kinds, and each result shows a small map
+  with the place marked. Its readings fold under each result, and the
+  number ranges, realm, biome and port wait under More filters.
 - If a sharper map fails to load, the last complete drawing stays visible.
   The map tells you when it is showing the saved image.
 - The World map's data maps are drawn as finely as its relief. Biomes,
@@ -1384,6 +1413,9 @@ since Delta V16.
 
 ## Saving, updating and the Library
 
+- Library cards no longer show region and continent map sizes unless the
+  shelf is sorted by size, and a world's last build reads "Built in
+  1m 25s · Quick" in the Library and the World overview.
 - Library cards grow with large screens, about four across at 2560 pixels
   instead of six small ones, and the favourite star is a light chip you can
   see in Parchment Light instead of a solid dark square.

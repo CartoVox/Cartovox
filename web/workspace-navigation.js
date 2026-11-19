@@ -277,6 +277,11 @@
           const left = Array.from(group.children).some(child => !child.classList.contains('is-find-miss'));
           group.classList.toggle('is-find-miss', !left);
         }
+        // The picture cards step aside while the manual is searched, and the
+        // folded tours open when a match is inside them.
+        modal.querySelector('.manual-chapters')?.classList.toggle('is-find-miss', terms.length > 0);
+        const more = modal.querySelector('.manual-more');
+        if (more && terms.length && more.querySelector(`:is(${MANUAL_BLOCKS}):not(.is-find-miss)`)) more.open = true;
         markManual(shown, terms.map(term => term.toLocaleLowerCase()));
         if (count) {
           count.textContent = !terms.length ? ''
@@ -314,6 +319,16 @@
           if (openControl) {
             event.preventDefault();
             setManualOpen(true);
+            return;
+          }
+          // A chapter's picture card: its chapter, from the top.
+          const chapter = event.target.closest('[data-manual-chapter]');
+          if (chapter && modal.contains(chapter)) {
+            const section = modal.querySelector(`.manual-section img[src="help/${chapter.dataset.manualChapter}.webp"]`)
+              ?.closest('.manual-section');
+            section?.scrollIntoView?.({ block: 'start' });
+            section?.querySelector('h3')?.setAttribute('tabindex', '-1');
+            section?.querySelector('h3')?.focus?.({ preventScroll: true });
             return;
           }
           if (event.target.closest('[data-close-manual]')) {

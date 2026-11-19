@@ -196,6 +196,11 @@
      mentions the words, so a direct name always leads to the thing named.
      A tool's own name outranks the same words as another tool's other name. */
   function rank(query, cmd) {
+    // A row folded under a grouped result (command-actions.js: the nine
+    // projections under one) answers only to its own name.
+    if (cmd.onlyByName && Math.max(...cmd.onlyByName.map(name => score(query, name, { loose: false }))) < 60) {
+      return 0;
+    }
     const names = [cmd.label, ...(cmd.aliases || [])];
     const named = Math.max(
       ...names.map(name => {

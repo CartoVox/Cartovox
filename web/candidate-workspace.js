@@ -128,12 +128,14 @@
             // 12 worlds" in every language.
             const depth = { 24: 'Quick', 36: 'Thorough', 72: 'Deep', 120: 'Extended', 256: 'Exhaustive',
               512: 'Maximum' }[row.searchResult?.budget];
-            const brief = String(row.searchResult?.brief?.thesis || '').slice(0, 65);
+            // The brief is not in the label: a select cannot wrap, so a
+            // long one was cut off mid-word. It is said in full below.
             const label = [t('Search {id}', { id: row.id }), row.kind === 'variations'
               ? t('{count} variations', { count: count || 0 })
-              : [depth ? t(depth) : '', t('{count} worlds', { count: count || 0 })].filter(Boolean).join(' · '),
-            brief].filter(Boolean).join(' · ');
-            return `<option value="${escapeHtml(row.id)}">${escapeHtml(label)}</option>`;
+              : [depth ? t(depth) : '', t('{count} worlds', { count: count || 0 })].filter(Boolean).join(' · ')]
+              .filter(Boolean).join(' · ');
+            const brief = String(row.searchResult?.brief?.thesis || '').trim();
+            return `<option value="${escapeHtml(row.id)}"${brief ? ` title="${escapeHtml(brief)}"` : ''}>${escapeHtml(label)}</option>`;
           }).join('') : '<option value="" data-i18n="No searches yet">No searches yet</option>';
           if (menu.innerHTML !== markup) menu.innerHTML = markup;
           menu.value = state.candidateSearchId || '';
@@ -147,6 +149,14 @@
           state.isScanning ? 'Finish the current search before switching sets.' : 'This is the earliest saved search.');
         disable(next, Boolean(state.isScanning) || index < 0 || index >= records.length - 1,
           state.isScanning ? 'Finish the current search before switching sets.' : 'This is the latest saved search.');
+        // The shown search's description, whole and wrapping.
+        const described = doc.getElementById?.('candidate-history-brief');
+        if (described) {
+          const brief = String(records[index]?.searchResult?.brief?.thesis || '').trim();
+          const text = brief ? t('Search {id} looked for “{brief}”', { id: records[index].id, brief }) : '';
+          if (described.textContent !== text) described.textContent = text;
+          described.hidden = !text;
+        }
         const count = doc.getElementById?.('candidate-history-count');
         if (count) count.textContent = records.length ? `(${records.length})` : '';
         const panel = doc.getElementById?.('candidate-history-panel');

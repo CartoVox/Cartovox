@@ -462,24 +462,20 @@
     /* A world's recorded builds (world.json), and how one is said. */
     const recordedBuilds = world => (Array.isArray(world.builds) ? world.builds : [])
       .filter(row => Helpers.BUILD_KINDS[row?.kind] && Number(row.seconds) > 0);
-    const buildKind = row => t(Helpers.BUILD_KINDS[row.kind]);
     const buildTier = row => (Helpers.BUILD_TIERS[row.tier] ? t(Helpers.BUILD_TIERS[row.tier]) : '');
-    const BUILT_IN = Object.freeze({
-      new: 'Built in {time}',
-      whole_rebuild: 'Rebuilt in {time}',
-      local_rebuild: 'Rebuilt locally in {time}',
-      update: 'Updated in {time}',
-      resolution_upgrade: 'Upgraded in {time}',
-    });
+    const BUILT_IN = Helpers.BUILT_IN;
 
     /* What a world's region and continent maps take on disk, each said when
        it has any, with the whole world's size (those maps included). */
     function mapDisk(world) {
       const disk = world.map_disk;
+      // Sizes are for a reader sorting by size: on every other shelf a card
+      // read "Continent maps 256 KB" in mono beside its name (re-audit 2).
+      if (shelfView.order !== 'size') return [];
       // Sorted by size, every card says its own; one with continent or
       // region maps says it in their tip below.
       if (!disk) {
-        return shelfView.order === 'size' && Number(world.disk_bytes) > 0
+        return Number(world.disk_bytes) > 0
           ? [`<span>${escapeHtml(t('{size} on disk', { size: formatBytes(world.disk_bytes) }))}</span>`] : [];
       }
       const tip = escapeHtml(t('{size} on disk in all, these maps included', { size: formatBytes(disk.world) }));
@@ -577,12 +573,13 @@
       const builds = recordedBuilds(world);
       if (builds.length) {
         const [last, ...earlier] = builds;
-        rows.push(['Last build', [buildKind(last), world.region_world ? '' : buildTier(last),
-          formatting.duration(last.seconds)]
+        // One phrase per build, as the card says it ("Rebuilt locally in
+        // 3m 10s"), not "New build · Quick · 1m 25s".
+        const said = row => t(BUILT_IN[row.kind] || 'Built in {time}', { time: formatting.duration(row.seconds) });
+        rows.push(['Last build', [said(last), world.region_world ? '' : buildTier(last)]
           .filter(Boolean).join(' · ')]);
         if (earlier.length) {
-          rows.push(['Earlier builds', earlier.slice(0, 3)
-            .map(row => `${buildKind(row)} · ${formatting.duration(row.seconds)}`).join('\n')]);
+          rows.push(['Earlier builds', earlier.slice(0, 3).map(said).join('\n')]);
         }
       }
       const created = Number(world.created_at) || 0;
