@@ -1,64 +1,84 @@
-"""Opening the Sculptor on a zoomed-in map keeps the place you were looking at.
-
-The Sculptor docks beside the map and narrows its stage. The pan used to stay
-put while the sheet shrank under it, so the view jumped somewhere else, often
-past a pole; now the middle of the map holds its place and its size on
-screen, and closing the Sculptor brings the view back. A fitted map stays
-fitted.
-"""
+"""Sculpt keeps the full map stage and the same geographic camera."""
 import pytest
 
 from test_sculpt_protection_flow import raise_sculptor
 
 pytestmark = pytest.mark.e2e
 
-# Where the middle of the map's own stage lies, in degrees, and the zoom.
+# The stage itself is transformed by the camera. Use its untransformed layout
+# for the full-stage check and the actual image on screen for the camera.
 MIDDLE = """() => {
-  const viewport = document.getElementById('map-viewport').getBoundingClientRect();
+  const viewport = document.getElementById('map-viewport');
+  const bounds = viewport.getBoundingClientRect();
   const stage = document.getElementById('map-container');
-  const holder = stage.offsetParent.getBoundingClientRect();
-  const x = holder.left + stage.offsetLeft + stage.offsetWidth / 2;
-  const y = viewport.top + viewport.height / 2;
   const image = document.getElementById('active-map-img');
-  const point = AtlasMapGeometry.pointToLatLon(AtlasMapGeometry.geoRectForImage(image, null), x, y);
-  return { lat: point.lat, lon: point.lon, zoom: state.mapZoom,
-           sheet: AtlasMapGeometry.geoRectForImage(image, null).width };
+  const frame = AtlasEditorBridge.currentGeoFrame();
+  const plate = AtlasMapGeometry.geoRectForImage(image, frame);
+  const point = AtlasMapGeometry.pointToLatLon(
+    plate, bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
+  return {
+    point, sheet: plate.width, zoom: state.mapZoom, pan: {...state.mapPan},
+    world: state.activeWorldId, view: state.activeLayer,
+    projection: AtlasMapProjection.activeId(),
+    centre: AtlasMapProjection.centreLongitude(),
+    stage: [stage.offsetLeft, stage.offsetTop, stage.offsetWidth, stage.offsetHeight],
+    viewport: [0, 0, viewport.clientWidth, viewport.clientHeight],
+  };
 }"""
 
-AIM = """([fx, fy, zoom]) => {
+AIM = """([lat, lon, zoom]) => {
   const image = document.getElementById('active-map-img');
   const stage = document.getElementById('map-container');
-  const plate = AtlasMapGeometry.geoRectInLayout(image, null);
-  const x = plate.left + fx * plate.width, y = plate.top + fy * plate.height;
+  const frame = AtlasEditorBridge.currentGeoFrame();
+  const plate = AtlasMapGeometry.geoRectInLayout(image, frame);
+  const point = AtlasMapGeometry.latLonToPoint(plate, lat, lon);
   state.mapZoom = zoom;
-  state.mapPan = { x: -(x - stage.clientWidth / 2) * zoom, y: -(y - stage.clientHeight / 2) * zoom };
+  state.mapPan = {
+    x: (stage.clientWidth / 2 - point.x) * zoom,
+    y: (stage.clientHeight / 2 - point.y) * zoom,
+  };
   updateMapTransform();
 }"""
 
 
-@pytest.mark.viewports('desktop', 'laptop', reason='the Sculptor docks beside the map on wide windows')
+def assert_view_anchored(now, before):
+    assert now['stage'] == pytest.approx(now['viewport'], abs=1), now
+    assert now['stage'] == pytest.approx(before['stage'], abs=1), now
+    for field in ('world', 'view', 'projection', 'centre'):
+        assert now[field] == before[field], now
+    assert now['point'] == pytest.approx(before['point'], abs=0.5), now
+    assert now['sheet'] == pytest.approx(before['sheet'], abs=1), now
+    assert now['zoom'] == pytest.approx(before['zoom']), now
+    assert now['pan'] == pytest.approx(before['pan'], abs=1), now
+
+
+@pytest.mark.viewports('desktop', 'laptop', reason='the wide layout overlays Sculpt on its full map')
 def test_the_sculptor_docks_without_moving_the_view(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
+    page.locator('#map-view-menu > summary').click()
+    page.locator('#map-projection-select').select_option('equal-earth')
+    page.wait_for_function("""() => AtlasMapProjection.activeId() === 'equal-earth'
+        && document.getElementById('active-map-img').src.includes('projection=equal-earth')""")
     atlas_page.wait_for_map_ready()
-    page.evaluate(AIM, [0.62, 0.42, 3.0])
-    before = page.evaluate(MIDDLE)
-    raise_sculptor(page)
-    page.wait_for_function(
-        "w => document.getElementById('map-container').offsetWidth < w",
-        arg=page.evaluate("document.getElementById('map-viewport').clientWidth"))
-    docked = page.evaluate(MIDDLE)
-    assert docked['lat'] == pytest.approx(before['lat'], abs=0.5)
-    assert docked['lon'] == pytest.approx(before['lon'], abs=0.5)
-    # The same ground per screen pixel: the sheet is as wide on screen.
-    assert docked['sheet'] == pytest.approx(before['sheet'], rel=0.02)
+    if page.locator('#map-view-menu[open]').count():
+        page.locator('#map-view-menu > summary').click()
 
-    page.locator('#btn-open-sculptor').click()
+    lat, lon, zoom = 12, 40, 3
+    page.evaluate(AIM, [lat, lon, zoom])
+    atlas_page.wait_for_map_ready()
+    before = page.evaluate(MIDDLE)
+    assert before['point'] == pytest.approx({'lat': lat, 'lon': lon}, abs=0.5)
+    assert before['zoom'] == zoom
+
+    raise_sculptor(page)
+    atlas_page.wait_for_map_ready()
+    assert_view_anchored(page.evaluate(MIDDLE), before)
+
+    page.locator('#btn-close-sculptor').click()
     page.wait_for_function("() => !document.getElementById('editor-toolbar').open")
-    back = page.evaluate(MIDDLE)
-    assert back['lat'] == pytest.approx(before['lat'], abs=0.5)
-    assert back['lon'] == pytest.approx(before['lon'], abs=0.5)
-    assert back['zoom'] == pytest.approx(before['zoom'], rel=0.02)
+    atlas_page.wait_for_map_ready()
+    assert_view_anchored(page.evaluate(MIDDLE), before)
 
 
 @pytest.mark.viewports('desktop', reason='one wide window shows the fitted case')
@@ -66,8 +86,10 @@ def test_a_fitted_map_stays_fitted_beside_the_sculptor(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     atlas_page.wait_for_map_ready()
+    before = page.evaluate(MIDDLE)
+    assert before['zoom'] == 1
+    assert before['pan'] == {'x': 0, 'y': 0}
+
     raise_sculptor(page)
-    page.wait_for_function(
-        "w => document.getElementById('map-container').offsetWidth < w",
-        arg=page.evaluate("document.getElementById('map-viewport').clientWidth"))
-    assert page.evaluate('state.mapZoom') == 1
+    atlas_page.wait_for_map_ready()
+    assert_view_anchored(page.evaluate(MIDDLE), before)
