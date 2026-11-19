@@ -79,7 +79,7 @@ def _viewing_cache(relative):
     return Path(relative).parts[0] in {GEOSITES, DEPOSITS}
 
 
-SIGNATURE_VERSION = 5
+SIGNATURE_VERSION = 6
 
 
 def signature(source, version=SIGNATURE_VERSION):
@@ -87,7 +87,8 @@ def signature(source, version=SIGNATURE_VERSION):
     from .upsample import is_rebuildable_scaled_cache_path
     from .freshness import BOOKKEEPING_FILES, source_record
     from .kept_answers import KEPT_DIR
-    if version not in {1, 2, 3, 4, SIGNATURE_VERSION}: raise ValueError("Unknown draft freshness version")
+    from .sky_lore import NAMES_INDEX
+    if version not in {1, 2, 3, 4, 5, SIGNATURE_VERSION}: raise ValueError("Unknown draft freshness version")
     inputs = set()
     if version >= 2:
         config = read_json(str(Path(source) / "world_config.json"), {}) or {}
@@ -116,6 +117,9 @@ def signature(source, version=SIGNATURE_VERSION):
         if version >= 5:
             # Map tiles and other read answers are refreshed by viewing a draft.
             ignored = ignored or Path(relative).parts[0] == KEPT_DIR
+        if version >= 6:
+            # Opening the replacement updates this search index in the background.
+            ignored = ignored or relative == NAMES_INDEX
         if ignored and relative not in inputs:
             continue
         if entry.is_symlink():

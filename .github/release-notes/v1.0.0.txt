@@ -621,6 +621,8 @@ since Delta V16.
 
 ## Editing a built world
 
+- After replacing a world with its rebuilt draft, you can put the original
+  back after browsing the sky. Edits made to the replacement still protect it.
 - An open continent keeps showing its saved terrain while a Sculpt rebuild
   updates the map. Zooming during the update can still read its relief tiles.
 - You can open Sculpt or another map tool as soon as the map appears. It stays open while the rest of the world loads.

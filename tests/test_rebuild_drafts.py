@@ -332,6 +332,7 @@ def test_the_original_can_be_put_back_until_the_new_world_is_edited(source,monke
     before=_fingerprints(source)
     folder,state=ready(source,monkeypatch)
     drafts.act(source,state['id'],'adopt')
+    (source/'sky_names.json').write_text('{"figures":[]}')
     restored=drafts.act(source,state['id'],'restore-original')
     assert restored['status']=='restored' and not restored['adopted'] and not restored['original_kept']
     assert _fingerprints(source)==before
@@ -448,7 +449,7 @@ def test_previous_draft_keeps_its_style_receipt_signature(source, monkeypatch):
 
 @pytest.mark.parametrize('path', ['styles/.style_realms.source.json', 'map_frames.json',
                                  'build_timings.json', 'atlas-provenance.json',
-                                 '.kept-answers/authored-heightmap.png'])
+                                 '.kept-answers/authored-heightmap.png', 'sky_names.json'])
 def test_derived_metadata_used_as_terrain_input_remains_checked(source, monkeypatch, path):
     file = source / path
     file.parent.mkdir(exist_ok=True)
