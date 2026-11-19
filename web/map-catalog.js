@@ -2022,7 +2022,7 @@
         }
       }
 
-      async function loadMapCatalog(openingCatalog = null) {
+      async function loadMapCatalog(openingCatalog = null, signal) {
         if (presentationPause && presentationPause.worldId !== state.activeWorldId) {
           releasePresentationDrawing();
         }
@@ -2035,10 +2035,11 @@
         const worldId = state.activeWorldId;
         let lastError = null;
         for (let attempt = 0; attempt < 3; attempt += 1) {
+          if (signal?.aborted || version !== catalogVersion || state.activeWorldId !== worldId) return false;
           try {
             const response = openingCatalog && attempt === 0 ? await openingCatalog : await request(
               `/api/worlds/${encodeURIComponent(worldId)}/maps`,
-              { cache: 'no-store' });
+              { cache: 'no-store', signal });
             const text = await response.text();
             let catalog = {};
             try {
@@ -2055,7 +2056,7 @@
               error.serviceResponded = true;
               throw error;
             }
-            if (!initialized || version !== catalogVersion
+            if (signal?.aborted || !initialized || version !== catalogVersion
                 || state.activeWorldId !== worldId) return false;
             state.mapEvidenceClasses = catalog.evidence_classes || [];
             state.mapCatalogTasks = Array.isArray(catalog.tasks) ? catalog.tasks : [];
@@ -2090,7 +2091,7 @@
             return true;
           } catch (error) {
             lastError = error;
-            if (!initialized || version !== catalogVersion
+            if (signal?.aborted || !initialized || version !== catalogVersion
                 || state.activeWorldId !== worldId) return false;
             if (attempt < 2) {
               await new Promise(resolve => setTimeoutFn(

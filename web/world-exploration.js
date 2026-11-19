@@ -1342,7 +1342,8 @@
     }
 
     async function loadWorldExploration(options = {}) {
-      if (!state.activeWorldId) return;
+      const { signal } = options;
+      if (signal?.aborted || !state.activeWorldId) return;
       if (state.loreMapData?.worldId === state.activeWorldId
           && !options.force) return;
       const version = ++loadVersion;
@@ -1350,7 +1351,7 @@
       const base = `/api/worlds/${encodeURIComponent(worldId)}`;
       try {
         const [loreResponse, regionResponse] = await Promise.all([
-          request(`${base}/lore-map`), request(`${base}/regions`),
+          request(`${base}/lore-map`, { signal }), request(`${base}/regions`, { signal }),
         ]);
         const lore = await loreResponse.json();
         const regions = await regionResponse.json();
@@ -1360,7 +1361,7 @@
         if (!regionResponse.ok) {
           throw new Error(regions.error || t('Could not load regions'));
         }
-        if (version !== loadVersion || state.activeWorldId !== worldId) return;
+        if (signal?.aborted || version !== loadVersion || state.activeWorldId !== worldId) return;
         lore.worldId = worldId;
         regions.worldId = worldId;
         state.loreMapData = lore;
@@ -1369,7 +1370,7 @@
         renderLoreOverlay();
         renderRegionCatalog();
       } catch (error) {
-        if (version === loadVersion && state.activeWorldId === worldId) {
+        if (!signal?.aborted && version === loadVersion && state.activeWorldId === worldId) {
           logWarn('Could not load world exploration tools:', error);
         }
       }

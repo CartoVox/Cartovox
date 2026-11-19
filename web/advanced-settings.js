@@ -287,6 +287,8 @@
       installRulesControls();
 
       async function loadSettingsSchema(options = {}) {
+        const { signal } = options;
+        if (signal?.aborted) return;
         const body = doc.getElementById?.('settings-body');
         try {
           // The picker can name a saved recipe. Resolve it to the recipe's
@@ -312,11 +314,13 @@
           const data = await trackWork(async () => {
             const res = await fetch('/api/config', {
               method: 'POST',
+              signal,
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(request),
             });
             return res.json();
           }, { region: body, notice: false });
+          if (signal?.aborted) return;
           const previous = state.settingsBaseline || {};
           state.settingsSchema = data.groups || [];
           state.settingsSources = data.sources || {};
@@ -358,6 +362,7 @@
           // their measured explanations continue loading.
           loadSettingsHelp();
         } catch (error) {
+          if (signal?.aborted) return;
           if (body) {
             body.innerHTML = '<div class="empty-state"><p>'
               + escapeHtml(t('Could not load settings: {error}', { error: String(error) }))

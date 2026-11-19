@@ -1447,12 +1447,14 @@
     /* `suggest`: Travel is being shown (web/workspace-navigation.js), so a
        world with nothing planned opens on its suggested journey. */
     async function loadTravelLab(options = {}) {
+      const worldId = state.activeWorldId;
       await readTravelLab(options);
-      if (options.suggest && state.activeWorldId) await suggestJourney();
+      if (options.suggest && !options.signal?.aborted && worldId && state.activeWorldId === worldId) await suggestJourney();
     }
 
     async function readTravelLab(options = {}) {
-      if (!doc.getElementById('tab-travel')) return;
+      const { signal } = options;
+      if (signal?.aborted || !doc.getElementById('tab-travel')) return;
       if (!state.activeWorldId) {
         resetTravelLab();
         return;
@@ -1464,9 +1466,9 @@
         syncSheet();
         return;
       }
-      if (catalogLoad?.key === key) return catalogLoad.promise;
-      const promise = readTravelCatalog(include, key);
-      catalogLoad = { key, promise };
+      if (catalogLoad?.key === key && !catalogLoad.signal?.aborted) return catalogLoad.promise;
+      const promise = readTravelCatalog(include, key, signal);
+      catalogLoad = { key, promise, signal };
       try {
         await promise;
       } finally {
@@ -1474,7 +1476,7 @@
       }
     }
 
-    async function readTravelCatalog(include, key) {
+    async function readTravelCatalog(include, key, signal) {
       const el = travelElements();
       const selected = {start:el.start?.value, end:el.end?.value, mode:el.mode?.value, season:el.season?.value, profile:el.profile?.value};
       const worldId = state.activeWorldId;
@@ -1487,11 +1489,11 @@
         else if (include.length) fields.push(`include=${encodeURIComponent(include.join(','))}`);
         if (el.year?.value && !region) fields.push(`year=${encodeURIComponent(el.year.value)}`, `history_branch=${encodeURIComponent(branch)}`);
         const query = fields.length ? `?${fields.join('&')}` : '';
-        const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/travel/places${query}`);
+        const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/travel/places${query}`, { signal });
         const catalog = await response.json();
         if (!response.ok) throw new Error(catalog.error || t('Could not load travel places'));
         // A newer load (another world, other places) has the last word.
-        if (catalogKey().key !== key) return;
+        if (signal?.aborted || catalogKey().key !== key) return;
         catalog.worldId = state.activeWorldId;
         catalog.includeKey = key;
         state.travelCatalog = catalog;
@@ -1535,6 +1537,7 @@
         syncScope();
         refreshTravelModes();
       } catch (error) {
+        if (signal?.aborted || catalogKey().key !== key) return;
         resetTravelLab();
         if (el.note) el.note.textContent = error.message;
       }

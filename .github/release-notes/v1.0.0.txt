@@ -1071,6 +1071,8 @@ since Delta V16.
   even while the app is still reopening your last world or drawing another
   world's atlas plates, and Resume goes straight to the map instead of
   waiting on the Library behind a spinner.
+- If you choose a different world while CartoVox reopens the last one, it
+  stops loading the previous world's panels so your map can open sooner.
 - "Rebuild locally" after a terrain edit finishes several seconds sooner on
   a Quick world (about 17–18 s instead of 20–22 s on a recent Mac under
   load, against about 25 s for a whole rebuild; wider edits gain the most):

@@ -103,6 +103,40 @@ class AtlasServer:
     request_lifecycle: Any = None
 
 
+#: Mark individual loopback reads in the browser fixture so two requests
+#: against the same endpoint cannot excuse each other's network failure.
+OPEN_READ_HEADER = "x-cvx-e2e-open-read"
+WATCH_OPEN_ABORTS = """
+    () => {
+      const fetch = window.fetch;
+      const worldReads = new RegExp('^/api/worlds/[^/]+'
+        + '(/(maps|travel/places|lore-map|regions|campaigns|regional-projects|historical-map))?$');
+      window.fetch = function (input, init) {
+        if (!init?.signal || typeof input !== 'string' || location.protocol !== 'http:') {
+          return fetch.call(this, input, init);
+        }
+        const url = new URL(input, location.href);
+        const method = (init.method || 'GET').toUpperCase();
+        const worldRead = method === 'GET' && worldReads.test(url.pathname);
+        const settingsRead = method === 'POST' && url.pathname === '/api/config';
+        if (url.origin !== location.origin || !(worldRead || settingsRead)) {
+          return fetch.call(this, input, init);
+        }
+        const ticket = crypto.randomUUID();
+        const headers = new Headers(init.headers);
+        headers.set('x-cvx-e2e-open-read', ticket);
+        const signal = init.signal;
+        signal.addEventListener('abort', () => {
+          if (signal.reason?.name === 'AbortError' && signal.reason.message === 'World open superseded') {
+            window.__cvxReportOpenAbort(ticket, method, url.href).catch(() => {});
+          }
+        }, { once: true });
+        return fetch.call(this, input, { ...init, headers });
+      };
+    }
+"""
+
+
 @dataclass
 class BrowserFailures:
     console_errors: list[str] = field(default_factory=list)
@@ -110,12 +144,25 @@ class BrowserFailures:
     request_failures: list[str] = field(default_factory=list)
     dialogs: list[str] = field(default_factory=list)
     ignore_navigation_aborts: bool = False
+    superseded_reads: set[tuple[str, str, str]] = field(default_factory=set)
+    tagged_aborts: list[tuple[str, str, str, str]] = field(default_factory=list)
+
+    def report_superseded_read(self, ticket: str, method: str, url: str) -> None:
+        if method == "GET" or (method == "POST" and urlsplit(url).path == "/api/config"):
+            self.superseded_reads.add((ticket, method, url))
 
     def messages(self) -> list[str]:
         rows: list[str] = []
         rows.extend(f"console: {value}" for value in self.console_errors)
         rows.extend(f"page: {value}" for value in self.page_errors)
         rows.extend(f"request: {value}" for value in self.request_failures)
+        canceled = self.superseded_reads.copy()
+        for ticket, method, url, detail in self.tagged_aborts:
+            key = ticket, method, url
+            if key in canceled:
+                canceled.remove(key)
+            else:
+                rows.append(f"request: {method} {url}: {detail}")
         rows.extend(f"dialog: {value}" for value in self.dialogs)
         return rows
 
@@ -722,6 +769,12 @@ def atlas_page(
         # platform disagreed about pixels neither of them had changed.
         timezone_id="UTC",
         locale="en-GB")
+    failures = BrowserFailures()
+    context.expose_binding(
+        "__cvxReportOpenAbort",
+        lambda _source, ticket, method, url: failures.report_superseded_read(ticket, method, url),
+    )
+    context.add_init_script(f"({WATCH_OPEN_ABORTS})()")
     context.add_init_script("""
         performance.setResourceTimingBufferSize(3000);
         // The app has settled: the Library, the world it reopens and Create's
@@ -760,7 +813,6 @@ def atlas_page(
     if tracing:
         context.tracing.start(screenshots=True, snapshots=True, sources=False)
     page = context.new_page()
-    failures = BrowserFailures()
     server_log_start = len(atlas_server.logs)
 
     def on_console(message: Any) -> None:
@@ -840,6 +892,11 @@ def atlas_page(
             except Exception:  # pragma: no cover - timing is best effort
                 started = 0.0
             if 0 < started < navigated["at"]:
+                return
+        if request_.resource_type == "fetch" and detail == "net::ERR_ABORTED":
+            ticket = request_.headers.get(OPEN_READ_HEADER)
+            if ticket:
+                failures.tagged_aborts.append((ticket, request_.method, request_.url, detail))
                 return
         failures.request_failures.append(
             f"{request_.method} {request_.url}: {detail}")

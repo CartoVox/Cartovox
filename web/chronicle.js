@@ -579,7 +579,8 @@ async function historicalMapCommand(command, options = {}) {
 }
 
 async function loadHistoricalMap(options = {}) {
-  if (!document.getElementById('tab-chronicle')) return;
+  const { signal } = options;
+  if (signal?.aborted || !document.getElementById('tab-chronicle')) return;
   if (!state.activeWorldId) {
     state.historicalMapData = null;
     renderChronicle();
@@ -605,10 +606,10 @@ async function loadHistoricalMap(options = {}) {
   }
   const turn = ++chronicleTurn;
   try {
-    const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/historical-map`);
+    const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/historical-map`, { signal });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || t('Could not load historical map'));
-    if (state.activeWorldId !== worldId || turn !== chronicleTurn) return false;
+    if (signal?.aborted || state.activeWorldId !== worldId || turn !== chronicleTurn) return false;
     result.worldId = worldId;
     // Read again as it is on screen (opening a world reads it as the tab
     // opens): drawn again, it took the focus from the event row a person
@@ -622,7 +623,7 @@ async function loadHistoricalMap(options = {}) {
     connections?.refresh();
     history?.load({force: Boolean(options.force)});
   } catch (error) {
-    if (state.activeWorldId !== worldId || turn !== chronicleTurn) return false;
+    if (signal?.aborted || state.activeWorldId !== worldId || turn !== chronicleTurn) return false;
     state.historicalMapData = null;
     renderChronicle();
     setChronicleStatus(error.message, true);

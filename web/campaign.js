@@ -734,7 +734,8 @@ async function campaignCommand(command, options = {}) {
 }
 
 async function loadCampaigns(options = {}) {
-  if (!document.getElementById('tab-campaign')) return;
+  const { signal } = options;
+  if (signal?.aborted || !document.getElementById('tab-campaign')) return;
   if (!state.activeWorldId) {
     ++campaignRequestVersion; ++campaignViewVersion;
     state.campaignData = null;
@@ -750,9 +751,9 @@ async function loadCampaigns(options = {}) {
   setCampaignStatus(t('Reading campaign profiles…'));
   const requestVersion = ++campaignRequestVersion;
   ++campaignViewVersion;
-  const ownsView = () => state.activeWorldId === worldId && requestVersion === campaignRequestVersion;
+  const ownsView = () => !signal?.aborted && state.activeWorldId === worldId && requestVersion === campaignRequestVersion;
   try {
-    const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/campaigns`);
+    const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/campaigns`, { signal });
     const result = await response.json();
     if (!ownsView()) return;
     // A flat world has no campaigns yet: a quiet line, not a failed read.

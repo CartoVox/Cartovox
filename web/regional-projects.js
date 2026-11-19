@@ -468,7 +468,8 @@ async function regionalProjectCommand(command, options = {}) {
 }
 
 async function loadRegionalProjects(options = {}) {
-  if (!document.getElementById('tab-region-project')) return;
+  const { signal } = options;
+  if (signal?.aborted || !document.getElementById('tab-region-project')) return;
   if (!state.activeWorldId) {
     state.regionalProjectData = null;
     state.regionalRouteDraft = [];
@@ -481,22 +482,23 @@ async function loadRegionalProjects(options = {}) {
     return;
   }
   const worldId = state.activeWorldId, epoch = ++dataEpoch;
+  const ownsView = () => !signal?.aborted && worldId === state.activeWorldId && epoch === dataEpoch;
   setRegionalProjectStatus('Reading parent-linked working maps…');
   try {
-    const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/regional-projects`);
+    const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/regional-projects`, { signal });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || t('Could not load working maps'));
-    if (worldId !== state.activeWorldId || epoch !== dataEpoch) return;
+    if (!ownsView()) return;
     result.worldId = worldId;
     state.regionalProjectData = result;
     restoreRegionalRouteDraft();
     renderRegionalProjectStudio();
     // Hotspots are read after the map so a slow read never holds it back.
     hotspots()?.load?.().then(() => {
-      if (worldId === state.activeWorldId && epoch === dataEpoch) { renderRegionalProjectMap(); renderRegionalHotspotList(); }
-    }).catch(error => { if (worldId === state.activeWorldId && epoch === dataEpoch) setRegionalProjectStatus(error.message, true); });
+      if (ownsView()) { renderRegionalProjectMap(); renderRegionalHotspotList(); }
+    }).catch(error => { if (ownsView()) setRegionalProjectStatus(error.message, true); });
   } catch (error) {
-    if (worldId !== state.activeWorldId || epoch !== dataEpoch) return;
+    if (!ownsView()) return;
     state.regionalProjectData = null;
     state.regionalRouteDraft = [];
     renderRegionalProjectStudio();

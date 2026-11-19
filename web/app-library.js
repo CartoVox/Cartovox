@@ -147,7 +147,6 @@
          world shows its map only once its region is open, so it still waits
          for the whole open. */
       let pendingOpen = null;
-      let openSerial = 0;
 
       function loadWorldIntoStudio(worldId, options = {}) {
         if (pendingOpen && pendingOpen.worldId === worldId) {
@@ -155,7 +154,8 @@
           const navigation = state.primaryNavigationRevision || 0;
           const control = options.control || null;
           return actions.trackWork(Promise.race([joined.mapReady, joined.promise]).then(() => {
-            if (options.restoreTab !== false && state.activeWorldId === worldId
+            if (!joined.controller.signal.aborted && options.restoreTab !== false
+                && state.activeWorldId === worldId
                 && (state.primaryNavigationRevision || 0) === navigation) {
               actions.switchTab('studio');
             }
@@ -166,10 +166,22 @@
           });
         }
         let mapReached = () => {};
-        const open = { worldId, promise: null, mapReady: new Promise(resolve => { mapReached = resolve; }) };
+        if (pendingOpen) {
+          pendingOpen.controller.abort(new DOMException('World open superseded', 'AbortError'));
+        }
+        const open = {
+          worldId,
+          controller: new AbortController(),
+          promise: null,
+          mapReady: new Promise(resolve => { mapReached = resolve; }),
+        };
         // The world chip names the world while it opens (atlas-command.js).
         state.openingWorldId = worldId;
-        open.promise = openWorldNow(worldId, options, mapReached).finally(() => {
+        open.promise = openWorldNow(worldId, options, mapReached, open.controller.signal).then(() => {
+          // Startup restores the pending Create draft after the open settles.
+          // If a card took over, let its schema reset finish first.
+          if (open.controller.signal.aborted && pendingOpen !== open) return pendingOpen?.promise;
+        }).finally(() => {
           if (pendingOpen === open) {
             pendingOpen = null;
             state.openingWorldId = null;
@@ -182,10 +194,10 @@
       /* Resolves once the open world's map picture is decoded, or after
          ``limit`` ms (a region world opens on its region; a picture can
          fail). */
-      function mapPictureShown(worldId, limit) {
+      function mapPictureShown(worldId, limit, signal) {
         const image = document.getElementById('active-map-img');
         const source = image?.getAttribute('src') || '';
-        if (!image || !source.includes(`/worlds/${worldId}/`)
+        if (signal.aborted || !image || !source.includes(`/worlds/${encodeURIComponent(worldId)}/`)
             || (image.complete && image.naturalWidth > 0)) return Promise.resolve();
         return new Promise(resolve => {
           const heard = new AbortController();
@@ -193,6 +205,7 @@
           const timer = setTimeout(done, limit);
           image.addEventListener('load', done, { signal: heard.signal });
           image.addEventListener('error', done, { signal: heard.signal });
+          signal.addEventListener('abort', done, { signal: heard.signal });
         });
       }
 
@@ -200,16 +213,16 @@
          (GET /api/worlds/{id}; the head is ?part=head, world/manager.py
          get_world): the open world's data becomes it, and everything after
          the picture reads it. A flat world's record comes whole. */
-      async function wholeRecord(head) {
+      async function wholeRecord(head, signal) {
         if (head.record_part !== 'head') return head;
-        const res = await fetch(`/api/worlds/${encodeURIComponent(head.id)}`);
+        const res = await fetch(`/api/worlds/${encodeURIComponent(head.id)}`, { signal });
         const world = await res.json();
         if (!res.ok) throw new Error(world.error || t('Could not open that world'));
-        if (state.activeWorldData === head) state.activeWorldData = world;
+        if (!signal.aborted && state.activeWorldData === head) state.activeWorldData = world;
         return world;
       }
 
-      async function openWorldNow(worldId, options = {}, mapReached = () => {}) {
+      async function openWorldNow(worldId, options, mapReached, signal) {
         // Opening a world is the detail request plus every panel that follows it,
         // and a big world's panels take a while: the Open button that started it
         // says so until the whole of it lands. A thumbnail button has no text, so
@@ -235,8 +248,6 @@
         // world nobody is looking at. Its panel reads, ten at a time, held
         // every connection the browser gives the server, so the new world's
         // head and catalogue queued behind them for seconds (re-audit 2).
-        const serial = ++openSerial;
-        const superseded = () => serial !== openSerial;
         return actions.trackWork(async () => {
           try {
             // The head of the world's record is asked for while its
@@ -247,7 +258,7 @@
             // shown (wholeRecord).
             // Both go first to the next free connection: the browser gives the
             // server six, and a world still filling its panels can hold them.
-            const detail = fetch(`/api/worlds/${worldId}?part=head`, { priority: 'high' });
+            const detail = fetch(`/api/worlds/${encodeURIComponent(worldId)}?part=head`, { priority: 'high', signal });
             detail.catch(() => {});
             // The map catalogue is read beside the head and scripts, so the
             // first sheet can be chosen the moment they land. Asked for after
@@ -256,19 +267,17 @@
             // each one waits its turn while another world's panels or plate
             // drawing hold the server: 2.43 s from a Library card (re-audit 2).
             const openingCatalog = fetch(`/api/worlds/${encodeURIComponent(worldId)}/maps`,
-              { cache: 'no-store', priority: 'high' });
+              { cache: 'no-store', priority: 'high', signal });
             openingCatalog.catch(() => {});
             await services.workspaceAssets.ensure('world');
+            if (signal.aborted) return;
             // A range input can still be inside the short draft debounce when the
             // author opens or imports a world. Commit that pending sheet before the
             // saved-world preset is allowed to touch the shared controls.
             actions.flushSettingsDraft();
             const res = await detail;
-            if (superseded()) {
-              mapShown();
-              return;
-            }
             let world = await res.json();
+            if (signal.aborted) return;
             if (!res.ok) throw new Error(world.error || t('Could not open that world'));
             if (world.ready === false) {
               throw new Error(world.project_status === 'generating'
@@ -360,7 +369,8 @@
             // puts the planet's back.
             const flatWorld = Boolean(world.flat_world);
             window.AtlasFlatWorldMap?.instance?.worldOpened(world);
-            await actions.loadMapCatalog(openingCatalog);
+            await actions.loadMapCatalog(openingCatalog, signal);
+            if (signal.aborted) return;
             // The author who opened a world sees it on its map at once: a
             // card click used to leave them on the Library behind a spinner
             // until every panel had read (1.0 polish audit). The panels go
@@ -377,12 +387,13 @@
             if (!world.region_world) mapReached();
             // The map picture first. Asked for beside the panels' reads it
             // waited on them: a Full world's first map took 6-11 s cold.
-            await mapPictureShown(world.id, 2500);
-            const settingsRead = actions.loadSettingsSchema({ reset: true });
-            world = await wholeRecord(world);
-            mapShown();
-            await Promise.all([settingsRead, measurementsRead]);
-            if (superseded()) return;
+            await mapPictureShown(world.id, 2500, signal);
+            if (signal.aborted) return;
+            const whole = wholeRecord(world, signal).finally(mapShown);
+            [world] = await Promise.all([
+              whole, actions.loadSettingsSchema({ reset: true, signal }), measurementsRead,
+            ]);
+            if (signal.aborted) return;
             if (flatWorld) {
               // Its own readers answer the map, the cell inspector, Find
               // places and its exports; the planet's panels have nothing to
@@ -408,21 +419,23 @@
             // the exploration read.
             await Promise.all([
               services.climateLabDomain?.worldChanged?.(world.id),
-              actions.loadTravelLab({ force: true }),
+              actions.loadTravelLab({ force: true, signal }),
               (async () => {
-                await actions.loadWorldExploration({ force: changedWorld || rebuilt });
+                await actions.loadWorldExploration({ force: changedWorld || rebuilt, signal });
+                if (signal.aborted) return;
                 // A rebuilt world places its deposits again from the new rock.
                 services.depositsDomain.reset();
-                if (!superseded()) await actions.loadCampaigns({ force: true });
+                await actions.loadCampaigns({ force: true, signal });
               })(),
-              actions.loadRegionalProjects({ force: true }),
-              actions.loadHistoricalMap({ force: true }),
+              actions.loadRegionalProjects({ force: true, signal }),
+              actions.loadHistoricalMap({ force: true, signal }),
             ]);
-            if (superseded()) return;
+            if (signal.aborted) return;
             // Startup restores the last world asynchronously; a Manuscript
             // opened meanwhile saw no world, so refresh it if it is open.
             if (document.getElementById('tab-manuscript')?.classList.contains('active')) {
               await actions.loadManuscript({ force: true });
+              if (signal.aborted) return;
             }
             actions.renderStatsStrip(world.stats || world.summary && world.summary.planet || {});
             actions.renderWorldDashboard(world);
@@ -443,10 +456,9 @@
             }
             actions.renderCapabilityTour();
           } catch (err) {
-            mapShown();
             // A failure of an open the author has already left says nothing
             // about the world they went to.
-            if (superseded()) return;
+            if (signal.aborted) return;
             console.error('Failed to load world into studio:', err);
             // Say so where the author is looking. The world switcher and the
             // command palette close as they call this, so a refusal ("still
@@ -457,6 +469,8 @@
               err?.message || String(err),
               opened ? 'Open it again from the Library; if it keeps failing, report it from Help.'
                 : 'The Library shows its state; nothing was changed.');
+          } finally {
+            mapShown();
           }
         }, {
           control,

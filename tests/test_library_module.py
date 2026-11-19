@@ -705,6 +705,125 @@ def test_a_later_open_stops_the_one_it_supersedes():
     assert not any(call[0] == 'announceInteraction' for call in result['calls'])
 
 
+def test_switching_worlds_aborts_the_startup_panels_before_the_next_head():
+    result = run_app_section('library', """
+      const cancelled = [], opens = [], renders = [], errors = [];
+      let panelsStarted;
+      const allPanels = new Promise(resolve => panelsStarted = resolve);
+      state.savedWorlds = [{id:'old', name:'Old'}, {id:'new', name:'New'}];
+      state.primaryNavigationRevision = 1;
+      document.getElementById = () => null;
+      elements.headerSeedInput = {};
+      elements.activeWorldTitle = {};
+      services.workspaceAssets = {ensure: async () => {}};
+      services.depositsDomain = {reset: () => renders.push(['deposits', state.activeWorldId])};
+      Object.setPrototypeOf(services, new Proxy({}, {get: () => new Proxy({}, {get: () => () => {}})}));
+      Object.setPrototypeOf(actions, new Proxy({}, {get: () => () => Promise.resolve()}));
+      actions.trackWork = work => work();
+      actions.switchTab = tab => renders.push(['tab', tab]);
+      actions.renderWorldDashboard = world => renders.push(['dashboard', world.id]);
+      actions.announceInteraction = error => errors.push(error);
+      for (const panel of ['TravelLab', 'WorldExploration', 'RegionalProjects', 'HistoricalMap']) {
+        actions['load' + panel] = ({signal}) => {
+          if (state.activeWorldId !== 'old') return Promise.resolve();
+          opens.push(panel);
+          if (opens.length === 4) panelsStarted();
+          // Exploration may already have its body when cancellation happens.
+          // Its completion still must not reset deposits or fetch Campaigns.
+          return new Promise((resolve, reject) => {
+            signal?.addEventListener('abort', () => {
+              if (signal.reason?.name !== 'AbortError' || signal.reason.message !== 'World open superseded') {
+                reject(new Error('The superseded open needs its own abort reason'));
+                return;
+              }
+              cancelled.push([panel, state.activeWorldId]);
+              if (panel === 'WorldExploration') resolve();
+              else reject(signal.reason);
+            }, {once: true});
+          });
+        };
+      }
+      actions.loadCampaigns = () => renders.push(['campaigns', state.activeWorldId]);
+      global.localStorage = {setItem(){}};
+      global.fetch = async url => {
+        const id = url.split('/')[3].split('?')[0];
+        if (id === 'new' && url.endsWith('?part=head')) renders.push(['new head', cancelled.length]);
+        return {ok:true, json:async () => ({id, name:id, seed:8, ready:true})};
+      };
+      const startup = section.loadWorldIntoStudio('old', {restoreTab:false, fresh:true});
+      await allPanels;
+      const card = section.loadWorldIntoStudio('new', {fresh:true});
+      await Promise.all([startup, card]);
+      return {cancelled, renders, errors, id:state.activeWorldId};
+    """)
+    assert result['id'] == 'new'
+    assert sorted(result['cancelled']) == [
+        ['HistoricalMap', 'old'], ['RegionalProjects', 'old'],
+        ['TravelLab', 'old'], ['WorldExploration', 'old'],
+    ]
+    assert ['new head', 4] in result['renders']
+    assert all(operation[1] != 'old' for operation in result['renders'])
+    assert ['dashboard', 'new'] in result['renders']
+    assert result['errors'] == []
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_open_abort_observer_reports_only_the_superseded_signal():
+    from e2e.conftest import OPEN_READ_HEADER, WATCH_OPEN_ABORTS
+
+    result = _run_library("""
+        global.location = new URL('http://127.0.0.1:8300/');
+        const sent = [], reported = [];
+        global.window = {
+          fetch: (_url, init) => sent.push(new Headers(init.headers).get(__HEADER__)),
+          __cvxReportOpenAbort: (...args) => { reported.push(args); return Promise.resolve(); },
+        };
+        (__WATCH__)();
+        const old = new AbortController(), current = new AbortController();
+        window.fetch('/api/config', { method:'POST', signal:old.signal });
+        window.fetch('/api/config', { method:'POST', signal:current.signal });
+        window.fetch('/api/worlds/world_a/campaigns', { method:'POST', signal:old.signal });
+        window.fetch('/api/worlds/world_a/map-tile?x=1', { signal:old.signal });
+        old.abort(new DOMException('World open superseded', 'AbortError'));
+        current.abort();
+        return { sent, reported };
+    """.replace("__WATCH__", WATCH_OPEN_ABORTS).replace("__HEADER__", json.dumps(OPEN_READ_HEADER)))
+    old, current, mutation, tile = result["sent"]
+    assert old and current and old != current
+    assert mutation is tile is None
+    assert result["reported"] == [[old, "POST", "http://127.0.0.1:8300/api/config"]]
+
+
+def test_the_browser_collector_only_exempts_a_proven_superseded_read():
+    from e2e.conftest import BrowserFailures
+
+    failures = BrowserFailures()
+    lore = "http://127.0.0.1:8300/api/worlds/world_old/lore-map"
+    schema = "http://127.0.0.1:8300/api/config"
+    mutation = "http://127.0.0.1:8300/api/worlds/world_old/campaigns"
+    aborted = "net::ERR_ABORTED"
+    failures.tagged_aborts.extend([
+        ("old-lore", "GET", lore, aborted),
+        ("current-lore", "GET", lore, aborted),
+        ("old-config", "POST", schema, aborted),
+        ("current-config", "POST", schema, aborted),
+        ("mutation", "POST", mutation, aborted),
+    ])
+    failures.request_failures.append(f"GET {lore}: net::ERR_CONNECTION_RESET")
+    # The observer can arrive after the network event.
+    failures.report_superseded_read("old-lore", "GET", lore)
+    failures.report_superseded_read("old-config", "POST", schema)
+    failures.report_superseded_read("mutation", "POST", mutation)
+    expected = [
+        f"request: GET {lore}: net::ERR_CONNECTION_RESET",
+        f"request: GET {lore}: {aborted}",
+        f"request: POST {schema}: {aborted}",
+        f"request: POST {mutation}: {aborted}",
+    ]
+    assert failures.messages() == expected
+    assert failures.messages() == expected
+
+
 def test_world_open_waits_for_assets_and_respects_navigation_during_loading():
     result=run_app_section('library', """
       const calls=[];let ready;
