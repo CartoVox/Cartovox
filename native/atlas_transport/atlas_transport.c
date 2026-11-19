@@ -3595,7 +3595,7 @@ CVX_EXPORT int64_t cvx_names_screen(const int32_t *lengths, const int32_t *names
  * whose answer does not depend on the order it is done in. The
  * transcendental steps (cos, arccos, atan2) stay in NumPy. */
 
-#define CVX_GROUND_VERSION 1
+#define CVX_GROUND_VERSION 2
 
 CVX_EXPORT int cvx_ground_version(void) {
     return CVX_GROUND_VERSION;
@@ -4181,4 +4181,111 @@ CVX_EXPORT int cvx_ground_storm_sweeps(double *warm, double *source, const doubl
     args.w = w;
     args.step = step;
     return cvx_run_bands(cvx_storm_band, &args, h, threads, 1 + CVX_MIN_BAND_CELLS / w);
+}
+
+/* Portable binary64 elementary functions for tectonic fields. The asin
+ * rational approximation and exp range reduction are from fdlibm.
+ * Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+ * Permission to use, copy, modify, and distribute this software is freely
+ * granted, provided that this notice is preserved.
+ * Keep every intermediate rounded (see this library's FP build flags).
+ * sqrt and ldexp are the binary square root and power-of-two scaling. */
+static double cvx_acos_unit(double x) {
+    const double pi = 3.141592653589793, half_pi = 1.5707963267948966;
+    double a = fabs(x), z, p, q, r, s;
+    if (a >= 1.0) return x < 0.0 ? pi : 0.0;
+    z = a < 0.5 ? x*x : (1.0-a)*0.5;
+    p = z*(0.166666666666666657415 + z*(-0.325565818622400915405 +
+        z*(0.201212532134862925881 + z*(-0.0400555345006794114027 +
+        z*(0.000791534994289814532176 + z*0.0000347933107596021167570)))));
+    q = 1.0 + z*(-2.40339491173441421878 + z*(2.02094576023350569471 +
+        z*(-0.688283971605453293030 + z*0.0770381505559019352791)));
+    r = p/q;
+    if (a < 0.5) return half_pi-(x-(6.123233995736766e-17-x*r));
+    s = sqrt(z);
+    r = 2.0*(s+s*r);
+    return x < 0.0 ? pi-r : r;
+}
+
+static double cvx_exp64(double x) {
+    double hi, lo, z, c, t;
+    int k;
+    if (isnan(x)) return x;
+    if (x > 709.782712893384) return INFINITY;
+    if (x < -745.1332191019411) return 0.0;
+    k = (int)floor(x*1.4426950408889634 + 0.5);
+    hi = x-k*0.6931471803691238;
+    lo = k*1.9082149292705877e-10;
+    z = hi-lo;
+    t = z*z;
+    c = z-t*(0.166666666666666019037 + t*(-0.00277777777770155933842 +
+        t*(0.0000661375632143793436117 + t*(-0.00000165339022054652515390 +
+        t*0.0000000413813679705723846040))));
+    return ldexp(1.0-((lo-z*c/(2.0-c))-hi), k);
+}
+
+static double cvx_tanh64(double x) {
+    double a = fabs(x), t, u;
+    int i;
+    if (a >= 20.0) return copysign(1.0, x);
+    if (a <= 0.25) {
+        /* expm1(2a) before it loses the small argument through subtraction. */
+        t = 2.0*a;
+        u = 1.0;
+        for (i = 16; i >= 2; --i) u = 1.0+t*u/i;
+        u = t*u;
+        return copysign(u/(2.0+u), x);
+    }
+    u = cvx_exp64(-2.0*a);
+    return copysign((1.0-u)/(1.0+u), x);
+}
+
+typedef struct {
+    const double *x;
+    double *out;
+    int op;
+} cvx_math_args;
+
+static int cvx_math_band(const void *arg, int64_t begin, int64_t end) {
+    const cvx_math_args *a = (const cvx_math_args *)arg;
+    int64_t i;
+    if (a->op == 0) {
+        for (i = begin; i < end; ++i) a->out[i] = cvx_exp64(a->x[i]);
+    } else {
+        for (i = begin; i < end; ++i) a->out[i] = cvx_tanh64(a->x[i]);
+    }
+    return 0;
+}
+
+CVX_EXPORT int cvx_ground_math(const double *x, double *out, int64_t n, int op, int threads) {
+    cvx_math_args args = {x, out, op};
+    if (!x || !out || n < 0 || op < 0 || op > 1) return 1;
+    return cvx_run_bands(cvx_math_band, &args, n, threads, CVX_MIN_BAND_CELLS);
+}
+
+typedef struct {
+    const double *xyz, *centre;
+    double *out, radius;
+    int64_t width, row_stride, col_stride;
+} cvx_craton_args;
+
+static int cvx_craton_band(const void *arg, int64_t begin, int64_t end) {
+    const cvx_craton_args *a = (const cvx_craton_args *)arg;
+    int64_t row, col;
+    for (row=begin; row<end; ++row) {
+        for (col=0; col<a->width; ++col) {
+            const double *p = a->xyz + row*a->row_stride + col*a->col_stride;
+            double dot = (p[0]*a->centre[0] + p[1]*a->centre[1]) + p[2]*a->centre[2];
+            a->out[row*a->width + col] = cvx_acos_unit(dot)*a->radius;
+        }
+    }
+    return 0;
+}
+
+CVX_EXPORT int cvx_ground_craton_distance(const double *xyz, const double *centre, double *out,
+        double radius, int64_t height, int64_t width, int64_t row_stride,
+        int64_t col_stride, int threads) {
+    cvx_craton_args args = {xyz, centre, out, radius, width, row_stride, col_stride};
+    if (!xyz || !centre || !out || height <= 0 || width <= 0) return 1;
+    return cvx_run_bands(cvx_craton_band, &args, height, threads, 1 + CVX_MIN_BAND_CELLS/width);
 }

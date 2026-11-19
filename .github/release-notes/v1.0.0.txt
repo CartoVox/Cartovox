@@ -888,6 +888,8 @@ since Delta V16.
   against about 24 s for a whole rebuild): the coast far from your edit is
   kept rather than rebuilt, lake outlets are cut in one pass, and the air
   over your edit is worked out while its lakes settle.
+- Large worlds lay out their continental crust faster. The same tectonic distance and relief calculations run on each platform.
+
 - On computers with spare memory and cores, city plans and data maps draw
   at the same time. Low memory draws them one at a time. Settings now has
   a Performance section for the atlas memory allowance and optional Metal

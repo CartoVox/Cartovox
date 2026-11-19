@@ -18,7 +18,7 @@ import dataclasses
 
 import numpy as np
 
-from . import disc_shape
+from . import disc_shape, tectonic_math
 from .sphere import (Grid, Noise3D, ground_offsets_km, jump_flood_distance,
                      smoothstep)
 
@@ -69,7 +69,7 @@ def ease_latitude(lat, lim):
     ease = min(np.deg2rad(LATITUDE_EASE_DEG), lim * 0.5)
     knee = lim - ease
     size = np.abs(lat)
-    eased = knee + ease * np.tanh((size - knee) / ease)
+    eased = knee + ease * tectonic_math.tanh((size - knee) / ease)
     return np.sign(lat) * np.where(size > knee, eased, size)
 
 
@@ -1510,8 +1510,7 @@ class Tectonics:
             for index, (c, r) in enumerate(lobes):
                 reach = distances.get(index)
                 if reach is None:
-                    d = np.arccos(np.clip(np.einsum("ijk,k->ij", wq, c), -1, 1))
-                    reach = d * g.radius_km
+                    reach = tectonic_math.craton_distance(wq, c, g.radius_km)
                     if index < kept:
                         distances[index] = reach
                 best = np.maximum(best, r * scale - reach)
@@ -1792,9 +1791,7 @@ class Tectonics:
                 for index, (centre, r) in enumerate(lobes):
                     reach = distances.get((step, c, index))
                     if reach is None:
-                        d = np.arccos(np.clip(np.einsum("ijk,k->ij", q, centre),
-                                              -1, 1))
-                        reach = d * R
+                        reach = tectonic_math.craton_distance(q, centre, R)
                         if reach.nbytes <= room[0]:
                             distances[(step, c, index)] = reach
                             room[0] -= reach.nbytes
@@ -1832,7 +1829,7 @@ class Tectonics:
             scale *= (crust_fraction / max(frac, 1e-4)) ** 0.45
             grow = np.clip(grow * (want / np.maximum(held, want * 0.05))
                            ** 0.3, 0.4, 2.5)
-            grow /= np.exp(np.mean(np.log(grow)))
+            grow /= tectonic_math.exp(np.mean(np.log(grow)))
         self.craton_scale = scale
         crust, split, owner = fields(scale, grow, 1)
         # The moat above is measured in the warped space the shapes live in,
@@ -2480,7 +2477,7 @@ class Tectonics:
         else:
             self.active_margin_km = np.full(
                 self.btype.shape, g.radius_km * np.pi)
-        straight = np.exp(-((self.active_margin_km / 520.0) ** 2))
+        straight = tectonic_math.exp(-((self.active_margin_km / 520.0) ** 2))
 
         # Ragged margins: warp the signed distance across three scales so the
         # coastline gains gulfs, then peninsulas, then a fringe of islands.
@@ -2533,8 +2530,8 @@ class Tectonics:
             p /= np.linalg.norm(p)
             p = self._temperate_pull(p)     # obeys the same latitude limit
             reach = rng.uniform(260.0, 720.0)
-            d = np.arccos(np.clip(np.einsum("ijk,k->ij", g.xyz, p), -1, 1)) * g.radius_km
-            signed += rng.uniform(500.0, 950.0) * np.exp(-((d / reach) ** 2))
+            d = tectonic_math.craton_distance(g.xyz, p, g.radius_km)
+            signed += rng.uniform(500.0, 950.0) * tectonic_math.exp(-((d / reach) ** 2))
 
         # A counted world keeps its moats through every warp above: a bay dug
         # by the coast noise must not become a land bridge between two of the
@@ -2603,8 +2600,8 @@ class Tectonics:
             elev += np.clip(inherited, -2600.0, 4200.0) * 0.58
 
         # Ridge swell + axial rift valley
-        swell = cfg.ridge_height_m * np.exp(-((d_ridge / cfg.ridge_reach_km) ** 2))
-        axial = -520.0 * np.exp(-((d_ridge / 45.0) ** 2))
+        swell = cfg.ridge_height_m * tectonic_math.exp(-((d_ridge / cfg.ridge_reach_km) ** 2))
+        axial = -520.0 * tectonic_math.exp(-((d_ridge / 45.0) ** 2))
         elev += np.where(ocean, swell * (0.55 + 0.45 * ridge_int) + axial, 0.0)
 
         # --- collisional orogeny (continent vs continent): a high, wide belt
@@ -2622,14 +2619,14 @@ class Tectonics:
         share = float(np.clip(cfg.range_relief_share, 0.0, 0.9))
         comb = self._range_comb(COLLIDE, d_col, cfg.range_spacing_km,
                                 227.0, share)
-        belt = np.exp(-((d_col / (cfg.collision_reach_km * 0.42)) ** 1.7))
+        belt = tectonic_math.exp(-((d_col / (cfg.collision_reach_km * 0.42)) ** 1.7))
         # The plateau behind the front is a broad hinterland rather than a
         # second belt: Iran, Anatolia and Mongolia stand at 1-2 km for a
         # thousand kilometres and more beyond the ranges, and the hold below
         # already keeps a Tibet at Tibet's height. Lower and wider than it
         # was (0.42 at one reach), so a collision builds upland, not more
         # ground above 2 km.
-        plateau = 0.32 * np.exp(-((d_col / (cfg.collision_reach_km * 1.3)) ** 2))
+        plateau = 0.32 * tectonic_math.exp(-((d_col / (cfg.collision_reach_km * 1.3)) ** 2))
         # Kept apart as the belt's mean (`col_mean`) and its ranges about that
         # mean (`col_ranges`), because only the first is held below.
         on_crust = (signed > -220) * cfg.max_orogeny_m * cfg.relief_scale * col_int
@@ -2640,8 +2637,8 @@ class Tectonics:
         # descending one, plus a small outer rise seaward of the trench.
         d_sub, sub_int, sub_over = self._field(SUBDUCT)
         on_over = self.plate_id == sub_over
-        cordillera = np.exp(-(((d_sub - 150.0) / 210.0) ** 2))
-        backarc = 0.30 * np.exp(-((d_sub / 520.0) ** 2))
+        cordillera = tectonic_math.exp(-(((d_sub - 150.0) / 210.0) ** 2))
+        backarc = 0.30 * tectonic_math.exp(-((d_sub / 520.0) ** 2))
         # An Andean margin is built of the same parallel cordilleras, at a
         # slightly tighter spacing because the belt itself is narrower.
         arc_comb = self._range_comb(
@@ -2708,8 +2705,8 @@ class Tectonics:
                          * (1.0 - smoothstep(800.0, 3000.0, orogen)))
                 elev += added
                 orogen = orogen + added
-        trench = cfg.trench_depth_m * np.exp(-((d_sub / cfg.trench_reach_km) ** 2))
-        outer_rise = 380.0 * np.exp(-(((d_sub - 420.0) / 200.0) ** 2))
+        trench = cfg.trench_depth_m * tectonic_math.exp(-((d_sub / cfg.trench_reach_km) ** 2))
+        outer_rise = 380.0 * tectonic_math.exp(-(((d_sub - 420.0) / 200.0) ** 2))
         sub_trench = np.where(~on_over & ocean, trench * sub_int, 0.0)
         elev += sub_trench + np.where(~on_over & ocean, outer_rise, 0.0)
 
@@ -2731,7 +2728,7 @@ class Tectonics:
             front_km = 95.0 + 45.0 * self._carry(btype, front_noise)
             beads = 0.5 + 0.5 * self._carry(btype, bead_noise)
             return (4600.0 * cfg.volcanism * intensity
-                    * np.exp(-(((distance - front_km) / 85.0) ** 2)) * beads)
+                    * tectonic_math.exp(-(((distance - front_km) / 85.0) ** 2)) * beads)
 
         arc_ridge = volcanic_front(ARC, d_arc, arc_int)
         elev += np.where(arc_over_mask & ocean, arc_ridge, 0.0)
@@ -2753,7 +2750,7 @@ class Tectonics:
         arc_reach = cfg.trench_reach_km * ARC_TRENCH_REACH_SHARE
         arc_trench = np.where(
             ~arc_over_mask & ocean,
-            cfg.trench_depth_m * 0.82 * arc_int * np.exp(-((d_arc / arc_reach) ** 2)),
+            cfg.trench_depth_m * 0.82 * arc_int * tectonic_math.exp(-((d_arc / arc_reach) ** 2)),
             0.0,
         )
         elev += np.minimum(arc_trench - sub_trench, 0.0)
@@ -2794,11 +2791,11 @@ class Tectonics:
                             1.0 - cfg.rift_flood_share + 0.06,
                             0.5 + 0.5 * n.fbm(g.xyz, 3, 3.1, 2.0, 0.5, offset=307.1))
         depth = cfg.rift_floor_m * (1.0 + cfg.rift_flood_gain * failed)
-        floor = depth * np.exp(-((d_rift / 70.0) ** 2))
+        floor = depth * tectonic_math.exp(-((d_rift / 70.0) ** 2))
         # A rift that broke through has no shoulders left to speak of: the
         # flanks have subsided with the floor and been buried in sediment.
         shoulders = (cfg.rift_shoulder_m * (1.0 - 0.72 * failed)
-                     * np.exp(-(((d_rift - 135.0) / 95.0) ** 2)))
+                     * tectonic_math.exp(-(((d_rift - 135.0) / 95.0) ** 2)))
         trough = np.where(signed > -260, rift_int * (floor + shoulders), 0.0)
         if author_belts is not None:
             # A rift does not open through the ranges an author placed.
@@ -2817,16 +2814,16 @@ class Tectonics:
         # lakes rather than one strait. So the sill is given its own relief.
         sills = np.where(signed > -260,
                          rift_int_full * (1.0 - segment) * cfg.rift_sill_uplift_m
-                         * np.exp(-((d_rift / 110.0) ** 2)), 0.0)
+                         * tectonic_math.exp(-((d_rift / 110.0) ** 2)), 0.0)
         elev += sills
-        self.rift_flooded = (rift_int * failed * np.exp(-((d_rift / 70.0) ** 2))) > 0.25
+        self.rift_flooded = (rift_int * failed * tectonic_math.exp(-((d_rift / 70.0) ** 2))) > 0.25
         # The sea finds its level on the rift as opened above; on land a
         # stalled rift is then cut into its half-grabens (`cut_grabens`).
         self.graben_m = self.stalled_grabens(rift_int_full, signed, d_rift, trough + sills)
 
         # --- transforms: fracture zones, modest but long and linear.
         d_tr, tr_int, _ = self._field(TRANSFORM)
-        elev += tr_int * 520.0 * np.exp(-((d_tr / 85.0) ** 2)) * (
+        elev += tr_int * 520.0 * tectonic_math.exp(-((d_tr / 85.0) ** 2)) * (
             n.fbm(g.xyz, 3, 14.0, 2.0, 0.5, offset=77.3)
         )
 
@@ -2850,7 +2847,7 @@ class Tectonics:
                            * smoothstep(PULL_APART_OPENING[0], PULL_APART_OPENING[1], opening)
                            * smoothstep(PULL_APART_SHEAR[0], PULL_APART_SHEAR[1], tr_int)
                            * stepover * inland
-                           * np.exp(-((d_tr / PULL_APART_HALF_WIDTH_KM) ** 2)))
+                           * tectonic_math.exp(-((d_tr / PULL_APART_HALF_WIDTH_KM) ** 2)))
         if author_belts is not None:
             self.pull_apart = self.pull_apart * (1.0 - author_belts["inside"])
         elev += self.pull_apart
@@ -2918,7 +2915,7 @@ class Tectonics:
         land_w = smoothstep(-400.0, 200.0, signed)
         amp = cfg.oceanic_relief_m + (cfg.continental_relief_m - cfg.oceanic_relief_m) * land_w
         # Rougher where the crust is tectonically active
-        activity = np.clip(col_int * np.exp(-d_col / 800.0) + sub_int * np.exp(-d_sub / 700.0), 0, 1.5)
+        activity = np.clip(col_int * tectonic_math.exp(-d_col / 800.0) + sub_int * tectonic_math.exp(-d_sub / 700.0), 0, 1.5)
         rough = (detail + fine * 0.28) * amp * (1.0 + 0.9 * activity) * cfg.relief_scale
         # Over continental crust, damp the *downward* excursions. Symmetric
         # noise of this amplitude drowns continental interiors below sea level
@@ -3225,7 +3222,7 @@ class Tectonics:
         # gently, it stays what it is: a broad rise the volcanoes sit on.
         swell = np.zeros(contrib.shape)
         for pos, age_frac in chain:
-            d = np.arccos(np.clip(np.einsum("ijk,k->ij", g.xyz, pos), -1, 1)) * g.radius_km
+            d = tectonic_math.craton_distance(g.xyz, pos, g.radius_km)
             # Young volcanoes are tall; old ones subside into guyots/atolls.
             height = (4700.0 * cfg.volcanism * (1.0 - 0.72 * age_frac)
                       * rng.uniform(0.75, 1.25))
@@ -3233,8 +3230,8 @@ class Tectonics:
             # links are ~225 km apart, so they must not overlap or the chain
             # fuses into a ridge instead of reading as a string of islands.
             radius = cfg.hotspot_island_km * (1.0 + 0.55 * age_frac)
-            contrib += height * np.exp(-((d / radius) ** 2))
-            swell = np.maximum(swell, np.exp(-((d / 520.0) ** 2)))
+            contrib += height * tectonic_math.exp(-((d / radius) ** 2))
+            swell = np.maximum(swell, tectonic_math.exp(-((d / 520.0) ** 2)))
         contrib += cfg.hotspot_swell_m * swell
         return {"root": p, "plate": plate.id, "chain": chain}
 
@@ -3301,7 +3298,7 @@ class Tectonics:
                 "xyz": np.asarray(seed_xyz(lat, lon), dtype=float),
                 "index": int(row.get("plume", -1)),
                 "radius_rad": float(row["radius_km"]) / history_radius,
-                "wear": max(1.0 / 3.0, float(np.exp(-age / 400.0))),
+                "wear": max(1.0 / 3.0, float(tectonic_math.exp(-age / 400.0))),
                 "age_myr": round(age, 3),
             })
         return out
@@ -3381,8 +3378,7 @@ class Tectonics:
                 radius = float(candidate["radius_rad"]) * g.radius_km
                 thickness *= float(candidate["wear"])
 
-            distance = np.arccos(np.clip(
-                np.einsum("ijk,k->ij", g.xyz, centre), -1, 1)) * g.radius_km
+            distance = tectonic_math.craton_distance(g.xyz, centre, g.radius_km)
             # Traps are plateaus with an escarpment, not domes: flat across
             # the interior, then a fall at the margin.
             profile = smoothstep(radius * 1.12, radius * 0.55, distance)
@@ -3540,7 +3536,7 @@ class Tectonics:
         inland_km, _ = jump_flood_distance(g, ~land)
         narrow = smoothstep(cfg.land_break_reach_km,
                             cfg.land_break_reach_km * 0.25, inland_km)
-        low = np.exp(-(((elev - level) / cfg.land_break_relief_m) ** 2))
+        low = tectonic_math.exp(-(((elev - level) / cfg.land_break_relief_m) ** 2))
         detail = self.noise.fbm(g.xyz, 4, cfg.land_break_scale, 2.0, 0.5,
                                 offset=911.0)
 
@@ -3662,8 +3658,8 @@ class Tectonics:
         # stand well above Malawi and Tanganyika), not merely a stretch where
         # the trough is shallower.
         keep = cfg.rift_sill_floor + (1.0 - cfg.rift_sill_floor) * along
-        flank = np.exp(-(((d_rift - 135.0) / 95.0) ** 2))
-        footwall = np.exp(-(((outside_km - RIFT_SHOULDER_PEAK_KM) / RIFT_SHOULDER_WIDTH_KM) ** 2))
+        flank = tectonic_math.exp(-(((d_rift - 135.0) / 95.0) ** 2))
+        footwall = tectonic_math.exp(-(((outside_km - RIFT_SHOULDER_PEAK_KM) / RIFT_SHOULDER_WIDTH_KM) ** 2))
         shoulders = (cfg.rift_shoulder_m
                      * np.where(deep_side, np.maximum(footwall, flank), flank)
                      * (keep * (1.0 - floor_share) + (1.0 - along) * floor_share))
@@ -3671,7 +3667,7 @@ class Tectonics:
             signed > -260,
             rift_int * (keep * cfg.rift_floor_m * floor_share + shoulders
                         + (1.0 - along) * cfg.rift_sill_uplift_m
-                        * np.exp(-((d_rift / 110.0) ** 2))),
+                        * tectonic_math.exp(-((d_rift / 110.0) ** 2))),
             0.0)
         # On a grid too coarse for any cell to be half graben, the cells on
         # the boundary that hold it.

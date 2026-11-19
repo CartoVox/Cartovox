@@ -426,3 +426,14 @@ intermediates are wider than double. On macOS the build passes
 `desktop/version.py`'s `MACOS_MINIMUM_VERSION` as `-mmacosx-version-min`;
 without it the library declares the build host's own macOS as its floor and
 `verify_frozen_macos_floor` fails the bundle.
+
+### Tectonic math (ground ABI 2)
+
+The plate builder uses a fused three-component dot product, clipped arc cosine
+and radius multiplication for its craton and volcanic distances. Exponential
+and hyperbolic tangent fields use the same binary64 operations on every build.
+The array fallback in `world/tectonic_math.py` mirrors the coefficients, range
+reductions and operation order. Distances accept signed row and column strides
+so a counted continent can sample its grid directly. This version requires a
+fresh native library. The deterministic signature and accuracy checks live in
+`tests/test_tectonic_math.py`.

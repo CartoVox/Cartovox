@@ -12,8 +12,8 @@ desktop/build/build.py) also carries those loops: the same comparisons,
 floors and modulo, the same products and sums one rounding each in the same
 order, and integer bookkeeping whose answer does not depend on the order it
 is done in, so every saved field is the one NumPy writes
-(tests/test_ground_kernel.py). The transcendental steps (cosines, arccos)
-stay in NumPy and are handed in or applied after.
+(tests/test_ground_kernel.py). Tectonic distances, exponentials and hyperbolic tangents use
+the same binary64 evaluation as the reference in tectonic_math.
 
 Absence is never an error: without the library, with one built from older
 source, or for any call it refuses, NumPy computes them. For measurement:
@@ -34,7 +34,7 @@ import numpy as np
 ENV = "ATLAS_GROUND_KERNEL"
 
 #: ``CVX_GROUND_VERSION`` in native/atlas_transport/atlas_transport.c.
-VERSION = 1
+VERSION = 2
 
 #: Fractional cells the dunes' bilinear read takes: floor() of anything
 #: this size casts to int64 exactly, as NumPy's does.
@@ -116,6 +116,11 @@ def _load() -> Any:
                 library.cvx_ground_by_level.restype = ctypes.c_int
                 library.cvx_ground_by_level.argtypes = [pointer, size, pointer, size, pointer,
                                                         pointer]
+                library.cvx_ground_math.restype = ctypes.c_int
+                library.cvx_ground_math.argtypes = [pointer, pointer, size, flag, flag]
+                library.cvx_ground_craton_distance.restype = ctypes.c_int
+                library.cvx_ground_craton_distance.argtypes = [
+                    pointer, pointer, pointer, ctypes.c_double, size, size, size, size, flag]
                 if library.cvx_ground_version() != VERSION:
                     library = None
         except (OSError, AttributeError, ValueError, TypeError):
@@ -497,6 +502,16 @@ def self_check() -> Optional[str]:
         reference = jump_flood_distance(grid, mask)
     if any(a.tobytes() != b.tobytes() for a, b in zip(compiled, reference)):
         return "its distance transform does not reproduce NumPy's"
+    from . import tectonic_math
+    sample = np.linspace(-4., 4., 129)
+    centre = grid.xyz[0, 0]
+    got = (tectonic_math.exp(sample), tectonic_math.tanh(sample),
+           tectonic_math.craton_distance(grid.xyz[::2], centre, grid.radius_km))
+    with numpy_only():
+        want = (tectonic_math.exp(sample), tectonic_math.tanh(sample),
+                tectonic_math.craton_distance(grid.xyz[::2], centre, grid.radius_km))
+    if any(a.tobytes() != b.tobytes() for a, b in zip(got, want)):
+        return "its tectonic math differs from the portable reference"
     from . import dune_fields
     field = rng.normal(size=(24, 48)).astype(np.float32)
     rows = rng.uniform(-1.0, 25.0, 300)
@@ -549,3 +564,29 @@ def self_check() -> Optional[str]:
     if got.tobytes() != want.tobytes():
         return "its biome smoothing does not reproduce NumPy's"
     return None
+
+
+def elementary(x: np.ndarray, operation: int):
+    library = _load()
+    if (library is None or x.dtype != np.float64 or not x.flags.c_contiguous
+            or not x.flags.aligned or not x.size):
+        return None
+    out = np.empty_like(x)
+    if library.cvx_ground_math(x.ctypes.data, out.ctypes.data, x.size, operation, _threads()):
+        return None
+    return out
+
+
+def craton_distance(xyz: np.ndarray, centre: np.ndarray, radius: float):
+    library = _load()
+    if (library is None or xyz.dtype != np.float64 or xyz.ndim != 3 or xyz.shape[-1] != 3
+            or xyz.strides[-1] != 8 or not xyz.flags.aligned or not xyz.size
+            or any(stride % 8 for stride in xyz.strides) or centre.dtype != np.float64
+            or centre.shape != (3,) or not centre.flags.c_contiguous or not centre.flags.aligned):
+        return None
+    out = np.empty(xyz.shape[:2], dtype=np.float64)
+    if library.cvx_ground_craton_distance(
+            xyz.ctypes.data, centre.ctypes.data, out.ctypes.data, radius, *out.shape,
+            xyz.strides[0]//8, xyz.strides[1]//8, _threads()):
+        return None
+    return out
