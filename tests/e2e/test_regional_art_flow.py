@@ -32,7 +32,11 @@ def test_regional_styles_keep_refinement_drafts_and_saved_selection(atlas_page, 
             && (!(refined || name.startsWith('art_')) || img.naturalWidth === 1800);
         }""", arg={'name':name, 'refined':refined})
     cards = page.locator('#region-project-art-cards')
-    expect(cards.locator('button')).to_have_count(3)
+    from world.regional_art import ART_VIEWS
+    families = [view_id.removeprefix('art_') for view_id in ART_VIEWS]
+    buttons = cards.locator('[data-direction]')
+    expect(buttons).to_have_count(len(families))
+    assert set(buttons.evaluate_all('els => els.map(el => el.dataset.direction)')) == set(families)
     original = saved()['view']
     # The existing selector has the same draft semantics as the new cards.
     view.select_option('biomes')
@@ -60,7 +64,7 @@ def test_regional_styles_keep_refinement_drafts_and_saved_selection(atlas_page, 
     loaded('art_engraved', refined=True)
     refinement = saved()['refinement']
     hashes = set()
-    for family in ('adventure', 'engraved', 'tabletop'):
+    for family in families:
         cards.locator(f'[data-direction="{family}"]').click()
         loaded(f'art_{family}', refined=True)
         url = image.get_attribute('src')
@@ -69,7 +73,9 @@ def test_regional_styles_keep_refinement_drafts_and_saved_selection(atlas_page, 
         assert response.ok and response.body().startswith(b'\x89PNG')
         hashes.add(hashlib.sha256(response.body()).hexdigest())
         assert saved()['refinement'] == refinement
-    assert len(hashes) == 3
+    assert len(hashes) == len(families)
+    cards.locator('[data-direction="tabletop"]').click()
+    loaded('art_tabletop', refined=True)
     page.locator('#region-project-save').click()
     expect(status).to_contain_text('Saved with this world')
     assert saved()['view'] == 'art_tabletop'
