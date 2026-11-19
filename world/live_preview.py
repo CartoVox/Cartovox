@@ -32,7 +32,9 @@ in the projection, style and shallows the world opens with, the coast a
 smoothed fractal edge between cells, the map's one light, rain and snow or
 the biomes tinting the land in the style's own colours, the rivers inked.
 A raw raster of chart colours was the ugliest thing in a first run. Each
-costs a few tenths of a second at FRAME_WIDTH. A frame that cannot be
+costs a few tenths of a second at FRAME_WIDTH, so they are drawn on a
+thread beside the build from copies of its arrays (``emitter``), and the
+build settles them before publication and when it ends. A frame that cannot be
 drawn is skipped in silence: a decorative picture must never be able to
 fail a build.
 
@@ -58,6 +60,7 @@ import json
 import math
 import os
 import struct
+import threading
 from typing import Any, Callable, Dict, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -295,6 +298,7 @@ FROZEN_C = -12.0
 #: Sheets already worked out for a projection, a width and a grid: every
 #: frame of one build reads the same pixels' places on the world.
 _SHEETS: Dict[Tuple[str, int, int, int], Any] = {}
+_SHEETS_LOCK = threading.Lock()
 
 
 def _look(world_dir: str) -> Dict[str, Any]:
@@ -322,8 +326,9 @@ def _sheet(projection: str, width: int, columns: int, rows: int):
     from .presentation import inverse_fraction, sheet_aspect
 
     key = (projection, int(width), int(columns), int(rows))
-    if key in _SHEETS:
-        return _SHEETS[key]
+    with _SHEETS_LOCK:
+        if key in _SHEETS:
+            return _SHEETS[key]
     height = max(1, int(round(width / sheet_aspect(projection))))
     fx = (np.arange(width) + 0.5) / width
     fy = (np.arange(height) + 0.5) / height
@@ -352,9 +357,10 @@ def _sheet(projection: str, width: int, columns: int, rows: int):
     y0, y1 = np.clip(y, 0, rows - 1), np.clip(y + 1, 0, rows - 1)
     sheet.corners = (y0 * columns + x0, y0 * columns + x1, y1 * columns + x0, y1 * columns + x1)
     sheet.weights = ((1 - wx) * (1 - wy), wx * (1 - wy), (1 - wx) * wy, wx * wy)
-    if len(_SHEETS) >= 4:
-        _SHEETS.pop(next(iter(_SHEETS)))
-    _SHEETS[key] = sheet
+    with _SHEETS_LOCK:
+        if len(_SHEETS) >= 4:
+            _SHEETS.pop(next(iter(_SHEETS)))
+        _SHEETS[key] = sheet
     return sheet
 
 
@@ -598,42 +604,87 @@ def biome_frame(world_dir: str, grid, elevation, biome_id, land, rivers=None,
     return _write(world_dir, name or FRAMES["biomes"]["file"], image)
 
 
-def emitter(world_dir: str,
-            callback: Optional[Callable[[Dict[str, Any]], None]],
-            fields: bool = True,
-            prefix: str = "live",
-            ) -> Callable[..., None]:
-    """Return ``emit(stage, **values)``, or a no-op when nobody is watching.
+#: Emitters drawing beside a build, by world folder: the build settles its
+#: own (:func:`settle`) before anything clears or reads its pictures.
+_ACTIVE: Dict[str, "_Emitter"] = {}
+_ACTIVE_LOCK = threading.Lock()
 
-    The command line passes no callback, so a scripted build pays nothing at
-    all. Every failure here is swallowed on purpose: a world must not be lost
-    because a preview could not be drawn.
 
-    Each report carries ``fields``: every packed field written so far in this
-    build, by stage. The job keeps only the latest frame, and a browser that
-    arrives late (a reload mid-build) must still find the relief under the
-    biomes. ``fields=False`` (a rebuild) writes the pictures alone.
+def _key(world_dir: str) -> str:
+    return os.path.realpath(world_dir)
 
-    ``prefix`` names the pictures: a rebuild draws ``rebuild-*.png`` so the
-    pictures its world was created with stay as they were, and removes its
-    own when it ends (:func:`discard_pictures`), however it ends -- a
-    rebuild that stops leaves the world exactly as it found it.
 
-    Each report also says it is ``provisional`` and where it falls in the
-    run (``index`` of ``count``), so the page can say how far the picture
-    has come without knowing the pipeline.
-    """
-    if callback is None:
-        return lambda *_args, **_kwargs: None
+class _Emitter:
+    """``emit(stage, **values)``: see :func:`emitter`."""
 
-    written: Dict[str, str] = {}
-    order = list(FRAMES)
-    # The last picture drawn, and the heights it stood on: a stage that
-    # does not hand its heights on is drawn over the last ones seen.
-    drawn: Dict[str, Any] = {}
+    def __init__(self, world_dir: str, callback: Callable[[Dict[str, Any]], None],
+                 fields: bool, prefix: str, background: bool):
+        self.world_dir = world_dir
+        self.callback = callback
+        self.fields = fields
+        self.prefix = prefix
+        self.written: Dict[str, str] = {}
+        # The last picture drawn, and the heights it stood on: a stage that
+        # does not hand its heights on is drawn over the last ones seen.
+        self.drawn: Dict[str, Any] = {}
+        self.order = list(FRAMES)
+        self.lock = threading.Lock()
+        self.pending: list = []
+        self.closed = False
+        self.executor = None
+        if background:
+            from concurrent.futures import ThreadPoolExecutor
+            # One thread, so the stages are drawn and reported in the
+            # order the build reached them.
+            self.executor = ThreadPoolExecutor(
+                max_workers=1, thread_name_prefix="cartovox-build-pictures")
 
-    def draw(stage: str, values: Mapping[str, Any]) -> Optional[str]:
-        name = picture_name(stage, prefix)
+    def __call__(self, stage: str, **values: Any) -> None:
+        if FRAMES.get(stage) is None:
+            return
+        if self.executor is None:
+            self._emit(stage, values)
+            return
+        # The arrays as they are now: the build goes on changing its own
+        # (sculpt edits, ice, erosion) while the picture is drawn.
+        try:
+            held = {name: np.array(value, copy=True) if isinstance(value, np.ndarray) else value
+                    for name, value in values.items()}
+        except Exception:
+            # Including MemoryError: a picture is never worth the build.
+            return
+        with self.lock:
+            if self.closed:
+                return
+            try:
+                self.pending.append(self.executor.submit(self._emit, stage, held))
+            except RuntimeError:
+                return
+
+    def flush(self) -> None:
+        """Wait until every stage handed over so far is drawn and reported."""
+        from concurrent.futures import wait
+        with self.lock:
+            pending, self.pending = list(self.pending), []
+        if pending:
+            wait(pending)
+
+    def finish(self, cancel: bool = False) -> None:
+        """Draw nothing more. ``cancel`` drops the stages not yet begun (a
+        build that stopped); the one being drawn is waited for, so nothing
+        writes into the folder after this returns."""
+        with self.lock:
+            self.closed = True
+            pending, self.pending = list(self.pending), []
+        if cancel:
+            for future in pending:
+                future.cancel()
+        if self.executor is not None:
+            self.executor.shutdown(wait=True)
+
+    def _draw(self, stage: str, values: Mapping[str, Any]) -> Optional[str]:
+        name = picture_name(stage, self.prefix)
+        world_dir, drawn = self.world_dir, self.drawn
         if values.get("elevation") is not None:
             drawn["elevation"] = np.array(values["elevation"], dtype=np.float32)
         if stage == "relief":
@@ -656,21 +707,20 @@ def emitter(world_dir: str,
         # this used to point at was not the map the world opens on.
         return drawn.get("picture")
 
-    def emit(stage: str, **values: Any) -> None:
-        frame = FRAMES.get(stage)
-        if frame is None:
-            return
+    def _emit(self, stage: str, values: Mapping[str, Any]) -> None:
+        frame = FRAMES[stage]
+        world_dir, written = self.world_dir, self.written
         try:
-            path = draw(stage, values)
+            path = self._draw(stage, values)
             if not path:
                 return
-            drawn["picture"] = path
+            self.drawn["picture"] = path
         except Exception:
             # Including MemoryError: a machine too tight to draw a thumbnail
             # still has a world to finish.
             return
         try:
-            if not fields:
+            if not self.fields:
                 pass
             elif stage == "relief":
                 written[stage] = relief_field(
@@ -684,12 +734,77 @@ def emitter(world_dir: str,
             # The picture still goes out; the stage is simply not workable.
             pass
         try:
-            callback({"stage": stage, "file": path,
-                      "label": frame["label"], "note": frame["note"],
-                      "provisional": True,
-                      "index": order.index(stage) + 1, "count": len(order),
-                      "field": written.get(stage), "fields": dict(written)})
+            self.callback({"stage": stage, "file": path,
+                           "label": frame["label"], "note": frame["note"],
+                           "provisional": True,
+                           "index": self.order.index(stage) + 1, "count": len(self.order),
+                           "field": written.get(stage), "fields": dict(written)})
         except Exception:
             return
 
+
+def emitter(world_dir: str,
+            callback: Optional[Callable[[Dict[str, Any]], None]],
+            fields: bool = True,
+            prefix: str = "live",
+            background: bool = True,
+            ) -> Callable[..., None]:
+    """Return ``emit(stage, **values)``, or a no-op when nobody is watching.
+
+    The command line passes no callback, so a scripted build pays nothing at
+    all. Every failure here is swallowed on purpose: a world must not be lost
+    because a preview could not be drawn.
+
+    The pictures are drawn beside the build (``background``, the default),
+    on one thread of their own: ``emit`` takes copies of the arrays it is
+    handed and returns, so the build never waits on a picture (each costs a
+    few tenths of a second). The build settles them (:func:`flush`,
+    :func:`settle`) before publication and before anything clears them; the
+    pictures are the same as drawn in place, from the same copies.
+
+    Each report carries ``fields``: every packed field written so far in this
+    build, by stage. The job keeps only the latest frame, and a browser that
+    arrives late (a reload mid-build) must still find the relief under the
+    biomes. ``fields=False`` (a rebuild) writes the pictures alone.
+
+    ``prefix`` names the pictures: a rebuild draws ``rebuild-*.png`` so the
+    pictures its world was created with stay as they were, and removes its
+    own when it ends (:func:`discard_pictures`), however it ends -- a
+    rebuild that stops leaves the world exactly as it found it.
+
+    Each report also says it is ``provisional`` and where it falls in the
+    run (``index`` of ``count``), so the page can say how far the picture
+    has come without knowing the pipeline.
+    """
+    if callback is None:
+        def quiet(*_args, **_kwargs) -> None:
+            return None
+        quiet.flush = quiet.finish = quiet
+        return quiet
+    emit = _Emitter(world_dir, callback, fields, prefix, background)
+    if background:
+        with _ACTIVE_LOCK:
+            earlier = _ACTIVE.pop(_key(world_dir), None)
+            _ACTIVE[_key(world_dir)] = emit
+        if earlier is not None:
+            earlier.finish(cancel=True)
     return emit
+
+
+def flush(world_dir: str) -> None:
+    """Wait for the pictures a build of ``world_dir`` has handed over so far
+    (publication begins only once every stage's picture is on disk)."""
+    with _ACTIVE_LOCK:
+        emit = _ACTIVE.get(_key(world_dir))
+    if emit is not None:
+        emit.flush()
+
+
+def settle(world_dir: str, cancel: bool = False) -> None:
+    """End the pictures of a build of ``world_dir``: drawn to the last
+    (``cancel`` drops those not yet begun), and none after this returns.
+    Called as the build ends, however it ends."""
+    with _ACTIVE_LOCK:
+        emit = _ACTIVE.pop(_key(world_dir), None)
+    if emit is not None:
+        emit.finish(cancel=cancel)

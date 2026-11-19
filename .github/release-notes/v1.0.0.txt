@@ -1271,7 +1271,8 @@ since Delta V16.
   bright green-and-white and blue chart pictures. The last picture is the
   World map itself, in the view, projection and style it opens with,
   instead of a pale atlas sheet of another shape whose names were too
-  small to read.
+  small to read. The pictures are drawn alongside the build, so watching
+  them never makes the world take longer.
 
 ## Imported and drawn worlds
 

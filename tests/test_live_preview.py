@@ -48,6 +48,7 @@ def test_a_scripted_build_pays_nothing_for_frames_it_will_never_see(tmp_path):
     emit = emitter(str(tmp_path), None)
     grid, elevation, land = _tiny_fields()
     emit("relief", grid=grid, elevation=elevation, land=land)
+    emit.flush()
     assert not os.path.isdir(os.path.join(tmp_path, PREVIEW_DIRNAME))
 
 
@@ -55,6 +56,7 @@ def test_an_unknown_stage_is_ignored_rather_than_guessed(tmp_path):
     seen = []
     emit = emitter(str(tmp_path), seen.append)
     emit("hydrology", grid=None, elevation=None, land=None)
+    emit.flush()
     assert seen == []
 
 
@@ -65,6 +67,7 @@ def test_the_relief_frame_lands_where_the_browser_can_ask_for_it(tmp_path):
     emit = emitter(str(tmp_path), seen.append)
     grid, elevation, land = _tiny_fields()
     emit("relief", grid=grid, elevation=elevation, land=land)
+    emit.flush()
 
     assert len(seen) == 1
     frame = seen[0]
@@ -90,6 +93,7 @@ def test_a_frame_is_drawn_in_the_projection_the_world_map_opens_with(tmp_path):
     grid, elevation, land = _tiny_fields()
     emit = emitter(str(tmp_path), lambda _frame: None)
     emit("relief", grid=grid, elevation=elevation, land=land)
+    emit.flush()
     image = Image.open(tmp_path / PREVIEW_DIRNAME / FRAMES["relief"]["file"])
     width = frame_width(grid.w)
     assert width == MIN_FRAME_WIDTH
@@ -106,6 +110,7 @@ def test_a_rebuilt_world_is_framed_in_its_own_projection(tmp_path):
     grid, elevation, land = _tiny_fields()
     emit = emitter(str(tmp_path), lambda _frame: None, fields=False, prefix="rebuild")
     emit("relief", grid=grid, elevation=elevation, land=land)
+    emit.flush()
     image = Image.open(tmp_path / PREVIEW_DIRNAME / "rebuild-relief.png")
     assert image.size == (MIN_FRAME_WIDTH, MIN_FRAME_WIDTH // 2)
     assert image.getpixel((0, 0))[3] == 255
@@ -124,6 +129,7 @@ def test_a_frame_is_never_readable_half_drawn(tmp_path):
         emit = emitter(str(tmp_path), lambda _frame: None)
         grid, elevation, land = _tiny_fields()
         emit("relief", grid=grid, elevation=elevation, land=land)
+        emit.flush()
 
     assert written and os.path.basename(written[0]).startswith(".tmp-")
     assert os.path.isfile(
@@ -139,6 +145,7 @@ def test_a_frame_that_cannot_be_drawn_is_skipped_in_silence(tmp_path, failure):
         emit = emitter(str(tmp_path), seen.append)
         grid, elevation, land = _tiny_fields()
         emit("relief", grid=grid, elevation=elevation, land=land)
+        emit.flush()
     assert seen == []
 
 
@@ -149,6 +156,7 @@ def test_a_callback_that_throws_does_not_reach_the_pipeline(tmp_path):
     emit = emitter(str(tmp_path), angry)
     grid, elevation, land = _tiny_fields()
     emit("relief", grid=grid, elevation=elevation, land=land)
+    emit.flush()
 
 
 # --- the build it came from -------------------------------------------------
@@ -323,10 +331,13 @@ def test_the_map_stage_keeps_the_last_picture_and_draws_nothing(tmp_path):
     seen = []
     emit = emitter(str(tmp_path), seen.append)
     emit("map", file="20_landmarks_routes.png")
+    emit.flush()
     assert seen == []                              # no picture yet: no frame
     grid, elevation, land = _tiny_fields()
     emit("relief", grid=grid, elevation=elevation, land=land)
+    emit.flush()
     emit("map", file="20_landmarks_routes.png")
+    emit.flush()
     assert [frame["stage"] for frame in seen] == ["relief", "map"]
     assert seen[1]["file"] == seen[0]["file"]
     assert sorted(os.listdir(tmp_path / PREVIEW_DIRNAME)) == sorted(
@@ -343,6 +354,7 @@ def test_a_rebuild_shows_its_own_pictures_and_leaves_none_behind(tmp_path):
     emit = emitter(str(tmp_path), seen.append, fields=False, prefix="rebuild")
     grid, elevation, land = _tiny_fields()
     emit("relief", grid=grid, elevation=elevation, land=land)
+    emit.flush()
     assert seen and seen[0]["field"] is None and seen[0]["fields"] == {}
     assert seen[0]["file"] == f"{PREVIEW_DIRNAME}/rebuild-relief.png"
     assert sorted(os.listdir(previews)) == [FRAMES["relief"]["file"], "rebuild-relief.png"]
@@ -356,6 +368,7 @@ def test_a_rebuild_that_made_the_picture_folder_takes_it_away_again(tmp_path):
     emit = emitter(str(tmp_path), lambda _frame: None, fields=False, prefix="rebuild")
     grid, elevation, land = _tiny_fields()
     emit("relief", grid=grid, elevation=elevation, land=land)
+    emit.flush()
     discard_pictures(str(tmp_path))
     assert not (tmp_path / PREVIEW_DIRNAME).exists()
 
@@ -368,3 +381,124 @@ def test_every_whole_rebuild_runner_hands_its_pictures_to_the_job():
         encoding="utf-8")
     assert 'fields=False,\n                                      prefix="rebuild")' in override
     assert "discard_pictures(world_dir)" in override
+
+
+# --- drawn beside the build ---------------------------------------------------
+
+def test_the_build_does_not_wait_for_a_picture(tmp_path):
+    """``emit`` hands its stage over and returns; the picture is drawn on
+    the pictures' own thread and reported once it is on disk."""
+    import threading
+    from world import live_preview
+
+    gate = threading.Event()
+    real = live_preview.map_look
+
+    def slow(*args, **kwargs):
+        gate.wait(10)
+        return real(*args, **kwargs)
+
+    seen = []
+    with patch("world.live_preview.map_look", side_effect=slow):
+        emit = emitter(str(tmp_path), seen.append)
+        grid, elevation, land = _tiny_fields()
+        emit("relief", grid=grid, elevation=elevation, land=land)
+        assert seen == []                          # returned before drawing
+        gate.set()
+        emit.flush()
+    assert [frame["stage"] for frame in seen] == ["relief"]
+    live_preview.settle(str(tmp_path))
+
+
+def test_pictures_drawn_beside_the_build_are_the_ones_drawn_in_place(tmp_path):
+    """The same copies, the same drawing: byte for byte, even when the build
+    changes its arrays straight after handing them over."""
+    import threading
+    from world import live_preview
+
+    grid, elevation, land = _tiny_fields()
+    rivers = land & (np.arange(land.shape[1])[None, :] % 5 == 0)
+    stages = (
+        ("relief", dict(grid=grid, elevation=elevation, land=land)),
+        ("climate", dict(grid=grid, elevation=elevation, land=land,
+                         temperature=np.full(land.shape, 4.0), precipitation=np.full(land.shape, 900.0))),
+        ("biomes", dict(grid=grid, elevation=elevation, land=land, biome_id=np.full(land.shape, 3),
+                        temperature=np.full(land.shape, 4.0), precipitation=np.full(land.shape, 900.0),
+                        rivers=rivers, lakes=None)),
+    )
+    in_place = tmp_path / "in_place"
+    beside = tmp_path / "beside"
+    quiet = emitter(str(in_place), lambda _frame: None, background=False)
+    for stage, values in stages:
+        quiet(stage, **{name: (value.copy() if isinstance(value, np.ndarray) else value)
+                        for name, value in values.items()})
+
+    gate = threading.Event()
+    real = live_preview.map_look
+
+    def held(*args, **kwargs):
+        gate.wait(10)
+        return real(*args, **kwargs)
+
+    with patch("world.live_preview.map_look", side_effect=held):
+        emit = emitter(str(beside), lambda _frame: None)
+        for stage, values in stages:
+            mine = {name: (value.copy() if isinstance(value, np.ndarray) else value)
+                    for name, value in values.items()}
+            emit(stage, **mine)
+            # The build goes on with its own arrays before the picture is drawn.
+            for value in mine.values():
+                if isinstance(value, np.ndarray) and value.dtype != bool:
+                    value += 1000
+        gate.set()
+        live_preview.settle(str(beside))
+    names = sorted(os.listdir(in_place / PREVIEW_DIRNAME))
+    assert names == sorted(os.listdir(beside / PREVIEW_DIRNAME))
+    for name in names:
+        assert (in_place / PREVIEW_DIRNAME / name).read_bytes() == \
+            (beside / PREVIEW_DIRNAME / name).read_bytes(), name
+
+
+def test_a_stopped_build_draws_nothing_more(tmp_path):
+    """Settled with ``cancel``, the stages not yet begun are dropped, the one
+    being drawn is waited for, and nothing is written after: a rebuild then
+    clears its pictures, a cancelled world goes to the trash."""
+    import threading
+    from world import live_preview
+
+    gate = threading.Event()
+    started = threading.Event()
+    real = live_preview.map_look
+
+    def held(*args, **kwargs):
+        started.set()
+        gate.wait(10)
+        return real(*args, **kwargs)
+
+    seen = []
+    grid, elevation, land = _tiny_fields()
+    with patch("world.live_preview.map_look", side_effect=held):
+        emit = emitter(str(tmp_path), seen.append, fields=False, prefix="rebuild")
+        emit("relief", grid=grid, elevation=elevation, land=land)
+        emit("climate", grid=grid, elevation=elevation, land=land,
+             temperature=np.full(land.shape, 4.0), precipitation=np.full(land.shape, 900.0))
+        assert started.wait(10)
+        threading.Timer(0.2, gate.set).start()
+        live_preview.settle(str(tmp_path), cancel=True)
+        emit("biomes", grid=grid, elevation=elevation, land=land, biome_id=np.full(land.shape, 3))
+    assert [frame["stage"] for frame in seen] == ["relief"]
+    assert os.listdir(tmp_path / PREVIEW_DIRNAME) == ["rebuild-relief.png"]
+
+
+def test_publication_and_every_end_of_a_build_settle_its_pictures():
+    override = (Path(__file__).resolve().parents[1] / "world" / "override.py").read_text(
+        encoding="utf-8")
+    publish = override[override.index("def _publish_world("):]
+    publish = publish[:publish.index("ctx.drawn_beside = []")]
+    assert "_flush_pictures(ctx.out_dir)" in publish
+    generate = override[override.index("def generate_world("):override.index("def _source_kind(")]
+    assert "_settle_pictures(out_dir, cancel=True)" in generate
+    assert "_settle_pictures(out_dir)\n    return stats" in generate
+    rebuild = override[override.index("hold.close()\n        # Its stage pictures"):]
+    assert rebuild.index("_settle_pictures(world_dir, cancel=True)") < rebuild.index(
+        "discard_pictures(world_dir)")

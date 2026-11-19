@@ -785,6 +785,10 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
         raise
     finally:
         hold.close()
+        # Its stage pictures, drawn beside it, end with it: none is written
+        # after this, and none is cleared while one is still being drawn.
+        from .live_preview import settle as _settle_pictures
+        _settle_pictures(world_dir, cancel=True)
         if preview_callback is not None:
             # The rebuild's provisional pictures were for watching it; the
             # world keeps none of them, however the rebuild ended.
@@ -892,7 +896,16 @@ def generate_world(cfg: PlanetConfig, atlas_enabled: bool = False,
     from . import publication
     publication.begin(out_dir)
     ctx.commit_callback = lambda: publication.writing(out_dir)
-    return _publish_world(ctx, _simulate_world(ctx))
+    from .live_preview import settle as _settle_pictures
+    try:
+        stats = _publish_world(ctx, _simulate_world(ctx))
+    except BaseException:
+        # The stage pictures are drawn beside the build: a build that stops
+        # draws none of those not yet begun, and none after it has ended.
+        _settle_pictures(out_dir, cancel=True)
+        raise
+    _settle_pictures(out_dir)
+    return stats
 
 
 def _source_kind(ctx: SimpleNamespace) -> str:
@@ -2829,6 +2842,10 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
 
 @memoized_components
 def _publish_world(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
+    # Every stage picture drawn beside the simulation (world/live_preview.py)
+    # is on disk before publication writes the world.
+    from .live_preview import flush as _flush_pictures
+    _flush_pictures(ctx.out_dir)
     ctx.drawn_beside = []
     try:
         return _publish(ctx, sim)

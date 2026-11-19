@@ -91,9 +91,11 @@ def test_each_frame_carries_every_field_written_so_far(tmp_path):
     emit = emitter(str(tmp_path), seen.append)
     grid, elevation, land = _fields()
     emit("relief", grid=grid, elevation=elevation, land=land)
+    emit.flush()
     biome = np.where(land, 12, 0)
     emit("biomes", biome_id=biome, land=land, grid=grid,
          temperature=np.full(land.shape, 14.26), precipitation=np.full(land.shape, 812.4))
+    emit.flush()
 
     relief_path = f"{PREVIEW_DIRNAME}/{FIELD_FILES['relief']}"
     biome_path = f"{PREVIEW_DIRNAME}/{FIELD_FILES['biomes']}"
@@ -116,6 +118,7 @@ def test_nobody_watching_means_no_field_is_written(tmp_path):
     emit = emitter(str(tmp_path), None)
     grid, elevation, land = _fields()
     emit("relief", grid=grid, elevation=elevation, land=land)
+    emit.flush()
     assert not (tmp_path / PREVIEW_DIRNAME).exists()
 
 
@@ -130,6 +133,7 @@ def test_a_field_that_cannot_be_written_still_lets_the_picture_through(tmp_path,
     emit = emitter(str(tmp_path), seen.append)
     grid, elevation, land = _fields()
     emit("relief", grid=grid, elevation=elevation, land=land)
+    emit.flush()
     assert len(seen) == 1 and seen[0]["field"] is None and seen[0]["fields"] == {}
     assert (tmp_path / seen[0]["file"]).is_file()
 
@@ -138,6 +142,7 @@ def test_the_fields_go_when_the_build_ends_and_the_pictures_stay(tmp_path):
     emit = emitter(str(tmp_path), lambda _frame: None)
     grid, elevation, land = _fields()
     emit("relief", grid=grid, elevation=elevation, land=land)
+    emit.flush()
     (tmp_path / PREVIEW_DIRNAME / f".tmp-{FIELD_FILES['biomes']}-1a2b3c4d").write_bytes(b"half")
     discard_fields(str(tmp_path))
     names = sorted(os.listdir(tmp_path / PREVIEW_DIRNAME))
@@ -554,8 +559,10 @@ def test_the_browser_reads_the_packed_field_the_build_wrote(tmp_path):
     emit = emitter(str(tmp_path), seen.append)
     grid, elevation, land = _fields(36, 18)
     emit("relief", grid=grid, elevation=elevation, land=land)
+    emit.flush()
     emit("biomes", biome_id=np.where(land, 16, 0), land=land, grid=grid,
          temperature=np.full(land.shape, 25.0), precipitation=np.full(land.shape, 150.0))
+    emit.flush()
     relief = tmp_path / seen[-1]["fields"]["relief"]
     biomes = tmp_path / seen[-1]["fields"]["biomes"]
     result = _node(f"""
