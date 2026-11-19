@@ -41,7 +41,8 @@ def test_the_search_field_is_where_focus_lands(settings):
 
 def test_a_word_finds_its_settings_in_every_section(settings):
     settings.fill("#app-settings-find", "atlas")
-    assert shown_panels(settings) == ["creation"]
+    # Performance holds the atlas memory allowance since B10 (bd535d29e).
+    assert shown_panels(settings) == ["creation", "performance"]
     assert settings.inner_text("#app-settings-find-count") == "5 settings found"
     settings.fill("#app-settings-find", "motion")
     assert shown_panels(settings) == ["accessibility"]

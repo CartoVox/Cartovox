@@ -289,7 +289,8 @@ def test_every_way_back_to_the_start_screen_is_wired():
     assert re.match(r'<div class="header-actions"[^>]*>\s*(?:<!--.*?-->\s*)?<button[^>]*id="rail-search"',
                     actions, re.S)
     shell = (WEB / "dashboard-shell.js").read_text(encoding="utf-8")
-    assert "railSearch.after(launcher)" in shell
+    # Layout moved into App settings (wave 5C), so no launcher follows Search.
+    assert "data-layout-launcher" not in INDEX[INDEX.index('<div class="header-actions"'):INDEX.index('<div class="header-actions"') + 2000]
     actions = (WEB / "command-actions.js").read_text(encoding="utf-8")
     assert re.search(r"id: 'act:start-screen'.*?querySelector\('\[data-open-start-screen\]'\)\?\.click\(\)",
                      actions, re.S)
