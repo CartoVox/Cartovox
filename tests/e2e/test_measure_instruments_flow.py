@@ -42,9 +42,10 @@ def test_profile_viewshed_and_beacons_of_a_measurement(atlas_page):
     spot = page.evaluate("""() => {
       const box = window.AtlasMapGeometry.geoRectForImage(
         document.getElementById('active-map-img'), window.AtlasEditorBridge.currentGeoFrame());
-      for (const fy of [0.4, 0.5, 0.3, 0.6]) for (const fx of [0.5, 0.4, 0.6]) {
+      for (let fy = 0.1; fy < 1; fy += 0.05) for (let fx = 0.1; fx < 1; fx += 0.05) {
         const x = box.left + box.width * fx, y = box.top + box.height * fy;
-        if (document.elementFromPoint(x, y)?.id === 'active-map-img') return [x, y];
+        if (document.elementFromPoint(x, y)?.closest('#map-container')
+            && AtlasMapGeometry.pointToLatLon(box, x, y)) return [x, y];
       }
       return null;
     }""")
