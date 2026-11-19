@@ -49,6 +49,32 @@ def test_a_word_applies_when_read_and_goes_back_when_deleted():
     assert 'brief-geology-age' not in result['touched']
 
 
+def test_a_continent_count_stays_applied_when_the_reader_reports_the_existing_rule():
+    result = _run("""
+      const rule='about 30 major continents';
+      node('brief-thesis').value='30 continents';
+      let present=true;
+      const controller=briefModule.create({document,state,storage,...timing,liveApply:true,
+        fetch:async()=>({ok:true,json:async()=>{
+          const agrees=node('brief-must-have').value===rule;
+          return {cues:present?[{kind:'brief',field:'must_have.continent_count',value:'30',
+            label:rule,rule,evidence:'30 continents',agrees,replace_rules:agrees?[rule]:[]}]:[]};
+        }})});
+      controller.init();
+      const readings=[];
+      for(let i=0;i<4;i++){
+        await controller.readThesis();
+        readings.push(node('brief-must-have').value);
+      }
+      present=false;
+      await controller.readThesis();
+      const removed=node('brief-must-have').value;
+      controller.dispose();
+      process.stdout.write(JSON.stringify({readings,removed}));
+    """)
+    assert result == {'readings': ['about 30 major continents'] * 4, 'removed': ''}
+
+
 def test_the_chip_x_takes_the_word_back_and_keeps_it_dismissed():
     result = _run(SETUP + """
       const controller=briefModule.create({document,state,storage,...timing,liveApply:true,

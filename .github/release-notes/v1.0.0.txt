@@ -210,6 +210,8 @@ since Delta V16.
 
 ## Create
 
+- A continent count in your description stays applied when you change the seed or preview the world.
+
 - On large screens the twelve candidates take more of the page and their
   cards are bigger: at 1920 × 1080 all twelve fit without scrolling, and at
   2560 × 1440 the rows reach down the page instead of leaving its lower

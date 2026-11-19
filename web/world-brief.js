@@ -116,6 +116,12 @@
           Object.keys(value).sort().map(key=>[key,ordered(value[key])])) : value;
       return JSON.stringify(ordered([cue.kind || 'brief',cue.field,cue.value,cue.replace_rules || []]));
     }
+    // An applied check appears in the next reading's list of existing
+    // rules. Its identity for live apply/undo is the change the words ask
+    // for, independent of the rules that happened to be there before it.
+    function liveCueKey(cue) {
+      return cueKey({ ...cue, replace_rules: [] });
+    }
     /* The Land coverage bands as shares of the surface, and the edges that
        read a saved range back into one. world/brief.py (LAND_BANDS,
        _land_band) is the definition; tests/test_brief_schema.py pins this
@@ -2092,7 +2098,7 @@
         let applied = 0;
         let retracted = false;
         try {
-          const present = new Set((data?.cues || []).filter(cue => !cue.dismissed).map(cueKey));
+          const present = new Set((data?.cues || []).filter(cue => !cue.dismissed).map(liveCueKey));
           // Words no longer written take their change back with them.
           for (const [key, record] of [...liveApplied]) {
             if (present.has(key)) continue;
@@ -2106,7 +2112,7 @@
           }
           for (const key of [...liveAttempts.keys()]) if (!present.has(key)) liveAttempts.delete(key);
           const waiting = unappliedCues()
-            .filter(cue => (liveAttempts.get(cueKey(cue)) || 0) < LIVE_ATTEMPTS)
+            .filter(cue => (liveAttempts.get(liveCueKey(cue)) || 0) < LIVE_ATTEMPTS)
             .filter(cue => cue.field !== 'region_briefs')
             // A new land shape resets Advanced, so it waits for the author
             // when Advanced holds changes of their own.
@@ -2115,7 +2121,7 @@
             .sort((a, b) => cueRank(a.cue) - cueRank(b.cue) || a.index - b.index);
           for (const { cue } of waiting) {
             if (!initialized) break;
-            const key = cueKey(cue);
+            const key = liveCueKey(cue);
             liveAttempts.set(key, (liveAttempts.get(key) || 0) + 1);
             const undo = liveUndo(cue);
             if (!await applyCueRow(cue, { live: true })) continue;
@@ -2168,7 +2174,7 @@
       /* The chip's ×: the change goes back and the word stays dismissed. */
       async function removeLive(cue) {
         if (!cue) return false;
-        const key = cueKey(cue);
+        const key = liveCueKey(cue);
         const record = liveApplied.get(key);
         liveApplied.delete(key);
         if (record) {
