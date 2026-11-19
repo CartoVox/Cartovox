@@ -18527,6 +18527,7 @@
     "Settlement streets, plots and farm belts are planning assumptions drawn from regional evidence, not surveyed ground truth.": "Straßen, Parzellen und Ackergürtel von Siedlungen sind Planungsannahmen aus regionalen Daten, keine vermessene Wirklichkeit.",
     "Settlement suitability": "Siedlungseignung",
     "Settlement suitability escaped its normalized range": "Die Siedlungseignung hat ihren normierten Bereich verlassen",
+    "Settlement suitability must be at least 20%. This site scores {percent}%. Show where settlements fit highlights suitable land.": "Die Eignung für Siedlungen muss mindestens 20 % betragen. Dieser Standort erreicht {percent} %. Geeignetes Land lässt sich mit „Geeignete Siedlungsstandorte anzeigen“ hervorheben.",
     "Settlement suitability remains normalized": "Die Siedlungseignung bleibt normiert",
     "Settlement suitability was not measured here.": "Die Siedlungseignung wurde hier nicht gemessen.",
     "Settlement suitability, named cities and towns, roads, sea lanes, and cultural centres.": "Siedlungseignung, benannte Städte und Orte, Straßen, Seewege und kulturelle Zentren.",

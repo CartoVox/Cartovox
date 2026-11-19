@@ -228,10 +228,13 @@ def build_settlement_feature_operation(
     if target_score is None or not np.isfinite(target_score):
         raise ValueError("This world has no settlement-suitability score here")
     if target_score < _MIN_AUTHOR_SUITABILITY:
-        raise ValueError(
-            "Settlement suitability must be at least 20%; "
-            f"this location is {max(0.0, target_score) * 100:.0f}%. "
-            "Show where settlements fit highlights the land that qualifies.")
+        from .ui_text import Figure, Text
+        # Rounding up could tell the author a refused cell meets the threshold.
+        percent = int(max(0.0, target_score) * 1000) / 10
+        raise ValueError(Text(
+            "Settlement suitability must be at least 20%. This site scores {percent}%. "
+            "Show where settlements fit highlights suitable land.",
+            percent=Figure(percent, ".1f")))
 
     placement_basis = None
     if action == "add" and tier_key == "auto":

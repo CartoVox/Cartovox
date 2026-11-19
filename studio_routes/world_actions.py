@@ -987,7 +987,7 @@ def _feature_operation(build: Callable[..., Any]) -> JsonResponse:
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 409)
     except (KeyError, TypeError, ValueError) as exc:
-        return JsonResponse({"error": error_text(exc)}, 400)
+        return JsonResponse(error_body(exc, error_text(exc)), 400)
 
 
 def post_feature_civilization_operation(_world_id: str, world_dir: str,

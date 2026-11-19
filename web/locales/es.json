@@ -18527,6 +18527,7 @@
     "Settlement streets, plots and farm belts are planning assumptions drawn from regional evidence, not surveyed ground truth.": "Las calles, parcelas y cinturones agrícolas de los asentamientos son supuestos de planificación extraídos de datos regionales, no un levantamiento real del terreno.",
     "Settlement suitability": "Idoneidad para asentamientos",
     "Settlement suitability escaped its normalized range": "La idoneidad para asentamientos salió de su rango normalizado",
+    "Settlement suitability must be at least 20%. This site scores {percent}%. Show where settlements fit highlights suitable land.": "La aptitud del terreno para un asentamiento debe ser de al menos el 20 %. Este lugar alcanza el {percent} %. Active la vista de terrenos aptos para resaltarlos en el mapa.",
     "Settlement suitability remains normalized": "La idoneidad para asentamientos se mantiene normalizada",
     "Settlement suitability was not measured here.": "La idoneidad para asentamientos no se midió aquí.",
     "Settlement suitability, named cities and towns, roads, sea lanes, and cultural centres.": "Aptitud para asentamientos, ciudades y pueblos con nombre, caminos, rutas marítimas y centros culturales.",

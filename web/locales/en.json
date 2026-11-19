@@ -18527,6 +18527,7 @@
     "Settlement streets, plots and farm belts are planning assumptions drawn from regional evidence, not surveyed ground truth.": "Settlement streets, plots and farm belts are planning assumptions drawn from regional evidence, not surveyed ground truth.",
     "Settlement suitability": "Settlement suitability",
     "Settlement suitability escaped its normalized range": "Settlement suitability escaped its normalized range",
+    "Settlement suitability must be at least 20%. This site scores {percent}%. Show where settlements fit highlights suitable land.": "Settlement suitability must be at least 20%. This site scores {percent}%. Show where settlements fit highlights suitable land.",
     "Settlement suitability remains normalized": "Settlement suitability remains normalized",
     "Settlement suitability was not measured here.": "Settlement suitability was not measured here.",
     "Settlement suitability, named cities and towns, roads, sea lanes, and cultural centres.": "Settlement suitability, named cities and towns, roads, sea lanes, and cultural centres.",

@@ -18527,6 +18527,7 @@
     "Settlement streets, plots and farm belts are planning assumptions drawn from regional evidence, not surveyed ground truth.": "Ulice, działki i pasy pól osad to założenia planistyczne oparte na danych regionalnych, a nie pomiary terenu.",
     "Settlement suitability": "Przydatność do osadnictwa",
     "Settlement suitability escaped its normalized range": "Przydatność osadnicza wyszła poza znormalizowany zakres",
+    "Settlement suitability must be at least 20%. This site scores {percent}%. Show where settlements fit highlights suitable land.": "Przydatność terenu pod osadę musi wynosić co najmniej 20%. W tym miejscu wynosi {percent}%. Włącz podświetlanie terenów odpowiednich pod osady, aby zobaczyć je na mapie.",
     "Settlement suitability remains normalized": "Przydatność osadnicza pozostaje znormalizowana",
     "Settlement suitability was not measured here.": "Przydatności do osadnictwa tu nie zmierzono.",
     "Settlement suitability, named cities and towns, roads, sea lanes, and cultural centres.": "Przydatność do osadnictwa, nazwane miasta i miasteczka, drogi, szlaki morskie i ośrodki kulturowe.",

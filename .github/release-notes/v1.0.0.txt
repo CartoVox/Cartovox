@@ -623,6 +623,8 @@ since Delta V16.
 
 ## Editing a built world
 
+- The Settlement tool shows tenths of a percent when explaining a refused site,
+  so a score just below the minimum no longer appears to meet it.
 - After replacing a world with its rebuilt draft, you can put the original
   back after browsing the sky. Edits made to the replacement still protect it.
 - An open continent keeps showing its saved terrain while a Sculpt rebuild

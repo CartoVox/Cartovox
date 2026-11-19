@@ -67,7 +67,9 @@ def test_an_inland_cell_keeps_its_own_score(tmp_path):
     # Column 7 has no water beside it; its better neighbour does not lift it.
     assert author_site_fit(suitability, land, 3, 6) == pytest.approx(0.05)
     lat, lon = _lat_lon(3, 7, land.shape)
-    with pytest.raises(ValueError, match="at least 20%.*Show where settlements fit"):
+    suitability[3, 7] = 0.19999
+    np.savez_compressed(tmp_path / "world_data.npz", land=land, suitability=suitability)
+    with pytest.raises(ValueError, match=r"at least 20%.*19\.9%.*Show where settlements fit"):
         build_settlement_feature_operation(
             str(tmp_path), None, "add", settlement_tier="town",
             target_latitude=lat, target_longitude=lon)
