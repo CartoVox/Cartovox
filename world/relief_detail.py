@@ -32,9 +32,9 @@ PERSISTENCE = 0.5
 #: over how many more it fades in.
 MIN_PX = 2.0
 FADE_PX = 3.0
-#: How much of the local relief the detail may move a point, land and sea.
+#: How much of the local relief the detail may move a point on land. The
+#: sea floor's finer features are world/seafloor_detail.py's.
 LAND_SHARE = 0.4
-SEA_SHARE = 0.07
 #: Fractal noise rarely nears its bounds; this gain lets it use them.
 GAIN = 3.0
 #: The detail's salt: one for every map, so tiles and windows agree.

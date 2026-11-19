@@ -2622,6 +2622,23 @@ def _drawn(result: Mapping[str, Any], factor: int) -> Dict[str, Any]:
                           cv2.resize(gx.astype(np.float32), size, interpolation=cv2.INTER_LINEAR)))
     land_side = _within_cells(cubic(land_side), land_side, sx, sy)
     sea_side = _within_cells(cubic(sea_side), sea_side, sx, sy)
+    # The sea floor's shelf breaks, canyons, ridge fabric and seamounts,
+    # held within the saved cells under the window, and their rise in the
+    # light (world/seafloor_detail.py).
+    from . import seafloor_detail
+    under = seafloor_detail.window_floor(result)
+    if under is not None:
+        floor, x0, y0 = under
+        scale = max(1, int(result.get("scale") or 1))
+        base = sea_side
+        sea_side, lit = seafloor_detail.draw(base, x0 + (sx + 0.5) / scale - 0.5,
+                                             y0 + (sy + 0.5) / scale - 0.5, factor * scale,
+                                             floor, ~drawn_land)
+        if lit is not base:
+            # Slopes per fine cell, as the cells' own are.
+            rise_y, rise_x = np.gradient(lit - base)
+            gradients[1] = (gradients[1][0] + rise_y * factor,
+                            gradients[1][1] + rise_x * factor)
     heights = np.where(drawn_land, land_side, sea_side)
     gradient_y = np.where(drawn_land, gradients[0][0], gradients[1][0])
     gradient_x = np.where(drawn_land, gradients[0][1], gradients[1][1])
@@ -2757,6 +2774,21 @@ def _map_colours(style: str, drawn: Mapping[str, Any], land: np.ndarray,
     return None
 
 
+def _sea_light(rgb, land, gradient_x, gradient_y, metres_per_cell: float, shallows):
+    """``rgb``'s sea lit by the World map's one light (world/relief_light.py)
+    on its floor's slopes (``gradient_x``, ``gradient_y``: metres a fine
+    cell, east and south), as much as the look's shallows show it."""
+    from . import relief_light
+    from .map_appearance import sea_relief_shading
+    land = np.asarray(land, dtype=bool)
+    lit = relief_light.hillshade(np.asarray(gradient_x) / metres_per_cell,
+                                 np.asarray(gradient_y) / metres_per_cell)
+    value = np.where(land, 0.0, relief_light.relief(lit))
+    return relief_light.apply(np.asarray(rgb, dtype=np.float32), value,
+                              np.zeros(land.shape, dtype=bool),
+                              sea=sea_relief_shading(shallows))
+
+
 def render_window(result: Mapping[str, Any], out_path: str,
                   max_width: int = 1600, style: str = "relief",
                   pixels=None, include=None, lakes: bool = True,
@@ -2847,7 +2879,9 @@ def render_window(result: Mapping[str, Any], out_path: str,
         from .render import LAND_RAMP_STOPS, SEA_RAMP, land_ramp
         rgb = np.where(land[..., None], land_ramp(elevation, LAND_RAMP_STOPS),
                        SEA_RAMP(np.minimum(elevation, 0.0)))
-        rgb = rgb * np.where(land, 0.42 + 0.78 * shade, 0.80 + 0.30 * shade)[..., None]
+        rgb = rgb * np.where(land, 0.42 + 0.78 * shade, 1.0)[..., None]
+        # The sea floor in the World map's one light, as its tiles' sea is.
+        rgb = _sea_light(rgb, land, gradient_x, gradient_y, metres_per_cell, look[1])
         shelf = (~land) & (elevation > -260.0)
         rgb = np.where(shelf[..., None],
                        rgb * 0.85 + np.array([110.0, 168.0, 190.0]) * 0.15, rgb)
@@ -2925,6 +2959,9 @@ def crop_result(result: Mapping[str, Any], rows: slice, columns: slice) -> Dict[
     before = result.get("drawn_origin", (0, 0))
     out["drawn_origin"] = (before[0] + left, before[1] + top)
     out["drawn_columns"] = result.get("drawn_columns", width)
+    # The whole window, for what a part reads off it all (the sea floor's
+    # bounds, world/seafloor_detail.py ``window_floor``).
+    out["whole"] = result.get("whole") or result
     north, south, west, east = result["extent"]
     dlat, dlon = (north - south) / height, (east - west) / width
     out["extent"] = [north - top * dlat, north - bottom * dlat,

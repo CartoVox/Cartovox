@@ -400,6 +400,13 @@ since Delta V16.
   within the simulated heights around each point: plains stay plains and
   no peak is raised higher than the world made it. The map styles gain
   the same texture when you zoom into them.
+- Zoomed in, the sea floor is no longer soft blobs either: continental
+  shelves end in a crisp break, canyons cut down the slope off the mouths
+  of large rivers, the deep floor carries long low hills that run along
+  the spreading ridges, and seamounts rise from it, all lit like the land.
+  It is drawn on the World map and in Sharpen as I zoom, and never goes
+  shallower or deeper than the simulated sea floor around each point, so
+  no new land appears.
 
 - The map is drawn at your screen's real pixels. A map style zoomed in on
   a Retina laptop or a 2560-pixel screen is no longer drawn smaller and

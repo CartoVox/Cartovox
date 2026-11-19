@@ -498,6 +498,7 @@ services/delta-service/node_modules/
 !/docs/scientific-evidence/v1-polish-3a-renderer-2026-11-18/README.md
 !/docs/scientific-evidence/v1-31-render-studio-2026-11-19/README.md
 !/docs/scientific-evidence/v1-b14-eastern-rain-2026-11-18/README.md
+!/docs/scientific-evidence/v1-29-sea-floor-2026-11-19/README.md
 
 # The packed example world (tools/build_example_world.py), only ever built.
 assets/example-world/

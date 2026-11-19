@@ -58,7 +58,9 @@ BLEED = 2
 #: (world/relief_light.py), crisp ice sheets, the shelf as one tone.
 #: 18: relief finer than a cell (world/relief_detail.py), and the relief's
 #: land cover drawn with the biome map's smooth class edges.
-VERSION = 18
+#: 19: the sea floor finer than a cell (world/seafloor_detail.py): shelf
+#: breaks, canyons, ridge fabric, abyssal hills and seamounts.
+VERSION = 19
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -254,10 +256,15 @@ def _source(world_dir: str, stamp: str):
     source.land_side = _extend(source.elevation, coast_cells)
     source.sea_side = _smooth(_extend(sea_floor, ~coast_cells), SEA_SOFTENING_CELLS)
     source.drawn_shapes = _drawn_shapes(world_dir, coast_cells)
-    # The bounds relief finer than a cell keeps to (world/relief_detail.py).
-    from . import relief_detail
+    # The bounds relief finer than a cell keeps to (world/relief_detail.py),
+    # and the sea floor's own (world/seafloor_detail.py): its saved cells,
+    # not the softened floor the sea's colour reads.
+    from . import relief_detail, seafloor_detail
+    from .tectonics import RIDGE
     source.land_envelope = relief_detail.envelope(source.land_side)
-    source.sea_envelope = relief_detail.envelope(source.sea_side)
+    source.sea_detail = seafloor_detail.Floor(
+        _extend(sea_floor, ~coast_cells), ~coast_cells, drainage=source.drainage,
+        ridge=np.asarray(source.boundary_type) == RIDGE, igneous=source.igneous)
     source.class_edges = {}
     # The shared light's ambient and valley terms (world/relief_light.py),
     # on the ground each side draws: the land's heights, the sea's floor.
@@ -1167,7 +1174,8 @@ def _draw(source, view: str, bounds: dict, options: dict):
     # Relief finer than a cell, once the tile draws a cell over a few
     # pixels (world/relief_detail.py): a share of the local relief, held
     # within the saved heights round each point. Shading and colour only.
-    fine = _fine_relief(sx, sy, source.columns, scale)
+    # The sea's are its own (below).
+    fine = _fine_relief(sx, sy, source.columns, scale) if land.any() else None
     if fine is not None:
         from . import relief_detail
         if latitude is None:
@@ -1176,8 +1184,11 @@ def _draw(source, view: str, bounds: dict, options: dict):
             linear = lambda a: _sample_points(a, sx, sy)
         z_land = relief_detail.add(z_land, fine, *map(linear, source.land_envelope),
                                    relief_detail.LAND_SHARE)
-        z_sea = relief_detail.add(z_sea, fine, *map(linear, source.sea_envelope),
-                                  relief_detail.SEA_SHARE)
+    # The sea floor's shelf breaks, canyons, ridge fabric, abyssal hills
+    # and seamounts, held within its saved cells round each point
+    # (world/seafloor_detail.py), lit below by the map's one light.
+    from . import seafloor_detail
+    z_sea, lit_sea = seafloor_detail.draw(z_sea, sx, sy, scale, source.sea_detail, ~land)
     z = np.where(land, z_land, z_sea)
     # A built island's paving at its height, the sea beside it the sea's
     # (world/built_islands.py).
@@ -1201,7 +1212,7 @@ def _draw(source, view: str, bounds: dict, options: dict):
     else:
         if built is not None:
             z_land = np.where(built, z, z_land)
-        grid.terrain_slopes = _side_slopes(z_land, z_sea, land, grid)
+        grid.terrain_slopes = _side_slopes(z_land, lit_sea, land, grid)
     # Lakes as the coast is: a smoothed sign with its own fractal edge.
     lake_edge = _edge_reader(sx, sy, source.columns, scale, continuous, salt=1)
     shown_lakes = lake_edge(source.lake_sign)

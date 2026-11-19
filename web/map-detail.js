@@ -323,7 +323,7 @@
             explanation.textContent += ' ' + t('Sharpen as I zoom lays finer ground over the view: a generated continent or region map’s own where one holds it, otherwise re-simulated from the saved cells like a detail preview. The saved world is unchanged.');
           }
           if (drawnCellPixels(drawn) >= DETAIL_CELL_PX) {
-            explanation.textContent += ' ' + t('Zoomed in, ridges and valleys finer than a cell are drawn for appearance, within the saved heights round each point.');
+            explanation.textContent += ' ' + t('Zoomed in, ridges, valleys and sea-floor features finer than a cell are drawn for appearance, within the saved heights and depths round each point.');
           }
           if (drawn.classEdges) {
             explanation.textContent += ' ' + t('Class edges are drawn smooth between cell centres for appearance; every cell keeps its saved class, and readings use the saved cells.');

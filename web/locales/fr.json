@@ -25107,7 +25107,7 @@
     "Zoom the map": "Zoomer sur la carte",
     "Zoom the web": "Zoomer sur la toile",
     "Zoomed in past the saved cells, finer ground is laid over the view by itself: a generated continent or region map's where one holds it, otherwise re-simulated like a detail preview. The saved world stays unchanged.": "Zoomé au-delà des cases enregistrées, un terrain plus fin se pose de lui-même sur la vue : celui d’une carte de continent ou de région générée là où elle la couvre, sinon re-simulé comme une prévisualisation détaillée. Le monde enregistré reste inchangé.",
-    "Zoomed in, ridges and valleys finer than a cell are drawn for appearance, within the saved heights round each point.": "En zoomant, les crêtes et les vallées plus fines qu’une case sont dessinées pour l’aspect, dans les limites des altitudes enregistrées autour de chaque point.",
+    "Zoomed in, ridges, valleys and sea-floor features finer than a cell are drawn for appearance, within the saved heights and depths round each point.": "En zoomant, les crêtes, les vallées et les reliefs du fond marin plus fins qu’une case sont dessinés pour l’apparence, dans les limites des altitudes et des profondeurs enregistrées autour de chaque point.",
     "Zoomed in, the style is drawn again over the view at your screen’s pixels from the saved cells, with the names lettered over it. The saved world is unchanged.": "En zoomant, le style est redessiné sur la vue aux pixels de votre écran à partir des cellules enregistrées, avec les noms inscrits par-dessus. Le monde enregistré reste inchangé.",
     "[ ] brush size": "[ ] taille du pinceau",
     "[ and ]": "[ et ]",
