@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 
@@ -178,7 +180,9 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     assert page.locator('.create-describe-foot #brief-budget-choices').count() == 0
     # Every depth says how long it takes, not how many seeds it tries.
     depths = page.locator('#candidate-search-depth option').all_text_contents()
-    assert len(depths) == 6 and all('about' in depth and 'seeds' not in depth for depth in depths), depths
+    assert len(depths) == 6
+    assert all(re.fullmatch(r'[^·]+ · (?:under 2 s|about [1-9]\d* (?:s|min))', depth)
+               for depth in depths), depths
     # Results-only controls wait for results, on their own stage.
     assert not page.locator("#btn-roll-similar").is_visible()
     assert not page.locator("#btn-toggle-shortlist-filters").is_visible()
