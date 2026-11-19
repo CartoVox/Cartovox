@@ -94,7 +94,11 @@ def test_a_castle_on_its_own_is_planned_drawn_planned_again_and_saved(atlas_page
     assert drawn['type'] == 'castle' and drawn['walls'] >= 2 and drawn['moat'] == 1 and drawn['buildings'] >= 20, drawn
     assert drawn['castle'] == {'style': 'concentric', 'moat': 'wet'}
     assert drawn['recipe'] == {'style': 'concentric', 'moat': 'wet', 'town': False}
-    assert page.locator('#city-stats').inner_text().startswith('Castle\nConcentric castle · Wet moat')
+    if page.locator('#city-settings-panel').is_hidden():
+        page.locator('#city-settings-toggle').click()
+    stats = page.locator('#city-stats')
+    expect(stats.locator('dt').first).to_have_text('Castle')
+    expect(stats.locator('dd').first).to_have_text('Concentric castle · Wet moat')
     # Planned from its walls inward: the city's drawing tools do not reach it.
     assert page.locator('[data-tool="district"]').is_disabled() and page.locator('[data-tool="select"]').is_enabled()
 
