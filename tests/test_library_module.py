@@ -628,6 +628,83 @@ def test_workspace_boot_starts_the_library_before_create_requests():
     assert "loadSettingsSchema" in calls
 
 
+def _joined_resume(region_world):
+    return run_app_section('library', """
+      const calls=[];let release;
+      const held=new Promise(resolve=>release=resolve);
+      state.savedWorlds=[{id:'saved',name:'Saved'}];state.primaryNavigationRevision=1;
+      state.activeWorldId=null;
+      document.getElementById=()=>null;
+      elements.headerSeedInput={};elements.activeWorldTitle={};
+      services.workspaceAssets={ensure:async()=>{}};
+      Object.setPrototypeOf(services,new Proxy({}, {get:()=>new Proxy({}, {get:()=>()=>{}})}));
+      Object.setPrototypeOf(actions,new Proxy({}, {get:(_target,name)=>(...args)=>{calls.push([name]);return Promise.resolve();}}));
+      // One panel's read is still out: the app's own reopen has not finished.
+      actions.loadTravelLab=()=>{calls.push(['loadTravelLab']);return held;};
+      actions.trackWork=work=>typeof work==='function'?work():work;
+      actions.switchTab=tab=>calls.push(['tab',tab]);
+      global.localStorage={setItem(){}};
+      global.fetch=async url=>{const head=url.endsWith('?part=head');
+        return {ok:true,text:async()=>'{}',json:async()=>({id:'saved',name:'Saved',seed:8,ready:true,
+          region_world:REGION,...(head?{record_part:'head'}:{lore:{realms:[]}})})};};
+      // The app reopens the last world as it starts, without the World tab.
+      const startup=section.loadWorldIntoStudio('saved',{restoreTab:false,fresh:true});
+      // The author presses Resume on the Library hero meanwhile.
+      const resume=section.loadWorldIntoStudio('saved',{fresh:true});
+      for(let turn=0;turn<50&&!calls.some(call=>call[0]==='loadTravelLab');turn++)await new Promise(r=>setTimeout(r,0));
+      for(let turn=0;turn<5;turn++)await new Promise(r=>setTimeout(r,0));
+      const beforePanels=calls.some(call=>call[0]==='tab');
+      release();await startup;await resume;
+      return {beforePanels,tabs:calls.filter(call=>call[0]==='tab').length};
+    """.replace('REGION', 'true' if region_world else 'null'))
+
+
+def test_resume_joining_the_startup_open_shows_the_map_before_the_panels():
+    """Resume while the app's own reopen is still filling panels goes to the
+    map as soon as that open has chosen it (re-audit 2: it stayed on the
+    Library for over 5 s); a region world still waits for its region."""
+    planet = _joined_resume(False)
+    assert planet['beforePanels'] is True
+    region = _joined_resume(True)
+    assert region['beforePanels'] is False
+    assert region['tabs'] >= 1
+
+
+def test_a_later_open_stops_the_one_it_supersedes():
+    """A Library card pressed while the app reopens the last world: the
+    reopen asks the server for nothing more once its head lands (its panel
+    reads held every connection the new world's head needed)."""
+    result = run_app_section('library', """
+      const calls=[];let releaseOld;
+      const oldHead=new Promise(resolve=>releaseOld=resolve);
+      state.savedWorlds=[{id:'old',name:'Old'},{id:'new',name:'New'}];state.primaryNavigationRevision=1;
+      state.activeWorldId=null;
+      document.getElementById=()=>null;
+      elements.headerSeedInput={};elements.activeWorldTitle={};
+      services.workspaceAssets={ensure:async()=>{}};
+      Object.setPrototypeOf(services,new Proxy({}, {get:()=>new Proxy({}, {get:()=>()=>{}})}));
+      Object.setPrototypeOf(actions,new Proxy({}, {get:(_target,name)=>(...args)=>{calls.push([name,state.activeWorldId]);return Promise.resolve();}}));
+      actions.trackWork=work=>work();actions.switchTab=tab=>calls.push(['tab',tab]);
+      actions.announceInteraction=(...args)=>calls.push(['announceInteraction',...args]);
+      global.localStorage={setItem(){}};
+      const record=id=>({ok:true,json:async()=>({id,name:id,seed:8,ready:true})});
+      global.fetch=async url=>{calls.push(['fetch',url]);
+        if(url==='/api/worlds/old?part=head'){await oldHead;return record('old');}
+        return record(url.includes('/new')?'new':'old');};
+      const startup=section.loadWorldIntoStudio('old',{restoreTab:false,fresh:true});
+      const card=section.loadWorldIntoStudio('new',{fresh:true});
+      await card;releaseOld();await startup;
+      return {calls,id:state.activeWorldId};
+    """)
+    assert result['id'] == 'new'
+    # The old world's head and catalogue were already asked for; nothing after.
+    old_reads = [call[1] for call in result['calls'] if call[0] == 'fetch' and '/old' in call[1]]
+    assert old_reads == ['/api/worlds/old?part=head', '/api/worlds/old/maps']
+    assert all(call[1] != 'old' for call in result['calls'] if call[0] != 'fetch')
+    assert ['tab', 'studio'] in result['calls']
+    assert not any(call[0] == 'announceInteraction' for call in result['calls'])
+
+
 def test_world_open_waits_for_assets_and_respects_navigation_during_loading():
     result=run_app_section('library', """
       const calls=[];let ready;
@@ -651,15 +728,21 @@ def test_world_open_waits_for_assets_and_respects_navigation_during_loading():
       state.primaryNavigationRevision++;ready();await pending;
       return {before,calls,id:state.activeWorldId,whole:Boolean(state.activeWorldData?.lore)};
     """)
-    # The head of the world's record is asked for while its workspace
-    # scripts load (66bfdc768); nothing of it is applied until they have.
-    assert result['before'] == {'calls':[['fetch','/api/worlds/saved?part=head'],['assets','world']],'id':None}
+    # The head of the world's record and its map catalogue are asked for
+    # while its workspace scripts load (66bfdc768, item 55); nothing of them
+    # is applied until they have.
+    assert result['before'] == {'calls':[['fetch','/api/worlds/saved?part=head'],
+                                         ['fetch','/api/worlds/saved/maps'],['assets','world']],'id':None}
     assert result['id'] == 'saved'
     # The whole record once the map picture is shown, and the open world's
     # data becomes it.
     fetches = [call for call in result['calls'] if call[0] == 'fetch']
-    assert fetches == [['fetch','/api/worlds/saved?part=head'],['fetch','/api/worlds/saved']]
+    assert fetches == [['fetch','/api/worlds/saved?part=head'],['fetch','/api/worlds/saved/maps'],
+                       ['fetch','/api/worlds/saved']]
     assert result['calls'].index(['fetch','/api/worlds/saved']) > result['calls'].index(['loadMapCatalog'])
+    # Create's sheet is reset after the map is chosen, not before: its schema
+    # read was one more server answer in a row ahead of the picture.
+    assert result['calls'].index(['loadSettingsSchema']) > result['calls'].index(['loadMapCatalog'])
     assert result['calls'].count(['closeTools']) == 1
     assert result['calls'].index(['closeTools']) < result['calls'].index(['loadMapCatalog'])
     assert result['whole']

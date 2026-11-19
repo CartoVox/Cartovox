@@ -140,15 +140,21 @@
          and a second open drew a second, identical notice and filled every
          panel twice. A request for the world already opening joins that
          open instead: its button says Opening, no second notice is drawn,
-         and if it asked for the world view it gets it when the open lands. */
+         and if it asked for the world view it gets it as soon as the open
+         shows the map. Waiting for the whole open (every panel's read) left
+         Resume on the Library behind a spinner for over 5 s while the app's
+         own reopen filled panels nobody could see yet (re-audit 2). A region
+         world shows its map only once its region is open, so it still waits
+         for the whole open. */
       let pendingOpen = null;
+      let openSerial = 0;
 
       function loadWorldIntoStudio(worldId, options = {}) {
         if (pendingOpen && pendingOpen.worldId === worldId) {
           const joined = pendingOpen;
           const navigation = state.primaryNavigationRevision || 0;
           const control = options.control || null;
-          return actions.trackWork(joined.promise.then(() => {
+          return actions.trackWork(Promise.race([joined.mapReady, joined.promise]).then(() => {
             if (options.restoreTab !== false && state.activeWorldId === worldId
                 && (state.primaryNavigationRevision || 0) === navigation) {
               actions.switchTab('studio');
@@ -159,10 +165,11 @@
             notice: false,
           });
         }
-        const open = { worldId, promise: null };
+        let mapReached = () => {};
+        const open = { worldId, promise: null, mapReady: new Promise(resolve => { mapReached = resolve; }) };
         // The world chip names the world while it opens (atlas-command.js).
         state.openingWorldId = worldId;
-        open.promise = openWorldNow(worldId, options).finally(() => {
+        open.promise = openWorldNow(worldId, options, mapReached).finally(() => {
           if (pendingOpen === open) {
             pendingOpen = null;
             state.openingWorldId = null;
@@ -202,7 +209,7 @@
         return world;
       }
 
-      async function openWorldNow(worldId, options = {}) {
+      async function openWorldNow(worldId, options = {}, mapReached = () => {}) {
         // Opening a world is the detail request plus every panel that follows it,
         // and a big world's panels take a while: the Open button that started it
         // says so until the whole of it lands. A thumbnail button has no text, so
@@ -223,6 +230,13 @@
         // behind them on the server's one interpreter.
         let mapShown = () => {};
         state.worldMapShown = new Promise(resolve => { mapShown = resolve; });
+        // A later open (a Library card pressed while the app reopens the
+        // last world) supersedes this one: it stops asking the server for a
+        // world nobody is looking at. Its panel reads, ten at a time, held
+        // every connection the browser gives the server, so the new world's
+        // head and catalogue queued behind them for seconds (re-audit 2).
+        const serial = ++openSerial;
+        const superseded = () => serial !== openSerial;
         return actions.trackWork(async () => {
           try {
             // The head of the world's record is asked for while its
@@ -231,19 +245,29 @@
             // (its summary, lore and checks, 1.7 MB at Quick) was the first
             // picture's longest wait; it is asked for once the picture is
             // shown (wholeRecord).
-            const detail = fetch(`/api/worlds/${worldId}?part=head`);
+            // Both go first to the next free connection: the browser gives the
+            // server six, and a world still filling its panels can hold them.
+            const detail = fetch(`/api/worlds/${worldId}?part=head`, { priority: 'high' });
             detail.catch(() => {});
-            // Installation already prepared the example catalogue. Read it
-            // beside the head and scripts so the first sheet can use it at once.
-            const openingCatalog = options.installedExample
-              ? fetch(`/api/worlds/${encodeURIComponent(worldId)}/maps`, { cache: 'no-store' }) : null;
-            openingCatalog?.catch(() => {});
+            // The map catalogue is read beside the head and scripts, so the
+            // first sheet can be chosen the moment they land. Asked for after
+            // the head, the measurements and the Create sheet's schema, it
+            // was the fifth server answer in a row before the picture, and
+            // each one waits its turn while another world's panels or plate
+            // drawing hold the server: 2.43 s from a Library card (re-audit 2).
+            const openingCatalog = fetch(`/api/worlds/${encodeURIComponent(worldId)}/maps`,
+              { cache: 'no-store', priority: 'high' });
+            openingCatalog.catch(() => {});
             await services.workspaceAssets.ensure('world');
             // A range input can still be inside the short draft debounce when the
             // author opens or imports a world. Commit that pending sheet before the
             // saved-world preset is allowed to touch the shared controls.
             actions.flushSettingsDraft();
             const res = await detail;
+            if (superseded()) {
+              mapShown();
+              return;
+            }
             let world = await res.json();
             if (!res.ok) throw new Error(world.error || t('Could not open that world'));
             if (world.ready === false) {
@@ -272,7 +296,10 @@
             actions.refreshNationBriefVocabulary(world.id);
             if (changedWorld || fresh) actions.setMapMeasureEnabled(false);
             else actions.refreshMapMeasurementVisibility();
-            await services.mapMeasurementDomain?.reload?.();
+            // The measurement store moves to this world at once; its saved
+            // lines are read beside the catalogue and awaited after the
+            // picture (the tool starts off on an opened world).
+            const measurementsRead = services.mapMeasurementDomain?.reload?.();
             state.previewReturnWorldId = null;
             localStorage.setItem('fantasymap.activeWorldId', world.id);
             // The title screen remembers its shape for the next launch.
@@ -289,7 +316,8 @@
             // Opening a world is inspection, not an implicit "clone this recipe"
             // action. Loading its resolved config here used to contaminate the next
             // generation (including preview-sized grids and solver budgets).
-            await actions.loadSettingsSchema({ reset: true });
+            // Create's sheet is reset once the map is shown (below): it is
+            // another workspace's, and its schema read held the map back.
             elements.activeWorldTitle.textContent = world.name;
             updateActiveWorldBadge(world);
             if (changedWorld) {
@@ -344,11 +372,17 @@
                 && (state.primaryNavigationRevision || 0) === openingNavigationRevision) {
               await actions.switchTab('studio');
             }
+            // A Resume that joined this open (the app's own reopen at start)
+            // is shown the map now too.
+            if (!world.region_world) mapReached();
             // The map picture first. Asked for beside the panels' reads it
             // waited on them: a Full world's first map took 6-11 s cold.
             await mapPictureShown(world.id, 2500);
+            const settingsRead = actions.loadSettingsSchema({ reset: true });
             world = await wholeRecord(world);
             mapShown();
+            await Promise.all([settingsRead, measurementsRead]);
+            if (superseded()) return;
             if (flatWorld) {
               // Its own readers answer the map, the cell inspector, Find
               // places and its exports; the planet's panels have nothing to
@@ -379,11 +413,12 @@
                 await actions.loadWorldExploration({ force: changedWorld || rebuilt });
                 // A rebuilt world places its deposits again from the new rock.
                 services.depositsDomain.reset();
-                await actions.loadCampaigns({ force: true });
+                if (!superseded()) await actions.loadCampaigns({ force: true });
               })(),
               actions.loadRegionalProjects({ force: true }),
               actions.loadHistoricalMap({ force: true }),
             ]);
+            if (superseded()) return;
             // Startup restores the last world asynchronously; a Manuscript
             // opened meanwhile saw no world, so refresh it if it is open.
             if (document.getElementById('tab-manuscript')?.classList.contains('active')) {
@@ -409,6 +444,9 @@
             actions.renderCapabilityTour();
           } catch (err) {
             mapShown();
+            // A failure of an open the author has already left says nothing
+            // about the world they went to.
+            if (superseded()) return;
             console.error('Failed to load world into studio:', err);
             // Say so where the author is looking. The world switcher and the
             // command palette close as they call this, so a refusal ("still

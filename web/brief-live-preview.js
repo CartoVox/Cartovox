@@ -8,7 +8,10 @@
    seed in the seed field with everything the brief now says -- the same
    /api/preview request Advanced's preview and Choose use, at card size.
    One request at a time; anything older than the latest brief is dropped,
-   and a map that cannot be drawn leaves the last one in place. */
+   and a map that cannot be drawn leaves the last one in place. A brief
+   that settles while Create is out of sight (opening a world resets the
+   sheet) is drawn when the picture comes into view: drawn at once, it took
+   0.3-2 s of the server beside the opening world's map reads. */
 (function attachAtlasBriefLivePreview(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -36,8 +39,29 @@
     let wanted = null;
     let shown = null;
     let busy = false;
+    let watcher = null;
 
     const node = id => doc?.getElementById?.(id) || null;
+
+    /* True when the picture is on the page but not on screen (another
+       workspace is open): it is drawn once it shows. Without
+       IntersectionObserver it is drawn at once. */
+    function waitForScreen() {
+      const image = node(IMAGE);
+      const Observer = context.IntersectionObserver ?? globalThis.IntersectionObserver;
+      if (!image || typeof Observer !== 'function'
+          || typeof image.getClientRects !== 'function' || image.getClientRects().length) return false;
+      if (!watcher) {
+        watcher = new Observer(entries => {
+          if (!entries.some(entry => entry.isIntersecting)) return;
+          watcher.disconnect();
+          watcher = null;
+          pump();
+        });
+        watcher.observe(image);
+      }
+      return true;
+    }
 
     function body() {
       const raw = Number(context.seed?.());
@@ -117,7 +141,7 @@
         timer = null;
         const payload = body();
         wanted = { key: JSON.stringify(payload), seed: payload.seed };
-        pump();
+        if (!waitForScreen()) pump();
       }, DELAY_MS);
     }
 
@@ -130,6 +154,8 @@
       if (timer) cancel(timer);
       timer = null;
       wanted = null;
+      watcher?.disconnect();
+      watcher = null;
       initialized = false;
     }
 
