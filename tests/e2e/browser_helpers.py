@@ -152,3 +152,28 @@ def decline_campaign_clock(page):
     expect(page.locator('#text-input-title')).to_contain_text('Move the clock on')
     modal.locator('.btn[data-cancel-text-input]').click()
     expect(modal).to_be_hidden()
+
+
+def sculpt_map_geometry(page):
+    """Measure the Sculpt workbench and a usable point on its map."""
+    return page.evaluate("""() => {
+      const panel = document.getElementById('editor-toolbar').getBoundingClientRect();
+      const stage = document.getElementById('map-viewport').getBoundingClientRect();
+      const container = document.getElementById('map-container');
+      const canvas = container.getBoundingClientRect();
+      const map = document.getElementById('active-map-img').getBoundingClientRect();
+      const box = rect => [rect.left, rect.top, rect.width, rect.height];
+      const left = Math.max(panel.right, stage.left, map.left);
+      const right = Math.min(stage.right, map.right);
+      const top = Math.max(stage.top, map.top);
+      const bottom = Math.min(stage.bottom, map.bottom);
+      const hit = right > left && bottom > top
+        && document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+      return {
+        panel: [panel.left, panel.width],
+        canvas: box(canvas), map: box(map),
+        stage: [stage.left, stage.right], canvasEdges: [canvas.left, canvas.right],
+        panelOverMap: panel.right > canvas.left && panel.left < canvas.right,
+        usableMap: Boolean(hit && hit.closest('#map-container') === container),
+      };
+    }""")

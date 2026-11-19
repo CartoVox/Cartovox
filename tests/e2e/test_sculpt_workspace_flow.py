@@ -2,6 +2,7 @@
 import re
 
 import pytest
+from e2e.browser_helpers import sculpt_map_geometry
 from test_sculpt_protection_flow import raise_sculptor, place
 
 pytestmark = pytest.mark.e2e
@@ -226,10 +227,10 @@ def controls_in_view(page):
     assert content['height'] >= 60
     assert content['y'] + content['height'] <= actions['y']
     if page.viewport_size['width'] >= 900:
-        # Docked: the map starts at the Sculpt column's edge, never under it.
-        drawing = page.locator('#active-map-img').bounding_box()
-        panel = page.locator('#editor-toolbar').bounding_box()
-        assert drawing['x'] >= panel['x'] + panel['width'], (drawing, panel)
+        # The desktop workbench floats on the map with room for the brush.
+        room = sculpt_map_geometry(page)
+        assert room['canvasEdges'] == pytest.approx(room['stage'], abs=1), room
+        assert room['panelOverMap'] and room['usableMap'], room
     if page.viewport_size['width'] < 900:
         # All latitudes fit the reserved drawing band, including with enlarged
         # text; checking only its centre misses a plate hidden under the desk.
