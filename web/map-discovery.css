@@ -135,6 +135,7 @@
 #tab-studio #generated-map-library .layer-btn {
   display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center;
   gap: var(--space-3); padding: 6px var(--space-2);
+  white-space: normal; text-align: start;
 }
 #tab-studio #generated-map-library .layer-thumb {
   position: relative; display: block; width: 64px; height: 32px; overflow: hidden;

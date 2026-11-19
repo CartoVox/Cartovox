@@ -470,6 +470,8 @@ since Delta V16.
   or pick one of the commonest kinds, and each result shows a small map
   with the place marked. Its readings fold under each result, and the
   number ranges, realm, biome and port wait under More filters.
+- On narrow screens, the map descriptions in Map layers wrap beside their
+  pictures so you can read the whole line.
 - If a sharper map fails to load, the last complete drawing stays visible.
   The map tells you when it is showing the saved image.
 - The World map's data maps are drawn as finely as its relief. Biomes,
