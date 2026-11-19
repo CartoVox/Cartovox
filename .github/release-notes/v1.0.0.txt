@@ -461,6 +461,8 @@ since Delta V16.
 
 ## Maps and exports
 
+- A paper margin above and below the Equal Earth atlas map keeps both poles in view on the printed plate and its Library card.
+
 - The Atlas opens on its most important sheet: the whole world, then a
   continent, a region, and a town's plan only when there is nothing else.
   While a new world's plates are still being drawn it shows the whole

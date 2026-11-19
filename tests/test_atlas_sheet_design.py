@@ -290,3 +290,21 @@ def test_changed_world_shape_cannot_offer_a_mismatched_old_companion(tmp_path):
     assert next((root / "plates/retired").glob("*.png")).read_bytes() == old_pixels
     active = world_plate_records(root.name, str(root))["plates"]
     assert [p["variant"] for p in active if p["kind"] == "world"] == ["named"]
+
+
+def test_equal_earth_poles_clear_the_frame_in_the_picture_and_its_coordinate_map():
+    from world.presentation import forward_fraction, project_band
+
+    size = (720, 360)
+    paper = (238, 228, 202)
+    ground = (30, 80, 100)
+    picture = project_band(Image.new("RGB", size, ground), "equal-earth", -90, 90, background=paper)
+    to_pixel, from_pixel = atlas.projected_sheet("equal-earth", *size, -90, 90)
+    for lat in (90, -90):
+        fx, fy = forward_fraction("equal-earth", 0, lat)
+        x, y = to_pixel(fx, fy)
+        direction = 1 if lat > 0 else -1
+        assert min(y, size[1] - y) >= 10
+        assert picture.getpixel((round(x), round(y) - 3 * direction)) == paper
+        assert picture.getpixel((round(x), round(y) + 3 * direction)) == ground
+        np.testing.assert_allclose(from_pixel(x, y), (fx, fy), atol=1e-8)

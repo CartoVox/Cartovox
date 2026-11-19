@@ -846,6 +846,18 @@ def project_png_file(world_dir: str, source_path: str, projection: str, *,
     return target
 
 
+def plate_map_box(projection: str, width: int, height: int,
+                  lat_south: float, lat_north: float) -> tuple[int, int, int, int]:
+    """The painted rectangle inside a plate. Leave paper beyond both complete polar lines."""
+    if projection != "equal-earth" or lat_south > -90 or lat_north < 90:
+        return 0, 0, width, height
+    # Inset the complete map uniformly so its pole lines clear the neatline
+    # even when a Library card reduces the plate to a small thumbnail.
+    top = min((height - 1) // 2, round(height * 0.035))
+    left = min((width - 1) // 2, round(width * top / height))
+    return left, top, width - left, height - top
+
+
 def project_band(image: Image.Image, projection: str, lat_south: float,
                  lat_north: float, *, background: Tuple[int, int, int]
                  ) -> Image.Image:
@@ -886,4 +898,10 @@ def project_band(image: Image.Image, projection: str, lat_south: float,
     row_top = max(0, min(projected.height - 2, row_top))
     row_bottom = max(row_top + 2, min(projected.height, row_bottom))
     band = projected.crop((0, row_top, projected.width, row_bottom))
-    return band.resize((width, height), Image.Resampling.LANCZOS)
+    left, top, right, bottom = plate_map_box(projection, width, height, lat_south, lat_north)
+    fitted = band.resize((right - left, bottom - top), Image.Resampling.LANCZOS)
+    if fitted.size == (width, height):
+        return fitted
+    sheet = Image.new("RGB", (width, height), tuple(background))
+    sheet.paste(fitted, (left, top))
+    return sheet

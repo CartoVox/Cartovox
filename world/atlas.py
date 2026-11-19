@@ -2407,7 +2407,7 @@ def projected_sheet(projection, W, H, lat_south, lat_north):
     fractions back. Shared with a curved sheet's closer looks
     (world/plate_zoom.py), which find their ground through it."""
     import math
-    from .presentation import forward_fraction, projection_base, sheet_aspect
+    from .presentation import forward_fraction, plate_map_box, projection_base, sheet_aspect
     projected_h = max(1, int(round(W / sheet_aspect(projection))))
     if projection_base(projection) in ("gott", "icosahedron"):
         # The whole sheet fitted into the plate, as project_band draws it.
@@ -2427,11 +2427,14 @@ def projected_sheet(projection, W, H, lat_south, lat_north):
         top = max(0, min(projected_h - 2, int(math.floor(float(north) * projected_h))))
         bottom = max(top + 2, min(projected_h, int(math.ceil(float(south) * projected_h))))
 
+        left, inset_y, right, base_y = plate_map_box(projection, W, H, lat_south, lat_north)
+        map_w, map_h = right - left, base_y - inset_y
+
         def to_sheet(fx, fy):
-            return fx * W, (fy * projected_h - top) * H / (bottom - top)
+            return left + fx * map_w, inset_y + (fy * projected_h - top) * map_h / (bottom - top)
 
         def from_sheet(x, y):
-            return x / W, (top + y * (bottom - top) / H) / projected_h
+            return (x - left) / map_w, (top + (y - inset_y) * (bottom - top) / map_h) / projected_h
 
     return to_sheet, from_sheet
 
