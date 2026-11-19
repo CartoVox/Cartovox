@@ -16,19 +16,25 @@ The frames are deliberately few and deliberately early:
 * **biomes**, once the climate and the rivers have decided what grows where,
   with the rivers and lakes on it. It is the stage where a world stops
   looking like terrain and starts looking like somewhere.
-* **map**, the world's own landmarks-and-routes map, the moment the data
-  maps are drawn. Nothing is drawn for it; the frame only points at the file.
-  A build with atlas plates spends most of its time after this one.
+* **map**, towns, roads and names, the moment the data maps are drawn.
+  Nothing is drawn for it: the biomes picture stays up under its caption.
+  The finished world's own first frame -- the World map as it opens -- is
+  the browser's to draw (web/map-first-frame.js), so the last picture is
+  the map the author lands on. A build with atlas plates spends most of its
+  time after this one.
 
 Every frame is provisional and says so: nothing is saved until the build
 ends, and later stages still move what an earlier frame showed (ice cuts
 fjords, rivers carve valleys and build deltas).
 
-The first three are drawn by `world.preview`'s fast ramp and hillshade, the
-renderer the seed previews already use, at the grid's own size, so each adds
-a few hundredths of a second rather than a stage. A frame that cannot be
-drawn is skipped in silence: a decorative picture must never be able to fail
-a build.
+The first three are drawn as the World map draws its relief (``map_look``):
+in the projection, style and shallows the world opens with, the coast a
+smoothed fractal edge between cells, the map's one light, rain and snow or
+the biomes tinting the land in the style's own colours, the rivers inked.
+A raw raster of chart colours was the ugliest thing in a first run. Each
+costs a few tenths of a second at FRAME_WIDTH. A frame that cannot be
+drawn is skipped in silence: a decorative picture must never be able to
+fail a build.
 
 A rebuild shows the same pictures (``emitter(..., fields=False)``) but writes
 no packed fields: there is no build workbench for a world that already
@@ -49,6 +55,7 @@ the build ends (:func:`discard_fields`), whatever way it ends.
 from __future__ import annotations
 
 import json
+import math
 import os
 import struct
 from typing import Any, Callable, Dict, Mapping, Optional, Sequence, Tuple
@@ -255,117 +262,340 @@ def _write(world_dir: str, name: str, image) -> Optional[str]:
     # never reads a half-drawn PNG and decides the build produced a broken
     # image.
     with replacing(path) as temporary:
-        image.save(temporary, format="PNG", optimize=False)
+        image.save(temporary, format="PNG", optimize=False, compress_level=1)
     return f"{PREVIEW_DIRNAME}/{name}"
 
 
 def relief_frame(world_dir: str, grid, elevation, land,
                  name: Optional[str] = None) -> Optional[str]:
-    """Draw the world as tectonics left it."""
-    from .preview import render_fast_relief
+    """Draw the world as tectonics left it, as the World map draws relief."""
     return _write(world_dir, name or FRAMES["relief"]["file"],
-                  render_fast_relief(grid, elevation, land))
+                  map_look(world_dir, grid, elevation, land))
 
 
-#: The flat ocean of the climate and biome frames, and their fresh water.
-SEA_RGB = (24, 44, 66)
-WATER_RGB = (46, 96, 158)
+#: The width the stage pictures are drawn at: the World map's own sheet at
+#: the level a laptop shows the whole world with (web/map-tiles.js
+#: ``visibleTiles``), so the reveal's pictures and the map it lands on are
+#: drawn to the same size.
+FRAME_WIDTH = 2048
+MIN_FRAME_WIDTH = 1440
 
-#: The width the climate and biome frames are drawn up to: a Sketch grid
-#: (360 cells) shown full-screen read as a pixel mosaic with stepped
-#: coasts. Never more than eight times the grid, and a grid this wide or
-#: wider is drawn as it is.
-FRAME_WIDTH = 1440
+#: How far the climate and the biomes colour the land over its relief, at
+#: most: enough to read where it rains and what grows, little enough that
+#: the land still reads as the World map's relief.
+RAIN_TINT = 0.55
+BIOME_TINT = 0.32
+#: A river is drawn in once this many river cells drain through it.
+RIVER_MIN_CELLS = 4
+#: The casing under a river's core: the World map's (web/map-tiles.js).
+RIVER_CASING = (36, 67, 84, 166)
+#: Ground this cold on average (degrees C) is drawn fully as snow.
+FROZEN_C = -12.0
+
+#: Sheets already worked out for a projection, a width and a grid: every
+#: frame of one build reads the same pixels' places on the world.
+_SHEETS: Dict[Tuple[str, int, int, int], Any] = {}
 
 
-def _frame_scale(width: int) -> int:
-    return int(max(1, min(8, -(-FRAME_WIDTH // max(1, int(width))))))
+def _look(world_dir: str) -> Dict[str, Any]:
+    """The projection, style and shallows the World map opens this world
+    with (world/presentation.py): a new world's defaults, a rebuilt
+    world's own choices."""
+    from .presentation import load_presentation
+    try:
+        return load_presentation(world_dir)
+    except Exception:
+        # An unreadable choice is the defaults' picture, never no picture.
+        from .map_appearance import normalise_map_style, normalise_shallows
+        from .presentation import normalise_projection
+        return {"projection": normalise_projection(None),
+                "map_style": normalise_map_style(None),
+                "shallows": normalise_shallows(None)}
 
 
-def _up(field, scale: int, smooth: bool):
-    """One 2-D field drawn ``scale`` times larger: bilinear, or by cell."""
-    from PIL import Image
-    height, width = field.shape
-    image = Image.fromarray(np.ascontiguousarray(field, dtype=np.float32), mode="F")
-    return np.asarray(image.resize((width * scale, height * scale),
-                                   Image.BILINEAR if smooth else Image.NEAREST),
+def _sheet(projection: str, width: int, columns: int, rows: int):
+    """Where each pixel of a ``width``-wide sheet in ``projection`` falls on
+    a ``columns`` x ``rows`` grid (cell units, a centre at a whole number),
+    its latitude, and how much of it is on the world (the sheet's outline
+    anti-aliased over a pixel, two by two samples a pixel)."""
+    from types import SimpleNamespace
+    from .presentation import inverse_fraction, sheet_aspect
+
+    key = (projection, int(width), int(columns), int(rows))
+    if key in _SHEETS:
+        return _SHEETS[key]
+    height = max(1, int(round(width / sheet_aspect(projection))))
+    fx = (np.arange(width) + 0.5) / width
+    fy = (np.arange(height) + 0.5) / height
+    longitude, latitude, valid = inverse_fraction(projection, fx[None, :], fy[:, None])
+    longitude, latitude = np.broadcast_arrays(longitude, latitude)
+    cover = np.zeros((height, width), dtype=np.float32)
+    for dx in (-0.25, 0.25):
+        for dy in (-0.25, 0.25):
+            _lon, _lat, inside = inverse_fraction(
+                projection, (fx[None, :] + dx / width), (fy[:, None] + dy / height))
+            cover += np.broadcast_to(inside, cover.shape).astype(np.float32) * 0.25
+    longitude = np.nan_to_num(np.asarray(longitude, dtype=np.float64))
+    latitude = np.clip(np.nan_to_num(np.asarray(latitude, dtype=np.float64)), -90.0, 90.0)
+    sheet = SimpleNamespace(
+        width=int(width), height=height,
+        sx=((longitude + 180.0) / 360.0 * columns - 0.5).astype(np.float32),
+        sy=((90.0 - latitude) / 180.0 * rows - 0.5).astype(np.float32),
+        latitude=latitude.astype(np.float32),
+        valid=np.broadcast_to(valid, cover.shape) | (cover > 0), alpha=cover)
+    # The four cells round each pixel and their bilinear weights, worked
+    # out once: every field of every frame is read at the same places
+    # (map_tiles._sample_points reads them the same way, afresh each time).
+    x, y = np.floor(sheet.sx).astype(np.int64), np.floor(sheet.sy).astype(np.int64)
+    wx, wy = sheet.sx - x, sheet.sy - y
+    x0, x1 = x % columns, (x + 1) % columns
+    y0, y1 = np.clip(y, 0, rows - 1), np.clip(y + 1, 0, rows - 1)
+    sheet.corners = (y0 * columns + x0, y0 * columns + x1, y1 * columns + x0, y1 * columns + x1)
+    sheet.weights = ((1 - wx) * (1 - wy), wx * (1 - wy), (1 - wx) * wy, wx * wy)
+    if len(_SHEETS) >= 4:
+        _SHEETS.pop(next(iter(_SHEETS)))
+    _SHEETS[key] = sheet
+    return sheet
+
+
+def _read(sheet, field) -> np.ndarray:
+    """``field`` (on the grid's cells) read bilinearly at the sheet's pixels."""
+    flat = np.asarray(field, dtype=np.float32).ravel()
+    out = np.zeros(sheet.corners[0].shape, dtype=np.float32)
+    for index, weight in zip(sheet.corners, sheet.weights):
+        out += flat[index] * weight
+    return out
+
+
+def frame_width(columns: int) -> int:
+    """The width a grid ``columns`` wide is drawn at: four pixels a cell,
+    never below 1,440 (a Sketch grid full-screen) nor above FRAME_WIDTH."""
+    return int(min(FRAME_WIDTH, max(MIN_FRAME_WIDTH, 4 * int(columns))))
+
+
+def _style_colour(style: str, height_m: float) -> np.ndarray:
+    """The style's land colour at ``height_m`` (world/map_appearance.py)."""
+    from .map_appearance import ramp, ramp_stops
+    return np.asarray(ramp(np.array([float(height_m)]), ramp_stops(style)[0])[0],
                       dtype=np.float32)
 
 
-def _with_coast(land_rgb, sea_rgb, land, *, smooth_land: bool):
-    """Land over sea at :data:`FRAME_WIDTH`, the coast where the land's
-    interpolated share crosses one half (as the candidate cards draw it), so
-    it never moves more than half a cell from the simulation's own coast."""
+def _rain_tint(style: str, temperature, precipitation):
+    """Where it rains and freezes, in the style's own land colours: wet
+    ground its lowland green, dry ground its sandstone, frozen ground its
+    snow. Returns the colour and how strongly it is laid, per cell."""
+    wetness = np.log(np.maximum(np.asarray(precipitation, dtype=np.float32), 1.0) / 150.0)
+    rain = np.clip(wetness / np.log(10.0), 0.0, 1.0)[..., None]
+    wet, dry, snow = (_style_colour(style, metres) for metres in (0.0, 900.0, 5200.0))
+    rgb = dry + (wet - dry) * rain
+    cold = np.clip(-np.asarray(temperature, dtype=np.float32) / -FROZEN_C, 0.0, 1.0)[..., None]
+    rgb = rgb + (snow - rgb) * cold
+    weight = RAIN_TINT * (0.55 + 0.45 * np.maximum(np.abs(rain - 0.5) * 2.0, cold))
+    return rgb, weight[..., 0]
+
+
+def _biome_tint(style: str, biome_id):
+    """What grows where, in the style's graded biome colours (the Graphical
+    relief's land cover, world/render.py), laid lightly."""
+    from .biomes import BIOME_COLORS
+    from .map_appearance import grade_colors
+    ids = np.clip(np.asarray(biome_id, dtype=np.int64), 0, len(BIOME_COLORS) - 1)
+    rgb = np.asarray(grade_colors(BIOME_COLORS, style), dtype=np.float32)[ids]
+    return rgb, np.full(ids.shape, BIOME_TINT, dtype=np.float32)
+
+
+def _river_lines(image, grid, elevation, land, rivers, sheet, projection, colour):
+    """The rivers drawn in, as ink from each river cell to the river or sea
+    cell below it, at twice the sheet's pixels and read down so the lines
+    are smooth."""
+    from PIL import Image, ImageDraw
+    from .presentation import forward_fraction
+
+    rivers = np.asarray(rivers, dtype=bool) & np.asarray(land, dtype=bool)
+    rows, columns = rivers.shape
+    if not rivers.any():
+        return image
+    z = np.asarray(elevation, dtype=np.float32)
+    best = np.full(rivers.shape, np.inf, dtype=np.float32)
+    target = np.zeros(rivers.shape + (2,), dtype=np.int32)
+    ys, xs = np.mgrid[0:rows, 0:columns]
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dx == dy == 0:
+                continue
+            ny = np.clip(ys + dy, 0, rows - 1)
+            nx = (xs + dx) % columns
+            open_water = ~np.asarray(land, dtype=bool)[ny, nx]
+            reach = rivers[ny, nx] | open_water
+            height = np.where(open_water, -np.inf, z[ny, nx])
+            height = np.where(reach & (height < z), height, np.inf)
+            better = height < best
+            best = np.where(better, height, best)
+            target[..., 0] = np.where(better, ny, target[..., 0])
+            target[..., 1] = np.where(better, nx, target[..., 1])
+    flowing = rivers & np.isfinite(best)
+    sy, sx = np.nonzero(flowing)
+    ty, tx = target[sy, sx, 0], target[sy, sx, 1]
+    # How many river cells drain through each, high ground first: the World
+    # map draws a basin's trunk, not every headwater, at the whole world's
+    # fit, and a trunk wider than its tributaries.
+    reach = np.zeros(rivers.shape, dtype=np.float32)
+    reach[sy, sx] = 1.0
+    for index in np.argsort(-z[sy, sx], kind="stable"):
+        if flowing[ty[index], tx[index]]:
+            reach[ty[index], tx[index]] += reach[sy[index], sx[index]]
+    size = reach[sy, sx]
+    kept = size >= RIVER_MIN_CELLS
+    sy, sx, ty, tx, size = sy[kept], sx[kept], ty[kept], tx[kept], size[kept]
+
+    def place(row, column):
+        fx, fy = forward_fraction(projection, (column + 0.5) / columns * 360.0 - 180.0,
+                                  90.0 - (row + 0.5) / rows * 180.0)
+        return np.asarray(fx) * sheet.width * 2.0, np.asarray(fy) * sheet.height * 2.0
+
+    x0, y0 = place(sy, sx)
+    x1, y1 = place(ty, tx)
+    ink = Image.new("RGBA", (sheet.width * 2, sheet.height * 2), (0, 0, 0, 0))
+    pen = ImageDraw.Draw(ink)
+    # About one sheet pixel for a small river, two for a trunk.
+    widths = np.clip(np.round(2.0 + np.log2(size / RIVER_MIN_CELLS)), 2, 4).astype(int)
+    segments = [row for row in zip(x0.tolist(), y0.tolist(), x1.tolist(), y1.tolist(),
+                                   widths.tolist())
+                # A step across the sheet's seam is the river going round
+                # the back.
+                if abs(row[2] - row[0]) <= sheet.width]
+    # A dark casing under every core, as the World map inks its rivers
+    # (web/map-tiles.js), so a pale river reads on pale ground.
+    for (a, b, c, d, line) in segments:
+        pen.line((a, b, c, d), fill=RIVER_CASING, width=line + 2)
+    fill = tuple(int(v) for v in colour) + (255,)
+    for (a, b, c, d, line) in segments:
+        pen.line((a, b, c, d), fill=fill, width=line)
+    ink = ink.resize((sheet.width, sheet.height), Image.Resampling.LANCZOS)
+    return Image.alpha_composite(image, ink)
+
+
+def map_look(world_dir: str, grid, elevation, land, *, tint=None, rivers=None,
+             lakes=None, width: Optional[int] = None):
+    """A stage of the build drawn as the World map draws its relief
+    (world/map_tiles.py ``_draw``): in the projection, style and shallows
+    the world opens with, the coast a smoothed fractal edge between cells
+    (world/coastline.py), the sea's shelf one tone to a crisp edge, and the
+    map's one light (world/relief_light.py). ``tint`` (colour and weight a
+    cell) lays the climate or the biomes over the land; ``rivers`` and
+    ``lakes`` are drawn in. An RGBA picture, clear off the sheet's outline.
+
+    Only a picture: nothing it reads is changed or kept.
+    """
+    from dataclasses import replace
+    from types import SimpleNamespace
     from PIL import Image
+    from . import map_tiles as tiles
+    from . import relief_light
+    from .config import CONFIG
+    from .map_appearance import ramp, ramp_stops, sea_relief_shading
+    from .render import render_relief
+    from .sphere import Grid
+
+    look = _look(world_dir)
+    projection, style, shallows = look["projection"], look["map_style"], look["shallows"]
+    # Satellite and the stepped tints draw their own way; a picture of the
+    # world taking shape keeps to the plain relief of the same palette.
+    if style == "satellite":
+        style = "natural"
+    z_cells = np.asarray(elevation, dtype=np.float32)
     land = np.asarray(land, dtype=bool)
-    scale = _frame_scale(land.shape[1])
-    if scale == 1:
-        rgb = np.where(land[..., None], land_rgb, sea_rgb)
-    else:
-        ground = np.stack([_up(land_rgb[..., c], scale, smooth_land) for c in range(3)], axis=-1)
-        water = np.stack([_up(sea_rgb[..., c], scale, True) for c in range(3)], axis=-1)
-        alpha = np.clip((_up(land.astype(np.float32), scale, True) - 0.38) / 0.24, 0.0, 1.0)[..., None]
-        rgb = ground * alpha + water * (1.0 - alpha)
-    return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), mode="RGB")
+    rows, columns = land.shape
+    sheet = _sheet(projection, int(width or frame_width(columns)), columns, rows)
+    sx, sy = sheet.sx, sheet.sy
+    scale = sheet.width / columns
+    continuous = lambda field: _read(sheet, field)
+
+    shore = tiles._edge_reader(sx, sy, columns, scale, continuous)(tiles._sign_field(land))
+    shown = (shore > 0) & sheet.valid
+    lake_cells = np.zeros(land.shape, dtype=bool) if lakes is None else (
+        np.asarray(lakes, dtype=bool) & land)
+    lake = np.zeros(shown.shape, dtype=bool)
+    if lake_cells.any():
+        lake = (tiles._edge_reader(sx, sy, columns, scale, continuous, salt=1)(
+            tiles._sign_field(lake_cells)) > 0) & shown
+    land_side = tiles._extend(z_cells, land)
+    sea_side = tiles._smooth(tiles._extend(z_cells, ~land), tiles.SEA_SOFTENING_CELLS)
+    z_land = tiles._within_cells(continuous(land_side), land_side, sx, sy)
+    z_sea = tiles._within_cells(continuous(sea_side), sea_side, sx, sy)
+    sea_tone = tiles._sea_tone(z_sea, z_sea, shallows)
+    z = np.where(shown, z_land, z_sea if sea_tone is None else sea_tone)
+
+    # The sheet's own pixels as a grid: their latitude and size on the
+    # ground, and the world's slopes read at them, as a tile's are.
+    pixels = Grid(sheet.width, sheet.height, grid.radius_km)
+    pixels.lat2d = np.deg2rad(sheet.latitude)
+    pixels.dlat_km = math.pi * grid.radius_km / sheet.height
+    pixels.dlon_km = np.maximum(2 * pixels.dlat_km * np.cos(pixels.lat2d), 1e-6)
+    pixels.cell_area_km2 = pixels.dlat_km * pixels.dlon_km
+    ground_cells = np.where(land, land_side, sea_side)
+    dlat_km = math.pi * grid.radius_km / rows
+    km_x = np.maximum(2 * dlat_km * np.cos(np.deg2rad(90.0 - (np.arange(rows) + 0.5)
+                                                     * 180.0 / rows)), 1e-3)
+    east, south = relief_light.slopes(ground_cells, km_x, dlat_km)
+    pixels.terrain_slopes = (continuous(east), continuous(south))
+    nothing = np.zeros(shown.shape, dtype=bool)
+    hydro = SimpleNamespace(
+        lake=lake, salt_pan=nothing, land=shown, rivers=[], river_reaches=[],
+        displayed_lakes=SimpleNamespace(lake=lake, salt_pan=nothing),
+        displayed_delta_fan=np.zeros(shown.shape, dtype=np.float32))
+    cfg = replace(CONFIG, hillshade_exaggeration=0.0, draw_graticule=False,
+                  draw_titles=False)
+    image = render_relief(pixels, cfg, z, shown, hydro, None, map_style=style,
+                          shallows=shallows, draw_geography=False)
+    rgb = np.asarray(image.convert("RGB"), dtype=np.float32).copy()
+    ground = shown & ~lake
+    if tint is not None:
+        colour, weight = tint
+        laid = np.clip(continuous(np.asarray(weight, dtype=np.float32)), 0.0, 1.0)
+        laid = np.where(ground, laid, 0.0)[..., None]
+        painted = np.stack([continuous(np.asarray(colour[..., c], dtype=np.float32))
+                            for c in range(3)], axis=-1)
+        rgb = rgb * (1.0 - laid) + painted * laid
+
+    # The map's one light: the four suns, the sky each point sees and the
+    # valleys, on the ground and, lightly, on the sea floor.
+    terms = relief_light.cell_terms(ground_cells, land, km_x, dlat_km)
+    value = relief_light.relief(relief_light.hillshade(*pixels.terrain_slopes),
+                                continuous(terms["ambient"]),
+                                np.where(ground, continuous(terms["valley"]), 0.0))
+    sea = np.where(lake, 0.0, sea_relief_shading(shallows))
+    rgb = relief_light.apply(rgb, value, ground, sea=sea)
+
+    alpha = (np.clip(sheet.alpha, 0.0, 1.0) * 255.0).astype(np.uint8)
+    picture = Image.fromarray(np.dstack([np.clip(rgb, 0, 255).astype(np.uint8), alpha]), "RGBA")
+    if rivers is not None:
+        water = ramp(np.array(-600.0 if style == "graphical" else -200.0), ramp_stops(style)[1])
+        picture = _river_lines(picture, grid, z_cells, land, rivers, sheet, projection,
+                               np.clip(water, 0, 255))
+    return picture
 
 
 def climate_frame(world_dir: str, grid, elevation, land, temperature,
                   precipitation, name: Optional[str] = None) -> Optional[str]:
-    """Draw where it rains and where it freezes, shaded by the relief.
-
-    Dry ground is tan and wet ground green, on a log scale so a desert and
-    a rainforest both read; ground below freezing on average whitens toward
-    ice. The sea is one flat colour to the poles, as the finished map fills
-    it: a cold sea used to fade into grey haze across every polar band. A
-    look at the climate, not a legend.
-    """
-    from .preview import _fast_hillshade
-
-    land = np.asarray(land, dtype=bool)
-    # Desert (150 mm a year) to wet forest (1,500 mm), on a log scale.
-    wetness = np.log(np.maximum(np.asarray(precipitation, dtype=np.float32), 1.0) / 150.0)
-    rain = np.clip(wetness / np.log(10.0), 0.0, 1.0)[..., None]
-    dry = np.array((204, 178, 128), dtype=np.float32)
-    wet = np.array((46, 118, 64), dtype=np.float32)
-    rgb = dry + (wet - dry) * rain
-    cold = np.clip(-np.asarray(temperature, dtype=np.float32) / 12.0, 0.0, 1.0)[..., None]
-    ice = np.array((236, 240, 244), dtype=np.float32)
-    rgb = rgb + (ice - rgb) * cold
-    shade = np.clip((_fast_hillshade(grid, np.asarray(elevation, dtype=np.float32)) - 0.5)
-                    * 0.75 + 1.0, 0.4, 1.4)[..., None]
-    rgb = rgb * shade
-    sea = np.broadcast_to(np.array(SEA_RGB, dtype=np.float32), rgb.shape)
-    image = _with_coast(rgb, sea, land, smooth_land=True)
+    """Draw where it rains and where it freezes, over the World map's
+    relief: the land takes the style's own wet, dry and snow colours, on a
+    log scale of rainfall so a desert and a rainforest both read."""
+    style = _look(world_dir)["map_style"]
+    image = map_look(world_dir, grid, elevation, land,
+                     tint=_rain_tint(style, temperature, precipitation))
     return _write(world_dir, name or FRAMES["climate"]["file"], image)
 
 
-def biome_frame(world_dir: str, biome_id, land, rivers=None,
+def biome_frame(world_dir: str, grid, elevation, biome_id, land, rivers=None,
                 lakes=None, name: Optional[str] = None) -> Optional[str]:
-    """Draw the classified world, sea kept flat so the land reads, with the
-    rivers and lakes the hydrology found on it."""
-    from .biomes import BIOME_COLORS
-
-    ids = np.asarray(biome_id)
-    rgb = BIOME_COLORS[np.clip(ids, 0, len(BIOME_COLORS) - 1)]
-    rgb = np.asarray(rgb, dtype=np.float32).copy()
-    # One flat ocean rather than whatever the classifier assigned to water:
-    # this frame exists to show the land's answer, not to be scientific.
-    land = np.asarray(land, dtype=bool)
-    for water in (rivers, lakes):
-        if water is not None:
-            rgb[np.asarray(water, dtype=bool) & land] = WATER_RGB
-    sea = np.broadcast_to(np.array(SEA_RGB, dtype=np.float32), rgb.shape)
-    # The classes keep their own edges (drawn by cell); only the coast is
-    # smoothed.
-    image = _with_coast(rgb, sea, land, smooth_land=False)
+    """Draw the classified world over the World map's relief, its biomes
+    in the style's graded colours, with the rivers and lakes the
+    hydrology found on it."""
+    style = _look(world_dir)["map_style"]
+    image = map_look(world_dir, grid, elevation, land, tint=_biome_tint(style, biome_id),
+                     rivers=rivers, lakes=lakes)
     return _write(world_dir, name or FRAMES["biomes"]["file"], image)
-
-
-def map_frame(world_dir: str, name: str) -> Optional[str]:
-    """The world's own map, already drawn by the build: only its path."""
-    if not os.path.isfile(os.path.join(world_dir, name)):
-        return None
-    return name
 
 
 def emitter(world_dir: str,
@@ -398,9 +628,14 @@ def emitter(world_dir: str,
 
     written: Dict[str, str] = {}
     order = list(FRAMES)
+    # The last picture drawn, and the heights it stood on: a stage that
+    # does not hand its heights on is drawn over the last ones seen.
+    drawn: Dict[str, Any] = {}
 
     def draw(stage: str, values: Mapping[str, Any]) -> Optional[str]:
         name = picture_name(stage, prefix)
+        if values.get("elevation") is not None:
+            drawn["elevation"] = np.array(values["elevation"], dtype=np.float32)
         if stage == "relief":
             return relief_frame(world_dir, values["grid"],
                                 values["elevation"], values["land"], name=name)
@@ -409,10 +644,17 @@ def emitter(world_dir: str,
                                  values["land"], values["temperature"],
                                  values["precipitation"], name=name)
         if stage == "biomes":
-            return biome_frame(world_dir, values["biome_id"], values["land"],
+            if drawn.get("elevation") is None or values.get("grid") is None:
+                return None
+            return biome_frame(world_dir, values["grid"], drawn["elevation"],
+                               values["biome_id"], values["land"],
                                rivers=values.get("rivers"), lakes=values.get("lakes"),
                                name=name)
-        return map_frame(world_dir, values["file"])
+        # Towns, roads and names: the last picture stays up under their
+        # caption. The finished world's own first frame is the browser's to
+        # show (web/generation-runner.js landReveal): the Landmarks sheet
+        # this used to point at was not the map the world opens on.
+        return drawn.get("picture")
 
     def emit(stage: str, **values: Any) -> None:
         frame = FRAMES.get(stage)
@@ -422,6 +664,7 @@ def emitter(world_dir: str,
             path = draw(stage, values)
             if not path:
                 return
+            drawn["picture"] = path
         except Exception:
             # Including MemoryError: a machine too tight to draw a thumbnail
             # still has a world to finish.

@@ -1255,15 +1255,23 @@ since Delta V16.
   ("Largest landmass share: 29.8% (you asked for at most 55%)") rather than
   a mono "Must … measured … wanted" line, preferences say "If possible", and
   the note under them simply says the finished world is measured again. The
-  "collectible edition draw" box is now "Surprise me", which says what it
-  does. Each size's picture shows a close-up of its own detail, so Sketch,
-  Quick and Full no longer look identical, and the large preview is drawn
-  for your screen's pixels instead of being enlarged from a small map.
-- While a world builds, its pictures are captioned "Still taking shape"
-  instead of "Provisional picture 2 of 4". The rain and warmth picture's
-  sea runs clean to the poles instead of fading into grey blurred bands,
-  and on a Sketch or Quick world the rain and biome pictures are drawn
-  larger with smooth coasts rather than square cells.
+  "collectible edition draw" box is now "Surprise me", which says in plain
+  words that it builds from a new random seed instead. Each size under
+  "What to make" shows a close-up of the world you chose at that size, so
+  Sketch is visibly coarser than Full. The large preview is drawn for your
+  screen's own pixels, and drawn again when you make the window larger,
+  with a smooth coastline and without the honeycomb shading that covered
+  its mountains. The globe beside the checks is no longer cut off at the
+  foot of the panel.
+- While a world builds, its pictures look like the World map it will open
+  on: the same projection, colours, light, coastline and shallow seas,
+  showing first the bare land, then the rain, warmth and snow tinting it,
+  then what grows there with the rivers drawn in. They are captioned "Still
+  taking shape" instead of "Provisional picture 2 of 4", and replace the
+  bright green-and-white and blue chart pictures. The last picture is the
+  World map itself, in the view, projection and style it opens with,
+  instead of a pale atlas sheet of another shape whose names were too
+  small to read.
 
 ## Imported and drawn worlds
 

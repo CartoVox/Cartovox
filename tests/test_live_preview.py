@@ -17,8 +17,9 @@ import pytest
 
 from generate import build_world
 from world.config import CONFIG
-from world.live_preview import (FIELD_FILES, FRAMES, PREVIEW_DIRNAME, SEA_RGB, WATER_RGB,
-                                 _frame_scale, biome_frame, climate_frame, discard_pictures, emitter)
+from world.live_preview import (FIELD_FILES, FRAMES, MIN_FRAME_WIDTH, PREVIEW_DIRNAME,
+                                 _rain_tint, _style_colour, biome_frame, climate_frame,
+                                 discard_pictures, emitter, frame_width)
 from world.sphere import Grid
 
 
@@ -74,31 +75,40 @@ def test_the_relief_frame_lands_where_the_browser_can_ask_for_it(tmp_path):
     assert os.path.isfile(os.path.join(tmp_path, frame["file"]))
 
 
-def test_the_biome_frame_shows_the_land_answer_against_a_flat_sea(tmp_path):
+def _flat_world(tmp_path):
+    """A world that opens on the plain grid (presentation.json), so a cell's
+    pixels are where the cell is."""
+    (tmp_path / "presentation.json").write_text('{"projection": "equirectangular"}')
+
+
+def test_a_frame_is_drawn_in_the_projection_the_world_map_opens_with(tmp_path):
+    """A new world opens on Equal Earth: the frame is that sheet, clear
+    off its outline, as wide as the World map draws the whole world."""
+    from PIL import Image
+    from world.presentation import sheet_aspect
+
+    grid, elevation, land = _tiny_fields()
+    emit = emitter(str(tmp_path), lambda _frame: None)
+    emit("relief", grid=grid, elevation=elevation, land=land)
+    image = Image.open(tmp_path / PREVIEW_DIRNAME / FRAMES["relief"]["file"])
+    width = frame_width(grid.w)
+    assert width == MIN_FRAME_WIDTH
+    assert image.mode == "RGBA"
+    assert image.size == (width, round(width / sheet_aspect("equal-earth")))
+    assert image.getpixel((0, 0))[3] == 0                        # off the sheet
+    assert image.getpixel((width // 2, image.height // 2))[3] == 255
+
+
+def test_a_rebuilt_world_is_framed_in_its_own_projection(tmp_path):
     from PIL import Image
 
-    land = np.zeros((6, 8), dtype=bool)
-    land[2:4, 2:6] = True
-    biome_id = np.zeros((6, 8), dtype=int)
-    biome_id[2:4, 2:6] = 3
-
-    path = biome_frame(str(tmp_path), biome_id, land)
-    image = Image.open(os.path.join(tmp_path, path))
-    pixels = np.asarray(image.convert("RGB"))
-
-    # Every water cell away from the coast takes the same colour, whatever
-    # the classifier said.
-    scale = _frame_scale(8)
-    open_sea = np.repeat(np.repeat(~land, scale, axis=0), scale, axis=1)
-    far = np.repeat(np.repeat(np.pad(~land, 1, constant_values=True)[2:, 1:-1]
-                              & np.pad(~land, 1, constant_values=True)[:-2, 1:-1]
-                              & np.pad(~land, 1, constant_values=True)[1:-1, 2:]
-                              & np.pad(~land, 1, constant_values=True)[1:-1, :-2]
-                              & ~land, scale, axis=0), scale, axis=1)
-    assert open_sea.shape == pixels.shape[:2]
-    assert len({tuple(pixel) for pixel in pixels[far]}) == 1
-    assert tuple(pixels[0, 0]) == (24, 44, 66)
-    assert tuple(_cell(pixels, 2, 2)) != (24, 44, 66)
+    _flat_world(tmp_path)
+    grid, elevation, land = _tiny_fields()
+    emit = emitter(str(tmp_path), lambda _frame: None, fields=False, prefix="rebuild")
+    emit("relief", grid=grid, elevation=elevation, land=land)
+    image = Image.open(tmp_path / PREVIEW_DIRNAME / "rebuild-relief.png")
+    assert image.size == (MIN_FRAME_WIDTH, MIN_FRAME_WIDTH // 2)
+    assert image.getpixel((0, 0))[3] == 255
 
 
 def test_a_frame_is_never_readable_half_drawn(tmp_path):
@@ -110,7 +120,7 @@ def test_a_frame_is_never_readable_half_drawn(tmp_path):
             written.append(path)
             open(path, "wb").close()
 
-    with patch("world.preview.render_fast_relief", return_value=_Recorder()):
+    with patch("world.live_preview.map_look", return_value=_Recorder()):
         emit = emitter(str(tmp_path), lambda _frame: None)
         grid, elevation, land = _tiny_fields()
         emit("relief", grid=grid, elevation=elevation, land=land)
@@ -125,7 +135,7 @@ def test_a_frame_is_never_readable_half_drawn(tmp_path):
 @pytest.mark.parametrize("failure", [RuntimeError("no"), MemoryError()])
 def test_a_frame_that_cannot_be_drawn_is_skipped_in_silence(tmp_path, failure):
     seen = []
-    with patch("world.preview.render_fast_relief", side_effect=failure):
+    with patch("world.live_preview.map_look", side_effect=failure):
         emit = emitter(str(tmp_path), seen.append)
         grid, elevation, land = _tiny_fields()
         emit("relief", grid=grid, elevation=elevation, land=land)
@@ -161,8 +171,10 @@ def test_a_build_reports_each_stage_in_order_and_finishes_either_way(tmp_path):
         # Every picture says it is provisional and how far the build has come.
         assert frame["provisional"] is True
         assert (frame["index"], frame["count"]) == (number, len(FRAMES))
-    # The last is the world's own map, not a copy of it.
-    assert frames[-1]["file"] == "20_landmarks_routes.png"
+    # Towns, roads and names keep the biomes picture up under their own
+    # caption: the map the world opens on is the reveal's to draw.
+    assert frames[-1]["file"] == frames[-2]["file"]
+    assert frames[-1]["label"] != frames[-2]["label"]
     # The world itself still arrived.
     assert os.path.isfile(os.path.join(tmp_path, "world_data.npz"))
 
@@ -198,7 +210,7 @@ def test_the_same_frame_is_not_refetched_on_every_poll():
     source = _runner_source()
     block = source[source.index("function showLivePreview("):]
     block = block[:block.index("\n      function hideLivePreview")]
-    assert "if (key === shownPreview) return;" in block
+    assert "if (key === shownPreview && stage === shownStage) return;" in block
     # Keyed by world as well as file, so the next build's first frame is not
     # mistaken for the last build's.
     assert "`${worldId}:${frame.file}`" in block
@@ -229,87 +241,96 @@ def test_the_frame_is_described_rather_than_left_as_a_bare_image():
 
 # --- the stages added for streaming --------------------------------------------
 
-def test_the_climate_frame_whitens_frozen_ground_and_greens_wet_ground(tmp_path):
+def test_the_rain_is_laid_in_the_styles_own_land_colours():
+    """Wet ground takes the style's lowland colour, dry ground its
+    sandstone and frozen ground its snow: the climate frame stays in the
+    World map's palette rather than a chart's greens and whites."""
+    temperature = np.array([[20.0, 20.0, -30.0]])
+    rain = np.array([[2500.0, 80.0, 600.0]])
+    colour, weight = _rain_tint("natural", temperature, rain)
+    wet, dry, snow = (_style_colour("natural", metres) for metres in (0.0, 900.0, 5200.0))
+    assert np.allclose(colour[0, 0], wet, atol=1) and np.allclose(colour[0, 1], dry, atol=1)
+    assert np.allclose(colour[0, 2], snow, atol=1)
+    assert (weight > 0).all() and (weight <= 0.56).all()
+
+
+def test_the_climate_frame_tints_the_land_and_leaves_the_sea(tmp_path):
     from PIL import Image
 
-    grid = Grid(8, 4, CONFIG.radius_km)
-    elevation = np.full((4, 8), 200.0)
-    land = np.ones((4, 8), dtype=bool)
-    land[:, 6:] = False
-    temperature = np.full((4, 8), 20.0)
-    temperature[0, :] = -30.0
-    rain = np.zeros((4, 8))
-    rain[2, :] = 2500.0
-    path = climate_frame(str(tmp_path), grid, elevation, land, temperature, rain)
-    image = Image.open(tmp_path / path).convert("RGB")
-    assert image.size == (8 * _frame_scale(8), 4 * _frame_scale(8))
-    pixels = np.asarray(image).astype(int)
-
-    frozen, wet, dry = _cell(pixels, 0, 2), _cell(pixels, 2, 2), _cell(pixels, 3, 2)
-    assert frozen.min() > 200                      # ice reads white
-    assert wet[1] > wet[0] and wet[1] > wet[2]     # rain reads green
-    assert dry[0] > dry[2]                         # dry ground reads tan
-    assert _near(_cell(pixels, 3, 7), SEA_RGB)     # a warm sea stays flat
-    # A frozen sea is the same flat sea, not a grey fade toward ice.
-    assert _near(_cell(pixels, 0, 7), SEA_RGB)
+    _flat_world(tmp_path)
+    grid, elevation, land = _tiny_fields()
+    plain = np.asarray(Image.open(tmp_path / climate_frame(
+        str(tmp_path), grid, elevation, land, np.full(land.shape, 20.0),
+        np.full(land.shape, 600.0), name="plain.png")).convert("RGB")).astype(int)
+    frozen = np.asarray(Image.open(tmp_path / climate_frame(
+        str(tmp_path), grid, elevation, land, np.full(land.shape, -30.0),
+        np.full(land.shape, 600.0), name="frozen.png")).convert("RGB")).astype(int)
+    scale = MIN_FRAME_WIDTH // grid.w
+    on_land = np.repeat(np.repeat(land, scale, 0), scale, 1)
+    on_sea = np.repeat(np.repeat(~land & (elevation < -500), scale, 0), scale, 1)
+    assert frozen[on_land].mean() > plain[on_land].mean() + 10   # snow is paler
+    assert np.abs(frozen[on_sea] - plain[on_sea]).max() == 0      # the sea is the sea
 
 
-def test_a_sea_is_one_flat_colour_to_the_poles(tmp_path):
+def test_the_biome_frame_draws_the_rivers_in(tmp_path):
     from PIL import Image
 
-    grid = Grid(8, 4, CONFIG.radius_km)
-    land = np.zeros((4, 8), dtype=bool)
-    temperature = np.array([[-20.0] * 8, [-5.0] * 8, [5.0] * 8, [25.0] * 8])
-    path = climate_frame(str(tmp_path), grid, np.full((4, 8), -3000.0), land,
-                         temperature, np.zeros((4, 8)))
-    pixels = np.asarray(Image.open(tmp_path / path).convert("RGB")).astype(int)
-    rows = [_cell(pixels, row, 3) for row in range(4)]
-    assert all(tuple(row) == SEA_RGB for row in rows)
-
-
-def test_the_biome_frame_draws_the_rivers_and_lakes_on_land_only(tmp_path):
-    from PIL import Image
-
-    land = np.zeros((6, 8), dtype=bool)
-    land[1:5, 1:7] = True
-    rivers = np.zeros((6, 8), dtype=bool)
-    rivers[2, :] = True                            # runs out to sea both ways
-    lakes = np.zeros((6, 8), dtype=bool)
-    lakes[4, 3] = True
-    path = biome_frame(str(tmp_path), np.full((6, 8), 3), land, rivers=rivers, lakes=lakes)
-    pixels = np.asarray(Image.open(tmp_path / path).convert("RGB")).astype(int)
-
-    assert _near(_cell(pixels, 2, 3), WATER_RGB) and _near(_cell(pixels, 4, 3), WATER_RGB)
-    assert _near(_cell(pixels, 2, 0), SEA_RGB)     # a river cell at sea is sea
+    _flat_world(tmp_path)
+    grid = Grid(48, 24, CONFIG.radius_km)
+    land = np.zeros((24, 48), dtype=bool)
+    land[6:18, 8:40] = True
+    elevation = np.where(land, 400.0, -3000.0)
+    rivers = np.zeros_like(land)
+    # A river running east, downhill, to the sea.
+    rivers[12, 10:40] = True
+    elevation[12, 10:40] = np.linspace(900.0, 20.0, 30)
+    ids = np.full(land.shape, 3)
+    dry = np.asarray(Image.open(tmp_path / biome_frame(
+        str(tmp_path), grid, elevation, ids, land, name="dry.png")).convert("RGB")).astype(int)
+    wet = np.asarray(Image.open(tmp_path / biome_frame(
+        str(tmp_path), grid, elevation, ids, land, rivers=rivers, name="wet.png")).convert("RGB")).astype(int)
+    scale = MIN_FRAME_WIDTH // 48
+    changed = np.abs(wet - dry).sum(axis=-1) > 30
+    river_row = slice(12 * scale, 13 * scale)
+    assert changed[river_row, 15 * scale:35 * scale].any(axis=0).mean() > 0.8
+    assert not changed[:5 * scale].any()                          # far off it, nothing
 
 
 def test_a_small_grid_is_drawn_up_with_a_smooth_coast(tmp_path):
-    """A Sketch grid shown full-screen read as a pixel mosaic: the frames
-    are drawn up to FRAME_WIDTH, the coast between cells rather than on
-    their edges."""
+    """A Sketch grid shown full-screen read as a pixel mosaic: the coast
+    is drawn between cells, as the World map draws it."""
     from PIL import Image
 
-    assert _frame_scale(360) == 4 and _frame_scale(1440) == 1 and _frame_scale(8) == 8
-    land = np.zeros((6, 8), dtype=bool)
-    land[1:5, 1:7] = True
-    path = biome_frame(str(tmp_path), np.full((6, 8), 3), land)
+    _flat_world(tmp_path)
+    grid = Grid(8, 4, CONFIG.radius_km)
+    land = np.zeros((4, 8), dtype=bool)
+    land[1:3, 2:6] = True
+    path = biome_frame(str(tmp_path), grid, np.where(land, 300.0, -2000.0), np.full((4, 8), 3), land)
     pixels = np.asarray(Image.open(tmp_path / path).convert("RGB")).astype(int)
-    # Across the coast from land (column 1) to sea (column 0) the colour
-    # passes through blends, not one hard step.
-    row = pixels[3 * 8 + 4, 0:16]
-    distinct = {tuple(pixel) for pixel in row}
-    assert len(distinct) > 2
+    scale = MIN_FRAME_WIDTH // 8
+    # Down the land's west side the coast wanders and rounds its corners,
+    # where a staircase would hold one column on every row.
+    sea = pixels[2 * scale, scale // 2]
+    shore = [int(np.argmax(np.abs(pixels[y, :4 * scale] - sea).sum(axis=-1) > 40))
+             for y in range(int(1.1 * scale), int(2.9 * scale), max(1, scale // 10))]
+    assert len(set(shore)) > 4
+    # Anti-aliased: colours between the sea's and the land's on the line.
+    across = pixels[2 * scale, int(1.5 * scale):int(2.5 * scale)]
+    assert len({tuple(pixel) for pixel in across}) > 2
 
 
-def test_the_map_frame_points_at_the_world_map_and_draws_nothing(tmp_path):
+def test_the_map_stage_keeps_the_last_picture_and_draws_nothing(tmp_path):
     seen = []
     emit = emitter(str(tmp_path), seen.append)
     emit("map", file="20_landmarks_routes.png")
-    assert seen == []                              # not drawn yet: no frame
-    (tmp_path / "20_landmarks_routes.png").write_bytes(b"png")
+    assert seen == []                              # no picture yet: no frame
+    grid, elevation, land = _tiny_fields()
+    emit("relief", grid=grid, elevation=elevation, land=land)
     emit("map", file="20_landmarks_routes.png")
-    assert [frame["file"] for frame in seen] == ["20_landmarks_routes.png"]
-    assert not (tmp_path / PREVIEW_DIRNAME).exists()
+    assert [frame["stage"] for frame in seen] == ["relief", "map"]
+    assert seen[1]["file"] == seen[0]["file"]
+    assert sorted(os.listdir(tmp_path / PREVIEW_DIRNAME)) == sorted(
+        [FRAMES["relief"]["file"], FIELD_FILES["relief"]])
 
 
 def test_a_rebuild_shows_its_own_pictures_and_leaves_none_behind(tmp_path):

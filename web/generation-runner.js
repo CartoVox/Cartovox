@@ -147,9 +147,13 @@
         if (!figure) return;
         if (!frame || !frame.file || !worldId) return;
         const key = `${worldId}:${frame.file}`;
-        if (key === shownPreview) return;
+        const stage = String(frame.stage || '');
+        if (key === shownPreview && stage === shownStage) return;
+        // Towns, roads and names keep the last picture up under their own
+        // caption (world/live_preview.py): only the words change.
+        const samePicture = key === shownPreview;
         shownPreview = key;
-        shownStage = String(frame.stage || '');
+        shownStage = stage;
         // Every frame is provisional (world/live_preview.py): the caption
         // says what it shows, that it is provisional and how far it has come.
         const picture = presentation.livePicture(frame);
@@ -157,7 +161,7 @@
            these literally, and a split path normalises to a route that does
            not exist. */
         const id = encodeURIComponent(worldId);
-        stagePicture(`/api/worlds/${id}/file/${frame.file}?frame=${Date.now()}`, picture.alt);
+        if (!samePicture) stagePicture(`/api/worlds/${id}/file/${frame.file}?frame=${Date.now()}`, picture.alt);
         const label = node('generation-preview-label');
         if (label) label.textContent = picture.label;
         const tag = node('generation-preview-tag');
@@ -228,28 +232,83 @@
           under.removeAttribute?.('src');
         }
         node('generation-preview-image')?.removeAttribute?.('src');
+        if (firstFrameUrl) win.URL?.revokeObjectURL?.(firstFrameUrl);
+        firstFrameUrl = '';
         const time = node('build-time-left');
         if (time) time.textContent = '';
         setStage({ current_step: '' });
       }
 
-      /* Where the reveal lands: on the world's own map. A build that drew
-         its map frame is showing it already; one that drew no pictures of
-         its own (a disc, a region, a flat world) lands on the map the
-         world opens on, or the Library's picture of it. The world's name
-         takes the stage line. */
+      /* Where the reveal lands: on the world's own map. The world's name
+         takes the stage line; a region world shows its region as the
+         Library does. Every other world's last picture is the World map's
+         own first frame, drawn once the world is open (revealFirstFrame). */
       function landReveal(worldId, copy) {
         if (!copy.reveal) return;
         const world = (state.savedWorlds || []).find(row => row?.id === worldId);
         if (!world) return;
         // The name, said large where the stages were: the world arriving.
         if (world.name) sayInReveal(world.name);
-        if (shownStage === 'map' || !(copy.nextSteps || world.region_world)) return;
-        const id = encodeURIComponent(world.id);
-        const card = world.region_world ? String(world.region_world.picture || '')
-          : `/api/worlds/${id}/file/02_biomes.png?caption=0`;
-        const map = world.region_world ? card : `/api/worlds/${id}/file/20_landmarks_routes.png`;
-        if (map) stagePicture(map, t('{name}, as it opens', { name: world.name || '' }), card);
+        const region = world.region_world ? String(world.region_world.picture || '') : '';
+        if (region) stagePicture(region, t('{name}, as it opens', { name: world.name || '' }));
+      }
+
+      /* The reveal's last picture: the World map the author lands on, in
+         the view, projection, turn and style it opens with, drawn from the
+         map's own tiles and ink at the reveal's device pixels
+         (map-first-frame.js). The pictures drawn while it built
+         (world/live_preview.py) are that map's look already, so this is
+         the last step of one picture, not a change of map. Where the tiles
+         cannot be had, the map's own saved sheet in the same projection
+         stands in. */
+      let firstFrameUrl = '';
+
+      function revealShowing(worldId) {
+        const modal = elements.generationModal;
+        return Boolean(modal && !modal.classList?.contains('hidden')
+          && modal.classList?.contains('is-revealed') && state.activeWorldId === worldId);
+      }
+
+      async function revealFirstFrame(worldId, copy) {
+        if (!copy.reveal || !revealShowing(worldId)) return false;
+        const world = (state.savedWorlds || []).find(row => row?.id === worldId);
+        if (world?.region_world) return false;
+        const view = (state.mapCatalog || []).find(row => row?.id === state.activeLayer);
+        if (!view?.url) return false;
+        const lens = win.AtlasMapProjection;
+        const projection = lens?.activeId?.() || view.projection?.id || 'equirectangular';
+        const aspect = Number(lens?.describe?.(projection)?.aspect) || 2;
+        const address = context.mapViewUrl?.(view) || view.url;
+        const alt = t('{name}, as it opens', { name: world?.name || '' });
+        const box = node('generation-preview-image')?.getBoundingClientRect?.() || {};
+        let width = Number(box.width) || 0;
+        let height = width / aspect;
+        if (height > (Number(box.height) || 0)) {
+          height = Number(box.height) || 0;
+          width = height * aspect;
+        }
+        let shown = '';
+        try {
+          const canvas = width > 0 && height > 0 ? await win.AtlasMapFirstFrame?.draw({
+            window: win, document: doc, fetch: request, view, address, projection,
+            centre: lens?.centreLongitude?.() || 0, width, height,
+            dpr: win.devicePixelRatio || 1, visibleTiles: win.AtlasMapTiles?.visibleTiles,
+          }) : null;
+          const blob = canvas ? await new Promise(resolve => canvas.toBlob(resolve, 'image/png')) : null;
+          if (blob) shown = win.URL.createObjectURL(blob);
+        } catch (error) {
+          logError('The World map first frame could not be drawn:', error);
+        }
+        if (!revealShowing(worldId)) {
+          if (shown) win.URL.revokeObjectURL(shown);
+          return false;
+        }
+        if (firstFrameUrl) win.URL.revokeObjectURL(firstFrameUrl);
+        firstFrameUrl = shown;
+        stagePicture(shown || address, alt);
+        const label = node('generation-preview-label');
+        if (label) label.textContent = t(view.title || '');
+        return Boolean(shown);
       }
 
       /* Says a line in the reveal in place of the stage: a finish, an
@@ -1135,6 +1194,10 @@
                   await context.loadWorldIntoStudio?.(finishedId, {
                     restoreTab: state.activeWorldId !== finishedId,
                   });
+                  // Not waited for: the map's tiles may take a moment, and
+                  // the reveal's next steps need not wait on a picture.
+                  revealFirstFrame(finishedId, copy).catch(error =>
+                    logError('The World map first frame could not be drawn:', error));
                 }
               } catch (error) {
                 logError('Generation world-open hook failed:', error);

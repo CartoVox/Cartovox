@@ -78,6 +78,7 @@
       let globeTexture = '';
       let requestedGlobeTexture = '';
       let chooseObserver = null;
+      let resizeObserver = null;
       let globeObserver = null;
 
       function node(id) {
@@ -695,7 +696,130 @@
           throw new Error(data?.error || t('The preview returned no map.'));
         }
         await decode(data.thumbnail);
+        // The device pixels it was drawn for: a wider stage asks again.
+        data.picture_px = picture;
         return data;
+      }
+
+      /* The stage grew past the pixels its picture was drawn for (a window
+         maximised onto a 2560 screen): the selected size's map is drawn
+         again for the new width and swapped in place, never through the
+         rougher draft. */
+      let refitTimer = null;
+      let refitting = false;
+
+      function refit() {
+        refitTimer = null;
+        const subject = chooseSubject;
+        if (refitting || !subject?.tier || !chooseVisible()) return;
+        const key = sharpKeyFor(subject);
+        const width = targetWidth(subject.tier);
+        const data = sharpCache.get(key)?.[width];
+        if (!data || shown.key !== key || pictureWidth() <= (Number(data.picture_px) || 0) * 1.15) return;
+        refitting = true;
+        fetchPreview(subject, { width, height: width / 2, tier: subject.tier }).then(fresh => {
+          remember(key, width, fresh);
+          if (initialized && sharpKeyFor(chooseSubject) === key) {
+            shown = { key, width: 0 };
+            showSharp(fresh, key, width);
+          }
+        }).catch(() => {}).finally(() => { refitting = false; });
+      }
+
+      function onChooseResize() {
+        if (refitTimer) win.clearTimeout?.(refitTimer);
+        refitTimer = win.setTimeout?.(refit, 400) ?? null;
+      }
+
+      /* Each size under "What to make" shows this world at that size: one
+         close stretch of its coast and high ground (the server's
+         detail_focus), cut from the size's own preview, so Sketch is
+         visibly coarser than Full. The sizes not chosen are previewed after
+         the chosen one, smallest first, and kept: choosing one then shows
+         its map at once. The atlas keeps its plate picture. */
+      const MAKE_TIERS = Object.freeze(['sketch', 'quick', 'full']);
+      // The share of the world's width a close-up shows (world/preview.py).
+      const DETAIL_SHARE = 1 / 12;
+      let tierFocus = null;
+      let tierArtWorld = '';
+
+      function makeArt(tier) {
+        return doc.getElementById?.(`create-make-${tier}`)?.closest?.('.create-make-option')
+          ?.querySelector?.('.create-make-art') || null;
+      }
+
+      function clearTierArt() {
+        tierFocus = null;
+        for (const tier of MAKE_TIERS) {
+          const art = makeArt(tier);
+          if (!art) continue;
+          art.classList?.remove('has-world');
+          art.querySelector?.('canvas.create-make-world')?.remove?.();
+        }
+      }
+
+      function loadedImage(src) {
+        return new Promise((resolve, reject) => {
+          const image = new ImageConstructor();
+          image.onload = () => resolve(image);
+          image.onerror = reject;
+          image.src = src;
+        });
+      }
+
+      async function paintTierArt(tier, data) {
+        const art = makeArt(tier);
+        if (!art || !ImageConstructor || !data?.thumbnail || typeof doc.createElement !== 'function') return;
+        tierFocus = tierFocus || data.preview?.detail_focus || [0.5, 0.5];
+        const image = await loadedImage(data.thumbnail);
+        const across = image.naturalWidth || image.width;
+        const down = image.naturalHeight || image.height;
+        if (!across || !down) return;
+        const box = art.getBoundingClientRect?.() || {};
+        const scale = win.devicePixelRatio || 1;
+        const width = Math.max(2, Math.round((Number(box.width) || 80) * scale));
+        let canvas = art.querySelector?.('canvas.create-make-world');
+        if (!canvas) {
+          canvas = doc.createElement('canvas');
+          canvas.className = 'create-make-world';
+          canvas.setAttribute('aria-hidden', 'true');
+          art.appendChild(canvas);
+        }
+        canvas.width = width;
+        canvas.height = Math.round(width / 2);
+        const cropWidth = across * DETAIL_SHARE;
+        const cropHeight = cropWidth / 2;
+        const left = Math.min(Math.max(0, tierFocus[0] * across - cropWidth / 2), across - cropWidth);
+        const top = Math.min(Math.max(0, tierFocus[1] * down - cropHeight / 2), down - cropHeight);
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(image, left, top, cropWidth, cropHeight, 0, 0, canvas.width, canvas.height);
+        art.classList?.add('has-world');
+      }
+
+      async function sampleTiers(subject) {
+        const key = sharpKeyFor(subject);
+        const still = () => initialized && !queued && sharpKeyFor(chooseSubject) === key;
+        // The chosen size first (it is cached), then the rest, smallest first.
+        const order = [subject.tier, ...MAKE_TIERS.filter(tier => tier !== subject.tier)];
+        for (const tier of order) {
+          if (!still()) return;
+          // Only a size with a picture to show is previewed for it.
+          if (!makeArt(tier)?.getClientRects?.().length) continue;
+          const sized = { ...subject, tier };
+          const width = targetWidth(tier);
+          let data = sharpCache.get(sharpKeyFor(sized))?.[width] || null;
+          if (!data) {
+            try {
+              data = await fetchPreview(sized, { width, height: width / 2, tier });
+              remember(sharpKeyFor(sized), width, data);
+            } catch (_error) {
+              continue;
+            }
+          }
+          if (!still()) return;
+          try { await paintTierArt(tier, data); } catch (_error) { /* the plate picture stays */ }
+        }
       }
 
       /* The quick rough map (the request "Preview this seed" makes), drawn
@@ -743,6 +867,8 @@
               // selected-tier pass, and remain pending during the draft.
               onSharp({ seed: Number(subject.seed), preset: subject.preset, data });
             }
+            // The sizes' own pictures, once the chosen size's map is up.
+            if (subject.tier && current() && !queued && shown.key === key) await sampleTiers(subject);
           }
         } finally {
           pumping = false;
@@ -898,6 +1024,13 @@
         const key = sharpKeyFor(subject);
         if (key !== subjectKey) {
           subjectKey = key;
+          // Another world (not another size of this one): its sizes'
+          // pictures are its own, so the last world's are taken down.
+          const world = subject ? sharpKeyFor({ ...subject, tier: '' }) : '';
+          if (world !== tierArtWorld) {
+            tierArtWorld = world;
+            clearTierArt();
+          }
           if (seedTimer) {
             win.clearTimeout?.(seedTimer);
             seedTimer = null;
@@ -1002,6 +1135,11 @@
           });
           chooseObserver.observe(frame);
         }
+        const figure = node('create-choose-image')?.parentElement;
+        if (figure && win.ResizeObserver) {
+          resizeObserver = new win.ResizeObserver(onChooseResize);
+          resizeObserver.observe(figure);
+        }
         return controller;
       }
 
@@ -1013,6 +1151,9 @@
         if (seedTimer) win.clearTimeout?.(seedTimer);
         chooseObserver?.disconnect?.();
         chooseObserver = null;
+        resizeObserver?.disconnect?.();
+        resizeObserver = null;
+        if (refitTimer) win.clearTimeout?.(refitTimer);
         globeObserver?.disconnect?.();
         globeObserver = null;
         listeners.splice(0).forEach(([target, type, handler, options]) =>

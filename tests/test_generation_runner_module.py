@@ -1083,6 +1083,89 @@ def test_a_build_is_revealed_stage_by_stage_and_lands_on_its_named_world():
     assert result["rungs"] == ["done"] * 6
 
 
+def _first_frame(draws):
+    return _run("""
+      for (const id of ['build-stage-line','build-stage-ladder','build-time-left','build-next-steps',
+          'generation-preview','generation-preview-image','generation-preview-under',
+          'generation-preview-label','generation-preview-tag'])
+        nodes[id]=node(id);
+      nodes['generation-preview-image'].getBoundingClientRect=()=>({width:1200,height:500});
+      elements.generationModal.classList.remove('hidden');
+      const answers=[
+        {status:'running',kind:'generation',world_id:'w1',progress:60,cancellable:true,
+         current_step:'Biomes — Koeppen classification and canopy',
+         live_preview:{stage:'biomes',file:'previews/live-biomes.png',label:'Biomes and rivers',index:3,count:4},
+         logs:[],log_from:0,log_total:0},
+        {status:'running',kind:'generation',world_id:'w1',progress:80,cancellable:true,
+         current_step:'Rendering the data maps',
+         live_preview:{stage:'map',file:'previews/live-biomes.png',label:'Towns, roads and names',index:4,count:4},
+         logs:[],log_from:0,log_total:0},
+        {status:'completed',kind:'generation',world_id:'w1',progress:100,elapsed:34,
+         live_preview:{stage:'map',file:'previews/live-biomes.png',label:'Towns, roads and names',index:4,count:4},
+         outputs:{tier:'quick',atlas_render:{available_later:true}},logs:[],log_from:0,log_total:0}];
+      const view={id:'relief',title:'Physical relief',layout:'world-map',
+        url:'/api/worlds/w1/file/01_relief.png?projection=equal-earth'};
+      const state={activeWorldId:null,savedWorlds:[{id:'w1',name:'Vorgunddun'}]};
+      const asked=[];const sources=[];
+      const window={devicePixelRatio:2,
+        AtlasMapProjection:{activeId:()=>'equal-earth',centreLongitude:()=>30,
+          describe:()=>({aspect:2.05458})},
+        AtlasMapTiles:{visibleTiles(){return null;}},
+        AtlasMapFirstFrame:{draw:async options=>{asked.push({view:options.view.id,
+          projection:options.projection,centre:options.centre,address:options.address,
+          width:Math.round(options.width),height:Math.round(options.height),dpr:options.dpr});
+          return DRAWS ? {toBlob:done=>done({blob:true})} : null;}},
+        URL:{createObjectURL:()=>'blob:first-frame',revokeObjectURL(){}}};
+      const controller=generationRunner.create({document,state,elements,window,
+        fetch:async()=>({ok:true,json:async()=>answers.shift()}),
+        sessionStorage:{setItem(){}},formatDuration:value=>`${value}s`,
+        interactionState:{setDisabled(){}},setInterval,clearInterval,showDock(){},
+        mapViewUrl:row=>`${row.url}&appearance=natural`,
+        loadArchive:async()=>{},logError(){},
+        loadWorldIntoStudio:async id=>{state.activeWorldId=id;state.mapCatalog=[view];
+          state.activeLayer='relief';}});
+      controller.init();controller.poll('w1');
+      (async()=>{
+        await timerCallbacks.get(2)();
+        sources.push(nodes['generation-preview-image'].src);
+        await timerCallbacks.get(2)();
+        sources.push(nodes['generation-preview-image'].src);
+        const label=nodes['generation-preview-label'].textContent;
+        await timerCallbacks.get(2)();
+        for (let i=0;i<5;i++) await new Promise(resolve=>setTimeout(resolve,0));
+        process.stdout.write(JSON.stringify({asked,sources,label,
+          last:nodes['generation-preview-image'].src,
+          finalLabel:nodes['generation-preview-label'].textContent}));
+      })();
+    """.replace("DRAWS", "true" if draws else "false"))
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_reveal_ends_on_the_world_maps_own_first_frame():
+    """The last picture is the World map as it opens: its view, projection
+    and turn, drawn at the reveal's device pixels; the Towns stage keeps the
+    biomes picture up under its own caption rather than switching to the
+    Landmarks sheet."""
+    result = _first_frame(True)
+    assert result["sources"][0].startswith("/api/worlds/w1/file/previews/live-biomes.png?frame=")
+    # The same picture, captioned for the stage it now stands for.
+    assert result["sources"][1] == result["sources"][0]
+    assert result["label"] == "Towns, roads and names"
+    assert result["asked"] == [{
+        "view": "relief", "projection": "equal-earth", "centre": 30,
+        "address": "/api/worlds/w1/file/01_relief.png?projection=equal-earth&appearance=natural",
+        # Contained in the 1200 x 500 box at the sheet's own aspect.
+        "width": 1027, "height": 500, "dpr": 2}]
+    assert result["last"] == "blob:first-frame"
+    assert result["finalLabel"] == "Physical relief"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_reveal_without_tiles_ends_on_the_maps_own_sheet():
+    result = _first_frame(False)
+    assert result["last"] == "/api/worlds/w1/file/01_relief.png?projection=equal-earth&appearance=natural"
+
+
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_cancel_stays_in_view_while_a_build_that_cannot_stop_runs():
     result = _run("""

@@ -2420,14 +2420,17 @@
                             data-i18n-attrs="title"><span data-i18n="Copy sharing code">Copy sharing code</span></button>
                   </div>
                 </div>
-                <label class="side-note" data-i18n="Surprise me: build from a fresh random seed and add its card, in a random edition, to your collection."><input id="collection-discover" type="checkbox"> Surprise me: build from a fresh random seed and add its card, in a random edition, to your collection.</label>
+                <label class="side-note" data-i18n="Surprise me: build from a new random seed instead, and add its card to your collection."><input id="collection-discover" type="checkbox"> Surprise me: build from a new random seed instead, and add its card to your collection.</label>
                 <small id="create-chosen-settings-note" hidden data-i18n="This variation builds with its own coast and relief settings. Copying the seed alone does not repeat it.">This variation builds with its own coast and relief settings. Copying the seed alone does not repeat it.</small>
                 <dl id="create-choose-figures" class="create-choose-figures"></dl>
                 <div class="create-build-main">
                   <!-- What to make: one choice. The tier radios and the atlas
                        switch stay the saved state; this is how an author sets
-                       them. Each picture is this world's own map at that
-                       choice's detail (tools/build_create_build_art.py). -->
+                       them. Each picture is a sample world at that
+                       choice's detail (tools/build_create_build_art.py)
+                       until the world on screen has been previewed at each
+                       size; then it is that world's own close-up
+                       (candidate-view.js paintTierArt). -->
                   <fieldset id="create-make" class="create-make">
                     <legend data-tip="Any world can be rebuilt finer later" data-i18n="What to make">What to make</legend>
                     <label class="create-make-option">
@@ -11577,6 +11580,7 @@
   <script src="app-make-guides.js" defer></script>
   <script src="map-catalog.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-view-picture.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="map-first-frame.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-exports.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="custom-biomes.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="advanced-settings.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>

@@ -2308,7 +2308,7 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
     # climate or the soil would grow there (world/built_islands.py).
     from .built_islands import apply_biome as _built_biome, built_mask as _built_mask
     biome_id, canopy = _built_biome(biome_id, canopy, land, _built_mask(grid, nudges))
-    emit_preview("biomes", biome_id=biome_id, land=land, grid=grid,
+    emit_preview("biomes", biome_id=biome_id, land=land, grid=grid, elevation=elev,
                  temperature=clim.temp_annual, precipitation=clim.precip_annual,
                  rivers=getattr(hyd, "is_river", None), lakes=getattr(hyd, "lake", None))
 

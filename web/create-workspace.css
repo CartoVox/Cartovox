@@ -5578,6 +5578,8 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   grid-template-columns: minmax(0, 1fr) minmax(340px, .5fr);
 }
 :where(body.create-workspace-ready) #tab-explorer .create-build-preview {
+  /* The globe's side, which the map leaves room for below it. */
+  --choose-globe-h: 128px;
   grid-column: 1;
   display: flex;
   flex-direction: column;
@@ -5598,11 +5600,14 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 }
 :where(body.create-workspace-ready) #tab-explorer .create-preview-context {
   display: grid;
-  grid-template-columns: minmax(0, 128px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, var(--choose-globe-h)) minmax(0, 1fr);
   align-items: start;
   gap: var(--space-2) var(--space-4);
 }
 :where(body.create-workspace-ready) #tab-explorer .create-preview-context .create-choose-globe {
+  /* At the top of its rows, in the room the map left for it: centred on
+     a long list of checks it slid off the pane's foot. */
+  align-self: start;
   grid-column: 1;
   grid-row: 1 / span 3;
   width: 100%;
@@ -5633,6 +5638,19 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 :where(body.create-workspace-ready) #tab-explorer .create-build-side .create-make-art > img {
   transform: scale(2.75);
   transform-origin: 70% 62%;
+}
+/* Once the world on screen has been previewed at each size, its own close
+   stretch at that size stands in for the sample world's
+   (web/candidate-view.js paintTierArt), drawn at device pixels. */
+:root :where(body.create-workspace-ready) #tab-explorer .create-make-art.has-world > img,
+:root[data-app-theme] :where(body.create-workspace-ready) #tab-explorer .create-make-art.has-world > img {
+  display: none;
+}
+:where(body.create-workspace-ready) #tab-explorer .create-make-art > canvas.create-make-world {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 1;
 }
 :where(body.create-workspace-ready) #tab-explorer .create-build-side .create-make-option > :not(input, .create-make-art) {
   grid-column: 2;
@@ -5887,8 +5905,11 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   :where(body.create-workspace-ready) #tab-explorer .create-build-preview {
     container-type: size;
   }
+  /* The map leaves room below for the strip and for the globe beside the
+     checks: sized on the strip alone, the globe ran off the pane's foot
+     at 2560. */
   :where(body.create-workspace-ready) #tab-explorer .create-build-preview .create-choose-map {
-    width: min(100%, (100cqh - var(--choose-strip-h) - var(--space-4)) * 2);
+    width: min(100%, (100cqh - var(--choose-strip-h) - var(--choose-globe-h) - 2 * var(--space-4)) * 2);
   }
 }
 }

@@ -181,11 +181,13 @@ def _multi_hillshade(grid: Grid, elev: np.ndarray, vert_exag: float = 3.2) -> np
     return shade
 
 
-def _upsample(field: np.ndarray, scale: int) -> np.ndarray:
-    """Bilinear upsampling of a 2-D float field by an integer factor."""
+def _upsample(field: np.ndarray, scale: int, cubic: bool = False) -> np.ndarray:
+    """Bilinear (or bicubic) upsampling of a 2-D float field by an integer
+    factor."""
     height, width = field.shape
     image = Image.fromarray(np.ascontiguousarray(field, dtype=np.float32), mode="F")
-    return np.asarray(image.resize((width * scale, height * scale), Image.BILINEAR),
+    return np.asarray(image.resize((width * scale, height * scale),
+                                   Image.BICUBIC if cubic else Image.BILINEAR),
                       dtype=np.float32)
 
 
@@ -240,8 +242,16 @@ def render_lit_relief(grid: Grid, elev: np.ndarray, land: np.ndarray,
     """
     elev = np.asarray(elev, dtype=np.float32)
     land = np.asarray(land, dtype=bool)
-    land_rgb = np.where((elev < 0.0)[..., None], BELOW_SEA_LAND,
-                        _fast_ramp(np.maximum(elev, 0.0), ATLAS_LAND_STOPS))
+    # Drawn larger than a card (Create's Build step at a screen's own
+    # pixels), each cell is several pixels, and the plates' cell-to-cell
+    # roughness -- snow on one cell, rock on the next, a hollow between --
+    # read as a honeycomb over every range. There the land is coloured and
+    # lit from heights smoothed over a cell, and the hollows from a wider
+    # mean. The heights, and every number measured on them, are unchanged.
+    large = int(scale) > LIT_RELIEF_SCALE
+    tinted = _box3(grid, elev) if large else elev
+    land_rgb = np.where((tinted < 0.0)[..., None], BELOW_SEA_LAND,
+                        _fast_ramp(np.maximum(tinted, 0.0), ATLAS_LAND_STOPS))
     # The sea is coloured from slightly smoothed depths, so the shelf reads
     # as one soft step rather than cell-sized blotches.
     sea_rgb = _fast_ramp(np.minimum(_box3(grid, np.minimum(elev, 0.0)), 0.0), ATLAS_SEA_STOPS)
@@ -249,11 +259,13 @@ def render_lit_relief(grid: Grid, elev: np.ndarray, land: np.ndarray,
     # Light from slightly smoothed heights: the cells' own steps are noise
     # at card size.
     soft = _box3(grid, elev)
-    light = _multi_hillshade(grid, np.where(land, soft, soft * 0.25))
+    shaded = _box3(grid, soft) if large else soft
+    light = _multi_hillshade(grid, np.where(land, shaded, shaded * 0.25))
     flat = float(np.sin(np.deg2rad(45.0)))
     lit = np.clip((light - flat) * 2.2, -1.0, 1.0)[..., None]
     # Hollows a little darker than the ground around them.
-    occlusion = np.clip((soft - _box3(grid, soft)) / 500.0, -1.0, 0.0)[..., None]
+    around = _box3(grid, _box3(grid, shaded)) if large else _box3(grid, soft)
+    occlusion = np.clip((shaded - around) / 500.0, -1.0, 0.0)[..., None]
 
     warm = np.clip(lit, 0.0, 1.0)
     cool = np.clip(-lit, 0.0, 1.0)
@@ -265,20 +277,49 @@ def render_lit_relief(grid: Grid, elev: np.ndarray, land: np.ndarray,
 
     scale = max(1, int(scale))
     if scale > 1:
-        ground = np.stack([_upsample(ground[..., c], scale) for c in range(3)], axis=-1)
-        water = np.stack([_upsample(water[..., c], scale) for c in range(3)], axis=-1)
-        share = _upsample(land.astype(np.float32), scale)
+        # Read up bicubic, through the cells' own colours: read bilinear,
+        # each cell's light was a facet, a honeycomb of shading over the
+        # mountains of a large preview.
+        ground = np.stack([_upsample(ground[..., c], scale, cubic=True) for c in range(3)], axis=-1)
+        water = np.stack([_upsample(water[..., c], scale, cubic=True) for c in range(3)], axis=-1)
+        # One coast, a pixel wide whatever the size: land blended in across
+        # the line, an ink line on it, a pale glow on the water off it.
+        reach = _coast_reach(land, scale)
+        alpha = np.clip(0.5 + reach, 0.0, 1.0)[..., None]
+        ink = np.clip(1.0 - np.abs(reach) / 1.2, 0.0, 1.0)[..., None] * 0.42
+        off = 0.42 * scale
+        glow = (np.clip(1.0 + reach / off, 0.0, 1.0) * (reach < 0))[..., None] * 0.30
     else:
         share = _box3(grid, land.astype(np.float32)) * 0.5 + land * 0.5
-    # One coast: land blended in across the half-share line, an ink line on
-    # it, and a pale glow on the water just off it.
-    alpha = np.clip((share - 0.38) / 0.24, 0.0, 1.0)[..., None]
+        alpha = np.clip((share - 0.38) / 0.24, 0.0, 1.0)[..., None]
+        ink = np.clip(1.0 - np.abs(share - 0.5) / 0.14, 0.0, 1.0)[..., None] * 0.42
+        glow = (np.clip(share / 0.42, 0.0, 1.0) * (share < 0.42))[..., None] * 0.30
     rgb = ground * alpha + water * (1.0 - alpha)
-    ink = np.clip(1.0 - np.abs(share - 0.5) / 0.14, 0.0, 1.0)[..., None] * 0.42
-    glow = (np.clip(share / 0.42, 0.0, 1.0) * (share < 0.42))[..., None] * 0.30
     rgb = rgb * (1.0 - glow) + _LIT_GLOW * glow
     rgb = rgb * (1.0 - ink) + _LIT_INK * ink
     return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), mode="RGB")
+
+
+def _coast_reach(land: np.ndarray, scale: int) -> np.ndarray:
+    """How far each pixel of a picture ``scale`` times the grid lies from
+    the coast, in pixels (land positive): the World map's coast
+    (world/coastline.py), where the land's smoothed sign crosses zero along
+    its seeded fractal edge. Read up from the cells as they were, the coast
+    was a staircase of 45-degree steps at every size."""
+    from .coastline import fractal_warp, sample_cubic, sign_field
+    rows, columns = land.shape
+    sign = sign_field(land)
+    gx = (np.arange(columns * scale) + 0.5) / scale - 0.5
+    gy = (np.arange(rows * scale) + 0.5) / scale - 0.5
+    gx, gy = np.meshgrid(gx, gy)
+    plain = sample_cubic(sign, gx, gy)
+    near = np.abs(plain) < 0.98
+    if near.any():
+        warp = fractal_warp(gx[near], gy[near], columns, float(scale))
+        if warp is not None:
+            plain[near] = sample_cubic(sign, *warp)
+    # The sign rises about one a cell across the coast.
+    return plain * (scale / 1.4)
 
 
 # ---------------------------------------------------------------------------
@@ -418,6 +459,39 @@ def shade_fixed_illumination(image, grid, cfg):
               + np.array([244., 193., 92.]) * day_alpha
               + np.array([30., 48., 89.]) * night_alpha)
     return Image.fromarray(np.clip(pixels, 0, 255).astype(np.uint8), mode="RGB")
+
+
+#: The share of the world's width a size's close-up shows (Create's Build
+#: step); the window it is chosen with is as wide, and half as tall.
+DETAIL_SHARE = 1.0 / 12.0
+
+
+def detail_focus(grid: Grid, land: np.ndarray, elev: np.ndarray) -> List[float]:
+    """The middle of the busiest stretch of coast and high ground, as
+    fractions of the sheet (x across, y down): where a close-up shows best
+    what a finer grid keeps. Away from the poles, which the sheet
+    stretches."""
+    land = np.asarray(land, dtype=bool)
+    rows, columns = land.shape
+    coast = land & ~np.all(grid.neighbors8(land), axis=0)
+    # Uplands below the snow: a range of white reads alike at every size.
+    high = land & (np.asarray(elev) > 1000.0) & (np.asarray(elev) < 3500.0)
+    snow = land & (np.asarray(elev) >= 3500.0)
+    score = coast.astype(np.float64) + 0.15 * high - 2.0 * snow
+    score[np.abs(grid.lat2d_deg) > 60.0] = 0.0
+    wide = max(1, int(round(columns * DETAIL_SHARE)))
+    tall = max(1, int(round(rows * DETAIL_SHARE)))
+    # Window sums: across with the longitude wrapped, then down.
+    padded = np.concatenate([score, score[:, :wide]], axis=1)
+    across = np.cumsum(np.pad(padded, ((0, 0), (1, 0))), axis=1)
+    across = across[:, wide:wide + columns] - across[:, :columns]
+    down = np.cumsum(np.pad(across, ((1, 0), (0, 0))), axis=0)
+    windows = down[tall:] - down[:-tall]
+    if not np.any(windows > 0):
+        return [0.5, 0.5]
+    top, left = np.unravel_index(int(np.argmax(windows)), windows.shape)
+    return [round(float((left + wide / 2.0) % columns) / columns, 4),
+            round(float(top + tall / 2.0) / rows, 4)]
 
 
 def generate_preview(
@@ -608,6 +682,11 @@ def generate_preview(
         if sensitivity['note']:
             result['preview']['note'] += ' ' + sensitivity['note']
     
+    if tier is not None:
+        # Where Create's size pictures look close up: one stretch of this
+        # world shown at each size's detail (web/candidate-view.js).
+        result["preview"]["detail_focus"] = detail_focus(grid, land, elev)
+
     if cfg.illumination_mode == "fixed":
         result["preview"]["illumination"] = {
             "mode": "fixed",

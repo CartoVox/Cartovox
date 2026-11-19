@@ -162,6 +162,9 @@
           importSettled: () => services.importWorkshopDomain.whenSettled?.(),
           loadArchive: actions.loadArchive,
           loadWorldIntoStudio: actions.loadWorldIntoStudio,
+          // The address the World map draws its open view from, for the
+          // reveal's last picture (generation-runner.js revealFirstFrame).
+          mapViewUrl: view => actions.mapViewUrl(view),
           prepareWorld: () => services.workspaceAssets.ensure('world'),
           pauseMapDrawing: () => services.mapDetailDomain?.pause(),
           setInterval: (...args) => window.setInterval(...args),

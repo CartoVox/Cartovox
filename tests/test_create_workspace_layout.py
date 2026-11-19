@@ -1847,7 +1847,9 @@ def test_choose_shows_the_checks_at_the_size_a_quick_build_simulates(browser):
         # A narrow box still asks for the second pass: its checks are the build's.
         page.wait_for_function("document.getElementById('create-choose').dataset.checks === 'detail'")
         widths = [call["width"] for call in page.evaluate("window.previewCalls")]
-        assert widths == [480, 720]
+        # Then the other sizes, smallest first, for their own pictures under
+        # "What to make".
+        assert widths[:2] == [480, 720] and sorted(widths[2:]) in ([], [360], [360, 1440])
         assert host.get_attribute("data-checks") == "detail"
         assert page.locator("#create-choose-checks li.miss").count() == 1
         changed = page.locator("#create-choose-checks li.changed")
