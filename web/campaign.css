@@ -349,6 +349,8 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 #app .campaign-starter-art { position: relative; aspect-ratio: 100 / 42; overflow: hidden; border-bottom: 1px solid var(--line); background: var(--map-canvas); }
 #app .campaign-starter-tiles { position: absolute; inset: 0; }
 #app .campaign-starter-tiles img { position: absolute; left: var(--tile-left); top: var(--tile-top); width: var(--tile-width); height: var(--tile-height); max-width: none; }
+/* A sheet or cover whose shape is not known fills the card (campaign.js starterSheetArt). */
+#app .campaign-starter-tiles.is-filled img { left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
 #app .campaign-starter-mark { position: absolute; left: var(--mark-x); top: var(--mark-y); width: 12px; height: 12px; border: 2px solid var(--ink-inverse); border-radius: 50%; background: var(--accent); box-shadow: var(--shadow-1); transform: translate(-50%, -50%); }
 #app .campaign-starter-mark.is-destination { background: var(--ink-inverse); border-color: var(--accent); }
 #app .campaign-starter-where { position: absolute; left: var(--space-2); bottom: var(--space-2); max-width: calc(100% - 2 * var(--space-2)); padding: var(--space-1) var(--space-2); border-radius: var(--r-sm); background: var(--tip-bg); color: var(--tip-ink); font-size: var(--text-xs); line-height: 1.3; overflow-wrap: anywhere; }

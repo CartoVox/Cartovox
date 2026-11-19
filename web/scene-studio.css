@@ -284,10 +284,41 @@ html.embedded-page .scene-page main { box-shadow: none; }
   background: var(--sheet-2); border: 1px solid var(--rule); border-radius: var(--r);
   overflow: hidden;
 }
-.scene-starter > img {
+.scene-starter > .scene-starter-picture {
   width: 100%; height: auto; aspect-ratio: 420 / 180;
   object-fit: cover; display: block; border-bottom: 1px solid var(--rule);
 }
+/* The two ways in, drawn on the page's paper (scene-studio.js
+   settlementPicture, importPicture). */
+.scene-art-ground, .scene-art-sheet { fill: var(--page-paper); }
+.scene-art-field { fill: color-mix(in srgb, var(--ok) 10%, var(--page-paper)); stroke: var(--page-rule); stroke-width: .6; }
+.scene-art-furrow { fill: none; stroke: var(--page-rule); stroke-width: .5; }
+.scene-art-tree { fill: color-mix(in srgb, var(--ok) 34%, var(--page-paper)); stroke: var(--page-ink-3); stroke-width: .45; }
+.scene-art-bank { fill: none; stroke: var(--page-ink-3); stroke-width: 17; stroke-linecap: round; }
+.scene-art-river { fill: none; stroke: color-mix(in srgb, var(--plate) 45%, var(--page-paper)); stroke-width: 15; stroke-linecap: round; }
+.scene-art-road-edge { fill: none; stroke: var(--page-rule-strong); stroke-width: 5.4; stroke-linecap: round; }
+.scene-art-road { fill: none; stroke: var(--page-paper); stroke-width: 3.4; stroke-linecap: round; }
+.scene-art-house { fill: var(--page-ink); fill-opacity: .78; }
+.scene-art-wall { fill: none; stroke: var(--page-ink); stroke-width: 2.2; }
+.scene-art-tower { fill: var(--page-paper); stroke: var(--page-ink); stroke-width: 1.4; }
+.scene-art-square { fill: var(--page-paper); stroke: var(--page-rule-strong); stroke-width: .8; }
+.scene-art-hall { fill: var(--page-ink); }
+.scene-art-desk { fill: var(--sheet-3); }
+.scene-art-sheet { stroke: var(--page-rule-strong); stroke-width: .8; }
+.scene-art-sheet.is-under { fill: color-mix(in srgb, var(--page-ink) 6%, var(--page-paper)); }
+.scene-starter-picture .is-tunnel { fill: none; stroke-linecap: round; stroke-width: 14; }
+.scene-art-hatch { fill: none; stroke: var(--page-ink-3); stroke-width: .7; stroke-linecap: round; }
+.scene-art-cave-wall path { fill: var(--page-ink); stroke: var(--page-ink); stroke-width: 3.4; }
+.scene-art-cave-wall .is-tunnel { stroke-width: 17.4; }
+.scene-art-cave-floor path { fill: var(--page-paper); }
+.scene-art-cave-floor .is-tunnel { stroke: var(--page-paper); }
+.scene-art-cave-grid { fill: none; stroke: var(--page-rule); stroke-width: .5; }
+.scene-art-pool { fill: color-mix(in srgb, var(--plate) 45%, var(--page-paper)); stroke: var(--page-ink-3); stroke-width: .6; }
+.scene-art-pillar { fill: var(--page-ink); }
+.scene-art-stairs { fill: none; stroke: var(--page-ink); stroke-width: .8; }
+.scene-art-fit-grid { fill: none; stroke: var(--accent); stroke-opacity: .38; stroke-width: .6; }
+.scene-art-fit { fill: none; stroke: var(--accent); stroke-width: 1.4; stroke-dasharray: 5 3; }
+.scene-art-handle { fill: var(--page-paper); stroke: var(--accent); stroke-width: 1.4; }
 .scene-starter-body {
   flex: 1; min-width: 0; padding: var(--space-4);
   display: flex; flex-direction: column;
@@ -429,7 +460,7 @@ html.embedded-page .scene-page main { box-shadow: none; }
 #scene-library.has-scenes .scene-start-title { display: block; margin: 0 0 var(--space-3); font-size: var(--text-xl); }
 #scene-library.has-scenes .scene-starters { gap: var(--space-3); margin-bottom: var(--space-3); }
 #scene-library.has-scenes .scene-starter { display: flex; }
-#scene-library.has-scenes .scene-starter > img {
+#scene-library.has-scenes .scene-starter > .scene-starter-picture {
   height: 64px; aspect-ratio: auto; object-fit: cover; object-position: center;
   border-inline-end: 0; border-bottom: 1px solid var(--rule);
 }
@@ -446,7 +477,7 @@ html.embedded-page .scene-page main { box-shadow: none; }
 @layer workspaces {
   /* Two ways in under the canvases, each its picture beside its words. */
   .scene-starter { display: grid; grid-template-columns: minmax(160px, .9fr) minmax(0, 1fr); }
-  .scene-starter > img { height: 100%; aspect-ratio: auto; object-fit: cover; border-bottom: 0; border-inline-end: 1px solid var(--rule); }
+  .scene-starter > .scene-starter-picture { height: 100%; aspect-ratio: auto; object-fit: cover; border-bottom: 0; border-inline-end: 1px solid var(--rule); }
   .scene-page main { padding: calc(var(--space-5) + var(--space-2)) calc(2 * var(--space-4)); }
   .scene-page .studio-head h1 { font-size: var(--heading-page); letter-spacing: -.01em; }
   html.embedded-page #scene-filter-back { display: none; }
@@ -457,7 +488,7 @@ html.embedded-page .scene-page main { box-shadow: none; }
 @layer workspaces {
   .scene-starters { grid-template-columns: minmax(0, 1fr); }
   .scene-starter { display: grid; grid-template-columns: minmax(140px, .65fr) minmax(0, 1fr); }
-  .scene-starter > img { height: 100%; aspect-ratio: auto; object-fit: cover; border-bottom: 0; border-inline-end: 1px solid var(--rule); }
+  .scene-starter > .scene-starter-picture { height: 100%; aspect-ratio: auto; object-fit: cover; border-bottom: 0; border-inline-end: 1px solid var(--rule); }
   .scene-starter-actions { min-height: 0; }
   .scene-blank-setup .scene-create { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .scene-blank-setup .scene-create > button { grid-column: 1 / -1; grid-row: auto; justify-self: end; }
@@ -473,7 +504,7 @@ html.embedded-page .scene-page main { box-shadow: none; }
   .scene-create-size { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .scene-create-size label:first-of-type { grid-column: 1 / -1; }
   .scene-blank-setup .scene-create > button { grid-column: 1 / -1; grid-row: auto; }
-  .scene-starter > img { max-height: 150px; object-fit: cover; }
+  .scene-starter > .scene-starter-picture { max-height: 150px; object-fit: cover; }
   .scene-starter-actions { min-height: 0; }
   .scene-starter .btn, .scene-blank-setup .scene-create > button,
   .scene-import-popup .btn { min-height: 44px; }

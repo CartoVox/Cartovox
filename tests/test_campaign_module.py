@@ -331,3 +331,38 @@ def test_a_starter_cards_picture_frames_its_places_on_the_world_maps_tiles():
     # Near the pole the frame stays on the sheet.
     assert min(tile['top'] for tile in result['pole']['tiles']) == pytest.approx(0)
     assert result['missing'] is None
+
+
+@pytest.mark.skipif(not NODE, reason='node required')
+def test_a_starter_card_on_a_world_without_relief_tiles_cuts_its_own_sheet():
+    """Item 42: a flat sheet, a region or a planet without relief tiles
+    shows the sheet it has, cut round the start, never a plain band."""
+    result = _run_campaign("""
+        return {
+          // A 2:1 flat sheet, a town a quarter of the way across.
+          lone: campaign.starterSheetFrame(0.5, [{kind: 'start', x: 0.25, y: 0.5}]),
+          // Two places far apart on a squarer region sheet.
+          pair: campaign.starterSheetFrame(0.8, [{kind: 'start', x: 0.1, y: 0.2},
+                                                  {kind: 'destination', x: 0.9, y: 0.7}]),
+          // A town on the sheet's edge, and a sheet whose places are unknown.
+          edge: campaign.starterSheetFrame(0.5, [{kind: 'start', x: 0.01, y: 0.99}]),
+          unknown: campaign.starterSheetFrame(0, []),
+        };
+    """)
+    # The picture always covers the card's frame, 0 to 100 both ways.
+    for frame in result.values():
+        sheet = frame['sheet']
+        assert sheet['left'] <= 1e-9 and sheet['top'] <= 1e-9
+        assert sheet['left'] + sheet['width'] >= 100 - 1e-9
+        assert sheet['top'] + sheet['height'] >= 100 - 1e-9
+    lone = result['lone']
+    # Enlarged no further than 40 % of the sheet's width.
+    assert lone['sheet']['width'] == pytest.approx(250)
+    assert lone['marks'] == [{'kind': 'start', 'x': pytest.approx(50), 'y': pytest.approx(36)}]
+    pair = result['pair']
+    assert [mark['kind'] for mark in pair['marks']] == ['start', 'destination']
+    # Too far apart for the caption's room: both still inside the cut.
+    assert all(0 <= mark['x'] <= 100 and 0 <= mark['y'] <= 100 for mark in pair['marks'])
+    edge = result['edge']['marks'][0]
+    assert 0 <= edge['x'] < 10 and 90 < edge['y'] <= 100
+    assert result['unknown']['marks'] == []

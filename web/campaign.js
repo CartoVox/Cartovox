@@ -230,6 +230,47 @@
     return { level, tiles, marks: [mark({ lon, lat }, 'start'), ...(there ? [mark(there, 'destination')] : [])] };
   }
 
+  /* The card's picture on a world whose relief is not drawn as tiles (a
+     flat sheet, a region whose tiles are missing, a planet whose tile route
+     is unavailable): the one sheet it has, cut round the start as the tiles
+     are. `aspect` is the sheet's height over its width; `places` the start
+     (and destination) as shares of the sheet across and down, or empty when
+     the sheet's projection cannot place them, when the whole sheet is shown
+     filling the card. Positions are shares of the frame, as the tiles' are.
+     A static sheet is not sharp enough to enlarge as far as a tile, so the
+     cut keeps at least STARTER_SHEET_SHARE of the sheet's width. */
+  const STARTER_SHEET_SHARE = 0.4;
+  function starterSheetFrame(aspect, places = []) {
+    const tall = Number(aspect) > 0 ? Number(aspect) : 0.5;
+    const shown = (places || []).filter(place => Number.isFinite(place?.x) && Number.isFinite(place?.y));
+    let width = 1;
+    if (shown.length) {
+      const xs = shown.map(place => place.x), ys = shown.map(place => place.y * tall);
+      width = Math.max(STARTER_SHEET_SHARE, (Math.max(...xs) - Math.min(...xs)) * 1.5,
+        (Math.max(...ys) - Math.min(...ys)) * 1.4 / (STARTER_ART_ASPECT * STARTER_ART_CLEAR));
+    }
+    // Never taller than the sheet, so the card is always covered.
+    width = Math.min(width, 1, tall / STARTER_ART_ASPECT);
+    const height = width * STARTER_ART_ASPECT;
+    let left = (1 - width) / 2, top = (tall - height) / 2;
+    if (shown.length) {
+      const xs = shown.map(place => place.x), ys = shown.map(place => place.y * tall);
+      const across = xs.reduce((sum, x) => sum + x, 0) / xs.length;
+      const down = ys.reduce((sum, y) => sum + y, 0) / ys.length;
+      // Above the caption where there is room; every place in the cut
+      // where the sheet allows; and the cut on the sheet.
+      const within = (value, low, high) => Math.max(low, Math.min(high, value));
+      left = within(within(across - width / 2, Math.max(...xs) - width, Math.min(...xs)), 0, 1 - width);
+      top = within(within(down - height * STARTER_ART_CLEAR / 2, Math.max(...ys) - height, Math.min(...ys)), 0, tall - height);
+    }
+    return {
+      sheet: { left: -left / width * 100, top: -top / height * 100, width: 100 / width, height: tall / height * 100 },
+      marks: shown.map(place => ({
+        kind: place.kind, x: (place.x - left) / width * 100, y: (place.y * tall - top) / height * 100,
+      })),
+    };
+  }
+
   function create(context = {}) {
     const document = context.document || {};
     const state = context.state || {};
@@ -1754,7 +1795,7 @@ function loadCampaignStarters(force = false) {
    draws, at the revision the map catalogue names, chosen for the card's
    width in device pixels. Shown at once as pictures, then redrawn with the
    World map's coast and river ink (inkStarterArt). A world whose relief is
-   not drawn as tiles keeps the plain paper band. */
+   not drawn as tiles shows the sheet it does have (starterSheetArt). */
 const starterFrames = new Map();
 let shownStarters = { box: null, html: '' };
 
@@ -1763,7 +1804,7 @@ function starterArt(row, deviceWidth) {
   const relief = pictures?.catalogueView(state, 'relief');
   const tiles = relief?.resolution?.tiles;
   const frame = tiles ? starterArtFrame(row.start, row.destination, tiles.max_level, deviceWidth) : null;
-  if (!frame) return '';
+  if (!frame) return starterSheetArt(row);
   starterFrames.set(row.id, frame);
   const images = frame.tiles.map(tile => {
     const at = `--tile-left:${tile.left.toFixed(3)}%;--tile-top:${tile.top.toFixed(3)}%;`
@@ -1772,9 +1813,77 @@ function starterArt(row, deviceWidth) {
   }).join('');
   // The marks beside the tiles, not in them: the inked redraw replaces the
   // tiles' layer whole.
-  const marks = frame.marks.map(mark =>
-    `<i class="campaign-starter-mark is-${mark.kind}" style="--mark-x:${mark.x.toFixed(2)}%;--mark-y:${mark.y.toFixed(2)}%"></i>`).join('');
-  return `<div class="campaign-starter-tiles tile-picture" data-starter-art="${escapeHtml(row.id)}" aria-hidden="true">${images}</div>${marks}`;
+  return `<div class="campaign-starter-tiles tile-picture" data-starter-art="${escapeHtml(row.id)}" aria-hidden="true">${images}</div>${starterMarks(frame.marks)}`;
+}
+
+const starterMarks = marks => marks.map(mark =>
+  `<i class="campaign-starter-mark is-${mark.kind}" style="--mark-x:${mark.x.toFixed(2)}%;--mark-y:${mark.y.toFixed(2)}%"></i>`).join('');
+
+/* The sheet a world without relief tiles has, and where its places fall on
+   it: a region's own sheet on a region world (its plate, once read, places
+   the towns), else the World map's relief (or first whole-world) sheet,
+   whose equirectangular or flat-sheet frame degrees are shares of it. The
+   Library cover stands behind either should it not load. */
+function starterSheet() {
+  const worldId = state.activeWorldId;
+  const cover = `/api/worlds/${encodeURIComponent(worldId)}/cover?size=720`;
+  const region = campaignRegion();
+  const regions = globalThis.AtlasCampaignRegion;
+  if (region && regions?.sheetUrl) {
+    const url = regions.sheetUrl(worldId, 'relief');
+    const plate = region.plate;
+    if (!plate) return { url, fallback: cover, aspect: 0, place: null };
+    const { box } = plate;
+    return {
+      url, fallback: cover, aspect: box.height / (box.width * 2),
+      place: (lon, lat) => {
+        const at = plate.project(lon, lat);
+        return at ? { x: (at.x / 1000 - box.left) / box.width, y: (at.y / 500 - box.top) / box.height } : null;
+      },
+    };
+  }
+  const views = campaignMapViews();
+  const view = views.find(row => row.id === 'relief') || views[0];
+  const url = view ? mapViewUrl(view) : '';
+  if (!url) return { url: cover, fallback: '', aspect: 0, place: null };
+  const size = view.resolution?.source_dimensions || {};
+  const aspect = Number(size.height) / Number(size.width) || 0.5;
+  const projection = String(view.projection?.id || 'equirectangular');
+  const place = ['equirectangular', 'flat_sheet'].includes(projection)
+    ? (lon, lat) => ({ x: (lon + 180) / 360, y: (90 - lat) / 180 }) : null;
+  return { url: `${url}${url.includes('?') ? '&' : '?'}caption=0`, fallback: cover, aspect, place };
+}
+
+function starterSheetArt(row) {
+  if (!state.activeWorldId) return '';
+  const sheet = starterSheet();
+  const places = [];
+  for (const [kind, where] of [['start', row.start], ['destination', row.destination]]) {
+    const lon = Number(where?.lon), lat = Number(where?.lat);
+    const at = sheet.place && Number.isFinite(lon) && Number.isFinite(lat) ? sheet.place(lon, lat) : null;
+    if (at) places.push({ kind, ...at });
+  }
+  const frame = starterSheetFrame(sheet.aspect, places);
+  const at = `--tile-left:${frame.sheet.left.toFixed(3)}%;--tile-top:${frame.sheet.top.toFixed(3)}%;`
+    + `--tile-width:${frame.sheet.width.toFixed(3)}%;--tile-height:${frame.sheet.height.toFixed(3)}%`;
+  // Where the sheet's shape is unknown it simply fills the card.
+  const filled = sheet.aspect ? '' : ' is-filled';
+  const fallback = sheet.fallback ? ` data-starter-fallback="${escapeHtml(sheet.fallback)}"` : '';
+  return `<div class="campaign-starter-tiles${filled}" aria-hidden="true"><img src="${escapeHtml(sheet.url)}" alt="" loading="lazy" decoding="async" style="${at}"${fallback}></div>`
+    + starterMarks(frame.marks);
+}
+
+/* A sheet that does not load gives way to the cover, filling the card
+   without marks, and a cover that does not load to the plain band. */
+function starterPictureFailed(event) {
+  const image = event.target;
+  if (!image?.matches?.('.campaign-starter-tiles img')) return;
+  const next = image.dataset?.starterFallback;
+  if (!next) { image.remove(); return; }
+  delete image.dataset.starterFallback;
+  image.closest('.campaign-starter-art')?.querySelectorAll('.campaign-starter-mark').forEach(mark => mark.remove());
+  image.parentElement?.classList.add('is-filled');
+  image.src = next;
 }
 
 /* Each card's picture redrawn as the World map draws it: the same tiles,
@@ -1838,6 +1947,8 @@ function renderCampaignStarters() {
     box.id = 'campaign-starters';
     box.className = 'campaign-starters';
     box.setAttribute('aria-label', t('Start from a template'));
+    // A picture's error does not bubble; it is caught on its way down.
+    box.addEventListener?.('error', starterPictureFailed, true);
     content.append(box);
   }
   loadCampaignStarters();
@@ -2357,5 +2468,5 @@ function setupCampaignStudio() {
     return controller;
   }
 
-  return { create, trackWeatherFromRoute, weatherTimelineMarkdown, weatherRouteStatus, starterArtFrame };
+  return { create, trackWeatherFromRoute, weatherTimelineMarkdown, weatherRouteStatus, starterArtFrame, starterSheetFrame };
 }));

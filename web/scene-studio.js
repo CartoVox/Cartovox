@@ -26,6 +26,218 @@ let renderStudioDomain;
     node('scene-name').select();
     status('Name your scene, choose a canvas, then choose Create scene.');
   };
+
+  /* --- the two ways in, drawn ----------------------------------------------
+     The Settlement and "Bring your map" cards are pictures as the canvases
+     above them are (renderCanvasTemplates): drawn here on the page's own
+     paper and inks (design-system.css --page-*), so they follow the theme
+     and stay sharp at any card size. Each viewBox is filled edge to edge
+     and kept whole round its middle, since the card crops it to a band on a
+     phone and to a near-square beside the words on a desk. Seeded, so the
+     same town and the same cave are drawn every visit. */
+  function seededRandom(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let x = Math.imul(a ^ (a >>> 15), 1 | a);
+      x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+      return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const fixed = value => value.toFixed(1);
+  // A line through the points as smooth curves (Catmull-Rom as cubics).
+  function smoothPath(points, closed = false) {
+    const at = index => points[closed ? (index + points.length) % points.length
+      : Math.max(0, Math.min(points.length - 1, index))];
+    const last = closed ? points.length : points.length - 1;
+    let path = `M${fixed(points[0][0])} ${fixed(points[0][1])}`;
+    for (let index = 0; index < last; index += 1) {
+      const [p0, p1, p2, p3] = [at(index - 1), at(index), at(index + 1), at(index + 2)];
+      path += `C${fixed(p1[0] + (p2[0] - p0[0]) / 6)} ${fixed(p1[1] + (p2[1] - p0[1]) / 6)} `
+        + `${fixed(p2[0] - (p3[0] - p1[0]) / 6)} ${fixed(p2[1] - (p3[1] - p1[1]) / 6)} ${fixed(p2[0])} ${fixed(p2[1])}`;
+    }
+    return closed ? `${path}Z` : path;
+  }
+  function distanceToLine(point, line) {
+    let best = Infinity;
+    for (let index = 1; index < line.length; index += 1) {
+      const [ax, ay] = line[index - 1], [bx, by] = line[index];
+      const dx = bx - ax, dy = by - ay;
+      const along = Math.max(0, Math.min(1, ((point[0] - ax) * dx + (point[1] - ay) * dy) / (dx * dx + dy * dy || 1)));
+      best = Math.min(best, Math.hypot(point[0] - ax - along * dx, point[1] - ay - along * dy));
+    }
+    return best;
+  }
+  function blob(random, x, y, radius, points = 14) {
+    const ring = [];
+    for (let index = 0; index < points; index += 1) {
+      const angle = index / points * Math.PI * 2;
+      const reach = radius * (0.8 + random() * 0.3);
+      ring.push([x + Math.cos(angle) * reach, y + Math.sin(angle) * reach * 0.86]);
+    }
+    return smoothPath(ring, true);
+  }
+
+  /* A walled market town on its river, as the city builder plans one: the
+     roads in from the country meet at the market, the houses face the
+     streets inside the wall and string out along the roads beyond it, and
+     the fields and woods run to the frame. */
+  function settlementPicture() {
+    const random = seededRandom(1409);
+    const centre = [160, 90];
+    const river = [[-12, 154], [44, 141], [100, 152], [158, 163], [214, 150], [270, 160], [332, 148]];
+    const roads = [
+      [centre, [150, 40], [146, -12]],
+      [centre, [232, 62], [334, 30]],
+      [centre, [96, 82], [-12, 72]],
+      [centre, [168, 138], [176, 212]],
+      [centre, [238, 104], [334, 118]],
+    ];
+    // The wall: a ring of towers round the old town, a little uneven.
+    const towers = [];
+    for (let index = 0; index < 11; index += 1) {
+      const angle = index / 11 * Math.PI * 2 + 0.2;
+      const reach = 0.92 + random() * 0.14;
+      towers.push([centre[0] + Math.cos(angle) * 72 * reach, centre[1] + Math.sin(angle) * 48 * reach]);
+    }
+    // How far out the wall is at a bearing, in the ellipse's own measure.
+    const inside = point => {
+      const dx = (point[0] - centre[0]) / 72, dy = (point[1] - centre[1]) / 48;
+      return Math.hypot(dx, dy);
+    };
+    const nearRoad = (point, room) => roads.some(road => distanceToLine(point, road) < room);
+    const nearRiver = (point, room) => distanceToLine(point, river) < room;
+    const parts = [];
+    // Fields in a patchwork, each ploughed one way; a wood here and there.
+    for (let y = -6; y < 206; y += 24) {
+      for (let x = -8; x < 328; x += 32) {
+        const middle = [x + 16, y + 12];
+        if (inside(middle) < 1.35 || nearRiver(middle, 14) || nearRoad(middle, 7)) continue;
+        if (random() < 0.22) {
+          for (let tree = 0; tree < 7; tree += 1) {
+            parts.push(`<circle class="scene-art-tree" cx="${fixed(x + 4 + random() * 24)}" cy="${fixed(y + 3 + random() * 18)}" r="${fixed(2.4 + random() * 1.8)}"/>`);
+          }
+          continue;
+        }
+        const furrows = [];
+        const across = random() < 0.5;
+        for (let step = 4; step < (across ? 28 : 20); step += 3) {
+          furrows.push(across ? `M${x + 2 + step} ${y + 2}v18` : `M${x + 2} ${y + 2 + step}h28`);
+        }
+        parts.push(`<rect class="scene-art-field" x="${x + 2}" y="${y + 2}" width="28" height="20" rx="1"/>`
+          + `<path class="scene-art-furrow" d="${furrows.join('')}"/>`);
+      }
+    }
+    parts.push(`<path class="scene-art-bank" d="${smoothPath(river)}"/><path class="scene-art-river" d="${smoothPath(river)}"/>`);
+    for (const road of roads) {
+      const path = smoothPath(road);
+      parts.push(`<path class="scene-art-road-edge" d="${path}"/><path class="scene-art-road" d="${path}"/>`);
+    }
+    // Houses: in rings inside the wall, facing the streets, and along the
+    // roads outside it, fewer the further out.
+    const houses = [];
+    const house = (point, angle, width, depth) => houses.push(
+      `<rect class="scene-art-house" x="${fixed(-width / 2)}" y="${fixed(-depth / 2)}" width="${fixed(width)}" height="${fixed(depth)}" `
+      + `transform="translate(${fixed(point[0])} ${fixed(point[1])}) rotate(${fixed(angle * 180 / Math.PI)})"/>`);
+    // Two rows back to back between each pair of ring lanes (at 0.5 and
+    // 0.78 of the way to the wall), so the old town reads as blocks.
+    for (const ring of [0.25, 0.36, 0.6, 0.7, 0.86]) {
+      const count = Math.round(ring * 50);
+      for (let index = 0; index < count; index += 1) {
+        const angle = (index + random() * 0.35) / count * Math.PI * 2;
+        const reach = ring + (random() - 0.5) * 0.025;
+        const point = [centre[0] + Math.cos(angle) * 72 * reach, centre[1] + Math.sin(angle) * 48 * reach];
+        if (nearRoad(point, 5) || nearRiver(point, 13) || random() < 0.1) continue;
+        const width = random() < 0.12 ? 10 + random() * 3 : 5.5 + random() * 3;
+        house(point, angle + Math.PI / 2, width, 4.5 + random() * 2);
+      }
+    }
+    for (const road of roads) {
+      const [, bend, end] = road;
+      for (let share = 0.3; share < 1; share += 0.045) {
+        const point = share < 0.5
+          ? [centre[0] + (bend[0] - centre[0]) * share * 2, centre[1] + (bend[1] - centre[1]) * share * 2]
+          : [bend[0] + (end[0] - bend[0]) * (share - 0.5) * 2, bend[1] + (end[1] - bend[1]) * (share - 0.5) * 2];
+        const ahead = share < 0.5 ? bend : end, behind = share < 0.5 ? centre : bend;
+        const angle = Math.atan2(ahead[1] - behind[1], ahead[0] - behind[0]);
+        const far = inside(point);
+        if (far < 0.95 || random() < (far - 1) * 0.55) continue;
+        for (const side of [-1, 1]) {
+          const at = [point[0] + Math.cos(angle + Math.PI / 2) * 6.5 * side, point[1] + Math.sin(angle + Math.PI / 2) * 6.5 * side];
+          if (!nearRiver(at, 12) && random() > 0.2) house(at, angle, 6 + random() * 3, 4.5 + random() * 2);
+        }
+      }
+    }
+    parts.push(houses.join(''));
+    parts.push(`<path class="scene-art-wall" d="${smoothPath(towers, true)}"/>`);
+    parts.push(towers.map(([x, y]) => `<circle class="scene-art-tower" cx="${fixed(x)}" cy="${fixed(y)}" r="3"/>`).join(''));
+    // The market, open, with its hall on the square.
+    parts.push(`<circle class="scene-art-square" cx="${centre[0]}" cy="${centre[1]}" r="10"/>`
+      + `<rect class="scene-art-hall" x="${centre[0] - 5}" y="${centre[1] - 3}" width="10" height="6" rx=".6"/>`);
+    return `<rect class="scene-art-ground" width="320" height="200"/>${parts.join('')}`;
+  }
+
+  /* A map of the author's own, laid on the scene's grid: a hand-drawn
+     cave on its sheet, turned a little as a scan comes, the frame that
+     fits it and the grid it is fitted to over it, with a saved scene's
+     sheet under it. */
+  function importPicture() {
+    const random = seededRandom(2207);
+    const chambers = [[52, 46, 24], [104, 70, 30], [156, 44, 20], [150, 100, 19], [60, 100, 17]];
+    const passages = [[0, 1], [1, 2], [1, 3], [1, 4], [2, 3]];
+    const halls = chambers.map(([x, y, radius]) => blob(random, x, y, radius));
+    const tunnels = passages.map(([from, to]) => {
+      const [ax, ay] = chambers[from], [bx, by] = chambers[to];
+      const bend = [(ax + bx) / 2 + (random() - 0.5) * 14, (ay + by) / 2 + (random() - 0.5) * 14];
+      return smoothPath([[ax, ay], bend, [bx, by]]);
+    });
+    // The rock's hatching, short strokes out from every wall.
+    const hatches = [];
+    for (const [x, y, radius] of chambers) {
+      for (let index = 0; index < 30; index += 1) {
+        const angle = random() * Math.PI * 2;
+        const from = radius * (0.95 + random() * 0.1), to = from + 4 + random() * 5;
+        const lean = (random() - 0.5) * 0.5;
+        hatches.push(`M${fixed(x + Math.cos(angle) * from)} ${fixed(y + Math.sin(angle) * from * 0.86)}`
+          + `L${fixed(x + Math.cos(angle + lean) * to)} ${fixed(y + Math.sin(angle + lean) * to * 0.86)}`);
+      }
+    }
+    const floor = halls.map(path => `<path d="${path}"/>`).join('')
+      + tunnels.map(path => `<path class="is-tunnel" d="${path}"/>`).join('');
+    const squares = [];
+    for (let step = 8; step < 196; step += 8) squares.push(`M${step} 0v136`);
+    for (let step = 8; step < 136; step += 8) squares.push(`M0 ${step}h196`);
+    const pillars = [[94, 62], [114, 62], [94, 80], [114, 80]]
+      .map(([x, y]) => `<circle class="scene-art-pillar" cx="${x}" cy="${y}" r="2.4"/>`).join('');
+    const stairs = [0, 1, 2, 3, 4].map(step => `M${146 + step * 3} 94v12`).join('');
+    const cave = `<g transform="translate(62 32) rotate(-3 98 68)">`
+      + `<rect class="scene-art-sheet" width="196" height="136" rx="1.5"/>`
+      + `<path class="scene-art-hatch" d="${hatches.join('')}"/>`
+      + `<g class="scene-art-cave-wall">${floor}</g><g class="scene-art-cave-floor">${floor}</g>`
+      + `<path class="scene-art-cave-grid" d="${squares.join('')}" mask="url(#scene-art-floor)"/>`
+      + `<mask id="scene-art-floor" maskUnits="userSpaceOnUse" x="0" y="0" width="196" height="136"><g fill="#fff" stroke="#fff">${floor}</g></mask>`
+      + `<ellipse class="scene-art-pool" cx="52" cy="48" rx="10" ry="6.5"/>`
+      + pillars + `<path class="scene-art-stairs" d="${stairs}"/></g>`;
+    // The scene grid the map is fitted to, and the frame that fits it.
+    const grid = [];
+    for (let x = 58; x <= 262; x += 12) grid.push(`M${x} 22V178`);
+    for (let y = 22; y <= 178; y += 12) grid.push(`M58 ${y}H262`);
+    const handles = [[58, 22], [262, 22], [58, 178], [262, 178]]
+      .map(([x, y]) => `<rect class="scene-art-handle" x="${x - 3.5}" y="${y - 3.5}" width="7" height="7" rx="1"/>`).join('');
+    return `<rect class="scene-art-desk" width="320" height="200"/>`
+      + `<rect class="scene-art-sheet is-under" x="74" y="26" width="196" height="136" rx="1.5" transform="rotate(5 172 94)"/>`
+      + cave
+      + `<path class="scene-art-fit-grid" d="${grid.join('')}"/>`
+      + `<rect class="scene-art-fit" x="58" y="22" width="204" height="156"/>${handles}`;
+  }
+
+  function drawStarterPictures() {
+    const drawings = {settlement: settlementPicture, import: importPicture};
+    for (const picture of document.querySelectorAll('[data-starter-picture]')) {
+      picture.innerHTML = drawings[picture.dataset.starterPicture]?.() || '';
+    }
+  }
+  drawStarterPictures();
   const importPopup = node('scene-import-popup');
   node('scene-import-open').addEventListener('click', () => importPopup.showModal());
   node('scene-import-close').addEventListener('click', () => importPopup.close());

@@ -1141,6 +1141,12 @@ since Delta V16.
   ruled with the grid your size gives them, beside the scene's name and
   size, and the separate "Set up a blank scene" card that led to the same
   form is gone.
+- Campaign template cards on a flat world, a region or a disc now show
+  that world's own map round the town each campaign starts in, with its
+  start and destination marked, instead of an empty band; and the Scene
+  maps page's Settlement and Bring your map cards are drawn pictures of a
+  walled river town and of a hand-drawn cave fitted to the scene grid,
+  matching the canvases above them in light and dark themes.
 - The tabletop's tools are four groups of icons (move and measure, reveal
   and cover, mark the table, map view), each naming itself and saying what
   it does when you point at it, with the chosen tool's settings after them,
