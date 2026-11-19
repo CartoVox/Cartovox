@@ -416,7 +416,18 @@
         const value = settings();
         const current = () => mine === refreshing && opened === version && world === worldId();
         try {
-          const pkg = await (context.busy ? context.busy(() => fetchLayers(value, only)) : fetchLayers(value, only));
+          const draw = async () => {
+            const partial = await fetchLayers(value, only);
+            if (only && current() && (partial.header.width !== held.info.width
+                || partial.header.height !== held.info.height)) {
+              // Adding layers can lower the server's per-preview memory cap.
+              // The layers we already hold were drawn on a different grid.
+              only = null;
+              return fetchLayers(value);
+            }
+            return partial;
+          };
+          const pkg = await (context.busy ? context.busy(draw) : draw());
           if (!current()) return;
           install(world, value, pkg, Boolean(only));
           update();
@@ -429,10 +440,11 @@
          the server, once the author pauses, for anything they cannot. A
          preview nobody can see is not redrawn: `redraw: false` lets the
          preview go instead, as it did before it was live. */
-      function update({redraw = true} = {}) {
+      function update({redraw = true, sizeOnly = false} = {}) {
         if (!held) return 'inactive';
         const value = settings();
         if (held.world !== worldId()) { reset(); return 'inactive'; }
+        if (sizeOnly && value.width === held.value.width && !timer) return 'instant';
         const loose = geometryKey(value, held.info, false) === held.looseKey;
         const strict = loose && geometryKey(value, held.info, true) === held.strictKey;
         if (!strict && !redraw) { reset(); return 'inactive'; }

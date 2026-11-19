@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import pytest
 from pathlib import Path
 from unittest.mock import patch
 
@@ -330,10 +331,11 @@ def test_world_actions_validate_the_world_and_keep_error_contracts(tmp_path):
 
 def test_render_studio_and_tester_report_sync_actions(tmp_path):
     world = _world(tmp_path)
-    plan = {"base": "full", "_private": 1, "honesty": {"statement": "s"}}
+    plan = {"base": "full", "_private": 1, "honesty": {"statement": "s"},
+            "resolution": {"width": 2048, "height": 1024}, "layers": []}
     with patch("world.render_studio.plan", return_value=plan):
         response = _world_action(tmp_path, "render-studio/plan", {})
-    assert response.body == {"base": "full", "honesty": {"statement": "s"}}
+    assert response.body == {key: value for key, value in plan.items() if key != "_private"}
     with patch("world.render_studio.plan",
                side_effect=FileNotFoundError("no archive")):
         response = _world_action(tmp_path, "render-studio/plan", {})
@@ -345,12 +347,13 @@ def test_render_studio_and_tester_report_sync_actions(tmp_path):
                   return_value=str(renders)), \
             patch("world.render_studio.preview", side_effect=lambda _world,target,**_kwargs: Path(target).write_bytes(b"png preview")) as preview:
         response = _world_action(tmp_path, "render-studio/preview",
-                                 {"resolution": "2k"})
+                                 {"resolution": "2k", "width": 1800})
     assert isinstance(response, BinaryResponse)
     assert response.body == b"png preview"
     assert not Path(preview.call_args.args[1]).exists()
     assert response.content_type == "image/png"
     assert preview.call_args.kwargs["resolution"] == "2k"
+    assert preview.call_args.kwargs["width"] == 1800
 
     with patch("world.tester_report.build",
                return_value={"expected": "x"}) as build, \
@@ -423,6 +426,21 @@ def test_history_routes_validate_ids_and_report_missing(tmp_path):
     assert isinstance(preview, JsonResponse) is False
 
 
+def test_preview_memory_cap_applies_to_the_whole_live_stack():
+    from studio_routes.world_actions import _preview_width
+
+    plan = {"resolution": {"width": 4096, "height": 2048}, "layers": [None] * 32}
+    width = _preview_width({"width": 12000}, plan)
+    assert 1024 < width < 4096
+    assert (width ** 2 // 2) * (64 + 12 * 32) <= 512 * 1024 ** 2
+    assert _preview_width({"width": 12000, "only": ["land"]}, plan) == width
+    assert _preview_width({}, plan) == 1024
+    assert _preview_width({"width": 777}, plan) == 776
+    for invalid in (True, -1, 0, 1.2, "256", None):
+        with pytest.raises(ValueError, match="positive whole number"):
+            _preview_width({"width": invalid}, plan)
+
+
 def test_render_previews_do_not_share_files_between_concurrent_requests(tmp_path):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
@@ -433,7 +451,8 @@ def test_render_previews_do_not_share_files_between_concurrent_requests(tmp_path
         targets.append(target)
         Path(target).write_bytes(options['base'].encode())
         barrier.wait(timeout=10)
-    with patch('world.render_studio.plan',return_value={}), patch('world.render_studio.preview',side_effect=preview), ThreadPoolExecutor(2) as pool:
+    plan = {'resolution': {'width': 4096, 'height': 2048}, 'layers': []}
+    with patch('world.render_studio.plan',return_value=plan), patch('world.render_studio.preview',side_effect=preview), ThreadPoolExecutor(2) as pool:
         first=pool.submit(_world_action,tmp_path,'render-studio/preview',{'base':'full'})
         second=pool.submit(_world_action,tmp_path,'render-studio/preview',{'base':'mono'})
         assert first.result().body==b'full'

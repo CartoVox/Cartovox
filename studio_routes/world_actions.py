@@ -692,6 +692,24 @@ def post_render_studio_plan(_world_id: str, world_dir: str, body: Body,
                          if not key.startswith("_")})
 
 
+def _preview_width(body: Body, plan: Mapping[str, Any]) -> int:
+    from world.render_studio import resolution_width
+
+    requested = body.get("width", 1024)
+    if type(requested) is not int or requested < 1:
+        raise ValueError(Text("Enter a positive whole number for the preview width."))
+    output = resolution_width(body.get("resolution") or "4k")
+    size = plan["resolution"]
+    # Size the entire composition even for a one-layer update. Allow for the
+    # raw, packed and prepared RGBA layers and two floating-point composites.
+    bytes_per_pixel = 64 + 12 * len(plan["layers"])
+    pixel_budget = (512 * 1024 ** 2) // bytes_per_pixel
+    limit = math.isqrt(pixel_budget * output ** 2 // (size["width"] * size["height"]))
+    if limit < 256:
+        raise ValueError(Text("This sheet is too tall for a preview. Choose a wider canvas."))
+    return resolution_width(min(max(256, requested), output, limit, 4096))
+
+
 def post_render_studio_preview(_world_id: str, world_dir: str, body: Body,
                                _context: Context) -> RouteResponse:
     from world import render_studio as render_studio_mod
@@ -700,7 +718,7 @@ def post_render_studio_preview(_world_id: str, world_dir: str, body: Body,
     # The sheet is planned twice, to refuse a bad request and to draw it;
     # inside shared_reads its files and the map's lore are read once.
     with shared_reads():
-        _plan, error = render_studio_plan(world_dir, body)
+        plan, error = render_studio_plan(world_dir, body)
         if error is not None:
             return error
         # Each concurrent composition/background request owns its preview bytes.
@@ -708,7 +726,7 @@ def post_render_studio_preview(_world_id: str, world_dir: str, body: Body,
         try:
             with tempfile.TemporaryDirectory(prefix="atlas-render-preview-") as scratch:
                 target = os.path.join(scratch, "preview.png")
-                render_studio_mod.preview(world_dir, target, width=1024,
+                render_studio_mod.preview(world_dir, target, width=_preview_width(body, plan),
                                           **render_studio_options(body))
                 with open(target, "rb") as handle:
                     image = handle.read()
@@ -735,7 +753,7 @@ def post_render_studio_preview_layers(_world_id: str, world_dir: str, body: Body
     # The sheet is planned twice, to refuse a bad request and to draw it;
     # inside shared_reads its files and the map's lore are read once.
     with shared_reads():
-        _plan, error = render_studio_plan(world_dir, body)
+        plan, error = render_studio_plan(world_dir, body)
         if error is not None:
             return error
         only = body.get("only")
@@ -745,7 +763,7 @@ def post_render_studio_preview_layers(_world_id: str, world_dir: str, body: Body
         deflate = body.get("encoding") == "deflate"
         try:
             header, sheets = render_studio_mod.preview_layers(
-                world_dir, width=1024, only=only, **render_studio_options(body))
+                world_dir, width=_preview_width(body, plan), only=only, **render_studio_options(body))
         except (OSError, ValueError) as exc:
             return JsonResponse(error_body(exc), 400)
     parts = []

@@ -147,7 +147,7 @@
       const liveTools = typeof module !== 'undefined' && module.exports
         ? null : globalThis.AtlasRenderLivePreview;
       const live = liveTools?.create({
-        settings: () => lettered(payload()),
+        settings: () => previewSettings(payload()),
         worldId: () => state.activeWorldId,
         setTimeout: startTimer, clearTimeout: stopTimer,
         async fetchLayers(body) {
@@ -306,6 +306,20 @@
       function lettered(settings) {
         const language = globalThis.AtlasInterfaceLanguage?.language?.() || 'en';
         return {...settings, language};
+      }
+
+      function previewSettings(settings) {
+        const value = lettered(settings);
+        const map = doc.getElementById?.('map-viewport')?.getBoundingClientRect?.();
+        if (context.sceneOnly || !map?.width) return value;
+        const panel = doc.getElementById?.('render-studio')?.getBoundingClientRect?.();
+        const available = Math.max(280, map.right - Math.max(map.left, (panel?.right || 0) + 8));
+        const density = doc.defaultView?.devicePixelRatio || 1;
+        // Round up to a small bucket so a single CSS pixel of movement does
+        // not discard a whole set of layers. Swatches keep their own size.
+        const output = studio.catalog?.resolutions?.find(row => row.id === settings.resolution)?.width
+          || Number(settings.resolution) || 4096;
+        return {...value, width: Math.min(output, 4096, Math.max(1024, 64 * Math.ceil(available * density / 64)))};
       }
 
       function payload() {
@@ -761,7 +775,7 @@
         const response = await request(
           `/api/worlds/${encodeURIComponent(worldId)}/render-studio/preview`,
           { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(lettered(settingsOverride || payload())) });
+            body: JSON.stringify(previewSettings(settingsOverride || payload())) });
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
           throw new Error(data.error || t('the preview could not be drawn'));
@@ -1428,7 +1442,10 @@
           // Render Studio closing takes its stage with it.
           else { closePreviewStage(); stageDismissed = false; }
         });
-        listen(doc.defaultView, 'resize', () => { placePreviewStage(); fitStageImage(); });
+        listen(doc.defaultView, 'resize', () => {
+          placePreviewStage(); fitStageImage();
+          if (previewStageOpen() && live?.active()) live.update({sizeOnly: true});
+        });
         // A new sheet (another size, a regional window) refits the stage.
         listen(doc.getElementById?.('render-preview-img'), 'load', fitStageImage);
         listen(doc.getElementById?.('render-resolution'), 'change', event => {

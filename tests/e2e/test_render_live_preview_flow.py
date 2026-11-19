@@ -64,6 +64,7 @@ TWEAK = """async ([label, value]) => {
 
 def test_a_colour_tweak_repaints_the_preview_without_the_server(atlas_page):
     page = _open_render(atlas_page)
+    page.locator("#render-preview-stage-body #render-preview-img").wait_for(state="visible", timeout=90000)
     drawn = []
     page.on("request", lambda request: drawn.append(request)
             if request.url.endswith("/render-studio/preview-layers") else None)
@@ -72,24 +73,28 @@ def test_a_colour_tweak_repaints_the_preview_without_the_server(atlas_page):
         reach(page, "#render-recipe").select_option(recipe)
         before = page.locator("#render-preview-img").get_attribute("src")
         started = time.perf_counter()
-        with page.expect_response(lambda response: response.url.endswith("/render-studio/preview-layers"),
+        with page.expect_response(lambda response: response.url.endswith("/render-studio/preview-layers")
+                                  and "only" not in response.request.post_data_json,
                                   timeout=60000) as answer:
-            page.locator("#btn-render-preview").click()
+            reach(page, "#btn-render-preview").click()
         page.wait_for_function("""before => {
           const image = document.getElementById('render-preview-img');
           return image.src !== before && image.dataset.liveState === 'painted' && image.complete
-            && image.naturalWidth === 1024 && !document.getElementById('btn-render-preview').hasAttribute('aria-busy');
+            && image.naturalWidth > 0 && !document.getElementById('btn-render-preview').hasAttribute('aria-busy');
         }""", arg=before, timeout=60000)
         layers_ms = (time.perf_counter() - started) * 1000
         body = json.loads(answer.value.request.post_data)
         body.pop("encoding", None)
+        assert body["width"] >= 1024
         difference = dict(page.evaluate(COMPARE, body), layersMs=layers_ms)
         assert difference["size"][:2] == difference["size"][2:]
+        assert difference["size"][0] == body["width"]
         assert difference["mean"] < 2 and difference["p99"] < 12, (recipe, difference)
         report[recipe] = difference
 
     # The larger preview stands beside the panel while the author styles layers.
-    page.locator("#btn-render-preview-large").click()
+    if page.locator("#render-preview-stage").is_hidden():
+        reach(page, "#btn-render-preview-large").click()
     page.locator("#render-preview-stage-body #render-preview-img").wait_for(state="visible")
     # Colour, opacity and blend are laid on in the browser: no new layers.
     row = page.locator('[data-layer-id="coastline"]')
@@ -140,3 +145,21 @@ def test_a_colour_tweak_repaints_the_preview_without_the_server(atlas_page):
     assert len(drawn) == count
     print("live preview", json.dumps({"diff": report, "after_tweak": difference,
                                       "tweaks": timings}))
+
+
+@pytest.mark.viewports('desktop', reason='measure the stage on a Retina desktop and after resizing')
+@pytest.mark.parametrize('pixel_ratio', [2])
+def test_composition_follows_the_stage_in_device_pixels(atlas_page, pixel_ratio):
+    page = _open_render(atlas_page)
+    image = page.locator('#render-preview-stage-body #render-preview-img')
+    image.wait_for(state='visible', timeout=90000)
+    page.wait_for_function('document.querySelector("#render-preview-img").naturalWidth > 1024')
+    before = image.evaluate('el => [el.naturalWidth, el.getBoundingClientRect().width]')
+    assert before[0] >= before[1] * pixel_ratio - 1, before
+    page.set_viewport_size({'width': 1080, 'height': 800})
+    page.wait_for_function('width => { const image = document.querySelector("#render-preview-img"); '
+                           'return image.complete && image.naturalWidth > 0 && image.naturalWidth < width; }',
+                           arg=before[0], timeout=90000)
+    after = image.evaluate('el => [el.naturalWidth, el.getBoundingClientRect().width]')
+    assert after[0] >= after[1] * pixel_ratio - 1, after
+    print('Render Studio raster and displayed widths at 2x:', before, after)

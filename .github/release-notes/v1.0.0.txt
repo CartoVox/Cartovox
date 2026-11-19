@@ -791,6 +791,10 @@ since Delta V16.
 
 ## Render Studio
 
+- The composition preview draws for the width and pixel density of your screen.
+  Coastlines and lettering stay sharp on larger displays, and sheets with many
+  layers use a smaller preview to keep memory use in check.
+
 - Render Studio sheets draw their coasts as the World map does: a crisp,
   hand-drawn edge that gains detail the larger you render, with the coastline
   ink lying exactly on the edge of the land instead of a pale rim apart from
