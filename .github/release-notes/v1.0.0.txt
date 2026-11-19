@@ -426,6 +426,8 @@ since Delta V16.
 
 ## Maps and exports
 
+- If a sharper map fails to load, the last complete drawing stays visible.
+  The map tells you when it is showing the saved image.
 - The World map's data maps are drawn as finely as its relief. Biomes,
   Köppen climates, languages and the other class maps have smooth class
   edges and coasts from the first whole-world view, not cell steps. Annual

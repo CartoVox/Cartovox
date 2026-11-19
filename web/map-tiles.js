@@ -260,7 +260,6 @@
       if (!layer) {
         layer = doc.createElement('div'); layer.className = 'map-sharp-layer';
         layer.setAttribute('aria-hidden', 'true');
-        node('map-container').appendChild(layer);
       }
       // A translation, not left and top: a layout offset is rounded, and past
       // the deep zoom (town plans) that fraction of a pixel is a street.
@@ -325,7 +324,11 @@
         // Drawn while they loaded, perhaps at a zoom that has since moved on.
         fit(ready, rect);
         ink(ready);
-        layer.replaceChildren(ready); group = ready; groupOffset = batch.offset;
+        // Publish only a complete batch. A first failed request leaves the
+        // saved picture visible without an empty tile overlay.
+        layer.replaceChildren(ready);
+        if (!group) node('map-container').appendChild(layer);
+        group = ready; groupOffset = batch.offset;
         layer.dataset.inkZoom = String(state.mapZoom || 1);
         layer.dataset.level = batch.level;
         const columns = Number(view.resolution.simulation_dimensions?.width);
@@ -364,6 +367,10 @@
         if (failures >= TRIES) {
           clear();
           failedRevision = `${view.id}:${revision}`;
+        }
+        if (group) {
+          context.setStatus('');
+        } else {
           context.setStatus(t('Could not sharpen this region; showing the saved map'), 'error');
         }
         state.mapTilesLost = true;

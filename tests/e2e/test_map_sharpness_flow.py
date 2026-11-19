@@ -150,9 +150,10 @@ def test_failed_tiles_keep_a_usable_saved_map(atlas_page):
     page.route('**/map-tile?**', reject)
     atlas_page.open_fixture_world()
     _plain(atlas_page)
-    page.wait_for_function("""() => !state.mapDetailPending
+    page.wait_for_function("""() => state.mapTilesLost && !state.mapDetailPending
       && document.querySelector('#active-map-img').complete
       && document.querySelector('#active-map-img').naturalWidth > 0
+      && document.querySelector('#map-detail-status').textContent.includes('showing the saved map')
       && !document.querySelector('.map-sharp-layer')""",
       timeout=90_000)
     assert rejected
