@@ -404,16 +404,16 @@ def test_a_world_another_generator_made_is_said_before_the_rebuild(atlas_page):
     page = open_sculpt(atlas_page)
     statement = page.locator('#sculpt-preview-statement').inner_text()
     assert statement.startswith('Drawn on the saved map')
-    assert 'Made with an earlier Delta build' in statement
+    assert 'Made with an earlier CartoVox build' in statement
     page.get_by_label('Sculpt tool', exact=True).select_option('mountain'); place(page)
     page.locator('#sculpt-open-edits').click()
     notice = page.locator('#editor-edit-plan .edit-plan-generator')
     notice.wait_for()
-    assert 'Made with an earlier Delta build.' in notice.inner_text()
+    assert 'Made with an earlier CartoVox build.' in notice.inner_text()
 
     page.locator('#btn-apply-resimulate').click()
     text = wait_review(page)
-    assert text.startswith('Made with an earlier Delta build. Rebuilding with ')
+    assert text.startswith('Made with an earlier CartoVox build. Rebuilding with ')
     assert 'terrain, water or climate may change' in text
     assert page.locator('#text-input-title').inner_text() == (
         'Re-simulate this world with the current generator?')
