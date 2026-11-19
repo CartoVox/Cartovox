@@ -125,6 +125,17 @@ def generated(tmp_path, small_tiles):  # noqa: F811
     cv._TILES.clear()
 
 
+def test_relief_stays_readable_while_the_continent_awaits_an_update(generated):
+    world = str(generated)
+    path = Path(cn.record_path(world, 1))
+    record = json.loads(path.read_text())
+    expected = cv.render_tile(world, 1, "relief", 0, 0, 0)
+    record["world"]["generation_digest"] = "previous-generation"
+    path.write_text(json.dumps(record))
+    assert cn.continent_record(world, 1)["status"] == "out_of_date"
+    assert cv.render_tile(world, 1, "relief", 0, 0, 0) == expected
+
+
 def test_continent_field_source_reads_the_tiles_and_resamples_the_world_between(generated):
     world = generated
     source = ContinentFieldSource(WorldFieldSource(str(world)), 1)

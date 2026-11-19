@@ -401,7 +401,9 @@ class ContinentFieldSource(FieldSource):
         from .continent_generation import stored_fields
         from .continents import continent_record
         record = continent_record(self.world_dir, self.number)
-        if record.get("status") not in ("generated", "partial"):
+        # A rebuilt world can be ahead of its open continent. Its saved tiles
+        # remain readable while the update replaces them one by one.
+        if record.get("status") not in ("generated", "partial", "out_of_date"):
             return frozenset()
         return frozenset(stored_fields()) | self.world_detail_fields | frozenset(self._settled())
 
