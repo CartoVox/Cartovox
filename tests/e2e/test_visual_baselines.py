@@ -119,7 +119,7 @@ def test_screens_match_their_recorded_baselines(atlas_page, screen, request):
     ids=[row[0] for row in SCREENS if row[0] in LIGHT_SCREENS])
 def test_screens_match_their_recorded_baselines_in_parchment_light(
         atlas_page, screen):
-    _photograph_and_compare(atlas_page, screen, theme="parchment-light")
+    _photograph_and_compare(atlas_page, screen, theme="light")
 
 
 def test_every_light_screen_is_a_screen():
@@ -127,24 +127,10 @@ def test_every_light_screen_is_a_screen():
     assert set(LIGHT_SCREENS) <= names, set(LIGHT_SCREENS) - names
 
 
-def _apply_theme(page, theme):
-    """Switch the theme the way the settings dialog's live preview does.
-
-    The attribute is the whole contract (app-settings.js resolves a choice to
-    it, and every token block keys on it), so this photographs what an
-    author who picked the theme sees, without a reload between screens.
-    """
-    page.evaluate("""theme => {
-      const root = document.documentElement;
-      root.setAttribute('data-app-theme', theme);
-      root.style.colorScheme = theme === 'parchment-light' ? 'light' : 'dark';
-    }""", theme)
-    page.wait_for_function(
-        "theme => document.documentElement.getAttribute('data-app-theme') === theme",
-        arg=theme)
-
-
-def _photograph_and_compare(atlas_page, screen, theme=None):
+def _photograph_and_compare(atlas_page, screen, theme="dark"):
+    # Set the actual preference before opening the screen. Its palette,
+    # canvases and selected theme must agree even when the OS uses light.
+    atlas_page.set_theme(theme)
     name, surface, needs = screen
     workspace, tab = surface or (None, None)
     if needs in NEEDS_WORLD:
@@ -167,6 +153,16 @@ def _photograph_and_compare(atlas_page, screen, theme=None):
         atlas_page.open_world_tool("#btn-open-render")
         page.locator('#render-art-direction option[value="engraved"]').wait_for(
             state="attached")
+        page.locator('#render-preview-stage-body #render-preview-img').wait_for(
+            state="visible", timeout=MAP_DRAW_TIMEOUT)
+    # These workspaces open directly onto a composed sheet. Its pixels must
+    # be decoded before capturing either the full stage or a compact layout.
+    if name in ("world-atlas", "world-render"):
+        image_id = "atlas-plate-img" if name == "world-atlas" else "render-preview-img"
+        page.wait_for_function("""id => {
+          const image = document.getElementById(id);
+          return image?.complete && image.naturalWidth > 0;
+        }""", arg=image_id, timeout=MAP_DRAW_TIMEOUT)
     if needs == "scene":
         # Scene Studio is its own page. One new, empty scene: the list, the
         # canvas, the task rail and the inspector, and nothing drawn yet.
@@ -228,9 +224,8 @@ def _photograph_and_compare(atlas_page, screen, theme=None):
         page.wait_for_function("""() => [...document.querySelectorAll(
           '#archive-grid .card-media img')].every(img => img.complete && img.naturalWidth)
         """)
-    if theme:
-        _apply_theme(page, theme)
-        name = f"{name}-{theme.split('-')[0]}"
+    if theme == "light":
+        name = f"{name}-parchment"
     settle(page)
     if screen[0] in ('world-map', 'world-sculptor', 'world-render'):
         # These views now sharpen asynchronously. Compare the completed

@@ -78,6 +78,7 @@ def test_every_view_style_and_projection_draws_on_a_continent(atlas_page):
     if cn.continent_record(str(world_dir), number).get("status") != "generated":
         gen.generate(str(world_dir), number, workers=1)
     atlas_page.reload()
+    atlas_page.set_theme("dark")
     page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
     page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
     atlas_page.wait_for_map_ready()
