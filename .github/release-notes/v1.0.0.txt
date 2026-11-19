@@ -685,6 +685,10 @@ since Delta V16.
 
 ## Editing a built world
 
+- A terrain edit rebuilt locally leaves deltas, sandbars, lagoons and reefs
+  more than about 300 km from your edit exactly as they were, and cuts lake
+  outlets near it once. A whole rebuild brings their shape up to date with
+  the rivers' new load.
 - Refreshing a rebuild draft keeps its open identity and reference reviews
   in place and tells you when the saved decisions have finished loading.
 - The Settlement tool shows tenths of a percent when explaining a refused site,
@@ -879,6 +883,11 @@ since Delta V16.
 
 ## Speed and memory
 
+- "Rebuild locally" after a terrain edit finishes about four seconds sooner
+  on a Quick world (about 16 s instead of 20 s on a recent Mac under load,
+  against about 24 s for a whole rebuild): the coast far from your edit is
+  kept rather than rebuilt, lake outlets are cut in one pass, and the air
+  over your edit is worked out while its lakes settle.
 - On computers with spare memory and cores, city plans and data maps draw
   at the same time. Low memory draws them one at a time. Settings now has
   a Performance section for the atlas memory allowance and optional Metal
