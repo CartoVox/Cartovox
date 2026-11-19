@@ -88,6 +88,7 @@ def test_finer_than_the_grid_the_coast_falls_between_cells():
       for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) ramp[r * W + c] = c < 32 ? 300 : -300;
       const sculpt = new LiveSculpt({ engine, canvas: canvas(), detailCanvas: canvas(), projection: () => null });
       sculpt.adopt({ width: W, height: H, radius_km: 6100 }, ramp);
+      sculpt.setOperations([{ ...FOREST, path: [{lat: 0, lon: -5}, {lat: 0, lon: 5}] }]);
       sculpt.cancelWater();
       sculpt.layout({ width: W, height: H });
       const shown = sculpt.layoutDetail({ x0: 0.25, y0: 0.25, x1: 0.75, y1: 0.75, width: 320, height: 160, pixelRatio: 1 });
@@ -96,13 +97,16 @@ def test_finer_than_the_grid_the_coast_falls_between_cells():
       for (let x = 0; x < 320; x++) land.push(sculpt.detailMask[row * 320 + x] === 0 ? 1 : 0);
       clearTimeout(sculpt.waterTimer);
       console.log(JSON.stringify({ shown, size: [sculpt.detailCanvas.width, sculpt.detailCanvas.height],
-                                   firstSea: land.indexOf(0) }));
+                                   firstSea: land.indexOf(0),
+                                   paintedLand: land.some((dry, x) => dry && sculpt.detailImage.data[(row * 320 + x) * 4 + 3]),
+                                   paintedSea: land.some((dry, x) => !dry && sculpt.detailImage.data[(row * 320 + x) * 4 + 3]) }));
     """)
     assert out["shown"] and out["size"] == [320, 160]
     # Columns 16..48 span 320 pixels, 10 a cell; cells 31 and 32 meet at the
     # boundary between them, pixel 160. The datum is crossed half way
     # between their centres, at that boundary, not a cell earlier or later.
     assert abs(out["firstSea"] - 160) <= 1
+    assert out["paintedLand"] and not out["paintedSea"]
 
 
 @pytest.mark.parametrize("projection", ["equirectangular", "turned", "mollweide"])

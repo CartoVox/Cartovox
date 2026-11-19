@@ -813,6 +813,7 @@
           gx: new Float32Array(grid.size),
           gy: new Float32Array(grid.size),
           lowWet: new Uint8Array(grid.size),
+          reliefAlpha: new Uint8ClampedArray(grid.size),
           share: new Float32Array(grid.size),
         };
         r0 = 0;
@@ -902,8 +903,10 @@
           // A shoreline that changed sides needs the full new land or water.
           const wasLand = this.saved[i] > 0 || Boolean(hollow && hollow[i]);
           const moved = Math.abs(value - this.saved[i]);
-          const reliefAlpha = moved > CHANGE_EPSILON_M ? Math.min(220, 60 + 5 * Math.sqrt(moved)) : 0;
-          colour[o + 3] = land !== wasLand ? 255 : Math.max(reliefAlpha, 190 * Math.min(1, Math.abs(share[i])));
+          const reliefAlpha = land !== wasLand ? 255
+            : moved > CHANGE_EPSILON_M ? Math.min(220, 60 + 5 * Math.sqrt(moved)) : 0;
+          this.cells.reliefAlpha[i] = reliefAlpha;
+          colour[o + 3] = reliefAlpha;
           if (woodland && land) this.hatchWoodland(colour, o, share[i], r + c, r - c, period, band, false);
         }
       }
@@ -931,6 +934,7 @@
         }
         return;
       }
+      colour[o + 3] = Math.max(colour[o + 3], 190 * Math.min(1, strength));
       colour[o] += (tone[0] - colour[o]) * mix;
       colour[o + 1] += (tone[1] - colour[o + 1]) * mix;
       colour[o + 2] += (tone[2] - colour[o + 2]) * mix;
@@ -1359,10 +1363,10 @@
         data[o] = (tone ? tone[0] : ramp.table[k]) * factor;
         data[o + 1] = (tone ? tone[1] : ramp.table[k + 1]) * factor;
         data[o + 2] = (tone ? tone[2] : ramp.table[k + 2]) * factor;
-        // Sample the same edit footprint as the whole-plate canvas.
-        const colours = this.colour;
-        data[o + 3] = colours[a * 4 + 3] * wa + colours[b * 4 + 3] * wb
-          + colours[c * 4 + 3] * wc + colours[d * 4 + 3] * wd;
+        // Terrain opacity interpolates across cells. Woodland is applied
+        // after the pixel has been identified as land or water.
+        const alpha = this.cells.reliefAlpha;
+        data[o + 3] = alpha[a] * wa + alpha[b] * wb + alpha[c] * wc + alpha[d] * wd;
         if (wet) mask[p] = 1;
         if (painted) painted[p] = wet ? 0 : share[a] * wa + share[b] * wb + share[c] * wc + share[d] * wd;
       };

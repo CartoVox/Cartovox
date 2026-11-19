@@ -512,7 +512,8 @@ since Delta V16.
   Settlement maps use the relief map's ocean depths and colours.
   The Compendium opens on a projected relief map with clickable realms and
   pins. When you raise or lower ground in Sculpt, the lit map stays visible
-  around the brush.
+  around the brush. Forest and clearing strokes stop at the shoreline,
+  including when you zoom in.
 - The Biomes map draws reef and shelf edges as curves, with the water colours
   meeting the shore. Biomes, Natural colour and Languages follow the same
   inked coastline. The rounded edges of the world stay smooth on large screens.
