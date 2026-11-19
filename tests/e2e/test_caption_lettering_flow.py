@@ -10,6 +10,14 @@ from conftest import open_object_panel, open_section
 pytestmark=pytest.mark.e2e
 
 
+def _draw_preview(page):
+    page.locator('#btn-render-preview').click()
+    # The finished preview selects Export. On a wide screen the sheet itself
+    # stays in the large preview beside the controls.
+    page.locator('#render-task-view-export').wait_for(state='visible')
+    page.locator('#render-preview-img').wait_for(state='visible')
+
+
 def test_curved_and_path_captions_roundtrip(atlas_page,tmp_path):
     page=_open_render(atlas_page)
     page.locator('#render-recipe').select_option('antique')
@@ -26,8 +34,7 @@ def test_curved_and_path_captions_roundtrip(atlas_page,tmp_path):
     change('Caption 1 curve (°)','120')
     change('Caption 1 letter spacing (em)','0.12')
     page.get_by_label('Caption 1 typeface',exact=True).select_option('italic')
-    page.locator('#btn-render-preview').click()
-    page.locator('#render-task-view-export #render-preview-img').wait_for(state='visible')
+    _draw_preview(page)
     reach(page,'#btn-render-add-caption').click()
     change('Caption 2 caption',"The Old King's Road across the Eastern Marches")
     change('Caption 2 text size','4')
@@ -93,7 +100,7 @@ def test_curved_and_path_captions_roundtrip(atlas_page,tmp_path):
     assert page.get_by_label('Caption 1 curve (°)',exact=True).input_value()=='120'
     assert page.get_by_label('Caption 2 curve (°)',exact=True).is_disabled()
     page.locator('#render-resolution').select_option('1k')
-    page.locator('#btn-render-preview').click();page.locator('#render-task-view-export #render-preview-img').wait_for(state='visible')
+    _draw_preview(page)
     page.locator('#btn-render-bundle').click()
     page.wait_for_function("document.querySelector('#render-progress a[download]')",timeout=60000)
     path=max((atlas_page.server.world_dir/'renders').glob('*/render_manifest.json'),key=lambda p:p.stat().st_mtime)
@@ -120,8 +127,7 @@ def test_contextual_curve_preview_and_recipe_export(atlas_page,tmp_path):
     field=page.get_by_label('Caption 1 curve (°)',exact=True)
     field.fill('95');field.press('Tab')
     assert page.get_by_label('Caption 1 letter spacing (em)',exact=True).is_disabled()
-    page.locator('#btn-render-preview').click()
-    page.locator('#render-task-view-export #render-preview-img').wait_for(state='visible')
+    _draw_preview(page)
     # The preview moved the studio to Export; recipes are in the Look task.
     with page.expect_download() as result:reach(page,'#btn-render-export-recipe').click()
     value=json.loads(Path(result.value.path()).read_text())['settings']['appearance']['page_labels'][0]
