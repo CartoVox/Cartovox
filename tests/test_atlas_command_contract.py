@@ -116,10 +116,19 @@ def test_the_shortcut_sheet_is_a_closable_grouped_dialog(palette):
     sheet.wait_for(state='visible')
     assert sheet.get_attribute('aria-modal') == 'true'
     assert palette.locator('.cmdk-cheat-group').all_text_contents() == [
-        'Anywhere', 'On the map', 'While sculpting', 'In the Library', 'In App settings']
+        'Most used', 'Anywhere', 'On the map', 'While sculpting', 'In the Library', 'In App settings']
+    # The ten keys worth knowing lead; every other key is folded by area.
+    assert sheet.locator('h3.cmdk-cheat-group + .cmdk-cheat-grid dt').count() == 10
+    assert sheet.locator('details.cmdk-cheat-fold').count() == 5
+    assert sheet.locator('details.cmdk-cheat-fold[open]').count() == 0
+    on_map = sheet.locator('details.cmdk-cheat-fold[data-group="On the map"]')
+    assert not on_map.locator('[data-rebind-tool="btn-map-measure"]').count(), 'listed once'
     close = palette.locator('.cmdk-cheat [data-panel-close]')
     assert close.get_attribute('aria-label') == 'Close keyboard shortcuts'
     assert palette.evaluate('document.activeElement.classList.contains("cmdk-cheat-close")')
+    on_map.locator('summary').click()
+    assert on_map.evaluate('el => el.open')
+    assert on_map.locator('[data-rebind-tool="btn-map-grid"]').is_visible()
     keys = palette.locator('.cmdk-cheat kbd').all_text_contents()
     assert any(key.endswith(',') for key in keys), 'App settings has its key'
     palette.keyboard.press('Escape')
@@ -292,3 +301,130 @@ def test_a_running_build_leads_the_title(palette):
     palette.wait_for_function("document.title === '62% Relief · World — CartoVox'", timeout=5000)
     palette.evaluate("document.getElementById('generation-dock').classList.add('is-done')")
     palette.wait_for_function("document.title === '✓ Relief · World — CartoVox'", timeout=5000)
+
+
+def _ask_page(browser, width=1440):
+    """The palette over a section bar, a map catalogue and an export menu."""
+    page = open_palette(browser, width=width)
+    page.keyboard.press('Escape')
+    page.evaluate("""() => {
+      const row = document.createElement('div');
+      row.className = 'context-nav-row';
+      row.style.cssText = 'display:block;width:100vw';
+      row.innerHTML = '<div class="context-nav-slot" style="display:flex;justify-content:flex-end;width:100%"></div>';
+      document.body.prepend(row);
+      const control = document.createElement('label');
+      control.innerHTML = '<span>Rainfall</span><input id="brief-rainfall">';
+      document.getElementById('tab-explorer').appendChild(control);
+      const exports = document.createElement('div');
+      exports.id = 'export-dropdown-menu';
+      exports.innerHTML = `
+        <a href="#" id="btn-dl-atlas-pdf" class="export-item"><span class="export-item-text">
+          <span class="export-item-title">Bound atlas</span></span><span class="export-badge">PDF</span></a>
+        <a href="#" id="btn-dl-map-pack" class="export-item"><span class="export-item-text">
+          <span class="export-item-title">Map pack, everything at once</span></span><span class="export-badge">ZIP</span></a>
+        <div class="export-item export-chooser"><span class="export-item-text">
+          <span class="export-item-title">Terrain surface</span></span><span class="export-badge">3D</span>
+          <span class="export-chips"><a href="#" id="btn-dl-stl" class="export-chip">STL</a></span></div>
+        <a href="#" id="btn-dl-treasure-map" class="export-item"><span class="export-item-text">
+          <span class="export-item-title">Treasure map handout</span></span></a>`;
+      document.body.appendChild(exports);
+      state.mapCatalogGroups = [{id: 'climate', title: 'Climate & seasons'}];
+      state.mapCatalog = [
+        {id: 'precipitation', title: 'Annual rainfall', group: 'climate', available: true,
+         line: 'How much rain and snow falls in a year',
+         url: '/api/worlds/world/file/06_precipitation.png?rev=abc123'},
+        {id: 'seasonal_precipitation', title: 'Seasonal rainfall', group: 'climate', available: true,
+         url: '/api/worlds/world/dynamic-map?view=seasonal_precipitation&rev=def456'}];
+    }""")
+    page.add_style_tag(content=(ROOT / 'web' / 'map-discovery.css').read_text())
+    page.add_script_tag(content=(ROOT / 'web' / 'map-catalog.js').read_text())
+    page.evaluate('AtlasCommand.instance.dispose(); AtlasCommand.instance.init()')
+    return page
+
+
+def test_the_ask_bar_is_always_on_screen_and_opens_the_palette_under_itself(playwright_browser):
+    page = _ask_page(playwright_browser)
+    try:
+        bar = page.locator('#ask-bar')
+        assert bar.is_visible()
+        assert bar.inner_text().startswith('Ask or do anything')
+        assert bar.get_attribute('aria-haspopup') == 'dialog'
+        # A letter typed on the bar starts the search with it.
+        bar.focus()
+        page.keyboard.press('r')
+        page.locator('.cmdk:not([hidden]) .cmdk-input').wait_for(state='visible')
+        assert page.input_value('.cmdk-input') == 'r'
+        assert page.locator('.cmdk').evaluate("el => el.classList.contains('is-anchored')")
+        box = page.locator('.cmdk-box').bounding_box()
+        anchor = bar.bounding_box()
+        assert box['y'] <= anchor['y'] + 1
+        assert box['x'] + box['width'] <= anchor['x'] + anchor['width'] + 2
+        page.keyboard.press('Escape')
+        assert page.evaluate('document.activeElement.id') == 'ask-bar'
+    finally:
+        page.close()
+
+
+def test_a_noun_finds_the_map_first_with_its_picture(playwright_browser):
+    """ "rain" put the brief's Rainfall control above the Annual rainfall map."""
+    page = _ask_page(playwright_browser)
+    try:
+        found = page.evaluate("AtlasCommand.instance.find('rain')")
+        assert found[0] == {'id': 'view:precipitation', 'label': 'Annual rainfall', 'group': 'Map view'}
+        ids = [row['id'] for row in found]
+        assert ids.index('view:seasonal_precipitation') < ids.index('ctl:brief-rainfall')
+        page.locator('#ask-bar').click()
+        page.locator('.cmdk-input').fill('rain')
+        row = page.locator('.cmdk-row').first
+        assert row.get_attribute('data-cmd-id') == 'view:precipitation'
+        assert 'has-thumb' in row.get_attribute('class')
+        assert row.locator('.cmdk-thumb img').get_attribute('src') == (
+            '/api/worlds/world/map-thumbnail?file=06_precipitation.png&rev=abc123')
+        assert row.locator('.cmdk-purpose').inner_text() == 'How much rain and snow falls in a year'
+        assert row.locator('.cmdk-hint').inner_text() == 'World · Map · Climate & seasons'
+        dynamic = page.locator('[data-cmd-id="view:seasonal_precipitation"] .cmdk-thumb img')
+        assert dynamic.get_attribute('src') == (
+            '/api/worlds/world/map-thumbnail?view=seasonal_precipitation&rev=def456')
+    finally:
+        page.close()
+
+
+def test_a_verb_finds_the_deed_and_export_finds_every_format(playwright_browser):
+    page = _ask_page(playwright_browser)
+    try:
+        found = page.evaluate("AtlasCommand.instance.find('export pdf')")
+        assert found[0]['id'] == 'export:btn-dl-atlas-pdf'
+        assert found[0]['group'] == 'Export'
+        labels = [row['label'] for row in page.evaluate("AtlasCommand.instance.find('export')")]
+        assert 'Terrain surface: STL' in labels
+        # The treasure map is an action already, listed once.
+        assert labels.count('Treasure map handout') <= 1
+        assert page.evaluate("AtlasCommandFeatures.intent('rename the realm')") == 'verb'
+        assert page.evaluate("AtlasCommandFeatures.intent('rivers')") == 'noun'
+    finally:
+        page.close()
+
+
+def test_an_empty_palette_offers_the_tools_not_yet_tried(playwright_browser):
+    page = _ask_page(playwright_browser)
+    try:
+        page.evaluate("""() => {
+          window.__went = [];
+          globalThis.untriedToolsDomain = {
+            remaining: () => [
+              {id: 'decision_maps', label: 'Decision maps', summary: 'Where to settle and farm'},
+              {id: 'explain_climate', label: 'Explain climate', summary: 'Why a place is warm'},
+              {id: 'weather', label: 'Weather year', summary: 'A year of weather'},
+              {id: 'sculpt', label: 'Sculpt', summary: 'Shape the ground'}],
+            open: id => window.__went.push(id),
+          };
+        }""")
+        page.locator('#ask-bar').click()
+        groups = page.locator('.cmdk-group').all_text_contents()
+        assert groups[0] == 'Not tried yet'
+        assert page.locator('.cmdk-section[data-group="Not tried yet"] .cmdk-row').count() == 3
+        page.keyboard.press('Enter')
+        assert page.evaluate('window.__went') == ['decision_maps']
+    finally:
+        page.close()

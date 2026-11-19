@@ -25,6 +25,91 @@
     }
 
 
+    /* A small picture of one of this world's own maps
+       (studio_routes/map_thumbnails.py): a saved sheet shrunk, or a
+       saved-field view drawn once at its plain size and shrunk, kept by the
+       server under the revision the catalogue gives the view. Views drawn
+       some other way (an illustrated style, an atlas sheet, the vector
+       sheet) have none and show their own colours instead. Shared with the
+       command palette (atlas-command.js). */
+    function thumbnailUrl(worldId, view) {
+      if (!worldId || !view || view.available === false) return '';
+      const url = String(view.url || '');
+      const file = /\/file\/([^?/#]+\.(?:png|webp|jpe?g))(?:[?#]|$)/i.exec(url)?.[1] || '';
+      const dynamic = /\/dynamic-map\?(?:[^#]*&)?view=([a-z0-9_]+)/.exec(url)?.[1] || '';
+      let source = '';
+      if (dynamic) source = `view=${dynamic}`;
+      else if (file) source = `file=${encodeURIComponent(decodeURIComponent(file))}`;
+      if (!source) return '';
+      const revision = /[?&]rev=([0-9a-f]{1,40})(?:&|#|$)/.exec(url)?.[1];
+      return `/api/worlds/${encodeURIComponent(worldId)}/map-thumbnail?${source}${revision ? `&rev=${revision}` : ''}`;
+    }
+
+    /* The view's own key colours as bands: the tile a view without a
+       thumbnail shows, so even it looks like this map and no other. */
+    function keyColours(view) {
+      const rows = view?.dynamic?.colour_key || view?.legend?.items || view?.legend || [];
+      return (Array.isArray(rows) ? rows : [])
+        .map(row => String(row?.colour || row?.color || ''))
+        .filter(colour => /^#[0-9a-f]{3,8}$/i.test(colour))
+        .slice(0, 6);
+    }
+
+    /* Thumbnails load two at a time, and only once their row comes near the
+       list's visible part: the first opening of a drawer of a hundred maps
+       draws the few in sight, not every map at once. A picture once shown
+       is set straight away on the next drawing of the list. */
+    function createThumbnailLoader(win) {
+      const shown = new Set();
+      const queue = [];
+      const LIMIT = 2;
+      let busy = 0;
+      const Observer = win?.IntersectionObserver;
+      const observer = typeof Observer === 'function'
+        ? new Observer(entries => {
+          entries.forEach(entry => {
+            if (!entry.isIntersecting) return;
+            observer.unobserve(entry.target);
+            queue.push(entry.target);
+          });
+          pump();
+        }, { rootMargin: '160px 0px' })
+        : null;
+      function pump() {
+        while (busy < LIMIT && queue.length) {
+          const image = queue.shift();
+          const url = image.getAttribute('data-thumb-src');
+          if (!image.isConnected || image.getAttribute('src') || !url) continue;
+          busy += 1;
+          let settled = false;
+          const done = ok => {
+            if (settled) return;
+            settled = true;
+            busy -= 1;
+            if (ok) shown.add(url);
+            else image.closest('.layer-thumb')?.classList.add('is-missing');
+            pump();
+          };
+          image.addEventListener('load', () => done(true), { once: true });
+          image.addEventListener('error', () => done(false), { once: true });
+          image.setAttribute('src', url);
+        }
+      }
+      function watch(root) {
+        root?.querySelectorAll?.('img[data-thumb-src]:not([src])').forEach(image => {
+          if (shown.has(image.getAttribute('data-thumb-src'))) {
+            image.setAttribute('src', image.getAttribute('data-thumb-src'));
+          } else if (observer) {
+            observer.observe(image);
+          } else {
+            queue.push(image);
+          }
+        });
+        pump();
+      }
+      return { watch, shown: url => shown.has(url) };
+    }
+
     const MAP_CLASSES_COLLAPSE_KEY = 'cartovox.mapClassesCollapsed';
     // Which map each world was left on, for this window only. Scenes,
     // Settlement Studio and the other separate pages hand the author back to
@@ -152,6 +237,7 @@
         || (callback => callback());
       const setTimeoutFn = context.setTimeout || setTimeout;
       const seasonPreferences = new Map();
+      const thumbnails = createThumbnailLoader(win);
       const SEASON_LABELS = {annual: 'Annual', midwinter: 'Midwinter', spring: 'Spring', midsummer: 'Midsummer', autumn: 'Autumn'};
       const SHARED_SEASON_VIEWS = new Set(['natural_colour', 'maritime_accessibility']);
       function seasonParameter(view) {
@@ -887,6 +973,26 @@
         setTimeoutFn(updateLayerScrollControls, 220);
       }
 
+      /* A row's picture: this world's own map, or its key colours. */
+      function layerThumb(view) {
+        const url = thumbnailUrl(state.activeWorldId, view);
+        const colours = keyColours(view);
+        const bands = colours.length > 1
+          ? ` style="background: linear-gradient(90deg, ${colours.map((colour, index) =>
+            `${colour} ${Math.round(index * 100 / colours.length)}% ${Math.round((index + 1) * 100 / colours.length)}%`).join(', ')})"`
+          : '';
+        const image = url ? `<img alt="" decoding="async" data-thumb-src="${escapeHtml(url)}"${
+          thumbnails.shown(url) ? ` src="${escapeHtml(url)}"` : ''}>` : '';
+        return `<span class="layer-thumb${url ? '' : ' is-missing'}" aria-hidden="true"${bands}>${image}</span>`;
+      }
+
+      /* What the map shows, in one plain line under its name
+         (world/map_catalog.py PLAIN_LINES and the shortlist's lines). */
+      function layerLine(view) {
+        const line = view?.line || '';
+        return line ? `<span class="layer-line">${escapeHtml(t(line))}</span>` : '';
+      }
+
       function renderMapLibraryEntry(entry) {
         if (!entry.variantGroup) {
           const view = entry.views[0];
@@ -908,9 +1014,9 @@
                           aria-controls="map-viewport" ${unavailable}
                           aria-label="${escapeHtml(name)}${kind ? ` (${escapeHtml(kind)})` : ''}"
                           title="${escapeHtml(title || name)}">
-                    ${escapeHtml(name)}${canCreate
+                    ${layerThumb(view)}<span class="layer-text"><span class="layer-name">${escapeHtml(name)}${canCreate
                       ? `<span class="view-kind">${escapeHtml(t(view.create_action.label || 'create'))}</span>`
-                      : (kind ? `<span class="view-kind">${escapeHtml(kind)}</span>` : '')}
+                      : (kind ? `<span class="view-kind">${escapeHtml(kind)}</span>` : '')}</span>${layerLine(view)}</span>
                   </button>${keyViewButton(view)}</div></div>`;
         }
 
@@ -958,8 +1064,8 @@
                           aria-controls="map-viewport" ${unavailable}
                           aria-label="${escapeHtml(t(entry.title))}${kind ? ` (${escapeHtml(kind)})` : ''}"
                           title="${escapeHtml(title)}">
-                    ${escapeHtml(t(entry.title))}${kind
-                      ? `<span class="view-kind">${escapeHtml(kind)}</span>` : ''}
+                    ${layerThumb(primary)}<span class="layer-text"><span class="layer-name">${escapeHtml(t(entry.title))}${kind
+                      ? `<span class="view-kind">${escapeHtml(kind)}</span>` : ''}</span>${layerLine(primary)}</span>
                   </button>${keyViewButton(primary)}</div>
                   <div class="map-atlas-variants" role="group"
                        aria-label="${escapeHtml(t('{map} lettering', { map: t(entry.title) }))}">
@@ -1158,6 +1264,7 @@
             ?.focus?.();
         }
         discovery?.render(groupEntries.length);
+        thumbnails.watch(elements.layerBar);
         if (reveal) requestFrame(revealActiveLayerButton);
       }
 
@@ -2078,5 +2185,5 @@
       return controller;
     }
 
-    return { create, createPictureCache };
+    return { create, createPictureCache, thumbnailUrl, keyColours };
   }));

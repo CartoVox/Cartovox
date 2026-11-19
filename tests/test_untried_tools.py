@@ -115,6 +115,8 @@ def test_a_click_on_the_named_control_retires_its_task_and_nothing_else():
     assert out["count"] == f"Discover {len(TASKS) - 2} tools"
     assert out["stored"] == {
         "tried": ["decision_maps", "explain_climate"], "dismissed": False,
+        # It has been shown floating once, so the next session docks it.
+        "floated": True,
         # Every named control used is kept too: it is what folds an
         # explanation under Auto (ui-hints.js reads it via familiarNames).
         "used": ["control:btn-climate-explain", "control:btn-map-measure",
@@ -169,6 +171,49 @@ def test_dismissal_and_progress_survive_a_restart():
     """)
     assert out == {"hiddenNow": True, "hiddenAfter": True, "dismissed": True,
                    "tried": ["tools_overview"]}
+
+
+def test_the_line_floats_for_one_session_then_lives_in_help_and_the_palette():
+    """1.0 polish item 32: never nagging on every open. The first session
+    shows the line over the map; the next leaves the map alone, and the same
+    tools are listed in the Help manual and offered to the palette."""
+    out = _run("""
+        const first = visible();
+        controller = make().init();
+        for (const id of ['help-untried-tools', 'help-untried-tools-count', 'help-untried-tools-items']) {
+          nodes[id] = node(id);
+        }
+        controller.render();
+        const items = (nodes['help-untried-tools-items'].innerHTML.match(/data-untried-task=/g) || []).length;
+        const remaining = controller.remaining();
+        controller.open(remaining[0].id);
+        console.log(JSON.stringify({ first, second: visible(), docked: controller.isDocked(),
+          helpHidden: nodes['help-untried-tools'].hidden, items,
+          count: nodes['help-untried-tools-count'].textContent,
+          remaining: remaining.length, shape: Object.keys(remaining[0]).sort(), went }));
+    """)
+    assert out["first"] is True
+    assert out["second"] is False and out["docked"] is True
+    assert out["helpHidden"] is False and out["items"] == len(TASKS)
+    assert out["count"] == f"{len(TASKS)} of {len(TASKS)} tools are new to you"
+    assert out["remaining"] == len(TASKS)
+    assert out["shape"] == ["id", "label", "summary"]
+    assert out["went"] == [TASKS[0]["id"]]
+
+
+def test_a_help_row_goes_to_its_tool_and_the_section_hides_when_all_are_tried():
+    names = [task["used_by"][0] for task in TASKS]
+    out = _run(f"""
+        for (const id of ['help-untried-tools', 'help-untried-tools-count', 'help-untried-tools-items']) {{
+          nodes[id] = node(id);
+        }}
+        const row = {{ getAttribute: () => 'decision_maps' }};
+        const target = {{ closest: s => s === '#help-untried-tools [data-untried-task]' ? row : null }};
+        listeners.click.forEach(handler => handler({{ target }}));
+        for (const name of {json.dumps(names)}) clickNamed(name);
+        console.log(JSON.stringify({{ went, hidden: nodes['help-untried-tools'].hidden }}));
+    """)
+    assert out == {"went": ["decision_maps"], "hidden": True}
 
 
 def test_the_line_goes_away_when_everything_is_tried():

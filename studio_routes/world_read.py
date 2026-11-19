@@ -113,6 +113,7 @@ from studio_routes.world_manuscript_reads import (
     get_manuscript_search,
     get_manuscript_text,
 )
+from studio_routes.map_thumbnails import get_map_thumbnail
 from studio_routes.world_map_reads import (
     get_annotations,
     get_atlas_labels,
@@ -623,6 +624,7 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/annotations", "annotations", get_annotations),
     _world_route("/api/worlds/{world_id}/plates", "plates", get_plates),
     _world_route("/api/worlds/{world_id}/plate-poster", "plate-poster", get_plate_poster),
+    _world_route("/api/worlds/{world_id}/map-thumbnail", "map-thumbnail", get_map_thumbnail),
     _world_route("/api/worlds/{world_id}/plate-preview/{path}",
                  r"plate-preview/(?P<path>.*)", get_plate_preview),
     _world_route("/api/worlds/{world_id}/styles/{path}",

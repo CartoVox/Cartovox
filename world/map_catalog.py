@@ -74,7 +74,9 @@ from .upsample import (SCALED_RENDER_VERSION, SCALED_SOURCE_DEPENDENCIES,
 # Schema 40 adds `tasks`, the library's question shortlist (MAP_TASKS).
 # Schema 41 adds each view's `search_terms` (MAP_SEARCH_SYNONYMS) and `related`
 # maps (MAP_RELATED_FAMILIES).
-MAP_CATALOG_SCHEMA_VERSION = 41
+# Schema 42 adds each view's plain one-line `line` (PLAIN_LINES or its
+# shortlist line), shown under its name in the Map layers drawer.
+MAP_CATALOG_SCHEMA_VERSION = 42
 MAP_CONTRACT_SCHEMA_VERSION = 2
 DASHBOARD_RESOLUTION_NOTICE = dashboard_resolution_contract()["notice"]
 VECTOR_RESOLUTION_NOTICE = (
@@ -186,6 +188,76 @@ SHEET_VIEW_TASKS = {
     "style_ink": {"print": "Black-and-white line art to print or paint over"},
     "vector_sheet": {"print": "Sharp at any size, and opens in Illustrator or Inkscape"},
 }
+
+
+#: One plain line for each view the question shortlist does not already
+#: describe (MAP_TASKS lines say the rest), shown under its name in the Map
+#: layers drawer: what the map shows, in a map-maker's words rather than the
+#: model's. A view with neither reads the first sentence of its description.
+PLAIN_LINES = {
+    "globes": "The planet seen as a sphere from four sides",
+    "tectonics": "The plates the crust is broken into, and how they move",
+    "crust_history": "How old the rock is, and where great lava floods spread",
+    "soils": "The soil underfoot, from thin rocky ground to black earth",
+    "bedrock": "The rock beneath the soil",
+    "geological_survey": "A geologist's map of the rock and its faults",
+    "rock_types": "The kinds of rock at the surface",
+    "rock_families": "Rock made by fire, by layers or by pressure",
+    "glacial": "Where ice sheets once lay, and the marks they left",
+    "marine_zones": "The sea's living places, from coral shallows to the ice edge",
+    "sea_ice": "How far the sea freezes in winter",
+    "snow_depth": "How deep the snow lies at its deepest",
+    "snow_season": "How many months the snow lies",
+    "sea_level_scenario": "The coast if the sea rose or fell",
+    "groundwater": "Water held underground, and how easily it is reached",
+    "ridge_systems": "Mountain ranges traced as unbroken chains",
+    "moisture_provenance": "Whether each place's rain comes from the sea or the land",
+    "stream_order": "Rivers ranked from small streams to great rivers",
+    "tides": "How far the tide rises and falls on each coast",
+    "wind_midwinter": "Pressure and prevailing winds in midwinter",
+    "wind_spring": "Pressure and prevailing winds in spring",
+    "wind_midsummer": "Pressure and prevailing winds in midsummer",
+    "wind_autumn": "Pressure and prevailing winds in autumn",
+    "biome_key": "Every biome and its colour on one sheet",
+    "biodiversity": "How rich in wild life each place is",
+    "uv_exposure": "How strong the midday sun is",
+    "seafloor": "The shape of the sea floor: shelves, ridges and trenches",
+    "ocean_crust_age": "How old the ocean floor is",
+    "rugosity": "How rough or smooth the ground and seabed are",
+    "annual_insolation": "How much sunlight each latitude gets in a year",
+    "doldrums": "The calm tropical belt where sailing ships stall",
+    "dryland_landforms": "Salt pans, canyons, mesas and other dry country",
+    "dune_fields": "Sand seas and their dunes",
+    "endorheic_basins": "Land whose water never reaches the sea",
+    "isotherms": "Average yearly temperature, with a line every 10 °C",
+    "mantle_activity": "Hot spots and deep heat beneath the crust",
+    "ocean_biodiversity": "Where sea life could feed and gather",
+    "annual_evaporation": "How much water the sea and land give up to the air",
+    "bioluminescence": "Seas likely to glow at night",
+    "biogeographic_regions": "Realms of wild life, parted by sea, mountain and desert",
+    "stone_age": "How far early settlers could reach and farm",
+    "bronze_age": "Where copper and tin are both within reach",
+    "iron_age": "Where farming peoples could reach iron",
+    "bird_migration": "Likely flyways between winter and breeding grounds",
+    "whale_migration": "Likely whale routes between breeding and feeding seas",
+    "waterways": "Rivers, lakes and sea on plain grey land",
+    "settlement_distribution": "Where people live, without names",
+    "style_political": "Plain white land and blue water to draw on",
+    "style_realms": "Realms as they would grow from their first towns",
+    "style_grimdark": "A dark, harsh sheet for a grim setting",
+    "style_imhof": "Swiss-style shaded relief, warm and cool slopes",
+}
+
+
+def plain_line(view: Mapping[str, Any], task_lines: Mapping[str, str]) -> str:
+    """The view's one plain line: its shortlist line, its own, or the first
+    sentence of its description."""
+    view_id = str(view.get("id") or "")
+    line = task_lines.get(view_id) or PLAIN_LINES.get(view_id)
+    if line:
+        return line
+    description = str(view.get("description") or "").strip()
+    return re.split(r"(?<=[.!?])\s", description, maxsplit=1)[0].rstrip(".")
 
 
 def map_tasks(views) -> list[dict]:
@@ -3046,7 +3118,14 @@ def build_map_catalog(world_id: str, world_dir: str, *, with_revisions: bool = T
                     for view in views)
     available_count = sum(bool(view.get("available")) for view in views)
     shown = {view["id"] for view in views if view.get("available")}
+    task_lines = {}
+    for task in map_tasks(views):
+        for row in task["views"]:
+            task_lines.setdefault(row["id"], row["line"])
     for view in views:
+        line = plain_line(view, task_lines)
+        if line:
+            view["line"] = line
         terms = search_terms(view)
         if terms:
             view["search_terms"] = terms

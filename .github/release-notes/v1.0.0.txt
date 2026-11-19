@@ -6,6 +6,17 @@ since Delta V16.
 
 ## Settings and the app
 
+- An "Ask or do anything" bar sits at the top of every workspace. Type a
+  thing ("rain", a town's name, "rivers") and the matching maps and places
+  come first, each map with a small picture of your own world; type a deed
+  ("export pdf", "rename", "draw") and the actions, exports and tools lead.
+  Every export in the Export menu can now be found this way.
+- The "Discover tools" line floats over the map for your first session
+  only. After that the tools you have not tried are listed in Help and at
+  the top of the empty Ask bar, never over the map on every open.
+- The keyboard shortcut sheet opens on the ten keys most worth knowing; the
+  rest are folded by where they work, each fold saying how many keys it
+  holds. A map key is still changed by clicking it.
 - Data & privacy keeps the confirmation after you export or delete diagnostics,
   alongside the current number of recorded events.
 - Messages no longer cover the title screen's keys, Planet picture and
@@ -369,6 +380,9 @@ since Delta V16.
 
 - When you zoom in on the Settlement map, capitals and towns stay on their
   mapped sites as the land and routes sharpen around them.
+- The Map layers drawer shows every map as a small picture of your own
+  world, with a plain line under its name saying what it shows. The
+  pictures are drawn once and kept, so the drawer stays quick.
 - On a phone, the Appearance and export menus open below the map’s task buttons
   and stay within the screen as the toolbar changes height.
 - The whole-world atlas plate shows the entire globe, pole to pole, so

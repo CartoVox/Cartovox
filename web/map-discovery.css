@@ -127,4 +127,104 @@
   background: var(--dock-bg-sunken); color: var(--dock-ink);
   border: 1px solid var(--dock-line-strong); font: 500 var(--text-xs)/1.3 var(--sans);
 }
+
+/* The Map layers drawer (1.0 polish item 33): each map as a picture of this
+   world (map-catalog.js layerThumb) beside its name and one plain line of
+   what it shows. The line wraps rather than being cut; the picture is a
+   fixed 2:1 frame so the names line up down the list. */
+#tab-studio #generated-map-library .layer-btn {
+  display: grid; grid-template-columns: 64px minmax(0, 1fr); align-items: center;
+  gap: var(--space-3); padding: 6px var(--space-2);
+}
+#tab-studio #generated-map-library .layer-thumb {
+  position: relative; display: block; width: 64px; height: 32px; overflow: hidden;
+  border: 1px solid var(--dock-line-strong); background: var(--dock-bg-sunken);
+}
+#tab-studio #generated-map-library .layer-thumb img {
+  display: block; width: 100%; height: 100%; object-fit: cover;
+  opacity: 0; transition: opacity var(--dur-2) var(--ease);
+}
+#tab-studio #generated-map-library .layer-thumb img[src] { opacity: 1; }
+#tab-studio #generated-map-library .layer-thumb.is-missing img { display: none; }
+#tab-studio #generated-map-library .layer-btn:disabled .layer-thumb { opacity: .5; }
+#tab-studio #generated-map-library .layer-text { display: grid; gap: 2px; min-width: 0; }
+#tab-studio #generated-map-library .layer-name { overflow-wrap: anywhere; }
+#tab-studio #generated-map-library .layer-line {
+  color: var(--dock-ink-2); font: 400 var(--text-xs)/1.35 var(--sans);
+  text-decoration: none; overflow-wrap: anywhere;
+}
+#tab-studio #generated-map-library .layer-btn.active .layer-thumb { border-color: var(--dock-accent-line); }
+
+/* The ask bar (atlas-command.js ensureAskBar, 1.0 polish item 18): the
+   command palette, always on screen in the section bar of every workspace.
+   It reads as a field, opens the palette under itself, and names its key. */
+#app .context-nav-slot > .ask-bar {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  width: clamp(220px, 22vw, 520px); height: 28px; margin-inline-end: var(--space-2);
+  padding: 0 6px 0 10px; border: 1px solid var(--rule-2); border-radius: 0;
+  background: var(--sheet-2); color: var(--ink-3);
+  font: 400 var(--text-sm)/1.2 var(--sans); text-align: left; cursor: text;
+  transition: border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+#app .context-nav-slot > .ask-bar:hover { border-color: var(--ink-3); color: var(--ink-2); }
+#app .context-nav-slot > .ask-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+body.cmdk-open #app .context-nav-slot > .ask-bar { border-color: var(--accent-line); color: var(--ink); }
+.ask-bar-icon {
+  flex: none; width: 14px; height: 14px; background: currentColor;
+  -webkit-mask: var(--icn-lens) center / contain no-repeat; mask: var(--icn-lens) center / contain no-repeat;
+}
+.ask-bar-text { flex: 1; min-width: 0; white-space: nowrap; }
+.ask-bar-kbd {
+  flex: none; padding: 2px 6px; border: 1px solid var(--rule-2);
+  color: var(--ink-3); font: 400 var(--text-xs)/1 var(--mono);
+}
+/* Opened from the ask bar, the palette grows from it rather than from the
+   middle of the desk (placePalette sets its offsets). */
+.cmdk.is-anchored { place-items: start start; padding-inline: 0; }
+
+/* A map's own picture beside its name in the palette's answers. */
+.cmdk-row.has-thumb { grid-template-columns: 64px minmax(0, 1.15fr) minmax(0, 1fr); }
+.cmdk-thumb {
+  display: block; width: 64px; height: 32px; overflow: hidden;
+  border: 1px solid var(--rule-2); background: var(--sheet-2);
+}
+.cmdk-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cmdk-thumb.is-missing img { display: none; }
+
+/* The shortcut sheet (1.0 polish item 45): ten keys open, the rest folded
+   by where they work, each fold saying how many keys it holds. */
+.cmdk-cheat-fold { border-top: 1px solid var(--rule); }
+.cmdk-cheat-fold > summary {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-2) 0; cursor: pointer; list-style: none;
+}
+.cmdk-cheat-fold > summary::-webkit-details-marker { display: none; }
+.cmdk-cheat-fold > summary .cmdk-cheat-group { margin: 0; }
+.cmdk-cheat-fold > summary .cmdk-cheat-group::before {
+  content: '▸'; display: inline-block; margin-inline-end: 6px; transition: transform var(--dur-1) var(--ease);
+}
+.cmdk-cheat-fold[open] > summary .cmdk-cheat-group::before { transform: rotate(90deg); }
+.cmdk-cheat-fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cmdk-cheat-count { color: var(--ink-3); font: 400 var(--text-xs)/1.3 var(--mono); }
+.cmdk-cheat-fold > .cmdk-cheat-grid { padding-bottom: var(--space-3); }
+
+/* Tools not yet tried, in the Help manual (untried-tools.js renderHelp):
+   where the map's floating line goes after the first session. */
+#help-untried-tools { margin: var(--space-3) 0; }
+#help-untried-tools[hidden] { display: none; }
+#help-untried-tools h3 { margin: 0 0 var(--space-1); font-size: var(--text-base); }
+#help-untried-tools-count { margin: 0 0 var(--space-2); color: var(--ink-3); font-size: var(--text-sm); }
+#help-untried-tools-items {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-2); margin: 0; padding: 0; list-style: none;
+}
+#help-untried-tools .untried-tools-item {
+  display: grid; gap: 2px; width: 100%; height: 100%; padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--rule-2); background: var(--sheet-2); color: var(--ink);
+  text-align: left; cursor: pointer;
+}
+#help-untried-tools .untried-tools-item:hover { border-color: var(--accent-line); }
+#help-untried-tools .untried-tools-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#help-untried-tools .untried-tools-item strong { font: 600 var(--text-sm)/1.3 var(--sans); }
+#help-untried-tools .untried-tools-item span { color: var(--ink-2); font: 400 var(--text-xs)/1.4 var(--sans); }
 }

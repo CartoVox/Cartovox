@@ -23,7 +23,14 @@
    number of launches. One record, one naming scheme, two readers.
 
    It is an overlay beside the World/Maps pill: it never takes space from the
-   map, and opening the list does not move or resize anything under it. */
+   map, and opening the list does not move or resize anything under it.
+
+   It floats there for one session only (1.0 polish item 32). A line over the
+   map on every open is a nag, however quiet: once it has been shown
+   (`floated` in the record) the next session leaves the map alone, and the
+   same list lives on where an author goes looking for more -- the Help
+   manual's "Tools you have not tried" and the command palette's "Not tried
+   yet" (atlas-command.js reads `remaining()` and `open()`). */
 (function attachAtlasUntriedTools(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -83,6 +90,9 @@
     let tried = new Set();
     let used = new Set();
     let dismissed = false;
+    // Shown floating in an earlier session: this one keeps it off the map.
+    let floated = false;
+    let docked = false;
     let open = false;
     let bound = false;
 
@@ -97,6 +107,8 @@
             ? saved.tried.filter(id => typeof id === 'string') : []);
           used = new Set(cleanNames(saved.used));
           dismissed = saved.dismissed === true;
+          floated = saved.floated === true;
+          docked = floated;
         }
       } catch (_error) { /* a damaged record starts over, nothing worse */ }
     }
@@ -107,7 +119,7 @@
       if (!storage) return;
       try {
         storage.setItem(STORE_KEY, JSON.stringify({
-          tried: [...tried].sort(), dismissed, used: [...used].sort(),
+          tried: [...tried].sort(), dismissed, floated, used: [...used].sort(),
         }));
       } catch (_error) { /* a blocked store only forgets after a restart */ }
     }
@@ -168,12 +180,40 @@
         `${Math.round(pill.right - box.left + 6)}px`);
     }
 
+    /* The same list in the Help manual, for as long as anything is left:
+       each tool a button that goes to it, as the strip's rows do. */
+    function renderHelp(remaining) {
+      const section = node('help-untried-tools');
+      if (!section) return;
+      section.hidden = remaining.length === 0;
+      const count = node('help-untried-tools-count');
+      if (count) {
+        count.textContent = t('{count} of {total} tools are new to you', {
+          count: remaining.length, total: (tasks() || []).length });
+      }
+      const list = node('help-untried-tools-items');
+      if (list) {
+        list.innerHTML = remaining.map(task => `<li>
+          <button type="button" class="untried-tools-item"
+                  data-untried-task="${escapeHtml(task.id)}">
+            <strong>${escapeHtml(t(task.label))}</strong>
+            <span>${escapeHtml(t(task.summary))}</span>
+          </button></li>`).join('');
+      }
+    }
+
     function render() {
       const strip = node('untried-tools');
-      if (!strip) return;
       const remaining = untried();
-      const visible = !dismissed && remaining.length > 0 && hasWorld()
+      renderHelp(remaining);
+      if (!strip) return;
+      const visible = !dismissed && !docked && remaining.length > 0 && hasWorld()
         && !suppressed();
+      if (visible && !floated) {
+        // Once shown, the next session keeps it in Help and the palette.
+        floated = true;
+        save();
+      }
       strip.classList.toggle('hidden', !visible);
       strip.setAttribute('aria-hidden', String(!visible));
       if (!visible) {
@@ -205,6 +245,12 @@
       bound = true;
       doc.addEventListener?.('click', event => {
         const target = event.target;
+        const helpItem = target?.closest?.('#help-untried-tools [data-untried-task]');
+        if (helpItem) {
+          doc.querySelector?.('[data-close-manual]')?.click?.();
+          go(helpItem.getAttribute('data-untried-task'));
+          return;
+        }
         const strip = node('untried-tools');
         if (strip && target && typeof strip.contains === 'function'
             && strip.contains(target)) {
@@ -241,6 +287,11 @@
     const controller = {
       init, render, record, dismiss, setOpen,
       untried: () => untried().map(task => task.id),
+      /* The tools still to try, as the palette lists them, and the way to
+         one of them (the tour's own "Show me"). */
+      remaining: () => untried().map(task => ({ id: task.id, label: task.label, summary: task.summary })),
+      open: taskId => go(taskId),
+      isDocked: () => docked,
       tried: () => [...tried].sort(),
       used: () => [...used].sort(),
       isDismissed: () => dismissed,

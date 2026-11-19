@@ -255,6 +255,44 @@
       .filter(cmd => cmd.label);
   }
 
+  /* Every way out of the World map's Export menu, by its own title and its
+     formats: "export pdf" finds the bound atlas, the vector map and the
+     large map. The treasure map and the engine pack are actions already. */
+  const EXPORTS_AS_ACTIONS = Object.freeze(['btn-dl-treasure-map', 'btn-dl-engine-pack']);
+  function exportCommands(context) {
+    const { doc, go, after, click, uiText, plainCaption } = context;
+    const menu = doc.getElementById('export-dropdown-menu');
+    if (!menu) return [];
+    const out = [];
+    const add = (control, title, formats) => {
+      if (!control.id || EXPORTS_AS_ACTIONS.includes(control.id) || control.classList.contains('hidden')) return;
+      out.push({
+        id: `export:${control.id}`, group: 'Export', label: title,
+        hint: [uiText('World · Map'), uiText('Export'), formats].filter(Boolean).join(' · '),
+        keywords: `export download save ${formats.replace(/·/g, ' ')}`,
+        aliases: [`${title} ${formats.replace(/·/g, ' ')}`],
+        needsWorld: true,
+        run: () => { go('studio'); after(() => click(control.id), 80); },
+      });
+    };
+    menu.querySelectorAll('.export-item').forEach(item => {
+      const titleNode = item.querySelector('.export-item-title');
+      const badge = item.querySelector('.export-badge');
+      const title = titleNode ? plainCaption(titleNode) : '';
+      const formats = badge ? plainCaption(badge) : '';
+      if (!title) return;
+      if (item.classList.contains('export-chooser')) {
+        // A chooser's chips are its exports: "Terrain surface: STL".
+        item.querySelectorAll('.export-chip[id]:not(.export-toggle)').forEach(chip => {
+          add(chip, `${title}: ${plainCaption(chip)}`, formats);
+        });
+      } else {
+        add(item, title, formats);
+      }
+    });
+    return out;
+  }
+
   /* Every labelled control in the workspaces, reached by revealing it. */
   function controlCommands(context) {
     const { doc, go, after, g, plainCaption, WORKSPACES, TAB_LABELS, TAB_OF_SECTION } = context;
@@ -307,5 +345,6 @@
     return out;
   }
 
-  return { PREFERENCE_CHOICES, actionCommands, preferenceCommands, manualCommands, controlCommands };
+  return { PREFERENCE_CHOICES, actionCommands, preferenceCommands, manualCommands, controlCommands,
+    exportCommands };
 }));

@@ -2,11 +2,15 @@
 
    Three things that make the desk feel like one instrument:
 
-     * the command palette (⌘K / Ctrl+K): type to reach any section, saved
-       world, generated map view, map tool, setting or named control;
+     * the command palette (⌘K / Ctrl+K), always on screen as the ask bar
+       in the section bar: type a noun ("rivers", a place's name) or a verb
+       ("rename", "export pdf") to reach any section, saved world, map view
+       (with a picture of it), named place, map tool, export, setting or
+       named control;
      * the world switcher chip in the section bar: which world is open, and
        a menu to change it without leaving the workspace;
-     * single-key shortcuts for the map tools, with a cheat sheet on `?`.
+     * single-key shortcuts for the map tools, with a cheat sheet on `?`
+       that leads with the ten worth knowing and folds the rest by area.
 
    Everything here dispatches to controls that already exist -- it clicks,
    switches tabs and reveals -- so no feature gains a second implementation.
@@ -216,6 +220,7 @@
     let cursor = 0;
     let chip = null;
     let chipMenu = null;
+    let askBar = null;
     let cheat = null;
     let savedKeys = {};
     let keyOf = mapKeys(savedKeys);
@@ -358,15 +363,70 @@
       }));
     }
 
+    /* Each map as the Map layers drawer shows it: a picture of this world's
+       own map (map-catalog.js thumbnailUrl), its plain line, and where it
+       sits ("World · Map · Climate & seasons"). Its description and the
+       catalogue's search words ("rain" for rainfall) are what it answers to. */
     function mapViewCommands() {
       const views = Array.isArray(appState().mapCatalog) ? appState().mapCatalog : [];
+      const groups = new Map((appState().mapCatalogGroups || []).map(group => [group.id, group.title]));
+      const thumbnail = globalThis.AtlasMapCatalog?.thumbnailUrl;
       return views.filter(view => view.available !== false).map(view => ({
         id: `view:${view.id}`, group: 'Map view',
         label: view.title || view.id,
-        hint: view.description || '',
-        keywords: view.keywords || '',
+        purpose: uiText(view.line || view.description || ''),
+        hint: [uiText('World · Map'), groups.has(view.group) ? uiText(groups.get(view.group)) : '']
+          .filter(Boolean).join(' · '),
+        keywords: [view.keywords, view.search_terms, view.description].filter(Boolean).join(' '),
+        thumb: thumbnail?.(activeWorld(), view) || '',
         needsWorld: true,
         run: () => { go('studio'); after(() => g('selectMapView')?.(view.id), 60); },
+      }));
+    }
+
+    /* The open world's named places (the Compendium's gazetteer index): a
+       town, a range, a sea or the highest point, by its name. Read once per
+       world in the background; the palette lists them when they arrive. */
+    let places = { world: null, rows: [], pending: null };
+    function ensurePlaces() {
+      const world = activeWorld();
+      if (!world || places.world === world || places.pending) return;
+      places.pending = win.fetch(`/api/worlds/${encodeURIComponent(world)}/gazetteer`)
+        .then(response => (response.ok ? response.json() : null))
+        .then(data => {
+          const rows = (Array.isArray(data?.entries) ? data.entries : [])
+            .filter(row => row && row.name && Number.isFinite(row.lat) && Number.isFinite(row.lon));
+          places = { world, rows, pending: null };
+          if (palette && !palette.hidden && normal(input.value)) {
+            all = catalogue();
+            render({ keepCursor: true });
+          }
+        })
+        .catch(() => { places = { world, rows: [], pending: null }; });
+    }
+    function placeCommands() {
+      if (places.world !== activeWorld()) return [];
+      return places.rows.map(row => ({
+        id: `place:${row.id}`, group: 'Place', label: row.name,
+        purpose: row.subtitle || '',
+        hint: row.kind_label || '',
+        keywords: row.search || '',
+        needsWorld: true,
+        run: () => { go('studio'); after(() => g('focusCoordinate')?.(row.lat, row.lon), 120); },
+      }));
+    }
+
+    /* The tools this author has never used (untried-tools.js): after the
+       first session they leave the map and are offered here and in Help. */
+    function untriedCommands() {
+      // `untriedToolsDomain` is app.js's top-level const, read by name.
+      const domain = typeof untriedToolsDomain !== 'undefined' ? untriedToolsDomain : null;
+      return (domain?.remaining?.() || []).map(task => ({
+        id: `try:${task.id}`, group: 'Not tried yet', label: task.label,
+        purpose: uiText(task.summary || ''),
+        hint: uiText('Show me'),
+        keywords: task.summary || '',
+        run: () => domain.open(task.id),
       }));
     }
 
@@ -400,8 +460,8 @@
        in either language: "Planetenglobus" and "planet globe" both lead to
        the globe. A section's name is said part by part ("Welt · Karte"). */
     function said(cmd) {
-      // A world's name is the author's, never a message.
-      if (cmd.id.startsWith('world:')) return cmd;
+      // A world's or a place's name is the author's, never a message.
+      if (cmd.id.startsWith('world:') || cmd.id.startsWith('place:')) return cmd;
       const parts = String(cmd.label).split(' · ');
       const words = parts.length === 2 && cmd.id.startsWith('go:')
         ? parts.map(part => uiText(part)).join(' · ') : uiText(cmd.label);
@@ -415,7 +475,8 @@
     function catalogue() {
       return [
         ...sectionCommands(), ...listed('actionCommands'), ...listed('preferenceCommands'),
-        ...worldCommands(), ...mapViewCommands(), ...toolCommands(), ...featureCommands(),
+        ...worldCommands(), ...mapViewCommands(), ...placeCommands(), ...toolCommands(),
+        ...featureCommands(), ...listed('exportCommands'), ...untriedCommands(),
         ...listed('controlCommands'), ...listed('manualCommands'),
       ].map(said);
     }
@@ -441,6 +502,7 @@
        behind every other dialog (modal-focus.js), so nothing outside it is
        offered as reachable. */
     let appInert = null;
+    let paletteBox = null;
     function ensurePalette() {
       if (palette) return palette;
       palette = doc.createElement('div');
@@ -469,6 +531,7 @@
       kbd.textContent = 'esc';
       kbd.setAttribute('aria-hidden', 'true');
       head.append(input, kbd);
+      paletteBox = box;
       list = doc.createElement('div');
       list.className = 'cmdk-list';
       list.id = 'cmdk-results';
@@ -531,11 +594,21 @@
       const recent = readRecent();
       const hasWorld = !!activeWorld();
       const typed = Boolean(normal(query));
+      // "rain" is a thing to look at, "export pdf" a thing to do: a noun
+      // lifts maps, places and worlds above controls, a verb lifts actions
+      // and tools (command-features.js weigh).
+      const weigh = features()?.weigh || ((_query, _group, value) => value);
+      let untriedShown = 0;
       const scored = all.map(cmd => {
-        let value = rank(query, cmd);
+        let value = typed ? weigh(query, cmd.group, rank(query, cmd)) : 0;
         if (!typed) {
           const idx = recent.indexOf(cmd.id);
-          value = idx >= 0 ? 200 - idx : (cmd.group === 'Go to' ? 5 : cmd.group === 'Action' ? 4 : cmd.group === 'Open world' ? 3 : 1);
+          // Three tools not yet tried lead an empty palette after the recent
+          // ones: the ask bar is where the map's old "Discover" line went.
+          const offer = cmd.group === 'Not tried yet' && untriedShown < 3;
+          if (offer) untriedShown += 1;
+          value = idx >= 0 ? 200 - idx : offer ? 100 - untriedShown
+            : (cmd.group === 'Go to' ? 5 : cmd.group === 'Action' ? 4 : cmd.group === 'Open world' ? 3 : 0.5);
         }
         if (cmd.needsWorld && !hasWorld) value *= 0.35;
         return { cmd, value };
@@ -580,11 +653,12 @@
         }),
       };
     }
-    function render() {
+    function render({ keepCursor = false } = {}) {
       const hasWorld = !!activeWorld();
       const found = search(input.value);
+      const was = keepCursor ? items[cursor]?.id : null;
       items = found.map(row => row.cmd);
-      cursor = 0;
+      cursor = Math.max(0, was ? items.findIndex(cmd => cmd.id === was) : 0);
       list.replaceChildren();
       if (!items.length) {
         const empty = doc.createElement('div');
@@ -618,6 +692,21 @@
         row.dataset.cmdIndex = String(index);
         row.dataset.cmdId = cmd.id;
         row.setAttribute('role', 'option');
+        // A map shows itself: this world's own picture of it.
+        if (cmd.thumb && hasWorld) {
+          row.classList.add('has-thumb');
+          const frame = doc.createElement('span');
+          frame.className = 'cmdk-thumb';
+          frame.setAttribute('aria-hidden', 'true');
+          const picture = doc.createElement('img');
+          picture.alt = '';
+          picture.loading = 'lazy';
+          picture.decoding = 'async';
+          picture.addEventListener('error', () => frame.classList.add('is-missing'), { once: true });
+          picture.src = cmd.thumb;
+          frame.appendChild(picture);
+          row.appendChild(frame);
+        }
         const label = doc.createElement('span');
         label.className = 'cmdk-label';
         label.textContent = cmd.said || cmd.label;
@@ -663,11 +752,31 @@
       try { cmd.run(); } catch (_error) { /* a command that fails leaves the desk as it was */ }
     }
 
-    async function openPalette() {
+    /* Under the ask bar when opened from it, so the palette grows out of
+       the field the author pressed; centred over the desk otherwise. */
+    function placePalette(anchor) {
+      const rect = anchor?.getBoundingClientRect?.();
+      if (!rect?.width || win.innerWidth < 821) {
+        palette.classList.remove('is-anchored');
+        palette.style.paddingTop = '';
+        paletteBox.style.marginInlineStart = '';
+        return;
+      }
+      const width = Math.min(Math.max(rect.width, 640), win.innerWidth - 32);
+      const left = Math.min(Math.max(16, rect.right - width), win.innerWidth - width - 16);
+      palette.classList.add('is-anchored');
+      palette.style.paddingTop = `${Math.round(rect.top)}px`;
+      paletteBox.style.marginInlineStart = `${Math.round(left)}px`;
+      paletteBox.style.width = `${Math.round(width)}px`;
+    }
+    async function openPalette({ anchor = null, seed = '' } = {}) {
       const origin = doc.activeElement;
       ensurePalette();
+      ensurePlaces();
       await Promise.all([ensureWorlds(), ensureFeatures()]);
       all = catalogue();
+      placePalette(anchor);
+      if (!anchor) paletteBox.style.width = '';
       palette.hidden = false;
       doc.body.classList.add('cmdk-open');
       const app = doc.getElementById('app');
@@ -676,7 +785,7 @@
         app.inert = true;
       }
       paletteReturnFocus = origin;
-      input.value = '';
+      input.value = typeof seed === 'string' ? seed : '';
       render();
       // Focus is inside the dialog the moment it shows: a screen reader
       // takes the dialog holding focus as the one that is open.
@@ -693,7 +802,49 @@
       paletteReturnFocus = null;
     }
     function togglePalette() {
-      if (palette && !palette.hidden) closePalette(); else openPalette();
+      if (palette && !palette.hidden) closePalette();
+      else openPalette({ anchor: askBar?.getClientRects().length ? askBar : null });
+    }
+
+    /* --- the ask bar ------------------------------------------------------ */
+    /* The palette, on screen (1.0 polish item 18). It was reached only from
+       ⌘K and a rail icon, so most authors never found it. A slim field in
+       the section bar of every workspace opens it in place, under itself;
+       a letter typed on the field starts the search with that letter. */
+    function ensureAskBar() {
+      if (askBar) return askBar;
+      const slot = doc.querySelector('.context-nav-slot');
+      if (!slot) return null;
+      askBar = doc.createElement('button');
+      askBar.type = 'button';
+      askBar.id = 'ask-bar';
+      askBar.className = 'ask-bar';
+      askBar.setAttribute('aria-haspopup', 'dialog');
+      const icon = doc.createElement('span');
+      icon.className = 'ask-bar-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      const words = doc.createElement('span');
+      words.className = 'ask-bar-text';
+      const kbd = doc.createElement('kbd');
+      kbd.className = 'ask-bar-kbd';
+      kbd.setAttribute('aria-hidden', 'true');
+      askBar.append(icon, words, kbd);
+      sayAskBar();
+      askBar.addEventListener('click', () => openPalette({ anchor: askBar }));
+      askBar.addEventListener('keydown', event => {
+        if (event.metaKey || event.ctrlKey || event.altKey) return;
+        if (event.key.length !== 1 || event.key === ' ') return;
+        event.preventDefault();
+        openPalette({ anchor: askBar, seed: event.key });
+      });
+      slot.insertBefore(askBar, chip && chip.parentNode === slot ? chip : null);
+      return askBar;
+    }
+    function sayAskBar() {
+      if (!askBar) return;
+      askBar.querySelector('.ask-bar-text').textContent = uiText('Ask or do anything');
+      askBar.querySelector('.ask-bar-kbd').textContent = mod('K');
+      askBar.setAttribute('aria-label', uiText('Ask or do anything: open the command palette'));
     }
 
     /* --- world switcher chip --------------------------------------------- */
@@ -1003,19 +1154,33 @@
        with this computer's own modifier: ⌘ on a Mac, Ctrl elsewhere. */
     const MAC = /Mac|iPhone|iPad/.test(String(win.navigator?.platform || win.navigator?.userAgent || ''));
     const mod = key => (MAC ? `⌘${key}` : `Ctrl+${key}`);
+    /* The ten keys most worth knowing lead the sheet (1.0 polish item 45):
+       it listed about forty single letters in one block. The rest fold by
+       where they work. Map keys stay rebindable wherever they are listed. */
+    const TOP_MAP_TOOLS = Object.freeze([
+      'btn-focus-map', 'btn-map-measure', 'btn-toggle-map-library',
+      'btn-open-sculptor', 'btn-open-render', 'btn-export-dropdown',
+    ]);
+    const mapRow = id => [(keyOf.get(id) || '').toUpperCase(),
+      (MAP_TOOLS.find(row => row[0] === id) || [])[1] || id, id];
     function cheatGroups() {
+      const workspaces = workspaceButtons().map(button => uiText(WORKSPACES[button.dataset.workspace]
+        || button.textContent.trim())).join(' · ') || 'Workspaces';
       return [
-        ['Anywhere', [
+        ['Most used', [
           [mod('K'), 'Command palette'],
-          [mod('1–5'), workspaceButtons().map(button => uiText(WORKSPACES[button.dataset.workspace]
-            || button.textContent.trim())).join(' · ') || 'Workspaces'],
-          [mod(','), 'App settings'],
-          [MAC ? '⌘⇧H' : 'Ctrl+Shift+H', 'Start screen'],
+          [mod('1–5'), workspaces],
           ['?', 'Keyboard shortcuts'],
           ['Esc', 'Close panels and tips'],
+          ...TOP_MAP_TOOLS.map(mapRow),
+        ]],
+        ['Anywhere', [
+          [mod(','), 'App settings'],
+          [MAC ? '⌘⇧H' : 'Ctrl+Shift+H', 'Start screen'],
         ]],
         ['On the map', MAP_TOOLS
-          .map(([id, label]) => [(keyOf.get(id) || '').toUpperCase(), label, id])],
+          .filter(([id]) => !TOP_MAP_TOOLS.includes(id))
+          .map(([id]) => mapRow(id))],
         ['While sculpting', [
           ['[ ]', 'Smaller or larger brush'],
           [MAC ? '⇧[ ⇧]' : 'Shift+[ ]', 'Weaker or stronger brush'],
@@ -1074,7 +1239,8 @@
       // A modal keeps focus inside itself, cycling through its buttons.
       root.addEventListener('keydown', event => {
         if (event.key !== 'Tab') return;
-        const stops = Array.from(root.querySelectorAll('button:not([disabled])'));
+        const stops = Array.from(root.querySelectorAll('button:not([disabled]), summary'))
+          .filter(stop => stop.getClientRects().length);
         event.preventDefault();
         const at = stops.indexOf(doc.activeElement);
         const next = (at + (event.shiftKey ? -1 : 1) + stops.length) % stops.length;
@@ -1086,64 +1252,89 @@
 
     /* The tool waiting for its new key while the sheet listens, if any. */
     let rebinding = null;
+    /* One group's keys as a grid; a map key is a button that rebinds it. */
+    function cheatGrid(rows) {
+      const grid = doc.createElement('dl');
+      grid.className = 'cmdk-cheat-grid';
+      rows.forEach(([key, label, toolId]) => {
+        const dt = doc.createElement('dt');
+        const kbd = doc.createElement('kbd');
+        kbd.textContent = toolId && rebinding === toolId ? '…' : (key || '—');
+        if (toolId) {
+          // A map key is a button: press it, then the new key.
+          const change = doc.createElement('button');
+          change.type = 'button';
+          change.className = 'cmdk-key-btn';
+          change.dataset.rebindTool = toolId;
+          change.setAttribute('aria-pressed', String(rebinding === toolId));
+          change.setAttribute('aria-label', uiText('Change the key for {tool}').replace('{tool}', uiText(label)));
+          change.appendChild(kbd);
+          change.addEventListener('click', () => startRebinding(toolId));
+          dt.appendChild(change);
+        } else {
+          dt.appendChild(kbd);
+        }
+        const dd = doc.createElement('dd');
+        dd.textContent = uiText(label);
+        grid.append(dt, dd);
+      });
+      return grid;
+    }
     function fillCheat() {
       cheat.body.replaceChildren();
-      cheatGroups().forEach(([group, rows]) => {
-        const heading = doc.createElement('h3');
+      cheat.unfolded ||= new Set();
+      cheatGroups().forEach(([group, rows], index) => {
+        if (index === 0) {
+          const heading = doc.createElement('h3');
+          heading.className = 'cmdk-cheat-group';
+          heading.textContent = uiText(group);
+          cheat.body.append(heading, cheatGrid(rows));
+          return;
+        }
+        // The rest, folded by area; a fold stays open while the sheet is.
+        const fold = doc.createElement('details');
+        fold.className = 'cmdk-cheat-fold';
+        fold.dataset.group = group;
+        fold.open = cheat.unfolded.has(group) || rows.some(row => row[2] && row[2] === rebinding);
+        const summary = doc.createElement('summary');
+        const heading = doc.createElement('span');
         heading.className = 'cmdk-cheat-group';
         heading.textContent = uiText(group);
-        const grid = doc.createElement('dl');
-        grid.className = 'cmdk-cheat-grid';
-        rows.forEach(([key, label, toolId]) => {
-          const dt = doc.createElement('dt');
-          const kbd = doc.createElement('kbd');
-          kbd.textContent = toolId && rebinding === toolId ? '…' : (key || '—');
-          if (toolId) {
-            // A map key is a button: press it, then the new key.
-            const change = doc.createElement('button');
-            change.type = 'button';
-            change.className = 'cmdk-key-btn';
-            change.dataset.rebindTool = toolId;
-            change.setAttribute('aria-pressed', String(rebinding === toolId));
-            change.setAttribute('aria-label', uiText('Change the key for {tool}').replace('{tool}', uiText(label)));
-            change.appendChild(kbd);
-            change.addEventListener('click', () => startRebinding(toolId));
-            dt.appendChild(change);
-          } else {
-            dt.appendChild(kbd);
-          }
-          const dd = doc.createElement('dd');
-          dd.textContent = uiText(label);
-          grid.append(dt, dd);
+        const count = doc.createElement('span');
+        count.className = 'cmdk-cheat-count';
+        count.textContent = rows.length === 1 ? uiText('1 key')
+          : uiText('{count} keys').replace('{count}', String(rows.length));
+        summary.append(heading, count);
+        fold.append(summary, cheatGrid(rows));
+        fold.addEventListener('toggle', () => {
+          if (fold.open) cheat.unfolded.add(group); else cheat.unfolded.delete(group);
         });
-        cheat.body.append(heading, grid);
-        if (group !== 'On the map') return;
-        const tools = doc.createElement('div');
-        tools.className = 'cmdk-keys-tools';
-        const said = doc.createElement('p');
-        said.className = 'cmdk-cheat-note cmdk-keys-status';
-        said.setAttribute('aria-live', 'polite');
-        said.textContent = cheat.status || uiText('Click a map key to change it.');
-        const reset = doc.createElement('button');
-        reset.type = 'button';
-        reset.className = 'btn btn-ghost btn-sm';
-        reset.dataset.resetMapKeys = '';
-        reset.textContent = uiText('Reset map keys');
-        reset.disabled = !Object.keys(savedKeys).length;
-        reset.addEventListener('click', () => {
-          rebinding = null;
-          saveKeys({});
-          cheat.status = uiText('Map keys are back to their defaults.');
-          fillCheat();
-          cheat.body.querySelector('.cmdk-key-btn')?.focus();
-        });
-        tools.append(said, reset);
-        cheat.body.appendChild(tools);
+        cheat.body.appendChild(fold);
       });
+      const tools = doc.createElement('div');
+      tools.className = 'cmdk-keys-tools';
+      const said = doc.createElement('p');
+      said.className = 'cmdk-cheat-note cmdk-keys-status';
+      said.setAttribute('aria-live', 'polite');
+      said.textContent = cheat.status || uiText('Click a map key to change it.');
+      const reset = doc.createElement('button');
+      reset.type = 'button';
+      reset.className = 'btn btn-ghost btn-sm';
+      reset.dataset.resetMapKeys = '';
+      reset.textContent = uiText('Reset map keys');
+      reset.disabled = !Object.keys(savedKeys).length;
+      reset.addEventListener('click', () => {
+        rebinding = null;
+        saveKeys({});
+        cheat.status = uiText('Map keys are back to their defaults.');
+        fillCheat();
+        cheat.body.querySelector('.cmdk-key-btn')?.focus();
+      });
+      tools.append(said, reset);
       const note = doc.createElement('p');
       note.className = 'cmdk-cheat-note';
       note.textContent = uiText('Map keys work on the Map while you are not typing.');
-      cheat.body.appendChild(note);
+      cheat.body.append(tools, note);
     }
     const toolLabel = id => uiText((MAP_TOOLS.find(row => row[0] === id) || [])[1] || id);
     function startRebinding(toolId) {
@@ -1196,6 +1387,7 @@
       if (opening && !cheat.isOpen()) {
         rebinding = null;
         cheat.status = '';
+        cheat.unfolded = new Set();
         fillCheat();
       }
       if (!opening) rebinding = null;
@@ -1354,6 +1546,7 @@
     function tick() {
       syncTitle();
       syncChip();
+      ensureAskBar();
       syncUnderline();
       syncMeta();
       decorateTooltips();
@@ -1364,6 +1557,7 @@
       active = true;
       ensureRailButton();
       ensureChip();
+      ensureAskBar();
       doc.addEventListener('keydown', onKeydown);
       tick();
       pollTimer = win.setInterval(tick, 1200);
@@ -1375,6 +1569,7 @@
       // in that language now, not at the next poll.
       win.addEventListener('atlas:interface-language-changed', () => {
         chip?.querySelector('.world-chip-button')?.setAttribute('data-tip', uiText('Switch world'));
+        sayAskBar();
         tick();
       });
     }

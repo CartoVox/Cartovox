@@ -11,7 +11,7 @@
     "simulated_field": "Simulation output"
   },
   "schema_versions": {
-    "catalog": 41,
+    "catalog": 42,
     "contract": 2
   },
   "static_views": {

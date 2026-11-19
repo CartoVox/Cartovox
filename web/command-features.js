@@ -85,6 +85,45 @@
     return ALIASES[key] || [];
   }
 
+  /* Whether a query asks for a thing or for a deed (1.0 polish item 18).
+     "rain" or a town's name is a thing to look at: maps, places and worlds
+     come before the controls that merely mention it ("rain" put the brief's
+     Rainfall slider above the Annual rainfall map). "export pdf", "rename"
+     or "draw" is a deed: actions, exports and tools come first. A query is
+     a deed when its first word is one of these verbs, in the reader's
+     language or in English. */
+  const VERBS = Object.freeze([
+    'add', 'build', 'change', 'clear', 'compare', 'copy', 'create', 'define', 'delete',
+    'describe', 'download', 'draw', 'duplicate', 'edit', 'erase', 'export', 'generate',
+    'hide', 'import', 'make', 'measure', 'merge', 'open', 'paint', 'plan', 'print',
+    'recolour', 'recolor', 'remove', 'rename', 'reset', 'resume', 'roll', 'save',
+    'sculpt', 'set', 'share', 'show', 'simulate', 'split', 'switch', 'take', 'toggle',
+    'turn', 'write',
+    // de, fr, es, pt, pl: the same deeds as an author types them.
+    'exportieren', 'umbenennen', 'zeichnen', 'öffnen', 'drucken', 'speichern', 'erstellen',
+    'exporter', 'renommer', 'dessiner', 'ouvrir', 'imprimer', 'enregistrer', 'créer',
+    'exportar', 'renombrar', 'dibujar', 'abrir', 'imprimir', 'guardar', 'crear',
+    'renomear', 'desenhar', 'salvar', 'criar',
+    'eksportuj', 'zmień', 'rysuj', 'otwórz', 'drukuj', 'zapisz', 'utwórz',
+  ]);
+  const NOUN_WEIGHT = Object.freeze({
+    'Map view': 1.25, Place: 1.25, 'Open world': 1.25, Control: 0.7, Manual: 0.9,
+  });
+  const VERB_WEIGHT = Object.freeze({
+    Action: 1.25, Export: 1.25, 'Map tool': 1.25, Studio: 1.25, 'Sculpt tool': 1.25,
+    'Make guide': 1.25, 'Not tried yet': 1.1, 'Map view': 0.7, Place: 0.6, 'Open world': 0.6,
+    Control: 0.8, Manual: 0.9,
+  });
+  function intent(query) {
+    const first = String(query || '').trim().toLowerCase().split(/\s+/)[0] || '';
+    return first && VERBS.includes(first) ? 'verb' : 'noun';
+  }
+  function weigh(query, group, value) {
+    if (!value) return value;
+    const table = intent(query) === 'verb' ? VERB_WEIGHT : NOUN_WEIGHT;
+    return value * (table[group] ?? 1);
+  }
+
   /* The palette's commands for the studios, the Sculptor's tools and the
      Make guides. `context` is the palette's own way of acting (atlas-command.js):
      its document and window, tab switch, delayed step, click by id, words in
@@ -127,5 +166,5 @@
     return [...pages, ...sculpt, ...guides, ...desktop];
   }
 
-  return { PAGES, ALIASES, aliases, commands };
+  return { PAGES, ALIASES, VERBS, aliases, commands, intent, weigh };
 }));

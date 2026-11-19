@@ -596,6 +596,7 @@
     "GET /api/worlds/{world_id}/map-measurements": {"service": "world.map_measurements", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/map-names": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/map-symbols": {"service": "world.manager", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/map-thumbnail": {"service": "world.dynamic_maps", "side_effect": "local-cache-write"},
     "GET /api/worlds/{world_id}/map-tile": {"service": "world.map_tiles", "side_effect": "local-cache-write"},
     "GET /api/worlds/{world_id}/map-views": {"service": "world.map_views", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/maps": {"service": "world.map_catalog", "side_effect": "derived-artifact-write"},

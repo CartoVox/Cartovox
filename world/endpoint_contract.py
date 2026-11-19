@@ -299,6 +299,7 @@ SERVICE_OWNER_RULES = (
     ("/deposits", "world.deposits"),
     ("/lore-map", "world.lore_map"),
     ("/render-studio/feature-labels", "world.feature_lettering"),
+    ("/map-thumbnail", "world.dynamic_maps"),
     ("/maps", "world.map_catalog"),
     ("/dynamic-map", "world.dynamic_maps"),
     ("/scaled-map", "world.upsample"),
@@ -398,6 +399,8 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
         media_type, shape = "application/gzip", "binary"
     elif pattern.endswith(("/plate-zoom/block", "/title-picture", "/cover")):
         media_type, shape = "image/webp", "binary"
+    elif pattern.endswith("/map-thumbnail"):
+        media_type, shape = "image/jpeg", "binary"
     elif pattern.endswith(("/map-tile", "/downscale/sharpen")):
         media_type, shape = "negotiated file type", "binary"
     elif pattern.endswith(("/nations/field", "/nations/preview")):
@@ -503,7 +506,7 @@ def _side_effect(method: str, pattern: str) -> str:
                 "/render-studio/view", "/tester-report/download")):
             return "derived-artifact-write"
         if any(marker in pattern for marker in (
-                "/scaled-map", "/map-tile", "/styles/", "/deposits", "/continents",
+                "/scaled-map", "/map-tile", "/map-thumbnail", "/styles/", "/deposits", "/continents",
                 "/continent-")):
             # A continent's record is a derived cache, written when missing;
             # an open continent map reads it (world/continent_views.py).
