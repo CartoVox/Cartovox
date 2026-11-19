@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -58,7 +60,7 @@ def test_failed_startup_can_reload_without_losing_saved_work(
     protected = {name:(atlas_server.world_dir / name).read_bytes()
                  for name in (*AUTHORITATIVE_FILES,'world_data.npz')
                  if (atlas_server.world_dir / name).is_file()}
-    pattern = f'**/{asset}'
+    pattern = re.compile(r'/' + re.escape(asset) + r'(?:\?[^#]*)?$')
 
     def break_asset(route):
         if empty_response:
@@ -82,7 +84,7 @@ def test_failed_startup_can_reload_without_losing_saved_work(
         assert bounds and bounds['x'] >= 0 and bounds['y'] >= 0
         assert bounds['x'] + bounds['width'] <= viewport['width']
         assert bounds['y'] + bounds['height'] <= viewport['height']
-        assert all(url.endswith('/' + asset) for url in failed_requests)
+        assert all(urlsplit(url).path == '/' + asset for url in failed_requests)
         assert bool(failed_requests) is not empty_response
         page.evaluate("localStorage.setItem('cartovox.e2eStartupDraft', 'Keep this draft')")
         artifacts.mkdir(parents=True, exist_ok=True)
@@ -105,6 +107,9 @@ def test_failed_startup_can_reload_without_losing_saved_work(
             navigating = False
         page.wait_for_function('window.atlasTestReady === true')
         expect(dialog).not_to_be_visible()
+        menu = page.get_by_role('navigation', name='Main menu')
+        if menu.is_visible():
+            menu.get_by_role('button', name='Library', exact=True).click()
         expect(page.get_by_role(
             'button', name='Open Meridian Test World', exact=True)).to_be_visible()
         assert page.evaluate("localStorage.getItem('cartovox.e2eStartupDraft')") == 'Keep this draft'
