@@ -428,6 +428,20 @@ def test_the_infobox_carries_arms_locator_and_a_facts_only_first_section():
     assert result["point"] == {"x": 28.44, "y": 38.83} and result["wrapped"] == {"x": 0, "y": 100}
 
 
+def test_home_map_pins_and_realm_edges_share_the_projected_relief():
+    result = _run("""
+        return { point: gazetteer.homeMapPoint(180, 65),
+                 ring: gazetteer.homeRingPath([[168, 25], [180, 25], [180, 65], [168, 65]]),
+                 src: gazetteer.worldMapUrl('w1', 'equal-earth') };
+    """)
+    assert 75 < result["point"]["x"] < 100 and 0 < result["point"]["y"] < 25
+    points = [tuple(map(float, pair.split(","))) for pair in result["ring"][1:-1].split("L")]
+    assert len(points) > 10 and min(x for x, _ in points) > 50
+    assert any(abs(x - result["point"]["x"]) < .001 and abs(y - result["point"]["y"]) < .001
+               for x, y in points)
+    assert "projection=equal-earth" in result["src"]
+
+
 def test_crumbs_pager_kinds_and_a_to_z_render_their_links():
     result = _run(INDEX_ROWS + """
         const draw = gazetteer.renderers({});

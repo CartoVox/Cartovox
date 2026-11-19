@@ -81,7 +81,9 @@ def test_polar_sea_level_brush_reports_and_draws_submerged_land(tmp_path, tool):
     """)
     np.testing.assert_allclose(np.array(browser["field"]).reshape(after.shape), after, atol=1e-6)
     assert browser["summary"]["land_to_sea_cells"] == int(lost.sum())
-    assert browser["colour"][2] > browser["colour"][1] > browser["colour"][0]  # water
+    water = np.asarray(render_fast_relief(grid, after, after > 0))[0, 0]
+    np.testing.assert_allclose(browser["colour"][:3], water, atol=1)
+    assert browser["colour"][3] == 255  # newly flooded land covers the old relief
 
     # Once saved, settlement placement likewise leaves this cap untinted.
     np.savez_compressed(world / "world_data.npz", elevation=after, land=after > 0,

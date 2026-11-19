@@ -53,7 +53,7 @@ def test_the_settlement_sheet_is_a_bare_map_not_a_chart(tmp_path):
     import numpy as np
     from PIL import Image
     from world.render import render_civilization
-    from world.sheet_style import SHEET_SEA
+    from world.map_appearance import ramp, ramp_stops, sea_colour_depth
     grid, land, civ, hydro, settlement, names = _settlement_world()
     out = tmp_path / "12_civilisation.png"
     render_civilization(grid, land, civ, hydro, str(out), names=names,
@@ -62,9 +62,10 @@ def test_the_settlement_sheet_is_a_bare_map_not_a_chart(tmp_path):
         assert image.width == 2 * image.height
         assert image.width % grid.w == 0 and image.width >= 1000
         pixels = np.asarray(image.convert("RGB"))
-    # Every corner is open sea, not a white page.
+    # Open sea takes the same saved depth and colour as the relief.
+    expected = ramp(sea_colour_depth(-2000.), ramp_stops("natural")[1]).astype(np.uint8)
     for corner in (pixels[0, 0], pixels[0, -1], pixels[-1, 0], pixels[-1, -1]):
-        assert tuple(int(v) for v in corner) == SHEET_SEA
+        assert np.allclose(corner, expected, atol=1)
 
 
 def test_the_settlement_and_landmarks_keys_come_from_their_own_colours():

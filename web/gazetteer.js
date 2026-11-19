@@ -18,6 +18,10 @@
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
 
+  const Projection = typeof module !== 'undefined' && module.exports
+    ? require('./map-projection.js') : globalThis.AtlasMapProjection;
+  const HOME_PROJECTION = 'equal-earth';
+
   const GROUPS = Object.freeze([
     ['', 'All'], ['places', 'Places'], ['peoples', 'Peoples'], ['lands', 'Lands'],
     ['waters', 'Waters'], ['lore', 'Your lore'], ['pages', 'Pages'],
@@ -777,6 +781,29 @@
     return { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 };
   }
 
+  function homeMapPoint(lon, lat, projection = HOME_PROJECTION) {
+    // Realm rings are cut at both frame edges. Keep their +180 degree
+    // endpoints on the right meridian when the point projection wraps.
+    const point = Projection.toFraction(projection, Math.min(lon, 180 - 1e-8), lat);
+    return { x: point.x * 100, y: point.y * 100 };
+  }
+
+  function homeRingPath(ring, projection = HOME_PROJECTION) {
+    if (ring.length < 3) return '';
+    const points = [];
+    for (let i = 0; i < ring.length; i++) {
+      const [lon, lat] = ring[i];
+      const [nextLon, nextLat] = ring[(i + 1) % ring.length];
+      // Long straight frame edges become curved meridians on this map.
+      const steps = Math.max(1, Math.ceil(Math.abs(nextLat - lat) / 3));
+      for (let j = 0; j < steps; j++) {
+        const point = homeMapPoint(lon + (nextLon - lon) * j / steps, lat + (nextLat - lat) * j / steps, projection);
+        points.push(`${point.x.toFixed(3)},${point.y.toFixed(3)}`);
+      }
+    }
+    return `M${points.join('L')}Z`;
+  }
+
   function coordinates(lat, lon) {
     const ns = `${decimalText(Math.abs(lat).toFixed(1))}°${lat >= 0 ? 'N' : 'S'}`;
     const ew = `${decimalText(Math.abs(lon).toFixed(1))}°${lon >= 0 ? 'E' : 'W'}`;
@@ -785,9 +812,9 @@
 
   /* The world's relief, without its caption, flat: what a locator and the
      Compendium's home map are drawn on. */
-  function worldMapUrl(worldId) {
+  function worldMapUrl(worldId, projection = 'equirectangular') {
     if (!worldId) return null;
-    return `/api/worlds/${encodeURIComponent(worldId)}/file/01_relief.png?projection=equirectangular&caption=0`;
+    return `/api/worlds/${encodeURIComponent(worldId)}/file/01_relief.png?projection=${encodeURIComponent(projection)}&caption=0`;
   }
 
   /* Where a scroll box should scroll so `target` can be read, or null when
@@ -1463,9 +1490,8 @@
 
     /* The locator's and the home map's relief drawn from the World map's
        tiles (tile-picture.js) at the frame's size in device pixels, over
-       the flat sheet they show first. The sheet is equirectangular, as the
-       tiles are asked for, so a dot or pin placed by locatorPoint stays on
-       its ground. */
+       their first picture. Each frame asks for its own projection, so its
+       locator dot or realm stays on its ground. */
     function paintWorldTiles(root) {
       const pictures = globalThis.AtlasTilePicture;
       const worldId = view.worldId;
@@ -1474,7 +1500,7 @@
         pictures.watch(layer, () => {
           const relief = layer.isConnected && state.activeWorldId === worldId
             ? pictures.catalogueView(state, 'relief', worldId) : null;
-          return relief ? { view: relief, projection: 'equirectangular' } : null;
+          return relief ? { view: relief, projection: layer.dataset.projection || 'equirectangular' } : null;
         });
       }
     }
@@ -1958,14 +1984,18 @@
     const homeAreas = { shapes: null, key: '', loading: null };
     const REALM_TONES = 6;
 
+    function homeProjection() {
+      return state.activeWorldData?.flat_world ? 'equirectangular' : HOME_PROJECTION;
+    }
+
     function realmAreasHtml(shapes) {
       const realms = (shapes?.realms || []).filter(row => row.key && Array.isArray(row.rings) && row.rings.length);
       if (!realms.length) return '';
       const paths = realms.map((row, at) => {
-        const d = row.rings.map(ring => `M${ring.map(([lon, lat]) => `${lon},${-lat}`).join('L')}Z`).join('');
+        const d = row.rings.map(ring => homeRingPath(ring, homeProjection())).join('');
         return `<path class="compendium-home-realm" data-tone="${at % REALM_TONES}" data-compendium-open="realms:${escapeHtml(row.key)}" d="${d}"><title>${escapeHtml(row.name || '')}</title></path>`;
       }).join('');
-      return `<svg class="compendium-home-realms" viewBox="-180 -90 360 180" preserveAspectRatio="none" aria-hidden="true" focusable="false">${paths}</svg>`;
+      return `<svg class="compendium-home-realms" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">${paths}</svg>`;
     }
 
     function loadRealmAreas(worldId) {
@@ -1985,14 +2015,14 @@
       const draw = paint();
       const entries = view.index?.entries || [];
       const realms = entries.filter(row => row.kind === 'realms');
-      const mapSrc = worldMapUrl(view.worldId);
+      const mapSrc = worldMapUrl(view.worldId, homeProjection());
       const worldName = view.index?.world || state.activeWorldData?.name || '';
       const pins = realms.filter(row => Number.isFinite(row.lat) && Number.isFinite(row.lon)).map(row => {
-        const point = locatorPoint(row.lat, row.lon);
+        const point = homeMapPoint(row.lon, row.lat, homeProjection());
         return `<button type="button" class="compendium-home-pin" data-compendium-open="${escapeHtml(row.id)}" style="--x:${point.x}%;--y:${point.y}%"><span>${escapeHtml(row.name)}</span></button>`;
       }).join('');
       const map = mapSrc ? `<figure class="compendium-home-map">
-          <div class="compendium-home-map-frame"><img src="${escapeHtml(mapSrc)}" alt="${escapeHtml(t('Map of {name}', { name: worldName }))}"><div class="tile-picture" data-world-tiles aria-hidden="true"></div>${realmAreasHtml(homeAreas.shapes)}${pins}</div>
+          <div class="compendium-home-map-frame"><img src="${escapeHtml(mapSrc)}" alt="${escapeHtml(t('Map of {name}', { name: worldName }))}"><div class="tile-picture" data-world-tiles data-projection="${homeProjection()}" aria-hidden="true"></div>${realmAreasHtml(homeAreas.shapes)}${pins}</div>
           <figcaption>${escapeHtml(realms.length ? t('Choose a realm on the map to read its page.') : t('The world, as built.'))}</figcaption>
         </figure>` : '';
       const day = Math.floor(Date.now() / 86400000);
@@ -2202,6 +2232,6 @@
   }
 
   return { create, renderers, searchWorld, gazetteerIdFor, figureUrl, tongueFigureUrl, sayInTongue, encodePath, revealScrollTop, scrollParent,
-           revealNode, jumpToSection, GROUPS, STATUS_BADGES, alphabetical, sortKey, neighboursInKind, locatorPoint,
+           revealNode, jumpToSection, GROUPS, STATUS_BADGES, alphabetical, sortKey, neighboursInKind, locatorPoint, homeMapPoint, homeRingPath,
            infoboxSection, worldMapUrl, PRINT_KIND_LIMIT };
 }));

@@ -1594,7 +1594,7 @@ def _fill_sea_from_land(values, land, steps=3):
     return values
 
 
-def _sheet_base(grid, cfg, elev, land, hydro, tint, scale):
+def _sheet_base(grid, cfg, elev, land, hydro, tint, scale, *, sea_look=None):
     """The ground of a settlement sheet, RGB uint8: ``tint`` (float RGB on
     the grid, land only) under a soft hillshade, a sea with a shallow band
     along the coast, lakes, a coast traced between cell centres and the
@@ -1619,12 +1619,19 @@ def _sheet_base(grid, cfg, elev, land, hydro, tint, scale):
                        for c in range(3)], axis=-1)
     ground *= shade
 
-    # The shallow band: the land's coverage spread a little way out to sea.
-    reach = Image.fromarray((np.clip(coverage, 0.0, 1.0) * 255).astype(np.uint8)).filter(
-        ImageFilter.GaussianBlur(radius=max(2.0, 1.6 * scale)))
-    band = np.clip(np.asarray(reach, dtype=np.float32) / 255.0 * 2.4, 0.0, 1.0)[..., None]
-    sea = (np.asarray(SHEET_SEA, dtype=np.float32) * (1.0 - band)
-           + np.asarray(SHEET_SHORE, dtype=np.float32) * band)
+    if sea_look is not None:
+        from .map_appearance import ramp, ramp_stops, sea_colour_depth
+        style, shallows = sea_look
+        ocean = _fill_sea_from_land(height, ~land)
+        native = ramp(sea_colour_depth(ocean, shallows), ramp_stops(style)[1])
+        sea = np.stack([_sheet_upsample(native[..., c], scale) for c in range(3)], axis=-1)
+    else:
+        # The shallow band: the land's coverage spread a little way out to sea.
+        reach = Image.fromarray((np.clip(coverage, 0.0, 1.0) * 255).astype(np.uint8)).filter(
+            ImageFilter.GaussianBlur(radius=max(2.0, 1.6 * scale)))
+        band = np.clip(np.asarray(reach, dtype=np.float32) / 255.0 * 2.4, 0.0, 1.0)[..., None]
+        sea = (np.asarray(SHEET_SEA, dtype=np.float32) * (1.0 - band)
+               + np.asarray(SHEET_SHORE, dtype=np.float32) * band)
 
     rgb = ground * alpha + sea * (1.0 - alpha)
     water = _shown_water(grid, hydro, cfg) if hydro is not None else None
@@ -1869,8 +1876,10 @@ def render_civilization(grid, land, civ, hydro, out_path, names=None,
     land = np.asarray(land, dtype=bool)
     scale = _sheet_scale(grid)
     tint = suitability_colours(np.where(land, civ.suitability, 0.0))
+    from .presentation import load_presentation
+    look = load_presentation(os.path.dirname(os.fspath(out_path)) or ".")
     image, _coverage = _sheet_base(grid, cfg, elev if elev is not None else np.zeros(land.shape),
-                                   land, hydro, tint, scale)
+                                   land, hydro, tint, scale, sea_look=(look["map_style"], look["shallows"]))
     unit = _sheet_unit(image.width)
     ink = _SheetInk(image.size, unit)
     _sheet_routes(ink, grid, settlement, CIVILIZATION_ROAD_STYLE, CIVILIZATION_SEA_LANE_STYLE)

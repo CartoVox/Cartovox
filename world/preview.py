@@ -17,6 +17,7 @@ import numpy as np
 from PIL import Image
 
 from .config import CONFIG, PlanetConfig, apply_dict_overrides
+from .map_appearance import ramp_stops
 from .sphere import Grid, best_seam_shift, recenter_fields
 from .tectonics import (ARC, COLLIDE, NONE, RIDGE, SUBDUCT, Tectonics,
                         count_four_way_junctions)
@@ -30,29 +31,7 @@ from .metrics import reads_plate_boundaries, structural_metrics
 # Fast Hypsometric Color Ramps
 # ---------------------------------------------------------------------------
 
-LAND_STOPS = [
-    (0.0,    (128, 158, 106)),
-    (150.0,  (150, 172, 112)),
-    (400.0,  (176, 184, 122)),
-    (900.0,  (192, 176, 122)),
-    (1600.0, (186, 154, 112)),
-    (2400.0, (168, 132, 104)),
-    (3200.0, (150, 124, 112)),
-    (4200.0, (176, 168, 168)),
-    (5200.0, (199, 207, 211)),
-    (9000.0, (222, 228, 230)),
-]
-
-SEA_STOPS = [
-    (-11000.0, (6, 18, 46)),
-    (-6000.0,  (12, 32, 70)),
-    (-4000.0,  (20, 50, 96)),
-    (-2000.0,  (30, 72, 124)),
-    (-600.0,   (44, 98, 152)),
-    (-200.0,   (66, 130, 176)),
-    (-60.0,    (108, 168, 200)),
-    (0.0,      (146, 196, 216)),
-]
+LAND_STOPS, SEA_STOPS = ramp_stops("natural")
 
 
 #: Land below the datum (a dry hollow the ocean does not reach), in the band

@@ -166,3 +166,21 @@ def test_the_window_follows_the_screen_not_the_grid():
     assert sizes["1"][3] < sizes["4"][3] < sizes["6"][3]
     assert sizes["6"][1] * sizes["6"][2] <= 4_200_000
     assert out["coarse"] is False and out["detail"] is None
+
+
+def test_the_lit_world_is_visible_except_where_the_raise_changes_ground():
+    result = _node({"w": 360, "h": 180}, """
+      const sculpt = live();
+      sculpt.setView('terrain');
+      sculpt.colourRows(0, H - 1);
+      const painted = () => sculpt.colour.filter((v, i) => i % 4 === 3 && v > 0).length;
+      const untouched = painted();
+      sculpt.setOperations([RAISE]);
+      sculpt.cancelWater();
+      sculpt.colourRows(0, H - 1);
+      const edited = painted();
+      const moved = sculpt.displayField().filter((z, i) => Math.abs(z - field[i]) > .05).length;
+      console.log(JSON.stringify({ untouched, edited, moved }));
+    """)
+    assert result["untouched"] == 0
+    assert 0 < result["edited"] == result["moved"] < 360 * 180 // 10

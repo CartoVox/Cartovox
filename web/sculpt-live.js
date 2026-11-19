@@ -61,20 +61,22 @@
 
   /* world/preview.py LAND_STOPS / SEA_STOPS. */
   const LAND_STOPS = [
-    [0.0, [128, 158, 106]], [150.0, [150, 172, 112]], [400.0, [176, 184, 122]],
-    [900.0, [192, 176, 122]], [1600.0, [186, 154, 112]], [2400.0, [168, 132, 104]],
-    [3200.0, [150, 124, 112]], [4200.0, [176, 168, 168]], [5200.0, [199, 207, 211]],
-    [9000.0, [222, 228, 230]],
+    [0.0, [127, 159, 128]], [150.0, [163, 179, 140]],
+    [400.0, [194, 194, 155]], [900.0, [211, 197, 163]],
+    [1600.0, [196, 170, 136]], [2400.0, [170, 141, 120]],
+    [3200.0, [163, 154, 145]], [4200.0, [185, 188, 181]],
+    [5200.0, [203, 212, 212]], [9000.0, [222, 229, 228]],
   ];
   const SEA_STOPS = [
-    [-11000.0, [6, 18, 46]], [-6000.0, [12, 32, 70]], [-4000.0, [20, 50, 96]],
-    [-2000.0, [30, 72, 124]], [-600.0, [44, 98, 152]], [-200.0, [66, 130, 176]],
-    [-60.0, [108, 168, 200]], [0.0, [146, 196, 216]],
+    [-11000.0, [16, 31, 53]], [-6000.0, [25, 55, 74]],
+    [-4000.0, [34, 84, 106]], [-2000.0, [48, 115, 135]],
+    [-600.0, [80, 143, 156]], [-200.0, [118, 172, 180]],
+    [-60.0, [156, 196, 198]], [0.0, [183, 213, 210]],
   ];
   /* Land below sea level -- a dry hollow the ocean does not reach -- in its
      own band, as every saved map draws it:
      world/map_appearance.below_sea_land_colour(LAND_STOPS). */
-  const BELOW_SEA_LAND = [134, 111, 65];
+  const BELOW_SEA_LAND = [124, 117, 86];
   /* How long the field must rest before the sea is flooded again. */
   const WATER_DELAY_MS = 120;
   const MAX_LUT_WIDTH = 1600;
@@ -895,7 +897,13 @@
           if (land && (wet(ie, east) || wet(iw, west) || wet(is, south) || wet(iN, north))) {
             red = red * 0.65 + 14; green = green * 0.65 + 10.5; blue = blue * 0.65 + 7;
           }
-          colour[o] = red; colour[o + 1] = green; colour[o + 2] = blue; colour[o + 3] = 255;
+          colour[o] = red; colour[o + 1] = green; colour[o + 2] = blue;
+          // Leave the lit relief and its vector ink visible outside the edit.
+          // A shoreline that changed sides needs the full new land or water.
+          const wasLand = this.saved[i] > 0 || Boolean(hollow && hollow[i]);
+          const moved = Math.abs(value - this.saved[i]);
+          const reliefAlpha = moved > CHANGE_EPSILON_M ? Math.min(220, 60 + 5 * Math.sqrt(moved)) : 0;
+          colour[o + 3] = land !== wasLand ? 255 : Math.max(reliefAlpha, 190 * Math.min(1, Math.abs(share[i])));
           if (woodland && land) this.hatchWoodland(colour, o, share[i], r + c, r - c, period, band, false);
         }
       }
@@ -1351,7 +1359,10 @@
         data[o] = (tone ? tone[0] : ramp.table[k]) * factor;
         data[o + 1] = (tone ? tone[1] : ramp.table[k + 1]) * factor;
         data[o + 2] = (tone ? tone[2] : ramp.table[k + 2]) * factor;
-        data[o + 3] = 255;
+        // Sample the same edit footprint as the whole-plate canvas.
+        const colours = this.colour;
+        data[o + 3] = colours[a * 4 + 3] * wa + colours[b * 4 + 3] * wb
+          + colours[c * 4 + 3] * wc + colours[d * 4 + 3] * wd;
         if (wet) mask[p] = 1;
         if (painted) painted[p] = wet ? 0 : share[a] * wa + share[b] * wb + share[c] * wc + share[d] * wd;
       };

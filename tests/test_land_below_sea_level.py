@@ -169,7 +169,7 @@ def test_the_create_preview_draws_the_hollow_in_the_same_band():
     from world.sphere import Grid
     assert np.allclose(BELOW_SEA_LAND, ma.below_sea_land_colour(LAND_STOPS))
     assert np.allclose(ma.below_sea_land_colour(LAND_STOPS),
-                       ma.below_sea_land_colour(ma.ramp_stops("classic")[0]))
+                       ma.below_sea_land_colour(ma.ramp_stops("natural")[0]))
     grid = Grid(96, 48, 6100.0)
     elevation = np.full((48, 96), 300.0)
     elevation[20:24, 40:46] = -150.0
@@ -227,7 +227,7 @@ def test_the_live_sculpt_map_draws_the_hollow_as_land_in_its_band(tmp_path):
     from world.sculpt_preview import field_payload
     field = base64.b64encode(field_payload(str(_sculpt_world(tmp_path)))).decode()
     out = _browser({"field": field}, LIVE_COLOURS)
-    land, _sea = ma.ramp_stops("classic")
+    land, _sea = ma.ramp_stops("natural")
     assert np.allclose(out["band"], np.round(ma.below_sea_land_colour(land)))
     middle = np.asarray(out["middle"], dtype=float)
     band = np.asarray(out["band"], dtype=float)
