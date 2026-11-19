@@ -93,6 +93,9 @@ class SearchJobs:
             elif entry["row"] != body:
                 entry.update(row=copy.deepcopy(body), changed=rev)
             order.append(seed)
+        # A poll only sees the current shortlist. If a card leaves and
+        # returns, a browser may have missed its earlier appearance entirely.
+        job["rows"] = {seed: job["rows"][seed] for seed in order}
         job["order"] = order
 
     @staticmethod

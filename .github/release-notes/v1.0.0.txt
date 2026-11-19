@@ -400,6 +400,8 @@ since Delta V16.
 - Your world so far is a real map now: a moment after you stop typing, it
   redraws a quick map of your seed with everything your brief says. Starting
   a new brief keeps the saved draft clear while the new map draws.
+- A candidate that drops out of the shortlist and later returns now appears
+  with its picture, even if the search updated between two screen refreshes.
 - Search candidates on Describe always starts the search. It no longer
   stops on an empty "Ready to search" page that needed a second press.
 - Candidate pictures are lit relief maps with smooth coasts, in the atlas's

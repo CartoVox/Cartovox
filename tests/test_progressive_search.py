@@ -212,6 +212,24 @@ def test_a_poll_carries_only_what_changed_and_each_picture_once():
     assert [row.get('thumbnail') for row in whole['results']] == ['two', 'one']
 
 
+def test_a_returning_shortlist_card_reaches_a_browser_that_never_saw_it():
+    job = {'rev': 0, 'fields': {}, 'rows': {}, 'order': []}
+    kept = {'seed': 1, 'thumbnail': 'one'}
+    returning = {'seed': 2, 'thumbnail': 'two'}
+
+    # The worker ranked the second card briefly between two browser polls.
+    SearchJobs._update(job, {'results': [kept, returning]})
+    SearchJobs._update(job, {'results': [kept]})
+    seen = SearchJobs._snapshot(job)
+    assert seen['results'] == [kept]
+
+    SearchJobs._update(job, {'results': [returning, kept]})
+    delta = SearchJobs._snapshot(job, since=seen['rev'])
+    assert delta['order'] == [2, 1]
+    assert delta['results'] == [returning]
+    assert SearchJobs._snapshot(job, since=delta['rev'])['results'] == []
+
+
 def test_the_browser_receives_what_it_reads_and_taste_reads_it_back():
     from world.search import wire_candidate
     from world.taste import assess_candidate_taste, normalize_taste_profile
