@@ -1220,6 +1220,8 @@ since Delta V16.
 
 ## Campaigns and the tabletop
 
+- Travel keeps the wild-land note while showing a first journey between
+  hamlets.
 - The campaign template cards each frame their start in their own way:
   City intrigue close on its capital's streets, One-shot on its place,
   Sandbox hexcrawl wide over the wilds round its town, so two starts near

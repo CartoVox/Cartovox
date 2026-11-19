@@ -362,7 +362,13 @@ def _wild_journey(atlas_page):
     # Travel says there are no towns, and From and To are hamlets alone.
     atlas_page.open_tab("travel")
     page.wait_for_function("() => state.travelCatalog?.scope === 'region'", timeout=60_000)
-    page.locator("#travel-note").filter(has_text="There are no towns in this region").wait_for()
     catalog = page.evaluate("() => state.travelCatalog")
     assert catalog["wild"] is True
     assert {place["class"] for place in catalog["places"]} <= {"hamlet"}, catalog["places"][:3]
+    if len(catalog["places"]) > 1:
+        # Wait for the first journey to finish before checking the note:
+        # the catalogue already supplies the correct wording on its own.
+        page.wait_for_function("() => state.travelResult?.scope === 'region'", timeout=60_000)
+        route = page.evaluate("() => state.travelResult")
+        assert route["start"]["class"] == route["end"]["class"] == "hamlet"
+    page.locator("#travel-region-note").filter(has_text="There are no towns in this region").wait_for()

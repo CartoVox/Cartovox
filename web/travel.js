@@ -239,6 +239,7 @@
         saveCampaign: doc.getElementById('travel-save-campaign'),
         swap: doc.getElementById('travel-swap'),
         note: doc.getElementById('travel-note'),
+        regionNote: doc.getElementById('travel-region-note'),
         title: doc.getElementById('travel-title'),
         subtitle: doc.getElementById('travel-subtitle'),
         image: doc.getElementById('travel-map-image'),
@@ -1369,6 +1370,7 @@
       if (el.solve) el.solve.disabled = true;
       if (el.saveCampaign) el.saveCampaign.disabled = true;
       if (el.note) el.note.textContent = t('Commit or open a generated world to begin.');
+      if (el.regionNote) el.regionNote.textContent = '';
       if (el.title) el.title.textContent = t('Open a world to plan a journey');
       if (el.subtitle) el.subtitle.textContent = '';
       clearSheet();
@@ -1482,6 +1484,7 @@
       const worldId = state.activeWorldId;
       const branch = el.historyBranch?.value || 'canon';
       if (el.note) el.note.textContent = t('Reading named places and route surfaces…');
+      if (el.regionNote) el.regionNote.textContent = '';
       try {
         const fields = [];
         const region = travelScope() === 'region';
@@ -1533,7 +1536,10 @@
         resetTravelView(false);
         el.empty?.classList.add('hidden');
         el.overlay.innerHTML = '';
-        if (el.note) el.note.textContent = say(catalog.i18n?.note, catalog.note);
+        const note = say(catalog.i18n?.note, catalog.note);
+        const wildRegion = catalog.scope === 'region' && catalog.wild;
+        if (el.regionNote) el.regionNote.textContent = wildRegion ? note : '';
+        if (el.note) el.note.textContent = wildRegion ? '' : note;
         syncScope();
         refreshTravelModes();
       } catch (error) {
@@ -2150,8 +2156,13 @@
       const version = ++solveVersion;
       solving = true;
       syncResultState();
-      if (el.note) el.note.textContent = regionCatalog() ? t('Solving across the region’s roads and ground…')
-        : t('Solving across the saved world grid…');
+      // A suggested hamlet journey adds a route to the wild-land note.
+      // Keep that note while the route loads and once it arrives.
+      const wildSuggestion = options.suggested && regionCatalog()?.wild;
+      if (el.note && !wildSuggestion) {
+        el.note.textContent = regionCatalog() ? t('Solving across the region’s roads and ground…')
+          : t('Solving across the saved world grid…');
+      }
       try {
         // The solver walks the whole saved grid, so the button keeps a clock
         // while it works and a notice holds if a long sea route runs on.
@@ -2195,7 +2206,7 @@
         if (!response.ok) throw new Error(say(result.i18n?.error, result.error) || t('Could not solve that journey'));
         if (result.itinerary) renderItinerary(result);
         else renderTravelRoute(result);
-        if (el.note) {
+        if (el.note && !wildSuggestion) {
           el.note.textContent = options.suggested === 'port'
             ? t('A first journey, from the capital to its nearest port. Choose any two places to plan your own.')
             : options.suggested ? t('A first journey, from the capital to its nearest neighbour. Choose any two places to plan your own.')
@@ -2204,7 +2215,9 @@
       } catch (error) {
         // A suggestion the ground will not carry is simply not drawn.
         if (options.suggested) {
-          if (version === solveVersion && el.note) el.note.textContent = say(state.travelCatalog?.i18n?.note, state.travelCatalog?.note) || '';
+          if (version === solveVersion && el.note && !wildSuggestion) {
+            el.note.textContent = say(state.travelCatalog?.i18n?.note, state.travelCatalog?.note) || '';
+          }
           return;
         }
         if (version === solveVersion && catalogKey().key === solvedCatalogKey && el.note) {
