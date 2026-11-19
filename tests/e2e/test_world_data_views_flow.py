@@ -102,10 +102,15 @@ def test_tool_tabs_use_close_marks_and_keep_their_position(atlas_page):
         erosion_box=page.locator('#erosion-lab-panel').bounding_box()
         tabs.locator('[data-tool="erosion-lab-panel"] .map-tool-tab-name').click()
         expect(tabs.locator('[aria-current="true"]')).to_have_attribute('data-tool','erosion-lab-panel')
-        assert page.locator('#climate-lab-panel').bounding_box()['x']==climate_box['x']
-        assert page.locator('#erosion-lab-panel').bounding_box()['x']==erosion_box['x']
-    # An inactive × removes just that tab, preserving the active tool.
+        # Chromium may report fractional positions while a panel settles.
+        # Keep the same 1 CSS pixel tolerance as the tab-row check above.
+        for panel, before in (('#climate-lab-panel', climate_box),
+                              ('#erosion-lab-panel', erosion_box)):
+            box = page.locator(panel).bounding_box()
+            assert all(abs(box[axis] - before[axis]) < 1 for axis in ('x', 'y')), (box, before)
+    # An inactive × closes just that tool, preserving the active one.
     tabs.locator('[data-tool="climate-lab-panel"] .map-tool-tab-forget').click()
+    expect(page.locator('#climate-lab-panel')).to_be_hidden()
     expect(page.locator('#erosion-lab-panel')).to_be_visible()
     expect(tabs).to_have_count(0)
 
