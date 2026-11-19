@@ -55,7 +55,7 @@
      whose deep sea is dark they are lettered pale on a soft dark halo, as a
      chart letters its oceans, not as dark stickers on white. */
   const ON_WATER = new Set(['ocean', 'sea', 'bay', 'sound', 'cove', 'strait']);
-  const SEA_SHADED_VIEWS = new Set(['relief', 'natural_colour', 'biomes', 'bathymetry', 'seafloor']);
+  const SEA_SHADED_VIEWS = new Set(['relief', 'natural_colour', 'biomes', 'civilization', 'bathymetry', 'seafloor']);
   /* Cartographers' sheets whose sea is deep navy or black (world/styles.py
      SEA_COLOR_RAMP, the grimdark sea), lettered over once magnified: their
      water names are pale on the dark halo too. Dark ink on a cream halo read
@@ -420,6 +420,10 @@
         if (!rect?.width || !element.offsetParent) return;
         out.push([rect.left - screen.left, rect.top - screen.top, rect.right - screen.left, rect.bottom - screen.top]);
       };
+      doc.querySelectorAll?.('[data-settlement-places] text')?.forEach(element => {
+        const rect = element.getBoundingClientRect();
+        if (rect.width) out.push([rect.left - screen.left, rect.top - screen.top, rect.right - screen.left, rect.bottom - screen.top]);
+      });
       doc.querySelectorAll?.(CHROME_SELECTOR)?.forEach(take);
       const overlay = node('lore-map-overlay');
       if (!overlay || overlay.classList?.contains('hidden')) return out;
@@ -435,6 +439,7 @@
     /* Whether the Landmarks overlay draws the towns: the World map's own
        settlement names then stand aside, so no town is named twice. */
     function landmarksDrawTowns() {
+      if (doc.querySelector?.('[data-settlement-places] [data-place]')) return true;
       const overlay = node('lore-map-overlay');
       return Boolean(overlay && !overlay.classList?.contains('hidden')
         && overlay.querySelector?.('.lore-marker[data-lore-category="capitals"], .lore-marker[data-lore-category="settlements"]'));

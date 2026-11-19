@@ -180,6 +180,7 @@
         element.setAttribute('stroke', casing ? '#244354' : path.colour);
         element.setAttribute('stroke-opacity', casing ? '0.65' : String(Number.isFinite(path.opacity) ? path.opacity : 1));
         const width = Math.min(4, Math.max(0.35, Number(path.width) || 0.7) + (casing ? 0.65 : 0));
+        if (path.dash) element.setAttribute('stroke-dasharray', path.dash.join(' '));
         element.dataset.inkWidth = width;
         // SVG's vector-effect handles the viewBox. The map container's CSS
         // zoom is outside SVG and must be compensated separately.
@@ -329,6 +330,10 @@
         // saved picture visible without an empty tile overlay.
         layer.replaceChildren(ready);
         if (!group) node('map-container').appendChild(layer);
+        if (view.id === 'civilization') {
+          doc.defaultView?.AtlasMapSharpen?.settlementPlaces(doc, ready, batch.tiles,
+            urls.map(url => cache.get(url)?.geography));
+        }
         group = ready; groupOffset = batch.offset;
         layer.dataset.inkZoom = String(state.mapZoom || 1);
         layer.dataset.level = batch.level;
@@ -341,6 +346,9 @@
           zoom: state.mapZoom || 1, shownZoom: state.mapZoom || 1,
           classEdges: urls.map(url => cache.get(url)?.geography?.class_edges).find(Boolean) || null };
         state.mapDetailPending = false;
+        if (view.id === 'civilization' && doc.defaultView?.CustomEvent) {
+          doc.dispatchEvent(new doc.defaultView.CustomEvent('cartovox:map-sharpened'));
+        }
         failures = 0; failedKey = ''; state.mapTilesLost = false;
         context.setStatus(t('Visible map sharp')); context.hideStatusSoon();
         context.updateResolutionBadge(view);

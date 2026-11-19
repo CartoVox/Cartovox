@@ -60,7 +60,7 @@ PAINTED_VIEWS = frozenset(("realms", "states", "counties", "faiths", "languages"
 #: The planet's flow sheets drawn as tiles, with the season each reads.
 FLOW_VIEWS = {"currents": None, "wind_midwinter": "midwinter", "wind_spring": "spring",
               "wind_midsummer": "midsummer", "wind_autumn": "autumn"}
-VIEWS = PAINTED_VIEWS | frozenset(FLOW_VIEWS)
+VIEWS = PAINTED_VIEWS | frozenset(FLOW_VIEWS) | {"civilization"}
 #: The territories whose fills meet traced border lines (``borders``):
 #: the realms and their divisions, and the faiths, held realm by realm.
 #: The others' class edges are smoothed (``smooth_classes``).
@@ -121,6 +121,12 @@ def tile_spec(world_dir: str, view: str, stamp: str | None = None) -> dict | Non
 
 def drawable(world_dir: str, view: str) -> bool:
     """Whether the saved world holds what the view's tiles are drawn from."""
+    if view == "civilization":
+        try:
+            with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+                return {"suitability", "land"} <= set(data.files)
+        except (OSError, ValueError):
+            return False
     if view in PAINTED_VIEWS:
         return tile_spec(world_dir, view) is not None
     if view not in FLOW_VIEWS:
@@ -140,6 +146,9 @@ def options(world_dir: str, view: str, *, include=None, rivers=None, lakes=None,
     graticule (its overlays' defaults when None), its property, its colour
     gradient and, for a SEASON_VIEWS view, its season. ``stamp``: the view's
     tile revision (``tile_spec``)."""
+    if view == "civilization":
+        return {"include": None, "rivers": rivers is not False, "lakes": lakes is not False,
+                "graticule": bool(graticule), "variant": "", "palette": "default", "season": ""}
     if view in FLOW_VIEWS:
         return {"include": None, "rivers": False, "lakes": False,
                 "graticule": bool(graticule), "variant": "", "palette": "default",
@@ -217,6 +226,12 @@ def native(source, view: str, variant: str = "", stamp: str | None = None,
         finite = speed[np.isfinite(speed)]
         reference = max(float(np.percentile(finite, 85)), 1e-9) if finite.size else 1.0
         made = {"fill": fill, "u": u, "v": v, "reference": reference}
+    elif view == "civilization":
+        from .render import _fill_sea_from_land
+        from .sharpen_views import settlement_ink
+        with np.load(path, allow_pickle=False) as data:
+            suitability = _fill_sea_from_land(data["suitability"], np.asarray(data["land"], dtype=bool))
+        made = {"suitability": suitability, "ink": settlement_ink(source.world_dir), "projections": {}}
     elif view == "natural_colour":
         made = {"rgb": _natural_ground(source, path, season or "annual"),
                 "spec": tile_spec(source.world_dir, view, stamp)}
@@ -553,6 +568,13 @@ def paint(source, view: str, options: dict, ground: dict) -> np.ndarray:
     if ground.get("sea_tone") is not None:
         elevation = np.where(land, elevation, ground["sea_tone"])
     rgb = neutral_colours(elevation, land, shade, ground["style"], ground["shallows"])
+    if view == "civilization":
+        from .render import suitability_colours
+        from .sheet_style import SHEET_LAKE
+        field = native(source, view)["suitability"]
+        ground_rgb = suitability_colours(ground["continuous"](field))
+        rgb = np.where(land[..., None], ground_rgb, rgb)
+        return np.where(ground["lake"][..., None], SHEET_LAKE, rgb) if options["lakes"] else rgb
     if view == "natural_colour":
         return _paint_natural(source, options, ground, rgb)
     from .dynamic_map_types import _FieldBundle, _VIEW_ARRAY

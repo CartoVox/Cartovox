@@ -999,7 +999,7 @@ def draw(result: Mapping[str, Any], world_dir: str, view: str, chosen: Mapping[s
 #: any zoom. web/map-sharpen.js VIEWS lists it too.
 SETTLEMENT = "civilization"
 #: Bumped when the plate or its lines change: kept plates go.
-SETTLEMENT_VERSION = 2
+SETTLEMENT_VERSION = 3
 
 #: matplotlib's line styles, as dashes in line widths (its own scaling).
 _DASHES = {"-": None, "--": (3.7, 1.6), "-.": (6.4, 1.6, 1.0, 1.6), ":": (1.0, 1.65)}
@@ -1017,7 +1017,7 @@ def draw_settlement(result: Mapping[str, Any], world_dir: str,
     its lines are drawn for (downscale ``window_geography``): the world's
     settlement suitability carried onto the window's fine land between land
     cell centres (a land-only measure, as :meth:`WindowCells.smooth_over`
-    carries one), in the sheet's ramp; the sea in the sheet's paper blue.
+    carries one), in the sheet's ramp, with the sea coloured by depth.
     The coast, rivers, roads, sea lanes and towns are lines. With ``part``,
     only that part of a plate up to MAX_PARTED_WIDTH wide, as :func:`draw`
     cuts one."""
@@ -1026,7 +1026,8 @@ def draw_settlement(result: Mapping[str, Any], world_dir: str,
 
     from . import downscale as ds
     from .render import suitability_colours
-    from .sheet_style import SHEET_SEA
+    from .map_appearance import ramp, ramp_stops, sea_colour_depth
+    from .presentation import load_presentation
 
     from .planar_grid import sheet_of
     saved = _read(os.path.join(world_dir, "world_data.npz"), ("land", "suitability", "flat_inside"))
@@ -1045,13 +1046,16 @@ def draw_settlement(result: Mapping[str, Any], world_dir: str,
         result, read, _lat, box = _part_of(result, read,
                                            cells.fine_lat(), part, factor)
         suitability = read["suitability"]
-    drawn_land = np.asarray(ds._drawn(result, factor)["land"], dtype=bool)
+    drawn = ds._drawn(result, factor)
+    drawn_land = np.asarray(drawn["land"], dtype=bool)
     height, width = drawn_land.shape
     if suitability.shape != (height, width):
         suitability = cv2.resize(suitability.astype(np.float32), (width, height),
                                  interpolation=cv2.INTER_LINEAR)
-    ramp = suitability_colours(suitability)
-    rgb = np.where(drawn_land[..., None], ramp, np.asarray(SHEET_SEA, dtype=np.float64))
+    look = load_presentation(world_dir)
+    depths = sea_colour_depth(drawn["elevation"], look["shallows"])
+    sea = ramp(depths, ramp_stops(look["map_style"])[1])
+    rgb = np.where(drawn_land[..., None], suitability_colours(suitability), sea)
     if "flat_inside" in read:
         from .flat_world import VOID_RGB
         inside = cv2.resize(np.asarray(read["flat_inside"], np.uint8), (width, height),
@@ -1076,24 +1080,8 @@ def settlement_lines(world_dir: str, geography: Mapping[str, Any]) -> Dict[str, 
     centres and the towns it letters, render ``_civilization_town_labels``),
     each at its site with its name and mark. Returns ``paths`` in the
     window's path shape and ``places`` (``x``, ``y``, ``name``, ``mark``)."""
-    from types import SimpleNamespace
-
-    from .manifest import load_json
-    from .render import (CIVILIZATION_ROAD_STYLE, CIVILIZATION_SEA_LANE_STYLE,
-                         _civilization_town_labels)
-    from .route_kinds import road_kind
-    from .transport_facts import saved_transport_features, transport_kind
-
     north, south, west, east = (float(value) for value in geography["extent"])
     width, height = float(geography["width"]), float(geography["height"])
-    summary = load_json(os.path.join(world_dir, "world_summary.json")) or {}
-    names = (summary.get("names") or {}).get("cities") or {}
-    civ = SimpleNamespace(cradles=list(summary.get("cradles") or []),
-                          secondary=list(summary.get("secondary_centres") or []),
-                          towns=list(summary.get("towns") or []))
-    sites = {f"{prefix}{index}": (float(row["lat"]), float(row["lon"]))
-             for prefix, rows in (("C", civ.cradles), ("s", civ.secondary), ("t", civ.towns))
-             for index, row in enumerate(rows, 1)}
     margin_lat = (north - south) * 0.05
     margin_lon = (east - west) * 0.05
 
@@ -1111,19 +1099,61 @@ def settlement_lines(world_dir: str, geography: Mapping[str, Any]) -> Dict[str, 
         lon = np.degrees(np.unwrap(np.radians([float(point[0]) for point in points])))
         lat = np.asarray([float(point[1]) for point in points])
         lon += 360.0 * np.round((0.5 * (west + east) - lon.mean()) / 360.0)
-        near = ((lat >= south - margin_lat) & (lat <= north + margin_lat)
-                & (lon >= west - margin_lon) & (lon <= east + margin_lon))
-        if near.any():
+        # A long wall or road can cross a close-up without a vertex inside it.
+        if (lon.max() >= west - margin_lon and lon.min() <= east + margin_lon
+                and lat.max() >= south - margin_lat and lat.min() <= north + margin_lat):
             yield np.column_stack([(lon - west) / (east - west) * width,
                                    (north - lat) / (north - south) * height])
 
     def path(xy):
         return "M" + " L".join(f"{x:.1f} {y:.1f}" for x, y in xy)
 
+    routes, sites = settlement_ink(world_dir)
+    from .route_kinds import wall_symbol, wall_ticks
     paths = []
+    for points, stroke in routes:
+        for xy in onto(points):
+            paths.append({**stroke, "d": path(xy)})
+            if "wall" in stroke:
+                kind = stroke["wall"]
+                # Separate strokes remain separate when projected to a curved sheet.
+                for tooth in wall_ticks(xy, kind, 1.5, window=(-8, -8, width + 8, height + 8)):
+                    paths.append({"kind": "walls", "colour": stroke["colour"],
+                                  "width": 1.5 * wall_symbol(kind)[2], "d": path(tooth)})
+    places = []
+    for site in sites:
+        for xy in onto([(site["lon"], site["lat"])]):
+            places.append({"x": round(float(xy[0, 0]), 1), "y": round(float(xy[0, 1]), 1),
+                           "name": site["name"], "mark": site["mark"]})
+    return {"paths": paths, "places": places}
+
+
+def settlement_ink(world_dir: str) -> tuple:
+    """Saved routes in geographic coordinates and named places in lettering order."""
+    from types import SimpleNamespace
+
+    from .manifest import load_json
+    from .render import (CIVILIZATION_ROAD_STYLE, CIVILIZATION_SEA_LANE_STYLE,
+                         _civilization_town_labels)
+    from .route_kinds import road_kind
+    from .transport_facts import saved_transport_features, transport_kind
+
+    # World summaries are optional; the saved routes and walls can still be drawn.
+    try:
+        summary = load_json(os.path.join(world_dir, "world_summary.json")) or {}
+    except FileNotFoundError:
+        summary = {}
+    names = (summary.get("names") or {}).get("cities") or {}
+    civ = SimpleNamespace(cradles=list(summary.get("cradles") or []),
+                          secondary=list(summary.get("secondary_centres") or []),
+                          towns=list(summary.get("towns") or []))
+    sites = {f"{prefix}{index}": (float(row["lat"]), float(row["lon"]))
+             for prefix, rows in (("C", civ.cradles), ("s", civ.secondary), ("t", civ.towns))
+             for index, row in enumerate(rows, 1)}
+    routes = []
     for feature in saved_transport_features(world_dir):
         kind = transport_kind(feature)
-        if kind not in ("road", "sea_lane"):
+        if kind not in ("road", "sea_lane", "railway"):
             continue
         geometry = feature.get("geometry") or {}
         lines = geometry.get("coordinates") or []
@@ -1146,19 +1176,36 @@ def settlement_lines(world_dir: str, geography: Mapping[str, Any]) -> Dict[str, 
                     points[0] = [ends[0][1], ends[0][0]]
                 if index == len(lines) - 1 and ends[1] is not None:
                     points[-1] = [ends[1][1], ends[1][0]]
-            for xy in onto(points):
-                row = {"d": path(xy), "kind": "roads" if kind == "road" else "sea_lanes",
-                       "colour": colour, "width": line_width, "opacity": alpha}
+            if kind == "railway":
+                from .route_kinds import RAIL_INK, RAIL_SYMBOL
+                line, tie, length, gap = RAIL_SYMBOL.get(properties.get("route_class"), RAIL_SYMBOL["mainline"])
+                routes.append((points, {"kind": "railways", "colour": RAIL_INK, "width": line}))
+                routes.append((points, {"kind": "railways", "colour": RAIL_INK, "width": length,
+                                        "dash": [tie, gap]}))
+            else:
+                stroke = {"kind": "roads" if kind == "road" else "sea_lanes",
+                          "colour": colour, "width": line_width, "opacity": alpha}
                 dash = _dash(line_style, line_width)
                 if dash:
-                    row["dash"] = dash
-                paths.append(row)
+                    stroke["dash"] = dash
+                routes.append((points, stroke))
     places = []
     marked = ([("C", index, row, "capital") for index, row in enumerate(civ.cradles, 1)]
               + [("s", index, row, "centre") for index, row in enumerate(civ.secondary, 1)]
               + [("t", index, row, "town") for index, row in _civilization_town_labels(civ)])
     for prefix, index, row, mark in marked:
-        for xy in onto([[row["lon"], row["lat"]]]):
-            places.append({"x": round(float(xy[0, 0]), 1), "y": round(float(xy[0, 1]), 1),
-                           "name": str(names.get(f"{prefix}{index}") or ""), "mark": mark})
-    return {"paths": paths, "places": places}
+        places.append({"lon": float(row["lon"]), "lat": float(row["lat"]),
+                       "name": str(names.get(f"{prefix}{index}") or ""), "mark": mark})
+    from .route_kinds import WALL_INK, wall_kind, wall_symbol
+    from .walls import saved_walls, wall_segments
+    for wall in saved_walls(world_dir):
+        kind = wall_kind(wall.get("kind"))
+        runs = wall_segments(wall["points"])
+        for run in runs:
+            routes.append((run, {"kind": "walls", "colour": WALL_INK[kind],
+                                 "width": wall_symbol(kind)[0] * 1.5, "wall": kind}))
+        if runs and wall.get("name"):
+            longest = max(runs, key=len)
+            lon, lat = longest[len(longest) // 2]
+            places.append({"lon": lon, "lat": lat, "name": wall["name"], "mark": "wall"})
+    return routes, places

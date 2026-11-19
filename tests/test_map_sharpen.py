@@ -715,7 +715,7 @@ def test_the_sharpen_route_warps_the_window_onto_a_curved_map(tmp_path):
 
 def test_the_settlement_view_is_sharpened_as_suitability_under_its_routes_and_towns(tmp_path):
     """The Settlement sheet on a window: its suitability a plate over the
-    window's fine coast (the sheet's ramp on land, white sea), and with its
+    window's fine coast (the sheet's ramp on land and its depth-coloured sea), and with its
     lines the window's coast and rivers, the sheet's roads and its towns,
     named, where they stand on the plate."""
     from PIL import Image
@@ -742,9 +742,9 @@ def test_the_settlement_view_is_sharpened_as_suitability_under_its_routes_and_to
     with Image.open(picture.path) as image:
         assert image.size == (body["width"], body["height"])
         pixels = np.asarray(image.convert("RGB")).reshape(-1, 3).astype(int)
-    # The sheet's paper-blue sea and the ramp's warm land, nothing else.
-    from world.sheet_style import SHEET_SEA
-    sea = (pixels == np.asarray(SHEET_SEA)).all(axis=1)
+    # The depth-graded sea is cooler than the entire warm suitability ramp.
+    sea = pixels[:, 1] > pixels[:, 0]
+    assert np.unique(pixels[sea], axis=0).shape[0] > 1
     assert 0.05 < sea.mean() < 0.95
     land = pixels[~sea]
     assert (land[:, 0] >= land[:, 1]).all() and (land[:, 1] >= land[:, 2]).all()
@@ -761,6 +761,19 @@ def test_the_settlement_view_is_sharpened_as_suitability_under_its_routes_and_to
     assert abs(start[0] - named["Westhaven"]["x"]) < 0.05 * body["width"]
     assert abs(start[1] - named["Westhaven"]["y"]) < 0.05 * body["height"]
     assert {path.name for path in world.iterdir()} - before <= {".map-tiles"}
+
+
+def test_a_wall_crossing_the_settlement_window_keeps_its_line_and_teeth(tmp_path):
+    from world import sharpen_views, walls
+
+    wall = {"kind": "sea_wall", "points": [[-5, 0], [5, 0]]}
+    (tmp_path / walls.SAVED_FILE).write_text(json.dumps({"schema_version": walls.SCHEMA_VERSION,
+                                                       "walls": [wall]}))
+    frame = {"extent": [1, -1, -1, 1], "width": 128, "height": 128}
+    ink = sharpen_views.settlement_lines(str(tmp_path), frame)["paths"]
+    assert any(row.get("wall") == "sea_wall" for row in ink)
+    teeth = [row for row in ink if row["kind"] == "walls" and "wall" not in row]
+    assert 40 < len(teeth) < 60
 
 
 @pytest.mark.skipif(NODE is None, reason="node is required for the map's policy")

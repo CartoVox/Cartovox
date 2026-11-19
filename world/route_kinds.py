@@ -207,7 +207,7 @@ VECTOR_STYLE = {
 }
 
 
-def _walk(pts: Sequence[Tuple[float, float]], spacing: float) -> Iterable[Tuple[float, float, float, float]]:
+def _walk(pts: Sequence[Tuple[float, float]], spacing: float, window=None) -> Iterable[Tuple[float, float, float, float]]:
     """Points every ``spacing`` along a polyline, with the unit direction there."""
     carry = spacing * 0.5
     for a, b in zip(pts[:-1], pts[1:]):
@@ -216,6 +216,25 @@ def _walk(pts: Sequence[Tuple[float, float]], spacing: float) -> Iterable[Tuple[
         if length < 1e-9:
             continue
         ux, uy = dx / length, dy / length
+        if window is not None:
+            # At street scale the remainder of a wall may be millions of
+            # screen pixels long. Jump to its first tick in the viewport,
+            # keeping the tick phase inherited from the preceding segment.
+            lo, hi = 0.0, length
+            for pos, direction, lower, upper in zip(a, (ux, uy), window[:2], window[2:]):
+                if direction:
+                    near, far = sorted(((lower - pos) / direction, (upper - pos) / direction))
+                    lo, hi = max(lo, near), min(hi, far)
+                elif not lower <= pos <= upper:
+                    hi = -1.0
+                    break
+            first = max(0, math.ceil((lo - carry) / spacing))
+            last = math.floor((hi - carry) / spacing)
+            for tick in range(first, last + 1):
+                at = carry + tick * spacing
+                yield a[0] + ux * at, a[1] + uy * at, ux, uy
+            carry += (math.floor((length - carry) / spacing) + 1) * spacing - length
+            continue
         at = carry
         while at <= length:
             yield a[0] + ux * at, a[1] + uy * at, ux, uy
@@ -307,18 +326,18 @@ def wall_symbol(kind: Any) -> Tuple[float, float, float, float]:
     return WALL_SYMBOL.get(str(kind or ""), WALL_SYMBOL["great_wall"])
 
 
-def wall_ticks(pts: Sequence[Tuple[float, float]], kind: Any, unit: float) -> list:
+def wall_ticks(pts: Sequence[Tuple[float, float]], kind: Any, unit: float, *, window=None) -> list:
     """A wall's teeth along a polyline drawn with y downwards (a picture's
     pixels, a sheet's points): one ``(start, end)`` segment per tooth, from
     the line's edge out to the left of the way it runs, ``unit`` being the
-    width the renderer gives a wall."""
+    width the renderer gives a wall. A window limits the tick centres in picture coordinates."""
     line, length, _width, spacing = wall_symbol(kind)
     if unit <= 0 or len(pts) < 2:
         return []
     edge, reach = line * unit * 0.5, (line * 0.5 + length) * unit
     # Left of the way the line runs, with y downwards, is (uy, -ux).
     return [((x + uy * edge, y - ux * edge), (x + uy * reach, y - ux * reach))
-            for x, y, ux, uy in _walk(pts, spacing * unit)]
+            for x, y, ux, uy in _walk(pts, spacing * unit, window)]
 
 
 def pil_wall(draw, pts, kind: str, scale: float) -> None:

@@ -173,6 +173,11 @@ def revision(world_dir: str, view: str | None = None) -> str:
                                       _drawn_edits_stamp(world_dir),
                                       look["map_style"], look["shallows"],
                                       look["rivers"])).encode()).hexdigest()[:24]
+    if view == "civilization":
+        from .transport_facts import FEATURE_INPUTS
+        from .walls import SAVED_FILE
+        routes = input_stamp(world_dir, (*FEATURE_INPUTS, SAVED_FILE))
+        return hashlib.sha256(json.dumps((base, view, routes)).encode()).hexdigest()[:24]
     if view not in _tile_views.PAINTED_VIEWS:
         return base
     from .render_cache import view_records
@@ -787,6 +792,61 @@ def _project_run(points, projection, bounds, source):
                                     or segment[:, 1].max() < -8 or segment[:, 1].min() > bounds.get('clip_height', TILE_SIZE) + 8):
             result.append(segment)
     return result
+
+
+def _settlement_vectors(source, projection, bounds):
+    """Project the saved network once and cut its paths at tile scale."""
+    from .line_geometry import split_longitude
+    from .presentation import forward_fraction
+    from .route_kinds import wall_symbol, wall_ticks
+
+    made = _tile_views.native(source, "civilization")
+    with _LOCK:
+        layout = made["projections"].get(projection)
+        if layout is None:
+            frame = {"x": 0, "y": 0, "width": source.columns, "height": source.rows,
+                     "clip_width": source.columns, "clip_height": source.rows}
+            scale = np.array((source.columns, source.rows))
+            routes, sites = made["ink"]
+            projected = []
+            for points, stroke in routes:
+                # Replacing a route's cell centres with its towns can carry an
+                # endpoint across the cut. Split before densifying for projection.
+                for part in split_longitude(points):
+                    lon, lat = np.asarray(part).T
+                    lon = np.where(lon == 180.0, 180.0 - 1e-8, lon)
+                    cells = np.column_stack(((lon + 180) / 360, (90 - lat) / 180)) * scale
+                    for run in _project_run(cells, projection, frame, source):
+                        fractions = run / scale
+                        projected.append((fractions.min(axis=0), fractions.max(axis=0), fractions, stroke))
+            places = []
+            for site in sites:
+                x, y = forward_fraction(projection, site["lon"], site["lat"])
+                if np.isfinite(x) and np.isfinite(y):
+                    places.append((float(x), float(y), site))
+            layout = made["projections"][projection] = projected, places
+
+    size = np.array((bounds["width"], bounds["height"]))
+    origin = np.array((bounds["x"], bounds["y"]))
+    low, high = (origin - 8) / size, (origin + TILE_SIZE + 8) / size
+    paths = []
+    for west_north, east_south, line, stroke in layout[0]:
+        if (east_south < low).any() or (west_north > high).any():
+            continue
+        pixels = line * size - origin
+        paths.append({**stroke, "d": _path(pixels)})
+        if "wall" in stroke:
+            kind = stroke["wall"]
+            teeth = wall_ticks(pixels, kind, 1.5, window=(-8, -8, TILE_SIZE + 8, TILE_SIZE + 8))
+            if teeth:
+                paths.append({"kind": "walls", "colour": stroke["colour"], "width": 1.5 * wall_symbol(kind)[2],
+                              "d": " ".join(_path(np.asarray(segment)) for segment in teeth)})
+    places = []
+    for fx, fy, site in layout[1]:
+        x, y = size * (fx, fy) - origin
+        if 0 <= x < TILE_SIZE and 0 <= y < TILE_SIZE:
+            places.append({"x": round(x, 3), "y": round(y, 3), "name": site["name"], "mark": site["mark"]})
+    return places, paths
 
 
 def _runs_at(source, sheet_width: int):
@@ -1459,7 +1519,7 @@ def _draw(source, view: str, bounds: dict, options: dict):
         # sun too, as the relief is.
         image = _lit(Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB"),
                      source, grid, continuous, land, lake, shallows,
-                     directional=view == "natural_colour")
+                     directional=view in ("natural_colour", "civilization"))
         # The natural colour's rivers in its own water, as its lakes are.
         from .natural_colour import WATER_RGB
         river_colour = ("#{:02x}{:02x}{:02x}".format(*map(int, WATER_RGB))
@@ -1592,6 +1652,10 @@ def _draw(source, view: str, bounds: dict, options: dict):
         "Interactive map tile", extra={"bounds": bounds, **drawn})
     image.save(png, format="PNG", pnginfo=metadata, compress_level=3)
     geography = {"size": TILE_SIZE, "bleed": BLEED, "paths": paths, **drawn}
+    if view == "civilization":
+        places, routes = _settlement_vectors(source, projection, bounds)
+        paths.extend(routes)
+        geography["places"] = places
     if paths:
         clip = _limb_clip(projection, bounds)
         if clip:

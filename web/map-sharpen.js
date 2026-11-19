@@ -176,9 +176,100 @@
     capital: { size: 9, fill: '#ffd447', text: 11, weight: 700 },
     centre: { size: 6.5, fill: '#ffffff', text: 10, weight: 600 },
     town: { size: 4.5, fill: '#f6efe0', text: 9, weight: 400 },
+    wall: { size: 0, text: 9, weight: 400 },
   };
   // Points across the view, each way, read back to degrees on a curved map.
   const PROBES = 9;
+
+  /* A town on the Settlement plate: its mark, a ring round a dot that
+     keeps its size on the screen (a zero-length stroke, round-capped),
+     and its name, set at the screen's size by fitLabels. */
+  function placeMark(doc, place) {
+    const style = PLACE_MARKS[place.mark] || PLACE_MARKS.town;
+    const group = doc.createElementNS(SVG, 'g');
+    group.dataset.place = place.mark;
+    for (const [width, colour] of place.mark === 'wall' ? [] : [[style.size + 1.8, '#1b1714'], [style.size, style.fill]]) {
+      const dot = doc.createElementNS(SVG, 'path');
+      dot.setAttribute('d', `M${place.x} ${place.y}h0`);
+      dot.setAttribute('stroke', colour);
+      dot.setAttribute('stroke-width', String(width));
+      dot.setAttribute('stroke-linecap', 'round');
+      dot.setAttribute('vector-effect', 'non-scaling-stroke');
+      group.appendChild(dot);
+    }
+    if (place.name) {
+      const label = doc.createElementNS(SVG, 'text');
+      label.textContent = place.name;
+      label.dataset.x = String(place.x);
+      label.dataset.y = String(place.y);
+      label.dataset.size = String(style.text);
+      label.dataset.offset = String(style.size / 2 + 3);
+      label.setAttribute('font-family', 'Archivo, sans-serif');
+      label.setAttribute('font-weight', String(style.weight));
+      label.setAttribute('fill', '#231d18');
+      label.setAttribute('stroke', '#ffffff');
+      label.setAttribute('stroke-linejoin', 'round');
+      label.setAttribute('paint-order', 'stroke');
+      group.appendChild(label);
+    }
+    return group;
+  }
+
+  /* The plate's names at their size on the screen: `unit` is the plate's
+     pixels to one screen pixel at the zoom it is laid out for. */
+  function fitLabels(node, unit) {
+    if (!(unit > 0) || node.dataset.unit === String(unit)) return;
+    node.dataset.unit = String(unit);
+    for (const label of node.querySelectorAll('text[data-size]')) {
+      const offset = Number(label.dataset.offset) * unit;
+      label.setAttribute('x', String(Number(label.dataset.x) + offset));
+      label.setAttribute('y', String(Number(label.dataset.y) - offset * 0.4));
+      label.setAttribute('font-size', String(Number(label.dataset.size) * unit));
+      label.setAttribute('stroke-width', String(2.6 * unit));
+    }
+  }
+
+  /* Place the full batch's lettering above its pictures so a name can
+     cross the edge of its tile. Coordinates and type are in screen pixels. */
+  function settlementPlaces(doc, group, tiles, shapes) {
+    const width = parseFloat(group.style.width);
+    const height = parseFloat(group.style.height);
+    if (!(width > 0 && height > 0)) return;
+    const svg = doc.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('width', '100%');
+    svg.setAttribute('height', '100%');
+    svg.style.position = 'absolute';
+    svg.dataset.settlementPlaces = '';
+    for (let i = 0; i < tiles.length; i++) {
+      const tile = tiles[i];
+      for (const place of shapes[i]?.places || []) {
+        const x = (tile.left + tile.width * place.x / 512) * width;
+        const y = (tile.top + tile.height * place.y / 512) * height;
+        svg.appendChild(placeMark(doc, { ...place, x, y }));
+      }
+    }
+    fitLabels(svg, 1);
+    group.appendChild(svg);
+    const names = doc.defaultView?.AtlasMapNames;
+    if (!names) return;
+    const frame = svg.getBoundingClientRect();
+    const box = el => {
+      const r = el.getBoundingClientRect();
+      return [r.left, r.top, r.right, r.bottom];
+    };
+    const obstacles = Array.from(doc.querySelectorAll(names.CHROME_SELECTOR), box);
+    const entries = Array.from(svg.querySelectorAll('text'), text => ({
+      text, label: { id: text.textContent, priority: PLACE_MARKS[text.parentNode.dataset.place]?.size || 0 },
+      boxes: [box(text)],
+    }));
+    const kept = new Set(names.declutter(entries,
+      (x, y) => x >= frame.left && x <= frame.right && y >= frame.top && y <= frame.bottom, obstacles));
+    for (const entry of entries) {
+      if (!kept.has(entry)) entry.text.remove();
+    }
+  }
 
   /* The refinement a view wants: 2x once a cell is five pixels, 4x at ten,
      8x at twenty (web/map-extras.js wantedScale), 16x at forty, 32x at
@@ -971,56 +1062,8 @@
         line.dataset.geography = path.kind;
         ink.appendChild(line);
       }
-      for (const place of places || []) svg.appendChild(placeMark(place));
+      for (const place of places || []) svg.appendChild(placeMark(doc, place));
       return svg;
-    }
-
-    /* A town on the Settlement plate: its mark, a ring round a dot that
-       keeps its size on the screen (a zero-length stroke, round-capped),
-       and its name, set at the screen's size by fitLabels. */
-    function placeMark(place) {
-      const style = PLACE_MARKS[place.mark] || PLACE_MARKS.town;
-      const group = doc.createElementNS(SVG, 'g');
-      group.dataset.place = place.mark;
-      for (const [width, colour] of [[style.size + 1.8, '#1b1714'], [style.size, style.fill]]) {
-        const dot = doc.createElementNS(SVG, 'path');
-        dot.setAttribute('d', `M${place.x} ${place.y}h0`);
-        dot.setAttribute('stroke', colour);
-        dot.setAttribute('stroke-width', String(width));
-        dot.setAttribute('stroke-linecap', 'round');
-        dot.setAttribute('vector-effect', 'non-scaling-stroke');
-        group.appendChild(dot);
-      }
-      if (place.name) {
-        const label = doc.createElementNS(SVG, 'text');
-        label.textContent = place.name;
-        label.dataset.x = String(place.x);
-        label.dataset.y = String(place.y);
-        label.dataset.size = String(style.text);
-        label.dataset.offset = String(style.size / 2 + 3);
-        label.setAttribute('font-family', 'Archivo, sans-serif');
-        label.setAttribute('font-weight', String(style.weight));
-        label.setAttribute('fill', '#231d18');
-        label.setAttribute('stroke', '#ffffff');
-        label.setAttribute('stroke-linejoin', 'round');
-        label.setAttribute('paint-order', 'stroke');
-        group.appendChild(label);
-      }
-      return group;
-    }
-
-    /* The plate's names at their size on the screen: `unit` is the plate's
-       pixels to one screen pixel at the zoom it is laid out for. */
-    function fitLabels(node, unit) {
-      if (!(unit > 0) || node.dataset.unit === String(unit)) return;
-      node.dataset.unit = String(unit);
-      for (const label of node.querySelectorAll('text[data-size]')) {
-        const offset = Number(label.dataset.offset) * unit;
-        label.setAttribute('x', String(Number(label.dataset.x) + offset));
-        label.setAttribute('y', String(Number(label.dataset.y) - offset * 0.4));
-        label.setAttribute('font-size', String(Number(label.dataset.size) * unit));
-        label.setAttribute('stroke-width', String(2.6 * unit));
-      }
     }
 
     /* The Settlement plate's towns as an SVG of their own, laid over every
@@ -1058,7 +1101,7 @@
       svg.setAttribute('viewBox', `0 0 ${width} ${labelHeight}`);
       svg.setAttribute('preserveAspectRatio', 'none');
       svg.setAttribute('class', 'map-sharpen-places');
-      for (const mark of marks) svg.appendChild(placeMark(mark));
+      for (const mark of marks) svg.appendChild(placeMark(doc, mark));
       return svg;
     }
 
@@ -1594,7 +1637,7 @@
     });
   }
 
-  return { create, wantedScale, tileCells, tilesFor, tilePixels, cellExtent, contains, partCells,
+  return { create, settlementPlaces, wantedScale, tileCells, tilesFor, tilePixels, cellExtent, contains, partCells,
     MAX_PIXELS, MAX_PARTS, STORE_KEY, STYLE_MAX_PIXELS, stylePixels,
     CACHE_BYTES, TILE_FINE, SCALES, VIEWS };
 }));

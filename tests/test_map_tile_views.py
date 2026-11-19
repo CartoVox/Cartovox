@@ -47,6 +47,46 @@ def _saved(world):
             for path in world.iterdir() if path.is_file()}
 
 
+@pytest.mark.parametrize("projection", ["equirectangular", "equal-earth"])
+def test_settlement_fit_tiles_keep_the_same_places_routes_and_saved_fields(tmp_path, projection):
+    from tests.professionalization_world import build_professionalization_world
+    from world.presentation import forward_fraction
+
+    world = build_professionalization_world(tmp_path)
+    saved = _saved(world)
+    assert map_tiles.capability("w", str(world), "civilization")
+    summary = json.loads((world / "world_summary.json").read_text())
+    west = summary["cradles"][0]
+    fx, fy = forward_fraction(projection, west["lon"], west["lat"])
+    column = int(fx * 2)
+    path = map_tiles.render_tile(str(world), "civilization", 0, column, 0,
+                                 geography=True, projection=projection)
+    ink = json.loads(path.read_text())
+    marks = [row for row in ink["places"] if row["name"] == "Westhaven"]
+    assert len(marks) == 1 and marks[0]["mark"] == "capital"
+    assert abs(marks[0]["x"] - (fx * 1024 - column * 512)) < .001
+    assert abs(marks[0]["y"] - fy * 512) < .001
+    assert any(row["kind"] == "roads" for row in ink["paths"])
+    assert _saved(world) == saved
+    # Editing transport invalidates Settlement without expiring the physical map.
+    relief = map_tiles.revision(str(world), "relief")
+    stamp = map_tiles.revision(str(world), "civilization")
+    (world / "walls.json").write_text('{"schema_version":1,"walls":[]}')
+    assert map_tiles.revision(str(world), "civilization") != stamp
+    assert map_tiles.revision(str(world), "relief") == relief
+
+
+def test_deep_settlement_tile_draws_only_its_share_of_a_long_wall():
+    from world.route_kinds import wall_ticks
+
+    window = (0, 0, 512, 512)
+    # Same wall, extended by complete repetitions of its 3.9 px teeth.
+    short = wall_ticks([(-39, 87), (550, 87)], "great_wall", 1.5, window=window)
+    long = wall_ticks([(-39_000_000, 87), (39_000_000, 87)], "great_wall", 1.5, window=window)
+    assert 100 < len(short) == len(long) < 150
+    np.testing.assert_allclose(short, long, atol=1e-7)
+
+
 def test_realm_and_wind_tiles_are_drawn_and_nothing_saved_changes(world):
     before = _saved(world)
     for view in ("realms", "wind_midwinter", "currents"):

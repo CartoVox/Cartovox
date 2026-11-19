@@ -3103,10 +3103,11 @@ def build_map_catalog(world_id: str, world_dir: str, *, with_revisions: bool = T
         from .map_tiles import TERRAIN_VIEWS, VIEWS as TILE_VIEWS
         # The views drawn as viewport tiles: the ground, and the political,
         # culture, ice and storm maps redrawn from their saved cells, and
-        # the planet's winds and currents, whose sheets are pictures.
+        # picture sheets with saved flow fields or a settlement network.
         if view["id"] in TILE_VIEWS and (
                 view["id"] in TERRAIN_VIEWS or view.get("available")) and (
-                capability["mode"] == "saved_field_rerender" or view["id"] in FLOW_VIEWS):
+                capability["mode"] == "saved_field_rerender"
+                or view["id"] in FLOW_VIEWS or view["id"] == "civilization"):
             from .map_tiles import capability as tile_capability
             tiles = tile_capability(world_id, world_dir, view["id"])
             if tiles:
