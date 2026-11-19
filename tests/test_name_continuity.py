@@ -97,6 +97,25 @@ def test_a_realm_follows_its_capital_and_a_minor_realm_its_seat():
     assert named["cultures"] == {"C1": "The Birchers", "C2": "The Firs"}
 
 
+def test_a_culture_survives_its_capital_becoming_a_minor_seat_and_returning():
+    site = [4.0, -25.0]
+    before = {"names": {"cities": {"C1": "Ash"}, "realms": {"C1": "Ashland"},
+                        "cultures": {"C1": "The Ashen"}, "peoples": {"C1": "the Ashen"},
+                        "demonyms": {"C1": "Ashen"}},
+              "sites": {"cities": {"C1": site}}}
+    for city, realm, moves in (("s1", "C2", {"C1": site}), ("s1", "C3", {}), ("C1", "C1", {})):
+        sites = {"cities": {city: site}, "realm_seats": {} if city == realm else {realm: site}}
+        named = {"cities": {city: "New"}, "realms": {realm: "Newland"},
+                 "cultures": {}, "peoples": {}, "demonyms": {}}
+        result = nc.carry(before, named, sites, seat_moves=moves)
+        assert named["realms"][realm] == "Ashland"
+        assert named["cultures"] == {realm: "The Ashen"}
+        assert named["peoples"] == {realm: "the Ashen"}
+        assert named["demonyms"] == {realm: "Ashen"}
+        assert result["pairs"]["cultures"] == result["pairs"]["realms"]
+        before = {"names": named, "sites": sites}
+
+
 def test_a_feature_carries_within_its_reach_one_to_one_nearest_first():
     before = {"names": {"lakes": {"K1": "Stillwater", "K2": "Mirror"}},
               "sites": {"lakes": {"K1": [0.0, 0.0], "K2": [0.0, 1.0]}}}

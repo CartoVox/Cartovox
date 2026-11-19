@@ -18,7 +18,7 @@ for everything that is still the same place:
   most settlements a sculpt disturbs move by one cell;
 * a realm, culture, people or demonym belongs to its capital (``C<i>``) and
   carries while that capital stands where it stood; a minor realm carries
-  while its seat does;
+  while its seat does, along with any culture it already carried;
 * a continent, range, river, lake, sea, ocean, desert or place of power is
   the same when it lies within its kind's reach of where it lay, matched one
   to one, nearest first; a range's summit is the same while its range is
@@ -603,8 +603,8 @@ class Fates:
         self.known = {bucket: set(old_sites.get(bucket) or {}) for bucket in ID_PATTERNS}
         self.known["cities"] = cities
         self.known["realms"] = capitals | set(old_sites.get("realm_seats") or {})
-        self.known["cultures"] = capitals
         self.names = (before or {}).get("names") or {}
+        self.known["cultures"] = capitals | (self.known["realms"] & set(self.names.get("cultures") or {}))
         self.now = {bucket: {old: new for new, old in (rows or {}).items()} for bucket, rows in pairs.items()}
         # Natural regions are judged only when the rebuild could pair them
         # (a world saved without its region raster keeps what it has).
@@ -1371,7 +1371,8 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
 
     The returned ``pairs`` are the whole pairing by bucket (new id ->
     previous id), whether or not a name was carried: a realm's is its
-    capital's or its seat's, a culture's its capital's.
+    capital's or its seat's. A founding culture follows that realm even if
+    its capital becomes a minor seat.
     """
     old_names = before.get("names") or {}
     old_sites = before.get("sites") or {}
@@ -1400,10 +1401,10 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
                                   (etymology.get(source) or {}).get(new_id))
                    for source in sources)
 
-    def take(bucket: str, new_id: str, old_id: str) -> None:
+    def take(bucket: str, new_id: str, old_id: str, *, inherited: bool = False) -> None:
         old = (old_names.get(bucket) or {}).get(old_id)
         if not isinstance(old, str) or not old or not isinstance(named.get(bucket), dict) \
-                or new_id not in named[bucket] or new_id in carried.get(bucket, {}) \
+                or (new_id not in named[bucket] and not inherited) or new_id in carried.get(bucket, {}) \
                 or old_id in carried.get(bucket, {}).values() or unspoken(bucket, old_id) \
                 or retongue(bucket, new_id, old_id):
             return
@@ -1434,9 +1435,8 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
         # What belongs to a capital carries while the capital stands where it
         # stood, even if the capitals were numbered in another order.
         if new_id.startswith("C") and old_id.startswith("C"):
-            pairs["realms"][new_id] = pairs["cultures"][new_id] = old_id
-            for bucket in HEARTH_BUCKETS:
-                take(bucket, new_id, old_id)
+            pairs["realms"][new_id] = old_id
+            take("realms", new_id, old_id)
         elif new_id.startswith("C"):
             # A town that seated a minor realm is a founding hearth's capital
             # now: the realm rules on as the hearth's, under its own name.
@@ -1452,6 +1452,13 @@ def carry(before: Mapping[str, Any], named: Dict[str, Any], sites: Mapping[str, 
                                            settlement_reach, radius_km).items():
         pairs["realms"][new_id] = old_id
         take("realms", new_id, old_id)
+    # Fresh names include a culture only for founding capitals. When a
+    # hearth survives as a minor seat, its realm still has the same people.
+    for new_id, old_id in pairs["realms"].items():
+        if old_id in (old_names.get("cultures") or {}):
+            pairs["cultures"][new_id] = old_id
+            for bucket in ("cultures", "peoples", "demonyms"):
+                take(bucket, new_id, old_id, inherited=True)
     # Features: the nearest previous one of the same kind within reach.
     for bucket, reach in REACH_KM.items():
         matched = (feature_pairs or {}).get(bucket)
