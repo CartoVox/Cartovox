@@ -46,10 +46,12 @@ def test_a_region_world_travels_and_plays_on_its_region(atlas_page):
         rebuild_index()
 
 
-def _region_world(atlas_page, brief=BRIEF, seed=None):
-    """Create › A region: 50 × 50 miles at Standard, the first place found
-    for ``brief``. The host planet's seed is drawn afresh each time unless
-    ``seed`` pins it, as a journey that needs particular ground does."""
+def _region_world(atlas_page, brief=BRIEF, seed=None, *, site_index=0):
+    """Build a Standard 50 × 50 mile region from a numbered brief match.
+
+    The first site and a fresh host seed suit a general journey. A journey
+    that exercises specific terrain can pin both the seed and the site.
+    """
     page = atlas_page.page
     if seed is not None:
         def pinned(route):
@@ -66,8 +68,9 @@ def _region_world(atlas_page, brief=BRIEF, seed=None):
     page.locator("#region-brief").fill(brief)
     page.locator("#btn-region-find").click()
     cards = page.locator("#region-candidates .region-candidate")
-    cards.first.wait_for(state="visible", timeout=400_000)
-    cards.first.click()
+    site = cards.nth(site_index)
+    site.wait_for(state="visible", timeout=400_000)
+    site.click()
     page.locator('[data-region-stage="build"]').wait_for(state="visible")
     page.locator("#btn-region-build").click()
     page.wait_for_function(

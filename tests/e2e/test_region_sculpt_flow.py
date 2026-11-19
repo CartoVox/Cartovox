@@ -92,7 +92,9 @@ SEED = 101
 def _journey(atlas_page, worlds, before):
     from world import region_sculpt as rsc
     page = atlas_page.page
-    _region_world(atlas_page, BRIEF, seed=SEED)
+    # At epoch 199 the first coast consists of peninsulas. The second site
+    # (18.0774 N, 11.2166 E) includes an 89-cell island clear of the edge.
+    _region_world(atlas_page, BRIEF, seed=SEED, site_index=1)
     world_dir = next(path for path in worlds.iterdir() if path.is_dir() and path.name not in before)
     rid = page.evaluate("() => AtlasContinentMaps.instance.current().region")
     world_before = _elevation(world_dir)
