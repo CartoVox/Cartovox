@@ -1486,7 +1486,7 @@
           : t('{count} active checks', { count: measured.length });
         const modeWord = check => !check.scored ? t('Left to you')
           : t({ must: 'Must have', prefer: 'Prefer', avoid: 'Avoid' }[check.mode] || 'Check');
-        const explanation = [t('Match scores cover these checks. Prose suggestions must be applied first.'),
+        const explanation = [t('Match scores cover these checks.'),
           method || '', t('Unmeasured story details remain yours to judge.'),
           review.length ? t('Requirements marked “Left to you” are not scored.') : ''].filter(Boolean).join(' ');
         const searchContract = `

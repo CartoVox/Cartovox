@@ -11698,7 +11698,7 @@
     "Masks follow the object’s transforms; restoring reveals only its own pixels.": "Masks follow the object’s transforms; restoring reveals only its own pixels.",
     "Mass (Moons)": "Mass (Moons)",
     "Match case": "Match case",
-    "Match scores cover these checks. Prose suggestions must be applied first.": "Match scores cover these checks. Prose suggestions must be applied first.",
+    "Match scores cover these checks.": "Match scores cover these checks.",
     "Matched, not guessed:": "Matched, not guessed:",
     "Matches": "Matches",
     "Matches the saved drawing inputs.": "Matches the saved drawing inputs.",

@@ -11698,7 +11698,7 @@
     "Masks follow the object’s transforms; restoring reveals only its own pixels.": "Masken folgen den Transformationen des Objekts; Wiederherstellen zeigt nur seine eigenen Pixel.",
     "Mass (Moons)": "Masse (Monde)",
     "Match case": "Groß-/Kleinschreibung beachten",
-    "Match scores cover these checks. Prose suggestions must be applied first.": "Die Trefferwerte umfassen diese Prüfungen. Vorschläge aus dem Text müssen zuerst übernommen werden.",
+    "Match scores cover these checks.": "Die Trefferwerte umfassen diese Prüfungen.",
     "Matched, not guessed:": "Zugeordnet, nicht geraten:",
     "Matches": "Treffer",
     "Matches the saved drawing inputs.": "Entspricht den gespeicherten Zeichenvorgaben.",

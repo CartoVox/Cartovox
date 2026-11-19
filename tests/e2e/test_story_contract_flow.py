@@ -25,8 +25,9 @@ def test_search_checks_use_the_world_panel_and_failed_readings_can_retry(atlas_p
     assert checks.get_attribute('open') is not None
     assert checks.locator('summary').evaluate('el => el === document.activeElement')
     page.wait_for_function("document.getElementById('brief-must-have').value === 'exactly 3 major continents'")
-    page.locator('.thesis-checklist').filter(has_text='exactly 3 major continents').wait_for()
-    assert 'Major continent variety' not in checks.inner_text()
+    checks.locator('.thesis-checklist li.is-measured').filter(
+        has_text='exactly 3 major continents').wait_for()
+    expect(checks).not_to_contain_text('Major continent variety')
     # Since d8b8504b the author's share is said in the count ("0 left to
     # you") and in the note folded behind "How each check is measured".
     assert '0 left to you' in checks.locator('summary').inner_text()
