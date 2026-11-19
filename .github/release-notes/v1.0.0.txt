@@ -1153,6 +1153,22 @@ since Delta V16.
   Kindle. Comments and unaccepted suggestions are never included; footnotes
   become pop-up notes unless you choose to leave them out.
 
+- A new world's Chronicle opens on a history drafted from its own lore
+  instead of an empty box: the Compendium's History, plus the founding of
+  each leading realm at its capital, the borders between realms, the faith
+  questions and the places of power, each placed on the map as a proposal
+  you can accept, change or delete. Nothing is saved until you choose Keep
+  this history (editing any entry keeps it too), or Start from a blank page
+  to set it aside. A Chronicle you have already written in is never drafted
+  over, and Undo takes either choice back.
+- The Chronicle reads like the Compendium: one flat sheet with the history
+  in the reading face, a first page that shows the world's own map behind
+  three plain ways to begin (from the world's history, writing the first era
+  yourself, or running centuries of history), and on wide screens the year
+  scale and legend beside the map rather than below it. "Initialize from
+  Lore" is now "Begin from the world's history", and "Refresh Lore events"
+  is "Bring in new Compendium events".
+
 ## Saving, updating and the Library
 
 - The Map gallery opens on one shelf per world: its best sheet large, then

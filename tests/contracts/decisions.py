@@ -1378,6 +1378,23 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "A name that means…", "A new name",
         "No text cut off (user, 2026-10-02): a title trailing off into an "
         "ellipsis read as cut off; the eyebrow already says Name by meaning."),
+    "chronicle-initialize": (
+        "Initialize from Lore timeline", "Begin from the world’s history",
+        "1.0 polish 5A (19 November 2026): a new world's Chronicle opens on the "
+        "history drafted from its lore, kept with Keep this history; this button "
+        "is offered only on an empty Chronicle, in plain words instead of jargon."),
+    "chronicle-empty-initialize": (
+        "Initialize from Lore", "Begin from the world’s history",
+        "1.0 polish 5A (19 November 2026): plain words for beginning from the "
+        "lore's history, shown only when the lore has one to begin from."),
+    "chronicle-empty-add-era": (
+        "Add first authored era", "Write the first era",
+        "1.0 polish 5A (19 November 2026): the Chronicle's first page offers its "
+        "three beginnings in plain words."),
+    "chronicle-sync": (
+        "Refresh Lore events", "Bring in new Compendium events",
+        "1.0 polish 5A (19 November 2026): the lore is the Compendium on screen; "
+        "the button names where the events come from and what it does."),
 }
 
 # D-06: the saved-world GET registry delegates to map, climate, manuscript and

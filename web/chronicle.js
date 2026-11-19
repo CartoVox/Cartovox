@@ -328,6 +328,10 @@ function chronicleElements() {
     deleteEvent: document.getElementById('chronicle-delete-event'),
     branchNote: document.getElementById('chronicle-branch-note'),
     editLead: document.getElementById('chronicle-edit-lead'),
+    loreDraft: document.getElementById('chronicle-draft-banner'),
+    loreDraftDetail: document.getElementById('chronicle-draft-banner-detail'),
+    keepLoreDraft: document.getElementById('chronicle-keep-draft'),
+    setAsideLoreDraft: document.getElementById('chronicle-set-aside-draft'),
   };
 }
 
@@ -549,10 +553,13 @@ let chronicleTurn = 0;
 async function historicalMapCommand(command, options = {}) {
   if (!state.activeWorldId) throw new Error(t('Open a generated world first'));
   const worldId = state.activeWorldId;
+  // An edit made while the history drafted from the lore is on screen is
+  // an edit to that history, and keeps it (world/historical_maps.py).
+  const sent = state.historicalMapData?.draft ? {...command, draft: true} : command;
   const { response, result } = await trackWork(async () => {
     const answer = await request(`/api/worlds/${encodeURIComponent(worldId)}/historical-map`, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(command),
+      body: JSON.stringify(sent),
     });
     return { response: answer, result: await answer.json() };
   }, {
@@ -650,6 +657,16 @@ function chronicleMapViews() {
     view.available && view.layout === 'world-map' && view.url);
 }
 
+/* An event's title where its provenance is already said beside it (the
+   Read list's small print, the map's colour key): a proposal without its
+   "Proposal:" prefix, so twelve rows do not open with the same word. */
+function shownTitle(event) {
+  const title = String(event?.title || '');
+  if (event?.canon_status !== 'generated_proposal' || !/^Proposal:\s*/i.test(title)) return title;
+  const rest = title.replace(/^Proposal:\s*/i, '');
+  return rest.charAt(0).toLocaleUpperCase() + rest.slice(1);
+}
+
 function chronicleEventGeometry(event, historical = false, change = '') {
   const geometry = event.geometry || {};
   const classes = `chronicle-event chronicle-${escapeHtml(event.type || 'other')}${historical ? ' is-persistent' : ''}${change ? ` is-${change}` : ''}${event.id && event.id === highlightedEvent?.id && state.activeWorldId === highlightedEvent.world && state.historicalMapData?.branch_id === highlightedEvent.branch ? ' is-linked' : ''}`;
@@ -657,7 +674,8 @@ function chronicleEventGeometry(event, historical = false, change = '') {
   // handling as a campaign track or a regional route.
   if (geometry.type === 'point' && geometry.coordinates?.length >= 2) {
     const [lon, lat] = geometry.coordinates;
-    const label = event.title.length > 38 ? `${event.title.slice(0, 35)}…` : event.title;
+    const named = shownTitle(event);
+    const label = named.length > 38 ? `${named.slice(0, 35)}…` : named;
     return annotations.pointMarkup(lon, lat, {
       className: classes, colourVar: annotations.COLOUR_VARIABLES.event, colour: event.colour,
       radius: 7, labelOffset: 11, label, title: event.description || event.title,
@@ -738,15 +756,33 @@ function renderChronicleMap() {
   const era = activeHistoricalEra();
   const el = chronicleElements();
   if (!era || !state.activeWorldId) {
-    el.image?.removeAttribute('src');
+    // The world's own map stays under the first page, dimmed, rather than
+    // a blank box: the Chronicle is about this ground.
+    const ground = state.activeWorldId ? chronicleMapViews().find(row => row.id === 'style_realms')
+      || chronicleMapViews().find(row => row.id === 'relief') : null;
+    const groundUrl = ground ? presentedSheet(mapViewUrl(ground), ground) : '';
+    if (groundUrl) {
+      if (el.image?.getAttribute('src') !== groundUrl) el.image.src = groundUrl;
+    } else el.image?.removeAttribute('src');
+    document.getElementById('chronicle-map')?.classList?.toggle('is-first-page', Boolean(state.activeWorldId));
     if (el.overlay) el.overlay.innerHTML = '';
+    const begins = Boolean(data?.lore_history);
     if (el.emptyTitle) el.emptyTitle.textContent = state.activeWorldId
       ? t('Start this world’s Chronicle') : t('Open a generated world first');
-    if (el.emptyDetail) { el.emptyDetail.textContent = ''; el.emptyDetail.hidden = true; }
+    if (el.emptyDetail) {
+      el.emptyDetail.textContent = !state.activeWorldId ? ''
+        : data?.lore_draft === 'set_aside'
+          ? t('You set the drafted history aside. Begin again from what the world’s lore tells, write the first era yourself, or let centuries of history run.')
+          : begins ? t('Begin from what the world’s lore tells, write the first era yourself, or let centuries of history run.')
+            : t('This world’s lore tells no history yet. Write the first era yourself, or let centuries of history run.');
+      el.emptyDetail.hidden = !state.activeWorldId;
+    }
+    el.emptyInitialize?.classList.toggle('hidden', !begins);
     el.emptyActions?.classList.toggle('hidden', !state.activeWorldId);
     el.empty?.classList.remove('hidden');
     return;
   }
+  document.getElementById('chronicle-map')?.classList?.remove('is-first-page');
   const views = chronicleMapViews();
   const shownYear = byYear() ? chronicleYearNow() : null;
   // The present-day realms sheet would draw today's borders under the run's
@@ -948,9 +984,11 @@ function renderChronicle() {
   const era = activeHistoricalEra();
   const el = chronicleElements();
   const hasWorld = Boolean(state.activeWorldId);
+  renderLoreDraft();
   if (!era) {
-    el.initialize.classList.remove('hidden');
-    el.sync.classList.remove('hidden');
+    // Beginning from the lore's history is offered only while it can.
+    el.initialize.classList.toggle('hidden', !data?.lore_history);
+    el.sync.classList.add('hidden');
     el.editor?.classList.add('hidden');
     el.initialize.disabled = !hasWorld;
     el.addEra.disabled = !hasWorld;
@@ -981,7 +1019,8 @@ function renderChronicle() {
   showEraControls(el, true);
   renderChronicleBranches();
   el.initialize.classList.add('hidden');
-  el.sync.classList.remove('hidden');
+  // A drafted history is the lore's own: there is nothing new to bring in.
+  el.sync.classList.toggle('hidden', Boolean(data.draft));
   // The era editor holds the era with unsaved changes, if there is one, so
   // reading on to another year does not throw the changes away.
   const editing = editingEra();
@@ -1072,7 +1111,7 @@ function renderChronicle() {
     const drag = orderable ? ` draggable="true" data-chronicle-order="${escapeHtml(event.id)}"` : '';
     const keys = orderable ? ' aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : '';
     return `
-    <article role="listitem"${selected ? ' class="is-selected"' : ''}${drag}><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}${keys}><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(event.title)}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(event.type)}${escapeHtml(yearText(event))} · ${escapeHtml(event.geometry?.coordinates?.length ? t('mapped') : t('unplaced'))}${eventMeasure(event)}${event.persistent ? ` · ${escapeHtml(t('persists'))}` : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="${escapeHtml(t('Places and writing for {title}', {title: event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></article>`;
+    <article role="listitem"${selected ? ' class="is-selected"' : ''}${drag}><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}${keys}><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(shownTitle(event))}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(event.type)}${escapeHtml(yearText(event))} · ${escapeHtml(event.geometry?.coordinates?.length ? t('mapped') : t('unplaced'))}${eventMeasure(event)}${event.persistent ? ` · ${escapeHtml(t('persists'))}` : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="${escapeHtml(t('Places and writing for {title}', {title: event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></article>`;
   }).join('')
     : `<p class="side-note" data-keep-note>${escapeHtml(byYear() ? t('Nothing recorded in this year.') : t('No events in this era.'))}</p>`;
   renderReadLine(era);
@@ -1196,9 +1235,31 @@ function renderReadLine(era) {
   }
   const data = state.historicalMapData;
   const line = (data?.branches || []).find(row => row.id === data.branch_id);
-  const which = !data?.branch_id || data.branch_id === 'canon'
-    ? t('Canon history') : t('The branch “{title}”', {title: line?.title || data.branch_id});
+  const which = data?.draft ? t('Drafted history')
+    : !data?.branch_id || data.branch_id === 'canon'
+      ? t('Canon history') : t('The branch “{title}”', {title: line?.title || data.branch_id});
   el.readLine.textContent = `${which} · ${era.title}`;
+}
+
+/* A Chronicle nobody has started shows the history its world's lore tells
+   (world/historical_maps.py): the banner says where it came from, what
+   keeping it does, and offers the blank page instead. */
+function renderLoreDraft() {
+  const el = chronicleElements();
+  const draft = state.activeWorldId ? state.historicalMapData?.draft : null;
+  if (!el.loreDraft) return;
+  el.loreDraft.hidden = !draft;
+  if (!draft || !el.loreDraftDetail) return;
+  el.loreDraftDetail.textContent = t('{events} events across {eras} eras, from what the build recorded: the realms’ seats and borders, faith questions and places of power. {proposals} are proposals for you to accept, change or delete. Nothing is saved until you keep it, and editing any entry keeps it.',
+    {events: draft.events, eras: draft.eras, proposals: draft.proposals});
+}
+
+async function setAsideLoreDraft() {
+  const el = chronicleElements();
+  try {
+    await historicalMapCommand({ action: 'set_aside_draft' },
+      { control: el.setAsideLoreDraft, working: t('Clearing…') });
+  } catch (error) { setChronicleStatus(error.message, true); }
 }
 
 /* The lines of history: canon and the author's branches. */
@@ -1446,11 +1507,14 @@ function editChronicleEvent(event, era = null) {
   renderChronicleMap();
 }
 
+/* Keep the drafted history, or begin again from the lore's history after
+   setting it aside: either way the eras become the author's to edit. */
 async function initializeChronicle() {
   const el = chronicleElements();
   try {
     await historicalMapCommand({ action: 'initialize' },
-      { control: [el.initialize, el.emptyInitialize], working: 'Starting…' });
+      { control: [el.keepLoreDraft, el.initialize, el.emptyInitialize], working: t('Keeping…') });
+    setChronicleStatus(t('The history is yours now. Accept, change or delete any entry; Undo takes it back.'));
   } catch (error) { setChronicleStatus(error.message, true); }
 }
 
@@ -1486,6 +1550,8 @@ function setupChronicle() {
   const el = chronicleElements();
   listen(el.initialize, 'click', initializeChronicle);
   listen(el.emptyInitialize, 'click', initializeChronicle);
+  listen(el.keepLoreDraft, 'click', initializeChronicle);
+  listen(el.setAsideLoreDraft, 'click', setAsideLoreDraft);
   listen(el.sync, 'click', async () => {
     try {
       await historicalMapCommand({ action: 'sync_lore' }, { control: el.sync, working: t('Syncing…') });

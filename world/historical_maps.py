@@ -25,6 +25,11 @@ UNDO_LIMIT = 20
 # Choices of what to read, not edits: they are never undone.
 _UNRECORDED = frozenset({"activate_era", "set_base_map", "activate_branch"})
 SCHEMA_VERSION = 1
+#: What the author did with the history drafted from the lore.
+LORE_DRAFT_STATES = ("kept", "set_aside")
+#: Edits that come from somewhere other than the Chronicle panel, so they
+#: never take up a drafted history the author has not seen.
+_ELSEWHERE = frozenset({"write_play"})
 EVENT_TYPES = {
     "war": {"label": "War or battle", "geometry": "area", "colour": "#dc6c63"},
     "migration": {"label": "Migration", "geometry": "line", "colour": "#78b7cc"},
@@ -261,9 +266,184 @@ def _find_location(event: Mapping[str, Any], features: list[dict],
     return []
 
 
-def _lore_eras(world_dir: str) -> list[dict]:
+#: How much of the lore the drafted history tells beyond its timeline: the
+#: leading realms' foundings, the borders between them, the faith questions
+#: and the places of power. Enough to read as a history; few enough to read.
+SEED_REALMS = 12
+SEED_BORDERS = 10
+SEED_PLACES = 6
+_PROPOSAL_NOTE = "Proposal awaiting author acceptance; this is not canon."
+
+
+def _proposal(source_id: str, title: str, description: str, participants: list,
+              event_type: str, coordinates: list, question: str,
+              evidence: list | None = None) -> Dict[str, Any]:
+    """A drafted event the lore's records support but do not date: a
+    proposal, worded and marked as the lore's own proposals are, so
+    Accept turns it into canon the same way."""
+    return _normalise_event({
+        "id": f"history_{source_id}",
+        "title": f"Proposal: {title}",
+        "description": f"{_PROPOSAL_NOTE} {description}",
+        "participants": [name for name in participants if name],
+        "type": event_type,
+        "geometry": {"type": "point", "coordinates": coordinates},
+        "source_event_id": source_id,
+        "canon_status": "generated_proposal",
+        "author_question": question,
+        "measured_evidence": evidence or [],
+    })
+
+
+def _founding_events(realms: list[dict], told: set[str], features: list[dict],
+                     lore: Mapping[str, Any]) -> list[dict]:
+    """Each leading realm's seat, proposed as its founding."""
+    events = []
+    for realm in realms[:SEED_REALMS]:
+        name, capital = str(realm.get("name") or ""), str(realm.get("capital") or "")
+        if not capital or capital.lower() in told:
+            continue
+        government = str(realm.get("government_type") or "").strip().lower()
+        culture = str(realm.get("culture_name") or "").strip()
+        kind = (f", a {government}" if government else "") + (f" of the {culture}" if culture else "")
+        pressures = realm.get("pressures") or {}
+        evidence = []
+        if pressures.get("settlement_pattern"):
+            evidence.append({"label": "Settlement pattern", "value": str(pressures["settlement_pattern"]),
+                             "source": "realm.pressures.settlement_pattern"})
+        if isinstance(realm.get("territory_share_pct"), (int, float)):
+            evidence.append({"label": "Share of the land", "value": f"{realm['territory_share_pct']:g}%",
+                             "source": "realm.territory_share_pct"})
+        events.append(_proposal(
+            f"seed_founding_{realm.get('id') or name}",
+            f"{capital} is founded as the seat of {name}",
+            f"The map records {capital} as the seat of {name}{kind}. "
+            "When it was founded, and by whom, is the author's to decide.",
+            [name, capital], "settlement",
+            _find_location({"location": capital}, features, lore),
+            f"When was {capital} founded, and who founded it?", evidence))
+    return events
+
+
+def _border_events(realms: list[dict]) -> list[dict]:
+    """The land borders between the leading realms, each asked about once."""
+    by_id = {realm.get("id"): realm for realm in realms}
+    seen, events = set(), []
+    for realm in realms:
+        for row in realm.get("border_evidence") or []:
+            other = by_id.get(row.get("realm_id"))
+            pair = tuple(sorted((str(realm.get("id")), str(row.get("realm_id")))))
+            if other is None or pair in seen or len(events) >= SEED_BORDERS:
+                continue
+            seen.add(pair)
+            sample = row.get("sample") or {}
+            coordinates = ([sample["lon"], sample["lat"]]
+                           if isinstance(sample.get("lat"), (int, float))
+                           and isinstance(sample.get("lon"), (int, float)) else [])
+            left, right = str(realm.get("name") or ""), str(other.get("name") or "")
+            events.append(_proposal(
+                f"seed_border_{pair[0]}_{pair[1]}",
+                f"{left} and {right} contest the land along their border",
+                "Their territories meet on the map. Whether the line was agreed, "
+                "fought over or never drawn at all is open.",
+                [left, right], "border", coordinates,
+                f"Is the border between {left} and {right} settled by treaty, by war, or not at all?",
+                [{"label": "Mapped land border", "value": "The two realms' territories share an edge",
+                  "source": "realm.border_evidence"}]))
+    return events
+
+
+def _faith_events(lore: Mapping[str, Any], told: set[str], features: list[dict]) -> list[dict]:
+    """The lore's faith questions, each as the proposal of a faith."""
+    events = []
+    for index, faith in enumerate(lore.get("religions") or []):
+        if not isinstance(faith, Mapping) or not faith.get("author_question"):
+            continue
+        site = str(faith.get("sacred_site") or "")
+        realm = str(faith.get("name") or "").removeprefix("Faith question for ").strip()
+        title = (f"A faith gathers around {site}" if site
+                 else f"{realm} keeps a public faith" if realm else "A public faith takes shape")
+        if title.lower() in told:
+            continue
+        events.append(_proposal(
+            f"seed_faith_{faith.get('id') or index + 1}", title,
+            str(faith.get("focus_suggestion") or "What it believes is open."),
+            [realm, site], "other",
+            _find_location({"location": site or realm}, features, lore),
+            str(faith["author_question"]),
+            [row for row in faith.get("measured_basis") or [] if isinstance(row, Mapping)][:3]))
+    return events
+
+
+def _place_events(lore: Mapping[str, Any], told: set[str], features: list[dict]) -> list[dict]:
+    """Places of power the timeline does not already tell, each proposed as
+    the moment it first marked the land."""
+    events = []
+    for index, place in enumerate(lore.get("places_of_power") or []):
+        if not isinstance(place, Mapping) or len(events) >= SEED_PLACES:
+            continue
+        name = str(place.get("name") or "")
+        if not name or name.lower() in told or place.get("magical") is False:
+            continue
+        condition = str((place.get("system") or {}).get("physical_consequence")
+                        or place.get("supernatural_phenomenon") or "")
+        events.append(_proposal(
+            f"seed_place_{place.get('id') or index + 1}",
+            f"{name} first marks the land",
+            (f"Its mapped condition: {condition}. " if condition else "")
+            + "When it began, and what people made of it, is open.",
+            # A blight or an eruption is a disaster; an old forest is not a
+            # settlement because its condition mentions a hearth.
+            [name], "disaster" if _event_type(condition) == "disaster" else "other",
+            _find_location({"location": name}, features, lore),
+            f"When did {name} first appear, and how did the people nearest it answer?"))
+    return events
+
+
+def _seed_eras(world_dir: str) -> list[dict]:
+    """The history a built world's lore already tells, as Chronicle eras.
+
+    The lore's own timeline first, word for word; then, filed into its
+    eras, what its records support but no era says yet: the leading
+    realms' foundings and the places of power under the hearths, the
+    borders between the realms and their faith questions in the present.
+    Every addition is a proposal for the author to accept, revise or
+    delete; nothing is dated that the world does not date.
+    """
     lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
-    features = build_lore_overlay(world_dir).get("features") or []
+    if not lore.get("timeline"):
+        return []
+    try:
+        features = build_lore_overlay(world_dir).get("features") or []
+    except (OSError, ValueError, KeyError, TypeError):
+        # A world without its saved summary still has its lore; its events
+        # are kept unplaced rather than lost.
+        features = []
+    eras = _lore_eras(lore, features)
+    # The places the lore's own proposals already tell, so a founding is
+    # not proposed twice.
+    told = {str(source.get("location") or "").strip().lower()
+            for era in lore.get("timeline") or [] for source in era.get("events") or []
+            if str(source.get("id") or "").startswith("proposal_")}
+    told.discard("")
+    # Every place the timeline already speaks of, so a place of power the
+    # present era describes is not proposed again.
+    spoken = told | {str(source.get("location") or "").strip().lower()
+                     for era in lore.get("timeline") or [] for source in era.get("events") or []}
+    realms = [realm for realm in lore.get("realms") or []
+              if isinstance(realm, Mapping) and realm.get("name")]
+    leading = [realm for realm in realms if realm.get("presentation_tier") != "secondary"] or realms
+    early = [*_founding_events(leading, told, features, lore), *_place_events(lore, spoken, features)]
+    present = [*_border_events(leading[:SEED_REALMS]), *_faith_events(lore, told, features)]
+    hearths = eras[1] if len(eras) > 1 else eras[0]
+    hearths["events"] = (hearths["events"] + early)[:MAX_EVENTS]
+    eras[-1]["events"] = (eras[-1]["events"] + present)[:MAX_EVENTS]
+    return eras
+
+
+def _lore_eras(lore: Mapping[str, Any], features: list[dict]) -> list[dict]:
+    """The lore's timeline as Chronicle eras, its events placed where the
+    lore names them."""
     eras = []
     for order, source_era in enumerate(lore.get("timeline") or []):
         events = []
@@ -298,11 +478,15 @@ def _lore_eras(world_dir: str) -> list[dict]:
                 "author_question": source.get("author_question"),
                 "measured_evidence": source.get("measured_evidence") or [],
             }))
+        label = str((source_era.get("events") or [{}])[0].get("year") or "Undated")
+        # "Proposal · early settlement" dates the era as "Early settlement":
+        # the events say they are proposals; the era's age need not.
+        if label.lower().startswith("proposal ·"):
+            label = label.split("·", 1)[1].strip().capitalize() or "Undated"
         eras.append(_normalise_era({
             "id": f"era_lore_{order + 1}",
             "title": source_era.get("era"),
-            "year_label": ((source_era.get("events") or [{}])[0].get("year")
-                           if source_era.get("events") else "Undated"),
+            "year_label": label,
             "summary": source_era.get("summary"),
             "order": order, "events": events,
         }, order))
@@ -438,11 +622,53 @@ def historical_eras(world_dir: str, branch: str | None = None) -> list[Dict[str,
     return _chosen_line(world_dir, branch)[4]["eras"]
 
 
-def load_historical_map(world_dir: str, branch: str | None = None) -> Dict[str, Any]:
+def _never_started(raw: Mapping[str, Any]) -> bool:
+    """A Chronicle nobody has kept, set aside or written in yet."""
+    return not (raw.get("lore_draft") or raw.get("eras") or raw.get("branches"))
+
+
+def _draft_history(world_dir: str, raw: Mapping[str, Any], lines: list[dict],
+                   result: Dict[str, Any]) -> None:
+    """Show a never-started Chronicle the history its world's lore tells.
+
+    Nothing is written: the drafted eras stand in the canon line of what
+    is read, marked ``draft``, until the author keeps them, sets them
+    aside, or edits them (which keeps them, see update_historical_map).
+    """
+    eras = _seed_eras(world_dir)
+    if not eras:
+        return
+    lines[0]["eras"] = _ordered(copy.deepcopy(eras))
+    # It opens on the era that tells the most.
+    busiest = max(eras, key=lambda era: len(era["events"]))
+    result.update(_payload(world_dir, eras, busiest["id"],
+                           raw.get("base_map_view") or "style_realms", raw.get("realm_growth")))
+    events = [event for era in eras for event in era["events"]]
+    result["draft"] = {
+        "source": "lore",
+        "eras": len(eras),
+        "events": len(events),
+        "proposals": sum(event["canon_status"] == "generated_proposal" for event in events),
+    }
+
+
+def load_historical_map(world_dir: str, branch: str | None = None, *,
+                        draft: bool = False) -> Dict[str, Any]:
     """The chronicle as the author works on it: the chosen line's eras as
     ``eras`` (the active branch unless ``branch`` names one, "canon" for
-    the canon line), and every line under ``branches``."""
+    the canon line), and every line under ``branches``.
+
+    With ``draft``, a Chronicle nobody has started reads as the history
+    its lore tells, marked ``draft`` (the Chronicle panel and its edits
+    ask for it; every other reader keeps reading only what is saved)."""
     raw, lines, skipped, line, result = _chosen_line(world_dir, branch)
+    if draft and line["id"] == CANON and _never_started(raw):
+        _draft_history(world_dir, raw, lines, result)
+    if draft and not result["eras"] and not result.get("draft"):
+        # Whether an empty Chronicle can still begin from the lore's history.
+        lore = read_json(os.path.join(world_dir, "world_lore.json"), {})
+        result["lore_history"] = bool(isinstance(lore, Mapping) and lore.get("timeline"))
+    result["lore_draft"] = _text(raw.get("lore_draft"), 20) or None
     result["branch_id"] = line["id"]
     result["state_key"] = line.get("state_key")
     result["branches"] = [_summary(row) for row in lines]
@@ -495,6 +721,10 @@ def save_historical_map(world_dir: str, data: Mapping[str, Any]) -> Dict[str, An
         stored["state_key"] = _text(state_key, 64)
     if canon["realm_growth"]["enabled"] or canon["realm_growth"]["start_year"] is not None:
         stored["realm_growth"] = canon["realm_growth"]
+    # Whether the author kept the drafted history or set it aside: once
+    # either, the draft is not offered again unasked.
+    if data.get("lore_draft") in LORE_DRAFT_STATES:
+        stored["lore_draft"] = data["lore_draft"]
     branches = [{key: row[key] for key in ("id", "title", "note", "forked_from", "fork_year", "created_at",
                                             "active_era_id", "eras", "state_key")}
                 for row in lines if row["id"] != CANON]
@@ -643,7 +873,9 @@ def _edit_label(data: Mapping[str, Any], action: str, command: Mapping[str, Any]
     if action == "delete_era":
         return f"deleting the era {_quoted(era.get('title'))}"
     if action == "initialize":
-        return "starting the Chronicle from the lore"
+        return "keeping the history drafted from the lore"
+    if action == "set_aside_draft":
+        return "setting the drafted history aside"
     if action == "sync_lore":
         return "syncing the lore's events"
     if action == "set_realm_growth":
@@ -677,7 +909,7 @@ def _step(world_dir: str, action: str) -> Dict[str, Any]:
     atomic_write_json(os.path.join(world_dir, HISTORY_FILE),
                       document if isinstance(document, Mapping) else {})
     _write_undo(world_dir, stacks)
-    result = load_historical_map(world_dir)
+    result = load_historical_map(world_dir, draft=True)   # undone to a draft, it reads as one
     result["stepped"] = {"action": action, "label": entry.get("label")}
     return result
 
@@ -688,9 +920,26 @@ def update_historical_map(world_dir: str,
     if action in {"undo", "redo"}:
         return _step(world_dir, action)
     before = _stored(world_dir)
-    data = load_historical_map(world_dir)
+    # Keeping or setting aside the drafted history acts on it; so does an
+    # edit the Chronicle panel sends while it shows the draft (``draft`` in
+    # the command), which keeps it, as the panel says. Choices of what to
+    # read and edits from elsewhere leave a draft a draft.
+    drafted = (action in {"initialize", "set_aside_draft"}
+               or (bool(command.get("draft")) and action not in _UNRECORDED and action not in _ELSEWHERE))
+    data = load_historical_map(world_dir, draft=drafted)
     label = _edit_label(data, action, command)
+    if action == "set_aside_draft":
+        if not data.get("draft"):
+            raise ValueError("There is no drafted history to set aside")
+        data["eras"], data["active_era_id"] = [], None
+        data["lore_draft"] = "set_aside"
+    elif data.get("draft") or action == "initialize":
+        data["lore_draft"] = "kept"
     result = _apply_command(world_dir, data, action, command)
+    if command.get("draft") and not result["eras"]:
+        # A choice of what to read, made on a drafted history, leaves the
+        # panel showing the draft.
+        result.update(load_historical_map(world_dir, draft=True))
     if action not in _UNRECORDED:
         after = _stored(world_dir)
         if after != before:
@@ -708,8 +957,10 @@ def _apply_command(world_dir: str, data: Dict[str, Any], action: str,
                    command: Mapping[str, Any]) -> Dict[str, Any]:
     if action in {"create_branch", "activate_branch", "update_branch", "delete_branch", "adopt_branch"}:
         _branch_action(data, action, command)
+    elif action == "set_aside_draft":
+        pass  # update_historical_map emptied it; it is saved below.
     elif action in {"initialize", "sync_lore"}:
-        incoming = _lore_eras(world_dir)
+        incoming = _seed_eras(world_dir)
         if action == "initialize" and not data["eras"]:
             data["eras"] = incoming
         else:

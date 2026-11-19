@@ -567,7 +567,9 @@ def get_historical_map(_world_id: str, world_dir: str, _query: Query,
     from world.historical_maps import load_historical_map
 
     try:
-        return JsonResponse(load_historical_map(world_dir))
+        # The Chronicle panel reads a never-started history as the one its
+        # lore drafts (world/historical_maps.py load_historical_map).
+        return JsonResponse(load_historical_map(world_dir, draft=True))
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, TypeError, ValueError) as exc:

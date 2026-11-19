@@ -9,7 +9,7 @@ from .historical_maps import load_historical_map
 
 def find_event(world_dir, event_id, branch='canon'):
     """Resolve the exact line and id; never fall back to another history."""
-    data = load_historical_map(world_dir, branch)
+    data = load_historical_map(world_dir, branch, draft=True)
     if data['branch_id'] != branch:
         raise KeyError('This history branch is unavailable. The scene reference is kept.')
     for era in data['eras']:

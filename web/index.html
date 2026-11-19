@@ -7546,12 +7546,12 @@
                 </section>
               </div>
               <div class="chronicle-seed-actions">
-                <button type="button" id="chronicle-initialize" class="btn btn-primary btn-block" data-tip="Copies the Compendium's History into eras you can edit" data-i18n="Initialize from Lore timeline">Initialize from Lore timeline</button>
+                <button type="button" id="chronicle-initialize" class="btn btn-primary btn-block" data-tip="Brings in the Compendium's History, with the realms’ foundings, borders, faiths and places of power, as eras you can edit" data-i18n="Begin from the world’s history">Begin from the world’s history</button>
                 <button type="button" id="chronicle-add-era"
                         class="btn btn-ghost btn-sm" aria-label="Add historical era" data-i18n-attrs="aria-label" data-i18n="Add authored era">
                   <span aria-hidden="true">＋</span> Add authored era
                 </button>
-                <button type="button" id="chronicle-sync" class="btn btn-ghost btn-sm" data-tip="Brings in new Compendium History events; your drawings stay" data-i18n="Refresh Lore events">Refresh Lore events</button>
+                <button type="button" id="chronicle-sync" class="btn btn-ghost btn-sm" data-tip="Brings in new Compendium History events; your drawings stay" data-i18n="Bring in new Compendium events">Bring in new Compendium events</button>
               </div>
             </section>
             <p id="chronicle-status" class="side-note" role="status"></p>
@@ -7571,6 +7571,19 @@
                   <option value="era" data-i18n="Era">Era</option><option value="year" data-i18n="Year">Year</option></select></label>
               </div>
             </header>
+            <!-- A Chronicle nobody has started reads the history its lore
+                 tells; this says so, and saves it only when kept. -->
+            <section id="chronicle-draft-banner" class="chronicle-draft-banner" aria-labelledby="chronicle-draft-banner-title" hidden>
+              <div class="chronicle-draft-banner-text">
+                <span class="eyebrow" data-i18n="Drafted from this world’s lore">Drafted from this world’s lore</span>
+                <h2 id="chronicle-draft-banner-title" data-i18n="A history to begin from">A history to begin from</h2>
+                <p id="chronicle-draft-banner-detail"></p>
+              </div>
+              <div class="chronicle-draft-banner-actions">
+                <button type="button" id="chronicle-keep-draft" class="btn btn-primary" data-i18n="Keep this history">Keep this history</button>
+                <button type="button" id="chronicle-set-aside-draft" class="btn btn-ghost" data-i18n="Start from a blank page">Start from a blank page</button>
+              </div>
+            </section>
             <section id="chronicle-connections" class="chronicle-connections" aria-label="Event places and writing" hidden data-i18n-attrs="aria-label"></section>
             <div id="chronicle-map" class="chronicle-map" data-map-surface
                  data-map-label="Chronicle map">
@@ -7578,15 +7591,16 @@
               <svg id="chronicle-map-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none" role="img" aria-label="Chronicle events and authored boundaries" data-i18n-attrs="aria-label"></svg>
               <div id="chronicle-map-empty" class="travel-map-empty">
                 <div class="chronicle-empty-content">
+                  <span class="eyebrow" data-i18n="Chronicle">Chronicle</span>
                   <strong id="chronicle-empty-title" data-i18n="Open a generated world first">Open a generated world first</strong>
                   <p id="chronicle-empty-detail" hidden></p>
                   <div id="chronicle-empty-actions" class="chronicle-empty-actions hidden">
                     <button type="button" id="chronicle-empty-initialize"
-                            class="btn btn-primary btn-sm" data-tip="Copies the Compendium's History into eras you can edit" data-i18n="Initialize from Lore">Initialize from Lore</button>
+                            class="btn btn-primary" data-tip="Brings in the Compendium's History, with the realms’ foundings, borders, faiths and places of power, as eras you can edit" data-i18n="Begin from the world’s history">Begin from the world’s history</button>
                     <button type="button" id="chronicle-empty-add-era"
-                            class="btn btn-ghost btn-sm" data-i18n="Add first authored era">Add first authored era</button>
+                            class="btn btn-ghost" data-i18n="Write the first era">Write the first era</button>
                     <button type="button" id="chronicle-empty-run-history"
-                            class="btn btn-ghost btn-sm" data-i18n="Run history">Run history</button>
+                            class="btn btn-ghost" data-i18n="Run history">Run history</button>
                   </div>
                 </div>
               </div>
