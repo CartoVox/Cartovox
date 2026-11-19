@@ -3555,33 +3555,67 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     relief_files = ['01_relief.png', 'projection_sources/01_relief.png', '03_globes.png']
     relief_key = reuse.key({'ground':ground_key, 'lake_sites':named.get('lake_sites') or []})
     keep_relief = can_reuse_ground and reuse.can_keep('relief and globes', relief_key, relief_files)
-    if not keep_relief:
-        relief = render.render_relief(grid, cfg, elev, land, hyd,
-                                      f"{o}/01_relief.png",
-                                      title="Physical relief, rivers and lakes",
-                                      names=named, biome_id=biome_id,
-                                      canopy=canopy, ground_surface=sim.ground_surface,
-                                      ice_thickness=clim.ice_thickness_m)
-    if draw_physical:
-        biome_img = render.render_biomes(
-            grid, cfg, elev, land, hyd, biome_id, canopy,
-            f"{o}/02_biomes.png", title="Biomes and vegetation",
-            ground_surface=sim.ground_surface, ice_thickness=clim.ice_thickness_m)
     projection_sources = os.path.join(o, "projection_sources")
     os.makedirs(projection_sources, exist_ok=True)
+    # The relief, biome, Settlement, Landmarks, soil and resource sheets are
+    # drawn on the map workers beside the rest of the publication, sent the
+    # fields they read of the water, the peoples and the soils
+    # (map_worker.SHEET_FIELDS); a sheet that reads another is drawn here
+    # from the whole objects. Their records are kept, and the imported map
+    # laid over the relief, once they are on disk (``sheets_on_disk``).
+    from .map_worker import SHEET_FIELDS, biome_sheets, relief_sheets, ship
+    sent = {"hydro": ship(hyd, SHEET_FIELDS["hydro"]), "civ": ship(civ, SHEET_FIELDS["civ"]),
+            "settlement": ship(settle, SHEET_FIELDS["settlement"])}
+    sheet_records = []
+
+    def sheet(name, args, kwargs, here):
+        if maps is None:
+            here()
+        else:
+            maps.draw(name, *args, here=here, **kwargs)
+
+    def write_imported():
+        # The author's imported picture over the re-simulated surroundings.
+        try:
+            from .imported_map import write as write_imported_map
+            write_imported_map(o)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            step(f"  the imported map was not kept as a sheet: {exc}")
+
+    def sheets_on_disk():
+        if sheets_on_disk.done:
+            return
+        if maps is not None:
+            maps.wait()
+        if not keep_relief:
+            write_imported()
+        for product, key, files in sheet_records:
+            reuse.record(product, key, files)
+        sheet_records.clear()
+        # The last frame: the map as it will open, already on disk. Only its
+        # path goes out (world/live_preview.py).
+        (getattr(ctx, "emit_preview", None) or (lambda *_a, **_k: None))(
+            "map", file="20_landmarks_routes.png")
+        sheets_on_disk.done = True
+    sheets_on_disk.done = False
+
     if not keep_relief:
-        relief.save(os.path.join(projection_sources, "01_relief.png"))
+        relief_kwargs = dict(title="Physical relief, rivers and lakes", names=named,
+                             biome_id=biome_id, canopy=canopy,
+                             ground_surface=sim.ground_surface,
+                             ice_thickness=clim.ice_thickness_m)
+        sheet('map_worker.relief_sheets', (cfg, elev, land, sent["hydro"], o), relief_kwargs,
+              lambda: relief_sheets(grid, cfg, elev, land, hyd, o, **relief_kwargs))
+        sheet_records.append(('relief and globes', relief_key, relief_files))
+    else:
+        write_imported()
     if draw_physical:
-        biome_img.save(os.path.join(projection_sources, "02_biomes.png"))
-    # The author's imported picture over the re-simulated surroundings.
-    try:
-        from .imported_map import write as write_imported_map
-        write_imported_map(o)
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        step(f"  the imported map was not kept as a sheet: {exc}")
-    if not keep_relief:
-        render.render_globes(grid, relief, f"{o}/03_globes.png")
-        reuse.record('relief and globes', relief_key, relief_files)
+        biome_kwargs = dict(title="Biomes and vegetation", ground_surface=sim.ground_surface,
+                            ice_thickness=clim.ice_thickness_m)
+        sheet('map_worker.biome_sheets', (cfg, elev, land, sent["hydro"], biome_id, canopy, o),
+              biome_kwargs,
+              lambda: biome_sheets(grid, cfg, elev, land, hyd, biome_id, canopy, o,
+                                   **biome_kwargs))
     # The plate sheet counts the plates and reads these fields of them.
     data_map('tectonics map', ['04_tectonics.png'],
              lambda: [getattr(tec, key, None) for key in (
@@ -3640,10 +3674,12 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
                   'settlement':{key:getattr(settle, key, None) for key in stage_checkpoint.READ['Settlements']}}
     civ_key = reuse.key(civ_inputs)
     if not (can_reuse_ground and reuse.can_keep('civilisation map', civ_key, ['12_civilisation.png'])):
-        render.render_civilization(grid, land, civ, hyd,
-                                  f"{o}/12_civilisation.png", names=named, settlement=settle,
-                                  cfg=cfg, elev=elev)
-        reuse.record('civilisation map', civ_key, ['12_civilisation.png'])
+        sheet('render_civilization', (land, sent["civ"], sent["hydro"], f"{o}/12_civilisation.png"),
+              dict(names=named, settlement=sent["settlement"], cfg=cfg, elev=elev),
+              lambda: render.render_civilization(grid, land, civ, hyd,
+                                                 f"{o}/12_civilisation.png", names=named,
+                                                 settlement=settle, cfg=cfg, elev=elev))
+        sheet_records.append(('civilisation map', civ_key, ['12_civilisation.png']))
 
     def seasons_of(key):
         # The panel reads each season's declination and one field of it.
@@ -3692,25 +3728,32 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
                  {'vmin': 0, 'vmax': 1, 'mask_ocean': True}), beside=True)
     if draw_physical:
         # Shaded relief and rivers under them: an edit always changes these.
-        render.render_soils(
-            grid, cfg, elev, land, hyd, surface, f"{o}/17_soils.png",
-            title="Surface geology and soils")
-        render.render_resources(
-            grid, cfg, elev, land, hyd, resources, f"{o}/19_resources.png",
-            title="Geological resource prospectivity")
+        sheet('render_soils', (cfg, elev, land, sent["hydro"],
+                               ship(surface, SHEET_FIELDS["surface"]), f"{o}/17_soils.png"),
+              dict(title="Surface geology and soils"),
+              lambda: render.render_soils(grid, cfg, elev, land, hyd, surface,
+                                          f"{o}/17_soils.png", title="Surface geology and soils"))
+        sheet('render_resources', (cfg, elev, land, sent["hydro"],
+                                   ship(resources, SHEET_FIELDS["resources"]),
+                                   f"{o}/19_resources.png"),
+              dict(title="Geological resource prospectivity"),
+              lambda: render.render_resources(grid, cfg, elev, land, hyd, resources,
+                                              f"{o}/19_resources.png",
+                                              title="Geological resource prospectivity"))
     if kept_maps:
         step(f"  kept {len(kept_maps)} data maps whose fields did not change")
     landmarks_key = reuse.key({'civilisation':civ_key,
         'fantasy':None if fant is None else {key:getattr(fant, key, None) for key in stage_checkpoint.READ['Fantasy']}})
     if not (can_reuse_ground and reuse.can_keep('landmarks and routes map', landmarks_key, ['20_landmarks_routes.png'])):
-        render.render_landmarks_routes(
-            grid, elev, land, civ, hyd, f"{o}/20_landmarks_routes.png",
-            names=named, settlement=settle, fantasy=fant, cfg=cfg)
-        reuse.record('landmarks and routes map', landmarks_key, ['20_landmarks_routes.png'])
-    # The last frame: the map as it will open, already on disk. Only its
-    # path goes out (world/live_preview.py).
-    (getattr(ctx, "emit_preview", None) or (lambda *_a, **_k: None))(
-        "map", file="20_landmarks_routes.png")
+        sheet('render_landmarks_routes',
+              (elev, land, sent["civ"], sent["hydro"], f"{o}/20_landmarks_routes.png"),
+              dict(names=named, settlement=sent["settlement"],
+                   fantasy=ship(fant, SHEET_FIELDS["fantasy"]), cfg=cfg),
+              lambda: render.render_landmarks_routes(
+                  grid, elev, land, civ, hyd, f"{o}/20_landmarks_routes.png",
+                  names=named, settlement=settle, fantasy=fant, cfg=cfg))
+        sheet_records.append(('landmarks and routes map', landmarks_key,
+                              ['20_landmarks_routes.png']))
 
 
     # The Compendium embeds the relief and biome maps and the city plans, so it is
@@ -3760,6 +3803,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     # archive or summary reckons nothing and draws them here.
     goods_reckoned = bool(cfg.save_json and cfg.save_npz)
     if not goods_reckoned:
+        sheets_on_disk()
         build_codex_vault(out_dir, lore_data, stats)
         build_handbooks(out_dir, lore_data, stats)
 
@@ -3830,6 +3874,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         step("reckoning the markets' goods from the finished world")
         _reckon_goods(out_dir, lore_data, stats, province_geometry["realms"], named,
                       author_lore, float(cfg.radius_km), _held_market_counts(ctx))
+        sheets_on_disk()
         build_codex_vault(out_dir, lore_data, stats)
         build_handbooks(out_dir, lore_data, stats)
         atomic_write_json(f"{o}/world_summary.json", stats)
@@ -3870,8 +3915,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
 
     # The data maps the worker drew are on disk from here on, for the
     # checks, the checkpoints and the publication record that read them.
-    if maps is not None:
-        maps.wait()
+    sheets_on_disk()
     for product, key, files in drawn_maps:
         map_reuse.record(product, key, files)
     reuse.record('physical maps', ground_key, physical_files)

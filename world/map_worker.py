@@ -17,11 +17,36 @@ WORKER_BYTES_PER_CELL = 600
 _GRID = None
 
 
+def _portable(grid):
+    """What a worker makes its grid from. A sphere's grid is its size alone:
+    pickled whole (its coordinate planes are 20 MB at Quick), each worker's
+    start held the build until that worker's interpreter had read it."""
+    from .sphere import Grid
+    if type(grid) is Grid and not getattr(grid, "_drawing", False):
+        return ("sphere", int(grid.w), int(grid.h), grid.radius_km,
+                getattr(grid, "gpu_backend", None))
+    return grid
+
+
 def _start(grid, biome_specs):
     global _GRID
     from .custom_biomes import install
     install(biome_specs)
+    if isinstance(grid, tuple) and grid[:1] == ("sphere",):
+        from .sphere import Grid
+        _kind, width, height, radius_km, backend = grid
+        grid = Grid(width, height, radius_km)
+        # The build's own processor choice, as the pickled grid carried it.
+        grid.gpu_backend = backend
     _GRID = grid
+
+
+def _drawing(name):
+    """A render function by name: world/render.py's, or ``module.function``
+    of world/ (the sheets drawn with their copies, below)."""
+    import importlib
+    module, _dot, function = name.rpartition(".")
+    return getattr(importlib.import_module(f"world.{module or 'render'}"), function)
 
 
 def _draw(grid, payload):
@@ -29,8 +54,84 @@ def _draw(grid, payload):
     from .allocator import release_freed_blocks
     name, density, args, kwargs = pickle.loads(payload)
     with render.figure_density(density):
-        getattr(render, name)(grid, *args, **kwargs)
+        _drawing(name)(grid, *args, **kwargs)
     release_freed_blocks()
+
+
+class NotShipped(Exception):
+    """A drawing read a field of a stage object that was not sent with it
+    (:func:`ship`). Not an AttributeError: ``getattr(obj, name, default)``
+    must not read it as a field the object lacks."""
+
+
+class Shipped:
+    """The fields of a stage object (the water, the peoples, their roads) a
+    sheet reads, sent to a worker without the rest of it. Reading a field
+    the object had and was not sent raises :class:`NotShipped`, and the
+    sheet is drawn again in the build's own process from the whole object."""
+
+    def __init__(self, values, had):
+        self.__dict__.update(values)
+        self.__dict__["_had"] = frozenset(had)
+
+    def __getattr__(self, name):
+        if name.startswith("__") or name not in self.__dict__.get("_had", ()):
+            raise AttributeError(name)
+        raise NotShipped(name)
+
+
+def ship(source, names):
+    """``source``'s ``names``, as :class:`Shipped`; None stays None."""
+    if source is None:
+        return None
+    from .stage_checkpoint import CheckpointMiss
+    values = {}
+    for name in names:
+        try:
+            values[name] = getattr(source, name)
+        except (AttributeError, CheckpointMiss):
+            continue
+    return Shipped(values, dir(source))
+
+
+#: What the Settlement, Landmarks, relief, biome, soil and resource sheets
+#: read of the water, the peoples and their roads, the places of power, the
+#: soils and the resources (world/render.py), measured by recording every
+#: field they read. Anything else they read sends the sheet back to the
+#: build's process (:class:`Shipped`).
+SHEET_FIELDS = {
+    "hydro": ("channel_exclusion_mask", "delta_detail_scale", "delta_plain", "delta_sites",
+              "deltas", "displayed_delta_fan", "displayed_lakes", "drainage_basin_id",
+              "drainage_km2", "drawing_scale", "finite_hydrology_schema",
+              "finite_river_display", "lake", "lake_depth", "lake_id", "lake_nodes",
+              "lake_outlet", "lake_regime_id", "land", "names", "river_courses",
+              "river_reaches", "rivers", "salt_pan"),
+    "civ": ("cradles", "secondary", "suitability", "towns"),
+    "settlement": ("forts", "railway_class", "railways", "road_class", "road_kind", "roads",
+                   "sea_lanes", "wall_class", "wall_names", "wall_points"),
+    "fantasy": ("regions",),
+    "surface": ("rockiness", "soil_depth_m", "soil_id"),
+    "resources": ("primary_id", "prospectivity"),
+}
+
+
+def relief_sheets(grid, cfg, elev, land, hydro, world_dir, **kwargs):
+    """The relief sheet, its projection source and the globes drawn from it."""
+    import os
+    from . import render
+    relief = render.render_relief(grid, cfg, elev, land, hydro,
+                                  os.path.join(world_dir, "01_relief.png"), **kwargs)
+    relief.save(os.path.join(world_dir, "projection_sources", "01_relief.png"))
+    render.render_globes(grid, relief, os.path.join(world_dir, "03_globes.png"))
+
+
+def biome_sheets(grid, cfg, elev, land, hydro, biome_id, canopy, world_dir, **kwargs):
+    """The biome sheet and its projection source."""
+    import os
+    from . import render
+    sheet = render.render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy,
+                                 os.path.join(world_dir, "02_biomes.png"), **kwargs)
+    sheet.save(os.path.join(world_dir, "projection_sources", "02_biomes.png"))
 
 
 def _draw_map(payload):
@@ -70,7 +171,7 @@ class MapWorker:
             try:
                 self.pool = ProcessPoolExecutor(
                     max_workers=self.workers, mp_context=multiprocessing.get_context("spawn"),
-                    initializer=_start, initargs=(grid, specs))
+                    initializer=_start, initargs=(_portable(grid), specs))
             except (OSError, RuntimeError, ValueError) as exc:
                 self.log(f"  publication runs in place: no workers could start ({exc})")
 
@@ -95,12 +196,19 @@ class MapWorker:
             self.log(line)
         return lambda: result
 
-    def draw(self, name, *args, **kwargs):
+    def draw(self, name, *args, here=None, **kwargs):
+        """``name`` (:func:`_drawing`) drawn on a worker. ``here``, given, is
+        the same drawing from the build's own objects: it is drawn instead
+        when there is no worker, or when the worker's drawing fails (a field
+        that was not shipped, :class:`Shipped`)."""
         from . import render
         density = render._FIGURE_DENSITY.get()
         if self.pool is None:
+            if here is not None:
+                here()
+                return
             with render.figure_density(density):
-                getattr(render, name)(self.grid, *args, **kwargs)
+                _drawing(name)(self.grid, *args, **kwargs)
             from .allocator import release_freed_blocks
             release_freed_blocks()
             return
@@ -108,19 +216,29 @@ class MapWorker:
         if len(self.jobs) >= 2*self.workers:
             self._finish_one()
         try:
-            self.jobs.append((payload, self.pool.submit(_draw_map, payload)))
+            self.jobs.append((payload, self.pool.submit(_draw_map, payload), here))
         except (OSError, RuntimeError) as exc:
             self.log(f"  drawing data maps in place ({exc})")
             self.wait()
-            _draw(self.grid, payload)
+            if here is not None:
+                here()
+            else:
+                _draw(self.grid, payload)
 
     def _finish_one(self):
-        payload, future = self.jobs.popleft()
+        payload, future, here = self.jobs.popleft()
         try:
             try:
                 future.result()
             except BrokenProcessPool:
-                _draw(self.grid, payload)
+                if here is None:
+                    _draw(self.grid, payload)
+                else:
+                    here()
+            except Exception:
+                if here is None:
+                    raise
+                here()
         except Exception as exc:
             if self.error is None:
                 self.error = exc
