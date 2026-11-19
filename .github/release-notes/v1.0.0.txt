@@ -383,6 +383,8 @@ since Delta V16.
   height to the settings: the search sits at the top, the question chips
   fold behind a Questions button that opens them over the list, and the
   settings list shows more than twice as many rows as before.
+- Eofordal opens with its smooth coastlines and branching rivers already drawn.
+  You can read the land while place labels and zoomable map tiles load.
 - The example world comes with CartoVox. Open the example world puts it in
   your Library in a few seconds instead of building it for a minute and a
   half; its illustrated atlas plates are drawn in the background while you

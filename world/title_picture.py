@@ -344,38 +344,61 @@ def _globe_level(size: int) -> int:
     return level
 
 
-def _globe(world_dir: str, size: int):
-    """The title planet's texture: the World map's relief tiles at the
-    level :func:`_globe_level` picks, their ink drawn on at twice the size
-    and reduced, then sized to ``size`` across (at most
-    :data:`GLOBE_MAX_PX`)."""
+def relief_sheet(world_dir: str, size: int, projection: str, *, display_width: int | None = None):
+    """The whole World map from its relief tiles and vector coast and river ink."""
     import json
-    from PIL import Image, ImageDraw
-    from .globe_texture import spherical_pixels
+    from PIL import Image, ImageColor, ImageDraw
+    from .presentation import sheet_aspect
     from .map_tiles import TILE_SIZE, render_tile
     level = _globe_level(size)
     columns, rows = 2 ** (level + 1), 2 ** level
     width, height = columns * TILE_SIZE, rows * TILE_SIZE
-    ground = Image.new("RGB", (width, height))
-    ink = Image.new("RGBA", (width * 2, height * 2), (0, 0, 0, 0))
-    pen = ImageDraw.Draw(ink)
+    ground = Image.new("RGBA", (width, height))
     for y in range(rows):
         for x in range(columns):
-            with Image.open(render_tile(world_dir, "relief", level, x, y)) as tile:
+            with Image.open(render_tile(world_dir, "relief", level, x, y, projection=projection)) as tile:
                 bleed = (tile.width - TILE_SIZE) // 2
-                ground.paste(tile.convert("RGB").crop((bleed, bleed, bleed + TILE_SIZE, bleed + TILE_SIZE)),
+                ground.paste(tile.convert("RGBA").crop((bleed, bleed, bleed + TILE_SIZE, bleed + TILE_SIZE)),
                              (x * TILE_SIZE, y * TILE_SIZE))
-            with open(render_tile(world_dir, "relief", level, x, y, geography=True),
+            with open(render_tile(world_dir, "relief", level, x, y, geography=True, projection=projection),
                       encoding="utf-8") as handle:
                 drawn = json.load(handle)
-            for row in drawn.get("paths") or []:
-                stroke = max(1, int(round(float(row.get("width") or 1) * 2)))
-                for line in _ink_lines(str(row.get("d") or "")):
-                    points = [((x * TILE_SIZE + px) * 2, (y * TILE_SIZE + py) * 2) for px, py in line]
-                    pen.line(points, fill=str(row.get("colour") or "#476f88"), width=stroke, joint="curve")
-    ground = ground.convert("RGBA")
-    ground.alpha_composite(ink.resize((width, height), Image.Resampling.LANCZOS))
+            # Clip the ink at tile seams. The interactive map gives rivers
+            # a bank line of fixed screen width, underneath all confluences.
+            ink = Image.new("RGBA", (TILE_SIZE * 2, TILE_SIZE * 2))
+            pen = ImageDraw.Draw(ink)
+            paths = drawn.get("paths") or []
+            if display_width:
+                rivers = [row for row in paths if row["kind"] == "rivers"]
+                passes = [([row for row in paths if row["kind"] != "rivers"], False),
+                          (rivers, True), (rivers, False)]
+            else:
+                passes = [(paths, False)]
+            for rows_to_draw, bank in passes:
+                for row in rows_to_draw:
+                    line_width = float(row.get("width") or 1)
+                    colour = row.get("colour") or "#476f88"
+                    opacity = 1.0
+                    if display_width:
+                        line_width = min(4, max(.35, line_width) + (.65 if bank else 0))
+                        line_width *= width / display_width
+                        colour = "#244354" if bank else colour
+                        opacity = .65 if bank else row.get("opacity", 1)
+                    stroke = max(1, round(line_width * 2))
+                    fill = (*ImageColor.getrgb(colour), round(opacity * 255))
+                    for line in _ink_lines(row["d"]):
+                        pen.line([(px * 2, py * 2) for px, py in line],
+                                 fill=fill, width=stroke, joint="curve")
+            ground.alpha_composite(ink.resize((TILE_SIZE, TILE_SIZE), Image.Resampling.LANCZOS),
+                                   (x * TILE_SIZE, y * TILE_SIZE))
     across = min(int(size), GLOBE_MAX_PX)
-    if across < width:
-        ground = ground.resize((across, across // 2), Image.Resampling.LANCZOS)
-    return spherical_pixels(ground, None).convert("RGB")
+    dimensions = (across, round(across / sheet_aspect(projection)))
+    if ground.size != dimensions:
+        ground = ground.resize(dimensions, Image.Resampling.LANCZOS)
+    return ground
+
+
+def _globe(world_dir: str, size: int):
+    """Wrap the equirectangular relief sheet onto the title planet."""
+    from .globe_texture import spherical_pixels
+    return spherical_pixels(relief_sheet(world_dir, size, "equirectangular"), None).convert("RGB")

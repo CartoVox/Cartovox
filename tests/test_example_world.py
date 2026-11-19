@@ -231,17 +231,24 @@ def test_the_shipped_example_opens_as_a_world_of_the_authors_own(tmp_path, monke
     assert not any(name.endswith(".unpacking") for name in __import__("os").listdir(library))
 
 
-def test_install_rebinds_the_opening_picture_and_readings_to_the_new_world(tmp_path, monkeypatch):
+@pytest.mark.parametrize("compatible_ink", [True, False])
+def test_install_rebinds_the_opening_picture_and_readings_to_the_new_world(tmp_path, monkeypatch, compatible_ink):
     from world import example_world, kept_answers, render_cache
     from world.presentation import look, viewing_projection
 
     monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path))
-    monkeypatch.setattr(example_world, "_packed_catalog", lambda *_: {"views": []})
+    monkeypatch.setattr(example_world, "_packed_catalog", lambda *_: {
+        "views": [{"id": "relief", "resolution": {"tiles": {"size": 512}}}]
+    })
     built = _built_example(tmp_path / "build")
     archive = tmp_path / "example.zip"
     example_world.pack_example(str(built), str(archive), opening_map=b"rendered relief",
+                               opening_frame=b"vector relief",
                                opening_reads={"calendars": {"cultures": []}})
     library = tmp_path / "worlds"
+    from world import map_tiles
+    if not compatible_ink:
+        monkeypatch.setattr(map_tiles, "VERSION", "changed-ink")
     ident = example_world.install_example(str(library), str(archive))
     world = str(library / ident)
     assert ident != built.name
@@ -249,7 +256,19 @@ def test_install_rebinds_the_opening_picture_and_readings_to_the_new_world(tmp_p
                                    render_cache.view_records(world, "relief"),
                                    viewing_projection(world), True, 0.0, False, False)
     assert render_cache.lookup(world, key) == b"rendered relief"
-    assert kept_answers.held(world, "maps", parts=ident)
+    from studio_routes.world_map_reads import _kept_picture
+    catalog = kept_answers.kept(world, "maps", lambda: pytest.fail("cold catalog"), parts=ident)
+    assert bool(catalog["views"][0].get("opening_frame")) == compatible_ink
+    assert not (library / ident / example_world.OPENING_FRAME).exists()
+    query = {"projection": ["world"], "opening_frame": ["1"]}
+    def serve():
+        return _kept_picture(world, query, "relief", ("scaled", 1, None),
+                             lambda: pytest.fail("unnecessary redraw")).body
+    assert serve() == (b"vector relief" if compatible_ink else b"rendered relief")
+    monkeypatch.setattr(map_tiles, "revision", lambda *_: "edited-ground")
+    assert serve() == b"rendered relief"
+    query.pop("opening_frame")
+    assert serve() == b"rendered relief"
     assert kept_answers.kept(world, "calendars", lambda: pytest.fail("cold read"),
                              parts=ident) == {"cultures": []}
     (library / ident / "world_lore.json").write_text('{"cultures": []}')

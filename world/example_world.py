@@ -159,6 +159,7 @@ BUNDLED_ARCHIVE = ("assets", "example-world", "example-world.zip")
 #: from, the generator epoch that built it and whether its plates came too.
 ARCHIVE_RECORD = "example-world.json"
 OPENING_MAP = "example-opening-map.png"
+OPENING_FRAME = "example-opening-relief.png"
 OPENING_READS = "example-opening-reads.json"
 CATALOG_WORLD_ID = "__cartovox_packed_world_id__"
 #: Storage categories (world/storage.py ``classify_path``) the archive
@@ -212,6 +213,7 @@ def _packed_catalog(world_dir: str, files: list[str]) -> dict:
 
 def pack_example(world_dir: str, archive_path: str, *, plates: bool = False,
                  opening_map: bytes | None = None,
+                 opening_frame: bytes | None = None,
                  opening_reads: Optional[dict] = None) -> Dict[str, Any]:
     """Pack a built example world into ``archive_path`` for an installer.
 
@@ -237,6 +239,10 @@ def pack_example(world_dir: str, archive_path: str, *, plates: bool = False,
             from . import render_cache
             record["opening_renderer"] = render_cache.app_revision()
             archive.writestr(OPENING_MAP, opening_map, compress_type=zipfile.ZIP_STORED)
+            if opening_frame:
+                from .map_tiles import VERSION
+                record["opening_tiles_version"] = VERSION
+                archive.writestr(OPENING_FRAME, opening_frame, compress_type=zipfile.ZIP_STORED)
             reads = dict(opening_reads or {}, maps=_packed_catalog(world_dir, files))
             archive.writestr(OPENING_READS, json.dumps(reads), compress_type=zipfile.ZIP_DEFLATED)
         archive.writestr(ARCHIVE_RECORD, json.dumps(record, indent=1, sort_keys=True))
@@ -254,7 +260,7 @@ def pack_example(world_dir: str, archive_path: str, *, plates: bool = False,
 def _safe_members(archive: zipfile.ZipFile):
     for member in archive.infolist():
         name = member.filename
-        if name in (ARCHIVE_RECORD, OPENING_MAP, OPENING_READS) or member.is_dir():
+        if name in (ARCHIVE_RECORD, OPENING_MAP, OPENING_FRAME, OPENING_READS) or member.is_dir():
             continue
         parts = name.split("/")
         if name.startswith("/") or "\\" in name or ".." in parts or ":" in parts[0]:
@@ -281,6 +287,7 @@ def install_example(worlds_root: str, archive_path: Optional[str] = None) -> str
     with zipfile.ZipFile(archive_path) as archive:
         record = json.loads(archive.read(ARCHIVE_RECORD))
         picture = archive.read(OPENING_MAP) if OPENING_MAP in archive.namelist() else None
+        frame = archive.read(OPENING_FRAME) if OPENING_FRAME in archive.namelist() else None
         reads = json.loads(archive.read(OPENING_READS)) if OPENING_READS in archive.namelist() else {}
         world_id = create_world_identity(worlds_root, str(record.get("name") or NAME))
         target = os.path.join(worlds_root, world_id)
@@ -335,12 +342,15 @@ def install_example(worlds_root: str, archive_path: Optional[str] = None) -> str
             from .scene_projects import root as scene_root
             if "maps" in reads:
                 from .map_catalog import apply_picture_revisions
-                from .map_tiles import revision as tile_revision
+                from .map_tiles import VERSION, revision as tile_revision
                 catalog = json.loads(json.dumps(reads["maps"]).replace(CATALOG_WORLD_ID, world_id))
                 for view in catalog["views"]:
                     tiles = view["resolution"].get("tiles")
                     if tiles:
                         tiles["revision"] = tile_revision(target, view["id"])
+                        if view["id"] == "relief" and frame and record.get("opening_tiles_version") == VERSION:
+                            render_cache.store(target, render_cache.key("opening-relief", key, tiles["revision"]), frame)
+                            view["opening_frame"] = True
                 apply_picture_revisions(catalog["views"], target)
                 kept(target, "maps", lambda: catalog, parts=world_id)
             for name in ("calendars", "lore-map"):

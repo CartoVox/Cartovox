@@ -1520,7 +1520,12 @@
         const detail = context.mapDetailTarget?.(view);
         const held = detail?.url && !detail.original && pictures.has(detail.url)
           ? detail : null;
-        const shownUrl = held ? held.url : activeUrl;
+        let shownUrl = held ? held.url : activeUrl;
+        if (!held && view.opening_frame && context.mapDetailSelection?.(view) === 'auto') {
+          const frame = new context.URL(activeUrl, context.origin);
+          frame.searchParams.set('opening_frame', '1');
+          shownUrl = frame.pathname + frame.search;
+        }
         if (held) {
           state.mapDetailActiveScale = held.scale;
           state.mapDetailActiveUrl = held.url;
