@@ -76,7 +76,7 @@ def test_interrupted_world_rebuilds_from_library_with_writing_kept(atlas_page):
     import json
     import shutil
     from dataclasses import replace
-    from generate import build_world
+    from e2e.prebuilt import build_world
     from world.config import CONFIG
     from world.manifest import ensure_manifest, record_revision, update_manifest, load_manifest
     from world.publication import begin, writing, verify

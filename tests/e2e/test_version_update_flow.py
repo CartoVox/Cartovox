@@ -37,7 +37,7 @@ def _read(path: Path):
 
 
 def _build_world(world_id: str, name: str, seed: int) -> Path:
-    from generate import build_world
+    from e2e.prebuilt import build_world
     from studio_routes.world_mutations import lock_names
     from world.build_stamp import GENERATOR_CHANGES, STAMP_FIELD
     from world.generation_quality import enforce_studio_quality

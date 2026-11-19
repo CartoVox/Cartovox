@@ -28,7 +28,7 @@ def _build_world():
     two of its own towns generated; the generation job itself is
     test_continent_map_flow.py's."""
     import dataclasses
-    from generate import build_world
+    from e2e.prebuilt import build_world
     from world.continent_generation import generate
     from world.continents import list_continents
     from world.generation_quality import enforce_studio_quality

@@ -31,7 +31,7 @@ PROSE = "A stone observatory above the cloud forest."
 def _fresh_world():
     """A Sketch world with the pin applied as a landmark, registered in the library."""
     import dataclasses
-    from generate import build_world
+    from e2e.prebuilt import build_world
     from world.generation_quality import enforce_studio_quality
     from world.manager import rebuild_index
     from world.manifest import ensure_manifest, read_json, record_revision

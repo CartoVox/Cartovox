@@ -29,7 +29,7 @@ def _build_region_world():
     """The host planet, its best 50-mile window built and settled, recorded
     as the world's home region, as Create's region path leaves it."""
     import dataclasses
-    from generate import build_world
+    from e2e.prebuilt import build_world
     from world import region_peoples as rp
     from world import region_worlds as rw
     from world.generation_quality import enforce_studio_quality

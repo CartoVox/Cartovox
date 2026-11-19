@@ -24,7 +24,7 @@ WORLD_NAME = "Continent Grid Journey"
 def _build_world():
     """A Sketch world with its smallest continent generated."""
     import dataclasses
-    from generate import build_world
+    from e2e.prebuilt import build_world
     from world.continent_generation import generate
     from world.continent_views import _frame
     from world.continents import list_continents

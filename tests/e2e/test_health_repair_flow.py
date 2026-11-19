@@ -34,7 +34,7 @@ def _source(data_root: Path) -> Path:
     so every viewport starts from the warning rather than the repair."""
     import dataclasses
 
-    from generate import build_world
+    from e2e.prebuilt import build_world
     from world.generation_quality import enforce_studio_quality
     from world.presets import get_preset_config
 

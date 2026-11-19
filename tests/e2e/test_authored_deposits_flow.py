@@ -28,7 +28,7 @@ def test_metal_rich_mountains_brief_applies_and_survives_reload(atlas_page):
 
 
 def _built_world(viewport):
-    from generate import build_world
+    from e2e.prebuilt import build_world
     from world.config import CONFIG
     from world.manager import rebuild_index
     from world.manifest import ensure_manifest, record_revision, read_json

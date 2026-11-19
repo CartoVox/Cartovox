@@ -31,7 +31,7 @@ GROUND = ("elevation", "temp_annual", "precip_annual", "biome_id", "river_discha
 
 
 def _build_world():
-    from generate import build_world
+    from e2e.prebuilt import build_world
     from world.generation_quality import enforce_studio_quality
     from world.manager import rebuild_index
     from world.manifest import ensure_manifest, read_json, record_revision

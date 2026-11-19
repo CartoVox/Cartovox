@@ -50,11 +50,41 @@ VIEWPORTS = (
 )
 
 
-def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+#: Journey files read once each to see whether they build a world.
+_BUILDS_A_WORLD: dict[str, bool] = {}
+
+
+def _build_group(item: pytest.Item) -> str | None:
+    """The shard group of a journey whose file builds a real world.
+
+    Its journeys go to one shard together, so the file's world is built
+    once there and copied for the rest (tests/e2e/prebuilt.py).
+    """
+    path = str(getattr(item, "path", "") or item.fspath)
+    if path not in _BUILDS_A_WORLD:
+        try:
+            text = Path(path).read_text(encoding="utf-8")
+        except OSError:
+            text = ""
+        _BUILDS_A_WORLD[path] = "prebuilt" in text or "_build_world" in text
+    return path if _BUILDS_A_WORLD[path] else None
+
+
+def pytest_collection_modifyitems(config: pytest.Config,
+                                  items: list[pytest.Item]) -> None:
     """Make the browser suite opt-in, and divisible across CI jobs."""
-    from e2e.selection import select_viewports
+    from e2e.selection import rotate_viewports, rotation_seed, select_viewports
+    from e2e.viewport_classes import is_layout
 
     select_viewports(items)
+    if E2E_ENABLED:
+        # A logic journey runs at one of its layouts per run, in rotation
+        # (tests/e2e/viewport_classes.py); unset, every layout runs.
+        dropped = rotate_viewports(items, rotation_seed(), is_layout)
+        if dropped:
+            gone = set(map(id, dropped))
+            config.hook.pytest_deselected(items=dropped)
+            items[:] = [item for item in items if id(item) not in gone]
     for item in items:
         if (item.get_closest_marker('capacity')
                 and os.environ.get('CARTOVOX_LARGE_REBUILD_TEST') != '1'):
@@ -71,15 +101,20 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     # so CI runs several and each keeps its own share. Every job collects the
     # whole suite and divides it the same way, which is what makes the shares
     # add back up to exactly the suite.
-    from e2e.shard import selection
+    from e2e.shard import ISOLATED, _isolated, selection
 
     browser = [item for item in items if item.get_closest_marker("e2e")]
-    mine = selection([item.nodeid for item in browser])
+    groups = {item.nodeid: group for item in browser
+              if (group := _build_group(item)) is not None}
+    mine = selection([item.nodeid for item in browser], groups=groups)
     if mine is None:
         return
     keep = set(mine)
     items[:] = [item for item in items
                 if not item.get_closest_marker("e2e") or item.nodeid in keep]
+    # A shard that holds the tests which must stand alone runs them first,
+    # before any other journey has touched its library (tests/e2e/shard.py).
+    items.sort(key=lambda item: not _isolated(item.nodeid, ISOLATED))
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -561,6 +596,9 @@ def atlas_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[AtlasServ
         pytest.skip("set ATLAS_E2E=1 to run the real-browser suite")
 
     data_root = tmp_path_factory.mktemp("atlas-e2e-data")
+    from e2e import prebuilt
+    # Journey worlds built once this session wait here (tests/e2e/prebuilt.py).
+    prebuilt.CACHE = tmp_path_factory.mktemp("atlas-e2e-prebuilt")
     from e2e.library_state import OWNER
     (data_root / OWNER).write_text(str(data_root.resolve()))
     matplotlib_root = tmp_path_factory.mktemp("atlas-e2e-matplotlib")
@@ -624,6 +662,8 @@ def atlas_server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[AtlasServ
             url=url, data_root=data_root, world_dir=world_dir, logs=logs,
             version=version, request_lifecycle=request_lifecycle)
     finally:
+        # A hundred megabytes a world, a few worlds a shard: not kept.
+        shutil.rmtree(prebuilt.CACHE, ignore_errors=True)
         if server is not None:
             server.shutdown()
             server.server_close()

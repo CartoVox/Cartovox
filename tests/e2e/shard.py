@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Iterable, List, Sequence
+from typing import Iterable, List, Mapping, Sequence
 
 #: Files that must not share a runner with the rest of the suite.
 #:
@@ -36,6 +36,8 @@ ISOLATED = ("test_visual_baselines.py",)
 
 SHARDS_ENV = "ATLAS_E2E_SHARDS"
 INDEX_ENV = "ATLAS_E2E_SHARD"
+#: A JSON file of measured seconds per test (see `load_weights`).
+WEIGHTS_ENV = "ATLAS_E2E_WEIGHTS"
 
 
 def _isolated(node_id: str, isolated: Iterable[str]) -> bool:
@@ -71,8 +73,94 @@ def partition(node_ids: Sequence[str], shards: int,
     return groups
 
 
-def selection(node_ids: Sequence[str], environ=None) -> List[str] | None:
-    """The ids this job should run, or None when sharding is switched off."""
+def junit_key(node_id: str) -> str:
+    """A node id as JUnit (and so `durations.json`) names the same test.
+
+    `tests/e2e/test_x.py::TestY::test_z[desktop]` is recorded as
+    `tests.e2e.test_x.TestY::test_z[desktop]`.
+    """
+    parts = str(node_id).split("::")
+    module = parts[0][:-3] if parts[0].endswith(".py") else parts[0]
+    classname = ".".join([module.replace("/", ".")] + parts[1:-1])
+    return f"{classname}::{parts[-1]}" if len(parts) > 1 else classname
+
+
+def balanced(node_ids: Sequence[str], shards: int,
+             weights: Mapping[str, float],
+             groups: Mapping[str, str] | None = None,
+             isolated: Iterable[str] = ISOLATED) -> List[List[str]]:
+    """Divide test ids into `shards` groups of about equal measured time.
+
+    `weights` is seconds per test from an earlier run (keyed by node id);
+    a test it does not know costs the median of those it does. Tests that
+    share a `groups` key go to one shard together -- a file whose journeys
+    build the same world builds it once there (tests/e2e/prebuilt.py)
+    instead of once on every shard. The heaviest unit goes to the lightest
+    shard, in turn (longest processing time first).
+
+    The tests that must stand alone go first, onto the last shard, and run
+    first there (conftest orders them): nothing has run in that process
+    before them, which is all their isolation ever needed, and the shard
+    then takes ordinary work rather than idling for most of the run.
+
+    Total, disjoint and deterministic, like `partition`.
+    """
+    if shards < 1:
+        raise ValueError("a suite needs at least one shard")
+    groups = groups or {}
+    isolated = tuple(isolated)
+    ordered = sorted(node_ids)
+    known = sorted(float(weights[node]) for node in ordered if node in weights)
+    typical = known[len(known) // 2] if known else 1.0
+
+    def cost(node: str) -> float:
+        return float(weights.get(node, typical))
+
+    loads = [0.0] * shards
+    result: List[List[str]] = [[] for _ in range(shards)]
+    alone = [node for node in ordered if _isolated(node, isolated)]
+    if alone:
+        result[-1].extend(alone)
+        loads[-1] += sum(cost(node) for node in alone)
+    units: dict[str, List[str]] = {}
+    for node in ordered:
+        if not _isolated(node, isolated):
+            units.setdefault(groups.get(node) or node, []).append(node)
+    by_weight = sorted(units.items(),
+                       key=lambda unit: (-sum(cost(n) for n in unit[1]), unit[0]))
+    for _, members in by_weight:
+        lightest = min(range(shards), key=lambda index: (loads[index], index))
+        result[lightest].extend(members)
+        loads[lightest] += sum(cost(node) for node in members)
+    return result
+
+
+def load_weights(environ=None) -> dict[str, float]:
+    """Measured seconds per test, from the file `WEIGHTS_ENV` names.
+
+    The file maps JUnit names (`junit_key`) to seconds; run_local_ci.py
+    writes it from the last run's `durations.json`. Missing or unreadable
+    means no weights, and the division falls back to `partition`.
+    """
+    import json
+    env = os.environ if environ is None else environ
+    path = env.get(WEIGHTS_ENV)
+    if not path:
+        return {}
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {str(key): float(value) for key, value in data.items()}
+
+
+def selection(node_ids: Sequence[str], environ=None,
+              groups: Mapping[str, str] | None = None) -> List[str] | None:
+    """The ids this job should run, or None when sharding is switched off.
+
+    With measured weights (`WEIGHTS_ENV`) the division balances time and
+    keeps `groups` together; without them it deals tests round-robin.
+    """
     env = os.environ if environ is None else environ
     try:
         shards = int(env.get(SHARDS_ENV) or 0)
@@ -85,4 +173,9 @@ def selection(node_ids: Sequence[str], environ=None) -> List[str] | None:
         raise SystemExit(
             f"{INDEX_ENV}={index} is outside 1..{shards}; a job asked for a "
             "shard that does not exist, so part of the suite would not run")
-    return partition(node_ids, shards)[index - 1]
+    measured = load_weights(env)
+    if not measured:
+        return partition(node_ids, shards)[index - 1]
+    weights = {node: measured[junit_key(node)] for node in node_ids
+               if junit_key(node) in measured}
+    return balanced(node_ids, shards, weights, groups)[index - 1]

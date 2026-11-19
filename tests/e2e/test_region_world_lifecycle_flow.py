@@ -33,7 +33,7 @@ def _read(path: Path):
 def _region_world() -> Path:
     """The host planet at Sketch, stamped as Delta V12's, and its 50-mile
     region, built and settled."""
-    from generate import build_world
+    from e2e.prebuilt import build_world
     from world import region_maps as rm
     from world import region_worlds as rw
     from world.build_stamp import GENERATOR_EPOCH, STAMP_FIELD
