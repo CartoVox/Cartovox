@@ -50,14 +50,21 @@ class StylesheetStackTests(unittest.TestCase):
                       (WEB / "scene-studio.html").read_text(encoding="utf-8"))
         body = _without_comments(SURVEY)
         self.assertNotIn(":root {", body)
+        # The icon masks moved to web/icons.css (tools/build_icons.py), which
+        # carries the same guard; the desk's remaining token blocks stay here.
         self.assertGreaterEqual(
-            body.count(":where(:root):not(:has(> .scene-page)) {"), 5)
+            body.count(":where(:root):not(:has(> .scene-page)) {"), 2)
+        icons = _without_comments((WEB / "icons.css").read_text(encoding="utf-8"))
+        self.assertIn(":where(:root):not(:has(> .scene-page)) {", icons)
+        self.assertNotIn(":root {", icons)
         # The desk's own tokens moved to the design system with the guard.
         design = _without_comments((WEB / "design-system.css").read_text(encoding="utf-8"))
         self.assertIn(":where(:root):not(:has(> .scene-page)) {", design)
         self.assertIn('--display: var(--sans);', design)
         self.assertIn(":where(body:not(.scene-page)) :is(h1, h2, h3, h4)", body)
-        self.assertIn(":where(body:not(.scene-page)) .icon", body)
+        # The desk's bare .icon stroke rule is gone: one line weight for every
+        # icon comes from --icon-line (web/icons.css, tools/build_icons.py).
+        self.assertNotIn("\n.icon {", body)
 
     def test_only_known_layers_exist(self):
         found = set()
