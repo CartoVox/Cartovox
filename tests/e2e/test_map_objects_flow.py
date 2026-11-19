@@ -1,5 +1,6 @@
 """Author, preserve and export independently editable map decorations."""
 import json
+import os
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -106,12 +107,14 @@ def test_object_editing_roundtrip_and_vector_export(atlas_page,tmp_path):
     svg=ET.parse(path.parent/manifest['object_svg'])
     assert len(svg.findall('.//{http://www.w3.org/2000/svg}g[@id]'))==2
     # Capture the actual interactive editor at each supported viewport.
-    atlas_page.open_world_tool('#btn-open-render')
+    if not page.locator('#render-studio').evaluate('panel => panel.open'):
+        atlas_page.open_world_tool('#btn-open-render')
     page.get_by_role('tab', name='Artwork', exact=True).click()
     if not canvas.is_visible():
         open_object_panel(page)
-    artifact=Path('out/test-artifacts/map-objects')/atlas_page.viewport['name']
-    artifact.mkdir(parents=True,exist_ok=True)
+    captures = Path(os.environ.get('ATLAS_E2E_ARTIFACTS', 'out/test-artifacts'))
+    artifact = captures / 'map-objects' / atlas_page.viewport['name']
+    artifact.mkdir(parents=True, exist_ok=True)
     page.locator('.render-object-editor').screenshot(path=str(artifact/'editor.png'))
 
 

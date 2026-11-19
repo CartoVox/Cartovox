@@ -1,5 +1,6 @@
 """Author native cubic drawings, edit anchors, and share curves with captions."""
 import json
+import os
 from pathlib import Path
 import xml.etree.ElementTree as ET
 import pytest
@@ -85,10 +86,15 @@ def test_bezier_editing_recipes_and_exports(atlas_page,tmp_path):
     assert manifest['appearance']['objects']==appearance['objects']
     svg=ET.parse(manifest_path.parent/'objects.svg')
     assert svg.find('.//{http://www.w3.org/2000/svg}path').get('d').count('C')==3
-    artifact=Path('out/test-artifacts/map-curves')/atlas_page.viewport['name'];artifact.mkdir(parents=True,exist_ok=True)
-    atlas_page.open_world_tool('#btn-open-render')
-    if not canvas.is_visible():open_object_panel(page)
-    canvas.screenshot(path=str(artifact/'canvas.png'))
+    if not page.locator('#render-studio').evaluate('panel => panel.open'):
+        atlas_page.open_world_tool('#btn-open-render')
+    if not canvas.is_visible():
+        open_object_panel(page)
+    assert artwork.is_visible()
+    captures = Path(os.environ.get('ATLAS_E2E_ARTIFACTS', 'out/test-artifacts'))
+    artifact = captures / 'map-curves' / atlas_page.viewport['name']
+    artifact.mkdir(parents=True, exist_ok=True)
+    canvas.screenshot(path=str(artifact / 'canvas.png'))
 
 
 def test_an_anchor_moves_to_an_exact_place_on_the_sheet(atlas_page,tmp_path):

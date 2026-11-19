@@ -1,5 +1,6 @@
 """Paint, erase, restore, transform and export through the visible editor."""
 import json
+import os
 from pathlib import Path
 import pytest
 from test_cartography_flow import _open_render
@@ -99,7 +100,10 @@ def test_soft_paint_masks_and_erasers_roundtrip(atlas_page,tmp_path):
     assert manifest['appearance']['objects']==objects
     svg=(manifest_path.parent/'objects.svg').read_text()
     assert 'mask-'+target in svg and 'erase-'+eraser in svg and 'feGaussianBlur' in svg
-    artifact=Path('out/test-artifacts/map-paint')/atlas_page.viewport['name'];artifact.mkdir(parents=True,exist_ok=True)
-    atlas_page.open_world_tool('#btn-open-render')
+    captures = Path(os.environ.get('ATLAS_E2E_ARTIFACTS', 'out/test-artifacts'))
+    artifact = captures / 'map-paint' / atlas_page.viewport['name']
+    artifact.mkdir(parents=True, exist_ok=True)
+    if not page.locator('#render-studio').evaluate('panel => panel.open'):
+        atlas_page.open_world_tool('#btn-open-render')
     if not canvas.is_visible():open_object_panel(page)
     canvas.screenshot(path=str(artifact/'canvas.png'))
