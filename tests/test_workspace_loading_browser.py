@@ -195,7 +195,9 @@ def test_world_then_create_initializes_late_tools_and_shares_three_once(page):
     assert page.evaluate("window.mapEditor instanceof MapEditor")
     assert page.evaluate("window.planetGlobe instanceof PlanetGlobe && planetGlobe.ready")
     assert page.evaluate("typeof THREE.WebGLRenderer") == 'function'
-    assert '/world-canvas.js' not in requested_scripts(page)
+    # Create's group follows the Library in the idle moment after it paints
+    # (app-startup.js), so its way in is settled before Create opens; never twice.
+    assert requested_scripts(page).count('/world-canvas.js') <= 1
     assert page.evaluate('typeof AtlasMapExports.create') == 'function'
     assert page.evaluate('typeof AtlasMapViewPicture.create') == 'function'
     # Export's initializer also owns the map catalog listeners. They must be
@@ -240,7 +242,9 @@ def test_failed_world_dependency_can_be_retried_without_opening_create(page):
     page.evaluate("switchTab('studio')")
     page.wait_for_selector('#tab-studio.active')
     assert page.evaluate('window.mapEditor instanceof MapEditor')
-    assert '/world-canvas.js' not in requested_scripts(page)
+    # Create's group follows the Library in the idle moment after it paints
+    # (app-startup.js), so its way in is settled before Create opens; never twice.
+    assert requested_scripts(page).count('/world-canvas.js') <= 1
 
 
 def test_export_assets_stay_deferred_in_create_and_retry_on_first_world_open(page):
