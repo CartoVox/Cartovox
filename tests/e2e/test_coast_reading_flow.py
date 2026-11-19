@@ -45,8 +45,7 @@ def test_find_places_the_dossier_and_travel_give_one_coast_reading(atlas_page):
     expect(article).to_contain_text('on the coast')
     assert 'halyards' not in article.inner_text()
 
-    atlas_page.open_workspace('world', 'travel')
-    page.wait_for_function("!document.querySelector('#travel-start').disabled")
+    atlas_page.open_fixture_journey_setup()
     page.locator('#travel-start').select_option('C1')
     expect(page.locator('#travel-start-name')).to_contain_text('on the coast, not a port')
     clipped = [row for row in scan(page) if 'travel' in row['selector']]

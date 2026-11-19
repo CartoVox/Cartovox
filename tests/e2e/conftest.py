@@ -308,7 +308,7 @@ class AtlasBrowserPage:
 
     def open_fixture_journey_setup(self) -> None:
         """Open the planning controls after the fixture's suggested journey arrives."""
-        self.open_tab('travel')
+        self.open_workspace('world', 'travel')
         self.page.locator('#travel-route-overlay .travel-route-line').first.wait_for(state='attached')
         solve = self.page.locator('#travel-solve')
         if not solve.is_visible():
