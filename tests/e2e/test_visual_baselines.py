@@ -185,6 +185,12 @@ def _photograph_and_compare(atlas_page, screen, theme="dark"):
         page.get_by_role("button", name="Generate a new world").click()
         page.get_by_role("button", name="Writing and world building").click()
         page.locator("#create-route-title").wait_for(state="visible")
+        # The reading replaces its sample land with a map drawn from seed
+        # 60613 after a debounce. Both images can be fully loaded.
+        page.wait_for_function("""() => {
+          const image = document.querySelector('#brief-reading-land-img[data-live="1"]');
+          return image?.complete && image.naturalWidth > 0;
+        }""", timeout=MAP_DRAW_TIMEOUT)
     if needs == "settings":
         page.locator("#app-settings-launcher").click()
         page.locator(".app-settings-tab").first.wait_for(state="visible")
