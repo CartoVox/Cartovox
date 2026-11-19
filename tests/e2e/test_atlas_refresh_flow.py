@@ -62,8 +62,8 @@ def test_visible_resume_still_works_during_refresh(atlas_page):
         page.unroute(pattern)
 
 
-def test_previous_world_controls_cannot_target_a_changed_identity(atlas_page):
-    page, held, pattern = _pending_refresh(atlas_page)
+def test_previous_world_controls_cannot_target_a_changed_identity(recovery_page):
+    page, held, pattern = _pending_refresh(recovery_page)
     original = page.evaluate('state.activeWorldId')
     attempts = []
     page.route('**/atlas/render-deferred', lambda route: (
@@ -72,7 +72,7 @@ def test_previous_world_controls_cannot_target_a_changed_identity(atlas_page):
         # Isolate the interval between switching the active identity and the
         # replacement list arriving. The old visible DOM must be inert then.
         page.evaluate("""() => {
-          state.activeWorldId = 'world_changed_while_reading';
+          state.activeWorldId = 'world_recovery_fixture';
           document.getElementById('btn-render-deferred-atlas-draft').click();
         }""")
         page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
