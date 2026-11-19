@@ -137,12 +137,12 @@ def test_native_layouts_landmarks_and_artwork_are_functional():
 recipe.engine='city';recipe.settlement.population=4000;
 Object.assign(recipe.settlement,{port:true,oceanBearing:90,citadel:true,walls:true,capital:true,plaza:true,trade:true,shanty:true,temple:true});
 const geometries=new Set();
-for(const layout of ['linear','green','crossroads','radial']){recipe.layout=layout;const r=await generate();geometries.add(r.source.svg);const kinds=new Set(r.source.geojson.features.map(f=>f.properties.kind));assert.ok(kinds.has('water'));assert.ok(kinds.has('house'));assert.ok(kinds.has('wall'));assert.ok(kinds.has('temple'));}
-assert.equal(geometries.size,4);
+for(const layout of ['grid','linear','green','crossroads','radial']){recipe.layout=layout;const r=await generate();geometries.add(r.source.svg);const kinds=new Set(r.source.geojson.features.map(f=>f.properties.kind));assert.ok(kinds.has('water'));assert.ok(kinds.has('house'));assert.ok(kinds.has('wall'));assert.ok(kinds.has('temple'));}
+assert.equal(geometries.size,5);
 // The classic planner keeps its own street-pattern vocabulary behind an explicit opt-in.
 recipe.planner='classic';
 for(const layout of ['organic','grid','radial','roadside']){recipe.layout=layout;const r=await generate();assert.ok(r.source.geojson.features.length>0);}
-assert.match((await call('generate',{recipe:{...recipe,planner:'blocks',layout:'grid'}})).error,/street pattern/);
+assert.match((await call('generate',{recipe:{...recipe,planner:'blocks',layout:'roadside'}})).error,/street pattern/);
 delete recipe.planner;
 recipe.layout='crossroads';delete recipe.settlement.oceanBearing;recipe.settlement.port=false;
 const plain=await generate();

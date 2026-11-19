@@ -521,7 +521,8 @@ for(const [name,ring] of Object.entries(shapes)){
  rows[name]={plots:cut.length,fronting:cut.filter(l=>l.frontage).length,largest:Math.max(...cut.map(l=>l.area))};
 }
 const town=await import('./web/cartovox-settlement-town.js');
-const recipe=recipeFor(3000,{seed:15});
+// The large smithy block used by this regression is on the organic plan.
+const recipe=recipeFor(3000,{seed:15,layout:'organic'});
 recipe.settlement.walls=false;
 const made=town.planTown(recipe,fill.townOptions(recipe));
 const smithy=made.blocks.filter(b=>b.ward==='smithy'&&b.area>3000).map(b=>made.lots.filter(l=>l.block===b.id&&l.ward==='residential'));

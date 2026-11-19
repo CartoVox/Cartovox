@@ -164,7 +164,8 @@ function townTrades(blocks,{population,median,flow,goods}){
  // On two banks the farthest block can be on a quiet lane. Follow each
  // through road as far as there are still plots available for a forge.
  const roadEnd=Math.max(0,...through.map(b=>b.dCore));
- const edge=through.filter(b=>b.dCore>=.6*roadEnd);
+ const outer=through.filter(b=>b.dCore>=.6*far);
+ const edge=outer.length?outer:through.filter(b=>b.dCore>=.6*roadEnd);
  const spread=Math.max(...blocks.map(b=>dist(b.centroid,[0,0])))*.35;
  take(edge.sort((p,q)=>(q.access>=CLASS.MAIN)-(p.access>=CLASS.MAIN)||q.dCore-p.dCore||byId(p,q)),count('smithy',population<5000?2:population<20000?3:4),'smithy',spread);
  // The butchers' shambles off a through street, halfway out: kept away from the market
@@ -572,7 +573,9 @@ function marketStreet(blocks){
  if(dot(sub(market.centroid,a),v)<0)v=[-v[0],-v[1]];
  const cut=Math.max(MARKET_DEPTH_M[0],Math.min(MARKET_DEPTH_M[1],high.depth*.4));
  const [back,front]=clipByLine(ring,{p:[a[0]+v[0]*cut,a[1]+v[1]*cut],n:v});
- if(!back||!front||area(back)<900)return;
+ // Keep the whole square when a market strip would leave too little room
+ // for stalls and the market house, even though the rear plots would fit.
+ if(!back||!front||area(back)<900||area(front)<1400)return;
  // Each piece's edges front the streets the block's did; the cut fronts the market.
  const onMarket={edge:-1-market.id,cls:CLASS.MAIN,width:0,role:'market'};
  const streetsOf=piece=>piece.map((p,i)=>{

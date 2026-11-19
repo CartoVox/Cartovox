@@ -14,7 +14,7 @@ import {buildingArtwork} from './cartovox-settlement-roofs.js';
 import {illustrationDefinitions,wallArtwork,precinctArtwork} from './cartovox-settlement-illustration.js';
 import {WARDS} from './cartovox-settlement-blocks.js';
 import {convexHull as hullOf,simplify as simplifyRing} from './cartovox-settlement-geom.js';
-import {builtOutline,surveyedWall,wallCircuit,floodplainRings} from './cartovox-settlement-outline.js';
+import {builtOutline,surveyedWall,townWallClearance,wallCircuit,floodplainRings} from './cartovox-settlement-outline.js';
 import {bankAxis,riverTownLayout,planSite,firstRadius,harbourWorks} from './cartovox-settlement-site.js';
 import {partitionPathByPolygons,pathLength,selectBridgeCrossings,trimLooseLane} from './cartovox-settlement-paths.js';
 import {foodPlan,foodReport,GRANARY_T} from './cartovox-settlement-food.js';
@@ -454,7 +454,7 @@ export function generate(input,options={}){
   // yards (a few tens of metres), not over whole fields. Closing over three tenths of the
   // radius (140 m in a capital) bridged the gap between two quarters, and the hull then
   // walled in empty ground half the size of the town.
-  wallCircuitRing=wallCircuit((walled.length?walled:town.blocks).map(x=>x.ring),{cell:Math.max(2.5,radius/110),close:Math.max(22,Math.min(48,radius*.09)),standoff:Math.max(12,radius*.05),
+  wallCircuitRing=wallCircuit((walled.length?walled:town.blocks).map(x=>x.ring),{cell:Math.max(2.5,radius/110),close:Math.max(22,Math.min(48,radius*.09)),standoff:townWallClearance(radius,fill.length>0),
    fill,fillWithin:inHull,clear:siteWater&&!bothBanks&&siteWater.side?p=>siteWater.side(p)<0:null});
  }
  const wallBoundary=wallCircuitRing

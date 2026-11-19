@@ -436,6 +436,8 @@ since Delta V16.
   drawn, instead of a cream sheet under dark panels at night, and its map
   tools keep their place in the toolbar, so the map no longer jumps down when
   the first city appears.
+- Market towns keep room for their market hall and long high-street plots. Walls around two riverbank quarters follow the houses more closely.
+
 - Choose a poster, a tabletop map, game or GIS files, or a backup from Export.
   Each choice previews your world and offers two formats. All formats opens
   the complete list. Sculpt keeps the lit terrain at full size under its tools.

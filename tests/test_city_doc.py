@@ -55,7 +55,7 @@ out({ids:ids.size,features:doc.chunkFeatureCount(chunk),sample:doc.featureId('d1
     assert result['sample'] == 'd1:building:7'
 
 
-@pytest.mark.parametrize('extra', [{}, {'waterSystem': {'version': 1, 'basis': 'authored', 'surface': 'river', 'bearingDeg': 30}}])
+@pytest.mark.parametrize('extra', [{}, {'layout': 'grid'}, {'waterSystem': {'version': 1, 'basis': 'authored', 'surface': 'river', 'bearingDeg': 30}}])
 def test_the_whole_town_district_is_todays_town(extra):
     """Same geometry, new container: the fill holds what planTown lays, to Float32."""
     import json
@@ -85,7 +85,7 @@ assert.equal(kinds[chunk.buildings.kind[town.buildings.length]],'hall');
 out({{bridges:filled.bridges.length,water:filled.water.length,town_bridges:(town.bridges||[]).length}});
 """)
     assert result['bridges'] == result['town_bridges']
-    if extra:
+    if 'waterSystem' in extra:
         assert result['water'] >= 1
 
 

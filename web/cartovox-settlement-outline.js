@@ -199,6 +199,13 @@ export function floodplainRings(ring,{grow,half,exclude=[],cell=null}){
  return traceAll(grid,C,R,x0,y0,cell,cell*.8).filter(r=>Math.abs(ringArea(r))>grow*grow);
 }
 
+/** A wall crossing a river follows each bank's houses with a 12 m margin.
+ * The span from one quarter to the other includes the channel: scaling
+ * clearance to that span would enclose fields outside both quarters. */
+export function townWallClearance(radius,crossesRiver){
+ return crossesRiver?12:Math.max(12,radius*.05);
+}
+
 /**
  * A town wall as one surveyed circuit round the built blocks.
  *

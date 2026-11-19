@@ -28,7 +28,7 @@ import {blankRoadAngles} from './cartovox-settlement-transport.js';
 import {carveCitadel,siteTownCitadel,citadelPlan,townCastleKeep,wantsCitadel} from './cartovox-city-citadel.js';
 import {siteTerrain} from './cartovox-settlement-terrain.js';
 import {FARMSTEAD_PEOPLE,villagePlan} from './cartovox-settlement-castle.js';
-import {wallCircuit} from './cartovox-settlement-outline.js';
+import {townWallClearance,wallCircuit} from './cartovox-settlement-outline.js';
 import {siteAbbey} from './cartovox-city-abbey.js';
 import * as Det from './cartovox-settlement-math.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
@@ -1283,7 +1283,7 @@ export function fillDistrict(spec){
     if(d>1){const n=[-(q[1]-p[1])/d*half,(q[0]-p[0])/d*half];keep.push([[p[0]+n[0],p[1]+n[1]],[q[0]+n[0],q[1]+n[1]],[q[0]-n[0],q[1]-n[1]],[p[0]-n[0],p[1]-n[1]]]);}
    }
   }
-  const ring=walled.length?wallCircuit([...walled.map(b=>b.ring),...keep],{cell:Math.max(2.5,R/110),close:Math.max(22,Math.min(48,R*.09)),standoff:Math.max(12,R*.05),fill,fillWithin,clear,hull:!keep.length}):null;
+  const ring=walled.length?wallCircuit([...walled.map(b=>b.ring),...keep],{cell:Math.max(2.5,R/110),close:Math.max(22,Math.min(48,R*.09)),standoff:townWallClearance(R,fill.length>0),fill,fillWithin,clear,hull:!keep.length}):null;
   if(ring&&ring.length>=3){
    const wall=village?{id:`${spec.district}:palisade`,ring:ring.map(round),width_m:1.5,era:null,name:'Palisade',towers:false}
     :{id:`${spec.district}:town-wall`,ring:ring.map(round),width_m:3,era:null,name:'Town wall'};
