@@ -1062,6 +1062,8 @@ since Delta V16.
 
 ## Speed and memory
 
+- On large displays, the wind and current maps bring their sharp coastlines and flow lines into focus sooner.
+
 - The Ocean currents and Winds maps open in under a second the first time
   you look at them (about 0.8 s on a Quick world, where they took 3 to 4
   seconds), and at once after that.

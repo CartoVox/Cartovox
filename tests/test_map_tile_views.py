@@ -131,7 +131,9 @@ def test_the_point_reader_reads_what_sample_points_reads():
     sx = rng.uniform(-3, 85, (30, 30))
     sy = rng.uniform(-2, 42, (30, 30))
     points = map_tiles._PointReader(sx, sy)
-    assert np.array_equal(points(field), map_tiles._sample_points(field, sx, sy))
+    original = map_tiles._sample_points(field, sx, sy)
+    assert np.array_equal(points(field), original)
+    assert np.array_equal(points(field, bounded=True), map_tiles._within_cells(original, field, sx, sy))
     assert np.array_equal(points(flags, nearest=True),
                           map_tiles._sample_points(flags, sx, sy, nearest=True))
     # A second field of the same shape reuses the plan.

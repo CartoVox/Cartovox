@@ -521,17 +521,24 @@ class _PointReader:
                                   fx, fy, 1 - fx, 1 - fy)
         return self.made[key]
 
-    def __call__(self, field, nearest=False):
+    def __call__(self, field, nearest=False, *, bounded=False):
         field = np.asarray(field)
         if field.ndim != 2:
             return _sample_points(field, self.sx, self.sy, nearest=nearest)
         plan = self._plan(field.shape, nearest)
         flat = field.ravel()
         if nearest:
-            return flat.take(plan[0])
+            return flat[plan[0]]
         ia, ib, ic, id_, fx, fy, gx, gy = plan
-        return ((flat.take(ia) * gx + flat.take(ib) * fx) * gy
-                + (flat.take(ic) * gx + flat.take(id_) * fx) * fy)
+        a, b, c, d = flat[ia], flat[ib], flat[ic], flat[id_]
+        values = (a * gx + b * fx) * gy + (c * gx + d * fx) * fy
+        if bounded:
+            # Keep the exact height bound, including on constant cells where
+            # floating point arithmetic can overshoot by an ulp.
+            low = np.minimum(np.minimum(a, b), np.minimum(c, d))
+            high = np.maximum(np.maximum(a, b), np.maximum(c, d))
+            np.clip(values, low, high, out=values)
+        return values
 
 
 def _shift_x(field, k: int, wrap: bool):
@@ -1315,8 +1322,12 @@ def _draw(source, view: str, bounds: dict, options: dict):
     # Each side drawn from its own heights: sampled across the coast, a rim
     # 1 m high beside a sea 4 km deep made a cell-wide pale ramp, a glow
     # round every island, and the land's edge a slope into the sea.
-    z_land = _within_cells(continuous(source.land_side), source.land_side, sx, sy)
-    z_sea = _within_cells(continuous(source.sea_side), source.sea_side, sx, sy)
+    if latitude is None:
+        z_land = _within_cells(continuous(source.land_side), source.land_side, sx, sy)
+        z_sea = _within_cells(continuous(source.sea_side), source.sea_side, sx, sy)
+    else:
+        z_land = points(source.land_side, bounded=True)
+        z_sea = points(source.sea_side, bounded=True)
     # Relief finer than a cell, once the tile draws a cell over a few
     # pixels (world/relief_detail.py): a share of the local relief, held
     # within the saved heights round each point. Shading and colour only.
@@ -1355,12 +1366,13 @@ def _draw(source, view: str, bounds: dict, options: dict):
         return values if built is None else walls.classes(values, land, built, categorical)
     # A small Grid with the tile's actual latitude and physical pixel size.
     # Its artificial wrap edges are entirely outside the overdraw halo.
-    grid = Grid(size[0], size[1], source.radius_km)
+    grid = Grid(size[0], size[1], source.radius_km, drawing=True)
     grid.lat_deg = 90 - (bounds["y"] - halo + np.arange(size[1]) + 0.5) * 180 / bounds["height"]
     grid.lat2d = np.broadcast_to(np.deg2rad(grid.lat_deg)[:, None], z.shape)
     grid.dlat_km = math.pi * source.radius_km / bounds["height"]
-    grid.dlon_km = np.maximum(2 * grid.dlat_km * np.cos(grid.lat2d), 1e-6)
-    grid.cell_area_km2 = grid.dlat_km * grid.dlon_km
+    widths = np.maximum(2 * grid.dlat_km * np.cos(grid.lat2d[:, :1]), 1e-6)
+    grid.dlon_km = np.broadcast_to(widths, z.shape)
+    grid.cell_area_km2 = np.broadcast_to(grid.dlat_km * widths, z.shape)
     if latitude is not None:
         grid.lat2d = np.deg2rad(latitude)
         grid.terrain_slopes = tuple(continuous(a) for a in source.slopes)
@@ -1370,18 +1382,10 @@ def _draw(source, view: str, bounds: dict, options: dict):
         grid.terrain_slopes = _side_slopes(z_land, lit_sea, land, grid)
     # Lakes as the coast is: a smoothed sign with its own fractal edge.
     lake_edge = _edge_reader(sx, sy, source.columns, scale, continuous, salt=1)
-    shown_lakes = lake_edge(source.lake_sign)
     saved_lakes = lake_edge(source.saved_lake_sign)
-    displayed = SimpleNamespace(lake=shown_lakes > 0,
-                                salt_pan=mask(source.displayed.salt_pan))
-    hydro = SimpleNamespace(lake=saved_lakes > 0,
-                            salt_pan=mask(source.salt_pan),
-                            land=land, rivers=[], river_reaches=[],
-                            displayed_lakes=displayed,
-                            displayed_delta_fan=np.clip(continuous(source.fan), 0, 1))
+    lake = saved_lakes > 0
     look = load_presentation(source.world_dir)
     style, shallows = look["map_style"], look["shallows"]
-    ground = categorical(source.ground_surface) if source.ground_surface is not None else None
     # Only Shelf glow draws a coastal shelf. Natural colour and the flow
     # views use their own water.
     sea_tone = None
@@ -1397,6 +1401,12 @@ def _draw(source, view: str, bounds: dict, options: dict):
                              shore_weight=weight)
     shown = land if built is None else (land | built)
     if view == "relief":
+        shown_lakes = lake_edge(source.lake_sign)
+        displayed = SimpleNamespace(lake=shown_lakes > 0, salt_pan=mask(source.displayed.salt_pan))
+        hydro = SimpleNamespace(lake=lake, salt_pan=mask(source.salt_pan), land=land,
+                                rivers=[], river_reaches=[], displayed_lakes=displayed,
+                                displayed_delta_fan=np.clip(continuous(source.fan), 0, 1))
+        ground = categorical(source.ground_surface) if source.ground_surface is not None else None
         satellite = None
         if satellite_look:
             from .satellite import grain, native_inputs, sampled_inputs
@@ -1441,14 +1451,14 @@ def _draw(source, view: str, bounds: dict, options: dict):
         rgb = _tile_views.paint(source, view, options, {
             "z": z, "land": land, "grid": grid, "sx": sx, "sy": sy, "scale": scale,
             "continuous": continuous, "categorical": categorical,
-            "lake": hydro.lake, "style": style, "shallows": shallows,
+            "lake": lake, "style": style, "shallows": shallows,
             "bounds": bounds, "halo": halo, "projection": projection,
             "columns": source.columns, "source": source, "sea_tone": sea_tone,
             "floor": z_floor})
         # The natural colour is the ground seen from above: lit by the map's
         # sun too, as the relief is.
         image = _lit(Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB"),
-                     source, grid, continuous, land, hydro.lake, shallows,
+                     source, grid, continuous, land, lake, shallows,
                      directional=view == "natural_colour")
         # The natural colour's rivers in its own water, as its lakes are.
         from .natural_colour import WATER_RGB
@@ -1472,10 +1482,10 @@ def _draw(source, view: str, bounds: dict, options: dict):
         classes = classes_of(classes)
         rgb = _paint_categories(rgb, shade, classes,
                                 categories, selected, land, view)
-        rgb = _paint_lakes(rgb, _FieldBundle({"lake": hydro.lake,
-                           "salt_pan": hydro.salt_pan}), options["lakes"])
+        rgb = _paint_lakes(rgb, _FieldBundle({"lake": lake,
+                           "salt_pan": mask(source.salt_pan)}), options["lakes"])
         image = _lit(Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB"),
-                     source, grid, continuous, land, hydro.lake, shallows)
+                     source, grid, continuous, land, lake, shallows)
         river_colour = "#468fcc"
     paths = []
     # Trace from these same interpolated samples so the ink matches the fill.

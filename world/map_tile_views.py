@@ -543,15 +543,16 @@ def paint(source, view: str, options: dict, ground: dict) -> np.ndarray:
     (map_tiles ``_sea_tone``). Class edges are smoothed from
     SMOOTH_CLASSES_FROM.
     """
-    from .dynamic_map_paint import _neutral_geography, _paint_lakes, neutral_colours
+    from .dynamic_map_paint import _paint_lakes, neutral_colours
+    from .render import hillshade
     land = ground["land"]
-    rgb, shade = _neutral_geography(ground["grid"], ground["z"], land, ground["style"],
-                                    ground["shallows"])
+    shade = hillshade(ground["grid"], ground["z"], vert_exag=2.8)
     if view in FLOW_VIEWS:
         return _paint_flow(source, view, ground, shade)
+    elevation = ground["z"]
     if ground.get("sea_tone") is not None:
-        rgb = neutral_colours(np.where(land, ground["z"], ground["sea_tone"]), land, shade,
-                              ground["style"], ground["shallows"])
+        elevation = np.where(land, elevation, ground["sea_tone"])
+    rgb = neutral_colours(elevation, land, shade, ground["style"], ground["shallows"])
     if view == "natural_colour":
         return _paint_natural(source, options, ground, rgb)
     from .dynamic_map_types import _FieldBundle, _VIEW_ARRAY
