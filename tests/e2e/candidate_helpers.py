@@ -167,11 +167,15 @@ def review_grid(atlas_page, page, data):
     page.mouse.move(2, 2)
 
     # A click chooses; arrows move the choice; the way on names it.
-    names = page.locator('#seed-grid .candidate-name').all_text_contents()
+    cards = page.locator('#seed-grid .candidate-pick').evaluate_all("""cards => cards.map(card =>
+      [Number(card.dataset.seed), card.querySelector('.candidate-name').textContent])""")
+    names = [label for _, label in cards]
     assert len(names) == len(set(names)) == 12
-    generated_names = {row['name'] for row in data['results']}
-    assert all(any(label == base or label.startswith(base + ' ') for base in generated_names)
-               for label in names), names
+    generated_names = {row['seed']: row['name'] for row in data['results']}
+    assert {seed for seed, _ in cards} == set(generated_names)
+    for seed, label in cards:
+        base = generated_names[seed]
+        assert label == base or re.fullmatch(re.escape(base) + r' (?:[IVX]+|[1-9]\d*)', label)
     third = page.locator("#seed-grid .candidate-pick").nth(2)
     third.click()
     name = third.locator(".candidate-name").inner_text()
