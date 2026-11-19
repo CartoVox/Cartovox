@@ -8,7 +8,7 @@ quarter of ocean.
 
 This picks the sheets automatically:
 
-    * one world plate, cropped to the band that actually has land in it
+    * one world plate, the whole globe from pole to pole
     * one continent plate per major landmass
     * one regional plate per hearth, framed on the thing that makes a region
       worth drawing — a city, the coast it trades through, the range that waters
@@ -519,10 +519,10 @@ def choose_plates(grid, cfg, land, elev, hydro, civ, fantasy, settle, names,
         from .flat_atlas import world_window
         wregion = world_window(grid)
     elif len(rows):
-        pad_deg = 6.0
-        lat_hi = 90 - rows.min() * 180.0 / grid.h + pad_deg
-        lat_lo = 90 - rows.max() * 180.0 / grid.h - pad_deg
-        wregion = (max(-90.0, lat_lo), min(90.0, lat_hi), -180.0, 180.0)
+        # The whole globe, pole to pole. Cropping to the band that holds land
+        # cut the top and bottom off the projection's oval (Equal Earth is
+        # the default), so the sheet read as a map with its edges sliced.
+        wregion = (-90.0, 90.0, -180.0, 180.0)
     plates.append({
         "kind": "world",
         "file": "00-world",
@@ -531,7 +531,7 @@ def choose_plates(grid, cfg, land, elev, hydro, civ, fantasy, settle, names,
         "region": wregion,
         "width_px": int(cfg.plate_width_world),
         "why": ("the whole sheet, drawn flat" if plane
-                else "the whole known world, cropped to the band that holds land"),
+                else "the whole world, pole to pole"),
     })
 
     # ---- one plate per continent ---------------------------------------

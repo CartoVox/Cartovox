@@ -356,6 +356,8 @@ since Delta V16.
 
 ## Maps and exports
 
+- The whole-world atlas plate shows the entire globe, pole to pole, so
+  its oval is never sliced off at the top and bottom.
 - Zoomed in, the World map's terrain is no longer a soft blur: ridges,
   spurs and gullies finer than the simulation's cells are drawn and lit,
   so a range looks like a range at 4x and beyond. The detail is held
