@@ -6,6 +6,10 @@ since Delta V16.
 
 ## Settings and the app
 
+- The welcome card and desert tour show Eofordal's current coastline and
+  relief. The first-hour guide follows the shipped example through a climate
+  reading, a Sketch build, a settlement rename and a terrain edit, with the
+  places and measurements you can check along the way.
 - An "Ask or do anything" bar sits at the top of every workspace. Type a
   thing ("rain", a town's name, "rivers") and the matching maps and places
   come first, each map with a small picture of your own world; type a deed
