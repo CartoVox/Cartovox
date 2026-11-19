@@ -81,7 +81,7 @@ def _screen(page, lat, lon):
 
 
 @pytest.mark.viewports('desktop', reason='a real rebuild is the point; the controls are covered elsewhere')
-def test_a_rail_line_and_a_causeway_are_drawn_built_and_travelled(atlas_page):
+def test_a_rail_line_and_a_causeway_are_drawn_built_and_travelled(atlas_page, tmp_path):
     page = atlas_page.page
     world_dir = _build_world()
     ground = _ground(world_dir)
@@ -183,7 +183,7 @@ def test_a_rail_line_and_a_causeway_are_drawn_built_and_travelled(atlas_page):
         state="attached")
     page.locator("#sculpt-map-overlay .sculpt-road.is-kind-causeway").first.wait_for(
         state="attached")
-    page.screenshot(path=str(Path("/tmp") / "railways-pending.png"))
+    page.screenshot(path=str(tmp_path / "railways-pending.png"))
     page.locator("#btn-minimize-sculptor").click()
     pending = page.locator("#sculpt-pending-list").inner_text()
     assert "main line" in pending and "causeway" in pending
@@ -212,10 +212,10 @@ def test_a_rail_line_and_a_causeway_are_drawn_built_and_travelled(atlas_page):
     page.evaluate("""() => { state.loreOverlayEnabled = true;
       state.loreOverlayCategories.add('railways'); state.loreOverlayCategories.add('roads');
       window.AtlasWorldExploration?.renderLoreOverlay?.(); }""")
-    page.screenshot(path=str(Path("/tmp") / "railways-built.png"))
+    page.screenshot(path=str(tmp_path / "railways-built.png"))
 
     # 3. Travel: the train rides the line, far faster than a walker.
-    atlas_page.open_tab("travel")
+    atlas_page.open_fixture_journey_setup()
     start = page.locator("#travel-start")
     start.wait_for(state="visible")
     page.wait_for_function("!document.querySelector('#travel-start').disabled")
@@ -242,4 +242,4 @@ def test_a_rail_line_and_a_causeway_are_drawn_built_and_travelled(atlas_page):
     assert ridden["travel_days"] < walked["travel_days"] / 4
     page.locator("#travel-report").get_by_text("On the railway", exact=True).wait_for(
         state="visible")
-    page.screenshot(path=str(Path("/tmp") / "railways-travel.png"))
+    page.screenshot(path=str(tmp_path / "railways-travel.png"))
