@@ -1119,6 +1119,7 @@ since Delta V16.
   rivers, instead of a soft enlarged picture. Zooming into a journey keeps
   the ground sharp, and routes, pins and the locator dot stay on their
   places.
+- The selected route’s journey time is easier to read against its highlighted background.
 - A new blank scene starts from its canvas: the five canvases are pictures
   ruled with the grid your size gives them, beside the scene's name and
   size, and the separate "Set up a blank scene" card that led to the same

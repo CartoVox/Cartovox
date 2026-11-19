@@ -33,9 +33,12 @@ def _open_surface(atlas_page, surface: str) -> None:
         atlas_page.open_workspace("home", "archive")
     elif surface == "map":
         atlas_page.open_workspace("world", "studio")
-    elif surface == "travel":
+    elif surface in ("travel", "travel-setup"):
         atlas_page.open_workspace("world", "studio")
-        atlas_page.open_tab("travel")
+        if surface == "travel-setup":
+            atlas_page.open_fixture_journey_setup()
+        else:
+            atlas_page.open_tab("travel")
     elif surface == "campaign":
         atlas_page.open_workspace("world", "studio")
         atlas_page.open_tab("campaign")

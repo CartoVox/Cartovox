@@ -58,7 +58,7 @@ CRITICAL_CONTROLS = (
         "#btn-zoom-in", "map", "Zoom in", "view_state", "active map",
         "increases map scale", "session only"),
     ControlContract(
-        "#travel-solve", "travel", "Calculate journey", "safe_compute",
+        "#travel-solve", "travel-setup", "Calculate journey", "safe_compute",
         "two places and a supported mode", "calculates a route analysis",
         "none"),
     ControlContract(

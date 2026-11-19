@@ -306,6 +306,15 @@ class AtlasBrowserPage:
         self.page.locator(f'.tab-btn[data-tab="{tab_id}"]').click()
         self.page.locator(f"#tab-{tab_id}.active").wait_for(state="visible")
 
+    def open_fixture_journey_setup(self) -> None:
+        """Open the planning controls after the fixture's suggested journey arrives."""
+        self.open_tab('travel')
+        self.page.locator('#travel-route-overlay .travel-route-line').first.wait_for(state='attached')
+        solve = self.page.locator('#travel-solve')
+        if not solve.is_visible():
+            self.page.locator('#travel-setup-toggle').click()
+        solve.wait_for(state='visible')
+
     def world_dir_now(self) -> Path:
         """The open world's folder as it is now.
 

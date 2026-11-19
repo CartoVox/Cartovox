@@ -270,6 +270,8 @@ def _open(atlas_page, surface):
                 'campaign': 'campaign', 'chronicle': 'chronicle'}
         page.evaluate('tab=>switchTab(tab)', tabs[surface])
         page.locator(f'#tab-{tabs[surface]}.active').wait_for(state='visible')
+        if surface == 'travel':
+            page.locator('.travel-alternative.active').wait_for(state='visible')
     page.evaluate('() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
 
 
@@ -412,8 +414,7 @@ def _late_table(atlas_page, surface):
     elif surface == 'travel-legs':
         # Two legs by way of a stop, the journal shown and its road rolled.
         atlas_page.open_fixture_world()
-        atlas_page.open_tab('travel')
-        page.locator('#travel-start:enabled').wait_for()
+        atlas_page.open_fixture_journey_setup()
         page.locator('#travel-start').select_option('C1')
         page.locator('#travel-end').select_option('C1')
         page.locator('#travel-mode').select_option('foot')
@@ -509,8 +510,7 @@ def test_late_v16_surfaces_keep_the_keyboard_focus(atlas_page):
     expect(page.locator('#treasure-map-dialog')).to_be_hidden()
     expect(page.locator('#btn-export-dropdown')).to_be_focused()
     # A stop added is the next thing chosen; removed, the focus goes to Add.
-    atlas_page.open_tab('travel')
-    page.locator('#travel-start:enabled').wait_for()
+    atlas_page.open_fixture_journey_setup()
     if not page.locator('#travel-itinerary').evaluate('el => el.open'):
         page.locator('#travel-itinerary > summary').click()
     page.locator('#travel-add-stop:enabled').focus()

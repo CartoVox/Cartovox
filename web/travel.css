@@ -62,6 +62,7 @@
 #app .travel-alternative { flex: 1 1 145px; min-width: 0; }
 #app .travel-alternative strong { font-size: var(--text-sm); }
 #app .travel-alternative span { font-size: var(--text-xs); }
+#app .travel-alternative.active span { color: var(--ink-2); }
 #app .travel-journal-day { grid-template-columns: minmax(8em, max-content) minmax(0, 1fr); }
 /* Roll the road (travel.js rollRoad): its switch above the days, and each
    day's encounter check under the day's own line. */
