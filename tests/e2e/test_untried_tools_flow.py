@@ -38,8 +38,9 @@ def test_using_a_tool_retires_it_and_opening_the_list_moves_nothing(atlas_page):
         '#untried-tools-toggle'].map(sel =>
           JSON.stringify(document.querySelector(sel).getBoundingClientRect()))""")
 
+    tray = page.locator("#untried-tools-list")
     page.locator("#untried-tools-toggle").click()
-    page.locator("#untried-tools-list").wait_for(state="visible")
+    tray.wait_for(state="visible")
     after = page.evaluate("""() => ['#map-viewport', '#world-task-rail',
         '#untried-tools-toggle'].map(sel =>
           JSON.stringify(document.querySelector(sel).getBoundingClientRect()))""")
@@ -47,10 +48,14 @@ def test_using_a_tool_retires_it_and_opening_the_list_moves_nothing(atlas_page):
     rail = json.loads(before[1])
     line = json.loads(before[2])
     assert line["left"] >= rail["right"], "the line sits on the World/Maps pill"
-    assert page.locator(".untried-tools-item").count() == start
+    tray_items = tray.locator("[data-untried-task]")
+    help_items = page.locator("#help-untried-tools-items [data-untried-task]")
+    assert tray_items.count() == start
+    read_ids = "(items) => items.map(item => item.dataset.untriedTask)"
+    assert help_items.evaluate_all(read_ids) == tray_items.evaluate_all(read_ids)
 
     # Being sent to the Tools menu is not having used it.
-    page.locator('[data-untried-task="tools_overview"]').click()
+    tray.locator('[data-untried-task="tools_overview"]').click()
     page.locator("#map-tools-menu[open]").wait_for(state="attached")
     assert _count(page) == start
 
@@ -61,6 +66,8 @@ def test_using_a_tool_retires_it_and_opening_the_list_moves_nothing(atlas_page):
         f"() => document.getElementById('untried-tools-count')"
         f".textContent === 'Discover {start - 1} tools'")
     assert _count(page) == start - 1
+    assert tray_items.count() == start - 1
+    assert help_items.evaluate_all(read_ids) == tray_items.evaluate_all(read_ids)
     stored = json.loads(page.evaluate(
         "() => localStorage.getItem('cartovox.untriedTools.v1')"))
     assert stored["tried"] == ["tools_overview"]
