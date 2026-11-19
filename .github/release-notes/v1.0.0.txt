@@ -1421,7 +1421,8 @@ since Delta V16.
   similarities between generated names and optional atlas sheets are under
   Possibilities. Each question still opens where you can answer it.
 - Chronicle opens a saved era on its chosen map. A world with an empty
-  Chronicle still shows its own ground behind the first page.
+  Chronicle still shows its own ground behind the first page. Other
+  workspaces can open without waiting for the Chronicle's map to draw.
 - Read coats of arms in your interface language in the Arms editor, dossiers and Compendium captions.
 - Give a town its own faith in Describe, or leave Faith blank to follow its
   realm's written faith. The town's dossier, Compendium page and search all

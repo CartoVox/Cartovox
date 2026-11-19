@@ -774,6 +774,9 @@ function presentedSheet(url, view) {
 }
 
 function renderChronicleMap() {
+  // Reading the world's panels may load history in the background. The
+  // active Chronicle paints on entry, so only it should request the map.
+  if (!document.getElementById('tab-chronicle')?.classList?.contains('active')) return;
   const data = state.historicalMapData?.worldId === state.activeWorldId
     ? state.historicalMapData : null;
   const era = data && activeHistoricalEra();

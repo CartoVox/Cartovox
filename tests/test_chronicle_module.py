@@ -246,6 +246,64 @@ def test_late_history_reads_cannot_replace_another_worlds_state(failed):
     assert result == {'untouched': True, 'outcome': False}
 
 
+@pytest.mark.skipif(not NODE, reason='node is required to exercise browser modules')
+def test_chronicle_only_requests_a_backdrop_when_opened_for_the_current_world():
+    result = _run_chronicle("""
+      return (async () => {
+        let open = false;
+        let src = '';
+        const read = [];
+        const images = [];
+        const controls = new Map();
+        const document = {getElementById(id) {
+          if (id === 'chronicle-date-content') return null;
+          if (!controls.has(id)) controls.set(id, {
+            classList: {
+              contains(name) { return id === 'tab-chronicle' && name === 'active' && open; },
+              toggle() {}, add() {}, remove() {},
+            },
+            dataset: {}, setAttribute() {}, removeAttribute() {},
+            getAttribute(name) { return name === 'src' ? src : null; },
+            closest() { return null; }, querySelectorAll() { return []; },
+            set src(url) { src = url; images.push(url); },
+          });
+          return controls.get(id);
+        }};
+        const catalogue = id => [
+          {id:'style_realms', available:true, layout:'world-map', url:'/' + id + '/styles/realms'},
+        ];
+        const state = {activeWorldId:'first', mapCatalog:catalogue('first')};
+        const controller = chronicle.create({
+          state, document, history:{render() {}, load() {}},
+          fetch: async url => {
+            read.push(url);
+            return {ok:true, json:async () => ({eras:[]})};
+          },
+        });
+        await controller.load({force:true});
+        const initial = images.slice();
+        open = true;
+        await controller.load();
+        const first = images.slice();
+        open = false;
+        state.activeWorldId = 'second';
+        state.mapCatalog = catalogue('second');
+        await controller.load({force:true});
+        const hiddenAfterSwitch = images.slice();
+        open = true;
+        await controller.load();
+        return {read, initial, first, hiddenAfterSwitch, images};
+      })();
+    """)
+    assert result == {
+        "read": ["/api/worlds/first/historical-map", "/api/worlds/second/historical-map"],
+        "initial": [],
+        "first": ["/first/styles/realms?caption=0"],
+        "hiddenAfterSwitch": ["/first/styles/realms?caption=0"],
+        "images": ["/first/styles/realms?caption=0", "/second/styles/realms?caption=0"],
+    }
+
+
 def _run_views(script):
     module = (WEB / "chronicle-views.js").as_posix()
     source = f"const views = require({json.dumps(module)});\n" \
