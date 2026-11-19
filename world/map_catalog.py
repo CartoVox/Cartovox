@@ -951,7 +951,7 @@ STATIC_MAP_VIEWS = (
     },
     {
         "id": "currents", "group": "water_air", "title": "Ocean currents",
-        "filename": "11_ocean_currents.png", "inspectable": True, "framed": True,
+        "filename": "11_ocean_currents.png", "inspectable": True,
         "description": "Ocean gyres, current direction, and sea-surface temperature anomalies.",
         "tasks": {
             "travel": "Ocean currents and which way they run",
@@ -991,22 +991,22 @@ STATIC_MAP_VIEWS = (
     },
     {
         "id": "wind_midwinter", "group": "water_air", "title": "Midwinter winds",
-        "filename": "15_winds_1_midwinter.png", "framed": True,
+        "filename": "15_winds_1_midwinter.png",
         "description": "Midwinter pressure field and prevailing surface winds.",
     },
     {
         "id": "wind_spring", "group": "water_air", "title": "Spring winds",
-        "filename": "15_winds_2_spring.png", "framed": True,
+        "filename": "15_winds_2_spring.png",
         "description": "Spring pressure field and prevailing surface winds.",
     },
     {
         "id": "wind_midsummer", "group": "water_air", "title": "Midsummer winds",
-        "filename": "15_winds_3_midsummer.png", "framed": True,
+        "filename": "15_winds_3_midsummer.png",
         "description": "Midsummer pressure field and prevailing surface winds.",
     },
     {
         "id": "wind_autumn", "group": "water_air", "title": "Autumn winds",
-        "filename": "15_winds_4_autumn.png", "framed": True,
+        "filename": "15_winds_4_autumn.png",
         "description": "Autumn pressure field and prevailing surface winds.",
     },
     {
@@ -2008,8 +2008,21 @@ def _landmarks_key() -> dict:
     return landmarks_key()
 
 
+def _currents_key() -> dict:
+    from .sheet_style import currents_key
+    return currents_key()
+
+
+def _winds_key() -> dict:
+    from .sheet_style import winds_key
+    return winds_key()
+
+
 #: Static sheets whose key the app draws from the sheet's own colours.
-SHEET_KEYS = {"civilization": _settlement_key, "landmarks_routes": _landmarks_key}
+SHEET_KEYS = {"civilization": _settlement_key, "landmarks_routes": _landmarks_key,
+              "currents": _currents_key,
+              **{f"wind_{season}": _winds_key
+                 for season in ("midwinter", "spring", "midsummer", "autumn")}}
 
 
 def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
@@ -2059,9 +2072,9 @@ def _view_row(world_id: str, world_dir: str, definition: dict) -> dict:
         relief_scale = _relief_scale(world_dir)
         if relief_scale:
             row["value_scale"] = relief_scale
-    # The Settlement and Landmarks sheets are bare plates now, drawn like
-    # the maps; their keys are the app's own, from the colours they are
-    # painted with (world/render.py).
+    # The Settlement, Landmarks, Ocean currents and Winds sheets are bare
+    # plates now, drawn like the maps; their keys are the app's own, from the
+    # colours they are painted with (world/render.py).
     if definition["id"] in SHEET_KEYS and available:
         row["value_scale"] = SHEET_KEYS[definition["id"]]()
 
@@ -2406,8 +2419,7 @@ def _visual_contract(view: dict) -> dict:
     value_scale = view.get("value_scale") or dynamic.get("value_scale")
     embedded_legend = view_id in {
         "sailing_chart",
-        "tectonics", "glacial", "currents", "tides", "wind_midwinter",
-        "wind_spring", "wind_midsummer", "wind_autumn", "biome_key",
+        "tectonics", "glacial", "tides", "biome_key",
         "seasonal_temperature", "seasonal_precipitation",
     }
     if value_scale:

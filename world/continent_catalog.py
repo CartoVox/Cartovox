@@ -40,6 +40,8 @@ from typing import Any, Callable, Dict, List, Mapping, NamedTuple, Optional, Tup
 
 import numpy as np
 
+from .sheet_style import CURRENT_ANOMALY_STOPS, PRESSURE_STOPS, ramp_colours, ramp_gradient
+
 #: Pixels painted round a tile and cut off, so painters' edge rules (a
 #: border drawn where a class meets the picture's edge) never show.
 HALO_PX = 3
@@ -85,13 +87,15 @@ DETAIL: Dict[str, str] = {
 #: The World map's figures that are not dynamic views, drawn as a measure at
 #: world detail with the ramp of the World map's own figure
 #: (world/render.py): its field, colour ramp and range, and where it shows.
+#: The winds and currents are painted with their sheets' own stops
+#: (world/sheet_style.py), which the World map's tiles share.
 FIGURES: Dict[str, Dict[str, Any]] = {
     "winds": {"title": "Pressure & winds", "group": "water_air", "cmap": "RdBu_r",
-              "low": -16.0, "high": 16.0, "where": "all", "seasonal": True,
-              "unit": "sea-level pressure anomaly (hPa)"},
+              "stops": PRESSURE_STOPS, "low": -16.0, "high": 16.0, "where": "all",
+              "seasonal": True, "unit": "Pressure above or below average (hPa)"},
     "currents": {"title": "Ocean currents", "group": "water_air", "field": "sst_anomaly",
-                 "cmap": "RdBu_r", "low": -6.0, "high": 6.0, "where": "sea",
-                 "unit": "sea-surface anomaly of currents and upwelling (°C)"},
+                 "cmap": "RdBu_r", "stops": CURRENT_ANOMALY_STOPS, "low": -6.0, "high": 6.0,
+                 "where": "sea", "unit": "Sea warmer or colder than its latitude (°C)"},
     "tides": {"title": "Coastal tides", "group": "water_air", "field": "tidal_range_m",
               "cmap": "viridis", "low": 0.0, "high": None, "where": "all",
               "unit": "metres, low to high tide"},
@@ -1365,7 +1369,11 @@ def _paint_figure(view: str, fields: Mapping[str, np.ndarray], ground: Mapping[s
     scale = made["value_scale"]
     values = np.asarray(fields["_figure"], dtype=float)
     t = np.clip((values - scale["minimum"]) / (scale["maximum"] - scale["minimum"]), 0.0, 1.0)
-    painted = colormaps[row["cmap"]](np.nan_to_num(t))[..., :3] * 255.0
+    if row.get("stops"):
+        stops = row["stops"]
+        painted = ramp_colours(stops, stops[0][0] + np.nan_to_num(t) * (stops[-1][0] - stops[0][0]))
+    else:
+        painted = colormaps[row["cmap"]](np.nan_to_num(t))[..., :3] * 255.0
     lit = painted * (0.82 + 0.22 * ground["shade"][..., None])
     shown = np.isfinite(values)
     if row["where"] == "sea":
@@ -1472,9 +1480,9 @@ def key(target: Target, view: str, *, season: Optional[str] = None,
         return out
     if view in FIGURES:
         row = FIGURES[view]
+        gradient = ramp_gradient(row["stops"]) if row.get("stops") else cv._stops(row["cmap"])
         out["value_scale"] = {"label": row["unit"], "unit": "", "minimum": scale["minimum"],
-                              "maximum": scale["maximum"], "gradient": cv._stops(row["cmap"]),
-                              "log": False}
+                              "maximum": scale["maximum"], "gradient": gradient, "log": False}
         return out
     spec = made["spec"]
     if scale is not None:

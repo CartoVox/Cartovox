@@ -14,7 +14,6 @@ import contextlib
 import contextvars
 import os
 import shutil
-import threading
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -1430,111 +1429,6 @@ def render_precipitation_products(grid, land, field, out_dir):
     return versioned
 
 
-def render_winds(grid, land, season_name, data, out_path):
-    fig, ax = _base_fig(grid)
-    im = ax.pcolormesh(grid.lon_deg, grid.lat_deg, data["pressure"], cmap="RdBu_r",
-                       shading="auto", vmin=-16, vmax=16)
-    step = 22
-    u = data["wind_u"][::step, ::step]
-    v = data["wind_v"][::step, ::step]
-    # Compress the length scale: a handful of cells with steep pressure
-    # gradients would otherwise draw arrows long enough to cross the map and
-    # bury the pattern everywhere else.
-    mag = np.hypot(u, v)
-    ref = max(float(np.percentile(mag, 85)), 1e-9)
-    shown = np.sqrt(np.clip(mag / ref, 0.0, 3.0)) / np.maximum(mag, 1e-9)
-    ax.quiver(grid.lon_deg[::step], grid.lat_deg[::step], u * shown, v * shown,
-              color="#111", scale=42, width=0.0016, alpha=0.85)
-    _coast(ax, grid, land, color="#111", lw=0.9)
-    _finish(fig, ax,
-            f"Pressure anomaly and prevailing winds — {season_name} "
-            f"(solar declination {signed_figure(data['declination_deg'], 1)}°)",
-            out_path, cbar=im, label="sea-level pressure anomaly (hPa)")
-
-
-_STREAMLINES = threading.Lock()
-
-
-@contextlib.contextmanager
-def _plain_streamlines():
-    """Matplotlib's streamlines with its point lookups read from plain lists.
-
-    ``streamplot`` integrates every line a point at a time, and each step
-    reads its grids through ``interpgrid`` on masked arrays: four masked
-    scalar reads a call, some 280,000 for the currents map, two thirds of
-    its time. Here a read at one point takes the same corners from lists
-    made once per grid and does the same sums in the same order on the same
-    doubles, so every line, and every pixel, is the one matplotlib draws;
-    a masked corner ends the line as a masked sum does. Anything else (a
-    float32 grid, the per-line widths read along whole arrays) goes to
-    matplotlib's own ``interpgrid``.
-    """
-    from matplotlib import streamplot as module
-    with _STREAMLINES:
-        original = module.interpgrid
-        tables = {}
-
-        def interpgrid(a, xi, yi):
-            if type(xi) not in _SCALARS or type(yi) not in _SCALARS:
-                return original(a, xi, yi)
-            table = tables.get(id(a))
-            if table is None:
-                plain = (isinstance(a, np.ma.MaskedArray) and a.ndim == 2
-                         and a.dtype == np.float64)
-                # ``a`` is kept with its lists, so its id is not reused meanwhile.
-                table = tables[id(a)] = (a, plain and np.ma.getdata(a).tolist(),
-                                         plain and np.ma.getmaskarray(a).tolist())
-            _a, values, masked = table
-            if values is False:
-                return original(a, xi, yi)
-            ny, nx = len(values), len(values[0])
-            x = int(xi)
-            y = int(yi)
-            xn = x if x == nx - 1 else x + 1
-            yn = y if y == ny - 1 else y + 1
-            row, below = masked[y], masked[yn]
-            if row[x] or row[xn] or below[x] or below[xn]:
-                raise module.TerminateTrajectory
-            row, below = values[y], values[yn]
-            xt = xi - x
-            yt = yi - y
-            a0 = row[x] * (1 - xt) + row[xn] * xt
-            a1 = below[x] * (1 - xt) + below[xn] * xt
-            return np.float64(a0 * (1 - yt) + a1 * yt)
-
-        module.interpgrid = interpgrid
-        try:
-            yield
-        finally:
-            module.interpgrid = original
-
-
-_SCALARS = (int, float, np.float64)
-
-
-def render_currents(grid, land, climate, out_path):
-    fig, ax = _base_fig(grid)
-    im = ax.pcolormesh(grid.lon_deg, grid.lat_deg,
-                       np.where(land, np.nan, climate.sst_anomaly),
-                       cmap="RdBu_r", shading="auto", vmin=-6, vmax=6)
-    # streamplot requires a strictly increasing y axis; our grid runs north to
-    # south, so reverse row order without changing northward velocity's sign.
-    # Streamplot integrates in lon/lat coordinates: a metre east spans more
-    # longitude at high latitude. Mask land so paths stop at the shoreline.
-    speed = np.hypot(climate.current_u, climate.current_v)
-    u = np.ma.masked_where(land, climate.current_u / np.cos(grid.lat2d))
-    v = np.ma.masked_where(land, climate.current_v)
-    with _plain_streamlines():
-        ax.streamplot(grid.lon_deg, grid.lat_deg[::-1],
-                      u[::-1], v[::-1],
-                      density=2.2, linewidth=np.clip(speed[::-1] * 2.2, 0.2, 1.8),
-                      color="#0d0d0d", arrowsize=0.6)
-    _coast(ax, grid, land, color="#111", lw=0.9)
-    _finish(fig, ax, "Wind-driven currents (relative strength) and the sea-surface temperature "
-                     "anomaly of currents and upwelling", out_path, cbar=im,
-            label="SST anomaly from currents and upwelling (°C)")
-
-
 def render_biome_legend(grid, land, biome_id, out_path):
     from .biome_display import biome_display_rows
 
@@ -1625,6 +1519,10 @@ from .sheet_style import (  # noqa: E402 - the sheets' colours, shared with thei
     PASS_MARK, POWER_MARK, SHEET_COAST, SHEET_HALO, SHEET_LAKE, SHEET_RIVER,
     SHEET_SEA, SHEET_SHORE, SUITABILITY_STOPS, TOWN_MARK, landmarks_key,
     settlement_key)
+from .sheet_style import (  # noqa: E402 - the flow sheets' colours, shared with their keys
+    CURRENT_ANOMALY_STOPS, CURRENT_COLD_INK, CURRENT_PLAIN_INK, CURRENT_WARM_INK,
+    FLOW_LAND, HIGH_INK, ISOBAR_INK, ISOBAR_STEP_HPA, LOW_INK, PRESSURE_STOPS,
+    RAIN_FROM_MM, RAIN_FULL_MM, RAIN_INK, WIND_INK)
 
 SUITABILITY_RAMP = _ramp(SUITABILITY_STOPS)
 LANDMARK_GROUND_RAMP = _ramp(LANDMARK_GROUND_STOPS)
@@ -1798,8 +1696,8 @@ def _rgba(colour, alpha=1.0):
 class _SheetInk:
     """Lines and marks on a settlement sheet, drawn finer and reduced."""
 
-    def __init__(self, size, unit):
-        self.ss = SHEET_SUPERSAMPLE
+    def __init__(self, size, unit, supersample=SHEET_SUPERSAMPLE):
+        self.ss = int(supersample)
         self.size = size
         self.unit = unit
         self.layer = Image.new("RGBA", (size[0] * self.ss, size[1] * self.ss), (0, 0, 0, 0))
@@ -2081,6 +1979,451 @@ def render_landmarks_routes(grid, elev, land, civ, hydro, out_path, names=None,
     _letter(placer, ink, [row for row in labels if row[2] is not fonts["capital"]])
     _sheet_wall_names(placer, ink, settlement, fonts["town"])
     placer.flush()
+    _save_sheet(image, out_path)
+    return image
+
+
+# ---------------------------------------------------------------------------
+# The Ocean currents and Winds sheets
+# ---------------------------------------------------------------------------
+# Bare plates like the Settlement sheet, which the World map projects whole:
+# the land one quiet paper under the shared light (world/relief_light.py),
+# the coast the World map's own drawn coast (world/coastline.py: its sign
+# field and fractal edge, so the sheet's coast is the tiles'), the sea (or,
+# for the winds, the whole sheet) washed with the field the view shows, and
+# the flow as streamlines traced along the saved field. Their keys are the
+# catalogue's, from the same colours (world/sheet_style.py).
+
+CURRENT_RAMP = _ramp(CURRENT_ANOMALY_STOPS)
+PRESSURE_RAMP = _ramp(PRESSURE_STOPS)
+#: Streamlines a sheet's width holds side by side: the currents', the winds'.
+CURRENT_LINES_ACROSS = 84
+WIND_LINES_ACROSS = 60
+#: A streamline's step, in cells of its field, and how far it may run each
+#: way from its seed, in separations.
+STREAM_STEP_CELLS = 0.4
+STREAM_REACH = 24.0
+#: The ground a drawn line keeps to itself, as a share of a separation:
+#: another line stops where it reaches it.
+STREAM_GAP = 0.3
+#: Lines shorter than this many separations are left out.
+STREAM_SHORTEST = 2.0
+#: Arrowheads along a line, this many separations apart.
+STREAM_ARROW_EVERY = 3.2
+#: Pixels a sheet may hold before its lines are drawn without supersampling
+#: (a 4x density sheet would otherwise hold a gigabyte of ink).
+FLOW_SUPERSAMPLE_PIXELS = 12_000_000
+
+
+def _bilinear(field, x, y):
+    """``field`` read bilinear at cell positions (a centre at a whole
+    number): columns wrap round the world, rows hold at the poles."""
+    rows, columns = field.shape
+    x0 = np.floor(x)
+    y0 = np.floor(y)
+    fx = (x - x0).astype(np.float32)
+    fy = (y - y0).astype(np.float32)
+    x0 = x0.astype(np.int64)
+    y0 = y0.astype(np.int64)
+    xa, xb = x0 % columns, (x0 + 1) % columns
+    ya, yb = np.clip(y0, 0, rows - 1), np.clip(y0 + 1, 0, rows - 1)
+    top = field[ya, xa] * (1 - fx) + field[ya, xb] * fx
+    bottom = field[yb, xa] * (1 - fx) + field[yb, xb] * fx
+    return top * (1 - fy) + bottom * fy
+
+
+def _on_cells(field, shape):
+    """A field on ``shape``'s cells: as it is, or resampled bilinear from
+    the coarser grid it was saved on."""
+    field = np.nan_to_num(np.asarray(field, dtype=np.float32))
+    if field.shape == tuple(shape):
+        return field
+    return np.asarray(Image.fromarray(field).resize((shape[1], shape[0]), Image.Resampling.BILINEAR),
+                      dtype=np.float32)
+
+
+def _map_flow(u, v):
+    """A flow (``u`` east, ``v`` north) as a step across the sheet's cells,
+    ``(dx, dy, speed)``: a metre east spans more longitude toward the poles."""
+    u = np.nan_to_num(np.asarray(u, dtype=np.float32))
+    v = np.nan_to_num(np.asarray(v, dtype=np.float32))
+    rows, columns = u.shape
+    latitude = 90.0 - (np.arange(rows) + 0.5) * 180.0 / rows
+    stretch = (columns / 360.0) / (rows / 180.0)
+    across = (stretch / np.maximum(np.cos(np.deg2rad(latitude)), 0.1)).astype(np.float32)[:, None]
+    return u * across, -v, np.hypot(u, v)
+
+
+def _trace(dx, dy, speed, x, y, steps, step, floor, blocked):
+    """Every seed's streamline one way (``step`` cells a step, negative
+    upstream), midpoint steps along the flow's direction. Returns the
+    points, ``(seeds, steps + 1, 2)``, and how many of each are the line's:
+    a line ends where the flow falls under ``floor``, turns back on itself,
+    meets a pole or reaches ``blocked`` ground."""
+    rows = dx.shape[0]
+    x, y = np.array(x, dtype=np.float64), np.array(y, dtype=np.float64)
+    xs, ys = [x.copy()], [y.copy()]
+    count = np.ones(x.shape, dtype=np.int64)
+    # Only the lines still running are stepped.
+    alive = np.arange(x.size)
+    for _ in range(steps):
+        px, py = x[alive], y[alive]
+        ax, ay = _bilinear(dx, px, py), _bilinear(dy, px, py)
+        na = np.maximum(np.hypot(ax, ay), 1e-12)
+        mx, my = px + 0.5 * step * ax / na, py + 0.5 * step * ay / na
+        bx, by = _bilinear(dx, mx, my), _bilinear(dy, mx, my)
+        nb = np.maximum(np.hypot(bx, by), 1e-12)
+        nx, ny = px + step * bx / nb, py + step * by / nb
+        moving = ((ax * bx + ay * by) > 0.0) & (ny >= 0.0) & (ny <= rows - 1)
+        moving &= _bilinear(speed, nx, ny) > floor
+        if blocked is not None:
+            moving &= ~blocked(nx, ny)
+        alive = alive[moving]
+        x[alive] = nx[moving]
+        y[alive] = ny[moving]
+        count[alive] += 1
+        xs.append(x.copy())
+        ys.append(y.copy())
+        if not alive.size:
+            break
+    return np.stack([np.stack(xs, axis=1), np.stack(ys, axis=1)], axis=-1), count
+
+
+def _open_run(taken, cells, lag):
+    """How far a line runs before it reaches ground another line holds,
+    or comes back over its own ground ``lag`` points on."""
+    n = len(cells)
+    if not n:
+        return 0
+    hit = taken[cells]
+    stop = int(np.argmax(hit)) if hit.any() else n
+    _values, first, inverse = np.unique(cells, return_index=True, return_inverse=True)
+    again = first[inverse] < np.arange(n) - lag
+    if again.any():
+        stop = min(stop, int(np.argmax(again)))
+    return stop
+
+
+def _stream_lines(dx, dy, speed, *, separation, floor, blocked=None):
+    """Evenly spaced streamlines along a flow (``_map_flow``), as cell
+    positions whose columns run on past the date line: seeded a separation
+    apart, the strongest flow first, each traced both ways until it comes
+    within STREAM_GAP of a line already drawn. The seeds' jitter is fixed,
+    so a world draws the same lines on every machine."""
+    rows, columns = dx.shape
+    sep = max(float(separation), 1.0)
+    step = STREAM_STEP_CELLS
+    steps = max(4, int(round(STREAM_REACH * sep / step)))
+    rng = np.random.default_rng(20261119)
+    sx, sy = np.meshgrid(np.arange(sep / 2.0 - 0.5, columns - 0.5, sep),
+                         np.arange(sep / 2.0 - 0.5, rows - 0.5, sep))
+    sx = sx.ravel() + rng.uniform(-0.2, 0.2, sx.size) * sep
+    sy = np.clip(sy.ravel() + rng.uniform(-0.2, 0.2, sy.size) * sep, 0.0, rows - 1.0)
+    strength = _bilinear(speed, sx, sy)
+    keep = strength > floor
+    if blocked is not None:
+        keep &= ~blocked(sx, sy)
+    order = np.argsort(-strength[keep], kind="stable")
+    sx, sy = sx[keep][order], sy[keep][order]
+    if not sx.size:
+        return []
+    ahead, ahead_n = _trace(dx, dy, speed, sx, sy, steps, step, floor, blocked)
+    behind, behind_n = _trace(dx, dy, speed, sx, sy, steps, -step, floor, blocked)
+
+    cell = max(STREAM_GAP * sep, 0.5)
+    wide, high = int(np.ceil(columns / cell)), int(np.ceil(rows / cell))
+    taken = np.zeros(wide * high, dtype=bool)
+    lag = int(np.ceil(3.0 * cell / step))
+    shortest = STREAM_SHORTEST * sep / step
+
+    def cells_of(points):
+        cx = np.minimum((np.mod(points[:, 0], columns) / cell).astype(np.int64), wide - 1)
+        cy = np.clip((points[:, 1] / cell).astype(np.int64), 0, high - 1)
+        return cy * wide + cx
+
+    lines = []
+    for index in range(sx.size):
+        forward = ahead[index, :ahead_n[index]]
+        back = behind[index, 1:behind_n[index]]
+        forward_cells = cells_of(forward)
+        if taken[forward_cells[0]]:
+            continue
+        forward = forward[:_open_run(taken, forward_cells, lag)]
+        back = back[:_open_run(taken, cells_of(back), lag)] if len(back) else back
+        if len(forward) + len(back) - 1 < shortest:
+            continue
+        line = np.concatenate([back[::-1], forward]) if len(back) else forward
+        lines.append(line)
+        # The ground the line holds, and a lattice cell round it.
+        held = np.unique(cells_of(line))
+        cy, cx = np.divmod(held, wide)
+        for oy in (-1, 0, 1):
+            for ox in (-1, 0, 1):
+                taken[np.clip(cy + oy, 0, high - 1) * wide + (cx + ox) % wide] = True
+    return lines
+
+
+def _draw_streamlines(ink, lines, px_per_cell, width_pt, colour, separation):
+    """Each streamline as a line whose width and colour follow the flow
+    (``width_pt`` and ``colour`` read at its cell positions), thinned at its
+    ends, with arrowheads along it; drawn again a world's width over where
+    it crosses the date line."""
+    ss = ink.ss
+    sheet_width = ink.size[0] * ss
+    unit = ink.unit * ss
+    every = STREAM_ARROW_EVERY * separation * px_per_cell * ss
+    taper = 0.6 * separation * px_per_cell * ss
+    for line in lines:
+        points = (line + 0.5) * px_per_cell * ss
+        widths = np.asarray(width_pt(line[:, 0], line[:, 1]), dtype=np.float64) * unit
+        inks = np.asarray(colour(line[:, 0], line[:, 1]), dtype=np.float64)
+        steps = np.hypot(*np.diff(points, axis=0).T)
+        along = np.concatenate([[0.0], np.cumsum(steps)])
+        length = along[-1]
+        ends = np.minimum(along, length - along)
+        widths = widths * np.clip(0.35 + 0.65 * ends / max(min(taper, length / 3.0), 1e-6), 0.35, 1.0)
+        heads = []
+        for at in np.arange(0.5 * min(every, length), length, every):
+            i = int(np.clip(np.searchsorted(along, at), 1, len(points) - 2))
+            direction = points[i + 1] - points[i - 1]
+            norm = float(np.hypot(*direction))
+            if norm > 1e-9:
+                heads.append((i, direction / norm))
+        # Drawn three steps at a time, each part in its own width and ink.
+        starts = list(range(0, len(points) - 1, 3))
+        counts = np.diff(np.append(starts, len(points)))[:, None]
+        fills = np.rint(np.add.reduceat(inks, starts, axis=0) / counts).astype(int).tolist()
+        part_widths = np.maximum(1, np.rint(np.add.reduceat(widths, starts) / counts[:, 0])
+                                 ).astype(int).tolist()
+        for shift in (0.0, sheet_width, -sheet_width):
+            xs = points[:, 0] + shift
+            if shift and not ((xs.min() < sheet_width) and (xs.max() > 0)):
+                continue
+            drawn = np.column_stack([xs, points[:, 1]]).tolist()
+            for start, fill, width in zip(starts, fills, part_widths):
+                ink.draw.line([tuple(point) for point in drawn[start:start + 4]],
+                              fill=tuple(fill) + (255,), width=width, joint="curve")
+            for i, (ux, uy) in heads:
+                size = 2.2 * float(widths[i]) + 2.6 * unit
+                x, y = xs[i], points[i, 1]
+                bx, by = x - ux * size * 0.35, y - uy * size * 0.35
+                fill = tuple(int(round(c)) for c in inks[i]) + (255,)
+                ink.draw.polygon([(x + ux * size * 0.65, y + uy * size * 0.65),
+                                  (bx - uy * size * 0.42, by + ux * size * 0.42),
+                                  (bx + uy * size * 0.42, by - ux * size * 0.42)], fill=fill)
+
+
+#: Cell rows a flow sheet's ground is drawn in at once.
+FLOW_BAND_CELLS = 24
+
+
+def _ink_lines(rgb, distance, half_px, colour, strength):
+    """``colour`` laid along where ``distance`` (pixels) is zero, about
+    ``half_px`` either side and anti-aliased over a pixel, in place."""
+    ink = np.clip(half_px + 0.5 - np.abs(distance), 0.0, 1.0)[..., None] * np.float32(strength)
+    rgb *= 1.0 - ink
+    rgb += np.asarray(colour, dtype=np.float32) * ink
+
+
+def _flow_ground(grid, elev, land, scale, wash, unit, *, land_share=0.0, isobars=None):
+    """The ground of a flow sheet at ``scale`` pixels a cell, an RGB image:
+    the land a quiet paper (with ``land_share`` of the wash over it) lit by
+    the shared light, the sea ``wash`` (float RGB on the cells), the World
+    map's drawn coast between them, and over the whole the isobars of
+    ``isobars`` (hPa on the cells), ISOBAR_STEP_HPA apart.
+
+    Drawn a band of rows at a time, each read from its own cells and a few
+    beyond: the bicubic reads and the fractal edge are the whole sheet's,
+    and a 4x density sheet never holds more than a band of float planes."""
+    from . import coastline, relief_light
+    land = np.asarray(land, dtype=bool)
+    rows, columns = land.shape
+    sign = coastline.sign_field(land)
+    fractal = scale > 1 and coastline.fractal_shows(scale)
+
+    height = np.zeros(land.shape, np.float32) if elev is None else np.asarray(elev, np.float32)
+    height = np.where(land, np.maximum(height, 0.0), 0.0)
+    latitude = np.deg2rad(90.0 - (np.arange(rows) + 0.5) * 180.0 / rows)
+    km_x = np.maximum(2.0 * np.pi * grid.radius_km * np.cos(latitude) / columns, 1e-3)
+    km_y = np.pi * grid.radius_km / rows
+    east, south = relief_light.slopes(height, km_x, km_y)
+    terms = relief_light.cell_terms(height, land, km_x, km_y)
+    light = relief_light.relief(relief_light.hillshade(east, south),
+                                terms["ambient"], terms["valley"])
+    light = _fill_sea_from_land(np.where(land, light, 0.0), land, 2)
+    paper = np.asarray(FLOW_LAND, dtype=np.float32)
+    height_px = rows * scale
+    pixels = np.empty((height_px, columns * scale, 3), dtype=np.uint8)
+
+    for top in range(0, rows, FLOW_BAND_CELLS):
+        # The band's pixel rows, one more each side for the slopes, and
+        # the cells read for them, three more each side for the reads.
+        p0, p1 = top * scale, min(rows, top + FLOW_BAND_CELLS) * scale
+        q0, q1 = max(0, p0 - 1), min(height_px, p1 + 1)
+        c0, c1 = max(0, top - 3), min(rows, top + FLOW_BAND_CELLS + 3)
+
+        def read(field):
+            return _sheet_upsample(field[c0:c1], scale)[q0 - c0 * scale:q1 - c0 * scale]
+        keep = slice(p0 - q0, p0 - q0 + (p1 - p0))
+
+        shore = np.array(read(sign))
+        if fractal:
+            # The tiles' fractal edge, read again along the coast only.
+            ys, xs = np.nonzero(np.abs(shore) < 0.98)
+            warp = coastline.fractal_warp((xs + 0.5) / scale - 0.5, (ys + q0 + 0.5) / scale - 0.5,
+                                          columns, scale, salt=coastline.FRACTAL_SALT)
+            if warp is not None:
+                shore[ys, xs] = coastline.sample_cubic(sign, *warp)
+        down, across = np.gradient(shore)
+        distance = (shore / np.maximum(np.hypot(down, across), 1e-4))[keep]
+        cover = np.clip(0.5 + distance, 0.0, 1.0)[..., None]
+
+        rgb = np.stack([read(wash[..., c])[keep] for c in range(3)], axis=-1)
+        laid = cover * (1.0 - float(land_share))
+        rgb *= 1.0 - laid
+        rgb += paper * laid
+        relief_light.apply(rgb, read(light)[keep], cover[..., 0] > 0.5,
+                           sea=0.0, land_contrast=0.55)
+        if isobars is not None:
+            # Where the pressure crosses a whole step, a pixel or so wide.
+            sheet = read(isobars)
+            down, across = np.gradient(sheet)
+            level = np.abs(sheet / ISOBAR_STEP_HPA - np.round(sheet / ISOBAR_STEP_HPA)) * ISOBAR_STEP_HPA
+            _ink_lines(rgb, (level / np.maximum(np.hypot(down, across), 1e-6))[keep],
+                       0.3 * unit, ISOBAR_INK, 0.55)
+        _ink_lines(rgb, distance, 0.42 * unit, SHEET_COAST, 0.8)
+        pixels[p0:p1] = np.clip(rgb, 0, 255)
+    return Image.fromarray(pixels, "RGB")
+
+
+def _flow_sheet(grid, land):
+    """A flow sheet's pixels a cell and its ink, at the figure density."""
+    scale = _sheet_scale(grid) * max(1, int(_FIGURE_DENSITY.get()))
+    size = (int(land.shape[1]) * scale, int(land.shape[0]) * scale)
+    supersample = SHEET_SUPERSAMPLE if size[0] * size[1] <= FLOW_SUPERSAMPLE_PIXELS else 1
+    return scale, _SheetInk(size, _sheet_unit(size[0]), supersample)
+
+
+def _pressure_centres(pressure, limit=4.0, most=6):
+    """The season's highs and lows: cells whose pressure is the most (or
+    least) across a sixth of the world's width round them, at least
+    ``limit`` hPa from the mean and off the poles. ``(letter, x, y)``."""
+    import cv2
+    rows, columns = pressure.shape
+    radius = max(2, int(round(columns / 12)))
+    wide = np.ascontiguousarray(np.concatenate(
+        [pressure[:, -radius:], pressure, pressure[:, :radius]], axis=1), dtype=np.float32)
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (2 * radius + 1, 2 * radius + 1))
+    latitude = 90.0 - (np.arange(rows) + 0.5) * 180.0 / rows
+    inside = (np.abs(latitude) < 78.0)[:, None]
+    centres = []
+    for letter, extreme, sign in (
+            ("H", cv2.dilate(wide, kernel, borderType=cv2.BORDER_REPLICATE), 1.0),
+            ("L", cv2.erode(wide, kernel, borderType=cv2.BORDER_REPLICATE), -1.0)):
+        found = (pressure == extreme[:, radius:radius + columns]) & inside & (sign * pressure >= limit)
+        ys, xs = np.nonzero(found)
+        kept = []
+        # A flat band's every cell may be its own most; the strongest few
+        # hundred hold the centres worth lettering.
+        for i in np.argsort(-sign * pressure[ys, xs], kind="stable")[:400]:
+            x, y = int(xs[i]), int(ys[i])
+            # A flat top is one centre, not a cluster of them.
+            if all(min(abs(x - kx), columns - abs(x - kx)) ** 2 + (y - ky) ** 2 > radius ** 2
+                   for kx, ky in kept):
+                kept.append((x, y))
+            if len(kept) >= most:
+                break
+        centres += [(letter, x, y) for x, y in kept]
+    return centres
+
+
+def render_currents(grid, land, climate, out_path, *, elev=None):
+    """The Ocean currents sheet, a bare plate the World map projects: the
+    sea washed with the sea-surface anomaly of currents and upwelling, the
+    currents as streamlines inked warm or cold by the anomaly they carry
+    and as wide as they are strong, on the quiet lit land. ``elev`` lights
+    the land; the key is world/sheet_style.py ``currents_key``."""
+    from .coastline import _smooth, sign_field
+    land = np.asarray(land, dtype=bool)
+    sea = ~land
+    scale, ink = _flow_sheet(grid, land)
+    anomaly = _fill_sea_from_land(np.nan_to_num(np.asarray(climate.sst_anomaly, np.float32)), sea, 3)
+    # The wash is a quiet cue: softened over a cell, so the field's speckle
+    # along the coasts does not read as a pattern of its own.
+    wash = CURRENT_RAMP(_smooth(anomaly, 1.0)).astype(np.float32)
+    image = _flow_ground(grid, elev, land, scale, wash, ink.unit)
+    dx, dy, speed = _map_flow(climate.current_u, climate.current_v)
+    speed = np.where(sea, speed, 0.0).astype(np.float32)
+    flowing = speed[sea]
+    reference = max(float(np.percentile(flowing, 85)), 1e-9) if flowing.size else 1.0
+    shore = sign_field(land)
+    separation = land.shape[1] / CURRENT_LINES_ACROSS
+    lines = _stream_lines(dx, dy, speed, separation=separation, floor=0.03 * reference,
+                          blocked=lambda x, y: _bilinear(shore, x, y) > 0.0)
+    plain, warm, cold = (np.asarray(c, dtype=np.float64) for c in
+                         (CURRENT_PLAIN_INK, CURRENT_WARM_INK, CURRENT_COLD_INK))
+
+    def width_pt(x, y):
+        return 0.35 + 1.15 * np.sqrt(np.clip(_bilinear(speed, x, y) / reference, 0.0, 3.0))
+
+    def colour(x, y):
+        t = np.clip(_bilinear(anomaly, x, y) / 2.5, -1.0, 1.0)[:, None]
+        return plain + (warm - plain) * np.maximum(t, 0.0) + (cold - plain) * np.maximum(-t, 0.0)
+    _draw_streamlines(ink, lines, float(scale), width_pt, colour, separation)
+    image = ink.onto(image)
+    _save_sheet(image, out_path)
+    return image
+
+
+def render_winds(grid, land, season_name, data, out_path, *, elev=None):
+    """A season's Winds sheet, a bare plate the World map projects: the
+    sea-level pressure anomaly washed over sea and land with isobars and
+    the season's highs and lows lettered, its heavy rain stippled (where
+    ``data`` has ``precip_mm``), and the prevailing winds as streamlines.
+    ``elev`` lights the land; the key is world/sheet_style.py ``winds_key``."""
+    from .atlas import _font
+    from .coastline import _smooth
+    land = np.asarray(land, dtype=bool)
+    scale, ink = _flow_sheet(grid, land)
+    pressure = _smooth(_on_cells(data["pressure"], land.shape), 1.0)
+    image = _flow_ground(grid, elev, land, scale, PRESSURE_RAMP(pressure).astype(np.float32),
+                         ink.unit, land_share=0.45, isobars=pressure)
+    ss, unit = ink.ss, ink.unit
+
+    if data.get("precip_mm") is not None:
+        # The season's heavy rain, a stipple on a staggered lattice.
+        rain = _on_cells(data["precip_mm"], land.shape)
+        spacing = 6.5 * unit
+        ys = np.arange(spacing / 2.0, image.height, spacing * 0.866)
+        for row, y in enumerate(ys):
+            xs = np.arange(spacing / 2.0 + (spacing / 2.0 if row % 2 else 0.0), image.width, spacing)
+            wet = _bilinear(rain, xs / scale - 0.5, np.full(xs.shape, y / scale - 0.5))
+            t = np.clip((wet - RAIN_FROM_MM) / (RAIN_FULL_MM - RAIN_FROM_MM), 0.0, 1.0)
+            for x, share in zip(xs[wet >= RAIN_FROM_MM], t[wet >= RAIN_FROM_MM]):
+                r = (0.45 + 0.55 * float(share)) * unit * ss
+                ink.draw.ellipse((x * ss - r, y * ss - r, x * ss + r, y * ss + r),
+                                 fill=RAIN_INK + (int(round(255 * (0.35 + 0.45 * float(share)))),))
+
+    dx, dy, speed = _map_flow(_on_cells(data["wind_u"], land.shape),
+                              _on_cells(data["wind_v"], land.shape))
+    reference = max(float(np.percentile(speed, 85)), 1e-9)
+    separation = land.shape[1] / WIND_LINES_ACROSS
+    lines = _stream_lines(dx, dy, speed, separation=separation, floor=0.04 * reference)
+
+    def width_pt(x, y):
+        return 0.4 + 0.55 * np.sqrt(np.clip(_bilinear(speed, x, y) / reference, 0.0, 3.0))
+
+    def colour(x, y):
+        return np.broadcast_to(np.asarray(WIND_INK, dtype=np.float64), (len(x), 3))
+    _draw_streamlines(ink, lines, float(scale), width_pt, colour, separation)
+
+    font = _font(max(9, int(round(12.0 * unit * ss))), "display@600")
+    for letter, x, y in _pressure_centres(pressure):
+        ink.draw.text(((x + 0.5) * scale * ss, (y + 0.5) * scale * ss), letter, font=font,
+                      fill=(HIGH_INK if letter == "H" else LOW_INK) + (255,), anchor="mm",
+                      stroke_width=max(1, int(round(1.4 * unit * ss))),
+                      stroke_fill=SHEET_HALO)
+    image = ink.onto(image)
     _save_sheet(image, out_path)
     return image
 

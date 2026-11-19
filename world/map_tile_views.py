@@ -647,16 +647,29 @@ def _measure(carried, land: np.ndarray, continuous):
 def _paint_flow(source, view: str, ground: dict, shade: np.ndarray) -> np.ndarray:
     """The pressure or sea-surface anomaly under a flow view's arrows, in
     the ramp and range of the World map's own sheet (world/render.py), over
-    the plain lit ground (as the continent maps draw it)."""
+    the plain lit ground (as the continent maps draw it). The winds carry
+    their sheet's isobars, a screen pixel or so wide at every zoom."""
     from .continent_catalog import FIGURES, _paint_figure
     made = native(source, view)
     row = FIGURES["currents" if view == "currents" else "winds"]
     values = _on_grid(made["fill"], ground, source)
     signed = np.where(ground["land"], np.maximum(ground["z"], 1.0), np.minimum(ground["z"], -1.0))
-    return _paint_figure("currents" if view == "currents" else "winds", {"_figure": values},
-                         {"signed": signed, "land": ground["land"], "shade": shade},
-                         {"value_scale": {"minimum": row["low"], "maximum": row["high"]}},
-                         ground["style"])
+    rgb = _paint_figure("currents" if view == "currents" else "winds", {"_figure": values},
+                        {"signed": signed, "land": ground["land"], "shade": shade},
+                        {"value_scale": {"minimum": row["low"], "maximum": row["high"]}},
+                        ground["style"])
+    if view != "currents" and np.ndim(values) == 2 and min(np.shape(values)) > 1:
+        from .map_tiles import TILE_PX_PER_SCREEN_PX
+        from .render import _ink_lines
+        from .sheet_style import ISOBAR_INK, ISOBAR_STEP_HPA
+        pressure = np.asarray(values, dtype=np.float32)
+        down, across = np.gradient(pressure)
+        level = np.abs(pressure / ISOBAR_STEP_HPA - np.round(pressure / ISOBAR_STEP_HPA)) * ISOBAR_STEP_HPA
+        level = level / np.maximum(np.hypot(down, across), 1e-6)
+        rgb = np.asarray(rgb, dtype=np.float32)
+        _ink_lines(rgb, np.where(np.isfinite(level), level, 1e6),
+                   0.3 * TILE_PX_PER_SCREEN_PX, ISOBAR_INK, 0.55)
+    return rgb
 
 
 def _on_grid(field: np.ndarray, ground: dict, source) -> np.ndarray:
@@ -777,4 +790,98 @@ def flow_paths(source, view: str, bounds: dict, tile_size: int, reach_px: int = 
         line += f" M{left[0]:.2f},{left[1]:.2f} L{tip[0]:.2f},{tip[1]:.2f} L{right[0]:.2f},{right[1]:.2f}"
         paths.append({"d": line, "colour": ARROW_INK, "width": round(float(width[index]), 2),
                       "opacity": 0.85, "kind": "currents" if currents else "winds"})
+    return paths
+
+
+def _projected_lines(source, view: str, made: dict, projection: str) -> list:
+    """The flow sheet's own streamlines (world/render.py ``_stream_lines``,
+    traced as the published sheet traces them) as sheet fractions in
+    ``projection``, cut where the projection cuts the world: ``(points,
+    ink, width, lowest, highest)`` for each part."""
+    from . import render
+    from .presentation import forward_fraction
+    from .sheet_style import (CURRENT_COLD_INK, CURRENT_PLAIN_INK, CURRENT_WARM_INK,
+                              WIND_INK)
+    u, v = made["u"], made["v"]
+    rows, columns = u.shape
+    currents = view == "currents"
+    across, down = source.columns / columns, source.rows / rows
+    dx, dy, speed = render._map_flow(u, v)
+    blocked = None
+    if currents:
+        sign = source.coast_sign
+
+        def blocked(x, y):
+            # The drawn coast, read on the world's grid.
+            return render._bilinear(sign, (x + 0.5) * across - 0.5, (y + 0.5) * down - 0.5) > 0
+        speed = np.where(blocked(*np.meshgrid(np.arange(columns, dtype=np.float64),
+                                              np.arange(rows, dtype=np.float64))), 0.0, speed)
+    speed = speed.astype(np.float32)
+    flowing = speed[speed > 0]
+    reference = max(float(np.percentile(flowing, 85)), 1e-9) if flowing.size else 1.0
+    separation = columns / (render.CURRENT_LINES_ACROSS if currents else render.WIND_LINES_ACROSS)
+    lines = render._stream_lines(dx, dy, speed, separation=separation,
+                                 floor=(0.03 if currents else 0.04) * reference, blocked=blocked)
+    plain, warm, cold = (np.asarray(c, dtype=np.float64) for c in
+                         (CURRENT_PLAIN_INK, CURRENT_WARM_INK, CURRENT_COLD_INK))
+    parts = []
+    for line in lines:
+        strength = float(np.mean(render._bilinear(speed, line[:, 0], line[:, 1]))) / reference
+        if currents:
+            width = 0.35 + 1.15 * math.sqrt(min(max(strength, 0.0), 3.0))
+            t = float(np.clip(np.mean(render._bilinear(made["fill"], line[:, 0], line[:, 1])) / 2.5,
+                              -1.0, 1.0))
+            ink = plain + (warm - plain) * max(t, 0.0) + (cold - plain) * max(-t, 0.0)
+        else:
+            width = 0.4 + 0.55 * math.sqrt(min(max(strength, 0.0), 3.0))
+            ink = np.asarray(WIND_INK, dtype=np.float64)
+        lon = (line[:, 0] + 0.5) * 360.0 / columns - 180.0
+        lat = 90.0 - (line[:, 1] + 0.5) * 180.0 / rows
+        fx, fy = forward_fraction(projection, lon, lat)
+        cuts = np.flatnonzero((np.abs(np.diff(fx)) > .1) | (np.abs(np.diff(fy)) > .1)) + 1
+        colour = "#%02x%02x%02x" % tuple(int(round(c)) for c in ink)
+        for part in np.split(np.column_stack((fx, fy)), cuts):
+            if len(part) > 1:
+                parts.append((part, colour, round(width, 2), part.min(axis=0), part.max(axis=0)))
+    return parts
+
+
+def projected_flow_paths(source, view: str, projection: str, bounds: dict,
+                         tile_size: int, reach_px: int = 8) -> list:
+    """A flow view's streamlines over one tile of a projected World map,
+    in its pixels, each with a head where it ends: the published sheet's
+    own lines, traced once a world and projected once a projection. Before
+    them a projected map showed the flow's field with no flow drawn on it."""
+    from .map_tiles import TILE_PX_PER_SCREEN_PX
+    made = native(source, view)
+    held = made.setdefault("projected", {})
+    if projection not in held:
+        held[projection] = _projected_lines(source, view, made, projection)
+    head_px = ARROW_HEAD_PX * TILE_PX_PER_SCREEN_PX
+    head = math.radians(ARROW_HEAD_DEG)
+    reach = reach_px + head_px
+    width_px = bounds.get("clip_width", tile_size)
+    height_px = bounds.get("clip_height", tile_size)
+    paths = []
+    size = np.array((bounds["width"], bounds["height"]), dtype=np.float64)
+    origin = np.array((bounds["x"], bounds["y"]), dtype=np.float64)
+    for fractions, colour, width, low, high in held[projection]:
+        # Each part's extent is kept with it: a tile skips most parts
+        # without reading their points.
+        low, high = low * size - origin, high * size - origin
+        if (high[0] < -reach or low[0] > width_px + reach
+                or high[1] < -reach or low[1] > height_px + reach):
+            continue
+        points = fractions * size - origin
+        line = " ".join(f'{"M" if i == 0 else "L"}{x:.2f},{y:.2f}' for i, (x, y) in enumerate(points))
+        dx, dy = points[-1] - points[-2]
+        if math.hypot(dx, dy) > 1e-6:
+            angle = math.atan2(dy, dx)
+            tip = points[-1]
+            left = tip - head_px * np.array((math.cos(angle - head), math.sin(angle - head)))
+            right = tip - head_px * np.array((math.cos(angle + head), math.sin(angle + head)))
+            line += (f" M{left[0]:.2f},{left[1]:.2f} L{tip[0]:.2f},{tip[1]:.2f}"
+                     f" L{right[0]:.2f},{right[1]:.2f}")
+        paths.append({"d": line, "colour": colour, "width": width, "opacity": 0.85,
+                      "kind": "currents" if view == "currents" else "winds"})
     return paths

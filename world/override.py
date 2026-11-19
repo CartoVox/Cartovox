@@ -3622,11 +3622,13 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
                  "Drainage area (log scale)", "Blues", "log10 km²"),
                  {'mask_ocean': True, 'log': True, 'vmin': 2, 'vmax': 7}), beside=True)
     # Only the fields the sheet reads go to the worker, not the climate.
+    # The currents and winds sheets are maps: their land is lit by `elev`.
     data_map('ocean currents map', ['11_ocean_currents.png'],
-             lambda: [clim.current_u, clim.current_v, clim.sst_anomaly],
+             lambda: [clim.current_u, clim.current_v, clim.sst_anomaly, elev],
              lambda: ('render_currents', (land, SimpleNamespace(
                  current_u=clim.current_u, current_v=clim.current_v,
-                 sst_anomaly=clim.sst_anomaly), f"{o}/11_ocean_currents.png"), {}),
+                 sst_anomaly=clim.sst_anomaly), f"{o}/11_ocean_currents.png"),
+                 {'elev': elev}),
              beside=True)
     # The Settlement and Landmarks sheets are lit and inked as maps
     # (render._sheet_base): these settings change how they look.
@@ -3662,11 +3664,13 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
              beside=True)
     for i, (name, data) in enumerate(clim.seasons.items() if not resumed else (), 1):
         path = f"15_winds_{i}_{name}.png"
-        wind_fields = ("declination_deg", "pressure", "wind_u", "wind_v")
+        # The season's rain is stippled where it is heavy.
+        wind_fields = ("pressure", "wind_u", "wind_v", "precip_mm")
         data_map(f'winds map {name}', [path],
-                 lambda data=data: [data[key] for key in wind_fields],
+                 lambda data=data: [data.get(key) for key in wind_fields] + [elev],
                  lambda name=name, data=data, path=path: ('render_winds', (
-                     land, name, {key: data[key] for key in wind_fields}, f"{o}/{path}"), {}),
+                     land, name, {key: data.get(key) for key in wind_fields}, f"{o}/{path}"),
+                     {'elev': elev}),
                  beside=True)
 
     def tidal_map():

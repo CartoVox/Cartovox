@@ -739,6 +739,18 @@ since Delta V16.
   marks and names in the map's lettering, and the World map shows them in
   your chosen projection with their key in the map's own key panel. The
   picture a new world finishes building on is this map too.
+- Ocean currents and the four seasonal Winds maps are drawn as maps too,
+  not charts with axes, tick numbers and a colour bar. Currents run as
+  flowing lines, red where they carry warm water and blue where cold, wider
+  where they are stronger, over a sea tinted by how much warmer or colder
+  it is than its latitude. Each Winds map shows the season's winds as
+  flowing lines over its high and low pressure, with isobars, the highs and
+  lows lettered H and L, and a stipple where the season's rain is heavy.
+  The land is quiet paper with the map's own coast and light, and both
+  keys sit in the map's key panel in the same colours as the map. On the
+  World map in any projection other than the plain rectangle, currents and
+  winds now show these flowing lines too (before, only their colours), and
+  the Winds maps show their isobars at every zoom.
 
 - The World overview tells you, in plain words, how the world you built
   compares with the preview you picked ("The finished world kept all 3 of

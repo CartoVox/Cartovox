@@ -105,7 +105,7 @@ def _generate(world: Path, fields: dict) -> None:
         sst_anomaly=fields["sst_anomaly"].astype(float),
         current_u=fields["current_u"].astype(float),
         current_v=fields["current_v"].astype(float)),
-        str(world / "11_ocean_currents.png"))
+        str(world / "11_ocean_currents.png"), elev=fields["elevation"])
     tidal = fields["coastal_tidal_range_m"]
     render.render_scalar(
         grid, land, tidal, str(world / "16_tidal_range.png"),
@@ -171,8 +171,18 @@ def test_currents_are_retraced_from_the_saved_single_precision_field(world):
     assert (redraw != original).any(axis=-1).mean() < 0.02
 
 
-@pytest.mark.parametrize("view", ["tectonics", "tides", "glacial",
-                                  "currents"])
+def test_a_denser_currents_plate_is_the_whole_world_n_times_larger(world):
+    # The currents are a bare plate now: no page or frame, the world edge
+    # to edge at every density.
+    original = sheet_density.original_path(str(world), "currents")
+    with Image.open(original) as image:
+        width, height = image.size
+    assert width == 2 * height
+    with Image.open(_redraw(world, "currents", 2)) as image:
+        assert image.size == (width * 2, height * 2)
+
+
+@pytest.mark.parametrize("view", ["tectonics", "tides", "glacial"])
 def test_a_denser_figure_is_the_same_page_exactly_n_times_larger(world, view):
     from world.map_frame import plate_frame
 

@@ -84,6 +84,20 @@ def test_wind_tiles_carry_arrows_on_one_lattice_across_a_seam(world):
     assert shared and shared <= right
 
 
+def test_a_projected_flow_tile_draws_the_sheets_streamlines(world):
+    # A projected World map showed the flow's field with nothing flowing on
+    # it; it now draws the published sheet's own streamlines, projected.
+    from world.presentation import PROJECTIONS
+    projection = next(key for key in PROJECTIONS if key != "equirectangular")
+    for view, kind in (("currents", "currents"), ("wind_spring", "winds")):
+        body = json.loads(map_tiles.render_tile(str(world), view, 0, 0, 0, geography=True,
+                                                projection=projection).read_text())
+        lines = [path for path in body["paths"] if path["kind"] == kind]
+        assert lines, view
+        # Long lines, each ending in a head: not the arrow lattice.
+        assert max(len(path["d"].split(" M")[0].split()) for path in lines) > 20, view
+
+
 def test_traced_fill_meets_the_rounded_border_and_keeps_every_cell_centre():
     yy, xx = np.mgrid[:20, :20]
     field = np.where(xx + yy // 2 < 12, 3, 7)

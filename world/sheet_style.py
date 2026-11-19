@@ -1,4 +1,5 @@
-"""The colours and keys of the Settlement and Landmarks sheets.
+"""The colours and keys of the Settlement, Landmarks, Ocean currents and
+Winds sheets.
 
 Kept apart from world/render.py, which draws the sheets, so the map
 catalogue can hand their keys to the app's key panel without importing the
@@ -60,11 +61,70 @@ POWER_MARK = ((150, 98, 176), (44, 26, 52))
 AUTHOR_MARK = ((196, 86, 70), (52, 24, 20))
 PASS_MARK = ((120, 150, 78), (30, 40, 24))
 
+#: The Ocean currents and Winds sheets' land: one quiet paper under the
+#: shared light, so the flow is what the eye follows.
+FLOW_LAND = (238, 233, 219)
+#: The sea-surface anomaly of currents and upwelling, °C, cold to warm: a
+#: quiet wash on the sea, pale where a current changes nothing. The World
+#: map's tiles and the continent maps paint the view with the same stops.
+CURRENT_ANOMALY_STOPS = (
+    (-6.0, (70, 108, 156)),
+    (-3.0, (132, 166, 198)),
+    (-1.0, (192, 211, 223)),
+    (0.0, (221, 228, 228)),
+    (1.0, (233, 216, 199)),
+    (3.0, (219, 166, 130)),
+    (6.0, (174, 90, 66)),
+)
+CURRENT_ANOMALY_LIMIT_C = 6.0
+#: A current's streamline, by the anomaly it carries: cold, neither, warm.
+CURRENT_COLD_INK = (28, 76, 142)
+CURRENT_PLAIN_INK = (62, 70, 80)
+CURRENT_WARM_INK = (170, 50, 34)
+#: The season's sea-level pressure anomaly, hPa, low to high, washed over
+#: sea and land alike (the land keeps its paper under it).
+PRESSURE_STOPS = (
+    (-16.0, (96, 126, 170)),
+    (-8.0, (154, 180, 206)),
+    (-2.0, (211, 221, 227)),
+    (0.0, (228, 229, 225)),
+    (2.0, (234, 225, 209)),
+    (8.0, (222, 189, 154)),
+    (16.0, (182, 124, 96)),
+)
+PRESSURE_LIMIT_HPA = 16.0
+#: Isobars every this many hPa, and the inks of the winds, the isobars,
+#: the highs' and lows' letters and the season's heavy rain.
+ISOBAR_STEP_HPA = 4.0
+WIND_INK = (38, 42, 50)
+ISOBAR_INK = (92, 88, 100)
+HIGH_INK = (150, 76, 52)
+LOW_INK = (48, 82, 140)
+RAIN_INK = (34, 112, 124)
+#: Seasonal rain, mm a year at the season's rate, from which the sheet
+#: stipples it, and at which the stipple is full.
+RAIN_FROM_MM = 1500.0
+RAIN_FULL_MM = 3200.0
+
 
 def _gradient_stops(stops, low, high):
     """A ramp as CSS gradient stops across ``low``..``high``, for a key."""
     return ["#%02x%02x%02x %.1f%%" % (*colour, (value - low) / (high - low) * 100.0)
             for value, colour in stops]
+
+
+def ramp_colours(stops, values):
+    """``values`` in a ramp's colours, float RGB 0 to 255, held at its ends."""
+    import numpy as np
+    values = np.asarray(values, dtype=np.float64)
+    at = [value for value, _colour in stops]
+    return np.stack([np.interp(values, at, [colour[c] for _value, colour in stops])
+                     for c in range(3)], axis=-1)
+
+
+def ramp_gradient(stops):
+    """A ramp as the key's gradient across its whole range."""
+    return _gradient_stops(stops, stops[0][0], stops[-1][0])
 
 
 def _hex(colour):
@@ -100,5 +160,37 @@ def landmarks_key():
             {"label": "Place of power", "colour": _hex(POWER_MARK[0])},
             {"label": "Author landmark", "colour": _hex(AUTHOR_MARK[0])},
             {"label": "Held pass", "colour": _hex(PASS_MARK[0])},
+        ],
+    }
+
+
+def currents_key():
+    """The Ocean currents view's key: the sea-surface anomaly the sea is
+    washed with, and the inks of its warm and cold currents."""
+    limit = CURRENT_ANOMALY_LIMIT_C
+    return {
+        "label": "Sea warmer or colder than its latitude (°C)", "unit": "",
+        "minimum": -limit, "maximum": limit,
+        "gradient": _gradient_stops(CURRENT_ANOMALY_STOPS, -limit, limit), "log": False,
+        "swatches": [
+            {"label": "Warm current", "colour": _hex(CURRENT_WARM_INK)},
+            {"label": "Cold current", "colour": _hex(CURRENT_COLD_INK)},
+        ],
+    }
+
+
+def winds_key():
+    """A Winds view's key: the season's pressure the sheet is washed with,
+    and the inks of its winds and isobars: what the World map's tiles draw
+    as the sheet does. The sheet's H and L letters and its rain stipple are
+    the published picture's alone."""
+    limit = PRESSURE_LIMIT_HPA
+    return {
+        "label": "Pressure above or below average (hPa)", "unit": "",
+        "minimum": -limit, "maximum": limit,
+        "gradient": _gradient_stops(PRESSURE_STOPS, -limit, limit), "log": False,
+        "swatches": [
+            {"label": "Prevailing wind", "colour": _hex(WIND_INK)},
+            {"label": "Isobar, every 4 hPa", "colour": _hex(ISOBAR_INK)},
         ],
     }

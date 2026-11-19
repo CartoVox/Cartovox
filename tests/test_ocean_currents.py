@@ -187,31 +187,29 @@ def test_disabled_sst_transport_does_not_relabel_reference_ice_as_advection():
     assert not c.current_sst_anomaly(ref, ref, ref).any()
 
 
-def test_current_renderer_uses_map_coordinates_and_stops_at_land(monkeypatch):
+def test_current_renderer_uses_map_coordinates_and_stops_at_land(monkeypatch, tmp_path):
     from world import render
     c = make_climate(64, 32)
     current = SimpleNamespace(current_u=np.ones(c.land.shape),
                               current_v=np.ones(c.land.shape),
                               sst_anomaly=np.zeros(c.land.shape))
-    captured = {}
-    class Axes:
-        def pcolormesh(self, *args, **kwargs):
-            return None
-
-        def streamplot(self, x, y, u, v, **kwargs):
-            captured.update(x=x, y=y, u=u, v=v)
-
-    monkeypatch.setattr(render, "_base_fig", lambda grid: (None, Axes()))
-    monkeypatch.setattr(render, "_coast", lambda *args, **kwargs: None)
-    monkeypatch.setattr(render, "_finish", lambda *args, **kwargs: None)
-    render.render_currents(c.g, c.land, current, "unused.png")
-    assert np.all(np.diff(captured["y"]) > 0)
-    np.testing.assert_array_equal(np.ma.getmaskarray(captured["u"]), c.land[::-1])
-    np.testing.assert_array_equal(np.ma.getmaskarray(captured["v"]), c.land[::-1])
-    wet = c.ocean[::-1]
-    np.testing.assert_allclose(captured["v"][wet], 1.)  # Still northward.
-    np.testing.assert_allclose(captured["u"][wet] / captured["v"][wet],
-                               (1 / np.cos(c.g.lat2d[::-1]))[wet])
+    # A metre east spans more longitude toward the poles; north is up the sheet.
+    dx, dy, _speed = render._map_flow(current.current_u, current.current_v)
+    rows, columns = c.land.shape
+    stretch = (columns / 360.0) / (rows / 180.0)
+    np.testing.assert_allclose(dx, stretch / np.maximum(np.cos(c.g.lat2d), 0.1), rtol=1e-5)
+    np.testing.assert_allclose(dy, -1.0)
+    captured = []
+    monkeypatch.setattr(render, "_draw_streamlines",
+                        lambda ink, lines, *args: captured.extend(lines))
+    render.render_currents(c.g, c.land, current, str(tmp_path / "currents.png"))
+    assert captured
+    shore = __import__("world.coastline", fromlist=["sign_field"]).sign_field(c.land)
+    for line in captured:
+        # Every point of every line is at sea, by the drawn coast.
+        assert (render._bilinear(shore, line[:, 0], line[:, 1]) <= 0).all()
+        # Up the sheet and east, as the flow runs.
+        assert line[-1, 1] < line[0, 1]
 
 
 def test_the_gyre_is_solved_directly_whatever_the_sweep_budget():

@@ -1414,6 +1414,9 @@ def _draw(source, view: str, bounds: dict, options: dict):
     if view in _tile_views.FLOW_VIEWS and projection == 'equirectangular':
         # The winds' or currents' arrows, traced at the tile's own pixels.
         paths.extend(_tile_views.flow_paths(source, view, bounds, TILE_SIZE))
+    elif view in _tile_views.FLOW_VIEWS:
+        # Projected: the published sheet's streamlines, projected.
+        paths.extend(_tile_views.projected_flow_paths(source, view, projection, bounds, TILE_SIZE))
     if options["graticule"] and projection == 'equirectangular':
         for lon in range(-180, 181, 30):
             x = (lon + 180) / 360 * bounds["width"] - bounds["x"]

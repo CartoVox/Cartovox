@@ -86,7 +86,7 @@ SHEET_REGISTRY = {
     },
     "currents": {
         "kind": "figure", "file": "11_ocean_currents.png",
-        "fields": ("land", "sst_anomaly", "current_u", "current_v"),
+        "fields": ("land", "elevation", "sst_anomaly", "current_u", "current_v"),
         "note": ("The streamlines are traced again from the saved current "
                  "field, so a few may start a little apart from the "
                  "original sheet's."),
@@ -395,7 +395,7 @@ def _draw_figure(world_dir: str, view_id: str, path: str) -> None:
         climate = SimpleNamespace(**{
             name: np.asarray(field[name], dtype=float)
             for name in ("sst_anomaly", "current_u", "current_v")})
-        render.render_currents(grid, land, climate, path)
+        render.render_currents(grid, land, climate, path, elev=field["elevation"])
     elif view_id == "tides":
         # The same colour ceiling generation chose, from the same field.
         tidal = field["coastal_tidal_range_m"]
