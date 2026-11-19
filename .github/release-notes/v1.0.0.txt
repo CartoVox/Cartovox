@@ -461,8 +461,7 @@ since Delta V16.
   Each choice previews your world and offers two formats. All formats opens
   the complete list. Sculpt keeps the lit terrain at full size under its tools.
   Turn on settlements, landmarks and borders when you want to edit them.
-- Project review opens on decisions about your world. Sheets you could draw
-  appear under Possibilities. Inspecting a biome tells you its local temperature
+- Inspecting a biome tells you its local temperature
   and annual precipitation where both readings are available.
 
 - When you zoom in on the Settlement map, capitals and towns stay on their
@@ -1294,6 +1293,9 @@ since Delta V16.
 
 ## Writing, lore and history
 
+- Project review opens on changes that need your judgment. Story prompts,
+  similarities between generated names and optional atlas sheets are under
+  Possibilities. Each question still opens where you can answer it.
 - Chronicle opens a saved era on its chosen map. A world with an empty
   Chronicle still shows its own ground behind the first page.
 - Read coats of arms in your interface language in the Arms editor, dossiers and Compendium captions.

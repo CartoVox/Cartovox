@@ -32,6 +32,7 @@ def run(body):
       const controller=create({document:{getElementById:node},state,model,fetch:(...args)=>request(...args),
         escapeHtml:String,flush:()=>flush(),openTarget:async(...args)=>targets.push(args)});
       controller.init();controller.init();
+      const showQuestions=()=>node('review-sources').listeners.get('click')({target:{closest:()=>({dataset:{reviewSource:'questions'}})}});
       const follow=()=>node('review-results').listeners.get('click')({target:{closest:()=>({dataset:{reviewItem:JSON.stringify(['questions',{id:'q1'}])}})}});
     '''.replace('CONTROLLER', json.dumps(str(ROOT / 'web/project-review.js'))).replace('MODEL', json.dumps(str(ROOT / 'web/project-review-model.js')))
     result = subprocess.run([NODE, '-e', script + '\n(async()=>{\n' + body + '\n})().catch(e=>{console.error(e);process.exit(1);});'], text=True, capture_output=True, timeout=20)
@@ -46,7 +47,8 @@ def test_old_world_results_cannot_replace_the_reopened_review():
       request=async url=>ok(fixture(url));await controller.open();
       for(const resolve of pending) resolve(ok({}));await first;
       assert.equal(node('review-world').textContent,'Second');
-      assert.match(node('review-results').innerHTML,/Who rules/);
+      assert.doesNotMatch(node('review-results').innerHTML,/Who rules/);
+      showQuestions();assert.match(node('review-results').innerHTML,/Who rules/);
       assert.equal(node('review-source-naming-count').textContent,'0 items');
       node('project-review').listeners.get('cancel')({preventDefault(){}});
       assert.equal(node('review-open').focused,true);
@@ -60,7 +62,8 @@ def test_failed_source_is_visible_and_flush_failure_blocks_only_continuity_and_n
       flush=async()=>false;await controller.open();
       assert.match(node('review-coverage').innerHTML,/Registry unavailable/);
       assert.match(node('review-coverage').innerHTML,/resolve the open manuscript/);
-      assert.match(node('review-results').innerHTML,/Who rules/);
+      assert.doesNotMatch(node('review-results').innerHTML,/Who rules/);
+      showQuestions();assert.match(node('review-results').innerHTML,/Who rules/);
       await follow();assert.equal(targets.length,0);assert.equal(node('project-review').open,true);
       assert.match(node('review-notice').textContent,/resolve the open manuscript/);
       assert.equal(node('review-reload').disabled,false);
@@ -70,7 +73,7 @@ def test_failed_source_is_visible_and_flush_failure_blocks_only_continuity_and_n
 def test_closing_while_flush_is_pending_cancels_the_handoff():
     run('''
       request=async url=>ok(fixture(url));await controller.open();
-      let finish;flush=()=>new Promise(resolve=>{finish=resolve;});const handoff=follow();
+      showQuestions();let finish;flush=()=>new Promise(resolve=>{finish=resolve;});const handoff=follow();
       node('review-close').listeners.get('click')();finish(true);await handoff;
       assert.equal(targets.length,0);assert.equal(node('project-review').open,false);
     ''')
@@ -104,11 +107,12 @@ def test_refresh_can_pick_up_a_world_that_finished_opening_after_the_desk():
       state.activeWorldId='arrived';state.activeWorldData={name:'Arrived'};
       request=async url=>{assert.match(url,/worlds\\/arrived/);return ok(fixture(url));};
       await controller.reload();assert.equal(node('review-world').textContent,'Arrived');
-      assert.match(node('review-results').innerHTML,/Who rules/);
+      assert.doesNotMatch(node('review-results').innerHTML,/Who rules/);
+      showQuestions();assert.match(node('review-results').innerHTML,/Who rules/);
     ''')
 
 
-def test_optional_sheets_have_their_own_list_and_never_inflate_author_decisions():
+def test_generated_prompts_and_optional_sheets_are_discoverable_outside_the_decision_list():
     run('''
       request = async url => {
         const data = fixture(url);
@@ -117,10 +121,10 @@ def test_optional_sheets_have_their_own_list_and_never_inflate_author_decisions(
         return ok(data);
       };
       await controller.open();
-      assert.equal(node('review-all').textContent, 'Your decisions · 1');
-      assert.equal(node('review-possibilities').textContent, 'Possibilities · 1');
+      assert.equal(node('review-all').textContent, 'Your decisions · 0');
+      assert.equal(node('review-possibilities').textContent, 'Possibilities · 2');
       assert.doesNotMatch(node('review-results').innerHTML, /Island chart/);
       node('review-possibilities').listeners.get('click')();
       assert.match(node('review-results').innerHTML, /Island chart/);
-      assert.doesNotMatch(node('review-results').innerHTML, /Who rules/);
+      assert.match(node('review-results').innerHTML, /Who rules/);
     ''')

@@ -39,7 +39,12 @@ def test_symmetric_name_conflicts_are_one_decision_and_locks_are_retained():
         {id:'a',canonical:'Vale',status:'locked',conflicts:[{with:'b',name:'Vail',severity:'high'}]},
         {id:'b',canonical:'Vail',conflicts:[{with:'a',name:'Vale',severity:'high'}],review_warnings:[{message:'Famous match'}]}]}});
       assert.equal(report.items.length,2);assert.match(report.items[0].detail,/author-locked/);
+      assert.equal(report.items[0].optional,false);
       assert.equal(report.items[1].label,'Author decision');
+      const pairs=model.naming({registry:{records:[
+        {id:'a',canonical:'Vale',status:'generated',conflicts:[{with:'b',name:'Vail'},{with:'c',name:'Vala'}]},
+        {id:'b',canonical:'Vail',status:'generated'}, {id:'c',canonical:'Vala',status:'accepted'}]}});
+      assert.deepEqual(pairs.items.map(row=>row.optional),[true,false]);
       assert.throws(()=>model.naming({registry:{}}),/unavailable/);
     ''')
 
@@ -51,7 +56,7 @@ def test_only_saved_answers_count_and_heading_only_is_still_open():
         {id:'two',question:'Who pays?'},{id:'three',question:'Who leaves?'}],
         author_notes:{'answer-one':'A council.',two:'## Who pays?\\n\\n'}},
         lore_overrides:{notes:{three:'The ferryman.'}}});
-      assert.equal(report.items.length,1);assert.equal(report.items[0].target.id,'two');
+      assert.equal(report.items.length,1);assert.equal(report.items[0].target.id,'two');assert.equal(report.items[0].optional,true);
       assert.match(report.note,/2 answered/);
     ''')
 

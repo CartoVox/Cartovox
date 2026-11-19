@@ -32,12 +32,14 @@
   }
   function naming(data) {
     const records = array(data.registry?.records, t('Name registry')), items = [], seen = new Set();
+    const chosen = new Set(records.filter(row => row.status === 'locked' || row.status === 'accepted').map(row => row.id));
     for (const record of records) {
       for (const conflict of record.conflicts || []) {
         const pair = [record.id, conflict.with || conflict.name].sort().join('\u0000');
         if (seen.has(pair)) continue;
         seen.add(pair);
         items.push({source: 'naming', title: `${record.canonical} / ${conflict.name}`,
+          optional: !chosen.has(record.id) && !chosen.has(conflict.with),
           label: conflict.severity === 'high' ? 'High similarity' : 'Similar names',
           detail: `${record.type} · ${record.scope}. ${record.status === 'locked' ? 'This name is author-locked. ' : ''}Review whether these names could confuse a reader.`,
           action: 'Review name', target: {id: record.id}});
@@ -57,7 +59,7 @@
       if (text.startsWith(heading)) text = text.slice(heading.length).trim();
       return !text;
     });
-    return {items: unanswered.map(row => ({source: 'questions', title: row.question,
+    return {items: unanswered.map(row => ({source: 'questions', optional: true, title: row.question,
       label: row.realm_name || 'Open question', detail: row.why_now || 'A decision for the author; no saved answer yet.',
       action: 'Write answer', target: {id: row.id}})),
     note: `${rows.length - unanswered.length} answered · ${unanswered.length} without a saved answer.`};

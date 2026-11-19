@@ -24,9 +24,10 @@
     function render() {
       const all = rows();
       const pending = all.filter(row => !row.optional);
-      const pool = filter === 'possibilities' ? all.filter(row => row.optional) : pending;
-      const visible = pool.filter(row => (filter === 'all' || filter === 'possibilities' || row.source === filter)
-        && `${row.title} ${row.detail} ${row.label}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
+      const possibilities = all.filter(row => row.optional);
+      const pool = filter === 'all' ? pending : filter === 'possibilities' ? possibilities
+        : [...pending, ...possibilities].filter(row => row.source === filter);
+      const visible = pool.filter(row => `${row.title} ${row.detail} ${row.label}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
       const changed = world !== state.activeWorldId;
       const busy = !changed && Object.values(sources).some(row => row.loading);
       const failed = Object.values(sources).filter(row => row.error || row.partial).length;
@@ -36,15 +37,15 @@
       node('reload').disabled = busy || opening;
       node('all').setAttribute('aria-pressed', String(filter === 'all'));
       node('all').textContent = t('Your decisions · {count}', {count: pending.length});
-      node('possibilities').textContent = t('Possibilities · {count}', {count: all.length - pending.length});
+      node('possibilities').textContent = t('Possibilities · {count}', {count: possibilities.length});
       node('possibilities').setAttribute('aria-pressed', String(filter === 'possibilities'));
       for (const [id] of SOURCES) {
-        const source = sources[id], count = source?.items.filter(row => !row.optional).length || 0;
+        const source = sources[id], count = source?.items.length || 0;
         node(`source-${id}`).setAttribute('aria-pressed', String(filter === id));
         node(`source-${id}-count`).textContent = source?.loading ? t('Reading…') : source?.error ? t('Unavailable')
           : source ? `${count === 1 ? t('1 item') : t('{count} items', {count})}${source.partial ? ` · ${t('partial')}` : ''}` : t('Not read');
       }
-      node('coverage').innerHTML = SOURCES.filter(([id]) => filter === 'all' || filter === id || (filter === 'possibilities' && id === 'atlas')).map(([id, label]) => {
+      node('coverage').innerHTML = SOURCES.filter(([id]) => filter === 'all' || filter === id || (filter === 'possibilities' && sources[id]?.items.some(row => row.optional))).map(([id, label]) => {
         const source = sources[id];
         return source && !source.loading ? `<p><strong>${esc(t(label))}.</strong> ${esc(source.error || source.note || '')}</p>` : '';
       }).join('');
@@ -52,7 +53,7 @@
       const resultsHtml = visible.slice(page * 25, (page + 1) * 25).map(row => `<article class="review-item" data-source="${row.source}">
         <div class="review-item-copy"><span class="eyebrow">${esc(row.label)}</span><h3>${esc(row.title)}</h3><p>${esc(row.detail)}</p></div>
         <button type="button" class="btn btn-ghost btn-sm" data-review-item="${esc(key(row))}" ${changed || opening || sources[row.source]?.loading ? 'disabled' : ''}>${esc(row.action)} <span aria-hidden="true">↗</span></button></article>`).join('')
-        || `<p class="review-empty">${esc(busy ? t('Opening the field notes…') : !world ? t('Your world’s unfinished threads will gather here.') : query ? t('No matching items. Try a different name or phrase.') : failed ? t('No items from the reports read so far. Check source coverage below.') : t('No open items in these reports. There is always more to invent.'))}</p>`;
+        || `<p class="review-empty">${esc(busy ? t('Opening the field notes…') : !world ? t('Your world’s unfinished threads will gather here.') : query ? t('No matching items. Try a different name or phrase.') : failed ? t('No items from the reports read so far. Check source coverage below.') : filter === 'all' && possibilities.length ? t('Nothing needs your decision. Explore Possibilities for writing prompts and optional ideas.') : t('No open items in these reports. There is always more to invent.'))}</p>`;
       if (node('results').innerHTML !== resultsHtml) node('results').innerHTML = resultsHtml;
       node('pagination').hidden = visible.length <= 25;
       node('previous').disabled = page === 0;
