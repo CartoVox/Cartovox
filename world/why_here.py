@@ -350,8 +350,11 @@ def build_why_here(cell: Mapping[str, Any]) -> dict[str, Any]:
         koppen = climate.get("koppen") or {}
         targets.append(_target(
             "biome", Text("Biome · {subject}", subject=subject), subject,
-            Text("This biome is a deterministic classification of the saved climate "
-                 "and vegetation fields at the simulation grid scale."),
+            Text("This is {biome}. The average temperature is {temperature}, with {rainfall} of precipitation a year.",
+                 biome=subject, temperature=_number(climate["temperature_annual_c"], " °C", 1),
+                 rainfall=_number(climate["precipitation_annual_mm"], " mm"))
+            if climate.get("temperature_annual_c") is not None and climate.get("precipitation_annual_mm") is not None
+            else Text("The local biome is {biome}.", biome=subject),
             Text("Calculated from simulation"),
             [
                 _evidence(

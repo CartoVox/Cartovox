@@ -1,6 +1,7 @@
 """A child map's illustrated hex map carries its pins, and the Pins toggle
 takes them off again (Delta V9 tester round: "toggle seeing pins on the hex
 maps")."""
+from tests.e2e.map_shell import open_world_export_formats
 import io
 import json
 
@@ -12,7 +13,7 @@ pytestmark = pytest.mark.e2e
 
 
 def _open_setup(page):
-    page.locator('#btn-export-dropdown').click()
+    open_world_export_formats(page)
     page.locator('#btn-dl-hexcrawl').click()
     expect(page.locator('#hexcrawl-modal')).to_be_visible()
     page.locator('#hexcrawl-region').select_option('child:west')

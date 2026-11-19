@@ -1,5 +1,6 @@
 """Saved tectonics, Weather icon and usable class controls in the real app."""
 
+from tests.e2e.map_shell import open_world_export_formats
 import json
 import shutil
 
@@ -297,7 +298,7 @@ def test_printable_terrain_setup_downloads_a_closed_solid(atlas_page):
 
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.locator("#btn-export-dropdown").click()
+    open_world_export_formats(page)
     page.locator("#btn-dl-print-stl").click()
     modal = page.locator("#print-stl-modal")
     modal.wait_for(state="visible")
@@ -345,7 +346,7 @@ def test_printable_globe_downloads_a_closed_sphere(atlas_page):
 
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.locator("#btn-export-dropdown").click()
+    open_world_export_formats(page)
     page.locator("#btn-dl-print-stl").click()
     modal = page.locator("#print-stl-modal")
     modal.wait_for(state="visible")
@@ -416,7 +417,7 @@ def test_hexcrawl_setup_downloads_the_sheet(atlas_page):
 
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.locator("#btn-export-dropdown").click()
+    open_world_export_formats(page)
     page.locator("#btn-dl-hexcrawl").click()
     page.locator("#hexcrawl-modal").wait_for(state="visible")
     plan = page.locator("#hexcrawl-plan")
@@ -447,7 +448,7 @@ def test_hexcrawl_setup_paints_the_illustrated_hex_map(atlas_page):
 
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.locator("#btn-export-dropdown").click()
+    open_world_export_formats(page)
     page.locator("#btn-dl-hexcrawl").click()
     page.locator("#hexcrawl-modal").wait_for(state="visible")
     assert page.locator("#hexcrawl-illustrated").is_hidden()

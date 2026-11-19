@@ -119,9 +119,9 @@ def test_overlay_preferences_are_world_scoped_and_drop_unknown_categories():
         "enabled": True,
         "categories": ["capitals"],
         # Whether the landmarks stay on the map in Sculpt is remembered
-        # with the world's other overlay choices; on unless turned off.
+        # with the world's other overlay choices. A new Sculpt view starts clear.
         "writes": [["cartovox.loreOverlay.world_7", {
-            "enabled": True, "categories": ["capitals"], "sculpt": True,
+            "enabled": True, "categories": ["capitals"], "sculpt": False,
             'lettering':dict(text=True,icons=True,fixedSize=True,textSize=1,iconSize=1),
             "known": ["capitals", "wonders"],
             "realm_enabled": True, "realm_categories": ["capitals"],

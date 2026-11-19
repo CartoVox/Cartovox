@@ -1,4 +1,5 @@
 """The existing hexcrawl setup delivers portable hex and child-map editions."""
+from tests.e2e.map_shell import open_world_export_formats
 import base64
 import hashlib
 import io
@@ -29,7 +30,7 @@ def test_hexcrawl_and_regional_vtt_bundles(atlas_page, tmp_path, theme):
     outputs = []
     for reference in (False, True):
         for kind in ('dd2vtt', 'foundry', 'atlas'):
-            page.locator('#btn-export-dropdown').click()
+            open_world_export_formats(page)
             page.locator('#btn-dl-hexcrawl').click()
             expect(page.locator('#hexcrawl-modal')).to_be_visible()
             page.locator('#hexcrawl-format').select_option(kind)
@@ -87,7 +88,7 @@ def test_hexcrawl_and_regional_vtt_bundles(atlas_page, tmp_path, theme):
 def test_a_flat_top_hexcrawl_reaches_foundry_as_a_flat_top_grid(atlas_page, tmp_path):
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.locator('#btn-export-dropdown').click()
+    open_world_export_formats(page)
     page.locator('#btn-dl-hexcrawl').click()
     expect(page.locator('#hexcrawl-modal')).to_be_visible()
     page.locator('#hexcrawl-format').select_option('foundry')

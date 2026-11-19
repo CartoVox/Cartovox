@@ -1,4 +1,5 @@
 """Downloaded sheets and VTT facts agree with the selected picture paths."""
+from tests.e2e.map_shell import open_world_export_formats
 import hashlib
 import json
 import os
@@ -28,7 +29,7 @@ def test_downloaded_river_notes_follow_drawn_paths(atlas_page, tmp_path, mode):
     atlas_page.open_fixture_world()
     downloaded = {}
     for kind in ('sheet', 'dd2vtt'):
-        page.locator('#btn-export-dropdown').click()
+        open_world_export_formats(page)
         page.locator('#btn-dl-hexcrawl').click()
         expect(page.locator('#hexcrawl-modal')).to_be_visible()
         page.locator('#hexcrawl-region').select_option('world' if mode == 'world' else 'child:west')

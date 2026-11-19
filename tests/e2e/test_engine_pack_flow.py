@@ -4,6 +4,7 @@ From the World map's Export menu the dialog offers each engine's own
 heightmap sizes, tiles only for Unreal, and downloads the zip; from a
 continent map's Export menu it downloads that continent's pack.
 """
+from tests.e2e.map_shell import open_world_export_formats
 import shutil
 import zipfile
 
@@ -19,7 +20,7 @@ pytestmark = pytest.mark.e2e
 def test_the_world_map_downloads_an_unreal_pack_in_tiles(atlas_page, tmp_path):
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.locator('#btn-export-dropdown').click()
+    open_world_export_formats(page)
     page.locator('#export-dropdown-menu').wait_for(state='visible')
     page.locator('#btn-dl-engine-pack').click()
     dialog = page.locator('#engine-pack')

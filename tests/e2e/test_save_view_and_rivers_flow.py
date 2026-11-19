@@ -20,6 +20,7 @@ shown)".
 
 from __future__ import annotations
 
+from tests.e2e.map_shell import open_world_export_formats
 import base64
 import io
 import json
@@ -106,6 +107,7 @@ def test_the_chip_on_screen_saves_the_grid_only_while_it_is_on(atlas_page, tmp_p
 
     # The Stretched chip: the one projection the export could not make.
     page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    open_world_export_formats(page)
     chip = page.locator("#btn-dl-stretched")
     assert chip.get_attribute("aria-current") == "true"
     assert "on screen" in chip.evaluate("el => getComputedStyle(el, '::after').content")
@@ -119,6 +121,7 @@ def test_the_chip_on_screen_saves_the_grid_only_while_it_is_on(atlas_page, tmp_p
     # The author's own 30 degree squares, saved because they are on.
     page.evaluate("AtlasMapExtras.instance.applyGrid({mode: 'square', size: {square: '30', hex: '1000'}})")
     page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    open_world_export_formats(page)
     assert chip.get_attribute("aria-label") == "Current map as shown: Stretched, 30° grid"
     _name, gridded = _download(page, "btn-dl-stretched", tmp_path)
     assert gridded.shape == viewed.shape
@@ -136,6 +139,7 @@ def test_the_chip_on_screen_saves_the_grid_only_while_it_is_on(atlas_page, tmp_p
 
     # A chip for another projection draws its own sheet, as it always did.
     page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    open_world_export_formats(page)
     assert page.locator("#btn-dl-equal-earth").get_attribute("aria-current") is None
     name, _equal_earth = _download(page, "btn-dl-equal-earth", tmp_path)
     assert name.endswith("_equal_earth.png"), name
@@ -150,6 +154,7 @@ def test_the_chip_on_screen_keeps_the_turn(atlas_page, tmp_path):
             if "/scaled-map?" in request.url or "/file/" in request.url else None)
     page.evaluate('AtlasMapProjection.setCentre(90); document.dispatchEvent(new CustomEvent("cartovox:map-turned"))')
     page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    open_world_export_formats(page)
     chip = page.locator("#btn-dl-stretched")
     assert chip.get_attribute("aria-label") == "Current map as shown: Stretched, turned 90° E"
     assert chip.get_attribute("data-tip") == "Current map as shown: Stretched, turned 90° E"
@@ -168,6 +173,7 @@ def test_the_chip_on_screen_carries_the_borders_while_they_show(atlas_page, tmp_
     atlas_page.open_fixture_world()
     _choose_projection(page, "equirectangular")
     page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    open_world_export_formats(page)
     _name, plain = _download(page, "btn-dl-stretched", tmp_path)
 
     # The realms' borders alone, from Map appearance's Borders and places.
@@ -195,6 +201,7 @@ def test_the_chip_on_screen_carries_the_borders_while_they_show(atlas_page, tmp_
       '#lore-map-overlay .lore-route.is-realm_borders')?.getAttribute('d') || '')""")
     page.locator("#map-view-menu > summary").click()
     page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    open_world_export_formats(page)
     assert page.locator("#btn-dl-stretched").get_attribute("aria-label") == (
         "Current map as shown: Stretched, borders and places")
     _name, bordered = _download(page, "btn-dl-stretched", tmp_path)
@@ -257,6 +264,7 @@ def test_the_export_menu_marks_and_saves_the_projection_on_screen(atlas_page, tm
     # Robinson: the warped sheet the screen shows, not a stretched one.
     _choose_projection(page, "robinson")
     page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    open_world_export_formats(page)
     assert page.locator("#btn-dl-robinson").get_attribute("aria-current") == "true"
     assert page.locator("#btn-dl-stretched").get_attribute("aria-current") is None
     assert page.locator("#btn-dl-mercator-shown").is_hidden()
@@ -278,6 +286,7 @@ def test_mercator_on_screen_saves_the_three_by_two_sheet(atlas_page, tmp_path):
       return image.naturalWidth / image.naturalHeight;
     }""")
     page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    open_world_export_formats(page)
     shown = page.locator("#btn-dl-mercator-shown")
     square = page.locator("#btn-dl-mercator")
     assert shown.is_visible() and shown.text_content().strip() == "Mercator (as shown)"
@@ -291,6 +300,7 @@ def test_mercator_on_screen_saves_the_three_by_two_sheet(atlas_page, tmp_path):
     ratio = mercator.shape[1] / mercator.shape[0]
     assert abs(ratio - 1.5) < 0.02 and abs(ratio - shown_ratio) < 0.02, (ratio, shown_ratio)
     page.evaluate("document.getElementById('btn-export-dropdown').click()")
+    open_world_export_formats(page)
     _name, web = _download(page, "btn-dl-mercator", tmp_path)
     assert abs(web.shape[1] / web.shape[0] - 1.0) < 0.02, web.shape
 

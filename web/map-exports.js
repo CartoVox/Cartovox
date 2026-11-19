@@ -323,6 +323,29 @@
         if (initialized) return controller;
         initialized = true;
         context.setupMapCatalog?.();
+        const menu = node('export-dropdown-menu');
+        listen(menu, 'click', event => {
+          const action = event.target.closest?.('[data-export-format]');
+          if (action) node(action.dataset.exportFormat)?.click();
+        });
+        for (const fold of menu?.querySelectorAll?.('details[name="export-intent"]') || []) {
+          listen(fold, 'toggle', () => {
+            fold.querySelector('summary').setAttribute('aria-expanded', String(fold.open));
+            if (!menuOpen()) return;
+            if (fold.open) {
+              const image = fold.querySelector('.export-intent-preview');
+              if (image) {
+                const view = state.mapCatalog?.find(row => row.id === (fold.dataset.previewView || state.activeLayer));
+                const src = globalThis.AtlasMapCatalog?.thumbnailUrl?.(state.activeWorldId, view)
+                  || node('active-map-img')?.currentSrc;
+                image.hidden = !src;
+                if (src) image.src = src;
+              }
+            }
+            placeMenu(); shadeMenu();
+          });
+        }
+
         listen(node('btn-dl-rebuild-map'), 'click', event => {
           event.preventDefault();
           const id = requireWorld(t('Rebuild map needs a saved world'), t('Open a saved world first.'));
@@ -490,6 +513,7 @@
         if (!menu?.classList) return;
         const opening = menu.classList.contains('hidden');
         if (opening) {
+          for (const fold of menu.querySelectorAll?.('details[name="export-intent"][open]') || []) fold.open = false;
           offerViewSvg();
           offerIceBed();
           markCurrentProjection();
@@ -506,6 +530,7 @@
          closes it. */
       function closeMenu(event) {
         const target = event?.target;
+        if (target?.closest?.('[data-export-fold]')) return;
         if (target?.closest?.('#export-dropdown-menu')
             && !target.closest('[role="menuitem"], [data-capability-task]')) return;
         node('export-dropdown-menu')?.classList?.add('hidden');

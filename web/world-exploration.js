@@ -139,7 +139,7 @@
           // Every category the author has been offered, so one added later
           // arrives with its own default rather than unticked.
           known: Array.from(state.loreOverlayKnown || []),
-          sculpt: state.sculptLandmarks !== false,
+          sculpt: state.sculptLandmarks === true,
           realm_enabled: state.realmOverlayEnabled !== false,
           realm_categories: Array.from(state.realmOverlayCategories || politicalDefaults('realms')),
           political: Object.fromEntries(['states', 'counties'].map(view => [view, {
@@ -193,7 +193,7 @@
         }
         state[`${key}OverlayCategories`] = categories;
       }
-      state.sculptLandmarks = saved?.sculpt !== false;
+      state.sculptLandmarks = saved?.sculpt === true;
     }
 
     function refreshLoreOverlayVisibility() {

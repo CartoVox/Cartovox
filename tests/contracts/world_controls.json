@@ -451,6 +451,7 @@
     "editor-wall-class": "MODE:sculpt",
     "editor-wall-name": "MODE:sculpt",
     "erosion-divisor": "NESTED:btn-erosion-lab",
+    "export-all-formats": "MODE:export",
     "feature-selection-clear": "MODE:sculpt",
     "feature-selection-clear-realms": "MODE:sculpt",
     "feature-selection-expand": "MODE:sculpt",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from tests.e2e.map_shell import open_world_export_formats
 import pytest
 
 from test_sculptor_keeps_view_flow import MIDDLE
@@ -188,7 +189,7 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
 
     menu = page.locator("#export-dropdown-menu")
     assert not menu.is_visible()
-    page.locator("#btn-export-dropdown").click()
+    open_world_export_formats(page)
     menu.wait_for(state="visible")
     assert page.locator("#btn-export-dropdown").get_attribute(
         "aria-expanded") == "true"
@@ -240,7 +241,7 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
     # pack (4d00d7b9) and {z}/{x}/{y} map tiles (2384cef3); 40 with the
     # Planet picture (3168227b) and the treasure map handout (21ea30c2); 41
     # with the game engine terrain pack (23907a92).
-    assert menu.get_by_role("menuitem").count() == 41
+    assert menu.locator("#export-all-formats .export-menu-columns").get_by_role("menuitem").count() == 41
     assert menu.get_by_role("menuitemcheckbox", name="Greyscale").get_attribute(
         "aria-checked") == "false"
     assert not page.locator("#btn-dl-view-svg").is_visible()

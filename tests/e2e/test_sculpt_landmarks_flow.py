@@ -50,6 +50,9 @@ def open_select(atlas_page, projection='equirectangular'):
     atlas_page.open_fixture_world()
     choose_projection(page, projection)
     raise_sculptor(page)
+    toggle = page.locator('#editor-show-landmarks')
+    assert not toggle.is_checked()
+    toggle.check()
     page.get_by_label('Sculpt tool', exact=True).select_option('select')
     # Clear the map of the panel, keeping the tool: on a phone the panel
     # covers the whole sheet.

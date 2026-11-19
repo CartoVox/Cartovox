@@ -10,8 +10,8 @@
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const SOURCES = [
-    ['atlas', 'Atlas sheets', 'atlas'], ['naming', 'Names', 'lore'],
-    ['continuity', 'Continuity', 'chronicle'], ['questions', 'Author questions', 'search'],
+    ['questions', 'Author questions', 'search'], ['continuity', 'Continuity', 'chronicle'],
+    ['naming', 'Names', 'lore'], ['atlas', 'Atlas sheets', 'atlas'],
   ];
   function create({document: doc, state, fetch: request, escapeHtml: esc, model, flush, openTarget}) {
     const node = id => doc.getElementById(`review-${id}`);
@@ -22,24 +22,29 @@
     const key = row => JSON.stringify([row.source, row.target]);
     const rows = () => SOURCES.flatMap(([id]) => sources[id]?.items || []);
     function render() {
-      const all = rows(), visible = all.filter(row => (filter === 'all' || row.source === filter)
+      const all = rows();
+      const pending = all.filter(row => !row.optional);
+      const pool = filter === 'possibilities' ? all.filter(row => row.optional) : pending;
+      const visible = pool.filter(row => (filter === 'all' || filter === 'possibilities' || row.source === filter)
         && `${row.title} ${row.detail} ${row.label}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
       const changed = world !== state.activeWorldId;
       const busy = !changed && Object.values(sources).some(row => row.loading);
       const failed = Object.values(sources).filter(row => row.error || row.partial).length;
       node('status').textContent = changed ? t('The active world changed. Refresh reports to review it.') : !world ? t('Open a saved world, then refresh reports to review it.') : busy ? t('Reading saved reports…')
-        : failed ? t('{count} items to consider · {failed} sources need another look. Decisions stay in their original tools.', {count: all.length, failed})
-          : t('{count} items to consider. Decisions stay in their original tools.', {count: all.length});
+        : failed ? t('{count} items to consider · {failed} sources need another look. Decisions stay in their original tools.', {count: pending.length, failed})
+          : t('{count} items to consider. Decisions stay in their original tools.', {count: pending.length});
       node('reload').disabled = busy || opening;
       node('all').setAttribute('aria-pressed', String(filter === 'all'));
-      node('all').textContent = t('All · {count}', {count: all.length});
+      node('all').textContent = t('Your decisions · {count}', {count: pending.length});
+      node('possibilities').textContent = t('Possibilities · {count}', {count: all.length - pending.length});
+      node('possibilities').setAttribute('aria-pressed', String(filter === 'possibilities'));
       for (const [id] of SOURCES) {
-        const source = sources[id], count = source?.items.length || 0;
+        const source = sources[id], count = source?.items.filter(row => !row.optional).length || 0;
         node(`source-${id}`).setAttribute('aria-pressed', String(filter === id));
         node(`source-${id}-count`).textContent = source?.loading ? t('Reading…') : source?.error ? t('Unavailable')
           : source ? `${count === 1 ? t('1 item') : t('{count} items', {count})}${source.partial ? ` · ${t('partial')}` : ''}` : t('Not read');
       }
-      node('coverage').innerHTML = SOURCES.filter(([id]) => filter === 'all' || filter === id).map(([id, label]) => {
+      node('coverage').innerHTML = SOURCES.filter(([id]) => filter === 'all' || filter === id || (filter === 'possibilities' && id === 'atlas')).map(([id, label]) => {
         const source = sources[id];
         return source && !source.loading ? `<p><strong>${esc(t(label))}.</strong> ${esc(source.error || source.note || '')}</p>` : '';
       }).join('');
@@ -105,6 +110,7 @@
       if (world !== state.activeWorldId) { filter = 'all'; query = ''; node('search').value = ''; page = 0; }
       world = state.activeWorldId;
       node('world').textContent = state.activeWorldData?.name || t('Your world');
+      filter = 'all'; query = ''; page = 0; node('search').value = '';
       dialog().showModal();
       await reload();
     }
@@ -136,6 +142,7 @@
       on(dialog(), 'cancel', event => { event.preventDefault(); close(); });
       on(node('search'), 'input', event => { query = event.target.value.trim(); page = 0; render(); });
       on(node('all'), 'click', () => { filter = 'all'; page = 0; render(); });
+      on(node('possibilities'), 'click', () => { filter = 'possibilities'; page = 0; render(); });
       on(node('sources'), 'click', event => { const id = event.target.closest('[data-review-source]')?.dataset.reviewSource; if (id) { filter = id; page = 0; render(); } });
       on(node('results'), 'click', event => { const button = event.target.closest('[data-review-item]'); if (button) return follow(button.dataset.reviewItem); });
       on(node('previous'), 'click', () => { page -= 1; render(); node('results').scrollTop = 0; });

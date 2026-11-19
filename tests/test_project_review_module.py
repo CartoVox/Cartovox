@@ -106,3 +106,21 @@ def test_refresh_can_pick_up_a_world_that_finished_opening_after_the_desk():
       await controller.reload();assert.equal(node('review-world').textContent,'Arrived');
       assert.match(node('review-results').innerHTML,/Who rules/);
     ''')
+
+
+def test_optional_sheets_have_their_own_list_and_never_inflate_author_decisions():
+    run('''
+      request = async url => {
+        const data = fixture(url);
+        if (url.endsWith('/plates')) data.atlas_freshness_by_lettering.named.plates = [
+          {file:'islands', title:'Island chart', status:'not_drawn'}];
+        return ok(data);
+      };
+      await controller.open();
+      assert.equal(node('review-all').textContent, 'Your decisions · 1');
+      assert.equal(node('review-possibilities').textContent, 'Possibilities · 1');
+      assert.doesNotMatch(node('review-results').innerHTML, /Island chart/);
+      node('review-possibilities').listeners.get('click')();
+      assert.match(node('review-results').innerHTML, /Island chart/);
+      assert.doesNotMatch(node('review-results').innerHTML, /Who rules/);
+    ''')

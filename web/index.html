@@ -3992,7 +3992,7 @@
                     <div class="sculpt-landmarks" id="sculpt-landmarks">
                       <label class="sculpt-inline-check"
                              title="Draw the Landmarks overlay while sculpting. In Select, hover a marker for its name, click it to select, or drag a settlement to move it." data-i18n-attrs="title">
-                        <input type="checkbox" id="editor-show-landmarks" checked>
+                        <input type="checkbox" id="editor-show-landmarks">
                         <span data-i18n="Show settlements, landmarks and borders">Show settlements, landmarks and borders</span>
                       </label>
                       <details class="sculpt-landmark-kinds" id="sculpt-landmark-kinds">
@@ -6066,6 +6066,34 @@
                       </p>
                       <p class="export-disc-note" data-i18n="A disc's own maps and large exports are in its map's Export, beside Grid, and its plates in Atlas.">A disc's own maps and large exports are in its map's Export, beside Grid, and its plates in Atlas.</p>
                       <div class="export-menu-scroll">
+                        <div class="export-intents">
+                          <details class="export-intent" name="export-intent">
+                            <summary data-export-fold role="menuitem" aria-expanded="false" data-i18n="Print a poster">Print a poster</summary>
+                            <img class="export-intent-preview" alt="" hidden>
+                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-large-map"><span class="export-item-title" data-i18n="Large map">Large map</span><span class="export-badge">PNG · SVG · PDF</span></button>
+                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-atlas-pdf"><span class="export-item-title" data-i18n="Bound atlas">Bound atlas</span><span class="export-badge">PDF</span></button>
+                          </details>
+                          <details class="export-intent" data-preview-view="realms" name="export-intent">
+                            <summary data-export-fold role="menuitem" aria-expanded="false" data-i18n="Play at the table">Play at the table</summary>
+                            <img class="export-intent-preview" alt="" hidden>
+                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-hexcrawl"><span class="export-item-title" data-i18n="Hexcrawl or hex map">Hexcrawl or hex map</span><span class="export-badge">ZIP · PNG</span></button>
+                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-foundry-module"><span class="export-item-title" data-i18n="Foundry world module">Foundry world module</span><span class="export-badge">ZIP</span></button>
+                          </details>
+                          <details class="export-intent" data-preview-view="relief" name="export-intent">
+                            <summary data-export-fold role="menuitem" aria-expanded="false" data-i18n="Game engines and GIS">Game engines and GIS</summary>
+                            <img class="export-intent-preview" alt="" hidden>
+                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-engine-pack"><span class="export-item-title" data-i18n="Game engine pack">Game engine pack</span><span class="export-badge">ZIP</span></button>
+                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-gpkg"><span class="export-item-title" data-i18n="Map features in layers">Map features in layers</span><span class="export-badge">GPKG</span></button>
+                          </details>
+                          <details class="export-intent" data-preview-view="natural_colour" name="export-intent">
+                            <summary data-export-fold role="menuitem" aria-expanded="false" data-i18n="Back up this world">Back up this world</summary>
+                            <img class="export-intent-preview" alt="" hidden>
+                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-project-backup"><span class="export-item-title" data-i18n="Complete project backup">Complete project backup</span><span class="export-badge">CARTOVOX</span></button>
+                            <button type="button" role="menuitem" class="export-item" data-export-format="btn-dl-rebuild-map"><span class="export-item-title" data-i18n="Rebuild map">Rebuild map</span><span class="export-badge">NPZ</span></button>
+                          </details>
+                        </div>
+                        <details class="export-formats" name="export-intent" id="export-all-formats">
+                          <summary data-export-fold role="menuitem" aria-expanded="false" data-i18n="All formats">All formats</summary>
                         <div class="export-menu-columns">
                           <div class="export-menu-column">
                             <section class="export-group" role="group" aria-labelledby="export-group-pictures">
@@ -6330,6 +6358,7 @@
                             </section>
                           </div>
                         </div>
+                        </details>
                       </div>
                       <p class="export-menu-more" aria-hidden="true" data-i18n="More formats below">More formats below</p>
                     </div>
@@ -11094,6 +11123,7 @@
       <button type="button" id="review-source-atlas" data-review-source="atlas" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-atlas"/></svg><span data-i18n="Atlas sheets">Atlas sheets<small id="review-source-atlas-count" data-i18n="Not read">Not read</small></span></button><button type="button" id="review-source-naming" data-review-source="naming" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-compendium"/></svg><span data-i18n="Names">Names<small id="review-source-naming-count" data-i18n="Not read">Not read</small></span></button><button type="button" id="review-source-continuity" data-review-source="continuity" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-chronicle"/></svg><span data-i18n="Continuity">Continuity<small id="review-source-continuity-count" data-i18n="Not read">Not read</small></span></button><button type="button" id="review-source-questions" data-review-source="questions" aria-pressed="false" class="review-source"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="Author questions">Author questions<small id="review-source-questions-count" data-i18n="Not read">Not read</small></span></button>
     </div>
     <div class="review-toolbar"><button type="button" id="review-all" class="btn btn-ghost btn-sm" aria-pressed="true" data-i18n="All">All</button>
+      <button type="button" id="review-possibilities" class="btn btn-ghost btn-sm" aria-pressed="false"></button>
       <p id="review-status" role="status"></p><button type="button" id="review-reload" class="btn btn-ghost btn-sm" data-i18n="Refresh reports">Refresh reports</button></div>
     <input type="search" id="review-search" aria-label="Find a review item" placeholder="Find a name, sheet, question, or passage…" data-i18n-attrs="aria-label placeholder">
     <p id="review-notice" role="alert"></p>

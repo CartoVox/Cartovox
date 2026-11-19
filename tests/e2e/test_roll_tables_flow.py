@@ -1,4 +1,5 @@
 """Campaign story tables keep edits and export real native Foundry documents."""
+from tests.e2e.map_shell import open_world_export_formats
 import hashlib
 import json
 import os
@@ -75,7 +76,7 @@ def test_campaign_roll_tables_edit_roll_reload_and_export(atlas_page, tmp_path, 
     # The world module carries the same native edition; no simulation data
     # or author note is changed by either export.
     atlas_page.open_tab('studio')
-    page.locator('#btn-export-dropdown').click()
+    open_world_export_formats(page)
     with page.expect_download(timeout=30000) as event:
         page.locator('#btn-dl-foundry-module').click()
     archive_path = tmp_path / 'world.zip'; event.value.save_as(str(archive_path))

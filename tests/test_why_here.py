@@ -57,6 +57,8 @@ def test_why_here_builds_all_six_selectable_subjects_with_linked_evidence():
         "settlement", "biome", "resource", "rainfall", "route",
         "place_of_power",
     }
+    assert "13.4 °C" in by_id["biome"]["summary"]
+    assert "940 mm" in by_id["biome"]["summary"]
     assert by_id["settlement"]["subject"] == "Namar"
     assert by_id["route"]["subject"] == "Copper Road"
     assert by_id["place_of_power"]["subject"] == "The River Door"

@@ -18,6 +18,7 @@ one at every viewport; `scan` is the same measurement it used.
 
 from __future__ import annotations
 
+from tests.e2e.map_shell import open_world_export_formats
 import os
 from pathlib import Path
 from typing import Callable
@@ -245,7 +246,7 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
                                ("btn-dl-atlas-pdf", "atlas-pdf-modal"),
                                ("btn-dl-hexcrawl", "hexcrawl-modal"),
                                ("btn-dl-print-stl", "print-stl-modal")):
-            page.locator("#btn-export-dropdown").click()
+            open_world_export_formats(page)
             page.locator(f"#{control}").click()
             page.locator(f"#{modal}").wait_for(state="visible")
             sweep.scan(f"export-{control}")

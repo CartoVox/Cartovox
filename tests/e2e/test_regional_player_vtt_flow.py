@@ -1,4 +1,5 @@
 """Download players' gridless references through the real export controls."""
+from tests.e2e.map_shell import open_world_export_formats
 import hashlib
 import json
 import os
@@ -21,7 +22,7 @@ def test_players_copy_reference_downloads_and_option_layout(atlas_page, tmp_path
     evidence = Path(os.environ.get('ATLAS_E2E_ARTIFACTS', '/tmp/regional-player-vtt')) / atlas_page.viewport['name']
     evidence.mkdir(parents=True, exist_ok=True)
     for kind in ('dd2vtt', 'foundry', 'atlas'):
-        page.locator('#btn-export-dropdown').click()
+        open_world_export_formats(page)
         page.locator('#btn-dl-hexcrawl').click()
         page.locator('#hexcrawl-format').select_option(kind)
         page.locator('#hexcrawl-vtt-map').select_option('reference')
@@ -45,7 +46,7 @@ def test_players_copy_reference_downloads_and_option_layout(atlas_page, tmp_path
         assert b'Secret ley well' not in content and b'Hidden story marker' not in content
         assert b'Public sea' in content and b'OCEAN_SECRET_REASON' not in content
     # Existing PNG / hexcrawl controls still show or hide the option appropriately.
-    page.locator('#btn-export-dropdown').click()
+    open_world_export_formats(page)
     page.locator('#btn-dl-hexcrawl').click()
     page.locator('#hexcrawl-format').select_option('png')
     page.locator('#hexcrawl-region').select_option('world')

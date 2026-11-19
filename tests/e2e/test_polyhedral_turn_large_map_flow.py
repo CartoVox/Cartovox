@@ -7,6 +7,7 @@ every overlay and reading follows it. Export › Large map… then draws the
 whole world, opening on the projection on screen.
 """
 
+from tests.e2e.map_shell import open_world_export_formats
 import pytest
 from PIL import Image
 
@@ -49,7 +50,7 @@ def test_turn_the_polyhedral_map_then_export_the_whole_world(atlas_page):
 
     # Export › Large map… for the whole world, opening on the turned sheet.
     page.keyboard.press("Escape")
-    page.locator("#btn-export-dropdown").click()
+    open_world_export_formats(page)
     page.locator("#export-dropdown-menu").wait_for(state="visible")
     page.locator("#btn-dl-large-map").click()
     panel = page.locator("#world-large-map")

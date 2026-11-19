@@ -6,6 +6,7 @@ icosahedron's twenty faces in the World map, then exports the hex-gridded
 sheet as a PNG of the look on screen and as an SVG with glue tabs.
 """
 
+from tests.e2e.map_shell import open_world_export_formats
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -18,7 +19,7 @@ INKSCAPE = "{http://www.inkscape.org/namespaces/inkscape}"
 
 
 def _open_setup(page):
-    page.locator("#btn-export-dropdown").click()
+    open_world_export_formats(page)
     page.locator("#export-dropdown-menu").wait_for(state="visible")
     page.locator("#btn-dl-polyhedral-map").click()
     modal = page.locator("#polyhedral-map-modal")

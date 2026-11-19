@@ -21,8 +21,8 @@
       for (const plate of array(reports[variant].plates, t('Sheet freshness'))) {
         examined += 1;
         if (plate.status === 'current') continue;
-        const label = {older: 'Needs refresh', unknown: 'Unverified', not_drawn: 'Not drawn'}[plate.status] || 'Unverified';
-        items.push({source: 'atlas', title: plate.title || plate.file, label,
+        const label = {older: 'Needs refresh', unknown: 'Unverified', not_drawn: 'Optional sheet'}[plate.status] || 'Unverified';
+        items.push({source: 'atlas', title: plate.title || plate.file, label: t(label), optional: plate.status === 'not_drawn',
           detail: `${variant === 'named' ? 'Labeled' : 'No labels'} · ${plate.reason || 'Open the sheet to review its saved inputs.'}`,
           action: plate.status === 'not_drawn' ? 'Drawing options' : 'Review sheet',
           target: {file: plate.file, variant, missing: plate.status === 'not_drawn'}});

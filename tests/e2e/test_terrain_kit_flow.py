@@ -1,4 +1,5 @@
 """Terrain kit is a visible map export that downloads aligned saved fields."""
+from tests.e2e.map_shell import open_world_export_formats
 import io
 import json
 import zipfile
@@ -14,7 +15,7 @@ pytestmark = pytest.mark.e2e
 def test_terrain_kit_download_from_map_menu(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.locator('#btn-export-dropdown').click()
+    open_world_export_formats(page)
     page.locator('#export-dropdown-menu').wait_for(state='visible')
     atlas_page.failures.ignore_navigation_aborts = True
     with page.expect_download(timeout=120_000) as caught:

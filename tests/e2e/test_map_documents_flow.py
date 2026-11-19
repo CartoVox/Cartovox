@@ -1,4 +1,5 @@
 """Project documents persist through browser storage loss and version changes."""
+from tests.e2e.map_shell import open_world_export_formats
 import json
 from pathlib import Path
 
@@ -80,7 +81,7 @@ def test_map_documents_reopen_copy_restore_and_backup(atlas_page, tmp_path):
     # Export goes through the normal download UI and waits for the latest edits.
     page.locator('#map-document-name').fill('Ready for backup')
     page.locator('#render-studio > summary').click()
-    page.locator('#btn-export-dropdown').click()
+    open_world_export_formats(page)
     atlas_page.failures.ignore_navigation_aborts = True  # attachment downloads cancel their navigation
     with page.expect_download() as download:
         page.locator('#btn-dl-project-backup').click()

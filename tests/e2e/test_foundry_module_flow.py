@@ -1,4 +1,5 @@
 """The World export menu downloads a real offline Foundry module."""
+from tests.e2e.map_shell import open_world_export_formats
 import hashlib
 import json
 import os
@@ -18,7 +19,7 @@ def test_foundry_world_module_download(atlas_page, tmp_path, theme):
     atlas_page.open_fixture_world()
     archive_path = atlas_page.server.world_dir / 'world_data.npz'
     before = hashlib.sha256(archive_path.read_bytes()).hexdigest()
-    page.locator('#btn-export-dropdown').click()
+    open_world_export_formats(page)
     menu = page.locator('#export-dropdown-menu')
     menu.wait_for(state='visible')
     report = Path(os.environ.get('ATLAS_E2E_ARTIFACTS', '/tmp/cartovox-e05-browser'))

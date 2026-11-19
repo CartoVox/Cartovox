@@ -1,6 +1,7 @@
 """A refined child map's hex outputs read its refinement: the hexcrawl sheet,
 the illustrated hex map and a VTT bundle's hex notes describe one map, river
 for river (Delta V9: hex terrain, lakes and rivers from the refinement)."""
+from tests.e2e.map_shell import open_world_export_formats
 import json
 import zipfile
 
@@ -12,7 +13,7 @@ pytestmark = pytest.mark.e2e
 
 
 def _setup(page, kind):
-    page.locator('#btn-export-dropdown').click()
+    open_world_export_formats(page)
     page.locator('#btn-dl-hexcrawl').click()
     expect(page.locator('#hexcrawl-modal')).to_be_visible()
     page.locator('#hexcrawl-region').select_option('child:west')

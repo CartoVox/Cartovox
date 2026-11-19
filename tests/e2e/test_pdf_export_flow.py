@@ -1,5 +1,6 @@
 """Review and download the bound atlas through the visible export setup."""
 
+from tests.e2e.map_shell import open_world_export_formats
 from pathlib import Path
 
 import pytest
@@ -15,8 +16,8 @@ def test_pdf_plan_options_progress_and_download_form_one_flow(atlas_page,
 
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.locator('#btn-export-dropdown').click()
-    page.get_by_text('Bound atlas', exact=True).click()
+    open_world_export_formats(page)
+    page.locator('#btn-dl-atlas-pdf').click()
 
     modal = page.locator('#atlas-pdf-modal')
     expect(modal).to_be_visible()
@@ -55,8 +56,8 @@ def test_a_print_shop_binding_is_chosen_in_the_same_setup(atlas_page, tmp_path):
 
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.locator('#btn-export-dropdown').click()
-    page.get_by_text('Bound atlas', exact=True).click()
+    open_world_export_formats(page)
+    page.locator('#btn-dl-atlas-pdf').click()
     expect(page.locator('#atlas-pdf-limitations')).to_contain_text('sRGB')
 
     page.locator('#atlas-pdf-edges').select_option('bleed')
@@ -134,7 +135,7 @@ def test_rename_requires_review_for_quick_export_and_refresh_binds_current_names
         }""", name)
         assert response['status'] == 200
         monkeypatch.undo()
-        page.locator('#btn-export-dropdown').click()
+        open_world_export_formats(page)
         page.locator('#btn-dl-atlas-pdf-quick').click()
         expect(page.locator('#atlas-pdf-freshness')).to_contain_text('older saved sheets')
         expect(page.locator('#btn-atlas-pdf-export')).to_be_disabled()

@@ -1,4 +1,5 @@
 """Opt-in capacity proof: real export, browser upload, import and regeneration."""
+from tests.e2e.map_shell import open_world_export_formats
 import hashlib
 import json
 import os
@@ -71,7 +72,7 @@ def test_large_edited_rebuild_download_upload_and_generation(atlas_page, tmp_pat
     measure()
     sampler = threading.Thread(target=sample, daemon=True); sampler.start()
     try:
-        page.locator('#btn-export-dropdown').click()
+        open_world_export_formats(page)
         with page.expect_download(timeout=180_000) as download:
             page.locator('#btn-dl-rebuild-map').click()
         package = tmp_path / 'large-rebuild.npz'

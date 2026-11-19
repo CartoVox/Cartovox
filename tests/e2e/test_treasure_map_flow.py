@@ -1,4 +1,5 @@
 """The World export menu draws a treasure map handout for a place on the map."""
+from tests.e2e.map_shell import open_world_export_formats
 import pytest
 from PIL import Image
 from playwright.sync_api import expect
@@ -9,7 +10,7 @@ pytestmark = pytest.mark.e2e
 def test_a_treasure_map_downloads_for_a_marked_place(atlas_page, tmp_path):
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    page.locator('#btn-export-dropdown').click()
+    open_world_export_formats(page)
     page.locator('#export-dropdown-menu').wait_for(state='visible')
     page.locator('#btn-dl-treasure-map').click()
     dialog = page.locator('#treasure-map-dialog')

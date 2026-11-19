@@ -198,14 +198,10 @@
   outline: 2px solid var(--dock-accent-hi); outline-offset: 1px;
 }
 @media (min-width: 900px) {
-  /* A column docked in the World stage: the map starts at its edge and fits
-     the room that is left, so no panel stands over the ground being shaped.
-     The camera (zoom, pan, projection) is the author's and stays put; the
-     plate refits, and its sharp tiles and overlays follow the new size
-     (map-interactions.js). Hide controls folds the column to a rail of the
-     palette's tool icons, and the map takes the room back. */
+  /* The workbench sits on the terrain's edge. Keep room beside it for the
+     brush, including on a laptop with the workbench fully expanded. */
   #tab-studio .studio-layout {
-    --sculpt-workbench-width: clamp(620px, 47vw, 720px);
+    --sculpt-workbench-width: clamp(420px, 36vw, 520px);
     --sculpt-rail-width: 56px;
     --sculpt-dock-width: var(--sculpt-workbench-width);
     --sculpt-dock-start: var(--world-workspace-inset);
@@ -222,24 +218,14 @@
   #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready.is-minimized) {
     --sculpt-dock-width: var(--sculpt-rail-width);
   }
-  /* The column keeps one width whichever tool is chosen: it used to
-     narrow for a one-line tool (Explore, Story pin) and widen again for a
-     brush, and the map, which starts at its edge, moved under the pointer
-     just as a stroke began (fresh-eyes walkthrough, Delta V16). */
   /* A pinned rail keeps its companion beside it rather than a workbench away. */
   #tab-studio .studio-layout[data-world-pinned]:has(#editor-toolbar.sculpt-workspace-ready.is-world-pinned.is-minimized[open]) {
     --world-pinned-slot-width: var(--sculpt-rail-width);
   }
   #app #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready[open]) #map-container {
-    left: calc(var(--sculpt-dock-start) + var(--sculpt-dock-width) + var(--world-workspace-inset));
-  }
-  /* Zoomed in, the plate's transform reaches past its own left edge. The
-     band of stage behind the column stays the desk, above and below the
-     column too, so the map still starts at the column's edge. */
-  #app #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready[open]) #map-viewport::after {
-    content: ''; position: absolute; inset: 0 auto 0 0; z-index: 1;
-    width: calc(var(--sculpt-dock-start) + var(--sculpt-dock-width) + var(--world-workspace-inset));
-    background: inherit;
+    /* The palette floats over the lit terrain. Opening its controls leaves
+       the brush, terrain and projected map on the same full-size stage. */
+    left: 0;
   }
   /* The planet card stands over the map's top right. Beside the whole
      column the plate is too narrow to share with it, so the card steps
@@ -248,9 +234,9 @@
   #app #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready[open]:not(.is-minimized)) #world-planet:not(.is-folded) {
     display: none;
   }
-  #editor-toolbar.is-world-pinned .sculpt-workarea,
+  #editor-toolbar .sculpt-workarea,
   .studio-layout[data-world-pinned] #editor-toolbar .sculpt-workarea {
-    grid-template-columns: 156px minmax(0, 1fr);
+    grid-template-columns: max(184px, 12.5rem) minmax(0, 1fr);
   }
   .studio-layout[data-world-pinned] #editor-toolbar .sculpt-palette .tool-group {
     grid-template-columns: repeat(2, minmax(0, 1fr));

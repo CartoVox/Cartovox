@@ -1,4 +1,5 @@
 """Saved world -> reviewed plate map -> lossless export -> Import -> real build."""
+from tests.e2e.map_shell import open_world_export_formats
 import io
 import json
 from pathlib import Path
@@ -16,7 +17,7 @@ pytestmark = pytest.mark.e2e
 
 def exports(page):
     if page.locator('#export-dropdown-menu').get_attribute('aria-hidden') == 'true' or not page.locator('#btn-dl-rebuild-map').is_visible():
-        page.locator('#btn-export-dropdown').click()
+        open_world_export_formats(page)
 
 
 def rebuild_settings(atlas_page):

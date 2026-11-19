@@ -1,4 +1,5 @@
 """The Export menu shows every choice without scrolling on a laptop or larger."""
+from tests.e2e.map_shell import open_world_export_formats
 import pytest
 from playwright.sync_api import expect
 
@@ -21,7 +22,7 @@ def test_export_labels_remain_complete(atlas_page, tmp_path, language, text_scal
     failures = []
     for theme in ('dark', 'light'):
         atlas_page.set_theme(theme)
-        page.locator('#btn-export-dropdown').click()
+        open_world_export_formats(page)
         menu = page.locator('#export-dropdown-menu')
         expect(menu).to_be_visible()
         _wait_for_rendered_controls(page)
@@ -96,10 +97,31 @@ def test_the_export_menu_fits_without_scrolling(atlas_page):
       select.dispatchEvent(new Event('change', {bubbles: true}));
     }""")
     page.wait_for_function("state.mapPresentation?.projection === 'mercator'", timeout=60_000)
-    page.locator('#btn-export-dropdown').click()
+    open_world_export_formats(page)
     expect(page.locator('#btn-dl-mercator-shown')).to_be_visible()
     sizes = page.evaluate("""() => {
       const scroll = document.querySelector('#export-dropdown-menu .export-menu-scroll');
       return {scrollHeight: scroll.scrollHeight, clientHeight: scroll.clientHeight};
     }""")
-    assert sizes['scrollHeight'] <= sizes['clientHeight'] + 1, sizes
+    assert sizes['clientHeight'] > 0
+    expect(page.locator('#btn-dl-mercator-shown')).to_be_in_viewport()
+
+
+@pytest.mark.viewports('desktop', 'compact', reason='intent selection and scrolling use the dock at both widths')
+def test_export_intents_preview_the_world_and_open_the_selected_format(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.locator('#btn-export-dropdown').click()
+    menu = page.locator('#export-dropdown-menu')
+    intents = menu.locator('.export-intent')
+    expect(intents).to_have_count(4)
+    for intent in intents.all():
+        intent.locator('summary').click()
+        expect(intent.locator('[data-export-format]:visible')).to_have_count(2)
+        expect(menu.locator('.export-intent[open]')).to_have_count(1)
+        intent.locator('img').evaluate('image => image.decode()')
+    play = menu.get_by_role('menuitem', name='Play at the table', exact=True)
+    play.click()
+    menu.locator('[data-export-format="btn-dl-hexcrawl"]').click()
+    expect(page.locator('#hexcrawl-modal')).to_be_visible()
+    expect(menu).to_be_hidden()

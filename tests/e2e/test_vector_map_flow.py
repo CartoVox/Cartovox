@@ -7,6 +7,7 @@ setup from the grouped Export menu, downloads a PDF and then an SVG with a
 layer left out, and reads both files back.
 """
 
+from tests.e2e.map_shell import open_world_export_formats
 import xml.etree.ElementTree as ET
 
 import pytest
@@ -19,7 +20,7 @@ INKSCAPE = "{http://www.inkscape.org/namespaces/inkscape}"
 
 
 def _open_setup(page):
-    page.locator("#btn-export-dropdown").click()
+    open_world_export_formats(page)
     menu = page.locator("#export-dropdown-menu")
     menu.wait_for(state="visible")
     page.locator("#btn-dl-vector-map").click()
@@ -34,7 +35,7 @@ def test_the_vector_map_setup_downloads_a_pdf_and_a_layered_svg(atlas_page):
     atlas_page.open_fixture_world()
 
     # The menu is a keyboard menu: Escape closes it and gives focus back.
-    page.locator("#btn-export-dropdown").click()
+    open_world_export_formats(page)
     page.locator("#export-dropdown-menu").wait_for(state="visible")
     page.keyboard.press("Escape")
     page.locator("#export-dropdown-menu").wait_for(state="hidden")
@@ -102,7 +103,7 @@ def test_themes_greyscale_heightmap_and_layer_tints(atlas_page):
     }""", arg=view)
 
     # The picture row offers the vector file for a view that has a layer.
-    page.locator("#btn-export-dropdown").click()
+    open_world_export_formats(page)
     page.locator("#export-dropdown-menu").wait_for(state="visible")
     chip = page.locator("#btn-dl-view-svg")
     chip.wait_for(state="visible")
@@ -138,7 +139,7 @@ def test_themes_greyscale_heightmap_and_layer_tints(atlas_page):
 
     # Greyscale is a toggle: the menu stays open for the projection after it.
     page.evaluate("selectMapView('relief')")
-    page.locator("#btn-export-dropdown").click()
+    open_world_export_formats(page)
     page.locator("#export-dropdown-menu").wait_for(state="visible")
     assert not page.locator("#btn-dl-view-svg").is_visible()
     page.locator("#btn-dl-greyscale").click()
@@ -152,7 +153,7 @@ def test_themes_greyscale_heightmap_and_layer_tints(atlas_page):
     page.locator("#btn-export-dropdown .busy-spinner").wait_for(state="detached")
 
     # The heightmap, 16-bit, with its scale in the PNG text.
-    page.locator("#btn-export-dropdown").click()
+    open_world_export_formats(page)
     page.locator("#export-dropdown-menu").wait_for(state="visible")
     with page.expect_download(timeout=120_000) as caught:
         page.locator("#btn-dl-heightmap-16").click()

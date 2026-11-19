@@ -24,9 +24,10 @@ def test_sheet_variants_keep_unknown_separate_from_stale_and_missing():
         unlabelled:{plates:[{file:'world-unlabelled.png',status:'unknown'},
         {file:'region-unlabelled.png',status:'not_drawn'}]}}};
       const before=JSON.stringify(data), report=model.atlas(data);
-      assert.deepEqual(report.items.map(row=>row.label),['Needs refresh','Unverified','Not drawn']);
+      assert.deepEqual(report.items.map(row=>row.label),['Needs refresh','Unverified','Optional sheet']);
       assert.equal(report.items[1].target.variant,'unlabelled');
       assert.equal(report.items[2].target.missing,true);
+      assert.deepEqual(report.items.filter(row => row.optional), [report.items[2]]);
       assert.equal(JSON.stringify(data),before);
       assert.throws(()=>model.atlas({}),/could not be read/);
     ''')

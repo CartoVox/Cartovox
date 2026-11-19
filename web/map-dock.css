@@ -301,6 +301,12 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 #app #tab-studio #export-dropdown-menu.can-scroll-up .export-menu-scroll {
   box-shadow: inset 0 14px 12px -12px rgba(0, 0, 0, .85);
 }
+#export-dropdown-menu .export-intents { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-2); }
+#export-dropdown-menu .export-intent { background: var(--bg-panel); border: 1px solid var(--line); min-width: 0; }
+#export-dropdown-menu [data-export-fold] { cursor: pointer; color: var(--text); padding: var(--space-3); font-weight: 600; }
+#export-dropdown-menu .export-formats { margin-block-start: var(--space-2); border-top: 1px solid var(--line); }
+#export-dropdown-menu .export-intent-preview { width: 100%; height: 5rem; object-fit: contain; background: var(--bg); }
+#export-dropdown-menu .export-intent .export-item { width: 100%; text-align: start; }
 #app #tab-studio #export-dropdown-menu .export-menu-columns {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-2); align-items: start;
 }

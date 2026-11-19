@@ -1,4 +1,5 @@
 """Actual Save/import actions preserve the tester's maps, notes and source world."""
+from tests.e2e.map_shell import open_world_export_formats
 import io
 import json
 import re
@@ -15,9 +16,8 @@ def exports(page):
     for button in reversed(page.get_by_role('button',name='Dismiss status message').all()):
         if button.is_visible():
             button.click()
-    if page.locator('#btn-export-dropdown').get_attribute('aria-expanded') != 'true':
-        page.locator('#btn-export-dropdown').click()
-    expect(page.locator('#export-dropdown-menu')).to_be_visible()
+    open_world_export_formats(page)
+
 
 
 def choose_backup(page,path):

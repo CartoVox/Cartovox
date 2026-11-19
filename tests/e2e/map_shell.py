@@ -43,3 +43,13 @@ GRID = "#btn-map-grid"
 FIND = "#btn-place-finder"
 SPLIT = "#btn-map-split"
 OVERLAY = "#continent-overlay-layers input[data-overlay=\"{}\"]"
+
+
+def open_world_export_formats(page):
+    """Open the World map's full format list, including specialist exports."""
+    menu = page.locator('#export-dropdown-menu')
+    if not menu.is_visible():
+        page.locator(EXPORT).click()
+    formats = page.locator('#export-all-formats')
+    if not formats.evaluate('node => node.open'):
+        formats.locator('summary').click()

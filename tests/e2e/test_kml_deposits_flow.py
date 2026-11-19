@@ -1,4 +1,5 @@
 """The existing export menu downloads KML with the model's same deposit points."""
+from tests.e2e.map_shell import open_world_export_formats
 import hashlib
 import json
 import os
@@ -22,7 +23,7 @@ def test_kml_menu_download_preserves_current_deposit_points(atlas_page, tmp_path
     assert records and {row["status"] for row in records} <= {"worked", "undiscovered"}
     tracked = [world / name for name in ("world_data.npz", "world_config.json", "world_summary.json", "world_lore.json")]
     before = {str(path.name): hashlib.sha256(path.read_bytes()).hexdigest() for path in tracked}
-    page.locator("#btn-export-dropdown").click()
+    open_world_export_formats(page)
     control = page.locator("#btn-dl-kml")
     expect(control).to_be_visible()
     expect(control).to_contain_text("Places, roads and deposits")

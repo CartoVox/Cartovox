@@ -1,4 +1,5 @@
 """Choose natural colour, inspect saved seasons, and export both projections."""
+from tests.e2e.map_shell import open_world_export_formats
 from io import BytesIO
 from pathlib import Path
 
@@ -67,7 +68,7 @@ def test_natural_colour_seasons_and_picture_exports(atlas_page, tmp_path):
         # images, including the season choice encoded in their URLs.
         for selector, projection in (("#btn-dl-stretched", "equirectangular"),
                                      ("#btn-dl-equal-earth", "equal-earth")):
-            page.locator("#btn-export-dropdown").click()
+            open_world_export_formats(page)
             link = page.locator(selector)
             link.wait_for(state="visible")
             requested = []

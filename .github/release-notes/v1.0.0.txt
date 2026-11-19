@@ -396,6 +396,14 @@ since Delta V16.
 
 ## Maps and exports
 
+- Choose a poster, a tabletop map, game or GIS files, or a backup from Export.
+  Each choice previews your world and offers two formats. All formats opens
+  the complete list. Sculpt keeps the lit terrain at full size under its tools.
+  Turn on settlements, landmarks and borders when you want to edit them.
+- Project review opens on decisions about your world. Sheets you could draw
+  appear under Possibilities. Inspecting a biome tells you its local temperature
+  and annual precipitation where both readings are available.
+
 - When you zoom in on the Settlement map, capitals and towns stay on their
   mapped sites as the land and routes sharpen around them.
 - The Map layers drawer shows every map as a small picture of your own

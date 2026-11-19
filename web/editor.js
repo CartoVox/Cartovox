@@ -7004,7 +7004,7 @@ class MapEditor {
   landmarksVisible() {
     return Boolean(this.currentWorldId
       && document.getElementById('editor-toolbar')?.open
-      && editorAppBridge().state?.sculptLandmarks !== false);
+      && editorAppBridge().state?.sculptLandmarks === true);
   }
 
   setLandmarksShown(shown) {
@@ -7035,7 +7035,7 @@ class MapEditor {
 
   refreshLandmarks() {
     const toggle = document.getElementById('editor-show-landmarks');
-    if (toggle) toggle.checked = editorAppBridge().state?.sculptLandmarks !== false;
+    if (toggle) toggle.checked = editorAppBridge().state?.sculptLandmarks === true;
     editorAppBridge().renderLandmarks?.();
     this.renderLandmarkCategories();
     this.syncPreviewOverlay();

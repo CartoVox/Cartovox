@@ -58,27 +58,23 @@ def assert_view_back(page, before):
     assert all(now['box'][key] == pytest.approx(before['box'][key], abs=0.5) for key in before['box']), now
 
 
-def assert_map_beside_sculpt(page):
-    """The map's frame starts at the docked column's edge, and nothing of a
-    zoomed plate shows to its left, above, beside or below the column."""
+def assert_full_sculpt_stage(page):
+    """The map's layout box spans the viewport at every zoom behind the palette."""
     seen = page.evaluate("""() => {
+      const map = document.getElementById('map-container');
+      const stage = document.getElementById('map-viewport');
       const panel = document.getElementById('editor-toolbar').getBoundingClientRect();
-      const stage = document.getElementById('map-viewport').getBoundingClientRect();
-      const left = stage.left + document.getElementById('map-container').offsetLeft;
-      const showing = [stage.top + 4, (panel.top + panel.bottom) / 2, stage.bottom - 4]
-        .map(y => document.elementFromPoint(left - 3, y))
-        .filter(hit => hit?.closest('#map-container')).length;
-      return {left, panel: panel.toJSON(), showing};
+      return {left: map.offsetLeft, width: map.offsetWidth, stage: stage.clientWidth,
+              panel: panel.toJSON()};
     }""")
-    assert seen['left'] >= seen['panel']['right'], seen
-    assert seen['showing'] == 0, seen
-    return seen['left'], seen['panel']
+    assert abs(seen['left']) <= 1 and abs(seen['width'] - seen['stage']) <= 2, seen
+    return seen['width'], seen['panel']
 
 
 @pytest.mark.viewports('desktop', 'laptop',
     reason='Docked column regression; Sculpt docks in the stage only from 900 px wide')
 @pytest.mark.parametrize('projection', ['equirectangular', 'equal-earth'])
-def test_sculpt_docks_beside_the_map_and_keeps_the_camera_and_tiles_registered(atlas_page, projection):
+def test_sculpt_keeps_the_full_stage_camera_and_tiles_registered(atlas_page, projection):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     page.locator('#map-view-menu > summary').click()
@@ -98,25 +94,22 @@ def test_sculpt_docks_beside_the_map_and_keeps_the_camera_and_tiles_registered(a
     assert before['scroll'] == {'x': 0, 'y': 0}
     assert_map_layers_registered(page)
     for _ in range(3):
-        # Open: the map refits to the room right of the column; the
-        # author's pan and projection stay as they were, and the place in
-        # the middle keeps its size on screen.
+        # Opening the palette preserves the scale and position of the terrain.
         raise_sculptor(page)
-        _drawing, panel = assert_map_beside_sculpt(page)
+        _drawing, panel = assert_full_sculpt_stage(page)
         # Explore opens the narrow column (a one-line pane, R02); a column,
         # not the rail.
         assert panel['width'] >= 300
         assert camera_of(map_camera_and_box(page)) == camera_of(before)
         assert_map_layers_registered(page)
-        # Folded to its rail the column is one icon wide and the map takes
-        # the room back.
+        # Folding to the icon rail reveals more of the same terrain.
         page.locator('#btn-minimize-sculptor').click()
-        _drawing, rail = assert_map_beside_sculpt(page)
+        _drawing, rail = assert_full_sculpt_stage(page)
         assert rail['width'] <= 64, rail
         assert camera_of(map_camera_and_box(page)) == camera_of(before)
         assert_map_layers_registered(page)
         page.locator('#btn-minimize-sculptor').click()
-        assert_map_beside_sculpt(page)
+        assert_full_sculpt_stage(page)
         assert camera_of(map_camera_and_box(page)) == camera_of(before)
         page.locator('#btn-close-sculptor').click()
         assert_view_back(page, before)
@@ -180,7 +173,7 @@ def test_folded_rail_keeps_every_tool_named_and_is_remembered(atlas_page):
     # A tool chosen on the rail paints on the map beside it.
     raise_tool.click()
     assert page.evaluate('window.mapEditor.activeTool') == 'raise'
-    assert_map_beside_sculpt(page)
+    assert_full_sculpt_stage(page)
     page.wait_for_function('window.mapEditor.live?.ready === true')
     place(page)
     page.keyboard.press('ControlOrMeta+z')

@@ -1,6 +1,7 @@
 """WCAG A/AA accessibility of the actual workspace surfaces, without waivers."""
 from __future__ import annotations
 
+from tests.e2e.map_shell import open_world_export_formats
 import os
 from pathlib import Path
 import re
@@ -426,7 +427,7 @@ def _late_table(atlas_page, surface):
         page.locator('#travel-journal [data-travel-road-reroll]').first.wait_for(state='visible')
     else:
         atlas_page.open_fixture_world()
-        page.locator('#btn-export-dropdown').click()
+        open_world_export_formats(page)
         page.locator('#export-dropdown-menu').wait_for(state='visible')
         if surface == 'treasure-map':
             page.locator('#btn-dl-treasure-map').click()
@@ -501,7 +502,7 @@ def test_late_v16_surfaces_keep_the_keyboard_focus(atlas_page):
     page.keyboard.press('Escape')
     expect(page.locator('#town-services')).to_be_hidden()
     # The treasure map dialog, opened from the Export menu, closes back to Export.
-    page.locator('#btn-export-dropdown').click()
+    open_world_export_formats(page)
     page.locator('#btn-dl-treasure-map').click()
     page.locator('#treasure-map-download:enabled').wait_for(timeout=30_000)
     page.keyboard.press('Escape')
