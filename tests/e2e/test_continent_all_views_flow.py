@@ -162,14 +162,17 @@ def test_every_view_style_and_projection_draws_on_a_continent(atlas_page):
             _settled(page, view)
         legend.locator("[data-map-class]").first.wait_for(state="attached")
         before = _colours(page)
-        legend.locator('[data-map-filter-action="none"]').evaluate("node => node.click()")
+        disclosure = legend.locator('[data-map-filter-action="collapse"]')
+        if disclosure.get_attribute("aria-expanded") == "false":
+            disclosure.click()
+        legend.locator('[data-map-filter-action="none"]').click()
         page.wait_for_function("""() => document.getElementById('continent-stage')
           .getAttribute('aria-busy') === 'false'""", timeout=120_000)
         _settled(page, view)
         assert _colours(page) < before, view
         assert page.evaluate("""view => [...dynamicMapFilter(state.mapCatalog
           .find(row => row.id === view)).selected].length""", view) == 0
-        legend.locator('[data-map-filter-action="all"]').evaluate("node => node.click()")
+        legend.locator('[data-map-filter-action="all"]').click()
         _settled(page, view)
 
     # Every view has a key, the continent's own views too: a ramp and the
