@@ -51,8 +51,8 @@ from .windows_safe import replace_file
 from .ui_text import Text
 
 CITY_PLANS_DIR = "city_plans"
-# 5: drawn at true size (KM_PER_PLAN_UNIT), on the river the maps draw.
-CITY_PLANS_SCHEMA_VERSION = 5
+# 6: the river divides quarters and hillside streets follow the contours.
+CITY_PLANS_SCHEMA_VERSION = 6
 DEFAULT_WIDTH_PX = 1400
 MAX_PLANS = 24
 #: Kilometres on the ground to one unit of a plan's square, so a sheet is
@@ -127,6 +127,8 @@ GRIDDED_GOVERNMENTS = (
 STREET_DESCRIPTIONS = {
     "grid": "laid out on a grid, in insulae between straight streets",
     "rings": "grown in rings about the square, cut by radial ways",
+    "banks": "two quarters facing each other across the river",
+    "terraces": "level streets up the hillside, joined by stepped lanes",
     "strip": "a single street, with the town's plots either side of it",
     "organic": "grown without a plan: lanes that meet where they happened to",
 }
@@ -467,11 +469,13 @@ def terrain_context(site: dict, fields: Dict[str, np.ndarray]) -> dict:
                 river_angle = 0.0
     elev = np.asarray(fields["elevation"], float)
     win_elev = _window(elev, row, col, 1)
-    gy, gx = np.gradient(win_elev)
+    # Offshore depth does not make a level harbour a hillside town.
+    land_heights = np.where(_window(land, row, col, 1), win_elev, win_elev[1, 1])
+    gy, gx = np.gradient(land_heights)
     uphill = None
     if abs(gx[1, 1]) + abs(gy[1, 1]) > 1e-6:
         uphill = math.atan2(float(gy[1, 1]), float(gx[1, 1]))
-    relief = float(win_elev.max() - win_elev.min())
+    relief = float(np.ptp(land_heights))
     canopy = fields.get("canopy")
     forest = float(np.clip(_window(np.asarray(canopy, float), row, col, reach).mean(), 0, 1)) \
         if canopy is not None else 0.0
@@ -602,10 +606,17 @@ def _archetype(site: dict, context: dict, style: str,
     the place is a seat or a capital: those are what decide whether a town is
     a grid, a wheel, a street, or something nobody planned.
     """
-    if style == "grid":
-        return "grid"
     relief = float(context.get("relief_m") or 0.0)
     capital = site.get("role") == "capital"
+    course = context.get("river_course_km")
+    through = not course or _nearest_on_line(np.asarray(course))[0] < 0.15 * plan_rank(site)
+    large_crossing = site.get("role") not in SMALL_ROLE_RANKS or (site.get("population") or 0) >= 2500
+    if context.get("river") and large_crossing and through and rng.random() < (0.72 if capital else 0.35):
+        return "banks"
+    if relief > 420 and context.get("uphill") is not None and rng.random() < 0.70:
+        return "terraces"
+    if style == "grid":
+        return "grid"
     # A town on a river or a valley floor with little room to spread grows
     # along its one axis. This is most real small settlements and the old
     # drawer could not make one at all -- everything it made was a disc.
@@ -716,6 +727,8 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
     # cartouche claims a street the plan does not show.
     stretch = {"strip": 1.42 + 0.55 * float(rng.random()),
                "organic": 1.0 + 0.24 * float(rng.random())}.get(archetype, 1.0)
+    if archetype == "terraces":
+        stretch = 1.4
     radius_km = KM_PER_PLAN_UNIT * radius
     km_per_unit = KM_PER_PLAN_UNIT
     coast = context.get("coast")
@@ -789,7 +802,9 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
     # The town's own axis: along the water, along the river, or along the
     # ridge -- whichever the ground offers. A street town needs one, and a
     # grid needs a direction to be laid out on.
-    if context.get("river"):
+    if archetype == "terraces":
+        orient = uphill_angle + math.pi / 2
+    elif context.get("river"):
         orient = float(context.get("river_angle") or 0.0)
     elif shore_angle is not None:
         orient = shore_angle + math.pi / 2
@@ -797,7 +812,8 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
         orient = uphill_angle + math.pi / 2
     else:
         orient = float(rng.random()) * math.tau
-    orient += float(rng.normal(0.0, 0.18))
+    if archetype != "terraces":
+        orient += float(rng.normal(0.0, 0.18))
 
     walls = _town_outline(archetype, rng, cx, cy, radius, orient=orient,
                           stretch=stretch, limit=shore_limit)
@@ -920,7 +936,7 @@ def plan_city(site: dict, context: dict, seed: int) -> dict:
                       "strip": 0.5}.get(archetype, 0.85),
         slum_share=(0.18 if site.get("role") == "capital" else 0.10),
         orient=orient, axis=orient, stretch=stretch, keep_out=keep_out,
-        water=shore if shore_angle is not None else river,
+        water=river if archetype == "banks" or shore_angle is None else shore,
         has_docks=port, has_temple=True, districts=site.get("role") == "capital")
     # Outside the walls: fields along the roads (none where it is too cold
     # or too dry to farm), woods where the canopy is.

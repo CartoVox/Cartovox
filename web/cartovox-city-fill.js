@@ -10,7 +10,7 @@
  * is not in a v1 chunk.
  */
 import {planTown} from './cartovox-settlement-town.js';
-import {planSite,firstRadius,drawnShoreSite} from './cartovox-settlement-site.js';
+import {bankAxis,riverTownLayout,planSite,firstRadius,drawnShoreSite} from './cartovox-settlement-site.js';
 import {validateWaterSystem} from './cartovox-settlement-water.js';
 import {partitionPathByPolygons,pathLength,trimLooseLane} from './cartovox-settlement-paths.js';
 import {convexHull,area,centroid,orientedBox,pointInRing,distToSegment,insetVariable,UniformGrid} from './cartovox-settlement-geom.js';
@@ -37,7 +37,7 @@ const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??Str
    seed is the same axis here. */
 function random(seed){let a=(seed^0x6d2b79f5)>>>0;return()=>{a=(Math.imul(a,1664525)+1013904223)>>>0;return a/4294967296;};}
 
-const SHAPE_ARCHETYPE={round:'radial',rectangular:'crossroads',elongated:'linear',twin:'twin',clustered:'organic',organic:'organic',waterside:'harbour',hillside:'hilltop'};
+const SHAPE_ARCHETYPE={round:'radial',rectangular:'grid',elongated:'linear',twin:'twin',clustered:'organic',organic:'organic',waterside:'harbour',hillside:'hilltop'};
 
 /**
  * The options generate() hands planTown for a recipe: its site water, plan axis,
@@ -85,7 +85,8 @@ function siteOptions(recipe){
    return {axis:facing,site:at,stretch:kind=>['linear','harbour','hilltop'].includes(kind)?null:[1.25,.8],obstacles,lockedStreets:[],archetype};
   }
  }
- return {axis,site:site?site.at:null,stretch,obstacles,lockedStreets:[],archetype};
+ const layout=riverTownLayout(site,archetype);
+ return {axis:bankAxis(axis,site,layout),site:site?site.at:null,stretch,obstacles,lockedStreets:[],archetype:layout};
 }
 
 /* A uniform grid of boxes, for "which rings are near this segment". */

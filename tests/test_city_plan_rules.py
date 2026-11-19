@@ -530,3 +530,22 @@ out({bridges:g.header.plan.bridges.length,people,south,placed:g.header.populatio
     near, far = result['people']
     assert far >= 0.2 * (near + far), result
     assert result['placed'] >= 8995, result
+
+
+def test_surveyed_streets_river_neighbourhoods_and_slope_patterns():
+    result = run("""
+const {validateRecipe}=await import('./web/cartovox-settlement.js');
+const {planSeed}=await import('./web/cartovox-settlement-plan.js');
+const {autoPattern}=await import('./web/cartovox-city-districts.js');
+const recipe=validateRecipe(recipeFor(3000,{layout:'grid'}));
+const grid=planSeed(recipe.layout,200,()=>.5,{axis:0,block:50});
+const axes=grid.lines.map(({pts:[a,b]})=>a[0]===b[0]?'vertical':a[1]===b[1]?'horizontal':'diagonal');
+const river={version:1,basis:'authored',surface:'river',bearingDeg:30,riverWidthM:12};
+const crossed=Array.from({length:12},(_,seed)=>fill.townOptions(recipeFor(4500,{waterSystem:river,seed}))).find(site=>site.archetype==='twin');
+const district={id:'d1',era:1,slope:.11};
+const styles=new Set(Array.from({length:16},(_,seed)=>autoPattern('market',district,[0,1],{seed})));
+out({axes:[...new Set(axes)].sort(),roads:axes.length,crossed:!!crossed,
+ terrace:autoPattern('suburb',district,[0,1],recipe),styles:styles.size});
+""")
+    assert result['axes'] == ['horizontal', 'vertical'] and result['roads'] >= 8
+    assert result['crossed'] and result['terrace'] == 'contour' and result['styles'] == 2

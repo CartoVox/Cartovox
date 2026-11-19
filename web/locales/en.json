@@ -4048,6 +4048,7 @@
     "City planner: this settlement is over 1,000 people, so the village colour theme is unavailable.": "City planner: this settlement is over 1,000 people, so the village colour theme is unavailable.",
     "City plans": "City plans",
     "City plans are drawn at true size, about a kilometre across, with rivers where the map draws them.": "City plans are drawn at true size, about a kilometre across, with rivers where the map draws them.",
+    "City plans can grow across two riverbanks or climb hillsides in terraces.": "City plans can grow across two riverbanks or climb hillsides in terraces.",
     "City plans failed: {error}": "City plans failed: {error}",
     "City plans ready": "City plans ready",
     "City plans saved; the simulation was not re-run.": "City plans saved; the simulation was not re-run.",

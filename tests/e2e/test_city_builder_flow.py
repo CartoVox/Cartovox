@@ -56,8 +56,27 @@ def test_city_builder_generates_saves_reopens_and_draws_through_tiles(atlas_page
     stats = page.locator('#city-stats').inner_text()
     assert 'People' in stats and 'Buildings' in stats and 'Generated in' in stats
     tiles_settled(page)
-    assert page.locator('#city-scale').inner_text().endswith('Overview')
+    # The fitted sheet can show individual blocks on a wide display.
+    lod = page.evaluate(f'{BUILDER}.view.viewport.lod')
+    assert page.locator('#city-scale').inner_text().endswith(
+        {'overview': 'Overview', 'blocks': 'Blocks', 'buildings': 'Buildings', 'full': 'Full detail'}[lod])
+    if page.locator('#city-settings-panel').is_hidden():
+        page.locator('#city-settings-toggle').click()
     assert scan(page) == [], format_rows(scan(page))
+
+    # At desktop and gallery size the map uses the available width and height.
+    # Folding a drawer leaves the camera and the sheet in place.
+    size = page.viewport_size
+    page.set_viewport_size({'width': 2560, 'height': 1440})
+    sheet = page.locator('#city-view').bounding_box()
+    assert sheet['width'] > 2400 and sheet['height'] > 1150, sheet
+    assert page.evaluate('document.documentElement.scrollHeight <= innerHeight + 1')
+    toggle = page.locator('#city-settings-toggle')
+    toggle.click()
+    assert page.locator('#city-settings-panel').is_hidden()
+    assert page.locator('#city-view').bounding_box() == sheet
+    toggle.click()
+    page.set_viewport_size(size)
 
     # The names are drawn over the tiles, and none lies under the map key or the cartouche.
     page.evaluate("async()=>{window.__cityLabels=await import('./cartovox-city-labels.js');}")
@@ -67,6 +86,8 @@ def test_city_builder_generates_saves_reopens_and_draws_through_tiles(atlas_page
         &&n.labels.every(l=>!window.__cityLabels.labelCovered(l,v.furnitureAvoid));}})()""", timeout=30000)
     page.locator('#city-key-toggle').click()
 
+    if page.locator('#city-settings-panel').is_hidden():
+        page.locator('#city-settings-toggle').click()
     page.get_by_role('button', name='Save city', exact=True).click()
     status(page, 'Saved Harrowgate.')
     city_id = page.evaluate(f'{BUILDER}.state.doc.header.id')

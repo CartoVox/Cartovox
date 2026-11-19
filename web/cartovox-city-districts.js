@@ -270,8 +270,13 @@ export function autoType(d,{eras,lastWalled,population,industryAllowed}){
  if(d.era===eras.length-1&&eras.length>=3)return h%11===0&&d.edge>=.3&&d.area_m2<=FARM_MAX_M2?'farm':'suburb';
  return 'residential';
 }
-export function autoPattern(type,d,eras){
- const h=hash32(d.id+':pattern');
+export function autoPattern(type,d,eras,recipe){
+ const h=hash32(recipe.seed+':'+d.id+':pattern');
+ if(['residential','suburb','wealthy','old-town'].includes(type)){
+  if(d.slope>.08)return 'contour';
+  if(recipe.layout==='grid')return 'grid';
+  if(recipe.layout==='organic'&&d.era===0)return 'organic';
+ }
  switch(type){
   case 'old-town':case 'slums':case 'craft':return 'organic';
   case 'market':case 'temple':case 'civic':return h%2?'radial':'organic';
@@ -282,7 +287,6 @@ export function autoPattern(type,d,eras){
   case 'park':case 'square':case 'green':case 'cemetery':return 'grid';
   default:{
    const late=d.era/Math.max(1,eras.length-1);
-   if(d.slope>.08)return 'contour';
    return late<.34?'organic':late<.67?(h%3===0?'insulae':'mixed'):'grid';
   }
  }
@@ -424,7 +428,7 @@ export function planDistricts(grid,foot,net,{eras,population,intent,centre,satel
   const place=r.sliver&&!DISTRICT_TYPES.includes(over.type)?sliverPlace(d,{lastWalled}):null;
   if(place)d.place=place;
   d.type=DISTRICT_TYPES.includes(over.type)?over.type:place?PLACE_TYPE[place]:autoType(d,{eras,lastWalled,population,industryAllowed:true});
-  d.pattern=PATTERNS.includes(over.pattern)?over.pattern:autoPattern(d.type,d,eras);
+  d.pattern=PATTERNS.includes(over.pattern)?over.pattern:autoPattern(d.type,d,eras,recipe);
   d.density=Number.isFinite(over.density)?Math.max(.2,Math.min(3,over.density)):1;
   // A city where the world's highways meet or cross its river (world/settlement_context.py
   // crossroads_growth) is built up the more at the meeting: its centre's districts and

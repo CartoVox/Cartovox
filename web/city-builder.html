@@ -78,12 +78,20 @@
     } catch (_error) { /* the meta tag is cosmetic */ }
   }());
 </script>
-<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="design-system.css"><link rel="stylesheet" href="studio-page.css"><link rel="stylesheet" href="city-builder.css"></head><body class="settlement-page city-builder-page">
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="design-system.css"><link rel="stylesheet" href="studio-page.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="city-builder.css"></head><body class="settlement-page city-builder-page">
 <main class="city-builder" data-city-builder data-surface="everything">
-<header class="studio-head"><div><h1 data-i18n="City builder">City builder</h1><p data-i18n="Plan a city of up to two million people, shape its districts, roads and walls, and explore it street by street.">Plan a city of up to two million people, shape its districts, roads and walls, and explore it street by street.</p></div>
-<div class="city-actions"><button id="city-shortcuts-open" class="btn btn-ghost" type="button" aria-haspopup="dialog" data-i18n="Keyboard shortcuts">Keyboard shortcuts</button><a id="city-back" href="/" class="btn btn-ghost" hidden data-i18n="Back to the world">Back to the world</a></div></header>
+<nav class="city-app-rail" aria-label="CartoVox">
+<a href="/" class="city-rail-library" title="Library" data-i18n-attrs="title"><span data-i18n="Library">Library</span></a>
+<a href="/city-builder.html" aria-current="page" class="city-rail-hierarchy" title="City builder" data-i18n-attrs="title"><span data-i18n="City builder">City builder</span></a>
+<a href="/scene-studio.html" class="city-rail-layers" title="Scene Studio" data-i18n-attrs="title"><span data-i18n="Scene Studio">Scene Studio</span></a>
+<a href="/tabletop.html" class="city-rail-grid" title="Tabletop" data-i18n-attrs="title"><span data-i18n="Tabletop">Tabletop</span></a>
+</nav>
+<header class="studio-head"><div><h1 data-i18n="City builder">City builder</h1></div>
+<div class="city-actions"><button id="city-settings-toggle" class="btn btn-ghost" type="button" aria-controls="city-settings-panel" aria-expanded="true" data-i18n="City settings">City settings</button>
+<button id="city-inspection-toggle" class="btn btn-ghost" type="button" aria-controls="city-inspection-panel" aria-expanded="true" data-i18n="Inspector">Inspector</button>
+<button id="city-shortcuts-open" class="btn btn-ghost" type="button" aria-haspopup="dialog" data-i18n="Keyboard shortcuts">Keyboard shortcuts</button><a id="city-back" href="/" class="btn btn-ghost" hidden data-i18n="Back to the world">Back to the world</a></div></header>
 <div class="city-builder-layout">
-<aside class="city-builder-side" aria-label="City settings" data-i18n-attrs="aria-label">
+<aside id="city-settings-panel" class="city-builder-side" aria-label="City settings" data-i18n-attrs="aria-label">
 <form id="city-new"><fieldset><legend data-i18n="New city">New city</legend>
 <div class="city-start" role="radiogroup" aria-label="Start from" data-i18n-attrs="aria-label">
 <label class="city-check"><input type="radio" name="city-start" value="blank" checked><span data-i18n="Blank ground">Blank ground</span></label>
@@ -151,7 +159,7 @@
 </section>
 </aside>
 <section class="city-stage" aria-label="City map" data-i18n-attrs="aria-label">
-<div class="city-stage-bar">
+<div class="city-sheet-controls"><div class="city-stage-bar">
 <div id="city-tools" class="city-tools" role="toolbar" aria-label="Tools" data-i18n-attrs="aria-label">
 <button type="button" class="city-tool" data-tool="select" aria-pressed="true" title="Select and move (V)" data-i18n-attrs="title"><span data-i18n="Select">Select</span><kbd>V</kbd></button>
 <button type="button" class="city-tool" data-tool="district" aria-pressed="false" title="Paint districts (D; F to fill)" data-i18n-attrs="title"><span data-i18n="Districts">Districts</span><kbd>D</kbd></button>
@@ -170,19 +178,11 @@
 <button id="city-more" class="btn btn-ghost city-more" type="button" hidden aria-pressed="false"></button>
 <span id="city-scale" class="city-scale"></span>
 </div>
-<div id="city-map-bar" class="city-map-bar"></div>
+<div id="city-map-bar" class="city-map-bar"></div></div>
 <div id="city-view" class="city-view" tabindex="0" role="region" aria-label="City map, drag to move" aria-describedby="city-view-help" data-i18n-attrs="aria-label"><p id="city-empty" class="city-empty" data-i18n="Generate a city or open a saved one to see it here.">Generate a city or open a saved one to see it here.</p><p id="city-busy" class="city-busy" aria-hidden="true" hidden></p></div>
-<section id="city-eras" class="city-eras" data-depth="advanced" aria-label="Eras" data-i18n-attrs="aria-label" hidden></section>
-<section id="city-growth" class="city-growth" data-depth="advanced" aria-labelledby="city-growth-heading" hidden>
-<div class="city-growth-head"><h3 id="city-growth-heading" data-i18n="How the city grew">How the city grew</h3><button id="city-growth-play" class="btn btn-ghost" type="button" aria-pressed="false" data-i18n="Play">Play</button></div>
-<input id="city-growth-step" class="city-growth-step" type="range" min="1" max="4" step="1" value="4" aria-label="Stage of the city’s growth" aria-describedby="city-growth-note" data-i18n-attrs="aria-label">
-<p id="city-growth-title" class="city-growth-title" aria-live="polite"></p>
-<p id="city-growth-note" class="city-note"></p>
-<div class="city-actions"><button id="city-growth-keep" class="btn btn-ghost" type="button" hidden title="Plan the city again for the people who lived in it then" data-i18n="Plan the city at this size" data-i18n-attrs="title">Plan the city at this size</button></div>
-</section>
 <p id="city-view-help" class="sr-only" data-i18n="Drag to move the map, scroll or pinch to zoom; arrow keys move, plus and minus zoom, 0 shows the whole city.">Drag to move the map, scroll or pinch to zoom; arrow keys move, plus and minus zoom, 0 shows the whole city.</p>
 </section>
-<aside class="city-builder-inspect" aria-label="Inspector" data-i18n-attrs="aria-label">
+<aside id="city-inspection-panel" class="city-builder-inspect" aria-label="Inspector" data-i18n-attrs="aria-label">
 <section id="city-welcome" class="city-welcome" aria-labelledby="city-welcome-title"><h2 id="city-welcome-title" data-i18n="What you can do here">What you can do here</h2>
 <p class="city-note" data-i18n="Plan a town or city of up to two million people: pick a size to begin at once, or set one up on the left.">Plan a town or city of up to two million people: pick a size to begin at once, or set one up on the left.</p>
 <div id="city-welcome-sizes" class="city-choices" role="group" aria-label="Plan a city of this size" data-i18n-attrs="aria-label"></div>
@@ -191,6 +191,14 @@
 </section>
 <section id="city-tool-section" aria-labelledby="city-tool-title"><h2 id="city-tool-title" data-i18n="Select" hidden>Select</h2><div id="city-tool-options" class="city-tool-options" aria-live="polite"></div></section>
 <section id="city-inspector-section" aria-labelledby="city-inspector-title"><h2 id="city-inspector-title" data-i18n="Inspector">Inspector</h2><div id="city-inspector" class="city-inspector"></div></section>
+<section id="city-eras" class="city-eras" data-depth="advanced" aria-label="Eras" data-i18n-attrs="aria-label" hidden></section>
+<section id="city-growth" class="city-growth" data-depth="advanced" aria-labelledby="city-growth-heading" hidden>
+<div class="city-growth-head"><h3 id="city-growth-heading" data-i18n="How the city grew">How the city grew</h3><button id="city-growth-play" class="btn btn-ghost" type="button" aria-pressed="false" data-i18n="Play">Play</button></div>
+<input id="city-growth-step" class="city-growth-step" type="range" min="1" max="4" step="1" value="4" aria-label="Stage of the city’s growth" aria-describedby="city-growth-note" data-i18n-attrs="aria-label">
+<p id="city-growth-title" class="city-growth-title" aria-live="polite"></p>
+<p id="city-growth-note" class="city-note"></p>
+<div class="city-actions"><button id="city-growth-keep" class="btn btn-ghost" type="button" hidden title="Plan the city again for the people who lived in it then" data-i18n="Plan the city at this size" data-i18n-attrs="title">Plan the city at this size</button></div>
+</section>
 <section id="city-history-section" aria-labelledby="city-history-title"><h2 id="city-history-title" data-i18n="History">History</h2><ol id="city-history" class="city-history"></ol></section>
 </aside>
 </div>

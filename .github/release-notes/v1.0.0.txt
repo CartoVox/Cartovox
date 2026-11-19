@@ -1007,6 +1007,11 @@ since Delta V16.
 
 ## Campaigns and the tabletop
 
+- The City builder gives the map the window, with settings and inspection
+  panels you can fold away. Level towns can grow around surveyed blocks,
+  river crossings can join two neighbourhoods, and hillside quarters lay
+  their streets along the contours.
+
 - A dungeon scene now prints as a scene sheet: Scene sheet (PDF), beside the
   room key's downloads, puts the battle map with its grid and room numbers on
   a page of its own, turned to suit the map, then the room key after it. The

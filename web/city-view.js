@@ -107,7 +107,10 @@ export class CityView extends EventTarget{
   this.places=[];
   this.metrics={frameMs:[],tileMs:[],tilesDrawn:0,fallbackDraws:0};
   this._listen();
-  this._resize=new ResizeObserver(()=>this.requestFrame());
+  this._resize=new ResizeObserver(()=>{
+   if(this.fitted)this.fit();
+   else this.requestFrame();
+  });
   this._resize.observe(host);
   if(tools&&typeof document!=='undefined'){ensureStyles();this._tools();}
  }
@@ -118,8 +121,8 @@ export class CityView extends EventTarget{
   const palette=header?.style?.palette;
   if(palette&&STYLES[palette]&&palette!==this.style)this._setStyle(palette);
   this.clearCache();
-  this.fit();
   if(this.toolbar)this.toolbar.hidden=false;
+  this.fit();
   this._legendSoon();
  }
  clearCache(){
@@ -212,6 +215,7 @@ export class CityView extends EventTarget{
  fit(){
   if(!this.header)return;
   const [x,y,w,h]=this.header.frame.extent,[cw,ch]=this.size;
+  this.fitted=true;
   this.centre=[x+w/2,y+h/2];
   this.mpp=Math.max(w/cw,h/ch)*1.04;
   this.settledZ=this.idealZoom();
@@ -236,6 +240,7 @@ export class CityView extends EventTarget{
  }
  zoomAt(factor,sx,sy){
   if(!this.header)return;
+  this.fitted=false;
   const before=this.toFrame(sx,sy),{min,max}=this._limits();
   this.mpp=Math.max(min,Math.min(max,this.mpp/factor));
   const after=this.toFrame(sx,sy);
@@ -245,6 +250,7 @@ export class CityView extends EventTarget{
  zoomBy(factor){const [cw,ch]=this.size;this.zoomAt(factor,cw/2,ch/2);this._settle();}
  panBy(dx,dy){
   if(!this.header)return;
+  this.fitted=false;
   this.centre=[this.centre[0]-dx*this.mpp,this.centre[1]-dy*this.mpp];
   this._changed();
  }

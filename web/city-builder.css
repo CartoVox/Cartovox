@@ -1,12 +1,51 @@
 @layer reset, tokens, base, components, workspaces, theme, overrides;
 
 @layer components {
-/* The city builder (Delta V15): settings on the left, the map and its tools in the
-   middle, the inspector and the history on the right. Headings, fields and the two
-   control tiers come from studio-page.css. */
-.city-builder { max-width: 1880px; margin: auto; padding: var(--space-5); }
-.city-builder-layout { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr) minmax(240px, 320px); gap: var(--space-5); align-items: start; }
-.city-builder-side, .city-builder-inspect { min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+/* The map occupies the whole sheet. Settings and inspection float on its edges
+   and scroll independently, so opening a long form keeps the camera in place. */
+.city-builder-page { margin: 0; }
+.city-builder {
+ display: grid; grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr);
+ width: 100%; height: 100dvh; max-width: none; margin: 0; padding: 0;
+}
+.city-app-rail {
+ grid-area: 1 / 1 / 3 / 2; display: flex; flex-direction: column; align-items: stretch;
+ gap: var(--space-2); width: 5rem; padding: var(--space-2);
+ background: var(--bg-panel); border-inline-end: 1px solid var(--line); overflow: auto;
+}
+.city-app-rail a {
+ display: grid; place-items: center; gap: var(--space-1); min-height: 3.5rem; padding: var(--space-1);
+ color: var(--ink-2); text-align: center; text-decoration: none; font-size: var(--text-xs);
+ line-height: 1.25; overflow-wrap: anywhere; border-radius: var(--r);
+}
+.city-app-rail a:hover, .city-app-rail [aria-current] { color: var(--accent-hi); background: var(--bg-active); }
+.city-app-rail a::before { content: ""; width: 1.35rem; height: 1.35rem; background: currentColor; mask: var(--city-icon) center / contain no-repeat; }
+.city-rail-library { --city-icon: var(--icn-library); }
+.city-rail-hierarchy { --city-icon: var(--icn-hierarchy); }
+.city-rail-layers { --city-icon: var(--icn-layers); }
+.city-rail-grid { --city-icon: var(--icn-grid); }
+.embedded-page .city-app-rail { display: none; }
+.city-builder .studio-head {
+ grid-column: 2; align-items: center; margin: 0; padding: var(--space-2) var(--space-3);
+ border-bottom: 1px solid var(--line); background: var(--bg-panel);
+}
+.city-builder .studio-head h1 { font-size: var(--heading-panel); }
+.city-builder-layout { grid-area: 2 / 2; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; position: relative; }
+.city-builder-side, .city-builder-inspect {
+ grid-area: 2 / 1; z-index: 2; align-self: start; justify-self: start;
+ display: flex; flex-direction: column; gap: var(--space-3); min-height: 0;
+ box-sizing: border-box; width: min(18rem, calc(100% - 2 * var(--space-3)));
+ max-height: calc(100% - 2 * var(--space-3)); margin: var(--space-3); padding: var(--space-3);
+ border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-panel);
+ box-shadow: var(--shadow-1); overflow: auto; overscroll-behavior: contain;
+}
+.city-builder-inspect { justify-self: end; }
+.city-builder-side[hidden], .city-builder-inspect[hidden] { display: none; }
+.city-sheet-controls {
+ grid-area: 1 / 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+ gap: var(--space-1) var(--space-3); padding: var(--space-1) var(--space-2);
+ background: var(--bg-panel); border-bottom: 1px solid var(--line);
+}
 .city-builder fieldset { display: grid; gap: var(--space-3); margin: 0; min-width: 0; }
 .city-builder label { display: grid; gap: var(--space-1); }
 .city-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
@@ -42,7 +81,7 @@
 .city-danger { color: var(--danger); }
 
 /* The stage: tools, the active tool's options, the eras strip, then the map. */
-.city-stage { min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.city-stage { display: contents; }
 .city-stage-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .city-tools, .city-bar-group { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .city-bar-group button { min-width: var(--control-h-sm); }
@@ -70,7 +109,7 @@
 .city-era-edit .city-field { flex: 0 1 220px; }
 
 /* The map: as tall as the window allows, and never a sliver. */
-.city-view { position: relative; height: calc(100vh - 240px); min-height: 420px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-sunken); overflow: hidden; touch-action: none; cursor: grab; }
+.city-view { grid-area: 2 / 1; position: relative; min-height: 0; min-width: 0; background: var(--bg-sunken); overflow: hidden; touch-action: none; cursor: grab; }
 .city-view:active { cursor: grabbing; }
 .city-view:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: 2px; }
 .city-view-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
@@ -180,19 +219,16 @@
 .city-builder :where(button,select,input):disabled { cursor: not-allowed; }
 }
 
-@media (max-width: 1099px) {
-@layer components {
- .city-builder-layout { grid-template-columns: minmax(260px, 300px) minmax(0, 1fr); }
- .city-builder-inspect { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-5); }
-}
-}
-
-@media (max-width: 899px) {
-@layer components {
- .city-builder { padding: var(--space-3); }
- .city-builder-layout { grid-template-columns: minmax(0, 1fr); }
- .city-builder-inspect { grid-template-columns: minmax(0, 1fr); }
- .city-view { height: 70vh; }
- .city-scale { margin-left: 0; }
-}
+@media (max-width: 620px) {
+ @layer components {
+  .city-builder { grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); }
+  .city-app-rail { grid-area: 1 / 1; flex-direction: row; width: auto; padding: 0; border: 0; }
+  .city-app-rail a { flex: 1; min-height: var(--control-h); }
+  .city-app-rail a::before { display: none; }
+  .city-builder .studio-head { grid-area: 2 / 1; }
+  .city-builder-layout { grid-area: 3 / 1; }
+  .city-sheet-controls { max-height: 26dvh; overflow: auto; }
+  .city-sheet-controls .city-view-more-items { position: static; width: auto; }
+  .city-builder .studio-head, .city-builder .studio-head .city-actions { gap: var(--space-1); }
+ }
 }

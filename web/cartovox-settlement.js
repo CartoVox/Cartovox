@@ -8,13 +8,14 @@ import {ASSETS, ART_STYLES, CASTLE_ASSETS, artworkDefinitions, artworkUse, field
 import {landPlan, agricultureReport, polygonArea, woodlandDefinitions} from './cartovox-settlement-land.js';
 import {validateWaterSystem,waterGeometry,waterReport,barProperties} from './cartovox-settlement-water.js';
 import {chooseSettlementShape,settlementBoundary} from './cartovox-settlement-shape.js';
+import {ARCHETYPES} from './cartovox-settlement-plan.js';
 import {planTown,townReport} from './cartovox-settlement-town.js';
 import {buildingArtwork} from './cartovox-settlement-roofs.js';
 import {illustrationDefinitions,wallArtwork,precinctArtwork} from './cartovox-settlement-illustration.js';
 import {WARDS} from './cartovox-settlement-blocks.js';
 import {convexHull as hullOf,simplify as simplifyRing} from './cartovox-settlement-geom.js';
 import {builtOutline,surveyedWall,wallCircuit,floodplainRings} from './cartovox-settlement-outline.js';
-import {planSite,firstRadius,harbourWorks} from './cartovox-settlement-site.js';
+import {bankAxis,riverTownLayout,planSite,firstRadius,harbourWorks} from './cartovox-settlement-site.js';
 import {partitionPathByPolygons,pathLength,selectBridgeCrossings,trimLooseLane} from './cartovox-settlement-paths.js';
 import {foodPlan,foodReport,GRANARY_T} from './cartovox-settlement-food.js';
 import {layWaterNetwork,waterNetworkReport} from './cartovox-settlement-conduits.js';
@@ -174,7 +175,7 @@ export function validateRecipe(input){
   }
  }
  const blockPlanner=(r.planner??'blocks')==='blocks';
- const layouts=blockPlanner?['auto','linear','green','crossroads','radial','organic','harbour','hilltop','twin','boroughs']:['auto','organic','grid','radial','roadside'];
+ const layouts=blockPlanner?['auto',...ARCHETYPES]:['auto','organic','grid','radial','roadside'];
  if(r.layout&&!layouts.includes(r.layout))throw Error(t('Choose a supported street pattern.'));
  if(r.shape&&!['auto','organic','clustered','rectangular','elongated','waterside','hillside','twin','round'].includes(r.shape))throw Error(t('Choose a supported settlement shape.'));
  const village=villagePlan(r);
@@ -272,7 +273,7 @@ export function generate(input,options={}){
  // is no silhouette to choose, so each name maps to the plan whose blocks produce that
  // character. Keeping the mapping means an existing recipe still means something
  // rather than validating and then being silently ignored.
- let SHAPE_ARCHETYPE={round:'radial',rectangular:'crossroads',elongated:'linear',twin:'twin',clustered:'organic',organic:'organic',waterside:'harbour',hillside:'hilltop'};
+ let SHAPE_ARCHETYPE={round:'radial',rectangular:'grid',elongated:'linear',twin:'twin',clustered:'organic',organic:'organic',waterside:'harbour',hillside:'hilltop'};
  const requestedShape=recipe.shape&&recipe.shape!=='auto'?recipe.shape:null;
  // Street pattern is the plan. Shape is only a bias, used when no plan was asked for;
  // otherwise two adjacent controls would silently contradict each other.
@@ -330,7 +331,8 @@ export function generate(input,options={}){
  const railStrips=(records,size)=>records.flatMap(record=>clippedLines(coordinates(record.path,2,'Railway'),size).flatMap(line=>line.slice(1).map((z,i)=>{
   const a=line[i];return ring((a[0]+z[0])/2,(a[1]+z[1])/2,Det.hypot(z[0]-a[0],z[1]-a[1])+2,12,Det.atan2(z[1]-a[1],z[0]-a[0]));
  })));
- const town=usesBlocks&&!castleOnly?planTown(recipe,{lockedStreets,axis:planAxis,site:site?site.at:null,stretch,obstacles:authoredWater.map(w=>w.points),archetype:askedArchetype||undefined}):null;
+ const bankPlan=riverTownLayout(site,askedArchetype);
+ const town=usesBlocks&&!castleOnly?planTown(recipe,{lockedStreets,axis:bankAxis(planAxis,site,bankPlan),site:site?site.at:null,stretch,obstacles:authoredWater.map(w=>w.points),archetype:bankPlan}):null;
  const siteWater=town?.site||castleWater;
  // The town calibrates its own radius to carry its population, so that radius is the
  // authoritative one. Sizing water, fields and woodland off a separate formula put the

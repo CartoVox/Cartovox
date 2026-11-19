@@ -29,7 +29,7 @@ const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??Str
 
 /* Plans with a main axis. On a regional slope of 1 in 20 or more that axis is laid
    along the contour, so the main street runs across the slope rather than up it. */
-const AXIAL=new Set(['linear','crossroads','organic','twin','boroughs']);
+const AXIAL=new Set(['grid','linear','crossroads','organic','twin','boroughs']);
 function contourAxis(axis,uphill){
  const along=Det.atan2(uphill[1],uphill[0])+Math.PI/2;
  // Of the two ways along the contour, the one nearer the seeded axis, so the plan's

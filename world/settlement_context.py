@@ -500,6 +500,10 @@ def layout_suggestion(seed, population, evidence, surface=None):
     # back from it, lanes down to the water.
     if shore:
         options.append(('waterside','harbour',(3 if hamlet else 8) if shore == 'ocean' else (2 if hamlet else 5)))
+    if population >= 1000 and not waterside and not rough:
+        options.append(('rectangular', 'grid', 5))
+    if river and population >= 2500:
+        options.append(('twin', 'twin', 6))
     if population >= 12000 and not rough:
         options.append(('organic','boroughs',6 if not shore else 2))
     roll = int.from_bytes(hashlib.sha256(f'layout:{seed}'.encode()).digest()[:4],'big') / 2**32 * sum(v[2] for v in options)

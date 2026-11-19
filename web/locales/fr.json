@@ -4048,6 +4048,7 @@
     "City planner: this settlement is over 1,000 people, so the village colour theme is unavailable.": "Planificateur de ville : cette localité dépasse 1 000 habitants, le thème de couleurs de village n’est donc pas disponible.",
     "City plans": "Plans de ville",
     "City plans are drawn at true size, about a kilometre across, with rivers where the map draws them.": "Les plans de ville sont dessinés à leur vraie taille, environ un kilomètre de large, avec les rivières là où la carte les trace.",
+    "City plans can grow across two riverbanks or climb hillsides in terraces.": "Les plans de ville peuvent s’étendre sur les deux rives ou monter en terrasses sur les coteaux.",
     "City plans failed: {error}": "Échec des plans de ville : {error}",
     "City plans ready": "Plans de ville prêts",
     "City plans saved; the simulation was not re-run.": "Plans de ville enregistrés ; la simulation n’a pas été relancée.",

@@ -16,7 +16,7 @@ import {dist, unit, sub, add, scale as vscale} from './cartovox-settlement-geom.
 import {roadWidth} from './cartovox-settlement-transport.js';
 import * as Det from './cartovox-settlement-math.js';
 
-export const ARCHETYPES=['linear','green','crossroads','radial','organic','harbour','hilltop','twin','boroughs'];
+export const ARCHETYPES=['grid','linear','green','crossroads','radial','organic','harbour','hilltop','twin','boroughs'];
 
 const TAU=Math.PI*2;
 const rot=(p,a)=>[p[0]*Det.cos(a)-p[1]*Det.sin(a),p[0]*Det.sin(a)+p[1]*Det.cos(a)];
@@ -81,7 +81,7 @@ export function chooseArchetype(recipe,rng){
   return delta>145?'linear':'crossroads';
  }
  if(b.population<=400)return pick(rng,['linear','green','organic']);
- return pick(rng,['green','crossroads','organic','radial']);
+ return pick(rng,['green','crossroads','organic','radial','grid']);
 }
 
 /**
@@ -126,7 +126,22 @@ export function planSeed(archetype,radius,rng,context={}){
 
  const main=Math.max(6,Math.round(radius*2/block));
 
- if(archetype==='boroughs'){
+ if(archetype==='grid'){
+  // Two surveyed axes divide the town into rectangular blocks. Both outside
+  // streets close the last blocks, including the plots at the four corners.
+  const halfX=radius*.95,halfY=radius*.74;
+  const columns=Math.max(2,Math.round(halfX/(block*1.2)));
+  const rows=Math.max(2,Math.round(halfY/block));
+  for(let i=-columns;i<=columns;i++){
+   const x=i*halfX/columns;
+   add2([[x,-halfY],[x,halfY]],i===0?5:3,i===0?9:5,i===0?'main':'lane');
+  }
+  for(let j=-rows;j<=rows;j++){
+   const y=j*halfY/rows;
+   add2([[-halfX,y],[halfX,y]],j===0?5:3,j===0?9:5,j===0?'main':'lane');
+  }
+  anchors.push({kind:'market',pt:place([halfX/columns/2,halfY/rows/2]),importance:1});
+ }else if(archetype==='boroughs'){
   // Three centres that grew together. Their streets share one planar graph: the
   // connections and intersections are real streets, not overlapping town drawings.
   const centres=[[-radius*.38,-radius*.2],[radius*.38,-radius*.16],[0,radius*.43]];

@@ -83,17 +83,17 @@ def test_a_plan_keeps_its_walls_on_land_and_its_quays_on_the_water():
         assert math.cos(angle - plan["shore_angle"]) <= 0.35
 
 
-def test_a_crown_city_grows_in_rings_and_bridges_its_river():
+def test_a_river_capital_plans_quarters_on_both_banks():
     fields, at = _fields(coast=False, river=True)
     site = _site(port=False, government="High Kingdom", **at)
     plan = city_plans.plan_city(site, city_plans.terrain_context(site, fields), seed=7)
-    assert plan["style"] == "rings" and plan["archetype"] == "rings"
+    assert plan["archetype"] == "banks"
+    assert [d["pattern"] for d in plan["districts"]] == ["organic", "grid"]
+    assert city_plans._crossing([d["centre"] for d in plan["districts"]], plan["river"])
     assert plan["shore_kind"] is None and plan["port"] is False
     assert plan["river"] and len(plan["river"]) > 10
     assert any(mark["kind"] == "riverside" for mark in plan["landmarks"])
     assert any(city_plans._crossing(avenue, plan["river"]) for avenue in plan["avenues"])
-    # A ring town is built of blocks between its ring and radial streets, and
-    # every building stands in one of them.
     assert len(plan["blocks"]) > 20 and len(plan["buildings"]) > 200
 
 
@@ -185,6 +185,8 @@ def test_no_building_stands_on_another_and_no_two_towns_are_the_same():
 def test_a_grid_town_and_a_ring_town_are_built_of_different_blocks():
     """The cartouche has to describe the plan the reader is holding."""
     fields, at = _fields(coast=False, river=False)
+    # On level ground the government can lay out either street family.
+    fields["elevation"][fields["land"]] = 300
     grid = city_plans.plan_city(
         _site(port=False, government="Merchant League", **at),
         city_plans.terrain_context(_site(port=False, **at), fields), seed=5)
@@ -561,3 +563,23 @@ def test_a_plan_is_drawn_at_true_size_with_houses_the_size_of_houses():
     median = float(np.median(sizes))
     assert 8.0 < median < 18.0, median
     assert float(np.percentile(sizes, 95)) < 35.0
+
+
+def test_hillside_quarters_have_level_streets_and_staggered_cross_lanes():
+    fields, at = _fields(coast=False, river=False)
+    site = _site(port=False, **at)
+    context = city_plans.terrain_context(site, fields)
+    plan = city_plans.plan_city(site, context, seed=5)
+    assert plan['archetype'] == 'terraces'
+    axis = plan['orient']
+    assert abs(math.cos(axis - context['uphill'])) < 0.35
+    lengths = []
+    stairs = []
+    for a, b in plan['streets']:
+        dx, dy = b[0]-a[0], b[1]-a[1]
+        if abs(dx*math.sin(axis) - dy*math.cos(axis)) < 1e-8:
+            lengths.append(math.hypot(dx, dy))
+        else:
+            stairs.append(math.hypot(dx, dy))
+    assert len(lengths) >= 4 and len(stairs) >= len(lengths)
+    assert max(lengths) > 3 * max(stairs)

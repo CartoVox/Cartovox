@@ -316,6 +316,13 @@ export function planSite(recipe,plan,{seed,relief=null,sheetHalf}){
  return null;
 }
 
+export function riverTownLayout(site,requested){
+ return requested||(site?.kind==='river'&&site.straddle?'twin':undefined);
+}
+export function bankAxis(axis,site,layout){
+ return site?.straddle&&layout==='twin'?axis+Math.PI/2:axis;
+}
+
 /* A drawn shore counts as the town's waterfront when its water is at least this wide on
    the whole (twice its area over its outline): a sea or a lake, not a river drawn as a
    ribbon, which the plan crosses by its bridges. */

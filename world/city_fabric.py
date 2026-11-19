@@ -407,6 +407,46 @@ def organic_blocks(outline: Sequence[Point], rng: np.random.Generator, *,
     return blocks, streets
 
 
+def terrace_blocks(outline: Sequence[Point], axis: float, pitch: float,
+                   rng: np.random.Generator) -> Tuple[List[Polygon], List[List[Point]]]:
+    """Level streets run across the slope. Short, offset stairs join successive levels."""
+    ux, uy = math.cos(axis), math.sin(axis)
+    nx, ny = -uy, ux
+    levels = [nx*x + ny*y for x, y in outline]
+    bottom, top = min(levels), max(levels)
+    bands = max(2, round((top - bottom) / pitch))
+    remainder = list(outline)
+    blocks, streets = [], []
+
+    def cut(poly, dx, dy, offset):
+        lower, upper = split_polygon(poly, dx, dy, offset)
+        edge = [p for p in lower if abs(dx*p[0] + dy*p[1] - offset) < 1e-9]
+        if len(edge) == 2:
+            streets.append(edge)
+        return lower, upper
+
+    for i in range(1, bands + 1):
+        if i == bands:
+            band = remainder
+        else:
+            level = bottom + (top - bottom)*i/bands
+            band, remainder = cut(remainder, nx, ny, level)
+        if len(band) < 3:
+            continue
+        along = [ux*x + uy*y for x, y in band]
+        end = max(along)
+        step = pitch * 1.9
+        station = min(along) + step*rng.uniform(.45, 1.0)
+        while station < end - step*.3:
+            parcel, band = cut(band, ux, uy, station)
+            if len(parcel) >= 3:
+                blocks.append(parcel)
+            station += step
+        if len(band) >= 3:
+            blocks.append(band)
+    return blocks, streets
+
+
 def strip_blocks(centre: Point, radius: float, rng: np.random.Generator, *,
                  axis: float, length: float, depth: float,
                  irregularity: float) -> Tuple[List[Polygon], List[List[Point]]]:
@@ -675,16 +715,28 @@ def build_fabric(*, outline: Sequence[Point], centre: Point, radius: float,
     area = polygon_area(outline) or (math.pi * radius * radius)
     nominal_block = area * 0.016 * max(0.25, block_scale)
 
-    if districts and archetype != "strip":
+    if (districts and archetype not in {"strip", "terraces"}) or archetype == "banks":
         # Voronoi half-planes partition the ground exactly. Each quarter has its
         # own street family, but no pair of quarters can claim the same building
         # plot. Local detail is an authored design inference, not surveyed history.
         cx, cy = centre
-        seeds = [(cx-radius*.32, cy-radius*.18),
-                 (cx+radius*.34, cy-radius*.14), (cx, cy+radius*.36)]
-        families = [archetype, "organic", "grid" if archetype != "grid" else "rings"]
+        if archetype == "banks":
+            # Bisect the town at the reach closest to its centre. Each bank has
+            # its own street origin; the drawn water and bridge approaches remain exact.
+            start, end = min(zip(water, water[1:]), key=lambda edge:
+                math.hypot((edge[0][0]+edge[1][0])/2-cx, (edge[0][1]+edge[1][1])/2-cy))
+            mx, my = (start[0]+end[0])/2, (start[1]+end[1])/2
+            bearing = math.atan2(end[1]-start[1], end[0]-start[0])
+            dx, dy = -math.sin(bearing)*radius*.4, math.cos(bearing)*radius*.4
+            seeds = [(mx-dx, my-dy), (mx+dx, my+dy)]
+            families = ["organic", "grid"]
+            labels = ["Old quarter", "Merchant quarter"]
+        else:
+            seeds = [(cx-radius*.32, cy-radius*.18),
+                     (cx+radius*.34, cy-radius*.14), (cx, cy+radius*.36)]
+            families = [archetype, "organic", "grid" if archetype != "grid" else "rings"]
+            labels = ["Old quarter", "Merchant quarter", "New quarter"]
         result = Fabric()
-        labels = ["Old quarter", "Merchant quarter", "New quarter"]
         for index, point in enumerate(seeds):
             cell = list(outline)
             for other in seeds:
@@ -726,6 +778,8 @@ def build_fabric(*, outline: Sequence[Point], centre: Point, radius: float,
             spoke_count=max(7, int(round(math.tau * radius
                                          / math.sqrt(nominal_block) * 0.55))),
             wobble=0.035 + 0.05 * irregularity, inner=0.16)
+    elif archetype == "terraces":
+        blocks, streets = terrace_blocks(outline, axis, math.sqrt(nominal_block)*.75, rng)
     elif archetype == "strip":
         # The rows are sized off the town's own outline, not off a block
         # formula, so a street town fills its plot instead of leaving a

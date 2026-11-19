@@ -75,6 +75,33 @@ const state={doc:null,worldId:params.get('world_id')||null,placeId:params.get('s
  dirty:new Set(),wholeDirty:false,
  // The tongue the city's names are in ({id, label, source}); a blank city's families to choose from.
  tongue:null,families:[]};
+const compactPanels=matchMedia('(max-width: 899px)');
+const panelToggles=[node('city-settings-toggle'),node('city-inspection-toggle')];
+function showPanel(toggle,open){
+ const panel=node(toggle.getAttribute('aria-controls'));
+ panel.hidden=!open;
+ toggle.setAttribute('aria-expanded',String(open));
+}
+for(const toggle of panelToggles){
+ toggle.addEventListener('click',()=>{
+  const open=toggle.getAttribute('aria-expanded')!=='true';
+  if(open&&compactPanels.matches){
+   for(const other of panelToggles)if(other!==toggle)showPanel(other,false);
+  }
+  showPanel(toggle,open);
+ });
+}
+function fitPanels(){
+ showPanel(panelToggles[0],!compactPanels.matches||!state.doc);
+ showPanel(panelToggles[1],!compactPanels.matches);
+}
+compactPanels.addEventListener('change',fitPanels);
+fitPanels();
+if(state.worldId){
+ const rail=document.querySelector('.city-app-rail');
+ rail.querySelector('.city-rail-layers').search=new URLSearchParams({world_id:state.worldId});
+ rail.querySelector('.city-rail-grid').search=new URLSearchParams({world_id:state.worldId});
+}
 let engine=new WorkerPool(new URL('./city-worker.js',import.meta.url),{name:'city-engine'});
 const tiles=new WorkerPool(new URL('./city-tile-worker.js',import.meta.url),{name:'city-tiles',size:Math.max(1,Math.min(defaultPoolSize(),4))});
 const view=new CityView(node('city-view'),{pool:tiles,toolsHost:node('city-map-bar')});
@@ -195,6 +222,7 @@ function setTool(id){
  if(!tools[id]&&id!=='select')return;
  tools[editor.tool]?.cancel?.();
  editor.setTool(id);
+ if(id!=='select'&&!compactPanels.matches)showPanel(panelToggles[1],true);
  overlay.setTool(id==='select'?null:tools[id]);
  for(const button of document.querySelectorAll('[data-tool]'))button.setAttribute('aria-pressed',String(button.dataset.tool===id));
  renderOptions();
@@ -501,6 +529,7 @@ async function loadTiles(doc){
 /** Hand a document to the tile workers and show it. */
 async function show(doc){
  doc={...doc,names:namesTable(doc.names)};
+ if(compactPanels.matches&&!state.doc)showPanel(panelToggles[0],false);
  state.doc=doc;
  state.dirty.clear();state.wholeDirty=false;state.shownTarget=null;
  decoded.clear();groundCache=null;

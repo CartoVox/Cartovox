@@ -341,7 +341,7 @@ def test_flat_cities_have_varied_stable_layouts_and_terrain_bias():
     rough=[layout_suggestion(seed,12000,{'regional_relief_m':800,'is_river':1}) for seed in range(200)]
     assert len(set(shape for shape,_ in flat))>=5
     # Plans are the block planner's own archetypes, so every suggestion is one it accepts.
-    archetypes={'linear','green','crossroads','radial','organic','harbour','hilltop','twin','boroughs'}
+    archetypes={'grid','linear','green','crossroads','radial','organic','harbour','hilltop','twin','boroughs'}
     assert {pattern for _,pattern in flat+rough} <= archetypes
     assert len(set(pattern for _,pattern in flat))>=5
     terrain_shapes = {'elongated','hillside','waterside'}
@@ -349,7 +349,8 @@ def test_flat_cities_have_varied_stable_layouts_and_terrain_bias():
         > sum(Counter(shape for shape,_ in flat)[shape] for shape in terrain_shapes)
     assert Counter(shape for shape,_ in rough)['hillside']>Counter(shape for shape,_ in flat)['hillside']
     assert Counter(shape for shape,_ in rough)['waterside']>Counter(shape for shape,_ in flat)['waterside']
-    assert not {shape for shape,_ in flat+rough}&{'rectangular','round'}
+    assert ('rectangular', 'grid') in flat
+    assert ('rectangular', 'grid') not in rough
     assert flat==[layout_suggestion(seed,12000,{'regional_relief_m':20}) for seed in range(200)]
 
 

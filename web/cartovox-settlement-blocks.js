@@ -160,7 +160,11 @@ function townTrades(blocks,{population,median,flow,goods}){
  }
  // Smiths and wheelwrights where the roads come in: the outermost blocks on a through
  // street, a main street's first, apart from one another.
- const edge=blocks.filter(b=>b.access>=CLASS.TOWN&&b.dCore>=.6*far);
+ const through=blocks.filter(b=>free(b)&&b.access>=CLASS.TOWN);
+ // On two banks the farthest block can be on a quiet lane. Follow each
+ // through road as far as there are still plots available for a forge.
+ const roadEnd=Math.max(0,...through.map(b=>b.dCore));
+ const edge=through.filter(b=>b.dCore>=.6*roadEnd);
  const spread=Math.max(...blocks.map(b=>dist(b.centroid,[0,0])))*.35;
  take(edge.sort((p,q)=>(q.access>=CLASS.MAIN)-(p.access>=CLASS.MAIN)||q.dCore-p.dCore||byId(p,q)),count('smithy',population<5000?2:population<20000?3:4),'smithy',spread);
  // The butchers' shambles off a through street, halfway out: kept away from the market
