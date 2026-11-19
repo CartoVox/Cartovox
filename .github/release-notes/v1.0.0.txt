@@ -619,6 +619,8 @@ since Delta V16.
 
 ## Editing a built world
 
+- Looking at the map while reviewing a rebuilt copy keeps the draft available for matching places and saving your decisions.
+
 - A founding people keeps its name when its capital becomes the seat of a smaller realm.
 
 - Small regions can keep their saved map tiles after a nearby world elevation edit.

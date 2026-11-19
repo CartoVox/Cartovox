@@ -79,11 +79,15 @@ def _viewing_cache(relative):
     return Path(relative).parts[0] in {GEOSITES, DEPOSITS}
 
 
-def signature(source, version=4):
+SIGNATURE_VERSION = 5
+
+
+def signature(source, version=SIGNATURE_VERSION):
     """Detect ordinary source changes without repeatedly loading numerical arrays."""
     from .upsample import is_rebuildable_scaled_cache_path
     from .freshness import BOOKKEEPING_FILES, source_record
-    if version not in {1, 2, 3, 4}: raise ValueError("Unknown draft freshness version")
+    from .kept_answers import KEPT_DIR
+    if version not in {1, 2, 3, 4, SIGNATURE_VERSION}: raise ValueError("Unknown draft freshness version")
     inputs = set()
     if version >= 2:
         config = read_json(str(Path(source) / "world_config.json"), {}) or {}
@@ -109,6 +113,9 @@ def signature(source, version=4):
             ignored = (ignored or relative in BOOKKEEPING_FILES
                        or relative == "map_frames.json" or bool(re.fullmatch(
                            r"styles/\.style_[a-z0-9_]+\.source\.json", relative)))
+        if version >= 5:
+            # Map tiles and other read answers are refreshed by viewing a draft.
+            ignored = ignored or Path(relative).parts[0] == KEPT_DIR
         if ignored and relative not in inputs:
             continue
         if entry.is_symlink():
@@ -266,7 +273,7 @@ def reserve(source, submission, identifier):
         folder.mkdir(parents=True)
         state = {"id": identifier, "source_id": Path(source).name,
                  "target_id": target_id, "status": "queued", "created_at": time.time(),
-                 "source_signature": source_signature, "signature_version": 4, "submission": request,
+                 "source_signature": source_signature, "signature_version": SIGNATURE_VERSION, "submission": request,
                  "seed": int(config["seed"]), "preset": manifest.get("preset", "balanced"),
                  "name": name, "review": review}
         _write(folder, state)

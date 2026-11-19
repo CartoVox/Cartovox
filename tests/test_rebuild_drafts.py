@@ -395,7 +395,8 @@ def test_adoption_keeps_every_identity_that_still_matches():
 
 
 @pytest.mark.parametrize('path', ['.map-tiles/tile.png', '.map-tiles/tile.json',
-                                 '.cartovox-edit-session.json', '.cartovox-documents.lock'])
+                                 '.cartovox-edit-session.json', '.cartovox-documents.lock',
+                                 '.kept-answers/map-tile-source-1234.npz'])
 def test_new_draft_survives_display_and_coordination_bookkeeping(source, monkeypatch, path):
     _, state = ready(source, monkeypatch)
     file = source / path
@@ -403,7 +404,7 @@ def test_new_draft_survives_display_and_coordination_bookkeeping(source, monkeyp
     file.write_bytes(b'generated bookkeeping')
     assert not drafts.list_drafts(source)[0]['stale']
     assert drafts.act(source, state['id'], 'accept')['status'] == 'accepted'
-    assert state['signature_version'] == 4
+    assert state['signature_version'] == drafts.SIGNATURE_VERSION
 
 
 def test_version_two_draft_keeps_its_original_tile_signature(source, monkeypatch):
@@ -446,7 +447,8 @@ def test_previous_draft_keeps_its_style_receipt_signature(source, monkeypatch):
 
 
 @pytest.mark.parametrize('path', ['styles/.style_realms.source.json', 'map_frames.json',
-                                 'build_timings.json', 'atlas-provenance.json'])
+                                 'build_timings.json', 'atlas-provenance.json',
+                                 '.kept-answers/authored-heightmap.png'])
 def test_derived_metadata_used_as_terrain_input_remains_checked(source, monkeypatch, path):
     file = source / path
     file.parent.mkdir(exist_ok=True)
