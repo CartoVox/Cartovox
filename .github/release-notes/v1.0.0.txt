@@ -477,6 +477,8 @@ since Delta V16.
 - Landmark names keep clear of continent and sea names already printed on
   a cartographer's style sheet, including turned and denser drawings.
   The freshly drawn names take over when a closer view sharpens.
+- A built region opens its own plate in the Atlas without first flashing
+  the map of the planet.
 - The Export menu opens on five tiles, each with its own picture and one
   line on what it makes: Print a poster, Play at the table, Game engines
   and GIS, Back up this world, and All formats.

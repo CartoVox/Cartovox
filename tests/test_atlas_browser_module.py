@@ -310,10 +310,12 @@ _FIRST_VIEW = """
     };
     const state = { activeWorldId: 'w', pendingAtlasPlate: null };
     const answer = body => ({ ok: true, json: async () => body });
+    let readRegion = () => answer({ plates: [] });
     const controller = atlas.create({
       document: { getElementById: node, querySelectorAll: () => [] },
       window: {}, state,
-      fetch: async url => answer(url.endsWith('/plates') ? PLATES : { packs: [] }),
+      fetch: async url => url.includes('/region-atlas?') ? readRegion()
+        : answer(url.endsWith('/plates') ? PLATES : { packs: [] }),
     });
     const title = () => node('atlas-plate-title').textContent;
     const out = {};
@@ -364,6 +366,45 @@ def test_while_the_plates_draw_the_atlas_shows_the_whole_world_not_a_town():
     # the World map's own picture, never a town.
     assert _first_view(cities, [])["opened"] == ["World map", "World map"]
     assert _first_view([], [])["opened"] == ["World map", "World map"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("available,styles,expected", [
+    (True, _STYLES, "/region-plate.png"),
+    (True, [], "/region-plate.png"),
+    (False, _STYLES, "/api/worlds/w/styles/tolkien"),
+    (False, [], "/api/worlds/w/file/01_relief.png?caption=0"),
+])
+def test_built_region_waits_for_its_plate_before_showing_atlas_fallback(
+        available, styles, expected):
+    result = _first_view([], styles, """
+      const writes = [];
+      let requested, complete;
+      const regionRequested = new Promise(resolve => requested = resolve);
+      const waiting = new Promise(resolve => complete = resolve);
+      readRegion = () => { requested(); return waiting; };
+      state.activeWorldData = { id:'w', region_world:{ built:true, region:'here' } };
+      const list = node('atlas-region-plate-list');
+      const plateNode = { dataset:{ url:'/region-plate.png', title:'Region plate' },
+        classList:{ add() {} } };
+      list.querySelector = selector =>
+        selector === '[data-region-plate]' && list.innerHTML.includes('/region-plate.png')
+          ? plateNode : null;
+      Object.defineProperty(node('atlas-plate-img'), 'src', {
+        set(value) { writes.push(value); },
+      });
+      const load = controller.load();
+      await regionRequested;
+      out.beforeRegion = writes.slice();
+      complete(answer({ plates: __REGION_PLATES__ }));
+      await load;
+      out.afterRegion = writes;
+    """.replace("__REGION_PLATES__", json.dumps([
+        {"id": "relief", "kind": "region", "url": "/region-plate.png",
+         "title": "Region plate", "thumb_url": "/region-thumb.png"},
+    ] if available else [])))
+    assert result["beforeRegion"] == []
+    assert result["afterRegion"] == [expected]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

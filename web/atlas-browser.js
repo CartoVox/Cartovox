@@ -687,6 +687,7 @@
       const regionLeads = !sheetAsked && Boolean(home?.built && home.region);
       let firstSheet = null;
       let worldLeads = false;
+      let worldFallback = null;
       if (!worldId) {
         loadRegionPlates(null, version, false);
         removeListeners(renderListeners);
@@ -917,7 +918,7 @@
             const keys = styleRows.map(style => style.key);
             const key = LEAD_STYLES.find(name => keys.includes(name)) || keys[0];
             const button = buttons[keys.indexOf(key)] || buttons[0];
-            showAtlasPlate(button.dataset.url, button.dataset.title, 'style', button);
+            worldFallback = () => showAtlasPlate(button.dataset.url, button.dataset.title, 'style', button);
             worldLeads = false;
           }
         }
@@ -925,9 +926,14 @@
         // the world plate is drawn.
         if (worldLeads) {
           const name = state.activeWorldData?.id === worldId ? state.activeWorldData.name : '';
-          showAtlasPlate(`/api/worlds/${encodeURIComponent(worldId)}/file/01_relief.png?caption=0`,
+          worldFallback = () => showAtlasPlate(
+            `/api/worlds/${encodeURIComponent(worldId)}/file/01_relief.png?caption=0`,
             name || t('World map'), 'relief', null);
         }
+        // A built region may already have its own plate. Keep the current
+        // picture until that list lands, instead of requesting a world
+        // fallback the region's plate would immediately replace.
+        if (!regionLeads) worldFallback?.();
         // Spent, whether or not a list held it: a stale request must not
         // steer the next world's Atlas tab.
         if (state.pendingAtlasPlate?.worldId === worldId) state.pendingAtlasPlate = null;
@@ -938,8 +944,9 @@
         list.innerHTML = '<div class="empty-state"><p data-i18n="Could not load plates.">Could not load plates.</p></div>';
       }
       const regionShown = await loadRegionPlates(worldId, version, !sheetAsked);
-      if (firstSheet && !regionShown && version === loadVersion && state.activeWorldId === worldId) {
-        showSheet(firstSheet);
+      if (!regionShown && version === loadVersion && state.activeWorldId === worldId) {
+        if (firstSheet) showSheet(firstSheet);
+        else if (regionLeads) worldFallback?.();
       }
       if (packs && version === loadVersion && state.activeWorldId === worldId) {
         try {
