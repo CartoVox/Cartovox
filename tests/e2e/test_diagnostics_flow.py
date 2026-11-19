@@ -39,15 +39,17 @@ def test_local_diagnostics_opt_in_export_delete_and_persist(atlas_page):
         "key => localStorage.getItem(key)", ENABLED_KEY) == "true"
     dialog.locator('[data-settings-section="appearance"]').click()
     dialog.locator('[data-settings-section="data"]').click()
-    assert "2 of 500 retained events" in dialog.locator(
-        "#settings-diagnostics-summary").inner_text()
     assert export.is_enabled()
     assert delete.is_enabled()
 
-    journal = page.evaluate(
-        "key => JSON.parse(localStorage.getItem(key))", JOURNAL_KEY)
-    assert [row["type"] for row in journal["events"]] == [
-        "feature_use", "feature_use",
+    journal, summary = page.evaluate("""key => [
+        JSON.parse(localStorage.getItem(key)),
+        document.getElementById('settings-diagnostics-summary').textContent
+    ]""", JOURNAL_KEY)
+    events = journal["events"]
+    assert f"{len(events)} of 500 retained events" in summary
+    assert [row["data"]["control"] for row in events if row["type"] == "feature_use"] == [
+        "data:settingssection:appearance", "data:settingssection:data",
     ]
     serialized = json.dumps(journal)
     assert "world_professionalization" not in serialized
@@ -69,18 +71,32 @@ def test_local_diagnostics_opt_in_export_delete_and_persist(atlas_page):
     }
     assert len(bundle["events"]) >= 2
 
+    # The journal remains enabled. Observe deletion on the click itself,
+    # before a later preview or job status can legitimately record a new event.
+    page.evaluate("""key => window.addEventListener('click', () => {
+        window.afterDiagnosticsDelete = {
+            journal: localStorage.getItem(key),
+            empty: ['export', 'delete'].every(action =>
+                document.querySelector('[data-diagnostics-action="' + action + '"]').disabled),
+            summary: document.getElementById('settings-diagnostics-summary').textContent
+        };
+    }, {once:true})""", JOURNAL_KEY)
     delete.click()
-    assert page.evaluate(
-        "key => localStorage.getItem(key)", JOURNAL_KEY) is None
+    cleared = page.evaluate("window.afterDiagnosticsDelete")
+    assert cleared["journal"] is None and cleared["empty"], cleared
+    assert "0 of 500 retained events" in cleared["summary"]
     assert on.is_checked()
-    assert export.is_disabled()
-    assert delete.is_disabled()
     assert "deleted" in dialog.locator(
-        "#settings-diagnostics-summary").inner_text().lower()
+        "#settings-diagnostics-feedback").inner_text().lower()
 
+    dialog.locator('[data-settings-section="appearance"]').click()
+    dialog.locator('[data-settings-section="data"]').click()
     off.check()
     assert page.evaluate(
         "key => localStorage.getItem(key)", ENABLED_KEY) == "false"
+    assert delete.is_enabled()
+    delete.click()
+    assert delete.is_disabled() and export.is_disabled()
     bounds = dialog.bounding_box()
     assert bounds is not None
     assert bounds["x"] >= 0 and bounds["y"] >= 0

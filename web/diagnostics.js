@@ -305,11 +305,13 @@
       });
       const output = doc.getElementById('settings-diagnostics-summary');
       if (output) {
-        output.textContent = message || (summary.enabled
+        output.textContent = summary.enabled
           ? t('On · {count} of {max} retained events · {days}-day limit', {
             count: summary.count, max: summary.max_events, days: summary.retention_days })
-          : t('Off · {count} retained events', { count: summary.count }));
+          : t('Off · {count} retained events', { count: summary.count });
       }
+      const feedback = doc.getElementById('settings-diagnostics-feedback');
+      if (feedback && message !== undefined) feedback.textContent = message;
       const exportButton = doc.querySelector('[data-diagnostics-action="export"]');
       const deleteButton = doc.querySelector('[data-diagnostics-action="delete"]');
       if (exportButton) exportButton.disabled = summary.count === 0;
@@ -440,8 +442,9 @@
     });
 
     context.addEventListener?.('atlas:preferences-changed', () => {
+      const enabled = controller.isEnabled();
       controller.reload();
-      renderSurface();
+      renderSurface(controller.isEnabled() === enabled ? undefined : '');
     });
     // The Settings markup mounts on first open, after this install has run.
     context.addEventListener?.('atlas:settings-mounted', () => renderSurface());
