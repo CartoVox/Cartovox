@@ -1033,11 +1033,32 @@
       const places = (g.places || []).filter(place => !core || (place.x >= core[0] && place.x < core[0] + core[2]
         && place.y >= core[1] && place.y < core[1] + core[3]));
       if (!places.length) return null;
+      const width = Number(g.width) || 1;
+      const height = Number(g.height) || 1;
+      let labelHeight = height;
+      let marks = places;
+      if (entry.box) {
+        // Coordinates in the geographic tile are rectangular. Put the
+        // marks through the same projection as the ground and the routes.
+        const [left, top, right, bottom] = entry.box;
+        const projection = win.AtlasMapProjection;
+        const extent = entry.plateExtent;
+        const aspect = projection.describe(g.projection).aspect;
+        labelHeight = width * (bottom - top) / ((right - left) * aspect);
+        marks = places.flatMap(place => {
+          const lon = extent.west + place.x / width * (extent.east - extent.west);
+          const lat = extent.north - place.y / height * (extent.north - extent.south);
+          const point = projection.toFraction(g.projection, lon - g.centre_lon, lat);
+          if (!Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return [];
+          return [{ ...place, x: (point.x - left) / (right - left) * width,
+            y: (point.y - top) / (bottom - top) * labelHeight }];
+        });
+      }
       const svg = doc.createElementNS(SVG, 'svg');
-      svg.setAttribute('viewBox', `0 0 ${Number(g.width) || 1} ${Number(g.height) || 1}`);
+      svg.setAttribute('viewBox', `0 0 ${width} ${labelHeight}`);
       svg.setAttribute('preserveAspectRatio', 'none');
       svg.setAttribute('class', 'map-sharpen-places');
-      for (const place of places) svg.appendChild(placeMark(place));
+      for (const mark of marks) svg.appendChild(placeMark(mark));
       return svg;
     }
 

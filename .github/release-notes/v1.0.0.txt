@@ -363,6 +363,8 @@ since Delta V16.
 
 ## Maps and exports
 
+- When you zoom in on the Settlement map, capitals and towns stay on their
+  mapped sites as the land and routes sharpen around them.
 - On a phone, the Appearance and export menus open below the map’s task buttons
   and stay within the screen as the toolbar changes height.
 - The whole-world atlas plate shows the entire globe, pole to pole, so
