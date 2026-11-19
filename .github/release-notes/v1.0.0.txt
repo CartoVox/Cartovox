@@ -619,6 +619,8 @@ since Delta V16.
 
 ## Editing a built world
 
+- A founding people keeps its name when its capital becomes the seat of a smaller realm.
+
 - Small regions can keep their saved map tiles after a nearby world elevation edit.
 - The Climate Lab shows a built world's Rules of the world and its own
   biomes, and rebuilds the world under changed ones, with a restore point.
