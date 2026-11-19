@@ -1,0 +1,131 @@
+"""A local rebuild's edited basins cut out of the world grid (world/local_crop.py)."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import numpy as np
+
+from world.hydrography import LakeNode
+from world.local_crop import EDGE_CELLS, HALO_CELLS, Crop
+from world.sphere import Grid
+from world.terrain_protection import TerrainProtection
+
+
+def _grid():
+    return Grid(120, 60, 6371.0)
+
+
+def test_a_crop_holds_the_footprint_and_its_margin():
+    grid = _grid()
+    mask = np.zeros((60, 120), dtype=bool)
+    mask[30:34, 50:56] = True
+    crop = Crop.around(grid, mask, halo=4)
+    assert (crop.row0, crop.row1) == (26, 38)
+    assert crop.cols[0] == 46 and crop.grid.w == 14 and crop.grid.w % 2 == 0
+    assert crop.cut(mask).sum() == mask.sum()
+
+
+def test_a_crop_across_the_seam_wraps():
+    grid = _grid()
+    mask = np.zeros((60, 120), dtype=bool)
+    mask[20:22, :3] = True
+    mask[20:22, -2:] = True
+    crop = Crop.around(grid, mask, halo=2)
+    assert crop.cut(mask).sum() == mask.sum()
+    assert crop.grid.w < 120
+    assert set(crop.cols.tolist()) >= {118, 119, 0, 1, 2}
+
+
+def test_a_crop_past_a_quarter_of_the_world_is_not_cut():
+    grid = _grid()
+    mask = np.zeros((60, 120), dtype=bool)
+    mask[5:55, 10:110] = True
+    assert Crop.around(grid, mask) is None
+    assert Crop.around(grid, np.zeros((60, 120), dtype=bool)) is None
+
+
+def test_the_crop_grid_is_the_world_on_those_cells():
+    grid = _grid()
+    mask = np.zeros((60, 120), dtype=bool)
+    mask[40:44, 70:75] = True
+    crop = Crop.around(grid, mask, halo=HALO_CELLS)
+    for name in ("lat2d", "lon2d", "dlon_km", "cell_area_km2"):
+        assert np.array_equal(getattr(crop.grid, name), crop.cut(getattr(grid, name)))
+    assert np.array_equal(crop.grid.xyz, crop.cut(grid.xyz))
+    assert crop.grid.dlat_km == grid.dlat_km and type(crop.grid) is Grid
+
+
+def test_fields_go_to_the_crop_and_come_back():
+    grid = _grid()
+    mask = np.zeros((60, 120), dtype=bool)
+    mask[10:12, 30:33] = True
+    crop = Crop.around(grid, mask, halo=3)
+    field = np.arange(60 * 120, dtype=float).reshape(60, 120)
+    seasons = np.stack([field, field + 1.0])
+    assert np.array_equal(crop.cut(seasons)[1], crop.cut(field) + 1.0)
+    assert np.array_equal(crop.cut(field.ravel()), crop.cut(field).ravel())
+    back = crop.paste(np.zeros((60, 120)), crop.cut(field))
+    assert np.array_equal(back[crop.row0:crop.row1][:, crop.cols], crop.cut(field))
+    assert back[0, 0] == 0.0
+    view = crop.view(SimpleNamespace(temp=field, seasons={"winter": {"t": field}}, name="x"))
+    assert np.array_equal(view.temp, crop.cut(field))
+    assert np.array_equal(view.seasons["winter"]["t"], crop.cut(field))
+    assert view.name == "x"
+
+
+def test_kept_ground_is_kept_on_the_crop():
+    grid = _grid()
+    mask = np.zeros((60, 120), dtype=bool)
+    mask[10:12, 30:33] = True
+    crop = Crop.around(grid, mask, halo=3)
+    kept = np.zeros((60, 120), dtype=bool)
+    kept[11, 31] = kept[50, 100] = True
+    held = TerrainProtection(kept, np.array([5.0, 9.0]))
+    cut = crop.protection(held)
+    assert cut.mask.sum() == 1 and cut.values.tolist() == [5.0]
+
+
+def _lake(crop, cells, pit):
+    cells = np.asarray(cells, dtype=np.int64)
+    flat = int(pit[0]) * crop.grid.w + int(pit[1])
+    return LakeNode(id=flat, basin_id=0, cells=cells, regime="open", hydrologically_open=True,
+                    level_m=10.0, area_km2=1.0, volume_km3=0.0, maximum_depth_m=1.0, pit=flat,
+                    spill_cell=-1, outlet_cell=-1, inflow_m3yr=0.0, precipitation_m3yr=0.0,
+                    evaporation_m3yr=0.0, seepage_m3yr=0.0, outflow_m3yr=1.0,
+                    seasonal_outflow_m3yr=(), storage_change_m3yr=0.0, residence_time_years=0.0)
+
+
+def test_settled_lakes_come_back_on_the_world_cells():
+    grid = _grid()
+    mask = np.zeros((60, 120), dtype=bool)
+    mask[30:34, 50:56] = True
+    crop = Crop.around(grid, mask, halo=8)
+    inner = _lake(crop, [[10, 10], [10, 11]], (10, 10))
+    spill = inner.id + 2
+    water = SimpleNamespace(lake_nodes=[inner], lake_routing={"transfers": [
+        {"source_lake": inner.id, "receiving_lake": -1, "cells": [inner.id, inner.id + 1, spill],
+         "crest_end": 1, "rate_m3yr": 1.0}]})
+    settled = crop.settled(water, mask)
+    node = settled.lake_nodes[0]
+    assert node.cells.tolist() == [[crop.row0 + 10, int(crop.cols[10])],
+                                   [crop.row0 + 10, int(crop.cols[11])]]
+    assert node.id == node.pit == (crop.row0 + 10) * 120 + int(crop.cols[10])
+    transfer = settled.lake_routing["transfers"][0]
+    assert transfer["source_lake"] == node.id and transfer["receiving_lake"] == -1
+    assert transfer["cells"][-1] == (crop.row0 + 10) * 120 + int(crop.cols[12])
+
+
+def test_a_lake_the_edit_reaches_at_the_crop_edge_settles_the_world():
+    grid = _grid()
+    mask = np.zeros((60, 120), dtype=bool)
+    mask[30:34, 50:56] = True
+    crop = Crop.around(grid, mask, halo=8)
+    edge = _lake(crop, [[EDGE_CELLS - 1, 5]], (EDGE_CELLS - 1, 5))
+    water = SimpleNamespace(lake_nodes=[edge], lake_routing={"transfers": []})
+    # A lake of the margin at the edge is left out ...
+    assert crop.settled(water, mask).lake_nodes == []
+    # ... one the edit reaches there cannot be read on the crop.
+    reached = np.zeros((60, 120), dtype=bool)
+    reached[crop.row0 + EDGE_CELLS - 1, int(crop.cols[5])] = True
+    assert crop.settled(water, reached) is None

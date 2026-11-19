@@ -6902,6 +6902,7 @@
     "Edits change only “{title}”; canon is not touched.": "As alterações só mudam «{title}»; o cânone não é tocado.",
     "Edits change the canon history.": "As alterações mudam a história canónica.",
     "Edits rebuilt locally leave deltas, sandbars and reefs far from the edit as they were, and cut lake outlets once.": "As edições reconstruídas localmente deixam intactos os deltas, barras e recifes distantes, e cortam os escoadouros dos lagos uma só vez.",
+    "Edits rebuilt locally work out lakes and erosion in the edited basins alone, so they finish sooner.": "As edições reconstruídas localmente calculam os lagos e a erosão só nas bacias editadas, e por isso terminam mais depressa.",
     "Edits that lost their deposit ({count})": "Alterações sem jazida ({count})",
     "Edits the drawing": "Edita o desenho",
     "Edits the exact saved footprint of the selected island or natural region.": "Edita a área exata guardada da ilha ou região natural selecionada.",

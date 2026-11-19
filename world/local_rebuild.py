@@ -262,7 +262,7 @@ def held_ground(world_dir: str, published: Mapping[str, Any],
 
 def wear(grid, cfg, unworn: np.ndarray, delta: np.ndarray, worn: np.ndarray,
          land: np.ndarray, footprint: np.ndarray, *, sealed=None, protection=None,
-         removals: Tuple[Any, Any] = ((), ()), saved_cut=None
+         removals: Tuple[Any, Any] = ((), ()), saved_cut=None, crop=None
          ) -> Tuple[np.ndarray, Optional[Dict[str, Any]], Optional[np.ndarray]]:
     """The edited ground worn by the erosion passes, inside the footprint.
 
@@ -280,9 +280,12 @@ def wear(grid, cfg, unworn: np.ndarray, delta: np.ndarray, worn: np.ndarray,
     world has no erosion passes) and the river lines' valley cut when there
     are lines (``saved_cut`` outside the footprint). ``land`` is one mask
     for both runs, or (the saved world's, the edited world's) when the edit
-    moves the coast.
+    moves the coast. With ``crop`` (world/local_crop.py, holding the
+    footprint) both runs wear only the crop's cells: the passes read a
+    catchment's own cells and their neighbours, and every basin of the
+    footprint drains inside it.
     """
-    from .feature_edits import configure_hydrology_feature_removals
+    from .feature_edits import configure_hydrology_feature_removals, hydrology_feature_masks
     from .hydrology import Hydrology
     passes = int(getattr(cfg, "erosion_passes", 0) or 0)
     if passes <= 0:
@@ -295,11 +298,24 @@ def wear(grid, cfg, unworn: np.ndarray, delta: np.ndarray, worn: np.ndarray,
     saved_land, edited_land = land if isinstance(land, tuple) else (land, land)
 
     def run(height, operations, held, land):
-        water = Hydrology(grid, cfg, height, land, None, None, sealed=sealed,
-                          terrain_protection=held)
-        configure_hydrology_feature_removals(grid, water, operations)
+        if crop is None:
+            water = Hydrology(grid, cfg, height, land, None, None, sealed=sealed,
+                              terrain_protection=held)
+            configure_hydrology_feature_removals(grid, water, operations)
+            water.run(erosion_passes=passes, water=False)
+            return water.elev, getattr(water, "line_valley_cut_m", None)
+        water = Hydrology(crop.grid, cfg, crop.cut(height), crop.cut(land), None, None,
+                          sealed=None if sealed is None else crop.cut(sealed),
+                          terrain_protection=crop.protection(held))
+        # The author's lines and lakes are laid on the world's cells.
+        configure_hydrology_feature_removals(
+            crop.grid, water, operations,
+            prepared=tuple(None if mask is None else crop.cut(mask)
+                           for mask in hydrology_feature_masks(grid, operations)))
         water.run(erosion_passes=passes, water=False)
-        return water.elev, getattr(water, "line_valley_cut_m", None)
+        cut = getattr(water, "line_valley_cut_m", None)
+        return (crop.paste(np.asarray(height, dtype=np.float64), water.elev),
+                None if cut is None else crop.paste(np.zeros(np.shape(height)), cut))
 
     # The two runs share only their inputs: the saved ground's beside the
     # edited ground's.
@@ -1031,6 +1047,7 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
     from .edit_plan import local_share_text
     from .stage_checkpoint import round_ground
     from .ui_text import Text
+    from .local_crop import Crop
 
     cfg, grid, step = ctx.cfg, ctx.grid, ctx.step
     started = time.perf_counter()
@@ -1249,7 +1266,8 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         masks["water"],
         sealed=sealed, protection=(saved_protection, wear_protection),
         removals=(stored.get("feature_removals", []), feature_removals),
-        saved_cut=getattr(hyd_saved, "line_valley_cut_m", None))
+        saved_cut=getattr(hyd_saved, "line_valley_cut_m", None),
+        crop=Crop.around(grid, masks["water"]))
     if moved_layer.any():
         # The strokes painted on finer maps, on the worn ground.
         before = before + (layer_new - layer_old)
@@ -1361,6 +1379,35 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
         # (:func:`first_climate`), read on the land the repair read.
         first_clim = on_first_climate(saved.clim, getattr(hyd_saved, "first_climate", None))
         settled_last = []
+        # The lakes these passes read are the edited basins' own: they are
+        # settled on a crop of the world round them (world/local_crop.py),
+        # not over the whole world, unless one of them reaches its edge.
+        crop = Crop.around(grid, masks["water"] | changed)
+        crop_reached = _dilate(masks["water"] | changed, 2)
+        crop_readings = None if crop is None else fresh_readings()
+
+        def settle_cropped(ground):
+            from .hydrology import shield_scale
+            water = Hydrology(
+                crop.grid, cfg, crop.cut(ground), crop.cut(read_land),
+                crop.cut(first_clim.precip_annual), crop.cut(first_clim.temp_annual),
+                climate=crop.view(first_clim), glaciation=crop.view(glacial),
+                tectonics=crop.view(saved.tec),
+                sealed=None if sealed is None else crop.cut(sealed),
+                terrain_protection=crop.view(wear_protection))
+            if getattr(saved.tec, "craton_field", None) is not None:
+                water.shield_scale = shield_scale(saved.tec, read_land)
+            water.delta_requests = [{**row, "mask": crop.cut(row["mask"])}
+                                    for row in requested_deltas]
+            water.built_deltas = []
+            water.estuary_mouths = []
+            (water.local_soil_readings, water.local_lake_readings, water.local_annual_routing,
+             water.local_seasonal_routing, water.local_drainage_routing) = crop_readings
+            configure_hydrology_feature_removals(
+                crop.grid, water, feature_removals,
+                prepared=tuple(None if mask is None else crop.cut(mask)
+                               for mask in removal_masks))
+            return crop.settled(water.settle_lakes(), crop_reached)
 
         def settle_first(ground):
             # The outlets' last search and the first outlet pass settle the
@@ -1368,7 +1415,9 @@ def rebuild_ground(ctx: SimpleNamespace, saved: SimpleNamespace, influence) -> S
             # last ground is handed back. Its readers only read it.
             if settled_last and np.array_equal(settled_last[0], ground):
                 return settled_last[1]
-            settled = hydrology(ground, read_land, first_clim, []).settle_lakes()
+            settled = None if crop is None else settle_cropped(ground)
+            if settled is None:
+                settled = hydrology(ground, read_land, first_clim, []).settle_lakes()
             settled_last[:] = [np.array(ground, copy=True), settled]
             return settled
 

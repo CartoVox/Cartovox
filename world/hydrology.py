@@ -544,6 +544,15 @@ def erosion_increment(grid, elevation, land, drainage_km2, max_slope, cfg, *,
             "deposition": deposition}
 
 
+def shield_scale(tectonics, land) -> float:
+    """The shields' share of the continental crust the rock's permeability
+    is scaled by (:meth:`Hydrology._substrate_permeability`)."""
+    continental = np.asarray(getattr(tectonics, "continental_mask", land), dtype=bool)
+    craton = np.asarray(tectonics.craton_field)
+    crust = continental if continental.any() else land
+    return np.nanpercentile(np.maximum(craton[crust], 0.0), 85) if crust.any() else 1.0
+
+
 class Hydrology:
     def __init__(self, grid: Grid, cfg, elevation, land, precip_mm, temp_c,
                  climate=None, glaciation=None, tectonics=None, terrain_protection=None,
@@ -653,9 +662,11 @@ class Hydrology:
                 # last one's land, so far rivers and canopy drifted in the
                 # seventh figure and no atlas plate away from an edit was
                 # kept (world/stage_checkpoint.py ``plate_reach_digest``).
-                crust = continental if continental.any() else L
-                scale = np.nanpercentile(np.maximum(craton[crust], 0.0), 85) \
-                    if crust.any() else 1.0
+                # A crop of the world (world/local_crop.py) is given the
+                # world's own scale.
+                scale = getattr(self, "shield_scale", None)
+                if scale is None:
+                    scale = shield_scale(tectonics, L)
                 shield = np.clip(np.maximum(craton, 0.0) / max(scale, 1.0), 0.0, 1.0)
                 permeability -= 0.15 * shield
             boundary = getattr(tectonics, "btype", None)
