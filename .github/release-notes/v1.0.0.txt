@@ -1105,3 +1105,4 @@ since Delta V16.
 - Restoring a world keeps the Chronicle panel folded if you closed it.
 - Dialog close buttons fit at the largest interface text size.
 - The compact Campaign header leaves more room for the map while keeping Board and Battle side by side.
+- An imported region shows its saved cover while the high-resolution region rebuilds.

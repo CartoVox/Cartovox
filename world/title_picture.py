@@ -240,20 +240,26 @@ def _region(world_dir: str, size: int, disc: bool):
     """The region whole in the card's view; a disc cropped to its rim."""
     from PIL import Image
     from . import region_maps as rm
+    from .region_generation import shown_record
     from .region_views import picture_size, render_picture
-    from .region_worlds import CARD_VIEW, home
+    from .region_worlds import CARD_VIEW, card_paths, home
     record = home(world_dir)
     rid, level = str(record["region"]), str(record.get("level") or "standard")
-    frame = rm.plan_level(world_dir, rm.read_spec(world_dir, rid), level)["steps"][-1].frame
+    side = int(math.ceil(size / rim_share(record["disc"]))) if disc else size
+    card, _ = card_paths(world_dir, rid)
+    if os.path.isfile(card) and shown_record(world_dir, rid, level) is None:
+        # Backups carry this map with them while their region tiles rebuild.
+        with Image.open(card) as saved:
+            dimensions = picture_size(*saved.size, side, side)
+            whole = saved.convert("RGB").resize(dimensions, Image.Resampling.LANCZOS)
+    else:
+        frame = rm.plan_level(world_dir, rm.read_spec(world_dir, rid), level)["steps"][-1].frame
+        dimensions = picture_size(frame.w, frame.h, side, side)
+        body = render_picture(world_dir, rid, level, *dimensions, view=CARD_VIEW)
+        with Image.open(io.BytesIO(body)) as rendered:
+            whole = rendered.convert("RGB")
     if not disc:
-        width, height = picture_size(frame.w, frame.h, size, size)
-        return Image.open(io.BytesIO(render_picture(world_dir, rid, level, width, height,
-                                                    view=CARD_VIEW))).convert("RGB")
-    # Drawn wide enough that the rim, once the frame past it is cut away,
-    # is the size asked for.
-    side = int(math.ceil(size / rim_share(record["disc"])))
-    whole = Image.open(io.BytesIO(render_picture(world_dir, rid, level, side, side,
-                                                 view=CARD_VIEW))).convert("RGB")
+        return whole
     left = (whole.width - size) // 2
     top = (whole.height - size) // 2
     return whole.crop((left, top, left + size, top + size))

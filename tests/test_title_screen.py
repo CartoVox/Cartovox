@@ -462,6 +462,25 @@ def test_a_flat_world_is_drawn_again_at_the_size_asked_for(tmp_path):
         tp.picture(str(world), 4096)
 
 
+def test_imported_region_title_uses_its_travelling_card_before_tiles_exist(tmp_path):
+    import io
+    from PIL import Image
+    from world import title_picture
+    from world.region_worlds import card_paths
+
+    rid = "r1234567890"
+    (tmp_path / "world.json").write_text(json.dumps({
+        "region_world": {"region": rid, "level": "standard"},
+    }))
+    card = Path(card_paths(str(tmp_path), rid)[0])
+    card.parent.mkdir(parents=True)
+    Image.new("RGB", (120, 80), (82, 117, 63)).save(card)
+    picture = title_picture.picture(str(tmp_path), 1600)
+    with Image.open(io.BytesIO(picture)) as shown:
+        assert shown.format == "WEBP" and shown.size == (1600, 1067)
+        assert max(abs(a - b) for a, b in zip(shown.getpixel((800, 500)), (82, 117, 63))) <= 3
+
+
 def test_a_globe_has_no_title_picture_and_a_disc_is_cut_at_its_rim(tmp_path):
     from world import title_picture as tp
     from world.disc_worlds import FRAME_PAST_RIM
