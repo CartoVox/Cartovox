@@ -36,10 +36,11 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     page.route('**/api/worlds', lambda route: route.fulfill(json={'worlds': worlds}))
     # Population, labels, seeds and statuses are synthetic; maps use the server fixture.
     def thumbnail(route):
-        suffix = route.request.url.split('/file/', 1)[1]
-        response = route.fetch(url=f'{atlas_page.server.url}/api/worlds/{base["id"]}/file/{suffix}')
+        suffix = route.request.url.split('/api/worlds/', 1)[1].split('/', 1)[1]
+        response = route.fetch(url=f'{atlas_page.server.url}/api/worlds/{base["id"]}/{suffix}')
         route.fulfill(response=response)
     page.route('**/api/worlds/shelf-*/file/**', thumbnail)
+    page.route('**/api/worlds/shelf-*/cover?*', thumbnail)
     page.evaluate("""([theme,density,textScale]) => {
       localStorage.setItem('cartovox.appPreferences.v1', JSON.stringify({version:1,
         appearance:{theme,density,textScale,motion:'reduced'}}));
