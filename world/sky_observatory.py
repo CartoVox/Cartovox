@@ -283,6 +283,53 @@ def solar_longitude(day, year, eccentricity=0., periapsis=0.):
                            math.sqrt(1 - e) * math.cos(anomaly / 2)) + p) % (2 * math.pi)
 
 
+def meteor_streams(cfg, solar_lon, tilt, theta, zenith):
+    """Three seed-derived stream encounters, in the same sky frame as the stars.
+
+    Each hypothetical parent crosses at its perihelion, at the planet's
+    orbital radius there. Speeds are relative to the local circular speed.
+    No observed parent or meteor flux is available for a generated world.
+    """
+    if cfg.surface_pressure_bar <= 0:
+        return []
+    from .orbit import periapsis_solar_longitude_deg, precessed_periapsis_phase_deg
+    from .calendar import day_for_solar_longitude
+    phase_deg = precessed_periapsis_phase_deg(cfg)
+    peri = math.radians(periapsis_solar_longitude_deg(phase_deg))
+    rng = np.random.default_rng((int(cfg.seed) ^ 0x5A71C) % (2 ** 64))
+    phase = rng.uniform(0., 2 * math.pi)
+    result = []
+    for index in range(3):
+        peak = (phase + (index + rng.uniform(-.15, .15)) * 2 * math.pi / 3) % (2 * math.pi)
+        width = math.radians(rng.uniform(2., 8.))
+        inclination = rng.uniform(-math.pi, math.pi)
+        parent_speed = math.sqrt(1 + rng.uniform(.12, .95))
+        # Solar longitude points towards the star. The planet's radius
+        # vector points the other way, and its forward tangent is 90° ahead.
+        radial = np.array([-math.cos(peak), -math.sin(peak), 0.])
+        tangent = np.array([-radial[1], radial[0], 0.])
+        eccentricity = cfg.orbital_eccentricity
+        anomaly = peak - peri
+        tangential_speed = math.sqrt(1 + eccentricity * math.cos(anomaly))
+        velocity = (tangent * tangential_speed
+                    + radial * eccentricity * math.sin(anomaly) / tangential_speed)
+        parent = parent_speed * (tangent * math.cos(inclination)
+                                 + np.array([0., 0., math.sin(inclination)]))
+        radiant = velocity - parent
+        radiant = equatorial(radiant / np.linalg.norm(radiant), tilt)
+        separation = math.remainder(solar_lon - peak, 2 * math.pi)
+        result.append({
+            'id': index + 1, 'peak_solar_longitude_deg': round(math.degrees(peak), 2),
+            'width_deg': round(math.degrees(width), 2),
+            'peak_day': round(day_for_solar_longitude(math.degrees(peak), cfg.year_length_days,
+                                                       eccentricity, phase_deg), 2),
+            'relative_activity': round(math.exp(-.5 * (separation / width) ** 2), 4),
+            'radiant_altitude_deg': round(math.degrees(math.asin(float(np.clip(
+                np.dot(rz(radiant, -theta), zenith), -1, 1)))), 2),
+        })
+    return sorted(result, key=lambda row: row['peak_solar_longitude_deg'])
+
+
 def daylight_hours(latitude_rad, declination_rad, day_hours):
     cosine = -np.tan(latitude_rad) * np.tan(declination_rad)
     return day_hours * np.arccos(np.clip(cosine, -1, 1)) / np.pi
@@ -889,6 +936,17 @@ def _overview_png(world_dir, rgb, setup, layer, lat, lon, tracks, moon_count, di
         for crater in reversed(impact_history(world_dir)['craters']):
             x, y = place(crater['lat'], crater['lon'])
             r = max(1.5, crater['diameter_km'] / 2 / km_per_px)
+            # Exposed ejecta brightens only a resolved land crater. The
+            # discrete inventory ring remains legible below this scale.
+            physical_radius = crater['diameter_km'] / (2 * km_per_px)
+            if physical_radius >= 1 and crater['exposed_ejecta_contrast'] > 0:
+                halo = 1.5 * physical_radius
+                ejecta = ImageDraw.Draw(image, 'RGBA')
+                opacity = round(60 * crater['exposed_ejecta_contrast'])
+                for centre in ((x,) if disc is not None else (x - w, x, x + w)):
+                    ejecta.ellipse((centre-halo, y-halo, centre+halo, y+halo),
+                                   outline=(245, 234, 205, opacity),
+                                   width=max(1, round(halo - physical_radius)))
             colour = CRATER_COLOURS[crater['state']]
             draw.ellipse((x - r, y - r, x + r, y + r), outline=colour, width=1)
             if not crater['sea']:
@@ -1152,6 +1210,9 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
         from .impact_history import impact_history
         found = impact_history(world_dir)
         history = {key: found[key] for key in ('total', 'under_sea', 'states', 'counted_from_km')}
+        largest = found['craters'][0] if found['craters'] else None
+        if largest:
+            history['largest'] = largest
     axis = axis_of(world_dir, cfg)
     named = named_setup(world_dir, cfg, setup)
     from .sky_constellations import read as read_edits
@@ -1191,6 +1252,8 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
         schema_version=VERSION, revision=stamp, setup=setup, day=day, hour=hour,
         image='data:image/png;base64,' + base64.b64encode(png).decode(),
         stars=points, constellations=constellations, catalogue=catalogue,
+        **({'meteor_streams': meteor_streams(cfg, solar_lon, _tilt, theta, zenith)}
+           if layer == 'stars' else {}),
         moons=reports, planets=companions, screen=suitability, eclipse_tracks=tracks,
         local_daylight_hours=local_daylight, day_length_hours=cfg.day_length_hours,
         local_sun_altitude_deg=round(math.degrees(math.asin(float(np.clip(

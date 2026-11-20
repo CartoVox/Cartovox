@@ -311,8 +311,19 @@
    // The impact history's numbers (world/impact_history.py); a ring
    // without a centre on the map lies under the sea.
    const craters=data.impact_history;
+   const largest=craters?.largest;
+   const craterDetails=largest ? [
+     ['Largest crater’s remaining bowl depth',Math.round(largest.remaining_depth_m)+' m'],
+     ['Largest crater’s bright ejecta contrast',t('{percent}% of the fresh contrast',{percent:Math.round(100*largest.exposed_ejecta_contrast)})],
+   ] : [];
+   const showers=(data.meteor_streams||[]).map(stream=>reading('stream-'+stream.id,
+     t('Meteor stream {number}',{number:stream.id}),
+     t('Peak on day {day} at solar longitude {angle}°',{day:stream.peak_day,angle:stream.peak_solar_longitude_deg}),
+     [['Relative activity',Math.round(100*stream.relative_activity)+'%'],
+      ['Radiant altitude',stream.radiant_altitude_deg+'°'],
+      ['Stream model',t('Seeded encounter. A dark sky and a radiant above the horizon favour viewing.')]])).join('');
    const history=!craters?'':reading('impacts',t('Impact history'),t('{count} craters from {size} km, {sea} under the sea',{count:craters.total,size:craters.counted_from_km,sea:craters.under_sea}),
-    [['Fresh crater',craters.states.fresh],['Worn crater',craters.states.worn],['Eroded crater',craters.states.eroded]]);
+    [['Fresh crater',craters.states.fresh],['Worn crater',craters.states.worn],['Eroded crater',craters.states.eroded],...craterDetails]);
    // The pole star of the simulated year: the axis's wobble walks the pole
    // through the stars (world/sky_observatory.py celestial_pole).
    const pole=data.celestial_pole;
@@ -322,7 +333,7 @@
      ['Next pole star',pole.next_north_star?t('In {years} years: {name}',{years:deviceNumber(pole.next_north_star.years_from_now),name:pole.next_north_star.name||t('Star {id}',{id:pole.next_north_star.id})}):t('None in a whole wobble')]]:[])]);
    const second=data.flat_sheet?.suns[1];
    const twin=second?metrics([['Second sun',`${second.altitude_deg}°`]]):'';
-   report.innerHTML=metrics([['Daylight',`${decimalText(Number(data.local_daylight_hours).toFixed(1))} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+twin+poleReading+history+hostReading+
+   report.innerHTML=metrics([['Daylight',`${decimalText(Number(data.local_daylight_hours).toFixed(1))} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+twin+poleReading+history+showers+hostReading+
     data.moons.map((moon,index)=>moon.geometry_available===false?`<article class="sky-body-reading"><strong>${escape(moon.name)}</strong><p>${escape(moon.note)}</p></article>`:
      reading(`moon-${index}`,moon.name,`${Math.round(moon.illuminated_fraction*100)}% ${t('illuminated')}`,[['Altitude',`${moon.altitude_deg}°`],['Angular diameter',`${moon.angular_diameter_deg}°`],['Orbital period',`${moon.period_local_days} ${t('local days')}`],['Apparent magnitude',moon.apparent_magnitude],['Solar eclipse',moon.local_solar_eclipse],['Lunar eclipse',moon.lunar_eclipse]])).join('')+
     data.planets.map((planet,index)=>planet.warning?`<article class="sky-body-reading"><strong>${escape(planet.name)}</strong><p>${escape(planet.warning)}</p></article>`:

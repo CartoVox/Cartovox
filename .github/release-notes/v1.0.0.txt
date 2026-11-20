@@ -4,6 +4,10 @@ CartoVox 1.0 follows Delta V16, the last Delta release, which was shared
 with invited testers on 13 November 2026. Everything below is new or fixed
 since Delta V16.
 
+## Night sky and impacts
+
+- The star chart shows three annual meteor-stream encounters on worlds with an atmosphere. The crater atlas shows estimated surviving relief and highlights exposed ejecta where the map can resolve it.
+
 ## Settings and the app
 
 - CartoVox has a new look, Atlas. Atlas Dark is the Delta dark look made

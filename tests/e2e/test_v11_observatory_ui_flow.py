@@ -206,3 +206,21 @@ def test_plate_map_dialog_uses_the_shared_theme_close_and_spacing(atlas_page,tmp
     plate_map(atlas_page);page.keyboard.press('Escape')
     expect(page.locator('#terrain-foundation-dialog')).not_to_be_visible()
     assert archive.read_bytes()==before
+
+
+@pytest.mark.viewports("desktop", reason="one saved-world sky report covers both projected readings")
+def test_sky_shows_seeded_stream_peaks_and_largest_crater(atlas_page, tmp_path):
+    page, _ = _open(atlas_page)
+    report = page.locator('#sky-report')
+    page.locator('#sky-layer').select_option('stars')
+    stream = report.locator('[data-sky-reading="stream-1"]')
+    expect(stream).to_be_visible()
+    stream.locator('summary').click()
+    expect(stream).to_contain_text('Radiant altitude')
+    stream.locator('..').screenshot(path=str(tmp_path/'stream.png'))
+    page.locator('#sky-layer').select_option('craters')
+    craters = report.locator('[data-sky-reading="impacts"]')
+    expect(craters).to_be_visible()
+    craters.locator('summary').click()
+    expect(craters).to_contain_text('Largest crater’s remaining bowl depth')
+    craters.locator('..').screenshot(path=str(tmp_path/'craters.png'))

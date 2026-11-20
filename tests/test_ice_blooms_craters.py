@@ -271,3 +271,61 @@ def test_the_history_route_and_world_facts_read_it(tmp_path):
     rows = tables["impact_craters"]["rows"]
     assert [r["diameter_km"] for r in rows] == sorted((r["diameter_km"] for r in rows), reverse=True)
     assert _hashes(folder) == before
+
+
+def test_stream_peak_returns_each_calendar_year_and_airless_world_has_no_visible_streams():
+    from dataclasses import replace
+    from world.config import CONFIG
+    from world.sky_observatory import meteor_streams, solar_longitude
+    from world.orbit import precessed_periapsis_phase_deg
+    cfg = replace(CONFIG, seed=2117, orbital_eccentricity=.28)
+    zenith = np.array([1., 0., 0.])
+    streams = meteor_streams(cfg, 0., .4, 0., zenith)
+    for stream in streams:
+        at_peak = solar_longitude(stream['peak_day'], cfg.year_length_days,
+                                  cfg.orbital_eccentricity, precessed_periapsis_phase_deg(cfg))
+        row = next(r for r in meteor_streams(cfg, at_peak, .4, 0., zenith) if r['id'] == stream['id'])
+        opposite = next(r for r in meteor_streams(cfg, at_peak, .4, 0., -zenith) if r['id'] == row['id'])
+        assert row['relative_activity'] == 1.
+        assert row['radiant_altitude_deg'] == -opposite['radiant_altitude_deg']
+    assert meteor_streams(replace(cfg, surface_pressure_bar=0), 0., .4, 0., zenith) == []
+
+
+def test_crater_relief_and_bright_ejecta_are_bound_to_surviving_land(world):
+    from world import impact_history as history
+    report = history.impact_history(str(world))
+    assert report['craters']
+    for crater in report['craters']:
+        assert 0 <= crater['exposed_ejecta_contrast'] <= 1
+        assert 0 <= crater['remaining_depth_m'] <= 1 + history.depth_m(
+            crater['diameter_km'], report['planet']['gravity_ms2'])
+        if crater['sea']:
+            assert crater['exposed_ejecta_contrast'] == 0
+        if crater['state'] == 'eroded':
+            assert crater['remaining_depth_m'] == 0
+
+
+def test_ejecta_is_drawn_on_resolved_craters_across_the_map_seam(world, monkeypatch):
+    import io
+    from PIL import Image
+    from world.sky_observatory import _overview_png
+
+    crater = dict(lat=20, lon=179, diameter_km=900, state="fresh", sea=False,
+                  exposed_ejecta_contrast=0.)
+    monkeypatch.setattr(ih, "impact_history", lambda _: {"craters": [crater]})
+
+    def overview():
+        rgb = np.full((180, 360, 3), 60.)
+        png = _overview_png(world, rgb, {}, "craters", 0, 0, [], 0)
+        return np.asarray(Image.open(io.BytesIO(png)))
+
+    untreated = overview()
+    crater["exposed_ejecta_contrast"] = 1.
+    difference = (overview() != untreated).any(axis=-1)
+    assert difference[:, :8].any() and difference[:, -8:].any()
+    assert not difference[:, 8:-8].any()
+    assert not difference[:60].any() and not difference[80:].any()
+    crater["diameter_km"] = 20
+    unresolved = overview()
+    crater["exposed_ejecta_contrast"] = 0.
+    np.testing.assert_array_equal(overview(), unresolved)

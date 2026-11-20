@@ -49,7 +49,7 @@ from typing import Any, Dict, List, Mapping, Optional
 
 import numpy as np
 
-HISTORY_VERSION = 1
+HISTORY_VERSION = 2
 
 #: Neukum, Ivanov and Hartmann (2001) lunar production function, Table 1:
 #: log10 N(>D) = sum a_n (log10 D)^n, N per km^2, D in km.
@@ -249,6 +249,7 @@ def history_from(fields: Mapping[str, np.ndarray], *, seed: int, radius_km: floa
         diameters = low * np.power(1.0 - u * (1.0 - (high / low) ** -slope), -1.0 / slope)
         ages = _sample_ages(rng, lifetime.ravel()[cells])
         bowls = bowl.ravel()[cells]
+        fresh_depth = depth_m(diameters, gravity_ms2)
         rows, cols = np.divmod(cells, width)
         for index in range(drawn):
             age = float(ages[index])
@@ -264,7 +265,14 @@ def history_from(fields: Mapping[str, np.ndarray], *, seed: int, radius_km: floa
             # A place within its cell, so neighbours do not stack.
             r = rows[index] + rng.uniform(0.0, 1.0)
             c = cols[index] + rng.uniform(0.0, 1.0)
+            remaining = max(0., 1. - age / max(float(bowls[index]), 1e-12))
+            # Relative optical scenario for exposed bright ejecta. The bowl
+            # lifetime already reflects regional erosion and relief. Half of
+            # the contrast fades by the end of the fresh morphology stage.
+            contrast = 0. if at_sea else 2. ** (-age / max(FRESH_SHARE * float(bowls[index]), 1e-12))
             craters.append({
+                "remaining_depth_m": round(float(fresh_depth[index]) * remaining, 2),
+                "exposed_ejecta_contrast": round(contrast, 5),
                 "lat": round(float(90.0 - r * 180.0 / height), 3),
                 "lon": round(float(c * 360.0 / width - 180.0), 3),
                 "diameter_km": round(float(diameters[index]), 2),
