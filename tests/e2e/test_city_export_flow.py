@@ -101,6 +101,7 @@ def export(page, fmt, area='view', detail=None, extra=None):
     return path.read_bytes(), info
 
 
+@pytest.mark.solo
 def test_city_styles_furniture_and_exports(atlas_page):
     page = atlas_page.page
     base = atlas_page.server.url.rstrip('/')

@@ -150,6 +150,7 @@ WHEEL_ON_MAP = """(direction) => {
 
 
 @pytest.mark.viewports('desktop', reason='one large screen is enough for the hand-off')
+@pytest.mark.solo
 def test_the_world_map_hands_over_in_its_projection_and_the_moving_map_holds_its_names(atlas_page):
     """The continent's map takes over from the World map the frame it is
     asked to, laid into the World map's projection to within 3 px, and eases

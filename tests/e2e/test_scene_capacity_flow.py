@@ -141,6 +141,7 @@ def measure(page, kind):
 
 
 @pytest.mark.viewports('desktop', reason='one crowded sheet on the gated machine is the point; layouts are covered elsewhere')
+@pytest.mark.solo
 def test_five_thousand_objects_stay_under_fifty_milliseconds(atlas_page, tmp_path):
     page = open_scene(atlas_page)
     size = load_recipe(page, tmp_path, capacity_appearance(5000))

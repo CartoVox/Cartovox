@@ -62,6 +62,7 @@ TWEAK = """async ([label, value]) => {
 }"""
 
 
+@pytest.mark.solo
 def test_a_colour_tweak_repaints_the_preview_without_the_server(atlas_page):
     page = _open_render(atlas_page)
     preview_home = ("#render-preview-dock" if atlas_page.viewport["name"] == "compact"

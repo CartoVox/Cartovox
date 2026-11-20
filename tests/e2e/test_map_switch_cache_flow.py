@@ -42,6 +42,7 @@ def _show(page, view_id):
         "document.getElementById('active-map-img').getAttribute('src')")
 
 
+@pytest.mark.solo
 def test_a_second_visit_to_each_map_asks_the_server_for_nothing(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()

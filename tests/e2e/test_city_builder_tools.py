@@ -217,6 +217,7 @@ def test_paint_draw_regenerate_undo_eras_and_walls(atlas_page):
 
 
 @pytest.mark.viewports('desktop', reason='a timing probe, measured once')
+@pytest.mark.solo
 def test_the_tools_stay_responsive_on_a_large_city(atlas_page):
     page = open_builder(atlas_page)
     generate(page, 1000000, timeout=180000)

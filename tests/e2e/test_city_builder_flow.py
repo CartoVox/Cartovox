@@ -40,6 +40,7 @@ def tiles_settled(page):
     page.wait_for_function(f'{BUILDER}.view.cache.size>0 && {BUILDER}.view.pending.size===0', timeout=60000)
 
 
+@pytest.mark.solo
 def test_city_builder_generates_saves_reopens_and_draws_through_tiles(atlas_page):
     page = atlas_page.page
     base = atlas_page.server.url.rstrip('/')

@@ -70,6 +70,8 @@ def _build_group(item: pytest.Item) -> str | None:
     return path if _BUILDS_A_WORLD[path] else None
 
 
+# Balance the selected group after pytest has applied its -m expression.
+@pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config: pytest.Config,
                                   items: list[pytest.Item]) -> None:
     """Make the browser suite opt-in, and divisible across CI jobs."""
