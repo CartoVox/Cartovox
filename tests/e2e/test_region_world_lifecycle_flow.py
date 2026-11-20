@@ -83,21 +83,28 @@ def _on_its_region(page, world_id: str, timeout: int = 60_000):
         arg=world_id, timeout=timeout)
 
 
-@pytest.mark.viewports('desktop', reason='real builds are the point; one viewport is enough')
-def test_a_region_world_is_backed_up_imported_and_updated_as_a_region_world(atlas_page, tmp_path):
-    from world.paths import worlds_root
-    worlds = Path(worlds_root())
+@pytest.fixture(autouse=True)
+def region_lifecycle_worlds(atlas_server, isolated_library):
+    """Let the browser capture failures and close before retiring its worlds."""
+    from conftest import _stop_active_jobs
+    from world.manager import rebuild_index
+
+    worlds = atlas_server.data_root / "worlds"
     before = {path.name for path in worlds.iterdir()}
-    try:
-        _journey(atlas_page, tmp_path)
-        # Close the page before its worlds go (test_version_update_flow._leave).
-        atlas_page.page.close()
-    finally:
-        from world.manager import rebuild_index
+    yield
+    leaked = _stop_active_jobs()
+    with atlas_server.request_lifecycle.quiesce():
         for path in worlds.iterdir():
             if path.is_dir() and (path.name not in before or path.name == WORLD_ID):
-                shutil.rmtree(path, ignore_errors=True)
+                shutil.rmtree(path)
         rebuild_index()
+    if leaked:
+        pytest.fail(f'This journey left active jobs (cancelled them): {leaked}', pytrace=False)
+
+
+@pytest.mark.viewports('desktop', reason='real builds are the point; one viewport is enough')
+def test_a_region_world_is_backed_up_imported_and_updated_as_a_region_world(atlas_page, tmp_path):
+    _journey(atlas_page, tmp_path)
 
 
 def _journey(atlas_page, tmp_path):

@@ -225,9 +225,9 @@
       async function openWorldNow(worldId, options, mapReached, signal) {
         // Opening a world is the detail request plus every panel that follows it,
         // and a big world's panels take a while: the Open button that started it
-        // says so until the whole of it lands. A thumbnail button has no text, so
-        // it shows the spinner alone. Callers with no control (startup, the
-        // command palette, a rebuilt draft) still dim the dashboard.
+        // says so until the whole of it lands. A thumbnail button has no text,
+        // so it shows the spinner alone. The dashboard has its own readiness
+        // boundary for the complete saved world record.
         const control = options.control || null;
         const openingNavigationRevision = state.primaryNavigationRevision || 0;
         const listed = state.savedWorlds.find(world => world.id === worldId);
@@ -249,6 +249,12 @@
         // every connection the browser gives the server, so the new world's
         // head and catalogue queued behind them for seconds (re-audit 2).
         return actions.trackWork(async () => {
+          let dashboardReady = () => {};
+          if (elements.worldDashboard) {
+            const dashboard = new Promise(resolve => { dashboardReady = resolve; });
+            actions.trackWork(() => dashboard, { region: elements.worldDashboard, notice: false });
+            signal.addEventListener('abort', dashboardReady, { once: true });
+          }
           try {
             // The head of the world's record is asked for while its
             // workspace's scripts load: neither waits on the other, and the
@@ -331,6 +337,8 @@
             updateActiveWorldBadge(world);
             if (changedWorld) {
               state.loreMapData = null;
+              state.climatePlausibility = null;
+              state.nationBriefReport = null;
               state.regionCatalog = null;
               state.activeRegion = null;
               state.landGazetteer = null;
@@ -404,6 +412,7 @@
               } catch (error) {
                 console.warn('The flat world dashboard is partial:', error);
               }
+              dashboardReady();
               if (options.restoreTab !== false
                   && (state.primaryNavigationRevision || 0) === openingNavigationRevision) {
                 actions.switchTab('studio');
@@ -412,6 +421,9 @@
               if (fresh && world.region_world) window.AtlasContinentMaps?.instance?.openHome(world);
               return;
             }
+            actions.renderStatsStrip(world.stats || world.summary && world.summary.planet || {});
+            actions.renderWorldDashboard(world);
+            dashboardReady();
             // Each panel reads its own route and renders only itself, so they
             // are asked for together: one after another, a world opened in
             // the sum of five server answers rather than the longest of them.
@@ -437,8 +449,6 @@
               await actions.loadManuscript({ force: true });
               if (signal.aborted) return;
             }
-            actions.renderStatsStrip(world.stats || world.summary && world.summary.planet || {});
-            actions.renderWorldDashboard(world);
             actions.loadSimulationHealth(world);
             actions.renderActiveCodexView();
             actions.loadLoreOverrides();
@@ -470,12 +480,13 @@
               opened ? 'Open it again from the Library; if it keeps failing, report it from Help.'
                 : 'The Library shows its state; nothing was changed.');
           } finally {
+            signal.removeEventListener('abort', dashboardReady);
+            dashboardReady();
             mapShown();
           }
         }, {
           control,
           working: control?.textContent?.trim() ? t('Opening…') : undefined,
-          region: elements.worldDashboard,
           notice: {
             title: name ? t('Still opening {name}', { name }) : t('Still opening this world'),
             detail: large

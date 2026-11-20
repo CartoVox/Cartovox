@@ -1529,6 +1529,8 @@ since Delta V16.
 
 ## Saving, updating and the Library
 
+- The World overview is ready once its saved details load, even while
+  other workspaces are still opening.
 - The Library’s Continue panel can show the saved relief map while a world
   rebuilds, then draw a fresh, sharper map when the rebuild is complete.
 - Library cards and the Continue band always show a world's whole

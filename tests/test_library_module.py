@@ -636,26 +636,36 @@ def _joined_resume(region_world):
       state.activeWorldId=null;
       document.getElementById=()=>null;
       elements.headerSeedInput={};elements.activeWorldTitle={};
+      elements.worldDashboard={busy:false};
       services.workspaceAssets={ensure:async()=>{}};
       Object.setPrototypeOf(services,new Proxy({}, {get:()=>new Proxy({}, {get:()=>()=>{}})}));
       Object.setPrototypeOf(actions,new Proxy({}, {get:(_target,name)=>(...args)=>{calls.push([name]);return Promise.resolve();}}));
       // One panel's read is still out: the app's own reopen has not finished.
       actions.loadTravelLab=()=>{calls.push(['loadTravelLab']);return held;};
-      actions.trackWork=work=>typeof work==='function'?work():work;
+      actions.trackWork=async(work,{region}={})=>{
+        if (region) region.busy=true;
+        try { return await (typeof work==='function'?work():work); }
+        finally { if (region) region.busy=false; }
+      };
+      actions.renderWorldDashboard=world=>calls.push(['dashboard',world.id,Boolean(world.lore)]);
       actions.switchTab=tab=>calls.push(['tab',tab]);
       global.localStorage={setItem(){}};
       global.fetch=async url=>{const head=url.endsWith('?part=head');
         return {ok:true,text:async()=>'{}',json:async()=>({id:'saved',name:'Saved',seed:8,ready:true,
           region_world:REGION,...(head?{record_part:'head'}:{lore:{realms:[]}})})};};
       // The app reopens the last world as it starts, without the World tab.
-      const startup=section.loadWorldIntoStudio('saved',{restoreTab:false,fresh:true});
+      let settled=false;
+      const startup=section.loadWorldIntoStudio('saved',{restoreTab:false,fresh:true})
+        .then(()=>{settled=true;});
       // The author presses Resume on the Library hero meanwhile.
       const resume=section.loadWorldIntoStudio('saved',{fresh:true});
       for(let turn=0;turn<50&&!calls.some(call=>call[0]==='loadTravelLab');turn++)await new Promise(r=>setTimeout(r,0));
       for(let turn=0;turn<5;turn++)await new Promise(r=>setTimeout(r,0));
       const beforePanels=calls.some(call=>call[0]==='tab');
+      const overviewBeforePanels={busy:elements.worldDashboard.busy,settled,
+        rendered:calls.find(call=>call[0]==='dashboard')};
       release();await startup;await resume;
-      return {beforePanels,tabs:calls.filter(call=>call[0]==='tab').length};
+      return {beforePanels,overviewBeforePanels,tabs:calls.filter(call=>call[0]==='tab').length};
     """.replace('REGION', 'true' if region_world else 'null'))
 
 
@@ -667,6 +677,9 @@ def test_resume_joining_the_startup_open_shows_the_map_before_the_panels():
     assert planet['beforePanels'] is True
     region = _joined_resume(True)
     assert region['beforePanels'] is False
+    for opening in (planet, region):
+        assert opening['overviewBeforePanels'] == {
+            'busy': False, 'settled': False, 'rendered': ['dashboard', 'saved', True]}
     assert region['tabs'] >= 1
 
 
@@ -762,7 +775,9 @@ def test_switching_worlds_aborts_the_startup_panels_before_the_next_head():
         ['TravelLab', 'old'], ['WorldExploration', 'old'],
     ]
     assert ['new head', 4] in result['renders']
-    assert all(operation[1] != 'old' for operation in result['renders'])
+    new_head = result['renders'].index(['new head', 4])
+    assert result['renders'][:new_head] == [['dashboard', 'old']]
+    assert all(operation[1] != 'old' for operation in result['renders'][new_head:])
     assert ['dashboard', 'new'] in result['renders']
     assert result['errors'] == []
 
