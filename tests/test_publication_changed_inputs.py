@@ -122,20 +122,49 @@ def test_saved_checks_reuse_only_equal_fields_and_contracts(tmp_path, monkeypatc
     assert checks.validate_saved_archive(path, cache_results=True) == checks.validate_archive_fields(fields)
 
 
-def test_publication_failure_does_not_make_later_inspection_writable(tmp_path):
+def test_full_checks_only_prime_after_successful_publication(tmp_path, monkeypatch):
     from tests.test_channel_validation import save
-    from world import scientific_validation as checks
+    from world import publication, scientific_validation as checks
+
     with pytest.raises(FileNotFoundError):
         checks.publication_checks(tmp_path)
     save(tmp_path)
     before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
     inspected = checks.validate_saved_world(tmp_path)
     assert before == {p.name: p.read_bytes() for p in tmp_path.iterdir()}
-    assert checks.publication_checks(tmp_path) == inspected
-    cache = tmp_path / '.stage-cache/archive-field-checks.json'
+    pending = checks.publication_checks(tmp_path)
+    assert json.dumps(pending) == json.dumps(inspected)
+    cache = tmp_path / ".stage-cache" / "archive-field-checks.json"
+    assert not cache.exists()
+
+    publication.begin(tmp_path)
+    rejected = checks.publication_checks(tmp_path)
+    rejected["integrity_passed"] = False
+    with pytest.raises(ValueError, match="World publication validation failed"):
+        publication.finish(tmp_path, summary=False, validated=lambda: rejected)
+    assert not cache.exists()
+    # Retry the prepared publication, exactly like the normal joined callback.
+    publication.finish(tmp_path, summary=False, validated=lambda: pending)
     saved = cache.read_bytes()
+    assert publication.verify(tmp_path)["verified"]
+
+    calls = []
+    original = checks.array_contract
+
+    def measured(name, *args, **kwargs):
+        calls.append(name)
+        return original(name, *args, **kwargs)
+
+    monkeypatch.setattr(checks, "array_contract", measured)
     assert checks.validate_saved_world(tmp_path) == inspected
-    assert cache.read_bytes() == saved, 'inspection must not refresh an existing cache'
+    assert "temp_annual" in calls
+    calls.clear()
+    assert checks.publication_checks(tmp_path) == inspected
+    assert "temp_annual" in calls
+    assert cache.read_bytes() == saved
+    calls.clear()
+    assert checks.publication_checks(tmp_path, local=True) == inspected
+    assert calls == []
 
 
 def test_saved_checks_hash_member_bytes_and_refuse_corrupt_zip_data(tmp_path, monkeypatch):

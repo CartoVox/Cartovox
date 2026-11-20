@@ -519,14 +519,24 @@ def test_local_market_validation_keeps_only_independently_checked_habitats(tmp_p
         return produce(row, evidence, **flags)
 
     monkeypatch.setattr(markets, "goods_at", count)
-    assert check(root, local=True).to_dict() == expected
+    pending = []
+    cache = root / ".stage-cache" / "check-market-habitats.json"
+    assert check(root, prime=pending).to_dict() == expected
     cold = len(calls)
-    assert cold >= 2
+    assert cold >= 2 and not cache.exists()
+    assert len(pending) == 1 and not pending[0].read
+    pending[0].save()  # The publication seal performs this step.
     calls.clear()
+    # First local check after a full output, without a prior local run.
     assert check(root, local=True).to_dict() == expected
     assert calls == []
+    bytes_before = cache.read_bytes()
+    pending.clear()
+    assert check(root, prime=pending).to_dict() == expected
+    assert len(calls) == cold and cache.read_bytes() == bytes_before
+    assert not pending[0].old
+    calls.clear()
 
-    cache = root / ".stage-cache" / "check-market-habitats.json"
     data = json.loads(cache.read_text())
     key, record = next(iter(data["entries"].items()))
     record["value"][0] = 27

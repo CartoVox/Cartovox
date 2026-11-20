@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 VALIDATION_SCHEMA_VERSION = 2
 _PUBLISHING_CHECKS = ContextVar('publishing_field_checks', default=False)
 _LOCAL_CHECKS = ContextVar('publishing_local_entity_checks', default=False)
+_PRIME_CHECKS = ContextVar('pending_publication_checks', default=None)
 SIMULATION_STATE_FILES = (
     "world_data.npz", "world_config.json", "hydrology_graph.json",
     "tectonic_provenance.json", "orbital_provenance.json",
@@ -701,18 +702,22 @@ class _ArchiveReads(Mapping):
         return value
 
 
-def validate_saved_archive(path: Path | str, *, cache_results: bool = False) -> dict[str, Any]:
+def validate_saved_archive(path: Path | str, *, cache_results: bool = False,
+                           _prime=None) -> dict[str, Any]:
     """Report corrupt/unreadable archives as failures, without loading pickle."""
     try:
         archive = np.load(path, allow_pickle=False)
         if not isinstance(archive, np.lib.npyio.NpzFile):
             raise ValueError("expected an NPZ field archive")
         from .publication_cache import ResultMemo
-        memo = ResultMemo(Path(path).parent, 'archive-field-checks')
+        memo = (ResultMemo(Path(path).parent, 'archive-field-checks', read=cache_results)
+                if cache_results or _prime is not None else None)
         with archive:
             result = validate_archive_fields(_ArchiveReads(archive), _memo=memo)
         if cache_results:
             memo.save()
+        elif memo is not None and memo.next and result["passed"]:
+            _prime.append(memo)
         return result
     except (OSError, ValueError, EOFError, BadZipFile) as error:
         return _archive_report([InvariantResult(
@@ -1463,21 +1468,44 @@ def _json_check(path: Path, checker) -> InvariantResult:
 SHARED_CHECK_DOCUMENTS = ("world_summary.json", "hydrology_graph.json")
 
 
+class _PublicationReport(dict):
+    """The ordinary report, plus private receipts awaiting a successful seal."""
+
+    def __init__(self, report, receipts):
+        super().__init__(report)
+        self._receipts = receipts
+
+    def retain_verified_results(self, world_dir):
+        try:
+            cache = Path(world_dir).resolve() / ".stage-cache"
+            for receipt in self._receipts:
+                if receipt.path.parent.resolve() == cache:
+                    receipt.save()
+        except (OSError, RuntimeError):
+            # The successful publication must not depend on disposable receipts.
+            pass
+
+
 def publication_checks(world_dir: Path | str, *, local: bool = False) -> dict[str, Any]:
     """Validate during publication, which may refresh disposable field results.
 
     An actual local rebuild can also reuse independently checked exact
-    entity partitions. Whole builds and explicit audits run the full checks.
+    entity partitions. Whole builds compute the full checks and carry their
+    receipts to the successful publication seal.
 
-    Ordinary inspection remains read-only, even if no cache exists. Keep the
+    Ordinary inspection remains independent and read-only, even if no cache exists. Keep the
     public validator as the shared boundary for diagnostics and failure hooks.
     Context-local permission cannot leak into concurrent inspection requests.
     """
     token = _PUBLISHING_CHECKS.set(True)
     local_token = _LOCAL_CHECKS.set(local)
+    pending = None if local else []
+    prime_token = _PRIME_CHECKS.set(pending)
     try:
-        return validate_saved_world(world_dir)
+        report = validate_saved_world(world_dir)
+        return _PublicationReport(report, pending) if pending else report
     finally:
+        _PRIME_CHECKS.reset(prime_token)
         _LOCAL_CHECKS.reset(local_token)
         _PUBLISHING_CHECKS.reset(token)
 
@@ -1501,7 +1529,8 @@ def _validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
     archive_path = root / "world_data.npz"
     if not archive_path.is_file():
         raise FileNotFoundError(f"{archive_path} is missing")
-    report = validate_saved_archive(archive_path, cache_results=_PUBLISHING_CHECKS.get())
+    report = validate_saved_archive(archive_path, cache_results=_LOCAL_CHECKS.get(),
+                                    _prime=_PRIME_CHECKS.get())
     report.update(kind="atlas-saved-world-invariants", world_dir=str(root))
     # Do not feed rejected shapes, dtypes, or unreadable members into dependent
     # diagnostics. Their failures would obscure the actionable archive error.
@@ -1622,9 +1651,9 @@ def _validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
         from .lore_evidence import check_saved_lore
         checks.append(check_saved_lore(root))
         from .economic_validation import check_saved_economy
-        checks.append(check_saved_economy(root, local=_LOCAL_CHECKS.get()))
+        checks.append(check_saved_economy(root, local=_LOCAL_CHECKS.get(), prime=_PRIME_CHECKS.get()))
         from .military_validation import check_saved_military
-        checks.append(check_saved_military(root, local=_LOCAL_CHECKS.get()))
+        checks.append(check_saved_military(root, local=_LOCAL_CHECKS.get(), prime=_PRIME_CHECKS.get()))
     payload = report["checks"] + [result.to_dict() for result in checks]
     errors = [row for row in payload if row["status"] == "error"]
     physical = [row for row in errors

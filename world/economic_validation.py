@@ -45,7 +45,7 @@ def _goods_from_saved_habitat(row, evidence, *, memo, **flags):
     return result
 
 
-def check_saved_economy(world_dir, *, local=False):
+def check_saved_economy(world_dir, *, local=False, prime=None):
     from functools import partial
     from .publication_cache import ResultMemo
     from .scientific_validation import InvariantResult
@@ -53,7 +53,8 @@ def check_saved_economy(world_dir, *, local=False):
     root = Path(world_dir)
     issues, missing = [], []
     counts = {"markets": 0, "priced_connections": 0}
-    habitat_memo = ResultMemo(root, "check-market-habitats") if local else None
+    habitat_memo = (ResultMemo(root, "check-market-habitats", read=local)
+                    if local or prime is not None else None)
 
     def read(name):
         return load_json(root / name)
@@ -179,7 +180,10 @@ def check_saved_economy(world_dir, *, local=False):
     except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError) as error:
         issues.append(f"Economic evidence could not be read: {type(error).__name__}: {error}")
     if habitat_memo is not None and not issues and not missing and habitat_memo.next != habitat_memo.old:
-        habitat_memo.save()
+        if prime is None:
+            habitat_memo.save()
+        else:
+            prime.append(habitat_memo)
     return InvariantResult("lore.economic_evidence", "error" if issues else "warning" if missing else "pass",
                            "Economic claims disagree with saved evidence" if issues else
                            "Market views agree; some evidence is unavailable" if missing else

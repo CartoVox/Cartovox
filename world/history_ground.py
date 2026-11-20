@@ -424,16 +424,17 @@ def fingerprint(world: Mapping[str, Any]) -> str:
     return digest.hexdigest()[:24]
 
 
-def _flood_by_owner(land, owners, seeds, cost, river, dy, dx, memo):
+def _flood_by_owner(land, owners, seeds, cost, river, dy, dx, memo, *, full_labels=None):
     """Reuse independently solved owner regions, using current ground and seeds.
 
     The full flood never steps into another owner's cells. Relative raster
     order and seed order stay identical in each subproblem, including ties.
     Global seed numbering and all following aggregate calculations are fresh.
+    A full audit supplies the oracle labels instead of reading any receipt.
     """
     from .publication_cache import input_digest
 
-    result = np.full(land.shape, -1, dtype=np.int32)
+    result = np.full(land.shape, -1, dtype=np.int32) if full_labels is None else full_labels
     by_owner = {}
     for index, (row, col) in enumerate(seeds):
         by_owner.setdefault(int(owners[row, col]), []).append((index, row, col))
@@ -451,6 +452,12 @@ def _flood_by_owner(land, owners, seeds, cost, river, dy, dx, memo):
         # Values outside this mask can never be visited by the owner's flood.
         key = input_digest((wraps, inside, local_seeds, cost[window][inside],
                             river[window][inside], dy, row_distances))
+        current = np.asarray([index for index, _, _ in entries], dtype=np.int32)
+        if full_labels is not None:
+            labels = full_labels[rows, cols]
+            positions = np.searchsorted(current, labels)
+            memo.put(key, np.where(labels >= 0, positions, -1).tolist())
+            continue
         size, seed_count = len(rows), len(entries)
 
         def valid(value):
@@ -466,12 +473,11 @@ def _flood_by_owner(land, owners, seeds, cost, river, dy, dx, memo):
             memo.put(key, labels.tolist())
         else:
             labels = np.asarray(held, dtype=np.int32)
-        current = np.asarray([index for index, _, _ in entries], dtype=np.int32)
         result[rows, cols] = np.where(labels >= 0, current[np.maximum(labels, 0)], -1)
     return result
 
 
-def build_ground(world: Mapping[str, Any], seed: int, *, flood_memo=None) -> Ground:
+def build_ground(world: Mapping[str, Any], seed: int, *, flood_memo=None, prime_flood=False) -> Ground:
     """Cut the saved world's land into parcels and measure each one."""
     from .names import _stable_hash
 
@@ -602,8 +608,13 @@ def build_ground(world: Mapping[str, Any], seed: int, *, flood_memo=None) -> Gro
             raise ValueError("This ground needs too many separate history parcels; reduce the source grid detail.")
     # Every disconnected piece needs its own parcel. Assigning a tiny island
     # to a distant parcel would silently create transport and a shared granary.
-    labels = (_flood(L, owner_label, seeds, cost, river, dy, dx) if flood_memo is None
-              else _flood_by_owner(L, owner_label, seeds, cost, river, dy, dx, flood_memo))
+    if flood_memo is None or prime_flood:
+        labels = _flood(L, owner_label, seeds, cost, river, dy, dx)
+        if prime_flood and flood_memo is not None:
+            _flood_by_owner(L, owner_label, seeds, cost, river, dy, dx, flood_memo,
+                            full_labels=labels)
+    else:
+        labels = _flood_by_owner(L, owner_label, seeds, cost, river, dy, dx, flood_memo)
     stray = L & (labels < 0)
     if stray.any():
         for label in np.unique(owner_label[stray]):

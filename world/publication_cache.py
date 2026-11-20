@@ -109,12 +109,15 @@ class ResultMemo:
     MAX_BYTES = 8 * 1024**2
     MAX_ENTRIES = 8192
 
-    def __init__(self, root, name, *, identity=None):
+    def __init__(self, root, name, *, identity=None, read=True):
         self.path = Path(root) / '.stage-cache' / (name + '.json')
         self.identity = fingerprint((renderer_identity() if identity is None else identity,
                                      np.__version__, sys.version_info[:2]))
         self.old, self.next = {}, {}
         self.bytes = self.hits = self.misses = 0
+        self.read = read
+        if not read:
+            return
         try:
             if self.path.stat().st_size <= self.MAX_BYTES:
                 data = json.loads(self.path.read_text(encoding="utf-8"))
@@ -124,6 +127,8 @@ class ResultMemo:
             pass
 
     def get(self, key, *, accept=None):
+        if not self.read:
+            return None
         record = self.next.get(key, self.old.get(key))
         if isinstance(record, dict) and set(record) == {'value', 'digest'}:
             value = record['value']

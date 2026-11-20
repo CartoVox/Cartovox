@@ -293,15 +293,22 @@ def test_local_population_checks_reuse_exact_owner_inputs_and_match_full_report(
         return flood(land, *args)
 
     monkeypatch.setattr(history_ground, "_flood", measure)
-    assert check_saved_military(root, local=True).to_dict() == expected
-    assert len(calls) == 2
+    pending = []
+    cache = root / ".stage-cache" / "check-population-parcels.json"
+    assert check_saved_military(root, prime=pending).to_dict() == expected
+    assert len(calls) == 1 and not cache.exists()  # The original full oracle.
+    assert len(pending) == 1 and len(pending[0].next) == 2 and not pending[0].read
+    pending[0].save()  # The publication seal performs this step.
     calls.clear()
     assert check_saved_military(root, local=True).to_dict() == expected
     assert calls == []
+    saved = cache.read_bytes()
+    assert check_saved_military(root).to_dict() == expected
+    assert len(calls) == 1 and cache.read_bytes() == saved
+    calls.clear()
 
     # A cache record can have a consistent digest and still have malformed
     # labels. Refuse that partition, keep the valid neighbour, and repair it.
-    cache = root / ".stage-cache" / "check-population-parcels.json"
     data = json.loads(cache.read_text())
     key, record = next(iter(data["entries"].items()))
     record["value"][0] = True
@@ -327,6 +334,8 @@ def test_local_population_checks_reuse_exact_owner_inputs_and_match_full_report(
         actual = check_saved_military(root, local=True).to_dict()
         assert calls == []
         assert actual == check_saved_military(root).to_dict()
+        assert len(calls) == 1
+        calls.clear()
         assert actual["status"] == "error"
     path.write_text(original)
 
@@ -357,10 +366,16 @@ def test_owner_flood_preserves_seam_and_seed_order_across_edits(tmp_path, monkey
     river[1, -1] = True
     dy, dx = 2.0, np.array([1.0, 2.0])
     monkeypatch.setattr(history_ground, "_wraps", lambda: wraps)
+    cases = ([(0, 0), (0, 2), (1, 1), (1, 5)],
+             [(0, 2), (0, 0), (1, 1), (1, 5)],
+             [(0, 2), (0, 0), (1, 5)], [(0, 0), (1, 5)])
+    prime = ResultMemo(tmp_path, "test-owner-flood", identity="test", read=False)
+    labels = history_ground._flood(land, owners, cases[0], cost, river, dy, dx)
+    history_ground._flood_by_owner(land, owners, cases[0], cost, river, dy, dx,
+                                  prime, full_labels=labels)
+    prime.save()
     memo = ResultMemo(tmp_path, "test-owner-flood", identity="test")
-    for seeds in ([(0, 0), (0, 2), (1, 1), (1, 5)],
-                  [(0, 2), (0, 0), (1, 1), (1, 5)],
-                  [(0, 2), (0, 0), (1, 5)], [(0, 0), (1, 5)]):
+    for seeds in cases:
         expected = history_ground._flood(land, owners, seeds, cost, river, dy, dx)
         actual = history_ground._flood_by_owner(land, owners, seeds, cost, river, dy, dx, memo)
         assert actual.tobytes() == expected.tobytes()
