@@ -345,8 +345,8 @@
 
 .ms-journey-calendar ol {
   display: grid;
-  gap: 0.65rem;
-  padding-inline-start: 1.4rem;
+  gap: var(--space-3);
+  padding-inline-start: var(--space-5);
 }
 
 .ms-journey-calendar-row {
