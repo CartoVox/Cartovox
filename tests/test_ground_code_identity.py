@@ -73,8 +73,12 @@ def test_the_runtime_and_the_processor_still_qualify_the_ground(installed, monke
 def test_a_source_checkout_keeps_the_byte_identity(installed, monkeypatch):
     monkeypatch.setattr(checkpoint.sys, "frozen", False)
     checkpoint._code_fingerprint.cache_clear()
-    assert checkpoint._ground_code_fingerprint() == checkpoint._grid_code_fingerprint()
-    assert checkpoint._ground_code_fingerprint().startswith("source-bytes-v2:")
+    ground = checkpoint._ground_code_fingerprint()
+    assert ground == checkpoint._grid_code_fingerprint(stage="terrain")
+    assert ground.startswith("stage-source-full-v1:terrain:")
+    # The incomplete checkout conservatively hashes every source byte.
+    _, _, fallback = ground.split(":", 2)
+    assert fallback == checkpoint._grid_code_fingerprint().split(":", 1)[1]
 
 
 def test_the_ground_epoch_skips_the_epochs_that_kept_the_ground():

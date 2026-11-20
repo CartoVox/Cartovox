@@ -18,6 +18,7 @@ from .offline_web_map import _asset, _layers, _places, _raster, _timeline, LAYER
 from .player_handout import _campaign
 from .ui_text import Text
 from .web_assets import WebAssets
+from .windows_safe import replace_file
 
 
 def _saved_handbooks(world_dir):
@@ -222,7 +223,7 @@ def _pdf(path, title, atlas, sections, say):
     try:
         with open(temporary, "wb") as output:
             writer.write(output)
-        os.replace(temporary, path)
+        replace_file(temporary, path)
     finally:
         Path(temporary).unlink(missing_ok=True)
 

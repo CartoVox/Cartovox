@@ -988,10 +988,13 @@ def vault_vocabulary(world_dir: str, limit_bytes: int = 24 * 1024 * 1024) -> set
     """Lower-case words of the generated vault, keyed by every page read."""
     from ..freshness import digest, stat_stamp
     from ..manifest import atomic_write_json, read_json
+    from ..paths import data_root
 
     world = os.path.realpath(world_dir)
     root = os.path.join(world, "codex", "_generated")
     pages = list(_vault_page_paths(root))
+    if not pages:
+        return set()
     records = [(path[len(root) + 1:], stat_stamp(path)) for path in pages]
     # The code identity includes the tokenizer and the Unicode properties are
     # tied to the interpreter. A version or source edit requires a new scan.
@@ -999,7 +1002,10 @@ def vault_vocabulary(world_dir: str, limit_bytes: int = 24 * 1024 * 1024) -> set
     code = _vocabulary_code()
     key = digest((1, code, limit_bytes, records))
     qualified = code is not None and all(len(stamp) == 4 for _, stamp in records)
-    saved = os.path.join(world, ".export-cache", "checks-vocabulary.json")
+    # Checks are read-only with respect to the world. Keep the last
+    # vocabulary per bucket in app storage, outside drafts and revisions.
+    # Collisions can only displace a cached entry: its input key is checked.
+    saved = data_root() / ".cartovox" / "checks" / f"vocabulary-{digest(world)[0]}.json"
     held = _VAULT_WORDS.get(world)
     if qualified and held and held[0] == key:
         return set(held[1])

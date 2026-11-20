@@ -8,10 +8,12 @@ from world.manuscript import continuity_checks
 
 
 def test_generated_page_in_place_invalidates_saved_vocabulary(tmp_path, monkeypatch):
-    page = tmp_path / "codex" / "_generated" / "Lands" / "Ford.md"
+    world = tmp_path / "world"
+    page = world / "codex" / "_generated" / "Lands" / "Ford.md"
     page.parent.mkdir(parents=True)
     page.write_text("morrow")
-    world = str(tmp_path)
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "app-data"))
+    world = str(world)
     original = continuity_checks._read_vault_vocabulary
     scans = []
 
@@ -24,6 +26,7 @@ def test_generated_page_in_place_invalidates_saved_vocabulary(tmp_path, monkeypa
     continuity_checks._VAULT_WORDS.clear()
     assert continuity_checks.vault_vocabulary(world) == {"morrow"}
     assert len(scans) == 1
+    assert sorted(p for p in (tmp_path / "world").rglob("*") if p.is_file()) == [page]
 
     before = page.stat()
     page.write_text("harrow")

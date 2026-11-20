@@ -68,7 +68,7 @@ def export(world_dir, name, points, fmt):
         raise ValueError(Text("Choose WebP, PNG frames or MP4."))
     poses = list(cameras(points))
     bundle = Path(render_studio.resolve_render(world_dir, name))
-    doc = json.loads((bundle / "render_manifest.json").read_text())
+    doc = json.loads((bundle / "render_manifest.json").read_text(encoding="utf-8"))
     layers = [r for r in doc["layers"] if r["id"] not in render_studio.FLAT_FURNITURE]
     if not layers or doc.get("tiled") or (doc.get("coordinates") or {}).get("space") == "local":
         raise ValueError(Text("Choose a terrain sheet for the flyover."))
