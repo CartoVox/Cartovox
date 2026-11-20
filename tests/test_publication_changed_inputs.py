@@ -200,7 +200,8 @@ def test_names_replay_the_complete_collision_state_and_readability_policy(tmp_pa
         assert run(True, **options) == run(False, **options)
 
 
-def test_market_local_results_read_each_places_current_evidence(tmp_path, monkeypatch):
+@pytest.mark.parametrize("damage", ["reordered", "malformed"])
+def test_market_local_results_read_each_places_current_evidence(tmp_path, monkeypatch, damage):
     from tests.test_markets import marketed
     from world import markets
     summary, lore = marketed()
@@ -228,6 +229,22 @@ def test_market_local_results_read_each_places_current_evidence(tmp_path, monkey
     summary = json.loads(json.dumps(summary))
     calls.clear()
     assert run(str(tmp_path)) == expected and calls == []
+    path = tmp_path / '.stage-cache' / 'market-local-goods.json'
+    bucket = json.loads(path.read_text())
+    evidence, good = next(
+        (row['value'][1], key)
+        for row in bucket['entries'].values()
+        for key, basis in row['value'][1].items()
+        if len(basis) > 1)
+    if damage == "reordered":
+        evidence[good] = dict(reversed(list(evidence[good].items())))
+    else:
+        evidence[good]["method"] = chr(0xD800)
+    path.write_text(json.dumps(bucket), encoding='utf-8')
+    # A damaged town entry is recomputed and untouched entries remain hits.
+    assert json.dumps(run(str(tmp_path))) == json.dumps(expected)
+    assert calls == [1]
+
     ground['places']['t1']['species']['wheat'] = 0
     calls.clear()
     changed = run(str(tmp_path))

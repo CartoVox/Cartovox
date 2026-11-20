@@ -53,10 +53,10 @@ def json_digest(value):
 
 
 def _receipt(identity, key, value):
-    # Results are JSON already. One encoder pass avoids a Python call for
-    # every scalar in thousands of market/name evidence records.
-    return hashlib.sha256(json.dumps((identity, key, value), sort_keys=True,
-                                     ensure_ascii=False).encode('utf-8')).hexdigest()
+    # Publication preserves mapping order in its saved bytes, so the
+    # receipt also treats a reordered result as damaged.
+    return hashlib.sha256(json.dumps((identity, key, value), ensure_ascii=False,
+                                     allow_nan=False).encode('utf-8')).hexdigest()
 
 
 def archive_member_key(archive, name):
@@ -120,14 +120,18 @@ class ResultMemo:
                 data = json.loads(self.path.read_text(encoding="utf-8"))
                 if data.get('identity') == self.identity and isinstance(data.get('entries'), dict):
                     self.old = data['entries']
-        except (OSError, ValueError, AttributeError):
+        except (OSError, ValueError, AttributeError, RecursionError):
             pass
 
     def get(self, key):
         record = self.next.get(key, self.old.get(key))
         if isinstance(record, dict) and set(record) == {'value', 'digest'}:
             value = record['value']
-            if record['digest'] == _receipt(self.identity, key, value):
+            try:
+                intact = record['digest'] == _receipt(self.identity, key, value)
+            except (ValueError, RecursionError):
+                intact = False
+            if intact:
                 self._keep(key, record)
                 self.hits += 1
                 return copy.deepcopy(value)
