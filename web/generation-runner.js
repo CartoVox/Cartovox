@@ -103,7 +103,9 @@
       const candidateFrameUrls = [];
       let stopCandidateRefinement = null;
       let shownPreview = '';
-      let shownStage = '';
+      let shownFrame = null;
+      let openingAlt = '';
+      let translateProgress = null;
 
       function isRebuildFrame(path) {
         return /^(?:\/api\/worlds\/[^/]+\/file\/)?previews\/rebuild-/.test(path || '');
@@ -160,15 +162,16 @@
         if (!figure) return;
         if (!frame || !frame.file || !worldId) return;
         const key = `${worldId}:${frame.file}`;
-        const stage = String(frame.stage || '');
-        if (key === shownPreview && stage === shownStage) return;
+        if (key === shownPreview && frame.stage === shownFrame?.stage
+            && frame.label === shownFrame?.label && frame.note === shownFrame?.note) return;
         // Towns, roads and names keep the last picture up under their own
         // caption (world/live_preview.py): only the words change.
         stopCandidateRefinement?.();
         stopCandidateRefinement = null;
         const samePicture = key === shownPreview;
         shownPreview = key;
-        shownStage = stage;
+        shownFrame = frame;
+        openingAlt = '';
         // Every frame is provisional (world/live_preview.py): the caption
         // says what it shows, that it is provisional and how far it has come.
         const picture = presentation.livePicture(frame);
@@ -177,6 +180,12 @@
            not exist. */
         const id = encodeURIComponent(worldId);
         if (!samePicture) stagePicture(`/api/worlds/${id}/file/${frame.file}?frame=${Date.now()}`, picture.alt);
+        renderLivePreviewCopy(picture);
+      }
+
+      function renderLivePreviewCopy(picture) {
+        const image = node('generation-preview-image');
+        if (image) image.alt = picture.alt;
         const label = node('generation-preview-label');
         if (label) label.textContent = picture.label;
         const tag = node('generation-preview-tag');
@@ -204,7 +213,8 @@
                   || elements.generationModal?.classList?.contains('is-revealed')) return;
               const url = win.URL.createObjectURL(blob);
               candidateFrameUrls.push(url);
-              stagePicture(url, t('The candidate you chose'));
+              openingAlt = 'The candidate you chose';
+              stagePicture(url, t(openingAlt));
             }, 'image/webp', .94);
           } catch (_) {
             // A decorative picture must never delay or cancel generation.
@@ -225,7 +235,10 @@
         const id = encodeURIComponent(world.id);
         const picture = world.region_world ? world.region_world.picture
           : `/api/worlds/${id}/file/02_biomes.png?caption=0`;
-        if (picture) stagePicture(String(picture), t('The world before this rebuild'));
+        if (picture) {
+          openingAlt = 'The world before this rebuild';
+          stagePicture(String(picture), t(openingAlt));
+        }
       }
 
       /* The reveal's words for where the build stands: the stage's plain
@@ -420,7 +433,8 @@
 
       function hideLivePreview() {
         shownPreview = '';
-        shownStage = '';
+        shownFrame = null;
+        openingAlt = '';
         node('generation-preview')?.classList.add('hidden');
         resetReveal();
       }
@@ -644,6 +658,7 @@
         abortPendingPoll();
         activePollRequest = null;
         clearTimers();
+        translateProgress = null;
         abandonRegionView?.();
       }
 
@@ -989,7 +1004,8 @@
             hideLivePreview();
           }
           shownPreview = '';
-          shownStage = '';
+          shownFrame = null;
+          openingAlt = '';
           // The next job's stages start from the first rung.
           stageFloor = 0;
           elements.generationModal?.classList?.remove('is-revealed');
@@ -1032,6 +1048,7 @@
         let queued = null;
         let inFlight = false;
         let kind = options.kind || 'generation';
+        let lastProgress = null;
         // Where the build's world went when its folder took its name; told once.
         let movedTo = null;
         presentJob({ kind, status: 'running', world_id: worldId });
@@ -1042,6 +1059,23 @@
           clearTimers(timers);
           if (activeTimers === timers) {
             activeTimers = { tick: null, poll: null };
+            translateProgress = null;
+          }
+        };
+
+        translateProgress = () => {
+          if (!lastProgress) return;
+          if (queued) {
+            queued = presentation.queueText({
+              ...lastProgress, queue: { ...lastProgress.queue, waited: queued.waited },
+            }, formatDuration);
+            setQueue(queued);
+          } else {
+            setStage(lastProgress);
+            if (lastProgress.current_step && elements.generationStepText) {
+              elements.generationStepText.textContent = presentation.stepText(lastProgress);
+            }
+            setClock(percent, elapsed, eta, estimate);
           }
         };
 
@@ -1102,6 +1136,7 @@
             const atlasStop = Boolean(data.atlas_phase)
               && !data.skip_remaining_atlas;
             const going = data.status === 'running' || data.status === 'queued';
+            lastProgress = going ? { ...data, kind } : null;
             setCancellationAvailable(Boolean(data.cancellable && going), atlasStop, going);
             state.generationAtlasPhase = atlasStop;
 
@@ -1341,6 +1376,7 @@
             }
           } catch (error) {
             if (!currentRequest()) return;
+            lastProgress = null;
             logError('Poll error:', error);
             if (elements.generationModal) {
               elements.generationModal.dataset.interactionState = 'retrying';
@@ -1415,11 +1451,22 @@
         if (step) nextStep(step.dataset.buildNext);
       }
 
+      function onLanguageChange() {
+        if (!state.isGenerating || elements.generationModal?.classList?.contains('is-revealed')) return;
+        translateProgress?.();
+        if (shownFrame) renderLivePreviewCopy(presentation.livePicture(shownFrame));
+        else {
+          const image = node('generation-preview-image');
+          if (image && openingAlt) image.alt = t(openingAlt);
+        }
+      }
+
       function init() {
         if (initialized) return controller;
         initialized = true;
         win.addEventListener?.('beforeunload', abortPendingPoll);
         win.addEventListener?.('pagehide', abortPendingPoll);
+        win.addEventListener?.('atlas:interface-language-changed', onLanguageChange);
         elements.generationModal?.addEventListener?.('click', onRevealClick);
         const bar = elements.generationProgressBar;
         if (bar && !progressObserver && typeof MutationObserver === 'function') {
@@ -1435,6 +1482,7 @@
         initialized = false;
         win.removeEventListener?.('beforeunload', abortPendingPoll);
         win.removeEventListener?.('pagehide', abortPendingPoll);
+        win.removeEventListener?.('atlas:interface-language-changed', onLanguageChange);
         elements.generationModal?.removeEventListener?.('click', onRevealClick);
         operationVersion += 1;
         invalidatePoll();

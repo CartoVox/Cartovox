@@ -25,7 +25,7 @@ def test_example_build_shows_progress_immediately_and_reattaches_after_reload(
         route.fulfill(json={
             "status": "building" if started["value"] else "absent",
             "world_id": world_id if started["value"] else None,
-            "cost": {"text": "about a minute and a half"},
+            "cost": {"seconds": [80, 300], "estimated_mb": 275},
         })
 
     def active(route):

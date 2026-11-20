@@ -74,6 +74,7 @@ RECIPE: Dict[str, Any] = {
 COST: Dict[str, Any] = {
     "seconds": [80, 300],
     "bytes": [262 * 1024 * 1024, 305 * 1024 * 1024],
+    "estimated_mb": 275,
     "text": ("about 80 seconds on an M5 Pro Mac, up to 5 minutes on slower machines, "
              "and about 275 MB of disk"),
     "measured_on": ("Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, "

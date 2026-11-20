@@ -51,6 +51,8 @@
       const setTimer = context.setTimeout || (() => 0);
       const clearTimer = context.clearTimeout || (() => {});
 
+      const win = doc.defaultView || {};
+      let initialized = false;
       let timer = 0;
       let latest = null;
       let startedAt = 0;
@@ -100,6 +102,15 @@
           : `Example world · ${tier} simulation · ${quality} atlas`;
       }
 
+      function costNote(cost) {
+        const [referenceSeconds, slowerSeconds] = cost?.seconds || [];
+        if (![referenceSeconds, slowerSeconds, cost?.estimated_mb].every(Number.isFinite)) return '';
+        const number = globalThis.AtlasFormatting?.number || String;
+        return t('Takes about {seconds} seconds on an M5 Pro Mac, up to {minutes} minutes on slower machines, and about {disk} MB of disk.', {
+          seconds: number(referenceSeconds), minutes: number(slowerSeconds / 60), disk: number(cost.estimated_mb),
+        });
+      }
+
       function render(state) {
         latest = state || null;
         let status = state?.status || 'absent';
@@ -113,23 +124,23 @@
         /* An installer ships the example built: opening it is the whole
            cost, and its plates arrive while the author looks around. */
         const copy = COPY[status] || (state?.bundled ? {
-          label: t('Open the example world'),
-          note: t('Opens in a few seconds. Its illustrated plates are drawn while you look around.'),
+          label: 'Open the example world',
+          note: 'Opens in a few seconds. Its illustrated plates are drawn while you look around.',
           disabled: false,
         } : {
           label: 'Build the example world',
-          /* The cost is stated before the click, not after it. */
-          note: state?.cost?.text ? `Takes ${state.cost.text}.` : '',
           disabled: false,
         });
+        /* The cost is stated before the click, not after it. */
+        const note = copy.note === undefined ? costNote(state?.cost) : t(copy.note);
         buttons().forEach(action => {
           /* A card re-rendered while the example is opening must not wipe
              the "Opening…" state; the busy state restores the label itself. */
           if (action.classList?.contains?.('is-busy')) return;
           action.disabled = copy.disabled;
-          action.textContent = copy.label;
+          action.textContent = t(copy.label);
         });
-        notes().forEach(message => { message.textContent = copy.note; });
+        notes().forEach(message => { message.textContent = note; });
       }
 
       async function refresh() {
@@ -262,24 +273,39 @@
          A mount that appears later announces itself with `MOUNT_EVENT`; the
          module answers from the state it already has, so a re-rendered card is
          never briefly blank or briefly wrong. */
+      function onClick(event) {
+        const action = event.target?.closest?.('[data-example-world-action]');
+        if (!action) return;
+        event.preventDefault();
+        activate().finally(() => {
+          if (typeof globalThis.CustomEvent === 'function') {
+            doc.dispatchEvent?.(new globalThis.CustomEvent(SETTLED_EVENT));
+          }
+        });
+      }
+
+      function onMount() {
+        if (latest) render(latest); else refresh();
+      }
+
+      function onLanguageChange() {
+        if (latest) render(latest);
+      }
+
       function init() {
-        doc.addEventListener?.('click', event => {
-          const action = event.target?.closest?.('[data-example-world-action]');
-          if (!action) return;
-          event.preventDefault();
-          activate().finally(() => {
-            if (typeof globalThis.CustomEvent === 'function') {
-              doc.dispatchEvent?.(new globalThis.CustomEvent(SETTLED_EVENT));
-            }
-          });
-        });
-        doc.addEventListener?.(MOUNT_EVENT, () => {
-          if (latest) render(latest); else refresh();
-        });
+        if (initialized) return;
+        initialized = true;
+        doc.addEventListener?.('click', onClick);
+        doc.addEventListener?.(MOUNT_EVENT, onMount);
+        win.addEventListener?.('atlas:interface-language-changed', onLanguageChange);
         refresh();
       }
 
       function dispose() {
+        initialized = false;
+        doc.removeEventListener?.('click', onClick);
+        doc.removeEventListener?.(MOUNT_EVENT, onMount);
+        win.removeEventListener?.('atlas:interface-language-changed', onLanguageChange);
         clearTimer(timer);
         timer = 0;
       }

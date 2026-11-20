@@ -13,7 +13,9 @@ since Delta V16.
   the two. The Delta look is still in Settings as Delta Dark and Delta
   Light, and if you had chosen it, it stays chosen.
 - The welcome map explains how to try a climate reading in all five interface
-  languages. Create and Help use plainer wording for choosing a world.
+  languages. Create and Help use plainer wording for choosing a world. The
+  example world’s estimate and the captions on a running build follow the
+  selected language.
 
 - Search lives in the bar at the top of every workspace; the extra Search
   button in the lower rail is gone on wider screens (it stays on narrow

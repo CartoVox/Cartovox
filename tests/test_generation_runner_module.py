@@ -17,9 +17,13 @@ NODE = shutil.which("node")
 def _run(script):
     module = (WEB / "generation-runner.js").as_posix()
     workflow = (WEB / "create-workflow.js").as_posix()
+    language_module = (WEB / "interface-language.js").as_posix()
+    french_catalog = (WEB / "locales" / "fr.json").as_posix()
     source = textwrap.dedent(f"""
         const generationRunner = require({json.dumps(module)});
         const workflow = require({json.dumps(workflow)});
+        const interfaceLanguage = require({json.dumps(language_module)});
+        const french = require({json.dumps(french_catalog)}).messages;
         function node(id) {{
           const classes=new Set();const attributes=new Map();
           return {{id,value:'',checked:false,disabled:false,hidden:false,
@@ -828,7 +832,9 @@ def test_navigation_aborts_only_the_pending_poll_and_a_cancelled_navigation_can_
           errors,timerCount:timerCallbacks.size}));
       })();
     """.replace("EVENT", json.dumps(event)))
-    assert result["hooks"] == {"beforeunload": 1, "pagehide": 1}
+    assert result["hooks"] == {
+        "beforeunload": 1, "pagehide": 1, "atlas:interface-language-changed": 1,
+    }
     assert result["afterNavigation"]["errors"] == []
     assert result["afterNavigation"]["aborted"] is True
     assert result["afterNavigation"]["state"] == {
@@ -840,7 +846,7 @@ def test_navigation_aborts_only_the_pending_poll_and_a_cancelled_navigation_can_
     assert result["afterRetry"]["aborted"] is False
     assert "Lost touch" in result["afterRetry"]["step"]
     assert result["disposedAborted"] is True
-    assert result["hooksAfterDispose"] == [0, 0]
+    assert result["hooksAfterDispose"] == [0, 0, 0]
     assert result["errors"] == ["Poll error:"]
     assert result["timerCount"] == 0
 
@@ -1164,6 +1170,74 @@ def test_a_build_is_revealed_stage_by_stage_and_lands_on_its_named_world():
     assert result["revealed"] is True
     assert result["next"] is True
     assert result["rungs"] == ["done"] * 6
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_open_reveal_switches_language_without_a_new_frame_or_status_read():
+    result = _run("""
+      const revealIds = ['build-stage-line', 'build-stage-ladder', 'generation-preview',
+        'generation-preview-image', 'generation-preview-label', 'generation-preview-note',
+        'generation-preview-tag'];
+      for (const id of revealIds) nodes[id] = node(id);
+      const image = nodes['generation-preview-image'];
+      const sources = [];
+      Object.defineProperty(image, 'src', {set: url => sources.push(url)});
+      const win = new EventTarget();
+      elements.generationModal.classList.remove('hidden');
+      const state = {};
+      let requests = 0;
+      const controller = generationRunner.create({document, window: win, state, elements,
+        setInterval, clearInterval,
+        fetch: async () => {
+          requests++;
+          return {ok: true, json: async () => ({
+            status: 'running', progress: 33, current_step: 'Hydrology — rivers',
+            live_preview: {stage: 'climate', file: 'previews/live-climate.png',
+              label: 'Rain and warmth',
+              note: 'The first climate on the raw land. Ice and rivers will still reshape it.'},
+          })};
+        },
+      });
+      controller.init();
+      controller.poll('w1');
+      const caption = () => ({
+        line: nodes['build-stage-line'].textContent,
+        rung: nodes['build-stage-ladder'].children.slice(-6).find(row => row.dataset.state === 'current').textContent,
+        tag: nodes['generation-preview-tag'].textContent,
+        label: nodes['generation-preview-label'].textContent,
+        note: nodes['generation-preview-note'].textContent,
+        alt: image.alt,
+      });
+      const switchLanguage = messages => {
+        globalThis.AtlasInterfaceLanguage = {t: (key, values) =>
+          interfaceLanguage.message(messages, key, values)};
+        win.dispatchEvent(new Event('atlas:interface-language-changed'));
+      };
+      (async () => {
+        await timerCallbacks.get(2)();
+        const original = caption();
+        switchLanguage(french);
+        const translated = caption();
+        switchLanguage({});
+        const restored = caption();
+        await timerCallbacks.get(2)();
+        process.stdout.write(JSON.stringify({original, translated, restored, requests,
+          frames: sources.length, sameJob: state.activeJobId === 'w1', timers: [...timerCallbacks.keys()]}));
+      })();
+    """)
+    assert result["translated"] == {
+        "line": "Les rivières trouvent leur chemin vers la mer",
+        "rung": "Rivières",
+        "tag": "En formation",
+        "label": "Pluie et chaleur",
+        "note": "Le premier climat sur la terre brute. La glace et les rivières vont encore la remodeler.",
+        "alt": "Pluie et chaleur, dessiné pendant la construction du monde",
+    }
+    assert result["restored"] == result["original"]
+    assert result["sameJob"]
+    assert result["requests"] == 2  # The two explicit status ticks only.
+    assert result["frames"] == 1
+    assert result["timers"] == [1, 2]
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

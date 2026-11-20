@@ -23,8 +23,12 @@ NODE = shutil.which("node")
 
 def _run(script):
     module = (WEB / "example-world.js").as_posix()
+    language_module = (WEB / "interface-language.js").as_posix()
+    french_catalog = (WEB / "locales" / "fr.json").as_posix()
     source = textwrap.dedent(f"""
         const exampleWorld = require({json.dumps(module)});
+        const interfaceLanguage = require({json.dumps(language_module)});
+        const french = require({json.dumps(french_catalog)}).messages;
 
         function node(tag) {{
           const attributes = new Map();
@@ -48,7 +52,9 @@ def _run(script):
 
         let mounts = [createButton, createNote, libraryButton, libraryNote];
         const listeners = new Map();
+        const languageEvents = new EventTarget();
         const document = {{
+          defaultView: languageEvents,
           querySelectorAll(selector) {{
             return mounts.filter(item => item.attributes.has(
               selector.replace('[', '').replace(']', '')));
@@ -109,14 +115,39 @@ def _run(script):
 def test_every_mount_shows_the_same_answer_and_states_the_cost_first():
     result = _run("""
       answers = [{ ok: true, body: { status: 'absent',
-        cost: { text: 'about a minute and a half' } } }];
+        cost: { seconds: [80, 300], estimated_mb: 275 } } }];
       await controller.refresh();
       process.stdout.write(JSON.stringify({ labels: labels(), notes: notes() }));
     """)
     assert result["labels"] == ["Build the example world"] * 2
     # The cost belongs in front of the click, on both cards.
     for note in result["notes"]:
-        assert "about a minute and a half" in note
+        assert note == ("Takes about 80 seconds on an M5 Pro Mac, up to 5 minutes "
+                        "on slower machines, and about 275 MB of disk.")
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_language_switch_rephrases_the_loaded_example_cost_in_each_mount():
+    result = _run("""
+      answers = [{ ok: true, body: { status: 'absent',
+        cost: { seconds: [80, 300], estimated_mb: 275, text: 'English server prose' } } }];
+      controller.init();
+      await new Promise(resolve => setImmediate(resolve));
+      globalThis.AtlasInterfaceLanguage = {t: (key, values) =>
+        interfaceLanguage.message(french, key, values)};
+      languageEvents.dispatchEvent(new Event('atlas:interface-language-changed'));
+      const inFrench = notes();
+      controller.dispose();
+      delete globalThis.AtlasInterfaceLanguage;
+      languageEvents.dispatchEvent(new Event('atlas:interface-language-changed'));
+      process.stdout.write(JSON.stringify({inFrench, afterDispose: notes(), requests: requests.length}));
+    """)
+    assert result["inFrench"] == [
+        "Prend environ 80 secondes sur un Mac équipé d’une puce M5 Pro, jusqu’à "
+        "5 minutes sur les machines plus lentes, et occupe environ 275\u00a0Mo sur le disque."
+    ] * 2
+    assert result["afterDispose"] == result["inFrench"]
+    assert result["requests"] == 1
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

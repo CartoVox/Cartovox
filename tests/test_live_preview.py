@@ -218,7 +218,7 @@ def test_the_same_frame_is_not_refetched_on_every_poll():
     source = _runner_source()
     block = source[source.index("function showLivePreview("):]
     block = block[:block.index("\n      function hideLivePreview")]
-    assert "if (key === shownPreview && stage === shownStage) return;" in block
+    assert "if (!samePicture) stagePicture(" in block
     # Keyed by world as well as file, so the next build's first frame is not
     # mistaken for the last build's.
     assert "`${worldId}:${frame.file}`" in block
