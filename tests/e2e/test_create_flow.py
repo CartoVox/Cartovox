@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 import pytest
+from playwright.sync_api import expect
 
 
 pytestmark = pytest.mark.e2e
@@ -187,6 +188,11 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     assert not page.locator("#btn-roll-similar").is_visible()
     assert not page.locator("#btn-toggle-shortlist-filters").is_visible()
     assert page.locator("#seed-grid button").count() == 0
+    # The compact Describe column puts this picture below the form. The
+    # live map can wait for its visibility observer before drawing.
+    land_picture = page.locator('#brief-reading-land-img')
+    land_picture.scroll_into_view_if_needed()
+    expect(land_picture).to_be_in_viewport()
     live = page.locator('#brief-reading-live-note[data-state="ready"]')
     live.wait_for(state='visible')
     assert 'drawn from your brief' in live.inner_text()
