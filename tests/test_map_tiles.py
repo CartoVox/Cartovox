@@ -168,15 +168,85 @@ def test_tile_changed_during_draw_redirects_to_the_renamed_world(world, monkeypa
     assert get_map_tile(live.name, str(live), expected, {}).status == 200
 
 
+def test_relief_refuses_a_changed_source_before_loading_it(world, monkeypatch):
+    versions = iter(("asked-for", "changed"))
+    monkeypatch.setattr(map_tiles, "revision", lambda *_args: next(versions))
+    monkeypatch.setattr(map_tiles, "_source", lambda *_args: pytest.fail("loaded a changed source"))
+    with pytest.raises(map_tiles.TileChangedWhileDrawing):
+        map_tiles.render_tile(str(world), "relief", 0, 1, 0, expected_revision="asked-for")
+    assert not list((world / ".map-tiles").glob("*.png"))
+
+
+def test_tile_changed_during_draw_retries_when_requested_revision_returns(world, monkeypatch):
+    from contextlib import contextmanager
+
+    from world import document_lock
+
+    summary = world / "world_summary.json"
+    original = summary.read_bytes()
+    stamp = map_tiles.revision(str(world), "relief")
+    draws, sources = [], []
+    settling = False
+
+    def source(directory, revision):
+        key = (str(world.resolve()), revision)
+        assert directory == str(world) and key not in map_tiles._SOURCES
+        value = object()
+        sources.append(value)
+        map_tiles._SOURCES[key] = value
+        return value
+
+    def draw(_source, view, bounds, options):
+        assert not settling, "the redraw should not hold the project lock"
+        assert view == "relief" and options["projection"] == "equal-earth"
+        draws.append(bounds)
+        if len(draws) == 1:
+            summary.write_text('{"changed":true}')
+            assert map_tiles.revision(str(world), view) != stamp
+            return b"transitional tile", {"draw": 1}
+        assert map_tiles.revision(str(world), view) == stamp
+        return b"stable tile", {"draw": 2}
+
+    @contextmanager
+    def finish_save(directory, *, timeout, shared):
+        nonlocal settling
+        assert directory == str(world) and timeout is None and shared
+        assert not list((world / ".map-tiles").glob("*.png"))
+        settling = True
+        summary.write_bytes(original)
+        try:
+            yield
+        finally:
+            settling = False
+
+    monkeypatch.setattr(map_tiles, "_SOURCES", {})
+    monkeypatch.setattr(map_tiles, "_source", source)
+    monkeypatch.setattr(map_tiles, "_draw", draw)
+    monkeypatch.setattr(document_lock, "document_lock", finish_save)
+    query = {"view": ["relief"], "rev": [stamp], "projection": ["equal-earth"],
+             "level": ["0"], "x": ["1"], "y": ["0"]}
+    answer = get_map_tile(world.name, str(world), query, {})
+    assert answer.status == 200 and answer.cache_control.endswith("immutable")
+    assert draws[0] == draws[1] and len(draws) == 2
+    assert len(sources) == 2 and sources[0] is not sources[1]
+    png, = (world / ".map-tiles").glob("*.png")
+    assert png.read_bytes() == b"stable tile"
+    assert json.loads(png.with_suffix(".json").read_text()) == {"draw": 2}
+
+
 def test_tile_redirect_requires_progress_and_preserves_other_io_errors(world, monkeypatch):
     stamp = map_tiles.revision(str(world), "relief")
 
+    attempts = []
+
     def interrupted(*_args, **_kwargs):
+        attempts.append(1)
         raise map_tiles.TileChangedWhileDrawing("Changed mid-draw")
 
     monkeypatch.setattr(map_tiles, "render_tile", interrupted)
     versioned = get_map_tile(world.name, str(world), {"rev": [stamp]}, {})
     assert versioned.status == 409 and versioned.body == {"error": "Changed mid-draw"}
+    assert len(attempts) == 2
     unversioned = get_map_tile(world.name, str(world), {}, {})
     assert unversioned.status == 307
     assert parse_qs(urlsplit(unversioned.headers["Location"]).query) == {"rev": [stamp]}

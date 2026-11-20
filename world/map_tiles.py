@@ -1766,7 +1766,10 @@ def _draw_into(world_dir, stamp, view, bounds, options, cache_dir, png_path, jso
         with _LOCK:
             # One source a world, whichever view: a painted view's own
             # files are in its stamp, not the source's.
-            source = _source(world_dir, revision(world_dir))
+            source_stamp = revision(world_dir)
+            if view == "relief" and source_stamp != stamp:
+                raise TileChangedWhileDrawing("The world changed while the tile was drawing.")
+            source = _source(world_dir, source_stamp)
             if view in _tile_views.VIEWS:
                 # Its saved fields read once, under the lock, beside the
                 # source they are kept on.
@@ -1774,6 +1777,12 @@ def _draw_into(world_dir, stamp, view, bounds, options, cache_dir, png_path, jso
                                    season=options.get("season", ""))
         png, vectors = _draw(source, view, bounds, options)
     if revision(world_dir, view) != stamp:
+        # A same-revision retry must re-read a source assembled during the
+        # change. Leave a newer cached source alone if another draw made it.
+        with _LOCK:
+            key = (os.path.realpath(world_dir), source_stamp)
+            if _SOURCES.get(key) is source:
+                del _SOURCES[key]
         raise TileChangedWhileDrawing("The world changed while the tile was drawing.")
     for path, body in ((png_path, png), (json_path, json.dumps(vectors).encode())):
         with tempfile.NamedTemporaryFile(dir=cache_dir, suffix='.tmp', delete=False) as output:

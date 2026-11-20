@@ -1130,7 +1130,8 @@ def _map_tile_redirect(query: Query, current: str, path: str = "") -> JsonRespon
 
 
 def _retry_changed_map_tile(world_id: str, world_dir: str, query: Query,
-                            failure: OSError) -> JsonResponse:
+                            failure: OSError, *, retry_same_revision: bool = False
+                            ) -> JsonResponse | None:
     from studio_routes.request import resolve_world_directory
     from world.document_lock import document_lock
     from world.map_tiles import revision
@@ -1147,7 +1148,9 @@ def _retry_changed_map_tile(world_id: str, world_dir: str, query: Query,
         current = revision(world_dir, query_value(query, "view", "relief"))
         target_id = os.path.basename(world_dir)
     if target_id == world_id and current == query_value(query, "rev"):
-        return JsonResponse(error_body(failure), 409)
+        # The draw saw a transitional source, but the requested revision
+        # is current again. A redirect to the same URL would loop.
+        return None if retry_same_revision else JsonResponse(error_body(failure), 409)
     path = "" if target_id == world_id else f"/api/worlds/{urllib.parse.quote(target_id, safe='')}/map-tile"
     return _map_tile_redirect(query, current, path)
 
@@ -1161,17 +1164,28 @@ def get_map_tile(world_id: str, world_dir: str, query: Query,
             raise ValueError("tile kind must be terrain or geography")
         include = query_value(query, "include")
         selected = None if include is None else ([] if include == "_none" else include.split(","))
-        path = render_tile(
-            world_dir, query_value(query, "view", "relief"),
-            _integer_query(query, "level", "0"), _integer_query(query, "x", "0"),
-            _integer_query(query, "y", "0"), expected_revision=query_value(query, "rev"),
-            geography=kind == "geography", include=selected,
-            projection=query_value(query, "projection", "equirectangular"),
-            # Left out, the view's own defaults.
-            rivers=_optional_flag(query, "rivers"), lakes=_optional_flag(query, "lakes"),
-            graticule=_optional_flag(query, "graticule"),
-            variant=query_value(query, "variant"), palette=query_value(query, "palette"),
-            season=query_value(query, "season"))
+        def draw():
+            return render_tile(
+                world_dir, query_value(query, "view", "relief"),
+                _integer_query(query, "level", "0"), _integer_query(query, "x", "0"),
+                _integer_query(query, "y", "0"), expected_revision=query_value(query, "rev"),
+                geography=kind == "geography", include=selected,
+                projection=query_value(query, "projection", "equirectangular"),
+                # Left out, the view's own defaults.
+                rivers=_optional_flag(query, "rivers"), lakes=_optional_flag(query, "lakes"),
+                graticule=_optional_flag(query, "graticule"),
+                variant=query_value(query, "variant"), palette=query_value(query, "palette"),
+                season=query_value(query, "season"))
+        try:
+            path = draw()
+        except TileChangedWhileDrawing as exc:
+            handoff = _retry_changed_map_tile(world_id, world_dir, query, exc,
+                                              retry_same_revision=True)
+            if handoff is not None:
+                return handoff
+            # Draw again outside the project lock. render_tile checks the
+            # requested revision and declines to publish if it changes.
+            path = draw()
         return FileResponse(str(path), content_type=("application/json" if kind == "geography" else "image/png"),
                             cache_control=("private, max-age=31536000, immutable" if query_value(query, "rev")
                                            else "private, no-cache, must-revalidate"),
