@@ -10,13 +10,14 @@ import tempfile
 import textwrap
 import uuid
 import zipfile
+from dataclasses import dataclass
 
 from PIL import Image
 
 from .manifest import read_json
 from .offline_web_map import _asset, _layers, _places, _raster, _timeline, LAYERS
 from .player_handout import _campaign
-from .ui_text import Text
+from .ui_text import Text, say as translate
 from .web_assets import WebAssets
 from .windows_safe import replace_file
 
@@ -38,8 +39,89 @@ def _saved_handbooks(world_dir):
     return rows
 
 
-def _author_sections(world_dir):
-    from .calendar_designer import list_calendars
+@dataclass(frozen=True)
+class _Calendar:
+    summary: tuple[str, ...] = ()
+    months: tuple[tuple[str, str], ...] = ()
+    festivals: tuple[tuple[str, str], ...] = ()
+
+    def tables(self):
+        return ((("Month", "Days"), self.months),
+                (("Date", "Festivals"), self.festivals))
+
+
+def _days(value, lang):
+    rounded = round(float(value), 3)
+    return translate(int(rounded) if rounded.is_integer() else rounded, lang)
+
+
+def _month_name(design, index, lang):
+    if index is None:
+        name = (design.get("intercalation") or {}).get("name") or "Days outside"
+        return translate(Text("Days outside"), lang) if name == "Days outside" else name
+    months = design.get("months") or []
+    if index < len(months) and months[index].get("name"):
+        return months[index]["name"]
+    return translate(Text("Month {number}", number=index + 1), lang)
+
+
+def _culture_calendar(design, world, lang, *, players=False, summary=()):
+    from .calendar_designer import layout, leap_month
+
+    shape = layout(world, (design.get("intercalation") or {}).get("rule"))
+    count, length = shape["months"], shape["month_days"]
+    leap = leap_month(design, shape)
+    months = []
+    for index in range(count):
+        days = length
+        if not leap:
+            remaining = shape["year_days"] - index * length
+            if remaining <= 0:
+                break
+            if shape["rule"] == "last_month" and index == count - 1:
+                days = remaining
+            else:
+                days = min(length, remaining)
+        months.append((_month_name(design, index, lang), _days(days, lang)))
+        if leap and index == leap["after"]:
+            label = leap["name"]
+            if label == "Leap month":
+                label = translate(Text("Leap month"), lang)
+            months.append((label, _days(leap["days"], lang)))
+    if shape["outside_days"] and not leap:
+        months.append((_month_name(design, None, lang), _days(shape["outside_days"], lang)))
+    festivals = []
+    for row in design.get("festivals", ()):
+        # A generated founding festival can name a GM-only Chronicle event.
+        # An old saved design may retain only its provenance-bearing id.
+        if players and (row.get("player_visible") is False or row.get("source_event_id")
+                        or str(row.get("id", "")).startswith("festival_founding_")):
+            continue
+        month = _month_name(design, row["month_index"], lang)
+        date = Text("{day} {month}", day=row["day_of_month"], month=month)
+        name = translate(row["name"], lang)
+        if row.get("recurrence") == "monthly" and world.get("month"):
+            name += " · " + translate(Text("Every month"), lang)
+        festivals.append((translate(date, lang), name))
+    return _Calendar(summary=summary, months=tuple(months), festivals=tuple(festivals))
+
+
+def _world_calendar(summary, month, lang):
+    # The astronomical calendar has numbered lunar months when a moon sets
+    # their length. Cultural calendars below supply named months and feasts.
+    months = ()
+    if month:
+        count = month["whole_months_in_a_year"]
+        # Very long orbital years can contain thousands of lunar months.
+        # Their duration is constant, so a single row is enough.
+        if count > 0:
+            name = translate(Text("Month {number}", number="1" if count == 1 else f"1–{count}"), lang)
+            months = ((name, _days(month["synodic_days"], lang)),)
+    return _Calendar(summary=tuple(summary), months=months)
+
+
+def _author_sections(world_dir, lang):
+    from .calendar_designer import list_calendars, world_calendar
     from .gazetteer import build_gazetteer_index
     from .reader_packet import _timeline as chronicle
 
@@ -68,31 +150,37 @@ def _author_sections(world_dir):
         saved = list_calendars(world_dir)
     except LookupError:
         saved = {}
-    if saved.get("world"):
-        calendars.append(("World calendar", str(saved["world"].get("summary", ""))))
-    for row in saved.get("calendars", ()):
-        name = str(row.get("name") or row.get("title") or row.get("id") or "")
-        parts = []
-        for key in ("summary", "months", "festivals"):
-            value = row.get(key)
-            if isinstance(value, (list, tuple)):
-                value = ", ".join(str(item.get("name") or item.get("label") or "")
-                                  if isinstance(item, dict) else str(item) for item in value)
-            if value:
-                parts.append(str(value))
-        if name:
-            calendars.append((name, "\n".join(parts)))
+    if world := saved.get("world"):
+        calendars.append((translate(Text("World calendar"), lang),
+                          _world_calendar(world["summary"], world.get("month"), lang)))
+    if saved.get("calendars") and (world := world_calendar(world_dir)):
+        for row in saved["calendars"]:
+            name = row.get("name") or row.get("id")
+            if name:
+                calendars.append((translate(name, lang), _culture_calendar(row, world, lang)))
     return [("Compendium", places), ("Timeline", [("", history)] if history else []),
             ("Peoples", peoples), ("Realm handbooks", handbooks),
             ("Tongues", tongues), ("Calendars", calendars)]
 
 
-def _player_sections(world_dir, campaign):
+def _player_sections(world_dir, campaign, lang):
+    from .calendar import describe
+    from .campaign import campaign_calendar, world_calendar
     places, radius = _places(world_dir, campaign)
     sections = [("Compendium", [(row["name"], str(row.get("kind_label") or "")) for row in places]),
                 ("Timeline", [(row["title"], "") for row in _timeline(world_dir, campaign)])]
-    if campaign.get("clock_label"):
-        sections.append(("Calendars", [("", str(campaign["clock_label"]))]))
+    clock = translate(campaign.get("clock_label"), lang)
+    summary = (clock,) if clock else ()
+    if world := world_calendar(world_dir):
+        if design := campaign_calendar(world_dir, campaign, world):
+            name = translate(design["name"], lang)
+            calendar = _culture_calendar(design, world, lang, players=True, summary=summary)
+        else:
+            name = translate(Text("World calendar"), lang)
+            calendar = _world_calendar((*summary, *describe(world)), world.get("month"), lang)
+        sections.append(("Calendars", [(name, calendar)]))
+    elif clock:
+        sections.append(("Calendars", [("", clock)]))
     return sections, radius
 
 
@@ -170,10 +258,38 @@ def _text_pages(title, rows, first, index):
     return sheets
 
 
+def _calendar_pages(title, rows, first, index, say):
+    sheets = []
+    for name, calendar in rows:
+        if not isinstance(calendar, _Calendar):
+            sheets.extend(_text_pages(title, [(name, calendar)], first + len(sheets), index))
+            continue
+        index.append((name, first + len(sheets)))
+        heading = [(True, line) for line in _lines(name, 54)]
+        page = heading + [(False, line) for line in _lines("\n".join(calendar.summary), 78)]
+        for (left, right), pairs in calendar.tables():
+            if not pairs:
+                continue
+            header = (True, say(left), say(right))
+            for ordinal, (left, right) in enumerate(pairs):
+                a, b = list(_lines(left, 24)), list(_lines(right, 20))
+                span = max(len(a), len(b))
+                if len(page) + span + (2 if ordinal == 0 else 0) > 42:
+                    sheets.append((title, page, None))
+                    page = heading + [header]
+                elif ordinal == 0:
+                    page.extend(((False, ""), header))
+                page.extend((False, a[i] if i < len(a) else "", b[i] if i < len(b) else "")
+                            for i in range(span))
+        sheets.append((title, page, None))
+    return sheets
+
+
 def _pdf(path, title, atlas, sections, say):
     import matplotlib
     from matplotlib.backends.backend_pdf import PdfPages
     from matplotlib.figure import Figure
+    from matplotlib.lines import Line2D
     from .pdf_atlas import _font_properties
 
     faces = _font_properties()
@@ -183,7 +299,10 @@ def _pdf(path, title, atlas, sections, say):
              for caption, picture in atlas]
     for label, rows in sections:
         contents.append((say(label), len(pages) + 3))
-        pages.extend(_text_pages(say(label), rows, len(pages) + 3, index))
+        if label == "Calendars":
+            pages.extend(_calendar_pages(say(label), rows, len(pages) + 3, index, say))
+        else:
+            pages.extend(_text_pages(say(label), rows, len(pages) + 3, index))
     if index:
         label = say("Index")
         contents.append((label, len(pages) + 3))
@@ -198,9 +317,14 @@ def _pdf(path, title, atlas, sections, say):
             figure.text(.10, .055, "CartoVox", size=9, fontproperties=faces["body"], color="#405560")
             figure.text(.90, .055, str(number), size=9, ha="right", fontproperties=faces["body"])
             y = .865
-            for bold, line in lines:
-                figure.text(.10, y, line, size=12 if bold else 10.5,
-                            fontproperties=faces["display"] if bold else faces["body"], color="#172932", parse_math=False)
+            for bold, *cells in lines:
+                for x, line in zip((.10, .55), cells):
+                    figure.text(x, y, line, size=12 if bold else 10.5,
+                                fontproperties=faces["display"] if bold else faces["body"],
+                                color="#172932", parse_math=False)
+                if bold and len(cells) == 2:
+                    figure.add_artist(Line2D([.10, .90], [y - .005, y - .005],
+                                             transform=figure.transFigure, color="#a9a38f"))
                 y -= .018
             if picture:
                 axis = figure.add_axes((.10, .13, .80, max(.15, y - .15)))
@@ -228,6 +352,18 @@ def _pdf(path, title, atlas, sections, say):
         Path(temporary).unlink(missing_ok=True)
 
 
+def _calendar_xhtml(calendar, say):
+    paragraphs = [f"<p>{html.escape(line)}</p>" for line in calendar.summary]
+    for (left, right), rows in calendar.tables():
+        if not rows:
+            continue
+        headers = "".join(f'<th scope="col">{html.escape(say(label))}</th>' for label in (left, right))
+        body = "".join(f'<tr><th scope="row">{html.escape(label)}</th><td>{html.escape(value)}</td></tr>'
+                       for label, value in rows)
+        paragraphs.append(f"<table><thead><tr>{headers}</tr></thead><tbody>{body}</tbody></table>")
+    return "".join(paragraphs)
+
+
 def _epub(path, title, atlas, sections, lang, say):
     from .manuscript.ebook import _Package, _ncx, _nav_body, _opf, _page
 
@@ -240,7 +376,9 @@ def _epub(path, title, atlas, sections, lang, say):
             '<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>'
             '</rootfiles></container>')
         book = _Package(archive, lang)
-        book.add("style.css", "body{line-height:1.5} figure{margin:1em 0} img{max-width:100%;height:auto}",
+        book.add("style.css", "body{line-height:1.5} figure{margin:1em 0} img{max-width:100%;height:auto}"
+                 " table{margin:1em 0;border-collapse:collapse} td,th{padding:.3em .8em;text-align:left}"
+                 " thead th{border-bottom:1px solid}",
                  "text/css", "css")
 
         def chapter(slug, heading, body):
@@ -265,7 +403,10 @@ def _epub(path, title, atlas, sections, lang, say):
                 if name:
                     body.append(f'<h2 id="{anchor}">{html.escape(name)}</h2>')
                     index.append((name, f"{slug}.xhtml#{anchor}"))
-                body.extend(f"<p>{html.escape(line)}</p>" for line in str(text).splitlines() if line.strip())
+                if isinstance(text, _Calendar):
+                    body.append(_calendar_xhtml(text, say))
+                else:
+                    body.extend(f"<p>{html.escape(line)}</p>" for line in str(text).splitlines() if line.strip())
             chapter(slug, say(label), "".join(body))
         if index:
             chapter("index", say("Index"), "<ul>" + "".join(
@@ -290,10 +431,10 @@ def build(world_dir, *, format="pdf", players=False, campaign_id=None, language=
     if campaign is None:
         summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
         title = world_title(SimpleNamespace(summary=summary, world_dir=world_dir))
-        sections, radius = _author_sections(world_dir), 6371.0
+        sections, radius = _author_sections(world_dir, lang), 6371.0
     else:
         title = campaign["player_title"]
-        sections, radius = _player_sections(world_dir, campaign)
+        sections, radius = _player_sections(world_dir, campaign, lang)
     sections = [(label, rows) for label, rows in sections if rows]
     atlas = list(_atlas(world_dir, campaign, radius))
     fd, path = tempfile.mkstemp(suffix=f".{format}")
@@ -305,7 +446,7 @@ def build(world_dir, *, format="pdf", players=False, campaign_id=None, language=
             _epub(path, title, atlas, sections, lang, lambda key: words.get(key, key))
         if campaign is not None:
             current = _campaign(world_dir, campaign["id"])
-            now = [(label, rows) for label, rows in _player_sections(world_dir, current)[0] if rows]
+            now = [(label, rows) for label, rows in _player_sections(world_dir, current, lang)[0] if rows]
             if campaign != current or now != sections:
                 raise ValueError(Text("Player visibility changed during export. Try again."))
         return path
