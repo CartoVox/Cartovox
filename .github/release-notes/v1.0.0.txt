@@ -557,9 +557,10 @@ since Delta V16.
   named at each step. Big exports of the whole world name the same
   settlements. On the Realms map the whole world shows only realm names and
   capitals. Provinces join at 2x, and counties and baronies at 4x, at most
-  a few names to any part of the screen. On the Eofordal example at
-  1440 px, the Realms map shows 38 names at whole-world zoom instead of
-  126. No two names overlap, whichever layers are on. A name never runs off
+  a few names to any part of the screen. In crowded parts of the whole-world
+  Realms map, larger territories keep their names and neighbouring capitals
+  leave room to see the land between them. Closer views reveal the others.
+  No two names overlap, whichever layers are on. A name never runs off
   the map's edge or hides under the map's panels. Summit names are dark
   sepia on a clean paper halo. When you zoom into Tolkien, Nautical and the
   other drawn styles, the names take the sheet's own ink and paper and stay

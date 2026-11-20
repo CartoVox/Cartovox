@@ -399,3 +399,38 @@ def test_landmark_names_reserve_the_displayed_style_boxes_until_sharpened():
         "urls": ["/api/worlds/test/styles/ink?label_boxes=1",
                  "/api/worlds/test/scaled-map?view=style_ink&scale=2&label_boxes=1"],
     }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_realms_at_fit_keeps_the_larger_neighbour_and_reveals_both_on_zoom():
+    selection = _run("""
+      const rect = (x, y, w, h) => ({left:x, top:y, right:x+w, bottom:y+h, width:w, height:h});
+      function mark(box, rank, town) {
+        const classes = new Set(town ? [] : ['lore-label', 'is-realm']);
+        return {dataset:{rank, loreCategory:town ? 'capitals' : 'realm_borders'},
+          closest:() => null, getBoundingClientRect:() => box,
+          querySelector:s => town && s === '.lore-marker-ring' ? {getBoundingClientRect:() => box} : null,
+          classList:{contains:c => classes.has(c), toggle:c => classes.has(c) ? classes.delete(c) : classes.add(c)}};
+      }
+      // Neighbours span the old 200px density boundary. A distant smaller realm still fits.
+      const realms = [mark(rect(201, 203, 35, 12), 6e13+20), mark(rect(200, 178, 50, 12), 6e13+300),
+        mark(rect(400, 210, 40, 12), 6e13+10)];
+      const towns = [mark(rect(319, 70, 9, 9), 5e13+10, true), mark(rect(298, 70, 10, 10), 5e13+500, true)];
+      const svg = {dataset:{}, style:{getPropertyValue:() => '', setProperty() {}},
+        querySelectorAll:s => s.startsWith('.lore-label.is-province') ? realms :
+          s === '.lore-marker:not(.lore-label)' ? towns : []};
+      let scheduled, view='realms';
+      const state={mapZoom:1};
+      const controller=exploration.create({state, elements:{loreMapOverlay:svg},
+        document:{getElementById:() => null}, window:{setTimeout:cb => (scheduled=cb)},
+        currentMapView:() => ({id:view})});
+      const read=() => {
+        controller.syncLettering(); scheduled();
+        return [...realms.map(r=>!r.classList.contains('is-crowded')),
+                ...towns.map(r=>!r.classList.contains('is-crowded-mark'))];
+      };
+      const fit=read(); state.mapZoom=2; const closer=read();
+      state.mapZoom=1; view='states'; return {fit, closer, states:read()};
+    """)
+    assert selection['fit'] == [False, True, True, False, True]
+    assert selection['closer'] == selection['states'] == [True] * 5

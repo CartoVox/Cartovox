@@ -382,12 +382,25 @@
         && onWorld(box.left, box.top) && onWorld(box.right, box.top)
         && onWorld(box.left, box.bottom) && onWorld(box.right, box.bottom);
       const political = isPoliticalMap();
+      // On a whole-world Realms sheet, leave visible land between names and
+      // capital symbols. Ease the extra spacing away as provinces come into view.
+      const zoom = Math.max(1, Number(state.mapZoom) || 1);
+      const fit = currentMapView()?.id === 'realms'
+        ? Math.max(0, (PROVINCE_ZOOM - zoom) / (PROVINCE_ZOOM - 1)) : 0;
+      const fitNames = new Map(), fitMarks = new Map();
+      const padded = (box, x, y) => ({left: box.left - x, right: box.right + x,
+        top: box.top - y, bottom: box.bottom + y});
       // How many names stand in each DENSITY_CELL square, by their middles.
       const density = new Map();
       const densityKey = box => `${Math.floor((box.left + box.right) / 2 / DENSITY_CELL)},`
         + `${Math.floor((box.top + box.bottom) / 2 / DENSITY_CELL)}`;
-      const roomy = box => (density.get(densityKey(box)) || 0) < DENSITY_LIMIT;
-      const count = box => density.set(densityKey(box), (density.get(densityKey(box)) || 0) + 1);
+      const roomy = box => (density.get(densityKey(box)) || 0) < DENSITY_LIMIT
+        && (!fit || !hits(fitNames, box));
+      const count = box => {
+        const key = densityKey(box);
+        density.set(key, (density.get(key) || 0) + 1);
+        if (fit) file(fitNames, padded(box, 24 * fit, 18 * fit));
+      };
       // The World map's own names are kept already, and the workspace's
       // panels over the map hide what is under them: the overlay's names
       // step clear of both (web/map-names.js CHROME_SELECTOR).
@@ -430,10 +443,13 @@
           if (!rect.width) return;
           const box = rectOf(rect);
           const area = Math.max(1, (box.right - box.left) * (box.bottom - box.top));
-          if (CULLED_MARKS.has(marker.dataset.loreCategory)
-              && [...coveredBy(box)].some(other => shared(box, other) > MARK_OVERLAP * area)) {
-            crowdedMarks.add(marker);
-            return;
+          if (CULLED_MARKS.has(marker.dataset.loreCategory)) {
+            if ((fit && hits(fitMarks, box))
+                || [...coveredBy(box)].some(other => shared(box, other) > MARK_OVERLAP * area)) {
+              crowdedMarks.add(marker);
+              return;
+            }
+            if (fit) file(fitMarks, padded(box, 16 * fit, 16 * fit));
           }
           ringOf.set(marker, box);
           file(symbols, { ...box, marker, capital: marker.dataset.loreCategory === 'capitals' });
