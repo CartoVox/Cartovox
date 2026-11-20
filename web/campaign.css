@@ -76,6 +76,13 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 #app .campaign-head { flex-direction: row; flex-wrap: wrap; gap: var(--space-3); }
 #app .campaign-head > div:first-child { flex: 1 1 16rem; min-width: 0; }
 #app #campaign-player-controls { flex: 1 1 36rem; min-width: 0; margin: 0; justify-content: flex-start; }
+/* The desktop desk shares this stage with a permanent sidebar. Let the
+   action buttons wrap within their group before crowding the player title. */
+@media (min-width: 1100px) {
+  #app .campaign-head > div:first-child { flex-basis: 23rem; }
+  #app #campaign-player-controls { flex-basis: 30rem; }
+}
+#app #campaign-title { overflow-wrap: anywhere; }
 #app .campaign-profile-row .travel-field { min-width: 0; margin-bottom: 0; }
 /* The campaign's name keeps a width it can be read at ("Nouvelle campagne"
    was cut beside New campaign in a narrow column); the button wraps under it. */
