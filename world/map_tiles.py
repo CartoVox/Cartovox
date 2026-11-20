@@ -70,7 +70,7 @@ BLEED = 2
 #: 23: Natural colour shore ink and traced language-family boundaries.
 #: 24: subpixel coverage of shelf and reef class edges.
 #: 25: local signed contours and circular tile sampling for marine biome classes.
-VERSION = 25
+VERSION = 26
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -1044,6 +1044,11 @@ def _marine_radial_sampler(x, y, shape, *, wrap):
     rows, columns = shape
     ix, iy = np.rint(x).astype(np.int64), np.rint(y).astype(np.int64)
     dx, dy = x - ix, y - iy
+    # The reconstruction is cardinal at a saved centre. Once a sample lies
+    # 0.4 cell away, all neighbours participate with the same radial basis.
+    # The blend is fully open before the identity of the nearest cell changes.
+    blend = np.minimum((dx * dx + dy * dy) / 0.16, 1).astype(np.float32)
+    blend *= blend * (3 - 2 * blend)
     taps = []
     for j in (-1, 0, 1):
         row = np.clip(iy + j, 0, rows - 1)
@@ -1051,9 +1056,9 @@ def _marine_radial_sampler(x, y, shape, *, wrap):
         for i in (-1, 0, 1):
             col = (ix + i) % columns if wrap else np.clip(ix + i, 0, columns - 1)
             radius2 = (dx - i) ** 2 + dy2
-            # At a cell centre the other eight weights sum to less than
-            # 0.302, so they cannot override the centre's signed score.
-            weight = np.maximum(1 - radius2 / 2.1, 0).astype(np.float32) ** 4
+            weight = np.square(np.maximum(1 - radius2 / 2.1, 0).astype(np.float32))
+            if i or j:
+                weight *= blend
             taps.append((row, col, weight))
     return lambda sign: sum(sign[row, col] * weight for row, col, weight in taps)
 
