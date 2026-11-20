@@ -1778,12 +1778,11 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
     max-height: none;
   }
 
-  /* The World/Maps pill floats over the map everywhere, and at this size it
-     would be sitting on the north-west quarter of a 390x195 plate rather than
-     a corner of it, so the band starts underneath the pill instead. */
+  /* Keep the entire Sculpt plate reachable below the task rail and the
+     Keyboard map trigger. */
   :where(body.world-workspace-ready) #tab-studio
     .studio-layout:has(#editor-toolbar[open]) #map-container {
-    top: var(--world-drawer-top);
+    top: var(--world-compact-sheet-top);
     bottom: calc(100% - var(--world-sculpt-stage) + 8px);
   }
 
