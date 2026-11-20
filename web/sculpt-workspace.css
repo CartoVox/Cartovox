@@ -97,6 +97,10 @@
 #editor-toolbar .sculpt-control-grid .slider:has(> select) > :is(select, output) { grid-column: 1 / -1; }
 #editor-toolbar .sculpt-control-grid .slider:has(> select) > output { text-align: left; }
 #editor-toolbar .sculpt-control-grid output:empty { display: none; }
+#editor-toolbar .sculpt-control-grid .sculpt-crater-history > output {
+  font: inherit;
+  overflow-wrap: anywhere;
+}
 #editor-toolbar .sculpt-control-grid .sculpt-target-control { grid-template-columns: minmax(0, 1fr) auto auto; }
 #editor-toolbar .sculpt-control-grid .sculpt-target-control > label { grid-column: 1 / -1; }
 #editor-toolbar .settlement-authoring-control { grid-template-columns: minmax(0, 1fr); }

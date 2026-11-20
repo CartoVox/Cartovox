@@ -618,10 +618,8 @@ class MapEditor {
       this.listen(document.getElementById(id), 'change', craterChanged));
     this.listen(craterDepth, 'input', craterChanged);
     // A crater of the world's impact history, stamped where it struck.
-    this.listen(document.getElementById('editor-crater-history'), 'change', () => {
-      const stamp = document.getElementById('editor-crater-history-stamp');
-      if (stamp) stamp.disabled = !document.getElementById('editor-crater-history')?.value;
-    });
+    this.listen(document.getElementById('editor-crater-history'), 'change',
+      () => this.updateCraterHistorySelection());
     this.listen(document.getElementById('editor-crater-history-stamp'), 'click',
       () => this.stampHistoryCrater());
     // A heightmap stamp's shape, blend, turn and image (world/sculpt_stamp.py).
@@ -1711,17 +1709,25 @@ class MapEditor {
     this._craterHistory.forEach((crater, index) => {
       const option = document.createElement('option');
       option.value = String(index);
-      option.textContent = editorText(crater.sea
+      const size = editorDisplayUnit('distance-km', crater.diameter_km, 0);
+      const age = crater.age_myr;
+      const state = editorText(states[crater.state] || crater.state);
+      // Native selects cannot wrap in the Sculpt desk's narrow column.
+      option.textContent = `${size} · ${editorText('{age} Myr', { age })}`;
+      option.dataset.description = editorText(crater.sea
         ? '{size} · {age} million years · {state} · under the sea'
-        : '{size} · {age} million years · {state}', {
-        size: editorDisplayUnit('distance-km', crater.diameter_km, 0),
-        age: crater.age_myr,
-        state: editorText(states[crater.state] || crater.state),
-      });
+        : '{size} · {age} million years · {state}', { size, age, state });
       select.append(option);
     });
+    this.updateCraterHistorySelection();
+  }
+
+  updateCraterHistorySelection() {
+    const select = document.getElementById('editor-crater-history');
     const stamp = document.getElementById('editor-crater-history-stamp');
-    if (stamp) stamp.disabled = true;
+    const description = document.getElementById('editor-crater-history-description');
+    if (stamp) stamp.disabled = !select?.value;
+    if (description) description.textContent = select?.selectedOptions[0]?.dataset.description || '';
   }
 
   /** Stamps the chosen crater of the impact history as an impact crater of

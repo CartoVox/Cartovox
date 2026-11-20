@@ -3729,7 +3729,8 @@
                       </label>
                       <div class="slider sculpt-crater-history" data-sculpt-control="crater" hidden>
                         <label for="editor-crater-history" title="The craters this world's sky has left, largest first: its impact history. Stamp one to place an impact crater of its size where it struck" data-i18n="From the impact history" data-i18n-attrs="title">From the impact history</label>
-                        <select id="editor-crater-history"><option value="" data-i18n="Choose a crater">Choose a crater</option></select>
+                        <select id="editor-crater-history" aria-describedby="editor-crater-history-description"><option value="" data-i18n="Choose a crater">Choose a crater</option></select>
+                        <output id="editor-crater-history-description" for="editor-crater-history"></output>
                         <button type="button" class="btn btn-ghost btn-sm" id="editor-crater-history-stamp" disabled data-i18n="Stamp it">Stamp it</button>
                       </div>
                       <div class="slider" data-sculpt-control="crater" hidden>

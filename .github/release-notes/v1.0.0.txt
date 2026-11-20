@@ -946,6 +946,8 @@ since Delta V16.
 
 ## Editing a built world
 
+- The Sculptor keeps the selected impact crater’s age, condition, and underwater status readable beside Stamp it.
+
 - Build a repair comparison for isolated biome cells or an overly round inland sea. Review the measured changes before applying, with the original available to restore.
 - Choose one closed basin in Simulation health, see its proposed outlet and
   downstream reach, then apply or undo the cut.

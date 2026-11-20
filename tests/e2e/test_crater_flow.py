@@ -184,6 +184,10 @@ def test_a_crater_of_the_impact_history_is_stamped_where_it_struck(atlas_page):
         "document.querySelectorAll('#editor-crater-history option').length > 1", timeout=60_000)
     assert page.locator("#editor-crater-history-stamp").is_disabled()
     history.select_option("0")
+    selected = page.locator("#editor-crater-history-description")
+    description = selected.inner_text()
+    assert "million years" in description and first["state"] in description
+    assert ("under the sea" in description) == first["sea"]
     # The list's words, the chosen crater's and the button's, all show.
     from clipped_text import format_rows, scan
     cut = [row for row in scan(page) if "crater-history" in row["selector"]]
