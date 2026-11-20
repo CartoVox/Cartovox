@@ -46,9 +46,15 @@ def _open_panel(page):
 
 def _start_small(page):
     """Export the smallest picture the panel allows, as quick as one gets."""
-    page.locator("#large-map-size").select_option("custom")
+    size = page.locator("#large-map-size")
+    if size.input_value() != "custom":
+        assert size.evaluate("""select => {
+          select.value = 'custom';
+          select.dispatchEvent(new Event('change', {bubbles: true}));
+          return select.closest('#continent-export').dataset.plan === 'pending'
+            && document.getElementById('large-map-start').disabled;
+        }"""), "Changing the size immediately invalidates the previous plan"
     page.locator("#large-map-custom").fill("1024")
-    page.locator("#large-map-custom").dispatch_event("input")
     page.wait_for_function(
         "() => document.getElementById('continent-export')?.dataset.plan === 'fits'"
         " && !document.getElementById('large-map-start').disabled", timeout=120_000)
@@ -60,6 +66,7 @@ def _start_small(page):
     ) as started:
         page.locator("#large-map-start").click()
     assert started.value.ok
+    assert started.value.request.post_data_json["size"] == "1024"
     export_id = started.value.json()["export_id"]
     assert export_id
     return export_id

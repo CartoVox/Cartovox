@@ -171,6 +171,7 @@
     let current = null;
     let planRequest = 0;
     let planTimer = 0;
+    let planKey = null;
     // Render Studio's live preview: the newest asked for wins.
     let previewRequest = 0;
     // Render Studio's art direction, painting and artwork (closer-sheet.js).
@@ -392,8 +393,7 @@
       if (id.startsWith('closer-sheet-') && id !== 'closer-sheet-direction') return;
       if (id === 'large-map-style') sheetEditor?.setLook(event.target.value);
       syncFields();
-      win.clearTimeout(planTimer);
-      planTimer = win.setTimeout(refreshPlan, 220);
+      schedulePlan();
       // The format changes the file, never the picture.
       if (current.studio && event?.target?.id !== 'large-map-format') {
         win.clearTimeout(previewTimer);
@@ -441,16 +441,29 @@
       note.textContent = t('The render in small, its names and lines shrunk with it.');
     }
 
-    async function refreshPlan() {
-      if (!current) return;
+    function schedulePlan(immediate = false) {
+      const query = planQuery(current.subject, choice());
+      // A custom number emits input and then change when it loses focus.
+      // The second event must not invalidate the plan for the same number.
+      if (query === planKey && panel.dataset.plan !== 'error') return;
+      planKey = query;
       const asked = ++planRequest;
+      const worldId = current.worldId;
+      win.clearTimeout(planTimer);
+      panel.dataset.plan = 'pending';
+      el('#large-map-estimate').textContent = t('Working out the size…');
+      if (el('#large-map-detail')) el('#large-map-detail').hidden = true;
+      el('#large-map-start').disabled = true;
+      if (immediate) refreshPlan(worldId, query, asked);
+      else planTimer = win.setTimeout(() => refreshPlan(worldId, query, asked), 220);
+    }
+
+    async function refreshPlan(worldId, query, asked) {
+      if (asked !== planRequest || !current) return;
+      const { ok, body } = await getJson(`/api/worlds/${encodeURIComponent(worldId)}/large-map/plan?${query}`);
+      if (asked !== planRequest || !current) return;
       const estimate = el('#large-map-estimate');
       const start = el('#large-map-start');
-      estimate.textContent = t('Working out the size…');
-      if (el('#large-map-detail')) el('#large-map-detail').hidden = true;
-      start.disabled = true;
-      const { ok, body } = await getJson(`/api/worlds/${encodeURIComponent(current.worldId)}/large-map/plan?${planQuery(current.subject, choice())}`);
-      if (asked !== planRequest || !current) return;
       panel.dataset.plan = ok ? (body.estimate?.fits ? 'fits' : 'refused') : 'error';
       // Strokes are measured on the frame's own proportions.
       if (ok) sheetEditor?.setFrame(body.subject);
@@ -609,7 +622,8 @@
       render();
       panel.hidden = false;
       onLayout?.();
-      refreshPlan();
+      planKey = null;
+      schedulePlan(true);
       showLast();
       if (current.studio) refreshPreview();
       el(current.studio ? '#large-map-style' : '#large-map-size')?.focus({ preventScroll: true });
