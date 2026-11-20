@@ -6,35 +6,48 @@ since Delta V16.
 
 ## Night sky and impacts
 
-- The star chart shows three annual meteor-stream encounters on worlds with an atmosphere. The crater atlas shows estimated surviving relief and highlights exposed ejecta where the map can resolve it.
+- Sky & planet follows moon orbits for a reported interval and compares
+  the estimated tides and reflected light of moons around a giant host.
+
+- The star chart shows three annual meteor-stream encounters on worlds
+  with an atmosphere. The crater atlas estimates surviving relief and
+  highlights exposed ejecta where the map can resolve it.
 
 ## Settings and the app
+
+- Dialog close buttons fit at the largest interface text size.
+
+- Campaign dates, City Builder controls, and title-based assistive labels update when you change the interface language.
 
 - CartoVox has a new look, Atlas. Atlas Dark is the Delta dark look made
   deeper and blacker, with the same gold. Atlas Day is parchment with
   ink-blue buttons, and the map sits on paper. Titles are set in engraved
   capitals. CartoVox follows your computer's light or dark setting between
   the two. The Delta look is still in Settings as Delta Dark and Delta
-  Light, and if you had chosen it, it stays chosen.
+  Light. **Settings › Appearance** lets you keep a chosen theme, including
+  a Delta theme you already use.
 - The welcome map explains how to try a climate reading in all five interface
   languages. Create and Help use plainer wording for choosing a world. The
-  example world’s estimate and the captions on a running build follow the
+  example world’s estimate and the captions and stage descriptions on a running build follow the
   selected language.
 
-- Search lives in the bar at the top of every workspace; the extra Search
-  button in the lower rail is gone on wider screens (it stays on narrow
-  windows, where the top bar has no room).
+- Use **Ask or do anything** at the top of any workspace to find maps,
+  places, tools and exports. Search for a thing such as “rain” to see
+  maps and places first, with previews from your world. Search for an
+  action such as “export pdf” to see commands first. Narrow windows
+  keep a Search button on the rail.
 - Escape closes one layer at a time when you open the command palette over
   keyboard shortcuts and a map menu. Focus returns to the control below.
 
 - Workspace & layout keeps its panel search in reach while scrolling, and
   its controls fit narrow windows.
-- The title screen's planet has a clean edge: no white sun dot on its
-  ocean, a thinner rim of air, and no warm haze in the sky beside it.
-- Help opens on its pictures: three large cards for the World map, the
-  atlas and the table, then a row of smaller ones, each taking you to its
-  chapter. The chapters read as one column at a comfortable width, and
-  the list of tools you have not tried folds away until you want it.
+- The title planet has a thin rim of blue air, with a faint trace of
+  warm colour in the sky. Closing the welcome leaves the edge clean,
+  and ocean highlights stay within the lighting of the globe.
+- Help opens on illustrated cards for the World map, atlas and table,
+  followed by smaller cards for other chapters. Chapters use pictures
+  from Eofordal and a readable single-column layout. The list of tools
+  you have yet to try folds away.
 - A tooltip no longer pops up over the controls when a click changes the
   page under a resting pointer, such as after Search candidates. Tips
   appear again as soon as the pointer moves.
@@ -63,18 +76,11 @@ since Delta V16.
   picture now each have their own: Review, Saved views, Render Studio, the
   Map gallery, Scene maps, the Compendium, Manuscript, Report, Weather,
   Tectonics and Working maps no longer borrow another tool's icon.
-- Help's manual opens each section on a picture of Eofordal, the example
-  world, so what it describes is something you can open and look at.
 - Layout is now part of Settings, under Workspace & layout, beneath Tools
   shown: panel arrangements, Show all panels and the list of panels to hide
   are in one place, and ⌘⇧L (Ctrl+Shift+L) opens it there. The separate
   Layout button on the side rail is gone.
 
-- An "Ask or do anything" bar sits at the top of every workspace. Type a
-  thing ("rain", a town's name, "rivers") and the matching maps and places
-  come first, each map with a small picture of your own world; type a deed
-  ("export pdf", "rename", "draw") and the actions, exports and tools lead.
-  Every export in the Export menu can now be found this way.
 - The "Discover tools" line floats over the map for your first session
   only. After that the tools you have not tried are listed in Help and at
   the top of the empty Ask bar, never over the map on every open.
@@ -93,9 +99,6 @@ since Delta V16.
   the screen, and sentences still stop at a comfortable reading length.
   Text also grows a little on very large screens (about 8% at 2560 pixels
   across, about 23% at 4K); laptop screens are unchanged.
-- CartoVox follows your computer's light or dark setting from the start: a
-  computer in light mode opens on Parchment Light, one in dark mode on
-  CartoVox Dark. Choose a theme in Settings › Appearance to keep one.
 - One look across the whole app: every button is one of three kinds (a
   filled main action, a quiet tone for everything else, and plain words),
   buttons no longer mix outlines and fills side by side, page titles share
@@ -106,17 +109,13 @@ since Delta V16.
 - Panels arrive from their own edge and a new map layer settles in rather
   than snapping. With reduced motion on (in Settings or on your computer),
   nothing moves.
-- Pages grow with large screens instead of stopping at a fixed width.
 
-- CartoVox no longer asks for an access code. The first time it opens it
-  shows the licence to accept, and asks again only when the licence changes.
-  The Delta unlock screen, its access codes and the check-in every 21 days
-  are gone, so CartoVox opens without an internet connection.
-- You sign the licence the first time CartoVox opens: read it, type your full
-  name on the signature line beside today's date, and tick that you agree.
-  Decline closes CartoVox. The signature stays on your computer and is never
-  sent; Settings › Licence shows who signed and when, with Read the licence
-  beside it. A new version of the licence asks you to sign again.
+- CartoVox opens offline without Delta access codes or a 21-day check-in.
+  At first launch, read and accept licence 3.0, sign with your full name
+  beside the date, and tick the agreement. Declining closes the app.
+  Your signature stays on your computer. **Settings › Licence** shows
+  who signed and when, and opens the licence. A new licence version
+  asks you to sign again.
 - CartoVox is free to use, and the licence now says so. You still owe
   nothing for selling or publishing what you make with it.
 - Usage and crash reports are your choice now, and off to begin with. Delta
@@ -125,8 +124,7 @@ since Delta V16.
   Data & privacy, which lists exactly what a report holds. Reports go under a
   random id made on your computer, shown beside the box, and Reset id makes a
   new one. Unticking the box deletes anything not yet sent.
-- The licence is version 3.0: it no longer mentions access codes, and its
-  section on privacy describes the optional report.
+- The privacy section of licence 3.0 describes the optional reports.
 - The start screen is one click away from anywhere: click the CartoVox logo
   at the top of the rail, press Cmd/Ctrl+Shift+H, choose View › Start Screen
   on a Mac or Go to the start screen in the command palette. Nothing you have
@@ -231,36 +229,26 @@ since Delta V16.
   Retina and 4K screens. The planet's halo is a thin rim of blue air
   instead of an orange glow, and on large screens the menu and wordmark
   grow with the window.
-- The welcome's map is today's example world, Eofordal, with smooth
-  borders between its deserts, grassland and forests instead of square
-  cells, and on wide screens its illustrated atlas plate sits beside it.
-- The welcome's map is drawn the way the World map draws relief: lit
-  hills and mountains, the sea floor, a natural coastline and fine rivers,
-  instead of flat patches of colour with stepped edges. On large screens the
-  atlas plate beside it says what it is along its top edge, where the words
-  no longer sit on the plate's own title.
+- The welcome shows Eofordal with lit relief, the sea floor, smooth
+  coastline and biome boundaries, and fine rivers. On wide screens its
+  illustrated plate sits alongside it with a caption above the artwork.
 - The welcome's dry and wet readings name a climate in plain words ("Hot
   desert"), without the Köppen code in front of it.
-- The title planet has a clean edge with only a breath of air around it: no
-  faint ring floating outside it once the welcome closes, and the warm
-  smoke in the night sky behind it is a trace of colour instead of a glow
-  beside the planet.
 
 ## Create
 
-- Trace the shore between cells when inspecting a candidate strait, and check whether water or land still crosses the selected box.
-
-- Box a narrow passage on a chosen candidate to compare land and water at
-  the shortlist and selected build sizes before you build.
+- Box a candidate strait to compare the shortlist and selected build
+  sizes. Trace the coast between cells and see whether water or land
+  still crosses the selected box.
 
 - Pick on map keeps the preview and keyboard focus in place while you choose where to put a feature.
 
 - The match summary uses the same type as the search controls and wraps
   on narrow screens, so you can read how many worlds met the brief.
 
-- The Build map fills its column on short screens. A build started
-  from a candidate opens with that world's projected map, then replaces
-  it as the new terrain takes shape.
+- On a laptop the Build map fills its column, with a compact row of
+  other matches in view. A build from a candidate opens on that world's
+  projected map, then shows the new terrain as it takes shape.
 - On wide screens, the live Brief map shows the whole world, and the
   candidate comparison plot has more room before you choose.
 - Your own search or build always comes first. Pressing Search candidates
@@ -497,22 +485,53 @@ since Delta V16.
 - Create uses the whole of a large screen: the steps stretch to 2560 pixels,
   the candidates grow to four across, and the side column gets more room.
 
+- A disc world gives you more say over where its warm and cold rings fall.
+  The warmest ring can sit at any distance from the hub you type, the warm
+  band can be given a width in kilometres, and a cold ring can be placed
+  anywhere between the hub and the rim, so the hub and the rim are both
+  warm with a cold band between them. The disc sheet says what the climate
+  will be, and the Climate panel moves them on a built disc. A disc left at
+  its usual settings is built exactly as before.
+
+- Each check in Create's Build step states the measured and requested
+  values. Preferences say "If possible", and a note explains that CartoVox
+  measures the finished world again. The
+  "collectible edition draw" box is now "Surprise me", which says in plain
+  words that it builds from a new random seed instead. Each size under
+  "What to make" shows a close-up of the world you chose at that size, so
+  Sketch is visibly coarser than Full. The large preview is drawn for your
+  screen's own pixels, and drawn again when you make the window larger,
+  with a smooth coastline and without the honeycomb shading that covered
+  its mountains. The globe beside the checks is no longer cut off at the
+  foot of the panel.
+- Build pictures share the World map's projection, colours, light,
+  coastline and shallow seas. They show the bare land first, then rain,
+  warmth and snow, followed by vegetation and rivers. They are captioned "Still
+  taking shape" instead of "Provisional picture 2 of 4", and replace the
+  bright green-and-white and blue chart pictures. The last picture is the
+  World map itself, in the view, projection and style it opens with,
+  instead of a pale atlas sheet of another shape whose names were too
+  small to read. The pictures are drawn alongside the build, so watching
+  them never makes the world take longer.
+
 ## Maps and exports
 
+- Explore the World map by keyboard. The map cursor reads the terrain,
+  biome, climate and elevation. Jump between named places, realms or rivers.
 - Keep the Grid and Lines controls clear of the map navigation on continent and region maps.
 - Large map export waits for the selected size to be checked before you can start.
-- On smaller offline maps the key starts folded. Show on map brings the selected place and its map into view.
-- Offline web maps follow the browser’s light or dark setting. Readers can choose Atlas Day or Atlas Dark in the map.
+- Place Finder keeps your shortlist open when you go there after a search.
 
 - Tributaries can turn into the main river within their existing junction when a wider curve would climb nearby ground.
-- Sculpt can move long landmasses that spiral across the date line several times. The map preview and rebuilt terrain carry even the far tips.
 
 - **Sketches** gives each World map and Atlas plate an editable personal layer for freehand marks, arrows, routes, notes and shapes. Include the layer in picture downloads when you want to share it.
 
 - Share a world as a web map with zoomable layers, a searchable Compendium
-  and a timeline. Unzip it and open index.html offline. The player copy
-  follows the campaign’s reveals and fog.
-- Place camera stops on a Render Studio map to preview a terrain flyover or export it as animated WebP, PNG frames or MP4.
+  and a timeline. Unzip it and open `index.html` offline. It follows the
+  browser's colour preference. Choose **Atlas Day** or **Atlas Dark** under
+  **Appearance**. On narrow screens the legend starts folded, and
+  **Show on map** brings the selected place into view. The player copy
+  follows the campaign's reveals and fog.
 - Inspect a cell’s rain to see how much came from sea, recycled land water or an unresolved source, and where evaporation was strongest along the upwind path.
 - At close zoom, Biomes draws fewer straight steps along reef and shelf
   boundaries, including when you use Sharpen.
@@ -951,6 +970,8 @@ since Delta V16.
 
 ## Editing a built world
 
+- Sculpt can move long landmasses that spiral across the date line.
+  The map preview and rebuilt terrain carry even the far tips.
 - The Sculptor keeps the selected impact crater’s age, condition, and underwater status readable beside Stamp it.
 
 - Build a repair comparison for isolated biome cells or an overly round inland sea. Review the measured changes before applying, with the original available to restore.
@@ -1103,6 +1124,8 @@ since Delta V16.
 
 ## Render Studio
 
+- Place camera stops on a Render Studio map to preview a terrain flyover or export it as animated WebP, PNG frames or MP4.
+
 - Composition previews stay available while project documents are being saved.
 
 - Unavailable Artwork controls explain what to select or change to use
@@ -1186,6 +1209,10 @@ since Delta V16.
   specks; regional sheets keep their size.
 
 ## Speed and memory
+
+- Classifying the surface of a disc or region uses less working memory.
+
+- Cold map views reuse the saved ground, and City Builder starts the terrain and district reads together when you open a saved city.
 - Local terrain edits can reuse unchanged map areas, settlement goods and
   Compendium pages when their saved inputs still agree.
 
@@ -1350,6 +1377,8 @@ since Delta V16.
 
 ## Campaigns and the tabletop
 
+- The compact Campaign header leaves more room for the map while keeping Board and Battle side by side.
+
 - Generate editable scene maps from Compendium caves, ruins, temples and
   places of power, with the site link and tabletop grid already in place.
 - After closing a session, preview and download a catch-up for one player.
@@ -1426,41 +1455,6 @@ since Delta V16.
   it does when you point at it, with the chosen tool's settings after them,
   in place of two rows of text buttons.
 
-## Create
-
-- A disc world gives you more say over where its warm and cold rings fall.
-  The warmest ring can sit at any distance from the hub you type, the warm
-  band can be given a width in kilometres, and a cold ring can be placed
-  anywhere between the hub and the rim, so the hub and the rim are both
-  warm with a cold band between them. The disc sheet says what the climate
-  will be, and the Climate panel moves them on a built disc. A disc left at
-  its usual settings is built exactly as before.
-
-- On a laptop, the Build step keeps the candidate map and a compact row
-  of other matches in view together.
-- Create's Build step speaks plainly. Each check reads as a sentence
-  ("Largest landmass share: 29.8% (you asked for at most 55%)") rather than
-  a mono "Must … measured … wanted" line, preferences say "If possible", and
-  the note under them simply says the finished world is measured again. The
-  "collectible edition draw" box is now "Surprise me", which says in plain
-  words that it builds from a new random seed instead. Each size under
-  "What to make" shows a close-up of the world you chose at that size, so
-  Sketch is visibly coarser than Full. The large preview is drawn for your
-  screen's own pixels, and drawn again when you make the window larger,
-  with a smooth coastline and without the honeycomb shading that covered
-  its mountains. The globe beside the checks is no longer cut off at the
-  foot of the panel.
-- While a world builds, its pictures look like the World map it will open
-  on: the same projection, colours, light, coastline and shallow seas,
-  showing first the bare land, then the rain, warmth and snow tinting it,
-  then what grows there with the rivers drawn in. They are captioned "Still
-  taking shape" instead of "Provisional picture 2 of 4", and replace the
-  bright green-and-white and blue chart pictures. The last picture is the
-  World map itself, in the view, projection and style it opens with,
-  instead of a pale atlas sheet of another shape whose names were too
-  small to read. The pictures are drawn alongside the build, so watching
-  them never makes the world take longer.
-
 ## Imported and drawn worlds
 
 - A world built from a drawing or imported picture follows the coastline you
@@ -1488,6 +1482,9 @@ since Delta V16.
   outline so the built world follows the new paint.
 
 ## The living world
+
+- Weather Year explains how it estimates heatwaves, gusts and the polar
+  vortex from the world's saved seasons.
 
 - The winds that carry moisture turn a little less across pressure lines.
   This helps rain reach deep tropical lowlands, especially on
@@ -1570,13 +1567,19 @@ since Delta V16.
 
 ## Writing, lore and history
 
+- Restoring a world keeps the Chronicle panel folded if you closed it.
 
-- Download a World Bible as PDF or EPUB, with atlas maps, place pages,
-  history, peoples, tongues and calendars. A player edition uses the
-  campaign’s public maps, revealed places and published news.
+- Download a World Bible as PDF or EPUB with atlas maps, place pages,
+  history, peoples and tongues. Calendar tables show month names and
+  lengths and list festivals by date. The player edition uses the
+  campaign's public maps, revealed places, published news and calendar.
+  Private festivals stay in the author's copy.
 
 - Step through the Chronicle map one era or year at a time. Export saved
-  history as an animated WebP or GIF with dated borders, towns, routes and events.- The Manuscript journey calendar compares scene dates with seasonal travel times,
+  history as an animated WebP or GIF with dated borders, towns, routes and
+  events. The map labels inferred borders.
+
+- The Manuscript journey calendar compares scene dates with seasonal travel times,
   flags the first impossible arrival and lets you mark intentional exceptions.
 
 - The web of relations keeps the name you are typing for a new tie when
@@ -1709,15 +1712,5 @@ since Delta V16.
   you opened, and the world switcher at the top names the world while it
   opens and asks you to choose one when none is open, instead of saying
   "No world open" beside a Library full of worlds.
-- Place Finder keeps the shortlist open when you move there just after a search.
-- Restoring a world keeps the Chronicle panel folded if you closed it.
-- Dialog close buttons fit at the largest interface text size.
-- The compact Campaign header leaves more room for the map while keeping Board and Battle side by side.
 - An imported region shows its saved cover while the high-resolution region rebuilds.
 - Create is ready after the Library opens. Its 3D renderer loads when a candidate globe is visible, keeping the reduced-motion title screen still and light.
-- Explore the World map by keyboard. The map cursor reads the terrain, biome, climate, and elevation, and you can jump through named places, realms, and rivers.
-- Cold map views reuse the saved ground, and City Builder starts the terrain and district reads together when you open a saved city.
-- Classifying the surface of a disc or region uses less working memory.
-- Campaign dates, City Builder controls, and title-based assistive labels update when you change the interface language.
-- Weather Year explains how heatwaves, gusts and the polar vortex are estimated from the world’s saved seasons.
-- Sky & planet can run a finite moon orbital study and compare the estimated tides and reflected light of moons around a giant host.
