@@ -101,6 +101,10 @@ def test_a_world_city_lives_in_its_world_under_its_place(tmp_path, monkeypatch, 
     monkeypatch.setenv('CARTOVOX_DATA_DIR', str(tmp_path / 'data'))
     world = build_professionalization_world(tmp_path)
     worlds = world.parent
+    assert call('GET', '/api/cities/C1', worlds, query={'world_id': [world.name]}).status == 404
+    optional = {'world_id': [world.name], 'missing': ['empty']}
+    first_open = call('GET', '/api/cities/C1', worlds, query=optional)
+    assert first_open.status == 200 and first_open.body == {'document': None}
     created = call('POST', '/api/cities', worlds, {**copy.deepcopy(body), 'world_id': world.name, 'place_id': 'C1'})
     assert created.status == 201, created.body
     assert created.body['document']['id'] == 'C1'
@@ -112,6 +116,7 @@ def test_a_world_city_lives_in_its_world_under_its_place(tmp_path, monkeypatch, 
     listed = call('GET', '/api/cities', worlds, query={'world_id': [world.name]}).body['cities']
     assert [row['id'] for row in listed] == ['C1']
     assert call('GET', '/api/cities/C1', worlds, query={'world_id': [world.name]}).status == 200
+    assert call('GET', '/api/cities/C1', worlds, query=optional).body['document'] == created.body['document']
     assert call('GET', '/api/cities/C1', worlds).status == 400  # not a blank city id
     assert call('GET', '/api/cities', worlds, query={'world_id': ['no-such-world']}).status == 404
     bad_place = call('POST', '/api/cities', worlds, {**copy.deepcopy(body), 'world_id': world.name, 'place_id': '../x'})

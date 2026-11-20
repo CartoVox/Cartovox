@@ -762,6 +762,7 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    'GET /api/worlds/{world_id}/places/{path}/city': "City Builder opens the authoritative document directly and requests the site when it is absent. The place summary route remains for dossier and map readers.",
     'id:tour-back': "1.0 polish 2A (18 November 2026): the six-panel welcome modal became one card on the title screen; it has no panels to step through, and its three ways on and its close are always in view.",
     'id:tour-next': "1.0 polish 2A (18 November 2026): the six-panel welcome modal became one card on the title screen; it has no panels to step through, and its three ways on and its close are always in view.",
     'id:tour-skip': "1.0 polish 2A (18 November 2026): the six-panel welcome modal became one card on the title screen; it has no panels to step through, and its three ways on and its close are always in view.",

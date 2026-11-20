@@ -160,7 +160,6 @@
     "GET /api/worlds/{world_id}/own-regions/field",
     "GET /api/worlds/{world_id}/physiography",
     "GET /api/worlds/{world_id}/physiography/{path}",
-    "GET /api/worlds/{world_id}/places/{path}/city",
     "GET /api/worlds/{world_id}/places/{path}/city-site",
     "GET /api/worlds/{world_id}/plate-motions",
     "GET /api/worlds/{world_id}/plates",

@@ -738,7 +738,8 @@ function cancel(message){
 async function refreshSaved(select=null){
  const list=node('city-saved');
  let cities=[];
- try{cities=await listCities({worldId:state.worldId});}catch(error){status(t('Could not list saved cities: {error}',{error:error.message}));}
+ try{cities=await listCities({worldId:state.worldId});}
+ catch(error){if(!state.busy&&!state.doc)status(t('Could not list saved cities: {error}',{error:error.message}));}
  list.replaceChildren();
  if(!cities.length){
   const empty=document.createElement('option');
@@ -755,10 +756,12 @@ async function refreshSaved(select=null){
  controls();
 }
 
-async function open(id){
+async function open(id,{missingOk=false}={}){
+ let absent=false;
  await work(async()=>{
   status(t('Opening the city…'));
-  const loaded=await loadCity(id,{worldId:state.worldId});
+  const loaded=await loadCity(id,{worldId:state.worldId,missingOk});
+  if(!loaded){absent=true;return;}
   // A world's city is its place's: its names and its saves follow that place.
   if(state.worldId)state.placeId=id;
   state.timings=null;state.storedBytes=loaded.storedBytes;
@@ -767,7 +770,8 @@ async function open(id){
   status(t('Opened {name}.',{name:loaded.header.name}));
  });
  // A city saved before its names were drawn is named now.
- if(state.doc)await refreshNames();
+ if(!absent&&state.doc)await refreshNames();
+ return !absent;
 }
 
 async function save(){
@@ -805,16 +809,9 @@ async function save(){
 /* A place in a world: its saved city when the world keeps one, else its site, its
    recipe, then the plan, on its region map's finer ground when it came from one. */
 async function openFromWorld(){
- let saved=false;
- await work(async()=>{
-  status(t('Reading the ground at this place…'));
-  try{
-   const answer=await fetch(`/api/worlds/${encodeURIComponent(state.worldId)}/places/${encodeURIComponent(state.placeId)}/city`);
-   saved=answer.ok&&!!(await answer.json())?.city;
-  }catch{saved=false;}
- });
- if(saved){await open(state.placeId);return;}
- await planFromWorld();
+ // The document header is the authoritative existence check. A missing
+ // save opens the world's site, while a damaged save reports its error.
+ if(!await open(state.placeId,{missingOk:true}))await planFromWorld();
 }
 /* `keepForm`: Generate city was pressed, so the name, people and seed the author set
    in the form are planned with, not the place's own (they used to be reset silently). */
@@ -1137,7 +1134,8 @@ renderHistory();
 inspector.render();
 depthCount();
 controls();
-await refreshSaved(params.get('city'));
+// A direct link can load its document or site while the list is reading.
+const savedList=refreshSaved(params.get('city')||state.placeId);
 if(params.get('city'))await open(params.get('city'));
 else if(state.worldId&&state.placeId)await openFromWorld();
 else if(params.get('scene'))await planOldScene(params.get('scene'));
@@ -1151,3 +1149,5 @@ else if(state.worldId){
   followPlace();
  }
 }
+
+await savedList;

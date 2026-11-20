@@ -547,15 +547,14 @@ class Source:
             shape = self.elevation.shape
             # What a coast is drawn from: the heights, signed by the saved
             # land, so a lake's hollow below the datum is not drawn as sea.
-            self.land_elevation = land_signed_elevation(
-                self.elevation, field("land"))
+            saved_land = field("land")
+            self.land_elevation = land_signed_elevation(self.elevation, saved_land)
             # The ground as it is seen: the ice sheets' surface over the bed
             # (world/ice_sheets). Tints, shading, contours and the tilted
             # camera read it; coasts and water read the bed. The same array
             # as `elevation` in a world without an ice sheet.
             from .ice_sheets import ice_surface
             self.ice_thickness = field("ice_thickness_m")
-            saved_land = field("land")
             self.surface = ice_surface(
                 self.elevation,
                 self.land_elevation > 0.0 if saved_land is None else saved_land,

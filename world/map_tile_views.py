@@ -239,13 +239,24 @@ def native(source, view: str, variant: str = "", stamp: str | None = None,
         from .dynamic_map_fields import _resampled_fields
         spec = tile_spec(source.world_dir, view, stamp)
         with np.load(path, allow_pickle=False) as data:
-            bundle = _resampled_fields(data, view, 1, source.world_dir, variant or None)
+            # Every painted view starts on the same saved ground. The tile
+            # source is replaced when that ground's archive changes.
+            ground = source.__dict__.get("tile_view_ground")
+            if ground is None:
+                from .upsample import upsample_scientific
+                elevation = np.asarray(data["elevation"], dtype=float)
+                land = np.asarray(data["land"], dtype=bool)
+                ground = (elevation, land, upsample_scientific(elevation, 1))
+                source.tile_view_ground = ground
+            bundle = _resampled_fields(data, view, 1, source.world_dir, variant or None,
+                                       native_ground=ground)
             fields = {name: np.asarray(bundle[name]) for name in bundle.files}
         if spec.get("mode") in {"scalar", "variants"} and not spec.get("value_scale"):
             spec = {**spec, "value_scale": _value_scale(view, variant, fields)}
         cell_land = source.coast_sign > 0
         measures = {name: _carried(value, cell_land) for name, value in fields.items()
-                    if value.ndim == 2 and value.shape == cell_land.shape
+                    if name not in ("elevation", "land")
+                    and value.ndim == 2 and value.shape == cell_land.shape
                     and not (value.dtype == np.bool_ or np.issubdtype(value.dtype, np.integer))}
         made = {"fields": fields, "spec": spec, "measures": measures}
     held[key] = (stamp, made)

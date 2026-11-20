@@ -26,29 +26,36 @@ export async function listCities({worldId=null}={}){
  * names, storedBytes}. A city with terrain edits brings the ground under them as
  * terrainFiles.base ({height, water}), which every replan applies the edits to.
  */
-export async function loadCity(id,{worldId=null}={}){
+export async function loadCity(id,{worldId=null,missingOk=false}={}){
  const query=where(worldId),city=encodeURIComponent(id);
- const read=await answer(await fetch(`/api/cities/${city}${query}`));
+ const documentQuery=new URLSearchParams(query);
+ if(missingOk&&worldId)documentQuery.set('missing','empty');
+ const read=await answer(await fetch(`/api/cities/${city}?${documentQuery}`));
  const header=read.document;
- const bytes=async response=>{if(!response.ok)await answer(response);return new Uint8Array(await response.arrayBuffer());};
- const heightGz=await bytes(await fetch(`/api/cities/${city}/terrain${query}`));
- let stored=heightGz.length;
- const chunks=new Map();
- await Promise.all(header.plan.districts.map(async district=>{
-  const gz=await bytes(await fetch(`/api/cities/${city}/chunks/${encodeURIComponent(district.id)}${query}`));
-  stored+=gz.length;
-  chunks.set(district.id,await gunzip(gz));
- }));
- const terrainFiles={height:await gunzip(heightGz),water:read.water};
- if(header.terrain.base){
-  const layer=new URLSearchParams({layer:'base',...(worldId?{world_id:worldId}:{})});
-  const baseGz=await bytes(await fetch(`/api/cities/${city}/terrain?${layer}`));
-  stored+=baseGz.length;
+ if(missingOk&&!header)return null;
+ const layer=new URLSearchParams({layer:'base',...(worldId?{world_id:worldId}:{})});
+ const compressed=async response=>{
+  const part=await response;
+  if(!part.ok)await answer(part);
+  const bytes=new Uint8Array(await part.arrayBuffer());
+  return {data:await gunzip(bytes),size:bytes.length};
+ };
+ const [height,baseHeight,districts]=await Promise.all([
+  compressed(fetch(`/api/cities/${city}/terrain${query}`)),
+  header.terrain.base?compressed(fetch(`/api/cities/${city}/terrain?${layer}`)):null,
+  Promise.all(header.plan.districts.map(async district=>[
+   district.id,await compressed(fetch(`/api/cities/${city}/chunks/${encodeURIComponent(district.id)}${query}`)),
+  ])),
+ ]);
+ const terrainFiles={height:height.data,water:read.water};
+ if(baseHeight){
   const {base,...water}=read.water;
   terrainFiles.water=water;
-  terrainFiles.base={height:await gunzip(baseGz),water:base||{format:'cartovox-city-water',version:1,bodies:[],cliffs:[]}};
+  terrainFiles.base={height:baseHeight.data,water:base||{format:'cartovox-city-water',version:1,bodies:[],cliffs:[]}};
  }
- return {header,terrainFiles,chunks,names:read.names,storedBytes:stored};
+ const storedBytes=districts.reduce((sum,[,part])=>sum+part.size,height.size+(baseHeight?.size||0));
+ const chunks=new Map(districts.map(([id,part])=>[id,part.data]));
+ return {header,terrainFiles,chunks,names:read.names,storedBytes};
 }
 
 /** Save a new city. A world's city is stored at <world>/cities/<placeId>/. Returns the saved header. */

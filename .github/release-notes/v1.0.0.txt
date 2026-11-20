@@ -1690,3 +1690,4 @@ since Delta V16.
 - An imported region shows its saved cover while the high-resolution region rebuilds.
 - Create is ready after the Library opens. Its 3D renderer loads when a candidate globe is visible, keeping the reduced-motion title screen still and light.
 - Explore the World map by keyboard. The map cursor reads the terrain, biome, climate, and elevation, and you can jump through named places, realms, and rivers.
+- Cold map views reuse the saved ground, and City Builder starts the terrain and district reads together when you open a saved city.

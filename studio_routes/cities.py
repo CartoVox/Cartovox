@@ -68,7 +68,13 @@ def dispatch_city_route(method: str, path: str, *, body: Mapping[str, Any] | Non
             return JsonResponse(error_body(Text("Unknown city endpoint")), 404)
         city_id, rest = match['city'], match['rest']
         if method == 'GET' and rest is None:
-            return JsonResponse(cities.read(cities.folder_for(city_id, world_dir)))
+            try:
+                return JsonResponse(cities.read(cities.folder_for(city_id, world_dir)))
+            except FileNotFoundError:
+                # A world place's first open loads its site when it has no city yet.
+                if world_dir is not None and query_value(query, 'missing') == 'empty':
+                    return JsonResponse({'document': None})
+                raise
         if method == 'GET' and rest == 'terrain':
             return BinaryResponse(cities.read_terrain(cities.folder_for(city_id, world_dir), query_value(query, 'layer')),
                                   content_type='application/gzip')

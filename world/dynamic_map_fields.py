@@ -58,7 +58,8 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
                       season_key: str = "annual",
                       direction_key: str = "outbound",
                       sea_level_delta_key: str = "0",
-                      species_key: str = "", compare_species_key: str = "none") -> _FieldBundle:
+                      species_key: str = "", compare_species_key: str = "none", *,
+                      native_ground: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None) -> _FieldBundle:
     """Load only fields used by one dynamic drawing under the central rules."""
     scale = validate_scale(scale)
     computed = SCALED_VIEW_REGISTRY[view_id].get("computed")
@@ -82,10 +83,14 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
         wanted.add("boundary_type")
     fields: dict[str, np.ndarray] = {}
 
-    elevation = np.asarray(data["elevation"], dtype=float)
-    native_land = np.asarray(data["land"], dtype=bool)
-    fields["elevation"] = upsample_scientific(elevation, scale)
-    fields["land"] = upsample_categorical(native_land, scale)
+    if native_ground is not None and scale == 1:
+        elevation, native_land, fields["elevation"] = native_ground
+        fields["land"] = native_land
+    else:
+        elevation = np.asarray(data["elevation"], dtype=float)
+        native_land = np.asarray(data["land"], dtype=bool)
+        fields["elevation"] = upsample_scientific(elevation, scale)
+        fields["land"] = upsample_categorical(native_land, scale)
     if computed == "natural_colour":
         from .natural_colour import native_rgb
         from .species_ranges import saved_radius_km
