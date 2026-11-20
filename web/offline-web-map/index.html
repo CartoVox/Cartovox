@@ -18,12 +18,12 @@
       <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
       <button id="fit" type="button" data-word="Fit map"></button>
     </div>
-    <div id="map" tabindex="0" aria-label="World map" aria-describedby="map-help">
+    <div id="map" role="region" tabindex="0" aria-label="World map" aria-describedby="map-help">
       <div id="tiles"></div>
       <button id="pin" type="button" hidden></button>
     </div>
     <p id="map-help" data-word="Use the arrow keys to pan the map, plus or minus to zoom."></p>
-    <details open><summary data-word="Legend"></summary><p id="legend"></p><ul id="swatches"></ul></details>
+    <details id="map-legend" open><summary data-word="Legend"></summary><p id="legend"></p><ul id="swatches"></ul></details>
     <footer data-word="Made with CartoVox"></footer>
   </section>
   <aside>

@@ -94,7 +94,16 @@
     pan(0, 0);
   }
 
-  function select(index, move = false) {
+  function showOnMap(place) {
+    scale = Math.max(3, scale);
+    cx = (place.lon + 180) / 360;
+    cy = (90 - place.lat) / 180;
+    pan(0, 0);
+    map.focus({preventScroll: true});
+    map.scrollIntoView({block: 'nearest', inline: 'nearest'});
+  }
+
+  function select(index) {
     chosen = data.places[index];
     if (!chosen) return;
     location.hash = 'place-' + index;
@@ -116,13 +125,8 @@
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = word('Show on map');
-      button.onclick = () => select(index, true);
+      button.onclick = () => showOnMap(data.places[index]);
       panel.append(coords, button);
-      if (move) {
-        scale = Math.max(3, scale);
-        cx = (chosen.lon + 180) / 360;
-        cy = (90 - chosen.lat) / 180;
-      }
     }
     panel.hidden = false;
     pan(0, 0);
@@ -195,6 +199,7 @@
   });
   window.addEventListener('hashchange', openHash);
   window.addEventListener('resize', paint);
+  node('map-legend').open = !window.matchMedia('(max-width: 760px)').matches;
   legend();
   search();
   openHash();

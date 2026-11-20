@@ -37,3 +37,24 @@ def test_extracted_web_map_uses_only_its_own_folder(tmp_path, browser_engine, mo
             .every(img => img.complete && img.naturalWidth && img.src.includes('/biomes/'))""")
         assert not errors
         assert requests and all(url.startswith(folder.as_uri() + "/") for url in requests)
+
+    with browser_engine.new_context(offline=True, viewport={"width": 390, "height": 844}) as context:
+        page = context.new_page()
+        page.goto((folder / "index.html").as_uri())
+        assert not page.locator("#map-legend").evaluate("details => details.open")
+        search = page.locator("#search")
+        bounds = search.bounding_box()
+        assert bounds and bounds["y"] + bounds["height"] <= 844
+        page.locator("#map-legend summary").click()
+        assert page.locator("#map-legend").evaluate("details => details.open")
+        page.locator("#map-legend summary").click()
+        search.fill("Westhaven")
+        page.get_by_role("button", name="Westhaven", exact=True).first.click()
+        page.get_by_role("button", name="Show on map").click()
+        expect(page.get_by_role("region", name="World map")).to_be_focused()
+        page.wait_for_function("""() => {
+          const map = document.querySelector('#map').getBoundingClientRect();
+          const pin = document.querySelector('#pin').getBoundingClientRect();
+          return map.top >= 0 && map.bottom <= innerHeight + 1 && pin.width > 0
+            && Math.abs((pin.left + pin.right) - (map.left + map.right)) <= 2;
+        }""")
