@@ -6,6 +6,9 @@ from tests.e2e.test_v082_flow import open_create
 
 pytestmark = pytest.mark.e2e
 
+QUICK_PREVIEW_CAVEAT = 'This is a quick preview. Building adds erosion, finer coasts and the real climate, and the finished world is measured again.'
+NARROW_NECKS_WARNING = 'Some land here meets at narrow necks, so the finished coasts may join or part a few landmasses.'
+
 
 def test_native_detail_shows_measured_narrow_coastline_stress(atlas_page):
     page = open_create(atlas_page)
@@ -22,7 +25,10 @@ def test_native_detail_shows_measured_narrow_coastline_stress(atlas_page):
     assert diagnostic['available'] is True
     assert diagnostic['resolution'] == [360, 180]
     assert diagnostic['split_landmass_count'] > 0
-    expect(page.locator('#create-choose-checks')).to_contain_text(diagnostic['note'])
+    preview_basis = page.locator('#create-choose-checks .preview-basis')
+    expect(preview_basis).to_be_visible()
+    expect(preview_basis).to_contain_text(QUICK_PREVIEW_CAVEAT)
+    expect(preview_basis).to_contain_text(NARROW_NECKS_WARNING)
     # The displayed figures/checks still belong to the measured native detail.
     assert shown['metrics']['largest_land_share'] > 0
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -47,7 +53,10 @@ def test_unavailable_stress_does_not_block_preview_build_or_reopen(atlas_page, m
     }""", timeout=120_000)
     detail = page.evaluate('candidateViewDomain.sharpFor(60613)')
     assert detail['preview']['coastline_sensitivity']['sensitive'] is None
-    expect(page.locator('#create-choose-checks')).to_contain_text('Coast stress check unavailable.')
+    preview_basis = page.locator('#create-choose-checks .preview-basis')
+    expect(preview_basis).to_be_visible()
+    expect(preview_basis).to_contain_text(QUICK_PREVIEW_CAVEAT)
+    expect(preview_basis).not_to_contain_text(NARROW_NECKS_WARNING)
     with page.expect_response('**/api/generate', timeout=60_000) as generated:
         page.get_by_role('button', name='Create Sketch world', exact=True).click()
     assert generated.value.ok
