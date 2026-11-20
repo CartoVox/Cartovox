@@ -148,6 +148,9 @@ def test_another_books_prose_does_not_stale_this_report(book):
     page = book / 'codex/novels/Other/Other opening.md'
     page.write_text('Only the other book changed.\n')
     assert input_fingerprint(str(book), 'Coverage') == before
+    # A different link target name still affects this report.
+    page.rename(page.with_name('Renamed opening.md'))
+    assert input_fingerprint(str(book), 'Coverage') != before
 
 
 def test_freshness_route_checks_saved_inputs_without_rerunning_checks(book, monkeypatch):

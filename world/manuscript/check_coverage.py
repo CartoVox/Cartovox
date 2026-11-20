@@ -72,21 +72,40 @@ def input_fingerprint(world_dir: str, book: Any, *, ignore_accepted: bool = Fals
     # The vault's pages (some 2,500 at Quick) are named as text, not as
     # paths: a run made and sorted a path for each, twice.
     relatives = set()
+    sibling_targets = set()
     for folder, dirs, files in os.walk(codex, onerror=lambda exc: walk_errors.append(str(exc.filename))):
         dirs[:] = sorted(name for name in dirs if not name.startswith(".") and name != "_template")
         here = Path(folder).relative_to(root).as_posix()
         parts = here.split("/")
         research = (len(parts) == 4 and parts[:2] == ["codex", "novels"]
                     and parts[-1] == "research")
-        relatives.update(f"{here}/{name}" for name in files if not name.startswith(".")
-                         and (name.lower().endswith(".md")
-                              or research and os.path.splitext(name)[1].lower() in _RESEARCH_FILES))
+        targets = relatives
+        if len(parts) >= 3 and parts[:2] == ["codex", "novels"]:
+            owner = parts[2]
+            own_book = owner == book_dir.name
+            if not own_book and owner.casefold() == book_dir.name.casefold():
+                try:
+                    own_book = os.path.samefile(root / "codex" / "novels" / owner, book_dir)
+                except OSError:
+                    walk_errors.append(here)
+            if not own_book:
+                targets = sibling_targets
+        targets.update(f"{here}/{name}" for name in files if not name.startswith(".")
+                       and (name.lower().endswith(".md")
+                            or research and os.path.splitext(name)[1].lower() in _RESEARCH_FILES))
     relatives.update(path.relative_to(root).as_posix() for path in paths)
     records = []
     # In the order the paths sorted in (pathlib compares their parts, case
     # folded where the system folds it).
     for relative in sorted(relatives, key=lambda name: os.path.normcase(name).split(os.sep)):
         records.append(source_record(str(root), relative))
+    # A sibling page's name, resolved link and readability matter to
+    # Checks. Its prose does not supply this book's vocabulary or findings.
+    for relative in sorted(sibling_targets):
+        path = root / relative
+        records.append({"file": relative,
+                        "target": os.path.realpath(path) if path.is_symlink() else None,
+                        "readable": path.is_file() and os.access(path, os.R_OK)})
     # Viewing a map may update other manifest metadata; only committed world
     # identity matters to these checks.
     try:
