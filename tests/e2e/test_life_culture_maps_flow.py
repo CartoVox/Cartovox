@@ -11,6 +11,7 @@ from urllib.parse import urljoin
 import numpy as np
 import pytest
 from playwright.sync_api import expect
+from e2e.browser_helpers import open_map_classes
 
 pytestmark = pytest.mark.e2e
 
@@ -49,6 +50,7 @@ def _open_view(atlas_page, group, view):
     }""", arg=view)
     legend = page.locator("#map-layer-legend")
     legend.wait_for(state="visible")
+    open_map_classes(legend)
     return legend
 
 
