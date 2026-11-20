@@ -1015,6 +1015,8 @@ since Delta V16.
 
 ## Render Studio
 
+- Composition previews stay available while project documents are being saved.
+
 - Unavailable Artwork controls explain what to select or change to use
   them, including drawing points, alignment, groups and clipping masks.
 

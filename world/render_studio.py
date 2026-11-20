@@ -4437,7 +4437,9 @@ def preview(world_dir: str, out_path: str, *, width: int = 1024,
     # Kept per world (world/render_cache.py): a second look at a style, or
     # the swatches of every art direction, costs nothing until the world or
     # the composition changes.
-    body = render_cache.cached(world_dir, preview_key(world_dir, preview_plan), draw)
+    key = preview_key(world_dir, preview_plan)
+    body = render_cache.cached(
+        world_dir, key, draw, keep=lambda: preview_key(world_dir, preview_plan) == key)
     os.makedirs(os.path.dirname(os.path.abspath(out_path)) or ".", exist_ok=True)
     with open(out_path, "wb") as handle:
         handle.write(body)

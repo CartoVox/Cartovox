@@ -181,6 +181,41 @@ def test_seafloor_detail_stays_in_open_ocean_and_keeps_depth_bands(world, monkey
         np.testing.assert_array_equal(getattr(before, field), getattr(after, field))
 
 
+def test_preview_does_not_cache_a_draw_if_saved_inputs_change(tmp_path, monkeypatch):
+    from world import render_cache
+
+    directory = tmp_path / "world"
+    directory.mkdir()
+    source = directory / "author.json"
+    source.write_text("{}")
+    plan = {"resolution": {"width": 1, "height": 1}, "honesty": {},
+            "layers": [], "empty_layers": []}
+    monkeypatch.setattr(rs, "plan", lambda *_args, **_options: plan)
+    draws = []
+
+    def draw(world_dir, scratch, *, plan):
+        draws.append(world_dir)
+        if len(draws) == 1:
+            source.write_text('{"modified":true}')
+        return {}
+
+    monkeypatch.setattr(rs, "render", draw)
+    monkeypatch.setattr(rs, "flatten", lambda *_: Image.new("RGBA", (1, 1)))
+    out = tmp_path / "preview.png"
+    original_key = rs.preview_key(str(directory), plan)
+    rs.preview(str(directory), str(out))
+    assert render_cache.lookup(str(directory), original_key) is None
+    with Image.open(out) as image:
+        assert image.size == (1, 1)
+
+    updated_key = rs.preview_key(str(directory), plan)
+    assert updated_key != original_key
+    rs.preview(str(directory), str(out))
+    assert render_cache.lookup(str(directory), updated_key) == out.read_bytes()
+    rs.preview(str(directory), str(out))
+    assert draws == [str(directory)] * 2
+
+
 def test_small_studio_edit_preview_skips_seafloor_detail(world, monkeypatch):
     from world import seafloor_detail
 

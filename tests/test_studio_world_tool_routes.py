@@ -97,6 +97,68 @@ def test_render_routes_list_view_and_archive_saved_outputs(tmp_path):
     assert response.download_name == f"{WORLD_ID}_publication.zip"
 
 
+def test_render_previews_remain_readable_during_a_project_write(tmp_path, monkeypatch):
+    from threading import Event, Thread
+
+    import studio
+    from studio_routes import world_actions
+    from world import document_lock, folder_access, render_studio
+
+    world = _world(tmp_path)
+    held, release = Event(), Event()
+    lock = document_lock.document_lock
+
+    def save_project():
+        with lock(world):
+            held.set()
+            release.wait(10)
+
+    plan = {"resolution": {"width": 256, "height": 256}, "layers": []}
+    monkeypatch.setattr(world_actions, "render_studio_plan", lambda *_: (plan, None))
+    temporary_outputs = []
+
+    def preview(world_dir, out, **_options):
+        assert world_dir == str(world)
+        temporary_outputs.append(Path(out))
+        temporary_outputs[-1].write_bytes(b"preview PNG")
+
+    monkeypatch.setattr(render_studio, "preview", preview)
+    monkeypatch.setattr(render_studio, "preview_layers", lambda *_a, **_k: ({"layers": []}, []))
+    monkeypatch.setattr(studio, "worlds_dir", lambda: str(tmp_path))
+    handler = studio.StudioHandler.__new__(studio.StudioHandler)
+    handler.command = "POST"
+    handler._authorize_mutation = lambda: True
+    handler._content_length = lambda: 2
+    handler._read_json_body = lambda _limit: ({"resolution": 256}, True)
+    responses = []
+
+    def send_bytes(data, content_type, *, cache_control):
+        assert folder_access._READERS.get(folder_access._key(world)) == 1
+        assert cache_control == "no-store"
+        responses.append(content_type)
+
+    handler._send_bytes = send_bytes
+    handler._send_json = lambda body, status: responses.append((status, body["reason"]))
+    writer = Thread(target=save_project)
+    writer.start()
+    try:
+        assert held.wait(3)
+        monkeypatch.setattr(document_lock, "document_lock", lambda path: lock(path, timeout=0))
+        for action in ("preview", "preview-layers", "render"):
+            handler.path = f"/api/worlds/{WORLD_ID}/render-studio/{action}"
+            handler.do_POST()
+        assert writer.is_alive()
+        assert responses == [
+            "image/png", "application/octet-stream", (409, "project_sync_conflict"),
+        ]
+        assert len(temporary_outputs) == 1 and not temporary_outputs[0].exists()
+        assert not folder_access._READERS.get(folder_access._key(world))
+    finally:
+        release.set()
+        writer.join(5)
+    assert not writer.is_alive()
+
+
 def test_render_routes_keep_actionable_error_statuses(tmp_path):
     _world(tmp_path)
     with patch(

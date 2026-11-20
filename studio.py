@@ -909,19 +909,20 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return self._dispatch_get()
             world_id = path.split("/", 4)[3]
             if world_id:
-                world_dir = self._resolve_world_dir(world_id, must_exist=False)
-                if world_dir is None:
-                    return
-                from world.custom_biomes import world_biomes
-                from world.folder_access import reading
-                from world.markets import world_goods
-                # Keep the lease through rendering AND sending a file;
-                # Use this version can move both folders immediately. The
-                # author's own market goods and biomes are the world's for
-                # every read.
-                with reading(world_dir), world_goods(world_dir), world_biomes(world_dir):
-                    return self._dispatch_get()
+                return self._with_world_read(world_id, self._dispatch_get)
         return self._dispatch_get()
+
+    def _with_world_read(self, world_id, callback):
+        world_dir = self._resolve_world_dir(world_id, must_exist=False)
+        if world_dir is None:
+            return
+        from world.custom_biomes import world_biomes
+        from world.folder_access import reading
+        from world.markets import world_goods
+        # Hold the lease through rendering and response transmission so
+        # Use this version cannot move the files mid-response.
+        with reading(world_dir), world_goods(world_dir), world_biomes(world_dir):
+            return callback()
 
     def do_POST(self):
         return self._guarded(self._dispatch_post)
@@ -1129,7 +1130,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                  'relationship-preview', 'relationship-links-preview', 'merge-suggest',
                  'merge-all-preview', 'duplicates'}
         if self.command == 'POST':
-            from world.endpoint_contract import READ_COMPUTE_SUFFIXES
+            from world.endpoint_contract import READ_COMPUTE_SUFFIXES, RENDER_PREVIEW_READ_SUFFIXES
+            if path.endswith(RENDER_PREVIEW_READ_SUFFIXES):
+                return self._with_world_read(path.split("/", 4)[3], callback)
             if path.endswith(READ_COMPUTE_SUFFIXES): return callback()
             if path.endswith('/lore-import') and body.get('action') in reads: return callback()
             if path.endswith('/cave-scene') and body.get('action') == 'preview': return callback()
