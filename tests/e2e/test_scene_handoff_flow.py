@@ -222,7 +222,16 @@ def test_child_map_handoff_returns_to_its_own_view_after_reload(atlas_page):
           switchTab('region-project');
           return regionalProjectsDomain.active().id;
         }""")
+        def wait_for_region_picture(view):
+            page.wait_for_function("""view => {
+              const image = document.getElementById('region-project-image');
+              return image?.complete && image.naturalWidth > 0
+                && new URL(image.src).searchParams.get('view') === view;
+            }""", arg=view)
+
+        wait_for_region_picture('relief')
         page.locator('#region-project-view').select_option('biomes')
+        wait_for_region_picture('biomes')
         page.locator('#region-project-inherited .place-actions[data-place-id="C1"]').get_by_role(
             'button',name='Write a scene here',exact=True).click()
         expect(page.locator('#scene-start-confirm')).to_be_enabled()
@@ -239,6 +248,7 @@ def test_child_map_handoff_returns_to_its_own_view_after_reload(atlas_page):
         page.locator('#tab-region-project.active').wait_for(state='visible')
         expect(page.locator('#region-project-select')).to_have_value(project)
         expect(page.locator('#region-project-view')).to_have_value('biomes')
+        wait_for_region_picture('biomes')
     finally:
         shutil.rmtree(directory, ignore_errors=True)
         if original is None: regional_file.unlink(missing_ok=True)
