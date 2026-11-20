@@ -50,10 +50,14 @@
       status(scene() ? t('Saved with this scene · version {version}', { version: revision })
         : t('Saved with this world · version {version}', { version: revision }), 'saved', revision);
     }
-    function busy(value) {
+    function busy(value, reason = '') {
       for (const id of ['render-composition-controls', 'map-document-select', 'map-document-name',
         'btn-map-document-save', 'btn-map-document-copy', 'btn-map-document-restore', 'map-document-history']) {
-        if (node(id)) node(id).disabled = value;
+        const control = node(id);
+        if (!control) continue;
+        const explain = globalThis.AtlasInteractionState?.setDisabled;
+        if (explain) explain(control, value, reason);
+        else control.disabled = value;
       }
       // Coming back from busy, Save now waits for an edit if all is saved.
       if (!value && active?.ready && !dirty(active) && node('btn-map-document-save')) node('btn-map-document-save').disabled = true;
@@ -209,7 +213,7 @@
       }
       const session = {world, id: selected || 'composition', revision: 0, name: 'My map',
         settings: initial, saved: null, ready: false, rows: [], history: [], timer: null, task: null};
-      active = session; busy(true); status(t('Opening map documents…'));
+      active = session; busy(true, 'Opening map documents…'); status(t('Opening map documents…'));
       opening = (async () => {
         try {
           const index = await api(world);
@@ -232,7 +236,7 @@
           if (!session.revision) await flushSession(session);
         } catch (error) {
           if (version === generation && owns(session)) {
-            session.ready = false; sessions.delete(world); busy(true);
+            session.ready = false; sessions.delete(world); busy(true, 'Choose Reopen saved to retry.');
             status(t('Map not opened: {error} Choose Reopen saved to retry.', { error: error.message }), 'error');
           }
         } finally { if (version === generation) opening = null; }
@@ -250,7 +254,7 @@
       const duplicate = {...session, id: win.crypto.randomUUID().replaceAll('-', ''), revision: 0,
         name: `${session.name.slice(0, 73)} (copy)`, settings: clone(context.snapshot()),
         saved: null, history: [], task: null, timer: null};
-      busy(true);
+      busy(true, 'Saving copy…');
       // The copy is not the active session, so flushSession's status line
       // stays quiet for it; the button carries the wait instead.
       const success = await trackWork(() => flushSession(duplicate), {
@@ -285,7 +289,7 @@
       if (!session?.ready || !revision || revision === session.revision) return;
       changed();
       if (!await flushSession(session) || !owns(session)) return;
-      busy(true);
+      busy(true, 'Restoring…');
       try {
         await trackWork(async () => {
           const result = await api(session.world, `?id=${encodeURIComponent(session.id)}&revision=${revision}`);

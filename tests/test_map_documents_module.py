@@ -154,3 +154,43 @@ def test_save_now_offers_itself_only_while_something_is_unsaved():
       fail=true;settings.detail=.5;editor.changed();assert.equal(await editor.flush(),false);
       assert.equal(label.dataset.saveState,'error');assert.equal(save.disabled,false);
     ''')
+
+
+def test_opening_and_failed_document_controls_explain_their_state():
+    run("""
+      require(require('node:path').join(require('node:path').dirname(process.argv[1]), 'interaction-state.js'));
+      const control = () => {
+        const attributes = new Map();
+        return {
+          disabled: false, dataset: {},
+          getAttribute: key => attributes.get(key),
+          setAttribute: (key, value) => attributes.set(key, value),
+          removeAttribute: key => attributes.delete(key),
+          replaceChildren() {}, appendChild() {},
+        };
+      };
+      const ids = ['map-document-select', 'map-document-name', 'btn-map-document-restore'];
+      const controls = Object.fromEntries(ids.map(id => [id, control()]));
+      context.document.getElementById = id => controls[id];
+      context.document.createElement = () => ({});
+
+      function expectDisabled(reason) {
+        for (const row of Object.values(controls)) {
+          assert.equal(row.disabled, true);
+          assert.equal(row.dataset.disabledReason, reason);
+          assert.equal(row.getAttribute('aria-description'), reason);
+        }
+      }
+      fail = true;
+      const opening = editor.open();
+      expectDisabled('Opening map documents…');
+      await opening;
+      expectDisabled('Choose Reopen saved to retry.');
+      fail = false;
+      await editor.open(true);
+      for (const row of Object.values(controls)) {
+        assert.equal(row.disabled, false);
+        assert.equal(row.dataset.disabledReason, undefined);
+        assert.equal(row.getAttribute('aria-description'), undefined);
+      }
+    """)
