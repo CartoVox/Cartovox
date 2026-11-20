@@ -1199,6 +1199,11 @@ def get_map_tile(world_id: str, world_dir: str, query: Query,
     except TileChangedWhileDrawing as exc:
         return _retry_changed_map_tile(world_id, world_dir, query, exc)
     except FileNotFoundError as exc:
+        # A canon rename can move the folder after the revision check but
+        # before the tile loads its saved fields. Follow its normal alias
+        # handoff. Missing fields in a world that still exists are errors.
+        if not os.path.isdir(world_dir):
+            return _retry_changed_map_tile(world_id, world_dir, query, exc)
         return JsonResponse(error_body(exc), 409)
     except (ValueError, TypeError, KeyError, EOFError, zipfile.BadZipFile) as exc:
         return JsonResponse(error_body(exc), 400)

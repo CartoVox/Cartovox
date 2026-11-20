@@ -168,6 +168,40 @@ def test_tile_changed_during_draw_redirects_to_the_renamed_world(world, monkeypa
     assert get_map_tile(live.name, str(live), expected, {}).status == 200
 
 
+def test_tile_follows_world_renamed_just_before_loading_saved_fields(world, monkeypatch):
+    from world.world_move import _record_alias
+
+    live = world.with_name("renamed_world")
+    query = {"rev": [map_tiles.revision(str(world), "relief")],
+             "projection": ["equal-earth"], "view": ["relief"]}
+    source = map_tiles._source
+
+    def moved(directory, stamp):
+        world.rename(live)
+        _record_alias(str(world.parent), world.name, live.name)
+        return source(directory, stamp)
+
+    monkeypatch.setattr(map_tiles, "_source", moved)
+    answer = get_map_tile(world.name, str(world), query, {})
+    assert answer.status == 307 and answer.cache_control == "no-store"
+    location = urlsplit(answer.headers["Location"])
+    assert location.path == f"/api/worlds/{live.name}/map-tile"
+    expected = {**query, "rev": [map_tiles.revision(str(live), "relief")]}
+    assert parse_qs(location.query) == expected
+    assert not list((live / ".map-tiles").glob("*.png"))
+
+    monkeypatch.setattr(map_tiles, "_source", source)
+    assert get_map_tile(live.name, str(live), expected, {}).status == 200
+
+
+def test_tile_reports_missing_saved_fields_in_the_existing_world(world):
+    (world / "world_data.npz").unlink()
+    query = {"rev": [map_tiles.revision(str(world), "relief")]}
+    answer = get_map_tile(world.name, str(world), query, {})
+    assert answer.status == 409
+    assert answer.body == {"error": "world_data.npz is required to render this world"}
+
+
 def test_relief_refuses_a_changed_source_before_loading_it(world, monkeypatch):
     versions = iter(("asked-for", "changed"))
     monkeypatch.setattr(map_tiles, "revision", lambda *_args: next(versions))
