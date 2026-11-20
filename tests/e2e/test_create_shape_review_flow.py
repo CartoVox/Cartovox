@@ -74,8 +74,20 @@ def test_measured_rifts_and_glaciated_scenario_survive_real_search_and_sharper_p
     page.locator('#planet-pills [data-profile="slow_rotator"]').click()
     page.locator('#create-step-build').click()
     page.locator('#header-seed-input').fill(str(seed))
-    with page.expect_response('**/api/preview', timeout=120_000) as response:
+    def is_explicit_seed_preview(response):
+        request = response.request
+        if request.method != 'POST' or not response.url.endswith('/api/preview'):
+            return False
+        payload = request.post_data_json
+        # The live Brief and tier cards also call /api/preview. Match the
+        # known-seed World preview without filtering out a wrong scenario.
+        return (payload.get('seed') == seed and payload.get('width') == 720
+                and payload.get('height') == 360 and 'picture_width' not in payload)
+
+    with page.expect_response(is_explicit_seed_preview, timeout=120_000) as response:
         page.get_by_role('button', name='Preview this seed', exact=True).click()
+    assert response.value.ok
+    assert response.value.request.post_data_json['planet_profile'] == 'slow_rotator'
     data = response.value.json()
     assert not any('glacial' in note.lower() or 'ice-age' in note for note in data['story_affordances'])
     assert data['contract']['review_required_count'] == 0
