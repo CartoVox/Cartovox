@@ -138,6 +138,26 @@ def test_a_projected_flow_tile_draws_the_sheets_streamlines(world):
         assert max(len(path["d"].split(" M")[0].split()) for path in lines) > 20, view
 
 
+@pytest.mark.parametrize("view", ["currents", "wind_midsummer"])
+def test_projected_neighbours_identify_the_same_streamlines(world, view):
+    def lines(x):
+        path = map_tiles.render_tile(str(world), view, 1, x, 0,
+                                    geography=True, projection="equal-earth")
+        return {row["flow_id"]: row for row in json.loads(path.read_text())["paths"]
+                if row["kind"] in {"winds", "currents"}}
+
+    left, right = lines(2), lines(3)
+    shared = left.keys() & right.keys()
+    assert shared
+    for identity in shared:
+        a, b = left[identity], right[identity]
+        assert (a["width"], a["opacity"], a["colour"]) == (b["width"], b["opacity"], b["colour"])
+        local_a = np.array([token[1:].split(",") for token in a["d"].split()], dtype=float)
+        local_b = np.array([token[1:].split(",") for token in b["d"].split()], dtype=float)
+        np.testing.assert_allclose(local_a - local_b, np.repeat([[512, 0]], len(local_a), axis=0),
+                                   atol=.011, rtol=0)
+
+
 def test_a_flow_views_tiles_drawn_side_by_side_trace_its_streamlines_once(world, monkeypatch):
     # Round 3: the World map asks for a view's tiles at once, and each
     # traced the same streamlines; the first view of the currents took 4 s.

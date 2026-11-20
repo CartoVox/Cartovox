@@ -17,6 +17,7 @@
   // A fit view may keep one screen-sized composited raster. On larger
   // backings the usual map picture and visible tile batch still work.
   const MAX_FIT_PIXELS = 12 * 1024 * 1024;
+  let weatherClipId = 0;
 
   function fitRasterFrame(plate, viewport, dpr) {
     const x = Math.floor(plate.left * dpr), y = Math.floor(plate.top * dpr);
@@ -212,6 +213,22 @@
       return entry;
     }
 
+    function inkStroke(path, casing = false) {
+      const element = doc.createElementNS(SVG, 'path');
+      element.setAttribute('d', path.d);
+      element.setAttribute('fill', 'none');
+      element.setAttribute('stroke', casing ? '#244354' : path.colour);
+      element.setAttribute('stroke-opacity', casing ? '0.65' : String(Number.isFinite(path.opacity) ? path.opacity : 1));
+      const width = Math.min(4, Math.max(0.35, Number(path.width) || 0.7) + (casing ? 0.65 : 0));
+      if (path.dash) element.setAttribute('stroke-dasharray', path.dash.join(' '));
+      element.dataset.inkWidth = width;
+      element.setAttribute('stroke-linecap', 'round');
+      element.setAttribute('stroke-linejoin', 'round');
+      element.setAttribute('vector-effect', 'non-scaling-stroke');
+      element.dataset.geography = path.kind;
+      return element;
+    }
+
     async function tileNode(tile, entry) {
       const div = doc.createElement('div'); div.className = 'map-sharp-tile';
       Object.assign(div.style, { left: `${tile.left * 100}%`, top: `${tile.top * 100}%`,
@@ -251,32 +268,73 @@
       // the paths, which can extend far past this tile or leave parts empty.
       if (entry.geography.limb_clip) ink.style.clipPath = `${entry.geography.limb_clip} view-box`;
       svg.appendChild(ink);
-      const paths = entry.geography.paths || [];
+      const flow = [];
+      const paths = (entry.geography.paths || []).filter(path => {
+        if (!Number.isInteger(path.flow_id)) return true;
+        flow.push(path);
+        return false;
+      });
       const rivers = paths.filter(path => path.kind === 'rivers');
       // Casing before every core keeps confluences from cutting one another.
       let drawn = 0;
       for (const path of [...paths.filter(path => path.kind !== 'rivers'), ...rivers, ...rivers]) {
-        const element = doc.createElementNS(SVG, 'path');
-        element.setAttribute('d', path.d);
-        element.setAttribute('fill', 'none');
         const casing = drawn >= paths.length - rivers.length && drawn < paths.length;
         drawn += 1;
-        element.setAttribute('stroke', casing ? '#244354' : path.colour);
-        element.setAttribute('stroke-opacity', casing ? '0.65' : String(Number.isFinite(path.opacity) ? path.opacity : 1));
-        const width = Math.min(4, Math.max(0.35, Number(path.width) || 0.7) + (casing ? 0.65 : 0));
-        if (path.dash) element.setAttribute('stroke-dasharray', path.dash.join(' '));
-        element.dataset.inkWidth = width;
-        // SVG's vector-effect handles the viewBox. The map container's CSS
-        // zoom is outside SVG and must be compensated separately.
-        element.setAttribute('stroke-width', String(width / Math.max(.1, state.mapZoom || 1)));
-        element.setAttribute('stroke-linecap', 'round');
-        element.setAttribute('stroke-linejoin', 'round');
-        element.setAttribute('vector-effect', 'non-scaling-stroke');
-        element.dataset.geography = path.kind;
-        ink.appendChild(element);
+        ink.appendChild(inkStroke(path, casing));
       }
       div.append(svg);
-      return {node: div, decoded, bleed};
+      return {node: div, decoded, bleed, flow, limb: entry.geography.limb_clip};
+    }
+
+    /* Projected streamlines are traced once and sent to every tile they
+       touch. Stroke them once too: separately antialiased tile clips leave
+       a pale join even where both halves describe the same stroke. */
+    function weatherInk(batch, nodes) {
+      const lines = new Map();
+      const first = batch.tiles[0];
+      const left = first.left, top = first.top;
+      const right = Math.max(...batch.tiles.map(tile => tile.left + tile.width));
+      const bottom = Math.max(...batch.tiles.map(tile => tile.top + tile.height));
+      const coverage = [];
+      for (const [index, tile] of batch.tiles.entries()) {
+        const {flow, limb} = nodes[index];
+        const x = (tile.left - left) * batch.width;
+        const y = (tile.top - top) * batch.height;
+        // The clip is one filled path, so shared edges have no coverage
+        // gap. Its exterior follows the same tile-local projection limb.
+        const outline = limb ? limb.slice(8, -1).split(',').map(pair => {
+          const [px, py] = pair.trim().split(/\s+/).map(parseFloat);
+          return [x + px * 5.12, y + py * 5.12];
+        }) : [[x, y], [x, y + 512], [x + 512, y + 512], [x + 512, y]];
+        coverage.push(`M${outline.join('L')}Z`);
+        for (const path of flow) {
+          if (!lines.has(path.flow_id)) lines.set(path.flow_id, {path, x, y});
+        }
+      }
+      const div = doc.createElement('div');
+      div.className = 'map-sharp-weather-ink';
+      Object.assign(div.style, {left: `${left * 100}%`, top: `${top * 100}%`,
+        width: `${(right - left) * 100}%`, height: `${(bottom - top) * 100}%`});
+      const svg = doc.createElementNS(SVG, 'svg');
+      svg.setAttribute('viewBox', `0 0 ${(right - left) * batch.width} ${(bottom - top) * batch.height}`);
+      svg.setAttribute('preserveAspectRatio', 'none');
+      const clip = doc.createElementNS(SVG, 'clipPath');
+      clip.id = `map-weather-clip-${++weatherClipId}`;
+      const outline = doc.createElementNS(SVG, 'path');
+      outline.setAttribute('d', coverage.join(''));
+      clip.appendChild(outline);
+      svg.appendChild(clip);
+      const ink = doc.createElementNS(SVG, 'g');
+      ink.setAttribute('clip-path', `url(#${clip.id})`);
+      for (const id of [...lines.keys()].sort((a, b) => a - b)) {
+        const {path, x, y} = lines.get(id);
+        const line = inkStroke(path);
+        line.setAttribute('transform', `translate(${x} ${y})`);
+        ink.appendChild(line);
+      }
+      svg.appendChild(ink);
+      div.appendChild(svg);
+      return div;
     }
 
     /* Ink keeps its width on screen whatever the map's CSS zoom. A group
@@ -424,6 +482,7 @@
         await Promise.all(Array.from({ length: Math.min(4, urls.length) }, worker));
         if (mine !== token || signal.aborted || !eligible(view)) return true;
         ready.append(...nodes.map(tile => tile.node));
+        if (nodes.some(tile => tile.flow.length)) ready.appendChild(weatherInk(batch, nodes));
         // Drawn while they loaded, perhaps at a zoom that has since moved on.
         fit(ready, rect);
         ink(ready);

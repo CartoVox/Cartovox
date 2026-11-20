@@ -3238,10 +3238,10 @@ input[type=range]::-moz-range-thumb {
   position: absolute; z-index: 0; overflow: hidden; pointer-events: none;
 }
 .map-sharp-group { position: absolute; inset: 0; }
-.map-sharp-tile { position: absolute; }
+.map-sharp-tile, .map-sharp-weather-ink { position: absolute; }
 /* The picture is an <image> in the ink's SVG (web/map-tiles.js). */
 /* Visible overflow: each picture bleeds under its neighbours' edges. */
-.map-sharp-tile > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.map-sharp-tile > svg, .map-sharp-weather-ink > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .sculpt-delta-overlay,
 .sculpt-result-overlay,
 .settlement-fit-overlay,

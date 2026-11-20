@@ -903,7 +903,7 @@ def projected_flow_paths(source, view: str, projection: str, bounds: dict,
     paths = []
     size = np.array((bounds["width"], bounds["height"]), dtype=np.float64)
     origin = np.array((bounds["x"], bounds["y"]), dtype=np.float64)
-    for fractions, colour, width, low, high in held[projection]:
+    for flow_id, (fractions, colour, width, low, high) in enumerate(held[projection]):
         # Each part's extent is kept with it: a tile skips most parts
         # without reading their points.
         low, high = low * size - origin, high * size - origin
@@ -920,7 +920,7 @@ def projected_flow_paths(source, view: str, projection: str, bounds: dict,
             right = tip - head_px * np.array((math.cos(angle + head), math.sin(angle + head)))
             line += (f" M{left[0]:.2f},{left[1]:.2f} L{tip[0]:.2f},{tip[1]:.2f}"
                      f" L{right[0]:.2f},{right[1]:.2f}")
-        paths.append({"d": line, "colour": colour, "width": width,
+        paths.append({"d": line, "colour": colour, "width": width, "flow_id": flow_id,
                       "opacity": 0.85 if view == "currents" else 0.92,
                       "kind": "currents" if view == "currents" else "winds"})
     return paths

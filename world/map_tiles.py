@@ -186,6 +186,9 @@ def revision(world_dir: str, view: str | None = None) -> str:
         from .walls import SAVED_FILE
         routes = input_stamp(world_dir, (*FEATURE_INPUTS, SAVED_FILE))
         return hashlib.sha256(json.dumps((base, view, routes, SUITABILITY_STOPS)).encode()).hexdigest()[:24]
+    if view in _tile_views.FLOW_VIEWS:
+        # Projected streamlines now carry an identity shared by adjacent tiles.
+        return hashlib.sha256(f"{base}/flow-ink-1".encode()).hexdigest()[:24]
     if view not in _tile_views.PAINTED_VIEWS:
         return base
     from .render_cache import view_records

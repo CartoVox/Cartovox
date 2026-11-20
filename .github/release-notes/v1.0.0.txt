@@ -495,6 +495,7 @@ since Delta V16.
   readings scroll under the actions.
 - The Köppen map and its key separate several similar savanna, highland,
   Mediterranean and cold-climate colours more clearly.
+- Wind and ocean current lines cross the joins in projected world maps smoothly.
 - On curved world maps, ocean current and wind lines reach the edge of the
   world without being cut short along straight tile boundaries.
 
