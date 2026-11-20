@@ -321,7 +321,7 @@
     let maskDrag = null, layerMaskDrag = null, lightDrag = null, resizeObserver = null, wholeSheetObserver = null, activeVertex = 0, activeRing = 0, draftCurve = false;
     // Where the line-of-sight check looks from, in canvas units, while that tool is chosen.
     let sightOrigin = null;
-    let selected = '', world = null, signature = '', background = null, backgroundSettings = '';
+    let selected = '', world = null, signature = null, background = null, backgroundSettings = '';
     let loading = 0, alive = true, drag = null, listPage = 0, frame = null;
     let terrainRequest = 0, terrainBusy = false, terrainOwner = '', terrainTracked = null, terrainNotice = 0;
     const view = doc.defaultView;
@@ -465,7 +465,6 @@
       if (key == null) { key = JSON.stringify(item); contentKeys.set(item, key); }
       return key;
     }
-    const objectKeys = () => objects().map(contentOf).join('\n');
     /* Objects `fn` left as they were keep their identity through validation,
        so what is remembered about them stays true. */
     function unchangedSince(before, prior, touches = null) {
@@ -493,7 +492,15 @@
     }
     const editorContext = value => ({activeLayer: value.activeLayer, activeLight: value.activeLight, selected: value.selected,
       selection: [...value.selection], groupScope: [...value.groupScope]});
-    const fingerprint = () => objectKeys() + '\n' + JSON.stringify([assets().map(artTools.fingerprint), studio.appearance.scene, lighting(), studio.layers, drawingLayers(), groupFlags(), referenceFingerprint(), clipMasks(), studio.appearance.structure_links || []]);
+    // Keep the exact cached keys in drawing order. Joining them copied the
+    // entire scene's JSON into a new string on every edit and history step.
+    const fingerprint = () => ({
+      objects: objects().map(contentOf),
+      settings: JSON.stringify([assets().map(artTools.fingerprint), studio.appearance.scene, lighting(), studio.layers, drawingLayers(), groupFlags(), referenceFingerprint(), clipMasks(), studio.appearance.structure_links || []]),
+    });
+    const sameFingerprint = (before, after) => before === after
+      || (before?.settings === after.settings && before.objects.length === after.objects.length
+        && before.objects.every((key, index) => key === after.objects[index]));
     function referenceFingerprint(){const list=referenceList();return list.length?list.map(ref=>[ref.name,ref.width,ref.height,ref.source_format,ref.x,ref.y,ref.width_percent,ref.rotation||0,ref.opacity,ref.visible,ref.export,artTools.fingerprint(ref).at(-1),ref.calibration||null,!!ref.locked]):null;}
 
     function listen(id, type, fn) {
@@ -504,9 +511,9 @@
     }
     function remember(before, label = 'edit artwork') {
       if (history) {
-        const after = snapshot();
-        history.record(label, before.document, after.document,
-          {before: editorContext(before), after: editorContext(after)});
+        history.record(label, before.document, documentNow(),
+          {before: editorContext(before), after: editorContext({activeLayer, activeLight, selected,
+            selection, groupScope})});
         return;
       }
       undo.push(before);
@@ -1427,7 +1434,7 @@
       const target=groupDropTarget(event);if(!groupMoveDrag||!target)return null;
       const parent=target.dataset.groupId||'';
       let error='';
-      if(groupMoveDrag.owner!==studio.appearance||groupMoveDrag.signature!==fingerprint())error=uiText('Artwork changed during this drag. Start the move again.');
+      if(groupMoveDrag.owner!==studio.appearance||!sameFingerprint(groupMoveDrag.signature,fingerprint()))error=uiText('Artwork changed during this drag. Start the move again.');
       else{
         if(!groupMoveDrag.checks.has(parent)){try{groupMoveValue(groupMoveDrag.id,parent);groupMoveDrag.checks.set(parent,'');}catch(e){groupMoveDrag.checks.set(parent,e.message);}}
         error=groupMoveDrag.checks.get(parent);
@@ -1609,7 +1616,7 @@
       const held=transformDrag;transformDrag=null;
       if (canvas().hasPointerCapture?.(held.id)) canvas().releasePointerCapture(held.id);
       if (cancel) { draw();transformStatus(uiText('Transform cancelled. Map unchanged.'));return; }
-      if (held.owner!==studio.appearance || held.signature!==fingerprint() || held.selection!==[...selection].sort().join(',') || !transformable()) {
+      if (held.owner!==studio.appearance || !sameFingerprint(held.signature,fingerprint()) || held.selection!==[...selection].sort().join(',') || !transformable()) {
         draw();transformStatus(uiText('Map or selection changed during the gesture. Transform cancelled.'));return;
       }
       const values=[...held.preview.values()];
@@ -2318,8 +2325,8 @@
        list to a caller about to reveal the selection in it. */
     function render(known = null, list = true) {
       if (!studio.catalog || !studio.appearance || !node('render-object-list')) return;
-      const next = typeof known === 'string' ? known : fingerprint();
-      if (world !== state.activeWorldId || signature !== next || groupOwner !== studio.appearance) {
+      const next = known || fingerprint();
+      if (world !== state.activeWorldId || !sameFingerprint(signature, next) || groupOwner !== studio.appearance) {
         stylePreview=null;
         if(node('render-style-status'))node('render-style-status').textContent='';
         groupOwner = studio.appearance;
@@ -3793,14 +3800,13 @@
       if (!drag || drag.id !== event.pointerId) return;
       if (!drag.before) {
         drag.before = snapshot();
-        drag.targets = snapTargets();
-        drag.vertexTargets = drag.snapVertex ? vertexTargets(...drag.snapVertex) : null;
       }
       if (drag.vertex !== null) {
         const item = current();
         let at = {x: p.x * 10, y: p.y * yScale()};
         drag.guides = [];
-        if (drag.vertexTargets && node('render-object-art-snap').checked && !event.altKey) {
+        if (drag.snapVertex && node('render-object-art-snap').checked && !event.altKey) {
+          drag.vertexTargets ??= vertexTargets(...drag.snapVertex);
           const snapped = transforms.snapPoint(at, drag.vertexTargets, 6000 / canvas().getBoundingClientRect().width);
           at = snapped.point; drag.guides = snapped.guides;
           node('render-art-snap-status').textContent = snapped.vertex ? uiText('On another vertex. Release to apply; hold Alt to place freely.')
@@ -3839,7 +3845,8 @@
         }
       } else {
         const enabled=node('render-object-art-snap').checked&&!event.altKey;
-        const result=transforms.snapTranslation(drag.source,drag.targets,canvasHeight(),(p.x-drag.start.x)*10,(p.y-drag.start.y)*yScale(),enabled?6000/canvas().getBoundingClientRect().width:0);
+        if (enabled) drag.targets ??= snapTargets();
+        const result=transforms.snapTranslation(drag.source,drag.targets||[],canvasHeight(),(p.x-drag.start.x)*10,(p.y-drag.start.y)*yScale(),enabled?6000/canvas().getBoundingClientRect().width:0);
         drag.guides=result.guides;
         // With no artwork to align to, the grabbed object's centre may settle on a reference line.
         const lead=drag.source.find(o=>o.id===selected)||drag.source[0];
@@ -4980,7 +4987,7 @@
         if (moved) fields();
         return moved;
       },
-      resetHistory() { undo.length = redo.length = 0; signature = ''; }, dispose};
+      resetHistory() { undo.length = redo.length = 0; signature = null; }, dispose};
   }
 
   return {validate, validateLayers, validateGroups, compositeChain, groupState, layeredObjects, fieldRefusal, DEFAULT_LAYERS, MAX_LAYERS, create, CAPTION_PATH_KINDS, MAX_OBJECTS, PAGE_SIZE};
