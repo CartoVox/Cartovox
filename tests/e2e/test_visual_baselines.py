@@ -243,13 +243,25 @@ def _photograph_and_compare(atlas_page, screen, theme="dark"):
         page.wait_for_function('() => !state.mapDetailPending && state.mapViewportDrawing',
                                timeout=MAP_DRAW_TIMEOUT)
     if screen[0] == 'world-render':
-        assert page.locator('#render-preview-img').evaluate("""image => {
+        assert page.locator('#render-preview-img').evaluate("""(image, compact) => {
+          if (!image.complete || !image.naturalWidth) return false;
           const rect = image.getBoundingClientRect();
-          const sample = document.elementFromPoint(rect.left + rect.width / 2,
-                                                   rect.top + rect.height / 2);
-          return image.complete && image.naturalWidth > 0 && rect.width > 0 && rect.height > 0
-            && sample === image;
-        }""")
+          let {left, top, right, bottom} = rect;
+          if (compact) {
+            // The dock scrolls under the tabs and above the fixed actions.
+            // Test the exposed pixels at the screenshot's unscrolled position.
+            const pane = image.closest('.render-task-scroll');
+            if (!pane) return false;
+            const clip = pane.getBoundingClientRect();
+            left = Math.max(left, clip.left, 0);
+            top = Math.max(top, clip.top, 0);
+            right = Math.min(right, clip.right, document.documentElement.clientWidth);
+            bottom = Math.min(bottom, clip.bottom, document.documentElement.clientHeight);
+            if (right - left < 32 || bottom - top < 32) return false;
+          }
+          return right > left && bottom > top
+            && document.elementFromPoint((left + right) / 2, (top + bottom) / 2) === image;
+        }""", atlas_page.viewport['name'] == 'compact')
     compare_screen(atlas_page, name)
 
 
