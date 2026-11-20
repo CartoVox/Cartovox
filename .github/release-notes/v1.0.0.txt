@@ -1498,8 +1498,9 @@ since Delta V16.
 
 ## Writing, lore and history
 
-- Undo or redo a world rename while its atlas labels refresh. The redraw
-  follows the world's current folder.
+- Undo or redo a world rename while its atlas labels refresh. The progress
+  dock follows the redraw, and the open atlas shows the new lettering when
+  it finishes.
 - Opening Flags goes straight to the flag editor and leaves the Arms
   preview unloaded until you open Arms.
 
