@@ -204,12 +204,17 @@ def _assert_side_revealed(page, name):
     expect(heading).to_be_in_viewport()
     expect(heading).to_be_focused()
     # Not tucked under the panel's sticky top bar either.
-    covered = page.evaluate("""() => {
+    page.wait_for_function("""async () => {
+      const panel = document.getElementById('manuscript-side');
+      const start = panel.scrollTop;
+      for (let frame = 0; frame < 3; frame++) {
+        await new Promise(requestAnimationFrame);
+        if (Math.abs(panel.scrollTop - start) > 1) return false;
+      }
       const title = document.getElementById('manuscript-side-title').getBoundingClientRect();
-      const bar = document.querySelector('#manuscript-side .manuscript-side-top').getBoundingClientRect();
-      return title.top < bar.bottom - 1;
-    }""")
-    assert covered is False
+      const bar = panel.querySelector('.manuscript-side-top').getBoundingClientRect();
+      return title.top >= bar.bottom - 1 && title.bottom <= panel.getBoundingClientRect().bottom + 1;
+    }""", timeout=5000)
     assert page.evaluate("window.scrollY") == 0
 
 
@@ -228,9 +233,9 @@ def test_the_manuscript_world_panel_opens_a_dossier_in_sight(atlas_page):
         page.evaluate("""() => { const side = document.getElementById('manuscript-side');
           side.scrollTop = side.scrollHeight; }""")
         chip = page.locator("#manuscript-side-dossier [data-gazetteer-id]").last
+        previous = _side_heading(page).inner_text()
         chip.click()
-        expect(_side_heading(page)).not_to_have_text("Harbour 029")
-        expect(_side_heading(page)).to_be_in_viewport()
-        expect(_side_heading(page)).to_be_focused()
+        expect(_side_heading(page)).not_to_have_text(previous)
+        _assert_side_revealed(page, _side_heading(page).inner_text())
     finally:
         _remove_manuscript_fixture(atlas_page, book)

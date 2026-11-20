@@ -845,13 +845,16 @@
 
   /* The top of `box` that its own sticky children cover (a panel's title
      bar), so a revealed heading lands below them rather than under them. */
-  function stickyInset(box, view) {
+  function stickyInset(box, view, stickyHeader) {
     const top = box.getBoundingClientRect().top;
     let inset = 0;
     for (const child of box.children || []) {
       if (view.getComputedStyle(child).position !== 'sticky') continue;
       const rect = child.getBoundingClientRect();
-      if (rect.top - top < 1) inset = Math.max(inset, rect.bottom - top);
+      // A named header belongs at the top of this scrollport even while
+      // its sticky position is being calculated during a fresh reveal.
+      if (child === stickyHeader) inset = Math.max(inset, rect.height, rect.bottom - top);
+      else if (rect.top - top < 1) inset = Math.max(inset, rect.bottom - top);
     }
     return inset;
   }
@@ -864,14 +867,14 @@
      dossier, the new one is out of view. Only the box that holds the node
      scrolls, never the window, and it jumps rather than glides when the
      author asked for less motion. */
-  function revealNode(node, { focus = false, win = null } = {}) {
+  function revealNode(node, { focus = false, win = null, stickyHeader = null } = {}) {
     const view = win || node?.ownerDocument?.defaultView || null;
     if (!node || !view) return;
     const box = scrollParent(node, view);
     if (box) {
       const bring = () => {
         const boxRect = box.getBoundingClientRect();
-        const inset = stickyInset(box, view);
+        const inset = stickyInset(box, view, stickyHeader);
         const top = revealScrollTop({
           scrollTop: box.scrollTop, boxTop: boxRect.top + inset, boxHeight: box.clientHeight - inset,
           targetTop: node.getBoundingClientRect().top,
@@ -889,7 +892,8 @@
       // followed when its place in the box moves; the author's own
       // scrolling never moves it, so that is left alone.
       if (typeof view.ResizeObserver === 'function') {
-        const place = () => node.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+        const place = () => node.getBoundingClientRect().top - box.getBoundingClientRect().top
+          + box.scrollTop - stickyInset(box, view, stickyHeader);
         let last = place();
         const watch = new view.ResizeObserver(() => {
           if (!node.isConnected) { watch.disconnect(); return; }

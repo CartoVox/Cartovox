@@ -301,6 +301,36 @@ def test_a_dossier_opened_out_of_sight_is_scrolled_to_and_one_in_sight_is_not():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_explicit_sticky_header_is_reserved_during_dossier_reveal():
+    result = _run("""
+        function reveal(explicit, reduced, focus) {
+          const calls = [];
+          const header = { style: {position: 'sticky'},
+            getBoundingClientRect: () => ({top: 84, bottom: 130, height: 46}) };
+          const box = { style: {overflowY: 'auto'}, scrollTop: 400, clientHeight: 270,
+            scrollHeight: 1000, children: [header],
+            getBoundingClientRect: () => ({top: 80}),
+            scrollTo: options => calls.push(options) };
+          const view = { getComputedStyle: element => element.style,
+            matchMedia: () => ({matches: reduced}) };
+          const target = {parentElement: box, ownerDocument: {defaultView: view},
+            getBoundingClientRect: () => ({top: 240}),
+            setAttribute: (name, value) => calls.push([name, value]),
+            focus: options => calls.push(options)};
+          gazetteer.revealNode(target, {focus, stickyHeader: explicit ? header : null});
+          return calls;
+        }
+        return [reveal(false, false, true), reveal(true, false, true),
+                reveal(true, true, false)];
+    """)
+    assert result == [
+        [{"top": 548, "behavior": "smooth"}, ["tabindex", "-1"], {"preventScroll": True}],
+        [{"top": 498, "behavior": "smooth"}, ["tabindex", "-1"], {"preventScroll": True}],
+        [{"top": 498, "behavior": "auto"}],
+    ]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_a_characters_other_name_resolves_after_every_real_name():
     result = _run("""
       const index = { entries: [

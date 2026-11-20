@@ -52,7 +52,8 @@
        when the author opened the entry from the panel itself; a hand-over
        from the chapter (`reveal`) scrolls but leaves the caret in the prose. */
     function showTitle(focus) {
-      getGazetteerKit()?.revealNode?.(el(ids.sideTitle), { focus });
+      const stickyHeader = el(ids.side)?.querySelector?.('.manuscript-side-top');
+      getGazetteerKit()?.revealNode?.(el(ids.sideTitle), { focus, stickyHeader });
     }
 
     async function openLinkTarget(target, { reveal = false } = {}) {
