@@ -297,6 +297,8 @@
         render:()=>renderPlaces(),
       });
       let placePicking = null;
+      let placeMapPointer = null;
+      let placePointerRelease = null;
       const sizing=BriefSizing.create({escapeHtml,fetch:request,trackWork,
         host:()=>doc.getElementById?.('brief-placed-features'),rows:placeRows,
         inputs:()=>({brief:state.activeBrief,overrides:context.settingsOverrides?.() || {},planet_profile:context.planetProfile?.() || null}),
@@ -684,12 +686,52 @@
         </details>`;
       }
 
+      function placeMapNote() {
+        return placePicking
+          ? t('Click the map to move the selected area, or type it under Exact position.')
+          : t('Numbered outlines show approximate area positions; dashed areas are waiting for Apply.');
+      }
+
+      function beginPlaceMapPointer(event) {
+        if (!placePicking || event.button !== 0 || event.isPrimary === false
+            || !event.target?.closest?.('[data-place-map]')) return;
+        if (placePointerRelease !== null) cancel(placePointerRelease);
+        placePointerRelease = null;
+        placeMapPointer = event.pointerId;
+      }
+
+      function endPlaceMapPointer(event) {
+        if (event.pointerId !== placeMapPointer) return;
+        const release = () => {
+          placePointerRelease = null;
+          placeMapPointer = null;
+          if (placesRenderPending && !doc.activeElement?.closest?.('#brief-placed-features')) {
+            renderPlaces();
+          }
+        };
+        if (event.type === 'pointercancel') release();
+        // A release can be followed by the map's click in the same input
+        // task. Let it land before flushing a deferred reading.
+        else placePointerRelease = schedule(release, 0);
+      }
+
+      function selectPlaceOnMap(id) {
+        placePicking = id;
+        const host = doc.getElementById?.('brief-placed-features');
+        for (const button of host?.querySelectorAll?.('[data-place-pick]') || []) {
+          button.setAttribute('aria-pressed', String(button.dataset.placePick === id));
+        }
+        const note = host?.querySelector?.('[data-place-map-note]');
+        if (note) note.textContent = placeMapNote();
+      }
+
       function renderPlaces({background = false} = {}) {
         const host = doc.getElementById?.('brief-placed-features');
         if (!host) return;
-        // Background readings must not replace a field or button while the
-        // author is using it. Explicit area actions render their own result.
-        if (background && doc.activeElement?.closest?.('#brief-placed-features')) {
+        // A pending update must not replace a focused field or the map
+        // between a pointer press and the click it produces.
+        if (background && (placeMapPointer !== null
+            || doc.activeElement?.closest?.('#brief-placed-features'))) {
           placesRenderPending=true;return;
         }
         placesRenderPending=false;
@@ -725,9 +767,7 @@
           ${rows.length ? `<svg class="thesis-place-map" data-place-map viewBox="0 0 720 360" role="img" aria-label="Proposed and applied feature positions on the world coordinate map" data-i18n-attrs="aria-label">
             <path d="M0 180H720 M360 0V360 M180 0V360 M540 0V360 M0 90H720 M0 270H720" fill="none" stroke="currentColor" opacity=".15"/>
             <text x="6" y="20" font-size="16" fill="currentColor">90°N</text><text x="6" y="350" font-size="16" fill="currentColor">90°S · 180°W</text><text x="628" y="350" font-size="16" fill="currentColor">180°E</text>${markers}</svg>
-            <p class="side-note" role="status">${escapeHtml(placePicking
-              ? t('Click the map to move the selected area, or type it under Exact position.')
-              : t('Numbered outlines show approximate area positions; dashed areas are waiting for Apply.'))}</p>` : ''}
+            <p class="side-note" role="status" data-place-map-note>${escapeHtml(placeMapNote())}</p>` : ''}
           ${rows.map(({region, applied, evidence, reading}, index) => `<div class="thesis-place-row" data-place-id="${escapeHtml(region.id)}">
             <strong>${index + 1}. ${escapeHtml(region.name || region.text || t('Drawn area'))}</strong>
             <p class="side-note">${escapeHtml(applied ? t('Applied to generation. You can edit or remove this area.')
@@ -850,7 +890,7 @@
           return;
         }
         const pick = event.target?.closest?.('[data-place-pick]');
-        if (pick) { placePicking = pick.dataset.placePick;renderPlaces();return; }
+        if (pick) { selectPlaceOnMap(pick.dataset.placePick);return; }
         const map = event.target?.closest?.('[data-place-map]');
         const row = placeRows().find(item => item.region.id === placePicking);
         if (!map || !row) return;
@@ -2635,12 +2675,16 @@
         listen(doc.getElementById?.('settings-body'), 'input', scheduleReading);
         listen(doc.getElementById?.('header-city-maps'), 'change', scheduleReading);
         listen(doc.getElementById?.('brief-climate-zones'), 'click', onZonesClick);
+        listen(doc.getElementById?.('brief-placed-features'), 'pointerdown', beginPlaceMapPointer);
+        listen(doc, 'pointerup', endPlaceMapPointer, true);
+        listen(doc, 'pointercancel', endPlaceMapPointer, true);
         listen(doc.getElementById?.('brief-placed-features'), 'click', onPlaceClick);
         listen(doc.getElementById?.('brief-placed-features'), 'change', onPlaceChange);
         listen(doc.getElementById?.('brief-placed-features'), 'focusout', event => {
-          // Refresh a deferred reading once focus goes to another control.
-          // An unknown destination may be the map; keep its pending click intact.
-          if (placesRenderPending && event.relatedTarget && !event.relatedTarget.closest?.('#brief-placed-features')) renderPlaces();
+          // A pointer on the SVG can send focus to the main pane before
+          // releasing. Ordinary keyboard focus changes can update now.
+          if (placeMapPointer === null && placesRenderPending && event.relatedTarget
+              && !event.relatedTarget.closest?.('#brief-placed-features')) renderPlaces();
         });
         listen(doc.getElementById?.('brief-vocabulary'), 'input', filterVocabulary);
         listen(doc.getElementById?.('brief-vocabulary'), 'change', filterVocabulary);
@@ -2688,7 +2732,10 @@
         limits.dispose();
         positioning.dispose();
         sizing.dispose();
-        placesRenderPending=false;
+        placesRenderPending = false;
+        placeMapPointer = null;
+        if (placePointerRelease !== null) cancel(placePointerRelease);
+        placePointerRelease = null;
         abortStarterLoad();
         while (listeners.length) {
           const listener = listeners.pop();

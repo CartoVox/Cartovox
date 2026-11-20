@@ -933,3 +933,107 @@ def test_a_reload_puts_the_saved_land_shape_back_before_the_sheet_is_read():
                                'archetype': 'archipelago'}
     assert result['unknown']['restored'] == []
     assert result['unknown']['preset'] == 'balanced'
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_choosing_a_feature_to_place_keeps_the_map_and_controls_mounted():
+    result = _run_verbatim("""
+      const placements = [{id:'a', lat:10, lon:20}, {id:'b', lat:30, lon:40}];
+      const state = {activeBrief:{region_briefs:placements}};
+      const host = controls['brief-placed-features'] = node('brief-placed-features');
+      const status = {textContent:''};
+      const pressed = {};
+      const buttons = placements.map(({id}) => ({
+        dataset:{placePick:id},
+        setAttribute(name, value) { if (name === 'aria-pressed') pressed[id] = value; },
+        closest(selector) { return selector === '[data-place-pick]' ? this : null; },
+      }));
+      host.querySelectorAll = selector => selector === '[data-place-pick]' ? buttons : [];
+      host.querySelector = selector => selector === '[data-place-map-note]' ? status : null;
+      let repaintCount = 0;
+      Object.defineProperty(host, 'innerHTML', {set() { repaintCount++; }});
+      let click;
+      host.addEventListener = (type, handler) => { if (type === 'click') click = handler; };
+      const controller = worldBrief.create({document, state});
+      controller.init();
+      document.activeElement = buttons[0];
+      click({target:buttons[0]});
+      const first = {...pressed};
+      document.activeElement = buttons[1];
+      click({target:buttons[1]});
+      const second = {...pressed};
+      const focused = document.activeElement === buttons[1];
+      controller.dispose();
+      process.stdout.write(JSON.stringify({first, second, focused, repaintCount,
+        note:status.textContent, placements:state.activeBrief.region_briefs}));
+    """)
+    assert result["first"] == {"a": "true", "b": "false"}
+    assert result["second"] == {"a": "false", "b": "true"}
+    assert result["focused"] and result["repaintCount"] == 0
+    assert result["note"] == "Click the map to move the selected area, or type it under Exact position."
+    assert result["placements"] == [
+        {"id": "a", "lat": 10, "lon": 20}, {"id": "b", "lat": 30, "lon": 40},
+    ]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_feature_picker_defers_reading_only_until_the_pointer_or_focus_finishes():
+    result = _run_verbatim("""
+      controls['brief-thesis-reading'] = node('brief-thesis-reading');
+      const host = controls['brief-placed-features'] = node('brief-placed-features');
+      const outside = {closest:() => null};
+      const button = {dataset:{placePick:'a'},
+        closest:q => q === '[data-place-pick]' || q === '#brief-placed-features' ? button : null};
+      const map = {closest:q => q === '[data-place-map]' ? map : null};
+      const hostHandlers = {}, documentHandlers = {};
+      host.addEventListener = (type, handler) => { hostHandlers[type] = handler; };
+      document.addEventListener = (type, handler) => { documentHandlers[type] = handler; };
+      let paints = 0, release;
+      Object.defineProperty(host, 'innerHTML', {set() { paints++; }});
+      const state = {activeBrief:{region_briefs:[{id:'a', lat:10, lon:20}]}};
+      const controller = worldBrief.create({document, state,
+        fetch:async() => ({ok:true,json:async() => ({strength:'empty',cues:[],messages:[]})}),
+        setTimeout:callback => { release = callback; return 1; }});
+      controller.init();
+
+      const focusButton = () => {
+        document.activeElement = button;
+        hostHandlers.click({target:button});
+      };
+      const blur = () => {
+        document.activeElement = outside;
+        hostHandlers.focusout({relatedTarget:outside});
+      };
+      const pressMap = () => hostHandlers.pointerdown({target:map, button:0, pointerId:7});
+      (async()=>{
+        await controller.readThesis();
+        paints = 0;
+        focusButton();
+        await controller.readThesis();
+        pressMap();
+        blur();
+        const heldOnFocusout = paints;
+        documentHandlers.pointercancel({type:'pointercancel', pointerId:7});
+        const afterCancel = paints;
+
+        focusButton();
+        await controller.readThesis();
+        blur();
+        const afterKeyboardFocus = paints;
+
+        focusButton();
+        await controller.readThesis();
+        pressMap();
+        blur();
+        documentHandlers.pointerup({type:'pointerup', pointerId:7});
+        const heldOnRelease = paints;
+        release();
+        const afterRelease = paints;
+        controller.dispose();
+        process.stdout.write(JSON.stringify({
+          heldOnFocusout, afterCancel, afterKeyboardFocus, heldOnRelease, afterRelease
+        }));
+      })();
+    """)
+    assert result == {"heldOnFocusout": 0, "afterCancel": 1, "afterKeyboardFocus": 2,
+                      "heldOnRelease": 2, "afterRelease": 3}
