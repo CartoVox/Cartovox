@@ -93,3 +93,24 @@ def test_one_place_named_with_a_is_the_dungeon_not_its_only_room():
     assert _run('s.readDungeon("a crypt")')["rooms"] == 5
     brief = _run('s.readDungeon("a crypt of six rooms with two tombs and a shrine")')
     assert brief["rooms"] == 6 and brief["uses"][:4] == ["crypt", "crypt", "crypt", "shrine"]
+
+
+def test_saved_site_context_yields_repeatable_rooms_and_a_vector_grid():
+    result = _run("""(() => {
+      const ground = {realm_id: 3, wetland: true, culture_environment: "highland basin"};
+      const site = s.sitePlan('world-1', 'powers:P1', 'ruin', ground);
+      const spec = {columns: 30, canvas: 'square', unit: 'ft', cell_size: 5};
+      const plan = s.dungeon(site.brief, spec, 1000, site.seed);
+      const rooms = s.rooms.roomObjects(plan.cells, spec, 1000, {});
+      return {site, repeated: s.sitePlan('world-1', 'powers:P1', 'ruin', ground),
+        next: s.sitePlan('world-1', 'powers:P2', 'ruin', ground),
+        cave: s.sitePlan('world-1', 'caves:karst1', 'cave').cave,
+        rooms: plan.rooms.length, flooded: plan.flooded.length,
+        svg: s.siteSvg([...rooms.floors, ...rooms.walls], spec, 1000)};
+    })()""")
+    assert result["site"] == result["repeated"]
+    assert result["site"]["floor"] == "#a9a59b"
+    assert result["site"]["seed"] != result["next"]["seed"]
+    assert result["cave"]
+    assert 4 <= result["rooms"] <= 6 and result["flooded"]
+    assert "<polyline " in result["svg"] and 'fill="url(#grid)"' in result["svg"]

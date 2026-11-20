@@ -86,6 +86,7 @@ def summary(cell: Dict[str, Any], feature: Dict[str, Any]) -> Dict[str, Any]:
     biome = ecology.get("biome") or ""
     return {
         "place": feature.get("name") or "",
+        "realm_id": (cell.get("civilization") or {}).get("realm_id"),
         "category": feature.get("category") or "",
         "water": surface.get("kind") == "water",
         "biome": biome,
@@ -376,11 +377,18 @@ def _linked(identifier: str):
     from .lore_map import build_lore_overlay
 
     link = scene_links.read(identifier).get("link")
-    if not link or not link.get("feature_id"):
+    if not link or not (link.get("feature_id") or link.get("article_id")):
         raise ValueError("Link this scene to a place first: Connect scenes, then World, region and place.")
     folder, _manifest = scene_links.world(link["world_id"])
-    feature = next((row for row in build_lore_overlay(str(folder))["features"]
-                    if row["id"] == link["feature_id"]), None)
+    feature = None
+    if link.get("feature_id"):
+        feature = next((row for row in build_lore_overlay(str(folder))["features"]
+                        if row["id"] == link["feature_id"]), None)
+    elif link.get("article_id"):
+        from .gazetteer import build_gazetteer_entry
+        article = build_gazetteer_entry(str(folder), link["article_id"])
+        if article.get("site_map") and article.get("location"):
+            feature = {"name": article["name"], "category": article["kind"], **article["location"]}
     if not feature or feature.get("lat") is None:
         raise ValueError("The linked place is no longer in its world; choose it again.")
     return link, folder, feature
@@ -425,7 +433,16 @@ def read(identifier: str, season: Any = None) -> Dict[str, Any]:
     link, folder, feature = _linked(identifier)
     ground = summary(inspect_world_cell(str(folder), feature["lat"], feature["lon"]), feature)
     ground = refine(ground, _finer(folder, feature["lat"], feature["lon"]))
-    result = layout(ground, f"{link['world_id']}:{link['feature_id']}:{identifier}", season or None)
+    if link.get("article_id") and ground["realm_id"] is not None:
+        from .manifest import read_json
+        lore = read_json(str(folder / "world_lore.json"), {}) or {}
+        realm = next((row for row in (lore.get("realms") or [])
+                      if (row.get("provenance") or {}).get("realm_owner_id") == ground["realm_id"]), {})
+        culture = next((row for row in (lore.get("cultures") or [])
+                        if row.get("id") == realm.get("culture_id")), {})
+        ground["culture_environment"] = culture.get("environment")
+
+    result = layout(ground, f"{link['world_id']}:{link.get('feature_id') or link.get('article_id')}:{identifier}", season or None)
     return {"place": ground["place"], "ground": ground, **result}
 
 

@@ -1292,6 +1292,8 @@
     }
     return {init, render, persist, update, loadDocument, restoreHistory,
       objectCopies: () => objectEditor.objectCopies?.(),
+      siteSvg: () => objectEditor.siteSvg(),
+      generateSite: site => objectEditor.generateSite(site),
       selectObject: id => objectEditor.selectObject?.(id),
       moveObject: (id, dx, dy) => objectEditor.moveObject?.(id, dx, dy) || false,
       setLabelCatalog: placeEditor.setCatalog,

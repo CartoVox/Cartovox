@@ -906,7 +906,20 @@ let renderStudioDomain;
           // start, as an added map image does: unlinked until the author left
           // it, it was missing from that world's tabletop list.
           const link = Object.fromEntries(['world_id', 'region_id', 'feature_id', 'article_id'].filter(key => scope.get(key)).map(key => [key, scope.get(key)]));
-          const result = await json('/api/scenes', {name: node('scene-name').value, canvas: node('scene-canvas').value, grid, ...(link.world_id ? {link} : {})}); await openScene(result.scene);
+          const kind = scope.get('site');
+          const site = link.world_id && link.article_id && ['ruin', 'temple', 'power', 'cave'].includes(kind)
+            ? {worldId: link.world_id, articleId: link.article_id, kind} : null;
+          const result = await json('/api/scenes', {name: node('scene-name').value, canvas: node('scene-canvas').value, grid, ...(link.world_id ? {link} : {})});
+          await openScene(result.scene);
+          if (site) {
+            if (!await renderStudioDomain.generateSite(site)) {
+              status('The site layout could not be generated. The linked scene is ready to edit.');
+              return;
+            }
+            if (!await renderStudioDomain.flush()) throw Error(t('The scene has unsaved edits. Retry saving or export a recipe.'));
+            workspace.refresh();
+            isometric?.refresh();
+          }
         }, {control: button, working: 'Creating…'});
       } catch (e) { status(e.message); }
     });
@@ -1214,6 +1227,12 @@ let renderStudioDomain;
     /* The scene's picture alone, named the way Owlbear Rodeo and Roll20 read a
        square grid off a file name: its columns × rows at the end
        (city-export.js battleMapName). A hex or gridless scene keeps its name. */
+    node('scene-vtt-svg').addEventListener('click', () => {
+      const svg = renderStudioDomain.siteSvg();
+      if (!svg) { vttStatus('This scene has no rooms yet.'); return; }
+      const title = (node('scene-title').textContent || 'scene').replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'scene';
+      download(new Blob([svg], {type: 'image/svg+xml'}), `${title}.svg`);
+    });
     node('scene-vtt-png').addEventListener('click', async () => {
       const identifier = state.activeWorldId, control = node('scene-vtt-png');
       control.disabled = true;
@@ -1346,6 +1365,11 @@ let renderStudioDomain;
     node('scene-create-submit').disabled = false;
     // Make's "Set up a blank scene" (focusBlankSetup).
     if (scope.get('start') === 'blank') focusBlankSetup();
+    if (scope.get('site') && scope.get('world_id') && scope.get('article_id')) {
+      focusBlankSetup();
+      node('scene-name').value = (scope.get('name') || '').slice(0, 80);
+      node('scene-create-submit').textContent = t('Generate site map');
+    }
     if (scope.get('import') === 'image') {
       const button = node('scene-image-import').closest('label');
       button.scrollIntoView({block: 'center'}); button.focus();

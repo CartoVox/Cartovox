@@ -800,6 +800,54 @@
   /* The plan for that sentence on this scene's grid. Rooms are boxes of
      whole cells with at least a cell between them, joined nearest-first
      (a spanning tree) and once more across, so the dungeon has a loop. */
+  function siteSvg(objects, spec, height) {
+    const cell = cellOf(spec);
+    const colour = (value, fallback) => /^#[a-f0-9]{6}$/i.test(value || '') ? value : fallback;
+    const shapes = objects.flatMap(item => {
+      const x = Number(item.x) * 10, y = Number(item.y) * height / 100;
+      const size = Number(item.size) * 10;
+      if (![x,y,size].every(Number.isFinite)) return [];
+      if (isFloor(item)) {
+        const w = size * (Number(item.aspect) || 1);
+        return [`<rect x="${x-w/2}" y="${y-size/2}" width="${w}" height="${size}" fill="${colour(item.fill, '#cbbfa8')}"/>`];
+      }
+      if (isWall(item) && Array.isArray(item.points)) {
+        const points = item.points.map(([px,py]) => `${x+px*size/2},${y+py*size/2}`).join(' ');
+        return [`<polyline points="${points}" fill="none" stroke="${colour(item.stroke, '#3b3128')}" stroke-width="${Number(item.width) || 1}"/>`];
+      }
+      if (item.kind === 'door') {
+        const offset = .445 * size;
+        return [`<path d="M${-size/2},${offset}h${size}" transform="translate(${x} ${y}) rotate(${Number(item.angle)||0})" stroke="#8a6440" stroke-width="3"/>`];
+      }
+      return [];
+    });
+    if (!shapes.length) return '';
+    const grid = `<defs><pattern id="grid" width="${cell}" height="${cell}" patternUnits="userSpaceOnUse"><path d="M${cell},0H0V${cell}" fill="none" stroke="#403a33" stroke-opacity=".25"/></pattern></defs>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 ${height}">${grid}${shapes.join('')}<rect width="1000" height="${height}" fill="url(#grid)"/></svg>`;
+  }
+
+  function sitePlan(worldId, articleId, kind, ground = {}) {
+    let seed = 2166136261;
+    for (const character of `${worldId}\u001f${articleId}\u001f${ground.realm_id ?? ""}`) {
+      seed = Math.imul(seed ^ character.codePointAt(0), 16777619);
+    }
+    const rooms = 4 + (seed >>> 0) % 3;
+    const wet = ground.water || ground.wetland ? 'flooded ' : '';
+    const brief = {
+      ruin: `an ancient ${wet}ruined keep of ${rooms} rooms`,
+      temple: `a ${wet}shrine and crypt with ${rooms} rooms`,
+      power: `a ${wet}shrine and library with ${rooms} rooms`,
+    }[kind];
+    const floors = new Map([
+      ['river-valley irrigation', '#c3a57b'],
+      ['maritime / archipelagic', '#b4b9ac'],
+      ['highland basin', '#a9a59b'],
+      ['monsoon delta', '#aa9278'],
+    ]);
+    return { seed: seed >>> 0, brief, floor: floors.get(ground.culture_environment) || null,
+      cave: kind === 'cave' };
+  }
+
   function dungeon(text,spec,height,seed=1){
     const brief=readDungeon(text),{cell,cols,rows}=gridSize(spec,height),rand=seeded(seed);
     const span=(lo,hi)=>lo+Math.floor(rand()*(hi-lo+1));
@@ -855,7 +903,7 @@
     return {brief,cells,doors:[...doors.values()],rooms,flooded};
   }
 
-  return {validate,templates,layout,fit,fromGround,scaleLabel,aspect,ratio,named:Object.keys(canvases),snapToGrid,caveCells,CAVE_FLOOR,furnish,ROOM_USES,readDungeon,dungeon,
+  return {validate,templates,layout,fit,fromGround,scaleLabel,aspect,ratio,named:Object.keys(canvases),snapToGrid,caveCells,CAVE_FLOOR,furnish,ROOM_USES,readDungeon,dungeon,sitePlan,siteSvg,
     rooms:{ROOM_FLOOR,ROOM_WALL,isFloor,isWall,roomCells,layRoom,boxCells,floorRects,wallEdges,wallLines,roomObjects,
       replaceRooms,nearestEdge,edgesAlong,doorAcross,doorOn,roomStyle,roomFills}};
 }));

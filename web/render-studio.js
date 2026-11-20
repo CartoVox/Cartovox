@@ -1582,6 +1582,8 @@
         open,
         flush: () => documents?.flush() || Promise.resolve(true),
         history: commandHistory,
+        siteSvg: () => recipes?.siteSvg() || '',
+        generateSite: site => recipes?.generateSite(site),
         selectObject: id => recipes?.selectObject?.(id) || false,
         moveObject: (id, dx, dy) => recipes?.moveObject?.(id, dx, dy) || false,
         isInitialized: () => initialized,

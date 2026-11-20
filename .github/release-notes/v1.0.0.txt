@@ -1330,6 +1330,8 @@ since Delta V16.
 
 ## Campaigns and the tabletop
 
+- Generate editable scene maps from Compendium caves, ruins, temples and
+  places of power, with the site link and tabletop grid already in place.
 - After closing a session, preview and download a catch-up for one player.
   It covers their own table activity, shared events and revealed places.
 

@@ -2972,10 +2972,12 @@
        in a ruined one. Pressed again straight away, it lays another plan in
        place of the last rather than on top of it. */
     let lastDungeon = null;
-    function generateDungeon() {
-      const text = node('render-dungeon-brief')?.value || '';
+    function generateDungeon(site = null) {
+      const text = site?.brief || node('render-dungeon-brief')?.value || '';
       const spec = sceneSpec(), height = canvasHeight(), cell = 1000 / spec.columns;
-      const seed = Math.floor(Math.random() * 2147483647);
+      const seed = site?.seed ?? Math.floor(Math.random() * 2147483647);
+      let jitter = seed;
+      const random = () => ((jitter = (Math.imul(1664525, jitter) + 1013904223) >>> 0) / 4294967296);
       const plan = sceneTools.dungeon(text, spec, height, seed);
       if (!plan.rooms.length) { message(say('The grid is too small for a dungeon; give the scene more grid columns.')); return; }
       const again = lastDungeon && lastDungeon.after === objects();
@@ -2985,7 +2987,9 @@
       const applied = change(() => {
         const doors = plan.doors.map(edge => ({...roomTools.doorOn(edge, spec, height, plan.cells, studio.catalog.object_defaults),
           id: crypto.randomUUID(), layer: activeLayer}));
-        studio.appearance.objects = rebuildRooms(plan.cells, [...kept, ...doors], new Map());
+        const fills = new Map();
+        if (site?.floor) for (const room of plan.rooms) fills.set(room.id, site.floor);
+        studio.appearance.objects = rebuildRooms(plan.cells, [...kept, ...doors], fills);
         const inset = cell * .2;
         for (const box of plan.flooded) {
           const w = box.right - box.left - 2 * inset, h = box.bottom - box.top - 2 * inset, scale = Math.max(w, h) / 2;
@@ -2998,8 +3002,8 @@
         plan.rooms.forEach((room, index) => {
           const pieces = room.use ? sceneTools.furnish(room.use, room.box, cell, seed + index) : [];
           if (plan.brief.ruined) {
-            pieces.push({kind: 'rubble', x: room.box.left + (room.box.right - room.box.left) * (.2 + Math.random() * .6),
-              y: room.box.top + (room.box.bottom - room.box.top) * (.2 + Math.random() * .6), cells: 1.2, angle: Math.round(Math.random() * 360) - 180});
+            pieces.push({kind: 'rubble', x: room.box.left + (room.box.right - room.box.left) * (.2 + random() * .6),
+              y: room.box.top + (room.box.bottom - room.box.top) * (.2 + random() * .6), cells: 1.2, angle: Math.round(random() * 360) - 180});
           }
           for (const piece of pieces) {
             objects().push(newObject(piece.kind, {...stampLook(piece.kind), name: say(studio.catalog.object_symbols[piece.kind].label),
@@ -3016,6 +3020,7 @@
       const uses = plan.rooms.map(room => say(ROOM_USE_NAMES[room.use] || 'Empty').toLowerCase());
       message(say('Laid {rooms} rooms: {uses}. Generate again for another plan; Undo takes it away.',
         {rooms: plan.rooms.length, uses: uses.join(', ')}));
+      return true;
     }
     function finishRoom(cancel) {
       const value = roomDrag;
@@ -4423,14 +4428,16 @@
        cave (world/battle_ground.py cave), and render-scenes.js caveCells
        lays a new one of that kind on the grid each time, with the old
        dungeon's two rooms opening off it. */
-    async function caveLayout() {
+    async function caveLayout(seed = Math.floor(Math.random() * 2147483647)) {
+      const sceneId = state.activeWorldId;
       let place;
       try { place = await placeLayout(1); } catch (error) { message(error.message); return; }
+      if (state.activeWorldId !== sceneId) return false;
       const spec = sceneSpec(), height = canvasHeight(), kind = place.ground.kind;
-      const made = sceneTools.caveCells(spec, height, kind, Math.floor(Math.random() * 2147483647));
+      const made = sceneTools.caveCells(spec, height, kind, seed);
       const fills = new Map([['cave', sceneTools.CAVE_FLOOR[kind] || '#968e80'], ['vault1', '#c9c0ae'], ['vault2', '#c9c0ae']]);
       const sceneLayers = ['scene', 'objects', ...(lighting().enabled ? ['lighting'] : []), 'scene_grid', 'captions'];
-      change(() => {
+      const applied = change(() => {
         studio.appearance.scene.space = 'local';
         studio.appearance.scene.background = place.ground.background;
         studio.layers = [...sceneLayers];
@@ -4448,7 +4455,8 @@
         selection.clear();
         selected = '';
       }, 'lay out a cave');
-      message(place.said);
+      if (applied) message(place.said);
+      return applied;
     }
 
     async function createScene() {
@@ -4964,7 +4972,17 @@
         top: box.top / h * 100, bottom: box.bottom / h * 100, cy: box.cy / h * 100};
     }
 
-    return {init, objectCopies, keeper, render: () => render(), refresh: () => { if (!committing) render(); }, retainHistoryContext, frameOf,
+    return {init, objectCopies, keeper,
+      siteSvg: () => sceneTools.siteSvg(objects().filter(item => layerOf(item).visible), sceneSpec(), canvasHeight()),
+      async generateSite({worldId, articleId, kind}) {
+        if (kind === 'cave') return caveLayout(sceneTools.sitePlan(worldId, articleId, kind).seed);
+        const sceneId = state.activeWorldId;
+        let ground;
+        try { ground = (await placeLayout()).ground.ground; }
+        catch (error) { message(error.message); return false; }
+        if (state.activeWorldId !== sceneId) return false;
+        return generateDungeon(sceneTools.sitePlan(worldId, articleId, kind, ground));
+      }, render: () => render(), refresh: () => { if (!committing) render(); }, retainHistoryContext, frameOf,
       // Captions copy one explicitly selected ring, never a compound walk.
       captionRing(id) {
         const item=current();

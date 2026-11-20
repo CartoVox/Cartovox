@@ -5000,6 +5000,15 @@ def _power_dossier(world: _World, fid: str) -> Dict[str, Any]:
         dossier["kind_label"] = _said(LANDMARK_LABEL)
     kind = str(row.get("kind") or "")
     theme = str(row.get("theme") or "")
+    words = kind.casefold()
+    if any(word in words for word in ("cave", "cavern", "grotto")):
+        dossier["site_map"] = "cave"
+    elif any(word in words for word in ("temple", "shrine", "altar", "sanctuary")):
+        dossier["site_map"] = "temple"
+    elif "ruin" in words or "dungeon" in words:
+        dossier["site_map"] = "ruin"
+    elif magical:
+        dossier["site_map"] = "power"
     facts = [_fact(Text("Kind"), Text("{kind} ({theme} theme)", kind=kind, theme=theme) if kind and theme else kind or theme,
                    AUTHORED if authored else MEASURED)]
     area = _num(row.get("area_km2")) if row.get("area_set", True) else None
@@ -5145,6 +5154,8 @@ def _geosite_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
     name = str(site["name"])
     lat, lon = site.get("lat"), site.get("lon")
     dossier = _base(kind, fid, name, _geosite_subtitle(site), lat, lon)
+    if kind == "caves":
+        dossier["site_map"] = "cave"
     facts = [_fact(Text("Kind"), site.get("kind_label"), DERIVED, note=KIND_NOTES.get(site["kind"], ""))]
     if site.get("status"):
         facts.append(_fact(Text("State"), _STATE_WORDS.get(site["status"], site["status"]), DERIVED))
