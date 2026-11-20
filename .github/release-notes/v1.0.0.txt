@@ -1390,6 +1390,8 @@ since Delta V16.
   will be, and the Climate panel moves them on a built disc. A disc left at
   its usual settings is built exactly as before.
 
+- On a laptop, the Build step keeps the candidate map and a compact row
+  of other matches in view together.
 - Create's Build step speaks plainly. Each check reads as a sentence
   ("Largest landmass share: 29.8% (you asked for at most 55%)") rather than
   a mono "Must … measured … wanted" line, preferences say "If possible", and
@@ -1598,8 +1600,8 @@ since Delta V16.
 - The World overview is ready once its saved details load, even while
   other workspaces are still opening. Revision history stays open and
   keeps keyboard focus as the overview refreshes.
-- An empty Library shows a preview of the example world next to the button
-  that opens it.
+- On a wide screen, the empty Library shows a large map of the example
+  world and its Open button beside the ways to start your own.
 - Open Details on a Library card for build time and storage. Sorting by
   size shows the total on each card, and the resume panel keeps earlier
   builds together under Build history.

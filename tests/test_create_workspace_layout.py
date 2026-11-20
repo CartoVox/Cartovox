@@ -1927,10 +1927,11 @@ def test_choose_fits_the_laptop_without_the_sheet_scrolling(browser):
         picture = _rect(page, ".create-choose-map")
         column = _rect(page, ".create-build-preview")
         assert picture["width"] >= column["width"] - 18
-        page.locator("#create-choose-neighbours").scroll_into_view_if_needed()
-        picture, strip = _rect(page, ".create-choose-map"), _rect(page, "#create-choose-neighbours")
+        strip = _rect(page, "#create-choose-neighbours")
         foot = _rect(page, "#create-stage-build > .create-stage-foot")
-        assert strip["y"] + strip["height"] <= foot["y"], "the neighbours above the bar"
+        assert strip["y"] + strip["height"] <= min(foot["y"], column["y"] + column["height"]), (
+            "the whole candidate row is visible without scrolling the preview pane"
+        )
         assert picture["width"] == pytest.approx(picture["height"] * 2, abs=2)
         assert page.script_errors == []
     finally:

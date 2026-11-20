@@ -5923,10 +5923,50 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 
 @media (min-width: 900px) and (max-width: 1520px) and (max-height: 800px) {
 @layer workspaces {
-  /* On a short screen the map fills its column. The strip and globe
-     remain reachable by scrolling the preview pane. */
+  /* Keep the map and all of the candidate row in view on a laptop. The
+     row takes its own height so longer translated fit labels can wrap.
+     The globe and detailed checks follow in the scrollable pane. */
+  :where(body.create-workspace-ready) #tab-explorer .create-build-preview .create-choose-main {
+    display: grid;
+    grid-template-rows: minmax(140px, 1fr) auto;
+    align-items: start;
+    height: calc(100cqh - var(--space-3));
+    gap: var(--space-2);
+  }
   :where(body.create-workspace-ready) #tab-explorer .create-build-preview .create-choose-map {
-    width: 100%;
+    justify-self: center;
+    width: auto;
+    height: 100%;
+    max-height: calc(100cqw / 2);
+    max-width: 100%;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-build-preview .create-choose-strip {
+    grid-auto-columns: calc((100% - 3 * var(--space-3)) / 4);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-build-preview .create-choose-neighbour {
+    grid-template-columns: clamp(26px, 3.5vw, 54px) minmax(0, 1fr);
+    grid-template-areas: "map name" "map fit";
+    align-content: center;
+    align-items: center;
+    min-height: var(--control-h);
+    padding: var(--space-1);
+    border: 1px solid var(--rule);
+    border-radius: var(--r);
+    background: var(--sheet-2);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-build-preview .create-choose-neighbour.is-selected {
+    border-color: var(--accent-line);
+    background: var(--accent-dim);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-build-preview .create-choose-neighbour.is-selected .create-choose-neighbour-map {
+    outline-offset: 0;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-build-preview .create-choose-neighbour-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .create-build-preview .create-choose-neighbour .candidate-match-bar {
+    display: none;
   }
 }
 }

@@ -555,7 +555,7 @@
   border: 1px solid var(--rule);
   background: var(--sheet-2);
 }
-#app .library-example-entry > img {
+#app .library-example-entry > picture img {
   display: block;
   width: 100%;
   height: auto;
@@ -569,6 +569,74 @@
 @media (max-width: 760px) {
   #app .library-example-entry { grid-template-columns: minmax(0, 1fr); gap: 0; }
   #app .library-example-copy { padding: var(--space-3) var(--space-4); }
+}
+
+/* The first world and the ways to make one share the wide welcome.
+   Keep the shelf and its tools together below the creation routes. */
+@media (min-width: 1521px) {
+  #app #tab-archive[data-library-size="empty"] > .page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    grid-template-rows: max-content max-content max-content minmax(min-content, 1fr);
+    gap: 0 clamp(var(--space-5), 3vw, 88px);
+    align-items: start;
+  }
+  #app #tab-archive[data-library-size="empty"] > .page > * { grid-column: 1 / -1; }
+  #app #tab-archive[data-library-size="empty"] :is(.home-hero, .page-head, .world-collection, .trash-section) {
+    grid-column: 1;
+    margin-inline: 0;
+  }
+  #app #tab-archive[data-library-size="empty"] .home-hero {
+    grid-row: 1;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-4) var(--space-5);
+  }
+  #app #tab-archive[data-library-size="empty"] .home-start-actions {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 var(--space-4);
+  }
+  #app #tab-archive[data-library-size="empty"] .home-start-card {
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    padding: var(--space-3) var(--space-2);
+  }
+  #app #tab-archive[data-library-size="empty"] .home-start-card::before { display: none; }
+  #app #tab-archive[data-library-size="empty"] .home-start-card .icon {
+    display: block;
+    width: 20px;
+    height: 20px;
+    color: var(--ink-3);
+  }
+  #app #tab-archive[data-library-size="empty"] .home-start-card:last-child { border-bottom: 0; }
+  #app #tab-archive[data-library-size="empty"] .page-head { grid-row: 2; }
+  #app #tab-archive[data-library-size="empty"] .library-actions { flex-wrap: wrap; }
+  #app #tab-archive[data-library-size="empty"] .world-collection { grid-row: 3; }
+  #app #tab-archive[data-library-size="empty"] .trash-section { grid-row: 4; }
+  #app #tab-archive[data-library-size="empty"] #archive-grid {
+    grid-column: 2;
+    grid-row: 1 / span 4;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #app .library-example-entry {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    width: 100%;
+  }
+  #app .library-example-copy {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+    align-items: center;
+    gap: var(--space-1) var(--space-4);
+    padding: var(--space-4) var(--space-5);
+  }
+  #app .library-example-copy > p { margin: 0; }
+  #app .library-example-copy > .side-note { grid-column: 1; margin: 0; }
+  #app .library-example-copy button {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    min-height: var(--control-h);
+  }
 }
 
 /* Cards or list: two pressed-state buttons on the controls' line. */

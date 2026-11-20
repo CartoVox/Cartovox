@@ -719,7 +719,10 @@
         // behind Create's third step.
         elements.archiveGrid.innerHTML = `
           <div class="library-example-entry">
-            <img src="help/world.webp" alt="" width="720" height="270" loading="lazy" decoding="async">
+            <picture>
+              <source media="(min-width: 1521px)" srcset="title/starter-world.webp" width="4096" height="2048">
+              <img src="help/world.webp" alt="" width="720" height="270" loading="lazy" decoding="async">
+            </picture>
             <div class="library-example-copy">
               <p>${escapeHtml(t('No worlds yet.'))}</p>
               <button type="button" class="btn btn-ghost btn-sm"
