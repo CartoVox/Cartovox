@@ -352,3 +352,25 @@ def test_the_shelf_fades_offshore_and_meets_across_the_longitude_seam():
     weight = np.broadcast_to([1., .5, 0.], floor.shape)
     tone = map_tiles._sea_tone(floor, floor, "glow", shore_weight=weight)
     assert np.all(tone[:, 0] > tone[:, 1]) and np.all(tone[:, 1] > tone[:, 2])
+
+
+def test_languages_are_traced_tiles_in_the_active_projection(world):
+    from world.culture_maps import language_regions
+
+    (world / "world_summary.json").write_text(json.dumps({"names": {
+        "languages": {"C1": "norse", "C2": "celtic"}}}))
+    fields = language_regions(str(world))
+    assert fields is not None and len(fields["categories"]) == 2
+    original_classes = fields["family_grid"].tobytes()
+    before = _saved(world)
+    assert "languages" in map_tile_views.TRACED_VIEWS
+    cap = map_tiles.capability("w", str(world), "languages")
+    assert cap and not cap["terrain"]
+    kwargs = {"expected_revision": cap["revision"], "projection": "equal-earth"}
+    picture = map_tiles.render_tile(str(world), "languages", 1, 2, 0, **kwargs)
+    geography = map_tiles.render_tile(str(world), "languages", 1, 2, 0, geography=True, **kwargs)
+    with Image.open(picture) as image:
+        assert image.mode == "RGBA" and image.width == 512 + 2 * map_tiles.BLEED
+    assert "class_edges" in json.loads(geography.read_bytes())
+    assert language_regions(str(world))["family_grid"].tobytes() == original_classes
+    assert _saved(world) == before

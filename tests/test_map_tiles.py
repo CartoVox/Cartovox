@@ -437,6 +437,24 @@ def test_smoothed_class_edges_keep_every_cell_centre_and_invent_no_class():
             assert smooth[y, x] != 0
 
 
+@pytest.mark.parametrize("wrap", [False, True])
+def test_marine_biome_edges_round_the_steps_and_keep_every_cell_centre(wrap):
+    yy, xx = np.mgrid[:12, :16]
+    classes = np.where(xx <= yy, 2, np.where(xx <= yy + 2, 3, 0)).astype(np.int16)
+    before = classes.tobytes()
+    signs = [(value, map_tiles._marine_biome_sign(classes == value, wrap=wrap))
+             for value in np.unique(classes)]
+    centres = map_tiles._marine_biome_edges(classes, signs, xx, yy, wrap=wrap)
+    assert np.array_equal(classes, centres)
+    y, x = np.mgrid[:12 * 8, :16 * 8].astype(float)
+    x, y = (x + 0.5) / 8 - 0.5, (y + 0.5) / 8 - 0.5
+    nearest = classes[yy.repeat(8, 0).repeat(8, 1), xx.repeat(8, 0).repeat(8, 1)]
+    drawn = map_tiles._marine_biome_edges(nearest, signs, x, y, wrap=wrap)
+    assert np.any(drawn != nearest)
+    assert set(np.unique(drawn)) == {0, 2, 3}
+    assert classes.tobytes() == before
+
+
 def test_edge_smoothing_only_the_pixels_beside_another_class_draws_the_same_classes():
     """``_edge_smoothed`` works only on the pixels of cells beside another
     class or the coast; every pixel comes out as smoothing them all."""

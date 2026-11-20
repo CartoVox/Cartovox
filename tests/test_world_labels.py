@@ -303,3 +303,25 @@ process.stdout.write(JSON.stringify({ kept, zooms }));
     out = json.loads(result.stdout)
     assert out["kept"] == ["L1", "P1"]
     assert out["zooms"] == [1, 2, 3, 4]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="needs Node to run the browser module")
+def test_close_panning_clips_whole_names_with_halo_and_curve_clearance():
+    script = """
+const {insideCloseView} = require(process.argv[1]);
+const screen = {left:-580, top:-160};
+const viewport = {left:72, top:48, right:1440, bottom:900};
+function fits(box, bow=0) {
+  return insideCloseView({boxes:[box]}, screen, viewport, 2, bow);
+}
+console.log(JSON.stringify([
+  fits([661,250,717,268]),
+  fits([646,250,717,268]),
+  fits([653,250,707,268]),
+  fits([661,211,717,228], 4),
+  fits([661,217,717,234], 4),
+]));
+"""
+    result = subprocess.run(["node", "-e", script, str(ROOT / "web" / "map-names.js")],
+                            capture_output=True, text=True, check=True)
+    assert json.loads(result.stdout) == [True, False, False, False, True]

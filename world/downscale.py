@@ -2566,7 +2566,7 @@ def drawing_factor(result: Mapping[str, Any], pixels=None,
     return max(1, min(MAX_DRAWN_FACTOR, wanted, max(1, int(max_width) // width)))
 
 
-def _drawn(result: Mapping[str, Any], factor: int) -> Dict[str, Any]:
+def _drawn(result: Mapping[str, Any], factor: int, *, marine_biomes=False) -> Dict[str, Any]:
     """A window's fields at ``factor`` pixels a fine cell, drawn crisp.
 
     Magnified by the browser, the plate's one pixel a cell was a blur and
@@ -2655,7 +2655,7 @@ def _drawn(result: Mapping[str, Any], factor: int) -> Dict[str, Any]:
     if biome is not None:
         out["biome_id"] = _drawn_classes(np.asarray(biome, dtype=np.int64), land, drawn_land,
                                          sx, sy, nearest, origin=result.get("drawn_origin", (0, 0)),
-                                         columns=result.get("drawn_columns"))
+                                         columns=result.get("drawn_columns"), marine_biomes=marine_biomes)
     for name in ("temperature_c", "precip_mm", "flow_accumulation_km2"):
         if out[name] is not None:
             out[name] = cubic(out[name]).astype(float)
@@ -2686,7 +2686,7 @@ def _carried(classes: np.ndarray, known: np.ndarray, steps: int = 3) -> np.ndarr
 
 def _drawn_classes(classes: np.ndarray, land: np.ndarray, drawn_land: np.ndarray,
                    sx: np.ndarray, sy: np.ndarray, nearest, origin=(0, 0),
-                   columns=None) -> np.ndarray:
+                   columns=None, *, marine_biomes=False) -> np.ndarray:
     """A window's classes on a plate drawn finer than its cells, their
     edges curves between cell centres as the World map's biome tiles draw
     theirs (world/map_tiles.py _smoothed_classes), not a staircase of
@@ -2715,6 +2715,17 @@ def _drawn_classes(classes: np.ndarray, land: np.ndarray, drawn_land: np.ndarray
     sampler = _class_sampler(sx[pixels] + pad, sy[pixels] + pad, 0, width, origin=origin)
     drawn[pixels] = _smoothed_classes(padded, np.pad(land, pad, mode="edge"), drawn[pixels],
                                       drawn_land[pixels], sampler)
+    if marine_biomes:
+        # Use the World tiles' signed class edges at sea. Binary ocean
+        # coverage remains independent of which reef or shelf class wins.
+        sea_edges = pixels & ~drawn_land
+        values = np.unique(classes[~land])
+        if sea_edges.any() and values.size > 1:
+            from .map_tiles import _marine_biome_edges, _marine_biome_sign
+            offshore = _carried(classes, ~land)
+            signs = ((value, _marine_biome_sign(offshore == value, wrap=False)) for value in values)
+            drawn[sea_edges] = _marine_biome_edges(drawn[sea_edges], signs,
+                                                   sx[sea_edges], sy[sea_edges], wrap=False)
     return drawn.astype(np.int16)
 
 
@@ -2811,7 +2822,7 @@ def render_window(result: Mapping[str, Any], out_path: str,
             f"style must be one of {WINDOW_STYLES}, not {style!r}")
 
     factor = drawing_factor(result, pixels, max(max_width, MAX_DRAWN_WIDTH)) if pixels else 1
-    drawn = _drawn(result, factor)
+    drawn = _drawn(result, factor, marine_biomes=style == "biomes")
     land, elevation, kind = drawn["land"], drawn["elevation"], drawn["kind"]
     rivers = drawn["rivers"]
 
@@ -3008,6 +3019,10 @@ def render_part(result: Mapping[str, Any], out_path: str, part: Tuple[int, int, 
     if style == "rainfall_bands":
         # Its bands read the rain smoothed over half a saved cell.
         pad += int(math.ceil(1.5 * int(result.get("scale") or 1)))
+    elif style == "biomes":
+        # Marine classes can be carried three cells, then filtered over
+        # three more and sampled with two cells of bicubic support.
+        pad = max(pad, 8)
     piece, _cut, box = part_crop(result, part, factor, pad)
     drawn_width = factor * int(np.shape(piece["land"])[1])
     render_window(piece, out_path, max_width=drawn_width, style=style, pixels=drawn_width,

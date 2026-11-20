@@ -466,6 +466,11 @@ since Delta V16.
 
 ## Maps and exports
 
+- At close zoom, map names are easier to read and give way where the window
+  edge would cut them off. Biomes draws rounder reef and shelf edges, and
+  Natural colour gives its shores a clearer outline. Languages stays on its
+  saved family regions as you zoom.
+
 - On curved world maps, ocean current and wind lines reach the edge of the
   world without being cut short along straight tile boundaries.
 

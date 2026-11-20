@@ -829,6 +829,9 @@ def test_a_plate_drawn_in_parts_is_the_plate_drawn_whole(tmp_path):
               "biome_id": np.where(elevation > 1000.0, 7, np.where(elevation > 0.0, 4, 0))}
     result = ds.downscale_window(fields, bounds=(30.0, 3.0, -75.0, -42.0), scale=4, seed=3)
     height, width = np.shape(result["land"])
+    y, x = np.indices((height, width))
+    shelf = np.where(x + y > (height + width) // 2, 1, 0)
+    result["biome_id"] = np.where(result["land"], result["biome_id"], shelf)
     pixels = 4 * int(width)
     factor = ds.drawing_factor(result, pixels)
     for style in ("relief", "biomes"):
@@ -1165,3 +1168,23 @@ def test_a_failed_tile_is_asked_for_again_and_the_line_hears_when_it_cannot_come
     assert never["lost"] > 0 and never["state"]["reason"] == "failed", never
     # The 8x ground stayed under the tiles that could not come.
     assert never["plates"] > 0 and never["state"]["state"] == "sharp", never
+
+
+def test_natural_colour_sharpens_registered_coast_without_replacing_its_path(tmp_path, monkeypatch):
+    from studio_routes import world_map_reads
+    from studio_routes.parsers import JsonResponse
+    from world import dynamic_map_controls, natural_colour, sharpen_views
+
+    coast = {"kind": "coastline", "d": "M5,6 L19,22", "colour": "#364a39", "width": .7}
+    river = {"kind": "rivers", "d": "M12,8 L19,22"}
+    body = {"paths": [coast, river], "width": 400, "height": 200, "extent": [1, -1, -2, 2]}
+    monkeypatch.setattr(world_map_reads, "get_downscale_image", lambda *_: JsonResponse(body))
+    monkeypatch.setattr(dynamic_map_controls, "dynamic_map_spec", lambda *args: {})
+    monkeypatch.setattr(sharpen_views, "choices", lambda *args: {"rivers": False})
+
+    reply = world_map_reads._sharpened_land_view(
+        "world", str(tmp_path), {"kind": ["geography"]}, {}, "natural_colour")
+    assert reply.status == 200
+    assert reply.body == {**body, "paths": [
+        dict(coast, colour=natural_colour.COAST_INK, width=natural_colour.COAST_WIDTH)]}
+    assert body["paths"] == [coast, river] and coast["width"] == .7

@@ -67,7 +67,8 @@ BLEED = 2
 #: (map_tile_views.FIELD_MAPS, MEASURE_MAPS).
 #: 21: thinner glacier margins and muted shelves following the drawn coast.
 #: 22: thematic coast ink and antialiased curved projection limbs.
-VERSION = 22
+#: 23: Natural colour shore ink and traced language-family boundaries.
+VERSION = 23
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -991,7 +992,7 @@ def _coastal_biomes(source, classes, land, cell_land, sx, sy, scale, categorical
             field = source.biome_id
             offshore = _tile_views.carry_coastal_classes(field, ~cell_land)
             coast = (_tile_views.carry_coastal_classes(field, cell_land),
-                     [(value, _sign_field(offshore == value))
+                     [(value, _marine_biome_sign(offshore == value))
                       for value in np.unique(field[~cell_land])])
             source.biome_coast = coast
     ashore, marine = coast
@@ -1002,14 +1003,27 @@ def _coastal_biomes(source, classes, land, cell_land, sx, sy, scale, categorical
         y = np.broadcast_to(sy, land.shape)[sea_edge]
         if _coastline.fractal_shows(scale):
             x, y = _coastline.fractal_warp(x, y, source.columns, scale, salt=_coastline.FRACTAL_SALT)
-        best = np.full(x.shape, -np.inf, dtype=np.float32)
-        picked = classes[sea_edge].copy()
-        for value, sign in marine:
-            weight = _coastline.sample_cubic(sign, x, y)
-            picked[weight > best] = value
-            np.maximum(best, weight, out=best)
-        classes[sea_edge] = picked
+        classes[sea_edge] = _marine_biome_edges(classes[sea_edge], marine, x, y)
     return classes
+
+
+def _marine_biome_sign(cells, *, wrap=True):
+    # A reef rim can be one cell wide. Smooth farther around its corners
+    # than the coastline, but retain the class sign at every cell centre.
+    blurred = _smooth(np.where(cells, 1.0, -1.0).astype(np.float32), 0.95, wrap)
+    return np.where(cells, np.maximum(blurred, SIGN_MARGIN),
+                    np.minimum(blurred, -SIGN_MARGIN)).astype(np.float32)
+
+
+def _marine_biome_edges(nearest, signs, x, y, *, wrap=True):
+    """Round class edges without blending the colours or moving cell centres."""
+    best = np.full(x.shape, -np.inf, dtype=np.float32)
+    picked = nearest.copy()
+    for value, sign in signs:
+        weight = _coastline.sample_cubic(sign, x, y, wrap=wrap)
+        picked[weight > best] = value
+        np.maximum(best, weight, out=best)
+    return picked
 
 
 def _class_sampler(sx, sy, seed: int, columns: int, origin=(0.0, 0.0)):
@@ -1556,10 +1570,13 @@ def _draw(source, view: str, bounds: dict, options: dict):
     # Trace from these same interpolated samples so the ink matches the fill.
     lakes = (shown_lakes if view == "relief" else
              saved_lakes if options["lakes"] else np.full(size, -1.0))
-    # Give the dark sea in Biomes and Natural colour a light shore;
-    # political and language maps need dark ink against their lighter water.
-    coast_ink = "#b3bdb2" if view in ("biomes", "natural_colour") else "#344d51"
+    # Draw Natural Colour's shore on the same contour as the other views.
+    # Its shallow water and vegetation can have almost the same luminance.
+    coast_ink = "#b3bdb2" if view == "biomes" else "#344d51"
     coast_width = 1.15 if view != "relief" else .7
+    if view == "natural_colour":
+        from .natural_colour import COAST_INK, COAST_WIDTH
+        coast_ink, coast_width = COAST_INK, COAST_WIDTH
     for field, level, colour, weight, kind in () if satellite_look else (
             (shore, 0, "#364a39" if view == "relief" else coast_ink, coast_width, "coastline"),
             (lakes, 0, "#477a88", 0.65, "lakes")):

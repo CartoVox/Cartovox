@@ -2059,7 +2059,9 @@
       const s = appState();
       const view = (s.mapCatalog || []).find(row => row.id === s.activeLayer);
       const columns = Number(view?.resolution?.simulation_dimensions?.width);
-      if (!view?.resolution?.tiles || view.layout !== 'world-map' || !(columns > 0)) return 0;
+      // Language families follow saved territories. The terrain detail
+      // preview cannot infer new language boundaries between those cells.
+      if (!view?.resolution?.tiles || view.id === 'languages' || view.layout !== 'world-map' || !(columns > 0)) return 0;
       const plate = plateRectOnScreen();
       return plate ? plate.width / columns : 0;
     }

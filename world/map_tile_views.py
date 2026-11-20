@@ -64,7 +64,7 @@ VIEWS = PAINTED_VIEWS | frozenset(FLOW_VIEWS) | {"civilization"}
 #: The territories whose fills meet traced border lines (``borders``):
 #: the realms and their divisions, and the faiths, held realm by realm.
 #: The others' class edges are smoothed (``smooth_classes``).
-TRACED_VIEWS = frozenset(("realms", "states", "counties", "faiths"))
+TRACED_VIEWS = frozenset(("realms", "states", "counties", "faiths", "languages"))
 #: The views whose class edges a tile draws between cell centres.
 CLASS_EDGE_VIEWS = TRACED_VIEWS | {"sea_ice"} | CLASS_MAPS
 #: Screen pixels between one flow arrow and the next, at every zoom: the

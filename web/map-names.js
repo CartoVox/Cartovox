@@ -180,6 +180,18 @@
     return entries.filter(entry => kept.has(entry));
   }
 
+  /* The plate can extend far beyond the viewport after a pan. Use screen
+     pixels, including the letter halo and the rise of a curved sea name. */
+  function insideCloseView(shape, screen, viewport, halo, bow) {
+    if (!screen || !viewport) return true;
+    const left = viewport.left - screen.left;
+    const top = viewport.top - screen.top;
+    const right = viewport.right - screen.left;
+    const bottom = viewport.bottom - screen.top;
+    return shape.boxes.every(box => box[0] - halo >= left && box[1] - halo - bow >= top
+      && box[2] + halo <= right && box[3] + halo <= bottom);
+  }
+
   /* A frame fraction (x across from 180° W, y down from the pole) as
      degrees. */
   function fractionToLatLon(fx, fy) {
@@ -475,13 +487,18 @@
         .sort((a, b) => (a.priority - b.priority)
         || String(b.id).localeCompare(String(a.id)));
       const entries = [];
+      const close = Number(state.mapZoom) >= 4;
+      const visible = close ? node('map-viewport')?.getBoundingClientRect?.() : null;
       for (const raw of labels) {
+        const size = Number(raw.style?.size_px || 10);
         const label = { ...raw, set_zoom: setZoom,
-          style: { ...(raw.style || {}), size_px: Number(raw.style?.size_px || 10) * textScale } };
+          style: { ...(raw.style || {}), size_px: (close ? Math.max(13, size) : size) * textScale } };
         const shape = lettering.geometry?.(label, view);
         if (!shape || !shape.glyphs.length) continue;
         const lines = Array.isArray(label.lines) && label.lines.length > 1;
         if (!lines && broken(shape)) continue;
+        const bow = ARCHED.has(label.kind) ? shape.size * 0.6 : 0;
+        if (!insideCloseView(shape, screen, visible, sheet ? SHEET_HALO_PX[1] : HALO_PX[1], bow)) continue;
         entries.push({ label, shape, boxes: shape.boxes || [] });
       }
       const fragment = doc.createDocumentFragment();
@@ -771,5 +788,5 @@
     return controller.init();
   }
 
-  return { create, start, labelZoom, nameZoom, declutter, CHROME_SELECTOR, fractionToLatLon, broken, namePath, STORE_KEY, HEIGHTS_KEY, REGIONS_KEY };
+  return { create, start, labelZoom, nameZoom, declutter, insideCloseView, CHROME_SELECTOR, fractionToLatLon, broken, namePath, STORE_KEY, HEIGHTS_KEY, REGIONS_KEY };
 }));

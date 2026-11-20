@@ -488,6 +488,12 @@ def _sharpen_grid(world_dir: str):
     return sharpen_views._world_shape(world_dir)
 
 
+def _natural_coastline(paths):
+    from world.natural_colour import COAST_INK, COAST_WIDTH
+    return [dict(path, colour=COAST_INK, width=COAST_WIDTH)
+            if path["kind"] == "coastline" else path for path in paths]
+
+
 def _flat_plate(world_id: str, world_dir: str, query: Query,
                 params: Mapping[str, str]) -> RouteResponse:
     """A window's plate or lines on the World map's latitude and longitude.
@@ -530,7 +536,10 @@ def _flat_plate(world_id: str, world_dir: str, query: Query,
             raise ValueError("px must be 64 to 65536")
         pixels = 2 ** math.ceil(math.log2(asked))
         if (query_value(query, "kind", "") or "") == "geography":
-            return JsonResponse(built_geography(subject, bounds, pixels, view))
+            geography = built_geography(subject, bounds, pixels, view)
+            if view == "natural_colour":
+                geography["paths"] = _natural_coastline(geography["paths"])
+            return JsonResponse(geography)
         drawn = "" if view == "relief" else f"-{view}"
         # A part's whole plate is as wide as its lines' (asked for at the
         # whole width).
@@ -661,11 +670,14 @@ def _sharpened_land_view(world_id: str, world_dir: str, query: Query,
     chosen = sharpen_views.choices(world_dir, view, options)
     if (query_value(query, "kind", "") or "") == "geography":
         response = get_downscale_image(world_id, world_dir, {**query, "style": ["relief"]}, params)
-        if isinstance(response, JsonResponse) and response.status == 200 and not chosen["rivers"]:
-            body = dict(response.body)
-            body["paths"] = [path for path in body["paths"] if path["kind"] != "rivers"]
-            return JsonResponse(body)
-        return response
+        if not isinstance(response, JsonResponse) or response.status != 200:
+            return response
+        if chosen["rivers"] and view != "natural_colour":
+            return response
+        body = dict(response.body)
+        paths = [path for path in body["paths"] if chosen["rivers"] or path["kind"] != "rivers"]
+        body["paths"] = _natural_coastline(paths) if view == "natural_colour" else paths
+        return JsonResponse(body)
     named = json.dumps([view, chosen["variant"], chosen["season"], chosen["palette"],
                         chosen["lakes"], list(chosen["selected"]), list(chosen["look"]),
                         sharpen_views.VERSION])
