@@ -45,6 +45,23 @@ def test_a_quick_npc_keeps_one_of_the_faiths_of_the_realm_the_place_lies_in():
     assert quick_npc._faith(lore, None, random.Random(1)) == ""
 
 
+def test_a_quick_npc_defaults_to_the_faith_of_their_home_town(linked_scene):
+    import json
+
+    world, identifier = linked_scene
+    path = world / "world_lore.json"
+    lore = json.loads(path.read_text())
+    realm = lore["realms"][0]["id"]
+    lore["realm_settlements"] = {realm: [{"id": "C1", "name": "Westhaven"}]}
+    lore["religions"] = [{"name": "The Lantern Choir", "follower_realm_ids": [realm]}]
+    path.write_text(json.dumps(lore))
+    assert quick_npc.make(identifier, random.Random(3))["faith"] == "The Lantern Choir"
+
+    lore["settlements"] = [{"id": "C1", "name": "Westhaven", "faith": "The Tide Mother"}]
+    path.write_text(json.dumps(lore))
+    assert quick_npc.make(identifier, random.Random(3))["faith"] == "The Tide Mother"
+
+
 def test_an_unlinked_scene_has_no_people_to_draw_on(tmp_path, monkeypatch):
     monkeypatch.setattr(scenes, "data_root", lambda: str(tmp_path))
     identifier = scenes.create("Nowhere")["id"]

@@ -419,6 +419,74 @@ def _facts(dossier: dict, section_id: str) -> dict[str, dict]:
     return {row["label"]: row for row in section["facts"]}
 
 
+def test_settlement_faith_survives_authoring_and_inherits_again_when_cleared(world: Path):
+    from world.codex import _write_city_files
+    from world.lore_override import apply_lore_overrides, get_lore_overrides, save_lore_overrides
+    from world.manuscript.characters import create_character, list_characters
+    from world.search_index import build_index, search
+    from world.vault_sync import plan_generated
+
+    lore_path = world / "world_lore.json"
+    base = json.loads(lore_path.read_text())
+    summary = json.loads((world / "world_summary.json").read_text())
+    base["realm_settlements"] = {"realm_1": [{"id": "C1", "name": "Highport"}]}
+    base["religions"].append({"id": "religion_2", "name": "The Lantern Choir",
+                              "follower_realm_ids": ["realm_1"]})
+    generated = world / "codex" / "_generated" / "cities"
+    page_path = generated / "Highport.md"
+
+    def publish(faith):
+        overrides = {"settlements": {"C1": {"faith": faith}}}
+        save_lore_overrides(str(world), overrides)
+        lore = apply_lore_overrides(base, get_lore_overrides(str(world)), summary["names"])
+        _write(lore_path, lore)
+        _write_city_files(str(generated), lore, summary, {"by_id": {}})
+        dossier = build_gazetteer_entry(str(world), "cities:C1")
+        index = build_index(str(world.parent), [WORLD_ID])
+        return lore, dossier, index, page_path.read_text()
+
+    def town_matches(index, faith):
+        matches = search(index, faith)
+        return any(row["title"] == "Highport" and row["kind"] == "settlement"
+                   for row in matches["results"])
+
+    inherited, dossier, index, page = publish("")
+    faith = _facts(dossier, "place")["Faith"]
+    assert (faith["value"], faith["status"]) == ("The Lantern Choir", "derived")
+    assert town_matches(index, "Lantern Choir")
+    assert not town_matches(index, "Faith question")
+    assert "## Faith\n\nThe Lantern Choir" in page
+    assert not inherited.get("settlements")
+    assert not plan_generated("codex/cities/Highport.md", page, page, inherited, summary)["changes"]
+    edited = page.replace("The Lantern Choir", "The Tide Mother")
+    changes = plan_generated("codex/cities/Highport.md", page, edited, inherited, summary)["changes"]
+    assert [(row["bucket"], row["key"], row["field"], row["new"]) for row in changes] == [
+        ("settlements", "C1", "faith", "The Tide Mother")]
+
+    _, dossier, index, page = publish(changes[0]["new"])
+    faith = _facts(dossier, "written")["Faith"]
+    assert (faith["value"], faith["status"]) == ("The Tide Mother", "authored")
+    assert "Faith" not in _facts(dossier, "place")
+    assert town_matches(index, "Tide Mother")
+    assert not town_matches(index, "Lantern Choir")
+    assert "## Faith\n\nThe Tide Mother" in page
+    assert create_character(str(world), "Mara", {"home": "cities:C1"})["fields"]["faith"] == "The Tide Mother"
+
+    base["religions"][-1]["name"] = "The Morning Choir"
+    cleared, dossier, index, page = publish(" ")
+    assert not cleared.get("settlements")
+    assert _facts(dossier, "place")["Faith"]["value"] == "The Morning Choir"
+    assert town_matches(index, "Morning Choir")
+    assert not town_matches(index, "Tide Mother")
+    assert "## Faith\n\nThe Morning Choir" in page
+    assert create_character(str(world), "Tara", {"home": "highport"})["fields"]["faith"] == "The Morning Choir"
+    assert create_character(
+        str(world), "Eira", {"home": "Highport", "faith": "The Wind Court"},
+    )["fields"]["faith"] == "The Wind Court"
+    assert next(row for row in list_characters(str(world)) if row["id"] == "Mara")[
+        "fields"]["faith"] == "The Tide Mother"
+
+
 def test_settlement_dossier_gathers_place_name_people_roads_and_story(world: Path):
     before = _hashes(world)
     dossier = build_gazetteer_entry(str(world), "cities:C1")
