@@ -564,65 +564,95 @@
 /* ==========================================================================
    Atlas: the CartoVox 1.0 look (the default from 1.0)
 
-   Night is a deep navy sheet under brass, the Midnight atlas direction
-   with its glare taken off: every chrome surface is blended a fifth of the
-   way toward a slightly warm charcoal of the same lightness, so it reads
-   as ink-blue paper rather than a lit screen (test_theme_tokens caps how
-   far the blue may lead). Day is parchment with an ink-navy action colour,
-   so the two read as one atlas. Delta's look stays as Delta Dark / Delta
-   Light (cartovox-dark and parchment-light above), and 'system' resolves
-   to the Atlas pair.
+   Atlas Dark is Delta Dark taken deeper: every chrome surface, line and
+   the map stage is Delta's own colour blended 30% toward black, so it
+   keeps Delta's hue, inks and gold and reads blacker. Atlas Day is
+   parchment with an ink-navy action colour and the map on paper. Both
+   share the engraved type and square geometry. Delta's look stays as
+   Delta Dark / Delta Light (cartovox-dark and parchment-light above), and
+   'system' resolves to the Atlas pair.
 
-   Three blocks: one per theme with the chrome colours, and one both share
-   with the instruments (the cards and scrims over the map, navy in both
-   themes), the type and the geometry. By day the map's surround is paper;
-   at night it is the navy sheet; a faint ruled grid lies on both.
+   Each theme has its chrome block and its own instruments block (the
+   cards and scrims over the map, dark in both: Delta's deepened at night,
+   navy by day); one block both share carries the type and geometry.
    ========================================================================== */
 
 @layer theme {
 :root[data-app-theme="atlas-dark"] {
-  --desk:        #081021;
-  --desk-grid:   rgba(170, 184, 210, .07);
-  --desk-tile:   url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><path d='M80 72v16M72 80h16' stroke='rgba(220,180,102,.16)' stroke-width='1'/><circle cx='80' cy='80' r='3.5' fill='none' stroke='rgba(220,180,102,.12)'/></svg>");
-  --sheet:       #0e182e;
-  --sheet-2:     #131f37;
-  --sheet-3:     #1a2842;
-  --sheet-4:     #21314f;
-  --well:        #0b1428;
-  --rule:        rgba(170, 184, 210, .12);
-  --rule-2:      rgba(170, 184, 210, .22);
-  --neat:        rgba(220, 180, 102, .34);
-  --ink:         #efe9db;
-  --ink-2:       #c6c2b6;
-  --ink-3:       #a3a8b6;
-  --ink-inverse: #0a0f1d;
-  --brass:       #dcb466;
-  --brass-hi:    #efcd8a;
-  --brass-edge:  #9c7b36;
-  --brass-dim:   rgba(220, 180, 102, .14);
-  --brass-line:  rgba(220, 180, 102, .5);
-  --accent-secondary: #dcb466;
-  --plate:       #a5bfe2;
-  --plate-dim:   rgba(165, 191, 226, .14);
-  --stamp:       #e8866c;
-  --danger:      #ef9a92;
-  --warning:     #ebbc85;
-  --ok:          #8acb9e;
+  --desk:        #06080d;
+  --desk-grid:   rgba(112, 125, 144, .075);
+  --desk-tile:   url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><path d='M80 73v14M73 80h14' stroke='rgba(112,125,144,.16)' stroke-width='1'/></svg>");
+  --sheet:       #0d0f15;
+  --sheet-2:     #10141b;
+  --sheet-3:     #151922;
+  --sheet-4:     #191e28;
+  --well:        #080a0e;
+  --rule:        rgba(150, 155, 164, .10);
+  --rule-2:      rgba(150, 155, 164, .18);
+  --neat:        rgba(150, 155, 164, .24);
+  --ink:         #e9ecf1;
+  --ink-2:       #b6bdc9;
+  --ink-3:       #8d95a3;
+  --ink-inverse: #14171d;
+  --brass:       #d6ad57;
+  --brass-hi:    #ecc878;
+  --brass-edge:  #9a7a33;
+  --brass-dim:   rgba(214, 173, 87, .13);
+  --brass-line:  rgba(214, 173, 87, .48);
+  --accent-secondary: #d6ad57;
+  --plate:       #8fbbe0;
+  --plate-dim:   rgba(143, 187, 224, .14);
+  --stamp:       #de6b52;
+  --danger:      #e08b86;
+  --warning:     #e6b07f;
+  --ok:          #7cbd8f;
   --focus-ring:  var(--brass);
   --shadow-ink:  #000;
-  --shadow-sheet: 0 1px 0 rgba(0, 0, 0, .4), 0 14px 36px -14px rgba(0, 0, 0, .75);
+  --shadow-sheet: 0 1px 0 rgba(0, 0, 0, .4), 0 12px 32px -14px rgba(0, 0, 0, .75);
   --shadow-instrument: 0 10px 28px -12px rgba(0, 0, 0, .8);
   --shadow-1: none;
   --shadow-2: var(--shadow-instrument);
   --shadow-3: var(--shadow-sheet);
-  --surface-veil:     rgba(220, 180, 102, .02);
-  --surface-recessed: rgba(8, 16, 33, .6);
-  --overlay-scrim:    rgba(8, 16, 33, .72);
-  --bar-scrim:        rgba(14, 24, 46, .97);
-  --scroll-thumb:       rgba(170, 184, 210, .16);
-  --scroll-thumb-hover: rgba(170, 184, 210, .3);
-  --chrome-texture: radial-gradient(ellipse at 100% 0%, rgba(110, 130, 175, .07), transparent 65%);
-  --map-canvas:  #0c152a;
+  --surface-veil:     rgba(255, 255, 255, .015);
+  --surface-recessed: rgba(6, 8, 13, .55);
+  --overlay-scrim:    rgba(3, 4, 7, .66);
+  --bar-scrim:        rgba(13, 15, 21, .97);
+  --scroll-thumb:       rgba(150, 155, 164, .14);
+  --scroll-thumb-hover: rgba(150, 155, 164, .26);
+  --chrome-texture: none;
+  --map-canvas:  #07090d;
+}
+
+/* Atlas Dark's instruments: Delta's dock, deepened with the rest. */
+:root:is([data-app-theme="atlas-dark"]) {
+  --dock-ink:         #e9ecf1;
+  --dock-ink-2:       #b6bdc9;
+  --dock-ink-3:       #8d95a3;
+  --dock-ink-inverse: #14171d;
+  --dock-accent:      #d6ad57;
+  --dock-accent-hi:   #ecc878;
+  --dock-accent-dim:  rgba(214, 173, 87, .13);
+  --dock-accent-line: rgba(214, 173, 87, .48);
+  --dock-danger:      #e08b86;
+  --dock-warning:     #e6b07f;
+  --dock-info:        #8fbbe0;
+  --dock-ok:          #7cbd8f;
+  --dock-line:        rgba(150, 155, 164, .10);
+  --dock-line-strong: rgba(150, 155, 164, .18);
+  --dock-surface:     rgba(7, 8, 12, .92);
+  --dock-panel:       rgba(13, 14, 17, .95);
+  --dock-bg:          #0d0f15;
+  --dock-bg-sunken:   #06080d;
+  --dock-bg-raised:   #10141b;
+  --dock-bg-panel:    #10141b;
+  --dock-bg-hover:    #151922;
+  --dock-bg-active:   #191e28;
+  --map-scrim:        rgba(13, 14, 18, .96);
+  --map-scrim-strong: rgba(7, 8, 9, .85);
+  --map-scrim-soft:   rgba(7, 8, 9, .8);
+  --map-scrim-thin:   rgba(7, 8, 9, .7);
+  --map-scrim-veil:   rgba(7, 8, 9, .62);
+  --map-dim:          rgba(4, 6, 8, .36);
 }
 
 :root[data-app-theme="atlas-light"] {
@@ -672,9 +702,8 @@
   --map-canvas:  #d7cab0;
 }
 
-/* Shared by both Atlas themes: the instruments (fixed navy night), the
-   engraved geometry and the serif voice. */
-:root:is([data-app-theme="atlas-dark"], [data-app-theme="atlas-light"]) {
+/* Atlas Day's instruments: the navy sheet it was approved with. */
+:root:is([data-app-theme="atlas-light"]) {
   --dock-ink:         #efe9db;
   --dock-ink-2:       #c6c2b6;
   --dock-ink-3:       #a3a8b6;
@@ -703,6 +732,10 @@
   --map-scrim-thin:   rgba(8, 16, 33, .76);
   --map-scrim-veil:   rgba(8, 16, 33, .66);
   --map-dim:          rgba(4, 8, 18, .36);
+}
+
+/* Shared by both Atlas themes: the engraved geometry and the serif voice. */
+:root:is([data-app-theme="atlas-dark"], [data-app-theme="atlas-light"]) {
   --heading-face:    var(--serif);
   --heading-weight:  560;
   --heading-page:    var(--text-5xl);
@@ -721,10 +754,10 @@
   --display: var(--serif);
 }
 :where(:root):not(:has(> .scene-page))[data-app-theme="atlas-dark"] {
-  --tip-bg: #f1ead9;
-  --tip-ink: #121a2c;
-  --graticule: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'><path d='M0 .5H48M.5 0V48' fill='none' stroke='rgba(170,184,210,.045)' stroke-width='1'/></svg>");
-  --map-stage-art: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'><path d='M0 .5H72M.5 0V72' fill='none' stroke='rgba(220,180,102,.075)' stroke-width='1'/></svg>");
+  --tip-bg: #f3f0e8;
+  --tip-ink: #1b1d22;
+  --graticule: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'><path d='M0 .5H48M.5 0V48' fill='none' stroke='rgba(255,255,255,.025)' stroke-width='1'/></svg>");
+  --map-stage-art: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'><path d='M0 .5H72M.5 0V72' fill='none' stroke='rgba(214,173,87,.06)' stroke-width='1'/></svg>");
 }
 :where(:root):not(:has(> .scene-page))[data-app-theme="atlas-light"] {
   --tip-bg: #161a26;

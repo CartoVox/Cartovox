@@ -64,7 +64,7 @@
 
   /* Browser chrome follows the selected built-in palette. */
   const THEME_COLORS = Object.freeze({
-    'atlas-dark': '#0e182e',
+    'atlas-dark': '#0d0f15',
     'atlas-light': '#f6efdf',
     'cartovox-dark': '#131417',
     'parchment-light': '#f4ece0',
@@ -78,7 +78,7 @@
     appearance: Object.freeze({
       // Follows the system's light or dark setting (1.0): a Mac in light
       // mode opens on Atlas Day. With no preference known it resolves
-      // to Atlas Night (resolveTheme).
+      // to Atlas Dark (resolveTheme).
       theme: 'system',
       language: 'en',
       density: 'comfortable',
@@ -1443,7 +1443,7 @@
       if (note) {
         note.textContent = prefs.appearance.theme === 'system'
           ? t('Currently {theme}', { theme: t(controller.resolvedTheme() === 'atlas-light'
-            ? 'Atlas Day' : 'Atlas Night') })
+            ? 'Atlas Day' : 'Atlas Dark') })
           : '';
       }
     }

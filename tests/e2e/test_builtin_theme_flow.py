@@ -9,7 +9,7 @@ from playwright.sync_api import expect
 pytestmark = pytest.mark.e2e
 
 PALETTES = [
-    ("atlas-dark", "#0e182e", "dark"),
+    ("atlas-dark", "#0d0f15", "dark"),
     ("atlas-light", "#f6efdf", "light"),
     ("abyssal-cartographer", "#061820", "dark"),
     ("ember-forge", "#191511", "dark"),

@@ -6,8 +6,8 @@ since Delta V16.
 
 ## Settings and the app
 
-- CartoVox has a new look, Atlas. At night it is a soft deep navy with
-  brass, calmer than a bright screen blue. By day it is parchment with
+- CartoVox has a new look, Atlas. Atlas Dark is the Delta dark look made
+  deeper and blacker, with the same gold. Atlas Day is parchment with
   ink-blue buttons, and the map sits on paper. Titles are set in engraved
   capitals. CartoVox follows your computer's light or dark setting between
   the two. The Delta look is still in Settings as Delta Dark and Delta

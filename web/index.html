@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="atlas-session-token" content="__ATLAS_SESSION_TOKEN__">
   <title>CartoVox</title>
-  <meta name="theme-color" content="#0e182e">
+  <meta name="theme-color" content="#0d0f15">
   <!-- Recovery must load with the document: another external script cannot
        report its own failed download. Keep its controls independent of the
        dashboard controllers and stylesheets. -->
@@ -34,7 +34,7 @@
     html[data-scene-world-return="pending"] #scene-return-loading {
       position: fixed; inset: 0; z-index: 1000;
       display: grid; place-items: center;
-      background: #0e182e; color: #efe9db;
+      background: #0d0f15; color: #e9ecf1;
       font: 600 16px/1.5 system-ui, sans-serif;
     }
     html[data-app-theme="atlas-light"][data-scene-world-return="pending"] #scene-return-loading {
@@ -135,7 +135,7 @@
       var UNIT_SYSTEMS = ['metric', 'imperial'];
       var EXPLANATIONS = ['folded', 'always'];
       var THEME_COLORS = {
-        'atlas-dark': '#0e182e', 'atlas-light': '#f6efdf', 'cartovox-dark': '#131417',
+        'atlas-dark': '#0d0f15', 'atlas-light': '#f6efdf', 'cartovox-dark': '#131417',
         'parchment-light': '#f4ece0', 'abyssal-cartographer': '#061820', 'ember-forge': '#191511', 'sage-observatory': '#f0ead8'
       };
       function pick(allowed, value, fallback) {

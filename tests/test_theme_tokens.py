@@ -221,9 +221,13 @@ def _tokens(theme="cartovox-dark"):
         overrides = DESIGN[start:DESIGN.index("\n}", start)]
         for match in re.finditer(r"(--[\w-]+):\s*([^;]+);", overrides):
             values[match.group(1)] = match.group(2).strip()
-        shared = _direction_marker(theme)
-        if shared:
-            start = DESIGN.index(shared)
+        # A pair's shared block (type, geometry), then the theme's own
+        # instruments block, when it has them.
+        instruments = f':root:is([data-app-theme="{theme}"]) {{'
+        for marker in (_direction_marker(theme), instruments):
+            if not marker or marker not in DESIGN:
+                continue
+            start = DESIGN.index(marker)
             overrides = DESIGN[start:DESIGN.index("\n}", start)]
             for match in re.finditer(r"(--[\w-]+):\s*([^;]+);", overrides):
                 values[match.group(1)] = match.group(2).strip()
@@ -615,23 +619,28 @@ class AtlasTests(unittest.TestCase):
         start = DESIGN.index(THEME_SELECTORS[theme])
         return DESIGN[start:DESIGN.index("\n}", start)]
 
-    def test_both_themes_of_a_direction_share_one_set_of_instruments(self):
-        for dark, light in DIRECTIONS.values():
-            night, day = _tokens(dark), _tokens(light)
-            for token in DOCK_INKS + DOCK_FILLS + DOCK_TINTS + (
-                    "--dock-line", "--dock-surface", "--dock-panel",
-                    "--map-scrim", "--map-scrim-strong"):
-                self.assertEqual(night[token], day[token], f"{light}: {token}")
+    def test_atlas_dark_is_delta_dark_deepened(self):
+        # Owner: "Delta dark as Atlas dark, with some black" -- each chrome
+        # surface is Delta's own colour taken 30% toward black.
+        delta, atlas = _tokens(), _tokens("atlas-dark")
+        for token in ("--desk", "--sheet", "--sheet-2", "--sheet-3", "--sheet-4",
+                      "--well", "--map-canvas"):
+            for before, after in zip(_rgb(delta[token], delta), _rgb(atlas[token], atlas)):
+                self.assertLessEqual(abs(after - round(before * .7)), 1, token)
+        for token in ("--ink", "--ink-2", "--ink-3", "--brass", "--plate"):
+            self.assertEqual(atlas[token], delta[token], f"{token} stays Delta's")
 
-    def test_the_instruments_are_the_directions_own_night_ramp(self):
-        for dark, _light in DIRECTIONS.values():
+    def test_the_instruments_stay_dark_and_the_night_wears_its_own(self):
+        for dark, light in DIRECTIONS.values():
+            for theme in (dark, light):
+                tokens = _tokens(theme)
+                self.assertLess(_luminance(_rgb(tokens["--dock-bg"], tokens)), .03,
+                                f"{theme}: the instruments must stay dark")
             tokens = _tokens(dark)
             for token in DOCK_FILLS:
                 themed = token.replace("--dock-", "--", 1)
                 self.assertEqual(_rgb(tokens[token], tokens),
                                  _rgb(tokens[themed], tokens), f"{dark}: {token}")
-            self.assertLess(_luminance(_rgb(tokens["--dock-bg"], tokens)), .03,
-                            f"{dark}: the instruments must stay dark")
 
     def test_each_day_theme_is_designed_rather_than_inherited(self):
         for _dark, light in DIRECTIONS.values():
