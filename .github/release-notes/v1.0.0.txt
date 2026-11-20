@@ -1498,6 +1498,9 @@ since Delta V16.
 
 ## Writing, lore and history
 
+- The Chronicle keeps the relief map in view while a history run prepares
+  its new borders, so the present-day realm map does not flash in between.
+
 - Adding the first dated era or event unlocks the Chronicle’s year selector
   for keyboard and screen reader users.
 - Undo or redo a world rename while its atlas labels refresh. The progress

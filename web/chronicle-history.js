@@ -402,6 +402,7 @@
     async function run(variant = Number(data.status?.params?.variant || 0)) {
       if (!state.activeWorldId || data.running) return;
       const worldId = state.activeWorldId;
+      const ticket = ++data.polling;
       const body = params(variant);
       data.running = true;
       runWorld = worldId;
@@ -410,15 +411,21 @@
       try {
         await getJson(worldUrl('history/run'), {method: 'POST', headers: {'Content-Type': 'application/json'},
                                                  body: JSON.stringify(body)});
-        poll(worldId, ++data.polling);
+        if (ticket === data.polling) poll(worldId, ticket);
       } catch (error) {
-        data.running = false;
-        render();
-        if (state.activeWorldId === worldId) {
+        if (ticket === data.polling && state.activeWorldId === worldId) {
           setStatus(error.message, true);
-          redraw();
         }
+        finishRun(worldId, ticket);
       }
+    }
+
+    function finishRun(worldId, ticket) {
+      if (ticket !== data.polling) return;
+      data.running = false;
+      runWorld = null;
+      render();
+      if (state.activeWorldId === worldId) redraw();
     }
 
     function setProgress(percent, text) {
@@ -433,11 +440,11 @@
     function poll(worldId, ticket) {
       setTimer(async () => {
         const current = () => ticket === data.polling && state.activeWorldId === worldId;
-        if (!current()) { data.running = false; render(); return; }
         let continued = false;
         try {
+          if (!current()) return;
           const job = await getJson(`/api/generate/status?world_id=${encodeURIComponent(worldId)}&since=0`);
-          if (!current()) { data.running = false; render(); return; }
+          if (!current()) return;
           if (job.kind && job.kind !== 'living_history') throw new Error(t('Another job is running on this world'));
           if (job.status === 'running' || job.status === 'queued') {
             setProgress(Number(job.progress) || 0, (job.current_step && (globalThis.AtlasInterfaceLanguage?.say?.(job.i18n?.current_step, job.current_step) ?? job.current_step)) || t('Running…'));
@@ -459,11 +466,7 @@
         } catch (error) {
           if (current()) setStatus(error.message, true);
         } finally {
-          if (!continued && ticket === data.polling) {
-            data.running = false;
-            render();
-            if (current()) redraw();
-          }
+          if (!continued) finishRun(worldId, ticket);
         }
       }, 450);
     }
@@ -599,6 +602,8 @@
         target.removeEventListener?.(type, handler);
       }
       data.polling += 1;
+      data.running = false;
+      runWorld = null;
     }
 
     return Object.freeze({init, dispose, load, render, markup, active, range, running, trace, clearWhy, run, cancel,

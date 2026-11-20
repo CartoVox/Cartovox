@@ -182,3 +182,43 @@ def test_run_keeps_its_world_active_through_the_completed_readbacks(outcome):
     else:
         assert result[2:-2] == []
     assert result[-2:] == [["redraw", False], ["settled", False]]
+
+
+@pytest.mark.parametrize("waiting_for_status", [False, True])
+def test_disposed_poll_cannot_clear_a_new_worlds_run(waiting_for_status):
+    result = _run("""
+      return (async () => {
+        const world = {activeWorldId: 'before'};
+        const timers = [];
+        let releaseStatus;
+        let statusRequests = 0;
+        const blockedStatus = new Promise(resolve => { releaseStatus = resolve; });
+        const answer = value => ({ok: true, json: async () => value});
+        const controller = history.create({
+          state: world,
+          document: {getElementById: () => null},
+          setTimeout: callback => timers.push(callback),
+          fetch: async url => {
+            if (url.endsWith('/history/run')) return answer({status:'started'});
+            if (url.startsWith('/api/generate/status')) {
+              statusRequests++;
+              await blockedStatus;
+              return answer({kind:'living_history', status:'cancelled'});
+            }
+            throw new Error(url);
+          },
+        });
+        await controller.run();
+        const oldPoll = timers.shift();
+        const oldAnswer = WAITING ? oldPoll() : null;
+        controller.dispose();
+        const disposed = controller.running();
+        world.activeWorldId = 'after';
+        await controller.run();
+        releaseStatus();
+        await (oldAnswer || oldPoll());
+        return {disposed, newRun:controller.running(), queued:timers.length, statusRequests};
+      })();
+    """.replace("WAITING", json.dumps(waiting_for_status)))
+    assert result == {"disposed": False, "newRun": True, "queued": 1,
+                      "statusRequests": int(waiting_for_status)}
