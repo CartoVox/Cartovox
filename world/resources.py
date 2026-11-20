@@ -171,11 +171,29 @@ class GeologicalResources:
         self.glaciation = glaciation
         self.noise = Noise3D(int(cfg.seed) + 99173)
 
-    def _texture(self, offset, frequency=6.5):
+    def _texture(self, offset, frequency=6.5, *, shelf=None):
+        """Sample only where the prospectivity uses this texture.
+
+        Every onshore result is masked to land. The only intermediate
+        onshore value used to find an offshore setting is also read on
+        land (the basins that feed the shelf). The offshore term multiplies
+        by its existing shelf mask before it applies the texture.
+        """
+        if shelf is None:
+            mask, points = self._land_texture
+        else:
+            mask, points = shelf, self.g.xyz[shelf]
+        if not points.size:
+            return np.ones(self.land.shape)
         value = self.noise.fbm(
-            self.g.xyz, octaves=4, freq=frequency, lacunarity=2.03,
+            points, octaves=4, freq=frequency, lacunarity=2.03,
             gain=0.50, offset=float(offset))
-        return np.clip(0.82 + 0.24 * value, 0.58, 1.08)
+        value = np.clip(0.82 + 0.24 * value, 0.58, 1.08)
+        if mask is None:
+            return value
+        texture = np.ones(self.land.shape)
+        texture[mask] = value
+        return texture
 
     def _distance(self, mask):
         return jump_flood_distance(self.g, np.asarray(mask, dtype=bool))[0]
@@ -345,7 +363,7 @@ class GeologicalResources:
         offshore = shelf * np.maximum.reduce([
             fed * (0.55 + 0.45 * passive),
             0.8 * self._reach(btype == RIFT, 320.0),
-            0.85 * self._reach(great_rivers, 380.0)]) * self._texture(289.0, 5.6)
+            0.85 * self._reach(great_rivers, 380.0)]) * self._texture(289.0, 5.6, shelf=shelf)
 
         return {
             "uranium": uranium,
@@ -610,6 +628,11 @@ class GeologicalResources:
     def run(self):
         if not bool(getattr(self.cfg, "resource_model_enabled", True)):
             return self._empty()
-        self._derive()
+        self._land_texture = ((None, self.g.xyz) if self.land.all()
+                              else (self.land, self.g.xyz[self.land]))
+        try:
+            self._derive()
+        finally:
+            del self._land_texture
         self._summarize()
         return self

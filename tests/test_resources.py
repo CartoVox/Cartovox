@@ -1,5 +1,6 @@
 """Regression tests for causal geological resource prospectivity."""
 
+from contextlib import nullcontext
 import os
 import tempfile
 from dataclasses import replace
@@ -7,6 +8,7 @@ from types import SimpleNamespace
 
 import numpy as np
 from PIL import Image
+import pytest
 
 from world.biomes import BIOME_INDEX
 from world.cell_inspector import inspect_world_cell
@@ -98,6 +100,63 @@ def test_resource_provinces_are_deterministic_bounded_and_geological():
         float(first.copper_potential[shield].mean())
     assert len(np.unique(first.primary_id[first.land])) >= 4
     assert first.summary["high_prospectivity_land_share"] > 0.0
+
+
+@pytest.mark.parametrize("edge", [None, "sea", "wrap"])
+@pytest.mark.parametrize("numpy_only", [False, True])
+def test_resource_textures_skip_unused_cells_without_changing_saved_results(edge, numpy_only):
+    from world import grid_kernel
+    from world.planar_grid import PlanarGrid
+
+    class DenseResources(GeologicalResources):
+        def _texture(self, offset, frequency=6.5, *, shelf=None):
+            value = self.noise.fbm(
+                self.g.xyz, octaves=4, freq=frequency, lacunarity=2.03,
+                gain=0.50, offset=float(offset))
+            return np.clip(0.82 + 0.24 * value, 0.58, 1.08)
+
+    grid, cfg, elevation, land, tec, climate, hyd, surface, ice, *_ = synthetic_resource_world(48, 24)
+    if edge is not None:
+        grid = PlanarGrid(grid.w, grid.h, 85.0, edge=edge)
+    # Place shallow sea and land beside each other and across the join.
+    land[:, 0] = False
+    land[:, -1] = True
+    elevation[:, 0] = -85.0
+    elevation[:, -1] = 110.0
+    tec.btype[:, 0] = RIFT
+    # Let the same instance see a new wet/dry border on the second run.
+    args = (grid, cfg, elevation, land, tec, climate, hyd, surface)
+    narrow = GeologicalResources(*args, glaciation=ice)
+    sampled = []
+    fbm = narrow.noise.fbm
+
+    def count_points(xyz, **kwargs):
+        sampled.append(xyz.size // 3)
+        return fbm(xyz, **kwargs)
+
+    narrow.noise.fbm = count_points
+    with grid_kernel.numpy_only() if numpy_only else nullcontext():
+        for changes in (False, True):
+            if changes:
+                land[0, 0] = True
+                elevation[0, 0] = 120.0
+                land[1, -1] = False
+                elevation[1, -1] = -90.0
+                tec.btype[1, -1] = RIFT
+            sampled.clear()
+            expected = DenseResources(*args, glaciation=ice).run()
+            actual = narrow.run()
+            assert actual.summary == expected.summary
+            for field in ("primary_id", "prospectivity", "diversity", "early_primary_id",
+                          "early_prospectivity", "development_potential"):
+                assert getattr(actual, field).tobytes() == getattr(expected, field).tobytes()
+            for key, result in expected.potentials.items():
+                assert actual.potentials[key].tobytes() == result.tobytes(), key
+            assert np.count_nonzero(actual.offshore_hydrocarbons_potential) > 0
+            assert len(sampled) == 15
+            assert sampled[:-1] == [int(land.sum())] * 14
+            assert 0 < sampled[-1] < int((~land).sum())
+            assert not hasattr(actual, "_land_texture")
 
 
 def test_resource_bonus_can_shift_otherwise_equal_settlement_ground():
