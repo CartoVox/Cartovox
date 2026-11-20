@@ -343,7 +343,6 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     page.locator("#create-cost-details > summary").click()
     # The run's check is filled in when /api/creation-checklist answers,
     # which on a loaded machine is after the click returns.
-    from playwright.sync_api import expect
     expect(page.locator("#create-generation-preflight")).to_be_visible()
     expect(page.locator("#create-primary-note").filter(
         has_text="720 × 360 grid")).to_be_visible()
