@@ -1,0 +1,202 @@
+'use strict';
+(() => {
+  const data = globalThis.cartovoxMap;
+  const node = id => document.getElementById(id);
+  const map = node('map');
+  const canvas = node('tiles');
+  const word = key => data.ui[key] || key;
+  const posed = document.createElement('span');
+  const images = new Map();
+  let layer = data.defaultLayer, scale = 1, cx = .5, cy = .5, drag = null, chosen = null;
+
+  document.documentElement.lang = data.language;
+  document.title = data.title;
+  node('title').textContent = data.title;
+  document.querySelectorAll('[data-word]').forEach(el => { el.textContent = word(el.dataset.word); });
+  for (const [id, label] of [['map', 'World map'], ['zoom-in', 'Zoom in'], ['zoom-out', 'Zoom out']]) {
+    node(id).setAttribute('aria-label', word(label));
+  }
+  for (const item of data.layers) {
+    node('layer').add(new Option(item.name, item.id, false, item.id === layer));
+  }
+  function legend() {
+    const current = data.layers.find(row => row.id === layer);
+    node('legend').textContent = current.legend + (data.fog ? ' · ' + word('Covered by campaign fog') : '');
+    const swatches = node('swatches');
+    swatches.replaceChildren();
+    for (const row of current.swatches || []) {
+      const item = document.createElement('li');
+      const chip = posed.cloneNode();
+      chip.style.backgroundColor = row.colour;
+      item.append(chip, row.label);
+      swatches.append(item);
+    }
+  }
+
+  function transform() {
+    const width = map.clientWidth * scale;
+    const height = width / 2;
+    return {width, height, left: map.clientWidth / 2 - cx * width, top: map.clientHeight / 2 - cy * height};
+  }
+  const limit = (value, low, high) => Math.max(low, Math.min(high, value));
+  function paint() {
+    const {width, height, left, top} = transform();
+    if (!width) return;
+    const level = limit(Math.ceil(Math.log2(width * (window.devicePixelRatio || 1) / (2 * data.tileSize))), 0, data.maxLevel);
+    const columns = 2 ** (level + 1), rows = 2 ** level;
+    const span = width / columns;
+    const keep = new Set();
+    for (let y = Math.max(0, Math.floor(-top / span)); y < Math.min(rows, Math.ceil((map.clientHeight - top) / span)); y++) {
+      for (let x = Math.max(0, Math.floor(-left / span)); x < Math.min(columns, Math.ceil((map.clientWidth - left) / span)); x++) {
+        const key = `${layer}/${level}/${x}/${y}.${data.suffix}`;
+        keep.add(key);
+        let image = images.get(key);
+        if (!image) {
+          image = document.createElement('img');
+          image.alt = '';
+          image.draggable = false;
+          image.src = 'tiles/' + key;
+          images.set(key, image);
+          canvas.append(image);
+        }
+        const x0 = Math.round(left + x * span), x1 = Math.round(left + (x + 1) * span);
+        const y0 = Math.round(top + y * span), y1 = Math.round(top + (y + 1) * span);
+        Object.assign(image.style, {left: x0 + 'px', top: y0 + 'px',
+          width: (x1 - x0) + 'px', height: (y1 - y0) + 'px'});
+      }
+    }
+    for (const [key, image] of images) if (!keep.has(key)) {
+      image.remove();
+      images.delete(key);
+    }
+    const pin = node('pin');
+    const valid = Number.isFinite(chosen?.lon) && Number.isFinite(chosen?.lat);
+    pin.hidden = !valid;
+    if (valid) {
+      pin.style.left = left + (chosen.lon + 180) / 360 * width + 'px';
+      pin.style.top = top + (90 - chosen.lat) / 180 * height + 'px';
+      pin.textContent = chosen.name;
+    }
+  }
+
+  function pan(dx, dy) {
+    const {width, height} = transform();
+    cx = limit(cx + dx / width, .5 / scale, 1 - .5 / scale);
+    cy = limit(cy + dy / height, .5 / scale, 1 - .5 / scale);
+    paint();
+  }
+  function zoom(factor, x = map.clientWidth / 2, y = map.clientHeight / 2) {
+    const old = transform();
+    scale = limit(scale * factor, 1, 2 ** (data.maxLevel + 2));
+    const current = transform();
+    cx = (x - old.left) / old.width - (x - map.clientWidth / 2) / current.width;
+    cy = (y - old.top) / old.height - (y - map.clientHeight / 2) / current.height;
+    pan(0, 0);
+  }
+
+  function select(index, move = false) {
+    chosen = data.places[index];
+    if (!chosen) return;
+    location.hash = 'place-' + index;
+    const panel = node('place');
+    const heading = document.createElement('h3');
+    heading.textContent = chosen.name;
+    const note = document.createElement('p');
+    note.textContent = [chosen.kind_label, chosen.subtitle].filter(Boolean).join(' · ');
+    panel.replaceChildren(heading, note);
+    if (chosen.description) {
+      const prose = document.createElement('p');
+      prose.className = 'place-prose';
+      prose.textContent = chosen.description;
+      panel.append(prose);
+    }
+    if (Number.isFinite(chosen.lat) && Number.isFinite(chosen.lon)) {
+      const coords = document.createElement('p');
+      coords.textContent = chosen.lat.toFixed(2) + '°, ' + chosen.lon.toFixed(2) + '°';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = word('Show on map');
+      button.onclick = () => select(index, true);
+      panel.append(coords, button);
+      if (move) {
+        scale = Math.max(3, scale);
+        cx = (chosen.lon + 180) / 360;
+        cy = (90 - chosen.lat) / 180;
+      }
+    }
+    panel.hidden = false;
+    pan(0, 0);
+  }
+
+  function search() {
+    const query = node('search').value.trim().toLocaleLowerCase();
+    const list = node('places');
+    list.replaceChildren();
+    for (const [index, place] of data.places.entries()) {
+      if (!(place.search || place.name).toLocaleLowerCase().includes(query)) continue;
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = place.name;
+      button.onclick = () => select(index);
+      item.append(button);
+      list.append(item);
+    }
+    if (!list.children.length) {
+      const empty = document.createElement('li');
+      empty.textContent = word('No matching places.');
+      list.append(empty);
+    }
+  }
+
+  for (const event of data.timeline) {
+    const item = document.createElement('li');
+    item.textContent = [event.date, event.title, event.context].filter(Boolean).join(' · ');
+    node('timeline').append(item);
+  }
+  if (!data.timeline.length) node('timeline').replaceWith(Object.assign(document.createElement('p'),
+    {textContent: word('No events to show.')}));
+  function openHash() {
+    const match = /^#place-(\d+)$/.exec(location.hash);
+    if (match && data.places[Number(match[1])] !== chosen) select(Number(match[1]));
+  }
+  node('search').addEventListener('input', search);
+  node('layer').addEventListener('change', event => { layer = event.target.value; legend(); paint(); });
+  node('zoom-in').onclick = () => zoom(1.5);
+  node('zoom-out').onclick = () => zoom(1 / 1.5);
+  node('fit').onclick = () => { scale = 1; cx = cy = .5; paint(); };
+  node('pin').onclick = () => node('place').scrollIntoView({block: 'nearest'});
+  map.addEventListener('wheel', event => {
+    if (event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    const box = map.getBoundingClientRect();
+    zoom(event.deltaY < 0 ? 1.2 : 1 / 1.2, event.clientX - box.left, event.clientY - box.top);
+  }, {passive: false});
+  map.addEventListener('pointerdown', event => {
+    if (event.target.closest('button') || event.button !== 0 || drag) return;
+    drag = {id: event.pointerId, x: event.clientX, y: event.clientY};
+    map.setPointerCapture(event.pointerId);
+  });
+  map.addEventListener('pointermove', event => {
+    if (drag?.id !== event.pointerId) return;
+    pan(drag.x - event.clientX, drag.y - event.clientY);
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+  });
+  map.addEventListener('lostpointercapture', () => { drag = null; });
+  map.addEventListener('keydown', event => {
+    const motion = {ArrowLeft: [-40, 0], ArrowRight: [40, 0], ArrowUp: [0, -40], ArrowDown: [0, 40]}[event.key];
+    if (event.target !== map) return;
+    if (motion) pan(...motion);
+    else if (event.key === '+' || event.key === '=') zoom(1.5);
+    else if (event.key === '-') zoom(1 / 1.5);
+    else return;
+    event.preventDefault();
+  });
+  window.addEventListener('hashchange', openHash);
+  window.addEventListener('resize', paint);
+  legend();
+  search();
+  openHash();
+  paint();
+})();

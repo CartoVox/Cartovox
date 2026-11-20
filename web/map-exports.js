@@ -423,6 +423,8 @@
         listen(node('btn-dl-kml'), 'click', exportKml);
         listen(node('btn-dl-gpkg'), 'click', exportGeoPackage);
         listen(node('btn-dl-interactive'), 'click', exportInteractive);
+        listen(node('btn-dl-offline-web-map'), 'click', event => exportOfflineMap(event, false));
+        listen(node('btn-dl-player-web-map'), 'click', event => exportOfflineMap(event, true));
         listen(node('btn-dl-foundry-module'), 'click', exportFoundryModule);
         listen(node('btn-dl-treasure-map'), 'click', showTreasureSetup);
         listen(node('btn-dl-mbtiles'), 'click', exportTiles);
@@ -2192,6 +2194,54 @@
               'Extract the module into Foundry Data/modules, enable it and import as the active GM.');
           } finally { urlApi.revokeObjectURL?.(href); }
         });
+      }
+
+      async function exportOfflineMap(event, players) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(t('The interactive map needs a saved world'),
+          t('Open or generate a committed world before exporting it.'));
+        if (!worldId) return;
+        const title = players ? t('Web map for players') : t('Share as a web map');
+        const query = new URLSearchParams({players: players ? '1' : '0',
+          language: doc.documentElement.lang || 'en'});
+        const base = `/api/worlds/${encodeURIComponent(worldId)}/export/offline-web-map`;
+        const errorMessage = async response => {
+          const body = await response.json().catch(() => ({}));
+          return globalThis.AtlasInterfaceLanguage?.say(body.i18n?.error, body.error)
+            || t('Could not export the web map.');
+        };
+        try {
+          const preview = await request(`${base}?${query}&estimate=1`);
+          if (!preview.ok) throw Error(await errorMessage(preview));
+          const size = await preview.json();
+          if (size.campaign) query.set('campaign', size.campaign);
+          const estimate = t('Estimated ZIP size: {low}–{high} MB for {layers} map layers.', {
+            low: size.low_mib, high: size.high_mib, layers: size.layers,
+          });
+          const sharing = players ? t('This copy uses the active campaign’s player view and fog.')
+            : t('This copy includes the author’s gazetteer and timeline.');
+          const how = t('Unzip the download and open index.html. No server is needed.');
+          if (!await context.requestConfirmation?.({title, description: `${estimate} ${sharing} ${how}`,
+            confirmLabel: t('Export web map')})) return;
+          if (worldId !== state.activeWorldId) return;
+          await exportWork('the offline web map', async () => {
+            const response = await request(`${base}?${query}`);
+            if (!response.ok) throw Error(await errorMessage(response));
+            const blob = await response.blob();
+            const href = urlApi.createObjectURL(blob);
+            try {
+              const link = doc.createElement('a');
+              link.href = href;
+              link.download = attachmentName(response, 'web-map.zip');
+              link.click();
+              announce('completed', t('Web map downloaded.'), how);
+            } finally {
+              urlApi.revokeObjectURL?.(href);
+            }
+          });
+        } catch (error) {
+          announce('failed', t('Could not export the web map.'), error.message);
+        }
       }
 
       function exportInteractive(event) {

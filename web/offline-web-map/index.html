@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; img-src 'self' file:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>CartoVox</title>
+<link rel="stylesheet" href="viewer.css">
+<script src="map-data.js" defer></script>
+<script src="viewer.js" defer></script>
+<header>
+  <h1 id="title"></h1>
+  <label><span data-word="Layer"></span><select id="layer"></select></label>
+</header>
+<main>
+  <section id="map-workspace">
+    <div class="map-tools">
+      <button id="zoom-in" type="button" aria-label="Zoom in">+</button>
+      <button id="zoom-out" type="button" aria-label="Zoom out">−</button>
+      <button id="fit" type="button" data-word="Fit map"></button>
+    </div>
+    <div id="map" tabindex="0" aria-label="World map" aria-describedby="map-help">
+      <div id="tiles"></div>
+      <button id="pin" type="button" hidden></button>
+    </div>
+    <p id="map-help" data-word="Use the arrow keys to pan the map, plus or minus to zoom."></p>
+    <details open><summary data-word="Legend"></summary><p id="legend"></p><ul id="swatches"></ul></details>
+    <footer data-word="Made with CartoVox"></footer>
+  </section>
+  <aside>
+    <h2 data-word="Compendium"></h2>
+    <label><span data-word="Search places"></span><input id="search" type="search"></label>
+    <ul id="places"></ul>
+    <article id="place" hidden></article>
+    <details class="timeline"><summary data-word="Timeline"></summary><ol id="timeline"></ol></details>
+  </aside>
+</main>
+</html>

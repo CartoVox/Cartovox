@@ -679,6 +679,25 @@ def get_interactive(world_id: str, world_dir: str, query: Query,
                         content_type="text/html; charset=utf-8")
 
 
+def get_offline_web_map(_world_id: str, world_dir: str, query: Query,
+                        _params: Mapping[str, str]) -> RouteResponse:
+    from world.offline_web_map import build, estimate
+
+    try:
+        players = query_flag(query, "players")
+        campaign = _query_value(query, "campaign", "") or None
+        if query_flag(query, "estimate"):
+            return JsonResponse(estimate(world_dir, players, campaign))
+        path = build(world_dir, for_players=players, campaign_id=campaign,
+                     language=_query_value(query, "language", "en"))
+        name = "player-web-map.zip" if players else f"{_stem(world_dir)}_web-map.zip"
+        return FileResponse(path, download_name=name, content_type="application/zip", remove_after=True)
+    except KeyError:
+        return JsonResponse(error_body(Text("Choose a campaign before exporting a player web map.")), 404)
+    except (OSError, TypeError, ValueError) as error:
+        return JsonResponse(error_body(error), 400)
+
+
 def get_player_handout(world_id: str, world_dir: str, query: Query,
                        _params: Mapping[str, str]) -> RouteResponse:
     """One campaign's player view as an offline page players can keep."""
@@ -1308,6 +1327,8 @@ WORLD_EXPORT_ROUTES = (
     _world_route("/api/worlds/{world_id}/export/hexcrawl", "export/hexcrawl", get_hexcrawl),
     _world_route("/api/worlds/{world_id}/export/interactive", "export/interactive",
                  get_interactive),
+    _world_route("/api/worlds/{world_id}/export/offline-web-map", "export/offline-web-map",
+                 get_offline_web_map),
     _world_route("/api/worlds/{world_id}/export/player-handout", "export/player-handout",
                  get_player_handout),
     _world_route("/api/worlds/{world_id}/export/campaign-board", "export/campaign-board",

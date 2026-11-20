@@ -347,6 +347,7 @@ SERVICE_OWNER_RULES = (
     ("/export/scientific_zip", "world.scientific_export"),
     ("/export/project_backup", "world.project_backup"),
     ("/export/free-reader", "world.free_reader"),
+    ("/export/offline-web-map", "world.offline_web_map"),
     ("/export/vector-map/", "world.vector_map"),
     ("/export/", "world.export"),
     ("/project-backup", "world.project_backup"),
@@ -505,7 +506,7 @@ def _side_effect(method: str, pattern: str) -> str:
                 "/downscale/image", "/downscale/sharpen", "/erosion-lab/overlay",
                 "/export/mercator", "/export/projection",
                 "/export/vector-map/svg", "/export/vector-map/pdf",
-                "/manuscript/export", "/manuscript/ebook-check",
+                "/export/offline-web-map", "/manuscript/export", "/manuscript/ebook-check",
                 "/render-studio/download",
                 "/render-studio/view", "/tester-report/download")):
             return "derived-artifact-write"
