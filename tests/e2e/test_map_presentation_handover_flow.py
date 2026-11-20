@@ -30,8 +30,14 @@ def test_saved_presentation_keeps_old_tiles_paused_until_maps_open(atlas_page, c
 
     page.route(pattern, save_then_hold)
     page.expose_function('__presentationResponseHeld', lambda: bool(held))
-    observe = lambda request: tiles.append(request.url) if '/map-tile?' in request.url else None
-    page.on('request', observe)
+    def observe_tile_fetch(request):
+        # The World renderer fetches its raster and geography together and
+        # displays blob URLs. Browser image requests for other views can
+        # repeat during the hold without scheduling a World-map tile batch.
+        if request.resource_type in ('fetch', 'xhr') and '/map-tile?' in request.url:
+            tiles.append(request.url)
+
+    page.on('request', observe_tile_fetch)
     try:
         with page.expect_request(lambda request: request.method == 'PATCH'
                                  and request.url.endswith('/presentation')):
@@ -62,7 +68,7 @@ def test_saved_presentation_keeps_old_tiles_paused_until_maps_open(atlas_page, c
         for route, response in held:
             route.fulfill(response=response)
         page.unroute(pattern, save_then_hold)
-        page.remove_listener('request', observe)
+        page.remove_listener('request', observe_tile_fetch)
     expect(page.locator('#' + control)).to_be_enabled(timeout=90_000)
     page.wait_for_function("""() => document.querySelector('#map-viewport').getAttribute('aria-busy') !== 'true'
       && document.querySelector('#active-map-img').complete
