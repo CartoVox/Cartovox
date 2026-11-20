@@ -449,3 +449,72 @@ def test_the_output_heading_names_the_tier_the_world_was_built_at(builds, reduce
     assert expected in result['html']
     if 'Full' in expected:
         assert 'Quick world' not in result['html']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_dashboard_refresh_keeps_the_live_revision_disclosure_and_its_keyboard_focus():
+    result = _run("""
+      let picker = null;
+      const makePicker = () => {
+        const summary = {textContent:'', focus: () => { document.activeElement = summary; }};
+        let rows = [];
+        const list = {
+          contains: node => rows.includes(node),
+          querySelectorAll: () => rows.filter(row => !row.disabled),
+        };
+        Object.defineProperty(list, 'innerHTML', {set(markup) {
+          if (rows.includes(document.activeElement)) document.activeElement = null;
+          rows = [...markup.matchAll(/data-revision-id="([^"]+)" ([^>]*)>/g)].map(([,id,attrs]) => ({
+            dataset: {revisionId:id}, disabled: attrs.includes('disabled'),
+            focus() { document.activeElement = this; },
+          }));
+        }});
+        return {open:false, summary, list, insertAdjacentHTML() {},
+          querySelector: selector => selector.endsWith('summary') ? summary : list};
+      };
+      Object.defineProperties(dashboard, {
+        childNodes: {get: () => [picker]},
+        innerHTML: {set(markup) {
+          document.activeElement = null;
+          picker = makePicker();
+          picker.list.innerHTML = markup;
+        }},
+      });
+      dashboard.querySelector = () => picker;
+      const state = {activeWorldId:'one'};
+      const world = {name:'World',active_revision:'r0002',
+        manifest:{revisions:[{id:'r0001',label:'First'},{id:'r0002',label:'Second'}]}};
+      const controller = worldDashboard.create({document,state,escapeHtml,
+        value:value=>String(value??'—')});
+      controller.render(world);
+
+      // Start the pointer action before the refresh. The same live summary
+      // must receive the default action and open its disclosure after it.
+      const pressed = picker.summary;
+      controller.render({...world,name:'World, refreshed'});
+      const pointerTargetRetained = picker.summary === pressed;
+      picker.open = pointerTargetRetained;
+
+      let earlier = picker.list.querySelectorAll()[0];
+      earlier.focus();
+      controller.render(world);
+      const unchangedFocus = document.activeElement === earlier;
+      const updated = {...world,manifest:{revisions:[
+        {id:'r0001',label:'First corrected'},{id:'r0002',label:'Second'}]}};
+      controller.render(updated);
+      const changedFocus = document.activeElement?.dataset.revisionId;
+      const pickerStillOpen = picker.open;
+
+      controller.render({...updated,active_revision:'r0001'});
+      const summaryFocused = document.activeElement === pressed;
+      state.activeWorldId = 'second';
+      controller.render(world);
+      process.stdout.write(JSON.stringify({pointerTargetRetained, unchangedFocus,
+        changedFocus, pickerStillOpen, summaryFocused, newWorldClosed:!picker.open,
+        newWorldDifferent:picker.summary !== pressed}));
+    """)
+    assert result == {
+        "pointerTargetRetained": True, "unchangedFocus": True,
+        "changedFocus": "r0001", "pickerStillOpen": True, "summaryFocused": True,
+        "newWorldClosed": True, "newWorldDifferent": True,
+    }

@@ -1576,7 +1576,8 @@ since Delta V16.
   sheets and their integrity checks.
 
 - The World overview is ready once its saved details load, even while
-  other workspaces are still opening.
+  other workspaces are still opening. Revision history stays open and
+  keeps keyboard focus as the overview refreshes.
 - An empty Library shows a preview of the example world next to the button
   that opens it.
 - Open Details on a Library card for build time and storage. Sorting by

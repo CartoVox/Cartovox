@@ -88,7 +88,7 @@
 
       /* The whole overview again in the language the reader just chose: it
          is drawn with t() from the world it was given, which it keeps. */
-      const shown = { id: null, world: null };
+      const shown = { id: null, world: null, revisionRows: null };
       function sayAgain() {
         if (shown.world && state.activeWorldId && shown.id === state.activeWorldId) render(shown.world);
         sayMeaningAgain();
@@ -317,6 +317,8 @@
       function render(world = {}) {
         const panel = node('world-dashboard');
         if (!panel) return;
+        const picker = shown.id && shown.id === state.activeWorldId
+          ? panel.querySelector?.(':scope > details.revision-picker') : null;
         shown.id = state.activeWorldId;
         shown.world = world;
         const rebuild = node('world-rebuild-settings');
@@ -510,7 +512,7 @@
           { day: 'numeric', month: 'short' }) || '';
         const versionLabel = !world.active_revision ? t('Active world')
           : savedOn ? t('Current version, saved {date}', { date: savedOn }) : t('Current version');
-        panel.innerHTML = `
+        const dashboard = `
           <span class="eyebrow" data-active-revision="${escapeHtml(world.active_revision || '')}">${escapeHtml(versionLabel)}</span>
           <div class="dashboard-title-row">
             <h2>${escapeHtml(world.name || t('World #{seed}', { seed: world.seed }))}</h2>
@@ -570,20 +572,46 @@
           </div>` : ''}
           ${state.activeWorldId ? '<details class="build-record-panel"><summary data-i18n="How this world was built">How this world was built</summary><div id="world-build-record"></div></details>' : ''}
           ${state.activeWorldId ? '<button type="button" class="btn btn-ghost btn-sm dashboard-checkpoint" data-ui-action="create-checkpoint" data-i18n="Create named checkpoint">Create named checkpoint</button>' : ''}
-          ${revisions.length ? `<details class="revision-picker">
-            <summary data-i18n="Revision history">Revision history</summary>
-            <div>${revisions.map(revision => {
-              const health = revision.metadata?.simulation_health;
-              const delta = Number(health?.score_delta);
-              const deltaLabel = Number.isFinite(delta) && delta !== 0
-                ? `${delta > 0 ? '+' : ''}${delta}` : '';
-              const isActive = revision.id === world.active_revision;
-              return `<button type="button" data-ui-action="restore-revision" data-revision-id="${escapeHtml(revision.id)}" ${revision.id === world.active_revision ? `disabled data-disabled-reason="${escapeHtml(t('This revision is already active.'))}"` : ''}>
-                <strong>${escapeHtml(revisionName(revision) || revision.kind || t('Saved version'))}</strong><span>${escapeHtml(isActive ? t('Current version') : t('Earlier version'))}</span>
-                ${health ? `<span class="revision-health health-${escapeHtml(health.status || 'unknown')}">${value(health.score)}/100${deltaLabel ? ` · ${deltaLabel}` : ''}</span>` : ''}
-              </button>`;
-            }).join('')}</div>
-          </details>` : ''}`;
+          `;
+        const revisionHeading = t('Revision history');
+        const revisionRows = revisions.map(revision => {
+          const health = revision.metadata?.simulation_health;
+          const delta = Number(health?.score_delta);
+          const deltaLabel = Number.isFinite(delta) && delta !== 0
+            ? `${delta > 0 ? '+' : ''}${delta}` : '';
+          const isActive = revision.id === world.active_revision;
+          return `<button type="button" data-ui-action="restore-revision" data-revision-id="${escapeHtml(revision.id)}" ${isActive ? `disabled data-disabled-reason="${escapeHtml(t('This revision is already active.'))}"` : ''}>
+            <strong>${escapeHtml(revisionName(revision) || revision.kind || t('Saved version'))}</strong><span>${escapeHtml(isActive ? t('Current version') : t('Earlier version'))}</span>
+            ${health ? `<span class="revision-health health-${escapeHtml(health.status || 'unknown')}">${value(health.score)}/100${deltaLabel ? ` · ${deltaLabel}` : ''}</span>` : ''}
+          </button>`;
+        }).join('');
+        if (picker && revisionRows) {
+          // Keep the live disclosure and its summary attached through a
+          // repaint, including between pointer down and the default click.
+          for (const child of [...panel.childNodes]) {
+            if (child !== picker) child.remove();
+          }
+          picker.insertAdjacentHTML('beforebegin', dashboard);
+          const heading = picker.querySelector(':scope > summary');
+          if (heading.textContent !== revisionHeading) heading.textContent = revisionHeading;
+          if (shown.revisionRows !== revisionRows) {
+            const list = picker.querySelector(':scope > div');
+            const focused = list.contains(doc.activeElement)
+              ? doc.activeElement.dataset.revisionId : null;
+            list.innerHTML = revisionRows;
+            if (focused) {
+              const target = [...list.querySelectorAll('button:not(:disabled)')]
+                .find(button => button.dataset.revisionId === focused) || heading;
+              target.focus({ preventScroll: true });
+            }
+          }
+        } else {
+          panel.innerHTML = dashboard + (revisionRows ? `<details class="revision-picker">
+            <summary data-i18n="Revision history">${escapeHtml(revisionHeading)}</summary>
+            <div>${revisionRows}</div>
+          </details>` : '');
+        }
+        shown.revisionRows = revisionRows;
         /* Realms & settlements fills its own row (realms-control.js), so the
            same control answers here, in the Sculptor and in the Lore editor. */
         context.renderRealms?.();
