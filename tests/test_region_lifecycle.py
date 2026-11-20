@@ -158,19 +158,31 @@ def test_evicted_tiles_read_rebuild_needed_and_only_they_are_built_again(library
     assert _tiles(world, rid) == before
 
 
-def test_the_cache_limit_leaves_a_region_world_rebuildable(library, monkeypatch):
+def test_two_library_opens_under_cache_pressure_keep_built_region_and_continent(library, monkeypatch):
+    from studio_routes.jobs import post_region_generate
     from world import storage
     world, rid, data = library["world"], library["region"], library["data"]
+    continent = cg.generate(str(world), 1, workers=1)
+    assert continent["status"] == "generated"
     before = _tiles(world, rid)
     monkeypatch.setattr(storage, "MIN_CACHE_MAX_BYTES", 1)
     storage.write_policy({"cache_max_bytes": 1}, str(data))
-    removed = storage.enforce_retention(str(library["worlds"]), str(data))
-    assert removed["removed_files"] > 0
-    # The author's extent is never cache.
-    assert os.path.isfile(rm.spec_path(str(world), rid))
-    assert _state(world) == "rebuild_needed"
-    assert rw.rebuild_home(str(world))["status"] == "generated"
-    assert _state(world) == "ready" and _tiles(world, rid) == before
+    for _ in range(2):
+        display = world / ".render-cache" / "display.png"
+        display.parent.mkdir(exist_ok=True)
+        display.write_bytes(b"display picture")
+        # The Library enforces retention once per process on listing.
+        monkeypatch.setattr(storage, "_LAST_RETENTION_RUN", 0)
+        storage.maybe_enforce_retention(str(library["worlds"]), str(data))
+        assert not display.exists()
+        assert _state(world) == "ready"
+        assert _tiles(world, rid) == before
+        assert cn.continent_record(str(world), 1)["status"] == "generated"
+        # No job launcher is supplied: even an explicit Generate request
+        # must reuse this level and return immediately.
+        reply = post_region_generate(WORLD_ID, str(world), {"level": "standard"},
+                                     {"_path": lambda: rid})
+        assert reply.body["status"] == "ready"
 
 
 def test_a_changed_world_marks_its_region_and_continent_maps_out_of_date(library):

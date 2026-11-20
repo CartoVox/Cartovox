@@ -607,6 +607,27 @@ def apply_cleanup(plan: Mapping[str, Any],
     }
 
 
+def _saved_map_input(relative: str) -> bool:
+    """Expensive map builds survive automatic Library retention.
+
+    Readers can redraw presentation tiles. Their source arrays and build
+    records must remain together, including the input stamps needed to
+    recognise the same saved terrain in a new process. Explicit cleanup
+    and the portable backup's include-cache choice have their own policy.
+    """
+    parts = relative.split("/")
+    if len(parts) < 3:
+        return False
+    if parts[0] == "continents" and parts[1].isdigit():
+        return parts[2:] == ["continent.json"] or (
+            parts[2] == "standard" and relative.endswith(".npz"))
+    if (parts[0] == "regions" and not parts[1].startswith(".")
+            and parts[2] in ("standard", "high", "ultra") and len(parts) >= 4):
+        return (parts[3:] in (["build.json"], ["peoples.json"], ["peoples-inputs.npz"])
+                or (parts[3].startswith("step-") and relative.endswith(".npz")))
+    return False
+
+
 def enforce_retention(worlds_root: str | None = None,
                       data_root: str | None = None, *,
                       now: float | None = None) -> dict[str, Any]:
@@ -625,6 +646,7 @@ def enforce_retention(worlds_root: str | None = None,
     now = time.time() if now is None else now
     rows = _candidates(worlds_root, world_ids=None,
                        categories=("derived_cache",))
+    rows = [row for row in rows if not _saved_map_input(row["path"])]
     cutoff = now - policy["cache_max_age_days"] * DAY_SECONDS
     doomed = [row for row in rows if row["modified"] <= cutoff]
     survivors = sorted((row for row in rows if row["modified"] > cutoff),

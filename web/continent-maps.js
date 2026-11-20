@@ -3663,6 +3663,10 @@
       distanceScale()?.schedule();
       // A flight (flyTo) is busy until the map comes to rest.
       tilesWaiting = waiting;
+      if (open.home && !waiting) {
+        const preview = el('home-map-preview');
+        if (preview?.dataset.worldId === open.worldId) preview.hidden = true;
+      }
       if (stage) stage.setAttribute('aria-busy', waiting || stage.hasAttribute('data-flying') ? 'true' : 'false');
       showDrawing(waiting > 0);
       stage?.setAttribute('data-level', String(level));

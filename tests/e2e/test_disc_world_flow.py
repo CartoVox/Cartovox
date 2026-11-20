@@ -121,11 +121,11 @@ def _tools_and_status_line_fit_the_disc(page):
 
 
 @pytest.mark.viewports('desktop', reason='a real disc build is the point; one viewport is enough')
-def test_a_disc_world_is_described_built_and_opened_as_the_world(atlas_page):
+def test_a_disc_world_is_described_built_and_opened_as_the_world(atlas_page, monkeypatch):
     worlds = atlas_page.server.data_root / "worlds"
     before = {path.name for path in worlds.iterdir()}
     try:
-        _journey(atlas_page)
+        _journey(atlas_page, monkeypatch)
     finally:
         # The disc's globe and its region are this journey's own.
         from world.manager import rebuild_index
@@ -135,7 +135,7 @@ def test_a_disc_world_is_described_built_and_opened_as_the_world(atlas_page):
         rebuild_index()
 
 
-def _journey(atlas_page):
+def _journey(atlas_page, monkeypatch):
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")
     page.locator("#create-start-question").filter(
@@ -248,3 +248,22 @@ def _journey(atlas_page):
     library_card = page.locator(".world-card").filter(
         has=page.locator(f'[data-world-id="{world_id}"]')).first
     library_card.locator(".card-region").filter(has_text="Disc world · 2,000 km across").wait_for()
+
+    # Even the smallest display-cache budget must leave the saved disc ready
+    # when the Library next starts. Watch the actual job requests on each open.
+    from world import storage
+    policy = {**storage.read_policy(str(atlas_page.server.data_root)),
+              "cache_max_bytes": storage.MIN_CACHE_MAX_BYTES}
+    monkeypatch.setattr(storage, "read_policy", lambda *args, **kwargs: policy)
+    starts = []
+    page.on("request", lambda req: starts.append(req.url)
+            if req.method == "POST" and "/region-maps/" in req.url and req.url.endswith("/generate")
+            else None)
+    for _ in range(2):
+        monkeypatch.setattr(storage, "_LAST_RETENTION_RUN", 0)
+        atlas_page.reload(wait_for_settled=False)
+        page.locator(f'#archive-grid button.card-media-open[data-world-id="{world_id}"]').click()
+        page.locator("#tab-studio.active").wait_for(state="visible")
+        _stage_ready(page)
+        assert page.evaluate("() => AtlasContinentMaps.instance.current()?.home === true")
+        assert not starts

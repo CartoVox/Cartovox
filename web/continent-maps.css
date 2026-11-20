@@ -52,6 +52,19 @@
 #app .continent-card-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 #app .continent-card-actions .btn { white-space: normal; }
 
+/* A saved disc or region covers its host planet until its own map is ready. */
+#app #home-map-preview:not([hidden]) {
+  position: absolute; inset: 0; z-index: 7; pointer-events: none;
+  display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center; background: var(--dock-bg-sunken);
+}
+#app #home-map-preview img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+#app #home-map-preview:not([hidden]) ~ #map-loading-state {
+  inset: auto 50% var(--space-6) auto; transform: translateX(50%);
+  width: max-content; max-width: 90%; padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-md); backdrop-filter: none;
+}
+
 /* The viewer: over the World map, under its dock and drawers. */
 #app .continent-stage {
   position: absolute; inset: 0;

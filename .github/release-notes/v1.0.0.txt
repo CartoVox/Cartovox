@@ -1581,6 +1581,9 @@ since Delta V16.
 
 ## Saving, updating and the Library
 
+- Disc and region worlds show their own saved map as they open. Automatic
+  cache cleanup keeps their built terrain and the ground of continent maps.
+
 - Opening a map in another visual style preserves the saved Relief and Biomes
   sheets and their integrity checks.
 

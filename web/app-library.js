@@ -301,6 +301,18 @@
             // no overlay. A reload of the open world (an adopted rebuild draft)
             // keeps where they were.
             const fresh = options.fresh ?? changedWorld;
+            if (fresh) {
+              const preview = document.getElementById('home-map-preview');
+              if (preview) {
+                const home = world.region_world;
+                preview.hidden = !home?.region;
+                preview.dataset.worldId = home?.region ? world.id : '';
+                const image = preview.querySelector('img');
+                image.hidden = !home?.picture;
+                if (home?.picture) image.src = home.picture;
+                else image.removeAttribute('src');
+              }
+            }
             if (changedWorld) actions.discardWorldMapFocus();
             state.activeWorldId = world.id;
             opened = true;
