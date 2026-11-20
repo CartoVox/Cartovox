@@ -215,8 +215,9 @@ def test_saved_plates_export_import_and_rebuild(atlas_page, tmp_path):
     resimulate_with_overrides(target, 991, 'balanced', {}, name_continuity=True,
         reuse_checkpoint=False, local=False, log_callback=lambda *_: None)
     assert signature(rebuilt_dir) == expected
-    atlas_page.reload()
-    page.wait_for_function('window.__roundTripReady === true')
+    # Open the rebuilt copy fresh from the Library. Reloading here first opens
+    # the original automatically and starts its Atlas and arms pictures.
+    atlas_page.open_workspace('home', 'archive')
     page.locator(f'#archive-grid [data-world-id="{target}"].card-media-open').click()
     page.wait_for_function('id => state.activeWorldId === id && state.activeWorldData?.id === id', arg=target)
     page.locator('#tab-studio.active').wait_for()
