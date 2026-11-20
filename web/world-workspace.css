@@ -2719,13 +2719,12 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   box-sizing: border-box;
   min-block-size: 32px;
   cursor: pointer;
-  padding: 6px 12px;
+  padding: 6px 12px 6px max(var(--space-5), 22px);
 }
 @media (max-width: 899px) {
   #keyboard-map-control { inset-block-start: var(--world-drawer-top, 56px); }
 }
 #keyboard-map-control[open] { width: min(390px, calc(100% - 24px)); padding: 0 10px 8px; }
-#keyboard-map-control[open] > summary { padding-inline: 2px; }
 #keyboard-map-help { margin: 5px 0; }
 .keyboard-map-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #keyboard-map-reading { margin: 6px 0 0; }
