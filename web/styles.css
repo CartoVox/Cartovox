@@ -12768,6 +12768,7 @@ body.flat-sculpt-placing #app #map-viewport { cursor: crosshair; }
 .invite-grants-activity { display: grid; gap: var(--space-1); margin: 0; padding-left: var(--space-4); font-size: var(--text-sm); color: var(--ink-2); }
 }
 
+@layer components {
 .map-basin-basin .map-focus-area-fill { fill: color-mix(in srgb, var(--info) 26%, transparent); }
 .map-basin-basin .map-focus-area-edge { stroke: var(--info); }
 .map-basin-cut .map-focus-area-fill { fill: color-mix(in srgb, var(--danger) 60%, transparent); }
@@ -12790,3 +12791,4 @@ body.flat-sculpt-placing #app #map-viewport { cursor: crosshair; }
 
 .health-basin-preview { grid-column: 2 / -1; min-width: 0; }
 .health-basin-preview select { display: block; width: 100%; min-width: 0; }
+}

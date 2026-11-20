@@ -343,6 +343,7 @@
 .book-paths-replay span { font-size: var(--text-sm); color: var(--ink-2); }
 }
 
+@layer components {
 .ms-journey-calendar ol {
   display: grid;
   gap: var(--space-3);
@@ -360,4 +361,5 @@
 
 .ms-journey-calendar-row[data-journey-first] > strong {
   color: var(--danger);
+}
 }
