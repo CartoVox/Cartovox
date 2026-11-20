@@ -2838,11 +2838,6 @@ class NameForge:
         # is recorded in full below.
         drafting = hasattr(lang, "draft") and hasattr(lang, "record")
         major = self._is_major(key)
-        if major:
-            def clashes(word):
-                return self._major_alikes.strict(word) or self._alikes.high(word)
-        else:
-            clashes = self._major_alikes.high
         # A major name has fewer of its own kind to avoid and more to lose
         # by looking like one: it may draw twice as long.
         for salt in range(tries * 2 if major else tries):
@@ -2869,12 +2864,15 @@ class NameForge:
             # shared spine/opening, a look-alike of any name, and an
             # over-used root.
             word = rec.get("stem") or rec.get("name") or ""
+            looks_like_any = self._alikes.high(word)
+            looks_like_major = (self._major_alikes.strict(word) or looks_like_any
+                                if major else self._major_alikes.high(word))
             score = (1 if policy_bad else 0,
-                     1 if clashes(word) else 0,
+                     1 if looks_like_major else 0,
                      1 if _unaccent(rec["name"]) in self._names else 0,
                      1 if spine in self._skeletons else 0,
                      1 if opening in self._openings else 0,
-                     1 if self._alikes.high(word) else 0,
+                     1 if looks_like_any else 0,
                      seen_heads)
             if score < (0, 0, 0, 0, 0, 0, _HEAD_CAP):
                 best = rec

@@ -265,3 +265,36 @@ def test_every_specialty_has_a_name_and_a_line(good):
     noun, form, line = markets._description("t1", good, {}, _site(), reason)
     assert noun and line and form in ("town", "of_town", "of_hills")
     assert markets.specialty_name({"good": good, "noun": noun, "form": form}, "Brack")
+
+
+def test_saved_goods_reuse_only_unchanged_settlement_windows(tmp_path, monkeypatch):
+    from world.species_ranges import REQUIRED_FIELDS
+
+    shape = (36, 72)
+    fields = {name: np.ones(shape, dtype=np.float32) for name in REQUIRED_FIELDS}
+    fields.update(elevation=np.full(shape, 300, np.float32),
+                  land=np.ones(shape, dtype=bool),
+                  temp_annual=np.full(shape, 22, np.float32),
+                  temp_warmest=np.full(shape, 28, np.float32),
+                  temp_coldest=np.full(shape, 15, np.float32),
+                  precip_annual=np.full(shape, 900, np.float32),
+                  is_river=np.zeros(shape, bool), lake=np.zeros(shape, bool))
+    archive = tmp_path / 'world_data.npz'
+    np.savez(archive, **fields)
+    west, east = (18, 10), (18, 45)
+    args = ((west, east), frozenset(), 6100.)
+    before = goods._sample(str(archive), ('before',), *args)
+    fields['temp_annual'][west] = -20.
+    np.savez(archive, **fields)
+    called = []
+    at_cells = Habitat.at_cells
+
+    def samples(self, rows, columns):
+        called.extend(zip(rows.tolist(), columns.tolist()))
+        return at_cells(self, rows, columns)
+
+    monkeypatch.setattr(Habitat, 'at_cells', samples)
+    after = goods._sample(str(archive), ('after',), *args)
+    assert set(called) == {west}
+    assert before[east] == after[east]
+    assert before[west]['site']['temp'] != after[west]['site']['temp']

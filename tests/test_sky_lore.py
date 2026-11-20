@@ -145,6 +145,53 @@ def test_the_vault_gets_a_page_a_constellation_and_the_night_sky(world):
     assert os.path.isfile(os.path.join(folder, sky_lore.CHART_FILE))
 
 
+def test_vault_chart_reuses_verified_bytes_and_redraws_only_inputs(tmp_path, monkeypatch):
+    from world import star_chart
+
+    world = build_world(str(tmp_path))
+    folder = tmp_path / "codex" / "_generated" / sky_lore.VAULT_DIR
+    folder.parent.mkdir(parents=True)
+    chart = folder / sky_lore.CHART_FILE
+    expected = star_chart.draw(world, "both", "png", style="night", dpi=150.0)
+    render = star_chart._draw_catalogue
+    draws = []
+
+    def counted(*args):
+        draws.append(args[2])
+        return render(*args)
+
+    monkeypatch.setattr(star_chart, "_draw_catalogue", counted)
+    sky_lore.write_vault_pages(world)
+    assert len(draws) == 1
+    initial = chart.read_bytes()
+    assert initial == expected
+    first_stamp = chart.stat().st_mtime_ns
+    # Replacing the archive without changing its orbit or light does not
+    # dirty the chart. A prose change still requires the Markdown page.
+    archive = tmp_path / "world_data.npz"
+    with np.load(archive, allow_pickle=False) as source:
+        fields = {name: source[name] for name in source.files}
+    fields["elevation"][0, 0] += 90
+    np.savez_compressed(archive, **fields)
+    figure = sky_lore.constellations(world)[0]
+    sc.update_lore(world, {figure["id"]: {"story": "A changed story."}})
+    sky_lore.write_vault_pages(world)
+    assert len(draws) == 1 and chart.stat().st_mtime_ns == first_stamp
+    assert "A changed story." in (folder / f"{figure['name']}.md").read_text()
+
+    chart.write_bytes(b"damaged")
+    sky_lore.write_vault_pages(world)
+    assert len(draws) == 2 and chart.read_bytes() == initial
+    chart.unlink()
+    sky_lore.write_vault_pages(world)
+    assert len(draws) == 3 and chart.read_bytes() == initial
+
+    (tmp_path / "world.json").write_text('{"name": "A different title"}')
+    sky_lore.write_vault_pages(world)
+    assert draws[-1] == "A different title"
+    assert len(draws) == 4 and chart.read_bytes() != initial
+
+
 def test_page_titles_tell_two_figures_of_one_name_apart():
     titles = sky_lore.page_titles([{"id": "a", "name": "Lamp"}, {"id": "b", "name": "Lamp"},
                                    {"id": "c", "name": "Night sky"}])

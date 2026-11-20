@@ -1165,6 +1165,8 @@ since Delta V16.
   specks; regional sheets keep their size.
 
 ## Speed and memory
+- Local terrain edits can reuse unchanged map areas, settlement goods and
+  Compendium pages when their saved inputs still agree.
 
 - A rebuild can begin sooner if the Library is still sharpening that world's
   picture. The Library can use its saved relief while the rebuild starts.

@@ -97,6 +97,44 @@ def _sample(path: str, stamp: tuple, cells: tuple, ports: frozenset, radius_km: 
     from .measurements import cells_within_km
     windows = {cell: cells_within_km(shape, *cell, radius_km, LAND_REACH_KM) for cell in cells}
     seas = {cell: cells_within_km(shape, *cell, radius_km, SEA_REACH_KM) for cell in cells if cell in ports}
+    from .publication_cache import ResultMemo, input_digest
+    from .species_ranges import WILD_WALKER_GROUPS
+    memo = ResultMemo(os.path.dirname(path), "settlement-goods")
+    # The range of a walker is decided on the whole world. A local window
+    # therefore depends on today's realm choices as well as its own fields.
+    # Reuse the same choices when native suitability is read for misses.
+    native_realms = {}
+    for species in SPECIES:
+        if species.get("group") in WILD_WALKER_GROUPS:
+            native_realms[species["id"]] = habitat.native_realms(species)
+            habitat._memo.clear()
+    land_inputs = (habitat.land, habitat.barren, habitat.elevation, habitat.temp_annual,
+                   habitat.temp_warmest, habitat.temp_coldest, habitat.canopy, habitat.precip,
+                   habitat.water, habitat.ruggedness, habitat.fertility, habitat.drainage_quality,
+                   habitat.coast, habitat.irrigation())
+    if habitat.bio_realm is not None:
+        land_inputs += (habitat.bio_realm,)
+    sea_inputs = habitat.sea() if seas else None
+    shared = input_digest((shape, radius_km, native_realms, "ice_fraction" in fields))
+    keys = {}
+    kept_results = {}
+    for cell, (rows, cols, _distance) in windows.items():
+        crop = tuple(field[rows, cols] for field in land_inputs)
+        if cell in seas:
+            sea_rows, sea_cols, _sea_distance = seas[cell]
+            marine = (habitat.ocean[sea_rows, sea_cols], tuple(field[sea_rows, sea_cols]
+                      for field in (sea_inputs or {}).values()))
+        else:
+            marine = None
+        key = input_digest((shared, cell, crop, marine,
+                            tuple((name, field[cell]) for name, field in extra.items())))
+        keys[cell] = key
+        value = memo.get(key)
+        if value is not None:
+            kept_results[cell] = value
+    cells = tuple(cell for cell in cells if cell not in kept_results)
+    windows = {cell: windows[cell] for cell in cells}
+    seas = {cell: seas[cell] for cell in cells if cell in seas}
     out = {cell: {"species": {}, "sea": {}, "species_evidence": {}, "sea_evidence": {},
                   "sea_known": "ice_fraction" in fields,
                   "sampling": {"version": SAMPLING_VERSION, "land_radius_km": LAND_REACH_KM,
@@ -125,7 +163,10 @@ def _sample(path: str, stamp: tuple, cells: tuple, ports: frozenset, radius_km: 
             continue
         kept, starts, owner, rr_all, cc_all = joined[marine]
         sampled = samples[marine]
-        suit = sampled.native(species)
+        suit = sampled.suitability(species)
+        realms = native_realms.get(species["id"])
+        if realms is not None and sampled.bio_realm is not None:
+            suit = np.where(np.isin(sampled.bio_realm, realms), suit, 0.0).astype(np.float32)
         values_all = np.where(domain[rr_all, cc_all], suit, 0.0)
         bests = None
         if not np.isnan(values_all).any():
@@ -164,7 +205,10 @@ def _sample(path: str, stamp: tuple, cells: tuple, ports: frozenset, radius_km: 
             index = int(extra["soil_id"][r, c])
             site["soil"] = soil_names[index] if 0 <= index < len(soil_names) else ""
         out[cell]["site"] = site
-    return out
+        memo.put(keys[cell], out[cell])
+    memo.save()
+    # Keep the same ordering as the full reader, including mixed hits.
+    return {cell: kept_results[cell] if cell in kept_results else out[cell] for cell in keys}
 
 
 _MINERALS: Dict[str, Tuple[str, Dict[str, list]]] = {}

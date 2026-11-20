@@ -3381,7 +3381,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     step("forging world lore, geopolitics, history, and Obsidian vault",
          phase="lore")
     lore_forge = LoreForge(story_seed, named, civ, hyd, fant, settle, stats,
-                          nation_brief=nation_brief)
+                          nation_brief=nation_brief, publication_dir=out_dir)
     lore_data = lore_forge.generate_all_lore()
     # An author who brings their own lore gets names and territories, not
     # invented histories, faiths and governments.

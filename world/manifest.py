@@ -280,6 +280,17 @@ class _Recorded:
         self.outputs.append(self._compressor.compress(data))
         return len(data)
 
+    def __call__(self, sink) -> None:
+        for data in self.writes:
+            sink.write(data)
+
+    @classmethod
+    def verified(cls, data, compressed):
+        record = cls(None)
+        record.writes = [data]
+        record.outputs = [compressed]
+        return record
+
     def finish(self) -> "_Recorded":
         self.tail = self._compressor.flush()
         self._compressor = None
@@ -330,6 +341,8 @@ def write_deflated(archive, members) -> None:
         return
 
     def record(fill):
+        if isinstance(fill, _Recorded):
+            return fill
         recorded = _Recorded(make_compressor(archive.compression, archive.compresslevel))
         fill(recorded)
         return recorded.finish()

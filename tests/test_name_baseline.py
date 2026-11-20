@@ -51,6 +51,50 @@ def test_new_or_legacy_write_removes_previous_receipt(tmp_path, writer, value):
     assert baseline.inspect(tmp_path)['status'] == 'missing'
 
 
+@pytest.mark.parametrize('writer,filename', [
+    (save_generated_names, baseline.NAMES), (save_generated_lore, baseline.LORE),
+])
+def test_generated_snapshots_retain_only_exact_writer_bytes(tmp_path, writer, filename):
+    value = {'z': 'Élan', 'a': {'invalid': float('nan')}}
+    expected = tmp_path / 'expected.json'
+    atomic_write_json(str(expected), value)
+    path = Path(writer(str(tmp_path), value))
+    assert path.name == filename
+    original = path.stat()
+    writer(str(tmp_path), value)
+    assert path.stat().st_ino == original.st_ino
+    assert path.stat().st_mtime_ns == original.st_mtime_ns
+    assert path.read_bytes() == expected.read_bytes()
+
+    atomic_write_json(str(path), dict(reversed(list(value.items()))))
+    assert path.read_bytes() != expected.read_bytes()
+    writer(str(tmp_path), value)
+    assert path.read_bytes() == expected.read_bytes()
+    alternate = b'\r\n' if b'\r\n' not in expected.read_bytes() else b'\n'
+    path.write_bytes(expected.read_bytes().replace(b'\r\n', b'\n').replace(b'\n', alternate))
+    assert path.read_bytes() != expected.read_bytes()
+    writer(str(tmp_path), value)
+    assert path.read_bytes() == expected.read_bytes()
+    assert not list(tmp_path.glob('.tmp-*.json'))
+
+
+def test_generated_snapshot_replace_failure_leaves_baseline_invalidated(tmp_path, monkeypatch):
+    _, _, _ = saved(tmp_path)
+    path = tmp_path / baseline.LORE
+    original = path.read_bytes()
+
+    def fail(*args):
+        assert baseline.inspect(tmp_path)['status'] == 'missing'
+        raise OSError('disk full')
+
+    monkeypatch.setattr('world.manifest.replace_file', fail)
+    with pytest.raises(OSError, match='disk full'):
+        save_generated_lore(str(tmp_path), {'world_name': 'New'})
+    assert path.read_bytes() == original
+    assert baseline.inspect(tmp_path)['status'] == 'missing'
+    assert not list(tmp_path.glob('.tmp-*.json'))
+
+
 def test_interrupted_publication_never_certifies_partial_files(tmp_path, monkeypatch):
     raw, chosen, lore = saved(tmp_path)
     def fail(*args, **kwargs): raise OSError('disk full')

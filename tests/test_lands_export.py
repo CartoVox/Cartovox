@@ -207,3 +207,56 @@ def test_lore_only_rebuild_recovers_links_from_an_existing_saved_world(
     assert "[[Capital 1]]" in green
     assert "[[lands/Green Vale (phys_0000)|Green Vale]]" in realm
     assert "[[lands/Green Vale (phys_0000)|Green Vale]]" in capital
+
+
+def test_compendium_land_reuses_bodies_but_follows_external_link_changes(tmp_path, monkeypatch):
+    from world import codex
+
+    regions = [
+        _region("phys_0000", "Green Vale", ["phys_0001"]),
+        _region("phys_0001", "High Scar", ["phys_0000"]),
+        _region("phys_0002", "Quiet Wood", []),
+    ]
+    lore = _lore()
+    stats = {"names": {"cities": {"C1": "Capital 1"}}}
+    links = {"phys_0000": {"settlements": [{"id": "C1", "kind": "capital"}]}}
+    presentation = {"detailed_realms": lore["realms"]}
+    drawn = []
+    original = codex._land_page_body
+
+    def body(identity, *inputs):
+        drawn.append(identity)
+        return original(identity, *inputs)
+
+    monkeypatch.setattr(codex, "_land_page_body", body)
+
+    def draw(folder, cache):
+        folder.mkdir(exist_ok=True)
+        codex._write_land_files(str(folder), regions, codex._land_page_targets(regions),
+                                lore, stats, presentation, links, publication_dir=cache)
+        return {path.name: path.read_bytes() for path in folder.glob("*.md")}
+
+    folder = tmp_path / "memo"
+    before = draw(folder, tmp_path)
+    assert drawn == ["phys_0000", "phys_0001", "phys_0002"]
+    drawn.clear()
+    assert draw(folder, tmp_path) == before
+    assert drawn == []
+    (folder / "High Scar (phys_0001).md").unlink()
+    assert draw(folder, tmp_path) == before
+    assert drawn == []
+
+    regions[2]["area_km2"] = 600
+    after = draw(folder, tmp_path)
+    assert drawn == ["phys_0002"]
+    assert after["Quiet Wood (phys_0002).md"] != before["Quiet Wood (phys_0002).md"]
+
+    drawn.clear()
+    stats["names"]["cities"]["C1"] = "Harbour Gate"
+    regions[0]["name"] = "New Vale"
+    after = draw(folder, tmp_path)
+    assert drawn == ["phys_0000", "phys_0001"]
+    assert b"[[Harbour Gate]]" in after["New Vale (phys_0000).md"]
+    assert b"[[lands/New Vale (phys_0000)|New Vale]]" in after["High Scar (phys_0001).md"]
+    expected = draw(tmp_path / "ordinary", None)
+    assert {name: after[name] for name in expected} == expected

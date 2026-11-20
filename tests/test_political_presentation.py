@@ -313,3 +313,61 @@ def test_dashboard_and_lore_editor_share_the_presentation_contract():
     assert "Other polities" in content
     assert "le-realm-presentation" in html
     assert "le-political-detail" in html
+
+
+def test_handbooks_keep_untouched_pages_and_repair_damaged_outputs(tmp_path):
+    lore = _lore()
+    lore["realms"][0]["name"] = "Aux"
+    stats = _stats()
+    world = str(tmp_path)
+    zip_path = Path(build_handbooks(world, lore, stats))
+    folder = tmp_path / "handbooks"
+    aux = folder / "Aux (realm).md"
+    other = folder / "Realm 2.md"
+    readme = folder / "README.md"
+    assert "[[Aux (realm)|Aux]]" in aux.read_text(encoding="utf-8")
+
+    def stamp(path):
+        info = path.stat()
+        return info.st_ino, info.st_mtime_ns, info.st_ctime_ns
+
+    def archived():
+        with zipfile.ZipFile(zip_path) as archive:
+            return [(entry.filename, entry.date_time, archive.read(entry))
+                    for entry in archive.infolist()]
+
+    old_archive = archived()
+    old_zip, old_bytes = stamp(zip_path), zip_path.read_bytes()
+    old_aux, old_other, old_readme = map(stamp, (aux, other, readme))
+    build_handbooks(world, lore, stats)
+    assert (stamp(zip_path), zip_path.read_bytes()) == (old_zip, old_bytes)
+    assert list(map(stamp, (aux, other, readme))) == [old_aux, old_other, old_readme]
+
+    # Only Aux's text changes. The archive keeps its historical member order
+    # and the timestamp and data of every untouched member.
+    stats["realm_geography"]["C1"].update(lakes=2, lake_area_km2=310)
+    build_handbooks(world, lore, stats)
+    assert "310 km² of standing water" in aux.read_text(encoding="utf-8")
+    assert stamp(aux) != old_aux
+    assert list(map(stamp, (other, readme))) == [old_other, old_readme]
+    saved = archived()
+    assert [row[0] for row in saved] == [row[0] for row in old_archive]
+    assert [row for row in saved if row[0] != "handbooks/Aux (realm).md"] == [
+        row for row in old_archive if row[0] != "handbooks/Aux (realm).md"]
+
+    other.write_text("damaged page", encoding="utf-8")
+    build_handbooks(world, lore, stats)
+    assert other.read_bytes() == next(row[2] for row in saved if row[0] == "handbooks/Realm 2.md")
+    assert stamp(readme) == old_readme
+
+    zip_path.write_bytes(b"not an archive")
+    build_handbooks(world, lore, stats)
+    assert [(name, body) for name, _stamp, body in archived()] == [
+        (name, body) for name, _stamp, body in saved]
+
+    # Retirement follows the ordinary fresh roster path.
+    lore["realms"].pop(1)
+    build_handbooks(world, lore, stats)
+    assert not other.exists()
+    assert "handbooks/Realm 2.md" not in {row[0] for row in archived()}
+    assert "[[Aux (realm)|Aux]]" in readme.read_text(encoding="utf-8")

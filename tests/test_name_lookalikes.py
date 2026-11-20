@@ -56,6 +56,22 @@ def test_a_name_gives_way_to_the_more_important_names_before_it():
     assert forge._major_alikes.high("Rongomai") and not forge._major_alikes.high("Hinemoa")
 
 
+def test_a_major_draft_checks_the_full_name_screen_once(monkeypatch):
+    forge = _forge()
+    forge._fresh(_Tongue(["Hinemoa"]), ("city", "t1"), "city")
+    screened = []
+    high = forge._alikes.high
+
+    def count(word):
+        screened.append(word)
+        return high(word)
+
+    monkeypatch.setattr(forge._alikes, "high", count)
+    result = forge._fresh(_Tongue(["Hinemoana", "Pukeroa"]), ("river", "R2"), "river")
+    assert result["name"] == "Pukeroa"
+    assert screened == ["Hinemoana", "Pukeroa"]
+
+
 def test_what_counts_as_major_matches_the_naming_studio():
     major = NameForge._is_major
     assert major(("realm", "C3")) and major(("city", "C3")) and major(("sea", "O1"))

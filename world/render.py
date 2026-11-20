@@ -29,7 +29,7 @@ from .resources import OFFSHORE_KEYS, RESOURCE_COLORS, RESOURCE_INDEX
 from .route_kinds import MPL_STYLE as ROAD_MPL_STYLE, kinds_of
 from .tectonics import (COLLIDE, SUBDUCT, ARC, RIFT, RIDGE, TRANSFORM,
                         BOUNDARY_NAMES)
-from .sphere import smoothstep, normalize
+from .sphere import Grid, smoothstep, normalize
 from .ui_text import signed_figure
 
 
@@ -721,9 +721,23 @@ def _render_layer_tints(grid, cfg, elev, land, hydro, out_path, title, names, *,
     return img
 
 
+class _ReliefBlockGrid:
+    """Metrics for a block whose buffer already includes its spherical neighbours."""
+    gpu_backend = "cpu"
+    neighbors8 = Grid.neighbors8
+    roll_x = Grid.roll_x
+
+    def __init__(self, dlat_km, dlon_km):
+        self.dlat_km = dlat_km
+        self.dlon_km = dlon_km
+
+    def roll_y(self, field, steps):
+        return np.roll(field, steps, axis=0)
+
+
 def _relief_image(grid, cfg, elev, bed, land, hydro, names, *, map_style, shallows,
                   biome_id, canopy, ground_surface, ice_thickness, draw_geography,
-                  land_stops, sea_stops, water_level):
+                  land_stops, sea_stops, water_level, tile_cache=None):
     """The relief sheet's pixels, before rivers, grid and caption.
 
     The colour planes are worked in place, the same sums in the same order
@@ -752,10 +766,10 @@ def _relief_image(grid, cfg, elev, bed, land, hydro, names, *, map_style, shallo
                            plain=plain_mask(grid, hydro, land, bed) & ground,
                            blocked=displayed.lake | displayed.salt_pan)
     blurred = None
+    detail = max(1, int(getattr(hydro, "delta_detail_scale", 1)))
     if fan.any():
         # Soft-edged, so the delta reads as one stretch of wet ground rather
         # than the cells it was measured on.
-        detail = max(1, int(getattr(hydro, "delta_detail_scale", 1)))
         coverage = np.empty(fan.shape, dtype=np.uint8)
         for top in range(0, fan.shape[0], BAND_ROWS):
             rows = slice(top, top + BAND_ROWS)
@@ -763,8 +777,42 @@ def _relief_image(grid, cfg, elev, bed, land, hydro, names, *, map_style, shallo
         blurred = np.asarray(Image.fromarray(coverage).filter(
             ImageFilter.GaussianBlur(0.5 * detail)))
         del coverage
-    del fan, displayed
+    del fan, displayed, ground
+    options = dict(map_style=map_style, shallows=shallows, draw_geography=draw_geography,
+                   land_stops=land_stops, sea_stops=sea_stops, water_level=water_level)
+    inputs = dict(elev=elev, land=land, lake=lake, salt_pan=salt_pan)
+    for name, field in (("blurred", blurred), ("biome_id", biome_id), ("canopy", canopy),
+                        ("ground_surface", ground_surface), ("ice_thickness", ice_thickness)):
+        if field is not None:
+            inputs[name] = np.asarray(field)
 
+    # The high-detail sheet applies its coastline displacement in whole-sheet
+    # coordinates. Projected tiles have their own slopes and grid boundary.
+    if (tile_cache is None or type(grid) is not Grid or grid.w % 2 or grid.gpu_backend != "cpu"
+            or getattr(grid, "terrain_slopes", None) is not None or detail > 1
+            or int(getattr(cfg, "data_map_detail_scale", 1) or 1) > 1
+            or float(getattr(cfg, "data_map_coast_detail", 0.0) or 0.0) > 0):
+        return Image.fromarray(_relief_pixels(grid, cfg, detail=detail, **inputs, **options))
+
+    from . import raster_tiles
+    inputs["dlon"] = np.broadcast_to(grid.dlon_km, land.shape)
+
+    def paint(block):
+        local = dict(block)
+        dlon = local.pop("dlon")
+        frame = grid if block is inputs else _ReliefBlockGrid(grid.dlat_km, dlon)
+        return _relief_pixels(frame, cfg, detail=detail, **local, **options)
+
+    key = ("fitted-relief", map_style, shallows, draw_geography, grid.dlat_km,
+           cfg.hillshade_azimuth_deg, cfg.hillshade_exaggeration, np.asarray(BIOME_COLORS))
+    return Image.fromarray(raster_tiles.pixels(tile_cache, inputs, paint, identity=key, sphere_halo=3))
+
+
+def _relief_pixels(grid, cfg, elev, land, lake, salt_pan, *, map_style, shallows,
+                   draw_geography, land_stops, sea_stops, water_level, detail,
+                   blurred=None, biome_id=None, canopy=None, ground_surface=None,
+                   ice_thickness=None):
+    ground = land & ~lake & ~salt_pan
     sh = hillshade(grid, elev, cfg.hillshade_exaggeration, cfg.hillshade_azimuth_deg)
     # 1 shows the seafloor's relief through the sea colour; a flat sea is flat.
     sea_relief = sea_relief_shading(shallows)
@@ -900,7 +948,7 @@ def _relief_image(grid, cfg, elev, bed, land, hydro, names, *, map_style, shallo
         rgb[coast] *= coast_ink
 
     rgb = _detail_sheet(rgb, land, grid, cfg, stream=1, coast_darkening=coast_ink)
-    return Image.fromarray(np.clip(rgb, 0, 255, out=rgb).astype(np.uint8))
+    return np.clip(rgb, 0, 255, out=rgb).astype(np.uint8)
 
 
 def _curvature(grid, elev, step):
@@ -918,7 +966,7 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
                   *, pnginfo=None, map_style="natural", biome_id=None,
                   canopy=None, shallows="glow", ground_surface=None,
                   draw_geography=True, draw_rivers=True, ice_thickness=None,
-                  satellite=None):
+                  satellite=None, reuse_blocks=False):
     """The physical relief sheet.
 
     ``draw_rivers`` is the author's switch for the river ink (the
@@ -956,7 +1004,7 @@ def render_relief(grid, cfg, elev, land, hydro, out_path, title=None, names=None
                         canopy=canopy, ground_surface=ground_surface,
                         ice_thickness=ice_thickness, draw_geography=draw_geography,
                         land_stops=land_stops, sea_stops=sea_stops,
-                        water_level=water_level)
+                        water_level=water_level, tile_cache=out_path if reuse_blocks else None)
     del elev
     water = tuple(int(v) for v in ramp(np.array(water_level), sea_stops)) + (255,)
     if draw_geography and draw_rivers:
@@ -1594,15 +1642,13 @@ def _fill_sea_from_land(values, land, steps=3):
     return values
 
 
-def _sheet_base(grid, cfg, elev, land, hydro, tint, scale, *, sea_look=None):
+def _sheet_base(grid, cfg, elev, land, hydro, tint, scale, *, sea_look=None, out_path=None):
     """The ground of a settlement sheet, RGB uint8: ``tint`` (float RGB on
     the grid, land only) under a soft hillshade, a sea with a shallow band
     along the coast, lakes, a coast traced between cell centres and the
     rivers. Returns the image and the land's coverage at its pixels."""
     land = np.asarray(land, dtype=bool)
     coverage = _sheet_coverage(land, scale)
-    # One to two pixels of edge whatever the scale: the coast is a line.
-    alpha = np.clip((coverage - 0.5) * scale + 0.5, 0.0, 1.0)[..., None]
 
     height = np.asarray(elev, dtype=np.float64)
     try:
@@ -1613,36 +1659,121 @@ def _sheet_base(grid, cfg, elev, land, hydro, tint, scale, *, sea_look=None):
     # 1 on level ground; the lit and shaded slopes either side of it.
     shade = np.clip(1.0 + 0.62 * (np.asarray(shade, dtype=np.float32) - np.sin(np.deg2rad(42.0))),
                     0.74, 1.12)
-    shade = _sheet_upsample(np.where(land, shade, 1.0), scale)[..., None]
-
-    ground = np.stack([_sheet_upsample(_fill_sea_from_land(tint[..., c], land), scale)
-                       for c in range(3)], axis=-1)
-    ground *= shade
-
+    shade = np.where(land, shade, 1.0)
+    colours = [_fill_sea_from_land(tint[..., c], land) for c in range(3)]
+    native_sea = None
+    band = None
     if sea_look is not None:
         from .map_appearance import ramp, ramp_stops, sea_colour_depth
         style, shallows = sea_look
         ocean = _fill_sea_from_land(height, ~land)
-        native = ramp(sea_colour_depth(ocean, shallows), ramp_stops(style)[1])
-        sea = np.stack([_sheet_upsample(native[..., c], scale) for c in range(3)], axis=-1)
+        native_sea = ramp(sea_colour_depth(ocean, shallows), ramp_stops(style)[1])
     else:
         # The shallow band: the land's coverage spread a little way out to sea.
         reach = Image.fromarray((np.clip(coverage, 0.0, 1.0) * 255).astype(np.uint8)).filter(
             ImageFilter.GaussianBlur(radius=max(2.0, 1.6 * scale)))
-        band = np.clip(np.asarray(reach, dtype=np.float32) / 255.0 * 2.4, 0.0, 1.0)[..., None]
-        sea = (np.asarray(SHEET_SEA, dtype=np.float32) * (1.0 - band)
-               + np.asarray(SHEET_SHORE, dtype=np.float32) * band)
+        band = np.asarray(reach)
 
-    rgb = ground * alpha + sea * (1.0 - alpha)
     water = _shown_water(grid, hydro, cfg) if hydro is not None else None
-    if water is not None and np.any(water & land):
-        lake = np.clip((_sheet_coverage(water & land, scale) - 0.5) * scale + 0.5,
-                       0.0, 1.0)[..., None]
-        rgb = rgb * (1.0 - lake) + np.asarray(SHEET_LAKE, dtype=np.float32) * lake
-    # The coast's ink: the half-way line of the land's coverage.
-    ink = np.clip(1.0 - np.abs(coverage - 0.5) * scale / 0.8, 0.0, 1.0)[..., None] * 0.85
-    rgb = rgb * (1.0 - ink) + np.asarray(SHEET_COAST, dtype=np.float32) * ink
-    image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
+    lake = _sheet_coverage(water & land, scale) if water is not None and np.any(water & land) else None
+
+    def blend(edge, lighting, surfaces, sea, shore, inland):
+        # One to two pixels of edge whatever the scale: the coast is a line.
+        alpha = np.clip((edge - 0.5) * scale + 0.5, 0.0, 1.0)[..., None]
+        ground = np.stack(surfaces, axis=-1)
+        ground *= lighting[..., None]
+        if sea is None:
+            shallow = np.clip(shore.astype(np.float32) / 255.0 * 2.4, 0.0, 1.0)[..., None]
+            sea = (np.asarray(SHEET_SEA, dtype=np.float32) * (1.0 - shallow)
+                   + np.asarray(SHEET_SHORE, dtype=np.float32) * shallow)
+        rgb = ground * alpha + sea * (1.0 - alpha)
+        if inland is not None:
+            lake_alpha = np.clip((inland - 0.5) * scale + 0.5, 0.0, 1.0)[..., None]
+            rgb = rgb * (1.0 - lake_alpha) + np.asarray(SHEET_LAKE, dtype=np.float32) * lake_alpha
+        # The coast's ink: the half-way line of the land's coverage.
+        ink = np.clip(1.0 - np.abs(edge - 0.5) * scale / 0.8, 0.0, 1.0)[..., None] * 0.85
+        rgb = rgb * (1.0 - ink) + np.asarray(SHEET_COAST, dtype=np.float32) * ink
+        return np.clip(rgb, 0, 255).astype(np.uint8)
+
+    def whole():
+        sea = (np.stack([_sheet_upsample(native_sea[..., c], scale) for c in range(3)], axis=-1)
+               if native_sea is not None else None)
+        return blend(coverage, _sheet_upsample(shade, scale),
+                     [_sheet_upsample(colour, scale) for colour in colours], sea, band, lake)
+
+    if out_path is not None:
+        from .raster_tiles import pixels as raster_pixels
+
+        h, w = land.shape
+        halo = 2 if scale > 1 else 0
+        pad = halo if w > 4 else 0
+        shifted_grid = (scale & (scale - 1)) == 0
+        native = {"lighting": shade, "ground": np.stack(colours, axis=-1)}
+        if native_sea is not None:
+            native["sea"] = native_sea
+        aligned = {"coverage": coverage}
+        if band is not None:
+            aligned["band"] = band
+        if lake is not None:
+            aligned["lake"] = lake
+
+        def source_fields(area):
+            y, x = area
+            top = max(0, y.start // scale - halo)
+            bottom = min(h, -(-y.stop // scale) + halo)
+            left = max(-pad, x.start // scale - halo)
+            right = min(w + pad, -(-x.stop // scale) + halo)
+            cols = np.arange(left, right) % w
+            fields = {key: value[top:bottom, left:right] if 0 <= left and right <= w
+                      else value[top:bottom, cols] for key, value in native.items()}
+            fields["crop"] = (x.start - left * scale, y.start - top * scale,
+                              x.stop - left * scale, y.stop - top * scale)
+            if not shifted_grid:
+                fields["origin"] = (left + pad, top)
+            return fields
+
+        def paint(block):
+            x0, y0, x1, y1 = block["crop"]
+
+            def resize(field):
+                field = np.ascontiguousarray(field, dtype=np.float32)
+                rows, cols = field.shape
+                if scale == 1:
+                    return field[y0:y1, x0:x1]
+                if shifted_grid:
+                    # Power-of-two scales preserve Pillow's phase under an
+                    # integral source shift.
+                    enlarged = Image.fromarray(field).resize(
+                        (cols * scale, rows * scale), Image.Resampling.BICUBIC)
+                    return np.asarray(enlarged)[y0:y1, x0:x1]
+                # Pillow resizes a float image horizontally and then vertically.
+                # Keep the original phase on each full axis at odd scale, but
+                # resize only the contributing rows and columns. Zeroes beyond
+                # the signed two-cell source stencil cannot affect this crop.
+                left, top = block["origin"]
+                strip = np.zeros((rows, w + 2 * pad), dtype=np.float32)
+                strip[:, left:left + cols] = field
+                horizontal = np.asarray(Image.fromarray(strip).resize(
+                    (strip.shape[1] * scale, rows), Image.Resampling.BICUBIC))
+                width = x1 - x0
+                column = np.zeros((h, width), dtype=np.float32)
+                offset = left * scale
+                column[top:top + rows] = horizontal[:, x0 + offset:x1 + offset]
+                vertical = Image.fromarray(column).resize(
+                    (width, h * scale), Image.Resampling.BICUBIC)
+                return np.asarray(vertical)[y0 + top * scale:y1 + top * scale]
+
+            sea = (np.stack([resize(block["sea"][..., c]) for c in range(3)], axis=-1)
+                   if "sea" in block else None)
+            return blend(block["coverage"], resize(block["lighting"]),
+                         [resize(block["ground"][..., c]) for c in range(3)],
+                         sea, block.get("band"), block.get("lake"))
+
+        rgb = raster_pixels(out_path, aligned, paint, identity=("fitted settlement ground", scale),
+                            source_fields=source_fields, paint_whole=whole)
+    else:
+        rgb = whole()
+    image = Image.fromarray(rgb, "RGB")
 
     if hydro is not None:
         try:
@@ -1879,7 +2010,8 @@ def render_civilization(grid, land, civ, hydro, out_path, names=None,
     from .presentation import load_presentation
     look = load_presentation(os.path.dirname(os.fspath(out_path)) or ".")
     image, _coverage = _sheet_base(grid, cfg, elev if elev is not None else np.zeros(land.shape),
-                                   land, hydro, tint, scale, sea_look=(look["map_style"], look["shallows"]))
+                                   land, hydro, tint, scale, sea_look=(look["map_style"], look["shallows"]),
+                                   out_path=out_path)
     unit = _sheet_unit(image.width)
     ink = _SheetInk(image.size, unit)
     _sheet_routes(ink, grid, settlement, CIVILIZATION_ROAD_STYLE, CIVILIZATION_SEA_LANE_STYLE)
@@ -1953,7 +2085,7 @@ def render_landmarks_routes(grid, elev, land, civ, hydro, out_path, names=None,
     elev = np.asarray(elev, dtype=np.float64)
     scale = _sheet_scale(grid)
     tint = LANDMARK_GROUND_RAMP(np.clip(elev, 0.0, LANDMARK_GROUND_TOP_M))
-    image, _coverage = _sheet_base(grid, cfg, elev, land, hydro, tint, scale)
+    image, _coverage = _sheet_base(grid, cfg, elev, land, hydro, tint, scale, out_path=out_path)
     unit = _sheet_unit(image.width)
     ink = _SheetInk(image.size, unit)
     _sheet_routes(ink, grid, settlement, LANDMARK_ROAD_STYLE, LANDMARK_SEA_LANE_STYLE)

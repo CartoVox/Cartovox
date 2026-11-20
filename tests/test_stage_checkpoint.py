@@ -789,6 +789,31 @@ def test_a_checkpoint_archive_is_the_one_zipfile_writes_member_by_member(monkeyp
     assert checkpoint._zip_members(meta, state, stored) == expected.getvalue()
 
 
+def test_terrain_archive_replays_exact_deflate_only_from_matching_members(monkeypatch):
+    import time
+
+    monkeypatch.setattr(time, 'time', lambda: 1_790_000_000.0)
+    before = {"arrays/old.npy": np.arange(200, dtype=np.float32)}
+    old = {"stored_codec": [np.__version__, checkpoint.COMPRESS_LEVEL],
+           "stored_digests": {"arrays/old.npy": "same"}}
+    previous_bytes = checkpoint._zip_members(old, b"old state", before)
+    after = {"arrays/new.npy": before["arrays/old.npy"].copy(),
+             "arrays/changed.npy": before["arrays/old.npy"] + 1}
+    digests = {"arrays/new.npy": "same", "arrays/changed.npy": "new"}
+    seen = []
+    compressed = checkpoint._compressed_member
+
+    def remember(archive, name, size):
+        seen.append(name)
+        return compressed(archive, name, size)
+
+    monkeypatch.setattr(checkpoint, "_compressed_member", remember)
+    with zipfile.ZipFile(io.BytesIO(previous_bytes)) as previous:
+        replayed = checkpoint._zip_members({}, b"new state", after, previous, digests)
+    assert seen == ["arrays/old.npy"]
+    assert replayed == checkpoint._zip_members({}, b"new state", after)
+
+
 def test_the_world_archive_is_indexed_from_the_arrays_it_was_written_from(tmp_path, monkeypatch):
     # The checkpoints take the index of world_data.npz from the arrays in
     # hand; it must be the one reading the archive back gives.

@@ -257,3 +257,53 @@ def test_market_local_results_read_each_places_current_evidence(tmp_path, monkey
     assert len(calls) == 1
     assert changed == run(None)
 
+
+
+@pytest.mark.parametrize("style", ["natural", "classic", "graphical"])
+def test_fitted_relief_repaints_only_affected_blocks_with_registered_poles(tmp_path, monkeypatch, style):
+    from world import render
+    from world.config import CONFIG
+    from world.sphere import Grid
+
+    grid = Grid(512, 256, 6100)
+    grid.gpu_backend = 'cpu'
+    rng = np.random.default_rng(47)
+    z = rng.normal(80, 600, (grid.h, grid.w))
+    land = z > 0
+    canopy = rng.random(z.shape)
+    biome = rng.integers(0, len(render.BIOME_COLORS), z.shape)
+    lake = land & (rng.random(z.shape) < .03)
+    salt = land & ~lake & (rng.random(z.shape) < .02)
+    surface = rng.integers(0, 3, z.shape)
+    ice = np.maximum(0, rng.normal(-50, 80, z.shape))
+    fan = np.zeros(z.shape)
+    fan[10:13, 126:131] = .8
+    hydro = SimpleNamespace(displayed_lakes=SimpleNamespace(lake=lake, salt_pan=salt),
+                            displayed_delta_fan=fan)
+    cfg = replace(CONFIG, draw_graticule=True, draw_titles=True)
+    tiled = tmp_path / "01_relief.png"
+    direct = tmp_path / "fresh.png"
+    painter = render._relief_pixels
+    calls = []
+    def counted(grid, cfg, **kw):
+        calls.append(kw['elev'].shape)
+        return painter(grid, cfg, **kw)
+    monkeypatch.setattr(render, '_relief_pixels', counted)
+
+    def draw(path, cached):
+        return render.render_relief(grid, cfg, z, land, hydro, path, 'Relief',
+                                    map_style=style, biome_id=biome, canopy=canopy,
+                                    draw_rivers=False, ground_surface=surface,
+                                    ice_thickness=ice, reuse_blocks=cached)
+
+    for step in range(4):
+        if step == 2:
+            z[12, 127] += 905
+        elif step == 3:
+            # Across the pole the same cell is half a circumference away.
+            z[0, 10] += 1200
+        calls.clear()
+        image = draw(tiled, True)
+        assert len(calls) == (8, 0, 2, 2)[step]
+        assert image.tobytes() == draw(direct, False).tobytes()
+        assert tiled.read_bytes() == direct.read_bytes()

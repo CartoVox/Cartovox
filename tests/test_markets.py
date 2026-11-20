@@ -412,3 +412,68 @@ def test_catch_notes_for_many_specialties_say_what_each_lookup_says():
     odd = markets.CatchNotes({"markets": rows + [{"name": "Odd", "landing_paths": ["t9"]}]})
     assert not odd.indexed
     assert [odd.note(item) for item in items] == [notes.note(item) for item in items]
+
+
+def test_foreign_craft_routes_reuse_unchanged_producers_after_saved_reload(monkeypatch):
+    def path(edge, km):
+        return {"path_ids": [edge], "cost_km": km, "distance_km": km}
+
+    def market(key, supply, **fields):
+        return {"id": key, "name": key, "settlement": key, "supply": supply,
+                "maker_paths": {}, "market_connections": {}, **fields}
+
+    buyer_paths = {"item82-fleece": path("wool-first", 100),
+                   "item82-lumber": path("timber-first", 200)}
+    buyer = market("item82-buyer", {})
+    buyer["maker_paths"] = buyer_paths
+    wool = market("item82-wool", {"wool": 12, "textiles": 1},
+                  goods_evidence={"wool": [{"settlement": "item82-fleece", "weight": 12}]},
+                  collection_paths={"item82-fleece": path("wool-local", 50)})
+    timber = market("item82-timber", {"timber": 1, "lumber": 1},
+                    goods_evidence={"timber": [{"settlement": "item82-lumber", "weight": 1}]},
+                    collection_paths={"item82-lumber": path("timber-local", 80)})
+
+    rows = [buyer, wool, timber]
+    calls = []
+    real = markets._local_ways
+
+    def observe(row, all_rows, radius, leg=None, *, crafts_only=False):
+        if crafts_only:
+            calls.append(row["id"])
+        return real(row, all_rows, radius, leg, crafts_only=crafts_only)
+
+    monkeypatch.setattr(markets, "_local_ways", observe)
+    cold = json.loads(json.dumps(rows))
+    markets._reckon(cold, 6100.0, None)
+    assert cold[0]["prices"]["textiles"]["path_ids"] == ["wool-first"]
+    assert cold[0]["prices"]["lumber"]["path_ids"] == ["timber-first"]
+
+    # Moving one producer to another supplier leaves the other quote reusable.
+    calls.clear()
+    changed = json.loads(json.dumps(rows))
+    changed[1]["goods_evidence"]["wool"][0]["settlement"] = "item82-lumber"
+    changed[1]["collection_paths"]["item82-lumber"] = path("wool-moved", 70)
+    fresh = json.loads(json.dumps(changed))
+    markets._reckon(changed, 6100.0, None)
+    assert "item82-wool" in calls
+    assert "item82-timber" not in calls
+    assert changed[0]["prices"]["textiles"]["path_ids"] == ["timber-first"]
+    assert changed[0]["prices"]["lumber"] == cold[0]["prices"]["lumber"]
+
+    rerouted = json.loads(json.dumps(fresh))
+    rerouted[0]["maker_paths"]["item82-lumber"] = path("timber-rerouted", 175)
+    fresh_rerouted = json.loads(json.dumps(rerouted))
+    calls.clear()
+    markets._reckon(rerouted, 6100.0, None)
+    assert set(calls) == {"item82-wool", "item82-timber"}
+    assert rerouted[0]["prices"]["textiles"]["path_ids"] == ["timber-rerouted"]
+    assert rerouted[0]["prices"]["lumber"]["path_ids"] == ["timber-rerouted"]
+
+    # Compare actual saved order as well as all values to an independent
+    # reckoning using the complete original per-pair route calculation.
+    monkeypatch.setattr(markets, "_foreign_crafts",
+                        lambda row, rows, radius, reach, *_stamps: real(row, rows, radius, reach))
+    markets._reckon(fresh, 6100.0, None)
+    assert json.dumps(changed) == json.dumps(fresh)
+    markets._reckon(fresh_rerouted, 6100.0, None)
+    assert json.dumps(rerouted) == json.dumps(fresh_rerouted)

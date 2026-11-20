@@ -627,12 +627,6 @@ def vault_pages(world_dir: str) -> Dict[str, bytes]:
     return files
 
 
-#: What the vault's chart was last drawn from, by world, in this process:
-#: the first write of a session draws it once more, and writes it only if
-#: it came out different.
-_CHART_KEYS: Dict[str, tuple] = {}
-
-
 def write_vault_pages(world_dir: str) -> List[str]:
     """The Sky folder of ``codex/_generated``: a page each figure, the Night
     sky page and its chart; a page for a figure since deleted goes. A file
@@ -649,20 +643,32 @@ def write_vault_pages(world_dir: str) -> List[str]:
         return []
     os.makedirs(folder, exist_ok=True)
     chart = os.path.join(folder, CHART_FILE)
-    root = os.path.realpath(world_dir)
-    key = sky_inputs(root)
-    if not os.path.isfile(chart) or _CHART_KEYS.get(root) != key:
-        from .star_chart import draw
-        try:
-            # A PNG: the same sky draws the same bytes, as an SVG's dated
-            # metadata would not.
-            files[CHART_FILE] = draw(world_dir, "both", "png", style="night", dpi=150.0)
-            _CHART_KEYS.pop(root, None)
-            _CHART_KEYS[root] = key
-            while len(_CHART_KEYS) > 8:
-                _CHART_KEYS.pop(next(iter(_CHART_KEYS)))
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
+    relative = os.path.relpath(chart, world_dir)
+    receipt = None
+    try:
+        import matplotlib
+        from . import star_chart
+        from .publication_cache import input_digest
+        from .publication_reuse import PublicationReuse
+        data = star_chart.catalogue(world_dir)
+        months = star_chart._month_ticks(data["cfg"])
+        title = star_chart._world_name(world_dir)
+        options = ("both", "png", "night", "en", 150.0, None)
+        reuse = PublicationReuse(world_dir, name="vault-star-chart")
+        # These are the exact inputs passed to the renderer. In particular,
+        # ground-only changes to world_data.npz need not redraw the sky.
+        # Use the existing product receipt to verify the PNG on disk.
+        # Constellation prose belongs to the Markdown page, not to its ink.
+        figures = [(row["name"], row["edges"], row.get("colour"))
+                   for row in data["figures"]]
+        rendering = {name: str(value) for name, value in matplotlib.rcParams.items()}
+        key = reuse.key(input_digest((title, months, options, data["stars"], figures,
+                                      data["ecliptic"], data["moon_path"], rendering)))
+        if not reuse.can_keep("sky chart", key, [relative]):
+            files[CHART_FILE] = star_chart._draw_catalogue(data, months, title, *options)
+            receipt = reuse, key
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
     for name in os.listdir(folder):
         if name.endswith(".md") and name not in files:
             os.remove(os.path.join(folder, name))
@@ -675,4 +681,8 @@ def write_vault_pages(world_dir: str) -> List[str]:
         except OSError:
             pass
         atomic_write_bytes(target, body)
+    if receipt is not None:
+        reuse, key = receipt
+        reuse.record("sky chart", key, [relative])
+        reuse.save()
     return sorted({*files, *([CHART_FILE] if os.path.isfile(chart) else [])})

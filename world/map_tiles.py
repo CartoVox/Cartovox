@@ -21,7 +21,7 @@ import tempfile
 from types import SimpleNamespace
 
 import numpy as np
-from PIL import Image
+from PIL import Image, __version__ as PIL_VERSION
 
 from . import coastline as _coastline
 from . import map_tile_views as _tile_views
@@ -1323,15 +1323,15 @@ def _sea_tone(z_sea, z_floor, shallows: str, *, quiet: bool = False, shore_weigh
 
 
 def _lit(image, source, grid, continuous, land, water, shallows, *, ice=None,
-         directional=False):
+         directional=False, light=None):
     """A terrain view lit by the map's one light (world/relief_light.py):
     its ambient and valley terms on every view, and with ``directional``
     (the relief, whose own sun is left out) the four suns' hillshade too.
     ``water`` (lakes) takes the sea's light."""
     from . import relief_light
     from .map_appearance import sea_relief_shading
-    ambient = continuous(source.light["ambient"])
-    valley = continuous(source.light["valley"])
+    ambient, valley = (light if light is not None else
+                       (continuous(source.light["ambient"]), continuous(source.light["valley"])))
     if directional:
         east, south = grid.terrain_slopes
         if ice is not None and np.any(ice > 0):
@@ -1416,13 +1416,14 @@ def _limb_clip(projection, bounds):
     return "polygon(" + ",".join(points(left, dy) + points(right[::-1], dy[::-1])) + ")"
 
 
-def _draw(source, view: str, bounds: dict, options: dict):
+def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
     from .render_studio import sample_continuous, sample_categorical, sample_mask
     from .render import render_relief
     from .sphere import Grid
     from .presentation import load_presentation
     from .map_appearance import ramp, ramp_stops, tint_steps, band_fill, band_ramp_stops
 
+    kept_png = None
     halo = 8
     size = (TILE_SIZE + halo * 2,) * 2
     scale = bounds["width"] / source.columns
@@ -1588,17 +1589,34 @@ def _draw(source, view: str, bounds: dict, options: dict):
         # The relief's own sun is left out: the shared light below is the
         # map's (world/relief_light.py), on every terrain view alike.
         cfg = source.cfg if satellite_look else replace(source.cfg, hillshade_exaggeration=0.0)
-        image = render_relief(grid, cfg, z if sea_tone is None else np.where(shown, z, sea_tone),
-                              land, hydro, None,
-                              map_style=style, shallows=shallows,
-                              biome_id=classes_of(biome_px),
-                              canopy=continuous(source.canopy), ground_surface=ground,
-                              draw_geography=False, ice_thickness=ice,
-                              satellite=satellite)
-        # The Satellite look keeps its own sun and takes the shared light's
-        # valleys and basins.
-        image = _lit(image, source, grid, continuous, land, shown_lakes > 0, shallows,
-                     ice=ice, directional=not satellite_look)
+        terrain = z if sea_tone is None else np.where(shown, z, sea_tone)
+        classes = classes_of(biome_px)
+        canopy = continuous(source.canopy)
+        light = None
+        if reuse_raster is not None and not satellite_look:
+            from .publication_reuse import fingerprint
+            from .render_cache import app_revision
+            # Use exactly what the painter will read after source stencils,
+            # polar/seam sampling, the halo, and authored coastline changes.
+            # A different river or other vector can still reuse this PNG.
+            light = (continuous(source.light["ambient"]), continuous(source.light["valley"]))
+            footprint = fingerprint((VERSION, app_revision(), PIL_VERSION, np.__version__, bounds,
+                                     options, source.columns, source.rows,
+                                     source.radius_km, replace(cfg, out_dir=''), style, shallows,
+                                     terrain, land, lake, hydro.salt_pan, hydro.displayed_delta_fan,
+                                     vars(displayed), classes, canopy,
+                                     ground, ice, grid.terrain_slopes, light))
+            kept_png = reuse_raster(footprint)
+        if kept_png is None:
+            image = render_relief(grid, cfg, terrain, land, hydro, None,
+                                  map_style=style, shallows=shallows,
+                                  biome_id=classes, canopy=canopy, ground_surface=ground,
+                                  draw_geography=False, ice_thickness=ice,
+                                  satellite=satellite)
+            # The Satellite look keeps its own sun and takes the shared light's
+            # valleys and basins.
+            image = _lit(image, source, grid, continuous, land, shown_lakes > 0, shallows,
+                         ice=ice, directional=not satellite_look, light=light)
         water = ramp(np.array(-600 if style == "graphical" else -200), ramp_stops(style)[1])
         if tint_steps(style):
             water = band_fill(np.array([-1500.0]), band_ramp_stops(style)[1])[0]
@@ -1735,31 +1753,33 @@ def _draw(source, view: str, bounds: dict, options: dict):
                                       np.full(721, (90 - lat) / 180 * source.rows)))
             for p in _project_run(points, projection, bounds, source):
                 paths.append({'d': _path(p), 'colour': '#526675', 'width': .45, 'kind': 'graticule'})
-    if projection != 'equirectangular':
-        from .projection import soften_limb
-        rgba = np.array(image.convert("RGBA"))
-        rgba[..., 3] = valid.astype(np.uint8) * 255
-        soften_limb(rgba, projection, (bounds["width"], bounds["height"]),
-                    origin=(bounds["x"] - halo, bounds["y"] - halo))
-        image = Image.fromarray(rgba)
-    image = image.crop((halo - BLEED, halo - BLEED,
-                        halo + TILE_SIZE + BLEED, halo + TILE_SIZE + BLEED))
-    png = io.BytesIO()
-    from .render_studio import honesty, honesty_png_metadata
+    drawn = {"simulation_resolution_unchanged": True}
+    if (view == "biomes" or view in _tile_views.CLASS_EDGE_VIEWS) and scale >= SMOOTH_CLASSES_FROM:
+        drawn["class_edges"] = ("Smoothed between cell centres for appearance; "
+                                "every cell keeps its saved class.")
+    if kept_png is None:
+        if projection != 'equirectangular':
+            from .projection import soften_limb
+            rgba = np.array(image.convert("RGBA"))
+            rgba[..., 3] = valid.astype(np.uint8) * 255
+            soften_limb(rgba, projection, (bounds["width"], bounds["height"]),
+                        origin=(bounds["x"] - halo, bounds["y"] - halo))
+            image = Image.fromarray(rgba)
+        image = image.crop((halo - BLEED, halo - BLEED,
+                            halo + TILE_SIZE + BLEED, halo + TILE_SIZE + BLEED))
+        png = io.BytesIO()
+        from .render_studio import honesty, honesty_png_metadata
+        metadata = honesty_png_metadata(
+            honesty(source.columns, source.rows, source.radius_km, bounds["width"]),
+            "Interactive map tile", extra={"bounds": bounds, **drawn})
+        image.save(png, format="PNG", pnginfo=metadata, compress_level=3)
+        kept_png = png.getvalue()
     if satellite_look:
         # The browser draws a dark bank line under every path of kind
         # "rivers" (web/map-tiles.js); a river seen from orbit has none.
         for path in paths:
             if path["kind"] == "rivers":
                 path["kind"] = "water"
-    drawn = {"simulation_resolution_unchanged": True}
-    if (view == "biomes" or view in _tile_views.CLASS_EDGE_VIEWS) and scale >= SMOOTH_CLASSES_FROM:
-        drawn["class_edges"] = ("Smoothed between cell centres for appearance; "
-                                "every cell keeps its saved class.")
-    metadata = honesty_png_metadata(
-        honesty(source.columns, source.rows, source.radius_km, bounds["width"]),
-        "Interactive map tile", extra={"bounds": bounds, **drawn})
-    image.save(png, format="PNG", pnginfo=metadata, compress_level=3)
     geography = {"size": TILE_SIZE, "bleed": BLEED, "paths": paths, **drawn}
     if view == "civilization":
         places, routes = _settlement_vectors(source, projection, bounds)
@@ -1769,7 +1789,7 @@ def _draw(source, view: str, bounds: dict, options: dict):
         clip = _limb_clip(projection, bounds)
         if clip:
             geography["limb_clip"] = clip
-    return png.getvalue(), geography
+    return kept_png, geography
 
 
 def _trim(cache_dir: Path):
@@ -1863,7 +1883,48 @@ def render_tile(world_dir: str, view: str, level: int, x: int, y: int,
     return json_path if geography else png_path
 
 
+def _read_relief_raster(receipt, png_path, key):
+    """Read the previous revision's picture only after verifying its bytes."""
+    try:
+        if receipt.is_symlink() or receipt.stat().st_size > 1024:
+            return None
+        saved = json.loads(receipt.read_bytes())
+        stamp = saved.get("revision")
+        if (saved.get("footprint") != key or not isinstance(stamp, str)
+                or len(stamp) != 24 or any(char not in "0123456789abcdef" for char in stamp)):
+            return None
+        old = png_path.with_name(stamp + "-" + png_path.name.split("-", 1)[1])
+        if old.is_symlink() or old.stat().st_size > 2 * 1024**2:
+            return None
+        body = old.read_bytes()
+        if hashlib.sha256(body).hexdigest() == saved.get("sha256"):
+            return body
+    except (OSError, ValueError, AttributeError):
+        pass
+    return None
+
+
+def _publish_tile_file(cache_dir, path, body):
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=cache_dir, suffix=".tmp", delete=False) as output:
+            temporary = Path(output.name)
+            output.write(body)
+        replace_file(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 def _draw_into(world_dir, stamp, view, bounds, options, cache_dir, png_path, json_path):
+    receipt = cache_dir / (png_path.name.split("-", 1)[1] + ".footprint")
+    footprint = None
+
+    def reuse_raster(key):
+        nonlocal footprint
+        footprint = key
+        return _read_relief_raster(receipt, png_path, key)
+
     # Tiles are drawn side by side, as many as RENDER_WORKERS; loading the
     # world's fields stays one at a time.
     with _WORKERS:
@@ -1879,7 +1940,10 @@ def _draw_into(world_dir, stamp, view, bounds, options, cache_dir, png_path, jso
                 # source they are kept on.
                 _tile_views.native(source, view, options["variant"], stamp=stamp,
                                    season=options.get("season", ""))
-        png, vectors = _draw(source, view, bounds, options)
+        if view == "relief":
+            png, vectors = _draw(source, view, bounds, options, reuse_raster=reuse_raster)
+        else:
+            png, vectors = _draw(source, view, bounds, options)
     if revision(world_dir, view) != stamp:
         # A same-revision retry must re-read a source assembled during the
         # change. Leave a newer cached source alone if another draw made it.
@@ -1888,13 +1952,13 @@ def _draw_into(world_dir, stamp, view, bounds, options, cache_dir, png_path, jso
             if _SOURCES.get(key) is source:
                 del _SOURCES[key]
         raise TileChangedWhileDrawing("The world changed while the tile was drawing.")
-    for path, body in ((png_path, png), (json_path, json.dumps(vectors).encode())):
-        with tempfile.NamedTemporaryFile(dir=cache_dir, suffix='.tmp', delete=False) as output:
-            temporary = Path(output.name)
-            output.write(body)
+    _publish_tile_file(cache_dir, png_path, png)
+    _publish_tile_file(cache_dir, json_path, json.dumps(vectors).encode())
+    if footprint is not None:
+        row = {"revision": stamp, "footprint": footprint, "sha256": hashlib.sha256(png).hexdigest()}
         try:
-            replace_file(temporary, path)
-        finally:
-            temporary.unlink(missing_ok=True)
+            _publish_tile_file(cache_dir, receipt, json.dumps(row).encode())
+        except OSError:
+            pass
     with _LOCK:
         _trim(cache_dir)

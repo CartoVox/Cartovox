@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
@@ -122,3 +124,85 @@ def test_a_sheet_with_its_copies_is_drawn_by_name(tmp_path):
     assert map_worker._drawing("map_worker.relief_sheets") is map_worker.relief_sheets
     from world import render
     assert map_worker._drawing("render_scalar") is render.render_scalar
+
+
+def test_globes_reuse_verified_clean_relief_and_redraw_after_change(tmp_path, monkeypatch):
+    from PIL import Image
+
+    from world import map_worker, render
+
+    (tmp_path / "projection_sources").mkdir()
+    grid = Grid(32, 16, 6371.0, drawing=True)
+    clean = Image.new("RGB", (grid.w, grid.h), (72, 128, 178))
+    dirtied = Image.new("RGB", clean.size, (114, 79, 63))
+    clean_draws = []
+    globes = render.render_globes
+
+    def draw_relief(_grid, _cfg, _elev, _land, _hydro, out_path, **kw):
+        clean_draws.append(kw["title"])
+        sheet = clean.copy()
+        sheet.putpixel((0, 0), (len(clean_draws), 1, 2))
+        render._save_captioned(sheet, out_path, kw["title"], clean=clean)
+        return clean
+
+    globe_draws = []
+
+    def draw_globes(grid, base, out_path):
+        globe_draws.append(out_path)
+        globes(grid, base, out_path, size=48)
+
+    monkeypatch.setattr(render, "render_relief", draw_relief)
+    monkeypatch.setattr(render, "render_globes", draw_globes)
+
+    def draw(title):
+        map_worker.relief_sheets(grid, SimpleNamespace(draw_titles=True), None, None, None,
+                                str(tmp_path), title=title)
+
+    globe = tmp_path / "03_globes.png"
+    draw("First caption")
+    original = globe.read_bytes()
+    draw("Another caption")
+    assert len(clean_draws) == 2 and len(globe_draws) == 1
+    assert globe.read_bytes() == original
+
+    globe.write_bytes(b"damaged")
+    draw("Caption after corruption")
+    assert len(globe_draws) == 2 and globe.read_bytes() == original
+
+    clean = dirtied
+    draw("A different clean sheet")
+    assert len(globe_draws) == 3 and globe.read_bytes() != original
+
+
+@pytest.mark.parametrize("draw_titles,title", [(True, "Physical map"), (False, "Physical map"), (True, None)])
+def test_each_clean_projection_is_encoded_once(tmp_path, monkeypatch, draw_titles, title):
+    from pathlib import Path
+    from PIL import Image
+    from world import map_worker, render
+
+    grid, land, elev = _fields()
+    cfg = SimpleNamespace(draw_titles=draw_titles, draw_graticule=False,
+                          hillshade_exaggeration=1.0, hillshade_azimuth_deg=315.0)
+    hydro = SimpleNamespace(lake=np.zeros_like(land), salt_pan=np.zeros_like(land))
+    (tmp_path / "projection_sources").mkdir()
+    saved = []
+    original = Image.Image.save
+
+    def save(image, path, *args, **kwargs):
+        if isinstance(path, (str, Path)) and Path(path).parent == tmp_path / "projection_sources":
+            saved.append(Path(path).name)
+        return original(image, path, *args, **kwargs)
+
+    monkeypatch.setattr(Image.Image, "save", save)
+    monkeypatch.setattr(render, "render_globes", lambda grid, image, path: image.save(path))
+    options = dict(title=title, draw_rivers=False)
+    map_worker.relief_sheets(grid, cfg, elev, land, hydro, str(tmp_path), **options)
+    map_worker.biome_sheets(grid, cfg, elev, land, hydro, land.astype(int), land * 0.5,
+                           str(tmp_path), **options)
+    assert saved == ["01_relief.png", "02_biomes.png"]
+    for name in saved:
+        with Image.open(tmp_path / "projection_sources" / name) as clean, Image.open(tmp_path / name) as sheet:
+            assert clean.size == sheet.size and "atlas_caption" not in clean.info
+            assert ("atlas_caption" in sheet.info) == bool(draw_titles and title)
+            if not (draw_titles and title):
+                assert clean.tobytes() == sheet.tobytes()

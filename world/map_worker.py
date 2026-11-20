@@ -120,9 +120,25 @@ def relief_sheets(grid, cfg, elev, land, hydro, world_dir, **kwargs):
     import os
     from . import render
     relief = render.render_relief(grid, cfg, elev, land, hydro,
-                                  os.path.join(world_dir, "01_relief.png"), **kwargs)
-    relief.save(os.path.join(world_dir, "projection_sources", "01_relief.png"))
-    render.render_globes(grid, relief, os.path.join(world_dir, "03_globes.png"))
+                                  os.path.join(world_dir, "01_relief.png"), reuse_blocks=True, **kwargs)
+    from .publication_reuse import PublicationReuse, file_hash
+
+    source = os.path.join(world_dir, "projection_sources", "01_relief.png")
+    # A captioned sheet already wrote its clean polar pixels alongside it.
+    if not (cfg.draw_titles and kwargs.get("title")):
+        relief.save(source)
+    globe = "03_globes.png"
+    reuse = PublicationReuse(world_dir, name="relief-globes")
+    source_hash = file_hash(source)
+    # render_globes projects only these pixels with its fixed default views,
+    # layout and limb lighting. PublicationReuse qualifies the renderer.
+    key = reuse.key(source_hash) if source_hash is not None else None
+    if key is not None and reuse.can_keep(globe, key, [globe]):
+        return
+    render.render_globes(grid, relief, os.path.join(world_dir, globe))
+    if key is not None:
+        reuse.record(globe, key, [globe])
+        reuse.save()
 
 
 def biome_sheets(grid, cfg, elev, land, hydro, biome_id, canopy, world_dir, **kwargs):
@@ -131,7 +147,8 @@ def biome_sheets(grid, cfg, elev, land, hydro, biome_id, canopy, world_dir, **kw
     from . import render
     sheet = render.render_biomes(grid, cfg, elev, land, hydro, biome_id, canopy,
                                  os.path.join(world_dir, "02_biomes.png"), **kwargs)
-    sheet.save(os.path.join(world_dir, "projection_sources", "02_biomes.png"))
+    if not (cfg.draw_titles and kwargs.get("title")):
+        sheet.save(os.path.join(world_dir, "projection_sources", "02_biomes.png"))
 
 
 def _draw_map(payload):

@@ -1149,3 +1149,27 @@ class ContourTrimTests(unittest.TestCase):
         path = _contour_paths(field, 0.5, 3.0, 3.0)[0]
         for number in re.findall(r"-?\d+\.(\d+)", path):
             self.assertLessEqual(len(number), 1)
+
+
+def test_svg_contours_reuse_only_unchanged_crossing_samples(tmp_path, monkeypatch):
+    from world import export
+    from world.publication_cache import ResultMemo
+
+    field = np.full((6, 8), -5.0)
+    field[1:5, 2:6] = 10.0
+    memo = ResultMemo(tmp_path, 'test-contours', identity='test')
+    expected = export._verified_contours(memo, field, 0., 10., 10.)
+    called = []
+    trace = export._contour_paths
+
+    def traced(*args):
+        called.append(True)
+        return trace(*args)
+
+    monkeypatch.setattr(export, '_contour_paths', traced)
+    field[2, 3] = 20.
+    assert export._verified_contours(memo, field, 0., 10., 10.) == expected
+    assert not called
+    field[1, 3] = 2.
+    assert export._verified_contours(memo, field, 0., 10., 10.) != expected
+    assert called == [True]

@@ -132,8 +132,8 @@ def test_a_story_pin_keeps_the_tiles_and_a_terrain_edit_does_not(world):
 
 def test_edit_during_draw_is_not_published(world, monkeypatch):
     draw = map_tiles._draw
-    def changing(*args):
-        result = draw(*args)
+    def changing(*args, **kwargs):
+        result = draw(*args, **kwargs)
         (world / "world_summary.json").write_text('{"changed":true}')
         return result
     monkeypatch.setattr(map_tiles, "_draw", changing)
@@ -230,7 +230,7 @@ def test_tile_changed_during_draw_retries_when_requested_revision_returns(world,
         map_tiles._SOURCES[key] = value
         return value
 
-    def draw(_source, view, bounds, options):
+    def draw(_source, view, bounds, options, **_kwargs):
         assert not settling, "the redraw should not hold the project lock"
         assert view == "relief" and options["projection"] == "equal-earth"
         draws.append(bounds)
@@ -659,14 +659,14 @@ def test_tiles_draw_side_by_side_and_each_tile_once(world, monkeypatch):
     calls, active, peak = [], [0], [0]
     guard = threading.Lock()
 
-    def counted(source, view, bounds, options):
+    def counted(source, view, bounds, options, **kwargs):
         with guard:
             calls.append((bounds["x"], bounds["y"]))
             active[0] += 1
             peak[0] = max(peak[0], active[0])
         time.sleep(0.05)
         try:
-            return draw(source, view, bounds, options)
+            return draw(source, view, bounds, options, **kwargs)
         finally:
             with guard:
                 active[0] -= 1
@@ -951,3 +951,62 @@ def test_vector_ink_is_clipped_only_on_tiles_crossing_the_limb():
     for pair in clip[8:-1].split(","):
         x, y = (float(value.rstrip("%")) for value in pair.split())
         assert 0 <= x <= 100 and 0 <= y <= 100
+
+
+@pytest.mark.parametrize("projection", ["equirectangular", "equal-earth"])
+def test_relief_raster_keeps_only_unchanged_sampled_footprints(world, monkeypatch, projection):
+    from world import render
+
+    draw = render.render_relief
+    calls = []
+
+    def counted(*args, **kwargs):
+        calls.append(True)
+        return draw(*args, **kwargs)
+
+    monkeypatch.setattr(render, "render_relief", counted)
+    directory = str(world)
+
+    def tile(column, *, geography=False):
+        return map_tiles.render_tile(directory, "relief", 1, column, 0,
+                                     projection=projection, geography=geography)
+
+    before_stamp = map_tiles.revision(directory, "relief")
+    old_west = tile(1)
+    old_east = tile(2)
+    expected_east = old_east.read_bytes()
+    old_geography = tile(2, geography=True)
+    expected_geography = old_geography.read_bytes()
+    old_geography.write_text('{"stale":true}')
+    assert len(calls) == 2
+
+    archive = world / "world_data.npz"
+    with np.load(archive, allow_pickle=False) as held:
+        fields = dict(held.items())
+    fields["elevation"][18:21, 36:39] += 490
+    np.savez_compressed(archive, **fields)
+    with pytest.raises(map_tiles.StaleTileRevision):
+        map_tiles.render_tile(directory, "relief", 1, 2, 0, expected_revision=before_stamp,
+                             projection=projection)
+    new_west = tile(1)
+    new_east = tile(2)
+    assert new_west.read_bytes() != old_west.read_bytes()
+    assert new_east != old_east and new_east.read_bytes() == expected_east
+    assert len(calls) == 3
+
+    # The cold drawing at the new revision must produce identical terrain bytes
+    # and geography. A corrupt prior raster cannot be carried to the next one.
+    assert tile(2, geography=True).read_bytes() == expected_geography
+    new_east.write_bytes(b"damaged tile")
+    (world / "world_summary.json").write_text('{"changed":true}')
+    repaired = tile(2)
+    assert repaired.read_bytes() == expected_east
+    assert tile(2, geography=True).read_bytes() == expected_geography
+    assert len(calls) == 4
+
+    # A malformed footprint receipt is also just a cold render.
+    receipt = repaired.with_name(repaired.name.split("-", 1)[1] + ".footprint")
+    receipt.write_text("[]")
+    (world / "world_summary.json").write_text('{"changed":false}')
+    assert tile(2).read_bytes() == expected_east
+    assert len(calls) == 5

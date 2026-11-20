@@ -317,7 +317,7 @@ class LoreForge:
 
     def __init__(self, seed: int, names: Dict[str, Any], civ_data: Any,
                  hydro_data: Any, fantasy_data: Any, settle_data: Any,
-                 stats: Dict[str, Any], *, nation_brief=None):
+                 stats: Dict[str, Any], *, nation_brief=None, publication_dir=None):
         self.seed = seed
         self.rng = np.random.default_rng(seed + 1337)
         self.names = names or {}
@@ -326,6 +326,8 @@ class LoreForge:
         self.fantasy = fantasy_data
         self.settle = settle_data
         self.stats = stats or {}
+        self.publication_dir = publication_dir
+        self._entity_memo = None
         self.government_requests = {
             str(realm["id"]): realm for realm in (nation_brief or {}).get("realms", [])
             if isinstance(realm, dict) and realm.get("id") and realm.get("government")}
@@ -385,6 +387,9 @@ class LoreForge:
         return float(radius if radius is not None else 6371.0)
 
     def generate_all_lore(self) -> Dict[str, Any]:
+        if self.publication_dir is not None:
+            from .publication_cache import ResultMemo
+            self._entity_memo = ResultMemo(self.publication_dir, "lore-entities")
         world_name = self.names.get("world", f"World {self.seed}")
         cultures = self._generate_cultures()
         realms = self._generate_realms(cultures)
@@ -425,7 +430,27 @@ class LoreForge:
             "author_questions": author_questions,
             "interpretation_alternatives": interpretation_alternatives,
         }
-        return ensure_lore_field_status(lore, generated=True)
+        result = ensure_lore_field_status(lore, generated=True)
+        if self._entity_memo is not None and self._entity_memo.misses:
+            self._entity_memo.save()
+        return result
+
+    def _local_entity(self, kind, inputs, produce):
+        """A pure measured row; it may neither use nor advance shared RNG."""
+        if self._entity_memo is None:
+            return produce()
+        import pickle
+        from .publication_cache import input_digest
+        try:
+            key = input_digest((kind, inputs))
+        except (pickle.PicklingError, TypeError, AttributeError, RecursionError):
+            return produce()
+        held = self._entity_memo.get(key)
+        if isinstance(held, dict):
+            return held
+        row = produce()
+        self._entity_memo.put(key, row)
+        return row
 
     # ------------------------------------------------------------------
     def _people(self, cid, city):
@@ -603,49 +628,54 @@ class LoreForge:
         for i, cradle in enumerate(cradles):
             cid = f"C{i + 1}"
             city = cities.get(cid, f"City {i + 1}")
-            kind = cradle.get("kind", "rain-fed agrarian heartland")
             people = self._people(cid, city)
             demo = self._demonym(cid, city)
-            biome = cradle.get("biome", "open country")
-            lat = cradle.get("lat", 0.0)
-            precip = cradle.get("precip_mm", 0.0)
-            elev = cradle.get("elevation_m", 0.0)
-            shore = shore_km(cradle)
-            ns = "north" if lat >= 0 else "south"
-            at = (f"at {abs(lat):.0f}° {ns}" if self.sheet is None
-                  else self._sheet_part(lat, cradle.get("lon", 0.0)))
-            if is_coastal(cradle):
-                # A port or near the sea's edge; how near, said as it is.
-                sit = (f"on the coast {at}" if shore is None or shore <= 0.0 else
-                       f"near the coast {at}, about {about(shore)} km from the shore")
-            elif elev > 1200:
-                sit = f"in the highlands {at}, {round(elev):,} m above the sea"
-            else:
-                sit = f"inland {at}"
-            para = (
-                f"{people[0].upper() + people[1:]} are centred on [[{city}]], "
-                f"{KIND_LABEL.get(kind, 'a settled people')} {sit}. "
-                f"The ground around the hearth is {biome.lower()}, "
-                f"with about {about(precip)} mm of rain a year. "
-                f"What they wear, eat and build is yours to write."
-            )
-            cultures.append({
-                "id": f"culture_{i + 1}",
-                "name": culture_names.get(
-                    cid, people[0].upper() + people[1:] if people else demo),
-                "demonym": demo,
-                "environment": kind,
-                "archetype": culture_archetype(kind, cradle, by_temperature=self.sheet is not None),
-                "philosophy": para,
-                "architecture": None,
-                "attire": None,
-                "diet": None,
-                "taboos": None,
-                "military": None,
-                "burial": None,
-                "primary_hearth": city,
-            })
+            name = culture_names.get(cid, people[0].upper() + people[1:] if people else demo)
+            inputs = (i, cradle, city, people, demo, name, self.sheet)
+            cultures.append(self._local_entity("culture", inputs, lambda: self._culture_row(
+                i, cradle, city, people, demo, name)))
         return cultures
+
+    def _culture_row(self, i, cradle, city, people, demo, name):
+        kind = cradle.get("kind", "rain-fed agrarian heartland")
+        biome = cradle.get("biome", "open country")
+        lat = cradle.get("lat", 0.0)
+        precip = cradle.get("precip_mm", 0.0)
+        elev = cradle.get("elevation_m", 0.0)
+        shore = shore_km(cradle)
+        ns = "north" if lat >= 0 else "south"
+        at = (f"at {abs(lat):.0f}° {ns}" if self.sheet is None
+              else self._sheet_part(lat, cradle.get("lon", 0.0)))
+        if is_coastal(cradle):
+            # A port or near the sea's edge; how near, said as it is.
+            sit = (f"on the coast {at}" if shore is None or shore <= 0.0 else
+                   f"near the coast {at}, about {about(shore)} km from the shore")
+        elif elev > 1200:
+            sit = f"in the highlands {at}, {round(elev):,} m above the sea"
+        else:
+            sit = f"inland {at}"
+        para = (
+            f"{people[0].upper() + people[1:]} are centred on [[{city}]], "
+            f"{KIND_LABEL.get(kind, 'a settled people')} {sit}. "
+            f"The ground around the hearth is {biome.lower()}, "
+            f"with about {about(precip)} mm of rain a year. "
+            f"What they wear, eat and build is yours to write."
+        )
+        return {
+            "id": f"culture_{i + 1}",
+            "name": name,
+            "demonym": demo,
+            "environment": kind,
+            "archetype": culture_archetype(kind, cradle, by_temperature=self.sheet is not None),
+            "philosophy": para,
+            "architecture": None,
+            "attire": None,
+            "diet": None,
+            "taboos": None,
+            "military": None,
+            "burial": None,
+            "primary_hearth": city,
+        }
 
     def _realm_share(self, realm_id: int, n_realms: int) -> float:
         """The realm's share of the world's land outside lakes, in percent.
@@ -2050,37 +2080,43 @@ class LoreForge:
             else:
                 name = named.get(pid, reg.get("name", f"Site {i + 1}"))
                 origin = reg.get("why") or "placed where the physical world justified it"
-            if "custom_lore" in reg:
-                places.append(self._authored_place(i, reg, name, author_source, cost_text))
-                continue
-            places.append({
-                "id": f"poi_{i + 1}",
-                "name": name,
-                "kind": reg.get("kind", ""),
-                "lat": round(float(reg.get("lat", 0.0)), 4),
-                "lon": round(float(reg.get("lon", 0.0)), 4),
-                "location": (
-                    f"{reg.get('lat', 0.0):z.1f}°"
-                    f"{'N' if reg.get('lat', 0) >= 0 else 'S'}, "
-                    f"{abs(reg.get('lon', 0.0)):.1f}°"
-                    f"{'E' if reg.get('lon', 0) >= 0 else 'W'}"
-                ) if self.sheet is None else self._sheet_where(float(reg.get("lat", 0.0)),
-                                                                float(reg.get("lon", 0.0))),
-                "extent_km2": round(reg.get("area_km2", 0)),
-                "origin_legend": origin,
-                "supernatural_phenomenon": origin,
-                "system": {
-                    "source": (f"{author_source}: " + str(
-                        reg.get("theme") or reg.get("kind") or "unknown")),
-                    "cost": cost_text,
-                    "constraint": "Its measured footprint is local; effects beyond it require author canon.",
-                    "failure_mode": None,
-                    "physical_consequence": reg.get("why") or origin,
-                },
-                "canon_status": "generated_suggestion",
-                "rumored_relic": None,
-            })
+            uses_magic = "custom_lore" not in reg or reg.get("magical") is not False
+            magic = (author_source, cost_text) if uses_magic else None
+            inputs = (i, reg, name, origin, magic, self.sheet)
+            places.append(self._local_entity("place", inputs, lambda: self._place_row(
+                i, reg, name, origin, author_source, cost_text)))
         return places
+
+    def _place_row(self, i, reg, name, origin, author_source, cost_text):
+        if "custom_lore" in reg:
+            return self._authored_place(i, reg, name, author_source, cost_text)
+        return {
+            "id": f"poi_{i + 1}",
+            "name": name,
+            "kind": reg.get("kind", ""),
+            "lat": round(float(reg.get("lat", 0.0)), 4),
+            "lon": round(float(reg.get("lon", 0.0)), 4),
+            "location": (
+                f"{reg.get('lat', 0.0):z.1f}°"
+                f"{'N' if reg.get('lat', 0) >= 0 else 'S'}, "
+                f"{abs(reg.get('lon', 0.0)):.1f}°"
+                f"{'E' if reg.get('lon', 0) >= 0 else 'W'}"
+            ) if self.sheet is None else self._sheet_where(float(reg.get("lat", 0.0)),
+                                                            float(reg.get("lon", 0.0))),
+            "extent_km2": round(reg.get("area_km2", 0)),
+            "origin_legend": origin,
+            "supernatural_phenomenon": origin,
+            "system": {
+                "source": (f"{author_source}: " + str(
+                    reg.get("theme") or reg.get("kind") or "unknown")),
+                "cost": cost_text,
+                "constraint": "Its measured footprint is local; effects beyond it require author canon.",
+                "failure_mode": None,
+                "physical_consequence": reg.get("why") or origin,
+            },
+            "canon_status": "generated_suggestion",
+            "rumored_relic": None,
+        }
 
     def _authored_place(self, index: int, reg: Dict[str, Any], name: str,
                         author_source: str, cost_text: str) -> Dict[str, Any]:

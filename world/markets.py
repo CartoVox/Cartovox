@@ -44,10 +44,12 @@ import contextvars
 import copy
 import hashlib
 import math
+import marshal
 import pickle
 import re
 import threading
 import zlib
+from collections import OrderedDict
 from collections.abc import Mapping as _MappingBase
 from functools import lru_cache, partial
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
@@ -1157,8 +1159,24 @@ def _gather(row: Mapping[str, Any], goods: Iterable[str], need: int,
     return None
 
 
+def _supplied_way(row, good, leg):
+    legs = [leg(key) for key, _weight in _sources(row, good)]
+    way = _cheapest(legs)
+    if way is None and legs:
+        stranded = next((item for item in legs if item is not None), {})
+        return {"cost_km": None, "basis": "no_recorded_route", "origin": stranded.get("origin")}
+    return way
+
+
+def _bronze_price_way(row, rows, radius_km, direct, leg=None):
+    cast = _bronze_way(row, rows, radius_km, leg)
+    return (_cheapest([direct, cast])
+            or {"cost_km": None, "basis": "no_recorded_route", "origin": None})
+
+
 def _local_ways(row: Mapping[str, Any], rows: List[Mapping[str, Any]], radius_km: float,
-                leg: Optional[Callable[[str], Optional[Dict[str, Any]]]] = None) -> Dict[str, Dict[str, Any]]:
+                leg: Optional[Callable[[str], Optional[Dict[str, Any]]]] = None, *,
+                crafts_only: bool = False) -> Dict[str, Dict[str, Any]]:
     """What each good in this market's own supply costs to bring to its seat.
 
     A good its towns make comes from the nearest of them, along the way each
@@ -1178,11 +1196,9 @@ def _local_ways(row: Mapping[str, Any], rows: List[Mapping[str, Any]], radius_km
     supply = row.get("supply") or {}
     ways: Dict[str, Dict[str, Any]] = {}
     for good in supply:
-        legs = [leg(key) for key, _weight in _sources(row, good)]
-        way = _cheapest(legs)
-        if way is None and legs:
-            stranded = next((item for item in legs if item is not None), {})
-            way = {"cost_km": None, "basis": "no_recorded_route", "origin": stranded.get("origin")}
+        if crafts_only and (good not in _CRAFTS or good == "bronze"):
+            continue
+        way = _supplied_way(row, good, leg)
         if way is not None:
             ways[good] = way
     for craft, groups in _CRAFT_INPUTS:
@@ -1192,10 +1208,8 @@ def _local_ways(row: Mapping[str, Any], rows: List[Mapping[str, Any]], radius_km
         made = None if None in inputs else max(inputs, key=lambda way: way["cost_km"])
         ways[craft] = (_cheapest([ways.get(craft), made])
                        or {"cost_km": None, "basis": "no_recorded_route", "origin": None})
-    if "bronze" in supply and "bronze" not in (row.get("added") or []):
-        cast = _bronze_way(row, rows, radius_km, None if own else leg)
-        ways["bronze"] = (_cheapest([ways.get("bronze"), cast])
-                          or {"cost_km": None, "basis": "no_recorded_route", "origin": None})
+    if not crafts_only and "bronze" in supply and "bronze" not in (row.get("added") or []):
+        ways["bronze"] = _bronze_price_way(row, rows, radius_km, ways.get("bronze"), None if own else leg)
     return ways
 
 
@@ -1795,6 +1809,57 @@ def reckon(rows: List[Dict[str, Any]], radius_km: float = 6100.0,
 _RECKONED = ("prices", "buys", "generated_famous_for", "sells", "staples")
 
 
+# Shared by successive reckonings in one publication worker. Bound both the
+# entry count and retained payload; only detached byte strings live here.
+_CRAFT_WAYS = OrderedDict()
+_CRAFT_WAYS_BYTES = 0
+_CRAFT_WAYS_LIMIT = 2 * 1024**2
+
+
+def _craft_stamp(*parts):
+    try:
+        # Format 2 retains mapping order and primitive types without tracking
+        # shared object references. Unsupported in-memory values just miss.
+        return hashlib.sha256(marshal.dumps(parts, 2)).digest()
+    except (TypeError, ValueError):
+        return None
+
+
+def _foreign_crafts(row, rows, radius_km, reach, buyer_stamp, seller_stamp):
+    """Craft routes factored into buyer paths and a seller's ordered inputs."""
+    global _CRAFT_WAYS_BYTES
+    key = (buyer_stamp, seller_stamp) if buyer_stamp and seller_stamp else None
+    packed = None
+    if key is not None:
+        with _MEMO_LOCK:
+            packed = _CRAFT_WAYS.get(key)
+            if packed is not None:
+                _CRAFT_WAYS.move_to_end(key)
+    if packed is not None:
+        ways = pickle.loads(packed)
+    else:
+        ways = _local_ways(row, rows, radius_km, reach, crafts_only=True)
+        if key is not None:
+            packed = pickle.dumps(ways, protocol=5)
+            with _MEMO_LOCK:
+                if key not in _CRAFT_WAYS and len(packed) <= _CRAFT_WAYS_LIMIT:
+                    _CRAFT_WAYS[key] = packed
+                    _CRAFT_WAYS_BYTES += len(packed)
+                    while len(_CRAFT_WAYS) > 4096 or _CRAFT_WAYS_BYTES > _CRAFT_WAYS_LIMIT:
+                        _old_key, old = _CRAFT_WAYS.popitem(last=False)
+                        _CRAFT_WAYS_BYTES -= len(old)
+    # Bronze can change when any other seat's metals, routes, or geometry
+    # change. Neither those inputs nor its output belong in this memo.
+    supply = row.get("supply") or {}
+    if "bronze" in supply:
+        direct = _supplied_way(row, "bronze", reach)
+        if "bronze" not in (row.get("added") or []):
+            direct = _bronze_price_way(row, rows, radius_km, direct, reach)
+        if direct is not None:
+            ways["bronze"] = direct
+    return ways
+
+
 def _reckon(rows: List[Dict[str, Any]], radius_km: float,
             held: Optional[Mapping[str, Any]]) -> Dict[str, int]:
     local = [_local_ways(row, rows, radius_km) for row in rows]
@@ -1807,6 +1872,11 @@ def _reckon(rows: List[Dict[str, Any]], radius_km: float,
         for key, catch in (row.get("carried_inland") or {}).items():
             for good in catch or []:
                 carried.setdefault((other, good), []).append(key)
+    producer_stamps = [
+        _craft_stamp(row.get("settlement"), row.get("supply"), row.get("added"), row.get("goods_evidence"))
+        if _CRAFTS.intersection(row.get("supply") or {}) else None
+        for row in rows
+    ]
     goods = sorted({good for ways in local for good in ways} | {good for _other, good in carried})
     held, common = _common(rows, held)
     sellers = {good: [other for other, row in enumerate(rows)
@@ -1819,10 +1889,12 @@ def _reckon(rows: List[Dict[str, Any]], radius_km: float,
         # only for a market whose craft or bronze it prices.
         seen: Dict[int, Dict[str, Dict[str, Any]]] = {}
         reach = _maker_leg(row)
+        buyer_stamp = _craft_stamp(row["maker_paths"]) if row.get("maker_paths") is not None else None
 
         def made(other: int) -> Dict[str, Dict[str, Any]]:
             if other not in seen:
-                seen[other] = _local_ways(rows[other], rows, radius_km, reach)
+                seen[other] = _foreign_crafts(rows[other], rows, radius_km, reach,
+                                              buyer_stamp, producer_stamps[other])
             return seen[other]
         for good in goods:
             best, source, inland = None, None, False

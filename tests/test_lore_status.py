@@ -222,3 +222,61 @@ def test_lore_reapply_refreshes_the_map_header_revision_badge():
 
     assert "elements.activeWorldTitle.textContent = world.name;" in refresh
     assert "updateActiveWorldBadge(world);" in refresh
+
+
+def test_generated_lore_reuses_only_unchanged_hearths_and_landmarks(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from world.lore import LoreForge
+
+    stats = _stats()
+    stats["cradles"].append(dict(stats["cradles"][0], lat=-5.0, lon=25.0))
+    stats["names"]["cities"]["C2"] = "Southwatch"
+    places = [
+        {"lat": 4.0, "lon": -6.0, "why": "Ancient rock.", "name": "Quiet Reach",
+         "kind": "rift", "area_km2": 10},
+        {"lat": -1.0, "lon": 9.0, "custom_lore": "The author remembers it.",
+         "name": "Old Gate", "magical": False, "kind": "gate", "area_set": False},
+    ]
+    calls = []
+    original_culture, original_place = LoreForge._culture_row, LoreForge._place_row
+
+    def culture(self, index, *args):
+        calls.append(("culture", index))
+        return original_culture(self, index, *args)
+
+    def place(self, index, *args):
+        calls.append(("place", index))
+        return original_place(self, index, *args)
+
+    monkeypatch.setattr(LoreForge, "_culture_row", culture)
+    monkeypatch.setattr(LoreForge, "_place_row", place)
+
+    def generate(directory=tmp_path):
+        return LoreForge(
+            7, stats["names"], SimpleNamespace(cradles=stats["cradles"]),
+            None, SimpleNamespace(regions=places), None, stats,
+            publication_dir=directory,
+        ).generate_all_lore()
+
+    before = generate()
+    assert calls == [("culture", 0), ("culture", 1), ("place", 0), ("place", 1)]
+    calls.clear()
+    assert json.dumps(generate()) == json.dumps(before)
+    assert calls == []
+
+    stats["cradles"][1]["precip_mm"] = 1700
+    places[1]["custom_lore"] = "The author has returned."
+    edited = generate()
+    assert calls == [("culture", 1), ("place", 1)]
+    assert edited["cultures"][0] == before["cultures"][0]
+    assert edited["places_of_power"][0] == before["places_of_power"][0]
+    assert edited["places_of_power"][1] != before["places_of_power"][1]
+    assert json.dumps(edited) == json.dumps(generate(None))
+
+    calls.clear()
+    stats["generation_intent"] = {"magic_source": "biological"}
+    updated = generate()
+    assert calls == [("place", 0)]
+    assert updated["places_of_power"][1] == edited["places_of_power"][1]
+    assert updated["places_of_power"][0] != edited["places_of_power"][0]
+    assert json.dumps(updated) == json.dumps(generate(None))

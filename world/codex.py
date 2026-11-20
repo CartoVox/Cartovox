@@ -374,7 +374,7 @@ def _draw_vault(out_dir: str, lore: Dict[str, Any], stats: Dict[str, Any],
     _write_lands_index(generated_dir, world_name, natural_regions, land_pages)
     _write_land_files(
         lands_dir, natural_regions, land_pages, lore, stats, presentation,
-        natural_region_links)
+        natural_region_links, publication_dir=out_dir)
 
     # 11c. Divisions — a page per province and per county, barony and so on,
     #      only in a world divided deeper than its provinces.
@@ -716,11 +716,10 @@ def renamed_pages(generated_dir: str) -> Dict[str, str]:
     return out
 
 
-def relink(paths, renamed: Dict[str, str]) -> None:
-    """Point every ``[[Name]]`` on these pages at the file a renamed page has,
-    still showing the name: ``[[Aux (realm)|Aux]]``."""
+def relink_text(text: str, renamed: Dict[str, str]) -> str:
+    """Point wiki links at renamed files while retaining their headings and aliases."""
     if not renamed:
-        return
+        return text
 
     def swap(match):
         target, heading, shown = match.group(1), match.group(2) or "", match.group(3)
@@ -728,10 +727,18 @@ def relink(paths, renamed: Dict[str, str]) -> None:
             return match.group(0)
         return f"[[{renamed[target]}{heading}{shown or '|' + target + heading}]]"
 
+    return _WIKI_LINK.sub(swap, text)
+
+
+def relink(paths, renamed: Dict[str, str]) -> None:
+    """Point every ``[[Name]]`` on these pages at the file a renamed page has,
+    still showing the name: ``[[Aux (realm)|Aux]]``."""
+    if not renamed:
+        return
     for path in paths:
         with open(path, encoding="utf-8") as handle:
             text = handle.read()
-        changed = _WIKI_LINK.sub(swap, text)
+        changed = relink_text(text, renamed)
         if changed != text:
             with open(path, "w", encoding="utf-8") as handle:
                 handle.write(changed)
@@ -2201,7 +2208,12 @@ def _realm_link_for_land(realm: dict, detailed_ids: set[str]) -> str:
 
 def _write_land_files(lands_dir: str, regions: list,
                       land_pages: Dict[str, dict], lore: dict, stats: dict,
-                      presentation: dict, region_links: dict) -> None:
+                      presentation: dict, region_links: dict, *, publication_dir=None) -> None:
+    if not regions:
+        return
+    from .publication_cache import ResultMemo, json_digest
+
+    memo = ResultMemo(publication_dir, "compendium-land-pages") if publication_dir else None
     details = region_details({"regions": regions})
     detailed_ids = {
         str(realm.get("id") or "")
@@ -2214,7 +2226,7 @@ def _write_land_files(lands_dir: str, regions: list,
                 "realm_owner_id", fallback))
         except (TypeError, ValueError, OverflowError):
             owner = fallback
-        realms_by_key[f"C{owner + 1}"] = realm
+        realms_by_key[f"C{owner + 1}"] = _realm_link_for_land(realm, detailed_ids)
     city_names = (stats.get("names") or {}).get("cities") or {}
 
     for source in regions:
@@ -2223,104 +2235,125 @@ def _write_land_files(lands_dir: str, regions: list,
         if not target:
             continue
         detail = details.get(identity) or dict(source)
-        centroid = source.get("centroid") or {}
-        lines = _page_properties(
-            "land", ident=identity, landform=source.get("landform"),
-            location=((centroid.get("latitude_deg"), centroid.get("longitude_deg"))
-                      if isinstance(centroid, dict) else None))
-        lines += [f"# {target['name']}", ""]
-        label = str(detail.get("label") or "natural region")
-        lines.extend([
-            (f"> A **{label}** measured from saved simulation cells. "
-             "This page reports the generated ground; it does not add "
-             "sub-cell geography or authorial canon."),
-            "",
-            "## Measured Character",
-            f"- **Stable region ID**: `{identity}`",
-        ])
-        for fact_label, fact_value in (
-            ("Landform", detail.get("landform")),
-            ("Character", detail.get("character")),
-            ("Area", _land_measurement(detail.get("area_km2"), " km²")),
-            ("Share of land", _land_measurement(
-                (float(detail["area_share"]) * 100.0
-                 if detail.get("area_share") is not None else None), "%")),
-            ("Regional relief", _land_measurement(detail.get("relief_m"), " m")),
-            ("Distance to coast", _land_measurement(
-                detail.get("coast_distance_km"), " km")),
-            ("Mean temperature", _land_measurement(
-                detail.get("temperature_c"), " °C")),
-            ("Moisture index", _land_measurement(
-                detail.get("moisture_index"))),
-        ):
-            if fact_value is not None:
-                lines.append(f"- **{fact_label}**: {fact_value}")
-        elevation = detail.get("elevation_m") or {}
-        if isinstance(elevation, dict) and any(
-                elevation.get(key) is not None for key in ("min", "median", "max")):
-            parts = [
-                f"{key} {_land_measurement(elevation.get(key), ' m')}"
-                for key in ("min", "median", "max")
-                if elevation.get(key) is not None
-            ]
-            lines.append(f"- **Elevation**: {' · '.join(parts)}")
-        centroid = detail.get("centroid") or {}
-        if isinstance(centroid, dict) and (
-                centroid.get("latitude_deg") is not None and
-                centroid.get("longitude_deg") is not None):
-            lines.append(
-                f"- **Centroid**: `{_fmt_coord(float(centroid['latitude_deg']), float(centroid['longitude_deg']))}`")
-        biome = detail.get("dominant_biome") or {}
-        bedrock = detail.get("dominant_bedrock") or {}
-        if isinstance(biome, dict) and biome.get("name"):
-            lines.append(f"- **Dominant biome**: {biome['name']}")
-        if isinstance(bedrock, dict) and bedrock.get("name"):
-            lines.append(f"- **Dominant bedrock**: {bedrock['name']}")
-
         links = region_links.get(identity) or {}
-        lines.extend(["", "## Realms"])
-        realm_lines = []
-        for overlap in links.get("realms") or []:
-            if not isinstance(overlap, dict):
-                continue
-            realm = realms_by_key.get(str(overlap.get("realm_id")))
-            if not realm:
-                continue
-            suffix = ""
-            if overlap.get("share_of_region_pct") is not None:
-                suffix = (f" — {overlap['share_of_region_pct']:g}% of this "
-                          "region lies in the realm")
-            realm_lines.append(
-                f"- {_realm_link_for_land(realm, detailed_ids)}{suffix}")
-        lines.extend(realm_lines or ["- *No simulated realm overlaps this region.*"])
-
-        lines.extend(["", "## Settlements"])
-        settlement_lines = []
-        for settlement in links.get("settlements") or []:
-            if not isinstance(settlement, dict) or not settlement.get("id"):
-                continue
-            settlement_id = str(settlement["id"])
-            fallback = ("Capital " + settlement_id[1:]
-                        if settlement_id.startswith("C") else
-                        "Settlement " + settlement_id[1:])
-            name = str(city_names.get(settlement_id) or fallback)
-            role = ("capital" if settlement.get("kind") == "capital"
-                    else "secondary centre")
-            settlement_lines.append(f"- [[{name}]] — {role}")
-        lines.extend(settlement_lines or ["- *No generated settlement lies inside this region.*"])
-
-        lines.extend(["", "## Neighbours"])
-        neighbour_lines = []
-        for neighbour in detail.get("neighbours") or []:
-            if not isinstance(neighbour, dict):
-                continue
-            neighbour_target = land_pages.get(str(neighbour.get("id")))
-            if neighbour_target:
-                neighbour_lines.append(f"- {neighbour_target['wiki']}")
-        lines.extend(neighbour_lines or ["- *No touching natural region is recorded.*"])
-        lines.extend(["", "---", "[[Lands]] | [[Overview]]"])
+        realm_refs = {key: realms_by_key[key] for row in links.get("realms") or []
+                      if isinstance(row, dict) and (key := str(row.get("realm_id"))) in realms_by_key}
+        city_refs = {key: city_names[key] for row in links.get("settlements") or []
+                     if isinstance(row, dict) and (key := str(row.get("id"))) in city_names}
+        neighbour_refs = {key: land_pages[key]["wiki"] for row in detail.get("neighbours") or []
+                          if isinstance(row, dict) and (key := str(row.get("id"))) in land_pages}
+        inputs = (identity, source.get("landform"), source.get("centroid"),
+                  detail, target["name"], links, realm_refs, city_refs, neighbour_refs)
+        key = json_digest(inputs) if memo is not None else None
+        text = memo.get(key) if memo is not None else None
+        if not isinstance(text, str):
+            text = _land_page_body(*inputs)
+            if memo is not None:
+                memo.put(key, text)
         with _page(os.path.join(lands_dir, target["filename"])) as handle:
-            handle.write("\n".join(lines).rstrip() + "\n")
+            handle.write(text)
+    if memo is not None and memo.misses:
+        memo.save()
+
+
+def _land_page_body(identity, landform, centroid, detail, title, links, realm_links, city_names,
+                    neighbours):
+    centroid = centroid or {}
+    lines = _page_properties(
+        "land", ident=identity, landform=landform,
+        location=((centroid.get("latitude_deg"), centroid.get("longitude_deg"))
+                  if isinstance(centroid, dict) else None))
+    lines += [f"# {title}", ""]
+    label = str(detail.get("label") or "natural region")
+    lines.extend([
+        (f"> A **{label}** measured from saved simulation cells. "
+         "This page reports the generated ground; it does not add "
+         "sub-cell geography or authorial canon."),
+        "",
+        "## Measured Character",
+        f"- **Stable region ID**: `{identity}`",
+    ])
+    for fact_label, fact_value in (
+        ("Landform", detail.get("landform")),
+        ("Character", detail.get("character")),
+        ("Area", _land_measurement(detail.get("area_km2"), " km²")),
+        ("Share of land", _land_measurement(
+            (float(detail["area_share"]) * 100.0
+             if detail.get("area_share") is not None else None), "%")),
+        ("Regional relief", _land_measurement(detail.get("relief_m"), " m")),
+        ("Distance to coast", _land_measurement(
+            detail.get("coast_distance_km"), " km")),
+        ("Mean temperature", _land_measurement(
+            detail.get("temperature_c"), " °C")),
+        ("Moisture index", _land_measurement(
+            detail.get("moisture_index"))),
+    ):
+        if fact_value is not None:
+            lines.append(f"- **{fact_label}**: {fact_value}")
+    elevation = detail.get("elevation_m") or {}
+    if isinstance(elevation, dict) and any(
+            elevation.get(key) is not None for key in ("min", "median", "max")):
+        parts = [
+            f"{key} {_land_measurement(elevation.get(key), ' m')}"
+            for key in ("min", "median", "max")
+            if elevation.get(key) is not None
+        ]
+        lines.append(f"- **Elevation**: {' · '.join(parts)}")
+    centroid = detail.get("centroid") or {}
+    if isinstance(centroid, dict) and (
+            centroid.get("latitude_deg") is not None and
+            centroid.get("longitude_deg") is not None):
+        lines.append(
+            f"- **Centroid**: `{_fmt_coord(float(centroid['latitude_deg']), float(centroid['longitude_deg']))}`")
+    biome = detail.get("dominant_biome") or {}
+    bedrock = detail.get("dominant_bedrock") or {}
+    if isinstance(biome, dict) and biome.get("name"):
+        lines.append(f"- **Dominant biome**: {biome['name']}")
+    if isinstance(bedrock, dict) and bedrock.get("name"):
+        lines.append(f"- **Dominant bedrock**: {bedrock['name']}")
+
+    lines.extend(["", "## Realms"])
+    realm_lines = []
+    for overlap in links.get("realms") or []:
+        if not isinstance(overlap, dict):
+            continue
+        realm_link = realm_links.get(str(overlap.get("realm_id")))
+        if realm_link is None:
+            continue
+        suffix = ""
+        if overlap.get("share_of_region_pct") is not None:
+            suffix = (f" — {overlap['share_of_region_pct']:g}% of this "
+                      "region lies in the realm")
+        realm_lines.append(
+            f"- {realm_link}{suffix}")
+    lines.extend(realm_lines or ["- *No simulated realm overlaps this region.*"])
+
+    lines.extend(["", "## Settlements"])
+    settlement_lines = []
+    for settlement in links.get("settlements") or []:
+        if not isinstance(settlement, dict) or not settlement.get("id"):
+            continue
+        settlement_id = str(settlement["id"])
+        fallback = ("Capital " + settlement_id[1:]
+                    if settlement_id.startswith("C") else
+                    "Settlement " + settlement_id[1:])
+        name = str(city_names.get(settlement_id) or fallback)
+        role = ("capital" if settlement.get("kind") == "capital"
+                else "secondary centre")
+        settlement_lines.append(f"- [[{name}]] — {role}")
+    lines.extend(settlement_lines or ["- *No generated settlement lies inside this region.*"])
+
+    lines.extend(["", "## Neighbours"])
+    neighbour_lines = []
+    for neighbour in detail.get("neighbours") or []:
+        if not isinstance(neighbour, dict):
+            continue
+        wiki = neighbours.get(str(neighbour.get("id")))
+        if wiki is not None:
+            neighbour_lines.append(f"- {wiki}")
+    lines.extend(neighbour_lines or ["- *No touching natural region is recorded.*"])
+    lines.extend(["", "---", "[[Lands]] | [[Overview]]"])
+    return "\n".join(lines).rstrip() + "\n"
 
 
 def _question_note_title(question: dict) -> str:

@@ -339,7 +339,13 @@ def draw(world_dir: str, kind: str = "north", fmt: str = "svg", *, style: str = 
                     ha="center", fontsize=8, color=ink["text"])
         return figure_bytes(figure, fmt, dpi)
     data = catalogue(world_dir, culture)
-    months = _month_ticks(data["cfg"])
+    return _draw_catalogue(data, _month_ticks(data["cfg"]), world_name,
+                           kind, fmt, style, language, dpi, chosen)
+
+
+def _draw_catalogue(data, months, world_name, kind, fmt, style, language, dpi, chosen):
+    from .climograph import figure_bytes, new_figure, plain
+    ink = INKS[style]
     both = kind == "both"
     figure = new_figure(11.0 if both else 6.0, 6.6)
     figure.set_facecolor(ink["paper"] if style == "night" else "#ffffff")

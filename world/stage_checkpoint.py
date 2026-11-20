@@ -1326,14 +1326,28 @@ def _read_npz_index(path: str, samples: Optional[set] = None) -> Dict[Tuple[Tupl
 COMPRESS_LEVEL = 1
 
 
-def _zip_members(meta: Mapping[str, Any], state: bytes, stored: Mapping[str, np.ndarray]) -> bytes:
+def _zip_members(meta: Mapping[str, Any], state: bytes, stored: Mapping[str, np.ndarray],
+                 previous=None, stored_digests=None) -> bytes:
     """A checkpoint archive: its record, its state and its stored arrays.
 
     Byte for byte the archive writing them member by member makes, the
     members compressed side by side (world/manifest.write_deflated): a Full
     world's ground is 600 MB of arrays, about seven seconds on one core.
     """
-    from .manifest import write_deflated
+    from .manifest import _Recorded, write_deflated
+
+    previous_members = {}
+    if previous is not None:
+        try:
+            old = json.loads(previous.read("meta.json"))
+            if old.get("stored_codec") == [np.__version__, COMPRESS_LEVEL]:
+                verified = old.get("stored_digests", {})
+                if isinstance(verified, dict):
+                    previous_members = {digest: member for member, digest in verified.items()
+                                        if isinstance(digest, str)}
+        except (OSError, KeyError, ValueError, AttributeError, zipfile.BadZipFile):
+            pass
+    digests = stored_digests or {}
 
     def payloads():
         yield "meta.json", json.dumps(meta, default=str).encode("utf-8")
@@ -1345,14 +1359,36 @@ def _zip_members(meta: Mapping[str, Any], state: bytes, stored: Mapping[str, np.
 
     def members(archive):
         for name, data in payloads():
-            yield (lambda name=name, data=data: _open_member(archive, name, len(data)),
-                   (lambda sink, data=data: sink.write(data)))
+            old_name = previous_members.get(digests.get(name))
+            compressed = _compressed_member(previous, old_name, len(data)) if old_name else None
+            fill = (_Recorded.verified(data, compressed) if compressed is not None
+                    else lambda sink, data=data: sink.write(data))
+            yield (lambda name=name, data=data: _open_member(archive, name, len(data)), fill)
 
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED,
                          compresslevel=COMPRESS_LEVEL) as archive:
         write_deflated(archive, members(archive))
     return buffer.getvalue()
+
+
+def _compressed_member(archive, name, size):
+    """Read one deflated member from the already authenticated terrain cache."""
+    import struct
+    try:
+        info = archive.getinfo(name)
+        if info.compress_type != zipfile.ZIP_DEFLATED or info.file_size != size or info.flag_bits & 1:
+            return None
+        source = archive.fp
+        source.seek(info.header_offset)
+        header = struct.unpack("<4s5H3I2H", source.read(30))
+        if header[0] != b"PK\x03\x04":
+            return None
+        source.seek(header[-2] + header[-1], os.SEEK_CUR)
+        data = source.read(info.compress_size)
+        return data if len(data) == info.compress_size else None
+    except (AttributeError, KeyError, OSError, struct.error):
+        return None
 
 
 def _open_member(archive: zipfile.ZipFile, name: str, size: int):
@@ -2031,7 +2067,7 @@ def _clear_terrain(folder: str) -> None:
 
 
 def save_terrain(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, *,
-                 cleared: bool = False) -> Optional[str]:
+                 cleared: bool = False, previous=None) -> Optional[str]:
     """Write the saved ground for the next rebuild, or say why there is none.
 
     ``cleared``: the old saved ground is already gone (:func:`save_both`)."""
@@ -2087,7 +2123,13 @@ def save_terrain(ctx: SimpleNamespace, sim: SimpleNamespace, held: Capture, *,
         "config_fields": sorted(_terrain_config(ctx.cfg)),
         "made_with": _build_identity(),
     }
-    data = _zip_members(meta, held.state, stored)
+    # Sign the exact, compacted member inputs alongside the stored bytes.
+    # The next accepted local edit can copy their verified deflate streams.
+    digests = dict(zip(stored, _digests(list(stored.values()))))
+    meta["stored_codec"] = [np.__version__, COMPRESS_LEVEL]
+    meta["stored_digests"] = {name: repr((stored[name].shape, stored[name].dtype.str, digest))
+                              for name, digest in digests.items()}
+    data = _zip_members(meta, held.state, stored, previous, meta["stored_digests"])
     secret = _secret(create=True)
     os.makedirs(folder, exist_ok=True)
     for name, payload in ((TERRAIN_DATA_NAME, data),
@@ -2108,13 +2150,28 @@ def save_both(ctx: SimpleNamespace, sim: SimpleNamespace, simulation: Optional[C
     removed, the signing key made, the world archive indexed.
     """
     jobs = {}
+    out_dir = ctx.out_dir
+    from .generation_performance import current_limit
+    previous = None
+    if (terrain is not None and current_limit() > 1
+            and getattr(ctx, "local_influence", None) is not None):
+        previous, _ = _read(out_dir, TERRAIN_DATA_NAME, TERRAIN_SIGNATURE_NAME)
+
+    def save_ground():
+        try:
+            if previous is None:
+                return save_terrain(ctx, sim, terrain, cleared=True)
+            return save_terrain(ctx, sim, terrain, cleared=True, previous=previous)
+        finally:
+            if previous is not None:
+                previous.close()
+
     if simulation is not None:
         jobs["simulation"] = lambda: save(ctx, sim, simulation, cleared=True)
     if terrain is not None:
-        jobs["terrain"] = lambda: save_terrain(ctx, sim, terrain, cleared=True)
+        jobs["terrain"] = save_ground
     if not jobs:
         return None, None
-    out_dir = ctx.out_dir
 
     def guarded(job):
         try:
@@ -2126,7 +2183,6 @@ def save_both(ctx: SimpleNamespace, sim: SimpleNamespace, simulation: Optional[C
         discard(out_dir, keep_terrain=True)
     if terrain is not None:
         _clear_terrain(cache_dir(out_dir))
-    from .generation_performance import current_limit
     if len(jobs) < 2 or current_limit() <= 1:
         done = {name: guarded(job) for name, job in jobs.items()}
     else:
@@ -2136,6 +2192,8 @@ def save_both(ctx: SimpleNamespace, sim: SimpleNamespace, simulation: Optional[C
             if os.path.isfile(npz_path):
                 _npz_index(npz_path)
         except Exception as exc:  # a cache must never cost a rebuild
+            if previous is not None:
+                previous.close()
             reason = f"{type(exc).__name__}: {exc}"
             return reason, reason
         from concurrent.futures import ThreadPoolExecutor

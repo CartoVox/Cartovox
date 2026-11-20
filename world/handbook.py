@@ -25,7 +25,7 @@ from .government_reading import reading_rows as government_reading_rows
 from .lore_status import lore_value, trade_section, field_status
 from .measurements import LAND_BASIS, MEASUREMENT_VERSION
 from .political_presentation import NO_REALMS_YET, resolve_political_presentation
-from .windows_safe import remove_tree
+from .windows_safe import remove_tree, replacing
 
 
 # ---------------------------------------------------------------------------
@@ -350,11 +350,7 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
     realm_handbooks.zip. Returns the zip path.
     """
     presentation = resolve_political_presentation(out_dir, lore, stats)
-    hb_dir = os.path.join(out_dir, "handbooks")
-    if os.path.isdir(hb_dir):
-        import shutil
-        remove_tree(hb_dir)
-    os.makedirs(hb_dir, exist_ok=True)
+    pages = {}
 
     world_name = lore.get("world_name", "The Realm")
     all_realms = list(lore.get("realms") or [])
@@ -368,7 +364,7 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
     hooks = lore.get("story_hooks") or []
     all_events = [ev for era in timeline for ev in era.get("events", [])]
 
-    from .codex import _unique, page_stem, relink_folder, renamed_pages
+    from .codex import _unique, page_stem, relink_text, renamed_pages
     # Its vault links reach the Compendium's pages, filed as they are there.
     renamed = renamed_pages(os.path.join(out_dir, "codex", "_generated"))
     files: set = set()
@@ -591,8 +587,7 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
         fname = _unique(own, files)
         if first and _slug(name) and fname != _slug(name):
             renamed[name] = fname
-        with open(os.path.join(hb_dir, fname + ".md"), "w", encoding="utf-8") as f:
-            f.write("\n".join(lines))
+        pages[fname + ".md"] = "\n".join(lines)
         index.append(f"- **[[{name}]]** — {r.get('government_type') or 'Realm'}, "
                      f"capital {capital}")
 
@@ -619,9 +614,7 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
                       for value in values]
             other_lines.append("| " + " | ".join(values) + " |")
         other_lines.extend(["", "[[README]] | [[Overview]]"])
-        with open(os.path.join(hb_dir, "Other_Polities.md"), "w",
-                  encoding="utf-8") as handle:
-            handle.write("\n".join(other_lines))
+        pages["Other_Polities.md"] = "\n".join(other_lines)
         index.extend([
             "",
             f"## Other polities ({len(compact_realms)})",
@@ -635,19 +628,65 @@ def build_handbooks(out_dir: str, lore: Dict[str, Any],
         index.extend([NO_REALMS_YET + " Each realm the author draws gets its "
                       "handbook here.", ""])
 
-    with open(os.path.join(hb_dir, "README.md"), "w", encoding="utf-8") as f:
-        f.write("\n".join(index))
-    # A realm called Aux is "Aux (realm).md" here as in the Compendium.
-    relink_folder(hb_dir, renamed)
-
-    zip_path = os.path.join(out_dir, "realm_handbooks.zip")
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zipf:
-        for root, _, files in os.walk(hb_dir):
-            for file in files:
-                full = os.path.join(root, file)
-                zipf.write(full, os.path.relpath(full, out_dir))
-    # As after the Compendium (world/codex.py): hand back what was freed.
+    pages["README.md"] = "\n".join(index)
+    # Resolve the last link before comparing or writing a page. The emitted
+    # text is what the old write-then-relink pass left on disk.
+    pages = {name: relink_text(text, renamed) for name, text in pages.items()}
+    path = _publish_handbooks(out_dir, pages)
     release_freed_blocks()
+    return path
+
+
+def _publish_handbooks(out_dir: str, pages: Dict[str, str]) -> str:
+    from .codex import vault_page
+    from .publication_reuse import PublicationReuse
+
+    directory = os.path.join(out_dir, "handbooks")
+    archive = "realm_handbooks.zip"
+    zip_path = os.path.join(out_dir, archive)
+    reuse = PublicationReuse(out_dir, name="handbooks")
+    roster_key = reuse.key(list(pages))
+    contents_key = reuse.key(list(pages.items()))
+    files = [os.path.join("handbooks", name) for name in pages] + [archive]
+    same_paths = False
+    if os.path.isdir(directory) and not os.path.islink(directory) and not os.path.islink(zip_path):
+        with os.scandir(directory) as entries:
+            actual = {entry.name: entry.is_file(follow_symlinks=False) for entry in entries}
+        same_paths = actual.keys() == pages.keys() and all(actual.values())
+
+    if same_paths and reuse.can_keep("handbooks", contents_key, files):
+        return zip_path
+
+    # Changed names or order must still be written in a fresh directory, as
+    # before. When only text changes, keep the verified archive's member
+    # order and leave unchanged page timestamps alone.
+    order = None
+    if same_paths and reuse.can_keep("handbook roster", roster_key, [archive]):
+        try:
+            with zipfile.ZipFile(zip_path) as saved:
+                members = saved.namelist()
+        except (OSError, zipfile.BadZipFile):
+            members = []
+        if len(members) == len(pages) and set(members) == {f"handbooks/{name}" for name in pages}:
+            order = members
+    if order is None:
+        if os.path.isdir(directory):
+            remove_tree(directory)
+        os.makedirs(directory, exist_ok=True)
+    for name, text in pages.items():
+        with vault_page(os.path.join(directory, name)) as page:
+            page.write(text)
+
+    if order is None:
+        order = [os.path.relpath(os.path.join(root, name), out_dir)
+                 for root, _, members in os.walk(directory) for name in members]
+    with replacing(zip_path, ".zip") as staged:
+        with zipfile.ZipFile(staged, "w", zipfile.ZIP_DEFLATED) as zipf:
+            for relative in order:
+                zipf.write(os.path.join(out_dir, relative), relative)
+    reuse.record("handbook roster", roster_key, [archive])
+    reuse.record("handbooks", contents_key, files)
+    reuse.save()
     return zip_path
 
 

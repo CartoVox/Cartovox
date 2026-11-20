@@ -70,7 +70,14 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
                    civ: Any, fantasy: Any, settle: Any, names: Dict[str, Any]) -> str:
     """Generate a standard GeoJSON FeatureCollection."""
     from world.terrain_interchange import land_features
-    features = [land_features(land)]
+    from .publication_cache import ResultMemo, input_digest
+    memo = ResultMemo(out_dir, 'vector-geometry')
+    coast_key = input_digest(('land', land))
+    coast = memo.get(coast_key)
+    if coast is None:
+        coast = land_features(land)
+        memo.put(coast_key, coast)
+    features = [coast]
     named = names or {}
 
     # 1. Hearth Cities & Capitals
@@ -256,7 +263,33 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
         from .manifest import dump_json
         dump_json(f, geojson, separators=(",", ":"))
 
+    memo.save()
     return out_path
+
+
+def _verified_contours(memo, field, level, sx, sy):
+    """Contour crossings read only the signs and the corners of crossing cells."""
+    from .publication_cache import input_digest
+    field = np.asarray(field, dtype=float)
+    if field.ndim != 2 or min(field.shape) < 2 or not np.isfinite(field).all():
+        return _contour_paths(field, level, sx, sy)
+    above = field > level
+    # Keep all four values for an ambiguous saddle as well as ordinary edge
+    # intersections. Cells strictly to one side have no marching contour.
+    first = above[:-1, :-1]
+    crossing = ((first != above[1:, :-1]) | (first != above[:-1, 1:])
+                | (first != above[1:, 1:]))
+    corners = np.zeros(field.shape, dtype=bool)
+    corners[:-1, :-1] |= crossing
+    corners[1:, :-1] |= crossing
+    corners[:-1, 1:] |= crossing
+    corners[1:, 1:] |= crossing
+    key = input_digest((level, sx, sy, above, field[corners]))
+    paths = memo.get(key)
+    if paths is None:
+        paths = _contour_paths(field, level, sx, sy)
+        memo.put(key, paths)
+    return paths
 
 
 def _contour_paths(field: np.ndarray, level: float, sx: float, sy: float,
@@ -641,6 +674,9 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     sx = width / w
     sy = height / h
 
+    from .publication_cache import ResultMemo
+    memo = ResultMemo(out_dir, 'vector-contours')
+
     # Build land polygons.
     #
     # This used to emit one <rect> per run of land cells, sampling every other
@@ -649,8 +685,8 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     # drawn around every one of them, which is worse than the smooth raster it
     # was meant to improve on. A file whose entire purpose is to stay sharp at
     # any magnification has to carry the actual coastline.
-    for path_data in _contour_paths(
-            elevation if elevation is not None else land.astype(float),
+    for path_data in _verified_contours(
+            memo, elevation if elevation is not None else land.astype(float),
             0.0 if elevation is not None else 0.5, sx, sy):
         svg.append(f'    <path d="{path_data}" class="land"/>')
 
@@ -660,7 +696,7 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     svg.append('  <g id="layer-lakes">')
     lake = np.asarray(getattr(hydro, "lake", np.zeros(land.shape)), dtype=float)
     if lake.any():
-        for path_data in _contour_paths(lake, 0.5, sx, sy):
+        for path_data in _verified_contours(memo, lake, 0.5, sx, sy):
             svg.append(f'    <path d="{path_data}" class="lake"/>')
     svg.append('  </g>')
 
@@ -764,6 +800,7 @@ def export_svg(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(svg))
 
+    memo.save()
     return out_path
 
 
