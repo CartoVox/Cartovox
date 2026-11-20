@@ -200,6 +200,38 @@ def test_disposed_controller_ignores_a_late_starter_catalog():
     assert result == {"value": None, "starters": [], "active": None}
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("leaving", ["beforeunload", "pagehide"])
+def test_starter_load_aborts_on_navigation_and_active_errors_are_logged(leaving):
+    result = _run("""
+      const errors=[];
+      document.defaultView=node('window');
+      let pending;
+      const fetch=(url,{signal})=>new Promise((resolve,reject)=>{
+        pending={url,signal,reject};
+      });
+      const controller=worldBrief.create({document,fetch,logError:(message,error)=>errors.push(error.message)});
+      controller.init();
+      (async()=>{
+        const old=controller.load();
+        document.defaultView.emit(LEAVING);
+        const cancelled=pending.signal.aborted;
+        // A navigation can race with a transport rejection that has already queued.
+        pending.reject(new TypeError('Failed to fetch'));
+        await old;
+        const afterNavigation=errors.slice();
+        const active=controller.load();
+        pending.reject(new TypeError('Active transport failed'));
+        await active;
+        controller.dispose();
+        process.stdout.write(JSON.stringify({url:pending.url,cancelled,afterNavigation,errors}));
+      })();
+    """.replace("LEAVING", json.dumps(leaving)))
+    assert result == {"url": "/api/briefs", "cancelled": True,
+                      "afterNavigation": [], "errors": ["Active transport failed"]}
+
+
+
 def test_app_commands_use_injected_controllers():
     from app_composition_probe import assert_app_commands
     assert_app_commands('create-brief', 'worldBriefDomain', [

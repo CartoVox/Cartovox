@@ -258,7 +258,7 @@
       const cancel = context.clearTimeout || clearTimeout;
       const listeners = [];
       let initialized = false;
-      let loadVersion = 0;
+      let starterRequest = null;
       let readingTimer = null;
       let readingVersion = 0;
       let readingInFlight = false;
@@ -1222,21 +1222,29 @@
         return true;
       }
 
+      function abortStarterLoad() {
+        starterRequest?.abort();
+      }
+
       async function load() {
-        const version = ++loadVersion;
+        if (!initialized) return null;
+        abortStarterLoad();
+        const pending = new AbortController();
+        starterRequest = pending;
+        const ownsLoad = () => starterRequest === pending && !pending.signal.aborted;
         try {
-          const response = await request('/api/briefs');
+          const response = await request('/api/briefs', { signal: pending.signal });
           const data = await response.json();
           if (!response.ok) {
             throw new Error(data.error || t('could not load World Brief starters'));
           }
-          if (!initialized || version !== loadVersion) return null;
+          if (!ownsLoad()) return null;
           state.briefStarters = data.briefs || [];
           state.briefAreaEffects = data.area_effects || [];
           state.briefGenres = data.genres || [];
           globalThis.AtlasBriefGenres?.render();
           await context.prepareRestore?.();
-          if (!initialized || version !== loadVersion) return null;
+          if (!ownsLoad()) return null;
           let saved = null;
           try {
             saved = storage.getItem(WORLD_BRIEF_STORE);
@@ -1269,10 +1277,10 @@
           scheduleReading();
           return state.activeBrief;
         } catch (error) {
-          if (initialized && version === loadVersion) {
-            logError('Could not load world brief starters:', error);
-          }
+          if (ownsLoad()) logError('Could not load world brief starters:', error);
           return null;
+        } finally {
+          if (starterRequest === pending) starterRequest = null;
         }
       }
 
@@ -2600,6 +2608,8 @@
         if (initialized) return controller;
         if (!doc.getElementById?.('brief-thesis')) return controller;
         initialized = true;
+        listen(doc.defaultView, 'beforeunload', abortStarterLoad);
+        listen(doc.defaultView, 'pagehide', abortStarterLoad);
         positioning.init();
         sizing.init();
         limits.init();
@@ -2679,7 +2689,7 @@
         positioning.dispose();
         sizing.dispose();
         placesRenderPending=false;
-        loadVersion += 1;
+        abortStarterLoad();
         while (listeners.length) {
           const listener = listeners.pop();
           listener.target.removeEventListener?.(
