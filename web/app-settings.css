@@ -266,9 +266,11 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
 .theme-choices {
   --theme-swatch-size: 28px;
   display: grid;
+  /* Two equal columns filled row by row, so each dark theme sits beside its
+     light partner however many themes there are (a fixed three-row column
+     flow pushed extra themes into implicit columns that crushed the first two). */
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: repeat(3, auto);
-  grid-auto-flow: column;
+  grid-auto-flow: row;
   gap: var(--space-2);
 }
 .theme-choice {
