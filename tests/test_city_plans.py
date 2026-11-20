@@ -282,7 +282,14 @@ def test_generation_and_resimulation_draw_the_plans_before_the_codex():
             < source.rindex("build_codex_vault("))
     # And the maps the codex embeds are drawn before it, too: written first,
     # a rebuilt world's codex showed the maps of the world it replaced.
-    assert source.index('f"{o}/01_relief.png"') < source.rindex("build_codex_vault(")
+    publish = source[source.index("sheet('map_worker.relief_sheets'"):].splitlines()
+    vault_calls = [i for i, line in enumerate(publish)
+                   if line.strip().startswith("build_codex_vault(")]
+    assert len(vault_calls) == 2
+    assert all(publish[i - 1].strip() == "sheets_on_disk()"
+               for i in vault_calls)
+    wait = source.split("def sheets_on_disk():", 1)[1].split("sheets_on_disk.done = True", 1)[0]
+    assert "maps.wait()" in wait
     codex = (ROOT / "world" / "codex.py").read_text(encoding="utf-8")
     assert "**City plan**" in codex
     browser = (WEB / "atlas-browser.js").read_text(encoding="utf-8")

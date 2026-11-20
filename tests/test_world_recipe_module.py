@@ -512,7 +512,8 @@ def test_applying_a_continent_check_is_explicit_replaces_only_counts_and_autosav
     assert result['before'] == 'five continents, a single strait'
     assert result['after'] == 'a single strait, exactly 3 major continents'
     assert 'Replace check' in result['html']
-    assert '1 active check · 1 left to you' in result['html']
+    assert 'it measures 1 thing' in result['html']
+    assert '1 is yours to judge' in result['html']
     assert [rule['rule'] for rule in result['saved']['must_have']] == [
         'a single strait', 'exactly 3 major continents']
 
@@ -546,7 +547,7 @@ def test_reading_invalidates_inflight_results_and_offers_retry_without_stale_gui
       process.stdout.write(JSON.stringify({stale:stale??null,ready,html,cleared}));
     """)
     assert result['stale'] is None
-    assert '1 active check' in result['ready']
+    assert 'it measures 1 thing' in result['ready']
     assert '1 suggestion not applied' in result['ready']
     assert 'data-reading-retry' in result['html']
     assert 'Retry search checks' in result['html']

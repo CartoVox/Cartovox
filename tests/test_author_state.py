@@ -302,12 +302,15 @@ class SideEffectProtectionTests(unittest.TestCase):
         # Navigation has its own real-controller coverage; this probe verifies the
         # world-open boundary flushes the pending sheet before changing its controls.
         result = run_world_open_probe("""
-          await openWorld();return calls;
+          await openWorld();
+          return {names: calls.map(([name]) => name),
+            settings: calls.filter(([name]) => name === 'loadSettingsSchema')
+              .map(([, {signal, ...options}]) =>
+                [options, signal instanceof AbortSignal && !signal.aborted])};
         """)
-        names = [call[0] for call in result]
+        names = result['names']
         self.assertLess(names.index('flushSettingsDraft'), names.index('syncPresetUI'))
-        self.assertEqual([call for call in result if call[0]=='loadSettingsSchema'],
-                         [['loadSettingsSchema', {'reset': True}]])
+        self.assertEqual(result['settings'], [[{'reset': True}, True]])
 
     def test_generation_reserves_the_settings_before_the_request(self):
         generate = strip_comments(GENERATION_RUNNER[

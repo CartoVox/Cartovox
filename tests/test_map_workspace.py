@@ -364,11 +364,26 @@ def test_visible_classes_can_be_collapsed_and_the_preference_is_remembered():
 
     catalog = _uncommented(MAP_CATALOG)
     assert "const MAP_CLASSES_COLLAPSE_KEY = 'cartovox.mapClassesCollapsed'" in catalog
-    assert "storage.getItem(MAP_CLASSES_COLLAPSE_KEY) === 'true'" in catalog
-    assert "storage.setItem(" in catalog
     assert "setMapClassesCollapsed(!mapClassesAreCollapsed())" in catalog
     assert ".map-filter-options.is-collapsed { display: none; }" in (
         ROOT / "web" / "styles.css").read_text(encoding="utf-8")
+
+    if NODE is None:
+        pytest.skip("node is required for the map key preference")
+    module = json.dumps(str(ROOT / "web" / "map-catalog.js"))
+    result = _run_workspace(f"const catalog = require({module});" + """
+        const values = new Map();
+        const storage = {getItem: key => values.get(key), setItem: (key, val) => values.set(key, val)};
+        const open = width => catalog.create({state: {mapClassesCollapsed: null},
+          window: {innerWidth: width}, storage});
+        const narrow = open(1440);
+        const defaults = [narrow.mapClassesAreCollapsed(), open(2560).mapClassesAreCollapsed()];
+        narrow.setMapClassesCollapsed(false);
+        const restoredOpen = open(1440).mapClassesAreCollapsed();
+        narrow.setMapClassesCollapsed(true);
+        console.log(JSON.stringify([defaults, restoredOpen, open(2560).mapClassesAreCollapsed()]));
+    """)
+    assert result == [[True, False], False, True]
 
 
 def test_filtering_keeps_the_current_map_opaque_over_the_dark_viewport():

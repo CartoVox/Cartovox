@@ -255,7 +255,7 @@ def test_app_delegates_first_run_decisions_to_the_workflow_module():
 
 def test_quick_world_surfaces_a_saved_world_atlas_action():
     assert 'data-ui-action="create-publication-atlas"' in WORLD_DASHBOARD
-    assert 'does not re-run terrain, climate, rivers, settlements' in WORLD_DASHBOARD
+    assert 'Making it later does not rebuild terrain, climate, rivers, towns, names or lore' in WORLD_DASHBOARD
     calls = run_app_section('shell', """
       let click;const calls=[];document.addEventListener=(name,callback)=>{if(name==='click')click=callback;};
       services.workspaceNavigationDomain={switchTab:tab=>calls.push(['tab',tab])};
