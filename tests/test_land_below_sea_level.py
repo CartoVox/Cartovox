@@ -102,6 +102,33 @@ def test_the_relief_key_names_land_below_sea_level_only_when_there_is_some(tmp_p
     assert "swatches" not in _relief_scale(raised)
 
 
+def test_the_world_tile_and_reading_agree_with_the_dry_hollow_legend(tmp_path):
+    from PIL import Image, ImageColor
+    from world import map_tiles
+    from world.cell_inspector import inspect_world_cell
+    from world.map_catalog import _relief_scale
+
+    world, _ = _hollow_world(tmp_path / "deep", -150.0)
+    tile = map_tiles.render_tile(world, "relief", 0, 1, 0)
+    with Image.open(tile) as picture:
+        rgb = np.asarray(picture.convert("RGB"), dtype=float)
+
+    def sample(longitude):
+        x = int(longitude / 180 * map_tiles.TILE_SIZE) + map_tiles.BLEED
+        y = int((90 - 5.7) / 180 * map_tiles.TILE_SIZE) + map_tiles.BLEED
+        return np.median(rgb[y - 2:y + 3, x - 2:x + 3], axis=(0, 1))
+
+    swatch, = _relief_scale(world)["swatches"]
+    wanted = ma._to_oklab(ImageColor.getrgb(swatch["colour"]))
+    dry, sea, raised = [np.linalg.norm(ma._to_oklab(sample(lon)) - wanted)
+                        for lon in (17.2, 105.0, 26.0)]
+    assert swatch["label"] == "Land below sea level"
+    assert dry < 0.03 and min(sea, raised) > 0.08
+    read = inspect_world_cell(world, 5.7, 17.2)["surface"]
+    assert read["kind"] == "land" and read["water_body"] is None
+    assert read["elevation_m"] == -150.0
+
+
 def test_the_surface_card_says_below_sea_level():
     from world.cell_inspector import _surface_detail
     assert _surface_detail(-86.0, True) == "86 m below sea level"

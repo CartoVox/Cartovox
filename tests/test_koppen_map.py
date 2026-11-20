@@ -82,6 +82,21 @@ def test_close_koppen_neighbours_remain_distinct_in_the_default_map_key():
         assert distance >= 0.055, (first, second, distance)
 
 
+def test_the_pale_and_cold_class_pairs_stay_distinct_across_map_looks():
+    from PIL import ImageColor
+    from world.map_appearance import _to_oklab, categorical_hex
+
+    pairs = (("As", "Cwb"), ("Csb", "Cwa"), ("Dwa", "ET"), ("Dfc", "Dfd"))
+    for style, minimum in (("natural", 0.047), ("parchment", 0.029), ("night", 0.031)):
+        displayed = {
+            code: _to_oklab(ImageColor.getrgb(categorical_hex("#%02x%02x%02x" % rgb, style)))
+            for code, _, rgb in KOPPEN_CLASSES
+        }
+        for first, second in pairs:
+            distance = np.linalg.norm(displayed[first] - displayed[second])
+            assert distance >= minimum, (style, first, second, distance)
+
+
 def test_a_wet_summer_with_one_dry_warm_shoulder_is_not_mediterranean():
     # Seasons midwinter, spring, midsummer, autumn; the two warmest are
     # midsummer (wettest of the year) and spring/autumn (a dry shoulder).
