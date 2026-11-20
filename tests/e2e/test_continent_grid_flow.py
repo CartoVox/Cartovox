@@ -59,16 +59,26 @@ def _drawn(page):
         }""", timeout=60_000)
 
 
-@pytest.mark.viewports('desktop', 'compact', reason='a real continent build; the bar is checked at a phone width too')
-def test_a_world_line_and_a_1_degree_grid_on_a_continent(atlas_page):
-    world_dir, number, lat0 = _build_world()
+@pytest.fixture
+def continent_grid_world(atlas_server, isolated_library):
+    """Remove the owned world after browser teardown has captured and closed."""
+    from world.manager import rebuild_index
+    from world.paths import worlds_root
+
+    world_dir = Path(worlds_root()) / WORLD_ID
     try:
-        _journey(atlas_page, world_dir, number, round(lat0, 1))
+        yield _build_world()
     finally:
-        atlas_page.reload()
-        from world.manager import rebuild_index
-        shutil.rmtree(world_dir, ignore_errors=True)
-        rebuild_index()
+        with atlas_server.request_lifecycle.quiesce():
+            if world_dir.exists():
+                shutil.rmtree(world_dir)
+            rebuild_index()
+
+
+@pytest.mark.viewports('desktop', 'compact', reason='a real continent build; the bar is checked at a phone width too')
+def test_a_world_line_and_a_1_degree_grid_on_a_continent(continent_grid_world, atlas_page):
+    world_dir, number, lat0 = continent_grid_world
+    _journey(atlas_page, world_dir, number, round(lat0, 1))
 
 
 def _journey(atlas_page, world_dir, number, latitude):
@@ -118,10 +128,14 @@ def _journey(atlas_page, world_dir, number, latitude):
     panel.wait_for(state="visible")
     panel.locator(".map-grid-line-name", has_text="Home parallel").wait_for(state="visible")
     page.wait_for_function("() => Number(document.getElementById('continent-stage').dataset.gridMarks) >= 1")
-    panel.get_by_label("Tropics and polar circles").check()
-    page.wait_for_function(
-        """id => fetch(`/api/worlds/${id}/presentation`).then(r => r.json())
-          .then(body => body.graticule?.parallels === true)""", arg=WORLD_ID)
+    with page.expect_response(
+        lambda response: response.request.method == "PATCH"
+        and response.url.endswith(f"/api/worlds/{WORLD_ID}/presentation")
+    ) as saved_parallels:
+        panel.get_by_label("Tropics and polar circles").check()
+    response = saved_parallels.value
+    assert response.ok, response.status
+    assert response.json()["graticule"]["parallels"] is True
     saved = json.loads((world_dir / "presentation.json").read_text())
     assert saved["graticule"]["parallels"] is True
     assert [line["name"] for line in saved["graticule"]["lines"]] == ["Home parallel"]
