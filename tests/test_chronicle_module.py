@@ -345,3 +345,46 @@ def test_map_labels_wrap_whole_and_never_overlap_or_leave_the_sheet():
     # The label by the sheet's right edge moved to the dot's left.
     edge = next(row for row in placed if row["index"] == 3)
     assert edge["anchor"] == "end"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_delayed_map_catalogue_uses_relief_for_the_run_and_keeps_authored_realms_otherwise():
+    result = _run_chronicle("""
+      return (async () => {
+        let src = '';
+        const images = [], controls = new Map();
+        const document = {getElementById(id) {
+          if (id === 'chronicle-date-content') return null;
+          if (!controls.has(id)) controls.set(id, {
+            classList: {contains: name => id === 'tab-chronicle' && name === 'active',
+              toggle() {}, add() {}, remove() {}},
+            dataset: {}, setAttribute() {}, removeAttribute() {},
+            closest: () => null, querySelectorAll: () => [],
+            getAttribute: name => name === 'src' ? src : null,
+            set src(url) { src = url; images.push(url); },
+          });
+          return controls.get(id);
+        }};
+        let running = true;
+        const state = {activeWorldId:'one', mapCatalog:[]};
+        const controller = chronicle.create({
+          state, document,
+          history:{render() {}, load() {}, running: () => running},
+          fetch: async () => ({ok:true, json:async () => ({
+            base_map_view:'style_realms', active_era_id:'era', realms:[], branches:[],
+            eras:[{id:'era', title:'Era', events:[], realms:[]}],
+          })}),
+        });
+        await controller.load();
+        state.mapCatalog = [
+          {id:'style_realms', available:true, layout:'world-map', url:'/realms'},
+          {id:'relief', available:true, layout:'world-map', url:'/relief'},
+        ];
+        controller.render();
+        controller.render();
+        running = false;
+        controller.render();
+        return images;
+      })();
+    """)
+    assert result == ["/relief?caption=0", "/realms?caption=0"]

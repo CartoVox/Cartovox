@@ -102,8 +102,20 @@ def test_saved_growing_evidence_is_visible_in_history_conditions(history_page, t
     np.savez_compressed(path, **fields)
     page = _open_chronicle(history_page)
     page.locator('#chronicle-history-span').fill('100')
+    realms_requests = []
+
+    def record_realms(request):
+        if f'/api/worlds/{WORLD_ID}/styles/realms?' in request.url:
+            realms_requests.append(request.url)
+
+    page.on('request', record_realms)
     page.locator('#chronicle-history-run').click()
     _wait_for_the_run(page)
+    expect(page.locator('#chronicle-map-overlay .history-political')).to_have_count(1)
+    image = page.locator('#chronicle-map-image')
+    image.evaluate('(image) => image.decode()')
+    assert '/file/01_relief.png?' in image.get_attribute('src')
+    assert not realms_requests
     conditions = page.locator('.history-starting-conditions')
     conditions.locator(':scope > summary').click()
     conditions.get_by_text('Ground and capacity', exact=True).click()

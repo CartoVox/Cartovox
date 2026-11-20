@@ -124,3 +124,61 @@ def test_the_controller_loads_a_run_and_asks_the_tracer_with_the_scrubbed_year()
 def test_the_chronicle_loads_the_history_module_before_itself():
     index = (WEB / "index.html").read_text(encoding="utf-8")
     assert index.index('src="chronicle-history.js"') < index.index('src="chronicle.js"')
+
+
+@pytest.mark.parametrize("outcome", ["completed", "cancelled", "failed"])
+def test_run_keeps_its_world_active_through_the_completed_readbacks(outcome):
+    result = _run("""
+      return (async () => {
+        const world = {activeWorldId: 'one'};
+        const timers = [], steps = [];
+        let finishHistory, finishChronicle;
+        const blockedHistory = new Promise(resolve => { finishHistory = resolve; });
+        const blockedChronicle = new Promise(resolve => { finishChronicle = resolve; });
+        const answer = value => ({ok: true, json: async () => value});
+        const controller = history.create({
+          state: world,
+          document: {getElementById: () => null},
+          setTimeout: callback => timers.push(callback),
+          fetch: async (url) => {
+            if (url.startsWith('/api/generate/status')) {
+              return answer({kind: 'living_history', status: OUTCOME});
+            }
+            if (url.endsWith('/history/run')) return answer({status:'started'});
+            if (url.endsWith('/history/eras')) return answer(eras);
+            if (url.endsWith('/history')) {
+              steps.push(['started history read', controller.running()]);
+              await blockedHistory;
+              return answer({has_run: true});
+            }
+            throw new Error(url);
+          },
+          onRun: async () => {
+            steps.push(['started chronicle read', controller.running()]);
+            await blockedChronicle;
+            steps.push(['finished chronicle read', controller.running()]);
+          },
+          redraw: () => steps.push(['redraw', controller.running()]),
+        });
+        await controller.run();
+        steps.push(['queued', controller.running()]);
+        world.activeWorldId = 'another';
+        steps.push(['other world', controller.running()]);
+        world.activeWorldId = 'one';
+        const finishing = timers.shift()();
+        finishHistory();
+        finishChronicle();
+        await finishing;
+        steps.push(['settled', controller.running()]);
+        return steps;
+      })();
+    """.replace("OUTCOME", json.dumps(outcome)))
+    assert result[:2] == [["queued", True], ["other world", False]]
+    if outcome == "completed":
+        assert result[2:-2] == [
+            ["started history read", True], ["redraw", True],
+            ["started chronicle read", True], ["finished chronicle read", True],
+        ]
+    else:
+        assert result[2:-2] == []
+    assert result[-2:] == [["redraw", False], ["settled", False]]

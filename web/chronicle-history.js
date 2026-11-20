@@ -173,6 +173,8 @@
     const listeners = [];
     const data = {worldId: null, status: null, eras: null, paths: null, pathsKey: '', why: null, polling: 0,
                   running: false, loading: null};
+    let runWorld = null;
+    const running = () => data.running && runWorld === state.activeWorldId;
 
     function listen(target, type, handler) {
       if (!target || typeof target.addEventListener !== 'function') return;
@@ -402,6 +404,7 @@
       const worldId = state.activeWorldId;
       const body = params(variant);
       data.running = true;
+      runWorld = worldId;
       render();
       setProgress(0, t('Starting the run…'));
       try {
@@ -411,7 +414,10 @@
       } catch (error) {
         data.running = false;
         render();
-        setStatus(error.message, true);
+        if (state.activeWorldId === worldId) {
+          setStatus(error.message, true);
+          redraw();
+        }
       }
     }
 
@@ -426,30 +432,38 @@
 
     function poll(worldId, ticket) {
       setTimer(async () => {
-        if (ticket !== data.polling || state.activeWorldId !== worldId) { data.running = false; render(); return; }
+        const current = () => ticket === data.polling && state.activeWorldId === worldId;
+        if (!current()) { data.running = false; render(); return; }
+        let continued = false;
         try {
           const job = await getJson(`/api/generate/status?world_id=${encodeURIComponent(worldId)}&since=0`);
+          if (!current()) { data.running = false; render(); return; }
           if (job.kind && job.kind !== 'living_history') throw new Error(t('Another job is running on this world'));
           if (job.status === 'running' || job.status === 'queued') {
             setProgress(Number(job.progress) || 0, (job.current_step && (globalThis.AtlasInterfaceLanguage?.say?.(job.i18n?.current_step, job.current_step) ?? job.current_step)) || t('Running…'));
             poll(worldId, ticket);
+            continued = true;
             return;
           }
-          data.running = false;
           if (job.status === 'completed') {
             setProgress(100, '');
+            // Keep the run's relief through both the history and Chronicle
+            // readbacks, even if the map catalogue arrives between them.
             await load({force: true});
-            await onRun(data);
+            if (current()) await onRun(data);
           } else {
             setStatus(job.status === 'cancelled'
               ? 'Stopped. Run again to carry on.'
               : (job.error || 'The run failed.'), job.status !== 'cancelled');
           }
-          render();
         } catch (error) {
-          data.running = false;
-          render();
-          setStatus(error.message, true);
+          if (current()) setStatus(error.message, true);
+        } finally {
+          if (!continued && ticket === data.polling) {
+            data.running = false;
+            render();
+            if (current()) redraw();
+          }
         }
       }, 450);
     }
@@ -587,7 +601,7 @@
       data.polling += 1;
     }
 
-    return Object.freeze({init, dispose, load, render, markup, active, range, trace, clearWhy, run, cancel,
+    return Object.freeze({init, dispose, load, render, markup, active, range, running, trace, clearWhy, run, cancel,
                           data: () => data});
   }
 

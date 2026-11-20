@@ -782,13 +782,14 @@ function renderChronicleMap() {
   const data = state.historicalMapData?.worldId === state.activeWorldId
     ? state.historicalMapData : null;
   const era = data && activeHistoricalEra();
+  const running = history?.running?.();
   const el = chronicleElements();
   if (!era || !state.activeWorldId) {
     // Only an empty Chronicle needs the first-page backdrop. While the
     // saved history loads, its era may still choose a different sheet.
     const views = data ? chronicleMapViews() : [];
-    const ground = views.find(row => row.id === 'style_realms')
-      || views.find(row => row.id === 'relief');
+    const relief = views.find(row => row.id === 'relief');
+    const ground = (running && relief) || views.find(row => row.id === 'style_realms') || relief;
     const groundUrl = ground ? presentedSheet(mapViewUrl(ground), ground) : '';
     if (groundUrl) {
       if (el.image?.getAttribute('src') !== groundUrl) el.image.src = groundUrl;
@@ -816,7 +817,8 @@ function renderChronicleMap() {
   const shownYear = byYear() ? chronicleYearNow() : null;
   // The present-day realms sheet would draw today's borders under the run's
   // borders of the year; the relief sheet carries the run instead.
-  const wanted = historyShown(shownYear) && data.base_map_view === 'style_realms' ? 'relief' : data.base_map_view;
+  const wanted = (running || historyShown(shownYear)) && data.base_map_view === 'style_realms'
+    ? 'relief' : data.base_map_view;
   const view = views.find(row => row.id === wanted)
     || views.find(row => row.id === 'style_realms')
     || views.find(row => row.id === 'relief') || views[0];
@@ -859,7 +861,9 @@ function openOnTheRun() {
 
 /* After a run: read the Chronicle it wrote, by year, from the run's first year. */
 async function afterHistoryRun() {
+  const worldId = state.activeWorldId;
   await loadHistoricalMap({force: true});
+  if (state.activeWorldId !== worldId) return;
   const range = history?.range();
   if (range) {
     state.chronicleScale = 'year';
