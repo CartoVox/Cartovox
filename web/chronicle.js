@@ -13,6 +13,8 @@
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+  const InteractionState = typeof module !== 'undefined' && module.exports
+    ? require('./interaction-state.js') : globalThis.AtlasInteractionState;
 
   /* ---- The chronicle in years (world/historical_maps.py dates eras and
      events). Every event holds from its year until its end year; one with
@@ -1025,7 +1027,10 @@ function renderChronicle() {
     el.summary.textContent = '';
     el.play.disabled = true;
     el.timeline.min = '0'; el.timeline.max = '0'; el.timeline.value = '0';
-    if (el.scale) { el.scale.value = 'era'; el.scale.disabled = true; }
+    if (el.scale) {
+      el.scale.value = 'era';
+      InteractionState.setDisabled(el.scale, true);
+    }
     el.compare?.closest('.chronicle-compare')?.classList.add('hidden');
     el.changesPanel?.classList.add('hidden');
     el.position.textContent = t('Era {index} of {count}', {index: 0, count: 0}); el.year.textContent = t('Undated');
@@ -1076,10 +1081,8 @@ function renderChronicle() {
   const range = yearRange(data.eras);
   if (!range) state.chronicleScale = 'era';
   if (el.scale) {
-    el.scale.disabled = !range;
+    InteractionState.setDisabled(el.scale, !range);
     el.scale.value = byYear() ? 'year' : 'era';
-    if (!range) el.scale.dataset.disabledReason = 'Give an era or an event a year to read the chronicle by year.';
-    else delete el.scale.dataset.disabledReason;
   }
   el.compare?.closest('.chronicle-compare')?.classList.toggle('hidden', !byYear());
   // A history run draws the realms of each year itself; growing them from

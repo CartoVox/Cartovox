@@ -1498,6 +1498,8 @@ since Delta V16.
 
 ## Writing, lore and history
 
+- Adding the first dated era or event unlocks the Chronicle’s year selector
+  for keyboard and screen reader users.
 - Undo or redo a world rename while its atlas labels refresh. The progress
   dock follows the redraw, and the open atlas shows the new lettering when
   it finishes.
