@@ -1918,6 +1918,7 @@
           if (!bridge().pollGenerationLogs) { resolve(); return; }
           bridge().pollGenerationLogs(open.worldId, {
             kind,
+            ...(open.region ? { regionView: { region: open.region, level: open.level } } : {}),
             onComplete: () => { built = true; resolve(); }, onFailure: resolve, onCancel: resolve,
           });
         });

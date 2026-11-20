@@ -122,6 +122,52 @@ const scenario = new Function('mode', `
     assert result.returncode == 0, result.stderr
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="node is required to exercise browser modules")
+def test_region_update_watcher_keeps_one_read_and_discards_a_retired_reply():
+    script = r"""
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const maps = fs.readFileSync(process.argv[1], 'utf8');
+const method = maps.slice(maps.indexOf('    function followUpdate('),
+  maps.indexOf('    /* The open map read again whole.'));
+const scenario = new Function(`
+  return (async () => {
+    let updateWatch = 0, seq = 0, draws = 0;
+    let open = {worldId:'world', region:'home', info:{revision:'old'}};
+    const timers = new Map(), readers = [];
+    const win = {setInterval(fn) { timers.set(++seq, fn); return seq; },
+      clearInterval(id) { timers.delete(id); }};
+    const UPDATE_WATCH_MS = 2000, stage = null;
+    const subjectQuery = () => 'region=home';
+    const getJson = url => new Promise(resolve => readers.push({url, resolve}));
+    const draw = () => { draws++; };
+    ${method}
+    followUpdate(true);
+    const tick = timers.get(updateWatch);
+    const pending = tick();
+    await tick();
+    await tick();
+    assert.equal(readers.length, 1);
+    followUpdate(false);
+    followUpdate(true);
+    readers[0].resolve({ok:true, body:{revision:'retired'}});
+    await pending;
+    assert.equal(open.info.revision, 'old');
+    const current = timers.get(updateWatch)();
+    readers[1].resolve({ok:true, body:{revision:'current'}});
+    await current;
+    assert.equal(open.info.revision, 'current');
+    assert.equal(draws, 1);
+  })();
+`);
+scenario().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    maps = Path(__file__).resolve().parents[1] / "web" / "continent-maps.js"
+    result = subprocess.run(["node", "-e", script, str(maps)], capture_output=True,
+                            text=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+
+
 def _stroke(lat, lon, tool="raise", **extra):
     return {"tool": tool, "path": [{"lat": lat, "lon": lon},
                                    {"lat": lat - 3.0, "lon": lon + 4.0}],

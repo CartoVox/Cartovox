@@ -57,6 +57,7 @@
       let pollVersion = 0;
       let activeTimers = { tick: null, poll: null };
       let activePollRequest = null;
+      let abandonRegionView = null;
       const drawingHolds = new Set();
 
       function changesOpenWorld(kind) {
@@ -614,6 +615,7 @@
         abortPendingPoll();
         activePollRequest = null;
         clearTimers();
+        abandonRegionView?.();
       }
 
       /* The job this page follows is background plate drawing, which gives
@@ -969,6 +971,15 @@
             && ![...drawingHolds].some(hold => hold.worldId === worldId)) holdDrawing(worldId);
         const ownedDrawing = [...drawingHolds].filter(hold => hold.worldId === worldId);
         const releaseDrawing = () => ownedDrawing.forEach(hold => hold.release());
+        const regionView = options.regionView;
+        const finishRegionView = (hook, data) => {
+          if (abandonRegionView !== abandon) return;
+          abandonRegionView = null;
+          releaseDrawing();
+          invokeHook(hook, data, 'regional map completion');
+        };
+        const abandon = () => finishRegionView(options.onCancel);
+        if (regionView) abandonRegionView = abandon;
         const token = pollVersion;
         state.isGenerating = true;
         state.activeJobId = worldId;
@@ -1194,6 +1205,20 @@
               context.setGenerationRecipeNote?.(copy.sheets ? null : state.rememberedRecipe);
               keepLogAtEnd(followingLog);
 
+              // A regional Sculpt refresh owns the open region's final read.
+              // Its saved map is ready independently of the Library listings.
+              if (regionView) {
+                const matching = kind === 'region_map' && data.world_id === worldId
+                  && data.outputs?.region === regionView.region && data.outputs?.level === regionView.level
+                  && data.outputs?.status === 'generated';
+                state.isGenerating = false;
+                state.activeJobId = null;
+                finishRegionView(matching ? options.onComplete : options.onFailure, data);
+                await refreshArchive();
+                if (currentRequest()) notifyBuildEnd(true, worldId, elements.generationStepText?.textContent);
+                return;
+              }
+
               await refreshArchive();
               notifyBuildEnd(true, data.world_id || worldId, elements.generationStepText?.textContent);
               if (!currentRequest()) return;
@@ -1255,7 +1280,8 @@
               setRevealTime(null, '');
               context.setGenerationRecipeNote?.(copy.sheets ? null : state.rememberedRecipe);
               notifyBuildEnd(false, worldId, data.error || '');
-              invokeHook(options.onFailure, data, 'failure');
+              if (regionView) finishRegionView(options.onFailure, data);
+              else invokeHook(options.onFailure, data, 'failure');
               releaseDrawing();
             } else if (data.status === 'cancelled') {
               stop();
@@ -1278,9 +1304,10 @@
               sayInReveal(t('Stopped safely. Nothing was replaced.'));
               setRevealTime(null, '');
               context.setGenerationRecipeNote?.(copy.sheets ? null : state.rememberedRecipe);
+              if (regionView) finishRegionView(options.onCancel, data);
               await refreshArchive();
               if (!currentRequest()) return;
-              invokeHook(options.onCancel, data, 'cancellation');
+              if (!regionView) invokeHook(options.onCancel, data, 'cancellation');
               releaseDrawing();
             }
           } catch (error) {

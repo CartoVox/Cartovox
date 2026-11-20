@@ -1737,20 +1737,28 @@
       updateWatch = 0;
       if (!on || !open) return;
       const current = open;
-      updateWatch = win.setInterval(async () => {
+      let reading = false;
+      const timer = win.setInterval(async () => {
+        if (updateWatch !== timer || reading) return;
         if (open !== current) {
           followUpdate(false);
           return;
         }
-        const { ok, body } = await getJson(current.region
-          ? `/api/worlds/${encodeURIComponent(current.worldId)}/region-view?${subjectQuery(current)}`
-          : `/api/worlds/${encodeURIComponent(current.worldId)}/continent-map?number=${current.number}`);
-        if (!ok || open !== current || !updateWatch || !body.revision
-          || body.revision === current.info.revision) return;
-        current.info = { ...current.info, revision: body.revision };
-        stage?.setAttribute('data-revision', String(body.revision));
-        draw();
+        reading = true;
+        try {
+          const { ok, body } = await getJson(current.region
+            ? `/api/worlds/${encodeURIComponent(current.worldId)}/region-view?${subjectQuery(current)}`
+            : `/api/worlds/${encodeURIComponent(current.worldId)}/continent-map?number=${current.number}`);
+          if (!ok || open !== current || updateWatch !== timer || !body.revision
+            || body.revision === current.info.revision) return;
+          current.info = { ...current.info, revision: body.revision };
+          stage?.setAttribute('data-revision', String(body.revision));
+          draw();
+        } finally {
+          reading = false;
+        }
       }, UPDATE_WATCH_MS);
+      updateWatch = timer;
     }
 
     /* The open map read again whole. `standing`: its pictures stand until

@@ -250,6 +250,46 @@ def test_an_already_started_job_is_adopted_by_the_complete_generation_ui():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('outcome', ['matching', 'other-level', 'replaced'])
+def test_a_sculpt_region_job_resolves_before_the_library_refresh(outcome):
+    result = _run("""
+      const calls = [];
+      const state = {activeWorldId:'world'};
+      let reply, release;
+      const held = new Promise(resolve => { release = resolve; });
+      const controller = generationRunner.create({document, state, elements, setInterval, clearInterval,
+        fetch:() => new Promise(resolve => { reply = resolve; }),
+        loadArchive:() => { calls.push('archive'); return held; },
+        loadWorldIntoStudio:() => calls.push('opened-world')});
+      const payload = {status:'completed', kind:'region_map', world_id:'world', outputs:{
+        region:'actual-region', level:OUTCOME === 'other-level' ? 'detailed' : 'standard',
+        status:'generated'}};
+      controller.init();
+      controller.poll('world', {kind:'region_map', regionView:{region:'actual-region', level:'standard'},
+        onComplete:() => calls.push('complete'), onFailure:() => calls.push('failed'),
+        onCancel:() => calls.push('abandoned')});
+      const polling = timerCallbacks.get(2)();
+      if (OUTCOME === 'replaced') controller.poll('another');
+      reply({ok:true, json:async() => payload});
+      (async () => {
+        for (let turn = 0; turn < 10 && !calls.includes('archive') && OUTCOME !== 'replaced'; turn++)
+          await Promise.resolve();
+        const beforeLibrary = {calls:[...calls], active:state.activeJobId, generating:state.isGenerating};
+        release();
+        await polling;
+        process.stdout.write(JSON.stringify({beforeLibrary, calls, active:state.activeJobId}));
+      })();
+    """.replace('OUTCOME', json.dumps(outcome)))
+    expected = ['complete' if outcome == 'matching' else 'failed', 'archive']
+    active, generating = None, False
+    if outcome == 'replaced':
+        expected, active, generating = ['abandoned'], 'another', True
+    assert result['beforeLibrary'] == {'calls': expected, 'active': active, 'generating': generating}
+    assert result['calls'] == expected
+    assert result['active'] == active
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_completion_owns_logs_clock_dock_archive_and_resolution_copy():
     result = _run("""
       const calls={dock:[],archive:0,open:[],complete:[],disabled:[],errors:[]};
