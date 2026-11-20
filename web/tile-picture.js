@@ -150,7 +150,9 @@
         ['height', String(TILE_PX)], ['viewBox', `0 0 ${TILE_PX} ${TILE_PX}`], ['overflow', 'hidden']]) {
         ink.setAttribute(name, value);
       }
-      if (shape.limb_clip) ink.style.clipPath = shape.limb_clip;
+      // The polygon is tile-local. The default SVG reference box follows
+      // the paths, which can extend far past this tile or leave parts empty.
+      if (shape.limb_clip) ink.style.clipPath = `${shape.limb_clip} view-box`;
       const rivers = paths.filter(path => path.kind === 'rivers');
       const others = paths.filter(path => path.kind !== 'rivers');
       // Every river's casing before any river's core, so a confluence is

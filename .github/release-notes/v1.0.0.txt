@@ -463,6 +463,9 @@ since Delta V16.
 
 ## Maps and exports
 
+- On curved world maps, ocean current and wind lines reach the edge of the
+  world without being cut short along straight tile boundaries.
+
 - The projection selector on compact region maps has room for the full
   projection name.
 

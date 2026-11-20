@@ -165,7 +165,9 @@
       const ink = doc.createElementNS(SVG, 'svg');
       for (const [name, value] of [['x', '0'], ['y', '0'], ['width', '512'], ['height', '512'],
         ['viewBox', '0 0 512 512'], ['overflow', 'hidden']]) ink.setAttribute(name, value);
-      if (entry.geography.limb_clip) ink.style.clipPath = entry.geography.limb_clip;
+      // The polygon is tile-local. The default SVG reference box follows
+      // the paths, which can extend far past this tile or leave parts empty.
+      if (entry.geography.limb_clip) ink.style.clipPath = `${entry.geography.limb_clip} view-box`;
       svg.appendChild(ink);
       const paths = entry.geography.paths || [];
       const rivers = paths.filter(path => path.kind === 'rivers');
