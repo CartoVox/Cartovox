@@ -2,6 +2,7 @@
 import hashlib
 import numpy as np
 import pytest
+from e2e.browser_helpers import select_tiled_variant
 
 pytestmark=pytest.mark.e2e
 
@@ -28,14 +29,7 @@ def test_seasonal_uv_variants_and_source_note(atlas_page,tmp_path,theme):
     legend.get_by_text('Snow reflection follows saved season means',exact=False).wait_for(state='visible')
     assert 'duration-weighted rainfall' in legend.inner_text()
     assert 'not measured albedo' in legend.inner_text()
-    legend.locator('[data-map-variant="canopy"]').check()
-    page.wait_for_function("""()=>new URL(document.querySelector('#active-map-img').src).searchParams.get('variant')==='canopy'
-        &&document.querySelector('#active-map-img').complete&&document.querySelector('#active-map-img').naturalWidth>0
-        &&!state.mapDetailPending&&!state.mapDetailDebounceTimer""")
-    assert page.evaluate("""async()=>{
-        const image=document.querySelector('#active-map-img');await image.decode();
-        return new URL(image.currentSrc).searchParams.get('variant')==='canopy';
-    }""")
+    select_tiled_variant(page, 'uv_exposure', 'canopy')
     page.screenshot(path=str(tmp_path/f'seasonal-uv-{theme}.png'))
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
     assert hashlib.sha256(archive.read_bytes()).hexdigest()==before

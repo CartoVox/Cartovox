@@ -18,9 +18,16 @@ def test_recorded_search_seed_survives_choice_repeat_history_and_reload(atlas_pa
     page.locator('#candidate-search-depth').select_option('24')
     note = page.locator('#candidate-search-seed')
     for index in range(2):
-        page.locator('#btn-roll-batch').click()
-        page.wait_for_function("""() => state.searchResult?.status === 'completed'
-          && !state.isScanning""", timeout=180_000)
+        previous = page.evaluate_handle('state.searchResult')
+        try:
+            with page.expect_response(lambda response: response.url.endswith('/api/search')
+                                      and response.json().get('status') == 'completed', timeout=180_000):
+                page.locator('#btn-roll-batch').click()
+            page.wait_for_function("""previous => state.searchResult !== previous
+              && state.searchResult?.status === 'completed' && !state.isScanning""",
+                                   arg=previous, timeout=180_000)
+        finally:
+            previous.dispose()
         recorded = page.evaluate('state.searchResult.search_seed')
         assert note.inner_text() == f'Search seed: {recorded}'
         if index == 0:
