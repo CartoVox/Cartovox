@@ -242,6 +242,21 @@ def _photograph_and_compare(atlas_page, screen, theme="dark"):
         # viewport drawing rather than a scheduling-dependent base preview.
         page.wait_for_function('() => !state.mapDetailPending && state.mapViewportDrawing',
                                timeout=MAP_DRAW_TIMEOUT)
+    if atlas_page.viewport['name'] == 'wide' and screen[0] in ('world-map', 'world-sculptor'):
+        # These fixed journeys show the Equal Earth world at fit. Decoded
+        # tiles alone can still leave the original picture under the ink.
+        page.wait_for_function("""() => {
+          const drawing = state.mapViewportDrawing;
+          const raster = document.querySelector('#map-viewport > .map-fit-raster:not([hidden])');
+          const ink = document.querySelector('#map-viewport .map-sharp-layer.is-fit-picture');
+          const preview = document.querySelector('#active-map-img.is-covered-fit-preview');
+          return !state.mapDetailPending && state.mapZoom === 1
+            && AtlasMapProjection.activeId() === 'equal-earth'
+            && drawing?.view === 'relief' && drawing.tiles > 0
+            && drawing.tiles === drawing.width * drawing.height / drawing.tileSize ** 2
+            && raster?.width > 0 && raster.height > 0 && raster.getBoundingClientRect().width > 0
+            && ink && preview && ink.querySelectorAll('.map-sharp-tile').length === drawing.tiles;
+        }""", timeout=MAP_DRAW_TIMEOUT)
     if screen[0] == 'world-render':
         assert page.locator('#render-preview-img').evaluate("""(image, compact) => {
           if (!image.complete || !image.naturalWidth) return false;

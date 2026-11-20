@@ -462,6 +462,11 @@
         context.updateDrawingActions(view, { url: context.mapViewUrl(view), original: true,
           scale: context.originalScale(view) });
         trim(new Set(urls));
+        // The same-key refresh can arrive while this group still decodes.
+        // Recheck the fit after publishing it if the image or camera moved.
+        if (fullFit && (camera !== movedCamera || image.currentSrc !== imageSource)) {
+          return render(view);
+        }
       } catch (error) {
         if (mine !== token || signal.aborted) return true;
         showOnlyTiles(false);

@@ -386,11 +386,15 @@ def test_wide_curved_fit_replaces_preview_only_after_complete_decode():
         const first = painter.render();
         const pending = cover();
         callbacks.get('cartovox:map-moved')();
+        image.currentSrc = '/settled-sheet';
+        // The debounced refresh arrives while the original batch is still
+        // decoding. It has the same key and should not restart the requests.
+        await painter.render();
+        const movedWhileDecoding = cover();
         finish();
         await first;
-        const movedWhileDecoding = cover();
-        await painter.render();
         const fit = cover();
+        if (!canvas) throw Error('A fully decoded fit must replace the preview without another gesture');
         const fitPixels = [canvas.width, canvas.height, canvas.style.left, canvas.style.top];
         const fitOffset = draws[0].map(n=>Math.round(n*1e6)/1e6);
         const fitRequests = requests;
