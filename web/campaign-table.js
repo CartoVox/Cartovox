@@ -134,7 +134,7 @@
       panel.innerHTML = `
         <summary data-i18n="At the table">At the table</summary>
         <div class="campaign-clock">
-          <strong id="campaign-clock-label" aria-live="polite" data-i18n-live>Day 1</strong>
+          <strong id="campaign-clock-label" aria-live="polite" data-i18n-live>${escapeHtml(t('Day 1'))}</strong>
           <div class="btn-row">
             <button type="button" id="campaign-clock-next" class="btn btn-ghost btn-sm" data-i18n="Next day">Next day</button>
             <label class="campaign-clock-days"><span data-i18n="Days">Days</span>
