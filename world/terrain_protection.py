@@ -57,8 +57,8 @@ def polygon_mask(grid: Grid, corners: list[tuple[float, float]]) -> np.ndarray:
     """The cells whose centres lie inside a drawn shape (even-odd rule).
 
     Row by row: where the edges cross the row's latitude, and the columns
-    between each pair of crossings, tried at the shape's own longitudes and a
-    turn of the world either side. The browser's sculpt engine does exactly
+    between each pair of crossings, tested on every longitude turn
+    intersecting the interval. The browser's sculpt engine does exactly
     this, on the same cell centres, so both keep the same cells.
     """
     lat_deg = np.asarray(grid.lat_deg, dtype=np.float64)
@@ -78,7 +78,10 @@ def polygon_mask(grid: Grid, corners: list[tuple[float, float]]) -> np.ndarray:
             j = i
         crossings.sort()
         for start, end in zip(crossings[0::2], crossings[1::2]):
-            for turn in (-360.0, 0.0, 360.0):
+            first_turn = math.ceil((start - lon_deg[-1]) / 360.0)
+            last_turn = math.floor((end - lon_deg[0]) / 360.0)
+            for winding in range(first_turn, last_turn + 1):
+                turn = winding * 360.0
                 first = int(np.searchsorted(lon_deg, start - turn, side="left"))
                 last = int(np.searchsorted(lon_deg, end - turn, side="left"))
                 mask[row, first:last] = True

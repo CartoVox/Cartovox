@@ -228,8 +228,10 @@ def move_point(matrix: np.ndarray, lat: float, lon: float, inverse: bool = False
 def inside(corners: List[Tuple[float, float]], lat: float, lon: float) -> bool:
     """Whether a point lies inside the outline (even-odd, in latitude and
     longitude, as world/terrain_protection.polygon_mask reads a cell)."""
-    for turn in (-360.0, 0.0, 360.0):
-        x = lon + turn
+    west = min(x for _, x in corners)
+    east = max(x for _, x in corners)
+    for winding in range(math.ceil((west - lon) / 360), math.floor((east - lon) / 360) + 1):
+        x = lon + 360 * winding
         hit = False
         j = len(corners) - 1
         for i in range(len(corners)):

@@ -570,3 +570,4 @@ assets/example-world/
 
 # Candidate shoreline-trace verification
 !docs/scientific-evidence/v1-109-strait-fidelity-2026-11-20/*.md
+!/docs/scientific-evidence/v1-108-winding-sculpt-2026-11-20/README.md

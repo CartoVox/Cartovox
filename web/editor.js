@@ -3005,7 +3005,7 @@ class MapEditor {
       return false;
     }
     if (trace.error === 'wraps') {
-      this.flashProblem(editorText('This landmass winds round the world more than twice, so it cannot be moved as one piece: cut it in two with Paint sea and move each part'));
+      this.flashProblem(editorText('This coastline has no single move outline. Use Paint sea to separate the land, then move each part.'));
       return false;
     }
     const record = window.AtlasSculptPreview.islandMoveRecord(trace);

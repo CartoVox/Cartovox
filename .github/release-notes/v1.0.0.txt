@@ -496,6 +496,7 @@ since Delta V16.
 ## Maps and exports
 
 - Tributaries can turn into the main river within their existing junction when a wider curve would climb nearby ground.
+- Sculpt can move long landmasses that spiral across the date line several times. The map preview and rebuilt terrain carry even the far tips.
 
 - **Sketches** gives each World map and Atlas plate an editable personal layer for freehand marks, arrows, routes, notes and shapes. Include the layer in picture downloads when you want to share it.
 

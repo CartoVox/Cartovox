@@ -249,3 +249,31 @@ def test_a_landmass_that_closes_round_the_world_is_still_a_band():
     inside = np.zeros(z.size, dtype=bool)
     inside[rim.trace_landmass(grid, z, 27.5, 100.0)["cells"]] = True
     assert rim._open_strip(island_moves._grow(inside.reshape(z.shape))) is None
+
+
+def test_four_turn_spiral_moves_with_its_far_tips_in_both_engines():
+    from world.terrain_protection import polygon_mask
+    grid = Grid(144, 96, 6371.0)
+    land = np.zeros((grid.h, grid.w), dtype=bool)
+    for step in range(4 * grid.w):
+        row = 12 + step * 16 // grid.w
+        land[row:row + 3, step % grid.w] = True
+    z = np.where(land, 270.0, -3100.0)
+    picked = (float(grid.lat_deg[13]), float(grid.lon_deg[0]))
+    trace = rim.trace_landmass(grid, z, *picked)
+    assert 'error' not in trace and not trace.get('wraps')
+    op = {'mode': island_moves.MODE, 'id': 'spiral', 'source': trace['centre'],
+          'target': {**trace['centre'], 'lon': trace['centre']['lon'] + 9},
+          'polygon': trace['outline']}
+    corners = island_moves.validate(op)['corners']
+    assert np.ptp([x for _, x in corners]) > 3 * 360
+    region = polygon_mask(grid, corners)
+    assert region[land].all() and not region[3, 4]
+    for row, col in ((13, 0), (75, 143)):
+        assert island_moves.inside(corners, grid.lat_deg[row], grid.lon_deg[col])
+    if NODE:
+        preview = _browser_trace(grid, z, *picked)
+        assert preview['record']['polygon'] == trace['outline']
+        actual = _browser_apply(grid, z, [op])
+        moved = apply_elevation_nudges(grid, z.copy(), [op])
+        assert np.max(np.abs(moved - actual)) < 1e-6

@@ -1991,7 +1991,10 @@
       crossings.sort((a, b) => a - b);
       const inside = new Set();
       for (let k = 0; k + 1 < crossings.length; k += 2) {
-        for (const turn of [-360, 0, 360]) {
+        const firstTurn = Math.ceil((crossings[k] - grid.lonDeg[grid.w - 1]) / 360);
+        const lastTurn = Math.floor((crossings[k + 1] - grid.lonDeg[0]) / 360);
+        for (let winding = firstTurn; winding <= lastTurn; winding++) {
+          const turn = 360 * winding;
           const last = lowerBound(grid.lonDeg, crossings[k + 1] - turn);
           for (let c = lowerBound(grid.lonDeg, crossings[k] - turn); c < last; c += 1) inside.add(c);
         }
@@ -2593,8 +2596,11 @@
   function insideOutline(polygon, lat, lon) {
     const corners = polygonCorners(polygon, MOVE_MAX_CORNERS);
     if (!corners) return false;
-    for (const turn of [-360, 0, 360]) {
-      const x = lon + turn;
+    const longitudes = corners.map(point => point[1]);
+    const firstTurn = Math.ceil((Math.min(...longitudes) - lon) / 360);
+    const lastTurn = Math.floor((Math.max(...longitudes) - lon) / 360);
+    for (let winding = firstTurn; winding <= lastTurn; winding++) {
+      const x = lon + 360 * winding;
       let hit = false;
       for (let i = 0, j = corners.length - 1; i < corners.length; j = i, i += 1) {
         const [yi, xi] = corners[i];
@@ -2740,8 +2746,7 @@
       world, laid out flat as they join (four-connected, columns wrapping)
       from the first of them: { cells, width, offset } on a strip `width`
       columns wide whose column 0 is the world's column `offset` (mod its
-      width); null when they join round the world, or the strip is more than
-      twice the world's width (an outline read across it would overlap).
+      width); null when the cells close around the world.
       As region_island_moves._open_strip lays it. */
   function openStrip(grid, grown) {
     const { w, h } = grid;
@@ -2772,9 +2777,7 @@
       }
     }
     const width = high - low + 1;
-    if (width > 2 * w) return null;
-    const cells = new Uint8Array(width * h);
-    for (const i of queue) cells[((i / w) | 0) * width + placed[i] - low] = 1;
+    const cells = new Set(queue.map(i => Math.floor(i / w) * width + placed[i] - low));
     return { cells, width, offset: low };
   }
 
@@ -2782,8 +2785,7 @@
       a world `w` wide) started at the corner nearest its middle and with
       no two corners a quarter of the world apart, or more: read corner to
       corner it takes the shorter way round between them, and its parts lie
-      within half the strip of its first corner (moved cells are looked for
-      a turn of the world either way). */
+      within half the strip of its first corner. */
   function openStripLoop(points, width, w) {
     let start = 0;
     for (let k = 1; k < points.length; k += 1) {
@@ -2868,7 +2870,7 @@
     const shift = strip ? strip.offset : empty + 1;
     const width = strip ? strip.width : w;
     const at = strip
-      ? (row, x) => row >= 0 && row < h && x >= 0 && x < width && strip.cells[row * width + x] === 1
+      ? (row, x) => row >= 0 && row < h && x >= 0 && x < width && strip.cells.has(row * width + x)
       : (row, x) => row >= 0 && row < h && x >= 0 && x < w
         && grown[row * w + ((x + shift) % w)] === 1;
     const stride = width + 1;
@@ -2878,13 +2880,19 @@
       if (!next.has(key)) next.set(key, []);
       next.get(key).push(r1 * stride + x1);
     };
-    for (let row = 0; row < h; row += 1) {
-      for (let x = 0; x < width; x += 1) {
-        if (!at(row, x)) continue;
-        if (!at(row - 1, x)) add(row, x, row, x + 1);
-        if (!at(row, x + 1)) add(row, x + 1, row + 1, x + 1);
-        if (!at(row + 1, x)) add(row + 1, x + 1, row + 1, x);
-        if (!at(row, x - 1)) add(row + 1, x, row, x);
+    const addEdges = (row, x) => {
+      if (!at(row - 1, x)) add(row, x, row, x + 1);
+      if (!at(row, x + 1)) add(row, x + 1, row + 1, x + 1);
+      if (!at(row + 1, x)) add(row + 1, x + 1, row + 1, x);
+      if (!at(row, x - 1)) add(row + 1, x, row, x);
+    };
+    if (strip) {
+      for (const key of [...strip.cells].sort((a, b) => a - b)) {
+        addEdges(Math.floor(key / width), key % width);
+      }
+    } else {
+      for (let row = 0; row < h; row += 1) {
+        for (let x = 0; x < width; x += 1) if (at(row, x)) addEdges(row, x);
       }
     }
     // Chain the cell edges into loops; the outer coast is the largest one
