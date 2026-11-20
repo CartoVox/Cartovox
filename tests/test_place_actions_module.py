@@ -197,7 +197,8 @@ def test_every_tool_says_what_it_operates_on():
     # to eleven, so the tools that open a closer map and the ones that turn
     # or light the sheet have headings of their own (Delta V16).
     assert result["grouped"] == result["toolIds"]
-    # 1.0 adds the Regions panel under Geography.
-    assert len(set(result["grouped"])) == result["tools"] == 26
+    # 1.0 adds the Regions panel and the personal map sketch tool.
+    assert "world-sketch-toggle" in result["grouped"]
+    assert len(set(result["grouped"])) == result["tools"] == 27
     assert result["groups"] == ["Inspect", "Viewing", "Closer maps", "Geography",
                                 "Peoples", "Simulation", "Artwork"]

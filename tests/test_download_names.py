@@ -210,6 +210,8 @@ ROUTE_NAMES = {
     ("world_exports.py", "get_mesh"): ["f'{_stem(world_dir)}_{name}.{kind}'"],
     ("world_exports.py", "get_kml"): ["f'{_stem(world_dir)}_places.kml'"],
     ("world_exports.py", "get_lexicon_export"): ["f'{_stem(world_dir)}_{what}.{extension}'"],
+    ("world_exports.py", "get_offline_web_map"): ["name"],
+    ("world_exports.py", "get_world_bible"): ["f'{stem}.{format}'"],
     ("world_exports.py", "get_interactive"): ["f'{_stem(world_dir)}_interactive_map.html'"],
     ("world_exports.py", "get_player_handout"): ["f'{_stem(world_dir)}_player_handout.html'"],
     ("world_exports.py", "get_campaign_board"): ["f'{_stem(world_dir)}_campaign_board.md'"],
@@ -311,6 +313,12 @@ COMPUTED_PAGE_NAMES = {
     ("map-catalog.js", "downloadName"): "the map catalogue's file names (map-detail.js downloadName)",
     ("map-exports.js", "served"):
         "attachmentName(): the server's Content-Disposition name, else one ending .zip or .pdf",
+    ("map-exports.js", "attachmentName(response, 'web-map.zip')"):
+        "the offline author or player archive always ends .zip",
+    ("map-exports.js", "attachmentName(response, `world-bible.${format}`)"):
+        "format is pdf or epub",
+    ("render-oblique.js", "session.entry.name + '-flyover.' + format"):
+        "format is webp, mp4 or zip for the image sequence",
     ("map-view-picture.js", "name"): "fileName() ends '.png'",
     ("render-artwork-library.js", "name"): "'cartovox-artwork-library.json'",
     ("render-structure-library.js", "name"): "'cartovox-structure-library.json' and '.structure-library.json'",
