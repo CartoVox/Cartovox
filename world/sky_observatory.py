@@ -130,10 +130,11 @@ def aurora_oval(world_dir):
 
 
 def revision(world_dir):
+    from .calendar import ORBITAL_FORCING_FILE
     from .freshness import input_stamp, digest
     from .sky_constellations import FILE as EDITS
     return digest({'reading': VERSION, 'inputs': input_stamp(
-        world_dir, ('world_config.json', 'world_data.npz', FILE, EDITS))})
+        world_dir, ('world_config.json', 'world_data.npz', ORBITAL_FORCING_FILE, FILE, EDITS))})
 
 
 class StaleSky(ValueError):
@@ -301,8 +302,9 @@ def eclipse_class(observer, sun_position, star_radius, moon_position, moon_radiu
 
 def _saved_sky(world_dir):
     """The saved world's config with its recorded orbit and light, and its setup."""
+    from .calendar import saved_climate_orbit
     from .environment_maps import saved_orbit
-    from .orbit import saved_illumination
+    from .orbit import fixed_orbital_state, periapsis_longitude_from_phase, saved_illumination
     saved = json.loads((Path(world_dir) / 'world_config.json').read_text(encoding='utf-8'))
     cfg, _ = load_saved_config(saved)
     if cfg.world_shape == "flat":
@@ -310,15 +312,13 @@ def _saved_sky(world_dir):
     with np.load(Path(world_dir) / 'world_data.npz', allow_pickle=False) as archive:
         orbit = saved_orbit(archive)
         illumination = saved_illumination(archive)
-    mapping = {'obliquity_deg': 'axial_tilt_deg', 'eccentricity': 'orbital_eccentricity',
-               'precession_deg': 'longitude_of_periapsis_deg', 'semi_major_axis_au': 'orbital_distance_au'}
-    if 'precession_deg' in orbit:
-        # The saved phase is the one the climate simulated, precession and
-        # all, held on the author's scale as the setting is.
-        from .orbit import periapsis_longitude_from_phase
-        orbit = {**orbit, 'precession_deg': periapsis_longitude_from_phase(orbit['precession_deg'])}
-    cfg = replace(cfg, **{mapping[key]: value for key, value in orbit.items()}, **illumination,
-                  **({'precession_year': 0.0} if 'precession_deg' in orbit else {}))
+    state = fixed_orbital_state(cfg, saved_climate_orbit(world_dir, archive_orbit=orbit))
+    # The saved phase already includes precession. Keep the recorded position
+    # while the axial-wobble view reads the authored epoch separately.
+    cfg = replace(cfg, axial_tilt_deg=state.obliquity_deg,
+                  orbital_eccentricity=state.eccentricity, orbital_distance_au=state.semi_major_axis_au,
+                  longitude_of_periapsis_deg=periapsis_longitude_from_phase(state.precession_deg),
+                  precession_year=0.0, **illumination)
     return cfg, load(world_dir)
 
 

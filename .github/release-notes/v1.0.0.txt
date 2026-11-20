@@ -1476,6 +1476,10 @@ since Delta V16.
 
 ## The living world
 
+- Calendar, Weather Year, and the observatory use the same saved climate
+  orbit for the equinoxes, solstices and closest approach. Builds at a
+  negative precession year now move the orbit in the correct direction.
+
 - Air crossing a mountain range keeps its rain shadow farther into the
   valleys behind it, including where it rises over a lower ridge.
 

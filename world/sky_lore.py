@@ -113,9 +113,10 @@ def _stamps(world_dir: str, names: Sequence[str]) -> tuple:
 def sky_inputs(world_dir: str) -> tuple:
     """The files the sky itself is drawn from (its stars, figures and their
     generated names, and the tongues the peoples name them in), by stamp."""
+    from .calendar import ORBITAL_FORCING_FILE
     from .sky_constellations import FILE as EDITS
     from .sky_observatory import FILE as SETUP
-    return _stamps(world_dir, ("world_config.json", "world_data.npz", SETUP, EDITS,
+    return _stamps(world_dir, ("world_config.json", "world_data.npz", ORBITAL_FORCING_FILE, SETUP, EDITS,
                                "world_names.generated.json", "world_brief.json", "lexicon.json"))
 
 

@@ -41,10 +41,10 @@ import numpy as np
 from .ui_text import Joined, Text, messages
 # PHASE_ZERO_SOLAR_LONGITUDE_DEG: the climate solver counts the year from
 # northern midwinter; the calendar counts it from the northern spring equinox.
-from .orbit import PHASE_ZERO_SOLAR_LONGITUDE_DEG, precessed_periapsis_phase_deg
+from .orbit import PHASE_ZERO_SOLAR_LONGITUDE_DEG, fixed_orbital_state
 
 WEATHER_YEAR_SCHEMA_VERSION = 1
-WEATHER_READING_VERSION = 5
+WEATHER_READING_VERSION = 6
 
 DEFAULT_STEPS = 12
 MAX_STEPS = 48
@@ -345,7 +345,7 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
     season_names = list(getattr(cfg, "seasons", ()) or
                         ("midwinter", "spring", "midsummer", "autumn"))
 
-    from .calendar import build_calendar
+    from .calendar import build_calendar, saved_climate_orbit
     from .climate import ocean_freezing_onset_c
 
     frames: Dict[str, Dict[str, np.ndarray]] = {}
@@ -426,22 +426,15 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
     top = float(np.percentile(land_elevation[land], 98.0)) if land.any() else 1.0
     shade = np.clip(land_elevation / max(top, 1.0), 0.0, 1.0)
 
-    # The orbit the climate simulated: precession moves the phase on, and a
-    # Deep Time era brings its own eccentricity and phase, which the config
-    # does not carry (calendar.climate_orbit_overrides).
-    simulated = {"orbital_eccentricity": float(getattr(cfg, "orbital_eccentricity", 0.0)),
-                 "periapsis_phase_deg": precessed_periapsis_phase_deg(cfg)}
-    if "eccentricity" in climate_orbit:
-        simulated["orbital_eccentricity"] = climate_orbit["eccentricity"]
-    if "precession_deg" in climate_orbit:
-        simulated["periapsis_phase_deg"] = climate_orbit["precession_deg"]
-    calendar = build_calendar(cfg, **simulated, precession_year=0.0,
-                              **({"axial_tilt_deg": climate_orbit["obliquity_deg"]}
-                                 if "obliquity_deg" in climate_orbit else {}))
+    # Use the same solved orbit as Calendar, including a selected Deep Time era.
+    orbital_state = fixed_orbital_state(
+        cfg, saved_climate_orbit(world_dir, archive_orbit=climate_orbit))
+    calendar = build_calendar(cfg, orbital_state=orbital_state)
     orbit = {
         **illumination,
         "year_length_days": float(getattr(cfg, "year_length_days", 365.25)),
-        **simulated,
+        "orbital_eccentricity": orbital_state.eccentricity,
+        "periapsis_phase_deg": orbital_state.precession_deg,
         # Storm tracks move a day's wind on this planet's day and size.
         "day_length_hours": float(getattr(cfg, "day_length_hours", 24.0) or 24.0),
         # How much bigger the spring tides are than the neaps here (the tide
@@ -458,7 +451,6 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
     # Heatwave days count the world's own days: a long year has more.
     year_scale = float(getattr(cfg, "year_length_days", 365.25)) / 365.25
     bounds['heatwave_days'] = (0., round(bounds['heatwave_days'][1] * max(year_scale, .05), 1))
-    from .orbit import fixed_orbital_state
 
     def land_pull():
         from .sphere import Grid
@@ -491,7 +483,7 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
         land_pull_source=land_pull,
         itcz_shift_deg=cfg.itcz_shift_deg,
         itcz_land_boost=cfg.itcz_land_boost,
-        obliquity_deg=fixed_orbital_state(cfg, climate_orbit).obliquity_deg,
+        obliquity_deg=orbital_state.obliquity_deg,
         seasonal_frame_version=storage_version,
         legacy_cropped_extent=legacy_extent,
         native_shape=land_full.shape,
@@ -561,7 +553,9 @@ def _coast_mask(land: np.ndarray) -> np.ndarray:
 
 def _source_stamp(world_dir):
     from .freshness import input_stamp
-    return input_stamp(world_dir, ("world_data.npz", "world_config.json"))
+    from .calendar import ORBITAL_FORCING_FILE
+
+    return input_stamp(world_dir, ("world_data.npz", "world_config.json", ORBITAL_FORCING_FILE))
 
 
 def _revision(stamp):

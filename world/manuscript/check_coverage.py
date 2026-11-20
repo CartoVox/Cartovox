@@ -36,7 +36,7 @@ LABELS = {
 }
 
 INPUT_FILES = (
-    "world_data.npz", "world_config.json", "world_summary.json", "world_lore.json",
+    "world_data.npz", "world_config.json", "world_summary.json", "world_lore.json", "orbital_forcing.json",
     "world_overrides.json", "lore_overrides.json", "name_registry.json",
     "name_choices.json", "name_transfers.json", "historical_map.json",
     "tongues.json", "physiography.json", "world_features.geojson",

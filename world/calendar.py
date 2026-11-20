@@ -43,7 +43,8 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, List, Mapping, Optional
 
-from .orbit import (PERIAPSIS_LONGITUDE_AT_PHASE_ZERO_DEG, periapsis_longitude_from_phase,
+from .orbit import (PERIAPSIS_LONGITUDE_AT_PHASE_ZERO_DEG, OrbitalState, fixed_orbital_state,
+                    periapsis_at_epoch, periapsis_longitude_from_phase,
                     periapsis_phase_from_longitude,
                     periapsis_solar_longitude_deg, precessed_periapsis_phase_deg,
                     signed_climatic_period_years)
@@ -146,25 +147,10 @@ def season_boundaries(year_length_days: float, eccentricity: float = 0.0,
     planet sweeps equal areas in equal times and therefore covers the arc
     near periapsis faster.
     """
-    year = float(year_length_days)
-    e = float(max(0.0, min(eccentricity, 0.999)))
-    periapsis = math.radians(periapsis_solar_longitude_deg(periapsis_phase_deg))
-
-    marks = []
-    reference = None
-    for key, longitude_deg, label in SEASON_MARKS:
-        # Solar longitude measured from the spring equinox; the true anomaly
-        # is that angle taken from periapsis instead.
-        true_anomaly = math.radians(longitude_deg) - periapsis
-        mean = _true_anomaly_to_mean(true_anomaly, e)
-        fraction = (mean / (2.0 * math.pi)) % 1.0
-        if reference is None:
-            reference = fraction
-        day = ((fraction - reference) % 1.0) * year
-        marks.append({"id": key, "label": label,
-                      "solar_longitude_deg": longitude_deg,
-                      "day_of_year": round(day, 3)})
-    return marks
+    return [{"id": key, "label": label, "solar_longitude_deg": longitude,
+             "day_of_year": round(day_for_solar_longitude(
+                 longitude, year_length_days, eccentricity, periapsis_phase_deg), 3)}
+            for key, longitude, label in SEASON_MARKS]
 
 
 #: The northern season the closest approach falls in, by its solar
@@ -196,7 +182,7 @@ def closest_approach(periapsis_phase_deg: float) -> Dict[str, Any]:
 
 
 def precession_cycle(periapsis_phase_deg: float, period_years: float,
-                     year: float) -> Optional[Dict[str, Any]]:
+                     year: float, *, resolved_phase: Optional[float] = None) -> Optional[Dict[str, Any]]:
     """How the seasons shift over the precession cycle, or None without one.
 
     The closest approach walks later through the seasons by a full turn
@@ -212,9 +198,8 @@ def precession_cycle(periapsis_phase_deg: float, period_years: float,
     if period <= 0.0:
         return None
     later = signed_period > 0.0
-    now = periapsis_phase_deg if not year else (
-        float(periapsis_phase_deg)
-        + math.copysign(360.0 * float(year) / period, signed_period)) % 360.0
+    now = (periapsis_at_epoch(periapsis_phase_deg, signed_period, year)
+           if resolved_phase is None else resolved_phase)
     longitude = periapsis_solar_longitude_deg(now)
     ahead = []
     for key, target, label in _TURNING_POINTS:
@@ -248,13 +233,14 @@ def season_lengths(marks, year_length_days: float) -> List[Dict[str, Any]]:
     return seasons
 
 
-def build_calendar(cfg: Mapping[str, Any] = None, **overrides) -> Dict[str, Any]:
+def build_calendar(cfg: Mapping[str, Any] = None, *, orbital_state: Optional[OrbitalState] = None,
+                   **overrides) -> Dict[str, Any]:
     """A world's calendar, from its year, its day, its moon and its orbit."""
     def setting(name, default):
         if name in overrides:
             return overrides[name]
-        if cfg is None:
-            return default
+        if isinstance(cfg, Mapping):
+            return cfg.get(name, default)
         return getattr(cfg, name, default)
 
     year = float(setting("year_length_days", 365.25))
@@ -294,8 +280,13 @@ def build_calendar(cfg: Mapping[str, Any] = None, **overrides) -> Dict[str, Any]
                     PERIAPSIS_LONGITUDE_AT_PHASE_ZERO_DEG))
     # A planet turned over wobbles the other way (world/orbit.py wobble_sense).
     precession["axial_tilt_deg"] = float(setting("axial_tilt_deg", 23.4))
-    periapsis = precessed_periapsis_phase_deg(precession)
-    tilt = float(setting("axial_tilt_deg", 23.4))
+    tilt = precession["axial_tilt_deg"]
+    if orbital_state is None:
+        periapsis = precessed_periapsis_phase_deg(precession)
+    else:
+        periapsis = orbital_state.precession_deg
+        eccentricity = orbital_state.eccentricity
+        tilt = orbital_state.obliquity_deg
 
     synodic = synodic_period_days(moon_orbit, year)
     has_moon = not moonless and math.isfinite(synodic) and synodic > 0.0
@@ -316,7 +307,7 @@ def build_calendar(cfg: Mapping[str, Any] = None, **overrides) -> Dict[str, Any]
     }
     cycle = precession_cycle(precession["periapsis_phase_deg"],
                              signed_climatic_period_years(precession),
-                             precession["precession_year"])
+                             precession["precession_year"], resolved_phase=periapsis)
     if cycle is not None:
         calendar["precession"] = cycle
 
@@ -364,40 +355,69 @@ def build_calendar(cfg: Mapping[str, Any] = None, **overrides) -> Dict[str, Any]
     return calendar
 
 
-def climate_orbit_overrides(world_dir: str) -> Dict[str, Any]:
-    """The orbit a saved world's climate ran under, as calendar settings.
+ORBITAL_FORCING_FILE = "orbital_forcing.json"
+SAVED_ORBIT_RANGES = {
+    "obliquity_deg": (0.0, 180.0),
+    "eccentricity": (0.0, 0.92),
+    "precession_deg": (0.0, 360.0),
+    "semi_major_axis_au": (0.01, math.inf),
+}
 
-    A world built on a Deep Time era simulated that era's tilt,
-    eccentricity and closest approach, which its config does not carry;
-    read from the config alone, its calendar put the short seasons and the
-    closest approach where the climate did not. The phase saved is the one
-    the climate simulated, precession and all, so the year of the cycle
-    reads 0 beside it. Empty when the record is missing: the config is
-    then all there is.
-    """
-    import json
-    import os
-    try:
-        with open(os.path.join(world_dir, "orbital_forcing.json"),
-                  encoding="utf-8") as handle:
-            state = (json.load(handle) or {}).get("orbital_state") or {}
-    except (OSError, ValueError, AttributeError):
+
+def _valid_orbit(values) -> dict[str, float]:
+    if not isinstance(values, Mapping):
         return {}
-    out: Dict[str, Any] = {}
-    for key, name in (("obliquity_deg", "axial_tilt_deg"),
-                      ("eccentricity", "orbital_eccentricity"),
-                      ("precession_deg", "periapsis_phase_deg")):
-        value = state.get(key)
-        if isinstance(value, (int, float)) and math.isfinite(value):
-            out[name] = float(value)
-    if "periapsis_phase_deg" in out:
-        out["precession_year"] = 0.0
-    return out
+    result = {}
+    for key, (low, high) in SAVED_ORBIT_RANGES.items():
+        value = values.get(key)
+        if (type(value) in (int, float) and math.isfinite(value)
+                and low <= value <= high + 1e-7):
+            result[key] = min(float(value), high)
+    return result
+
+
+def saved_climate_orbit(world_dir: str, *, archive_orbit=None) -> dict[str, float]:
+    """Read the climate's solved orbit, with the numerical archive as fallback.
+
+    The forcing record has the full-precision values. Older or partial
+    projects may only have the corresponding numerical archive fields.
+    Readers which already opened the archive can supply those fields.
+    """
+    import os
+    from zipfile import BadZipFile
+
+    from .manifest import load_json
+
+    try:
+        forcing = load_json(os.path.join(world_dir, ORBITAL_FORCING_FILE))
+        recorded = _valid_orbit(forcing.get("orbital_state")) if isinstance(forcing, dict) else {}
+    except (OSError, ValueError):
+        recorded = {}
+    if SAVED_ORBIT_RANGES.keys() <= recorded.keys():
+        return recorded
+    if archive_orbit is None:
+        import numpy as np
+        from .environment_maps import saved_orbit
+
+        try:
+            with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as archive:
+                archive_orbit = saved_orbit(archive)
+        except (OSError, ValueError, BadZipFile):
+            archive_orbit = {}
+    return {**_valid_orbit(archive_orbit), **recorded}
 
 
 def world_calendar(world_dir: str, cfg) -> Dict[str, Any]:
-    """A saved world's calendar, on the orbit its climate ran under."""
-    return build_calendar(cfg, **climate_orbit_overrides(world_dir))
+    """A saved world's equinox-based calendar on its solved climate orbit."""
+    shape = cfg.get("world_shape") if isinstance(cfg, Mapping) else getattr(cfg, "world_shape", None)
+    if shape == "flat":
+        return build_calendar(cfg)
+    override = saved_climate_orbit(world_dir)
+    if isinstance(cfg, Mapping):
+        # Fixed-state fallback uses the same authored config as the solver.
+        from types import SimpleNamespace
+        cfg = SimpleNamespace(**cfg)
+    return build_calendar(cfg, orbital_state=fixed_orbital_state(cfg, override))
 
 
 def _intercalation(year: float, synodic: float, whole_months: int,

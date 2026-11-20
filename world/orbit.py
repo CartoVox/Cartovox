@@ -201,6 +201,13 @@ def axial_precession_deg(source) -> float:
     return (wobble_sense(source) * 360.0 * year / period) % 360.0
 
 
+def periapsis_at_epoch(phase: float, signed_period_years: float, year: float) -> float:
+    """Apply the signed cycle to years on either side of its reference epoch."""
+    if not signed_period_years or not year:
+        return phase
+    return (phase + 360.0 * year / signed_period_years) % 360.0
+
+
 def precessed_periapsis_phase_deg(source) -> float:
     """The closest approach's phase in the year the build simulates.
 
@@ -221,14 +228,8 @@ def precessed_periapsis_phase_deg(source) -> float:
         phase = periapsis_phase_from_longitude(longitude)
     else:
         phase = float(getattr(source, "periapsis_phase_deg", None) or 0.0)
-    rate = climatic_precession_rate_per_year(source)
     year = float(getattr(source, "precession_year", None) or 0.0)
-    if rate == 0.0 or year == 0.0:
-        return phase
-    # Divided by the period, as an upright planet's walk always was, so its
-    # phase is the very same number; the sign says which way it walks.
-    period = 1.0 / abs(rate)
-    return (phase + float(np.copysign(360.0 * year / period, rate))) % 360.0
+    return periapsis_at_epoch(phase, signed_climatic_period_years(source), year)
 
 
 def _exomoon(source) -> bool:
