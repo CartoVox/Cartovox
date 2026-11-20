@@ -1697,27 +1697,35 @@ class Climate:
         return (into * normal_e - along * normal_n,
                 into * normal_n + along * normal_e)
 
-    def _lee_descent_keep(self, u, v, envelope):
+    def _lee_descent_keep(self, u, v, crest, surface):
         """The share of a lift that still rains in air come down a
         range's lee (``LEE_DESCENT_RAIN_STEEPNESS``): 1 where the air has not
-        sunk. ``u``/``v`` are the moisture's carrier, ``envelope`` the high
-        ground in metres the air came down from: in a run, the ``crest`` of
-        ``_blocking_barrier``."""
+        sunk. The carrier is ``u``/``v``. The effective ridge top and
+        resolved surface are in metres, as supplied by ``_blocking_barrier``."""
         speed, heading_e, heading_n = self._heading(u, v)
         recovery_km = np.maximum(speed, 0.5) * LEE_DESCENT_RECOVERY_HOURS * 3.6
-        descent = np.zeros(u.shape)
-        for step_km in LEE_DESCENT_LOOKBACK_KM:
-            drop = self._along_wind(envelope, -heading_e, -heading_n, step_km) - envelope
-            taper = min(1.0, (LEE_DESCENT_LOOKBACK_KM[-1] - step_km) / LEE_DESCENT_TAPER_KM)
-            np.maximum(descent, drop * taper * np.exp(-step_km / recovery_km),
-                       out=descent)
-        descent = self.g.smooth(descent, passes=2, weight=0.5)
         clausius = LATENT_HEAT_VAPORISATION / (
             WATER_VAPOUR_GAS_CONSTANT * BLOCKING_REFERENCE_K ** 2)
-        humidity_m = 1.0 / (float(self.cfg.gravity) / DRY_AIR_CP * clausius)
-        dried = (1.0 - np.exp(-descent / (VAPOUR_SCALE_HEIGHT_KM * 1000.0))) * (
-            1.0 - np.exp(-descent / humidity_m))
-        return np.exp(-LEE_DESCENT_RAIN_STEEPNESS * dried)
+        humidity_m = DRY_AIR_CP / (float(self.cfg.gravity) * clausius)
+        vapour_m = VAPOUR_SCALE_HEIGHT_KM * 1000.0
+        deficit = np.zeros(u.shape)
+        relief = np.maximum(crest - surface, 0.0)
+        for step_km in LEE_DESCENT_LOOKBACK_KM:
+            upwind = self._along_wind(crest, -heading_e, -heading_n, step_km)
+            drop = np.maximum(upwind - crest, 0.0)
+            # Below a lower ridge some of the air continues to the valley
+            # floor. Count at most the local relief and never more than the
+            # actual descent between the two ridge tops.
+            drop += np.minimum(relief, drop)
+            # Descent dries the part of the column below the crest. Mixing
+            # downstream replaces that dry air, so its humidity deficit
+            # decays once. The height the air descended stays the same.
+            dried = np.expm1(-drop / vapour_m) * np.expm1(-drop / humidity_m)
+            taper = min(1.0, (LEE_DESCENT_LOOKBACK_KM[-1] - step_km) / LEE_DESCENT_TAPER_KM)
+            remaining = taper * np.exp(-step_km / recovery_km)
+            np.maximum(deficit, dried * remaining, out=deficit)
+        deficit = self.g.smooth(deficit, passes=2, weight=0.5)
+        return np.exp(-LEE_DESCENT_RAIN_STEEPNESS * deficit)
 
     def surface_wind(self, u, v, *, _ratio=None):
         """The 10 m wind over the ground: ``winds`` solves it over the sea,
@@ -2694,7 +2702,7 @@ class Climate:
         # Air come down a range's lee rains less of what a front lifts, and
         # beyond the inner tropics of every lift (``LEE_DESCENT_RAIN_STEEPNESS``).
         barrier = _barrier if _barrier is not None else self._blocking_barrier()
-        front_keep = self._lee_descent_keep(u, v, barrier["crest"])
+        front_keep = self._lee_descent_keep(u, v, barrier["crest"], barrier["envelope"])
         base_lift = base_lift * (1.0 - (1.0 - front_keep) * (1.0 - self._inner_tropics()))
         # Frontal lift, held back by sinking air like the rest. How much of it
         # rains depends on the air the front lifts, so it is applied below.
@@ -2713,7 +2721,9 @@ class Climate:
         slope_lift = (
             (SLOPE_CONDENSATION + (SLOPE_CONDENSATION_STORM - SLOPE_CONDENSATION) * storm)
             * climb * 3.0e4 / (VAPOUR_SCALE_HEIGHT_KM * 1000.0)
-            * (1.0 - self._inner_tropics()) * slope_suppress * RAINOUT_EFFICIENCY)
+            # Air that descended a higher ridge is still dry when it
+            # starts climbing a lower slope in the lee.
+            * (1.0 - self._inner_tropics()) * slope_suppress * front_keep * RAINOUT_EFFICIENCY)
         climb = slope_suppress = None
         front_capacity = np.maximum(
             STORM_TRACK_SATURATION * qsat_column, 1e-6)

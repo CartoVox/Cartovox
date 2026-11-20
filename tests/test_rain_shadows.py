@@ -37,7 +37,7 @@ def _keep(crest_m, westerly_ms=14.0):
     u = np.full(grid.lat2d.shape, westerly_ms)
     v = np.zeros_like(u)
     envelope = climate._blocking_barrier()["envelope"]
-    keep = climate._lee_descent_keep(u, v, envelope)
+    keep = climate._lee_descent_keep(u, v, envelope, envelope)
     row = int(np.argmin(np.abs(grid.lat2d_deg[:, 0] - 45.0)))
     return grid, keep, row
 
@@ -73,6 +73,48 @@ def test_a_faster_wind_carries_the_shadow_further():
     assert fast[row, 68:74].mean() < slow[row, 68:74].mean()
     # Far beyond the range both have recovered.
     assert np.allclose(fast[row, 80:120], 1.0)
+
+
+def test_lee_humidity_deficit_recovers_once_after_a_fixed_descent(monkeypatch):
+    from world.climate import LEE_DESCENT_RECOVERY_HOURS
+
+    grid, climate = _climate(0.0)
+    ground = np.zeros((grid.h, grid.w))
+    wind = np.full_like(ground, 12.0)
+
+    def deficit_after(distance_km):
+        # The same 1,000 m descent at two travel times. Holding the crest
+        # height fixed isolates the replacement of the dry air downwind.
+        def upstream(field, _east, _north, step_km):
+            return field + 1000 if step_km == distance_km else field
+
+        monkeypatch.setattr(climate, "_along_wind", upstream)
+        keep = climate._lee_descent_keep(wind, ground, ground, ground)
+        return -np.log(keep[grid.h // 2, grid.w // 2])
+
+    near, far = deficit_after(300), deficit_after(600)
+    distance_in_one_recovery = 12.0 * 3.6 * LEE_DESCENT_RECOVERY_HOURS
+    assert near > far > 0
+    assert far / near == pytest.approx(np.exp(-300 / distance_in_one_recovery))
+
+
+def test_valley_shelter_requires_a_descent_and_is_bounded_by_local_relief(monkeypatch):
+    grid, climate = _climate(0.0)
+    crest = np.full((grid.h, grid.w), 500.0)
+    wind = np.full_like(crest, 12.0)
+    north = np.zeros_like(crest)
+
+    def rain_keep(descent, relief):
+        def upstream(field, _east, _north, step_km):
+            return field + descent if step_km == 300 else field
+
+        monkeypatch.setattr(climate, "_along_wind", upstream)
+        return climate._lee_descent_keep(wind, north, crest, crest - relief)
+
+    # Level ridge tops cannot create a shadow from local relief alone.
+    assert np.array_equal(rain_keep(0, 400), rain_keep(0, 0))
+    assert np.allclose(rain_keep(200, 100), rain_keep(300, 0))
+    assert np.allclose(rain_keep(100, 400), rain_keep(200, 0))
 
 
 @pytest.mark.parametrize("crest_m", (1500.0, 3000.0))
@@ -113,8 +155,8 @@ def test_the_crest_deepens_the_shadow():
     v = np.zeros_like(u)
     barrier = climate._blocking_barrier()
     row = int(np.argmin(np.abs(grid.lat2d_deg[:, 0] - 45.0)))
-    mean_ground = climate._lee_descent_keep(u, v, barrier["envelope"])
-    ridges = climate._lee_descent_keep(u, v, barrier["crest"])
+    mean_ground = climate._lee_descent_keep(u, v, barrier["envelope"], barrier["envelope"])
+    ridges = climate._lee_descent_keep(u, v, barrier["crest"], barrier["envelope"])
     assert ridges[row, 63:75].mean() < mean_ground[row, 63:75].mean()
     # Upwind of the range nothing has come down.
     assert ridges[row, 40:60].min() > 0.99

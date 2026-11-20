@@ -1390,6 +1390,9 @@ since Delta V16.
 
 ## The living world
 
+- Air crossing a mountain range keeps its rain shadow farther into the
+  valleys behind it, including where it rises over a lower ridge.
+
 - Rivers run around the towns and paved ground you describe. Rain on the
   streets drains at the bank, and a natural lake keeps its shore where
   it reaches the town. Sharpen and finer maps follow the same footprint.
