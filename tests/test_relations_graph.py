@@ -96,3 +96,83 @@ process.stdout.write(JSON.stringify({{whole,a:spots.get('a').dy,b:spots.get('b')
     out = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
     assert out["whole"] is True
     assert out["a"] == -10 and out["b"] != -10 and out["c"] == -10
+
+
+def test_relation_name_input_survives_passive_refresh_and_saves_against_its_drawn_revision():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node is needed for the relations editor")
+    module = Path(__file__).resolve().parents[1] / "web" / "relations-graph.js"
+    script = """
+      const graph = require(MODULE);
+      (async () => {
+        const state = {activeWorldId:'one', activeWorldData:{updated_at:1}};
+        const requests = [], reads = [];
+        const doc = {activeElement:null};
+        const button = (value = '') => ({value, actions:{},
+          focus() {doc.activeElement=this;},
+          addEventListener(name, action) {this.actions[name] = action;},
+        });
+        let marked = '';
+        let controls = {};
+        const target = {
+          set innerHTML(markup) {
+            if (Object.values(controls).includes(doc.activeElement)) doc.activeElement = null;
+            marked = markup;
+            controls = {};
+            const label = markup.match(/id="relations-pending-label"[^>]* value="([^"]*)"/);
+            if (label) {
+              controls['#relations-pending-label'] = button(label[1]);
+              controls['#relations-pending-save'] = button();
+              controls['#relations-pending-cancel'] = button();
+            }
+            if (markup.includes('id="relations-friendly"')) controls['#relations-friendly'] = button();
+          },
+          querySelector: selector => controls[selector] || null,
+          querySelectorAll: () => [],
+        };
+        const page = graph.create({
+          state, document:doc, host:()=>target, escapeHtml:String,
+          fetch:async (url, options) => {
+            if (options?.method === 'PATCH') {
+              requests.push(JSON.parse(options.body));
+              return {ok:false,json:async()=>({error:'The graph changed elsewhere'})};
+            }
+            reads.push(url);
+            return {ok:true,json:async()=>({drawn_revision: reads.length + 5,
+              nodes:[{id:'C1',name:'First',group:'realm'},{id:'C2',name:'Second',group:'realm'}],
+              edges:[]})};
+          },
+        });
+        const settle = () => new Promise(done=>setImmediate(done));
+        page.render(); await settle();
+        page.askForTie('C1','C2');
+        let input = controls['#relations-pending-label'];
+        input.value = 'sworn to'; input.actions.input();
+        input.actions.keydown({key:'Enter',isComposing:true,preventDefault(){}});
+        const composingDidNotSave = requests.length === 0;
+        state.activeWorldData.updated_at = 2;
+        page.render();
+        const sameInput = input === controls['#relations-pending-label'] && doc.activeElement === input;
+        controls['#relations-friendly'].actions.change({target:{checked:true}});
+        const valueAfterFilter = controls['#relations-pending-label'].value;
+        controls['#relations-pending-save'].actions.click(); await settle();
+        const conflictVisible = marked.includes('The graph changed elsewhere') && !controls['#relations-pending-label'];
+        page.askForTie('C1','C2');
+        controls['#relations-pending-cancel'].actions.click();
+        const cancelled = !controls['#relations-pending-label'];
+        page.askForTie('C1','C2');
+        state.activeWorldId = 'another';
+        page.render(); await settle();
+        process.stdout.write(JSON.stringify({sameInput, valueAfterFilter, requests, reads,
+          composingDidNotSave, conflictVisible, cancelled, other:!controls['#relations-pending-label']}));
+      })();
+    """.replace("MODULE", json.dumps(str(module)))
+    result = subprocess.run([node, "-e", script], capture_output=True, text=True, check=True)
+    assert json.loads(result.stdout) == {
+        "sameInput": True, "valueAfterFilter": "sworn to",
+        "requests": [{"action": "add", "from": "C1", "to": "C2", "label": "sworn to", "revision": 6}],
+        "reads": ["/api/worlds/one/relations-graph", "/api/worlds/one/relations-graph",
+                  "/api/worlds/another/relations-graph"],
+        "composingDidNotSave": True, "conflictVisible": True, "cancelled": True, "other": True,
+    }

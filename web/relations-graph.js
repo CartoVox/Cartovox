@@ -176,11 +176,18 @@
       render();
     }
 
-    function render() {
+    function render({ repaintDraft = false } = {}) {
       const target = host();
       if (!target) return;
+      if (pending && pending.world !== state.activeWorldId) {
+        pending = null;
+        drawing = false;
+      }
+      // Late reads of the open world repaint the Compendium. Leave this
+      // actual field mounted while its author is naming a drawn tie.
+      if (pending && !repaintDraft && target.querySelector('#relations-pending-label')) return;
       if (!state.activeWorldId) { target.innerHTML = '<p class="side-note" data-i18n="Open a world to see its web of relations.">Open a world to see its web of relations.</p>'; return; }
-      if (loadedFor !== stamp()) {
+      if (loadedFor !== stamp() && (!pending || !data)) {
         target.innerHTML = '<p class="side-note" id="relations-graph-status" data-i18n="Reading the web of relations…">Reading the web of relations…</p>';
         load();
         return;
@@ -259,11 +266,11 @@
       target.querySelector('#relations-gedcom-file')?.addEventListener('change', event => readGedcom(target, event.target));
       target.querySelectorAll('[data-relations-kind]').forEach(box => box.addEventListener('change', () => {
         if (box.checked) shown.add(box.dataset.relationsKind); else shown.delete(box.dataset.relationsKind);
-        render();
+        render({ repaintDraft: true });
       }));
-      target.querySelector('#relations-friendly')?.addEventListener('change', event => { friendly = event.target.checked; render(); });
-      target.querySelector('#relations-focus')?.addEventListener('change', event => { focus = event.target.value; render(); });
-      target.querySelector('#relations-steps')?.addEventListener('change', event => { steps = Number(event.target.value) || 1; render(); });
+      target.querySelector('#relations-friendly')?.addEventListener('change', event => { friendly = event.target.checked; render({ repaintDraft: true }); });
+      target.querySelector('#relations-focus')?.addEventListener('change', event => { focus = event.target.value; render({ repaintDraft: true }); });
+      target.querySelector('#relations-steps')?.addEventListener('change', event => { steps = Number(event.target.value) || 1; render({ repaintDraft: true }); });
       const svg = target.querySelector('#relations-graph');
       const show = next => { view = next; svg?.setAttribute('viewBox', `${view.x.toFixed(1)} ${view.y.toFixed(1)} ${view.w.toFixed(1)} ${view.h.toFixed(1)}`); };
       target.querySelectorAll('[data-relations-zoom]').forEach(button => button.addEventListener('click', () => {
@@ -355,7 +362,7 @@
           <button type="button" class="btn btn-ghost btn-sm danger" data-relation-remove data-i18n="Remove">${escapeHtml(t('Remove'))}</button></li>`).join('');
       const ask = pending ? `<div class="relations-pending" role="group" aria-label="${escapeHtml(t('Name the new tie'))}">
           <span>${escapeHtml(t('{from} → {to}', {from: nodeName(pending.from), to: nodeName(pending.to)}))}</span>
-          <input type="text" id="relations-pending-label" list="relations-kinds" aria-label="${escapeHtml(t('What the tie is'))}" placeholder="${escapeHtml(t('rival of'))}">
+          <input type="text" id="relations-pending-label" list="relations-kinds" value="${escapeHtml(pending.label)}" aria-label="${escapeHtml(t('What the tie is'))}" placeholder="${escapeHtml(t('rival of'))}">
           <button type="button" class="btn btn-primary btn-sm" id="relations-pending-save" data-i18n="Draw the tie">${escapeHtml(t('Draw the tie'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" id="relations-pending-cancel" data-i18n="Cancel">${escapeHtml(t('Cancel'))}</button></div>` : '';
       return `<section class="relations-editor" aria-labelledby="relations-editor-title">
@@ -378,25 +385,26 @@
     }
 
     function askForTie(from, to) {
-      pending = {from, to};
-      render();
+      pending = {from, to, label: '', world: state.activeWorldId,
+        revision: data?.drawn_revision ?? 0};
+      render({ repaintDraft: true });
       host()?.querySelector?.('#relations-pending-label')?.focus?.();
     }
 
     /* One change to the drawn ties, made from the revision this web was
        read at; a refusal (another window drew since) reads the web again. */
-    async function changeTie(command) {
+    async function changeTie(command, draft = null) {
       const world = state.activeWorldId;
-      if (!world) return false;
+      if (!world || (draft && draft.world !== world)) return false;
       const response = await request(`/api/worlds/${encodeURIComponent(world)}/drawn-relations`, {
         method: 'PATCH', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({...command, revision: data?.drawn_revision ?? 0})});
+        body: JSON.stringify({...command, revision: draft?.revision ?? data?.drawn_revision ?? 0})});
       const body = await response.json().catch(() => ({}));
       if (state.activeWorldId !== world) return false;
-      pending = null;
+      if (draft === pending) pending = null;
       editNote = response.ok ? t('Saved.') : body.error || t('The tie could not be saved');
       reset();
-      render();
+      render({ repaintDraft: true });
       return response.ok;
     }
 
@@ -406,16 +414,23 @@
         pending = null;
         render();
       });
-      target.querySelector('#relations-pending-save')?.addEventListener('click', () => {
-        const label = target.querySelector('#relations-pending-label')?.value || '';
-        if (pending) changeTie({action: 'add', from: pending.from, to: pending.to, label});
-      });
-      target.querySelector('#relations-pending-label')?.addEventListener('keydown', event => {
-        if (event.key !== 'Enter' || !pending) return;
+      const draft = pending;
+      const name = target.querySelector('#relations-pending-label');
+      name?.addEventListener('input', () => { if (pending === draft) draft.label = name.value; });
+      const savePending = () => {
+        if (pending === draft) changeTie({action: 'add', from: draft.from, to: draft.to, label: name.value}, draft);
+      };
+      target.querySelector('#relations-pending-save')?.addEventListener('click', savePending);
+      name?.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing) return;
         event.preventDefault();
-        changeTie({action: 'add', from: pending.from, to: pending.to, label: event.target.value});
+        savePending();
       });
-      target.querySelector('#relations-pending-cancel')?.addEventListener('click', () => { pending = null; render(); });
+      target.querySelector('#relations-pending-cancel')?.addEventListener('click', () => {
+        if (pending !== draft) return;
+        pending = null;
+        render();
+      });
       target.querySelector('#relations-add')?.addEventListener('click', () => {
         changeTie({action: 'add', from: target.querySelector('#relations-add-from')?.value,
                    to: target.querySelector('#relations-add-to')?.value,

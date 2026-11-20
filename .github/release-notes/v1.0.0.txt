@@ -1498,6 +1498,9 @@ since Delta V16.
 
 ## Writing, lore and history
 
+- The web of relations keeps the name you are typing for a new tie when
+  the Compendium refreshes.
+
 - The Chronicle keeps the relief map in view while a history run prepares
   its new borders, so the present-day realm map does not flash in between.
 

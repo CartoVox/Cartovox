@@ -29,8 +29,19 @@ def test_a_tie_is_drawn_named_and_removed(province_page):
     first = realms.nth(0).locator("circle")
     second = realms.nth(1).locator("circle")
     first.drag_to(second)
-    page.locator("#relations-pending-label").fill("sworn to")
-    page.locator("#relations-pending-save").click()
+    label = page.locator("#relations-pending-label")
+    label.fill("sworn to")
+    assert label.evaluate("""input => {
+      relationsGraphDomain.render();
+      return document.getElementById('relations-pending-label') === input
+        && document.activeElement === input;
+    }""")
+    expect(label).to_have_value("sworn to")
+    with page.expect_response(lambda response: response.url.endswith('/drawn-relations')
+                              and response.request.method == 'PATCH') as saved_tie:
+        page.locator("#relations-pending-save").click()
+    assert saved_tie.value.ok
+    assert saved_tie.value.request.post_data_json['label'] == 'sworn to'
     expect(page.locator(".relations-drawn [data-relation-id]")).to_have_count(1)
     expect(page.locator("#relations-edit-status")).to_have_text("Saved.")
     saved = json.loads((world / "relations.json").read_text())
