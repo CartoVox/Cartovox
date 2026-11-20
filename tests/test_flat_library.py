@@ -199,9 +199,10 @@ def test_a_flat_world_answers_a_read_it_lacks_quietly_and_still_refuses_a_write(
                                "i18n": {"reason": {"key": "Not on flat worlds yet", "values": {}}},
                                "flat_world": True}, tail
     from studio_routes.flat_worlds import Measured
-    for action in ("list", "start"):
-        assert isinstance(intercept("jobs", WORLD_JOB_ROUTES, "/api/worlds/flat-one/rebuild-drafts", None,
-                                    root, body={"action": action}), Measured)
+    drafts_path = "/api/worlds/flat-one/rebuild-drafts"
+    assert intercept("world_read", WORLD_READ_ROUTES, drafts_path, None, root) is None
+    assert isinstance(intercept("jobs", WORLD_JOB_ROUTES, drafts_path, None,
+                                root, body={"action": "start"}), Measured)
     written = intercept("world_mutations", WORLD_MUTATION_ROUTES,
                         "/api/worlds/flat-one/observatory", "PATCH", root, body={})
     assert written is None  # Saved sky setup is now editable on the sheet.
@@ -307,7 +308,7 @@ def test_flat_rebuild_draft_keeps_original_and_uses_saved_outline(tmp_path, monk
     import hashlib
     from pathlib import Path
     from PIL import Image
-    from studio_routes.registry import dispatch_job_route
+    from studio_routes.registry import dispatch_job_route, dispatch_world_read_route
     from world.planar_grid import current_sheet
     from tests.test_rebuild_drafts import Handle
     from world.flat_world import build
@@ -347,7 +348,9 @@ def test_flat_rebuild_draft_keeps_original_and_uses_saved_outline(tmp_path, monk
     def request(**kwargs):
         return dispatch_job_route(f"/api/worlds/{source.name}/rebuild-drafts", worlds_root=str(source.parent),
                                   body={**body, **kwargs}, context={"launch": launch})
-    assert request(action="list").body["drafts"] == []
+    listed = dispatch_world_read_route(f"/api/worlds/{source.name}/rebuild-drafts",
+                                       query={}, worlds_root=str(source.parent))
+    assert listed.status == 200 and listed.body["drafts"] == []
     assert request(active_revision="obsolete").status == 409
     assert request(overrides={"elevation_nudges": []}).status == 400
     assert request().status == 200

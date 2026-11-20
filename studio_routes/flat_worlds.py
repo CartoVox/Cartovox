@@ -447,7 +447,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "calendar", "calendars", "calendars/sheet", "calendars/dates", "calendars/foundry",
         "calendars/calendarium",
         "place-shortlists", "map-measurements", "edits", "sync-safety", "names", "lexicon",
-        "title-picture",
+        "title-picture", "rebuild-drafts",
         "manuscript", "manuscript/chapter", "manuscript/history", "manuscript/search",
         "manuscript/text", "manuscript/export", "manuscript/ebook-check", "manuscript/links", "manuscript/glossary",
     }) | CLIMATE_READS | PEOPLE_READS | REGION_READS | NATION_READS | TRAVEL_READS

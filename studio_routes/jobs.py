@@ -2821,9 +2821,7 @@ def post_version_update(world_id: str, world_dir: str, body: Body,
 def post_rebuild_drafts(world_id: str, world_dir: str, body: Body, context: Context) -> JsonResponse:
     from world import rebuild_drafts as drafts
     try:
-        action = body.get("action", "list")
-        if action == "list":
-            return JsonResponse({"drafts": drafts.list_drafts(world_dir)})
+        action = body.get("action")
         if action in ('accept', 'adopt'):
             from world.rebuild_identity import project
             from world.rebuild_name_apply import validate

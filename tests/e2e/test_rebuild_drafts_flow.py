@@ -78,7 +78,7 @@ def test_confirmed_start_keeps_exact_pending_batch_and_cancel_starts_nothing(atl
     shutil.rmtree(atlas_page.server.world_dir.parent/'.rebuild-drafts',ignore_errors=True)
     sent=[]
     def route(request):
-        body=request.request.post_data_json
+        body=request.request.post_data_json or {}
         if body.get('action')=='start':
             sent.append(body);request.fulfill(status=200,json={'status':'started','draft_id':body['id']})
         else:request.continue_()
@@ -353,7 +353,7 @@ def test_identity_failed_or_uncertain_save_recovers_with_refresh(atlas_page,unce
     open_panel(page);page.locator('.rebuild-draft-card > summary').click();panel=identity_panel(page)
     row=identity_row(panel,'Beta')
     def intercept(route):
-        if route.request.post_data_json.get('action')=='review-identity':
+        if (route.request.post_data_json or {}).get('action')=='review-identity':
             if uncertain:
                 route.fetch();route.fulfill(status=200,body='lost response')
             else: route.fulfill(status=500,json={'error':'Controlled save failure'})
@@ -486,7 +486,7 @@ def test_manual_pair_failed_response_refresh_reload_and_remove(atlas_page,uncert
     row.get_by_label('Find rebuilt candidates',exact=True).fill('Harbour 01')
     row.get_by_label('Rebuilt candidate',exact=True).select_option(index=1)
     def intercept(route):
-        if route.request.post_data_json.get('decision')=='pair':
+        if (route.request.post_data_json or {}).get('decision')=='pair':
             if uncertain: route.fetch();route.fulfill(status=200,body='lost response')
             else: route.fulfill(status=200,json={'error':'Controlled pairing failure'})
         else: route.continue_()
@@ -591,7 +591,7 @@ def test_reassignment_failed_release_refresh_and_reload(atlas_page,uncertain):
     row=reassignment_row(panel,key);row.get_by_role('button',name='Reject this match',exact=True).click()
     row.locator('.continuity-reassignment > summary').wait_for();row.locator('.continuity-reassignment > summary').click()
     def intercept(route):
-        if route.request.post_data_json.get('decision')=='release':
+        if (route.request.post_data_json or {}).get('decision')=='release':
             if uncertain: route.fetch();route.fulfill(status=200,body='lost response')
             else: route.fulfill(status=200,body='failed response')
         else: route.continue_()
@@ -803,7 +803,7 @@ def test_reference_application_failed_selection_refresh_reload(atlas_page,uncert
     source=atlas_page.server.world_dir;location='campaigns.json#/campaigns/0/revealed_feature_ids/0'
     open_panel(page);page.locator('.rebuild-draft-card > summary').click();refs=reference_panel(identity_panel(page))
     def intercept(route):
-        if route.request.post_data_json.get('action')=='review-reference':
+        if (route.request.post_data_json or {}).get('action')=='review-reference':
             if uncertain: route.fetch();route.fulfill(status=200,body='lost response')
             else: route.fulfill(status=409,json={'error':'Controlled reference selection failure'})
         else: route.continue_()
@@ -1578,13 +1578,13 @@ def test_background_replacement_reloads_even_with_review_closed(atlas_page):
 
     def route(request):
         nonlocal pending,polls
-        action=request.request.post_data_json.get('action')
+        action=(request.request.post_data_json or {}).get('action')
         if action=='adopt':
             # Bound only the heavy job launch; the polled completion below
             # performs the real file swap and loads its real catalogue.
             pending=True
             request.fulfill(status=200,json={'status':'started','draft_id':state['id']})
-        elif action=='list' and pending:
+        elif request.request.method=='GET' and pending:
             polls+=1
             if polls==1:
                 request.fulfill(status=200,json={'drafts':[{**drafts.public(source,state),'status':'saving'}]})

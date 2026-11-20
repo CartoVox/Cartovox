@@ -38,9 +38,13 @@
   const message = text => {node('rebuild-draft-status').textContent = text;};
   const trackWork = (task, options) => window.AtlasHelpers.trackWork(task, options);
   const current = (world, ticket) => owner() === world && epoch === ticket;
-  async function api(world, body) {
-    const response = await fetch(`/api/worlds/${world}/rebuild-drafts`, {
-      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), signal:AbortSignal.timeout(30000)});
+  async function api(world, body = null) {
+    const signal = AbortSignal.timeout(30000);
+    const response = body
+      ? await fetch(`/api/worlds/${world}/rebuild-drafts`, {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(body), signal})
+      : await fetch(`/api/worlds/${world}/rebuild-drafts`, {method: 'GET', signal});
     const data = await response.json();
     const unavailable = window.AtlasHelpers?.notOnFlatWorld?.(data);
     if (unavailable) return {drafts:[], unavailable};
@@ -338,7 +342,7 @@
     if(!world || (!panel.open && !pendingHandover) || busy) return;
     if(clearMessage) message(uiText('Updating draft…'));
     try {
-      const data=await api(world,{action:'list'});
+      const data=await api(world);
       if(!current(world,ticket) || sequence!==refreshSequence) return;
       if(data.unavailable){render(world,[]);message(data.unavailable);return;}
       const handover = pendingHandover;
@@ -402,7 +406,7 @@
     const world=owner(), ticket=epoch;
     if(!world || panel.open || busy) return;
     try {
-      const data=await api(world,{action:'list'});
+      const data=await api(world);
       if(!current(world,ticket) || panel.open || !data.drafts.some(row=>row.status!=='discarded')) return;
       render(world,data.drafts);
       panel.hidden=false;

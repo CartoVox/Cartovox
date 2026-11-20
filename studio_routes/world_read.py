@@ -230,6 +230,18 @@ def _flat_world_night(world_id: str, world_dir: str, query: Query,
     return get_flat_world(world_id, world_dir, query, params)
 
 
+def get_rebuild_drafts(_world_id, world_dir, _query, _params):
+    from world import rebuild_drafts
+
+    try:
+        drafts = rebuild_drafts.list_drafts(world_dir)
+    except FileNotFoundError:
+        # A save can replace a file between the signature's directory walk
+        # and its stat. Retry from a fresh walk under the ordinary read lease.
+        drafts = rebuild_drafts.list_drafts(world_dir)
+    return JsonResponse({"drafts": drafts})
+
+
 @dataclass(frozen=True)
 class WorldReadRoute:
     """One parameterized GET route rooted at a validated saved world."""
@@ -250,6 +262,7 @@ def _world_route(pattern: str, suffix: str,
 
 
 WORLD_READ_ROUTES = (
+    _world_route("/api/worlds/{world_id}/rebuild-drafts", "rebuild-drafts", get_rebuild_drafts),
     _world_route('/api/worlds/{world_id}/campaigns/invite', 'campaigns/invite', get_campaign_invite),
     _world_route('/api/worlds/{world_id}/map-measurements', 'map-measurements', get_map_measurements),
     # A flat world's card on the World map (studio_routes/flat_worlds.py).

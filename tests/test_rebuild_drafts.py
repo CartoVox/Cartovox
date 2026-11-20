@@ -53,6 +53,65 @@ def ready(source, monkeypatch, identifier='a'*32):
     return folder,state
 
 
+def test_draft_list_get_reads_while_project_documents_are_locked(source, monkeypatch):
+    from threading import Event, Thread
+    from types import SimpleNamespace
+
+    import studio
+    from world.document_lock import DocumentBusy, document_lock
+
+    _folder, state, _created = drafts.reserve(source, submission(), "a" * 32)
+    held, release = Event(), Event()
+
+    def write():
+        with document_lock(source):
+            held.set()
+            release.wait(5)
+
+    writer = Thread(target=write)
+    writer.start()
+    try:
+        assert held.wait(3)
+        with pytest.raises(DocumentBusy):
+            with document_lock(source, timeout=0):
+                pytest.fail("the competing write acquired the lock")
+        monkeypatch.setattr(studio, "worlds_dir", lambda: str(source.parent))
+        handler = studio.StudioHandler.__new__(studio.StudioHandler)
+        handler.server = SimpleNamespace(server_address=("127.0.0.1", 43125))
+        handler.headers = {"Host": "127.0.0.1:43125"}
+        handler.command = "GET"
+        handler.path = f"/api/worlds/{source.name}/rebuild-drafts"
+        handler._window_allowed = lambda: True
+        responses = []
+        handler._send_json = lambda body, status=200: responses.append((status, body))
+        handler.do_GET()
+        assert held.is_set() and writer.is_alive()
+        [(status, body)] = responses
+        assert status == 200
+        assert [row["id"] for row in body["drafts"]] == [state["id"]]
+    finally:
+        release.set()
+        writer.join(5)
+    assert not writer.is_alive()
+
+
+def test_draft_list_get_retries_a_file_removed_during_the_signature(source, monkeypatch):
+    from studio_routes.world_read import get_rebuild_drafts
+
+    real_list = drafts.list_drafts
+    calls = []
+
+    def changing_list(directory):
+        calls.append(directory)
+        if len(calls) == 1:
+            raise FileNotFoundError("source file changed during the walk")
+        return real_list(directory)
+
+    monkeypatch.setattr(drafts, "list_drafts", changing_list)
+    assert get_rebuild_drafts(source.name, str(source), {}, {}).body == {"drafts": []}
+    assert calls == [str(source), str(source)]
+
+
 def test_build_and_accept_never_change_source_and_retain_authored_files(source,monkeypatch):
     before=_fingerprints(source)
     folder,state=ready(source,monkeypatch)

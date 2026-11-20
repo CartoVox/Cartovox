@@ -43,11 +43,14 @@ def test_file_swap_pauses_tiles_until_reload_and_releases_on_every_exit(action, 
           async reloadWorld(world){assert.equal(world,'original');assert.equal(paused,true);
             reloadStarted=true;events.push('reload');await reloadGate;events.push('loaded');}}};
       async function fetch(url,options) {
-        const body=JSON.parse(options.body);
-        if(body.action==='list') {
+        if(options.method==='GET') {
+          assert.equal(options.body,undefined);
+          assert.match(url,/\/rebuild-drafts$/);
           if(mutated){assert.equal(paused,true);events.push('refresh');}
           return {ok:true,json:async()=>({drafts:mutated && !queued?[]:[row]})};
         }
+        assert.equal(options.method,'POST');
+        const body=JSON.parse(options.body);
         assert.equal(body.action,action);assert.equal(paused,true,'tiles must stop before files swap');
         mutated=true;events.push('swap');
         if(outcome==='failure')throw Error('Controlled swap failure');
