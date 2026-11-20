@@ -258,6 +258,12 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         ids = page.evaluate("""() => [...document.querySelectorAll(
             '#map-tools-menu .map-dock-tool-list button')].map(b => b.id)
             .filter(id => id && id !== 'btn-open-voxels')""")
+        # These Tools actions navigate to another tab instead of opening
+        # a panel on the World map. Scan their destination before returning.
+        destinations = {
+            "btn-saved-child-maps": "#tab-region-project.active #region-project-library[open]",
+            "btn-political-hierarchy": "#tab-dossier.active #le-provinces-realm",
+        }
         for control in ids:
             try:
                 atlas_page.open_world_tool(f"#{control}")
@@ -265,8 +271,14 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
                 sweep.home()
                 sweep.world()
                 atlas_page.open_world_tool(f"#{control}")
+            if destination := destinations.get(control):
+                page.locator(destination).wait_for(state="visible")
             sweep.scan(f"tool-{control}")
-            page.keyboard.press("Escape")
+            if destination:
+                atlas_page.open_workspace("world", "studio")
+                atlas_page.wait_for_map_ready()
+            else:
+                page.keyboard.press("Escape")
 
     def nations():
         # The Nations panel (nations.js): a chosen nation's actions, the
