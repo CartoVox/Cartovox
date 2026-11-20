@@ -1398,7 +1398,8 @@ class JobRegistry:
             finally:
                 self.release(spec.world_id)
 
-        threading.Thread(target=run, daemon=True).start()
+        threading.Thread(target=run, name=f"cartovox-generation-{spec.world_id}",
+                         daemon=True).start()
 
     def release(self, world_id: str) -> None:
         """Free the memory gate once a job is terminal (idempotent)."""

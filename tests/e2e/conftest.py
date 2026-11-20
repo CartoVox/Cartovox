@@ -778,13 +778,18 @@ def isolated_library(atlas_server):
     is cancelled there, so the leak is reported once, against the journey
     that made it, and the journeys after it still run.
     """
-    from e2e.library_state import reset_library
+    from e2e.library_state import drain_library_writers, reset_library
     from world.jobs import REGISTRY
     # Nothing should be left by now (each journey's teardown stops its own),
     # but a module fixture's build would otherwise be deleted mid-write.
-    leftover = _stop_active_jobs()
     with atlas_server.request_lifecycle.quiesce():
+        # A handler accepted before quiescence can still start a job.
+        leftover = _stop_active_jobs()
+        drain_library_writers()
         with REGISTRY.lock:
+            if any(job.get('status') in ('running', 'queued')
+                   for job in REGISTRY.jobs.values()):
+                raise AssertionError('A job started while the library was quiescent')
             REGISTRY.jobs.clear()
             REGISTRY.aliases.clear()
             REGISTRY._checkpoints.clear()
@@ -794,7 +799,9 @@ def isolated_library(atlas_server):
         raise AssertionError(
             f'Jobs were running before this journey began (cancelled): {leftover}')
     yield
-    leaked = _stop_active_jobs()
+    with atlas_server.request_lifecycle.quiesce():
+        leaked = _stop_active_jobs()
+        drain_library_writers()
     if leaked:
         pytest.fail(f'This journey left active jobs (cancelled them): {leaked}',
                     pytrace=False)
