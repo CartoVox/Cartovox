@@ -69,7 +69,8 @@ BLEED = 2
 #: 22: thematic coast ink and antialiased curved projection limbs.
 #: 23: Natural colour shore ink and traced language-family boundaries.
 #: 24: subpixel coverage of shelf and reef class edges.
-VERSION = 24
+#: 25: local signed contours and circular tile sampling for marine biome classes.
+VERSION = 25
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -1003,37 +1004,73 @@ def _coastal_biomes(source, classes, land, cell_land, sx, sy, scale, categorical
     if sea_edge.any() and marine:
         x = np.broadcast_to(sx, land.shape)[sea_edge]
         y = np.broadcast_to(sy, land.shape)[sea_edge]
-        def warp(x, y):
-            return (_coastline.fractal_warp(x, y, source.columns, scale, salt=_coastline.FRACTAL_SALT)
-                    if _coastline.fractal_shows(scale) else (x, y))
-
-        classes[sea_edge] = _marine_biome_edges(classes[sea_edge], marine, *warp(x, y))
+        warp = _marine_biome_warp(source.columns, scale)
+        if warp is not None:
+            x, y = warp(x, y)
+        classes[sea_edge] = _marine_biome_edges(classes[sea_edge], marine, x, y, radial=True)
         if coverage:
             samples = _marine_coverage(classes, marine, sx, sy, sea_edge & ~cells_on_land,
-                                       warp=warp)
+                                       warp=warp, radial=True)
     return (classes, samples) if coverage else classes
 
 
+def _marine_biome_warp(columns, scale, origin=(0, 0)):
+    """A bounded subcell offset on the source grid shared by adjacent crops."""
+    if not _coastline.fractal_shows(scale):
+        return None
+
+    def warp(x, y):
+        gx, gy = _coastline.fractal_warp(x + origin[0], y + origin[1], columns, scale,
+                                         salt=_coastline.FRACTAL_SALT)
+        return gx - origin[0], gy - origin[1]
+
+    return warp
+
+
 def _marine_biome_sign(cells, *, wrap=True):
-    # A reef rim can be one cell wide. Smooth farther around its corners
-    # than the coastline, but retain the class sign at every cell centre.
-    blurred = _smooth(np.where(cells, 1.0, -1.0).astype(np.float32), 0.95, wrap)
-    return np.where(cells, np.maximum(blurred, SIGN_MARGIN),
-                    np.minimum(blurred, -SIGN_MARGIN)).astype(np.float32)
+    # Hold the class at each cell centre without flattening the scores
+    # near narrow shelves and reef rims. Their shared contour can then
+    # follow the changing neighbourhood on both sides of the boundary.
+    signed = np.where(cells, 1.0, -1.0).astype(np.float32)
+    delta = signed * _smooth(signed, 0.95, wrap) - SIGN_MARGIN
+    return signed * (SIGN_MARGIN + (delta + np.hypot(delta, 0.3)) * 0.5)
 
 
-def _marine_biome_edges(nearest, signs, x, y, *, wrap=True):
+def _marine_radial_sampler(x, y, shape, *, wrap):
+    """Circular reconstruction of marine class scores within 1.45 cells."""
+    rows, columns = shape
+    ix, iy = np.rint(x).astype(np.int64), np.rint(y).astype(np.int64)
+    dx, dy = x - ix, y - iy
+    taps = []
+    for j in (-1, 0, 1):
+        row = np.clip(iy + j, 0, rows - 1)
+        dy2 = (dy - j) ** 2
+        for i in (-1, 0, 1):
+            col = (ix + i) % columns if wrap else np.clip(ix + i, 0, columns - 1)
+            radius2 = (dx - i) ** 2 + dy2
+            # At a cell centre the other eight weights sum to less than
+            # 0.302, so they cannot override the centre's signed score.
+            weight = np.maximum(1 - radius2 / 2.1, 0).astype(np.float32) ** 4
+            taps.append((row, col, weight))
+    return lambda sign: sum(sign[row, col] * weight for row, col, weight in taps)
+
+
+def _marine_biome_edges(nearest, signs, x, y, *, wrap=True, radial=False):
     """Round class edges without blending the colours or moving cell centres."""
+    if radial:
+        sample = _marine_radial_sampler(x, y, signs[0][1].shape, wrap=wrap)
+    else:
+        sample = lambda sign: _coastline.sample_cubic(sign, x, y, wrap=wrap)
     best = np.full(x.shape, -np.inf, dtype=np.float32)
     picked = nearest.copy()
     for value, sign in signs:
-        weight = _coastline.sample_cubic(sign, x, y, wrap=wrap)
+        weight = sample(sign)
         picked[weight > best] = value
         np.maximum(best, weight, out=best)
     return picked
 
 
-def _marine_coverage(classes, signs, sx, sy, pixels, *, wrap=True, warp=None):
+def _marine_coverage(classes, signs, sx, sy, pixels, *, wrap=True, warp=None, radial=False):
     """Four subpixel votes from the saved marine masks at a pixel's footprint."""
     if len(signs) < 2 or not pixels.any():
         return None
@@ -1059,7 +1096,7 @@ def _marine_coverage(classes, signs, sx, sy, pixels, *, wrap=True, warp=None):
         sample_x, sample_y = x + u * xx + v * xy, y + u * yx + v * yy
         if warp is not None:
             sample_x, sample_y = warp(sample_x, sample_y)
-        votes.append(_marine_biome_edges(nearest, signs, sample_x, sample_y, wrap=wrap))
+        votes.append(_marine_biome_edges(nearest, signs, sample_x, sample_y, wrap=wrap, radial=radial))
     changed = np.any(np.asarray(votes) != nearest, axis=0)
     if changed.any():
         return (rows[changed], columns[changed]), [vote[changed] for vote in votes]

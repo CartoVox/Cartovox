@@ -2655,7 +2655,8 @@ def _drawn(result: Mapping[str, Any], factor: int, *, marine_biomes=False) -> Di
     if biome is not None:
         drawn = _drawn_classes(np.asarray(biome, dtype=np.int64), land, drawn_land,
                                sx, sy, nearest, origin=result.get("drawn_origin", (0, 0)),
-                               columns=result.get("drawn_columns"), marine_biomes=marine_biomes)
+                               columns=result.get("drawn_columns"), marine_biomes=marine_biomes,
+                               cell_px=factor)
         if marine_biomes:
             out["biome_id"], out["marine_coverage"] = drawn
         else:
@@ -2690,7 +2691,7 @@ def _carried(classes: np.ndarray, known: np.ndarray, steps: int = 3) -> np.ndarr
 
 def _drawn_classes(classes: np.ndarray, land: np.ndarray, drawn_land: np.ndarray,
                    sx: np.ndarray, sy: np.ndarray, nearest, origin=(0, 0),
-                   columns=None, *, marine_biomes=False):
+                   columns=None, *, marine_biomes=False, cell_px=1):
     """A window's classes on a plate drawn finer than its cells, their
     edges curves between cell centres as the World map's biome tiles draw
     theirs (world/map_tiles.py _smoothed_classes), not a staircase of
@@ -2727,13 +2728,18 @@ def _drawn_classes(classes: np.ndarray, land: np.ndarray, drawn_land: np.ndarray
         values = np.unique(classes[~land])
         coverage = None
         if sea_edges.any() and values.size > 1:
-            from .map_tiles import _marine_biome_edges, _marine_biome_sign, _marine_coverage
+            from .map_tiles import (
+                _marine_biome_edges, _marine_biome_sign, _marine_biome_warp, _marine_coverage,
+            )
             offshore = _carried(classes, ~land)
             signs = [(value, _marine_biome_sign(offshore == value, wrap=False)) for value in values]
-            drawn[sea_edges] = _marine_biome_edges(drawn[sea_edges], signs,
-                                                   sx[sea_edges], sy[sea_edges], wrap=False)
+            warp = _marine_biome_warp(columns or classes.shape[1], cell_px, origin)
+            x, y = sx[sea_edges], sy[sea_edges]
+            if warp is not None:
+                x, y = warp(x, y)
+            drawn[sea_edges] = _marine_biome_edges(drawn[sea_edges], signs, x, y, wrap=False)
             inside = sea_edges & ~(nearest(land) > 0.5)
-            coverage = _marine_coverage(drawn, signs, sx, sy, inside, wrap=False)
+            coverage = _marine_coverage(drawn, signs, sx, sy, inside, wrap=False, warp=warp)
         return drawn.astype(np.int16), coverage
     return drawn.astype(np.int16)
 

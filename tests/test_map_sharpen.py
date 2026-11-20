@@ -858,9 +858,10 @@ def test_a_plate_drawn_in_parts_is_the_plate_drawn_whole(tmp_path):
     result = ds.downscale_window(fields, bounds=(30.0, 3.0, -75.0, -42.0), scale=4, seed=3)
     height, width = np.shape(result["land"])
     y, x = np.indices((height, width))
-    shelf = np.where(x + y > (height + width) // 2, 1, 0)
+    depth = x + y - (height + width) // 2
+    shelf = np.where(depth > 2, 1, np.where(depth > 0, 2, 0))
     result["biome_id"] = np.where(result["land"], result["biome_id"], shelf)
-    pixels = 4 * int(width)
+    pixels = 6 * int(width)
     factor = ds.drawing_factor(result, pixels)
     for style in ("relief", "biomes"):
         whole = tmp_path / f"whole-{style}.png"

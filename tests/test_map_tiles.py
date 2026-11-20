@@ -532,25 +532,38 @@ def test_smoothed_class_edges_keep_every_cell_centre_and_invent_no_class():
             assert smooth[y, x] != 0
 
 
+@pytest.mark.parametrize("radial", [False, True])
 @pytest.mark.parametrize("wrap", [False, True])
-def test_marine_biome_edges_round_the_steps_and_keep_every_cell_centre(wrap):
+def test_marine_biome_edges_round_the_steps_and_keep_every_cell_centre(wrap, radial):
     yy, xx = np.mgrid[:12, :16]
     classes = np.where(xx <= yy, 2, np.where(xx <= yy + 2, 3, 0)).astype(np.int16)
     before = classes.tobytes()
     signs = [(value, map_tiles._marine_biome_sign(classes == value, wrap=wrap))
              for value in np.unique(classes)]
-    centres = map_tiles._marine_biome_edges(classes, signs, xx, yy, wrap=wrap)
+    centres = map_tiles._marine_biome_edges(classes, signs, xx, yy, wrap=wrap, radial=radial)
     assert np.array_equal(classes, centres)
     y, x = np.mgrid[:12 * 8, :16 * 8].astype(float)
     x, y = (x + 0.5) / 8 - 0.5, (y + 0.5) / 8 - 0.5
     nearest = classes[yy.repeat(8, 0).repeat(8, 1), xx.repeat(8, 0).repeat(8, 1)]
-    drawn = map_tiles._marine_biome_edges(nearest, signs, x, y, wrap=wrap)
+    drawn = map_tiles._marine_biome_edges(nearest, signs, x, y, wrap=wrap, radial=radial)
     assert np.any(drawn != nearest)
     assert set(np.unique(drawn)) == {0, 2, 3}
     assert classes.tobytes() == before
 
 
-def test_marine_coverage_joins_world_tiles_across_the_longitude_seam():
+def test_a_one_cell_reef_keeps_its_neighbourhood_gradient_and_cell_centres():
+    reef = np.zeros((9, 13), dtype=bool)
+    reef[4, 2:11] = True
+    reef[3, 8:11] = True
+    sign = map_tiles._marine_biome_sign(reef, wrap=False)
+    assert np.array_equal(sign > 0, reef)
+    # These are both narrow reef cells, with different support at the corner.
+    # A hard sign floor rounds them to the same score.
+    assert sign[4, 2] < sign[4, 3]
+
+
+@pytest.mark.parametrize("radial", [False, True])
+def test_marine_coverage_joins_world_tiles_across_the_longitude_seam(radial):
     height, width = 12, 16
     yi, xi = np.indices((height, width))
     across_seam = (xi + 3) % width
@@ -562,11 +575,11 @@ def test_marine_coverage_joins_world_tiles_across_the_longitude_seam():
 
     def render(sx, sy):
         shape = sx.shape
-        nearest = map_tiles._marine_biome_edges(np.zeros(shape, dtype=np.int16), signs, sx, sy)
+        nearest = map_tiles._marine_biome_edges(np.zeros(shape, dtype=np.int16), signs, sx, sy, radial=radial)
         mask = np.ones(shape, dtype=bool)
         mask[:2] = False
         result = np.repeat(nearest[..., None], 4, axis=2)
-        coverage = map_tiles._marine_coverage(nearest, signs, sx, sy, mask)
+        coverage = map_tiles._marine_coverage(nearest, signs, sx, sy, mask, radial=radial)
         if coverage is not None:
             at, votes = coverage
             result[at] = np.stack(votes, axis=-1)
