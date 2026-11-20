@@ -673,7 +673,7 @@ async function pullLore(worldId) {
 /* `redrawLabels: false` reads the world without starting a redraw: a save
    another window made (seen through a refused save) or a redraw's own
    completion. The window that saved the names draws them. */
-async function refreshWorldData({ redrawLabels = true } = {}) {
+async function refreshWorldData({ redrawLabels = true, viewReady } = {}) {
   const worldId = state.activeWorldId;
   const previousNames = state.activeWorldData?.summary?.names;
   const res = await request(`/api/worlds/${worldId}`);
@@ -702,6 +702,7 @@ async function refreshWorldData({ redrawLabels = true } = {}) {
     renderWorldDashboard(world);
     populateLoreEditor();
   });
+  viewReady?.();
   await context.loadMapCatalog?.();
   if (state.activeWorldId !== worldId) return;
   // All naming tools return here after saving. Start the existing cancellable
@@ -784,11 +785,8 @@ async function reloadLatest() {
   }
 }
 
-/* Save the working copy: the server's answer, or null when it was not saved
-   (the status says why). `control` is the button that asked; it shows the
-   save working until the world has reapplied the edit, which on a large
-   world takes a while. `saved(result)` records it in the history before
-   the world is redrawn, so Undo names it as soon as the save is done. */
+/* The PATCH confirms the saved canon. Keep the initiating control busy
+   through the view refresh so the editor and redraw still settle in order. */
 async function persist(control, saved = () => {}) {
   const worldId = state.activeWorldId;
   const status = document.getElementById('lore-editor-status');
@@ -797,35 +795,45 @@ async function persist(control, saved = () => {}) {
   const resumeDrawing = context.pauseMapDrawing?.();
   const held = state.loreSaved?.world === worldId ? state.loreSaved : null;
   const mine = clone(state.loreOverrides || emptyOverrides());
+  const current = () => ticket === saveCount
+    && state.activeWorldId === (globalThis.AtlasWorldFolder?.current?.(worldId) || worldId);
   try {
     let result = null;
     await trackWork(async () => {
-      result = await Helpers.saveLoreOverrides({ fetch: request }, worldId, held?.revision, mine,
-        Helpers.rebaseLore(held?.overrides || {}, mine), held?.overrides);
-      Helpers.adoptLoreOverrides(state, worldId, result);
+      result = await trackWork(() => Helpers.saveLoreOverrides({ fetch: request }, worldId, held?.revision, mine,
+        Helpers.rebaseLore(held?.overrides || {}, mine), held?.overrides), {
+        notice: { title: t('Still saving the canon edit'),
+                  detail: t('The lore is being reapplied to the world; the map and Compendium refresh when it finishes.') },
+      });
+      if (!Helpers.adoptLoreOverrides(state, worldId, result)) return;
       saved(result);
-      showConflict(null);
-      await refreshWorldData();
-    }, {
-      control, working: t('Saving…'),
-      notice: { title: t('Still saving the canon edit'),
-                detail: t('The lore is being reapplied to the world; the map and Compendium refresh when it finishes.') },
-    });
-    if (status) {
+      if (current()) showConflict(null);
       const said = result.merged ? t('saved & reapplied, with the changes made elsewhere kept')
         : t('saved & reapplied');
-      status.textContent = said;
-      status.style.color = 'var(--ok)';
-      // Back to the resting line, unless a later save has said something
-      // since, even the same words.
-      schedule(() => {
-        if (ticket === saveCount && status.textContent === said) {
-          status.textContent = t('survives regeneration'); status.style.color = '';
+      const confirmSaved = () => {
+        if (status && current()) {
+          status.textContent = said;
+          status.style.color = 'var(--ok)';
         }
-      }, 2500);
-    }
+      };
+      try {
+        await refreshWorldData({ viewReady: confirmSaved });
+      } catch (error) {
+        confirmSaved();
+        if (current()) announceInteraction('failed', said, error.message);
+      } finally {
+        // Leave the durable result visible through refresh, then give it
+        // the same reading time before returning to the resting line.
+        schedule(() => {
+          if (status && current() && status.textContent === said) {
+            status.textContent = t('survives regeneration'); status.style.color = '';
+          }
+        }, 2500);
+      }
+    }, { control, notice: false });
     return result;
   } catch (e) {
+    if (!current()) return null;
     const conflict = e instanceof Helpers.LoreConflict;
     if (conflict) {
       showConflict(e.message);

@@ -1466,6 +1466,8 @@ since Delta V16.
 
 ## Writing, lore and history
 
+- The Lore editor confirms saved changes while the map list is still loading.
+
 - Opening a dossier in the Manuscript World panel brings its title into
   view below the toolbar.
 

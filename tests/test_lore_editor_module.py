@@ -440,6 +440,48 @@ LORE_SERVER = """
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize('outcome', ['ready', 'failed', 'switched', 'newer'])
+def test_durable_canon_status_does_not_wait_for_map_catalogue(outcome):
+    result = _run(LORE_SERVER + """
+      return (async () => {
+        let release, reject, catalogStarted;
+        let calls = 0;
+        const started = new Promise(resolve => { catalogStarted = resolve; });
+        const notices = [];
+        const controller = lore.create({document, state, fetch, elements: {activeWorldTitle: {}},
+          setTimeout: () => {}, announceInteraction: (...args) => notices.push(args),
+          loadMapCatalog: () => {
+            if (++calls > 1) return;
+            catalogStarted();
+            return new Promise((yes, no) => { release = yes; reject = no; });
+          }});
+        await controller.load();
+        const pending = controller.rename('realms', 'realm_1', 'The Amber March');
+        await started;
+        const before = {status: node('lore-editor-status').textContent,
+                        name: disk.overrides.renames.realms.realm_1, revision: state.loreSaved.revision};
+        if (OUTCOME === 'switched') {
+          state.activeWorldId = 'w2';
+          node('lore-editor-status').textContent = 'New world status';
+        }
+        if (OUTCOME === 'newer') {
+          await controller.rename('realms', 'realm_1', 'The Amber Reach');
+        }
+        if (OUTCOME === 'ready') release();
+        else reject(new Error('The map catalogue is unavailable'));
+        return {before, saved: await pending, status: node('lore-editor-status').textContent, notices,
+          finalName: disk.overrides.renames.realms.realm_1};
+      })();
+    """.replace('OUTCOME', json.dumps(outcome)))
+    assert result['before'] == {'status': 'saved & reapplied', 'name': 'The Amber March', 'revision': 'r2'}
+    assert result['saved'] is True
+    assert result['finalName'] == ('The Amber Reach' if outcome == 'newer' else 'The Amber March')
+    assert result['status'] == ('New world status' if outcome == 'switched' else 'saved & reapplied')
+    assert result['notices'] == ([['failed', 'saved & reapplied', 'The map catalogue is unavailable']]
+                                 if outcome == 'failed' else [])
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_a_stale_canon_edit_keeps_what_another_window_saved_or_says_why_it_cannot():
     result = _run(LORE_SERVER + """
       return (async () => {
