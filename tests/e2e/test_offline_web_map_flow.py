@@ -34,11 +34,14 @@ def test_extracted_web_map_uses_only_its_own_folder(tmp_path, browser_engine, mo
         expect(page.locator("#place")).to_be_visible()
         page.locator("#zoom-in").click()
         page.locator("#layer").select_option("biomes")
-        page.wait_for_function("""() => [...document.querySelectorAll('#tiles img')]
-            .every(img => img.complete && img.naturalWidth && img.src.includes('/biomes/'))""")
+        page.wait_for_function("""() => {
+          const tiles = [...document.querySelectorAll('#tiles img')];
+          return tiles.length > 0 && tiles.every(img =>
+            img.complete && img.naturalWidth > 0 && img.src.includes('/biomes/'));
+        }""")
+        compare_feature_page(page, "offline-web-map")
         assert not errors
         assert requests and all(url.startswith(folder.as_uri() + "/") for url in requests)
-        compare_feature_page(page, "offline-web-map")
 
     with browser_engine.new_context(offline=True, color_scheme="light",
                                     viewport={"width": 390, "height": 844}) as context:

@@ -21,4 +21,4 @@ def compare_feature_page(page, name, *, locator=None):
       await document.fonts.ready;
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }""")
-    _compare_screen(page, name, "desktop", locator=locator)
+    _compare_screen(page, name, "desktop", locator=locator, transient_mask=True)

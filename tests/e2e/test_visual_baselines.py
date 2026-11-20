@@ -324,43 +324,50 @@ def compare_screen(atlas_page, name):
     _compare_screen(atlas_page.page, name, atlas_page.viewport["name"])
 
 
-def _compare_screen(page, name, viewport, *, locator=None):
+def _compare_screen(page, name, viewport, *, locator=None, transient_mask=False):
     """Use the platform's existing pixel threshold and reference policy."""
     # The publication and storage notices intentionally remove themselves
     # after a short reading interval.  A screen captured while that timer is
     # expiring compares browser scheduling rather than the persistent layout;
     # their content and interaction have focused coverage elsewhere.
-    page.add_style_tag(content=(
-        ".preflight-notice { display: none !important; }"))
+    notice_mask = ".preflight-notice { display: none !important; }"
     # The fixture world is saved when the run starts, so the Library's
     # "Last saved <date, time>" line and the card's "Saved · <date, time>"
     # change every run; they are hidden in place (their space kept) so the
     # comparison is about the layout. The card's time fell inside the
     # tolerance while the card was a short row; the card grid shows it whole.
-    page.add_style_tag(content=(
+    library_mask = (
         ".library-continue-when, #archive-grid .card-activity time"
-        " { visibility: hidden !important; }"))
+        " { visibility: hidden !important; }")
     # The Compendium home features a different realm each UTC day (the
     # fixture has two, so it flips at midnight UTC), and its Recent changes
     # list dates the fixture's save. Both are hidden in place for the same
     # reason: the macOS recording of 12 Nov showed Eastmark and the next
     # day's run showed Westreach on every platform.
-    page.add_style_tag(content=(
+    compendium_mask = (
         ".compendium-home-featured h3, .compendium-home-featured p:not(.eyebrow),"
         " .compendium-home-featured-arms, .compendium-home-recent small"
-        " { visibility: hidden !important; }"))
+        " { visibility: hidden !important; }")
     # The Planet globe is a live WebGL scene whose frame is not repeatable;
     # it is masked so the comparison is about the stylesheet, not the globe.
     # Its readout names the longitude it has turned to, which is as
     # repeatable as the frame: it read 109.6°W in one recording and 116.0°W
     # in the next.
-    page.add_style_tag(content=(
+    globe_mask = (
         "#world-planet canvas, #globe-canvas, .planet-globe canvas, .globe-canvas, "
-        "#globe-coords { visibility: hidden !important; }"))
-    if locator is None:
-        actual = page.screenshot(full_page=False, animations="disabled", caret="hide")
+        "#globe-coords { visibility: hidden !important; }")
+    masks = (notice_mask, library_mask, compendium_mask, globe_mask)
+    options = {"animations": "disabled", "caret": "hide"}
+    if transient_mask:
+        # The feature's functional journey continues after the snapshot.
+        options["style"] = "\n".join(masks)
     else:
-        actual = locator.screenshot(animations="disabled", caret="hide")
+        for mask in masks:
+            page.add_style_tag(content=mask)
+    if locator is None:
+        actual = page.screenshot(full_page=False, **options)
+    else:
+        actual = locator.screenshot(**options)
 
     baseline = _platform_dir() / f"{name}-{viewport}.png"
     update = os.environ.get("ATLAS_UPDATE_BASELINES") == "1"
