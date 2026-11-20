@@ -3131,7 +3131,7 @@
                 <summary data-i18n="Export animation">Export animation</summary>
                 <p class="side-note" data-i18n="Replay the kept Deep Time eras. If fewer eras exist than requested frames, every kept era is used. Large histories sample across the full span.">Replay the kept Deep Time eras. If fewer eras exist than requested frames, every kept era is used. Large histories sample across the full span.</p>
                 <div class="animation-export-options">
-                  <label data-i18n="Format">Format <select id="history-animation-export-format" data-animation-format><option value="gif" data-i18n="GIF loop">GIF loop</option><option value="mp4" data-i18n="MP4 video">MP4 video</option><option value="webm" data-i18n="WebM video">WebM video</option></select></label>
+                  <label data-i18n="Format">Format <select id="history-animation-export-format" data-animation-format><option value="gif" data-i18n="GIF loop">GIF loop</option><option value="webp" data-i18n="Animated WebP">Animated WebP</option><option value="mp4" data-i18n="MP4 video">MP4 video</option><option value="webm" data-i18n="WebM video">WebM video</option></select></label>
                   <label data-i18n="Map">Map <select id="history-animation-export-view"><option value="climate" data-i18n="Climate">Climate</option><option value="rock-age" data-i18n="Rock age">Rock age</option><option value="elevation" data-i18n="Height">Height</option><option value="plates" data-i18n="Plates|tectonic">Plates</option><option value="shaped-by" data-i18n="Last shaped by">Last shaped by</option><option value="fossils" data-i18n="Fossils">Fossils</option><option value="ores" data-i18n="Ore belts">Ore belts</option></select></label>
                   <label data-i18n="Width">Width <select id="history-animation-export-width" data-animation-width><option value="640">640 px</option><option value="960" selected>960 px</option><option value="1280">1280 px</option></select></label>
                   <label data-i18n="Frames">Frames <input id="history-animation-export-frames" data-animation-frames type="number" min="4" max="96" value="24" step="1"></label>
@@ -3290,6 +3290,9 @@
                 <button id="btn-place-finder" class="world-task-button" type="button"
                         aria-haspopup="dialog" aria-controls="place-finder" title="Find named places by geography and keep shortlists" data-i18n-attrs="title">
                   <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="Find places">Find places</span>
+                </button>
+                <button id="btn-map-chronicle" class="world-task-button" type="button" data-open-tab="chronicle" aria-controls="tab-chronicle" aria-label="Chronicle" data-i18n-attrs="aria-label">
+                  <svg class="icon" aria-hidden="true"><use href="#i-deep-time"/></svg><span data-i18n="Chronicle">Chronicle</span>
                 </button>
                 <button id="btn-open-sculptor"
                         class="btn btn-ghost btn-sm workbench-toggle"
@@ -5791,7 +5794,7 @@
                 <summary data-i18n="Export animation">Export animation</summary>
                 <p class="side-note" data-i18n="Loop the selected layer and ice edge through the saved seasons. Weather frames are seasonal blends; wind particles and individual storms are outside this loop.">Loop the selected layer and ice edge through the saved seasons. Weather frames are seasonal blends; wind particles and individual storms are outside this loop.</p>
                 <div class="animation-export-options">
-                  <label data-i18n="Format">Format <select id="weather-animation-export-format" data-animation-format><option value="gif" data-i18n="GIF loop">GIF loop</option><option value="mp4" data-i18n="MP4 video">MP4 video</option><option value="webm" data-i18n="WebM video">WebM video</option></select></label>
+                  <label data-i18n="Format">Format <select id="weather-animation-export-format" data-animation-format><option value="gif" data-i18n="GIF loop">GIF loop</option><option value="webp" data-i18n="Animated WebP">Animated WebP</option><option value="mp4" data-i18n="MP4 video">MP4 video</option><option value="webm" data-i18n="WebM video">WebM video</option></select></label>
                   <label data-i18n="Width">Width <select id="weather-animation-export-width" data-animation-width><option value="640">640 px</option><option value="960" selected>960 px</option><option value="1280">1280 px</option></select></label>
                   <label data-i18n="Frames">Frames <input id="weather-animation-export-frames" data-animation-frames type="number" min="4" max="48" value="24" step="1"></label>
                   <label data-i18n="Frames / second">Frames / second <input id="weather-animation-export-fps" data-animation-fps type="number" min="1" max="12" value="6" step="1"></label>
@@ -7674,6 +7677,8 @@
                   <button type="button" id="chronicle-undo" class="btn btn-ghost btn-sm" disabled data-i18n="Undo">Undo</button>
                   <button type="button" id="chronicle-redo" class="btn btn-ghost btn-sm" disabled data-i18n="Redo">Redo</button>
                 </span>
+                <button type="button" data-chronicle-step="-1" class="btn btn-ghost btn-sm" data-i18n="Previous">Previous</button>
+                <button type="button" data-chronicle-step="1" class="btn btn-ghost btn-sm" data-i18n="Next">Next</button>
                 <button type="button" id="chronicle-play" class="btn btn-primary btn-sm" disabled data-i18n="▶ Play">▶ Play</button>
                 <label data-i18n="Show lasting events from earlier eras"><input id="chronicle-cumulative" type="checkbox" checked> Show lasting events from earlier eras</label>
                 <label class="chronicle-scale" data-i18n="Read by">Read by <select id="chronicle-scale" aria-label="Read the chronicle by era or by year" data-i18n-attrs="aria-label">
@@ -7744,7 +7749,7 @@
                 <p class="side-note" data-i18n="Replay the realms’ growth from their seats over Chronicle’s saved growth years, or the borders this history branch records year by year: its accepted Living History run and its dated conquests, with each year’s events beneath.">Replay the realms’ growth from their seats over Chronicle’s saved growth years, or the borders this history branch records year by year: its accepted Living History run and its dated conquests, with each year’s events beneath.</p>
                 <div class="animation-export-options">
                   <label data-i18n="Replay">Replay <select id="realm-animation-export-kind" data-animation-kind><option value="realm-growth" data-i18n="Realm growth">Realm growth</option><option value="chronicle-borders" data-i18n="Chronicle borders">Chronicle borders</option></select></label>
-                  <label data-i18n="Format">Format <select id="realm-animation-export-format" data-animation-format><option value="gif" data-i18n="GIF loop">GIF loop</option><option value="mp4" data-i18n="MP4 video">MP4 video</option><option value="webm" data-i18n="WebM video">WebM video</option></select></label>
+                  <label data-i18n="Format">Format <select id="realm-animation-export-format" data-animation-format><option value="gif" data-i18n="GIF loop">GIF loop</option><option value="webp" data-i18n="Animated WebP">Animated WebP</option><option value="mp4" data-i18n="MP4 video">MP4 video</option><option value="webm" data-i18n="WebM video">WebM video</option></select></label>
                   <label data-i18n="Width">Width <select id="realm-animation-export-width" data-animation-width><option value="640">640 px</option><option value="960" selected>960 px</option><option value="1280">1280 px</option></select></label>
                   <label data-i18n="Frames">Frames <input id="realm-animation-export-frames" data-animation-frames type="number" min="4" max="96" value="24" step="1"></label>
                   <label data-i18n="Frames / second">Frames / second <input id="realm-animation-export-fps" data-animation-fps type="number" min="1" max="12" value="6" step="1"></label>

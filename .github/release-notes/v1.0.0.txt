@@ -1534,7 +1534,9 @@ since Delta V16.
   villages grow by the region's roads the same way.
 
 ## Writing, lore and history
-- The Manuscript journey calendar compares scene dates with seasonal travel times,
+
+- Step through the Chronicle map one era or year at a time. Export saved
+  history as an animated WebP or GIF with dated borders, towns, routes and events.- The Manuscript journey calendar compares scene dates with seasonal travel times,
   flags the first impossible arrival and lets you mark intentional exceptions.
 
 - The web of relations keeps the name you are typing for a new tie when

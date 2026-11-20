@@ -1121,6 +1121,8 @@
         const savedTools = element('div', 'world-task-saved-tools');
         if (savedViews) savedTools.appendChild(savedViews);
         if (finder) savedTools.appendChild(finder);
+        const chronicle = node('btn-map-chronicle');
+        if (chronicle) savedTools.appendChild(chronicle);
         rail.appendChild(savedTools);
         const children = element('button', 'hud-action');
         children.id = 'btn-saved-child-maps';

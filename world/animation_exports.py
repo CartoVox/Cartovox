@@ -21,7 +21,7 @@ from .ui_text import Text
 MAX_FRAMES = 96
 WIDTHS = (640, 960, 1280)
 KINDS = ("deep-time", "realm-growth", "weather-year", "chronicle-borders")
-FORMATS = ("gif", "mp4", "webm")
+FORMATS = ("gif", "webp", "mp4", "webm")
 #: The longest event line a Chronicle frame prints beneath its year.
 MAX_SUBTITLE = 140
 
@@ -60,7 +60,7 @@ def prepare(source_dir, output_root, animation_id, body) -> AnimationSpec:
     kind = str(body.get("kind") or "")
     fmt = str(body.get("format") or "gif")
     if kind not in KINDS or fmt not in FORMATS:
-        raise ValueError("Choose Deep Time, realm growth, Chronicle borders or weather year, and GIF, MP4 or WebM.")
+        raise ValueError("Choose Deep Time, realm growth, Chronicle borders or weather year, and GIF, WebP, MP4 or WebM.")
     width = integer(body.get("width"), 960, 640, 1280, "Width")
     if width not in WIDTHS:
         raise ValueError("Choose 640, 960 or 1280 pixels wide.")
@@ -116,7 +116,10 @@ def prepare(source_dir, output_root, animation_id, body) -> AnimationSpec:
             from .historical_state import branch_id
             options = chronicle_years(source_dir, branch_id(body.get("branch") or "canon"), frames)
             frames = len(options["years"])
-            inputs += ("historical_map.json", "world_lore.json", *options.pop("state_files"))
+            from .travel_inputs import PLACE_INPUTS
+            from .transport_facts import FEATURE_INPUTS
+            inputs = tuple(dict.fromkeys((*inputs, "historical_map.json", "world_lore.json",
+                                         *PLACE_INPUTS, *FEATURE_INPUTS, *options.pop("state_files"))))
         else:
             from .historical_maps import load_historical_map
             from .historical_state import branch_id
@@ -153,13 +156,15 @@ def chronicle_years(source_dir, branch, frames):
     data = load_historical_map(source_dir, branch=branch)
     if data.get("branch_id") != branch:
         raise ValueError("The selected history branch is unavailable.")
-    events, span = [], []
+    events, marks, span = [], [], []
     for era in data.get("eras") or []:
         for event in era.get("events") or []:
             year = _event_year(event, era)
             if year is not None and _accepted(event):
                 events.append((year, str(event.get("title") or "")))
                 span.append(year)
+                if event.get("geometry", {}).get("coordinates"):
+                    marks.append((year, event["geometry"]))
     state_files = []
     key = data.get("state_key")
     if key:
@@ -176,7 +181,7 @@ def chronicle_years(source_dir, branch, frames):
     start, end = int(math.floor(min(span))), int(math.ceil(max(span)))
     years = sorted({int(round(value)) for value in np.linspace(start, end, frames)})
     events.sort()
-    return {"years": years, "branch": branch, "events": events[:2000], "state_files": state_files,
+    return {"years": years, "branch": branch, "events": events[:2000], "marks": marks[:2000], "state_files": state_files,
             "title": next((row["title"] for row in data.get("branches") or [] if row.get("id") == branch), branch)}
 
 
@@ -274,7 +279,7 @@ def source_frames(spec):
             rgb[visible & (realm == value)] = colour
         when = start + share * (end - start)
         yield caption(Image.fromarray(rgb), spec.width,
-                      f"Realm growth | year {when:g} | saved reach from seats {index + 1}/{spec.frames}")
+                      f"Realm growth | year {when:g} | inferred from saved reach {index + 1}/{spec.frames}")
 
 
 def _chronicle_frames(spec):
@@ -297,10 +302,12 @@ def _chronicle_frames(spec):
     # A realm is the colour the map gives it, found by its name.
     by_name = {row["name"]: row["colour"] for row in world_realms(str(spec.source_dir))}
     years, events = spec.options["years"], spec.options["events"]
+    # Summary-less worlds still have authored event locations and may have
+    # an accepted snapshot. They have no current settlement catalogue.
+    places = None if (Path(spec.source_dir) / "world_summary.json").is_file() else []
     previous = None
     for index, year in enumerate(years):
-        # Only the borders are drawn, so no places are read.
-        state = HistoricalState(str(spec.source_dir), year, spec.options["branch"], places=[])
+        state = HistoricalState(str(spec.source_dir), year, spec.options["branch"], places=places)
         if state.metadata.get("status") == "unavailable":
             raise ValueError(state.metadata.get("note") or "The Chronicle's dated state is unavailable.")
         owners, known = state.realm_grid(height, width)
@@ -314,9 +321,47 @@ def _chronicle_frames(spec):
         subtitle = " · ".join(happened[-4:])
         if len(happened) > 4:
             subtitle = f"+{len(happened) - 4} · " + subtitle
+        picture = Image.fromarray(rgb)
+        draw = ImageDraw.Draw(picture)
+
+        def point(lon, lat):
+            return ((float(lon) + 180) * width / 360, (90 - float(lat)) * height / 180)
+
+        def line(segment, colour, stroke=1):
+            for a, b in zip(segment, segment[1:]):
+                x, y = point(*a[:2])
+                nx, ny = point(*b[:2])
+                if abs(x - nx) > width / 2:
+                    nx += width if nx < x else -width
+                for offset in (-width, 0, width):
+                    draw.line((x + offset, y, nx + offset, ny), fill=colour, width=stroke)
+
+        for route in state.routes:
+            geometry = route.get("geometry") or {}
+            coords = geometry.get("coordinates") or []
+            if geometry.get("type") == "LineString":
+                line(coords, "#e8c991")
+            elif geometry.get("type") == "MultiLineString":
+                for segment in coords:
+                    line(segment, "#e8c991")
+        for place in state.places.values():
+            if place.get("kind") == "settlement" and place.get("presence") == "present":
+                x, y = point(place["lon"], place["lat"])
+                draw.ellipse((x-2, y-2, x+2, y+2), fill="#f7edcf", outline="#1a2330")
+        for when, geometry in spec.options.get("marks", ()):
+            if when > year or (previous is not None and when <= previous):
+                continue
+            coords = geometry["coordinates"]
+            kind = geometry["type"]
+            if kind == "point" and len(coords) == 2:
+                x, y = point(*coords)
+                draw.polygon([(x, y-4), (x+4, y), (x, y+4), (x-4, y)], fill="#f49370")
+            elif kind in ("line", "area") and len(coords) >= 2:
+                line(coords + coords[:1] if kind == "area" else coords, "#f49370", 2)
         previous = year
-        yield caption(Image.fromarray(rgb), spec.width,
-                      f"Chronicle borders | year {year:g} | {spec.options['title']} {index + 1}/{len(years)}",
+        basis = "saved simulation" if state.snapshot else "recorded changes only"
+        yield caption(picture, spec.width,
+                      f"Chronicle | {year:g} | {basis} | {index + 1}/{len(years)}",
                       subtitle[:MAX_SUBTITLE * 2])
 
 
@@ -386,6 +431,22 @@ def export_animation(spec, *, progress=None, stop=None, protect=None):
             codec = encode_mp4(temporary / filename, frames(), spec.fps, check)
         elif spec.format == "webm":
             codec = encode_mp4(temporary / filename, frames(), spec.fps, check, codecs=("VP80", "VP90"))
+        elif spec.format == "webp":
+            codec = "webp"
+            palette_frames.extend(frames())
+            check()
+            if len(palette_frames) < 2:
+                raise ValueError("The animation needs at least two frames.")
+            palette_frames[0].save(temporary / filename, format="WEBP", save_all=True,
+                                  append_images=palette_frames[1:], duration=round(1000 / spec.fps),
+                                  loop=0, lossless=True)
+            with Image.open(temporary / filename) as saved:
+                if saved.n_frames < 2:
+                    raise ValueError("The animation needs at least two frames.")
+                for index in range(saved.n_frames):
+                    check()
+                    saved.seek(index)
+                    saved.load()
         else:
             for image in frames():
                 palette_frames.append(image.quantize(colors=256))

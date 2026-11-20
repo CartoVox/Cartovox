@@ -200,6 +200,7 @@
     "btn-lighting-preset": "MODE:render",
     "btn-lore-overlay": "MODE:tools",
     "btn-map-build-preview-close": "NESTED:map-viewport",
+    "btn-map-chronicle": "PERSISTENT",
     "btn-map-document-copy": "MODE:render",
     "btn-map-document-reopen": "MODE:render",
     "btn-map-document-restore": "MODE:render",

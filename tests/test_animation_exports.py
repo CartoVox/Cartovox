@@ -61,7 +61,7 @@ def spec(sources, kind="weather-year", fmt="gif", number=1, **options):
 
 
 @pytest.mark.parametrize("kind", animations.KINDS)
-@pytest.mark.parametrize("fmt", ["gif", "mp4", "webm"])
+@pytest.mark.parametrize("fmt", ["gif", "webp", "mp4", "webm"])
 def test_real_saved_animation_decodes_and_keeps_every_numerical_field(sources, kind, fmt):
     current = spec(sources, kind, fmt)
     archives = [sources[1] / "world_data.npz", sources[2] / "history_data.npz"]
@@ -72,7 +72,7 @@ def test_real_saved_animation_decodes_and_keeps_every_numerical_field(sources, k
     assert path.stat().st_size > 100
     assert "file=animation." + fmt in result["animation"]
     assert progress == sorted(progress) and progress[-1] == .95
-    if fmt == "gif":
+    if fmt in ("gif", "webp"):
         with Image.open(path) as image:
             assert image.n_frames == 4 and image.info["loop"] == 0
             # A Chronicle frame's caption band holds a line of events too.
@@ -105,6 +105,9 @@ def test_chronicle_borders_step_through_the_dated_years(sources):
     # The 120 x 60 test grid is drawn at its own size, centred under the band.
     rows = np.nonzero(held)[0]
     assert rows.size > 20 and rows.max() < 76 + (320 - 60) // 2 + 30
+    # The saved treaty's point is drawn on the final map itself.
+    image = np.asarray(frames[-1])
+    assert np.any(np.all(image[76:] == [244, 147, 112], axis=-1))
 
 
 def test_chronicle_borders_need_a_dated_change(sources):

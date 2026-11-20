@@ -954,7 +954,7 @@ function renderGrowthNote() {
   let text = '';
   if (now.missing) text = t('Rebuild this world to watch its realms grow.');
   else if (now.setting && now.reach !== null && now.reach !== undefined) {
-    text = t('Realms hold ground within {distance} of their seats; shaded ground is unclaimed.', {distance: formatKm(now.reach)});
+    text = t('Inferred borders. Realms hold ground within {distance} of their seats.', {distance: formatKm(now.reach)});
   } else if (now.setting && !now.pending) text = t('The realms stand at their borders.');
   el.growthNote.textContent = text;
   el.growthNote.classList.toggle('hidden', !text);
@@ -1835,6 +1835,15 @@ function setupChronicle() {
     markEventDraft();
     renderChronicleMap();
   });
+  document.querySelectorAll?.('[data-chronicle-step]').forEach(button => listen(button, 'click', () => {
+    if (!el.timeline || el.timeline.disabled) return;
+    const current = Number(el.timeline.value);
+    const next = Math.max(Number(el.timeline.min), Math.min(Number(el.timeline.max),
+      current + Number(button.dataset.chronicleStep)));
+    if (current === next) return;
+    el.timeline.value = String(next);
+    el.timeline.dispatchEvent(new Event('input'));
+  }));
   listen(el.timeline, 'input', () => {
     stopChroniclePlayback();
     if (byYear()) state.chronicleYear = Number(el.timeline.value);
