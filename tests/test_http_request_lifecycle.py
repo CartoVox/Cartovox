@@ -116,3 +116,86 @@ def test_a_drain_timeout_resumes_dispatch_without_removing_data():
             assert next_read.wait(3)
         finally:
             release.set()
+
+
+def test_recovery_fixture_outlives_browser_diagnostics_and_only_cleans_its_world(tmp_path):
+    import os
+    from pathlib import Path
+    import subprocess
+    import sys
+    import textwrap
+
+    repo = Path(__file__).resolve().parents[1]
+    trial = tmp_path / "test_recovery_order.py"
+    trial.write_text(textwrap.dedent("""
+        from contextlib import contextmanager
+        from types import SimpleNamespace
+
+        import pytest
+        from e2e import conftest as harness
+        from e2e.conftest import _recovery_world, recovery_page
+        from world import manager, trash
+
+        @pytest.fixture
+        def isolated_library():
+            pass
+
+        @pytest.fixture
+        def atlas_server(tmp_path, monkeypatch):
+            events = []
+            world = tmp_path / "worlds" / "world_recovery_fixture"
+            other = world.with_name("unrelated")
+            other.mkdir(parents=True)
+            entries = [{"world_id": "unrelated", "entry_id": "keep"}]
+            removed = harness._remove_fixture_tree
+
+            class Lifecycle:
+                @contextmanager
+                def quiesce(self):
+                    events.append("quiesce")
+                    yield
+
+            def build(world_id, *_args):
+                assert world_id == world.name
+                events.append("build")
+                world.mkdir()
+                (world / "fixture").write_text("owned world")
+                entries.append({"world_id": world_id, "entry_id": "remove"})
+
+            def remove(path):
+                assert events[-1] == "quiesce"
+                assert path == world
+                events.append("remove")
+                removed(path)
+
+            monkeypatch.setattr(harness, "_build_saved_fixture", build)
+            monkeypatch.setattr(harness, "_remove_fixture_tree", remove)
+            monkeypatch.setattr(manager, "rebuild_index", lambda: events.append("index"))
+            monkeypatch.setattr(trash, "list_trash", lambda: entries)
+            monkeypatch.setattr(trash, "delete_trash_entry", lambda entry: events.append(entry + "-trash"))
+            yield SimpleNamespace(data_root=tmp_path, request_lifecycle=Lifecycle(), events=events, world=world)
+
+            assert not world.exists() and other.is_dir()
+            assert events == ["quiesce", "index", "build", "browser", "reload", "journey",
+                              "capture", "close", "quiesce", "remove", "remove-trash", "index"]
+
+        @pytest.fixture
+        def atlas_page(atlas_server):
+            assert atlas_server.world.is_dir()
+            atlas_server.events.append("browser")
+            yield SimpleNamespace(reload=lambda: atlas_server.events.append("reload"))
+            # These represent the outer atlas_page's artifact capture and
+            # context.close(), both still able to inspect the recovery world.
+            assert atlas_server.world.is_dir()
+            atlas_server.events.extend(["capture", "close"])
+
+        def test_journey(recovery_page, atlas_server):
+            atlas_server.events.append("journey")
+    """))
+    env = dict(os.environ, PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTHONPATH=os.pathsep.join(
+        map(str, (repo, repo / "tests", repo / "tests" / "e2e"))))
+    env.pop("PYTEST_ADDOPTS", None)
+    env.pop("PYTEST_PLUGINS", None)
+    result = subprocess.run([sys.executable, "-B", "-m", "pytest", "-q", "-p", "no:cacheprovider",
+                             str(trial)], cwd=tmp_path, env=env, capture_output=True, text=True, timeout=20)
+    assert result.returncode == 0, result.stdout + result.stderr

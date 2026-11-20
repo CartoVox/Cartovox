@@ -572,32 +572,38 @@ def _build_saved_fixture(world_id: str, display_name: str,
 
 
 @pytest.fixture
-def recovery_page(atlas_page: AtlasBrowserPage) -> Iterator[AtlasBrowserPage]:
-    """Create one exact disposable world for destructive Library controls."""
+def _recovery_world(atlas_server: AtlasServer, isolated_library) -> Iterator[None]:
+    """Own the recovery world before the browser opens and after it closes."""
     from world.manager import rebuild_index
     from world.trash import delete_trash_entry, list_trash
 
     world_id = "world_recovery_fixture"
-    world_path = atlas_page.server.data_root / "worlds" / world_id
+    world_path = atlas_server.data_root / "worlds" / world_id
 
     def remove_recovery_state() -> None:
-        if world_path.exists():
-            shutil.rmtree(world_path)
-        for entry in list_trash():
-            if entry.get("world_id") == world_id:
-                delete_trash_entry(entry["entry_id"])
-        rebuild_index()
+        # A disconnected browser can still have a request finishing on the
+        # server. Drain it before touching the world, its trash or the index.
+        with atlas_server.request_lifecycle.quiesce():
+            if world_path.exists():
+                _remove_fixture_tree(world_path)
+            for entry in list_trash():
+                if entry.get("world_id") == world_id:
+                    delete_trash_entry(entry["entry_id"])
+            rebuild_index()
 
     remove_recovery_state()
     try:
-        _build_saved_fixture(
-            world_id, "Recovery Test World", "Recovery fixture baseline")
-        atlas_page.reload()
-        yield atlas_page
+        _build_saved_fixture(world_id, "Recovery Test World", "Recovery fixture baseline")
+        yield
     finally:
-        # A failed destructive journey must not poison the other viewport or
-        # any later smoke test. Both paths are inside the isolated temp root.
         remove_recovery_state()
+
+
+@pytest.fixture
+def recovery_page(_recovery_world, atlas_page: AtlasBrowserPage) -> AtlasBrowserPage:
+    """Run recovery controls on a world that outlives the page's diagnostics."""
+    atlas_page.reload()
+    return atlas_page
 
 
 @pytest.fixture(scope="session")
