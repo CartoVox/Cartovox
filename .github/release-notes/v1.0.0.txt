@@ -1495,6 +1495,9 @@ since Delta V16.
 
 ## Writing, lore and history
 
+- Undo or redo a world rename while its atlas labels refresh. The redraw
+  follows the world's current folder.
+
 - The Lore editor confirms saved changes while the map list is still loading.
 
 - Opening a dossier in the Manuscript World panel brings its title into

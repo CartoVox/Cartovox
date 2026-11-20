@@ -187,6 +187,35 @@ def test_saved_canon_awaits_new_map_catalog_before_redrawing(switch_world):
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_folder_rename_does_not_post_a_second_label_job():
+    result = _run("""
+      return (async () => {
+        const state = {activeWorldId: 'before', loreOverrides: {renames: {world: 'After'}},
+          activeWorldData: {summary: {names: {world: 'Before'}}}};
+        let catalogs = 0, redraws = 0;
+        globalThis.AtlasWorldFolder = {current: () => state.activeWorldId};
+        const controller = lore.create({state, document: {getElementById: () => null},
+          elements: {activeWorldTitle: {}}, setTimeout: () => {},
+          loadMapCatalog: async () => { catalogs++; },
+          refreshAtlasLabels: async () => { redraws++; },
+          fetch: async (url, options = {}) => {
+            if (options.method === 'PATCH') {
+              state.activeWorldId = 'after';
+              return {ok: true, json: async () => ({overrides: state.loreOverrides,
+                revision: 'r2', folder: {moved_from: 'before', world_id: 'after'}})};
+            }
+            if (url !== '/api/worlds/after') throw new Error(url);
+            return {ok: true, json: async () => ({name: 'After', manifest: {health: {maps_stale: true}},
+              summary: {names: {world: 'After'}, atlas_plates: [{variant: 'named'}]}})};
+          }});
+        const saved = await controller.save('rename', {record: false});
+        return {saved, catalogs, redraws, title: state.activeWorldData.name};
+      })();
+    """)
+    assert result == {'saved': True, 'catalogs': 1, 'redraws': 0, 'title': 'After'}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_world_switch_during_name_refresh_cannot_redraw_the_next_world():
     result = _run("""
       return (async () => {

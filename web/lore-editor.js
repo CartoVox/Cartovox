@@ -675,6 +675,7 @@ async function pullLore(worldId) {
    completion. The window that saved the names draws them. */
 async function refreshWorldData({ redrawLabels = true, viewReady } = {}) {
   const worldId = state.activeWorldId;
+  const saveAtStart = saveCount;
   const previousNames = state.activeWorldData?.summary?.names;
   const res = await request(`/api/worlds/${worldId}`);
   const world = await res.json();
@@ -708,7 +709,7 @@ async function refreshWorldData({ redrawLabels = true, viewReady } = {}) {
   // All naming tools return here after saving. Start the existing cancellable
   // drawing job once for changed ink, not for ordinary prose saves or its own
   // completion refresh. Worlds with no drawn named sheets need no redraw.
-  if (redrawLabels && previousNames && world.manifest?.health?.maps_stale
+  if (redrawLabels && saveAtStart === saveCount && previousNames && world.manifest?.health?.maps_stale
       && JSON.stringify(previousNames) !== JSON.stringify(world.summary?.names)
       && (world.summary?.atlas_plates || []).some(plate =>
         String(plate.variant || 'named') !== 'unlabelled'
@@ -817,7 +818,9 @@ async function persist(control, saved = () => {}) {
         }
       };
       try {
-        await refreshWorldData({ viewReady: confirmSaved });
+        // When the folder moved, the save starts its label job on the new
+        // folder. Undo can already be moving it back as this view refreshes.
+        await refreshWorldData({ redrawLabels: !result.folder?.moved_from, viewReady: confirmSaved });
       } catch (error) {
         confirmSaved();
         if (current()) announceInteraction('failed', said, error.message);
