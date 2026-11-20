@@ -2703,7 +2703,8 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 }
 }
 
-#keyboard-map-control {
+@layer workspaces {
+#app #keyboard-map-control {
   position: absolute;
   inset-block-start: 56px;
   inset-inline-start: 50%;
@@ -2715,17 +2716,17 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   background: var(--dock-bg);
   color: var(--dock-ink);
 }
-#keyboard-map-control > summary {
+#app #keyboard-map-control > summary {
   box-sizing: border-box;
   min-block-size: 32px;
   cursor: pointer;
-  padding: 6px 12px 6px max(var(--space-5), 22px);
+  padding: 6px var(--space-3) 6px max(var(--space-5), 22px);
 }
 @media (max-width: 899px) {
-  #keyboard-map-control { inset-block-start: var(--world-drawer-top, 56px); }
+  #app #keyboard-map-control { inset-block-start: var(--world-drawer-top, 56px); }
 }
-#keyboard-map-control[open] { width: min(390px, calc(100% - 24px)); padding: 0 10px 8px; }
-#keyboard-map-help { margin: 5px 0; }
+#app #keyboard-map-control[open] { width: min(390px, calc(100% - 24px)); padding: 0 10px var(--space-2); }
+#keyboard-map-help { margin: var(--space-1) 0; }
 .keyboard-map-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #keyboard-map-reading { margin: 6px 0 0; }
 #keyboard-map-surface:focus { outline: 2px solid currentColor; outline-offset: 2px; }
@@ -2735,8 +2736,9 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   height: 22px;
   z-index: 17;
   translate: -50% -50%;
-  border: 2px solid white;
+  border: 2px solid var(--dock-ink);
   border-radius: 50%;
-  box-shadow: 0 0 0 2px #121212;
+  box-shadow: 0 0 0 2px var(--map-scrim);
   pointer-events: none;
+}
 }
