@@ -227,6 +227,9 @@ since Delta V16.
 
 ## Create
 
+- The Build map fills its column on short screens. A build started
+  from a candidate opens with that world's projected map, then replaces
+  it as the new terrain takes shape.
 - Your own search or build always comes first. Pressing Search candidates
   while a world's atlas plates are still drawing in the background (for
   about a minute and a half after the example world opens) starts the search

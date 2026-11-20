@@ -552,6 +552,30 @@
         return sharpCache.get(key)?.[targetWidth(selectedTier())] || null;
       }
 
+      function openingImageFor(world) {
+        if (!world) return null;
+        const sharp = node('create-choose-sharp');
+        const readySharp = () => {
+          const detail = detailFor(world);
+          return detail?.thumbnail && sharp?.complete && sharp.naturalWidth
+            && !sharp.hidden && sharp.getAttribute('src') === detail.thumbnail;
+        };
+        if (readySharp()) return { image: sharp };
+        const card = node('create-choose-image');
+        if (!world.thumbnail || !card?.complete || !card.naturalWidth
+            || card.hidden || card.getAttribute('src') !== world.thumbnail) return null;
+        return {
+          image: card,
+          refine(callback) {
+            const loaded = () => {
+              if (readySharp()) callback(sharp);
+            };
+            sharp?.addEventListener('load', loaded);
+            return () => sharp?.removeEventListener('load', loaded);
+          },
+        };
+      }
+
       function checkText(check) {
         if (check?.actual) return String(check.actual);
         const value = Number(check?.value);
@@ -1172,6 +1196,7 @@
         sharpen,
         sharpFor,
         previewImageFor,
+        openingImageFor,
         detailFor,
         changedChecks,
         spreadAxes,

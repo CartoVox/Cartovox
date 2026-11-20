@@ -100,6 +100,8 @@
       /* A frame of the world as it is being built. The same stage can be
          reported by several polls, so the image is only re-fetched when the
          file it points at actually changes. */
+      const candidateFrameUrls = [];
+      let stopCandidateRefinement = null;
       let shownPreview = '';
       let shownStage = '';
 
@@ -162,6 +164,8 @@
         if (key === shownPreview && stage === shownStage) return;
         // Towns, roads and names keep the last picture up under their own
         // caption (world/live_preview.py): only the words change.
+        stopCandidateRefinement?.();
+        stopCandidateRefinement = null;
         const samePicture = key === shownPreview;
         shownPreview = key;
         shownStage = stage;
@@ -185,15 +189,37 @@
          the candidate card the author chose, or the world being rebuilt as
          the Library shows it (a region world's region). A new world with
          neither opens on the moving sea (build-stage-forming). */
-      function openingPicture(worldId, kind, candidate) {
+      function openingCandidatePicture(version) {
+        const source = context.openingCandidateImage?.();
+        if (!source || !doc.createElement || !win.URL?.createObjectURL) return;
+        let attempt = 0;
+        const paint = image => {
+          try {
+            const canvas = doc.createElement('canvas');
+            if (!win.AtlasMapProjection?.paintEqualEarthPreview(canvas, image)) return;
+            const requested = ++attempt;
+            canvas.toBlob?.(blob => {
+              if (!blob || !initialized || version !== operationVersion || requested !== attempt
+                  || !state.isGenerating || shownPreview
+                  || elements.generationModal?.classList?.contains('is-revealed')) return;
+              const url = win.URL.createObjectURL(blob);
+              candidateFrameUrls.push(url);
+              stagePicture(url, t('The candidate you chose'));
+            }, 'image/webp', .94);
+          } catch (_) {
+            // A decorative picture must never delay or cancel generation.
+          }
+        };
+        paint(source.image);
+        stopCandidateRefinement = source.refine?.(image => {
+          stopCandidateRefinement?.();
+          stopCandidateRefinement = null;
+          paint(image);
+        });
+      }
+
+      function openingPicture(worldId, kind) {
         if (!presentation.describe({ kind }).reveal) return;
-        const pool = [...(Array.isArray(state.candidateWorlds) ? state.candidateWorlds : []),
-          ...(Array.isArray(state.candidateVariations) ? state.candidateVariations : [])];
-        const card = candidate ? pool.find(item => Number(item?.seed) === Number(candidate.seed)) : null;
-        if (card?.thumbnail) {
-          stagePicture(String(card.thumbnail), t('The candidate you chose'));
-          return;
-        }
         const world = worldId ? (state.savedWorlds || []).find(row => row?.id === worldId) : null;
         if (!world || world.project_status === 'generating') return;
         const id = encodeURIComponent(world.id);
@@ -243,6 +269,9 @@
           under.removeAttribute?.('src');
         }
         node('generation-preview-image')?.removeAttribute?.('src');
+        stopCandidateRefinement?.();
+        stopCandidateRefinement = null;
+        for (const url of candidateFrameUrls.splice(0)) win.URL?.revokeObjectURL?.(url);
         if (firstFrameUrl) win.URL?.revokeObjectURL?.(firstFrameUrl);
         firstFrameUrl = '';
         const time = node('build-time-left');
@@ -785,9 +814,9 @@
         hideLivePreview();
         elements.generationModal?.classList?.remove('hidden');
         presentJob({ kind: 'generation', status: 'running' });
-        // The chosen candidate's card is the first picture: the world it
-        // promised, which the build's own pictures then replace.
-        openingPicture(null, 'generation', candidate);
+        // Start with the chosen candidate in the same projection as the
+        // simulated frames that will replace it. Direct builds wait for relief.
+        if (candidate && !imported) openingCandidatePicture(version);
         if (elements.generationModal) {
           elements.generationModal.dataset.interactionState = 'loading';
         }
@@ -903,7 +932,7 @@
         hideLivePreview();
         elements.generationModal?.classList?.remove('hidden');
         presentJob({ kind, status: 'running', world_id: worldId });
-        openingPicture(worldId, kind, null);
+        openingPicture(worldId, kind);
         setRevealTime({ status: 'running' });
         if (elements.generationModal) {
           elements.generationModal.dataset.interactionState = 'loading';
@@ -952,7 +981,7 @@
         if (options.reveal) {
           hideLivePreview();
           elements.generationModal?.classList?.remove('hidden');
-          openingPicture(worldId, options.kind || 'generation', null);
+          openingPicture(worldId, options.kind || 'generation');
         } else {
           // Keep a saved picture until replaced, but reset live frame identity
           // even when the next job is rebuilding the same world.

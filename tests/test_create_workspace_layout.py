@@ -1924,6 +1924,9 @@ def test_choose_fits_the_laptop_without_the_sheet_scrolling(browser):
         page.wait_for_function("document.getElementById('create-choose').dataset.preview === 'sharp'")
         scroll = _scrolls(page)
         assert not scroll["sheet"] and not scroll["stage"]
+        picture = _rect(page, ".create-choose-map")
+        column = _rect(page, ".create-build-preview")
+        assert picture["width"] >= column["width"] - 18
         page.locator("#create-choose-neighbours").scroll_into_view_if_needed()
         picture, strip = _rect(page, ".create-choose-map"), _rect(page, "#create-choose-neighbours")
         foot = _rect(page, "#create-stage-build > .create-stage-foot")

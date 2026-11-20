@@ -957,6 +957,49 @@ def test_a_generated_world_takes_the_name_typed_on_the_build_step(typed, expecte
 
 # --- the build reveal (1.0 polish 2C) ------------------------------------
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_reveal_refines_the_pinned_candidate_but_never_replaces_real_relief():
+    result = _run("""
+      for (const id of ['generation-preview', 'generation-preview-image', 'generation-preview-under'])
+        nodes[id] = node(id);
+      const draw = [], encodes = [], revoked = [];
+      let refine, stopped = 0;
+      const createElement = document.createElement;
+      document.createElement = tag => tag === 'canvas'
+        ? {toBlob(callback) {encodes.push(callback);}} : createElement(tag);
+      const window = {
+        AtlasMapProjection: {paintEqualEarthPreview(canvas, source) {draw.push(source); return true;}},
+        URL: {createObjectURL: blob => 'blob:' + blob, revokeObjectURL: url => revoked.push(url)},
+      };
+      const state = {};
+      const controller = generationRunner.create({document, state, elements, window,
+        setInterval, clearInterval, seedValue: Number,
+        chosenCandidate: () => ({seed: 17}),
+        openingCandidateImage: () => ({image: 'pinned',
+          refine(callback) {refine = callback; return () => {stopped += 1;};}}),
+        fetch: async url => ({ok: true, json: async () => url === '/api/generate'
+          ? {world_id: 'built'} : {status: 'running', world_id: 'built',
+            live_preview: {stage: 'relief', file: 'previews/live-relief.png'}}}),
+      });
+      controller.init();
+      (async () => {
+        await controller.start(17, 'balanced');
+        const image = nodes['generation-preview-image'];
+        encodes[0]('projected-card');
+        const first = image.src;
+        refine('selected-tier');
+        await timerCallbacks.get(2)();
+        encodes[1]('projected-sharp');
+        process.stdout.write(JSON.stringify({first, last: image.src, draw, stopped, revoked}));
+      })();
+    """)
+    assert result["first"] == "blob:projected-card"
+    assert result["last"].startswith("/api/worlds/built/file/previews/live-relief.png?")
+    assert result["draw"] == ["pinned", "selected-tier"]
+    assert result["stopped"] == 1
+    assert result["revoked"] == []
+
+
 def _presentation(script):
     module = (WEB / "job-presentation.js").as_posix()
     source = f"const p=require({json.dumps(module)});\n{script}"

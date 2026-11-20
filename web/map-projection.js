@@ -596,6 +596,29 @@
     const point = fromFraction(active, fx, fy);
     return point ? { lon: wrapLongitude(point.lon + centre), lat: point.lat } : point;
   }
+  /* Project a decoded north-up, 2:1 world preview. At any Equal Earth
+     latitude longitude is linear, so one scanline can use the shared
+     inverse for latitude and the left limb for its horizontal span. */
+  function paintEqualEarthPreview(canvas, image) {
+    const width = image.naturalWidth;
+    const height = image.naturalHeight;
+    if (!image.complete || width < 2 || width !== 2 * height) return false;
+    const projection = 'equal-earth';
+    canvas.width = width;
+    canvas.height = Math.round(width / PROJECTIONS[projection].aspect);
+    const context = canvas.getContext('2d');
+    if (!context) return false;
+    context.imageSmoothingQuality = 'high';
+    for (let y = 0; y < canvas.height; y += 1) {
+      const point = fromFraction(projection, .5, (y + .5) / canvas.height);
+      if (!point) continue;
+      const left = width * toFraction(projection, -180, point.lat).x;
+      const sourceY = Math.min(height - 1, Math.max(0, height * (90 - point.lat) / 180 - .5));
+      context.drawImage(image, 0, sourceY, width, 1, left, y, width - 2 * left, 1);
+    }
+    return true;
+  }
+
   function describe(id) {
     const projection = normalise(id);
     return { id: projection, ...PROJECTIONS[base(projection)], ...(isTurned(projection) ? { turn: 'fewest-cuts' } : {}) };
@@ -605,6 +628,6 @@
     PROJECTIONS, IDS, normalise, base, isTurned, toFraction, fromFraction, describe,
     setActive, activeId, isActive, activeToFraction, activeFromFraction,
     setCentre, centreLongitude, canTurn, wrapLongitude, turnHint,
-    outlines, activeOutlines,
+    outlines, activeOutlines, paintEqualEarthPreview,
   };
 }));

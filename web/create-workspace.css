@@ -5914,6 +5914,16 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 }
 }
 
+@media (min-width: 900px) and (max-width: 1500px) and (max-height: 800px) {
+@layer workspaces {
+  /* On a short screen the map fills its column. The strip and globe
+     remain reachable by scrolling the preview pane. */
+  :where(body.create-workspace-ready) #tab-explorer .create-build-preview .create-choose-map {
+    width: 100%;
+  }
+}
+}
+
 @layer workspaces {
 
 /* Import/Draw · Candidates ---------------------------------------------------

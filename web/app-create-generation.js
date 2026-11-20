@@ -144,6 +144,8 @@
             services.createGenerationControlsDomain.chosenSeed() === null
               ? null : state.candidateSelected }),
           chosenCandidate,
+          openingCandidateImage: () => services.candidateViewDomain.openingImageFor?.(
+            services.candidateResultsDomain.findCandidate(state.candidateSelected)),
           rememberGenerationRecipe: actions.rememberGenerationRecipe,
           setGenerationRecipeNote: actions.setGenerationRecipeNote,
           collectAtlasOptions,

@@ -34,6 +34,27 @@ def _run(script):
     return json.loads(result.stdout)
 
 
+def test_a_candidate_preview_maps_latitude_and_keeps_the_equal_earth_limb():
+    result = _run("""
+      const rows = [];
+      const canvas = { getContext: () => ({drawImage: (_, ...row) => rows.push(row)}) };
+      const image = {complete: true, naturalWidth: 720, naturalHeight: 360};
+      const painted = projection.paintEqualEarthPreview(canvas, image);
+      const middle = rows[Math.floor(canvas.height / 2)];
+      return {painted, size: [canvas.width, canvas.height], top: rows[0],
+        middle, bottom: rows.at(-1),
+        rejected: projection.paintEqualEarthPreview(canvas, {...image, naturalHeight: 720})};
+    """)
+    assert result["painted"] and not result["rejected"]
+    assert result["size"] == [720, 350]
+    top, middle, bottom = (result[key] for key in ("top", "middle", "bottom"))
+    assert 0 <= top[1] < 20 < middle[1] < 181 < bottom[1] <= 359
+    assert top[4] == pytest.approx(bottom[4])
+    assert top[4] > 100 and middle[4] < 1
+    assert top[6] == pytest.approx(720 - 2 * top[4])
+    assert all(row[3] == row[7] == 1 for row in (top, middle, bottom))
+
+
 def test_the_lens_is_off_by_default_and_every_helper_follows_it_when_on():
     result = _run("""
       const rect = { left: 100, top: 50, width: 1000, height: 500 };
