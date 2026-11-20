@@ -5,6 +5,9 @@ order they were made, and taking an edit away gives both maps their bytes
 back."""
 
 import json
+from pathlib import Path
+import shutil
+import subprocess
 
 import numpy as np
 import pytest
@@ -17,6 +20,106 @@ from world import continents as cn
 from world.sphere import Grid
 
 RADIUS = 6100.0
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node is required to exercise browser modules")
+def test_a_sculpt_rebuild_completes_on_its_reopened_home_region():
+    script = r"""
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const [sculptFile, mapsFile] = process.argv.slice(1);
+const sculpt = fs.readFileSync(sculptFile, 'utf8');
+const maps = fs.readFileSync(mapsFile, 'utf8');
+function sections(source, first, last) {
+  const start = source.indexOf(first);
+  const end = source.indexOf(last, start + first.length);
+  assert.ok(start >= 0 && end > start);
+  return source.slice(start, end);
+}
+const scenario = new Function('mode', `
+  return (async () => {
+    const old = {home: true, worldId: 'world', region: 'home', level: 'standard'};
+    const other = {...old, home: false, region: 'another'};
+    const state = {activeWorldId: 'world'};
+    const world = {id: 'world', region_world: {region: 'home', level: 'standard',
+      status: 'rebuild_needed', built: false}};
+    const build = {kind: 'region_map'};
+    const events = [];
+    let open = old, openRequest = 0, openingHome = null, homeRegion = null, homeChip = null;
+    let updates = 0, starts = 0, opens = 0;
+    let worldJob, regionJob;
+    const appState = () => state;
+    const t = value => value;
+    const say = () => {};
+    const words = () => ({done: 'done'});
+    const isDisc = () => false;
+    const close = () => { openRequest += 1; open = null; };
+    const openRegion = async () => {
+      opens += 1;
+      open = {...old, info: {status: 'generated', revision: String(opens)}};
+      return true;
+    };
+    const getJson = async (_url, options) => {
+      assert.equal(options.method, 'POST');
+      starts += 1;
+      return {ok: true, body: {status: 'started'}};
+    };
+    const bridge = () => ({
+      pollGenerationLogs(_id, callbacks) {
+        if (callbacks.kind === build.kind) regionJob = callbacks;
+        else worldJob = callbacks;
+      },
+      reloadWorld() {
+        state.activeWorldData = {...world, region_world: {...world.region_world, built: true, status: 'ready'}};
+        assert.equal(openHome(state.activeWorldData), openingHome.promise);
+      },
+    });
+    const doc = {dispatchEvent: ({type, detail}) => events.push({type, detail})};
+    const win = {CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } }};
+    const panel = {dataset: {}};
+    const stage = new Map();
+    const viewer = {waitForHome: subject => matchesHome(subject, openingHome) ? openingHome.promise : null,
+      stage: () => ({setAttribute: (key, value) => stage.set(key, value)})};
+    const current = () => open;
+    const worldSettled = async () => {};
+    const bringUpToDate = () => { throw Error('home gets only one regional build'); };
+    ${sections(maps, '    function matchesHome(', '    function init(')}
+    ${sections(sculpt, '    async function rebuilt(', '    /* The rebuilt world')}
+    ${sections(sculpt, '    function markUpdated(', '    async function apply(')}
+    const operations = mode === 'apply-and-undo' ? 2 : 1;
+    for (let operation = 0; operation < operations; operation += 1) {
+      worldJob = null;
+      regionJob = null;
+      const repaired = rebuilt(open);
+      const home = openHome(world);
+      assert.equal(openHome(world), home);
+      worldJob.onComplete();
+      for (let i = 0; i < 6; i += 1) await Promise.resolve();
+      assert.ok(regionJob);
+      if (mode === 'navigate') { open = other; openRequest += 1; }
+      if (mode === 'fail') regionJob.onFailure();
+      else regionJob.onComplete();
+      await repaired;
+    }
+    return {starts, opens, updates, shown: open.region,
+      marker: stage.get('data-updated') ?? null, events};
+  })();
+`);
+(async () => {
+  const event = {type: 'cartovox:region-updated', detail: {worldId: 'world'}};
+  const repaired = await scenario('apply-and-undo');
+  assert.deepEqual(repaired, {starts: 2, opens: 2, updates: 2, shown: 'home', marker: '2',
+    events: [event, event]});
+  const away = await scenario('navigate');
+  assert.deepEqual(away, {starts: 1, opens: 0, updates: 0, shown: 'another', marker: null, events: []});
+  const failed = await scenario('fail');
+  assert.deepEqual(failed, {starts: 1, opens: 0, updates: 0, shown: 'home', marker: null, events: []});
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    web = Path(__file__).resolve().parents[1] / "web"
+    result = subprocess.run(["node", "-e", script, str(web / "continent-sculpt.js"),
+                             str(web / "continent-maps.js")], capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, result.stderr
 
 
 def _stroke(lat, lon, tool="raise", **extra):

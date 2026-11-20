@@ -1843,6 +1843,7 @@
     /* The rebuild started: followed to its end, then the map brought up to
        date with it. */
     async function rebuilt(open) {
+      const previousUpdates = updates;
       say(isDisc(open) ? t('Rebuilding the disc with the edit…') : t('Rebuilding the world with the edit…'));
       const finished = await new Promise(resolve => {
         if (!bridge().pollGenerationLogs) { resolve(false); return; }
@@ -1852,8 +1853,17 @@
       });
       if (!finished) { say(t('The world was not rebuilt; nothing changed.')); return false; }
       await worldSettled();
-      if (current() !== open) return true;
-      await bringUpToDate(open);
+      const homeOpening = viewer.waitForHome?.(open);
+      if (homeOpening && !await homeOpening) return true;
+      const shown = current();
+      if (shown === open) await bringUpToDate(open);
+      else if (open.home && shown?.home && shown.worldId === open.worldId
+          && shown.region === open.region && shown.level === open.level
+          && shown.info?.status === 'generated' && updates === previousUpdates) {
+        // The world's normal reopen has already built these tiles. Finish
+        // the sculpt on that replacement without asking it to build again.
+        markUpdated(shown);
+      }
       return true;
     }
 
@@ -1905,21 +1915,27 @@
         viewer.holdTiles?.(false);
         viewer.followUpdate?.(true);
         await new Promise(resolve => {
-          bridge().pollGenerationLogs?.(open.worldId, {
+          if (!bridge().pollGenerationLogs) { resolve(); return; }
+          bridge().pollGenerationLogs(open.worldId, {
             kind,
             onComplete: () => { built = true; resolve(); }, onFailure: resolve, onCancel: resolve,
           });
         });
         viewer.followUpdate?.(false);
+        if (!built) return;
       }
       // Its tiles are written: the map may ask for them again.
       viewer.holdTiles?.(false);
       if (viewer.current() === open) {
-        await viewer.reload({ standing: body.status !== 'ready' });
+        if (!await viewer.reload({ standing: body.status !== 'ready' })) return;
         // The build dock's "ready · Open the map" would offer the map that
         // is already on screen, updated; a failure stays to be read.
         if (built && el('generation-dock')?.dataset.jobKind === kind) el('btn-dock-dismiss')?.click();
       }
+      if (viewer.current() === open) markUpdated(open);
+    }
+
+    function markUpdated(open) {
       updates += 1;
       if (panel) panel.dataset.updated = String(updates);
       viewer.stage()?.setAttribute('data-updated', String(updates));

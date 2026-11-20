@@ -872,6 +872,9 @@ since Delta V16.
 ## Editing a built world
 - When a rebuild finishes, its progress window shows the saved map without reopening a temporary picture.
 
+- Applying or undoing a home region’s terrain edit finishes when the
+  updated region reopens and its atlas reads the new ground.
+
 - The comparison draft list stays available while project documents
   are being saved.
 
