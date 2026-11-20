@@ -2653,9 +2653,13 @@ def _drawn(result: Mapping[str, Any], factor: int, *, marine_biomes=False) -> Di
                rivers=None)
     biome = out["biome_id"]
     if biome is not None:
-        out["biome_id"] = _drawn_classes(np.asarray(biome, dtype=np.int64), land, drawn_land,
-                                         sx, sy, nearest, origin=result.get("drawn_origin", (0, 0)),
-                                         columns=result.get("drawn_columns"), marine_biomes=marine_biomes)
+        drawn = _drawn_classes(np.asarray(biome, dtype=np.int64), land, drawn_land,
+                               sx, sy, nearest, origin=result.get("drawn_origin", (0, 0)),
+                               columns=result.get("drawn_columns"), marine_biomes=marine_biomes)
+        if marine_biomes:
+            out["biome_id"], out["marine_coverage"] = drawn
+        else:
+            out["biome_id"] = drawn
     for name in ("temperature_c", "precip_mm", "flow_accumulation_km2"):
         if out[name] is not None:
             out[name] = cubic(out[name]).astype(float)
@@ -2686,7 +2690,7 @@ def _carried(classes: np.ndarray, known: np.ndarray, steps: int = 3) -> np.ndarr
 
 def _drawn_classes(classes: np.ndarray, land: np.ndarray, drawn_land: np.ndarray,
                    sx: np.ndarray, sy: np.ndarray, nearest, origin=(0, 0),
-                   columns=None, *, marine_biomes=False) -> np.ndarray:
+                   columns=None, *, marine_biomes=False):
     """A window's classes on a plate drawn finer than its cells, their
     edges curves between cell centres as the World map's biome tiles draw
     theirs (world/map_tiles.py _smoothed_classes), not a staircase of
@@ -2707,7 +2711,8 @@ def _drawn_classes(classes: np.ndarray, land: np.ndarray, drawn_land: np.ndarray
         differs |= np.roll(np.roll(land, dy, 0), dx, 1) != land
     pixels = nearest(differs.astype(np.float32)) > 0.5
     if not pixels.any():
-        return drawn.astype(np.int16)
+        drawn = drawn.astype(np.int16)
+        return (drawn, None) if marine_biomes else drawn
     # Padded with its edge cells, so the sampler's wrap reads the edge.
     pad = 2
     padded = np.pad(classes, pad, mode="edge")
@@ -2720,12 +2725,16 @@ def _drawn_classes(classes: np.ndarray, land: np.ndarray, drawn_land: np.ndarray
         # coverage remains independent of which reef or shelf class wins.
         sea_edges = pixels & ~drawn_land
         values = np.unique(classes[~land])
+        coverage = None
         if sea_edges.any() and values.size > 1:
-            from .map_tiles import _marine_biome_edges, _marine_biome_sign
+            from .map_tiles import _marine_biome_edges, _marine_biome_sign, _marine_coverage
             offshore = _carried(classes, ~land)
-            signs = ((value, _marine_biome_sign(offshore == value, wrap=False)) for value in values)
+            signs = [(value, _marine_biome_sign(offshore == value, wrap=False)) for value in values]
             drawn[sea_edges] = _marine_biome_edges(drawn[sea_edges], signs,
                                                    sx[sea_edges], sy[sea_edges], wrap=False)
+            inside = sea_edges & ~(nearest(land) > 0.5)
+            coverage = _marine_coverage(drawn, signs, sx, sy, inside, wrap=False)
+        return drawn.astype(np.int16), coverage
     return drawn.astype(np.int16)
 
 
@@ -2749,8 +2758,15 @@ def _map_colours(style: str, drawn: Mapping[str, Any], land: np.ndarray,
         if include is not None:
             chosen[:] = False
             chosen[[BIOME_INDEX[key] for key in include if key in BIOME_INDEX]] = True
-        lit = BIOME_COLORS.astype(float)[classes] * (0.76 + 0.31 * shade)[..., None]
-        rgb = np.where(chosen[classes][..., None], lit, rgb)
+        palette = BIOME_COLORS.astype(float)
+        light = (0.76 + 0.31 * shade)[..., None]
+        neutral = rgb
+        rgb = np.where(chosen[classes][..., None], palette[classes] * light, neutral)
+        coverage = drawn.get("marine_coverage")
+        if coverage is not None:
+            at, votes = coverage
+            rgb[at] = sum(np.where(chosen[vote][..., None], palette[vote] * light[at], neutral[at])
+                          for vote in votes) / len(votes)
         lake = drawn.get("lake")
         if lakes and lake is not None:
             rgb = np.where(np.asarray(lake, dtype=bool)[..., None],

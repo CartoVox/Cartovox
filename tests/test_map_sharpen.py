@@ -813,6 +813,34 @@ def test_a_plate_wider_than_one_is_drawn_is_asked_for_in_its_parts_on_screen():
     assert result["cells"] == [[0, 192], [192, 385]]
 
 
+def test_sharpen_marine_coverage_keeps_land_and_the_disabled_key_neutral():
+    from world.biomes import BIOME_INDEX
+
+    yy, xx = np.indices((18, 24))
+    land = xx < 5
+    marine = np.where(xx <= 6 + yy // 2, BIOME_INDEX["reef"],
+                      np.where(xx <= 10 + yy // 2, BIOME_INDEX["shelf"], BIOME_INDEX["ocean"]))
+    fields = {"elevation": np.where(land, 500.0, -1300.0), "land": land,
+              "biome_id": np.where(land, BIOME_INDEX["temperate_forest"], marine)}
+    archive_bytes = fields["biome_id"].tobytes()
+    drawn = ds._drawn(fields, 6, marine_biomes=True)
+    at, votes = drawn["marine_coverage"]
+    assert not drawn["land"][at].any()
+    assert np.any(np.ptp(votes, axis=0))
+    assert set(np.unique(votes)) <= set(np.unique(marine))
+    shade = np.full(drawn["land"].shape, .8)
+
+    def colour(drawn, include=None):
+        return ds._map_colours("biomes", drawn, drawn["land"], drawn["elevation"], shade,
+                               include=include)
+
+    centre = {**drawn, "marine_coverage": None}
+    assert np.array_equal(colour(drawn)[drawn["land"]], colour(centre)[drawn["land"]])
+    assert np.any(colour(drawn)[at] != colour(centre)[at])
+    assert np.array_equal(colour(drawn, []), colour(centre, []))
+    assert fields["biome_id"].tobytes() == archive_bytes
+
+
 def test_a_plate_drawn_in_parts_is_the_plate_drawn_whole(tmp_path):
     """Each part, drawn from its own fine cells and a few beyond, is the
     whole plate's pixels there: its light, coast and class edges meet the

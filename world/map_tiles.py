@@ -68,7 +68,8 @@ BLEED = 2
 #: 21: thinner glacier margins and muted shelves following the drawn coast.
 #: 22: thematic coast ink and antialiased curved projection limbs.
 #: 23: Natural colour shore ink and traced language-family boundaries.
-VERSION = 23
+#: 24: subpixel coverage of shelf and reef class edges.
+VERSION = 24
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -978,14 +979,14 @@ def _edge_smoothed(source, name: str, field, cell_land, nearest, land, sx, sy, c
     return out
 
 
-def _coastal_biomes(source, classes, land, cell_land, sx, sy, scale, categorical):
+def _coastal_biomes(source, classes, land, cell_land, sx, sy, scale, categorical, *, coverage=False):
     """Paint the shore from each side's own biomes, with curved shelf and reef edges."""
     edges = categorical(_class_edge_cells(source, "biome_id", source.biome_id, cell_land)).astype(bool)
     cells_on_land = categorical(cell_land).astype(bool)
     sea_edge = ~land & edges
     land_edge = land & ~cells_on_land
     if not (sea_edge.any() or land_edge.any()):
-        return classes
+        return (classes, None) if coverage else classes
     with _LOCK:
         coast = getattr(source, "biome_coast", None)
         if coast is None:
@@ -998,13 +999,19 @@ def _coastal_biomes(source, classes, land, cell_land, sx, sy, scale, categorical
     ashore, marine = coast
     if land_edge.any():
         classes[land_edge] = categorical(ashore)[land_edge]
+    samples = None
     if sea_edge.any() and marine:
         x = np.broadcast_to(sx, land.shape)[sea_edge]
         y = np.broadcast_to(sy, land.shape)[sea_edge]
-        if _coastline.fractal_shows(scale):
-            x, y = _coastline.fractal_warp(x, y, source.columns, scale, salt=_coastline.FRACTAL_SALT)
-        classes[sea_edge] = _marine_biome_edges(classes[sea_edge], marine, x, y)
-    return classes
+        def warp(x, y):
+            return (_coastline.fractal_warp(x, y, source.columns, scale, salt=_coastline.FRACTAL_SALT)
+                    if _coastline.fractal_shows(scale) else (x, y))
+
+        classes[sea_edge] = _marine_biome_edges(classes[sea_edge], marine, *warp(x, y))
+        if coverage:
+            samples = _marine_coverage(classes, marine, sx, sy, sea_edge & ~cells_on_land,
+                                       warp=warp)
+    return (classes, samples) if coverage else classes
 
 
 def _marine_biome_sign(cells, *, wrap=True):
@@ -1024,6 +1031,39 @@ def _marine_biome_edges(nearest, signs, x, y, *, wrap=True):
         picked[weight > best] = value
         np.maximum(best, weight, out=best)
     return picked
+
+
+def _marine_coverage(classes, signs, sx, sy, pixels, *, wrap=True, warp=None):
+    """Four subpixel votes from the saved marine masks at a pixel's footprint."""
+    if len(signs) < 2 or not pixels.any():
+        return None
+    rows, columns = np.nonzero(pixels)
+    sx, sy = np.broadcast_to(sx, classes.shape), np.broadcast_to(sy, classes.shape)
+    x, y = sx[pixels], sy[pixels]
+    left, right = np.maximum(columns - 1, 0), np.minimum(columns + 1, classes.shape[1] - 1)
+    top, bottom = np.maximum(rows - 1, 0), np.minimum(rows + 1, classes.shape[0] - 1)
+    width = signs[0][1].shape[1]
+
+    def quarter(delta, span, periodic=False):
+        if periodic:
+            delta = (delta + width / 2) % width - width / 2
+        return delta * .25 / np.maximum(span, 1)
+
+    xx = quarter(sx[rows, right] - sx[rows, left], right - left, wrap)
+    xy = quarter(sx[bottom, columns] - sx[top, columns], bottom - top, wrap)
+    yx = quarter(sy[rows, right] - sy[rows, left], right - left)
+    yy = quarter(sy[bottom, columns] - sy[top, columns], bottom - top)
+    nearest = classes[pixels]
+    votes = []
+    for u, v in ((-1, -1), (-1, 1), (1, -1), (1, 1)):
+        sample_x, sample_y = x + u * xx + v * xy, y + u * yx + v * yy
+        if warp is not None:
+            sample_x, sample_y = warp(sample_x, sample_y)
+        votes.append(_marine_biome_edges(nearest, signs, sample_x, sample_y, wrap=wrap))
+    changed = np.any(np.asarray(votes) != nearest, axis=0)
+    if changed.any():
+        return (rows[changed], columns[changed]), [vote[changed] for vote in votes]
+    return None
 
 
 def _class_sampler(sx, sy, seed: int, columns: int, origin=(0.0, 0.0)):
@@ -1554,13 +1594,20 @@ def _draw(source, view: str, bounds: dict, options: dict):
         selected = set(options["include"] if options["include"] is not None
                        else (row["key"] for row in categories))
         classes = categorical(source.biome_id)
+        coverage = None
         if scale >= SMOOTH_CLASSES_FROM:
             classes = _edge_smoothed(source, "biome_id", source.biome_id, coast > 0, classes,
                                      land, sx, sy, categorical)
-            classes = _coastal_biomes(source, classes, land, coast > 0, sx, sy, scale, categorical)
+            classes, coverage = _coastal_biomes(
+                source, classes, land, coast > 0, sx, sy, scale, categorical, coverage=True)
         classes = classes_of(classes)
-        rgb = _paint_categories(rgb, shade, classes,
-                                categories, selected, land, view)
+        neutral = rgb
+        rgb = _paint_categories(neutral, shade, classes, categories, selected, land, view)
+        if coverage is not None:
+            at, votes = coverage
+            rgb[at] = sum(_paint_categories(neutral[at], shade[at], vote,
+                                            categories, selected, land[at], view)
+                          for vote in votes) / len(votes)
         rgb = _paint_lakes(rgb, _FieldBundle({"lake": lake,
                            "salt_pan": mask(source.salt_pan)}), options["lakes"])
         image = _lit(Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB"),

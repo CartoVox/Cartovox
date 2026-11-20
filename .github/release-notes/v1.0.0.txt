@@ -473,6 +473,7 @@ since Delta V16.
   the candidates grow to four across, and the side column gets more room.
 
 ## Maps and exports
+- Reef and shelf boundaries read more smoothly on Biomes and its sharpened view.
 
 - At close zoom, map names are easier to read and give way where the window
   edge would cut them off. Biomes draws rounder reef and shelf edges, and

@@ -530,6 +530,38 @@ def test_marine_biome_edges_round_the_steps_and_keep_every_cell_centre(wrap):
     assert classes.tobytes() == before
 
 
+def test_marine_coverage_joins_world_tiles_across_the_longitude_seam():
+    height, width = 12, 16
+    yi, xi = np.indices((height, width))
+    across_seam = (xi + 3) % width
+    field = np.where(across_seam <= yi // 2 + 1, 2,
+                     np.where(across_seam <= yi // 2 + 3, 3, 0)).astype(np.int16)
+    signs = [(value, map_tiles._marine_biome_sign(field == value)) for value in np.unique(field)]
+    sx, sy = np.meshgrid(np.arange(13.0, 19, 0.125), np.arange(1.0, 9, 0.125))
+    sx %= width
+
+    def render(sx, sy):
+        shape = sx.shape
+        nearest = map_tiles._marine_biome_edges(np.zeros(shape, dtype=np.int16), signs, sx, sy)
+        mask = np.ones(shape, dtype=bool)
+        mask[:2] = False
+        result = np.repeat(nearest[..., None], 4, axis=2)
+        coverage = map_tiles._marine_coverage(nearest, signs, sx, sy, mask)
+        if coverage is not None:
+            at, votes = coverage
+            result[at] = np.stack(votes, axis=-1)
+        assert np.array_equal(result[:2], np.repeat(nearest[:2, :, None], 4, axis=2))
+        return result
+
+    whole = render(sx, sy)
+    mid = sx.shape[1] // 2
+    left = render(sx[:, :mid], sy[:, :mid])
+    right = render(sx[:, mid:], sy[:, mid:])
+    assert np.array_equal(whole, np.concatenate((left, right), axis=1))
+    assert np.any(np.ptp(whole, axis=-1))
+    assert {0, 2, 3} == set(np.unique(whole))
+
+
 def test_edge_smoothing_only_the_pixels_beside_another_class_draws_the_same_classes():
     """``_edge_smoothed`` works only on the pixels of cells beside another
     class or the coast; every pixel comes out as smoothing them all."""
