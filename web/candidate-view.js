@@ -58,6 +58,7 @@
       const briefSignature = context.briefSignature || (() => '');
       const seedValue = context.seedValue || (() => null);
       const onSharp = context.onSharp || (() => {});
+      const strait = globalThis.AtlasCandidateStrait?.create({document: doc, fetch: request, inputs: generationInputs});
       const listeners = [];
       const sharpCache = new Map();
       let initialized = false;
@@ -1046,6 +1047,14 @@
         }
         renderNeighbours(kind === 'candidate' ? world : null);
         const key = sharpKeyFor(subject);
+        const shortlist = world?.preview?.resolution;
+        const detail = world && detailFor(world);
+        strait?.sync(subject?.candidate && subject.tier && world.inputs_hash
+          && Array.isArray(shortlist) && detail?.inputs_hash === world.inputs_hash
+          && detail?.preview?.tier === subject.tier
+          && detail.preview.resolution?.[0] > shortlist[0] && detail.preview.resolution?.[1] > shortlist[1]
+          ? {...subject, key, choice: subject.choice_id ?? subject.seed, shortlist,
+              hash: world.inputs_hash, preview: detail} : null, Boolean(subject?.candidate));
         if (key !== subjectKey) {
           subjectKey = key;
           // Another world (not another size of this one): its sizes'
@@ -1113,6 +1122,7 @@
       function init() {
         if (initialized) return controller;
         initialized = true;
+        strait?.init(listen);
         const grid = elements.seedGrid || node('seed-grid');
         listen(grid, 'pointerover', onCardOver);
         listen(grid, 'pointerout', onCardOut);
@@ -1170,6 +1180,7 @@
       function dispose() {
         if (!initialized) return;
         initialized = false;
+        strait?.close();
         queued = null;
         hidePeek();
         if (seedTimer) win.clearTimeout?.(seedTimer);

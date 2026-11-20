@@ -421,6 +421,7 @@ CREATE = {
         # neighbouring candidates beside output choices and estimates.
         # Imported maps and known seeds use this same final screen.
         "#create-stage-build": "MODE:build",
+        "#candidate-strait-dialog": "NESTED:btn-inspect-candidate-strait",
         "#composer-options": "NESTED",
         # --- the brief itself, its sections and their groups ---------------
         ".brief-panel": "MODE:brief",

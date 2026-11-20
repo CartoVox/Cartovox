@@ -2338,9 +2338,53 @@
                         aria-describedby="create-preview-consequence" data-i18n="Preview this seed">Preview this seed</button>
                 <button type="button" id="btn-choose-preview" class="btn btn-ghost btn-sm"
                         data-ui-action="candidate-inspect" hidden data-i18n="Preview on the map">Preview on the map</button>
+                <button type="button" id="btn-inspect-candidate-strait" class="btn btn-ghost btn-sm"
+                        aria-haspopup="dialog" aria-controls="candidate-strait-dialog" hidden disabled
+                        data-i18n="Inspect a strait">Inspect a strait</button>
                 <small id="create-preview-consequence" data-keep-note data-i18n="A quick rough map · nothing is saved">A quick rough map · nothing is saved</small>
               </div>
             </header>
+            <dialog id="candidate-strait-dialog" class="candidate-strait-dialog" aria-labelledby="candidate-strait-title">
+              <header class="panel-title-row">
+                <h3 id="candidate-strait-title" data-i18n="Inspect a strait">Inspect a strait</h3>
+                <button type="button" id="candidate-strait-close" class="icon-btn" data-panel-close
+                        aria-label="Close strait inspection" data-i18n-attrs="aria-label">&times;</button>
+              </header>
+              <p id="candidate-strait-help" class="side-note" data-keep-note data-i18n="Drag a box around the passage. Arrow keys move the box and Shift with an arrow resizes it.">Drag a box around the passage. Arrow keys move the box and Shift with an arrow resizes it.</p>
+              <p id="candidate-strait-uncertainty" class="side-note" data-keep-note data-i18n="These are structural previews. Erosion and coastal processes during the build can still open or close the passage, even when the grids agree.">These are structural previews. Erosion and coastal processes during the build can still open or close the passage, even when the grids agree.</p>
+              <div id="candidate-strait-map" class="candidate-strait-map" role="group" tabindex="0"
+                   aria-label="Select a passage on the build preview" aria-describedby="candidate-strait-help candidate-strait-extent"
+                   data-i18n-attrs="aria-label">
+                <img id="candidate-strait-map-image" alt="" draggable="false">
+                <span class="candidate-strait-box" aria-hidden="true"></span>
+                <span class="candidate-strait-box" aria-hidden="true" hidden></span>
+              </div>
+              <div class="btn-row candidate-strait-controls">
+                <span id="candidate-strait-extent" class="side-note" aria-live="polite"></span>
+                <button type="button" id="candidate-strait-compare" class="btn btn-primary btn-sm"
+                        data-i18n="Compare">Compare</button>
+              </div>
+              <p id="candidate-strait-status" class="side-note" role="status"></p>
+              <div id="candidate-strait-results" class="candidate-strait-results" hidden>
+                <figure>
+                  <figcaption data-i18n="Shortlist grid">Shortlist grid</figcaption>
+                  <div id="candidate-strait-shortlist-plate" class="candidate-strait-plate">
+                    <img alt="Land and water on the shortlist grid" data-i18n-attrs="alt">
+                  </div>
+                  <p id="candidate-strait-shortlist-grid" class="side-note"></p>
+                  <p id="candidate-strait-shortlist-water"></p>
+                </figure>
+                <figure>
+                  <figcaption data-i18n="Selected build grid">Selected build grid</figcaption>
+                  <div id="candidate-strait-build-plate" class="candidate-strait-plate">
+                    <img alt="Land and water on the selected build grid" data-i18n-attrs="alt">
+                  </div>
+                  <p id="candidate-strait-build-grid" class="side-note"></p>
+                  <p id="candidate-strait-build-water"></p>
+                </figure>
+                <p class="side-note candidate-strait-legend" data-i18n="Blue is water. Tan is land. Crossings use water cells that share edges inside the box.">Blue is water. Tan is land. Crossings use water cells that share edges inside the box.</p>
+              </div>
+            </dialog>
             <div id="create-build-details" class="create-frame create-build-sheet">
               <div id="create-choose" class="create-choose create-frame-main create-frame-pane create-build-preview" data-choose-kind="seed" data-preview="none" aria-labelledby="create-choose-title">
                 <h3 id="create-choose-title" class="sr-only" data-i18n="Your seed">Your seed</h3>
@@ -11445,6 +11489,7 @@
   <script src="candidate-workspace.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="candidate-results.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="candidate-choice.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
+  <script src="candidate-strait.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="candidate-view.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="candidate-preview.js" defer type="application/x-cartovox-workspace" data-workspace-asset="brief"></script>
   <script src="world-dashboard.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

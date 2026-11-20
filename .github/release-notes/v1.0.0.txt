@@ -244,6 +244,9 @@ since Delta V16.
 
 ## Create
 
+- Box a narrow passage on a chosen candidate to compare land and water at
+  the shortlist and selected build sizes before you build.
+
 - Pick on map keeps the preview and keyboard focus in place while you choose where to put a feature.
 
 - The match summary uses the same type as the search controls and wraps

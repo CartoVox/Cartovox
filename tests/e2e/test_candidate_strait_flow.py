@@ -1,0 +1,78 @@
+"""Box a real candidate passage and compare the two registered native masks."""
+import hashlib
+
+import pytest
+from playwright.sync_api import expect
+
+from tests.e2e.test_v082_flow import open_create
+
+pytestmark = pytest.mark.e2e
+
+
+def choose_strait_fixture(atlas_page):
+    page = open_create(atlas_page)
+    atlas_page.open_create_step("build")
+    page.locator(".create-make-option:has(#create-make-sketch)").click()
+    atlas_page.open_create_step("candidates")
+
+    def one_seed(route):
+        body = {**route.request.post_data_json, "progressive": False, "width": 240, "height": 120,
+                "seed_plan": {"mode": "list", "seeds": [1808296636]}}
+        answer = route.fetch(post_data=body, timeout=120_000)
+        assert answer.ok
+        route.fulfill(json={**answer.json(), "status": "completed"})
+
+    page.route("**/api/search", one_seed)
+    page.locator("#btn-roll-batch").click()
+    page.locator("#seed-grid .candidate-pick").first.click()
+    page.unroute("**/api/search")
+    page.locator("#btn-create-to-choose").click()
+    page.wait_for_function("""() => {
+        const row = candidateResultsDomain.findCandidate(state.candidateSelected);
+        const detail = candidateViewDomain.detailFor(row);
+        const image = document.getElementById('create-choose-sharp');
+        return detail?.preview?.tier === 'sketch' && detail?.inputs_hash === row?.inputs_hash
+          && image.complete && image.getAttribute('src') === detail.thumbnail;
+    }""", timeout=120_000)
+    return page
+
+
+@pytest.mark.viewports("desktop", reason="the passage and its two registered masks fit a desktop card")
+def test_strait_selection_uses_real_sketch_and_shortlist_masks(atlas_page):
+    page = atlas_page.page
+    world_dir = atlas_page.server.world_dir
+    names = ("world_data.npz", "world_config.json", "world_lore.json")
+    hashes = {name: hashlib.sha256((world_dir / name).read_bytes()).hexdigest() for name in names}
+    choose_strait_fixture(atlas_page)
+    trigger = page.get_by_role("button", name="Inspect a strait", exact=True)
+    trigger.click()
+    sheet = page.locator("#candidate-strait-map")
+    expect(sheet).to_be_focused()
+    expect(page.locator("#candidate-strait-help")).to_be_in_viewport()
+    expect(page.locator("#candidate-strait-uncertainty")).to_be_in_viewport()
+    rect = sheet.bounding_box()
+    page.mouse.move(rect["x"] + rect["width"] * .47, rect["y"] + rect["height"] * .37)
+    page.mouse.down()
+    page.mouse.move(rect["x"] + rect["width"] * .55, rect["y"] + rect["height"] * .50, steps=7)
+    page.mouse.up()
+    extent = page.locator("#candidate-strait-extent").inner_text()
+    sheet.press("Shift+ArrowRight")
+    assert page.locator("#candidate-strait-extent").inner_text() != extent
+
+    with page.expect_response(lambda r: r.url.endswith("/api/preview/strait"), timeout=120_000) as pending:
+        page.locator("#candidate-strait-compare").click()
+    response = pending.value
+    assert response.ok
+    payload = response.json()
+    assert payload["shortlist"]["resolution"] == [240, 120]
+    assert payload["build"]["resolution"] == [360, 180]
+    assert payload["box"][2] == pytest.approx(.08 + 2 / 360, abs=.004)
+    assert payload["shortlist"]["picture"].startswith("data:image/png;")
+    assert payload["build"]["picture"] != payload["shortlist"]["picture"]
+    expect(page.locator("#candidate-strait-results")).to_be_visible()
+    expect(page.locator("#candidate-strait-uncertainty")).to_be_in_viewport()
+    expect(page.locator("#candidate-strait-uncertainty")).to_contain_text("Erosion and coastal processes")
+    page.keyboard.press("Escape")
+    expect(page.locator("#candidate-strait-dialog")).to_be_hidden()
+    expect(trigger).to_be_focused()
+    assert hashes == {name: hashlib.sha256((world_dir / name).read_bytes()).hexdigest() for name in names}

@@ -473,6 +473,33 @@ def detail_focus(grid: Grid, land: np.ndarray, elev: np.ndarray) -> List[float]:
             round(float(top + tall / 2.0) / rows, 4)]
 
 
+def preview_config(seed, preset, width, height, overrides, tier):
+    """Resolve the physical grid used by a search card or selected-tier preview."""
+    cfg = get_preset_config(preset)
+    cfg = dataclasses.replace(cfg, seed=seed)
+    if tier is None:
+        cfg = dataclasses.replace(cfg, width=width, height=height)
+    # One coercion policy, not two. This used to hand-roll its own type
+    # conversion with no bounds and no finiteness check, so a preview accepted
+    # values the committed generator refuses — `target_land_fraction: NaN`
+    # sailed through and returned a preview of an entirely-land planet.
+    cfg = apply_dict_overrides(cfg, overrides)
+    if tier is not None:
+        from .generation_quality import enforce_studio_quality, normalise_tier
+        tier = normalise_tier(tier)
+        cfg, _ = enforce_studio_quality(cfg, tier=tier)
+
+    return cfg, tier
+
+
+def preview_structure(cfg, seed, tectonic_intent, guided, region_briefs):
+    """Trace the same structural frame for the normal preview and mask views."""
+    from .mountain_guide import holds_frame
+    return structure_for_config(
+        cfg, seed, tectonic_intent, **({"mountain_guide": guided} if guided else {}),
+        **({"hold_frame": True} if holds_frame(None, region_briefs) else {}))
+
+
 def generate_preview(
     seed: int,
     preset: str = "balanced",
@@ -513,26 +540,9 @@ def generate_preview(
     """
     t0 = time.time()
     
-    # Build config
-    cfg = get_preset_config(preset)
-    cfg = dataclasses.replace(cfg, seed=seed)
-    if tier is None:
-        cfg = dataclasses.replace(cfg, width=width, height=height)
-    # One coercion policy, not two. This used to hand-roll its own type
-    # conversion with no bounds and no finiteness check, so a preview accepted
-    # values the committed generator refuses — `target_land_fraction: NaN`
-    # sailed through and returned a preview of an entirely-land planet.
-    cfg = apply_dict_overrides(cfg, overrides)
-    if tier is not None:
-        from .generation_quality import enforce_studio_quality, normalise_tier
-        tier = normalise_tier(tier)
-        cfg, _ = enforce_studio_quality(cfg, tier=tier)
-
-    from .mountain_guide import holds_frame
+    cfg, tier = preview_config(seed, preset, width, height, overrides, tier)
     guided = mountain_guide if mountain_guide and mountain_guide.get("strokes") else None
-    grid, tec, elev, land = structure_for_config(
-        cfg, seed, tectonic_intent, **({"mountain_guide": guided} if guided else {}),
-        **({"hold_frame": True} if holds_frame(None, region_briefs) else {}))
+    grid, tec, elev, land = preview_structure(cfg, seed, tectonic_intent, guided, region_briefs)
     guide_coverage = None
     if guided:
         from .mountain_guide import card_coverage
