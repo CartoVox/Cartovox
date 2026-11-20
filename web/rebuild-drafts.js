@@ -17,6 +17,7 @@
   if (!panel) return;
   let epoch = 0, refreshSequence = 0, busy = false, timer, retrySubmission = null;
   let pendingHandover = null;
+  let openRepairId = null;
   // A rebuilt copy saved in the background: the status line says how it
   // ended, not "Saving…" for ever (a failed save leaves the draft ready).
   let pendingSave = null;
@@ -254,12 +255,13 @@
     select.addEventListener('change',update);
     card.append(section);
   }
+  const repairAllowed = row => row.report?.warning_repair?.safe_to_apply !== false;
   function render(world, rows) {
     const host = node('rebuild-draft-list'); const focused=host.contains(document.activeElement) ? document.activeElement : null; const previous=new Map([...host.children].map(el=>[el.dataset.id,el])); const content=document.createDocumentFragment();
     for (const row of rows.filter(row => row.status !== 'discarded')) {
       const prior=previous.get(row.id), key=JSON.stringify(row);
       if(prior && renderKeys.get(prior)===key) {content.append(prior); continue;}
-      const card = document.createElement('details'); card.className = 'rebuild-draft-card'; card.dataset.id=row.id; renderKeys.set(card,key); card.open=prior?.open || false;
+      const card = document.createElement('details'); card.className = 'rebuild-draft-card'; card.dataset.id=row.id; renderKeys.set(card,key); card.open=prior?.open || row.id === openRepairId;
       const summary = document.createElement('summary'); summary.textContent = `${row.name} · ${row.status}${row.stale ? uiText(' · source changed') : ''}`; card.append(summary);
       paragraph(card, uiText('Started {time}', {time:new Date(row.created_at*1000).toLocaleString()}));
       if (row.error) paragraph(card, row.error);
@@ -267,6 +269,26 @@
       if (['queued','building','saving'].includes(row.status)) paragraph(card, row.step || uiText('Building the isolated draft…'));
       localRegenerationReview(card,row.local_regeneration,row.id);
       if (row.report) {
+        const repair = row.report.warning_repair;
+        if (repair) {
+          const biome = repair.check === 'ecology.biome_speckle';
+          const metric = biome ? uiText('Isolated biome cells') : uiText('Inland sea circularity');
+          const reading = number => Number.isFinite(number)
+            ? (biome ? `${deviceNumber(number * 100, {maximumFractionDigits: 2})}%`
+              : deviceNumber(number, {maximumFractionDigits: 3})) : uiText('Unavailable');
+          paragraph(card, repair.cleared
+            ? uiText('{metric}: {before} → warning cleared', {metric, before: reading(repair.before)})
+            : uiText('{metric}: {before} → {after}', {metric, before: reading(repair.before), after: reading(repair.after)}));
+          if (repair.planned_cells) {
+            paragraph(card, uiText('The shore stroke covers {count} cells before the rebuild.', {
+              count: deviceNumber(repair.planned_cells),
+            }));
+          }
+          paragraph(card, uiText('Exact footprint: {ground} elevation cells and {biomes} biome cells changed.', {
+            ground: deviceNumber(repair.elevation_cells), biomes: deviceNumber(repair.biome_cells || 0),
+          }));
+          if (!repair.safe_to_apply) paragraph(card, said(repair, 'reason'));
+        }
         paragraph(card, row.report.notice);
         const table = document.createElement('table');
         const caption = document.createElement('caption'); caption.textContent = uiText('Measured changes across the saved grid'); table.append(caption);
@@ -290,7 +312,7 @@
               const updated=await api(world,{...payload,action:payload.action==='review-reference'?'review-reference':'review-identity',id:row.id});
               if(!current(world,ticket)) throw Error(uiText('The active world changed. Reopen this draft to see its saved decision.'));
               Object.assign(row,updated);
-              const accept=card.querySelector('.rebuild-accept');if(accept)accept.disabled=row.stale || !!updated.report.continuity?.reference_impact?.blocked_count;
+              const accept=card.querySelector('.rebuild-accept');if(accept)accept.disabled=row.stale || !repairAllowed(updated) || !!updated.report.continuity?.reference_impact?.blocked_count;
               renderKeys.set(card,JSON.stringify(updated));
               return updated.report.continuity;
             } finally {busy=false;}
@@ -314,7 +336,7 @@
         card.append(maps);
       }
       const actions=document.createElement('div'); actions.className='btn-row';
-      const blocked=row.stale || !!row.report?.continuity?.reference_impact?.blocked_count;
+      const blocked=row.stale || !repairAllowed(row) || !!row.report?.continuity?.reference_impact?.blocked_count;
       if(row.status === 'ready') {
         button(actions,uiText('Save rebuilt copy'),event=>act(world,row,'accept',event.currentTarget),blocked).classList.add('rebuild-accept');
         button(actions,uiText('Replace this world'),event=>act(world,row,'adopt',event.currentTarget),blocked).classList.add('rebuild-adopt');
@@ -383,20 +405,61 @@
       }
     }
   }
-  node('btn-build-draft').addEventListener('click',async()=>{
-    if(busy || !owner()) return;
-    const submission=submissionFor(), world=owner(), ticket=epoch;
-    const key=JSON.stringify(submission);
-    const approved=await window.AtlasEditorBridge?.requestConfirmation?.({title:'Build a separate comparison draft?',
-      description:'This runs the full simulation and copies the project files, which needs additional time and disk space. The original world stays unchanged. You will review completed results before saving a separate world.',confirmLabel:'Build comparison draft'});
-    if(!approved || !current(world,ticket)) return;
-    if(key!==JSON.stringify(submissionFor())) {message(uiText('The edits changed during confirmation. Review them and try again.')); return;}
-    busy=true; refreshSequence++; node('btn-build-draft').disabled=true; message(uiText('Starting isolated rebuild…'));
-    if(!retrySubmission || retrySubmission.key!==key) retrySubmission={key,id:crypto.randomUUID().replaceAll('-','')};
-    try {const result=await trackWork(()=>api(world,{...submission,action:'start',id:retrySubmission.id}),{control:node('btn-build-draft'),working:'Starting…',notice:{title:'Still starting the comparison draft',detail:'The world is being copied so the rebuild can run beside it. The draft list updates once it starts.'}}); retrySubmission=null; if(current(world,ticket)) message(['started','queued','building'].includes(result.status) ? uiText('Draft started. Pending edits remain on your original world.') : uiText('Previous request found. Review its status below; use Build comparison draft again for a new run.'));}
-    catch(error) {if(error.serverResponse) retrySubmission=null; if(current(world,ticket)) message(error.serverResponse ? error.message : uiText('{message} Refresh drafts before retrying; the build may already have started.',{message:error.message}));}
-    finally {busy=false; node('btn-build-draft').disabled=false; if(current(world,ticket)) await refresh(false);}
-  });
+  async function startDraft(readSubmission, control) {
+    if (busy || !owner()) return;
+    const submission = readSubmission(), world = owner(), ticket = epoch;
+    const key = JSON.stringify(submission);
+    const repair = Boolean(submission.repair_check);
+    const approved = await window.AtlasEditorBridge?.requestConfirmation?.({
+      title: repair ? uiText('Build a verified repair comparison?') : 'Build a separate comparison draft?',
+      description: repair
+        ? uiText('Try this warning’s repair on a separate copy. Review the measured changes before replacing the saved world. Pending Sculpt edits stay separate.')
+        : 'This runs the full simulation and copies the project files, which needs additional time and disk space. The original world stays unchanged. You will review completed results before saving a separate world.',
+      confirmLabel: repair ? uiText('Build repair comparison') : 'Build comparison draft',
+    });
+    if (!approved || !current(world, ticket)) return;
+    if (key !== JSON.stringify(readSubmission())) {
+      message(uiText('The edits changed during confirmation. Review them and try again.'));
+      return;
+    }
+    if (repair) {
+      if (!node('editor-toolbar').open) node('btn-open-sculptor')?.click();
+      node('sculpt-open-edits')?.click();
+      panel.hidden = false;
+      panel.open = true;
+      panel.scrollIntoView({block: 'nearest'});
+    }
+    busy = true;
+    refreshSequence++;
+    node('btn-build-draft').disabled = true;
+    message(uiText('Starting isolated rebuild…'));
+    if (!retrySubmission || retrySubmission.key !== key) {
+      retrySubmission = {key, id: crypto.randomUUID().replaceAll('-', '')};
+    }
+    try {
+      const id = retrySubmission.id;
+      const result = await trackWork(() => api(world, {...submission, action: 'start', id}), {
+        control, working: 'Starting…', notice: {title: 'Still starting the comparison draft',
+          detail: 'The world is being copied so the rebuild can run beside it. The draft list updates once it starts.'},
+      });
+      retrySubmission = null;
+      if (current(world, ticket)) {
+        if (repair) openRepairId = id;
+        message(['started', 'queued', 'building'].includes(result.status)
+          ? uiText('Draft started. Pending edits remain on your original world.')
+          : uiText('Previous request found. Review its status below; use Build comparison draft again for a new run.'));
+      }
+    } catch (error) {
+      if (error.serverResponse) retrySubmission = null;
+      if (current(world, ticket)) message(error.serverResponse ? error.message
+        : uiText('{message} Refresh drafts before retrying; the build may already have started.', {message: error.message}));
+    } finally {
+      busy = false;
+      node('btn-build-draft').disabled = false;
+      if (current(world, ticket)) await refresh(false);
+    }
+  }
+  node('btn-build-draft').addEventListener('click', event => startDraft(submissionFor, event.currentTarget));
   /* With nothing pending the panel steps aside unless a draft is listed
      (sculpt-workspace.js syncCompare), and its list is read only once it is
      open: a world that already holds drafts would never show them. The
@@ -415,6 +478,10 @@
   node('btn-refresh-drafts').addEventListener('click',()=>trackWork(()=>refresh(),{control:node('btn-refresh-drafts'),notice:false}));
   panel.addEventListener('toggle',()=>{if(panel.open) refresh(); else if(!pendingHandover) clearTimeout(timer);});
   node('sculpt-open-edits')?.addEventListener('click',()=>peek());
-  window.AtlasRebuildDrafts={placePanel, worldChanged(){epoch++; clearTimeout(timer); retrySubmission=null; pendingSave=null; const handover=pendingHandover;pendingHandover=null;handover?.resume?.(); node('rebuild-draft-list').replaceChildren(); message(''); setTimeout(()=>panel.open ? refresh() : peek(),0);}};
+  window.AtlasRebuildDrafts={placePanel,
+    startRepair(checkId, control) {
+      return startDraft(() => ({active_revision: submissionFor().active_revision, repair_check: checkId}), control);
+    },
+    worldChanged(){epoch++; openRepairId=null; clearTimeout(timer); retrySubmission=null; pendingSave=null; const handover=pendingHandover;pendingHandover=null;handover?.resume?.(); node('rebuild-draft-list').replaceChildren(); message(''); setTimeout(()=>panel.open ? refresh() : peek(),0);}};
   placePanel();
 })();

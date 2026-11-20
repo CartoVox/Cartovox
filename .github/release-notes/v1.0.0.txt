@@ -941,6 +941,8 @@ since Delta V16.
   estimate" and "A reasoned guess".
 
 ## Editing a built world
+
+- Build a repair comparison for isolated biome cells or an overly round inland sea. Review the measured changes before applying, with the original available to restore.
 - Choose one closed basin in Simulation health, see its proposed outlet and
   downstream reach, then apply or undo the cut.
 - When a rebuild finishes, its progress window shows the saved map without reopening a temporary picture.

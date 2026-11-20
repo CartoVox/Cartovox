@@ -339,3 +339,124 @@ def verify_basin_repair(world_dir, plan, elevation, land, hyd):
             or any(new_height[row["cell"]] != np.float32(row["after_m"]) for row in plan["cuts"])):
         raise ValueError(Text("The rebuilt outlet did not match the preview or keep the other closed basins safe. No repair was saved."))
     _downstream(pit, np.asarray(hyd.channel_downstream).ravel(), new_land & (new_height > sea), closed)
+
+
+BIOME_WARNING = "ecology.biome_speckle"
+SHORE_WARNING = "terrain.compact_inland_seas"
+BIOME_FIXED_FIELDS = ("elevation", "land", "lake", "salt_pan", "channel_receiver",
+                      "ice_fraction", "precip_annual", "temp_annual")
+
+
+def _finding(world_dir, check_id):
+    return next((row for row in _saved_report(world_dir).get("checks", [])
+                 if row.get("id") == check_id), {})
+
+
+def _authored_ground(world_dir, grid):
+    """Use the existing conservative saved-grid coverage for authored ground."""
+    from .edit_schema import enabled_operations
+    from .local_regeneration import _mask_for_operation
+    from .saved_overrides import get_world_overrides
+    from .region_briefs import terrain_operations
+
+    edits = get_world_overrides(world_dir)
+    operations = [*enabled_operations(edits.get("elevation_nudges") or []),
+                  *terrain_operations(edits.get("region_briefs") or [])]
+    for edit in enabled_operations(edits.get("feature_removals") or []):
+        if edit.get("domain") == "hydrology":
+            operations.append(edit)
+    mask = np.zeros((grid.h, grid.w), dtype=bool)
+    for edit in operations:
+        covered, _reason, exact = _mask_for_operation(world_dir, grid, edit)
+        if not exact and not covered.any():
+            # A record without a recoverable footprint cannot prove that a
+            # shoreline draft leaves the ground that record authored intact.
+            mask[:] = True
+            break
+        mask |= covered
+    return mask
+
+
+def warning_draft_plan(world_dir, check_id, identifier):
+    """Server-generated actions for an isolated, measured comparison."""
+    from .health import REPAIR_MEASURES
+    from .manifest import read_json
+    from .sculpt_preview import calculate_delta
+    from .terrain_footprint import encode_mask
+    from .world_reproduction import enabled
+
+    row = _finding(world_dir, check_id)
+    if check_id not in (BIOME_WARNING, SHORE_WARNING) or row.get("status") != "warning":
+        raise ValueError(Text("This warning has no verified repair available."))
+    repair = row.get("repair") or {}
+    metric = REPAIR_MEASURES[check_id]
+    before = (row.get("evidence") or {}).get(metric)
+    if not isinstance(before, (int, float)):
+        raise ValueError(Text("This warning has no verified repair available."))
+    draft = {"check": check_id, "measure": metric, "before": before,
+             "overrides": {}, "settings": {}}
+    if check_id == BIOME_WARNING:
+        draft["settings"] = repair_plan(world_dir, check_id)["fields"]
+        return draft
+
+    settings = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    if (settings.get("terrain_heightmap_path") or settings.get("geologic_foundation_path")
+            or enabled(world_dir)):
+        raise ValueError(Text("This shoreline belongs to imported or fixed ground. Its elevation is preserved."))
+    if repair.get("kind") != "prepared_sculpt" or not isinstance(repair.get("edit"), dict):
+        raise ValueError(Text("This warning has no verified repair available."))
+    edit = {**repair["edit"], "id": f"edit_shore_repair_{identifier}", "enabled": True}
+    grid, _elevation, delta = calculate_delta(world_dir, [edit])
+    authored = _authored_ground(world_dir, grid)
+    if (authored & (delta != 0)).any():
+        raise ValueError(Text("The proposed shore edit overlaps painted or protected ground."))
+    if not np.any(delta):
+        raise ValueError(Text("This warning has no verified repair available."))
+    draft["protected"] = encode_mask(authored) if authored.any() else None
+    draft["planned_cells"] = int(np.count_nonzero(delta))
+    draft["overrides"] = {"elevation_nudges": [edit]}
+    return draft
+
+
+def verify_warning_draft(plan, before, after):
+    """Read the rebuilt draft before it ever becomes eligible for adoption."""
+    from pathlib import Path
+    from .terrain_footprint import decode_mask
+
+    check_id = plan["check"]
+    result = {"check": check_id, "measure": plan["measure"], "before": plan["before"],
+              "planned_cells": plan.get("planned_cells")}
+    with np.load(Path(before) / "world_data.npz", allow_pickle=False) as old, \
+            np.load(Path(after) / "world_data.npz", allow_pickle=False) as new:
+        terrain = old["elevation"] != new["elevation"]
+        result["elevation_cells"] = int(terrain.sum())
+        result["biome_cells"] = (int(np.count_nonzero(old["biome_id"] != new["biome_id"]))
+                                 if "biome_id" in old and "biome_id" in new else None)
+        unsafe = False
+        if check_id == BIOME_WARNING:
+            for key in BIOME_FIXED_FIELDS:
+                if key in old or key in new:
+                    if key not in old or key not in new or not np.array_equal(old[key], new[key], equal_nan=True):
+                        unsafe = True
+                        break
+        elif plan.get("protected"):
+            authored = decode_mask(plan["protected"], terrain.shape)
+            unsafe = bool(np.any(terrain & authored)
+                          or not np.array_equal(old["land"][authored], new["land"][authored]))
+    finding = _finding(str(after), check_id)
+    measured = (finding.get("evidence") or {}).get(plan["measure"])
+    result["after"] = measured
+    result["cleared"] = finding.get("status") == "pass"
+    improved = (finding.get("status") in ("pass", "warning")
+                and (result["cleared"] or (isinstance(measured, (float, int))
+                                          and measured < plan["before"])))
+    reason = None
+    if unsafe:
+        reason = Text("The comparison changed ground or water that this repair must preserve.")
+    elif not improved:
+        reason = Text("The comparison did not improve this warning.")
+    if reason is not None:
+        result["reason"] = str(reason)
+        result["i18n"] = {"reason": reason.message()}
+    result["safe_to_apply"] = reason is None
+    return result

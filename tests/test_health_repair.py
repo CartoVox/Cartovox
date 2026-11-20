@@ -257,3 +257,64 @@ def test_basin_outlet_is_a_revision_bound_cut_with_a_downstream_reach(tmp_path):
     write()
     with pytest.raises(ValueError, match='No safe outlet'):
         basin_plan(str(tmp_path), pit)
+
+
+
+def test_verified_biome_draft_can_correct_labels_without_touching_imported_heights(world, tmp_path):
+    import shutil
+
+    from world.health_repair import BIOME_WARNING, verify_warning_draft, warning_draft_plan
+
+    directory, _checks = world
+    config = json.loads((directory / "world_config.json").read_text())
+    config["terrain_heightmap_path"] = "source-relief.npy"
+    np.save(directory / "source-relief.npy", np.zeros((HEIGHT, WIDTH), dtype=np.float32))
+    (directory / "world_config.json").write_text(json.dumps(config))
+    original = _folder_hashes(str(directory))
+    plan = warning_draft_plan(str(directory), BIOME_WARNING, "a" * 32)
+    assert plan["settings"] == {"biome_smoothing_passes": 2}
+    assert not plan["overrides"]
+    assert _folder_hashes(str(directory)) == original
+
+    draft = tmp_path / "trial"
+    shutil.copytree(directory, draft)
+    path = draft / "simulation_health.json"
+    report = json.loads(path.read_text())
+    row = next(check for check in report["checks"] if check["id"] == BIOME_WARNING)
+    row["evidence"]["isolated_land_cell_share"] *= .75
+    path.write_text(json.dumps(report))
+    archive = draft / "world_data.npz"
+    with np.load(archive) as saved:
+        data = dict(saved)
+    data["biome_id"][10, 11] = 7
+    np.savez_compressed(archive, **data)
+    accepted = verify_warning_draft(plan, directory, draft)
+    assert accepted["safe_to_apply"] and accepted["elevation_cells"] == 0
+    assert accepted["biome_cells"] == 1 and accepted["after"] < accepted["before"]
+
+    data["elevation"][10, 11] += np.float32(.0001)
+    np.savez_compressed(archive, **data)
+    refused = verify_warning_draft(plan, directory, draft)
+    assert not refused["safe_to_apply"] and refused["elevation_cells"] == 1
+    assert _folder_hashes(str(directory)) == original
+
+
+def test_verified_shore_draft_never_prepares_over_authored_ground(world, monkeypatch):
+    from world import health_repair
+
+    directory, _checks = world
+    original = _folder_hashes(str(directory))
+    plan = health_repair.warning_draft_plan(str(directory), health_repair.SHORE_WARNING, "b" * 32)
+    assert plan["planned_cells"] > 0
+    assert len(plan["overrides"]["elevation_nudges"]) == 1
+    assert _folder_hashes(str(directory)) == original
+
+    monkeypatch.setattr(health_repair, "_authored_ground",
+                        lambda path, grid: np.ones((grid.h, grid.w), dtype=bool))
+    with pytest.raises(ValueError, match="overlaps painted or protected ground"):
+        health_repair.warning_draft_plan(str(directory), health_repair.SHORE_WARNING, "b" * 32)
+    config = json.loads((directory / "world_config.json").read_text())
+    config["terrain_heightmap_path"] = "a-copy-of-the-source.npy"
+    (directory / "world_config.json").write_text(json.dumps(config))
+    with pytest.raises(ValueError, match="imported or fixed ground"):
+        health_repair.warning_draft_plan(str(directory), health_repair.SHORE_WARNING, "b" * 32)

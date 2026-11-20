@@ -575,3 +575,6 @@ assets/example-world/
 
 !/docs/scientific-evidence/v1-110-specialist-locales-2026-11-20/README.md
 !/docs/scientific-evidence/v1-115-weather-extremes-2026-11-20/README.md
+
+# Verified warning-repair comparison evidence
+!docs/scientific-evidence/v1-112-warning-repairs-2026-11-20/*.md

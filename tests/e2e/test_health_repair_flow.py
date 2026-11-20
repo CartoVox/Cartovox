@@ -217,3 +217,61 @@ def test_a_setting_repair_is_previewed_beside_its_finding_and_discarded_unwritte
     page.screenshot(path=str(tmp_path / "setting-reach.png"))
     assert len(previews) == 2
     assert _hashes(world_dir) == before
+
+
+
+@pytest.mark.viewports("desktop", reason="review the measured warning and restore it in one desktop journey")
+def test_warning_comparisons_measure_the_rebuilt_copy_and_restore_the_world(atlas_page, tmp_path):
+    import numpy as np
+    from playwright.sync_api import expect
+
+    world_dir = _world(atlas_page)
+    before = _hashes(world_dir)
+    with np.load(world_dir / "world_data.npz") as saved:
+        heights = saved["elevation"].copy()
+    page = _open(atlas_page)
+    modal = page.locator("#text-input-modal")
+    reports = []
+    page.on("response", lambda response: reports.append(response)
+            if response.url.endswith("/rebuild-drafts") and response.request.method == "GET" else None)
+
+    def begin(words, check_id):
+        warning = _finding(atlas_page, words)
+        if check_id.startswith("terrain"):
+            warning.screenshot(path=str(tmp_path / "warning.png"))
+        warning.get_by_role("button", name="Build repair comparison", exact=True).click()
+        with page.expect_response(lambda response: response.url.endswith("/rebuild-drafts")
+                                  and response.request.method == "POST") as start:
+            modal.get_by_role("button", name="Build repair comparison", exact=True).click()
+        assert start.value.ok, start.value.text()
+        identifier = start.value.json()["draft_id"]
+        card = page.locator(f'.rebuild-draft-card[data-id="{identifier}"]')
+        expect(card).to_contain_text("Exact footprint", timeout=120_000)
+        assert _hashes(world_dir) == before
+        measured = next(row["report"]["warning_repair"] for response in reversed(reports)
+                        for row in response.json()["drafts"] if row["id"] == identifier
+                        and (row.get("report") or {}).get("warning_repair"))
+        assert measured["check"] == check_id and measured["safe_to_apply"], measured
+        return card, measured
+
+    shore, shore_report = begin("inland sea is oddly round and compact", "terrain.compact_inland_seas")
+    assert shore_report["elevation_cells"] > 0
+    shore.locator('p').filter(has_text="Exact footprint").first.screenshot(path=str(tmp_path / "shore-footprint.png"))
+    biome, biome_report = begin("scattered as single specks", "ecology.biome_speckle")
+    assert biome_report["elevation_cells"] == 0
+    assert biome_report["biome_cells"] > 0
+    expect(biome).to_contain_text("Isolated biome cells")
+    with np.load(world_dir / "world_data.npz") as saved:
+        np.testing.assert_array_equal(saved["elevation"], heights)
+    biome.locator('p').filter(has_text="Exact footprint").first.screenshot(path=str(tmp_path / "biome-footprint.png"))
+    shore.get_by_role("button", name="Replace this world", exact=True).click()
+    modal.get_by_role("button", name="Replace this world", exact=True).click()
+    undo = page.get_by_role("button", name="Put the original back", exact=True)
+    undo.wait_for(timeout=120_000)
+    assert _hashes(world_dir)["world_data.npz"] != before["world_data.npz"]
+    undo.click()
+    modal.get_by_role("button", name="Put the original back", exact=True).click()
+    wait_for_saved(lambda: _hashes(world_dir) == before, "The exact original after undo")
+
+    (tmp_path / "warning-repair-receipt.json").write_text(json.dumps(
+        {"shore": shore_report, "biome": biome_report}, indent=2))

@@ -444,6 +444,9 @@
             case 'basin-repair-undo':
               actions.undoBasinRepair(control.dataset.revision);
               break;
+            case 'health-repair-compare':
+              window.AtlasRebuildDrafts?.startRepair(control.dataset.checkId, control);
+              break;
             case 'health-repair':
               actions.prepareHealthRepair(encodeURIComponent(control.dataset.checkId || ''));
               break;

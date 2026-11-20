@@ -237,6 +237,11 @@ def reserve(source, submission, identifier):
     with LOCK:
         folder = _folder(source, identifier)
         request = {key: submission.get(key) for key in ("active_revision", "override_strategy", "overrides")}
+        if submission.get("repair_check") is not None:
+            # A health draft derives its edit on the server. Neither a
+            # pending brush nor another setting can enter this request.
+            request = {"active_revision": request["active_revision"], "override_strategy": "append",
+                       "repair_check": submission["repair_check"], "overrides": None}
         if folder.exists():
             _, state = _own(source, identifier)
             if state["submission"] != request:
@@ -254,6 +259,10 @@ def reserve(source, submission, identifier):
         if sum(row["status"] not in {"discarded", "accepted", "restored", "failed", "cancelled"}
                for row in existing) >= 3:
             raise ValueError("Keep at most three drafts per world. Discard a draft before building another.")
+        repair = None
+        if "repair_check" in request:
+            from .health_repair import warning_draft_plan
+            repair = warning_draft_plan(str(source), request["repair_check"], identifier)
         from .grid_for import is_flat
         if is_flat(source):
             marks = _flat_marks(source, request["overrides"], request["override_strategy"], request["active_revision"])
@@ -262,7 +271,8 @@ def reserve(source, submission, identifier):
             # Imported here: it brings the whole rebuild and render stack,
             # and the drafts list every world open asks for needs none of it.
             from .sculpt_review import review_world
-            review = review_world(str(source), Path(source).name, request["overrides"],
+            review = review_world(str(source), Path(source).name,
+                                  repair["overrides"] if repair else request["overrides"],
                                   request["override_strategy"], request["active_revision"])
         if REGISTRY.status_snapshot(Path(source).name, "", 0).get("status") in {"running", "queued"}:
             raise RuntimeError("Wait for the source world job before building a draft")
@@ -280,6 +290,8 @@ def reserve(source, submission, identifier):
                  "source_signature": source_signature, "signature_version": SIGNATURE_VERSION, "submission": request,
                  "seed": int(config["seed"]), "preset": manifest.get("preset", "balanced"),
                  "name": name, "review": review}
+        if repair is not None:
+            state["warning_repair"] = repair
         _write(folder, state)
         return folder, state, True
 
@@ -293,6 +305,8 @@ def public(source, state, source_signature=None):
     from .rebuild_identity import project
     if result.get("report"):
         result["report"] = {**result["report"], "continuity": project(state)}
+    if state.get("warning_repair"):
+        result["repair_check"] = state["warning_repair"]["check"]
     result["active_revision"] = state["submission"]["active_revision"]
     result["adopted"] = bool(state.get("adopted"))
     result["original_kept"] = bool(state.get("adopted")) and (_folder(source, state["id"]) / REPLACED).is_dir()
@@ -556,13 +570,22 @@ def run(handle, source, identifier):
             _build_flat_copy(target, state["review"]["flat_sculpt"], handle)
         else:
             from .override import resimulate_with_overrides
-            resimulate_with_overrides(state["target_id"], state["seed"], state["preset"], state["submission"]["overrides"],
+            repair = state.get("warning_repair")
+            if repair and repair["settings"]:
+                config_path = target / "world_config.json"
+                config = read_json(str(config_path))
+                atomic_write_json(str(config_path), {**config, **repair["settings"]})
+            resimulate_with_overrides(state["target_id"], state["seed"], state["preset"],
+                repair["overrides"] if repair else state["submission"]["overrides"],
                 output_dir=str(target), register=False, merge_existing=state["submission"]["override_strategy"] == "append",
                 log_callback=handle.log, progress_callback=handle.progress, cancel_callback=handle.cancel)
         handle.cancel()
         if (target / "world_data.npz").stat().st_mtime_ns == (baseline / "world_data.npz").stat().st_mtime_ns:
             raise ValueError("The rebuild did not write a new numerical archive")
         report = compare(baseline, target)
+        if state.get("warning_repair"):
+            from .health_repair import verify_warning_draft
+            report["warning_repair"] = verify_warning_draft(state["warning_repair"], baseline, target)
         state.update(status="ready", report=report)
         _write(folder, state)
         handle.complete(Text("Draft ready. Compare it before saving a separate world."))
@@ -668,6 +691,8 @@ def act(source, identifier, action, payload=None, *, _accept_job=False, progress
             state.update(status="discarded"); state.pop("report", None); _write(folder, state)
             return public(source, state)
         if state["status"] != "ready": raise RuntimeError("Only a completed draft can be accepted")
+        if state.get("warning_repair") and not state["report"]["warning_repair"]["safe_to_apply"]:
+            raise RuntimeError(Text("This warning repair did not pass comparison and cannot be applied."))
         if signature(source, state.get("signature_version", 1)) != state["source_signature"]:
             raise RuntimeError("The source world changed. Keep it and build a fresh comparison draft.")
         target = folder / "world"

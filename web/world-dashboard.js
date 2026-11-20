@@ -1583,6 +1583,11 @@
           if (centre) {
             actions.push(`<button type="button" class="health-action" data-ui-action="health-focus" data-check-id="${escapeHtml(check.id)}" data-latitude="${Number(centre.latitude)}" data-longitude="${Number(centre.longitude)}" data-layer="${escapeHtml(location?.layer || 'relief')}">${t('Show on map')}</button>`);
           }
+          if (check.status === 'warning'
+              && ((check.id === 'terrain.compact_inland_seas' && check.repair?.kind === 'prepared_sculpt')
+                || (check.id === 'ecology.biome_speckle' && check.repair?.kind === 'generation_setting'))) {
+            actions.push(`<button type="button" class="health-action" data-ui-action="health-repair-compare" data-check-id="${escapeHtml(check.id)}">${escapeHtml(t('Build repair comparison'))}</button>`);
+          }
           if (location && check.repair) {
             actions.push(`<button type="button" class="health-action health-action-repair" data-ui-action="health-repair" data-check-id="${escapeHtml(check.id)}">${repairLabel(check.repair)}</button>`);
           }
