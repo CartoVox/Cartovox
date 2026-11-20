@@ -51,7 +51,9 @@ import numpy as np
 #: the cells' sides (:func:`refined_shade`, :func:`sample_classes`).
 #: 9: zoomed in past the cells, coasts and lake shores wander below the
 #: cell, tiles and coast vectors alike (:func:`shore_wander`).
-VERSION = 9
+#: 10: planar traced shores on Standard and finer maps, with the same
+#: ground under the coloured pixels and the vector coast.
+VERSION = 10
 TILE_SIZE = 512
 #: The deepest level shows a fine cell this many pixels across.
 MAX_PIXELS_PER_CELL = 16.0
@@ -255,11 +257,12 @@ def _derive(world_dir: str, number: int, rev: str, name: str) -> np.ndarray:
     """Fields drawn from the stored ones: the coast's signed height, the
     hill shading, the lakes' shores (:func:`lake_sign`) and the Köppen
     classes."""
-    if name == "_signed":
+    if name in ("_signed", "_relief_height"):
         base = arrays(world_dir, number, ("elevation", "land"), rev)
-        return signed_height(base["elevation"], base["land"])
+        height = traced_coast_height if name == "_signed" else signed_height
+        return height(base["elevation"], base["land"])
     if name == "_shade":
-        signed = arrays(world_dir, number, ("_signed",), rev)["_signed"]
+        signed = arrays(world_dir, number, ("_relief_height",), rev)["_relief_height"]
         return hill_shade(signed, _frame(world_dir, number).cell_km)
     if name == "_lake_sign":
         fields = arrays(world_dir, number, LAKE_FIELDS, rev)
@@ -695,6 +698,27 @@ def refined_relief(signed: np.ndarray, rows: np.ndarray, cols: np.ndarray, scale
             (pr[1:-1, 1:-1], pc[1:-1, 1:-1]))
 
 
+def refine_ground(sampled: Dict[str, np.ndarray], fields: Mapping[str, np.ndarray],
+                  rows: np.ndarray, cols: np.ndarray, scale: float, cell_km: float,
+                  *, at=None) -> None:
+    """Read shade, height and both shores at the same close-up positions."""
+    if "_signed" not in sampled and "_shade" not in sampled:
+        return
+    fine = refined_relief(fields["_relief_height"], rows, cols, scale, cell_km, at=at)
+    if fine is None:
+        return
+    shade, carried, _, positions = fine
+    if "_signed" in sampled:
+        sampled["_signed"] = _sample_at(fields["_signed"], *positions)
+        if "elevation" in sampled:
+            sampled["elevation"] = carried_height(sampled["elevation"], carried,
+                                                  sampled["_signed"] > 0)
+    if "_shade" in sampled:
+        sampled["_shade"] = shade.astype(np.float32)
+    if "_lake_sign" in sampled:
+        sampled["_lake_sign"] = refined_lake(fields["_lake_sign"], positions)
+
+
 #: Tile pixels per fine cell from which class edges are drawn smooth.
 SMOOTH_CLASSES_FROM = 3.0
 
@@ -911,9 +935,8 @@ def _finer_at(detail: Optional[Mapping[str, Any]], scale: float, rows: np.ndarra
     return row
 
 
-#: Finer cells read round a block's window, for the bilinear samples and
-#: the hill shading at its edge.
-FINER_HALO = 3
+#: The shore filter, subcell sampling and shading reach beyond each block.
+FINER_HALO = 5
 
 
 def _finer_window(world_dir: str, number: int, rev: str, row: Mapping[str, Any],
@@ -960,8 +983,8 @@ def finer_sampled(world_dir: str, number: int, rev: str, row: Mapping[str, Any],
     from Standard's whole frame."""
     from . import region_views as rv
     # The view's fields, and any other stored field drawn over it (the lakes).
-    names = list(dict.fromkeys(rv._view_names(view, season, satellite)
-                               + [name for name in drawn if not name.startswith("_")]))
+    names = list(dict.fromkeys(rv._view_names(view, season, satellite) + list(drawn)
+                               + (list(LAKE_FIELDS) if "_lake_sign" in drawn else [])))
     fields, wr, wc, per = _finer_window(world_dir, number, rev, row, rows, cols, names)
     rv._derived(fields, names, row["step"].frame.cell_km, world_dir,
                 row["step"].frame.radius_km)
@@ -970,13 +993,7 @@ def finer_sampled(world_dir: str, number: int, rev: str, row: Mapping[str, Any],
     # The pixels on the finer level's whole frame, for the drawing's waves.
     on_level = ((np.asarray(rows, dtype=float) + 0.5) * per - 0.5,
                 (np.asarray(cols, dtype=float) + 0.5) * per - 0.5)
-    fine = (refined_shade(fields["_signed"], wr, wc, fine_scale, row["step"].frame.cell_km,
-                          at=on_level)
-            if "_shade" in drawn and "_signed" in fields else None)
     for name in drawn:
-        if name == "_shade" and fine is not None:
-            out[name] = fine.astype(np.float32)
-            continue
         if name in ("_seismic", "_tsunami"):
             whole = arrays(world_dir, number, (name,), rev)[name]
             out[name] = sample_classes(whole, rows, cols, scale)
@@ -991,6 +1008,7 @@ def finer_sampled(world_dir: str, number: int, rev: str, row: Mapping[str, Any],
             out[name] = sample_classes(value, wr, wc, fine_scale, at=on_level)
         else:
             out[name] = sample(value, wr, wc)
+    refine_ground(out, fields, wr, wc, fine_scale, row["step"].frame.cell_km, at=on_level)
     return out
 
 
@@ -1036,19 +1054,11 @@ def finer_ground(world_dir: str, number: int, rev: str, row: Mapping[str, Any],
     """The map's own ground at pixels from a built finer level: heights,
     the signed coast, light and lakes (traced, :func:`lake_sign`), as the
     catalogue views lay theirs."""
-    fields, wr, wc, per = _finer_window(world_dir, number, rev, row, rows, cols,
-                                        ("land", *LAKE_FIELDS))
-    signed = signed_height(fields["elevation"], fields["land"])
-    shade = hill_shade(signed, row["step"].frame.cell_km)
-    at = sample(signed, wr, wc)
-    fine = refined_shade(signed, wr, wc, scale / per, row["step"].frame.cell_km,
-                         at=((np.asarray(rows, dtype=float) + 0.5) * per - 0.5,
-                             (np.asarray(cols, dtype=float) + 0.5) * per - 0.5))
-    shores = lake_sign(fields["elevation"], fields["lake"], fields.get("lake_depth_m"),
-                       fields.get("lake_id"))
-    return {"elevation": sample(fields["elevation"], wr, wc), "signed": at, "land": at > 0,
-            "shade": sample(shade, wr, wc) if fine is None else fine.astype(np.float32),
-            "lake": sample(shores, wr, wc) > 0.0}
+    sampled = finer_sampled(world_dir, number, rev, row, "relief", None, False,
+                            ("elevation", "_signed", "_shade", "_lake_sign"), rows, cols, scale)
+    signed = sampled["_signed"]
+    return {"elevation": sampled["elevation"], "signed": signed, "land": signed > 0,
+            "shade": sampled["_shade"], "lake": sampled["_lake_sign"] > 0.0}
 
 
 # ---------------------------------------------------------------------------
@@ -1319,7 +1329,7 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
         sampled = finer_sampled(world_dir, number, rev, finer, view, season, satellite, names,
                                 rows, cols, window["scale"])
     else:
-        fields = arrays(world_dir, number, names, rev)
+        fields = arrays(world_dir, number, (*names, "_relief_height"), rev)
 
         def sampled_field(name):
             value = fields[name]
@@ -1331,20 +1341,7 @@ def render_tile(world_dir: str, number: int, view: str, level: int, x: int, y: i
             return sample(value, rows, cols)
 
         sampled = {name: sampled_field(name) for name in names if name in fields}
-        # Zoomed in past the cells: the shading worked out at the pixels,
-        # and the heights coloured with the roughness carried on them.
-        fine = refined_relief(fields["_signed"], rows, cols, window["scale"], frame.cell_km)
-        if fine is not None:
-            sampled["_shade"] = fine[0].astype(np.float32)
-            # The coast and the lakes' shores from the same ground, so the
-            # land and the sea agree with the coast drawn over them
-            # (render_geography).
-            sampled["_signed"] = fine[2]
-            if "_lake_sign" in sampled:
-                sampled["_lake_sign"] = refined_lake(fields["_lake_sign"], fine[3])
-            if "elevation" in sampled:
-                sampled["elevation"] = carried_height(sampled["elevation"], fine[1],
-                                                      sampled["_signed"] > 0)
+        refine_ground(sampled, fields, rows, cols, window["scale"], frame.cell_km)
     land = sampled["_signed"] > 0
     if "elevation" not in sampled:
         sampled["elevation"] = sampled["_signed"]
@@ -1459,7 +1456,10 @@ def render_geography(world_dir: str, number: int, level: int, x: int, y: int, *,
     halo = shore_halo(shallows, style)
     rows, cols = _pixel_cells(window, halo)
     whole = arrays(world_dir, number, ("_signed",), rev)["_signed"]
-    finer = _finer_at(detail, window["scale"], rows, cols)
+    # Pick the same source level as the colour tile. Its extra tracing
+    # samples must not pick a neighbour's finer level instead.
+    tile_rows, tile_cols = _pixel_cells(window)
+    finer = _finer_at(detail, window["scale"], tile_rows, tile_cols)
     if finer is not None:
         # The coast traced on the finer ground where it is built.
         signed = finer_ground(world_dir, number, rev, finer, rows, cols,
@@ -1467,8 +1467,10 @@ def render_geography(world_dir: str, number: int, level: int, x: int, y: int, *,
     else:
         # Zoomed in past the cells, the coast the tiles' ground is coloured
         # by (refined_relief); nearer out, the cells' own.
-        fine = refined_relief(whole, rows, cols, window["scale"], frame.cell_km)
-        signed = sample(whole, rows, cols) if fine is None else fine[2]
+        fields = arrays(world_dir, number, ("_signed", "_relief_height"), rev)
+        sampled = {"_signed": sample(whole, rows, cols)}
+        refine_ground(sampled, fields, rows, cols, window["scale"], frame.cell_km)
+        signed = sampled["_signed"]
     # A crisp island's edge exact at every pixel (world/crisp_coasts.py).
     from .crisp_coasts import drawn_coast, world_edges
     shapes, radius_km = world_edges(world_dir)

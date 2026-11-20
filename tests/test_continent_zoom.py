@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import textwrap
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -110,6 +111,80 @@ def test_the_coast_follows_the_ground_past_the_cells_and_every_centre_keeps_its_
     assert ((shore > 0) != (cv.sample(lake, at, at) > 0)).any()
     # Nearer out, the cells' own coast.
     assert cv.refined_relief(signed, at, at, cv.REFINE_FROM / 2, 6.65) is None
+
+
+def test_continent_coast_keeps_drawn_ground_separate_from_relief(monkeypatch):
+    rr, cc = np.indices((19, 23))
+    land = cc > 8 + rr // 3
+    land[0, -1] = False
+    elevation = np.where(land, 2.0, -1200.0).astype(np.float32)
+    saved = {"elevation": elevation, "land": land}
+
+    def arrays(world, number, names, rev):
+        return {name: saved[name] if name in saved else cv._derive(world, number, rev, name)
+                for name in names}
+
+    monkeypatch.setattr(cv, "arrays", arrays)
+    monkeypatch.setattr(cv, "_frame", lambda *_: SimpleNamespace(cell_km=2.0))
+    signed = cv._derive("synthetic", 1, "revision", "_signed")
+    raw = cv._derive("synthetic", 1, "revision", "_relief_height")
+    assert np.array_equal(signed > 0, land)
+    assert np.array_equal(raw, elevation)
+    assert np.array_equal(cv._derive("synthetic", 1, "revision", "_shade"),
+                          cv.hill_shade(elevation, 2.0))
+    assert np.array_equal(signed[:, 0], elevation[:, 0])
+    assert np.array_equal(signed[-1, -3:], elevation[-1, -3:])
+
+    samples = np.arange(4 * 17) / 4
+    shown = cv.sample(signed, samples, samples) > 0
+    raw_mask = cv.sample(raw, samples, samples) > 0
+    assert (shown != raw_mask).any()
+
+
+def test_finer_continent_colour_and_coast_share_a_seam_free_four_pixel_ground(monkeypatch):
+    from world import continent_detail
+
+    rr, cc = np.indices((22, 26))
+    land = cc > 8 + rr // 3
+    lake = land & ((rr - 12) ** 2 + (cc - 17) ** 2 <= 5)
+    elevation = np.where(land, 12.0, -1800.0).astype(np.float32)
+    fields = {"elevation": elevation, "land": land, "lake": lake}
+    grid = SimpleNamespace(h=22, w=26, cell_km=2.0, radius_km=6371.0)
+    fine = {"per": 2, "step": SimpleNamespace(frame=grid)}
+
+    def read(_row, box, names):
+        r0, r1, c0, c1 = box
+        return ({name: fields[name][r0:r1, c0:c1] for name in names if name in fields},
+                np.ones((r1 - r0, c1 - c0), dtype=bool))
+
+    monkeypatch.setattr(continent_detail, "read", read)
+    monkeypatch.setattr(cv, "arrays", lambda _w, _n, names, _rev:
+                        {name: fields[name][::2, ::2] for name in names if name in fields})
+
+    scale = 8.0  # Eight pixels per base cell, four per fitted finer cell.
+    fine_rows, fine_cols = np.arange(65) / 4, np.arange(89) / 4
+    rows, cols = (fine_rows + 0.5) / 2 - 0.5, (fine_cols + 0.5) / 2 - 0.5
+
+    def ground(columns):
+        return cv.finer_ground("synthetic", 1, "revision", fine, rows, columns, scale)
+
+    whole = ground(cols)
+    left, right = ground(cols[:45]), ground(cols[45:])
+    assert np.allclose(np.hstack([left["signed"], right["signed"]]), whole["signed"],
+                       atol=1e-5)
+    assert np.array_equal(np.hstack([left["lake"], right["lake"]]), whole["lake"])
+    assert np.array_equal(whole["land"][::4, ::4], land[:17, :23])
+    assert np.array_equal(whole["lake"][::4, ::4], lake[:17, :23])
+    assert np.array_equal(whole["elevation"] > 0, whole["land"])
+    traced = cv.traced_coast_height(elevation, land)
+    assert (whole["land"] != (cv.sample(traced, fine_rows, fine_cols) > 0)).any()
+
+    drawn = ("elevation", "_signed", "_shade", "_lake_sign")
+    colour = cv.finer_sampled("synthetic", 1, "revision", fine, "relief",
+                              None, False, drawn, rows, cols, scale)
+    assert np.array_equal(colour["_signed"], whole["signed"])
+    assert np.array_equal(colour["_shade"], whole["shade"])
+    assert np.array_equal(colour["_lake_sign"] > 0, whole["lake"])
 
 
 def test_a_spit_a_tenth_of_a_cell_wide_stays_one_piece_past_the_cells():

@@ -330,25 +330,13 @@ def continent_target(world_dir: str, number: int, rev: Optional[str] = None) -> 
         finer = cv._finer_at(cv._detail(world_dir, number), scale, rows, cols)
         if finer is not None:
             return cv.finer_ground(world_dir, number, rev, finer, rows, cols, scale)
-        fields = cv.arrays(world_dir, number, ("_signed", "_shade", "_lake_sign", "elevation"),
-                           rev)
-        signed = cv.sample(fields["_signed"], rows, cols)
-        elevation = cv.sample(fields["elevation"], rows, cols)
-        shade = cv.sample(fields["_shade"], rows, cols)
-        # Zoomed in past the cells, the shading is worked out at the pixels
-        # and the heights carry the ground's roughness.
-        fine = cv.refined_relief(fields["_signed"], rows, cols, scale, frame.cell_km)
-        # The lakes traced from their water's level (continent_views.lake_sign).
-        lake = cv.sample(fields["_lake_sign"], rows, cols)
-        if fine is not None:
-            # The coast and the lakes' shores from the same ground as the
-            # shading, as the map's own coast is drawn.
-            shade = fine[0].astype(np.float32)
-            signed = fine[2]
-            lake = cv.refined_lake(fields["_lake_sign"], fine[3])
-            elevation = cv.carried_height(elevation, fine[1], signed > 0)
-        return {"elevation": elevation, "signed": signed, "land": signed > 0, "shade": shade,
-                "lake": lake > 0.0}
+        names = ("_signed", "_shade", "_lake_sign", "elevation")
+        fields = cv.arrays(world_dir, number, (*names, "_relief_height"), rev)
+        sampled = {name: cv.sample(fields[name], rows, cols) for name in names}
+        cv.refine_ground(sampled, fields, rows, cols, scale, frame.cell_km)
+        signed = sampled["_signed"]
+        return {"elevation": sampled["elevation"], "signed": signed, "land": signed > 0,
+                "shade": sampled["_shade"], "lake": sampled["_lake_sign"] > 0.0}
 
     style = load_presentation(world_dir).get("map_style") or "natural"
 
