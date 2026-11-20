@@ -698,6 +698,25 @@ def get_offline_web_map(_world_id: str, world_dir: str, query: Query,
         return JsonResponse(error_body(error), 400)
 
 
+def get_world_bible(_world_id: str, world_dir: str, query: Query,
+                    _params: Mapping[str, str]) -> RouteResponse:
+    from world.world_bible import build
+
+    try:
+        players = query_flag(query, "players")
+        format = _query_value(query, "format", "pdf")
+        path = build(world_dir, format=format, players=players,
+                     campaign_id=_query_value(query, "campaign", "") or None,
+                     language=_query_value(query, "language", "en"))
+        stem = "player-world-bible" if players else f"{_stem(world_dir)}_world-bible"
+        return FileResponse(path, download_name=f"{stem}.{format}", remove_after=True,
+                            content_type="application/epub+zip" if format == "epub" else "application/pdf")
+    except KeyError:
+        return JsonResponse(error_body(Text("Choose a campaign before exporting a player World Bible.")), 404)
+    except (OSError, ValueError, TypeError, zipfile.BadZipFile) as error:
+        return JsonResponse(error_body(error), 400)
+
+
 def get_player_handout(world_id: str, world_dir: str, query: Query,
                        _params: Mapping[str, str]) -> RouteResponse:
     """One campaign's player view as an offline page players can keep."""
@@ -1329,6 +1348,7 @@ WORLD_EXPORT_ROUTES = (
                  get_interactive),
     _world_route("/api/worlds/{world_id}/export/offline-web-map", "export/offline-web-map",
                  get_offline_web_map),
+    _world_route("/api/worlds/{world_id}/export/world-bible", "export/world-bible", get_world_bible),
     _world_route("/api/worlds/{world_id}/export/player-handout", "export/player-handout",
                  get_player_handout),
     _world_route("/api/worlds/{world_id}/export/campaign-board", "export/campaign-board",

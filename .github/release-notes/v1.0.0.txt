@@ -1538,6 +1538,11 @@ since Delta V16.
 
 ## Writing, lore and history
 
+
+- Download a World Bible as PDF or EPUB, with atlas maps, place pages,
+  history, peoples, tongues and calendars. A player edition uses the
+  campaign’s public maps, revealed places and published news.
+
 - Step through the Chronicle map one era or year at a time. Export saved
   history as an animated WebP or GIF with dated borders, towns, routes and events.- The Manuscript journey calendar compares scene dates with seasonal travel times,
   flags the first impossible arrival and lets you mark intentional exceptions.

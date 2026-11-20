@@ -423,6 +423,9 @@
         listen(node('btn-dl-kml'), 'click', exportKml);
         listen(node('btn-dl-gpkg'), 'click', exportGeoPackage);
         listen(node('btn-dl-interactive'), 'click', exportInteractive);
+        listen(node('btn-dl-world-bible'), 'click', openWorldBible);
+        listen(node('world-bible-close'), 'click', () => node('world-bible-dialog')?.close());
+        listen(node('world-bible-form'), 'submit', exportWorldBible);
         listen(node('btn-dl-offline-web-map'), 'click', event => exportOfflineMap(event, false));
         listen(node('btn-dl-player-web-map'), 'click', event => exportOfflineMap(event, true));
         listen(node('btn-dl-foundry-module'), 'click', exportFoundryModule);
@@ -2194,6 +2197,47 @@
               'Extract the module into Foundry Data/modules, enable it and import as the active GM.');
           } finally { urlApi.revokeObjectURL?.(href); }
         });
+      }
+
+      function openWorldBible(event) {
+        event?.preventDefault?.();
+        if (!requireWorld(t('The bound atlas needs a saved world'),
+          t('Open or generate a committed world before exporting it.'))) return;
+        const dialog = node('world-bible-dialog');
+        if (!dialog.open) dialog.showModal();
+      }
+
+      async function exportWorldBible(event) {
+        event.preventDefault();
+        const worldId = state.activeWorldId;
+        if (!worldId) return;
+        const format = node('world-bible-format').value;
+        const query = new URLSearchParams({format, players: node('world-bible-players').checked ? '1' : '0',
+          language: doc.documentElement.lang || 'en'});
+        node('world-bible-dialog').close();
+        try {
+          await exportWork('the World Bible', async () => {
+            const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/export/world-bible?${query}`);
+            if (!response.ok) {
+              const body = await response.json().catch(() => ({}));
+              throw Error(globalThis.AtlasInterfaceLanguage?.say(body.i18n?.error, body.error)
+                || t('Could not bind the World Bible.'));
+            }
+            const blob = await response.blob();
+            const href = urlApi.createObjectURL(blob);
+            try {
+              const link = doc.createElement('a');
+              link.href = href;
+              link.download = attachmentName(response, `world-bible.${format}`);
+              link.click();
+              announce('completed', t('World Bible downloaded.'), '');
+            } finally {
+              urlApi.revokeObjectURL?.(href);
+            }
+          });
+        } catch (error) {
+          announce('failed', t('Could not bind the World Bible.'), error.message);
+        }
       }
 
       async function exportOfflineMap(event, players) {

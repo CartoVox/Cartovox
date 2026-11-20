@@ -6284,6 +6284,12 @@
                                 </span>
                                 <span class="export-badge">ZIP · PNG</span>
                               </a>
+                              <a href="#" id="btn-dl-world-bible" class="export-item" role="menuitem">
+                                <span class="export-item-text">
+                                  <span class="export-item-title" data-i18n="World Bible">World Bible</span>
+                                </span>
+                                <span class="export-badge">PDF · EPUB</span>
+                              </a>
                               <a href="#" id="btn-dl-offline-web-map" class="export-item" role="menuitem">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Share as a web map">Share as a web map</span>
@@ -11227,6 +11233,21 @@
       </div>
     </div>
 
+  <dialog id="world-bible-dialog" class="terrain-foundation-dialog" aria-labelledby="world-bible-title">
+    <header class="panel-title-row">
+      <h3 id="world-bible-title" data-i18n="World Bible">World Bible</h3>
+      <button type="button" class="icon-btn" id="world-bible-close" data-panel-close
+              aria-label="Close World Bible" data-i18n-attrs="aria-label">&times;</button>
+    </header>
+    <form id="world-bible-form" class="flat-world-form">
+      <label><span data-i18n="Format">Format</span>
+        <select id="world-bible-format"><option value="pdf">PDF</option><option value="epub">EPUB</option></select>
+      </label>
+      <label><span data-i18n="Player edition">Player edition</span><input id="world-bible-players" type="checkbox"></label>
+      <p class="side-note" data-keep-note data-i18n="The player edition uses the active campaign’s public maps, revealed places and published news.">The player edition uses the active campaign’s public maps, revealed places and published news.</p>
+      <button type="submit" class="btn btn-primary" id="world-bible-download" data-i18n="Download World Bible">Download World Bible</button>
+    </form>
+  </dialog>
   <dialog id="project-review" aria-labelledby="review-title">
     <header class="review-head"><div><span class="eyebrow" id="review-world" data-i18n="Your world">Your world</span><h2 id="review-title" data-i18n="The unfinished threads">The unfinished threads</h2></div>
       <button type="button" id="review-close" class="icon-btn" data-panel-close aria-label="Close project review" data-i18n-attrs="aria-label">×</button></header>
