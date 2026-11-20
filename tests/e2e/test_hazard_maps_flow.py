@@ -8,6 +8,7 @@ and the hover line, switches the storm hazard, and proves nothing is saved.
 
 import numpy as np
 import pytest
+from e2e.browser_helpers import open_map_classes
 
 
 pytestmark = pytest.mark.e2e
@@ -55,9 +56,7 @@ def _show(atlas_page, view, group):
 def _class_labels(legend):
     chips = legend.locator(".map-filter-chip")
     chips.first.wait_for(state="attached")
-    show = legend.get_by_role("button", name="Show classes", exact=True)
-    if show.is_visible():
-        show.click()
+    open_map_classes(legend)
     chips.first.wait_for(state="visible")
     return chips.all_inner_texts()
 
@@ -143,7 +142,9 @@ def test_monsoon_irregular_seasons_share_map_and_inspector_evidence(atlas_page, 
     atlas_page.open_fixture_world()
     _show(atlas_page, "monsoon", "climate")
     page = atlas_page.page
-    assert "Rain swing is per local day" in page.locator("#map-layer-legend").inner_text()
+    legend = page.locator("#map-layer-legend")
+    open_map_classes(legend)
+    assert "Rain swing is per local day" in legend.inner_text()
     r, c = [int(v) for v in np.argwhere(fields["land"])[0]]
     height, width = fields["land"].shape
     latitude, longitude = 90 - (r + .5) * 180 / height, (c + .5) * 360 / width - 180

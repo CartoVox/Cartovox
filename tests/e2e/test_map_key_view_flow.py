@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 from PIL import Image
 import pytest
 from playwright.sync_api import expect
+from e2e.browser_helpers import open_map_classes
 
 pytestmark = pytest.mark.e2e
 
@@ -52,9 +53,7 @@ def test_key_sheets_restore_normal_filters_and_preserve_saved_world(atlas_page):
     settled(page, False)
     page.locator('#map-view-menu > summary').click()
     classes = page.locator('#map-layer-legend [data-map-class]')
-    show_classes = page.locator('#map-layer-legend').get_by_role('button', name='Show classes', exact=True)
-    if show_classes.is_visible():
-        show_classes.click()
+    open_map_classes(page.locator('#map-layer-legend'))
     expected = page.evaluate("state.mapCatalog.find(v=>v.id==='biomes').dynamic.categories.map(v=>v.key)")
     assert classes.evaluate_all('rows=>rows.map(row=>row.dataset.mapClass)') == expected
     # Ordinary class label clicks update immediately and retain both exclusions.

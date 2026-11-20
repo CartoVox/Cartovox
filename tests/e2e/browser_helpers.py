@@ -6,6 +6,12 @@ import time
 from urllib.parse import parse_qs, urlsplit
 
 
+def open_map_classes(legend):
+    show = legend.get_by_role("button", name="Show classes", exact=True)
+    if show.is_visible():
+        show.click()
+
+
 def select_tiled_variant(page, view, variant):
     """Choose a fresh map variant and wait for its decoded tiles to replace the old group."""
     def variant_raster(response):
