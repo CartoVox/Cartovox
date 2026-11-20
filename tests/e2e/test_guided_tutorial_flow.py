@@ -14,7 +14,6 @@ from playwright.sync_api import expect
 pytestmark = pytest.mark.e2e
 
 
-@pytest.mark.viewports('desktop', reason='the card and its steps are the same at every width')
 def test_the_first_world_tutorial_waits_for_each_step_and_resumes(atlas_page):
     page = atlas_page.page
     page.evaluate("localStorage.removeItem('cartovox.tutorialProgress.v1')")
