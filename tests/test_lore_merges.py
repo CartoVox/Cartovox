@@ -48,7 +48,13 @@ def test_a_merged_page_rides_the_dossier_and_the_map_and_undoing_it_leaves_both(
     stair = next(row for row in mapped if row["name"] == "Salt Stair")
     port = build_gazetteer_entry(str(world), "cities:C1")["location"]
     assert (stair["lat"], stair["lon"]) == (pytest.approx(port["lat"], abs=0.01), pytest.approx(port["lon"], abs=0.01))
-    assert not any(row["name"] == "Westreach" for row in mapped)       # a faction has no place of its own
+    assert not any(row["name"] == "Westreach" for row in mapped)
+    saved = li.read(str(world), batch)
+    li.change_location(str(world), batch, saved["revision"], page_id="1",
+                       point={"lat": 12, "lon": 34})
+    mapped, _warnings = li.mapped_pages(str(world))
+    faction = next(row for row in mapped if row["name"] == "Westreach")
+    assert (faction["lat"], faction["lon"]) == (12, 34)
     lore_merges.merge(str(world), batch, "1", None)
     assert "1" not in li.read(str(world), batch)["merges"]
     assert not any(row["id"] == "imported" for row in build_gazetteer_entry(str(world), "realms:C1")["sections"])

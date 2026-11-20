@@ -1616,7 +1616,10 @@ def mapped_pages(root):
                 # its own marker, numbered, pointing at the same page.
                 points = pins(state, page['id'])
                 merged = merges.get(child.name+':'+page['id'])
-                if not points and merged and page['id'] in report.get('selected', []):
+                # A faction names an organisation. Its realm may expose a
+                # seat for navigation, but the faction's pins are authored.
+                if (not points and merged and page.get('entity_type') != 'faction'
+                        and page['id'] in report.get('selected', [])):
                     if places is None:
                         from .gazetteer import build_gazetteer_index
                         places = {row['id']: row for row in build_gazetteer_index(root).get('entries') or []}
