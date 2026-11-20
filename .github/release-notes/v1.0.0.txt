@@ -230,6 +230,9 @@ since Delta V16.
 
 ## Create
 
+- The match summary uses the same type as the search controls and wraps
+  on narrow screens, so you can read how many worlds met the brief.
+
 - The Build map fills its column on short screens. A build started
   from a candidate opens with that world's projected map, then replaces
   it as the new terrain takes shape.

@@ -1675,6 +1675,13 @@ body.create-workspace-ready {
   white-space: nowrap;
 }
 
+/* The match summary is a sentence. Keep fixed-width figures for the seed. */
+:where(body.create-workspace-ready) #tab-explorer #candidate-search-summary {
+  font: 400 var(--text-sm)/1.35 var(--sans);
+  font-variant-numeric: tabular-nums;
+  white-space: normal;
+}
+
 :where(body.create-workspace-ready) #tab-explorer .candidate-stage-head > .candidate-rail-count:empty { display: none; }
 
 :where(body.create-workspace-ready) #tab-explorer .candidate-head-tools {
