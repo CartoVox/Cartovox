@@ -155,3 +155,19 @@ def test_flag_preview_save_reopen_download_remove_and_undo(atlas_page, tmp_path)
     expect(page.locator('#le-flag-remove')).to_be_enabled()
     assert saved_lore(world)['realms'][0]['flag'] == flag
     assert hidden_arms == []
+    page.remove_listener('request', watch_arms)
+
+    # A deliberate jump to Arms does load that realm's artwork, and opening
+    # the same editor again keeps this chosen section.
+    jump = page.get_by_label('Jump to a Lore editor section', exact=True)
+    with page.expect_response(lambda response: '/file/arms/realm_0.svg?v=' in response.url) as picture:
+        jump.select_option('le-arms')
+    assert picture.value.ok
+    arms = page.locator('#le-arms-image')
+    expect(arms).to_be_visible()
+    assert arms.evaluate('async image => { await image.decode(); return image.naturalWidth > 0; }')
+    summary = page.locator('#lore-editor > summary')
+    summary.click()
+    summary.click()
+    expect(jump).to_have_value('le-arms')
+    expect(arms).to_be_visible()

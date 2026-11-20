@@ -1506,8 +1506,8 @@ since Delta V16.
 - Undo or redo a world rename while its atlas labels refresh. The progress
   dock follows the redraw, and the open atlas shows the new lettering when
   it finishes.
-- Opening Flags goes straight to the flag editor and leaves the Arms
-  preview unloaded until you open Arms.
+- Opening Flags goes straight to the flag editor. The Lore editor loads
+  the Arms preview only when you open Arms.
 
 - The Lore editor confirms saved changes while the map list is still loading.
 

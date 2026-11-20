@@ -238,14 +238,16 @@
           const option = make('option'); option.value = section.id; option.textContent = t(name);
           categories.get(category).append(option); targets.set(section.id, section);
         }
-        jump.replaceChildren(...options); jump.value = targets.has(prior) ? prior : '';
-        if (jump.value) showSection(targets.get(jump.value));
+        jump.replaceChildren(...options);
+        // Visibility must be settled before the native editor toggle. A
+        // saved preview can observe the disclosure opening before that event.
+        showSection(targets.get(prior));
       }
       function showSection(section) {
         for (const candidate of new Set(targets.values())) candidate.hidden = candidate !== section;
-        if (section.tagName === 'DETAILS') section.open = true;
-        jump.value = section.id;
-        realmLabel.hidden = !REALM_SECTIONS.has(section.id);
+        if (section?.tagName === 'DETAILS') section.open = true;
+        jump.value = section?.id || '';
+        realmLabel.hidden = !REALM_SECTIONS.has(section?.id);
         if (!realmLabel.hidden) syncRealmPick();
       }
       function headSize() {

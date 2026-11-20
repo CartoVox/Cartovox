@@ -21,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from playwright.sync_api import expect
 
 from test_sculpt_protection_flow import raise_sculptor
 
@@ -161,11 +162,24 @@ def test_generated_realms_are_cleared_and_a_drawn_realm_is_founded(atlas_page):
     atlas_page.open_workspace("write", "dossier")
     editor = page.locator("#lore-editor")
     editor.wait_for(state="visible")
-    if editor.get_attribute("open") is None:
-        editor.locator(":scope > summary").click()
-    page.get_by_label('Jump to a Lore editor section', exact=True).select_option('le-peoples')
+    jump = page.get_by_label('Jump to a Lore editor section', exact=True)
+    expect(jump).to_have_value('')
+    arms = page.locator('#le-arms')
+    expect(arms).to_have_attribute('hidden', '')
+    unsolicited_arms = []
+
+    def record_arms(request):
+        if f'/api/worlds/{WORLD_ID}/file/arms/' in request.url and '?v=' in request.url:
+            unsolicited_arms.append(request.url)
+
+    page.on('request', record_arms)
+    editor.locator(":scope > summary").click()
+    expect(jump).not_to_have_value('')
+    jump.select_option('le-peoples')
     lore = page.locator('#le-peoples [data-realms-host="lore"]')
     lore.locator("[data-realms-line]").filter(has_text="Only the realms you draw").wait_for()
+    assert not unsolicited_arms
+    page.remove_listener('request', record_arms)
     assert lore.locator('[data-realms-action="clear"]').is_disabled()
     lore.locator('[data-realms-action="reveal"]').click()
     page.locator("#tab-studio.active").wait_for(state="visible")
