@@ -8,7 +8,7 @@ from pathlib import Path
 from .manifest import load_json
 
 
-def check_saved_military(world_dir, *, local=False, prime=None):
+def check_saved_military(world_dir):
     from .scientific_validation import InvariantResult
     from .population import saved_reference
     from .regiments import MODEL_VERSION, generated, apply, total, clean_overrides
@@ -27,11 +27,7 @@ def check_saved_military(world_dir, *, local=False, prime=None):
             return InvariantResult(key, 'warning', 'Summary not retained; military source comparison unavailable', {})
         summary = load_json(root/'world_summary.json')
         division = json.loads((root/'provinces.json').read_text(encoding='utf-8'))
-        from .publication_cache import ResultMemo
-        partitions = (ResultMemo(root, 'check-population-parcels', read=local)
-                      if local or prime is not None else None)
-        reference = saved_reference(str(root), summary, lore, independent=True,
-                                    flood_memo=partitions, prime_flood=prime is not None)
+        reference = saved_reference(str(root), summary, lore)
         saved_population = declared.get('population')
         if reference is not None:
             # Verification text is local availability metadata, not the model.
@@ -75,11 +71,6 @@ def check_saved_military(world_dir, *, local=False, prime=None):
         if (summary.get('lore') or {}).get('regiments') != actual_rows:
             issues.append('Summary and lore military formations disagree')
         missing = reference is None or not (root/'world_data.npz').is_file()
-        if partitions is not None and not issues and not missing and partitions.next != partitions.old:
-            if prime is None:
-                partitions.save()
-            else:
-                prime.append(partitions)
         return InvariantResult(key, 'error' if issues else 'warning' if missing else 'pass',
             'Military evidence is inconsistent' if issues else 'Military suggestions agree with population and author choices' if not missing
             else 'Military arithmetic agrees; numerical population evidence unavailable',

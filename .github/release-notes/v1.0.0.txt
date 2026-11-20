@@ -907,9 +907,6 @@ since Delta V16.
   estimate" and "A reasoned guess".
 
 ## Editing a built world
-
-- A local terrain edit can reuse checks for unchanged market habitats and
-  the land that feeds each town. A whole rebuild checks them all again.
 - When a rebuild finishes, its progress window shows the saved map without reopening a temporary picture.
 
 - Applying or undoing a home region’s terrain edit shows the rebuilt

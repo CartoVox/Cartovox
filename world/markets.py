@@ -1427,8 +1427,7 @@ def _memo_put(key: str, value: Any) -> None:
 def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlements: Mapping[str, List[str]],
               names: Optional[Mapping[str, Any]] = None, radius_km: float = 6100.0, *,
               world_dir: Optional[str] = None, ground: Optional[Mapping[str, Any]] = None,
-              transport: Optional[List[Dict[str, Any]]] = None, strict_ground: bool = False,
-              _validation_goods=None
+              transport: Optional[List[Dict[str, Any]]] = None, strict_ground: bool = False
               ) -> List[Dict[str, Any]]:
     """Every market: where it is, the towns that trade there, what they make
     and what they are known for.
@@ -1461,11 +1460,10 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
             with measuring(sheet):
                 return generated(lore, summary, realm_settlements, names, radius_km,
                                  world_dir=world_dir, ground=ground, transport=transport,
-                                 strict_ground=strict_ground, _validation_goods=_validation_goods)
+                                 strict_ground=strict_ground)
     if not world_dir:
         return _generated_with_memo(lore, summary, realm_settlements, names, radius_km, world_dir=world_dir,
-                                    ground=ground, transport=transport, strict_ground=strict_ground,
-                                    _validation_goods=_validation_goods)
+                                    ground=ground, transport=transport, strict_ground=strict_ground)
     with world_goods(world_dir):
         if isinstance(lore, dict):
             if own_goods():
@@ -1473,16 +1471,15 @@ def generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlem
             else:
                 lore.pop("own_goods", None)
         return _generated_with_memo(lore, summary, realm_settlements, names, radius_km, world_dir=world_dir,
-                                    ground=ground, transport=transport, strict_ground=strict_ground,
-                                    _validation_goods=_validation_goods)
+                                    ground=ground, transport=transport, strict_ground=strict_ground)
 
 
 def _generated_with_memo(lore: Mapping[str, Any], summary: Mapping[str, Any],
                          realm_settlements: Mapping[str, List[str]], names: Optional[Mapping[str, Any]],
                          radius_km: float, *, world_dir: Optional[str], ground: Optional[Mapping[str, Any]],
-                         transport: Optional[List[Dict[str, Any]]], strict_ground: bool, _validation_goods=None) -> List[Dict[str, Any]]:
+                         transport: Optional[List[Dict[str, Any]]], strict_ground: bool) -> List[Dict[str, Any]]:
     key = None
-    if _validation_goods is None and world_dir and ground is None and transport is None:
+    if world_dir and ground is None and transport is None:
         from .goods import ground_key
         try:
             key = _memo_key(
@@ -1501,8 +1498,7 @@ def _generated_with_memo(lore: Mapping[str, Any], summary: Mapping[str, Any],
                 lore["market_counts"] = counts
             return out
     out = _generated(lore, summary, realm_settlements, names, radius_km, world_dir=world_dir,
-                     ground=ground, transport=transport, strict_ground=strict_ground,
-                     _validation_goods=_validation_goods)
+                     ground=ground, transport=transport, strict_ground=strict_ground)
     if key:
         _memo_put(key, (out, lore.get("market_counts", _ABSENT) if isinstance(lore, dict) else _ABSENT))
     return out
@@ -1511,7 +1507,7 @@ def _generated_with_memo(lore: Mapping[str, Any], summary: Mapping[str, Any],
 def _generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settlements: Mapping[str, List[str]],
                names: Optional[Mapping[str, Any]], radius_km: float, *, world_dir: Optional[str],
                ground: Optional[Mapping[str, Any]], transport: Optional[List[Dict[str, Any]]],
-               strict_ground: bool, _validation_goods=None) -> List[Dict[str, Any]]:
+               strict_ground: bool) -> List[Dict[str, Any]]:
     from .provinces import settlements as all_settlements
     rows = {f"{prefix}{index}": row for prefix, key in (("C", "cradles"), ("s", "secondary_centres"), ("t", "towns"))
             for index, row in enumerate(summary.get(key) or [], 1) if isinstance(row, Mapping)}
@@ -1554,8 +1550,7 @@ def _generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settle
     from .publication_cache import ResultMemo, json_digest
     from .publication_reuse import renderer_identity
     local_goods = (ResultMemo(world_dir, 'market-local-goods',
-                             identity=(renderer_identity(), own_goods()))
-                   if world_dir and _validation_goods is None else None)
+                             identity=(renderer_identity(), own_goods())) if world_dir else None)
     for key in places:
         row = rows.get(key) or {}
         if ground is not None:
@@ -1565,9 +1560,6 @@ def _generated(lore: Mapping[str, Any], summary: Mapping[str, Any], realm_settle
                          deposits_known=bool(ground.get("deposits_known")))
             # These are saved JSON inputs. A fresh JSON read can remove Python
             # object aliases without changing any of the goods' evidence.
-            if _validation_goods is not None:
-                made_by[key] = _validation_goods(row, evidence, **flags)
-                continue
             stamp = json_digest((row, evidence, flags)) if local_goods else None
             held = local_goods.get(stamp) if local_goods else None
             if held is None:

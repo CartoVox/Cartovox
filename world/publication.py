@@ -381,9 +381,6 @@ def finish(world_dir: str | Path, *, numerical: bool = True, summary: bool = Tru
         discard(root)
         if record.get("owns_status"):
             update_manifest(str(root), {"project_status": "completed"})
-        retain = getattr(validation, "retain_verified_results", None)
-        if retain is not None:
-            retain(root)
         return completed
 
 

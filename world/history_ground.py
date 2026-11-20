@@ -424,60 +424,7 @@ def fingerprint(world: Mapping[str, Any]) -> str:
     return digest.hexdigest()[:24]
 
 
-def _flood_by_owner(land, owners, seeds, cost, river, dy, dx, memo, *, full_labels=None):
-    """Reuse independently solved owner regions, using current ground and seeds.
-
-    The full flood never steps into another owner's cells. Relative raster
-    order and seed order stay identical in each subproblem, including ties.
-    Global seed numbering and all following aggregate calculations are fresh.
-    A full audit supplies the oracle labels instead of reading any receipt.
-    """
-    from .publication_cache import input_digest
-
-    result = np.full(land.shape, -1, dtype=np.int32) if full_labels is None else full_labels
-    by_owner = {}
-    for index, (row, col) in enumerate(seeds):
-        by_owner.setdefault(int(owners[row, col]), []).append((index, row, col))
-    wraps = _wraps()
-    for owner, entries in by_owner.items():
-        rows, cols = np.nonzero(land & (owners == owner))
-        top, bottom = int(rows.min()), int(rows.max()) + 1
-        # A wrapped owner can cross the seam. Keep the world's exact wrap
-        # distance; on flat ground a crop cannot create an edge connection.
-        left, right = (0, land.shape[1]) if wraps else (int(cols.min()), int(cols.max()) + 1)
-        window = (slice(top, bottom), slice(left, right))
-        inside = (owners[window] == owner) & land[window]
-        local_seeds = [(r - top, c - left) for _, r, c in entries]
-        row_distances = dx[top:bottom]
-        # Values outside this mask can never be visited by the owner's flood.
-        key = input_digest((wraps, inside, local_seeds, cost[window][inside],
-                            river[window][inside], dy, row_distances))
-        current = np.asarray([index for index, _, _ in entries], dtype=np.int32)
-        if full_labels is not None:
-            labels = full_labels[rows, cols]
-            positions = np.searchsorted(current, labels)
-            memo.put(key, np.where(labels >= 0, positions, -1).tolist())
-            continue
-        size, seed_count = len(rows), len(entries)
-
-        def valid(value):
-            return (isinstance(value, list) and len(value) == size
-                    and all(type(n) is int and -1 <= n < seed_count for n in value))
-
-        held = memo.get(key, accept=valid)
-        if held is None:
-            # Only this owner is traversable; all its cells have the same
-            # owner value regardless of absolute position or numeric ID.
-            labels = _flood(inside, inside, local_seeds, cost[window], river[window],
-                            dy, row_distances)[inside]
-            memo.put(key, labels.tolist())
-        else:
-            labels = np.asarray(held, dtype=np.int32)
-        result[rows, cols] = np.where(labels >= 0, current[np.maximum(labels, 0)], -1)
-    return result
-
-
-def build_ground(world: Mapping[str, Any], seed: int, *, flood_memo=None, prime_flood=False) -> Ground:
+def build_ground(world: Mapping[str, Any], seed: int) -> Ground:
     """Cut the saved world's land into parcels and measure each one."""
     from .names import _stable_hash
 
@@ -608,13 +555,7 @@ def build_ground(world: Mapping[str, Any], seed: int, *, flood_memo=None, prime_
             raise ValueError("This ground needs too many separate history parcels; reduce the source grid detail.")
     # Every disconnected piece needs its own parcel. Assigning a tiny island
     # to a distant parcel would silently create transport and a shared granary.
-    if flood_memo is None or prime_flood:
-        labels = _flood(L, owner_label, seeds, cost, river, dy, dx)
-        if prime_flood and flood_memo is not None:
-            _flood_by_owner(L, owner_label, seeds, cost, river, dy, dx, flood_memo,
-                            full_labels=labels)
-    else:
-        labels = _flood_by_owner(L, owner_label, seeds, cost, river, dy, dx, flood_memo)
+    labels = _flood(L, owner_label, seeds, cost, river, dy, dx)
     stray = L & (labels < 0)
     if stray.any():
         for label in np.unique(owner_label[stray]):
