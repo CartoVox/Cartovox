@@ -25,10 +25,11 @@ LAYERS = ["ocean", "land", "coastline", "borders", "mountains", "forests", "obje
 #: Every layer of a default 512-wide sheet of the synthetic world, and its
 #: geography.svg, as rendered before Delta V16's line styles existed, then
 #: re-taken when 1.0 drew every sheet's coast from the World map's drawn
-#: coast (world/coastline.py): ocean, land, coastline and the svg changed.
+#: coast (world/coastline.py). The shaded snow and dry-basin tint in
+#: f78f33272 changed only the land and mountain layers.
 BEFORE = {
-    "ocean": "2050e596d06f259a", "land": "b49ca1dcd68142b9",
-    "coastline": "f44b01c082bf5fc1", "mountains": "6234be63f88cdff3",
+    "ocean": "2050e596d06f259a", "land": "5eeb922577261477",
+    "coastline": "f44b01c082bf5fc1", "mountains": "05e7926ff7f34869",
     "forests": "1a123af88fe36b2c", "borders": "aede78447c44e44b",
     "objects": "07854d2fef297a06", "svg": "2b2d7131fbb376a5",
 }
