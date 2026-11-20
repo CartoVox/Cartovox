@@ -17,18 +17,21 @@ WORLD_ID = "world_vault_sync_fixture"
 NAME = "Vault Sync Test World"
 
 
-@pytest.fixture
-def vault_page(atlas_page):
-    """A world of its own, with a page the author wrote and a Codex to export."""
+@pytest.fixture(autouse=True)
+def vault_world(atlas_server, isolated_library):
+    """Set the saved world up before the browser and remove it after the browser closes."""
     from world.lore_override import reapply_to_world
     from world.manager import rebuild_index
     from world.manifest import update_manifest
-    path = atlas_page.server.data_root / "worlds" / WORLD_ID
+    path = atlas_server.data_root / "worlds" / WORLD_ID
 
     def remove():
-        if path.exists():
-            shutil.rmtree(path)
-        rebuild_index()
+        # A refresh accepted before the browser closed can still publish a
+        # file. Drain its handler before removing the fixture and its index.
+        with atlas_server.request_lifecycle.quiesce():
+            if path.exists():
+                shutil.rmtree(path)
+            rebuild_index()
 
     remove()
     try:
@@ -41,10 +44,15 @@ def vault_page(atlas_page):
         notes.mkdir(parents=True)
         (notes / "Heroes.md").write_text("# Heroes\n\nAda holds the bridge.\n", encoding="utf-8")
         (notes / "Rivals.md").write_text("# Rivals\n\nThe Eastmark envoy.\n", encoding="utf-8")
-        atlas_page.reload()
-        yield atlas_page, path
+        yield path
     finally:
         remove()
+
+
+@pytest.fixture
+def vault_page(vault_world, atlas_page):
+    atlas_page.reload()
+    return atlas_page, vault_world
 
 
 def _open_codex(atlas_page):
