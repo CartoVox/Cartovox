@@ -114,7 +114,13 @@ def test_artwork_guide_reaches_look_art_and_actual_render_bundle(atlas_page, tmp
     guide(page,'artwork','artwork-export')
     expect(page.locator('#render-task-export')).to_have_attribute('aria-selected','true')
     page.locator('#btn-render-bundle').click()
-    link=page.locator('#render-list a').filter(has_text='Download .zip').first
+    # Finishing the bundle shows its map and closes the workbench.
+    page.wait_for_function("String(state.activeLayer).startsWith('render_studio:')", timeout=60000)
+    atlas_page.wait_for_map_ready()
+    bundle = page.evaluate("state.activeLayer.slice('render_studio:'.length)")
+    guide(page, 'artwork', 'artwork-export')
+    row = page.locator('#render-list .render-list-row').filter(has=page.locator(f'[data-render-view="{bundle}"]'))
+    link = row.get_by_role('link', name='Download .zip')
     expect(link).to_be_visible(timeout=60000)
     # The attachment completes as a download, aborting only its navigation.
     atlas_page.failures.ignore_navigation_aborts = True
