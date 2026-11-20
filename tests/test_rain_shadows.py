@@ -55,7 +55,7 @@ def test_a_high_range_dries_its_lee_and_not_its_windward_side():
     _, keep, row = _keep(2500.0)
     windward = keep[row, 40:60]
     lee_foot = keep[row, 63:67]
-    far_lee = keep[row, 70:74]
+    far_lee = keep[row, 71:75]
     assert windward.min() > 0.99
     assert lee_foot.max() < 0.3
     # The air mixes back toward its surroundings downstream.
@@ -72,7 +72,7 @@ def test_a_faster_wind_carries_the_shadow_further():
     _, fast, _ = _keep(2500.0, westerly_ms=18.0)
     assert fast[row, 68:74].mean() < slow[row, 68:74].mean()
     # Far beyond the range both have recovered.
-    assert np.allclose(fast[row, 80:120], 1.0)
+    assert np.allclose(fast[row, 82:120], 1.0)
 
 
 def test_lee_humidity_deficit_recovers_once_after_a_fixed_descent(monkeypatch):
@@ -189,3 +189,32 @@ def test_the_air_climbs_onto_the_land_it_rises_to():
     crest = int(np.argmax(ground[row, :100]))
     risen = climb[row, :crest + 1].sum() * grid.dlat_km * 1000.0 / 10.0
     assert risen == pytest.approx(ground[row, crest] - ground[row, 0], rel=0.03)
+
+
+def test_static_shadow_holds_back_front_lift_but_slope_lift_uses_carried_moisture(monkeypatch):
+    from world import rain_kernel
+
+    class ForcingCaptured(Exception):
+        pass
+
+    grid, climate = _climate(2500.0)
+    wind = np.full((grid.h, grid.w), 14.0)
+    north = np.zeros_like(wind)
+    temperature = np.full_like(wind, 12.0)
+    forcing = []
+
+    def capture(_cell_area, **terms):
+        forcing.append({name: terms[name] for name in ("base_lift", "storm_lift", "slope_lift")})
+        raise ForcingCaptured
+
+    monkeypatch.setattr(rain_kernel.Step, "prepare", capture)
+    for retained in (1.0, 0.25):
+        monkeypatch.setattr(climate, "_lee_descent_keep",
+                            lambda *_: np.full_like(wind, retained))
+        with pytest.raises(ForcingCaptured):
+            climate.precipitation(wind, north, temperature, temperature)
+    clear, shadow = forcing
+    assert clear["slope_lift"].max() > 0
+    np.testing.assert_array_equal(shadow["slope_lift"], clear["slope_lift"])
+    assert np.any(shadow["base_lift"] < clear["base_lift"])
+    assert np.any(shadow["storm_lift"] < clear["storm_lift"])

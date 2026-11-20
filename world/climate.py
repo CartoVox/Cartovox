@@ -2721,9 +2721,9 @@ class Climate:
         slope_lift = (
             (SLOPE_CONDENSATION + (SLOPE_CONDENSATION_STORM - SLOPE_CONDENSATION) * storm)
             * climb * 3.0e4 / (VAPOUR_SCALE_HEIGHT_KM * 1000.0)
-            # Air that descended a higher ridge is still dry when it
-            # starts climbing a lower slope in the lee.
-            * (1.0 - self._inner_tropics()) * slope_suppress * front_keep * RAINOUT_EFFICIENCY)
+            # The moisture step applies this lift to transported humidity
+            # and its saturation, including any drying before the climb.
+            * (1.0 - self._inner_tropics()) * slope_suppress * RAINOUT_EFFICIENCY)
         climb = slope_suppress = None
         front_capacity = np.maximum(
             STORM_TRACK_SATURATION * qsat_column, 1e-6)
