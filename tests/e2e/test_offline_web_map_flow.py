@@ -22,7 +22,8 @@ def test_extracted_web_map_uses_only_its_own_folder(tmp_path, browser_engine, mo
             archive.extractall(folder)
     finally:
         archive_path.unlink()
-    with browser_engine.new_context(offline=True, viewport={"width": 1440, "height": 1000}) as context:
+    with browser_engine.new_context(offline=True, color_scheme="light",
+                                    viewport={"width": 1440, "height": 1000}) as context:
         page = context.new_page()
         requests, errors = [], []
         page.on("request", lambda request: requests.append(request.url))

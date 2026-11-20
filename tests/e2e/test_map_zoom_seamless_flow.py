@@ -165,9 +165,12 @@ def test_a_political_map_and_the_planets_flow_stay_sharp_zoomed_deep(atlas_page)
     fields["season_midwinter_pressure"] = (10 * np.sin(yy / 3.0)).astype(np.float16)
     fields["season_midwinter_wind_u"] = (6 * np.cos(yy / 3.0)).astype(np.float16)
     fields["season_midwinter_wind_v"] = (2 * np.sin(xx / 4.0)).astype(np.float16)
-    fields["sst_anomaly"] = (2 * np.sin(yy / 3.0)).astype(np.float16)
-    fields["current_u"] = (0.45 * np.cos(yy / 5.0)).astype(np.float16)
-    fields["current_v"] = (0.30 * np.cos(xx / 4.0)).astype(np.float16)
+    # Annual currents and SST are on the saved world grid, unlike the
+    # intentionally coarser seasonal wind fields above.
+    yy, xx = np.mgrid[:fields["land"].shape[0], :fields["land"].shape[1]]
+    fields["sst_anomaly"] = (2 * np.sin(yy / 6.0)).astype(np.float16)
+    fields["current_u"] = (0.45 * np.cos(yy / 10.0)).astype(np.float16)
+    fields["current_v"] = (0.30 * np.cos(xx / 8.0)).astype(np.float16)
     np.savez_compressed(world / "world_data.npz", **fields)
     shutil.copyfile(world / "01_relief.png", world / "15_winds_1_midwinter.png")
     shutil.copyfile(world / "01_relief.png", world / "11_ocean_currents.png")

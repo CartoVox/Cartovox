@@ -75,18 +75,25 @@ def test_extreme_layers_read_at_the_pointer_and_the_year_lists_its_extremes(atla
     page.locator('#weather-year-layer').select_option('heatwave_days')
     expect(page.locator('#weather-year-log')).to_contain_text('Heatwave')
     if os.environ.get("ATLAS_FEATURE_BASELINES") == "1":
+        index = page.evaluate("""async () => {
+          const steps = document.querySelector('#weather-year-steps').value;
+          const response = await fetch('/api/worlds/world_professionalization/weather-year?steps=' + steps);
+          if (!response.ok) throw Error('Weather Year index failed');
+          return response.json();
+        }""")
+        movement = {entry["id"]: entry["moves"] for entry in index["layers"]}
         # The log can update before the asynchronous raster. Compare after
         # the selected weather frame is what the canvas actually contains.
         for layer, name in (("heatwave_days", "world-weather-extremes"),
                             ("sea_ice_compression", "world-sea-ice-compression"),
                             ("ocean_nutrients", "world-ocean-nutrients")):
             page.locator("#weather-year-layer").select_option(layer)
-            page.evaluate("""async layer => {
-              const step = document.querySelector('#weather-year-step').value;
+            page.evaluate("""async ([layer, moves, revision]) => {
+              const step = moves ? document.querySelector('#weather-year-step').value : 0;
               const steps = document.querySelector('#weather-year-steps').value;
               const ice = document.querySelector('#weather-year-ice').checked ? 1 : 0;
-              const response = await fetch('/api/worlds/world_professionalization/weather-year/frame'
-                + `?layer=${layer}&step=${step}&steps=${steps}&ice=${ice}`);
+              const query = new URLSearchParams({layer, step, steps, ice, revision});
+              const response = await fetch('/api/worlds/world_professionalization/weather-year/frame?' + query);
               if (!response.ok) throw Error('Selected Weather Year frame failed');
               const image = await createImageBitmap(await response.blob());
               const canvas = document.createElement('canvas');
@@ -96,7 +103,7 @@ def test_extreme_layers_read_at_the_pointer_and_the_year_lists_its_extremes(atla
               canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
               window.weatherExpectedFrame = canvas.toDataURL();
               image.close();
-            }""", layer)
+            }""", [layer, movement[layer], index["source_revision"]])
             page.wait_for_function("""() => document.querySelector('#weather-year-canvas')
                 .toDataURL() === window.weatherExpectedFrame""")
             compare_feature(atlas_page, name, locator=page.locator("#weather-year-stage"))
