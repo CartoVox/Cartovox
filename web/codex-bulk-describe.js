@@ -535,6 +535,7 @@
       let only = '';
       let back = null;
       let focusField = '';
+      let renderedWorld = null;
       let busy = false;
       /* The world the pending edits were typed into: they are saved there
          even if the author has opened another world since. */
@@ -829,6 +830,7 @@
         const places = settlements();
         const byKind = tally(world, places, sky);
         if (!byKind.size) {
+          renderedWorld = state.activeWorldId;
           target.innerHTML = '<div class="empty-state"><p data-i18n="This world has no lore to describe.">This world has no lore to describe.</p></div>';
           return;
         }
@@ -838,10 +840,21 @@
         const changed = edits.size;
         const options = ['all', ...byKind.keys()];
         const focused = only ? shown[0] : null;
-        /* A redraw (the settlement subtitles arriving, say) must not take the
-           author out of the box they are typing in. */
+        /* Autosave can repaint after focus leaves a field. Keep the selection
+           for Insert a name, even when the author has moved to another box. */
+        const sameWorld = renderedWorld === state.activeWorldId;
+        renderedWorld = state.activeWorldId;
         const typing = doc.activeElement?.closest?.('[data-describe-field]');
-        const typingKey = typing && target.contains?.(typing) ? typing.dataset.describeField : '';
+        const typingKey = sameWorld && typing && target.contains?.(typing) ? typing.dataset.describeField : '';
+        const selections = new Map();
+        if (sameWorld) {
+          for (const box of target.querySelectorAll?.('[data-describe-field]') || []) {
+            if (!Number.isInteger(box.selectionStart)) continue;
+            selections.set(box.dataset.describeField, {
+              value: box.value, start: box.selectionStart, end: box.selectionEnd, direction: box.selectionDirection,
+            });
+          }
+        }
         target.innerHTML = `
           <div class="bulk-describe" data-bulk-describe>
             ${focused || back ? `<div class="bulk-describe-focus" role="group" aria-label="Where you came from" data-i18n-attrs="aria-label">
@@ -885,9 +898,15 @@
             ${shown.length ? '' : `<p class="bulk-describe-overflow">${escapeHtml(blanksOnly
               ? say('Nothing matches that — try turning off “Only what is blank”.') : say('Nothing matches that.'))}</p>`}
           </div>`;
-        if (typingKey) {
-          [...(target.querySelectorAll?.('[data-describe-field]') || [])]
-            .find(box => box.dataset.describeField === typingKey)?.focus?.({ preventScroll: true });
+        if (typingKey || selections.size) {
+          for (const box of target.querySelectorAll?.('[data-describe-field]') || []) {
+            const key = box.dataset.describeField;
+            if (key === typingKey) box.focus?.({ preventScroll: true });
+            const selection = selections.get(key);
+            if (selection && selection.value === box.value) {
+              box.setSelectionRange?.(selection.start, selection.end, selection.direction);
+            }
+          }
         }
       }
 

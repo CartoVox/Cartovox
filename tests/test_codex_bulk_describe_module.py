@@ -576,3 +576,33 @@ def test_a_faith_starts_with_a_name_box_saved_as_a_rename():
       return sheet.entities(named, {{kind: 'religions'}})[0].fields[0].value;
     """)
     assert named == "The Ebb"
+
+
+
+def test_description_redraw_preserves_unfocused_name_selection():
+    assert _run("""
+      const selection = [];
+      let fields = [];
+      const document = {activeElement: null};
+      const value = 'The keeper UNKNOWN returns.';
+      const makeField = (start, end, text = value) => ({
+        dataset: {describeField: 'realms|realm_1|history'},
+        value: text, selectionStart: start, selectionEnd: end, selectionDirection: 'backward',
+        setSelectionRange: (...range) => selection.push(range),
+      });
+      const host = {
+        set innerHTML(_) { fields = [makeField(0, 0)]; },
+        querySelectorAll: () => fields,
+      };
+      const state = {activeWorldId: 'w1', activeWorldData: {lore}};
+      const controller = sheet.create({document, state, host: () => host});
+      controller.render();
+      fields = [makeField(11, 18)];
+      controller.render();
+      fields = [makeField(11, 18, 'A newer paragraph')];
+      controller.render();
+      fields = [makeField(11, 18)];
+      state.activeWorldId = 'w2';
+      controller.render();
+      return selection;
+    """) == [[11, 18, "backward"]]
