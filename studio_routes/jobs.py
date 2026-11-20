@@ -256,7 +256,7 @@ def labels_changed_stamp(world_dir: str) -> Any:
 
 
 def refresh_labels_after_edit(world_id: str, world_dir: str, before: Any,
-                              context: Context) -> None:
+                              context: Context) -> str | None:
     """Start the label redraw a rename asks for, on the server.
 
     The page used to start it once the save had answered and the world had
@@ -268,19 +268,23 @@ def refresh_labels_after_edit(world_id: str, world_dir: str, before: Any,
 
     A rename of the world itself moves its folder to the new name
     (world/world_move.py ``follow_name``) before this runs; the redraw
-    follows it there, under the world's new id.
+    follows it there, under the world's new id. The returned id lets the
+    editor observe that job without asking for another redraw.
     """
     if not os.path.isdir(world_dir):
         from world.world_move import resolve_alias
         root, old_id = os.path.split(os.path.normpath(world_dir))
         moved_to = resolve_alias(root, old_id)
         if moved_to is None:
-            return
+            return None
         world_id, world_dir = moved_to, os.path.join(root, moved_to)
     after = labels_changed_stamp(world_dir)
-    if after is None or after == before or _running_label_refresh(world_id) is not None:
-        return
-    post_atlas_render_variants(world_id, world_dir, {"refresh_labels": True}, context)
+    if after is None or after == before:
+        return None
+    if _running_label_refresh(world_id) is not None:
+        return world_id
+    response = post_atlas_render_variants(world_id, world_dir, {"refresh_labels": True}, context)
+    return world_id if response.status in (200, 202) else None
 
 
 def post_player_atlas_render(world_id: str, world_dir: str, body: Body,

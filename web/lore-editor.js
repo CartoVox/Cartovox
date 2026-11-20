@@ -673,7 +673,7 @@ async function pullLore(worldId) {
 /* `redrawLabels: false` reads the world without starting a redraw: a save
    another window made (seen through a refused save) or a redraw's own
    completion. The window that saved the names draws them. */
-async function refreshWorldData({ redrawLabels = true, viewReady } = {}) {
+async function refreshWorldData({ redrawLabels = true, labelJob, viewReady } = {}) {
   const worldId = state.activeWorldId;
   const saveAtStart = saveCount;
   const previousNames = state.activeWorldData?.summary?.names;
@@ -705,11 +705,15 @@ async function refreshWorldData({ redrawLabels = true, viewReady } = {}) {
   });
   viewReady?.();
   await context.loadMapCatalog?.();
-  if (state.activeWorldId !== worldId) return;
+  if (state.activeWorldId !== worldId || saveAtStart !== saveCount) return;
+  if (labelJob === worldId) {
+    await context.refreshAtlasLabels?.({ ownedWorldId: labelJob });
+    return;
+  }
   // All naming tools return here after saving. Start the existing cancellable
   // drawing job once for changed ink, not for ordinary prose saves or its own
   // completion refresh. Worlds with no drawn named sheets need no redraw.
-  if (redrawLabels && saveAtStart === saveCount && previousNames && world.manifest?.health?.maps_stale
+  if (redrawLabels && previousNames && world.manifest?.health?.maps_stale
       && JSON.stringify(previousNames) !== JSON.stringify(world.summary?.names)
       && (world.summary?.atlas_plates || []).some(plate =>
         String(plate.variant || 'named') !== 'unlabelled'
@@ -818,9 +822,14 @@ async function persist(control, saved = () => {}) {
         }
       };
       try {
-        // When the folder moved, the save starts its label job on the new
-        // folder. Undo can already be moving it back as this view refreshes.
-        await refreshWorldData({ redrawLabels: !result.folder?.moved_from, viewReady: confirmSaved });
+        // A canon save reports the server-owned redraw. Follow the job
+        // on its current folder without asking for a second redraw.
+        const labelJob = result.atlas_label_job;
+        await refreshWorldData({
+          redrawLabels: !labelJob && !result.folder?.moved_from,
+          labelJob: current() ? labelJob : undefined,
+          viewReady: confirmSaved,
+        });
       } catch (error) {
         confirmSaved();
         if (current()) announceInteraction('failed', said, error.message);

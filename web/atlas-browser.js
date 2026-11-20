@@ -1092,9 +1092,11 @@
     async function renderSavedAtlasVariants({
       labelOutput = 'both', missingOnly = false, refreshLabels = false,
       quality = '', background = false, atlasOptions = null, plates = null,
+      ownedWorldId,
     } = {}) {
       if (!state.activeWorldId || state.isGenerating) return;
       const worldId = state.activeWorldId;
+      if (ownedWorldId && ownedWorldId !== worldId) return;
       if (refreshLabels) labelRefreshWorld = worldId;
       async function finishLabelRefresh(retryPending = true) {
         if (!refreshLabels) return;
@@ -1128,21 +1130,25 @@
       elements.btnViewGeneratedWorld.classList.add('hidden');
       setGenerationCancellationAvailable(true, true);
       try {
-        const response = await request(
-          `/api/worlds/${encodeURIComponent(worldId)}/atlas/render-variants`,
-          { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              label_output: labelOutput, missing_only: missingOnly,
-              refresh_labels: refreshLabels, quality,
-              ...(atlasOptions ? { atlas_options: atlasOptions } : {}),
-              ...(plates ? { plates } : {}),
-            }) });
-        const result = await response.json();
-        if (!response.ok) {
-          throw new Error(result.error || t('Could not redraw atlas variants'));
+        let jobId = ownedWorldId;
+        if (!jobId) {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(worldId)}/atlas/render-variants`,
+            { method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                label_output: labelOutput, missing_only: missingOnly,
+                refresh_labels: refreshLabels, quality,
+                ...(atlasOptions ? { atlas_options: atlasOptions } : {}),
+                ...(plates ? { plates } : {}),
+              }) });
+          const result = await response.json();
+          if (!response.ok) {
+            throw new Error(result.error || t('Could not redraw atlas variants'));
+          }
+          jobId = result.world_id;
         }
-        state.activeJobId = result.world_id;
-        pollGenerationLogs(result.world_id, {
+        state.activeJobId = jobId;
+        pollGenerationLogs(jobId, {
           kind: 'atlas_variants',
           doneText: refreshLabels
             ? 'Atlas labels now match the current canon.'
@@ -1193,7 +1199,9 @@
       return renderSavedAtlasVariants({ labelOutput: 'both', plates });
     }
 
-    function refreshAtlasLabels({ background = false } = {}) {
+    function refreshAtlasLabels({ background = false, ownedWorldId } = {}) {
+      if (ownedWorldId && (ownedWorldId !== state.activeWorldId
+          || labelRefreshWorld === ownedWorldId)) return;
       // Coalesce further saves while a redraw is running. Its source guard
       // keeps old ink safe; the next job picks up the latest saved names.
       if (background && state.isGenerating && labelRefreshWorld === state.activeWorldId) {
@@ -1201,7 +1209,7 @@
         return;
       }
       return renderSavedAtlasVariants({
-        labelOutput: 'named', refreshLabels: true, background,
+        labelOutput: 'named', refreshLabels: true, background, ownedWorldId,
       });
     }
 

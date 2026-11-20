@@ -136,7 +136,8 @@ def test_atlas_browser_owns_saved_source_routes_and_generation_handoffs():
     assert "label_output: labelOutput" in source
     assert "missing_only: missingOnly" in source
     assert "refresh_labels: refreshLabels" in source
-    assert source.count("pollGenerationLogs(result.world_id") == 3
+    assert source.count("pollGenerationLogs(result.world_id") == 2
+    assert "pollGenerationLogs(jobId" in source
     assert "version !== loadVersion || state.activeWorldId !== worldId" in source
 
 
@@ -151,6 +152,46 @@ def test_stale_sheets_offer_refresh_in_atlas_and_current_sheets_do_not():
     assert 'Names &lt;changed&gt;' in result[0]
     assert 'id="btn-refresh-atlas-labels"' in result[1]
     assert result[2:] == ['', '']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_server_owned_background_redraw_follows_one_current_job_without_posting():
+    result = _run("""
+      return (async () => {
+        const node = () => ({style:{},dataset:{},classList:{add(){},remove(){}}});
+        const elements = Object.fromEntries(['generationModal','generationProgressBar',
+          'generationStepText','generationSubtitle','generationClock','generationLogTerminal',
+          'btnViewGeneratedWorld'].map(key=>[key,node()]));
+        let modalShows = 0, refreshes = 0, catalogs = 0;
+        elements.generationModal.classList.remove = () => { modalShows++; };
+        const polls = [], requests = [];
+        const state = {activeWorldId:'current',isGenerating:false};
+        const controller = atlas.create({document:{getElementById:()=>null},state,elements,
+          fetch:async(url, options = {})=>{
+            requests.push([url, options.method || 'GET']);
+            return {ok:true,json:async()=>({plates:[]})};
+          },
+          refreshWorldData:async()=>{refreshes++;},
+          loadMapCatalog:async()=>{catalogs++;},
+          pollGenerationLogs:(id,options)=>polls.push([id, options])});
+        await controller.refreshLabels({background:true, ownedWorldId:'stale'});
+        await controller.refreshLabels({background:true, ownedWorldId:'current'});
+        await controller.refreshLabels({background:true, ownedWorldId:'current'});
+        const attached = state.activeJobId;
+        await polls[0][1].onComplete();
+        state.isGenerating = false;
+        await controller.refreshLabels({background:true, ownedWorldId:'current'});
+        state.activeWorldId = 'another';
+        await polls[1][1].onComplete();
+        return {attached, polls:polls.map(([id, options])=>[id,options.kind]),
+                modalShows, refreshes, catalogs, requests};
+      })();
+    """)
+    assert result["attached"] == "current"
+    assert result["polls"] == [["current", "atlas_variants"]] * 2
+    assert result["modalShows"] == 0
+    assert result["refreshes"] == result["catalogs"] == 1
+    assert all(method == "GET" for _url, method in result["requests"])
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

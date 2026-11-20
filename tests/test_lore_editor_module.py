@@ -187,22 +187,25 @@ def test_saved_canon_awaits_new_map_catalog_before_redrawing(switch_world):
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_folder_rename_does_not_post_a_second_label_job():
+@pytest.mark.parametrize("receipt", ["after", "before"])
+def test_folder_rename_follows_only_the_canonical_label_job(receipt):
     result = _run("""
       return (async () => {
+        const receipt = """ + json.dumps(receipt) + """;
         const state = {activeWorldId: 'before', loreOverrides: {renames: {world: 'After'}},
           activeWorldData: {summary: {names: {world: 'Before'}}}};
-        let catalogs = 0, redraws = 0;
+        let catalogs = 0;
+        const redraws = [];
         globalThis.AtlasWorldFolder = {current: () => state.activeWorldId};
         const controller = lore.create({state, document: {getElementById: () => null},
           elements: {activeWorldTitle: {}}, setTimeout: () => {},
           loadMapCatalog: async () => { catalogs++; },
-          refreshAtlasLabels: async () => { redraws++; },
+          refreshAtlasLabels: async options => { redraws.push(options); },
           fetch: async (url, options = {}) => {
             if (options.method === 'PATCH') {
               state.activeWorldId = 'after';
               return {ok: true, json: async () => ({overrides: state.loreOverrides,
-                revision: 'r2', folder: {moved_from: 'before', world_id: 'after'}})};
+                revision: 'r2', atlas_label_job: receipt, folder: {moved_from: 'before', world_id: 'after'}})};
             }
             if (url !== '/api/worlds/after') throw new Error(url);
             return {ok: true, json: async () => ({name: 'After', manifest: {health: {maps_stale: true}},
@@ -212,7 +215,8 @@ def test_folder_rename_does_not_post_a_second_label_job():
         return {saved, catalogs, redraws, title: state.activeWorldData.name};
       })();
     """)
-    assert result == {'saved': True, 'catalogs': 1, 'redraws': 0, 'title': 'After'}
+    assert result == {'saved': True, 'catalogs': 1, 'title': 'After',
+                      'redraws': [{'ownedWorldId': 'after'}] if receipt == 'after' else []}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

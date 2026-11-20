@@ -607,12 +607,12 @@ def test_a_rename_starts_its_label_redraw_on_the_server(tmp_path, monkeypatch):
     running = {}
     monkeypatch.setattr("world.jobs.REGISTRY.describe", lambda key: running.get(key))
     # A save that changed no drawn name starts nothing.
-    jobs.refresh_labels_after_edit(WORLD_ID, str(world), None, context)
+    assert jobs.refresh_labels_after_edit(WORLD_ID, str(world), None, context) is None
     assert launcher.launches == []
     update_manifest(str(world), {"health": {"maps_stale": True, "labels_changed": 12.5}})
-    jobs.refresh_labels_after_edit(WORLD_ID, str(world), 12.5, context)
+    assert jobs.refresh_labels_after_edit(WORLD_ID, str(world), 12.5, context) is None
     assert launcher.launches == []
-    jobs.refresh_labels_after_edit(WORLD_ID, str(world), None, context)
+    assert jobs.refresh_labels_after_edit(WORLD_ID, str(world), None, context) == WORLD_ID
     [spec] = launcher.launches
     assert spec.kind == "atlas_variants"
     with patch("world.atlas_job_runners.run_atlas_variants") as run:
@@ -621,7 +621,7 @@ def test_a_rename_starts_its_label_redraw_on_the_server(tmp_path, monkeypatch):
     # Under way: another save is drawn by it, and the page attaches.
     running[WORLD_ID] = {"kind": "atlas_variants", "status": "running"}
     update_manifest(str(world), {"health": {"maps_stale": True, "labels_changed": 13.0}})
-    jobs.refresh_labels_after_edit(WORLD_ID, str(world), 12.5, context)
+    assert jobs.refresh_labels_after_edit(WORLD_ID, str(world), 12.5, context) == WORLD_ID
     assert len(launcher.launches) == 1
     response, page = _dispatch(tmp_path, f"/api/worlds/{WORLD_ID}/atlas/render-variants",
                                {"refresh_labels": True})
@@ -645,9 +645,49 @@ def test_a_world_rename_that_moves_its_folder_starts_the_redraw_there(tmp_path, 
     moved = tmp_path / "renamed-reach"
     world.rename(moved)
     _record_alias(str(tmp_path), WORLD_ID, moved.name)
-    jobs.refresh_labels_after_edit(WORLD_ID, str(world), None, context)
+    assert jobs.refresh_labels_after_edit(WORLD_ID, str(world), None, context) == moved.name
     [spec] = launcher.launches
     assert spec.kind == "atlas_variants" and spec.world_id == moved.name
     # A folder that is gone with no forwarding record starts nothing.
     jobs.refresh_labels_after_edit("world-gone", str(tmp_path / "world-gone"), None, context)
     assert len(launcher.launches) == 1
+
+
+def test_canon_http_response_carries_the_job_started_on_the_moved_folder(tmp_path, monkeypatch):
+    import studio
+    from studio_routes.parsers import JsonResponse
+    from world.world_move import _record_alias
+
+    world = _world(tmp_path)
+    ensure_manifest(str(world), world_id=WORLD_ID, seed=991, preset="balanced")
+    canonical = tmp_path / "new-name"
+    launcher = Launcher()
+    monkeypatch.setattr(studio, "worlds_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(studio, "_launch_job", launcher)
+    monkeypatch.setattr("world.jobs.REGISTRY.describe", lambda key: None)
+    monkeypatch.setattr("world.world_collection.issue_missing", lambda _path: None)
+
+    def patch(method, path, **_kwargs):
+        assert method == "PATCH" and path.endswith("/lore_overrides")
+        update_manifest(str(world), {"health": {"maps_stale": True, "labels_changed": 12.5}})
+        world.rename(canonical)
+        _record_alias(str(tmp_path), WORLD_ID, canonical.name)
+        return JsonResponse({"folder": {"world_id": canonical.name, "moved_from": WORLD_ID}},
+                            headers={"X-Test-Move": canonical.name})
+
+    monkeypatch.setattr(studio, "dispatch_world_mutation_route", patch)
+    handler = object.__new__(studio.StudioHandler)
+    handler.command = "PATCH"
+    handler.path = f"/api/worlds/{WORLD_ID}/lore_overrides"
+    handler._authorize_mutation = lambda: True
+    handler._read_json_body = lambda: ({}, True)
+
+    def send(response):
+        [spec] = launcher.launches
+        assert spec.world_id == canonical.name
+        assert response.body["atlas_label_job"] == canonical.name
+        assert response.headers == {"X-Test-Move": canonical.name}
+        return response.status
+
+    handler._send_registered_response = send
+    assert handler._dispatch_patch() == 200

@@ -25,7 +25,7 @@
           announceInteraction: actions.announceInteraction,
           followJob: () => actions.restoreGenerationState(),
           answersRead: () => services.codexContentDomain.syncAnswerActions(),
-          refreshAtlasLabels: () => services.atlasPlateBrowserDomain.refreshLabels({ background: true }),
+          refreshAtlasLabels: options => services.atlasPlateBrowserDomain.refreshLabels({ ...options, background: true }),
           openExternal: actions.openAppFile,
           setTimeout: (callback, delay) => window.setTimeout(callback, delay),
           // Natural regions are the Lands browser's; the editor borrows its

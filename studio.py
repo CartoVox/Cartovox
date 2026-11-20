@@ -424,6 +424,10 @@ def start_idle_release():
     return IDLE_RELEASE
 
 
+def _canon_edit_path(path: str) -> bool:
+    return path.endswith(("/lore_overrides", "/lore_overrides/merge"))
+
+
 class StudioHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         # Suppress noisy standard HTTP access logs
@@ -1143,9 +1147,12 @@ class StudioHandler(BaseHTTPRequestHandler):
             # reader of the world from finishing while the move waited for it.
             if path.endswith('/version-update') and body.get('action') == 'put-back': return callback()
         world_id = path.split('/', 4)[3]
-        directory = self._resolve_world_dir(world_id, must_exist=False)
+        canon_edit = self.command == "PATCH" and _canon_edit_path(path)
+        directory = self._resolve_world_dir(world_id, must_exist=canon_edit)
         if directory is None: return
         if not os.path.isdir(directory): return callback()
+        if canon_edit:
+            world_id = os.path.basename(directory)
         from world.document_lock import document_lock
         from world.edit_session import claim
         from world.custom_biomes import world_biomes
@@ -1159,11 +1166,14 @@ class StudioHandler(BaseHTTPRequestHandler):
             claim(directory)
             result = callback()
         try:
-            # A rename's label redraw runs on the server, so it finishes
-            # even when the window closes straight after the save.
-            refresh_labels_after_edit(world_id, directory, labels_before, {
+            # A rename's redraw belongs to the server. Return its canonical
+            # job id on a canon PATCH so the editor can observe it.
+            label_job = refresh_labels_after_edit(world_id, directory, labels_before, {
                 "worlds_root": worlds_dir, "launch": _launch_job})
-        except Exception as exc:  # noqa: BLE001 - the save has been answered
+            if (canon_edit and label_job and isinstance(result, JsonResponse)
+                    and result.status == 200):
+                result.body["atlas_label_job"] = label_job
+        except Exception as exc:  # noqa: BLE001 - preserve the successful save
             self.log_message("label redraw after a save did not start: %s", exc)
         try:
             # A finished world this session edits gets its card if it has
@@ -1236,14 +1246,17 @@ class StudioHandler(BaseHTTPRequestHandler):
         if not ok:
             return
 
-        return self._with_project_edit(path, body, lambda: self._patch_adapters(path, body))
+        def edit():
+            response = dispatch_world_mutation_route("PATCH", path, body=body, worlds_root=worlds_dir())
+            if response is None:
+                return self.send_error(404)
+            if not _canon_edit_path(path):
+                return self._send_registered_response(response)
+            return response
 
-    def _patch_adapters(self, path, body):
-        response = dispatch_world_mutation_route(
-            "PATCH", path, body=body, worlds_root=worlds_dir())
-        if response is not None:
+        response = self._with_project_edit(path, body, edit)
+        if isinstance(response, JsonResponse):
             return self._send_registered_response(response)
-        self.send_error(404)
 
     def _dispatch_delete(self):
         if not self._authorize_mutation():
