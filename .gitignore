@@ -564,3 +564,5 @@ assets/example-world/
 
 # Terrain-limited river junction verification
 !docs/scientific-evidence/v1-97-terrain-limited-confluences-2026-11-20/*.md
+# Historical stepped lake verification
+!docs/scientific-evidence/v1-99-stepped-lake-equilibria-2026-11-20/*.md

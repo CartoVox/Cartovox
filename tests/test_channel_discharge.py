@@ -508,6 +508,20 @@ def test_lakes_touching_at_one_level_settle_as_one_body(seed, monkeypatch):
     assert not terraced_world(seed)[0].lake_routing["channel_routing"]["agreed"]
 
 
+@pytest.mark.parametrize("seed", [53, 127, 132, 164])
+def test_historical_stepped_lakes_close_without_storage_fallback(seed):
+    # Earlier stepped cohorts recorded different holdouts before and after
+    # runoff changes. These complement the current mechanism-witness seeds.
+    model, fields, graph, cfg = terraced_world(seed)
+    routing = model.lake_routing["channel_routing"]
+    assert routing["agreed"] and not routing["storage_change_lakes"]
+    for node in model.lake_nodes:
+        scale = max(node.inflow_m3yr + node.precipitation_m3yr, 1.)
+        assert abs(node.storage_change_m3yr) <= 1e-9 * scale
+    assert discharge_continuity(fields, graph).status == "pass"
+    assert check_lake_routing(fields, graph, radius_km=cfg.radius_km).status == "pass"
+
+
 # Seed 892 was the one terrain among 1,501 that never agreed: a body at 250 m
 # with two hollows below its level ground, each fed by the body's overflow.
 # Its water left before the hollow it passed filled, and the channels drawn
