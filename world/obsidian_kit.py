@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from pathlib import Path
 from typing import Any, Dict
 
 #: Where the kit's files go, inside ``codex/_generated``.
@@ -239,20 +240,70 @@ def _digest(body: bytes) -> str:
     return hashlib.sha256(body).hexdigest()
 
 
+def _saved_drawing_key(world_dir: str, generated_dir: str) -> str | None:
+    import sys
+    import numpy as np
+    from .manifest import load_json
+    from .stage_checkpoint import _process_code_identity
+
+    for name in ("world_summary.json", "world_lore.json"):
+        path = os.path.join(world_dir, name)
+        if written_part(path) is None:
+            try:
+                document_written(path, load_json(path))
+            except (OSError, ValueError):
+                return None
+    key = _inputs_key(world_dir, generated_dir)
+    code = _process_code_identity()
+    if key is None or code == "unavailable-bytes-v2":
+        return None
+    return _part_digest((2, code, sys.version_info[:3], np.__version__, key))
+
+
+def _kit_path(generated_dir: str, relative: str) -> Path | None:
+    root = Path(generated_dir).resolve()
+    parts = relative.split("/")
+    if relative != MAP_PAGE and (len(parts) != 2 or parts[1] in ("", ".", "..")
+                                 or parts[0] not in (CALENDAR_DIR, BESTIARY_DIR)):
+        return None
+    path = root.joinpath(*parts)
+    return path if path.resolve().is_relative_to(root) else None
+
+
+def _drawing_on_disk(generated_dir: str, files: dict) -> bool:
+    from .publication_reuse import file_hash
+
+    for relative, digest in files.items():
+        path = _kit_path(generated_dir, relative)
+        if path is None or not isinstance(digest, str) or file_hash(path) != digest:
+            return False
+    return True
+
+
 def write_kit(world_dir: str, *, fresh: bool = False) -> Dict[str, Any]:
     """Draw the kit into ``codex/_generated``. ``fresh`` (the vault was just
     drawn) writes every file; otherwise a file is written only when its
     drawing changed since the kit last drew it, and a file the kit drew
     before and no longer draws (a deleted creature) is taken away."""
-    from .manifest import atomic_write_json, read_json
+    from .manifest import atomic_write_json_if_changed, read_json, shared_reads
     from .windows_safe import atomic_write_bytes
     codex_dir = os.path.join(world_dir, "codex")
     generated_dir = os.path.join(codex_dir, "_generated")
     if not os.path.isdir(generated_dir):
         return {"written": [], "removed": [], "files": []}
     state_path = os.path.join(world_dir, STATE)
-    before: Dict[str, str] = {} if fresh else dict((read_json(state_path, {}) or {}).get("files") or {})
-    files = kit_files(world_dir, generated_dir)
+    state = read_json(state_path, {}) or {}
+    state = state if isinstance(state, dict) else {}
+    previous = state.get("files")
+    previous = previous if isinstance(previous, dict) else {}
+    with shared_reads():
+        key = _saved_drawing_key(world_dir, generated_dir)
+        if (key is not None and state.get("key") == key
+                and state.get("receipt") == _part_digest((key, previous))
+                and _drawing_on_disk(generated_dir, previous)):
+            return {"written": [], "removed": [], "files": sorted(previous)}
+        files = kit_files(world_dir, generated_dir)
+    before = {} if fresh else previous
     written, removed = [], []
     for relative, body in files.items():
         target = os.path.join(generated_dir, *relative.split("/"))
@@ -266,11 +317,14 @@ def write_kit(world_dir: str, *, fresh: bool = False) -> Dict[str, Any]:
         atomic_write_bytes(target, body)
         written.append(relative)
     for relative in sorted(set(before) - set(files)):
-        target = os.path.join(generated_dir, *relative.split("/"))
-        if os.path.isfile(target):
-            os.unlink(target)
+        target = _kit_path(generated_dir, relative)
+        if target is not None and target.is_file():
+            target.unlink()
             removed.append(relative)
     os.makedirs(os.path.dirname(state_path), exist_ok=True)
-    atomic_write_json(state_path, {"version": 1, "files": {key: _digest(body) for key, body in files.items()}})
+    digests = {relative: _digest(body) for relative, body in files.items()}
+    atomic_write_json_if_changed(state_path, {
+        "version": 2, "key": key, "files": digests, "receipt": _part_digest((key, digests)),
+    })
     return {"written": written, "removed": removed, "files": sorted(files)}
 

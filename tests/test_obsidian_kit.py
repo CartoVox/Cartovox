@@ -255,3 +255,40 @@ def test_a_lore_save_that_changes_nothing_the_kit_reads_keeps_its_drawing(world,
     kit.kit_files(str(world), generated)
     kit.kit_files(str(world), generated)
     assert len(drawn) == 5
+
+
+def test_first_save_reuses_a_verified_kit_but_redraws_changed_references(world, monkeypatch):
+    _lore(world)
+    root = str(world)
+    generated = world / "codex" / "_generated"
+    files = kit.write_kit(root, fresh=True)["files"]
+    assert files and kit.MAP_PAGE in files
+    drew = []
+    draw = kit._draw_kit
+    monkeypatch.setattr(kit, "_draw_kit", lambda *args: drew.append(True) or draw(*args))
+
+    def reset():
+        kit._DRAWN.clear()
+        kit._WRITTEN.clear()
+
+    lore_path = world / "world_lore.json"
+    lore = json.loads(lore_path.read_text())
+    lore["realms"][0]["description"] = "A crossing rebuilt."
+    lore_path.write_text(json.dumps(lore))
+    reset()
+    assert kit.write_kit(root, fresh=True)["files"] == files
+    assert not drew
+
+    lore["religions"][0]["name"] = "A different rite"
+    lore_path.write_text(json.dumps(lore))
+    reset()
+    kit.write_kit(root, fresh=True)
+    assert len(drew) == 1
+
+    page = generated / kit.MAP_PAGE
+    original = page.read_bytes()
+    page.write_bytes(original + b"edited")
+    reset()
+    assert kit.MAP_PAGE in kit.write_kit(root, fresh=True)["written"]
+    assert page.read_bytes() == original
+    assert len(drew) == 2

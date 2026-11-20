@@ -162,13 +162,13 @@ def _bare(word: str) -> str:
 
 def lower_vocabulary(texts: Iterable[str]) -> set[str]:
     """Every word these texts write in lower case: ordinary words, not names."""
-    seen: set[str] = set()
+    spellings = set()
     for text in texts:
         for match in _WORD.finditer(text):
             word = match.group(0)
-            if word[:1].islower():
-                seen.add(_bare(word).casefold())
-    return seen
+            if word[0].islower():
+                spellings.add(word)
+    return {_bare(word).casefold() for word in spellings}
 
 
 def edit_distance(a: str, b: str, limit: int) -> int:
@@ -964,41 +964,89 @@ def _text_words(text: str) -> tuple:
 _VAULT_WORDS: dict[str, tuple[Any, set[str]]] = {}
 
 
-def vault_vocabulary(world_dir: str, limit_bytes: int = 24 * 1024 * 1024) -> set[str]:
-    """Lower-case words of the generated vault: the world's own ordinary English.
-
-    Read again only when a rebuild writes the vault afresh (its folder's
-    stamp, as the gazetteer index reads it): some 2,500 pages on a Quick
-    world, read for every run of Checks before."""
-    from ..freshness import input_stamp
-    key = os.path.realpath(world_dir)
-    stamp = (input_stamp(key, ("codex/_generated",)), limit_bytes)
-    held = _VAULT_WORDS.get(key)
-    if held and held[0] == stamp:
-        return set(held[1])
-    words = _read_vault_vocabulary(world_dir, limit_bytes)
-    while len(_VAULT_WORDS) >= 4:
-        _VAULT_WORDS.pop(next(iter(_VAULT_WORDS)))
-    _VAULT_WORDS[key] = (stamp, words)
-    return set(words)
-
-
-def _read_vault_vocabulary(world_dir: str, limit_bytes: int) -> set[str]:
-    root = os.path.join(world_dir, "codex", "_generated")
-    texts: list[str] = []
-    total = 0
+def _vault_page_paths(root: str):
     for folder, dirs, files in os.walk(root):
         dirs[:] = sorted(name for name in dirs if not name.startswith("."))
         for name in sorted(files):
-            if not name.endswith(".md"):
-                continue
+            if name.endswith(".md"):
+                yield os.path.join(folder, name)
+
+
+@functools.lru_cache(maxsize=1)
+def _vocabulary_code() -> tuple | None:
+    import hashlib
+    import sys
+
+    try:
+        with open(sys.executable if getattr(sys, "frozen", False) else __file__, "rb") as handle:
+            return sys.version_info[:3], hashlib.file_digest(handle, "sha256").hexdigest()
+    except OSError:
+        return None
+
+
+def vault_vocabulary(world_dir: str, limit_bytes: int = 24 * 1024 * 1024) -> set[str]:
+    """Lower-case words of the generated vault, keyed by every page read."""
+    from ..freshness import digest, stat_stamp
+    from ..manifest import atomic_write_json, read_json
+
+    world = os.path.realpath(world_dir)
+    root = os.path.join(world, "codex", "_generated")
+    pages = list(_vault_page_paths(root))
+    records = [(path[len(root) + 1:], stat_stamp(path)) for path in pages]
+    # The code identity includes the tokenizer and the Unicode properties are
+    # tied to the interpreter. A version or source edit requires a new scan.
+    # Only this module defines the vocabulary reader and tokenizer.
+    code = _vocabulary_code()
+    key = digest((1, code, limit_bytes, records))
+    qualified = code is not None and all(len(stamp) == 4 for _, stamp in records)
+    saved = os.path.join(world, ".export-cache", "checks-vocabulary.json")
+    held = _VAULT_WORDS.get(world)
+    if qualified and held and held[0] == key:
+        return set(held[1])
+    words = None
+    if qualified:
+        try:
+            if os.path.getsize(saved) <= 4 * 1024 * 1024:
+                row = read_json(saved, {})
+                cached = row.get("words") if isinstance(row, dict) else None
+                if (isinstance(cached, list) and all(isinstance(word, str) for word in cached)
+                        and row.get("key") == key and row.get("digest") == digest((key, cached))):
+                    words = set(cached)
+        except (OSError, ValueError, RecursionError):
+            pass
+    if words is None:
+        words = _read_vault_vocabulary(world_dir, limit_bytes, pages)
+        if qualified:
             try:
-                with open(os.path.join(folder, name), encoding="utf-8") as handle:
-                    text = handle.read()
+                ordered = sorted(words)
+                if sum(len(word) for word in ordered) <= 1024 * 1024:
+                    os.makedirs(os.path.dirname(saved), exist_ok=True)
+                    atomic_write_json(saved, {"key": key, "words": ordered, "digest": digest((key, ordered))})
             except OSError:
-                continue
-            total += len(text)
-            texts.append(text)
-            if total > limit_bytes:
-                return lower_vocabulary(texts)
+                pass
+    if qualified:
+        if len(_VAULT_WORDS) >= 4:
+            _VAULT_WORDS.pop(next(iter(_VAULT_WORDS)), None)
+        _VAULT_WORDS[world] = (key, words)
+    return set(words)
+
+
+def _read_vault_vocabulary(world_dir: str, limit_bytes: int, pages=None) -> set[str]:
+    texts: list[str] = []
+    total = 0
+    if pages is None:
+        pages = _vault_page_paths(os.path.join(world_dir, "codex", "_generated"))
+    for path in pages:
+        try:
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+        except OSError:
+            # A transient failure cannot be recorded as a complete vocabulary.
+            if os.path.exists(path):
+                raise
+            continue
+        total += len(text)
+        texts.append(text)
+        if total > limit_bytes:
+            break
     return lower_vocabulary(texts)

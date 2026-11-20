@@ -6,14 +6,14 @@ opens the numerical archive or runs a check.
 """
 from __future__ import annotations
 
-from functools import cached_property
+from functools import cached_property, lru_cache
 import os
 from pathlib import Path
 from typing import Any, Callable
 
 from .. import gazetteer as gz
-from ..freshness import digest, source_record
-from .storage import _book_dir
+from ..freshness import digest, source_record, stat_stamp
+from .storage import _book_dir, _load_manifest, _read_text, book_series_facts
 
 LABELS = {
     "text": "Chapter text", "references": "Links and figures",
@@ -46,7 +46,8 @@ INPUT_FILES = (
 )
 
 
-def input_fingerprint(world_dir: str, book: Any, *, ignore_accepted: bool = False) -> str:
+def input_fingerprint(world_dir: str, book: Any, *, ignore_accepted: bool = False,
+                      manuscript: dict | None = None) -> str:
     """Identify ordinary saved edits, including external chapter/canon edits.
 
     Atomic writes change inode/mtime even when lengths are equal. A file which
@@ -64,6 +65,8 @@ def input_fingerprint(world_dir: str, book: Any, *, ignore_accepted: bool = Fals
     paths.add(book_dir / "manuscript.json")
     if not ignore_accepted:
         paths.add(book_dir / "continuity_accepted.json")
+    from .links import _RESEARCH_FILES
+
     codex = root / "codex"
     walk_errors: list[str] = []
     # The vault's pages (some 2,500 at Quick) are named as text, not as
@@ -71,11 +74,13 @@ def input_fingerprint(world_dir: str, book: Any, *, ignore_accepted: bool = Fals
     relatives = set()
     for folder, dirs, files in os.walk(codex, onerror=lambda exc: walk_errors.append(str(exc.filename))):
         dirs[:] = sorted(name for name in dirs if not name.startswith(".") and name != "_template")
-        if Path(folder) == codex / 'novels':
-            dirs[:] = [name for name in dirs if name == book_dir.name]
         here = Path(folder).relative_to(root).as_posix()
-        relatives.update(f"{here}/{name}" for name in files
-                         if name.endswith(".md") and not name.startswith("."))
+        parts = here.split("/")
+        research = (len(parts) == 4 and parts[:2] == ["codex", "novels"]
+                    and parts[-1] == "research")
+        relatives.update(f"{here}/{name}" for name in files if not name.startswith(".")
+                         and (name.lower().endswith(".md")
+                              or research and os.path.splitext(name)[1].lower() in _RESEARCH_FILES))
     relatives.update(path.relative_to(root).as_posix() for path in paths)
     records = []
     # In the order the paths sorted in (pathlib compares their parts, case
@@ -89,8 +94,42 @@ def input_fingerprint(world_dir: str, book: Any, *, ignore_accepted: bool = Fals
         identity = {key: manifest.get(key) for key in ("id", "created_at", "active_revision")}
     except (OSError, ValueError):
         identity = {"unreadable": True}
-    payload = [2, records, sorted(walk_errors), identity]
+    try:
+        if manuscript is None:
+            manuscript = _load_manifest(str(book_dir), include_missing=True)
+        series = book_series_facts(str(book_dir), manuscript)
+        figures = _figure_presence(root, book_dir, manuscript["chapters"])
+    except (OSError, TypeError, ValueError, KeyError):
+        series = figures = {"unreadable": True}
+    payload = [3, records, sorted(walk_errors), identity, series, figures]
     return digest(payload)
+
+
+@lru_cache(maxsize=256)
+def _chapter_figures(path: str, stamp: tuple) -> tuple[str, ...]:
+    from .figures import is_figure_path
+    from .links import _WIKILINK_RE
+    from .suggestions import settled
+
+    if len(stamp) != 4:
+        return ()
+    raw = _read_text(path)
+    if "![[" not in raw:
+        return ()
+    text = settled(raw)
+    return tuple(target for match in _WIKILINK_RE.finditer(text)
+                 if match.group(1) and is_figure_path(target := match.group(2).strip()))
+
+
+def _figure_presence(root: Path, book_dir: Path, chapters: list[dict]) -> list[tuple[str, bool]]:
+    """Only presence matters for figures embedded in this manuscript."""
+    from .figures import figure_file
+
+    targets = set()
+    for row in chapters:
+        path = str(book_dir / (row["file"] + ".md"))
+        targets.update(_chapter_figures(path, stat_stamp(path)))
+    return [(name, os.path.isfile(figure_file(str(root), name))) for name in sorted(targets)]
 
 
 def read_json_input(root: str | Path, name: str, *, optional: bool = False) -> dict:

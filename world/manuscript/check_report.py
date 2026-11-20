@@ -37,7 +37,7 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
 
     book_dir = _book_dir(world_dir, book)
     manifest = _load_manifest(book_dir, include_missing=True)
-    started_fingerprint = input_fingerprint(world_dir, book)
+    started_fingerprint = input_fingerprint(world_dir, book, manuscript=manifest)
     target_index, targets_error = _read(lambda: links.list_link_targets(world_dir, strict=True), {"targets": []})
     targets = target_index["targets"]
     if target_index.get("truncated"):
@@ -409,7 +409,7 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
             "journey_calendar": calendar_rows(scenes, readings['journey_previous'], entries, journey_context,
                                              year_days=year_days, day_hours=day_hours, blocked=journey_blocked),
             "historical_context": historical_context})
-    fingerprint = input_fingerprint(world_dir, book)
+    fingerprint = input_fingerprint(world_dir, book, manuscript=manifest)
     changed = fingerprint != started_fingerprint
     return {"schema_version": SCHEMA_VERSION, "book": os.path.basename(book_dir), "title": manifest["title"],
         "checked_at": int(time.time()), "input_fingerprint": started_fingerprint,

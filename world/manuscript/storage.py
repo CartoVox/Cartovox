@@ -796,7 +796,7 @@ def sibling_manifest(book_dir: str, book_id: str) -> dict[str, Any] | None:
         info, place = os.stat(os.path.join(folder, MANIFEST_NAME)), os.stat(folder)
     except OSError:
         return None
-    key = (info.st_ino, info.st_size, info.st_mtime_ns, place.st_mtime_ns)
+    key = (info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns, place.st_mtime_ns)
     with _MEASURED_LOCK:
         hit = _SIBLINGS.get(folder)
         if hit is not None and hit[0] == key:
