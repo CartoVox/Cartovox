@@ -16,30 +16,19 @@ def change_number(locator, value):
 
 
 def map_point(locator, horizontal, vertical):
-    """Click the coordinate map at a share of its width and height.
-
-    Create's panels keep redrawing as their readings answer, and on a
-    loaded machine the map moved between a measured box and the click (a
-    click meant for 45 N landed at 67 N). The box is measured until it
-    holds still, then clicked.
-    """
-    locator.scroll_into_view_if_needed()
-    page = locator.page
-    # Holds still: the same box over three animation frames in a row.
-    page.wait_for_function("""(el) => new Promise(resolve => {
-      let last = null, same = 0;
-      const tick = () => {
-        const r = el.getBoundingClientRect();
-        const key = [r.x, r.y, r.width, r.height].join();
-        if (key === last) { if (++same >= 3) { resolve(true); return; } }
-        else { same = 0; last = key; }
-        requestAnimationFrame(tick);
-      };
-      tick();
-    })""", arg=locator.element_handle())
-    bounds = locator.bounding_box()
-    page.mouse.click(bounds['x'] + bounds['width'] * horizontal,
-                     bounds['y'] + bounds['height'] * vertical)
+    """Send a trusted click at the requested fraction of the map's box."""
+    # Being partly in the viewport is insufficient on compact. The sticky
+    # workspace tabs can cover a map that was scrolled just into view.
+    point = locator.evaluate("""(map, [horizontal, vertical]) => {
+      map.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+      const rect = map.getBoundingClientRect();
+      const style = getComputedStyle(map);
+      return {x: rect.width * horizontal - parseFloat(style.borderLeftWidth),
+              y: rect.height * vertical - parseFloat(style.borderTopWidth)};
+    }""", [horizontal, vertical])
+    # Playwright resolves the locator again, waits for stability, and checks
+    # that the intended local point receives the pointer before clicking.
+    locator.click(position=point)
 
 
 def load_recipe(page, recipe, tmp_path):
