@@ -124,6 +124,10 @@ def test_the_lexicon_shows_a_roots_names_changes_its_meaning_and_respells_it(atl
     stored = json.loads((world / "lexicon.json").read_text())["families"]["vahlen"]["roots"]["hav"]
     assert stored["form"] == "haf" and stored["meaning"] == "the grey sea"
 
+    # The saved respelling starts an atlas lettering redraw and reloads
+    # the open world when it finishes. Follow the new name after that reload.
+    atlas_page.finish_label_refresh()
+
     # A name opens its place.
     detail = lexicon.locator(".lexicon-detail")
     detail.get_by_role("button", name="Steinhaf").click()
