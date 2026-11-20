@@ -184,7 +184,30 @@ THEME_SELECTORS = {
     "abyssal-cartographer": ':root[data-app-theme="abyssal-cartographer"]',
     "ember-forge": ':root[data-app-theme="ember-forge"]',
     "sage-observatory": ':root[data-app-theme="sage-observatory"]',
+    "v1-midnight-dark": ':root[data-app-theme="v1-midnight-dark"]',
+    "v1-midnight-light": ':root[data-app-theme="v1-midnight-light"]',
+    "v1-notebook-dark": ':root[data-app-theme="v1-notebook-dark"]',
+    "v1-notebook-light": ':root[data-app-theme="v1-notebook-light"]',
+    "v1-modern-dark": ':root[data-app-theme="v1-modern-dark"]',
+    "v1-modern-light": ':root[data-app-theme="v1-modern-light"]',
 }
+
+#: The 1.0 identity directions (preview only), as dark/light pairs. Each pair
+#: also shares one block -- its type, geometry and instruments -- which every
+#: measurement of either theme reads after the theme's own block.
+DIRECTIONS = {
+    "midnight": ("v1-midnight-dark", "v1-midnight-light"),
+    "notebook": ("v1-notebook-dark", "v1-notebook-light"),
+    "modern": ("v1-modern-dark", "v1-modern-light"),
+}
+
+
+def _direction_marker(theme):
+    for dark, light in DIRECTIONS.values():
+        if theme in (dark, light):
+            return (f':root:is([data-app-theme="{dark}"], '
+                    f'[data-app-theme="{light}"]) {{')
+    return None
 
 
 def _tokens(theme="cartovox-dark"):
@@ -203,6 +226,12 @@ def _tokens(theme="cartovox-dark"):
         overrides = DESIGN[start:DESIGN.index("\n}", start)]
         for match in re.finditer(r"(--[\w-]+):\s*([^;]+);", overrides):
             values[match.group(1)] = match.group(2).strip()
+        shared = _direction_marker(theme)
+        if shared:
+            start = DESIGN.index(shared)
+            overrides = DESIGN[start:DESIGN.index("\n}", start)]
+            for match in re.finditer(r"(--[\w-]+):\s*([^;]+);", overrides):
+                values[match.group(1)] = match.group(2).strip()
     return values
 
 
@@ -545,6 +574,50 @@ class ParchmentLightTests(unittest.TestCase):
         self.assertLess(max(canvas), 250, "stark white was explicitly rejected")
 
 
+class IdentityDirectionTests(unittest.TestCase):
+    """The three 1.0 candidate looks (preview only, owner to choose).
+
+    The dock rule above still holds in spirit: the instruments over the map
+    never follow the light/dark flip. What a direction may do is bring its
+    own dark for them, once, in the block both its themes share.
+    """
+
+    def _block(self, theme):
+        start = DESIGN.index(THEME_SELECTORS[theme])
+        return DESIGN[start:DESIGN.index("\n}", start)]
+
+    def test_both_themes_of_a_direction_share_one_set_of_instruments(self):
+        for dark, light in DIRECTIONS.values():
+            night, day = _tokens(dark), _tokens(light)
+            for token in DOCK_INKS + DOCK_FILLS + DOCK_TINTS + (
+                    "--dock-line", "--dock-surface", "--dock-panel",
+                    "--map-scrim", "--map-scrim-strong"):
+                self.assertEqual(night[token], day[token], f"{light}: {token}")
+
+    def test_the_instruments_are_the_directions_own_night_ramp(self):
+        for dark, _light in DIRECTIONS.values():
+            tokens = _tokens(dark)
+            for token in DOCK_FILLS:
+                themed = token.replace("--dock-", "--", 1)
+                self.assertEqual(_rgb(tokens[token], tokens),
+                                 _rgb(tokens[themed], tokens), f"{dark}: {token}")
+            self.assertLess(_luminance(_rgb(tokens["--dock-bg"], tokens)), .03,
+                            f"{dark}: the instruments must stay dark")
+
+    def test_each_day_theme_is_designed_rather_than_inherited(self):
+        for _dark, light in DIRECTIONS.values():
+            block = self._block(light)
+            for token in ("--sheet", "--sheet-2", "--sheet-3", "--sheet-4", "--desk",
+                          "--well", "--ink", "--ink-2", "--ink-3", "--ink-inverse",
+                          "--brass", "--brass-hi", "--brass-dim", "--brass-line",
+                          "--rule", "--rule-2", "--danger", "--warning", "--ok",
+                          "--plate", "--focus-ring", "--map-canvas"):
+                self.assertIn(f"{token}:", block, f"{light}: {token}")
+            self.assertNotIn("rgba(0, 0, 0", block, f"{light}: black shadow on paper")
+            canvas = _rgb(_tokens(light)["--bg"], _tokens(light))
+            self.assertLess(max(canvas), 250, f"{light}: stark white")
+
+
 #: The panels that dock over the rendered map. Their surfaces are scrims, so
 #: they stay dark in every theme — and so must their text.
 DOCK_PANELS = (".cell-inspector", ".lore-overlay-panel", ".lore-feature-card",
@@ -649,16 +722,19 @@ class MapDockContrastTests(unittest.TestCase):
                                  f"{token} must not follow the theme")
 
     def test_every_dock_ink_clears_aa_on_every_dock_surface(self):
-        tokens = _tokens()
-        canvas = _rgb(tokens["--map-canvas"], tokens)
+        # Per theme, because a 1.0 direction brings its own instruments and,
+        # by day, a paper surround the scrims are laid over.
         failures = []
-        for surface in (tokens[name] for name in self.SURFACE_TOKENS):
-            under = _composite(surface, canvas)
-            for token in DOCK_INKS:
-                ink = _rgb(tokens[token], tokens)
-                ratio = _contrast(ink, under)
-                if ratio < 4.5:
-                    failures.append(f"{token} on {surface}: {ratio:.2f}:1")
+        for theme in THEME_SELECTORS:
+            tokens = _tokens(theme)
+            canvas = _rgb(tokens["--map-canvas"], tokens)
+            for surface in (tokens[name] for name in self.SURFACE_TOKENS):
+                under = _composite(surface, canvas)
+                for token in DOCK_INKS:
+                    ink = _rgb(tokens[token], tokens)
+                    ratio = _contrast(ink, under)
+                    if ratio < 4.5:
+                        failures.append(f"{theme}: {token} on {surface}: {ratio:.2f}:1")
         self.assertEqual(failures, [], "text on the map dock must clear AA")
 
     def test_the_dock_aliases_the_themed_names_for_every_panel(self):
@@ -690,12 +766,13 @@ class MapDockContrastTests(unittest.TestCase):
         "Apply & re-simulate" was the last of the dock's 425 elements still
         rendering differently between the two themes.
         """
-        tokens = _tokens()
-        for accent in ("--dock-accent", "--dock-accent-hi"):
-            ratio = _contrast(_rgb(tokens["--dock-ink-inverse"], tokens),
-                              _rgb(tokens[accent], tokens))
-            self.assertGreaterEqual(round(ratio, 2), 4.5,
-                                    f"ink-inverse on {accent}: {ratio:.2f}:1")
+        for theme in THEME_SELECTORS:
+            tokens = _tokens(theme)
+            for accent in ("--dock-accent", "--dock-accent-hi"):
+                ratio = _contrast(_rgb(tokens["--dock-ink-inverse"], tokens),
+                                  _rgb(tokens[accent], tokens))
+                self.assertGreaterEqual(round(ratio, 2), 4.5,
+                                        f"{theme}: ink-inverse on {accent}: {ratio:.2f}:1")
 
     def test_native_controls_take_the_exemption_too(self):
         """`color-scheme` is the one part a custom property cannot reach.
@@ -744,14 +821,15 @@ class MapDockContrastTests(unittest.TestCase):
 
     def test_every_dock_ink_clears_aa_on_every_dock_fill(self):
         """The surfaces above are the panels; these are what sits on them."""
-        tokens = _tokens()
         failures = []
-        for fill in DOCK_FILLS:
-            under = _rgb(tokens[fill], tokens)
-            for token in DOCK_INKS + ("--dock-accent-hi",):
-                ratio = _contrast(_rgb(tokens[token], tokens), under)
-                if ratio < 4.5:
-                    failures.append(f"{token} on {fill}: {ratio:.2f}:1")
+        for theme in THEME_SELECTORS:
+            tokens = _tokens(theme)
+            for fill in DOCK_FILLS:
+                under = _rgb(tokens[fill], tokens)
+                for token in DOCK_INKS + ("--dock-accent-hi",):
+                    ratio = _contrast(_rgb(tokens[token], tokens), under)
+                    if ratio < 4.5:
+                        failures.append(f"{theme}: {token} on {fill}: {ratio:.2f}:1")
         self.assertEqual(failures, [], "text on a dock fill must clear AA")
 
     def test_the_viewport_is_pinned_dark_under_its_own_scrims(self):

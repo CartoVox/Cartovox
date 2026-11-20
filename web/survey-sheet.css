@@ -1223,10 +1223,10 @@ body {
 #app .composer-field select,
 #app .composer-field input:not([type=range]) { background-color: transparent; box-shadow: none; }
 .ui-tip { box-shadow: var(--tip-shadow); }
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]) .context-nav-row .tab-btn.active { box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-ink) 27%, transparent), inset 0 0 0 1px var(--line-strong); }
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]) #app .interaction-state,
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]) #app .empty-state,
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]) #app .workspace-empty-state { background-color: var(--bg-raised); }
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) .context-nav-row .tab-btn.active { box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-ink) 27%, transparent), inset 0 0 0 1px var(--line-strong); }
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) #app .interaction-state,
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) #app .empty-state,
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) #app .workspace-empty-state { background-color: var(--bg-raised); }
 }
 
 
@@ -1393,13 +1393,13 @@ body {
 }
 /* The lockup is painted twice, once for each surround, because the plate
    behind the gold belongs to the drawing. Each theme gets its own. */
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]) #app .home-hero-logo {
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) #app .home-hero-logo {
   content: url("brand-logo-light.png");
   filter: drop-shadow(0 10px 20px rgba(60, 46, 24, .35));
 }
 /* The header mark is painted the same way: the light plate on parchment, the
    dark plate everywhere else. */
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]) .brand-mark img {
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) .brand-mark img {
   content: url("app-icon-light-192.png");
 }
 }
@@ -1432,9 +1432,9 @@ body {
 }
 #app #dossier-content > .empty-state::before,
 #app #travel-results > .empty-state::before { width: 260px; height: 260px; opacity: .09; }
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]) #app #world-empty-state::before,
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]) #app #dossier-content > .empty-state::before,
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]) #app #travel-results > .empty-state::before {
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) #app #world-empty-state::before,
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) #app #dossier-content > .empty-state::before,
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) #app #travel-results > .empty-state::before {
   background-image: url("app-icon-light-192.png");
   opacity: .12;
 }
@@ -4193,8 +4193,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
 /* The map's letterbox is a night stage in every theme, as the build reveal
    is: the instruments, scrims and text laid straight on it (#tab-studio
    aliases --ink to the dock's night inks) are drawn for dark ground, so
-   Parchment Light keeps it too. Paper surrounds the stage, never under it. */
-#app #tab-studio .map-viewport { background: var(--map-canvas); }
+   Parchment Light keeps it too. Paper surrounds the stage, never under it.
+   The 1.0 identity previews (design-system.css) try a paper stage by day
+   and a ruled or dotted one, through --map-stage-art. */
+#app #tab-studio .map-viewport { background: var(--map-canvas) var(--map-stage-art); }
 
 /* instrument fixes after the first render */
 #app #tab-studio #world-planet { max-height: min(600px, calc(100vh - 230px)); overflow: auto; }
@@ -4842,7 +4844,7 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
 /* A card is a plate lying on the sheet: a lit top edge, a shadow beneath,
    one tone lighter than the paper. Hover raises it a little further. */
 body { --lift-edge: rgba(255, 255, 255, .075); --lift-shadow: 0 1px 0 rgba(0, 0, 0, .5), 0 12px 26px -12px rgba(0, 0, 0, .8); --lift-shadow-hover: 0 1px 0 rgba(0, 0, 0, .5), 0 18px 34px -14px rgba(0, 0, 0, .85); }
-html:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]) body { --lift-edge: rgba(255, 255, 255, .8); --lift-shadow: 0 1px 0 rgba(60, 48, 28, .16), 0 12px 26px -12px rgba(60, 48, 28, .38); --lift-shadow-hover: 0 1px 0 rgba(60, 48, 28, .16), 0 18px 34px -14px rgba(60, 48, 28, .45); }
+html:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) body { --lift-edge: rgba(255, 255, 255, .8); --lift-shadow: 0 1px 0 rgba(60, 48, 28, .16), 0 12px 26px -12px rgba(60, 48, 28, .38); --lift-shadow-hover: 0 1px 0 rgba(60, 48, 28, .16), 0 18px 34px -14px rgba(60, 48, 28, .45); }
 #app .world-card,
 #app .create-choice,
 #app .candidate-card,

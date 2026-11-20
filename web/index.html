@@ -128,9 +128,13 @@
       var MOTIONS = ['system', 'reduced'];
       var UNIT_SYSTEMS = ['metric', 'imperial'];
       var EXPLANATIONS = ['folded', 'always'];
+      // The 1.0 identity directions: shown only by ?theme_preview=<id>, never stored.
+      var PREVIEW_THEMES = ['v1-midnight-dark', 'v1-midnight-light', 'v1-notebook-dark', 'v1-notebook-light', 'v1-modern-dark', 'v1-modern-light'];
       var THEME_COLORS = {
         'cartovox-dark': '#131417',
-        'parchment-light': '#f4ece0', 'abyssal-cartographer': '#061820', 'ember-forge': '#191511', 'sage-observatory': '#f0ead8'
+        'parchment-light': '#f4ece0', 'abyssal-cartographer': '#061820', 'ember-forge': '#191511', 'sage-observatory': '#f0ead8',
+        'v1-midnight-dark': '#0b1834', 'v1-midnight-light': '#f6efdf', 'v1-notebook-dark': '#1a1917',
+        'v1-notebook-light': '#f6f3eb', 'v1-modern-dark': '#1a2029', 'v1-modern-light': '#f5f7f9'
       };
       function pick(allowed, value, fallback) {
         for (var i = 0; i < allowed.length; i += 1) {
@@ -157,11 +161,15 @@
         }
       } catch (_error) { appearance = {}; }
 
+      var preview = null;
+      try {
+        preview = pick(PREVIEW_THEMES, new URLSearchParams(location.search).get('theme_preview'), null);
+      } catch (_error) { preview = null; }
       var choice = pick(THEMES, appearance.theme, 'system');
       var light = media('(prefers-color-scheme: light)');
-      var resolved = choice === 'system'
+      var resolved = preview || (choice === 'system'
         ? (light && light.matches ? 'parchment-light' : 'cartovox-dark')
-        : choice;
+        : choice);
       var reduce = media('(prefers-reduced-motion: reduce)');
       var motion = pick(MOTIONS, appearance.motion, 'system');
 
@@ -179,7 +187,8 @@
         pick(UNIT_SYSTEMS, appearance.units, 'metric'));
       root.setAttribute('data-explanations',
         pick(EXPLANATIONS, appearance.explanations, 'folded'));
-      root.style.colorScheme = (resolved === 'parchment-light' || resolved === 'sage-observatory') ? 'light' : 'dark';
+      root.style.colorScheme = (resolved === 'parchment-light' || resolved === 'sage-observatory'
+        || /^v1-.*-light$/.test(resolved)) ? 'light' : 'dark';
       try {
         var meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.setAttribute('content', THEME_COLORS[resolved]);

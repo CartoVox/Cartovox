@@ -628,6 +628,35 @@ class PreferenceSchemaTests(unittest.TestCase):
         self.assertEqual(result["scheme"], "light")
         self.assertEqual(result["color"], "#f4ece0")
 
+    def test_a_previewed_identity_theme_is_shown_but_never_a_preference(self):
+        # The 1.0 directions come only from ?theme_preview=<id>: they paint
+        # the page over the chosen theme, and a stored record naming one
+        # reads back as the default.
+        result = _run_settings("""
+            const prefs = { appearance: { theme: 'cartovox-dark' } };
+            process.stdout.write(JSON.stringify({
+                shown: settings.rootAttributes(prefs,
+                    { previewTheme: 'v1-modern-light' })['data-app-theme'],
+                choice: settings.rootAttributes(prefs,
+                    { previewTheme: 'v1-modern-light' })['data-theme-choice'],
+                unknown: settings.rootAttributes(prefs,
+                    { previewTheme: 'not-a-theme' })['data-app-theme'],
+                stored: settings.normalize(
+                    { appearance: { theme: 'v1-midnight-dark' } }).appearance.theme,
+                scheme: settings.colorScheme('v1-notebook-light'),
+                night: settings.colorScheme('v1-notebook-dark'),
+                offered: settings.THEMES.filter(id => id.startsWith('v1-')),
+                previews: settings.PREVIEW_THEMES.length,
+            }));
+        """)
+        self.assertEqual(result["shown"], "v1-modern-light")
+        self.assertEqual(result["choice"], "cartovox-dark")
+        self.assertEqual(result["unknown"], "cartovox-dark")
+        self.assertEqual(result["stored"], "system")
+        self.assertEqual((result["scheme"], result["night"]), ("light", "dark"))
+        self.assertEqual(result["offered"], [], "Settings must not offer a preview theme")
+        self.assertEqual(result["previews"], 6)
+
 
 class FirstPaintBootstrapTests(unittest.TestCase):
     """The inline bootstrap, and the drift it is allowed to have: none."""
@@ -697,8 +726,8 @@ class FirstPaintBootstrapTests(unittest.TestCase):
             return {value.strip().strip("'\"")
                     for value in body.split(",") if value.strip()}
 
-        for name in ("THEMES", "DENSITIES", "TEXT_SCALES", "MOTIONS",
-                     "UNIT_SYSTEMS"):
+        for name in ("THEMES", "PREVIEW_THEMES", "DENSITIES", "TEXT_SCALES",
+                     "MOTIONS", "UNIT_SYSTEMS"):
             self.assertEqual(
                 listed(self.bootstrap, name), listed(self.module, name),
                 f"{name} has drifted between the bootstrap and app-settings.js")

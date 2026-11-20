@@ -101,6 +101,9 @@
   --map-scrim-veil:   rgba(10, 11, 13, .62);
   --map-rail-symbol: #ece4d2;
   --map-canvas:     #0a0d13;
+  /* An image laid on the stage around the map: none, except in the 1.0
+     identity previews below. */
+  --map-stage-art:  none;
   --surface-veil:   rgba(255, 255, 255, .02);
 
   /* --- the printed page: paper in every theme --------------------------
@@ -555,6 +558,619 @@
   --tip-bg: #2a241b;
   --tip-ink: #f7f1e6;
   --graticule: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'><path d='M0 .5H48M.5 0V48' fill='none' stroke='rgba(60,46,24,.09)' stroke-width='1'/></svg>");
+}
+}
+
+/* ==========================================================================
+   1.0 identity directions (preview only)
+
+   Three candidate looks for CartoVox 1.0, each a night and a day theme, so
+   the owner can choose the new default. They are not in the Settings list:
+   app-settings.js PREVIEW_THEMES takes them only from `?theme_preview=<id>`
+   in the address, and nothing stores them.
+
+     A  Midnight atlas      ink-blue chrome, parchment day, brass, serif titles
+     B  Field notebook      graphite and warm paper, moss, editorial serif
+                            headings over a humanist sans
+     C  Modern cartographic cool slate and near-white, teal, condensed sans,
+                            the serif kept for the author's own names
+
+   Each direction has three blocks: one per theme with the chrome colours
+   (the same groups every built-in theme defines, measured by
+   test_theme_tokens), and one shared by both with its type, geometry and
+   instruments. The instruments -- the cards and scrims over the map -- stay
+   dark in both themes, as the dock always has, but they are the direction's
+   own dark rather than CartoVox Dark's, and the map's surround follows the
+   theme: paper by day. Every dock ink is measured on every scrim laid over
+   that surround.
+   ========================================================================== */
+
+@layer theme {
+/* ------------------------------------------------------- A Midnight atlas -- */
+:root[data-app-theme="v1-midnight-dark"] {
+  --desk:        #061026;
+  --desk-grid:   rgba(150, 175, 225, .07);
+  --desk-tile:   url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><path d='M80 72v16M72 80h16' stroke='rgba(220,180,102,.16)' stroke-width='1'/><circle cx='80' cy='80' r='3.5' fill='none' stroke='rgba(220,180,102,.12)'/></svg>");
+  --sheet:       #0b1834;
+  --sheet-2:     #101f3e;
+  --sheet-3:     #16284a;
+  --sheet-4:     #1d3157;
+  --well:        #08142e;
+  --rule:        rgba(164, 184, 226, .12);
+  --rule-2:      rgba(164, 184, 226, .22);
+  --neat:        rgba(220, 180, 102, .34);
+  --ink:         #efe9db;
+  --ink-2:       #c6c2b6;
+  --ink-3:       #a3a8b6;
+  --ink-inverse: #0a0f1d;
+  --brass:       #dcb466;
+  --brass-hi:    #efcd8a;
+  --brass-edge:  #9c7b36;
+  --brass-dim:   rgba(220, 180, 102, .14);
+  --brass-line:  rgba(220, 180, 102, .5);
+  --accent-secondary: #dcb466;
+  --plate:       #9fc0ec;
+  --plate-dim:   rgba(159, 192, 236, .14);
+  --stamp:       #e8866c;
+  --danger:      #ef9a92;
+  --warning:     #ebbc85;
+  --ok:          #8acb9e;
+  --focus-ring:  var(--brass);
+  --shadow-ink:  #000;
+  --shadow-sheet: 0 1px 0 rgba(0, 0, 0, .4), 0 14px 36px -14px rgba(0, 0, 0, .75);
+  --shadow-instrument: 0 10px 28px -12px rgba(0, 0, 0, .8);
+  --shadow-1: none;
+  --shadow-2: var(--shadow-instrument);
+  --shadow-3: var(--shadow-sheet);
+  --surface-veil:     rgba(220, 180, 102, .02);
+  --surface-recessed: rgba(6, 16, 38, .6);
+  --overlay-scrim:    rgba(3, 6, 14, .7);
+  --bar-scrim:        rgba(11, 24, 52, .97);
+  --scroll-thumb:       rgba(164, 184, 226, .16);
+  --scroll-thumb-hover: rgba(164, 184, 226, .3);
+  --chrome-texture: radial-gradient(ellipse at 100% 0%, rgba(92, 122, 190, .09), transparent 65%);
+  --map-canvas:  #091530;
+}
+
+:root[data-app-theme="v1-midnight-light"] {
+  --desk:        #e4d9c2;
+  --desk-grid:   rgba(28, 40, 72, .09);
+  --desk-tile:   url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><path d='M80 72v16M72 80h16' stroke='rgba(28,40,72,.2)' stroke-width='1'/><circle cx='80' cy='80' r='3.5' fill='none' stroke='rgba(138,104,30,.22)'/></svg>");
+  --sheet:       #f6efdf;
+  --sheet-2:     #efe6d2;
+  --sheet-3:     #e8dcc5;
+  --sheet-4:     #e1d3b9;
+  --well:        #fcf8ee;
+  --rule:        rgba(28, 40, 72, .14);
+  --rule-2:      rgba(28, 40, 72, .26);
+  --neat:        rgba(138, 104, 30, .5);
+  --ink:         #131b2f;
+  --ink-2:       #363f58;
+  --ink-3:       #4b5268;
+  --ink-inverse: #f8f2e4;
+  /* By day the brass cannot carry text on paper, and a dark bronze would be
+     Parchment Light again; the night's ink-blue becomes the action colour
+     and the brass stays in the rules, the neatline and the name. */
+  --brass:       #22386e;
+  --brass-hi:    #172958;
+  --brass-edge:  #0e1b3e;
+  --brass-dim:   rgba(34, 56, 110, .1);
+  --brass-line:  rgba(34, 56, 110, .45);
+  --accent-secondary: #82621a;
+  --plate:       #22567f;
+  --plate-dim:   rgba(34, 86, 127, .12);
+  --stamp:       #a23b22;
+  --danger:      #9b3127;
+  --warning:     #774a0c;
+  --ok:          #275c3b;
+  --focus-ring:  var(--brass);
+  --shadow-ink:  rgba(24, 32, 56, .45);
+  --shadow-sheet: 0 1px 0 rgba(24, 32, 56, .1), 0 12px 32px -14px rgba(24, 32, 56, .3);
+  --shadow-instrument: 0 10px 28px -12px rgba(24, 32, 56, .32);
+  --shadow-1: none;
+  --shadow-2: var(--shadow-instrument);
+  --shadow-3: var(--shadow-sheet);
+  --surface-veil:     rgba(28, 40, 72, .04);
+  --surface-recessed: rgba(28, 40, 72, .06);
+  --overlay-scrim:    rgba(19, 27, 47, .45);
+  --bar-scrim:        rgba(246, 239, 223, .97);
+  --scroll-thumb:       rgba(28, 40, 72, .22);
+  --scroll-thumb-hover: rgba(28, 40, 72, .4);
+  --chrome-texture: radial-gradient(ellipse at 100% 0%, rgba(138, 104, 30, .07), transparent 65%);
+  --map-canvas:  #d7cab0;
+}
+
+/* Shared by both Midnight themes: the instruments (fixed ink-blue night),
+   the engraved geometry and the serif voice. */
+:root:is([data-app-theme="v1-midnight-dark"], [data-app-theme="v1-midnight-light"]) {
+  --dock-ink:         #efe9db;
+  --dock-ink-2:       #c6c2b6;
+  --dock-ink-3:       #a3a8b6;
+  --dock-ink-inverse: #0a0f1d;
+  --dock-accent:      #dcb466;
+  --dock-accent-hi:   #efcd8a;
+  --dock-accent-dim:  rgba(220, 180, 102, .14);
+  --dock-accent-line: rgba(220, 180, 102, .5);
+  --dock-danger:      #ef9a92;
+  --dock-warning:     #ebbc85;
+  --dock-info:        #9fc0ec;
+  --dock-ok:          #8acb9e;
+  --dock-line:        rgba(164, 184, 226, .12);
+  --dock-line-strong: rgba(164, 184, 226, .22);
+  --dock-surface:     rgba(7, 17, 38, .92);
+  --dock-panel:       rgba(11, 24, 52, .95);
+  --dock-bg:          #0b1834;
+  --dock-bg-sunken:   #061026;
+  --dock-bg-raised:   #101f3e;
+  --dock-bg-panel:    #101f3e;
+  --dock-bg-hover:    #16284a;
+  --dock-bg-active:   #1d3157;
+  --map-scrim:        rgba(11, 24, 52, .96);
+  --map-scrim-strong: rgba(6, 16, 38, .88);
+  --map-scrim-soft:   rgba(6, 16, 38, .84);
+  --map-scrim-thin:   rgba(6, 16, 38, .76);
+  --map-scrim-veil:   rgba(6, 16, 38, .66);
+  --map-dim:          rgba(4, 8, 18, .36);
+  --serif: 'Newsreader', 'Iowan Old Style', Georgia, serif;
+  --heading-face:    var(--serif);
+  --heading-weight:  560;
+  --heading-page:    var(--text-5xl);
+  --heading-panel:   var(--text-xl);
+  --r-stamp: 1px;
+  --r-sm: 1px;
+  --r:    2px;
+  --r-md: 2px;
+  --r-lg: 0px;
+  --r-pill: 0px;
+}
+
+/* ------------------------------------------------------ B Field notebook -- */
+:root[data-app-theme="v1-notebook-dark"] {
+  --desk:        #121110;
+  --desk-grid:   rgba(236, 226, 206, .06);
+  --desk-tile:   radial-gradient(circle at 12px 12px, rgba(236, 226, 206, .07) 1px, transparent 1.6px) 0 0 / 24px 24px;
+  --sheet:       #1a1917;
+  --sheet-2:     #21201d;
+  --sheet-3:     #2a2825;
+  --sheet-4:     #33312c;
+  --well:        #151412;
+  --rule:        rgba(236, 226, 206, .1);
+  --rule-2:      rgba(236, 226, 206, .19);
+  --neat:        rgba(163, 185, 134, .32);
+  --ink:         #ede7db;
+  --ink-2:       #cbc3b4;
+  --ink-3:       #aca494;
+  --ink-inverse: #151a0f;
+  --brass:       #a7bd89;
+  --brass-hi:    #c3d5a8;
+  --brass-edge:  #6f8554;
+  --brass-dim:   rgba(167, 189, 137, .13);
+  --brass-line:  rgba(167, 189, 137, .48);
+  --accent-secondary: #c9b48a;
+  --plate:       #a3bfcc;
+  --plate-dim:   rgba(163, 191, 204, .14);
+  --stamp:       #de9270;
+  --danger:      #e99a8f;
+  --warning:     #dfb87f;
+  --ok:          #9fc79c;
+  --focus-ring:  var(--brass);
+  --shadow-ink:  #000;
+  --shadow-sheet: 0 1px 0 rgba(0, 0, 0, .3), 0 10px 26px -12px rgba(0, 0, 0, .6);
+  --shadow-instrument: 0 8px 24px -10px rgba(0, 0, 0, .7);
+  --shadow-1: 0 1px 0 rgba(0, 0, 0, .25);
+  --shadow-2: var(--shadow-instrument);
+  --shadow-3: var(--shadow-sheet);
+  --surface-veil:     rgba(236, 226, 206, .025);
+  --surface-recessed: rgba(18, 17, 16, .6);
+  --overlay-scrim:    rgba(10, 9, 8, .7);
+  --bar-scrim:        rgba(26, 25, 23, .97);
+  --scroll-thumb:       rgba(236, 226, 206, .14);
+  --scroll-thumb-hover: rgba(236, 226, 206, .28);
+  --chrome-texture: repeating-linear-gradient(0deg, transparent 0 27px, rgba(236, 226, 206, .025) 28px);
+  --map-canvas:  #141311;
+}
+
+:root[data-app-theme="v1-notebook-light"] {
+  --desk:        #e5e0d4;
+  --desk-grid:   rgba(40, 38, 32, .08);
+  --desk-tile:   radial-gradient(circle at 12px 12px, rgba(40, 38, 32, .14) 1px, transparent 1.6px) 0 0 / 24px 24px;
+  --sheet:       #f6f3eb;
+  --sheet-2:     #efebe1;
+  --sheet-3:     #e7e2d6;
+  --sheet-4:     #dfd9cb;
+  --well:        #fcfaf5;
+  --rule:        rgba(40, 38, 32, .13);
+  --rule-2:      rgba(40, 38, 32, .24);
+  --neat:        rgba(79, 106, 58, .42);
+  --ink:         #23221e;
+  --ink-2:       #46443e;
+  --ink-3:       #5a5750;
+  --ink-inverse: #f8f6ef;
+  --brass:       #4a6537;
+  --brass-hi:    #3b532b;
+  --brass-edge:  #2b3e1f;
+  --brass-dim:   rgba(74, 101, 55, .11);
+  --brass-line:  rgba(74, 101, 55, .45);
+  --accent-secondary: #6b5a33;
+  --plate:       #2f5a6d;
+  --plate-dim:   rgba(47, 90, 109, .12);
+  --stamp:       #9a4527;
+  --danger:      #973a2e;
+  --warning:     #744d14;
+  --ok:          #2f5f3d;
+  --focus-ring:  var(--brass);
+  --shadow-ink:  rgba(44, 40, 30, .42);
+  --shadow-sheet: 0 1px 0 rgba(44, 40, 30, .1), 0 1px 2px rgba(44, 40, 30, .08), 0 12px 28px -14px rgba(44, 40, 30, .26);
+  --shadow-instrument: 0 8px 22px -10px rgba(44, 40, 30, .3);
+  --shadow-1: 0 1px 0 rgba(44, 40, 30, .08);
+  --shadow-2: var(--shadow-instrument);
+  --shadow-3: var(--shadow-sheet);
+  --surface-veil:     rgba(40, 38, 32, .035);
+  --surface-recessed: rgba(40, 38, 32, .05);
+  --overlay-scrim:    rgba(35, 34, 30, .42);
+  --bar-scrim:        rgba(246, 243, 235, .97);
+  --scroll-thumb:       rgba(40, 38, 32, .2);
+  --scroll-thumb-hover: rgba(40, 38, 32, .38);
+  --chrome-texture: repeating-linear-gradient(0deg, transparent 0 27px, rgba(47, 90, 109, .045) 28px);
+  --map-canvas:  #ddd7c8;
+}
+
+/* Shared by both notebook themes: graphite instruments, soft corners and a
+   tactile lift, the editorial serif for headings over a humanist sans. */
+:root:is([data-app-theme="v1-notebook-dark"], [data-app-theme="v1-notebook-light"]) {
+  --dock-ink:         #ede7db;
+  --dock-ink-2:       #cbc3b4;
+  --dock-ink-3:       #aca494;
+  --dock-ink-inverse: #151a0f;
+  --dock-accent:      #a7bd89;
+  --dock-accent-hi:   #c3d5a8;
+  --dock-accent-dim:  rgba(167, 189, 137, .13);
+  --dock-accent-line: rgba(167, 189, 137, .48);
+  --dock-danger:      #e99a8f;
+  --dock-warning:     #dfb87f;
+  --dock-info:        #a3bfcc;
+  --dock-ok:          #9fc79c;
+  --dock-line:        rgba(236, 226, 206, .1);
+  --dock-line-strong: rgba(236, 226, 206, .19);
+  --dock-surface:     rgba(22, 21, 19, .92);
+  --dock-panel:       rgba(26, 25, 23, .95);
+  --dock-bg:          #1a1917;
+  --dock-bg-sunken:   #121110;
+  --dock-bg-raised:   #21201d;
+  --dock-bg-panel:    #21201d;
+  --dock-bg-hover:    #2a2825;
+  --dock-bg-active:   #33312c;
+  --map-scrim:        rgba(26, 25, 23, .96);
+  --map-scrim-strong: rgba(18, 17, 16, .88);
+  --map-scrim-soft:   rgba(18, 17, 16, .84);
+  --map-scrim-thin:   rgba(18, 17, 16, .76);
+  --map-scrim-veil:   rgba(18, 17, 16, .66);
+  --map-dim:          rgba(12, 11, 10, .34);
+  --sans: 'Atkinson Hyperlegible', 'Archivo', 'Helvetica Neue', Arial, system-ui, sans-serif;
+  --heading-face:    var(--serif);
+  --heading-weight:  500;
+  --heading-panel:   var(--text-xl);
+  --heading-section: var(--text-lg);
+  --r-stamp: 2px;
+  --r-sm: 3px;
+  --r:    4px;
+  --r-md: 6px;
+  --r-lg: 6px;
+  --r-pill: 999px;
+}
+
+/* -------------------------------------------------- C Modern cartographic -- */
+:root[data-app-theme="v1-modern-dark"] {
+  --desk:        #11161d;
+  --desk-grid:   rgba(170, 190, 210, .06);
+  --desk-tile:   none;
+  --sheet:       #1a2029;
+  --sheet-2:     #202731;
+  --sheet-3:     #28303b;
+  --sheet-4:     #303946;
+  --well:        #141a21;
+  --rule:        rgba(180, 200, 220, .11);
+  --rule-2:      rgba(180, 200, 220, .2);
+  --neat:        rgba(180, 200, 220, .2);
+  --ink:         #e9eef3;
+  --ink-2:       #bcc6d1;
+  --ink-3:       #a3aebb;
+  --ink-inverse: #03201c;
+  --brass:       #44c4b3;
+  --brass-hi:    #74dccd;
+  --brass-edge:  #26887c;
+  --brass-dim:   rgba(68, 196, 179, .13);
+  --brass-line:  rgba(68, 196, 179, .5);
+  --accent-secondary: #44c4b3;
+  --plate:       #8fb8f0;
+  --plate-dim:   rgba(143, 184, 240, .14);
+  --stamp:       #f08e70;
+  --danger:      #f1968e;
+  --warning:     #e9b872;
+  --ok:          #7ccb97;
+  --focus-ring:  var(--brass);
+  --shadow-ink:  #000;
+  --shadow-sheet: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px -12px rgba(0, 0, 0, .55);
+  --shadow-instrument: 0 6px 20px -8px rgba(0, 0, 0, .6);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .25);
+  --shadow-2: var(--shadow-instrument);
+  --shadow-3: var(--shadow-sheet);
+  --surface-veil:     rgba(255, 255, 255, .02);
+  --surface-recessed: rgba(17, 22, 29, .6);
+  --overlay-scrim:    rgba(6, 9, 12, .66);
+  --bar-scrim:        rgba(26, 32, 41, .97);
+  --scroll-thumb:       rgba(180, 200, 220, .16);
+  --scroll-thumb-hover: rgba(180, 200, 220, .3);
+  --chrome-texture: none;
+  --map-canvas:  #151b23;
+}
+
+:root[data-app-theme="v1-modern-light"] {
+  --desk:        #e8ecf0;
+  --desk-grid:   rgba(20, 32, 46, .06);
+  --desk-tile:   none;
+  /* Near-white rather than white: the canvas keeps a breath of slate so a
+     white card or field still lifts off it. */
+  --sheet:       #f5f7f9;
+  --sheet-2:     #f0f3f6;
+  --sheet-3:     #e7ecf0;
+  --sheet-4:     #dee4ea;
+  --well:        #fdfefe;
+  --rule:        rgba(20, 32, 46, .12);
+  --rule-2:      rgba(20, 32, 46, .22);
+  --neat:        rgba(20, 32, 46, .22);
+  --ink:         #121820;
+  --ink-2:       #38424e;
+  --ink-3:       #4d5865;
+  --ink-inverse: #f4fbfa;
+  --brass:       #0b6b63;
+  --brass-hi:    #08564f;
+  --brass-edge:  #05433d;
+  --brass-dim:   rgba(11, 107, 99, .1);
+  --brass-line:  rgba(11, 107, 99, .45);
+  --accent-secondary: #0b6b63;
+  --plate:       #1d5b97;
+  --plate-dim:   rgba(29, 91, 151, .12);
+  --stamp:       #ae3a1f;
+  --danger:      #a5322a;
+  --warning:     #7b500c;
+  --ok:          #1c6943;
+  --focus-ring:  var(--brass);
+  --shadow-ink:  rgba(16, 24, 40, .4);
+  --shadow-sheet: 0 1px 2px rgba(16, 24, 40, .06), 0 8px 24px -12px rgba(16, 24, 40, .18);
+  --shadow-instrument: 0 6px 20px -8px rgba(16, 24, 40, .22);
+  --shadow-1: 0 1px 2px rgba(16, 24, 40, .06);
+  --shadow-2: var(--shadow-instrument);
+  --shadow-3: var(--shadow-sheet);
+  --surface-veil:     rgba(20, 32, 46, .03);
+  --surface-recessed: rgba(20, 32, 46, .045);
+  --overlay-scrim:    rgba(18, 24, 32, .4);
+  --bar-scrim:        rgba(245, 247, 249, .97);
+  --scroll-thumb:       rgba(20, 32, 46, .2);
+  --scroll-thumb-hover: rgba(20, 32, 46, .36);
+  --chrome-texture: none;
+  --map-canvas:  #e1e6eb;
+}
+
+/* Shared by both modern themes: slate instruments, rounded geometry, a
+   condensed sans for headings (Archivo's width axis) at a lighter weight. */
+:root:is([data-app-theme="v1-modern-dark"], [data-app-theme="v1-modern-light"]) {
+  --dock-ink:         #e9eef3;
+  --dock-ink-2:       #bcc6d1;
+  --dock-ink-3:       #a3aebb;
+  --dock-ink-inverse: #03201c;
+  --dock-accent:      #44c4b3;
+  --dock-accent-hi:   #74dccd;
+  --dock-accent-dim:  rgba(68, 196, 179, .13);
+  --dock-accent-line: rgba(68, 196, 179, .5);
+  --dock-danger:      #f1968e;
+  --dock-warning:     #e9b872;
+  --dock-info:        #8fb8f0;
+  --dock-ok:          #7ccb97;
+  --dock-line:        rgba(180, 200, 220, .11);
+  --dock-line-strong: rgba(180, 200, 220, .2);
+  --dock-surface:     rgba(22, 28, 36, .92);
+  --dock-panel:       rgba(26, 32, 41, .95);
+  --dock-bg:          #1a2029;
+  --dock-bg-sunken:   #11161d;
+  --dock-bg-raised:   #202731;
+  --dock-bg-panel:    #202731;
+  --dock-bg-hover:    #28303b;
+  --dock-bg-active:   #303946;
+  --map-scrim:        rgba(26, 32, 41, .96);
+  --map-scrim-strong: rgba(17, 22, 29, .88);
+  --map-scrim-soft:   rgba(17, 22, 29, .84);
+  --map-scrim-thin:   rgba(17, 22, 29, .76);
+  --map-scrim-veil:   rgba(17, 22, 29, .66);
+  --map-dim:          rgba(8, 11, 15, .34);
+  --heading-face:    var(--sans);
+  --heading-weight:  600;
+  --heading-page:    var(--text-4xl);
+  --heading-panel:   var(--text-lg);
+  --heading-section: var(--text-md);
+  --r-stamp: 3px;
+  --r-sm: 4px;
+  --r:    6px;
+  --r-md: 8px;
+  --r-lg: 10px;
+  --r-pill: 999px;
+}
+
+/* The studio's heading voice (--display) and its small furniture, per
+   direction. Scene Studio keeps its engraved face, as it does in every
+   other theme. */
+:where(:root):not(:has(> .scene-page)):is([data-app-theme="v1-midnight-dark"], [data-app-theme="v1-midnight-light"]) {
+  --display: var(--serif);
+}
+:where(:root):not(:has(> .scene-page))[data-app-theme="v1-midnight-dark"] {
+  --tip-bg: #f1ead9;
+  --tip-ink: #121a2c;
+  --graticule: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'><path d='M0 .5H48M.5 0V48' fill='none' stroke='rgba(150,175,225,.045)' stroke-width='1'/></svg>");
+  --map-stage-art: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'><path d='M0 .5H72M.5 0V72' fill='none' stroke='rgba(220,180,102,.075)' stroke-width='1'/></svg>");
+}
+:where(:root):not(:has(> .scene-page))[data-app-theme="v1-midnight-light"] {
+  --tip-bg: #131b2f;
+  --tip-ink: #f6efdf;
+  --graticule: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'><path d='M0 .5H48M.5 0V48' fill='none' stroke='rgba(28,40,72,.07)' stroke-width='1'/></svg>");
+  --map-stage-art: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'><path d='M0 .5H72M.5 0V72' fill='none' stroke='rgba(28,40,72,.11)' stroke-width='1'/></svg>");
+  --field-bg: var(--well);
+  --field-shadow: inset 0 1px 0 rgba(28, 40, 72, .05);
+  --tip-shadow: 0 10px 30px -8px rgba(24, 32, 56, .32), 0 0 0 1px rgba(24, 32, 56, .12);
+}
+:where(:root):not(:has(> .scene-page)):is([data-app-theme="v1-notebook-dark"], [data-app-theme="v1-notebook-light"]) {
+  --display: var(--serif);
+}
+:where(:root):not(:has(> .scene-page))[data-app-theme="v1-notebook-dark"] {
+  --tip-bg: #efe9dc;
+  --tip-ink: #1d1c19;
+  --graticule: radial-gradient(circle at 12px 12px, rgba(236, 226, 206, .05) 1px, transparent 1.6px) 0 0 / 24px 24px;
+  --map-stage-art: radial-gradient(circle at 12px 12px, rgba(236, 226, 206, .09) 1px, transparent 1.7px) 0 0 / 24px 24px;
+}
+:where(:root):not(:has(> .scene-page))[data-app-theme="v1-notebook-light"] {
+  --tip-bg: #2a2925;
+  --tip-ink: #f6f3eb;
+  --graticule: radial-gradient(circle at 12px 12px, rgba(40, 38, 32, .1) 1px, transparent 1.6px) 0 0 / 24px 24px;
+  --map-stage-art: radial-gradient(circle at 12px 12px, rgba(40, 38, 32, .18) 1px, transparent 1.7px) 0 0 / 24px 24px;
+  --field-bg: var(--well);
+  --field-shadow: inset 0 1px 1px rgba(40, 38, 32, .06);
+  --tip-shadow: 0 10px 30px -8px rgba(44, 40, 30, .3), 0 0 0 1px rgba(44, 40, 30, .12);
+}
+:where(:root):not(:has(> .scene-page))[data-app-theme="v1-modern-dark"] {
+  --tip-bg: #eef2f5;
+  --tip-ink: #121820;
+  --graticule: none;
+}
+:where(:root):not(:has(> .scene-page))[data-app-theme="v1-modern-light"] {
+  --tip-bg: #1b232d;
+  --tip-ink: #f4f7f9;
+  --graticule: none;
+  --field-bg: var(--well);
+  --field-shadow: inset 0 0 0 1px rgba(20, 32, 46, .04);
+  --tip-shadow: 0 8px 24px -8px rgba(16, 24, 40, .22), 0 0 0 1px rgba(16, 24, 40, .1);
+}
+}
+
+/* The type and accent rules each direction needs beyond its tokens. In the
+   theme layer, so they outrank the component sheets without specificity. */
+@layer theme {
+/* A: engraved titles. The page and hero titles take the wordmark's capitals,
+   panel and section titles the reading serif; small labels stay the sans. */
+:root:is([data-app-theme="v1-midnight-dark"], [data-app-theme="v1-midnight-light"]) #app :is(h1, .library-title, .page-title) {
+  font-family: var(--wordmark);
+  font-weight: 600;
+  letter-spacing: .04em;
+}
+:root:is([data-app-theme="v1-midnight-dark"], [data-app-theme="v1-midnight-light"]) #app :is(h2, h3) {
+  letter-spacing: .005em;
+}
+:root:is([data-app-theme="v1-midnight-dark"], [data-app-theme="v1-midnight-light"]) #app .app-header {
+  border-bottom-color: var(--neat);
+}
+:root:is([data-app-theme="v1-midnight-dark"], [data-app-theme="v1-midnight-light"]) #app .brand-name {
+  color: var(--accent-secondary);
+}
+
+/* B: calm editorial headings, sentence case, display optical size. */
+:root:is([data-app-theme="v1-notebook-dark"], [data-app-theme="v1-notebook-light"]) #app :is(h1, h2, h3) {
+  font-optical-sizing: auto;
+  letter-spacing: -.005em;
+}
+:root:is([data-app-theme="v1-notebook-dark"], [data-app-theme="v1-notebook-light"]) #app .brand-name {
+  color: var(--accent-secondary);
+}
+:root:is([data-app-theme="v1-notebook-dark"], [data-app-theme="v1-notebook-light"]) #app :is(.btn, .btn-primary) {
+  box-shadow: var(--shadow-1);
+}
+
+/* C: one condensed width for the whole sans, narrower for titles; lighter
+   weights. font-variation-settings is inherited and is not reset by the
+   `font` shorthand, so it reaches every control that sets its own font. */
+:root:is([data-app-theme="v1-modern-dark"], [data-app-theme="v1-modern-light"]) body {
+  font-variation-settings: "wdth" 94;
+}
+:root:is([data-app-theme="v1-modern-dark"], [data-app-theme="v1-modern-light"]) #app :is(h1, h2, h3, .library-title, .page-title) {
+  font-variation-settings: "wdth" 80;
+  letter-spacing: -.01em;
+}
+:root:is([data-app-theme="v1-modern-dark"], [data-app-theme="v1-modern-light"]) :is(.btn, #app .btn) {
+  font-weight: 450;
+}
+:root:is([data-app-theme="v1-modern-dark"], [data-app-theme="v1-modern-light"]) :is(.btn-primary, #app .btn-primary, #app .btn.btn-primary) {
+  font-weight: 550;
+  box-shadow: none;
+}
+:root:is([data-app-theme="v1-modern-dark"], [data-app-theme="v1-modern-light"]) #app .brand-name {
+  color: var(--accent);
+}
+
+/* The workspace name in the header and the Library's world name are the
+   two titles on every screen: each direction sets them in its own voice. */
+:root:is([data-app-theme="v1-midnight-dark"], [data-app-theme="v1-midnight-light"]) #app :is(.workspace-context-label, .library-continue-body h2) {
+  font-family: var(--wordmark);
+  font-weight: 600;
+  font-stretch: normal;
+  letter-spacing: .03em;
+}
+:root:is([data-app-theme="v1-notebook-dark"], [data-app-theme="v1-notebook-light"]) #app .library-continue-body h2 {
+  font-family: var(--serif);
+  font-weight: 450;
+  font-stretch: normal;
+  letter-spacing: -.01em;
+}
+:root:is([data-app-theme="v1-notebook-dark"], [data-app-theme="v1-notebook-light"]) #app .workspace-context-label {
+  font-style: italic;
+}
+:root:is([data-app-theme="v1-modern-dark"], [data-app-theme="v1-modern-light"]) #app :is(.workspace-context-label, .library-continue-body h2) {
+  font-family: var(--sans);
+  font-weight: 600;
+  font-variation-settings: "wdth" 76;
+  letter-spacing: -.015em;
+}
+/* C keeps the serif for the author's own names only: section titles that
+   borrowed it become the condensed sans. */
+:root:is([data-app-theme="v1-modern-dark"], [data-app-theme="v1-modern-light"]) #app :is(h2, h3):not(.library-continue-body h2) {
+  font-family: var(--display);
+}
+/* C's rounded geometry reaches the instruments and cards that write their
+   corners as literals. */
+:root:is([data-app-theme="v1-modern-dark"], [data-app-theme="v1-modern-light"]) #app :is(#tab-studio .map-head .btn-row,
+  #tab-studio .map-hud-view, #tab-studio .map-hud-tools, #tab-studio #map-layer-legend, #tab-studio .hud-chip,
+  #tab-studio #world-planet, #tab-studio #world-context-panel, .candidate-card, .world-card, .create-choice,
+  .context-nav-row .tab-btn) {
+  border-radius: var(--r-md);
+}
+
+/* The title screen is the first thing each direction says, so its menu
+   takes the direction's display voice: engraved capitals, the editorial
+   serif in sentence case, or the condensed sans. */
+:root:is([data-app-theme="v1-midnight-dark"], [data-app-theme="v1-midnight-light"]) .title-item-label {
+  font-family: var(--wordmark);
+  font-weight: 600;
+  letter-spacing: .07em;
+}
+:root:is([data-app-theme="v1-notebook-dark"], [data-app-theme="v1-notebook-light"]) .title-item-label {
+  font-family: var(--serif);
+  font-weight: 450;
+  letter-spacing: 0;
+  text-transform: none;
+}
+:root:is([data-app-theme="v1-modern-dark"], [data-app-theme="v1-modern-light"]) .title-item-label {
+  font-variation-settings: "wdth" 72;
+  font-weight: 500;
+  letter-spacing: .02em;
+}
+
+/* Every direction: progress is the action colour, and the chrome carries
+   the direction's texture as the built-in moods do. */
+:root:is([data-app-theme="v1-midnight-dark"], [data-app-theme="v1-midnight-light"],
+  [data-app-theme="v1-notebook-dark"], [data-app-theme="v1-notebook-light"],
+  [data-app-theme="v1-modern-dark"], [data-app-theme="v1-modern-light"]) #app .progress-bar {
+  background: var(--accent);
+}
+:root:is([data-app-theme="v1-midnight-dark"], [data-app-theme="v1-midnight-light"],
+  [data-app-theme="v1-notebook-dark"], [data-app-theme="v1-notebook-light"],
+  [data-app-theme="v1-modern-dark"], [data-app-theme="v1-modern-light"]) #app :is(.app-header, .context-nav-row, .brief-panel, .app-settings) {
+  background-image: var(--chrome-texture);
 }
 }
 

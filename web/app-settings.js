@@ -40,6 +40,14 @@
      so a test compares the two and fails if they drift apart. */
   const THEMES = Object.freeze(['cartovox-dark', 'parchment-light', 'system',
     'abyssal-cartographer', 'ember-forge', 'sage-observatory']);
+  /* The 1.0 identity directions (design-system.css), previewed before one
+     becomes the default. Not a preference: Settings does not offer them and
+     nothing stores them; only `?theme_preview=<id>` in the address shows one,
+     for that page, over whatever theme is chosen. */
+  const PREVIEW_THEMES = Object.freeze(['v1-midnight-dark', 'v1-midnight-light',
+    'v1-notebook-dark', 'v1-notebook-light', 'v1-modern-dark', 'v1-modern-light']);
+  const LIGHT_THEMES = Object.freeze(['parchment-light', 'sage-observatory',
+    'v1-midnight-light', 'v1-notebook-light', 'v1-modern-light']);
   const LANGUAGES = Object.freeze(['en', 'de', 'fr', 'es', 'pt', 'pl']);
   const DENSITIES = Object.freeze(['comfortable', 'compact']);
   const TEXT_SCALES = Object.freeze([1, 1.1, 1.25]);
@@ -65,6 +73,12 @@
     'abyssal-cartographer': '#061820',
     'ember-forge': '#191511',
     'sage-observatory': '#f0ead8',
+    'v1-midnight-dark': '#0b1834',
+    'v1-midnight-light': '#f6efdf',
+    'v1-notebook-dark': '#1a1917',
+    'v1-notebook-light': '#f6f3eb',
+    'v1-modern-dark': '#1a2029',
+    'v1-modern-light': '#f5f7f9',
   });
 
   const DEFAULTS = Object.freeze({
@@ -213,8 +227,7 @@
   }
 
   function colorScheme(resolvedTheme) {
-    return ['parchment-light', 'sage-observatory'].includes(resolvedTheme)
-      ? 'light' : 'dark';
+    return LIGHT_THEMES.includes(resolvedTheme) ? 'light' : 'dark';
   }
 
   function themeColor(resolvedTheme) {
@@ -500,7 +513,8 @@
   function rootAttributes(preferences, system) {
     const prefs = normalize(preferences);
     const hints = system || {};
-    const resolved = resolveTheme(prefs.appearance.theme, hints.prefersDark);
+    const resolved = pick(PREVIEW_THEMES, hints.previewTheme, null)
+      || resolveTheme(prefs.appearance.theme, hints.prefersDark);
     return {
       'data-app-theme': resolved,
       'data-theme-choice': prefs.appearance.theme,
@@ -538,6 +552,11 @@
         ? !query('(prefers-color-scheme: light)').matches : undefined,
       prefersReducedMotion: query('(prefers-reduced-motion: reduce)')
         ? query('(prefers-reduced-motion: reduce)').matches : undefined,
+      previewTheme: (() => {
+        try {
+          return new win.URLSearchParams(win.location.search).get('theme_preview');
+        } catch (_error) { return null; }
+      })(),
     });
 
     function apply() {
@@ -1950,6 +1969,7 @@
     CHANGE_EVENT,
     EXPLANATIONS,
     THEMES,
+    PREVIEW_THEMES,
     LANGUAGES,
     DENSITIES,
     TEXT_SCALES,
