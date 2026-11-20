@@ -550,6 +550,130 @@ def test_a_carried_river_crossing_a_ridge_runs_in_a_valley_that_falls_along_it()
     assert np.array_equal(shaped[far], z[far])
 
 
+def test_carried_valley_uses_the_same_parent_floor_in_overlapping_nested_windows():
+    from types import SimpleNamespace
+
+    factor = 8
+    frame = SimpleNamespace(radius_km=6371.0, x_min_km=0.0, y_max_km=24.0)
+
+    def valley(left, right, discharge, ground):
+        window = SimpleNamespace(factor=factor, frame=frame, cell_km=1.0,
+                                 row0=0, col0=left * factor,
+                                 coarse_shape=(3, right - left),
+                                 shape=(24, (right - left) * factor))
+        # Two parent cells of margin around the child window. Receiver
+        # indices are local to each parent crop.
+        shape = (7, right - left + 4)
+        source, mouth = (3, 3 - left), (3, 4 - left)
+        fields = {
+            "elevation": np.full(shape, 180.0),
+            "land": np.ones(shape, dtype=bool),
+            "lake": np.zeros(shape, dtype=bool),
+            "is_river": np.zeros(shape, dtype=bool),
+            "_routed": np.ones(shape, dtype=bool),
+            "channel_receiver": np.full(shape, -1, dtype=int),
+            "discharge_mean_m3s": np.zeros(shape),
+        }
+        fields["elevation"][source] = 220.0
+        fields["elevation"][mouth] = 120.0
+        fields["is_river"][source] = True
+        fields["channel_receiver"][source] = np.ravel_multi_index(mouth, shape)
+        fields["discharge_mean_m3s"][source] = discharge
+        crop = rs.LevelCrop(window, fields, margin=2)
+        boundary = rs.level_boundary(window, crop, seed=46)
+        assert len(boundary["valleys"]) == 1
+        points = np.asarray(boundary["valleys"][0][0])
+        profile, = boundary["valley_floors"]
+        z = np.full(window.shape, ground)
+        shaped, floor = ctr.course_valleys(z, boundary["valleys"], factor, SEA + MARGIN,
+                                           profiles=boundary["valley_floors"])
+        return points, profile, shaped, floor
+
+    points, full_profile, full, full_floor = valley(0, 5, 1000.0, 300.0)
+    left_points, left_profile, left, left_floor = valley(0, 2, 1000.0, 300.0)
+    right_points, right_profile, right, right_floor = valley(2, 5, 1000.0, 500.0)
+    assert left_points[-1, 1] >= left.shape[1] and right_points[0, 1] < 0
+    np.testing.assert_array_equal(left_points, points)
+    np.testing.assert_array_equal(right_points + (0, 16), points)
+    np.testing.assert_array_equal(left_profile, full_profile)
+    np.testing.assert_array_equal(right_profile, full_profile)
+    np.testing.assert_array_equal(np.concatenate((left_floor, right_floor), axis=1), full_floor)
+    joined = np.concatenate((left, right), axis=1)
+    np.testing.assert_array_equal(joined[full_floor], full[full_floor])
+    assert left_floor.any() and right_floor.any()
+
+    _, small_profile, _, _ = valley(0, 5, 1.0, 300.0)
+    np.testing.assert_array_equal(full_profile[[0, -1]], [220.0, 120.0])
+    np.testing.assert_array_equal(full_profile[[0, -1]], small_profile[[0, -1]])
+    assert np.all(np.diff(full_profile) < 0)
+    assert np.all(full_profile[1:-1] < small_profile[1:-1])
+
+
+def test_carried_valley_follows_parent_links_when_water_shortcuts_a_window_excursion(monkeypatch):
+    from types import SimpleNamespace
+
+    factor = 8
+    frame = SimpleNamespace(radius_km=6371.0, x_min_km=0.0, y_max_km=40.0)
+    source, bend, returning = (2, 1), (1, 2), (2, 3)
+
+    def read_parent(_tiles, bounds, _names):
+        r0, r1, c0, c1 = bounds
+        shape = (r1 - r0, c1 - c0)
+        data = {
+            "elevation": np.full(shape, 180.0),
+            "land": np.ones(shape, dtype=bool),
+            "is_river": np.zeros(shape, dtype=bool),
+            "flow_direction": np.full(shape, -1, dtype=np.int8),
+            "drainage_km2": np.zeros(shape),
+            "discharge_mean_m3s": np.zeros(shape),
+        }
+        src, mid, dst = [(r - r0, c - c0) for r, c in (source, bend, returning)]
+        data["elevation"][src], data["elevation"][mid], data["elevation"][dst] = 220, 170, 120
+        data["is_river"][src] = data["is_river"][mid] = True
+        data["flow_direction"][src] = OFFSETS.index((-1, 1))
+        data["flow_direction"][mid] = OFFSETS.index((1, 1))
+        data["drainage_km2"][src], data["drainage_km2"][mid] = 100, 220
+        data["discharge_mean_m3s"][src], data["discharge_mean_m3s"][mid] = 1000, 2000
+        return data, np.ones(shape, dtype=bool)
+
+    monkeypatch.setattr(rs, "read_window", read_parent)
+    monkeypatch.setattr(rs, "_ring_points", lambda _window, _margin: (None, None))
+    monkeypatch.setattr(rs, "_world_crop", lambda _task: None)
+    monkeypatch.setattr(rs, "_world_fields", lambda *_: {})
+    task = {"parent": {"offset": (0, 0), "kind": "simulated", "tiles": [],
+                       "water_names": ("is_river", "flow_direction", "drainage_km2",
+                                       "discharge_mean_m3s")}}
+
+    def valley(top):
+        window = SimpleNamespace(factor=factor, frame=frame, cell_km=1.0,
+                                 row0=top * factor, row1=40, col0=0, col1=40,
+                                 coarse_shape=(5 - top, 5),
+                                 shape=((5 - top) * factor, 40))
+        crop = rs.water_crop(task, window)
+        boundary = rs.level_boundary(window, crop, seed=46)
+        shaped, floors = ctr.course_valleys(np.full(window.shape, 300.0), boundary["valleys"],
+                                            factor, SEA + MARGIN,
+                                            profiles=boundary["valley_floors"])
+        return crop, boundary, shaped, floors
+
+    _, original, full, full_floor = valley(0)
+    clipped_crop, clipped, subwindow, subwindow_floor = valley(2)
+    m = rs.WATER_MARGIN_BLOCKS
+    src, mid, dst = [(r + m - 2, c + m) for r, c in (source, bend, returning)]
+    assert clipped_crop.fields["channel_receiver"][src] == np.ravel_multi_index(
+        dst, clipped_crop.shape)
+    assert clipped_crop.fields["discharge_mean_m3s"][mid] == 1000
+    assert clipped["inflow_discharge"].sum() == 1000
+    assert not clipped["exits"].any()
+    for original_profile, clipped_profile in zip(original["valley_floors"],
+                                                 clipped["valley_floors"], strict=True):
+        np.testing.assert_array_equal(original_profile, clipped_profile)
+    overlap = full_floor[2 * factor:]
+    assert overlap.any()
+    np.testing.assert_array_equal(subwindow_floor, overlap)
+    np.testing.assert_array_equal(subwindow[overlap], full[2 * factor:][overlap])
+
+
 # ---------------------------------------------------------------------------
 # On a generated region
 # ---------------------------------------------------------------------------

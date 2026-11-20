@@ -758,7 +758,8 @@ def course_valleys(z: np.ndarray, valleys: Sequence[Any], factor: int, low: floa
 
 
 def tile_boundary(window: TileWindow, crop: WorldCrop,
-                  seed: Optional[int] = None, *, sea_level: float = 0.0) -> Dict[str, Any]:
+                  seed: Optional[int] = None, *, sea_level: float = 0.0,
+                  valley_parent: Optional[WorldCrop] = None) -> Dict[str, Any]:
     """The world's rivers, outlets and inflows on the tile's fine cells.
 
     As ``regional_refinement_hydrology.parent_boundary`` for a child map, with
@@ -785,7 +786,9 @@ def tile_boundary(window: TileWindow, crop: WorldCrop,
     A region's finer step (``crop.nested``) given the step's ``seed`` holds
     the step above's rivers along :func:`bent_links` (``fixed`` too), not
     along the straight links between its cells, and its rivers' links are
-    its ``valleys`` (:func:`course_valleys`).
+    its ``valleys`` (:func:`course_valleys`). Where water routing shortcuts
+    a course that leaves and re-enters the window, ``valley_parent`` supplies
+    the original parent links and discharge for the valley floor.
     """
     shape = window.shape
     width = crop.width
@@ -820,8 +823,6 @@ def tile_boundary(window: TileWindow, crop: WorldCrop,
     bent_fixed = []
     valleys = []
     valley_floors = []
-    parent_height = np.asarray(fields["elevation"], dtype=float)
-    sea_floor = float(sea_level) + SHORE_MARGIN_M
     segments = []
     exits = np.zeros(shape, dtype=bool)
     inflow_area = np.zeros(shape)
@@ -831,17 +832,46 @@ def tile_boundary(window: TileWindow, crop: WorldCrop,
     def clamp(y, x):
         return int(min(max(y, 0), shape[0] - 1)), int(min(max(x, 0), shape[1] - 1))
 
+    reach = max(1.0, CORRIDOR_HALF_WIDTH_CELLS * window.factor)
+
+    def intersects(points):
+        if not points:
+            return False
+        ys, xs = np.asarray(points, dtype=float).T
+        return (ys.max() >= -reach and ys.min() < shape[0] + reach
+                and xs.max() >= -reach and xs.min() < shape[1] + reach)
+
+    valley_fields, valley_links, valley_receiver = fields, bent, receiver
+    if valley_parent is not None and seed is not None:
+        valley_fields = valley_parent.fields
+        valley_links = bent_links(window, valley_parent, seed)
+        valley_receiver = _channel_receivers(valley_fields)
+
+    if valley_links:
+        parent_height = np.asarray(valley_fields["elevation"], dtype=float).ravel()
+        parent_discharge = np.asarray(
+            valley_fields.get("discharge_mean_m3s", discharge), dtype=float).ravel()
+        sea_floor = float(sea_level) + SHORE_MARGIN_M
+        river = rivers.ravel()
+        parent_land = land.ravel()
+        for cell, points in valley_links.items():
+            r, c = divmod(cell, width)
+            if not river[cell] or int(crop.rows[r]) * width + int(crop.cols[c]) in covered:
+                continue
+            if not intersects(points):
+                continue
+            end = int(valley_receiver.flat[cell])
+            to_sea = not bool(parent_land[end])
+            end_height = sea_floor if to_sea else max(sea_floor, float(parent_height[end]))
+            start_height = max(end_height, float(parent_height[cell]))
+            valleys.append((points, cell, end, to_sea))
+            valley_floors.append(_parent_course_floor(
+                points, start_height, end_height, float(parent_discharge[cell])))
+
     for k in range(rows_c.size):
         r, c = int(rows_c[k]), int(cols_c[k])
-        if not (here_in[k] or there_in[k]):
-            points = bent.get(r * width + c)
-            if not points:
-                continue
-            ys, xs = np.asarray(points, dtype=float).T
-            reach = max(1.0, CORRIDOR_HALF_WIDTH_CELLS * window.factor)
-            if (ys.max() < -reach or ys.min() >= shape[0] + reach
-                    or xs.max() < -reach or xs.min() >= shape[1] + reach):
-                continue
+        if not (here_in[k] or there_in[k] or intersects(bent.get(r * width + c))):
+            continue
         here = (float(here_y[k]), float(here_x[k]))
         if here_in[k] and outlets is not None and outlets[r, c]:
             release = _release(fields, crop, r, c, float(area_row[r]))
@@ -866,14 +896,6 @@ def tile_boundary(window: TileWindow, crop: WorldCrop,
         if weight and r * width + c in bent:
             points = bent[r * width + c]
             bent_fixed.extend((p, q, weight) for p, q in zip(points[:-1], points[1:]))
-            if rivers[r, c]:
-                end = int(target[k])
-                to_sea = not bool(land.flat[end])
-                valleys.append((points, r * width + c, end, to_sea))
-                end_height = sea_floor if to_sea else max(sea_floor, float(parent_height.flat[end]))
-                start_height = max(end_height, float(parent_height[r, c]))
-                valley_floors.append(_parent_course_floor(
-                    points, start_height, end_height, float(discharge[r, c])))
             weight = 0.0
         if weight:
             segments.append((here, there, weight))

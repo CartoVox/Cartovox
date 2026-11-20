@@ -1410,7 +1410,8 @@ since Delta V16.
 - On finer maps, carried rivers take their valley floors from the parent
   channel beds. A course that crosses a tile keeps its floor even when its
   ends are outside it, and larger rivers cut deeper within the available
-  fall. Tributaries aim into the main river at about forty degrees while
+  fall. A river that leaves and returns to a detailed area keeps the same
+  valley floor on both sides of its edge. Tributaries aim into the main river at about forty degrees while
   the main stem keeps its smooth continuation; terrain constraints still
   take priority over the joining angle.
 

@@ -169,6 +169,7 @@ class LevelCrop(WorldCrop):
         self.col0, self.ncols = 0, self.width
         self.full = False
         self.fields = dict(fields)
+        self.valley_parent = None
         self.rows = np.arange(self.height)
         self.cols = np.arange(self.width)
         self.dlat = self.dlon = None
@@ -538,8 +539,9 @@ def water_crop(task: Mapping[str, Any], window: TileWindow) -> LevelCrop:
     receiver = _frame_receivers(code)[0].reshape(shape)
     inside = np.zeros(shape, dtype=bool)
     inside[m:shape[0] - m, m:shape[1] - m] = True
-    receiver = _straight_back(receiver, inside, fields, 2 * m)
-    fields["channel_receiver"] = receiver
+    parent_discharge = fields.get("discharge_mean_m3s")
+    routed_receiver = _straight_back(receiver, inside, fields, 2 * m)
+    fields["channel_receiver"] = routed_receiver
     fields["_lake_level_m"] = lake_levels(fields)
     fields["_endorheic"] = land & np.asarray(fields.get("endorheic", np.zeros(shape, bool)),
                                              dtype=bool)
@@ -549,7 +551,15 @@ def water_crop(task: Mapping[str, Any], window: TileWindow) -> LevelCrop:
     routed = np.ones(shape, dtype=bool) if parent["kind"] == "simulated" \
         else np.asarray(fields.get("is_river", np.zeros(shape, bool)), dtype=bool)
     fields["_routed"] = land & known & routed
-    return LevelCrop(window, fields, margin=m)
+    crop = LevelCrop(window, fields, margin=m)
+    if not np.array_equal(receiver, routed_receiver):
+        # The shortcut accounts for flow that leaves and re-enters this
+        # window. The terrain still follows the same parent river as its neighbours.
+        crop.valley_parent = crop.with_fields({
+            **fields, "channel_receiver": receiver,
+            "discharge_mean_m3s": parent_discharge if parent_discharge is not None else np.zeros(shape),
+        })
+    return crop
 
 
 def level_boundary(window: TileWindow, crop: LevelCrop, seed: Optional[int] = None,
@@ -562,7 +572,8 @@ def level_boundary(window: TileWindow, crop: LevelCrop, seed: Optional[int] = No
     Given the step's ``seed``, its rivers are laid along the bends the water
     holds them by (``continent_terrain.bent_links``)."""
     from .continent_terrain import tile_boundary
-    boundary = tile_boundary(window, crop, seed=seed, sea_level=sea_level)
+    boundary = tile_boundary(window, crop, seed=seed, sea_level=sea_level,
+                             valley_parent=crop.valley_parent)
     keep = (crop.fields["lake"] | crop.fields["_routed"]).ravel()
     rows, cols = window.coarse_shape
     sinks = []
