@@ -52,6 +52,16 @@ def _show(atlas_page, view, group):
     }""", arg=view)
 
 
+def _class_labels(legend):
+    chips = legend.locator(".map-filter-chip")
+    chips.first.wait_for(state="attached")
+    show = legend.get_by_role("button", name="Show classes", exact=True)
+    if show.is_visible():
+        show.click()
+    chips.first.wait_for(state="visible")
+    return chips.all_inner_texts()
+
+
 def test_hazard_maps_open_with_a_key_and_a_hover_line(atlas_page):
     page = atlas_page.page
     before = _give_the_fixture_its_plates_and_winds(atlas_page.server.world_dir)
@@ -59,9 +69,7 @@ def test_hazard_maps_open_with_a_key_and_a_hover_line(atlas_page):
 
     _show(atlas_page, "seismic_hazard", "terrain")
     legend = page.locator("#map-layer-legend")
-    chips = legend.locator(".map-filter-chip")
-    chips.first.wait_for(state="visible")
-    labels = chips.all_inner_texts()
+    labels = _class_labels(legend)
     assert any(label.strip() in {"Very high", "High", "Moderate", "Low"}
                for label in labels), labels
 
@@ -96,7 +104,7 @@ def test_hazard_maps_open_with_a_key_and_a_hover_line(atlas_page):
         assert "seismic hazard" in line or "Stable ground" in line, line
 
     _show(atlas_page, "snow_depth", "climate")
-    snow_labels = legend.locator(".map-filter-chip").all_inner_texts()
+    snow_labels = _class_labels(legend)
     for label in ("Under 3 cm", "3–5 cm", "Over 200 cm", "Snow all year"):
         assert any(label in text for text in snow_labels), (label, snow_labels)
 

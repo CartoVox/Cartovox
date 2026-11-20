@@ -1,6 +1,7 @@
 """Real card → sharper preview → retained author prose for measured shape reports."""
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -42,7 +43,9 @@ def test_measured_rifts_and_glaciated_scenario_survive_real_search_and_sharper_p
                            timeout=120_000)
     review = page.locator('#create-choose-checks li[data-check]').filter(has_text='Rift valleys sunk below their flanks')
     expect(review).to_be_visible()
-    expect(review).to_contain_text('measured')
+    expect(review).to_contain_text(re.compile(r'Rift valleys sunk below their flanks: [\d,]+ m\b'))
+    expect(review).to_contain_text('you asked for ≥ 150 m')
+    expect(review).to_have_class(re.compile(r'\b(pass|miss)\b'))
     expect(page.locator('#create-choose-checks .unscored')).to_have_count(0)
     assert 'continental rifts' in review.get_attribute('data-tip')
     expect(page.locator('#create-choose-stories')).to_contain_text('ice-age scenario')
