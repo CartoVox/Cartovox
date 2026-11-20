@@ -55,6 +55,7 @@
       const logWarn = context.logWarn || (() => {});
       let initialized = false;
       let buildRecordVersion = 0;
+      let renderedBuildRecord = null;
       let healthVersion = 0;
       let commandVersion = 0;
       /* "What this world means": the findings of the world on screen, kept
@@ -91,6 +92,10 @@
       const shown = { id: null, world: null, revisionRows: null };
       function sayAgain() {
         if (shown.world && state.activeWorldId && shown.id === state.activeWorldId) render(shown.world);
+        const host = node('world-build-record');
+        if (host && host === renderedBuildRecord?.host) {
+          host.innerHTML = renderBuildRecord(renderedBuildRecord.data);
+        }
         sayMeaningAgain();
       }
 
@@ -317,8 +322,11 @@
       function render(world = {}) {
         const panel = node('world-dashboard');
         if (!panel) return;
-        const picker = shown.id && shown.id === state.activeWorldId
-          ? panel.querySelector?.(':scope > details.revision-picker') : null;
+        const sameWorld = shown.id && shown.id === state.activeWorldId;
+        const picker = sameWorld ? panel.querySelector?.(':scope > details.revision-picker') : null;
+        const buildPanel = sameWorld && shown.world?.active_revision === world.active_revision
+          ? panel.querySelector?.(':scope > details.build-record-panel') : null;
+        if (!buildPanel) renderedBuildRecord = null;
         shown.id = state.activeWorldId;
         shown.world = world;
         const rebuild = node('world-rebuild-settings');
@@ -570,9 +578,13 @@
               ? t('Best-quality mode is on. Eligible maps draw at 4× when opened.')
               : t('Higher-detail maps are generated and cached when you open them.'))}</span>` : ''}
           </div>` : ''}
-          ${state.activeWorldId ? '<details class="build-record-panel"><summary data-i18n="How this world was built">How this world was built</summary><div id="world-build-record"></div></details>' : ''}
-          ${state.activeWorldId ? '<button type="button" class="btn btn-ghost btn-sm dashboard-checkpoint" data-ui-action="create-checkpoint" data-i18n="Create named checkpoint">Create named checkpoint</button>' : ''}
           `;
+        const buildHeading = t('How this world was built');
+        const buildDisclosure = state.activeWorldId ? `<details class="build-record-panel">
+          <summary data-i18n="How this world was built">${escapeHtml(buildHeading)}</summary>
+          <div id="world-build-record"></div>
+        </details>` : '';
+        const checkpoint = state.activeWorldId ? '<button type="button" class="btn btn-ghost btn-sm dashboard-checkpoint" data-ui-action="create-checkpoint" data-i18n="Create named checkpoint">Create named checkpoint</button>' : '';
         const revisionHeading = t('Revision history');
         const revisionRows = revisions.map(revision => {
           const health = revision.metadata?.simulation_health;
@@ -585,17 +597,34 @@
             ${health ? `<span class="revision-health health-${escapeHtml(health.status || 'unknown')}">${value(health.score)}/100${deltaLabel ? ` · ${deltaLabel}` : ''}</span>` : ''}
           </button>`;
         }).join('');
-        if (picker && revisionRows) {
-          // Keep the live disclosure and its summary attached through a
-          // repaint, including between pointer down and the default click.
+        const activePicker = revisionRows ? picker : null;
+        const revisionDisclosure = revisionRows ? `<details class="revision-picker">
+          <summary data-i18n="Revision history">${escapeHtml(revisionHeading)}</summary>
+          <div>${revisionRows}</div>
+        </details>` : '';
+        if (buildPanel || activePicker) {
+          // An overview repaint must keep both lazy disclosures attached.
+          // The build response is owned by the host for this world/revision.
           for (const child of [...panel.childNodes]) {
-            if (child !== picker) child.remove();
+            if (child !== buildPanel && child !== activePicker) child.remove();
           }
-          picker.insertAdjacentHTML('beforebegin', dashboard);
-          const heading = picker.querySelector(':scope > summary');
+          if (buildPanel) {
+            buildPanel.insertAdjacentHTML('beforebegin', dashboard);
+            buildPanel.insertAdjacentHTML('afterend', checkpoint);
+            const heading = buildPanel.querySelector(':scope > summary');
+            if (heading.textContent !== buildHeading) heading.textContent = buildHeading;
+            if (!activePicker && revisionDisclosure) panel.insertAdjacentHTML('beforeend', revisionDisclosure);
+          } else {
+            activePicker.insertAdjacentHTML('beforebegin', dashboard + buildDisclosure + checkpoint);
+          }
+        } else {
+          panel.innerHTML = dashboard + buildDisclosure + checkpoint + revisionDisclosure;
+        }
+        if (activePicker) {
+          const heading = activePicker.querySelector(':scope > summary');
           if (heading.textContent !== revisionHeading) heading.textContent = revisionHeading;
           if (shown.revisionRows !== revisionRows) {
-            const list = picker.querySelector(':scope > div');
+            const list = activePicker.querySelector(':scope > div');
             const focused = list.contains(doc.activeElement)
               ? doc.activeElement.dataset.revisionId : null;
             list.innerHTML = revisionRows;
@@ -605,11 +634,6 @@
               target.focus({ preventScroll: true });
             }
           }
-        } else {
-          panel.innerHTML = dashboard + (revisionRows ? `<details class="revision-picker">
-            <summary data-i18n="Revision history">${escapeHtml(revisionHeading)}</summary>
-            <div>${revisionRows}</div>
-          </details>` : '');
         }
         shown.revisionRows = revisionRows;
         /* Realms & settlements fills its own row (realms-control.js), so the
@@ -905,6 +929,7 @@
               || state.activeWorldId !== worldId
               || host !== node('world-build-record')) return;
           if (!response.ok) throw new Error(data.error || t('Could not read it'));
+          renderedBuildRecord = { host, data };
           host.innerHTML = renderBuildRecord(data);
         } catch (error) {
           if (!initialized || version !== buildRecordVersion

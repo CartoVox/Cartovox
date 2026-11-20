@@ -193,6 +193,43 @@ def test_disclosure_listener_is_single_owned_lazy_and_disposable():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_pending_build_record_keeps_its_disclosure_across_same_revision_repaint():
+    result = _run("""
+      (async () => {
+        let respond;
+        const state = {activeWorldId: 'kept'};
+        const heading = element('build-summary');
+        const buildPanel = {
+          open: true,
+          querySelector: () => heading,
+          insertAdjacentHTML() {},
+          remove() { delete controls[host.id]; },
+        };
+        const oldContent = {remove() {}};
+        dashboard.childNodes = [oldContent, buildPanel];
+        dashboard.querySelector = selector => selector.endsWith('.build-record-panel')
+          ? buildPanel : null;
+        const controller = worldDashboard.create({document, state, escapeHtml,
+          fetch: () => new Promise(resolve => { respond = resolve; })});
+        controller.init();
+        const world = {name: 'Kept', active_revision: 'r0001'};
+        controller.render(world);
+        Object.defineProperty(dashboard, 'innerHTML', {set() { buildPanel.remove(); }});
+        const pending = controller.loadBuildRecord('kept');
+        controller.render(world);
+        respond({ok: true, json: async () => ({recorded: false, note: 'Older world'})});
+        await pending;
+        process.stdout.write(JSON.stringify({
+          attached: controls[host.id] === host,
+          open: buildPanel.open,
+          loaded: host.innerHTML.includes('Older world'),
+        }));
+      })();
+    """)
+    assert result == {"attached": True, "open": True, "loaded": True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_a_late_build_record_cannot_overwrite_a_new_world_panel():
     result = _run("""
       let resolveFetch;
