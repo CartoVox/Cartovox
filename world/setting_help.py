@@ -260,6 +260,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "names": "names",
     "naming": "names",
     "render": "render",
+    "map_worker": "render",
     "dynamic_maps": "render",
     "environment_maps": "render",
     "map_catalog": "render",
@@ -328,6 +329,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     # Sky & planet, opened from the Weather drawer: the saved star, orbit
     # and moon drawn as a sky; it saves nothing.
     "sky_observatory": "climate_lab",
+    "moon_study": "climate_lab",
     # A place's almanac: the saved sun, moon and tides for one place's year.
     "place_almanac": "climate_lab",
     # The planet card's own sentences about the spin and the sky; they ask
@@ -339,6 +341,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     # A place's dossier and the hover reading say where the sun rises.
     "gazetteer": "lore",
     "hover_reading": "render",
+    "calendar": "climate_lab",
     "calendar_designer": "climate_lab",
     "calendar_export": "climate_lab",
     # The sky tool's catalogue drawn as printable star charts.
