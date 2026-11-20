@@ -1134,6 +1134,9 @@ since Delta V16.
 
 ## Speed and memory
 
+- A rebuild can begin sooner if the Library is still sharpening that world's
+  picture. The Library can use its saved relief while the rebuild starts.
+
 - On large displays, the wind and current maps bring their sharp coastlines and flow lines into focus sooner.
 
 - The Ocean currents and Winds maps open in under a second the first time

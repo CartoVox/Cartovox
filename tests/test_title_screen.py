@@ -631,3 +631,75 @@ def test_title_picture_does_not_cache_a_race_or_mask_other_io(tmp_path, monkeypa
     monkeypatch.setattr(title_picture, "_globe", unreadable)
     with pytest.raises(OSError, match="Unreadable relief tiles"):
         title_picture.picture(str(tmp_path), 1600)
+
+
+@pytest.mark.parametrize("saved_relief", ["valid", "missing", "unreadable"])
+def test_cold_title_yields_only_with_a_safe_saved_relief(tmp_path, monkeypatch, saved_relief):
+    from concurrent.futures import ThreadPoolExecutor
+    import io
+    from threading import Event
+
+    from PIL import Image
+    from studio_routes.region_world_reads import get_title_picture
+    from world import folder_access, map_tiles, title_picture
+
+    world = str(tmp_path)
+    saved = tmp_path / "projection_sources" / "01_relief.png"
+    saved.parent.mkdir()
+    if saved_relief == "valid":
+        Image.new("RGB", (32, 16), "#526f75").save(saved)
+    elif saved_relief == "unreadable":
+        saved.write_bytes(b"unreadable")
+
+    tile = tmp_path / "tile.png"
+    ink = tmp_path / "tile.json"
+    Image.new("RGB", (map_tiles.TILE_SIZE, map_tiles.TILE_SIZE), "#6f8950").save(tile)
+    ink.write_text('{"paths": []}')
+    requests = []
+    waiting, moved = Event(), Event()
+    original_wait = folder_access._CONDITION.wait_for
+
+    def observe_wait(condition):
+        if folder_access.writer_waiting(world):
+            waiting.set()
+        return original_wait(condition)
+
+    def move():
+        with folder_access.moving(world):
+            moved.set()
+
+    def render_tile(*_args, geography=False, **_kwargs):
+        requests.append(geography)
+        if len(requests) == 1:
+            future = pool.submit(move)
+            assert waiting.wait(5)
+            assert not future.done()
+            assert not folder_access.writer_waiting(str(tmp_path / "other"))
+        return ink if geography else tile
+
+    monkeypatch.setattr(folder_access._CONDITION, "wait_for", observe_wait)
+    monkeypatch.setattr(map_tiles, "revision", lambda *_: "held")
+    monkeypatch.setattr(map_tiles, "render_tile", render_tile)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with folder_access.reading(world):
+            response = get_title_picture("world", world, {"size": ["1600"]}, {})
+            assert not moved.is_set()
+            if saved_relief == "valid":
+                assert requests == [False]
+                assert response.cache_control == "private, no-store"
+                assert response.body_etag is False
+                assert Image.open(io.BytesIO(response.body)).size == (32, 16)
+                assert not list((tmp_path / ".render-cache").glob("*"))
+            else:
+                assert len(requests) == 16
+                assert response.body_etag is True
+        assert moved.wait(5)
+    assert not folder_access.writer_waiting(world)
+
+    with folder_access.reading(world):
+        sharp = get_title_picture("world", world, {"size": ["1600"]}, {})
+        after_render = list(requests)
+        assert Image.open(io.BytesIO(sharp.body)).size == (1600, 800)
+        assert sharp.cache_control == "private, no-cache" and sharp.body_etag is True
+        assert title_picture.picture(world, 1600) == sharp.body
+        assert requests == after_render

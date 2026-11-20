@@ -40,6 +40,13 @@ def reading(directory: str):
             _CONDITION.notify_all()
 
 
+def writer_waiting(directory: str) -> bool:
+    """Whether a move for this world is already waiting on active readers."""
+    key = _key(directory)
+    with _CONDITION:
+        return key in _WAITING
+
+
 @contextmanager
 def moving(*directories: str):
     keys = {_key(directory) for directory in directories}

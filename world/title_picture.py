@@ -38,7 +38,7 @@ from __future__ import annotations
 import io
 import math
 import os
-from typing import Tuple
+from typing import Callable, Tuple
 
 import numpy as np
 
@@ -115,9 +115,19 @@ def _sources(world_dir: str, kind: str) -> Tuple[str, ...]:
             os.path.relpath(picture, world_dir))
 
 
+class _UseSavedRelief(Exception):
+    """A waiting writer interrupted the optional sharp render."""
+
+
 def picture(world_dir: str, size: int) -> bytes:
     """The world's title picture at ``size`` pixels, from the display cache
     or drawn now. ``ValueError`` for a size not in :data:`SIZES`."""
+    body, _exact = picture_with_quality(world_dir, size)
+    return body
+
+
+def picture_with_quality(world_dir: str, size: int) -> tuple[bytes, bool]:
+    """Return the picture and whether it is the exact cacheable result."""
     from . import render_cache
     from .freshness import stat_stamp
     size = int(size)
@@ -130,10 +140,10 @@ def picture(world_dir: str, size: int) -> bytes:
         return _globe_picture(world_dir, size)
     stamps = [(name, stat_stamp(os.path.join(world_dir, name))) for name in _sources(world_dir, kind)]
     key = render_cache.key("title-picture", VERSION, kind, size, stamps)
-    return render_cache.cached(world_dir, key, lambda: _draw(world_dir, kind, size))
+    return render_cache.cached(world_dir, key, lambda: _draw(world_dir, kind, size)), True
 
 
-def _globe_picture(world_dir: str, size: int) -> bytes:
+def _globe_picture(world_dir: str, size: int) -> tuple[bytes, bool]:
     from . import render_cache
     from .map_tiles import StaleTileRevision, TileChangedWhileDrawing, revision
 
@@ -147,20 +157,27 @@ def _globe_picture(world_dir: str, size: int) -> bytes:
         return body
 
     try:
-        return render_cache.cached(world_dir, key, draw)
+        return render_cache.cached(world_dir, key, draw), True
+    except _UseSavedRelief as fallback:
+        return fallback.args[0], False
     except (StaleTileRevision, TileChangedWhileDrawing):
-        # The already-drawn relief is a complete equirectangular map without
-        # a caption. Leave it out of the sharp picture cache during a rebuild.
-        from PIL import Image
-        from .globe_texture import spherical_pixels
-        path = os.path.join(world_dir, "projection_sources", "01_relief.png")
-        try:
-            with Image.open(path) as saved:
-                return _webp(spherical_pixels(saved, None).convert("RGB"))
-        except FileNotFoundError:
-            pass
         # With no saved relief, keep the original transient failure visible.
+        body = _saved_globe_picture(world_dir)
+        if body is not None:
+            return body, False
         raise
+
+
+def _saved_globe_picture(world_dir: str) -> bytes | None:
+    """The complete equirectangular relief saved with the world, if present."""
+    from PIL import Image
+    from .globe_texture import spherical_pixels
+    path = os.path.join(world_dir, "projection_sources", "01_relief.png")
+    try:
+        with Image.open(path) as saved:
+            return _webp(spherical_pixels(saved, None).convert("RGB"))
+    except FileNotFoundError:
+        return None
 
 
 def _draw(world_dir: str, kind: str, size: int) -> bytes:
@@ -405,23 +422,30 @@ def _globe_level(size: int) -> int:
 
 
 def relief_sheet(world_dir: str, size: int, projection: str, *, display_width: int | None = None,
-                 expected_revision: str | None = None):
+                 expected_revision: str | None = None,
+                 checkpoint: Callable[[], None] | None = None):
     """The whole World map from its relief tiles and vector coast and river ink."""
     import json
     from PIL import Image, ImageColor, ImageDraw
     from .presentation import sheet_aspect
     from .map_tiles import TILE_SIZE, render_tile
+    if checkpoint is not None:
+        checkpoint()
     level = _globe_level(size)
     columns, rows = 2 ** (level + 1), 2 ** level
     width, height = columns * TILE_SIZE, rows * TILE_SIZE
     ground = Image.new("RGBA", (width, height))
     for y in range(rows):
         for x in range(columns):
+            if checkpoint is not None:
+                checkpoint()
             with Image.open(render_tile(world_dir, "relief", level, x, y, projection=projection,
                                         expected_revision=expected_revision)) as tile:
                 bleed = (tile.width - TILE_SIZE) // 2
                 ground.paste(tile.convert("RGBA").crop((bleed, bleed, bleed + TILE_SIZE, bleed + TILE_SIZE)),
                              (x * TILE_SIZE, y * TILE_SIZE))
+            if checkpoint is not None:
+                checkpoint()
             with open(render_tile(world_dir, "relief", level, x, y, geography=True,
                                   projection=projection, expected_revision=expected_revision),
                       encoding="utf-8") as handle:
@@ -454,6 +478,8 @@ def relief_sheet(world_dir: str, size: int, projection: str, *, display_width: i
                                  fill=fill, width=stroke, joint="curve")
             ground.alpha_composite(ink.resize((TILE_SIZE, TILE_SIZE), Image.Resampling.LANCZOS),
                                    (x * TILE_SIZE, y * TILE_SIZE))
+    if checkpoint is not None:
+        checkpoint()
     across = min(int(size), GLOBE_MAX_PX)
     dimensions = (across, round(across / sheet_aspect(projection)))
     if ground.size != dimensions:
@@ -463,6 +489,28 @@ def relief_sheet(world_dir: str, size: int, projection: str, *, display_width: i
 
 def _globe(world_dir: str, size: int, stamp: str):
     """Wrap the equirectangular relief sheet onto the title planet."""
+    from .folder_access import writer_waiting
     from .globe_texture import spherical_pixels
-    relief = relief_sheet(world_dir, size, "equirectangular", expected_revision=stamp)
-    return spherical_pixels(relief, None).convert("RGB")
+
+    fallback_unavailable = False
+
+    def checkpoint():
+        nonlocal fallback_unavailable
+        if fallback_unavailable or not writer_waiting(world_dir):
+            return
+        # The reader still owns the folder. A missing or unreadable fallback
+        # leaves the ordinary sharp renderer and its error handling in charge.
+        try:
+            fallback = _saved_globe_picture(world_dir)
+        except OSError:
+            fallback = None
+        if fallback is not None:
+            raise _UseSavedRelief(fallback)
+        fallback_unavailable = True
+
+    relief = relief_sheet(world_dir, size, "equirectangular",
+                         expected_revision=stamp, checkpoint=checkpoint)
+    checkpoint()
+    texture = spherical_pixels(relief, None).convert("RGB")
+    checkpoint()
+    return texture
