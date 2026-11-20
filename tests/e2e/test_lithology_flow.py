@@ -2,6 +2,7 @@
 import json
 import numpy as np
 import pytest
+from e2e.browser_helpers import open_map_classes
 
 pytestmark = pytest.mark.e2e
 
@@ -25,6 +26,7 @@ def test_named_rocks_authoring_cover_and_reopen(atlas_page,tmp_path):
       return image.src.includes('view=rock_types') && image.complete && image.naturalWidth>0;
     }""")
     assert 'older saved fields' in page.locator('.map-reading-note').inner_text()
+    open_map_classes(page.locator('#map-layer-legend'))
     page.locator('[data-map-overlay="marine_sediments"]').uncheck()
     page.wait_for_function("""() => {
       const image=document.querySelector('#active-map-img');
