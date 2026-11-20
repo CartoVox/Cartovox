@@ -2,7 +2,8 @@
 import numpy as np
 import pytest
 
-from e2e.test_environment_atlas_flow import _open, _shows
+from e2e.browser_helpers import select_tiled_choice, wait_for_tiled_choice
+from e2e.test_environment_atlas_flow import _open
 
 pytestmark = pytest.mark.e2e
 
@@ -34,8 +35,8 @@ def test_named_wind_sheet_and_world_switch_season_preference(recovery_page):
         browser.open_fixture_world()
         _open(browser, 'natural_colour', 'terrain')
         picker = page.locator('#map-layer-legend [data-map-parameter="season"]')
-        picker.select_option('midsummer')
-        _shows(page, 'natural_colour', season='midsummer')
+        select_tiled_choice(page, 'natural_colour', 'season', 'midsummer',
+                            lambda: picker.select_option('midsummer'))
         browser.open_map_library()
         browser.select_map_group('water_air')
         page.locator('[data-layer="wind_spring"]').click()
@@ -49,7 +50,7 @@ def test_named_wind_sheet_and_world_switch_season_preference(recovery_page):
         browser.wait_for_map_ready()
         assert '15_winds_4_autumn' in page.locator('#active-map-img').get_attribute('src')
         _open(browser, 'natural_colour', 'terrain')
-        _shows(page, 'natural_colour', season='autumn')
+        wait_for_tiled_choice(page, 'natural_colour', 'season', 'autumn')
 
         # Switch through the actual Library UI; an untouched world starts annual.
         page.locator('.workspace-btn[data-workspace="home"]').click()
@@ -60,13 +61,13 @@ def test_named_wind_sheet_and_world_switch_season_preference(recovery_page):
         page.locator('#world-dashboard .eyebrow[data-active-revision="r0001"]').wait_for(state='attached')
         browser.wait_for_map_ready()
         _open(browser, 'natural_colour', 'terrain')
-        _shows(page, 'natural_colour', season='annual')
-        picker.select_option('midwinter')
-        _shows(page, 'natural_colour', season='midwinter')
+        wait_for_tiled_choice(page, 'natural_colour', 'season', 'annual')
+        select_tiled_choice(page, 'natural_colour', 'season', 'midwinter',
+                            lambda: picker.select_option('midwinter'))
         page.locator('.workspace-btn[data-workspace="home"]').click()
         browser.open_fixture_world()
         _open(browser, 'natural_colour', 'terrain')
-        _shows(page, 'natural_colour', season='autumn')
+        wait_for_tiled_choice(page, 'natural_colour', 'season', 'autumn')
         assert (primary / 'world_data.npz').read_bytes() == primary_evidence
         assert (secondary / 'world_data.npz').read_bytes() == secondary_evidence
     finally:

@@ -22,8 +22,10 @@ def wait_for_tiled_choice(page, view, key, value, old_group=None):
     """Wait for the selected filter and its decoded map, even on a cache hit."""
     page.wait_for_function("""([oldGroup, view, key, value]) => {
       const group = document.querySelector('.map-sharp-layer .map-sharp-group');
-      const filter = state.dynamicMapFilters[`${state.activeWorldId}:${view}`];
-      const selected = key === 'variant' ? filter?.variant : filter?.parameters?.[key];
+      const legend = document.querySelector('#map-layer-legend');
+      const selected = key === 'variant'
+        ? legend?.querySelector('[data-map-variant]:checked')?.dataset.mapVariant
+        : legend?.querySelector(`[data-map-parameter="${key}"]`)?.value;
       return group && group !== oldGroup && group.querySelector('[data-map-tile-picture]')
         && state.activeLayer === view && state.mapViewportDrawing?.view === view
         && selected === value && !state.mapDetailPending && !state.mapDetailDebounceTimer;

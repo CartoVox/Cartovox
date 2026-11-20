@@ -38,7 +38,7 @@ def test_a_provisional_picture_appears_in_the_dock_before_the_build_ends(atlas_p
     assert page.locator("#generation-dock").evaluate(
         "node => node.classList.contains('is-running')")
     tag = dock.locator("[data-picture-tag]").inner_text()
-    assert tag.lower().startswith("provisional picture"), tag
+    assert tag.casefold() == "still taking shape", tag
     assert dock.locator("[data-picture-label]").inner_text().strip()
     page.wait_for_function(
         "() => { const img = document.querySelector('#dock-preview img');"
