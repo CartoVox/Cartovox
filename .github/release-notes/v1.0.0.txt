@@ -463,6 +463,9 @@ since Delta V16.
 
 ## Maps and exports
 
+- The projection selector on compact region maps has room for the full
+  projection name.
+
 - The map retries a relief tile interrupted by a concurrent save once
   the requested version is ready again.
 

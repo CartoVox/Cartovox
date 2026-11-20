@@ -520,6 +520,17 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
 :where(body.world-workspace-ready) #tab-studio #map-view-menu > .map-dock-popover {
   grid-template-columns: minmax(0, 1fr);
 }
+@media (max-width: 760px) {
+  /* A regional projection can have a long translated name. Give the native
+     select the whole row without widening the popover or the page. */
+  :where(body.world-workspace-ready) #tab-studio #map-view-menu #continent-projection-control > select {
+    flex: 0 0 100%;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+}
 /* Ten aids form two full rows. A cell shows no
    words; its name is its aria-label and the app's own tip, which leads with
    it on hover and keyboard focus (ui-hints.js data-tip-name). An aid that
