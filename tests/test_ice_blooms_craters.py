@@ -120,6 +120,34 @@ def test_ice_drifts_right_of_the_wind_in_the_north_plus_the_current(world):
     assert not np.allclose(with_current[0][sea], east[sea])
 
 
+def test_compression_uses_wrapped_pack_neighbours_and_leaves_open_water_unmeasured(monkeypatch):
+    from types import SimpleNamespace
+
+    shape = (4, 8)
+    pack = np.zeros(shape, dtype=bool)
+    pack[0, [-1, 0, 1]] = True
+    pack[-1, [-1, 0, 1]] = True
+    land = np.zeros(shape, dtype=bool)
+    land[0, 1] = True
+    year = SimpleNamespace(shape=shape, land=land, radius_km=6371.,
+                           latitude_deg=np.array([67.5, 22.5, -22.5, -67.5]))
+    east = np.full(shape, -100.)
+    east[0, [-1, 0, 1]] = [2., 1., 0.]
+    east[-1, [-1, 0, 1]] = [0., 1., 2.]
+    north = np.zeros(shape)
+    north[-1] = 900.  # The other side of the planet cannot enter a polar row.
+    monkeypatch.setattr(si, "drift", lambda *_: (east, north))
+    monkeypatch.setattr(si, "extent_mask", lambda *_: pack)
+
+    result = si.compression_rate(year, .25)
+    cell_meters = 6371e3 * (2 * np.pi / shape[1]) * np.cos(np.deg2rad(67.5))
+    expected = 8_640_000. / cell_meters
+    assert result[0, 0] == pytest.approx(expected)
+    assert result[0, -1] == pytest.approx(expected)
+    assert np.all(result[-1, [-1, 0, 1]] == 0.)
+    assert np.isnan(result[0, 1]) and np.isnan(result[0, 7 - 1])
+
+
 def test_icebergs_calve_from_land_ice_and_melt_in_warm_water(world):
     from world.weather_events import DayClock
     year = wy.load_year(str(world))
@@ -154,6 +182,12 @@ def test_temperate_sea_blooms_in_spring_and_tropics_stay_poor(world):
     cold = np.stack([wy.blended_field(year, "temperature", (k + 1) / si.CYCLE_STEPS)
                      for k in range(si.CYCLE_STEPS)]) < ob.TOXIC_WARM_C[0]
     assert not np.any(toxic[cold] > 0)
+    nutrients = ob.cycle(year)["nutrients"].astype(float)
+    assert np.all((nutrients >= 0.) & (nutrients <= 1.))
+    assert np.isnan(ob.nutrient_index(year, .25)[year.land]).all()
+    winter = nutrients[23][temperate][sea[temperate]].mean()
+    summer = nutrients[11][temperate][sea[temperate]].mean()
+    assert winter > summer
 
 
 def test_the_weather_year_carries_ice_and_blooms_and_reads_only(world):
@@ -161,7 +195,7 @@ def test_the_weather_year_carries_ice_and_blooms_and_reads_only(world):
     before = _hashes(world)
     index = wy.year_index(str(world))
     layers = {row["id"]: row for row in index["layers"]}
-    for key in ("sea_ice", "bloom", "toxic_bloom"):
+    for key in ("sea_ice", "sea_ice_compression", "ocean_nutrients", "bloom", "toxic_bloom"):
         assert layers[key]["available"] and layers[key]["moves"]
         wy.frame_png(str(world), key, 3, 12)
     events = weather_events(str(world), seed=5)

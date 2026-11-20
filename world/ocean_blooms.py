@@ -107,8 +107,7 @@ def _supplies(year):
 
 
 def cycle(year) -> Dict[str, Any]:
-    """The year's bloom index and toxic-bloom risk, run once per saved world
-    revision and kept on it."""
+    """The year’s bloom, nutrient and risk indices at each seasonal step."""
     if year.blooms is not None:
         return year.blooms
     from .sea_ice_year import concentration
@@ -125,6 +124,7 @@ def cycle(year) -> Dict[str, Any]:
     nutrients = np.full(year.shape, 0.5)
     bloom = np.zeros((CYCLE_STEPS,) + year.shape, dtype=np.float16)
     toxic = np.zeros_like(bloom)
+    available = np.zeros_like(bloom)
     for year_index in range(SPINUP_YEARS):
         for k, phase in enumerate(phases):
             t, wind = temperatures[k], winds[k]
@@ -149,9 +149,10 @@ def cycle(year) -> Dict[str, Any]:
                 calm = 1.0 - np.clip(wind / CALM_WIND_MS, 0.0, 1.0)
                 rich = np.clip(0.25 + rivers + 0.5 * upwelling, 0.0, 1.0)
                 risk = np.sqrt(index) * warmth * (1.0 - mix) * (0.5 + 0.5 * calm) * rich
+                available[k] = np.where(sea, nutrients, 0.0)
                 bloom[k] = np.where(sea, index, 0.0)
                 toxic[k] = np.where(sea, np.clip(risk, 0.0, 1.0), 0.0)
-    year.blooms = {"bloom": bloom, "toxic": toxic}
+    year.blooms = {"bloom": bloom, "toxic": toxic, "nutrients": available}
     return year.blooms
 
 
@@ -165,6 +166,11 @@ def _at(year, key: str, phase: float) -> np.ndarray:
 
 def bloom_index(year, phase: float) -> np.ndarray:
     return _at(year, "bloom", phase)
+
+
+def nutrient_index(year, phase: float) -> np.ndarray:
+    """Relative dissolved nutrients remaining after that step's uptake."""
+    return _at(year, "nutrients", phase)
 
 
 def toxic_risk(year, phase: float) -> np.ndarray:

@@ -236,6 +236,44 @@ def drift(year, phase: float) -> Tuple[np.ndarray, np.ndarray]:
     return east.astype(np.float32), north.astype(np.float32)
 
 
+def compression_rate(year, phase: float) -> np.ndarray:
+    """Convergent free drift inside the ice pack, percent area per day.
+
+    Use spherical divergence of the existing velocity. Only neighbours
+    within the pack contribute, so filling land or open water with zero
+    velocity cannot create an artificial stress band at their boundary.
+    """
+    east, north = drift(year, phase)
+    active = (extent_mask(year, phase) & ~year.land
+              & np.isfinite(east) & np.isfinite(north))
+    h, w = year.shape
+    if min(h, w) < 2:
+        return np.full(year.shape, np.nan, dtype=np.float32)
+    radius = year.radius_km * 1000.0
+    cos_lat = np.cos(np.deg2rad(year.latitude_deg))[:, None]
+
+    def derivative(values, axis, spacing):
+        before = np.roll(active, 1, axis=axis)
+        after = np.roll(active, -1, axis=axis)
+        if axis == 0:
+            before[0] = False
+            after[-1] = False
+        toward = np.where(after, np.roll(values, -1, axis=axis), values)
+        from_ = np.where(before, np.roll(values, 1, axis=axis), values)
+        steps = before.astype(np.float32) + after
+        return (toward - from_) / (spacing * np.maximum(steps, 1)), steps > 0
+
+    dx = radius * (2 * math.pi / w) * np.maximum(cos_lat, .02)
+    dy = radius * (math.pi / h)
+    du, east_known = derivative(east, 1, dx)
+    # Rows run south. The meridional flux includes the length of a latitude
+    # circle, which shrinks at the poles. A polar row never reads its opposite.
+    dv, north_known = derivative(north * cos_lat, 0, dy)
+    divergence = du - dv / np.maximum(cos_lat, .02)
+    rate = np.maximum(-divergence * (86_400.0 * 100.0), 0.0)
+    return np.where(active & (east_known | north_known), rate, np.nan).astype(np.float32)
+
+
 # ---------------------------------------------------------------------------
 # Icebergs
 # ---------------------------------------------------------------------------

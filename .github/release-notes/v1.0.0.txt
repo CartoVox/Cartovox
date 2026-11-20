@@ -1478,6 +1478,8 @@ since Delta V16.
 
 ## The living world
 
+- Weather year shows where drifting sea ice may compress and how ocean nutrients rise and fall through the seasons.
+
 - Calendar, Weather Year, and the observatory use the same saved climate
   orbit for the equinoxes, solstices and closest approach. Builds at a
   negative precession year now move the orbit in the correct direction.

@@ -141,6 +141,10 @@ RAMPS: Dict[str, Tuple[Tuple[float, str], ...]] = {
     "tide": ((0.0, "#1b2432"), (0.5, "#2a9d8f"), (1.0, "#e9f5db")),
     "itcz": ((0.0, "#1b2432"), (0.3, "#245d85"), (0.7, "#49a89a"), (1.0, "#ffe5a0")),
     "ice": ((0.0, "#1b2432"), (0.4, "#4f7ea8"), (0.75, "#b9d7ec"), (1.0, "#f6fbff")),
+    # Typical convergence is below one percent/day. Preserve those small
+    # differences without saturating the occasional faster polar features.
+    "compression": ((0.0, "#1b2432"), (.005, "#3e778b"), (.025, "#68b5c6"),
+                    (.15, "#b8dfd7"), (1.0, "#fff3b6")),
     "bloom": ((0.0, "#1b2432"), (0.35, "#1f6f6b"), (0.7, "#5fb84a"), (1.0, "#e3f26b")),
 }
 

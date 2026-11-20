@@ -25,6 +25,10 @@ SPECS = {
         Text('Saved annual ice fraction times the configured bounded ice-albedo cooling coefficient. A model contribution, not total surface reflectivity or impact-crater albedo.')),
     'sea_ice': (Text('Sea ice cover'), '%', 'sea', (0., 100.), 'ice', (),
         Text('Sea ice grown and melted through the year from the saved seasonal temperatures, so it lags the cold: thickest after midwinter, least after midsummer. Cover comes from thickness, an approximation; the extent line is 15% cover. Turn on the ice drift to see it move.')),
+    'sea_ice_compression': (Text('Sea-ice compression'), '%/day', 'sea', (0., 20.), 'compression', (),
+        Text('Converging free drift in the ice pack, shown as the percentage of area it would compress per day. This indicates where compressive stress may build, without calculating ice pressure or changing its motion.')),
+    'ocean_nutrients': (Text('Ocean nutrients'), 'index', 'sea', (0., 1.), 'bloom', ('sst_anomaly',),
+        Text('Relative dissolved nutrients remaining after plankton uptake. Winter mixing, upwelling and river discharge replenish this modeled store. It does not report a measured concentration or identify a chemical nutrient.')),
     'bloom': (Text('Plankton blooms'), 'index', 'sea', (0., 1.), 'bloom', ('sst_anomaly',),
         Text('Seasonal phytoplankton blooms from a small nutrient and light model: winter mixing, upwelling and river mouths feed the nutrients; sunlight, a shallow mixed layer and warmth let them grow; the bloom uses them up. A relative index, not measured chlorophyll.')),
     'toxic_bloom': (Text('Toxic-bloom risk'), 'index', 'sea', (0., 1.), 'storm', ('sst_anomaly',),
@@ -51,6 +55,8 @@ EXTREMES = {'heatwave_days': 'heatwave_days', 'heatwave_peak': 'heatwave_peak_c'
 
 def available(year, layer):
     if layer == 'circulation' and year.orbit.get('illumination_mode') == 'fixed':
+        return False
+    if layer == 'sea_ice_compression' and year.flat_world:
         return False
     return all(k in year.diagnostics for k in SPECS[layer][5])
 
@@ -127,6 +133,12 @@ def field(year, layer, phase):
     if layer == 'sea_ice':
         from .sea_ice_year import concentration
         return np.where(year.land, np.nan, 100. * concentration(year, phase))
+    if layer == 'sea_ice_compression':
+        from .sea_ice_year import compression_rate
+        return compression_rate(year, phase)
+    if layer == 'ocean_nutrients':
+        from .ocean_blooms import nutrient_index
+        return nutrient_index(year, phase)
     if layer == 'bloom':
         from .ocean_blooms import bloom_index
         return bloom_index(year, phase)

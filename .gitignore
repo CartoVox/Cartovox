@@ -578,3 +578,6 @@ assets/example-world/
 
 # Verified warning-repair comparison evidence
 !docs/scientific-evidence/v1-112-warning-repairs-2026-11-20/*.md
+
+# Seasonal ocean layer verification
+!docs/scientific-evidence/v1-116-ocean-diagnostics-2026-11-20/*.md
