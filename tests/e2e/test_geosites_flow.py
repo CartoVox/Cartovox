@@ -14,6 +14,7 @@ import json
 
 import numpy as np
 from compendium_helpers import open_compendium_section
+from e2e.browser_helpers import select_tiled_variant
 import pytest
 from playwright.sync_api import expect
 
@@ -112,18 +113,7 @@ def test_volcano_karst_and_coast_views_and_a_volcano_dossier(atlas_page, tmp_pat
     page.locator("#map-viewport").screenshot(path=str(tmp_path / "volcanoes.png"))
 
     _open_view(atlas_page, "karst")
-    # Karst changes the visible tiles while keeping the first base picture.
-    old_group = page.evaluate_handle("document.querySelector('.map-sharp-group')")
-    with page.expect_response(lambda response: response.ok and '/map-tile?' in response.url
-                              and 'variant=sinkholes' in response.url and 'view=karst' in response.url
-                              and 'kind=geography' not in response.url):
-        legend.locator('[data-map-variant="sinkholes"]').check()
-    page.wait_for_function("""oldGroup => {
-      const group = document.querySelector('.map-sharp-layer .map-sharp-group');
-      return group && group !== oldGroup && group.querySelector('[data-map-tile-picture]')
-        && state.mapViewportDrawing?.view === 'karst' && !state.mapDetailPending;
-    }""", arg=old_group)
-    old_group.dispose()
+    select_tiled_variant(page, "karst", "sinkholes")
     page.locator("#map-viewport").screenshot(path=str(tmp_path / "karst.png"))
 
     _open_view(atlas_page, "coastal_landforms")

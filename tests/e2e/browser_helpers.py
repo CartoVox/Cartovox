@@ -3,6 +3,29 @@ import json
 import shutil
 from pathlib import Path
 import time
+from urllib.parse import parse_qs, urlsplit
+
+
+def select_tiled_variant(page, view, variant):
+    """Choose a fresh map variant and wait for its decoded tiles to replace the old group."""
+    def variant_raster(response):
+        url = urlsplit(response.url)
+        if not response.ok or not url.path.endswith('/map-tile'):
+            return False
+        query = parse_qs(url.query)
+        return query.get('view') == [view] and query.get('variant') == [variant] and 'kind' not in query
+
+    old_group = page.evaluate_handle("document.querySelector('.map-sharp-group')")
+    try:
+        with page.expect_response(variant_raster):
+            page.locator(f'#map-layer-legend [data-map-variant="{variant}"]').check()
+        page.wait_for_function("""([oldGroup, view]) => {
+          const group = document.querySelector('.map-sharp-layer .map-sharp-group');
+          return group && group !== oldGroup && group.querySelector('[data-map-tile-picture]')
+            && state.mapViewportDrawing?.view === view && !state.mapDetailPending;
+        }""", arg=[old_group, view])
+    finally:
+        old_group.dispose()
 
 
 def manuscript_command(page, body, *, world_id='world_professionalization'):

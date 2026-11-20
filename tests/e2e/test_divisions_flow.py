@@ -125,6 +125,7 @@ def test_counties_nest_in_their_duchies_and_open_as_child_maps(province_page, tm
 
 def test_political_hierarchy_is_reachable_from_the_territory_map(province_page, tmp_path):
     import json
+    from e2e.test_map_town_plans_flow import CENTRE
     from test_provinces_flow import WORLD_ID
     page = province_page.page
     open_and_divide(province_page)
@@ -132,7 +133,24 @@ def test_political_hierarchy_is_reachable_from_the_territory_map(province_page, 
     page.evaluate("selectMapView('realms')")
     page.locator('.lore-label.is-realm').first.wait_for(state="visible")
     page.locator('.lore-marker[data-lore-feature="C1"]').wait_for(state="visible")
-    page.locator('.lore-marker[data-lore-feature="t1"]').wait_for(state="visible")
+    province_page.wait_for_map_ready()
+    assert page.evaluate('state.mapZoom') == 1
+    town = page.locator('.lore-marker[data-lore-feature="t1"]')
+    town.wait_for(state="attached")
+    expect(town).to_be_hidden()
+    # Northwick is an ordinary town. Centre the existing map camera on it
+    # above the public town zoom threshold, then return to the fitted map.
+    coordinates = town.evaluate('mark => [Number(mark.dataset.lat), Number(mark.dataset.lon)]')
+    page.evaluate(CENTRE, [*coordinates, 3.2])
+    province_page.wait_for_map_ready()
+    expect(town).to_be_visible()
+    expect(town.locator('.lore-marker-ring')).to_be_in_viewport(ratio=1)
+    page.locator('#btn-zoom-reset').click()
+    province_page.wait_for_map_ready()
+    assert page.evaluate('({zoom: state.mapZoom, pan: state.mapPan})') == {
+        'zoom': 1, 'pan': {'x': 0, 'y': 0},
+    }
+    expect(town).to_be_hidden()
     expect(page.locator("#lore-overlay-panel")).not_to_be_visible()
     open_view_menu(page)
     # Borders and places only changes how the map looks.

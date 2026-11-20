@@ -147,6 +147,7 @@ def test_the_work_in_hand_picks_the_question_and_the_choice_is_kept(atlas_page):
     first_id = first.get_attribute("data-map-task-view")
     first.click()
     page.wait_for_function("id => state.activeLayer === id", arg=first_id)
+    atlas_page.wait_for_map_ready()
     second = page.locator('#map-task-views .map-task-view').nth(1)
     second_id = second.get_attribute("data-map-task-view")
     second.click()
