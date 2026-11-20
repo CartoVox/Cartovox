@@ -1070,7 +1070,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                build_kind: str = "whole_rebuild",
                                repair_attempts: Sequence[Mapping[str, Any]] = (),
                                preview_callback=None,
-                              require_whole_ground: bool = False) -> Dict[str, Any]:
+                               require_whole_ground: bool = False) -> Dict[str, Any]:
     """
     Re-simulate the entire world cascade after applying author sculpt edits and custom POIs.
     """
