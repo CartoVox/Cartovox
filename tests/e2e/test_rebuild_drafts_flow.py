@@ -7,10 +7,20 @@ import pytest
 from playwright.sync_api import expect
 from world import rebuild_drafts as drafts
 from world.manifest import load_manifest, read_json, atomic_write_json
-from test_sculpt_protection_flow import open_sculpt, place, raise_sculptor
+from test_sculpt_protection_flow import open_sculpt as open_fixture_sculpt
+from test_sculpt_protection_flow import place, raise_sculptor
 from test_sculpt_review_flow import authored_bytes
 
 pytestmark=pytest.mark.e2e
+
+
+def open_sculpt(atlas_page):
+    from world import heraldry
+
+    # The abbreviated fixture omits the arms normally saved by a complete
+    # build. Initialize them before opening can race the draft's source stamp.
+    heraldry.ensure(str(atlas_page.server.world_dir))
+    return open_fixture_sculpt(atlas_page)
 
 
 def install_ready(atlas_page,identifier=None,overrides=None):
