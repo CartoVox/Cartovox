@@ -275,15 +275,18 @@ SAMPLER = """() => {
 
 
 def _pops(samples):
-    """Samples where the ground under the view's middle fell to under half
-    its pixels between two samples while the zoom barely moved: finer
-    ground dropped for coarser (or for nothing) at rest."""
+    """Find visible losses of sampling density while the zoom barely moves.
+
+    Fit tiles can replace an oversampled retained zoom tile. Compare the
+    pixels the display can use and count missing tiles at the sheet's
+    density so a real fall back to coarse ground still fails.
+    """
     pops = []
     for before, after in zip(samples, samples[1:]):
         if abs(after["zoom"] / before["zoom"] - 1) > 0.02:
             continue
-        had = before["density"] or 0
-        has = after["density"] if after["density"] is not None else after["sheet"]
+        had = min(before["density"] or 0, 1.0)
+        has = min(after["density"] if after["density"] is not None else after["sheet"], 1.0)
         if had >= 0.5 and has < 0.5 * had:
             pops.append((before, after))
     return pops
