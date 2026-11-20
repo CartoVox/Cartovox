@@ -43,10 +43,10 @@ simulation (the archive, the physical data maps, their provenance) are not
 rewritten by a resumed rebuild, so their sizes and times are part of the
 check too.
 
-**Code identity.** Every world module and top-level Python helper is bound
-by actual bytes, not file times. The frozen build binds executable bytes.
-This remains a conservative process snapshot, without claiming hot reload or
-a narrower per-stage dependency closure. Runtime versions and native transport
+**Code identity.** Source checkouts bind the reached Python dependencies at
+the terrain or simulation boundary. Opaque imports fall back to the complete
+code snapshot. Publication still binds the complete snapshot, and installed
+builds keep the executable or ground epoch policy below. Runtime versions and native transport
 selection/bytes are bound too; mutable backend changes are checked on each
 use. Experimental Metal cannot qualify reuse because its float32 kernels are
 chosen by local precision/speed checks rather than bitwise CPU equivalence.
@@ -91,6 +91,7 @@ import hmac
 import io
 import json
 import os
+import re
 import pickle
 import secrets
 import sys
@@ -394,28 +395,29 @@ def _file_digest(path: str) -> Optional[str]:
         return None
 
 
-def _source_content_identity(root: str) -> str:
-    """The complete existing source closure, plus top-level Python helpers.
-
-    Keep every world module: an unrelated-looking shared helper can still be
-    read by simulation, capture, validation, or publication. No stage closure
-    is assumed here. Names are included to catch added/removed modules too.
-    """
+def _source_content_identity(root: str, *, packages=("world",)) -> str:
+    """A byte snapshot of the local Python packages and top-level helpers."""
     rows = []
 
     def unreadable(error):
         raise error
 
-    for directory, dirs, files in os.walk(os.path.join(root, "world"), onerror=unreadable):
-        dirs[:] = sorted(d for d in dirs if d != "__pycache__")
-        if any(os.path.islink(os.path.join(directory, name)) for name in dirs):
-            raise OSError("A linked source subtree has no qualified dependency closure")
-        for name in sorted(files):
-            if name.endswith(".py"):
-                path = os.path.join(directory, name)
-                rows.append((os.path.relpath(path, root), _content_sha256(path)))
-    if not rows:
-        raise OSError("The application world source closure is unavailable")
+    for package in packages:
+        folder = os.path.join(root, package)
+        if os.path.islink(folder):
+            raise OSError("A linked source package has no qualified dependency closure")
+        if package != "world" and not os.path.isdir(folder):
+            continue
+        for directory, dirs, files in os.walk(folder, onerror=unreadable):
+            dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+            if any(os.path.islink(os.path.join(directory, name)) for name in dirs):
+                raise OSError("A linked source subtree has no qualified dependency closure")
+            for name in sorted(files):
+                if name.endswith(".py"):
+                    path = os.path.join(directory, name)
+                    rows.append((os.path.relpath(path, root), _content_sha256(path)))
+        if not rows and package == "world":
+            raise OSError("The application world source closure is unavailable")
     for name in sorted(os.listdir(root)):
         if name.endswith(".py"):
             rows.append((name, _content_sha256(os.path.join(root, name))))
@@ -488,7 +490,76 @@ def _process_execution_identity() -> tuple:
             _native_execution_identity())
 
 
-def _code_fingerprint() -> str:
+@functools.lru_cache(maxsize=1)
+def _stage_inventory(root: str) -> str:
+    # The exact inventory key is only used for memoizing a completed closure.
+    # Unrelated changes may require recalculating that closure, but don't
+    # invalidate either checkpoint unless its reached bytes have changed.
+    from .checkpoint_sources import LOCAL_PACKAGES
+
+    return _source_content_identity(root, packages=LOCAL_PACKAGES)
+
+
+def _cached_stage_digest(path, secret: bytes, source: str) -> Optional[str]:
+    from .windows_safe import open_shared
+
+    try:
+        with open_shared(path, "rb") as handle:
+            signature, payload = handle.read(1024).split(b"\n", 1)
+        if not hmac.compare_digest(signature, _sign(secret, payload).encode()):
+            return None
+        prior_source, digest = payload.decode("ascii").split(":")
+        if prior_source == source and re.fullmatch(r"[0-9a-f]{64}", digest):
+            return digest
+    except (OSError, ValueError, UnicodeError):
+        pass
+    return None
+
+
+@functools.lru_cache(maxsize=2)
+def _process_stage_identity(stage: str) -> str:
+    """Bind one resumable boundary to its reached source for this process."""
+    from .checkpoint_sources import LOCAL_PACKAGES, identity
+    from .paths import project_root
+    from .windows_safe import atomic_write_bytes
+    import world
+
+    root = project_root()
+    try:
+        snapshot = _stage_inventory(str(root))
+    except OSError:
+        return "unavailable-bytes-v2"
+    cache = _secret_path() + f".source-v1-{stage}"
+    # Include the format and Python parser version, as language revisions
+    # may expose additional declarations for exactly the same source bytes.
+    cache_key = _digest_bytes(_canonical((stage, snapshot, sys.implementation.cache_tag,
+                                          tuple(sys.version_info[:3]))).encode())
+    try:
+        secret = _secret(create=False)
+    except OSError:
+        secret = None
+    digest = _cached_stage_digest(cache, secret, cache_key) if secret else None
+    if digest is None:
+        try:
+            digest = identity(root, stage)
+        except OSError:
+            return f"stage-source-full-v1:{stage}:{world.__version__}:{snapshot}"
+        try:
+            if snapshot != _source_content_identity(str(root), packages=LOCAL_PACKAGES):
+                return "unavailable-bytes-v2"
+        except OSError:
+            return "unavailable-bytes-v2"
+        try:
+            secret = secret or _secret(create=True)
+            if secret:
+                payload = f"{cache_key}:{digest}".encode()
+                atomic_write_bytes(cache, _sign(secret, payload).encode() + b"\n" + payload)
+        except OSError:
+            pass
+    return f"stage-source-v1:{stage}:{world.__version__}:{digest}"
+
+
+def _code_fingerprint(stage: Optional[str] = None) -> str:
     """Loaded code by bytes, with execution policy checked on every use.
 
     Touch-only copies retain identity. Real byte changes, even with the same
@@ -498,7 +569,8 @@ def _code_fingerprint() -> str:
     dynamically, so it must not qualify simulation or publication reuse.
     """
     from .gpu_acceleration import choice
-    source = _process_code_identity()
+    source = (_process_stage_identity(stage) if stage and not getattr(sys, "frozen", False)
+              else _process_code_identity())
     runtime = _process_execution_identity()
     native = _native_execution_identity()
     if (source == "unavailable-bytes-v2" or choice() != "cpu"
@@ -507,12 +579,12 @@ def _code_fingerprint() -> str:
     return source + ":runtime-v1:" + _digest_bytes(_canonical(runtime).encode())
 
 
-def _grid_code_fingerprint(grid: Any = None) -> str:
+def _grid_code_fingerprint(grid: Any = None, stage: Optional[str] = None) -> str:
     # A running grid keeps the processor chosen at construction. Switching the
     # machine back to CPU must not bless fields already computed using Metal.
     if getattr(grid, "gpu_backend", "cpu") != "cpu":
         return "unqualified-bytes-v2:" + secrets.token_hex(16)
-    return _code_fingerprint()
+    return _code_fingerprint(stage)
 
 
 def _ground_code_fingerprint(grid: Any = None) -> str:
@@ -527,7 +599,7 @@ def _ground_code_fingerprint(grid: Any = None) -> str:
     processor rules are the source checkout's: Metal never qualifies.
     """
     if not getattr(sys, "frozen", False):
-        return _grid_code_fingerprint(grid)
+        return _grid_code_fingerprint(grid, "terrain")
     from .build_stamp import ground_epoch
     from .gpu_acceleration import choice
     runtime = _process_execution_identity()
@@ -549,6 +621,8 @@ def _build_identity() -> Dict[str, Any]:
 
 def _clear_code_identity() -> None:
     _process_code_identity.cache_clear()
+    _process_stage_identity.cache_clear()
+    _stage_inventory.cache_clear()
     _process_execution_identity.cache_clear()
 
 
@@ -725,7 +799,7 @@ def head_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = None,
     edits = {key: value for key, value in (overrides or {}).items() if key != "custom_pois"}
     return {
         "schema": SCHEMA_VERSION,
-        "code": _grid_code_fingerprint(getattr(ctx, "grid", None)),
+        "code": _grid_code_fingerprint(getattr(ctx, "grid", None), "simulation"),
         "seed": int(ctx.seed),
         "name_continuity": name_continuity,
         "config": _digest_bytes(_canonical(_simulated_config(cfg)).encode()),

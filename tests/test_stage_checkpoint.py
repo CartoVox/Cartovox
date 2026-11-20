@@ -316,7 +316,7 @@ def test_what_the_simulation_reads_sends_the_rebuild_back_to_tectonics(library, 
     assert answer(world) == (False, "the saved simulation was not written by this installation")
 
     world = library.place(library.first)
-    monkeypatch.setattr(checkpoint, "_code_fingerprint", lambda: "another build")
+    monkeypatch.setattr(checkpoint, "_code_fingerprint", lambda stage=None: "another build")
     assert answer(world) == (False, "CartoVox itself changed")
 
 
@@ -734,7 +734,10 @@ def test_touch_only_source_reuses_both_checkpoints_real_bytes_refuse_both(
     source = Path(paths.project_root())
     copied = tmp_path / 'copied-code'
     copied.mkdir()
-    for path in [*(source / 'world').rglob('*.py'), *source.glob('*.py')]:
+    from world.checkpoint_sources import LOCAL_PACKAGES
+    packages = (source / name for name in LOCAL_PACKAGES)
+    python_files = [*source.glob('*.py'), *(path for package in packages for path in package.rglob('*.py'))]
+    for path in python_files:
         relative = path.relative_to(source)
         target = copied / relative
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -752,6 +755,9 @@ def test_touch_only_source_reuses_both_checkpoints_real_bytes_refuse_both(
         for path in copied.rglob('*.py'):
             stat = path.stat()
             os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000))
+        assert decisions() == ((True, ''), (True, ''))
+        frontend = copied / 'world' / 'offline_web_map.py'
+        frontend.write_bytes(frontend.read_bytes().replace(b'Offline', b'Offsite', 1))
         assert decisions() == ((True, ''), (True, ''))
         physical = copied / 'world' / 'climate.py'
         stat = physical.stat()
