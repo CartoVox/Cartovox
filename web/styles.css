@@ -12802,7 +12802,8 @@ body.flat-sculpt-placing #app #map-viewport { cursor: crosshair; }
 .sketch-overlay.is-drawing { pointer-events: auto; touch-action: none; cursor: crosshair; }
 .sketch-overlay[hidden], .sketch-tools[hidden] { display: none; }
 .sketch-dock { position: relative; z-index: 9; }
-#world-sketch-tools { position: absolute; left: var(--space-3); right: var(--space-3); top: calc(3rem + var(--space-2)); pointer-events: none; }
+#world-sketch-tools { margin-inline: var(--space-3); }
+#world-sketch-tools > .sketch-tools { margin-block-start: var(--space-2); }
 .sketch-tools {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3);
   padding: var(--space-2) var(--space-3); border: 1px solid var(--dock-line); border-radius: var(--r-sm);

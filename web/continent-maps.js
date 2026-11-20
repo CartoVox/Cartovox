@@ -3535,7 +3535,7 @@
       if (!open || !canvas) return;
       if (appState().activeWorldId !== open.worldId) { close(); return; }
       const keyboard = el('keyboard-map-control');
-      if (keyboard?.open) keyboard.parentElement.dispatchEvent(new win.Event('cartovox:keyboard-map-repaint'));
+      if (keyboard?.open) el('map-viewport')?.dispatchEvent(new win.Event('cartovox:keyboard-map-repaint'));
       const ratio = win.devicePixelRatio || 1;
       const { width, height } = size();
       if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {

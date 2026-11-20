@@ -5377,25 +5377,28 @@
                    (generation-jobs.js). The map under it is still the
                    saved world until the build ends. -->
               <div id="keyboard-map-cursor" aria-hidden="true" hidden></div>
-              <details id="keyboard-map-control">
-                <summary data-i18n="Keyboard map">Keyboard map</summary>
-                <button type="button" id="keyboard-map-start" class="btn btn-sm" data-i18n="Move map cursor">Move map cursor</button>
-                <div id="keyboard-map-surface" role="application" tabindex="-1"
-                     aria-label="Map cursor" aria-describedby="keyboard-map-help" data-i18n-attrs="aria-label">
-                  <p id="keyboard-map-help" data-i18n="Use the arrow keys to explore. Press Tab to leave the map cursor.">Use the arrow keys to explore. Press Tab to leave the map cursor.</p>
-                </div>
-                <div class="keyboard-map-jump">
-                  <label for="keyboard-map-kind" data-i18n="Jump to">Jump to</label>
-                  <select id="keyboard-map-kind">
-                    <option value="place" data-i18n="Named place">Named place</option>
-                    <option value="realms" data-i18n="Realm">Realm</option>
-                    <option value="rivers" data-i18n="River">River</option>
-                  </select>
-                  <button type="button" id="keyboard-map-previous" class="btn btn-sm" data-i18n="Previous">Previous</button>
-                  <button type="button" id="keyboard-map-next" class="btn btn-sm" data-i18n="Next">Next</button>
-                </div>
-                <p id="keyboard-map-reading" role="status" aria-live="polite" aria-atomic="true"></p>
-              </details>
+              <div class="world-map-input-tools">
+                <details id="keyboard-map-control">
+                  <summary data-i18n="Keyboard map">Keyboard map</summary>
+                  <button type="button" id="keyboard-map-start" class="btn btn-sm" data-i18n="Move map cursor">Move map cursor</button>
+                  <div id="keyboard-map-surface" role="application" tabindex="-1"
+                       aria-label="Map cursor" aria-describedby="keyboard-map-help" data-i18n-attrs="aria-label">
+                    <p id="keyboard-map-help" data-i18n="Use the arrow keys to explore. Press Tab to leave the map cursor.">Use the arrow keys to explore. Press Tab to leave the map cursor.</p>
+                  </div>
+                  <div class="keyboard-map-jump">
+                    <label for="keyboard-map-kind" data-i18n="Jump to">Jump to</label>
+                    <select id="keyboard-map-kind">
+                      <option value="place" data-i18n="Named place">Named place</option>
+                      <option value="realms" data-i18n="Realm">Realm</option>
+                      <option value="rivers" data-i18n="River">River</option>
+                    </select>
+                    <button type="button" id="keyboard-map-previous" class="btn btn-sm" data-i18n="Previous">Previous</button>
+                    <button type="button" id="keyboard-map-next" class="btn btn-sm" data-i18n="Next">Next</button>
+                  </div>
+                  <p id="keyboard-map-reading" role="status" aria-live="polite" aria-atomic="true"></p>
+                </details>
+                <div id="world-sketch-tools" class="sketch-dock"></div>
+              </div>
               <figure id="map-build-preview" class="map-build-preview hidden">
                 <img alt="" width="320" height="160">
                 <figcaption>
@@ -5408,7 +5411,6 @@
                         data-i18n-attrs="aria-label">&times;</button>
               </figure>
               <div id="home-map-preview" hidden aria-hidden="true"><img alt="" hidden></div>
-              <div id="world-sketch-tools" class="sketch-dock"></div>
               <div class="map-canvas-container" id="map-container">
                 <canvas id="world-sketch-overlay" class="sketch-overlay" hidden></canvas>
                 <img id="active-map-img" src="" alt="Active world map" data-i18n-attrs="alt">

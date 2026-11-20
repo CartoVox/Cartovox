@@ -52,3 +52,44 @@ def test_keyboard_map_reads_cells_and_jumps_without_switching_layer(atlas_page, 
     expect(reader).to_contain_text("Lantern River")
     surface.press("Tab")
     expect(control.locator("#keyboard-map-kind")).to_be_focused()
+
+
+@pytest.mark.viewports("desktop", "compact", reason="the World toolbars have different layouts at phone width")
+def test_keyboard_overlay_leaves_sketch_controls_and_dialogs_clickable(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("world", "studio")
+    page.locator("#map-tools-menu > summary").click()
+    page.locator("#world-sketch-toggle").click()
+    toolbar = page.locator("#world-sketch-tools")
+    toolbar.locator("[data-sketch-kind]").select_option("text")
+    toolbar.locator("[data-sketch-note]").fill("Moss Gate")
+    include = toolbar.locator("[data-sketch-export]")
+    include.check()
+    expect(include).to_be_checked()
+
+    keyboard = page.locator("#keyboard-map-control")
+    keyboard.locator("summary").click()
+    expect(keyboard.locator("#keyboard-map-start")).to_be_visible()
+    include.uncheck()
+    expect(include).not_to_be_checked()
+    assert keyboard.locator("#keyboard-map-help").evaluate("""el => {
+      const box = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return hit && !hit.closest('#keyboard-map-control');
+    }""")
+    keyboard.locator("#keyboard-map-start").click()
+    expect(keyboard.locator("#keyboard-map-surface")).to_be_focused()
+
+    page.locator("#btn-export-dropdown").click()
+    page.locator("#export-all-formats > summary").click()
+    page.locator("#btn-dl-world-bible").click()
+    dialog = page.locator("#world-bible-dialog")
+    expect(dialog).to_be_visible()
+    assert keyboard.locator("summary").evaluate("""el => {
+      const box = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+      return hit && !hit.closest('#keyboard-map-control');
+    }""")
+    dialog.locator("#world-bible-close").click()
+    expect(dialog).to_be_hidden()
