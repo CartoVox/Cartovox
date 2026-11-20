@@ -1717,6 +1717,12 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
     --world-workspace-bottom: 96px;
   }
 
+  #tab-studio #map-viewport {
+    /* Keep the compact sheet below the Keyboard map trigger. The rail
+       clearance also accounts for the second row of saved tools. */
+    --world-compact-sheet-top: calc(var(--world-drawer-top) + 44px);
+  }
+
   :where(body.world-workspace-ready) #tab-studio :is(
     #world-context-panel,
     #generated-map-library,
@@ -1748,10 +1754,8 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
     width: auto;
     height: auto;
     max-width: none;
-    /* Never taller than the room under the World overview / Map layers
-       pill: a sheet that reached up behind it hid its own header, and with
-       it the line saying what the tool changes. */
-    max-height: min(58dvh, 560px, calc(100% - var(--world-drawer-top)
+    /* Keep the sheet header and the controls above it visible. */
+    max-height: min(58dvh, 560px, calc(100% - var(--world-compact-sheet-top)
       - var(--world-readout-clearance, var(--world-bar-clearance, 112px))));
   }
 
@@ -2314,7 +2318,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 @media (max-width: 899px) {
   @layer workspaces {
     #app #tab-studio #map-viewport > .world-tool-drawer.has-tool-tabs {
-      height: min(58dvh, 560px, calc(100% - var(--world-drawer-top)
+      height: min(58dvh, 560px, calc(100% - var(--world-compact-sheet-top)
         - var(--world-readout-clearance, var(--world-bar-clearance, 112px))));
     }
   }
@@ -2656,8 +2660,8 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
      coordinates while it is open (below). */
   #app #tab-studio #render-studio.render-task-workspace[open] {
     bottom: var(--world-readout-clearance, var(--world-bar-clearance, 112px));
-    height: min(58dvh, 560px, calc(100% - var(--world-drawer-top) - var(--world-readout-clearance, var(--world-bar-clearance, 112px))));
-    max-height: min(58dvh, 560px, calc(100% - var(--world-drawer-top) - var(--world-readout-clearance, var(--world-bar-clearance, 112px))));
+    height: min(58dvh, 560px, calc(100% - var(--world-compact-sheet-top) - var(--world-readout-clearance, var(--world-bar-clearance, 112px))));
+    max-height: min(58dvh, 560px, calc(100% - var(--world-compact-sheet-top) - var(--world-readout-clearance, var(--world-bar-clearance, 112px))));
   }
   /* While Sculpt or Render Studio is open the editor needs the height, but
      where the pointer is stays on screen: the key steps aside and the
@@ -2711,7 +2715,15 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   background: var(--dock-bg);
   color: var(--dock-ink);
 }
-#keyboard-map-control > summary { cursor: pointer; padding: 6px 12px; }
+#keyboard-map-control > summary {
+  box-sizing: border-box;
+  min-block-size: 32px;
+  cursor: pointer;
+  padding: 6px 12px;
+}
+@media (max-width: 899px) {
+  #keyboard-map-control { inset-block-start: var(--world-drawer-top, 56px); }
+}
 #keyboard-map-control[open] { width: min(390px, calc(100% - 24px)); padding: 0 10px 8px; }
 #keyboard-map-control[open] > summary { padding-inline: 2px; }
 #keyboard-map-help { margin: 5px 0; }
