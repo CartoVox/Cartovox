@@ -2,6 +2,7 @@
 import json
 import pytest
 from playwright.sync_api import expect
+from e2e.browser_helpers import open_map_classes
 
 from test_divisions_flow import open_political_hierarchy, open_view_menu
 from test_provinces_flow import WORLD_ID, open_and_divide, province_page  # noqa: F401
@@ -19,6 +20,7 @@ def show_layer(province_page, view_id):
       return state.activeLayer === view && image.src.includes('view=' + view)
         && image.complete && image.naturalWidth > 0 && !state.mapDetailPending;
     }""", arg=view_id)
+    open_map_classes(page.locator('#map-layer-legend'))
 
 
 def test_states_and_counties_are_discoverable_distinct_maps(province_page, tmp_path):
