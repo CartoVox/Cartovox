@@ -40,6 +40,11 @@ def scope(world_id, campaign_id):
     return f'campaign:{world_id}:{campaign_id}'
 
 
+def catchup_key(player_id):
+    # Distinguish same-name players without keeping a live invitation cookie.
+    return hashlib.sha256(f'campaign-catchup:{player_id}'.encode()).hexdigest()
+
+
 def _km(radius, a, b):
     """Great-circle distance between two (lat, lon) places."""
     lat1, lon1, lat2, lon2 = (math.radians(v) for v in (*a, *b))
@@ -157,7 +162,8 @@ class Invitation(tabletop_invite.Invitation):
             if row is None or row['status'] != 'waiting':
                 raise ValueError('That journey is no longer waiting for an answer')
             row['status'] = 'accepted' if accept else 'declined'
-        self._record(dict(name=row['by'], color=row['color']), 'accepted' if accept else 'declined', row['to']['name'])
+        self._record(dict(id=row['player'], name=row['by'], color=row['color']),
+                     'accepted' if accept else 'declined', row['to']['name'], feature_id=row['to']['id'])
         tabletop.notify()
         return dict(row)
 
@@ -241,7 +247,8 @@ class Invitation(tabletop_invite.Invitation):
             if seen is not None:
                 self._unmoved(token, seen, ('lat', 'lon'), SAME_PLACE_DEGREES)
             self._campaign_command(dict(action='move_token', token_id=token['id'], lat=lat, lon=lon,
-                                        player_log=dict(by=row['name'], kind='move', text=token['name'])))
+                                        player_log=dict(by=row['name'], kind='move', text=token['name'],
+                                                        player_key=catchup_key(row['id']))))
             self.note(row, 'move', token['name'])
             return dict(ok=True)
         if action == 'note':
@@ -256,7 +263,8 @@ class Invitation(tabletop_invite.Invitation):
                         title=player_text(body.get('title'), 80, 'Give your note a title'),
                         text=player_text(body.get('text', ''), 600, 'Keep your note under 600 characters', empty=True))
             self._campaign_command(dict(action='save_player_note', note=note,
-                                        player_log=dict(by=row['name'], kind='note', text=note['title'])))
+                                        player_log=dict(by=row['name'], kind='note', text=note['title'],
+                                                        player_key=catchup_key(row['id']))))
             row['notes'].add(note['id'])
             self.note(row, 'note', note['title'])
             return dict(ok=True, note=note['id'])
@@ -282,7 +290,7 @@ class Invitation(tabletop_invite.Invitation):
                                 start=self._start(facts, row),
                                 note=player_text(body.get('note', ''), 240, 'Keep your note under 240 characters', empty=True))
                 self.proposals.append(proposal)
-            self._record(row, 'journey', to['name'])
+            self._record(row, 'journey', to['name'], feature_id=to['id'])
             tabletop.notify()
             return dict(ok=True, proposal=proposal['id'])
         if action == 'journey-cancel':
@@ -308,12 +316,13 @@ class Invitation(tabletop_invite.Invitation):
             return None
         return {k: best[k] for k in ('id', 'name', 'lat', 'lon')}
 
-    def _record(self, row, kind, text, *, private=False):
+    def _record(self, row, kind, text, *, private=False, feature_id=''):
         """Keep a player's action in the campaign's player log (the session
         recap) and on the game master's panel."""
         self.note(row, kind, text)
         self._campaign_command(dict(action='player_action',
-                                    player_log=dict(by=row['name'], kind=kind, text=text, private=private)))
+                                    player_log=dict(by=row['name'], kind=kind, text=text, private=private,
+                                                    player_key=catchup_key(row['id']), feature_id=feature_id)))
 
     def _campaign_command(self, command):
         from .campaign import update_campaigns

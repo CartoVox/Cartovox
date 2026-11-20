@@ -325,6 +325,25 @@ def get_campaigns(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
+def get_campaign_catchup(world_id: str, world_dir: str, query: Query,
+                         _params: Mapping[str, str]) -> JsonResponse:
+    from world.campaign_catchup import build
+    from world.campaign_invite import catchup_key, scope
+    from .tabletop_lan import current
+
+    campaign_id = (query.get("campaign") or [""])[0]
+    session_id = (query.get("session") or [""])[0]
+    player = (query.get("player") or [""])[0]
+    invitation = current(scope(world_id, campaign_id))
+    roster = {catchup_key(row["id"]): row["name"] for row in invitation.roster()} if invitation else {}
+    try:
+        return JsonResponse(build(world_dir, campaign_id, session_id, player, roster))
+    except KeyError:
+        return JsonResponse(error_body(Text("Choose a closed session and a player in this campaign.")), 404)
+    except (OSError, TypeError, ValueError):
+        return JsonResponse(error_body(Text("Could not prepare the player catch-up.")), 400)
+
+
 def get_campaign_starters(_world_id: str, world_dir: str, _query: Query,
                           _params: Mapping[str, str]) -> JsonResponse:
     """The starter campaigns this world can make (world/campaign_starters.py)."""

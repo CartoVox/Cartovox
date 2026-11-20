@@ -448,7 +448,7 @@ def _normalise_player_log(value: Mapping[str, Any]) -> Dict[str, Any]:
     if kind not in PLAYER_LOG_KINDS:
         raise ValueError("Unknown player action")
     session = value.get("session")
-    return {
+    row = {
         "at": anno.timestamp(value.get("at")),
         "day": _day(value.get("day")),
         # The session in play when it happened; None between sessions.
@@ -459,6 +459,12 @@ def _normalise_player_log(value: Mapping[str, Any]) -> Dict[str, Any]:
         # A roll for the game master alone stays out of the players' view.
         "private": value.get("private") is True,
     }
+    key = value.get("player_key")
+    if isinstance(key, str) and re.fullmatch(r"[0-9a-f]{64}", key):
+        row["player_key"] = key
+        row["session_id"] = _text(value.get("session_id"), 80)
+        row["feature_id"] = _text(value.get("feature_id"), 160)
+    return row
 
 
 def _player_log_entry(campaign: Dict[str, Any], entry: Any) -> None:
@@ -468,7 +474,8 @@ def _player_log_entry(campaign: Dict[str, Any], entry: Any) -> None:
         raise ValueError("Unknown player action")
     playing = next((row for row in campaign["sessions"] if row["end_day"] is None), None)
     row = _normalise_player_log({**entry, "at": int(time.time()), "day": campaign["clock"]["day"],
-                                 "session": playing["number"] if playing else None})
+                                 "session": playing["number"] if playing else None,
+                                 "session_id": playing["id"] if playing else ""})
     campaign["player_log"] = (campaign["player_log"] + [row])[-MAX_PLAYER_LOG:]
 
 
@@ -515,6 +522,8 @@ def _normalise_session(value: Mapping[str, Any]) -> Dict[str, Any]:
         "summary": _text(value.get("summary"), 4000),
         "rewards": _text(value.get("rewards"), 1200),
         "hooks": _text(value.get("hooks"), 1200),
+        "catchup_events": [digest for digest in anno.unique_strings(value.get("catchup_events"), campaign_board.MAX_CARDS)
+                           if re.fullmatch(r"[0-9a-f]{64}", digest)],
     }
 
 
@@ -1115,7 +1124,7 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             for key in ("summary", "rewards", "hooks"):
                 if key in command:
                     playing[key] = _text(command.get(key), 4000 if key == "summary" else 1200)
-            report = {"ticked": _close_session(campaign, playing)}
+            report = {"ticked": _close_session(world_dir, campaign, playing)}
         elif action == "start_session":
             # The session in play ends today, and the party's discoveries up to
             # now are kept as a snapshot named after it, so the board can be
@@ -1132,7 +1141,7 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             unfound = [secret for secret in (previous or {}).get("secrets") or [] if not secret["found"]]
             # Clocks set to move at the end of a session move now.
             if ended:
-                report = {"ticked": _close_session(campaign, previous)}
+                report = {"ticked": _close_session(world_dir, campaign, previous)}
             sessions.append(_normalise_session({"number": number, "start_day": today,
                                                 "title": command.get("title") or "",
                                                 "played_on": command.get("played_on") or "",
@@ -1161,8 +1170,10 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             for secret in session["secrets"]:
                 if secret["card_id"] not in cards:
                     secret["card_id"] = ""
-            campaign["sessions"] = [session if row["id"] == session["id"] else row
-                                    for row in campaign["sessions"]]
+            campaign["sessions"] = [
+                {**session, "catchup_events": row["catchup_events"]} if row["id"] == session["id"] else row
+                for row in campaign["sessions"]
+            ]
         elif action == "delete_session":
             session_id = str(command.get("session_id") or "")
             campaign["sessions"] = [row for row in campaign["sessions"] if row["id"] != session_id]
@@ -1386,11 +1397,14 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
     return result
 
 
-def _close_session(campaign: Dict[str, Any], session: Dict[str, Any]) -> list:
+def _close_session(world_dir: str, campaign: Dict[str, Any], session: Dict[str, Any]) -> list:
     """End a session today: its last day, a snapshot of what the party
     knows named after it, and the board's session-end clocks ticked (their
     titles are returned)."""
+    from .campaign_catchup import capture_events
+
     session["end_day"] = max(session["start_day"], campaign["clock"]["day"])
+    session["catchup_events"] = capture_events(world_dir, campaign, session)
     snapshot = discovery.capture(campaign, f"End of session {session['number']}"
                                  + (f": {session['title']}" if session["title"] else ""), "")
     campaign["snapshots"].append(snapshot)

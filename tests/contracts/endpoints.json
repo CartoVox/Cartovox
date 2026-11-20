@@ -452,6 +452,7 @@
     "GET /api/worlds/{world_id}/calendars/foundry": {"service": "world.calendar", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/calendars/sheet": {"service": "world.calendar", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/campaigns": {"service": "world.campaign", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/campaigns/catchup": {"service": "world.campaign", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/campaigns/heard": {"service": "world.campaign", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/campaigns/invite": {"service": "world.campaign_invite", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/campaigns/living": {"service": "world.campaign", "side_effect": "read-only"},

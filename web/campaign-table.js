@@ -174,7 +174,25 @@
           <section id="campaign-living" class="campaign-today living-world" aria-live="polite"></section>
         </div>
         <details class="campaign-disclosure"><summary data-i18n="Sessions">Sessions</summary>
-          <div id="campaign-sessions" class="campaign-table-list"></div></details>
+          <div id="campaign-sessions" class="campaign-table-list"></div>
+          <section id="campaign-catchup" class="campaign-session-end" aria-labelledby="campaign-catchup-title" hidden>
+            <div class="btn-row">
+              <h3 id="campaign-catchup-title" tabindex="-1"></h3>
+              <button type="button" id="campaign-catchup-close" class="btn btn-ghost btn-sm" data-panel-close
+                aria-label="Close player catch-up" data-i18n-attrs="aria-label" data-i18n="Close">Close</button>
+            </div>
+            <label id="campaign-catchup-recipient" hidden>
+              <span data-i18n="Player">Player</span>
+              <select id="campaign-catchup-player"></select>
+            </label>
+            <p id="campaign-catchup-status" class="side-note" role="status"></p>
+            <div id="campaign-catchup-preview"></div>
+            <div class="btn-row">
+              <button type="button" id="campaign-catchup-download" class="btn btn-primary btn-sm" disabled
+                data-i18n="Download as Markdown">Download as Markdown</button>
+            </div>
+          </section>
+        </details>
         <details class="campaign-disclosure" open><summary data-i18n="Tokens">Tokens</summary>
           <button type="button" id="campaign-token-add" class="btn btn-ghost btn-sm" aria-pressed="false"
                   data-tip="Drag it on the map; each day's move is kept as a trail" data-i18n="Place a token">Place a token</button>
@@ -508,6 +526,123 @@
         ${session.hooks ? `<p>${escapeHtml(t('Next hooks: {text}', {text: session.hooks}))}</p>` : ''}
       </div>`;
     }
+    let catchup = null;
+    const catchupMatches = target => target && target === catchup && !playerMode()
+      && target.world === state.activeWorldId && target.campaign === active()?.id;
+
+    function closeCatchup(restoreFocus = false) {
+      const target = catchup;
+      catchup = null;
+      node('campaign-catchup').hidden = true;
+      node('campaign-catchup-preview').replaceChildren();
+      if (restoreFocus && target) {
+        doc.querySelector(`[data-session-catchup="${CSS.escape(target.session)}"]`)?.focus();
+      }
+    }
+
+    const catchupDate = day => t('Day {day}', {day: day + 1});
+    function catchupActivity(row) {
+      switch (row.kind) {
+        case 'roll': return t('Rolled dice at the table.');
+        case 'move': return t('Moved your token.');
+        case 'note': return t('Pinned a map note.');
+        case 'journey': return t('You proposed a journey to {place}.', {place: row.place});
+        case 'accepted': return t('Your journey to {place} was accepted.', {place: row.place});
+        case 'declined': return t('Your journey to {place} was declined.', {place: row.place});
+        default: return '';
+      }
+    }
+    function catchupSections(report) {
+      return [
+        [t('Shared with the table'), report.events.map(row => [
+          catchupDate(row.day), [row.title, ...row.places].join(' · '),
+        ])],
+        [t('Your table activity'), report.activity.map(row => [catchupDate(row.day), catchupActivity(row)])],
+      ].filter(([, rows]) => rows.length);
+    }
+    const catchupTitle = report => t('Session {number} catch-up for {name}', {number: report.session, name: report.recipient});
+    function paintCatchup(report) {
+      const preview = node('campaign-catchup-preview');
+      if (!report) { preview.replaceChildren(); return; }
+      const sections = catchupSections(report);
+      preview.innerHTML = `<h4>${escapeHtml(catchupTitle(report))}</h4>`
+        + (sections.length ? sections.map(([label, rows]) => `<h5>${escapeHtml(label)}</h5><ul>${rows.map(([day, text]) => (
+          `<li><span class="side-note">${escapeHtml(day)}</span> ${escapeHtml(text)}</li>`)).join('')}</ul>`).join('')
+          : `<p class="side-note">${escapeHtml(t('No shared events or table activity for this player in this session.'))}</p>`);
+    }
+    function downloadCatchup(report) {
+      // Treat author and player names as literal text in Markdown too.
+      const literal = text => String(text).replace(/\s+/g, ' ').replace(/[\\`*_{}\[\]()#+.!|<>&~]/g, '\\$&');
+      const lines = [`# ${literal(catchupTitle(report))}`, '',
+        literal(t('days {first}–{last}', {first: report.start_day + 1, last: report.end_day + 1})), ''];
+      const sections = catchupSections(report);
+      for (const [label, rows] of sections) {
+        lines.push(`## ${literal(label)}`, '', ...rows.map(([day, text]) => `- ${literal(day)} · ${literal(text)}`), '');
+      }
+      if (!sections.length) lines.push(literal(t('No shared events or table activity for this player in this session.')), '');
+      const helpers = globalThis.AtlasHelpers;
+      const Blob = doc.defaultView?.Blob || globalThis.Blob;
+      helpers.saveBlob(new Blob([lines.join('\n')], {type: 'text/markdown'}),
+        `${helpers.safeFilename(catchupTitle(report))}.md`, {document: doc});
+    }
+
+    async function readCatchup(target, player = '', downloading = false) {
+      const sequence = ++target.sequence;
+      const message = node('campaign-catchup-status');
+      const download = node('campaign-catchup-download');
+      const select = node('campaign-catchup-player');
+      message.textContent = t('Preparing…');
+      download.disabled = true;
+      const query = new URLSearchParams({campaign: target.campaign, session: target.session, player});
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(target.world)}/campaigns/catchup?${query}`);
+        const body = await response.json();
+        if (!catchupMatches(target) || sequence !== target.sequence) return;
+        if (!response.ok) throw Error(say(body.i18n?.error, body.error) || t('Could not prepare the player catch-up.'));
+        if (!player) {
+          const names = body.players;
+          select.replaceChildren(new Option(t('Choose a player'), ''));
+          for (const row of names) {
+            const duplicates = names.some(other => other.key !== row.key && other.name === row.name);
+            select.add(new Option(duplicates ? `${row.name} · ${row.key.slice(0, 8)}` : row.name, row.key));
+          }
+          node('campaign-catchup-recipient').hidden = !names.length;
+          message.textContent = names.length ? '' : t('Invite a player to the campaign map to make a catch-up.');
+          return;
+        }
+        message.textContent = '';
+        if (downloading && JSON.stringify(body) === JSON.stringify(target.report)) {
+          downloadCatchup(body);
+          message.textContent = t('Player catch-up downloaded.');
+        } else if (downloading) {
+          message.textContent = t('The handout has changed. Review the preview before downloading.');
+        }
+        target.report = body;
+        paintCatchup(body);
+        download.disabled = false;
+      } catch (error) {
+        if (catchupMatches(target) && sequence === target.sequence) {
+          message.textContent = error.message || t('Could not prepare the player catch-up.');
+          target.report = null;
+          paintCatchup(null);
+        }
+      }
+    }
+
+    function openCatchup(current, id) {
+      const session = current.sessions.find(row => row.id === id && row.end_day !== null);
+      if (!session || !state.activeWorldId) return;
+      catchup = {world: state.activeWorldId, campaign: current.id, session: session.id, sequence: 0, report: null};
+      const section = node('campaign-catchup');
+      section.hidden = false;
+      node('campaign-catchup-recipient').hidden = true;
+      paintCatchup(null);
+      const title = node('campaign-catchup-title');
+      title.textContent = t('Player catch-up · Session {number}', {number: session.number});
+      title.focus();
+      readCatchup(catchup);
+    }
+
     /* End session and Plan the next session follow the session in play:
        End while one is, Plan once the last one has ended. */
     function syncSessionButtons(current) {
@@ -565,6 +700,9 @@
           <span class="side-note">${escapeHtml(session.end_day === null ? t('from day {day}, in play', {day: session.start_day + 1}) : t('days {first}–{last}', {first: session.start_day + 1, last: session.end_day + 1}))}</span>
           <textarea rows="3" maxlength="8000" data-session-notes="${escapeHtml(session.id)}" aria-label="${escapeHtml(t('Notes for session {number}', {number: session.number}))}" placeholder="What happened; only you see these notes" data-i18n-attrs="placeholder">${escapeHtml(session.notes || '')}</textarea>
           ${recapMarkup(session)}
+          ${session.end_day !== null && !playerMode() ? `<div class="btn-row">
+            <button type="button" class="btn btn-ghost btn-sm" data-session-catchup="${escapeHtml(session.id)}"
+              aria-controls="campaign-catchup">${escapeHtml(t('Player catch-up'))}</button></div>` : ''}
           ${prepMarkup(session)}
         </div>`).join('') : '<p class="side-note" data-i18n="No sessions yet.">No sessions yet.</p>';
       syncSessionButtons(current);
@@ -682,6 +820,7 @@
       rolls?.render();
       beasts?.render();
       const current = active();
+      if (catchup && !catchupMatches(catchup)) closeCatchup();
       if (militaryPick && (militaryPick.world !== state.activeWorldId || militaryPick.campaign !== current?.id)) {
         militaryPick = null; if (tool === 'military') tool = null;
         status(t('Saved-force placement cancelled because the world or campaign changed. Choose a source again.'));
@@ -1103,6 +1242,21 @@
           return;
         }
       });
+      node('campaign-catchup-close').addEventListener('click', () => closeCatchup(true));
+      node('campaign-catchup-player').addEventListener('change', event => {
+        if (!catchupMatches(catchup)) return;
+        catchup.report = null;
+        paintCatchup(null);
+        if (event.target.value) readCatchup(catchup, event.target.value);
+        else {
+          catchup.sequence++;
+          node('campaign-catchup-download').disabled = true;
+          node('campaign-catchup-status').textContent = '';
+        }
+      });
+      node('campaign-catchup-download').addEventListener('click', () => {
+        if (catchupMatches(catchup) && catchup.report) readCatchup(catchup, node('campaign-catchup-player').value, true);
+      });
       panel.addEventListener('toggle', event => {
         const prep = event.target.closest?.('[data-session-prep]');
         if (prep === event.target) prepFolded.set(prep.dataset.sessionPrep, !prep.open);
@@ -1115,6 +1269,11 @@
       });
       panel.addEventListener('click', async event => {
         const current = active();
+        const handout = event.target.closest('[data-session-catchup]');
+        if (handout && current && !playerMode()) {
+          openCatchup(current, handout.dataset.sessionCatchup);
+          return;
+        }
         const download = event.target.closest('[data-session-download]');
         if (download && current && !playerMode()) {
           const session = current.sessions.find(row => row.id === download.dataset.sessionDownload);

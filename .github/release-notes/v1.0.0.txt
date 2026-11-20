@@ -1314,6 +1314,9 @@ since Delta V16.
 
 ## Campaigns and the tabletop
 
+- After closing a session, preview and download a catch-up for one player.
+  It covers their own table activity, shared events and revealed places.
+
 - Travel keeps the wild-land note while showing a first journey between
   hamlets.
 - The campaign template cards each frame their start in their own way:

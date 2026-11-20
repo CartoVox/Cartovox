@@ -305,6 +305,14 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 #app .campaign-session-end[hidden] { display: none; }
 #app .campaign-session-end label { display: grid; gap: var(--space-1); color: var(--ink-2); font-size: var(--text-sm); }
 #app .campaign-session-end textarea { width: 100%; }
+
+#app #campaign-catchup { margin-top: var(--space-3); }
+#app #campaign-catchup .btn-row { align-items: center; }
+#app #campaign-catchup label[hidden], #app #campaign-catchup-status:empty { display: none; }
+#app #campaign-catchup-title { margin: 0; font-size: var(--text-md); }
+#app #campaign-catchup-preview { display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
+#app #campaign-catchup-preview :is(h4, h5, p, ul) { margin: 0; }
+#app #campaign-catchup-preview ul { padding-inline-start: var(--space-4); }
 #app .campaign-session-recap { display: grid; gap: var(--space-1); color: var(--ink); font-size: var(--text-sm); overflow-wrap: anywhere; }
 #app .campaign-session-recap p { margin: 0; white-space: pre-line; }
 #app .campaign-session-label { color: var(--ink-2); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .06em; }
