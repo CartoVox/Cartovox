@@ -15,20 +15,35 @@ def change_number(locator, value):
     locator.press('Tab')
 
 
-def map_point(locator, horizontal, vertical):
-    """Send a trusted click at the requested fraction of the map's box."""
-    # Being partly in the viewport is insufficient on compact. The sticky
-    # workspace tabs can cover a map that was scrolled just into view.
-    point = locator.evaluate("""(map, [horizontal, vertical]) => {
-      map.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
-      const rect = map.getBoundingClientRect();
-      const style = getComputedStyle(map);
-      return {x: rect.width * horizontal - parseFloat(style.borderLeftWidth),
-              y: rect.height * vertical - parseFloat(style.borderTopWidth)};
-    }""", [horizontal, vertical])
-    # Playwright resolves the locator again, waits for stability, and checks
-    # that the intended local point receives the pointer before clicking.
-    locator.click(position=point)
+def map_point(page, selector, horizontal, vertical):
+    """Click the requested fraction of the live map's viewport box."""
+    # Centering keeps the exact point clear of the sticky compact controls.
+    page.locator(selector).evaluate("""map => map.scrollIntoView({
+      block: 'center', inline: 'nearest', behavior: 'instant'
+    })""")
+    point = page.wait_for_function("""async args => {
+      const [selector, horizontal, vertical] = args;
+      const map = document.querySelector(selector);
+      if (!map) return false;
+      const bounds = () => map.getBoundingClientRect();
+      const same = (a, b) => a.x === b.x && a.y === b.y
+        && a.width === b.width && a.height === b.height;
+      const frame = () => new Promise(requestAnimationFrame);
+      const before = bounds();
+      await frame();
+      const next = bounds();
+      await frame();
+      const rect = bounds();
+      if (!map.isConnected || !same(before, next) || !same(next, rect)) return false;
+      const x = rect.left + rect.width * horizontal;
+      const y = rect.top + rect.height * vertical;
+      return rect.width && rect.height
+        && document.elementFromPoint(x, y)?.closest(selector) === map
+        && {x, y};
+    }""", arg=[selector, horizontal, vertical]).json_value()
+    # Keep the coordinate space used by the click handler. A locator offset
+    # separately scrolls the SVG and resolves its protocol box.
+    page.mouse.click(point['x'], point['y'])
 
 
 def load_recipe(page, recipe, tmp_path):
@@ -51,7 +66,7 @@ def test_fixed_light_and_reviewed_places_roundtrip(atlas_page, tmp_path):
     assert page.evaluate('collectWorldRecipe().overrides.illumination_mode') == 'fixed'
     change_number(page.locator('#permanent-light-lat'), 12)
     change_number(page.locator('#permanent-light-lon'), -35)
-    map_point(page.locator('#permanent-light-map'), .75, .25)
+    map_point(page, '#permanent-light-map', .75, .25)
     # A screen pixel spans roughly one degree on the compact map; numeric fields refine it.
     assert abs(float(page.locator('#permanent-light-lat').input_value()) - 45) <= 1
     assert abs(float(page.locator('#permanent-light-lon').input_value()) - 90) <= 1
@@ -94,7 +109,7 @@ def test_fixed_light_and_reviewed_places_roundtrip(atlas_page, tmp_path):
     row.locator('[data-place-pick]').click()
     # 45 N 72 W, away from the proposal's 45 N 90 W: a click that missed the
     # map would otherwise leave the proposal standing and still pass.
-    map_point(host.locator('[data-place-map]'), .3, .25)
+    map_point(page, '#brief-placed-features [data-place-map]', .3, .25)
     row = host.locator(f'[data-place-id="{region_id}"]')
     assert abs(float(row.locator('[data-place-field="lat"]').input_value()) - 45) <= 1
     assert abs(float(row.locator('[data-place-field="lon"]').input_value()) + 72) <= 1
