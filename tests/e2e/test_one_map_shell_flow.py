@@ -176,8 +176,8 @@ def _shown_on_the_open_map(atlas_page, world_dir, number):
     page.locator("#continent-find-world").click()
     page.locator("#place-finder[open]").wait_for(state="visible")
     page.locator("#finder-query").fill(towns[0]["name"])
-    page.locator("#finder-search").click()
-    row = page.locator("#finder-results .finder-place").first
+    row = page.locator("#finder-results .finder-place").filter(
+        has=page.get_by_text(towns[0]["name"], exact=True)).first
     row.wait_for(state="visible", timeout=30_000)
     row.locator('[data-place-action="map"]').click()
     page.wait_for_function("""before => {
