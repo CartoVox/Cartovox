@@ -1,5 +1,6 @@
 """Search and saved layer shortcuts stay visible and use real map selection."""
 import pytest
+from e2e.browser_helpers import search_entry
 
 pytestmark = pytest.mark.e2e
 
@@ -16,10 +17,10 @@ def assert_reachable(control):
 def test_search_is_labelled_and_restores_focus(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    search = page.locator('#rail-search')
-    label = search.locator('span[data-i18n="Search"]')
+    search = search_entry(page)
+    label = search.locator('.ask-bar-text, span[data-i18n="Search"]').first
     assert label.is_visible()
-    assert label.text_content() == 'Search'
+    assert label.text_content() in ('Search', 'Ask or do anything')
     assert label.evaluate('el => el.scrollWidth <= el.clientWidth')
     assert_reachable(search)
     search.click()

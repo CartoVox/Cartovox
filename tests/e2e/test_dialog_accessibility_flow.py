@@ -18,6 +18,7 @@ import re
 
 import pytest
 from playwright.sync_api import expect
+from e2e.browser_helpers import search_entry
 
 pytestmark = pytest.mark.e2e
 
@@ -87,7 +88,7 @@ def assert_dialog_is_exposed(atlas_page, dialog, name, controls, behind='Open se
 
 def test_go_anywhere_is_a_reachable_dialog(atlas_page):
     page = atlas_page.page
-    page.locator('#rail-search').click()
+    search_entry(page).click()
     dialog = page.locator('.cmdk:not([hidden])')
     page.get_by_role('combobox', name='Search commands').fill('tabletop')
     assert_dialog_is_exposed(atlas_page, dialog, 'Go anywhere', ['Search commands', 'Results'])

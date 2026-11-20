@@ -6,6 +6,7 @@ import pytest
 from playwright.sync_api import expect
 from axe_probe import audit
 from test_standalone_scene_flow import navigating
+from e2e.browser_helpers import search_entry
 
 pytestmark=pytest.mark.e2e
 
@@ -144,7 +145,7 @@ def test_labels_a_card_was_built_with_follow_a_runtime_switch(atlas_page):
     page.evaluate("document.getElementById('btn-map-minimap').click()")
     minimap=page.locator('.map-minimap')
     expect(minimap).to_have_attribute('aria-label','Minimap')
-    page.locator('#rail-search').click()
+    search_entry(page).click()
     page.locator('.cmdk-input').wait_for(state='visible')
     assert page.evaluate("AtlasCommand.instance.catalogue().some(row => row.id === 'act:keys')")
     page.keyboard.press('Escape')

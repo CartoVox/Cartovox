@@ -227,3 +227,12 @@ def sculpt_map_geometry(page):
         usableMap: Boolean(hit && hit.closest('#map-container') === container),
       };
     }""")
+
+
+def search_entry(page):
+    """The visible way into search: the section bar's ask bar on wider
+    screens, the rail's Search button where the ask bar is hidden (≤820px)."""
+    ask = page.locator('#ask-bar')
+    if ask.count() and ask.is_visible():
+        return ask
+    return page.locator('#rail-search')

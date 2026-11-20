@@ -6,6 +6,9 @@ since Delta V16.
 
 ## Settings and the app
 
+- Search lives in the bar at the top of every workspace; the extra Search
+  button in the lower rail is gone on wider screens (it stays on narrow
+  windows, where the top bar has no room).
 - Escape closes one layer at a time when you open the command palette over
   keyboard shortcuts and a map menu. Focus returns to the control below.
 
