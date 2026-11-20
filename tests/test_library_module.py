@@ -1010,7 +1010,10 @@ def test_a_card_and_its_details_say_how_long_the_last_builds_took():
         return { timed: cards.find(card => card.includes('Timed')),
                  older: cards.find(card => card.includes('Older')), details: hero.innerHTML };
     """)
-    assert 'class="card-details card-build"' in result["timed"]
+    record = result["timed"].split('<details class="card-record">', 1)[1].split('</details>', 1)[0]
+    assert '<summary>Details</summary>' in record
+    assert 'class="card-details card-build"' in record
+    assert '<details class="library-build-history"><summary>Build history</summary>' in result["details"]
     assert "Rebuilt locally in 3m 10s</span>" in result["timed"] and "<span>Full</span>" in result["timed"]
     assert "card-build" not in result["older"]
     assert "<dt>Last build</dt><dd>Rebuilt locally in 3m 10s · Full</dd>" in result["details"]

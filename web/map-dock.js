@@ -112,6 +112,9 @@
       if (target?.closest?.('.map-dock-tool-list button:not([data-depth-more])')) closeMenus(null, true);
     }
     function onKey(event) {
+      // This listener runs in capture. A dialog over Layers gets the key
+      // before the dock, even when keyboard focus returns to its trigger.
+      if (event.defaultPrevented || event.target?.closest?.('dialog[open], [aria-modal="true"]')) return;
       if (event.key !== 'Escape' || (!viewMenu.open && !toolMenu.open && !exportOpen()
         && el('map-resolution-explanation')?.hidden !== false)) return;
       event.preventDefault();

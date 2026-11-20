@@ -6,6 +6,9 @@ since Delta V16.
 
 ## Settings and the app
 
+- Escape closes one layer at a time when you open the command palette over
+  keyboard shortcuts and a map menu. Focus returns to the control below.
+
 - Workspace & layout keeps its panel search in reach while scrolling, and
   its controls fit narrow windows.
 - The title screen's planet has a clean edge: no white sun dot on its
@@ -1550,6 +1553,10 @@ since Delta V16.
   other workspaces are still opening.
 - An empty Library shows a preview of the example world next to the button
   that opens it.
+- Open Details on a Library card for build time and storage. Sorting by
+  size shows the total on each card, and the resume panel keeps earlier
+  builds together under Build history.
+
 - The Library’s Continue panel can show the saved relief map while a world
   rebuilds, then draw a fresh, sharper map when the rebuild is complete.
 - Library cards and the Continue band always show a world's whole

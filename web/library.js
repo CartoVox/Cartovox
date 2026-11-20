@@ -469,15 +469,9 @@
        it has any, with the whole world's size (those maps included). */
     function mapDisk(world) {
       const disk = world.map_disk;
-      // Sizes are for a reader sorting by size: on every other shelf a card
-      // read "Continent maps 256 KB" in mono beside its name (re-audit 2).
-      if (shelfView.order !== 'size') return [];
-      // Sorted by size, every card says its own; one with continent or
-      // region maps says it in their tip below.
-      if (!disk) {
-        return Number(world.disk_bytes) > 0
-          ? [`<span>${escapeHtml(t('{size} on disk', { size: formatBytes(world.disk_bytes) }))}</span>`] : [];
-      }
+      // The breakdown belongs in Details. Sorting by size also brings the
+      // total out beside each world so the shelf order can be read.
+      if (!disk) return [];
       const tip = escapeHtml(t('{size} on disk in all, these maps included', { size: formatBytes(disk.world) }));
       return [
         disk.regions > 0 ? `<span data-tip="${tip}">${escapeHtml(t('Region maps {size}', { size: formatBytes(disk.regions) }))}</span>` : '',
@@ -570,16 +564,17 @@
       }
       // How long its builds took, newest first; a world from before the
       // record began has none, and says nothing rather than guessing.
+      const buildRows = [];
       const builds = recordedBuilds(world);
       if (builds.length) {
         const [last, ...earlier] = builds;
         // One phrase per build, as the card says it ("Rebuilt locally in
         // 3m 10s"), not "New build · Quick · 1m 25s".
         const said = row => t(BUILT_IN[row.kind] || 'Built in {time}', { time: formatting.duration(row.seconds) });
-        rows.push(['Last build', [said(last), world.region_world ? '' : buildTier(last)]
+        buildRows.push(['Last build', [said(last), world.region_world ? '' : buildTier(last)]
           .filter(Boolean).join(' · ')]);
         if (earlier.length) {
-          rows.push(['Earlier builds', earlier.slice(0, 3).map(said).join('\n')]);
+          buildRows.push(['Earlier builds', earlier.slice(0, 3).map(said).join('\n')]);
         }
       }
       const created = Number(world.created_at) || 0;
@@ -590,9 +585,12 @@
       const figure = ([term, value, note, words]) => `<div class="library-continue-figure${note ? ' has-note' : ''}${words ? ' is-words' : ''}">`
         + `<dt>${escapeHtml(t(term))}</dt><dd>${escapeHtml(value)}`
         + `${note ? `<small class="library-continue-figure-note">${escapeHtml(note)}</small>` : ''}</dd></div>`;
+      const record = entries => entries.map(([term, value]) =>
+        `<dt>${escapeHtml(t(term))}</dt><dd>${escapeHtml(value)}</dd>`).join('');
       return {
         figures: figures.map(figure).join(''),
-        record: rows.map(([term, value]) => `<dt>${escapeHtml(t(term))}</dt><dd>${escapeHtml(value)}</dd>`).join(''),
+        record: record(rows),
+        builds: record(buildRows),
       };
     }
 
@@ -669,6 +667,8 @@
           ${facts.record ? `<section id="library-continue-details" class="library-continue-details" aria-labelledby="library-continue-details-heading">
             <h3 id="library-continue-details-heading">${escapeHtml(t('World details'))}</h3>
             <dl class="library-continue-facts" aria-label="${escapeHtml(t('About {name}', { name: world.name || '' }))}">${facts.record}</dl>
+            ${facts.builds ? `<details class="library-build-history"><summary>${escapeHtml(t('Build history'))}</summary>
+              <dl class="library-build-facts">${facts.builds}</dl></details>` : ''}
           </section>` : ''}
         </div>
         <div class="library-continue-more" id="library-continue-more"></div>`;
@@ -778,6 +778,12 @@
         const planetFigures = !w.region_world;
         // The measured figures are the card's small print: who the world is
         // comes first, then when it was last touched, then these.
+        const totalBytes = Number(w.map_disk?.world || w.disk_bytes) || 0;
+        const totalDisk = totalBytes > 0
+          ? `<span>${escapeHtml(t('{size} on disk', { size: formatBytes(totalBytes) }))}</span>` : '';
+        const sortedBySize = shelfView.order === 'size';
+        const diskDetails = [sortedBySize ? '' : totalDisk, ...mapDisk(w)].filter(Boolean);
+        const build = pending ? '' : cardBuild(w);
         const details = [
           // A disc world says it is a disc (world/disc_worlds.py), not a region.
           w.region_world ? `<span class="card-region">${escapeHtml(w.region_world.disc
@@ -791,7 +797,7 @@
           w.region_world?.status === 'rebuild_needed' && !pending
             ? `<span class="card-made-with" data-tip="${escapeHtml(t('Its region map is built again from the saved world when you open it.'))}">${escapeHtml(t('Region rebuild needed'))}</span>` : '',
           ...(region?.card || []).map(line => `<span class="card-region-fact">${escapeHtml(line)}</span>`),
-          ...mapDisk(w),
+          sortedBySize ? totalDisk : '',
           w.seed === null || w.seed === undefined ? ''
             : `<span title="${escapeHtml(t('Seed'))}">#${escapeHtml(w.seed)}</span>`,
           planetFigures && stats.continent_count != null && Number.isFinite(continents)
@@ -839,7 +845,10 @@
               </div>
               <p class="card-activity"><span class="card-status">${escapeHtml(statusLabel)}</span>${saved && !pending ? ` · <time>${escapeHtml(saved)}</time>` : ''}</p>
               ${details.length ? `<p class="card-details">${details.join('<span aria-hidden="true"> · </span>')}</p>` : ''}
-              ${pending ? '' : cardBuild(w)}
+              ${build || diskDetails.length ? `<details class="card-record"><summary>${escapeHtml(t('Details'))}</summary>
+                ${build}
+                ${diskDetails.length ? `<p class="card-details">${diskDetails.join('<span aria-hidden="true"> · </span>')}</p>` : ''}
+              </details>` : ''}
               <div class="card-actions">
                 ${pending ? recovery?.available
                   ? `<button class="btn btn-primary btn-sm" data-ui-action="rebuild-world" data-world-id="${worldId}"${updates.current ? ` disabled data-disabled-reason="${escapeHtml(t('Another world is being rebuilt.'))}"` : ''}>${escapeHtml(t('Rebuild saved world'))}</button>`

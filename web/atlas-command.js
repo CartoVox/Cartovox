@@ -782,6 +782,9 @@
       all = catalogue();
       placePalette(anchor);
       if (!anchor) paletteBox.style.width = '';
+      // The palette can reopen over a shortcut sheet created after it.
+      // Both share the dialog layer; the front dialog paints last.
+      doc.body.appendChild(palette);
       palette.hidden = false;
       doc.body.classList.add('cmdk-open');
       const app = doc.getElementById('app');
@@ -1103,10 +1106,11 @@
         }
       }
       if (event.key === 'Escape') {
-        if (cheat?.isOpen()) { showCheat(false); return; }
-        if (messages?.isOpen()) { showMessages(false); return; }
-        // Focus inside the menu goes back to the chip rather than to the page.
-        if (chipMenu && !chipMenu.hidden) closeChipMenu({ restoreFocus: true });
+        if (event.defaultPrevented) return;
+        if (chipMenu && !chipMenu.hidden) {
+          event.preventDefault();
+          closeChipMenu({ restoreFocus: true });
+        }
         return;
       }
       if (meta || event.altKey) return;
@@ -1243,6 +1247,12 @@
       root.addEventListener('click', event => { if (event.target === root) sheet.toggle(false); });
       // A modal keeps focus inside itself, cycling through its buttons.
       root.addEventListener('keydown', event => {
+        if (event.defaultPrevented) return;
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          sheet.toggle(false);
+          return;
+        }
         if (event.key !== 'Tab') return;
         const stops = Array.from(root.querySelectorAll('button:not([disabled]), summary'))
           .filter(stop => stop.getClientRects().length);
@@ -1386,7 +1396,7 @@
     function showCheat(force) {
       if (!cheat) {
         cheat = makeSheet('cmdk-cheat', 'Keyboard shortcuts', 'Close keyboard shortcuts', 'is-keys');
-        cheat.root.addEventListener('keydown', rebindPress);
+        cheat.root.addEventListener('keydown', rebindPress, true);
       }
       const opening = force == null ? !cheat.isOpen() : !!force;
       if (opening && !cheat.isOpen()) {

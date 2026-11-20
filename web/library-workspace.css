@@ -114,15 +114,15 @@
   letter-spacing: .1em;
   text-transform: uppercase;
 }
-#app .library-continue-facts {
+#app :is(.library-continue-facts, .library-build-facts) {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-1) var(--space-3);
   margin: var(--space-2) 0 0;
   font: var(--text-xs)/1.5 var(--mono);
 }
-#app .library-continue-facts dt { color: var(--ink-3); }
-#app .library-continue-facts dd { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; white-space: pre-line; }
+#app :is(.library-continue-facts, .library-build-facts) dt { color: var(--ink-3); }
+#app :is(.library-continue-facts, .library-build-facts) dd { margin: 0; color: var(--ink-2); overflow-wrap: anywhere; white-space: pre-line; }
 /* The world's measured geography, read at a glance under its name: figures
    ruled off like a title block, each labelled above its value. A figure
    with a note (what a count counts) takes a whole row, its note beside it. */
@@ -306,6 +306,15 @@
   display: flex; flex-wrap: wrap; gap: 0 var(--space-1);
   margin: 0;
   font-family: var(--mono); font-size: var(--text-xs); color: var(--ink-3);
+}
+#app :is(.world-card .card-record, .library-build-history) > summary {
+  width: fit-content;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+#app :is(.world-card .card-record, .library-build-history)[open] > summary {
+  margin-block-end: var(--space-1);
 }
 /* A figure a first build has not measured yet: quieter than a measurement. */
 #app .world-card .card-details .card-unsolved { font-style: italic; }

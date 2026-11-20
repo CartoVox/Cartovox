@@ -66,3 +66,41 @@ def test_the_first_tab_offers_a_way_past_the_header(atlas_page):
     assert first is True
     page.keyboard.press('Enter')
     expect(page.locator('#main-content')).to_be_focused()
+
+
+@pytest.mark.viewports('desktop', reason='the keyboard stack is independent of the dock width')
+def test_escape_returns_through_palette_shortcuts_and_map_layers(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    palette = page.locator('.cmdk-input')
+    # Reopen an existing palette, as on a desk that has already used Search.
+    page.keyboard.press('Control+k')
+    expect(palette).to_be_focused()
+    page.keyboard.press('Escape')
+    layers = page.locator('#map-view-menu')
+    trigger = layers.locator(':scope > summary')
+    trigger.click()
+    trigger.focus()
+    expect(layers).to_have_attribute('open', '')
+    page.keyboard.press('?')
+    shortcuts = page.locator('.cmdk-cheat.is-keys')
+    close = shortcuts.locator('[data-panel-close]')
+    expect(close).to_be_focused()
+    page.keyboard.press('Control+k')
+    expect(palette).to_be_focused()
+    # The field must actually be the top painted item at its centre.
+    assert palette.evaluate("""el => {
+      const r = el.getBoundingClientRect();
+      return el === document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    }""")
+    page.keyboard.press('Escape')
+    expect(palette).to_be_hidden()
+    expect(close).to_be_focused()
+    expect(layers).to_have_attribute('open', '')
+    page.keyboard.press('Escape')
+    expect(shortcuts).to_be_hidden()
+    expect(trigger).to_be_focused()
+    expect(layers).to_have_attribute('open', '')
+    page.keyboard.press('Escape')
+    expect(layers).not_to_have_attribute('open', '')
+    expect(trigger).to_be_focused()
