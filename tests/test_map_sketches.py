@@ -1,5 +1,8 @@
 """Regression guard for independent author-only sketch documents."""
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+
 import pytest
 
 from studio_routes.map_sketches import get_map_sketches, post_map_sketches
@@ -60,3 +63,31 @@ def test_route_wraps_world_scoped_document_and_conflict(tmp_path):
     conflict = post_map_sketches("w", str(tmp_path), {"layer": layer, "revision": 0, "marks": []}, {})
     assert conflict.status == 409
     assert conflict.body["i18n"]["error"]["key"].startswith("Sketches changed")
+
+
+
+def test_sketch_read_returns_last_complete_revision_during_project_write(tmp_path, monkeypatch):
+    world = str(tmp_path)
+    layer = "map:relief"
+    original = [mark()]
+    updated = []
+    map_sketches.save(world, layer, 0, original)
+    publish = map_sketches.atomic_write_json
+    saving, resume = Event(), Event()
+
+    def pause_before_replace(*args, **kwargs):
+        saving.set()
+        assert resume.wait(3)
+        return publish(*args, **kwargs)
+
+    monkeypatch.setattr(map_sketches, "atomic_write_json", pause_before_replace)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        writer = pool.submit(map_sketches.save, world, layer, 1, updated)
+        try:
+            assert saving.wait(2)
+            read = pool.submit(get_map_sketches, "w", world, {"layer": [layer]}, {})
+            assert read.result(timeout=1).body == {"revision": 1, "marks": original}
+        finally:
+            resume.set()
+        assert writer.result(timeout=2) == {"revision": 2, "marks": updated}
+    assert map_sketches.read(world, layer) == {"revision": 2, "marks": updated}

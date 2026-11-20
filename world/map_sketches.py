@@ -8,6 +8,7 @@ from pathlib import Path
 from .manifest import atomic_write_json
 from .map_documents import DocumentConflict, synchronized
 from .ui_text import Text
+from .windows_safe import open_shared
 
 FILENAME = "map_sketches.json"
 MAX_BYTES = 4 * 1024 * 1024
@@ -20,18 +21,22 @@ def _invalid():
 
 
 def _path(world_dir):
-    path = Path(world_dir) / FILENAME
-    if path.is_symlink():
+    root = Path(world_dir)
+    path = root / FILENAME
+    if root.is_symlink() or path.is_symlink():
         raise _invalid()
     return path
 
 
 def _read(path):
-    if not path.exists():
+    try:
+        with open_shared(path) as handle:
+            contents = handle.read(MAX_BYTES + 1)
+    except FileNotFoundError:
         return {}
-    if path.stat().st_size > MAX_BYTES:
+    if len(contents) > MAX_BYTES:
         raise _invalid()
-    raw = json.loads(path.read_text(encoding="utf-8"))
+    raw = json.loads(contents.decode("utf-8"))
     if not isinstance(raw, dict) or not isinstance(raw.get("layers"), dict):
         raise _invalid()
     return raw["layers"]
@@ -82,9 +87,12 @@ def _marks(items, *, geographic):
     return cleaned
 
 
-@synchronized
 def read(world_dir, key):
-    return _read(_path(world_dir)).get(layer_key(key), {"revision": 0, "marks": []})
+    """Read one complete revision while a project write may be in progress."""
+    key = layer_key(key)
+    # The writer atomically replaces this single file. Its old revision is
+    # valid while it saves, and save() rejects later edits from stale readers.
+    return _read(_path(world_dir)).get(key, {"revision": 0, "marks": []})
 
 
 @synchronized
