@@ -28,9 +28,9 @@ def test_search_checks_use_the_world_panel_and_failed_readings_can_retry(atlas_p
     checks.locator('.thesis-checklist li.is-measured').filter(
         has_text='exactly 3 major continents').wait_for()
     expect(checks).not_to_contain_text('Major continent variety')
-    # Since d8b8504b the author's share is said in the count ("0 left to
-    # you") and in the note folded behind "How each check is measured".
-    assert '0 left to you' in checks.locator('summary').inner_text()
+    expect(checks.locator('.thesis-checklist li.is-measured')).to_have_count(2)
+    expect(checks.locator('.thesis-checklist li.is-yours')).to_have_count(0)
+    expect(checks.locator('summary')).to_contain_text('it measures 2 things')
     assert 'How each check is measured' in checks.inner_text()
     assert 'Unmeasured story details remain yours to judge.' in (
         checks.locator('.thesis-checks-how + .side-note').text_content())
