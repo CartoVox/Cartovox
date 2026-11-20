@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from playwright.sync_api import expect
 
 
 pytestmark = pytest.mark.e2e
@@ -205,6 +206,9 @@ def test_opening_a_world_shows_it_on_the_button_that_started_it(atlas_page):
     page.wait_for_function(
         "() => document.getElementById('world-dashboard').getAttribute('aria-busy') === null")
     page.unroute("**/api/worlds/*")
+    # The dashboard releases once it is drawn. The initiating button stays
+    # busy until the open also finishes reading the other world panels.
+    expect(button).not_to_have_attribute("aria-busy", "true", timeout=30_000)
     assert button.get_attribute("aria-busy") is None
     assert not button.is_disabled()
     assert button.inner_text().strip() == "Open"
