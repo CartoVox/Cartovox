@@ -1151,6 +1151,9 @@ since Delta V16.
   the coast far from your edit is kept rather than rebuilt, lake outlets
   are cut in one pass and worked out on the edited river basins alone, and
   the air over your edit is worked out while its lakes settle.
+- Rebuilding around a small terrain edit spends less time keeping place
+  names and reading resource potential. The saved names and resource values
+  match the previous calculations.
 - Every rebuild draws its relief, biome, settlement, landmark, soil and
   resource maps alongside the rest of its work, about a second sooner on a
   Quick world.
