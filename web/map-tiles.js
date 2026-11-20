@@ -14,6 +14,17 @@
   // up on this revision's tiles for the whole-map drawing.
   const RETRY_MS = 3000;
   const TRIES = 3;
+  // A fit view may keep one screen-sized composited raster. On larger
+  // backings the usual map picture and visible tile batch still work.
+  const MAX_FIT_PIXELS = 12 * 1024 * 1024;
+
+  function fitRasterFrame(plate, viewport, dpr) {
+    const x = Math.floor(plate.left * dpr), y = Math.floor(plate.top * dpr);
+    const width = Math.ceil((plate.left + plate.width) * dpr) - x;
+    const height = Math.ceil((plate.top + plate.height) * dpr) - y;
+    return {width, height, left: x / dpr - viewport.left, top: y / dpr - viewport.top,
+      offsetX: plate.left * dpr - x, offsetY: plate.top * dpr - y};
+  }
 
   function visibleTiles({ plate, viewport, zoom = 1, dpr = 1, centre = 0, maxLevel = 6 }) {
     if (!plate || !viewport || !(plate.width > 0 && plate.height > 0)) return null;
@@ -62,6 +73,7 @@
       abort = null, groupOffset = 0, disposed = false, failedRevision = '',
       failures = 0, retryAt = 0, failedKey = '', groupKey = '', movedCamera = 0, coveringFit = false;
     const node = id => doc.getElementById(id);
+    let fitRaster = null, fitRasterKey = '', fitPictures = null;
     /* A view's tiles that moved to a new revision since the catalogue was
        read (an edit here or in another window), by view: the server sends
        a tile asked for at the old one on to the new one, and the rest of
@@ -97,6 +109,45 @@
       // The preview still provides layout and hit-test coordinates.
       elements.activeMapImg?.classList?.toggle?.('is-covered-fit-preview', show);
       layer?.classList?.toggle?.('is-fit-picture', show);
+      if (fitRaster) fitRaster.hidden = !show;
+    }
+
+    /* A fractional CSS transform on an SVG raster snaps its painted
+       origin in Chromium. Paint the decoded batch at its exact fractions
+       on a layout-positioned physical pixel grid. The same geographic
+       frame still serves the SVG ink, the map preview and inverse picking. */
+    function prepareFitRaster(batch, fitted, viewport, viewportBox, stage, dpr) {
+      if (!fitPictures) return false;
+      const frame = fitRasterFrame(fitted, viewportBox, dpr);
+      if (frame.width * frame.height > MAX_FIT_PIXELS) return false;
+      const key = JSON.stringify([frame, fitted.width, fitted.height, dpr]);
+      if (fitRaster && key === fitRasterKey) return true;
+      try {
+        const canvas = fitRaster || doc.createElement('canvas');
+        canvas.className = 'map-fit-raster';
+        canvas.setAttribute('aria-hidden', 'true');
+        canvas.width = frame.width;
+        canvas.height = frame.height;
+        Object.assign(canvas.style, {left: `${frame.left}px`, top: `${frame.top}px`,
+          width: `${frame.width / dpr}px`, height: `${frame.height / dpr}px`});
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return false;
+        for (const [index, tile] of batch.tiles.entries()) {
+          const {decoded, bleed} = fitPictures[index];
+          const width = tile.width * fitted.width * dpr, height = tile.height * fitted.height * dpr;
+          const bx = bleed * width / 512, by = bleed * height / 512;
+          ctx.drawImage(decoded, frame.offsetX + tile.left * fitted.width * dpr - bx,
+            frame.offsetY + tile.top * fitted.height * dpr - by, width + 2 * bx, height + 2 * by);
+        }
+        if (!fitRaster) viewport.insertBefore(canvas, stage);
+        canvas.hidden = !coveringFit;
+        fitRaster = canvas;
+        fitRasterKey = key;
+        return true;
+      } catch (_error) {
+        fitRasterKey = '';
+        return false;
+      }
     }
 
     function restoreFitPreview() {
@@ -112,6 +163,7 @@
       abort?.abort(); abort = null;
       activeKey = ''; groupKey = '';
       layer?.remove(); layer = null; group = null;
+      fitRaster?.remove(); fitRaster = null; fitRasterKey = ''; fitPictures = null;
       state.mapViewportDrawing = null;
       state.mapTilesLost = false;
     }
@@ -224,7 +276,7 @@
         ink.appendChild(element);
       }
       div.append(svg);
-      return div;
+      return {node: div, decoded, bleed};
     }
 
     /* Ink keeps its width on screen whatever the map's CSS zoom. A group
@@ -273,7 +325,7 @@
     async function render(view = context.currentMapView()) {
       if (disposed || !eligible(view)) { clear(); return false; }
       const image = elements.activeMapImg, viewport = node('map-viewport');
-      const rect = layout();
+      let rect = layout();
       // An image the page has not laid out yet has no box to place the
       // plate in. That is a map still being placed, not one with nothing to
       // draw: answering false here let the first request of a busy page
@@ -286,12 +338,21 @@
         : { width: source.width, height: source.width / (projection?.describe?.(projection?.activeId?.()).aspect || 2) };
       const fitted = geometry.geoRect(imageBox, dimensions.width, dimensions.height, view.geo_frame);
       const viewportBox = viewport.getBoundingClientRect();
+      const dpr = context.devicePixelRatio();
       const batch = visibleTiles({ plate: fitted, viewport: viewportBox,
-        zoom: state.mapZoom, dpr: context.devicePixelRatio(),
+        zoom: state.mapZoom, dpr,
         centre: projection?.centreLongitude?.() || 0, maxLevel: view.resolution.tiles.max_level });
       // A map with no size on screen yet is still being laid out, which is
       // not the same as a map with no tiles to draw: say which.
       if (!batch) return fitted.width > 0 && fitted.height > 0 ? false : 'unplaced';
+      const stage = node('map-container');
+      const projectionId = projection?.activeId?.() || 'equirectangular';
+      const fullFit = fullFitCoverage(batch, fitted, viewportBox, projectionId);
+      if (fullFit) {
+        const stageBox = stage.getBoundingClientRect();
+        rect = {left: fitted.left - stageBox.left, top: fitted.top - stageBox.top,
+          width: fitted.width, height: fitted.height};
+      }
       if (!layer) {
         layer = doc.createElement('div'); layer.className = 'map-sharp-layer';
         layer.setAttribute('aria-hidden', 'true');
@@ -310,12 +371,11 @@
       if (layer.dataset.inkZoom !== String(state.mapZoom || 1)) ink(layer);
       const cap = view.resolution.tiles;
       const revision = revisionOf(view);
-      const projectionId = projection?.activeId?.() || 'equirectangular';
-      const fullFit = fullFitCoverage(batch, fitted, viewportBox, projectionId);
       const camera = movedCamera;
       const imageSource = image.currentSrc;
       const canCover = () => fullFit && camera === movedCamera && state.mapZoom === 1
-        && image.currentSrc === imageSource;
+        && image.currentSrc === imageSource
+        && prepareFitRaster(batch, fitted, viewport, viewportBox, stage, dpr);
       const sourceUrl = new URL(context.mapViewUrl(view), 'http://atlas.local');
       const params = new URLSearchParams(sourceUrl.search);
       for (const key of Array.from(params.keys())) {
@@ -363,19 +423,21 @@
       try {
         await Promise.all(Array.from({ length: Math.min(4, urls.length) }, worker));
         if (mine !== token || signal.aborted || !eligible(view)) return true;
-        ready.append(...nodes);
+        ready.append(...nodes.map(tile => tile.node));
         // Drawn while they loaded, perhaps at a zoom that has since moved on.
         fit(ready, rect);
         ink(ready);
         // Publish only a complete batch. A first failed request leaves the
         // saved picture visible without an empty tile overlay.
         layer.replaceChildren(ready);
-        if (!group) node('map-container').appendChild(layer);
+        if (!group) stage.appendChild(layer);
         if (view.id === 'civilization') {
           doc.defaultView?.AtlasMapSharpen?.settlementPlaces(doc, ready, batch.tiles,
             urls.map(url => cache.get(url)?.geography));
         }
         group = ready; groupOffset = batch.offset; groupKey = key;
+        fitPictures = fullFit ? nodes : null;
+        fitRasterKey = '';
         // Two partially covered pixels at the same limb combine to more
         // coverage than the projected world has. Paint only the decoded
         // fit tiles where they can replace the complete underlying plate.

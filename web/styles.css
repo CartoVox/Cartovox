@@ -3204,9 +3204,12 @@ input[type=range]::-moz-range-thumb {
    A preview underneath would add a second copy of every partially covered pixel. */
 #map-viewport:not(.is-panning, .is-zooming) #active-map-img.is-covered-fit-preview { opacity: 0; filter: none; }
 #active-map-img,
-#map-viewport:not(.is-panning, .is-zooming) .map-sharp-layer.is-fit-picture {
+#map-viewport:not(.is-panning, .is-zooming) .map-fit-raster {
   filter: drop-shadow(0 8px 24px rgba(0,0,0,.55));
 }
+.map-fit-raster { position: absolute; pointer-events: none; }
+#map-viewport:not(.is-panning, .is-zooming) .map-sharp-layer.is-fit-picture image[data-map-tile-picture],
+#map-viewport:is(.is-panning, .is-zooming) .map-fit-raster { visibility: hidden; }
 /* In WebKit (the macOS app) the plate is its own compositor layer at all
    times. Without it the first frame of every zoom repainted the shadowed
    plate and the sharp tiles over it at the new scale, a 60-100 ms stall on

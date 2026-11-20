@@ -349,20 +349,25 @@ def test_wide_curved_fit_replaces_preview_only_after_complete_decode():
         }, setAttribute() {}, append() {}, appendChild() {}, replaceChildren() {},
         querySelectorAll: () => [], remove() {}};
       }
-      const frame = {left: 96, top: 126, width: 2440, height: 1188};
+      const frame = {left: 96.5, top: 126.25, width: 2440, height: 1188};
       const viewport = {left: 72, top: 48, width: 2488, height: 1370};
       const image = Object.assign(element(), {offsetLeft: frame.left, offsetTop: frame.top,
         offsetWidth: frame.width, offsetHeight: frame.height, complete: true, naturalWidth: frame.width,
         naturalHeight: frame.height, currentSrc: '/sheet', getBoundingClientRect: () => frame});
-      const stage = element();
+      const stage = Object.assign(element(), {getBoundingClientRect: () => viewport});
+      let canvas, draws = [], noCanvas = false;
+      const port = {getBoundingClientRect: () => viewport,
+        insertBefore(value, sibling) { if (sibling !== stage) throw Error('Fit raster must not be in the transformed stage');
+          canvas = value; }};
       const state = {mapZoom: 1};
       const callbacks = new Map();
       let finish;
       const decoded = new Promise(done => { finish = done; });
       let requests = 0, failing = false;
       const doc = {
-        getElementById: id => id === 'map-viewport' ? {getBoundingClientRect: () => viewport} : stage,
-        createElement: tag => Object.assign(element(), tag === 'img' ? {decode: () => decoded} : {}),
+        getElementById: id => id === 'map-viewport' ? port : stage,
+        createElement: tag => Object.assign(element(), tag === 'img' ? {decode: () => decoded} :
+          tag === 'canvas' ? {getContext: () => noCanvas ? null : {drawImage(_image, ...args) { draws.push(args); }}} : {}),
         createElementNS: element,
         addEventListener: (id, fn) => callbacks.set(id, fn),
         removeEventListener: id => callbacks.delete(id),
@@ -386,15 +391,22 @@ def test_wide_curved_fit_replaces_preview_only_after_complete_decode():
         const movedWhileDecoding = cover();
         await painter.render();
         const fit = cover();
+        const fitPixels = [canvas.width, canvas.height, canvas.style.left, canvas.style.top];
+        const fitOffset = draws[0].map(n=>Math.round(n*1e6)/1e6);
         const fitRequests = requests;
         callbacks.get('cartovox:map-moved')();
         const moved = cover();
+        const rasterHiddenOnMove = canvas.hidden;
         await painter.render();
         const fittedAgain = cover();
+        const drawCount = draws.length;
         const repeatedRequests = requests - fitRequests;
         failing = true; view.resolution.tiles.revision = 'new';
         await painter.render();
         const failed = cover();
+        failing = false; noCanvas = true; view.resolution.tiles.revision = 'no-canvas';
+        await painter.render();
+        const fallback = !cover() && canvas.hidden;
         painter.dispose();
         const batch = visibleTiles({plate:frame,viewport,zoom:1,dpr:1});
         const small = fullFitCoverage(batch,{...frame,width:1400},viewport,'equal-earth');
@@ -402,14 +414,18 @@ def test_wide_curved_fit_replaces_preview_only_after_complete_decode():
         const partial = fullFitCoverage({...batch,tiles:batch.tiles.slice(1)},frame,viewport,'equal-earth');
         const flat = fullFitCoverage(batch,frame,viewport,'equirectangular');
         console.log(JSON.stringify({pending,movedWhileDecoding,fit,moved,fittedAgain,repeatedRequests,failed,small,zoomed,partial,flat,
-          listeners:callbacks.size,disposed:cover(),fitRequests}));
+          listeners:callbacks.size,disposed:cover(),fitRequests,fitPixels,fitOffset,drawCount,
+          rasterHiddenOnMove,fallback}));
       })().catch(error=>{console.error(error);process.exit(1)});
     """
     result = subprocess.run(["node", "-e", script, str(module)], capture_output=True, text=True, check=True)
     assert json.loads(result.stdout) == {
         "pending": False, "movedWhileDecoding": False, "fit": True, "moved": False, "fittedAgain": True,
         "repeatedRequests": 0, "failed": False, "small": False, "zoomed": False,
-        "partial": False, "flat": False, "listeners": 0, "disposed": False, "fitRequests": 64}
+        "partial": False, "flat": False, "listeners": 0, "disposed": False, "fitRequests": 64,
+        "fitPixels": [2441, 1189, "24px", "78px"],
+        "fitOffset": [-0.691406, -0.910156, 307.382813, 299.320313],
+        "drawCount": 32, "rasterHiddenOnMove": True, "fallback": True}
 
 
 def test_a_map_not_yet_laid_out_is_unplaced_not_finished():
