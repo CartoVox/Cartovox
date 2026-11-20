@@ -125,3 +125,29 @@ def test_restarted_process_snapshot_is_exact_and_signed(tmp_path, monkeypatch):
         assert reads == ["terrain", "terrain"]
     finally:
         stage_checkpoint._clear_code_identity()
+
+
+def test_build_venv_links_do_not_disable_importable_stage_sources(tmp_path, monkeypatch):
+    _tree(tmp_path)
+    # A regular development checkout can have symlinked virtualenv
+    # libraries under desktop/.build. The AST resolver cannot import it.
+    generated = tmp_path / "desktop" / ".build"
+    generated.mkdir(parents=True)
+    external = tmp_path / "runtime-library"
+    external.mkdir()
+    try:
+        (generated / "lib64").symlink_to(external, target_is_directory=True)
+    except OSError:
+        pytest.skip("Directory symlinks unavailable")
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setattr(paths, "project_root", lambda: tmp_path)
+    checkpoint = stage_checkpoint._code_fingerprint
+    checkpoint.cache_clear()
+    try:
+        assert stage_checkpoint._process_stage_identity("terrain").startswith("stage-source-v1:terrain:")
+        # An importable symlink is still opaque. It must not get a narrowed key.
+        (tmp_path / "desktop" / "linked").symlink_to(external, target_is_directory=True)
+        checkpoint.cache_clear()
+        assert stage_checkpoint._process_stage_identity("terrain") == "unavailable-bytes-v2"
+    finally:
+        checkpoint.cache_clear()

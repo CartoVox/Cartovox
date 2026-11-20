@@ -395,7 +395,8 @@ def _file_digest(path: str) -> Optional[str]:
         return None
 
 
-def _source_content_identity(root: str, *, packages=("world",)) -> str:
+def _source_content_identity(root: str, *, packages=("world",),
+                             importable_only: bool = False) -> str:
     """A byte snapshot of the local Python packages and top-level helpers."""
     rows = []
 
@@ -409,7 +410,11 @@ def _source_content_identity(root: str, *, packages=("world",)) -> str:
         if package != "world" and not os.path.isdir(folder):
             continue
         for directory, dirs, files in os.walk(folder, onerror=unreadable):
-            dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+            # Stage resolution only follows Python module names. Generated
+            # checkout folders such as desktop/.build contain virtualenvs
+            # and their links, but are outside that source inventory.
+            dirs[:] = sorted(d for d in dirs if d != "__pycache__"
+                             and (not importable_only or d.isidentifier()))
             if any(os.path.islink(os.path.join(directory, name)) for name in dirs):
                 raise OSError("A linked source subtree has no qualified dependency closure")
             for name in sorted(files):
@@ -497,7 +502,7 @@ def _stage_inventory(root: str) -> str:
     # invalidate either checkpoint unless its reached bytes have changed.
     from .checkpoint_sources import LOCAL_PACKAGES
 
-    return _source_content_identity(root, packages=LOCAL_PACKAGES)
+    return _source_content_identity(root, packages=LOCAL_PACKAGES, importable_only=True)
 
 
 def _cached_stage_digest(path, secret: bytes, source: str) -> Optional[str]:
@@ -545,7 +550,9 @@ def _process_stage_identity(stage: str) -> str:
         except OSError:
             return f"stage-source-full-v1:{stage}:{world.__version__}:{snapshot}"
         try:
-            if snapshot != _source_content_identity(str(root), packages=LOCAL_PACKAGES):
+            current = _source_content_identity(str(root), packages=LOCAL_PACKAGES,
+                                               importable_only=True)
+            if snapshot != current:
                 return "unavailable-bytes-v2"
         except OSError:
             return "unavailable-bytes-v2"
