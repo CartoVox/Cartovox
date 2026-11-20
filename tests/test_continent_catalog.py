@@ -441,10 +441,8 @@ def _world_cells(world: str, lat, lon) -> np.ndarray:
     return np.asarray(row) * width + np.asarray(col)
 
 
-def _edge_ratio(changes, cells, mask) -> float:
-    """``changes(a, b)`` between side-by-side cells, averaged across world
-    cells' boundaries over the same within them (both cells in ``mask``):
-    one when nothing marks the world's cells, far above it for blocks."""
+def _edge_means(changes, cells, mask) -> tuple[float, float]:
+    """Mean changes across and within World cells, counting only masked pairs."""
     across, within = [], []
     for a, b in (((slice(None), slice(1, None)), (slice(None), slice(None, -1))),
                  ((slice(1, None), slice(None)), (slice(None, -1), slice(None)))):
@@ -454,7 +452,13 @@ def _edge_ratio(changes, cells, mask) -> float:
         within.append(value[both & (cells[a] == cells[b])])
     across, within = np.concatenate(across), np.concatenate(within)
     assert across.size > 50 and within.size > 50
-    return float(across.mean() / max(within.mean(), 1e-9))
+    return float(across.mean()), float(within.mean())
+
+
+def _edge_ratio(changes, cells, mask) -> float:
+    """One when nothing marks the World's cells, far above it for blocks."""
+    across, within = _edge_means(changes, cells, mask)
+    return across / max(within, 1e-9)
 
 
 def test_every_continent_and_region_view_has_a_key_that_is_what_it_draws(built):
@@ -533,29 +537,49 @@ def test_drainage_basins_are_the_maps_own(built):
 
 
 def test_a_region_biomes_view_has_no_world_cell_blocks(built):
-    """A region's Biomes tile changes colour across the world's cell
-    boundaries no more often than within its cells (no blocks), and its
-    classes follow its own ground: no longer one arc between world cells."""
+    """Inland biome boundaries follow finer ground across the World grid."""
     from world import region_views as rv
+
     world, rid = built["world"], built["rid"]
+    with np.load(os.path.join(world, "world_data.npz"), allow_pickle=False) as data:
+        world_biomes = data["biome_id"].ravel()
     plan, _record = rv._plan(world, rid, "standard")
     finest = plan["steps"][-1].frame
     pyramid = rv.pyramid(finest.w, finest.h)
     level = min(2, pyramid["max_level"])
-    ratios = []
+    names = rv._view_names("biomes", None)
+    maximum_excess = 0.025
+
+    def edges(rgb, cells, land):
+        rgb = rgb.astype(int)
+        return _edge_means(lambda a, b: np.abs(rgb[a] - rgb[b]).sum(axis=-1) > 24,
+                           cells, land)
+
     for x in range(2):
         window = rv.tile_window(finest.w, finest.h, level, x, 0)
         rows, cols = cv._pixel_cells(window)
         lat, lon = finest.lonlat_at(((cols + 0.5) / finest.w)[None, :],
                                     ((rows + 0.5) / finest.h)[:, None])
         cells = _world_cells(world, lat, lon)
+        sampled = rv._sampled(world, rid, "standard", plan, rows, cols, window["scale"],
+                              names, names)
         rgba = np.asarray(Image.open(io.BytesIO(
             rv.render_tile(world, rid, "standard", "biomes", level, x, 0))).convert("RGBA"))
-        rgb = rgba[..., :3].astype(int)
-        mask = rgba[..., 3] > 0
-        ratios.append(_edge_ratio(lambda a, b: (np.abs(rgb[a] - rgb[b]).sum(axis=-1) > 24)
-                                  .astype(float), cells, mask))
-    assert max(ratios) < 1.5, ratios
+        land = (rgba[..., 3] > 0) & (sampled["_signed"] > 0)
+        across, within = edges(rgba[..., :3], cells, land)
+        # Low within-cell jump rates can make a few natural crossings look
+        # large as a ratio. Measure the excess on World edges and require
+        # real biome transitions within cells.
+        assert within > 0.001 and across - within < maximum_excess, (x, across, within)
+
+        # Paint the same ground with nearest World-cell classes. The same
+        # detector must reject these coarse blocks even without a coast.
+        blocked = cv.colour("biomes", {**sampled, "biome_id": world_biomes[cells]},
+                            land, sampled["_shade"])
+        blocked_across, blocked_within = edges(
+            np.clip(blocked, 0, 255).astype(np.uint8), cells, land)
+        assert blocked_across - blocked_within >= maximum_excess, (x, blocked_across, blocked_within)
+
 
 
 def test_a_region_settlement_view_reads_its_own_places(built):
