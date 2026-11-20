@@ -619,6 +619,8 @@ since Delta V16.
   It is drawn on the World map and in Sharpen as I zoom, and never goes
   shallower or deeper than the simulated sea floor around each point, so
   no new land appears.
+- Illustrated continent sheets leave room for light and shadow in high snow,
+  so ridges still read in the Gallery preview and on the full sheet.
 
 - The map is drawn at your screen's real pixels. A map style zoomed in on
   a Retina laptop or a 2560-pixel screen is no longer drawn smaller and

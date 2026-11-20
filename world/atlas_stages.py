@@ -487,6 +487,7 @@ def stage_base_paint(fields: PlateFields, geometry: PlateGeometry,
     colours off (a plate whose author turned that layer off)."""
     from .atlas import (BIOME_NAMES, PAPER, PLATE_STYLE, SEA_DEEP, SEA_MID, SEA_SHALLOW,
                         _FALLBACK_PAINT, _paint_for, _soft)
+    from .biomes import BIOME_INDEX
     from .fantasy import FANTASY_COLOR
 
     up = resampler.up
@@ -505,7 +506,16 @@ def stage_base_paint(fields: PlateFields, geometry: PlateGeometry,
         for i, name in enumerate(BIOME_NAMES):
             m = (B == i) & L
             if m.any():
-                base[m] = _paint_for(name)
+                colour = _paint_for(name)
+                base[m] = colour
+                if (i == BIOME_INDEX["ice_cap"] and geometry.mode == "continent"
+                        and ground == "paint" and PLATE_STYLE["uphill"] > 0.0):
+                    # White upland ice needs room for warm highland paint
+                    # and the sun-facing slopes. Fade that headroom in with
+                    # height so low ice keeps its own light pigment.
+                    headroom = max(0.0, max(colour) - 225.0)
+                    upland = np.clip((E[m] - 400.0) / 1200.0, 0.0, 1.0)
+                    base[m] -= (headroom * upland)[:, None]
 
     sea = ~L
     dep = np.clip(-E / 4000.0, 0, 1)
