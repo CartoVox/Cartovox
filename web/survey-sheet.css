@@ -1223,10 +1223,10 @@ body {
 #app .composer-field select,
 #app .composer-field input:not([type=range]) { background-color: transparent; box-shadow: none; }
 .ui-tip { box-shadow: var(--tip-shadow); }
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) .context-nav-row .tab-btn.active { box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-ink) 27%, transparent), inset 0 0 0 1px var(--line-strong); }
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) #app .interaction-state,
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) #app .empty-state,
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) #app .workspace-empty-state { background-color: var(--bg-raised); }
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="lamplight-light"]) .context-nav-row .tab-btn.active { box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-ink) 27%, transparent), inset 0 0 0 1px var(--line-strong); }
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="lamplight-light"]) #app .interaction-state,
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="lamplight-light"]) #app .empty-state,
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="lamplight-light"]) #app .workspace-empty-state { background-color: var(--bg-raised); }
 }
 
 
@@ -1393,13 +1393,13 @@ body {
 }
 /* The lockup is painted twice, once for each surround, because the plate
    behind the gold belongs to the drawing. Each theme gets its own. */
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) #app .home-hero-logo {
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="lamplight-light"]) #app .home-hero-logo {
   content: url("brand-logo-light.png");
   filter: drop-shadow(0 10px 20px rgba(60, 46, 24, .35));
 }
 /* The header mark is painted the same way: the light plate on parchment, the
    dark plate everywhere else. */
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) .brand-mark img {
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="lamplight-light"]) .brand-mark img {
   content: url("app-icon-light-192.png");
 }
 }
@@ -1432,9 +1432,9 @@ body {
 }
 #app #dossier-content > .empty-state::before,
 #app #travel-results > .empty-state::before { width: 260px; height: 260px; opacity: .09; }
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) #app #world-empty-state::before,
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) #app #dossier-content > .empty-state::before,
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) #app #travel-results > .empty-state::before {
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="lamplight-light"]) #app #world-empty-state::before,
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="lamplight-light"]) #app #dossier-content > .empty-state::before,
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="lamplight-light"]) #app #travel-results > .empty-state::before {
   background-image: url("app-icon-light-192.png");
   opacity: .12;
 }
@@ -4194,8 +4194,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
    is: the instruments, scrims and text laid straight on it (#tab-studio
    aliases --ink to the dock's night inks) are drawn for dark ground, so
    Parchment Light keeps it too. Paper surrounds the stage, never under it.
-   The 1.0 identity previews (design-system.css) try a paper stage by day
-   and a ruled or dotted one, through --map-stage-art. */
+   Lamplight (design-system.css, the 1.0 default) is the exception: paper
+   by day, with a ruled grid on both through --map-stage-art. */
 #app #tab-studio .map-viewport { background: var(--map-canvas) var(--map-stage-art); }
 
 /* instrument fixes after the first render */
@@ -4471,8 +4471,10 @@ body { --graticule: none; }
 }
 #app [data-theme-preview="cartovox-dark"] .theme-swatch { --sw-desk: #090c12; --sw-sheet: #12161e; --sw-neat: rgba(214, 222, 235, .3); --sw-brass: #d6ad57; }
 #app [data-theme-preview="parchment-light"] .theme-swatch { --sw-desk: #e7dfd0; --sw-sheet: #f8f4ec; --sw-neat: rgba(60, 48, 28, .35); --sw-brass: #74550f; }
-#app [data-theme-preview="system"] .theme-swatch { --sw-desk: #090c12; --sw-sheet: #12161e; --sw-neat: rgba(214, 222, 235, .3); --sw-brass: #d6ad57; background: linear-gradient(90deg, #090c12 50%, #e7dfd0 50%); }
-#app [data-theme-preview="system"] .theme-swatch::before { background: linear-gradient(90deg, #12161e 50%, #f8f4ec 50%); }
+#app [data-theme-preview="lamplight-dark"] .theme-swatch { --sw-desk: #15120f; --sw-sheet: #1d1915; --sw-neat: rgba(220, 180, 102, .34); --sw-brass: #dcb466; }
+#app [data-theme-preview="lamplight-light"] .theme-swatch { --sw-desk: #e4d9c2; --sw-sheet: #f6efdf; --sw-neat: rgba(138, 104, 30, .5); --sw-brass: #5b3920; }
+#app [data-theme-preview="system"] .theme-swatch { --sw-desk: #15120f; --sw-sheet: #1d1915; --sw-neat: rgba(220, 180, 102, .34); --sw-brass: #dcb466; background: linear-gradient(90deg, #15120f 50%, #e4d9c2 50%); }
+#app [data-theme-preview="system"] .theme-swatch::before { background: linear-gradient(90deg, #1d1915 50%, #f6efdf 50%); }
 #app .theme-choice input:checked ~ .theme-swatch { border-color: var(--brass-line); }
 
 /* Advanced settings: groups are an index; counts are figures. */
@@ -4844,7 +4846,7 @@ html[data-motion="reduced"] #app .tab-view.active { animation: none; }
 /* A card is a plate lying on the sheet: a lit top edge, a shadow beneath,
    one tone lighter than the paper. Hover raises it a little further. */
 body { --lift-edge: rgba(255, 255, 255, .075); --lift-shadow: 0 1px 0 rgba(0, 0, 0, .5), 0 12px 26px -12px rgba(0, 0, 0, .8); --lift-shadow-hover: 0 1px 0 rgba(0, 0, 0, .5), 0 18px 34px -14px rgba(0, 0, 0, .85); }
-html:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) body { --lift-edge: rgba(255, 255, 255, .8); --lift-shadow: 0 1px 0 rgba(60, 48, 28, .16), 0 12px 26px -12px rgba(60, 48, 28, .38); --lift-shadow-hover: 0 1px 0 rgba(60, 48, 28, .16), 0 18px 34px -14px rgba(60, 48, 28, .45); }
+html:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="lamplight-light"]) body { --lift-edge: rgba(255, 255, 255, .8); --lift-shadow: 0 1px 0 rgba(60, 48, 28, .16), 0 12px 26px -12px rgba(60, 48, 28, .38); --lift-shadow-hover: 0 1px 0 rgba(60, 48, 28, .16), 0 18px 34px -14px rgba(60, 48, 28, .45); }
 #app .world-card,
 #app .create-choice,
 #app .candidate-card,

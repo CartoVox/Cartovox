@@ -379,12 +379,12 @@ class ThemeRecoveryTests(unittest.TestCase):
         self.assertEqual(result["ids"], ["good"],
                          "an unreadable saved theme must not survive the load")
 
-    def test_deleting_the_theme_in_use_returns_to_atlas_dark(self):
+    def test_deleting_the_theme_in_use_returns_to_the_default(self):
         module = (WEB / "app-settings.js").read_text(encoding="utf-8")
         block = code_between(module, "if (action === 'delete'",
                              "if (action === 'reset-draft'")
         self.assertIn("appliedCustomId === id", block)
-        self.assertIn("theme: 'cartovox-dark'", block)
+        self.assertIn("theme: 'system'", block)
 
     def test_a_draft_is_previewed_but_never_saved_until_applied(self):
         module = (WEB / "app-settings.js").read_text(encoding="utf-8")

@@ -176,29 +176,24 @@ def _root_block(source):
     return source[start:source.index("\n}", start)]
 
 
-#: Every built-in theme, as the selector that switches it on. CartoVox Dark is the
-#: base `:root`; anything else layers over it.
+#: Every built-in theme, as the selector that switches it on. Delta Dark
+#: (cartovox-dark) is the base `:root`; anything else layers over it,
+#: including Lamplight, the 1.0 default pair.
 THEME_SELECTORS = {
     "cartovox-dark": ":root {",
     "parchment-light": ':root[data-app-theme="parchment-light"]',
     "abyssal-cartographer": ':root[data-app-theme="abyssal-cartographer"]',
     "ember-forge": ':root[data-app-theme="ember-forge"]',
     "sage-observatory": ':root[data-app-theme="sage-observatory"]',
-    "v1-midnight-dark": ':root[data-app-theme="v1-midnight-dark"]',
-    "v1-midnight-light": ':root[data-app-theme="v1-midnight-light"]',
-    "v1-notebook-dark": ':root[data-app-theme="v1-notebook-dark"]',
-    "v1-notebook-light": ':root[data-app-theme="v1-notebook-light"]',
-    "v1-modern-dark": ':root[data-app-theme="v1-modern-dark"]',
-    "v1-modern-light": ':root[data-app-theme="v1-modern-light"]',
+    "lamplight-dark": ':root[data-app-theme="lamplight-dark"]',
+    "lamplight-light": ':root[data-app-theme="lamplight-light"]',
 }
 
-#: The 1.0 identity directions (preview only), as dark/light pairs. Each pair
-#: also shares one block -- its type, geometry and instruments -- which every
-#: measurement of either theme reads after the theme's own block.
+#: Theme pairs that share one block -- their type, geometry and
+#: instruments -- which every measurement of either theme reads after the
+#: theme's own block.
 DIRECTIONS = {
-    "midnight": ("v1-midnight-dark", "v1-midnight-light"),
-    "notebook": ("v1-notebook-dark", "v1-notebook-light"),
-    "modern": ("v1-modern-dark", "v1-modern-light"),
+    "lamplight": ("lamplight-dark", "lamplight-light"),
 }
 
 
@@ -574,13 +569,34 @@ class ParchmentLightTests(unittest.TestCase):
         self.assertLess(max(canvas), 250, "stark white was explicitly rejected")
 
 
-class IdentityDirectionTests(unittest.TestCase):
-    """The three 1.0 candidate looks (preview only, owner to choose).
+class LamplightTests(unittest.TestCase):
+    """Lamplight, the 1.0 default pair (owner, 2026-11-20).
 
     The dock rule above still holds in spirit: the instruments over the map
-    never follow the light/dark flip. What a direction may do is bring its
-    own dark for them, once, in the block both its themes share.
+    never follow the light/dark flip. What a pair may do is bring its own
+    dark for them, once, in the block both its themes share.
     """
+
+    #: Every surface the chrome paints, in either theme.
+    CHROME_SURFACES = ("--desk", "--sheet", "--sheet-2", "--sheet-3", "--sheet-4",
+                       "--well", "--map-canvas", "--dock-bg", "--dock-bg-sunken",
+                       "--dock-bg-raised", "--dock-bg-panel", "--dock-bg-hover",
+                       "--dock-bg-active")
+
+    def test_no_chrome_surface_leans_blue(self):
+        # Owner: the night theme must not be blue, because blue light keeps
+        # people who build worlds at night awake. Held for both themes so
+        # day and night stay one warm family.
+        for pair in DIRECTIONS.values():
+            for theme in pair:
+                tokens = _tokens(theme)
+                for token in self.CHROME_SURFACES:
+                    r, g, b = _rgb(tokens[token], tokens)
+                    self.assertLessEqual(b, min(r, g), f"{theme}: {token} leans blue")
+
+    def test_following_the_system_lands_on_lamplight(self):
+        source = (WEB / "app-settings.js").read_text(encoding="utf-8")
+        self.assertIn("prefersDark === false ? 'lamplight-light' : 'lamplight-dark'", source)
 
     def _block(self, theme):
         start = DESIGN.index(THEME_SELECTORS[theme])

@@ -38,16 +38,12 @@
   /* The allowed values, in one place. The inline first-paint bootstrap in
      index.html necessarily restates these — it runs before this file loads —
      so a test compares the two and fails if they drift apart. */
-  const THEMES = Object.freeze(['cartovox-dark', 'parchment-light', 'system',
+  /* Lamplight (1.0) is the default pair; Delta's look stays as Delta Dark
+     and Delta Light under its old ids, so a saved choice still opens it. */
+  const THEMES = Object.freeze(['lamplight-dark', 'lamplight-light', 'system',
+    'cartovox-dark', 'parchment-light',
     'abyssal-cartographer', 'ember-forge', 'sage-observatory']);
-  /* The 1.0 identity directions (design-system.css), previewed before one
-     becomes the default. Not a preference: Settings does not offer them and
-     nothing stores them; only `?theme_preview=<id>` in the address shows one,
-     for that page, over whatever theme is chosen. */
-  const PREVIEW_THEMES = Object.freeze(['v1-midnight-dark', 'v1-midnight-light',
-    'v1-notebook-dark', 'v1-notebook-light', 'v1-modern-dark', 'v1-modern-light']);
-  const LIGHT_THEMES = Object.freeze(['parchment-light', 'sage-observatory',
-    'v1-midnight-light', 'v1-notebook-light', 'v1-modern-light']);
+  const LIGHT_THEMES = Object.freeze(['lamplight-light', 'parchment-light', 'sage-observatory']);
   const LANGUAGES = Object.freeze(['en', 'de', 'fr', 'es', 'pt', 'pl']);
   const DENSITIES = Object.freeze(['comfortable', 'compact']);
   const TEXT_SCALES = Object.freeze([1, 1.1, 1.25]);
@@ -68,25 +64,21 @@
 
   /* Browser chrome follows the selected built-in palette. */
   const THEME_COLORS = Object.freeze({
+    'lamplight-dark': '#1d1915',
+    'lamplight-light': '#f6efdf',
     'cartovox-dark': '#131417',
     'parchment-light': '#f4ece0',
     'abyssal-cartographer': '#061820',
     'ember-forge': '#191511',
     'sage-observatory': '#f0ead8',
-    'v1-midnight-dark': '#0b1834',
-    'v1-midnight-light': '#f6efdf',
-    'v1-notebook-dark': '#1a1917',
-    'v1-notebook-light': '#f6f3eb',
-    'v1-modern-dark': '#1a2029',
-    'v1-modern-light': '#f5f7f9',
   });
 
   const DEFAULTS = Object.freeze({
     version: SCHEMA_VERSION,
     appearance: Object.freeze({
       // Follows the system's light or dark setting (1.0): a Mac in light
-      // mode opens on Parchment Light. With no preference known it
-      // resolves to CartoVox Dark (resolveTheme).
+      // mode opens on Lamplight Day. With no preference known it resolves
+      // to Lamplight Night (resolveTheme).
       theme: 'system',
       language: 'en',
       density: 'comfortable',
@@ -214,9 +206,9 @@
      it was read. */
   function resolveTheme(theme, prefersDark) {
     if (theme === 'system') {
-      return prefersDark === false ? 'parchment-light' : 'cartovox-dark';
+      return prefersDark === false ? 'lamplight-light' : 'lamplight-dark';
     }
-    return pick(THEMES, theme, 'cartovox-dark');
+    return pick(THEMES, theme, 'lamplight-dark');
   }
 
   function resolveMotion(motion, prefersReducedMotion) {
@@ -231,7 +223,7 @@
   }
 
   function themeColor(resolvedTheme) {
-    return THEME_COLORS[resolvedTheme] || THEME_COLORS['cartovox-dark'];
+    return THEME_COLORS[resolvedTheme] || THEME_COLORS['lamplight-dark'];
   }
 
   /* --- custom themes -----------------------------------------------------
@@ -425,7 +417,7 @@
       if (value) resolved[key] = value;
       else if (!tokens[key]) {
         notes.push(uiText('{key} was not given, so the {theme} value is used.',
-          { key, theme: uiText(base === 'light' ? 'Parchment Light' : 'CartoVox Dark') }));
+          { key, theme: uiText(base === 'light' ? 'Delta Light' : 'Delta Dark') }));
       }
     });
 
@@ -513,8 +505,7 @@
   function rootAttributes(preferences, system) {
     const prefs = normalize(preferences);
     const hints = system || {};
-    const resolved = pick(PREVIEW_THEMES, hints.previewTheme, null)
-      || resolveTheme(prefs.appearance.theme, hints.prefersDark);
+    const resolved = resolveTheme(prefs.appearance.theme, hints.prefersDark);
     return {
       'data-app-theme': resolved,
       'data-theme-choice': prefs.appearance.theme,
@@ -552,11 +543,6 @@
         ? !query('(prefers-color-scheme: light)').matches : undefined,
       prefersReducedMotion: query('(prefers-reduced-motion: reduce)')
         ? query('(prefers-reduced-motion: reduce)').matches : undefined,
-      previewTheme: (() => {
-        try {
-          return new win.URLSearchParams(win.location.search).get('theme_preview');
-        } catch (_error) { return null; }
-      })(),
     });
 
     function apply() {
@@ -1456,8 +1442,8 @@
       const note = doc.getElementById('app-theme-system-note');
       if (note) {
         note.textContent = prefs.appearance.theme === 'system'
-          ? t('Currently {theme}', { theme: t(controller.resolvedTheme() === 'parchment-light'
-            ? 'Parchment Light' : 'CartoVox Dark') })
+          ? t('Currently {theme}', { theme: t(controller.resolvedTheme() === 'lamplight-light'
+            ? 'Lamplight Day' : 'Lamplight Night') })
           : '';
       }
     }
@@ -1715,8 +1701,8 @@
           // The draft has to go too, or `previewDraft` immediately paints the
           // theme back on and the message becomes untrue.
           closeDraft();
-          controller.set({ appearance: { theme: 'cartovox-dark' } });
-          report(t('That theme was in use, so CartoVox Dark was restored.'));
+          controller.set({ appearance: { theme: 'system' } });
+          report(t('That theme was in use, so the default theme is back.'));
         } else {
           if (draft && draft.id === id) closeDraft();
           report(t('Theme deleted.'));
@@ -1969,7 +1955,6 @@
     CHANGE_EVENT,
     EXPLANATIONS,
     THEMES,
-    PREVIEW_THEMES,
     LANGUAGES,
     DENSITIES,
     TEXT_SCALES,

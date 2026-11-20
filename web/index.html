@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="atlas-session-token" content="__ATLAS_SESSION_TOKEN__">
   <title>CartoVox</title>
-  <meta name="theme-color" content="#131417">
+  <meta name="theme-color" content="#1d1915">
   <!-- Recovery must load with the document: another external script cannot
        report its own failed download. Keep its controls independent of the
        dashboard controllers and stylesheets. -->
@@ -34,11 +34,17 @@
     html[data-scene-world-return="pending"] #scene-return-loading {
       position: fixed; inset: 0; z-index: 1000;
       display: grid; place-items: center;
-      background: #131417; color: #f3eee5;
+      background: #1d1915; color: #f1e8d8;
       font: 600 16px/1.5 system-ui, sans-serif;
+    }
+    html[data-app-theme="lamplight-light"][data-scene-world-return="pending"] #scene-return-loading {
+      background: #f6efdf; color: #1f1912;
     }
     html[data-app-theme="parchment-light"][data-scene-world-return="pending"] #scene-return-loading {
       background: #f4ece0; color: #29231d;
+    }
+    html[data-app-theme="cartovox-dark"][data-scene-world-return="pending"] #scene-return-loading {
+      background: #131417;
     }
   </style>
   <script data-scene-return-bootstrap>
@@ -122,19 +128,15 @@
     (function () {
       'use strict';
       var KEY = 'cartovox.appPreferences.v1';
-      var THEMES = ['cartovox-dark', 'parchment-light', 'system', 'abyssal-cartographer', 'ember-forge', 'sage-observatory'];
+      var THEMES = ['lamplight-dark', 'lamplight-light', 'system', 'cartovox-dark', 'parchment-light', 'abyssal-cartographer', 'ember-forge', 'sage-observatory'];
       var DENSITIES = ['comfortable', 'compact'];
       var TEXT_SCALES = [1, 1.1, 1.25];
       var MOTIONS = ['system', 'reduced'];
       var UNIT_SYSTEMS = ['metric', 'imperial'];
       var EXPLANATIONS = ['folded', 'always'];
-      // The 1.0 identity directions: shown only by ?theme_preview=<id>, never stored.
-      var PREVIEW_THEMES = ['v1-midnight-dark', 'v1-midnight-light', 'v1-notebook-dark', 'v1-notebook-light', 'v1-modern-dark', 'v1-modern-light'];
       var THEME_COLORS = {
-        'cartovox-dark': '#131417',
-        'parchment-light': '#f4ece0', 'abyssal-cartographer': '#061820', 'ember-forge': '#191511', 'sage-observatory': '#f0ead8',
-        'v1-midnight-dark': '#0b1834', 'v1-midnight-light': '#f6efdf', 'v1-notebook-dark': '#1a1917',
-        'v1-notebook-light': '#f6f3eb', 'v1-modern-dark': '#1a2029', 'v1-modern-light': '#f5f7f9'
+        'lamplight-dark': '#1d1915', 'lamplight-light': '#f6efdf', 'cartovox-dark': '#131417',
+        'parchment-light': '#f4ece0', 'abyssal-cartographer': '#061820', 'ember-forge': '#191511', 'sage-observatory': '#f0ead8'
       };
       function pick(allowed, value, fallback) {
         for (var i = 0; i < allowed.length; i += 1) {
@@ -161,15 +163,11 @@
         }
       } catch (_error) { appearance = {}; }
 
-      var preview = null;
-      try {
-        preview = pick(PREVIEW_THEMES, new URLSearchParams(location.search).get('theme_preview'), null);
-      } catch (_error) { preview = null; }
       var choice = pick(THEMES, appearance.theme, 'system');
       var light = media('(prefers-color-scheme: light)');
-      var resolved = preview || (choice === 'system'
-        ? (light && light.matches ? 'parchment-light' : 'cartovox-dark')
-        : choice);
+      var resolved = choice === 'system'
+        ? (light && light.matches ? 'lamplight-light' : 'lamplight-dark')
+        : choice;
       var reduce = media('(prefers-reduced-motion: reduce)');
       var motion = pick(MOTIONS, appearance.motion, 'system');
 
@@ -187,8 +185,8 @@
         pick(UNIT_SYSTEMS, appearance.units, 'metric'));
       root.setAttribute('data-explanations',
         pick(EXPLANATIONS, appearance.explanations, 'folded'));
-      root.style.colorScheme = (resolved === 'parchment-light' || resolved === 'sage-observatory'
-        || /^v1-.*-light$/.test(resolved)) ? 'light' : 'dark';
+      root.style.colorScheme = (resolved === 'lamplight-light' || resolved === 'parchment-light'
+        || resolved === 'sage-observatory') ? 'light' : 'dark';
       try {
         var meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.setAttribute('content', THEME_COLORS[resolved]);

@@ -584,9 +584,9 @@ class PreferenceSchemaTests(unittest.TestCase):
         """)
         self.assertEqual(result["stored"], "system",
                          "a resolved value was written back over the choice")
-        self.assertEqual(result["dark"], "cartovox-dark")
-        self.assertEqual(result["light"], "parchment-light")
-        self.assertEqual(result["unknownSystem"], "cartovox-dark")
+        self.assertEqual(result["dark"], "lamplight-dark")
+        self.assertEqual(result["light"], "lamplight-light")
+        self.assertEqual(result["unknownSystem"], "lamplight-dark")
         self.assertEqual(result["fixed"], "parchment-light",
                          "a fixed choice must ignore the system preference")
 
@@ -617,7 +617,7 @@ class PreferenceSchemaTests(unittest.TestCase):
             }));
         """)
         self.assertEqual(result["attrs"], {
-            "data-app-theme": "parchment-light",
+            "data-app-theme": "lamplight-light",
             "data-theme-choice": "system",
             "data-ui-density": "compact",
             "data-text-scale": "1.1",
@@ -626,36 +626,32 @@ class PreferenceSchemaTests(unittest.TestCase):
             "data-explanations": "folded",
         })
         self.assertEqual(result["scheme"], "light")
-        self.assertEqual(result["color"], "#f4ece0")
+        self.assertEqual(result["color"], "#f6efdf")
 
-    def test_a_previewed_identity_theme_is_shown_but_never_a_preference(self):
-        # The 1.0 directions come only from ?theme_preview=<id>: they paint
-        # the page over the chosen theme, and a stored record naming one
-        # reads back as the default.
+    def test_delta_themes_stay_choosable_beside_the_lamplight_default(self):
+        # 1.0 makes Lamplight the default; an author who chose Delta's look
+        # (cartovox-dark / parchment-light) keeps it, and an id nobody
+        # publishes reads back as the default.
         result = _run_settings("""
-            const prefs = { appearance: { theme: 'cartovox-dark' } };
             process.stdout.write(JSON.stringify({
-                shown: settings.rootAttributes(prefs,
-                    { previewTheme: 'v1-modern-light' })['data-app-theme'],
-                choice: settings.rootAttributes(prefs,
-                    { previewTheme: 'v1-modern-light' })['data-theme-choice'],
-                unknown: settings.rootAttributes(prefs,
-                    { previewTheme: 'not-a-theme' })['data-app-theme'],
-                stored: settings.normalize(
+                delta: settings.rootAttributes(
+                    { appearance: { theme: 'cartovox-dark' } }, { prefersDark: false })['data-app-theme'],
+                deltaDay: settings.normalize(
+                    { appearance: { theme: 'parchment-light' } }).appearance.theme,
+                stale: settings.normalize(
                     { appearance: { theme: 'v1-midnight-dark' } }).appearance.theme,
-                scheme: settings.colorScheme('v1-notebook-light'),
-                night: settings.colorScheme('v1-notebook-dark'),
-                offered: settings.THEMES.filter(id => id.startsWith('v1-')),
-                previews: settings.PREVIEW_THEMES.length,
+                fresh: settings.defaults().appearance.theme,
+                scheme: settings.colorScheme('lamplight-light'),
+                night: settings.colorScheme('lamplight-dark'),
+                order: settings.THEMES.slice(0, 3),
             }));
         """)
-        self.assertEqual(result["shown"], "v1-modern-light")
-        self.assertEqual(result["choice"], "cartovox-dark")
-        self.assertEqual(result["unknown"], "cartovox-dark")
-        self.assertEqual(result["stored"], "system")
+        self.assertEqual(result["delta"], "cartovox-dark")
+        self.assertEqual(result["deltaDay"], "parchment-light")
+        self.assertEqual(result["stale"], "system")
+        self.assertEqual(result["fresh"], "system")
         self.assertEqual((result["scheme"], result["night"]), ("light", "dark"))
-        self.assertEqual(result["offered"], [], "Settings must not offer a preview theme")
-        self.assertEqual(result["previews"], 6)
+        self.assertEqual(result["order"], ["lamplight-dark", "lamplight-light", "system"])
 
 
 class FirstPaintBootstrapTests(unittest.TestCase):
@@ -726,15 +722,16 @@ class FirstPaintBootstrapTests(unittest.TestCase):
             return {value.strip().strip("'\"")
                     for value in body.split(",") if value.strip()}
 
-        for name in ("THEMES", "PREVIEW_THEMES", "DENSITIES", "TEXT_SCALES",
-                     "MOTIONS", "UNIT_SYSTEMS"):
+        for name in ("THEMES", "DENSITIES", "TEXT_SCALES", "MOTIONS",
+                     "UNIT_SYSTEMS"):
             self.assertEqual(
                 listed(self.bootstrap, name), listed(self.module, name),
                 f"{name} has drifted between the bootstrap and app-settings.js")
 
     def test_the_bootstrap_uses_the_same_key_and_colours_as_the_module(self):
         self.assertIn("'cartovox.appPreferences.v1'", self.bootstrap)
-        for theme in ("cartovox-dark", "parchment-light", "abyssal-cartographer",
+        for theme in ("lamplight-dark", "lamplight-light", "cartovox-dark",
+                      "parchment-light", "abyssal-cartographer",
                       "ember-forge", "sage-observatory"):
             colour = re.search(
                 rf"'{theme}': '(#[0-9a-f]{{6}})'", self.module).group(1)

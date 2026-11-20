@@ -3078,8 +3078,8 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
 /* Each tier's picture in the theme's own ink: the biome map on dark, the
    parchment style on light. */
 :where(body.create-workspace-ready) #tab-explorer .create-make-art > img.is-light { display: none; }
-:root:is([data-app-theme="parchment-light"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) :where(body.create-workspace-ready) #tab-explorer .create-make-art:has(> img.is-light) > img:not(.is-light) { display: none; }
-:root:is([data-app-theme="parchment-light"], [data-app-theme="v1-midnight-light"], [data-app-theme="v1-notebook-light"], [data-app-theme="v1-modern-light"]) :where(body.create-workspace-ready) #tab-explorer .create-make-art > img.is-light { display: block; }
+:root:is([data-app-theme="parchment-light"], [data-app-theme="lamplight-light"]) :where(body.create-workspace-ready) #tab-explorer .create-make-art:has(> img.is-light) > img:not(.is-light) { display: none; }
+:root:is([data-app-theme="parchment-light"], [data-app-theme="lamplight-light"]) :where(body.create-workspace-ready) #tab-explorer .create-make-art > img.is-light { display: block; }
 
 :where(body.create-workspace-ready) #tab-explorer .create-make-option > :not(input, .create-make-art),
 :where(body.create-workspace-ready) #tab-explorer .create-plate > span {
