@@ -16,6 +16,7 @@ from studio_routes.parsers import (
     BinaryResponse, FileResponse, JsonResponse, RouteResponse, error_text,
 )
 from studio_routes.request import resolve_world_directory
+from studio_routes.world_read_common import Query, document_snapshot_read
 from world.manifest import atomic_write_json, read_json
 
 
@@ -80,6 +81,13 @@ from studio_routes.large_maps import post_large_map_oblique, post_large_map_prev
 from world.ui_text import Text, error_body, sidecars
 
 
+@document_snapshot_read
+def _lore_catalogue(_world_id: str, world_dir: str, _query: Query,
+                    _params: Mapping[str, str]) -> JsonResponse:
+    from world.lore_scope import catalog, with_suggested_scopes
+    return JsonResponse(with_suggested_scopes(world_dir, catalog(world_dir, text=True)))
+
+
 def post_lore_import(_world_id: str, world_dir: str, body: Body,
                      _context: Context) -> JsonResponse:
     from world import lore_import
@@ -96,8 +104,7 @@ def post_lore_import(_world_id: str, world_dir: str, body: Body,
             result = lore_import.alias_index(world_dir)
         elif action == 'catalog':
             # The author's lore by category and what it applies to (world/lore_scope.py).
-            from world.lore_scope import catalog, with_suggested_scopes
-            result = with_suggested_scopes(world_dir, catalog(world_dir, text=True))
+            return _lore_catalogue(_world_id, world_dir, {}, {})
         elif action in ('templates', 'template-change'):
             from world import lore_templates
             result = (lore_templates.library(world_dir) if action == 'templates' else

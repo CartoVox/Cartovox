@@ -6,7 +6,9 @@ Codex. These check the storage (import review, record edits, notes written
 in the Lore editor) and every reader the fix promised: the catalog, the
 gazetteer's search and dossiers, the vault, and the player vault leaving it out.
 """
+from concurrent.futures import ThreadPoolExecutor
 import json
+from threading import Event
 import zipfile
 
 import pytest
@@ -284,3 +286,34 @@ def test_a_dossier_carries_its_own_timeline_from_the_canon_chronicle(world):
         "Year 312–314: A crown", f"Year 318: The pans burn", "The Salt Years: Renamed"]
     assert section["items"][1]["text"] == f"{name} loses its salt."
     assert not any(row["id"] == "chronicle" for row in build_gazetteer_entry(str(world), "realms:C1")["sections"])
+
+
+
+def test_catalogue_waits_for_a_project_save_then_reads_one_snapshot(world, monkeypatch):
+    from studio_routes.world_actions import post_lore_import
+    from world import document_lock
+
+    lock = document_lock.document_lock
+    waiting = Event()
+
+    def observe_lock(directory, *, timeout=0, shared=False):
+        # A nested short wait fails immediately if the catalogue forgot its
+        # snapshot. The actual unbounded wait still runs in the lock itself.
+        if timeout is None:
+            waiting.set()
+        return lock(directory, timeout=timeout, shared=shared)
+
+    monkeypatch.setattr(document_lock, "document_lock", observe_lock)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with lock(world):
+            read = pool.submit(post_lore_import, world.name, str(world), {"action": "catalog"}, {})
+            assert waiting.wait(3)
+            assert not read.done()
+            overrides = get_lore_overrides(str(world))
+            overrides["notes"]["lantern"] = "# The Lantern\n\nWestreach keeps the road."
+            save_lore_overrides(str(world), overrides)
+        response = read.result(timeout=5)
+    assert response.status == 200
+    row = by_title(response.body, "The Lantern")
+    assert row["suggested_scope"][0]["name"] == "Westreach"
+    assert "text" not in row
