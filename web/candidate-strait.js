@@ -71,7 +71,10 @@
       if (frame?.key !== next?.key && dialog()?.open) dialog().close();
       frame = next;
       trigger.hidden = !isCandidate;
-      trigger.disabled = !next;
+      const state = globalThis.AtlasInteractionState;
+      if (state) state.setDisabled(trigger, !next,
+        isCandidate ? 'Drawing the preview…' : 'Pick a candidate first');
+      else trigger.disabled = !next;
     }
 
     function point(event) {

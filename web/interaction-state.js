@@ -72,6 +72,7 @@
     'manuscript-book-select': 'No books yet. Start one with New book.',
     'manuscript-new-chapter': 'Start a book with New book first.',
     'candidate-seed-use-last': 'Run a match search first; this repeats its seeds.',
+    'btn-inspect-candidate-strait': 'Pick a candidate first',
     'chronicle-edit-era': 'Choose an era on the timeline first.',
     'chronicle-scale': 'This history has no dated years to read by yet.',
     'atlas-generate-region-frame': 'Turn on regional plates framed on hearths or natural regions first.',
