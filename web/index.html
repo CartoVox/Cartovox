@@ -6903,7 +6903,7 @@
                     <option value="publication" selected data-i18n="Publication">Publication</option>
                   </select>
                 </label>
-                <button type="submit" id="atlas-generate-submit" class="btn btn-primary btn-sm" disabled data-i18n="Generate selected sheets">Generate selected sheets</button>
+                <button type="submit" id="atlas-generate-submit" data-disabled-hint="Open a saved world first." class="btn btn-primary btn-sm" disabled data-i18n="Generate selected sheets">Generate selected sheets</button>
                 <p id="atlas-generate-status" class="side-note" role="status" aria-live="polite"></p>
               </form>
             </details>
@@ -7422,7 +7422,7 @@
                   <h2 id="campaign-board-heading" tabindex="-1" data-i18n="Plan sessions and arcs">Plan sessions and arcs</h2>
                 </div>
                 <div class="btn-row campaign-board-actions">
-                  <button type="button" id="campaign-board-add-lane" class="btn btn-ghost btn-sm" data-i18n="Add a lane">Add a lane</button>
+                  <button type="button" id="campaign-board-add-lane" data-disabled-hint="Open or create a campaign first." class="btn btn-ghost btn-sm" data-i18n="Add a lane">Add a lane</button>
                   <button type="button" id="campaign-board-download" class="btn btn-ghost btn-sm"
                           title="Every card, including the ones kept from the players" data-i18n-attrs="title"><span data-i18n="Download board (Markdown)">Download board (Markdown)</span></button>
                   <button type="button" id="campaign-board-close" class="icon-btn" data-panel-close
@@ -7877,7 +7877,7 @@
             </nav>
 
             <!-- Lore editor: author edits that survive regeneration -->
-            <details class="lore-editor" id="lore-editor">
+            <details class="lore-editor" id="lore-editor" data-disabled-hint="Open a saved world first.">
               <summary>
                 <span data-i18n="Lore editor">Lore editor</span>
                 <span class="badge" id="lore-editor-status" data-i18n="survives regeneration">survives regeneration</span>
@@ -11836,7 +11836,7 @@
   <script src="app-create-candidates.js" defer></script>
   <script src="app-formatting.js" defer></script>
   <template id="sketch-toolbar">
-    <div class="sketch-tools" hidden>
+    <div class="sketch-tools" data-disabled-hint="Loading sketches…" hidden>
       <label><span data-i18n="Sketch tool">Sketch tool</span>
         <select data-sketch-kind>
           <option value="pen" data-i18n="Freehand pen">Freehand pen</option>
