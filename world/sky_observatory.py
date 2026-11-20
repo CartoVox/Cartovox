@@ -30,7 +30,7 @@ IMPACT_FIELDS = {'lat': (-90, 90, 0), 'lon': (-180, 180, 0), 'radius_km': (1, 30
 DEFAULT = {'schema_version': VERSION, 'star_radius_solar': 1., 'primary_radius_km': 1737.4,
            'primary_node_deg': 0., 'primary_phase_deg': 0., 'magnetic_lat': 80.,
            'magnetic_lon': -72., 'activity': 2., 'star_seed': 0,
-           'moons': [], 'planets': [], 'impacts': [], 'constellation_names': []}
+           'moons': [], 'host_moons': [], 'planets': [], 'impacts': [], 'constellation_names': []}
 LAYERS = ('daylight', 'polar', 'aurora', 'eclipse', 'impacts', 'craters', 'stars')
 SUN_RADIUS_KM = 695700
 #: The impact history's crater states and their colours on the overview.
@@ -84,7 +84,7 @@ def clean(value):
     if out['star_seed'] != int(out['star_seed']):
         raise ValueError('Sky seed must be an integer')
     out['star_seed'] = int(out['star_seed'])
-    for kind, specs, limit in [('moons', MOON_FIELDS, 4), ('planets', PLANET_FIELDS, 6),
+    for kind, specs, limit in [('moons', MOON_FIELDS, 4), ('host_moons', MOON_FIELDS, 4), ('planets', PLANET_FIELDS, 6),
                                ('impacts', IMPACT_FIELDS, 64)]:
         rows = value.get(kind, [])
         if not isinstance(rows, list) or len(rows) > limit:
@@ -220,46 +220,49 @@ def bodies(cfg, setup, day):
     return sun, star_distance, moons, planet_mass, lon, tilt
 
 
-def screen(cfg, moons, mass):
+def screen(cfg, moons, mass, *, extended=False):
+    from .ui_text import Text
     hill = (cfg.orbital_distance_au * AU_KM * (1 - cfg.orbital_eccentricity)
             * (mass / (3 * cfg.star_mass_solar * SOLAR_MASS_EARTH)) ** (1 / 3))
     warnings = []
     if sum(m['mass_lunar'] for m in moons) * LUNAR_MASS_EARTH > .05 * mass:
-        warnings.append('Combined satellite mass is large; test-body approximation weak')
+        warnings.append(Text('Combined satellite mass challenges the test-body approximation.'))
     ordered = sorted(moons, key=lambda m: m['distance_km'])
     for m in ordered:
         # Fluid Roche limit rewritten using mass and radius ratios.
         roche = 2.44 * m['radius_km'] * (mass / (m['mass_lunar'] * LUNAR_MASS_EARTH)) ** (1 / 3)
-        if m['distance_km'] <= max(roche, cfg.radius_km + m['radius_km']):
-            warnings.append(m['name'] + ': intersects the planet or fluid Roche limit')
-        if m['distance_km'] >= .3 * hill:
-            warnings.append(m['name'] + ': outside conservative 0.3 Hill-radius screen')
+        if m['distance_km'] * (1 - m.get('eccentricity', 0)) <= max(roche, cfg.radius_km + m['radius_km']):
+            warnings.append(Text('{name} intersects the planet or fluid Roche limit.', name=m['name']))
+        if m['distance_km'] * (1 + m.get('eccentricity', 0)) >= .3 * hill:
+            warnings.append(Text('{name} exceeds the conservative Hill-radius screen.', name=m['name']))
         if m['mass_lunar'] * LUNAR_MASS_EARTH > .05 * mass:
-            warnings.append(m['name'] + ': large satellite mass; test-body approximation weak')
+            warnings.append(Text('{name} has enough mass to challenge the test-body approximation.', name=m['name']))
     for a, b in zip(ordered, ordered[1:]):
         mutual = ((a['distance_km'] + b['distance_km']) / 2
                   * ((a['mass_lunar'] + b['mass_lunar']) * LUNAR_MASS_EARTH / (3 * mass)) ** (1 / 3))
-        if b['distance_km'] - a['distance_km'] < 4 * mutual:
-            warnings.append(a['name'] + ' / ' + b['name']
-                            + ': closely spaced orbits need dynamical analysis')
+        if (b['distance_km'] * (1 - b.get('eccentricity', 0))
+                - a['distance_km'] * (1 + a.get('eccentricity', 0)) < 4 * mutual):
+            warnings.append(Text('{name} and {other} are closely spaced by the mutual Hill screen.',
+                                 name=a['name'], other=b['name']))
     # The moons run together, pulling on one another, with the star's tide
     # (world/moon_stability.py): what the screens cannot see one moon at a time.
     from .moon_stability import run
     nbody = run(moons, planet_mass_earth=mass, planet_radius_km=float(cfg.radius_km),
                 star_mass_solar=float(cfg.star_mass_solar), orbit_au=float(cfg.orbital_distance_au),
                 year_days=float(cfg.year_length_days) * float(cfg.day_length_hours) / 24.0,
-                tilt_deg=float(cfg.axial_tilt_deg), hill_km=hill)
+                tilt_deg=float(cfg.axial_tilt_deg), hill_km=hill, extended=extended)
+    screening_warnings = warnings.copy()
     for event in nbody['events']:
         warnings.append(f"Unstable set of moons: {event} within "
                         f"{max(nbody['simulated_days'], 0.1):g} days in an N-body run")
-    return dict(hill_radius_km=round(hill), warnings=warnings,
+    return dict(hill_radius_km=round(hill), warnings=warnings, screening_warnings=screening_warnings,
+                screening_messages=[warning.message() for warning in screening_warnings],
                 stability_verified=bool(moons) and nbody['stable'] and nbody['complete'],
                 n_body=nbody,
                 basis=f"Roche/Hill/mutual-spacing screens and an N-body run over "
                       f"{nbody['outer_orbits']:g} orbits of the outermost moon "
                       f"({nbody['simulated_days']:g} Earth days); not a proof of stability over "
-                      f"the system's age. Extra moons raise the tides of the next full build, "
-                      f"not its climate.")
+                      f"the system's age.")
 
 
 def local_angles(position, observer):

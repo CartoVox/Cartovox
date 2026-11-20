@@ -15,8 +15,11 @@
  const fields={moons:[['name','Name'],['mass_lunar','Mass (Moons)'],['radius_km','Radius (km)'],['distance_km','Orbit radius (km)'],['inclination_deg','Inclination (°)'],['node_deg','Ascending node (°)'],['phase_deg','Initial phase (°)'],['albedo','Albedo']],
  planets:[['name','Name'],['radius_earth','Radius (Earths)'],['distance_au','Orbit radius (AU)'],['phase_deg','Initial phase (°)'],['albedo','Albedo']],
  impacts:[['name','Name'],['lat','Latitude'],['lon','Longitude'],['radius_km','Radius (km)']]};
+ fields.host_moons=fields.moons;
  const defaults={moons:{name:'Moon',mass_lunar:.1,radius_km:800,distance_km:200000,inclination_deg:5,node_deg:0,phase_deg:0,albedo:.12},
  planets:{name:'Companion',radius_earth:1,distance_au:1.7,phase_deg:90,albedo:.3},impacts:{name:'Authored impact',lat:0,lon:0,radius_km:25}};
+ defaults.host_moons={...defaults.moons,distance_km:1_500_000};
+ const bodyLimits={moons:4,host_moons:4,planets:6,impacts:64};
  /* What the foot's Export writes: the catalogue as JSON, or a star chart
     drawn for print (world/star_chart.py). */
  const EXPORTS=[['catalogue','Sky catalogue (JSON)'],['north:png','Northern star chart (PNG)'],['north:svg','Northern star chart (SVG)'],
@@ -96,6 +99,7 @@
  function create(context={}){
   const doc=context.document,request=context.fetch,state=context.state||{},win=context.window||doc?.defaultView;
   let host,initialized=false,version=0,worldId=null,revision=null,draft=null,data=null,timer=null,returnFocus=null,playing=false,playEpoch=0,draftEpoch=0,saveVersion=0,stageObserver=null,calendar=null,calendarWorld=null,settle=null,earth=null,earthWorld=null,eclipses=null,eclipseWorld=null,discNight='';
+  let study=null,studyVersion=0;
   const listeners=[];const node=id=>doc?.getElementById(id);
   function listen(el,type,fn){if(el?.addEventListener){el.addEventListener(type,fn);listeners.push([el,type,fn]);}}
   function status(text){const el=node('sky-status');if(el)el.textContent=text;}
@@ -106,7 +110,7 @@
     ['star_radius_solar','Star radius (Suns)'],['primary_radius_km','Dominant moon radius (km)'],['primary_node_deg','Dominant moon node (°)'],['primary_phase_deg','Dominant moon phase (°)'],
     ['magnetic_lat','Magnetic pole latitude'],['magnetic_lon','Magnetic pole longitude'],['activity','Aurora activity scenario'],['star_seed','Sky seed']
    ];
-   node('sky-setup').innerHTML=`<div class="sky-fields">${settings.filter(([k])=>!data?.flat_sheet||k==='star_seed').map(([k,l])=>control(k,l,draft[k])).join('')}</div>`+Object.keys(fields).filter(()=>!data?.flat_sheet).map(kind=>`<fieldset><legend data-i18n="${escape({moons:'Additional moons',planets:'Companion planets',impacts:'Authored impact zones'}[kind])}">${escape(t({moons:'Additional moons',planets:'Companion planets',impacts:'Authored impact zones'}[kind]))}</legend>${draft[kind].map((row,index)=>`<div class="sky-body-row sky-fields" data-sky-kind="${kind}" data-sky-index="${index}">${fields[kind].map(([k,l])=>`<label><span data-i18n="${escape(l)}">${escape(t(l))}</span><input data-sky-body="${k}" type="${k==='name'?'text':'number'}" ${k==='name'?'maxlength="80"':'step="any"'} value="${escape(row[k])}"></label>`).join('')}<button type="button" class="btn btn-ghost btn-sm" data-sky-remove="${kind}" data-index="${index}" data-i18n="Remove">${escape(t('Remove'))}</button></div>`).join('')}<button type="button" class="btn btn-ghost btn-sm" data-sky-add="${kind}" data-i18n="Add" ${draft[kind].length>=({moons:4,planets:6,impacts:64}[kind])?'disabled':''}>${escape(t('Add'))}</button></fieldset>`).join('')+
+   node('sky-setup').innerHTML=`<div class="sky-fields">${settings.filter(([k])=>!data?.flat_sheet||k==='star_seed').map(([k,l])=>control(k,l,draft[k])).join('')}</div>`+Object.keys(fields).filter(kind=>!data?.flat_sheet&&(kind!=='host_moons'||data?.host)).map(kind=>`<fieldset><legend data-i18n="${escape({moons:'Additional moons',host_moons:'Moons of the giant host',planets:'Companion planets',impacts:'Authored impact zones'}[kind])}">${escape(t({moons:'Additional moons',host_moons:'Moons of the giant host',planets:'Companion planets',impacts:'Authored impact zones'}[kind]))}</legend>${(draft[kind]||[]).map((row,index)=>`<div class="sky-body-row sky-fields" data-sky-kind="${kind}" data-sky-index="${index}">${fields[kind].map(([k,l])=>`<label><span data-i18n="${escape(l)}">${escape(t(l))}</span><input data-sky-body="${k}" type="${k==='name'?'text':'number'}" ${k==='name'?'maxlength="80"':'step="any"'} value="${escape(row[k])}"></label>`).join('')}<button type="button" class="btn btn-ghost btn-sm" data-sky-remove="${kind}" data-index="${index}" data-i18n="Remove">${escape(t('Remove'))}</button></div>`).join('')}<button type="button" class="btn btn-ghost btn-sm" data-sky-add="${kind}" data-i18n="Add" ${(draft[kind]?.length||0)>=bodyLimits[kind]?'disabled':''}>${escape(t('Add'))}</button></fieldset>`).join('')+
     `<label><span data-i18n="Constellation names">${escape(t('Constellation names'))}</span><textarea id="sky-constellation-names" rows="3" maxlength="1000" data-i18n-attrs="placeholder" placeholder="${escape(t('One name per line'))}">${escape(draft.constellation_names.join('\n'))}</textarea></label>`;
   }
   /* The date in the world's own calendar: its moon's months when it has a
@@ -342,6 +346,56 @@
    if(data.flat_sheet&&!data.flat_sheet.inside)report.textContent=t('Outside the world');
    node('sky-warnings').textContent=data.screen.warnings.join(' · ');
    node('sky-limits').textContent=data.limits;
+   node('sky-moon-study').hidden=Boolean(data.flat_sheet||data.disc||(!data.host&&!data.moons.length));
+   if(study&&study.revision!==data.revision)resetStudy();
+   renderStudy();
+  }
+  function resetStudy(){
+   study=null;studyVersion++;node('sky-study-run').disabled=false;
+   node('sky-study-status').textContent='';node('sky-study-results').textContent='';
+  }
+  function studyFinding(event){
+   const [first,second]=event.names;
+   const name=first==='This world'?t('This world'):first;
+   if(event.kind==='roche')return t('{name} reaches the Roche or contact limit.',{name});
+   if(event.kind==='escape')return t('{name} crosses the model’s escape boundary.',{name});
+   if(event.kind==='collision')return t('{name} and {other} collide.',{name,other:second==='This world'?t('This world'):second});
+   return t('{name} leaves its starting orbital range.',{name});
+  }
+  function renderStudy(){
+   if(!study)return;
+   const numbers=value=>deviceNumber(value,{maximumFractionDigits:8});
+   const forcing=rows=>rows.map(row=>`<li>${escape(row.name)} · ${escape(row.tide_m===null?t('No separated-orbit estimate'):t('{tide} m tide range · {flux} W/m² reflected light',{tide:numbers(row.tide_m),flux:numbers(row.reflected_wm2)}))}</li>`).join('');
+   const frame=(title,result,rows)=>{
+    if(!result)return '';
+    const n=result.n_body;
+    const verdict=!n.stable?t('Disruption found'):n.complete?t('No disruption during the run'):t('No disruption before the step limit');
+    const length=t('{orbits} outer orbits of {target} requested · {days} Earth days',{orbits:numbers(n.outer_orbits),target:numbers(n.target_outer_orbits),days:numbers(n.simulated_days)});
+    const screen=t('Orbital screen: {count} warnings · Hill radius {radius} km',{count:result.screening_warnings.length,radius:numbers(result.hill_radius_km)});
+    return `<section class="sky-body-reading"><h3>${escape(t(title))}</h3><p>${escape(screen)}</p>`
+     +result.screening_warnings.map((warning,index)=>`<p class="side-note">${escape(globalThis.AtlasInterfaceLanguage?.say(result.screening_messages?.[index],warning)??warning)}</p>`).join('')
+     +`<p><strong>${escape(verdict)}</strong> · ${escape(length)}</p><ul>${n.findings.map(event=>`<li>${escape(studyFinding(event))}</li>`).join('')}${forcing(rows)}</ul></section>`;
+   };
+   const climate=study.host?.saved_climate;
+   const saved=climate?t('Host climate inputs: equatorial mean {near} W/m² facing the host and {far} W/m² on the far side · tidal heat {heat} W/m²',{
+    near:numbers(climate.near_side_equator_wm2),far:numbers(climate.far_side_equator_wm2),heat:numbers(climate.tidal_heating_wm2)}):'';
+   node('sky-study-results').innerHTML=frame('Moons orbiting this world',study.world,study.forcing)
+    +frame('Moons orbiting the giant host',study.host,study.host?.forcing||[])
+    +(saved?`<p>${escape(saved)}</p>`:'');
+  }
+  async function runStudy(){
+   if(!data||!host?.open)return;
+   const id=state.activeWorldId,stamp=data.revision,token=++studyVersion;
+   const button=node('sky-study-run'),statusLine=node('sky-study-status');
+   button.disabled=true;statusLine.textContent=t('Integrating saved orbits…');
+   try{
+    const response=await request(`/api/worlds/${encodeURIComponent(id)}/observatory?study=1`);
+    const body=await response.json();
+    if(token!==studyVersion||id!==state.activeWorldId||!host.open)return;
+    if(!response.ok||stamp!==body.revision||stamp!==data?.revision)throw Error();
+    study=body;renderStudy();statusLine.textContent=t('Orbital study complete.');
+   }catch(_error){if(token===studyVersion&&host.open)statusLine.textContent=t('The orbital study could not be completed.');}
+   finally{if(token===studyVersion)button.disabled=false;}
   }
   async function loadCalendar(id){
    if(calendarWorld===id)return;calendarWorld=id;calendar=null;
@@ -439,6 +493,7 @@
    // A place's Night sky here stands the observer there.
    if(Number.isFinite(Number(options.lat))&&Number.isFinite(Number(options.lon))){node('sky-lat').value=unsignedZero(Number(options.lat).toFixed(3));node('sky-lon').value=unsignedZero(Number(options.lon).toFixed(3));}
    if(node('sky-layer').value==='eclipse')loadEclipses();else renderEclipses();
+   resetStudy();node('sky-moon-study').hidden=true;
    draft=null;data=null;node('sky-report').textContent='';node('sky-warnings').textContent='';node('sky-setup').textContent='';
    translate();loadCalendar(state.activeWorldId);refresh(true);
   }
@@ -505,6 +560,13 @@
        <details id="sky-position"><summary>${escape(t('Exact position'))}</summary><div class="sky-fields"><label for="sky-lat"><span id="sky-lat-caption">${escape(t('Latitude'))}</span><input id="sky-lat" type="number" step="any" min="-90" max="90" value="0"></label><label for="sky-lon"><span id="sky-lon-caption">${escape(t('Longitude'))}</span><input id="sky-lon" type="number" step="any" min="-180" max="180" value="0"></label></div></details></div>
       <button id="sky-edit-constellations" type="button" class="btn btn-secondary btn-sm" hidden>${escape(t('Edit constellations'))}</button>
       <div id="sky-report"></div><p id="sky-warnings" class="side-note"></p>
+      <details id="sky-moon-study" hidden>
+       <summary data-i18n="Moon orbital study">Moon orbital study</summary>
+       <p data-i18n="Run a finite integration of the saved sky. It uses mutual gravity and a simplified stellar tide. The result covers only the reported time.">Run a finite integration of the saved sky. It uses mutual gravity and a simplified stellar tide. The result covers only the reported time.</p>
+       <button id="sky-study-run" type="button" class="btn btn-secondary btn-sm" data-i18n="Run orbital study">Run orbital study</button>
+       <p id="sky-study-status" class="side-note" role="status"></p><div id="sky-study-results"></div>
+       <p data-i18n="Tide readings are equilibrium ranges and reflected light assumes full phase. For a host sibling they use the closest possible orbital spacing. Saved climate is unchanged.">Tide readings are equilibrium ranges and reflected light assumes full phase. For a host sibling they use the closest possible orbital spacing. Saved climate is unchanged.</p>
+      </details>
       <section id="sky-eclipses" class="sky-eclipses" hidden><h3 id="sky-eclipses-title">${escape(t('This year’s eclipses'))}</h3><ol id="sky-eclipse-list"></ol></section>
       <details id="sky-earth"><summary>${escape(t('Compared with Earth'))}</summary><div id="sky-earth-body" class="sky-earth"></div></details>
       <details id="sky-setup-section"><summary>${escape(t('Sky setup'))}</summary><div id="sky-setup"></div><button id="sky-save" type="button" class="btn btn-primary">${escape(t('Save sky setup'))}</button></details>
@@ -531,6 +593,7 @@
     const day=String(Math.round(Number(d.day)||0));if(node('sky-day').value!==day){node('sky-day').value=day;refreshSoon();}});
    listen(node('sky-stage'),'click',placeObserver);
    if(win.ResizeObserver){stageObserver=new win.ResizeObserver(()=>{if(host.open&&node('sky-layer').value==='stars')drawStars();});stageObserver.observe(node('sky-stage'));}
+   listen(node('sky-study-run'),'click',runStudy);
    listen(node('sky-earth'),'toggle',()=>{if(node('sky-earth').open)loadEarth();});
    listen(node('sky-play'),'click',togglePlay);listen(node('sky-refresh'),'click',()=>{pause();refresh();});listen(node('sky-layer'),'change',()=>{pause();key();refresh();if(node('sky-layer').value==='eclipse')loadEclipses();else renderEclipses();});
    listen(node('sky-eclipses'),'click',event=>{const button=event.target.closest?.('[data-sky-eclipse]');if(button)showEclipse(Number(button.dataset.skyEclipse));});listen(node('sky-save'),'click',save);
@@ -540,7 +603,7 @@
     const row=e.closest?.('[data-sky-kind]');if(row&&e.dataset.skyBody)draft[row.dataset.skyKind][Number(row.dataset.skyIndex)][e.dataset.skyBody]=e.type==='number'?Number(e.value):e.value;
    });
    listen(node('sky-setup'),'click',event=>{if(!draft)return;const add=event.target.closest?.('[data-sky-add]'),remove=event.target.closest?.('[data-sky-remove]');
-    if(add){draftEpoch++;const k=add.dataset.skyAdd;if(draft[k].length>=({moons:4,planets:6,impacts:64}[k]))return;draft[k].push({...defaults[k],...(k==='impacts'?{lat:Number(node('sky-lat').value),lon:Number(node('sky-lon').value)}:{})});form();}
+    if(add){draftEpoch++;const k=add.dataset.skyAdd;draft[k]??=[];if(draft[k].length>=bodyLimits[k])return;draft[k].push({...defaults[k],...(k==='impacts'?{lat:Number(node('sky-lat').value),lon:Number(node('sky-lon').value)}:{})});form();}
     if(remove){draftEpoch++;draft[remove.dataset.skyRemove].splice(Number(remove.dataset.index),1);form();}
    });
    listen(node('sky-export'),'click',()=>{const what=node('sky-export-what')?.value||'catalogue';

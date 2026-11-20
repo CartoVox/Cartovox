@@ -56,3 +56,52 @@ def test_an_extra_moon_raises_the_coast_s_tide(tmp_path):
     assert after.stats["equilibrium_range_m"] > before.stats["equilibrium_range_m"]
     assert float(after.tidal_range_m.max()) > float(before.tidal_range_m.max())
     assert "extra_moon_equilibrium_range_m" not in before.stats
+
+
+def test_the_extended_run_reports_actual_horizon_and_collision_at_start():
+    import pytest
+
+    # A small companion on the same orbit must fail before evaluating a singular force.
+    twin = dict(MOON, name="Twin")
+    out = run([MOON, twin], extended=True, **EARTH)
+    assert out["steps"] == 0 and not out["stable"]
+    assert out["findings"] == [{"kind": "collision", "names": ["Moon", "Twin"]}]
+    # Limit the regression run while retaining the production target.
+    from world import moon_stability
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(moon_stability, "STUDY_STEPS", 120)
+        moon_stability._run.cache_clear()
+        out = run([dict(MOON, eccentricity=.1)], extended=True, **EARTH)
+        assert out["target_outer_orbits"] == 1000 and out["steps"] == 120
+        assert out["stable"] and not out["complete"]
+        assert 0 < out["outer_orbits"] < 1
+        moon_stability._run.cache_clear()
+
+
+def test_the_saved_exomoon_study_separates_siblings_and_preserves_climate(tmp_path, monkeypatch):
+    from world import moon_stability, moon_study
+
+    config = {"exomoon_enabled": True, "host_mass_jupiter": 1.0, "radius_km": 6300.,
+              "exomoon_distance_km": 900_000., "exomoon_eccentricity": .02,
+              "exomoon_inclination_deg": 8., "exomoon_sub_host_lon_deg": 63.0}
+    (tmp_path / "world_config.json").write_text(json.dumps(config))
+    np.savez(tmp_path / "world_data.npz", elevation=np.zeros((2, 4)))
+    sibling = dict(MOON, name="Ash", distance_km=1_400_000.)
+    scenario = sky_observatory.clean({"host_moons": [sibling]})
+    (tmp_path / sky_observatory.FILE).write_text(json.dumps(scenario))
+    before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+    calls = []
+    def fake_study(moons, **kwargs):
+        calls.append((moons, kwargs))
+        return dict(events=[], findings=[], stable=True, complete=False,
+                    outer_orbits=120., simulated_days=790., target_outer_orbits=1000)
+    monkeypatch.setattr(moon_stability, "run", fake_study)
+    result = moon_study.read(tmp_path)
+    host_orbits, inputs = calls[-1]
+    assert inputs["extended"] and inputs["planet_mass_earth"] > 300
+    assert [moon["name"] for moon in host_orbits] == ["This world", "Ash"]
+    assert host_orbits[0]["eccentricity"] == .02
+    assert result["host"]["forcing"][0]["reflected_wm2"] > 0
+    assert result["host"]["saved_climate"]["near_side_equator_wm2"] > 0
+    assert result["host"]["saved_climate"]["tidal_heating_wm2"] > 0
+    assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == before

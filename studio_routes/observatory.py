@@ -9,6 +9,9 @@ def get_observatory(_world_id: str, world_dir: str, query: QueryParams,
                     _params: Mapping[str, str]) -> JsonResponse:
     from world.sky_observatory import view
     try:
+        if query_value(query, 'study') == '1':
+            from world.moon_study import read
+            return JsonResponse(read(world_dir))
         return JsonResponse(view(world_dir, **{key:query_value(query,key,default) for key,default in
             [('day','0'),('hour','0'),('lat','0'),('lon','0'),('layer','daylight')]}))
     except FileNotFoundError as exc:

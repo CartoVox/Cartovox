@@ -1713,3 +1713,4 @@ since Delta V16.
 - Classifying the surface of a disc or region uses less working memory.
 - Campaign dates, City Builder controls, and title-based assistive labels update when you change the interface language.
 - Weather Year explains how heatwaves, gusts and the polar vortex are estimated from the world’s saved seasons.
+- Sky & planet can run a finite moon orbital study and compare the estimated tides and reflected light of moons around a giant host.
