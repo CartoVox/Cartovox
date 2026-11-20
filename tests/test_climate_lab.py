@@ -148,8 +148,22 @@ class MoisturePathTests(Fixture):
             fields["precip_recycled_source_mm"] = rain * 0.30
             fields["precip_unresolved_source_mm"] = rain * 0.05
             fields["moisture_unresolved_fraction"] = np.full(rain.shape, 0.05)
+            fields["land_evapotranspiration_mm"] = np.where(fields["land"], 120, 0)
+            fields["ocean_evaporation_mm"] = np.where(fields["land"], 0, 470)
             np.savez_compressed(path, **fields)
             out = lab.moisture_path(root, 20.0, 0.0)
+            fields["wind_u"] = np.zeros_like(rain)
+            fields["wind_v"] = np.zeros_like(rain)
+            np.savez_compressed(path, **fields)
+            calm = lab.moisture_path(root, 20.0, 0.0)
+        self.assertFalse(calm["available"])
+        self.assertEqual(calm["source_accounting"], out["source_accounting"])
+        self.assertEqual(sum(out["source_accounting"]["source_mm"].values()), 700)
+        self.assertTrue(out["upwind_evaporation_sites"])
+        for site in out["upwind_evaporation_sites"]:
+            self.assertEqual(site["evaporation_mm"], 470 if site["surface"] == "ocean" else 120)
+            self.assertTrue(any(point["latitude_deg"] == site["latitude_deg"] and
+                                point["longitude_deg"] == site["longitude_deg"] for point in out["path"]))
         accounting = out["source_accounting"]
         self.assertEqual(accounting["method"], "versioned_source_tracers")
         self.assertEqual(set(accounting["source_fraction"]),

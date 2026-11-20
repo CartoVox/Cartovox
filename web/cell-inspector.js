@@ -1217,18 +1217,40 @@
       function renderClimateContext(target, path, profile) {
         if (!target) return;
         const rows = [];
+        const location = site => `${decimalText(Math.abs(site.latitude_deg).toFixed(1))}°${site.latitude_deg >= 0 ? 'N' : 'S'} · `
+          + `${decimalText(Math.abs(site.longitude_deg).toFixed(1))}°${site.longitude_deg >= 0 ? 'E' : 'W'}`;
+        const rainDepth = value => displayUnit('precipitation-mm', value, currentUnits() === 'imperial' ? 2 : 1);
+        const reading = (label, value) => `<div class="cell-reading"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`;
+        const sources = path?.source_accounting?.source_mm;
+        if (sources) {
+          rows.push(`<h5>${escapeHtml(t('Annual rain by source'))}</h5>`);
+          rows.push(reading(t('From ocean evaporation'), rainDepth(sources.ocean)));
+          rows.push(reading(t('From water recycled over land'), rainDepth(sources.recycled)));
+          rows.push(reading(t('Source unresolved'), rainDepth(sources.unresolved)));
+        } else if (path?.source_accounting) {
+          rows.push(`<p class="cell-grid-note">${escapeHtml(t('This map has no saved rain-source measurements.'))}</p>`);
+        }
         if (path && path.available) {
           rows.push(`<div class="cell-reading"><span data-i18n="air arrives from">air arrives from</span>
             <strong>${escapeHtml(t('{bearing}° at {speed}', { bearing: Math.round(path.from_bearing_deg), speed: displayUnit('wind-ms', path.wind_speed_ms, 1) }))}</strong></div>`);
           rows.push(`<div class="cell-reading"><span data-i18n="crossed water">crossed water</span>
             <strong>${escapeHtml(t('{percent}% of the way', { percent: Math.round((path.ocean_fetch_share || 0) * 100) }))}</strong></div>`);
           if (path.shortfall_mm != null && path.shortfall_mm > 1) {
-            rows.push(`<div class="cell-reading"><span data-i18n="rain it gave up on the way">rain it gave up on the way</span>
-              <strong>${escapeHtml(displayUnit('precipitation-mm', path.shortfall_mm, currentUnits() === 'imperial' ? 1 : 0))}</strong></div>`);
+            const peak = path.wettest_on_path_location;
+            if (peak) rows.push(reading(t('Extra annual rain upwind at {coordinates}', { coordinates: location(peak) }), rainDepth(path.shortfall_mm)));
           }
           if (path.barrier_above_m > 1) {
             rows.push(`<div class="cell-reading"><span data-i18n="highest ground crossed">highest ground crossed</span>
               <strong>${escapeHtml(t('{height} above here', { height: displayUnit('length-m', path.barrier_above_m, 0) }))}</strong></div>`);
+          }
+        }
+        if (path?.upwind_evaporation_sites?.length) {
+          rows.push(`<h5>${escapeHtml(t('Possible sources along the wind path'))}</h5>`);
+          rows.push(`<p class="cell-grid-note">${escapeHtml(t('These places have the strongest evaporation sampled over sea and land along the annual wind direction. Their contribution to this cell is unknown.'))}</p>`);
+          for (const site of path.upwind_evaporation_sites) {
+            const coordinates = location(site);
+            const label = site.surface === 'ocean' ? t('Sea at {coordinates}', { coordinates }) : t('Land at {coordinates}', { coordinates });
+            rows.push(reading(label, rainDepth(site.evaporation_mm)));
           }
         }
         const byHeight = profile && profile.by_elevation;

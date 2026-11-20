@@ -168,57 +168,8 @@ def profiles(world_dir: str, latitude: float,
 # The moisture path
 # ---------------------------------------------------------------------------
 
-def moisture_path(world_dir: str, latitude: float, longitude: float,
-                  reach_km: float = UPWIND_REACH_KM) -> Dict[str, Any]:
-    """Where the air came from, and what it lost climbing to get here."""
-    fields = _read_fields(world_dir, (
-        "elevation", "land", "wind_u", "wind_v", "precip_annual",
-        "temp_annual", "sst_anomaly", "precip_ocean_source_mm",
-        "precip_recycled_source_mm", "precip_unresolved_source_mm",
-        "moisture_unresolved_fraction"))
-    elevation = np.asarray(fields["elevation"], dtype=float)
-    height, width = elevation.shape
-    row, column = _grid_position(latitude, longitude, elevation.shape)
-
-    from .config import load_saved_config
-    from .manifest import read_json
-    cfg, _report = load_saved_config(
-        read_json(os.path.join(world_dir, "world_config.json"), {}))
-    radius_km = float(getattr(cfg, "radius_km", 6100.0))
-
-    trace = trace_upwind(fields, row, column, radius_km, reach_km=reach_km)
-    if not trace.get("available"):
-        return {"schema_version": SCHEMA_VERSION, "available": False,
-                "note": trace.get("note", "No upwind path could be traced.")}
-
-    land = (np.asarray(fields["land"], dtype=bool) if "land" in fields
-            else elevation > 0.0)
-    precipitation = fields.get("precip_annual")
-    # Reversed so the path reads the way the air travelled: source first.
-    steps = list(reversed(trace.get("path") or []))
-    points = []
-    highest = -math.inf
-    wettest = None
-    for order, (r, c) in enumerate(steps):
-        here = float(elevation[r, c])
-        climbing = here > highest
-        highest = max(highest, here)
-        rain = (round(float(np.asarray(precipitation)[r, c]), 1)
-                if precipitation is not None else None)
-        # The wettest point on the way, not a sum: rainfall is millimetres
-        # per year at a place, and adding it across cells produces a number
-        # with no meaning — the first version reported 15,526 mm.
-        if rain is not None and (wettest is None or rain > wettest[0]):
-            wettest = (rain, here)
-        points.append({
-            "latitude_deg": round(_lat_of(int(r), height), 3),
-            "longitude_deg": round(_lon_of(int(c), width), 3),
-            "elevation_m": round(here, 1),
-            "over_water": not bool(land[r, c]),
-            "precip_mm": rain,
-            "climbing": bool(climbing),
-        })
-
+def _rain_sources(fields, row, column):
+    """Read the destination's saved tracer budget independently of its wind."""
     source_fields = {
         "ocean": fields.get("precip_ocean_source_mm"),
         "recycled": fields.get("precip_recycled_source_mm"),
@@ -230,7 +181,7 @@ def moisture_path(world_dir: str, latitude: float, longitude: float,
             for key, value in source_fields.items()
         }
         total = max(sum(source_mm.values()), 1e-12)
-        source_accounting = {
+        return {
             "method": "versioned_source_tracers",
             "source_mm": source_mm,
             "source_fraction": {
@@ -244,7 +195,7 @@ def moisture_path(world_dir: str, latitude: float, longitude: float,
             ),
         }
     else:
-        source_accounting = {
+        return {
             "method": "legacy_ocean_fetch",
             "source_mm": None,
             "source_fraction": None,
@@ -253,6 +204,72 @@ def moisture_path(world_dir: str, latitude: float, longitude: float,
                 "separate ocean, recycled, and unresolved moisture."
             ),
         }
+
+
+def moisture_path(world_dir: str, latitude: float, longitude: float,
+                  reach_km: float = UPWIND_REACH_KM) -> Dict[str, Any]:
+    """Read the saved rain sources and sample the annual upwind corridor."""
+    fields = _read_fields(world_dir, (
+        "elevation", "land", "wind_u", "wind_v", "precip_annual",
+        "temp_annual", "sst_anomaly", "precip_ocean_source_mm",
+        "precip_recycled_source_mm", "precip_unresolved_source_mm",
+        "ocean_evaporation_mm", "land_evapotranspiration_mm"))
+    elevation = np.asarray(fields["elevation"], dtype=float)
+    height, width = elevation.shape
+    row, column = _grid_position(latitude, longitude, elevation.shape)
+
+    from .config import load_saved_config
+    from .manifest import read_json
+    cfg, _report = load_saved_config(
+        read_json(os.path.join(world_dir, "world_config.json"), {}))
+    radius_km = float(getattr(cfg, "radius_km", 6100.0))
+
+    accounting = _rain_sources(fields, row, column)
+    trace = trace_upwind(fields, row, column, radius_km, reach_km=reach_km)
+    if not trace.get("available"):
+        return {"schema_version": SCHEMA_VERSION, "available": False, "source_accounting": accounting,
+                "note": trace.get("note", "No upwind path could be traced.")}
+
+    land = (np.asarray(fields["land"], dtype=bool) if "land" in fields
+            else elevation > 0.0)
+    precipitation = fields.get("precip_annual")
+    # Reversed so the path reads the way the air travelled: source first.
+    steps = list(reversed(trace.get("path") or []))
+    points = []
+    highest = -math.inf
+    wettest = None
+    source_sites = {}
+    for r, c in steps:
+        here = float(elevation[r, c])
+        climbing = here > highest
+        highest = max(highest, here)
+        rain = (round(float(np.asarray(precipitation)[r, c]), 1)
+                if precipitation is not None else None)
+        # The wettest point on the way, not a sum: rainfall is millimetres
+        # per year at a place, and adding it across cells produces a number
+        # with no meaning — the first version reported 15,526 mm.
+        if rain is not None and (wettest is None or rain > wettest[0]):
+            wettest = (rain, here, r, c)
+        # Annual wind gives a possible corridor. Evaporation is a measured
+        # local flux; it does not identify where a particular parcel began.
+        surface = "land" if land[r, c] else "ocean"
+        flux = fields.get("land_evapotranspiration_mm" if land[r, c] else "ocean_evaporation_mm")
+        if flux is not None:
+            value = float(flux[r, c])
+            if math.isfinite(value) and value > source_sites.get(surface, {}).get("evaporation_mm", 0):
+                source_sites[surface] = {
+                    "surface": surface, "latitude_deg": round(_lat_of(int(r), height), 3),
+                    "longitude_deg": round(_lon_of(int(c), width), 3), "evaporation_mm": value,
+                }
+        points.append({
+            "latitude_deg": round(_lat_of(int(r), height), 3),
+            "longitude_deg": round(_lon_of(int(c), width), 3),
+            "elevation_m": round(here, 1),
+            "over_water": not bool(land[r, c]),
+            "precip_mm": rain,
+            "climbing": bool(climbing),
+        })
+
 
     return {
         "schema_version": SCHEMA_VERSION,
@@ -263,10 +280,14 @@ def moisture_path(world_dir: str, latitude: float, longitude: float,
         "wind_speed_ms": trace["wind_speed_ms"],
         "reach_km": trace["reach_km"],
         "ocean_fetch_share": trace["ocean_fetch_share"],
-        "source_accounting": source_accounting,
+        "source_accounting": accounting,
+        "upwind_evaporation_sites": list(source_sites.values()),
         "net_climb_m": trace["net_climb_m"],
         "barrier_above_m": trace["barrier_above_m"],
         "wettest_on_path_mm": (round(wettest[0], 1) if wettest else None),
+        "wettest_on_path_location": ({"latitude_deg": round(_lat_of(int(wettest[2]), height), 3),
+                                     "longitude_deg": round(_lon_of(int(wettest[3]), width), 3)}
+                                    if wettest else None),
         "wettest_on_path_elevation_m": (round(wettest[1], 1)
                                         if wettest else None),
         "shortfall_mm": (
@@ -275,8 +296,7 @@ def moisture_path(world_dir: str, latitude: float, longitude: float,
         "path": points,
         "note": ("The path follows the model's own annual wind backwards. "
                  "The shortfall is how much more rain fell at the wettest "
-                 "point on the way than reaches here — the water the air "
-                 "gave up before arriving."),
+                 "point on the way than at this cell."),
     }
 
 
