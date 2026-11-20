@@ -199,6 +199,16 @@
   });
   window.addEventListener('hashchange', openHash);
   window.addEventListener('resize', paint);
+  const colorPreference = window.matchMedia('(prefers-color-scheme: dark)');
+  const appearance = node('appearance');
+  function applyAppearance() {
+    document.documentElement.dataset.mapTheme = appearance.value === 'system'
+      ? (colorPreference.matches ? 'atlas-dark' : 'atlas-light')
+      : appearance.value;
+  }
+  colorPreference.addEventListener('change', applyAppearance);
+  appearance.addEventListener('change', applyAppearance);
+  applyAppearance();
   node('map-legend').open = !window.matchMedia('(max-width: 760px)').matches;
   legend();
   search();

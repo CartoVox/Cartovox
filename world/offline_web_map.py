@@ -33,6 +33,7 @@ UI_TEXT = (
     "Fit map", "No matching places.", "No events to show.", "Show on map", "Made with CartoVox",
     "Offline web map", "Use the arrow keys to pan the map, plus or minus to zoom.",
     "Covered by campaign fog", "Overview", "World map",
+    "Appearance", "Follow system", "Atlas Day", "Atlas Dark",
 )
 
 

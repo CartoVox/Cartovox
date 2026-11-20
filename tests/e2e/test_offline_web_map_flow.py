@@ -38,9 +38,19 @@ def test_extracted_web_map_uses_only_its_own_folder(tmp_path, browser_engine, mo
         assert not errors
         assert requests and all(url.startswith(folder.as_uri() + "/") for url in requests)
 
-    with browser_engine.new_context(offline=True, viewport={"width": 390, "height": 844}) as context:
+    with browser_engine.new_context(offline=True, color_scheme="light",
+                                    viewport={"width": 390, "height": 844}) as context:
         page = context.new_page()
         page.goto((folder / "index.html").as_uri())
+        appearance = page.get_by_role("combobox", name="Appearance")
+        expect(appearance).to_have_value("system")
+        expect(page.locator("body")).to_have_css("background-color", "rgb(228, 217, 194)")
+        page.emulate_media(color_scheme="dark")
+        expect(page.locator("body")).to_have_css("background-color", "rgb(6, 8, 13)")
+        appearance.select_option("atlas-light")
+        expect(page.locator("body")).to_have_css("background-color", "rgb(228, 217, 194)")
+        appearance.select_option("atlas-dark")
+        expect(page.locator("body")).to_have_css("background-color", "rgb(6, 8, 13)")
         assert not page.locator("#map-legend").evaluate("details => details.open")
         search = page.locator("#search")
         bounds = search.bounding_box()

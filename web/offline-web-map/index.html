@@ -9,7 +9,16 @@
 <script src="viewer.js" defer></script>
 <header>
   <h1 id="title"></h1>
-  <label><span data-word="Layer"></span><select id="layer"></select></label>
+  <div class="view-options">
+    <label><span data-word="Layer"></span><select id="layer"></select></label>
+    <label><span data-word="Appearance"></span>
+      <select id="appearance">
+        <option value="system" data-word="Follow system"></option>
+        <option value="atlas-light" data-word="Atlas Day"></option>
+        <option value="atlas-dark" data-word="Atlas Dark"></option>
+      </select>
+    </label>
+  </div>
 </header>
 <main>
   <section id="map-workspace">

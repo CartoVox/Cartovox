@@ -1,30 +1,40 @@
 :root {
   color-scheme: dark;
-  --background: #11151b;
-  --panel: #1c242d;
-  --ink: #f4eee0;
-  --quiet: #bdc5cc;
-  --line: #49545e;
-  --gold: #f2c976;
+  --background: #06080d;
+  --panel: #0d0f15;
+  --ink: #e9ecf1;
+  --quiet: #b6bdc9;
+  --line: #58616d;
+  --accent: #d6ad57;
   font: 16px/1.45 system-ui, sans-serif;
+}
+:root[data-map-theme="atlas-light"] {
+  color-scheme: light;
+  --background: #e4d9c2;
+  --panel: #f6efdf;
+  --ink: #1b1c24;
+  --quiet: #3d3f4b;
+  --line: #786f5b;
+  --accent: #2a3d6a;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--background); color: var(--ink); }
 header, main { max-width: 1620px; margin-inline: auto; padding: 1rem; }
 header { display: flex; gap: 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.view-options { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
 h1 { margin: 0; font: 2rem Georgia, serif; }
 h2, h3 { margin-block-start: 0; }
 main { display: grid; grid-template-columns: minmax(0, 3fr) minmax(16rem, 1fr); gap: 1rem; }
 aside { min-width: 0; padding: 1rem; background: var(--panel); border: 1px solid var(--line); }
 button, select, input { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); padding: .36rem .62rem; border-radius: .2rem; }
 button, summary, select { cursor: pointer; }
-:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 label { display: grid; gap: .25rem; }
 .map-tools { display: flex; gap: .4rem; margin-bottom: .5rem; }
 #map { position: relative; overflow: hidden; aspect-ratio: 2 / 1; touch-action: none; cursor: grab; background: var(--panel); }
 #map:active { cursor: grabbing; }
 #tiles img { position: absolute; pointer-events: none; }
-#pin { position: absolute; z-index: 1; transform: translate(-50%, -50%); color: var(--background); background: var(--gold); max-width: 80%; }
+#pin { position: absolute; z-index: 1; transform: translate(-50%, -50%); color: var(--background); background: var(--accent); max-width: 80%; }
 #places { list-style: none; padding: 0; max-height: 15rem; overflow-y: auto; }
 #places button { width: 100%; text-align: left; margin-bottom: .2rem; }
 #place { border-top: 1px solid var(--line); padding-top: .75rem; overflow-wrap: anywhere; }
