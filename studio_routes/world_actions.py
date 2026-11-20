@@ -810,6 +810,18 @@ def post_render_studio_decorate_seas(_world_id: str, world_dir: str, body: Body,
     return JsonResponse({"strokes": strokes})
 
 
+def post_render_flyover(_world_id: str, world_dir: str, body: Body, _context: Context) -> RouteResponse:
+    from world import render_flyover
+    fmt = str(body.get("format", "webp"))
+    try:
+        result = render_flyover.export(world_dir, str(body.get("name") or ""), body.get("points"), fmt)
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    return BinaryResponse(result, render_flyover.FORMATS[fmt], cache_control="no-store")
+
+
 def post_render_studio_oblique(_world_id: str, world_dir: str, body: Body,
                                _context: Context) -> JsonResponse:
     """Tilt a finished render and report what the camera did.
@@ -1645,6 +1657,8 @@ WORLD_ACTION_ROUTES = (
                  "render-studio/preview-layers", post_render_studio_preview_layers),
     _world_route("/api/worlds/{world_id}/render-studio/decorate-seas",
                  "render-studio/decorate-seas", post_render_studio_decorate_seas),
+    _world_route("/api/worlds/{world_id}/render-studio/flyover",
+                 "render-studio/flyover", post_render_flyover),
     _world_route("/api/worlds/{world_id}/render-studio/oblique",
                  "render-studio/oblique", post_render_studio_oblique),
     _world_route("/api/worlds/{world_id}/large-map/preview",

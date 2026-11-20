@@ -103,7 +103,109 @@
         if (current()) node('stage').setAttribute('aria-busy', 'false');
       }
     }
+    let flightUrl = null;
+    let flightVersion = 0;
+    const paths = new Map();
+    let cursor = {x: 0.5, y: 0.5};
+
+    function clearFlight() {
+      flightVersion++;
+      if (flightUrl) urls.revokeObjectURL(flightUrl);
+      flightUrl = null;
+      const img = node('flight-preview');
+      if (img) { img.hidden = true; img.removeAttribute('src'); }
+    }
+    function flightStops() {
+      const key = keyFor(active.world, active.entry);
+      if (!paths.has(key)) paths.set(key, []);
+      return paths.get(key);
+    }
+    function paintStops() {
+      if (!active || !node('flight')?.open) return;
+      const points = flightStops();
+      node('flight-stops').replaceChildren(...[...points, cursor].map((p, i) => {
+        const marker = doc.createElement('i');
+        marker.style.left = (p.x * 100) + '%';
+        marker.style.top = (p.y * 100) + '%';
+        marker.textContent = i === points.length ? '+' : String(i + 1);
+        return marker;
+      }));
+      node('flight-undo').disabled = !points.length;
+      node('flight-play').disabled = node('flight-save').disabled = points.length < 2;
+      node('flight-status').textContent = uiText('Camera stops: {count}/8', {count: points.length});
+    }
+    function addStop() {
+      const points = flightStops();
+      if (points.length === 8) return;
+      points.push({...cursor, pitch: values().pitch, zoom: Number(node('flight-zoom').value)});
+      clearFlight();
+      paintStops();
+    }
+    async function fly(download) {
+      if (!active || flightStops().length < 2) return;
+      const session = active;
+      const revision = generation;
+      clearFlight();
+      const version = flightVersion;
+      const current = () => matches(session, revision) && flightVersion === version;
+      const format = download ? node('flight-format').value : 'webp';
+      node('flight-play').disabled = node('flight-save').disabled = true;
+      node('flight-status').textContent = uiText('Drawing the tilted terrain…');
+      try {
+        const response = await request(`/api/worlds/${encodeURIComponent(active.world)}/render-studio/flyover`, {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({name: active.entry.name, points: flightStops(), format}),
+        });
+        if (!response.ok) {
+          const body = await response.json();
+          throw new Error(globalThis.AtlasInterfaceLanguage?.say?.(body.i18n?.error, body.error)
+            || body.error || uiText('The tilted view could not be drawn.'));
+        }
+        const blob = await response.blob();
+        if (!current()) return;
+        flightUrl = urls.createObjectURL(blob);
+        if (download) {
+          const a = doc.createElement('a');
+          a.href = flightUrl; a.download = session.entry.name + '-flyover.' + format; a.click();
+        } else {
+          node('flight-preview').src = flightUrl;
+          node('flight-preview').hidden = false;
+        }
+        paintStops();
+      } catch (error) {
+        if (current()) { paintStops(); node('flight-status').textContent = error.message; }
+      }
+    }
+    function initFlight() {
+      listen(node('flight'), 'toggle', () => {
+        if (!active || !node('flight').open) return;
+        node('flight-art').src = `/api/worlds/${encodeURIComponent(active.world)}/render-studio/view?name=${encodeURIComponent(active.entry.name)}`;
+        paintStops();
+      });
+      listen(node('flight-map'), 'click', event => {
+        if (!active) return;
+        if (event.detail) {
+          const r = node('flight-art').getBoundingClientRect();
+          if (!r.width || !r.height) return;
+          const clamp = x => Math.max(0, Math.min(1, x));
+          cursor = {x: clamp((event.clientX-r.left)/r.width), y: clamp((event.clientY-r.top)/r.height)};
+        }
+        addStop();
+      });
+      listen(node('flight-map'), 'keydown', event => {
+        const delta = {ArrowLeft: [-1,0], ArrowRight: [1,0], ArrowUp: [0,-1], ArrowDown: [0,1]}[event.key];
+        if (!delta) return;
+        event.preventDefault(); event.stopPropagation();
+        cursor = {x: Math.min(1, Math.max(0, cursor.x + delta[0]*0.05)),
+                  y: Math.min(1, Math.max(0, cursor.y + delta[1]*0.05))};
+        paintStops();
+      });
+      listen(node('flight-undo'), 'click', () => { flightStops().pop(); clearFlight(); paintStops(); });
+      listen(node('flight-play'), 'click', () => fly(false));
+      listen(node('flight-save'), 'click', () => fly(true));
+    }
     function closed() {
+      clearFlight();
       const opener = active?.opener;
       generation += 1; active = null; busy = false; releaseImage();
       if (opener?.isConnected) opener.focus({preventScroll: true});
@@ -112,6 +214,9 @@
     function open(entry, opener) {
       if (!entry?.tiltable || !state.activeWorldId || !node('dialog')) return;
       generation += 1; releaseImage(); busy = false;
+      clearFlight();
+      cursor = {x: 0.5, y: 0.5};
+      if (node('flight')) node('flight').open = false;
       active = {world: state.activeWorldId, entry, opener};
       apply(remembered.get(keyFor(active.world, entry)) || DEFAULTS);
       node('name').textContent = entry.title || entry.name;
@@ -123,6 +228,7 @@
     }
     function init() {
       if (listeners.length || !node('dialog')) return;
+      initFlight();
       for (const key of Object.keys(DEFAULTS)) listen(node(key), 'input', sync);
       listen(node('upright'), 'change', sync);
       listen(node('sky'), 'change', sync);
@@ -133,7 +239,7 @@
       listen(node('dialog'), 'keydown', event => {
         if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
         if (event.key !== 'Tab') return;
-        const items = [...node('dialog').querySelectorAll('button:not(:disabled),input,a[href],summary')]
+        const items = [...node('dialog').querySelectorAll('button:not(:disabled),input,select,a[href],summary')]
           .filter(item => !item.hidden && item.getClientRects().length);
         const first = items[0], last = items[items.length - 1];
         if (event.shiftKey && doc.activeElement === first) { event.preventDefault(); last.focus(); }
@@ -148,6 +254,7 @@
       });
     }
     function dispose() {
+      clearFlight();
       generation += 1; active = null; busy = false; releaseImage();
       node('dialog')?.close();
       for (const [target, type, handler] of listeners.splice(0)) target.removeEventListener(type, handler);

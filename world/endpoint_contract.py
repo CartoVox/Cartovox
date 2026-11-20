@@ -473,7 +473,7 @@ READ_COMPUTE_SUFFIXES = (
     "/feature-route-operation", "/feature-terrain-operation",
     "/feature-keep-operation",
     "/nation-brief/check", "/nation-operation", "/nations/preview", "/river-line-check",
-    "/render-studio/editable-terrain",
+    "/render-studio/flyover", "/render-studio/editable-terrain",
     "/render-studio/plan", "/sculpt-preview", "/sculpt-measure", "/sculpt-quick-look",
     "/sculpt-review", "/continent-sculpt", "/region-sculpt",
     "/tester-report/preview", "/travel/route", "/travel/roll", "/travel/itinerary",

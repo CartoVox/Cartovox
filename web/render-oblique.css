@@ -53,3 +53,26 @@
   #oblique-dialog .oblique-settings { gap: var(--space-3); }
 }
 }
+
+@layer workspaces {
+#oblique-flight-map {
+  display: block;
+  position: relative;
+  width: min(100%, 36rem);
+  padding: 0;
+  cursor: crosshair;
+}
+#oblique-flight-art, #oblique-flight-preview { display: block; width: 100%; }
+#oblique-flight-preview[hidden] { display: none; }
+#oblique-flight-stops i {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--sheet);
+  color: var(--ink);
+  border: 1px solid currentColor;
+  min-width: 1.4em;
+  text-align: center;
+  pointer-events: none;
+}
+}

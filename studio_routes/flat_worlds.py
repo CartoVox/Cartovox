@@ -347,7 +347,7 @@ RENDER_TOOLS = frozenset({"render-studio/view", "render-studio/job", "render-stu
                           "render-studio/oblique"})
 RENDER_ACTIONS = frozenset({"render-studio/plan", "render-studio/preview",
                             "render-studio/preview-layers", "render-studio/oblique",
-                            "render-studio/decorate-seas", "render-studio/editable-terrain"})
+                            "render-studio/decorate-seas", "render-studio/editable-terrain", "render-studio/flyover"})
 RENDER_READS = frozenset({"render-studio/feature-labels"})
 
 #: The atlas on a flat world (section 13 of docs/design/flat-worlds.md):

@@ -496,6 +496,7 @@ since Delta V16.
 - Share a world as a web map with zoomable layers, a searchable Compendium
   and a timeline. Unzip it and open index.html offline. The player copy
   follows the campaign’s reveals and fog.
+- Place camera stops on a Render Studio map to preview a terrain flyover or export it as animated WebP, PNG frames or MP4.
 - Inspect a cell’s rain to see how much came from sea, recycled land water or an unresolved source, and where evaporation was strongest along the upwind path.
 - At close zoom, Biomes draws fewer straight steps along reef and shelf
   boundaries, including when you use Sharpen.

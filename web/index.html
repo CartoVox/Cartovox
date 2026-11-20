@@ -11335,6 +11335,22 @@
         <p class="oblique-note" data-i18n="Uses this saved bundle&#x27;s colours and layers. Change the artwork in Render Studio and draw a new bundle to use a different look.">Uses this saved bundle's colours and layers. Change the artwork in Render Studio and draw a new bundle to use a different look.</p>
       </aside>
     </div>
+    <details id="oblique-flight">
+      <summary data-i18n="Cinematic flyover">Cinematic flyover</summary>
+      <p id="oblique-flight-help" data-i18n="Choose two to eight positions on the map. Each stop uses the current camera tilt and zoom. Arrow keys move the cursor; Enter adds a stop.">Choose two to eight positions on the map. Each stop uses the current camera tilt and zoom. Arrow keys move the cursor; Enter adds a stop.</p>
+      <label><span data-i18n="Camera zoom">Camera zoom</span> <input type="range" id="oblique-flight-zoom" min="1" max="5" step="0.25" value="2"></label>
+      <button type="button" id="oblique-flight-map" aria-label="Camera path" data-i18n-attrs="aria-label" aria-describedby="oblique-flight-help">
+        <img id="oblique-flight-art" alt=""><span id="oblique-flight-stops"></span>
+      </button>
+      <div class="btn-row">
+        <button type="button" class="btn btn-sm" id="oblique-flight-undo" data-i18n="Remove last stop">Remove last stop</button>
+        <button type="button" class="btn btn-sm" id="oblique-flight-play" data-i18n="Preview flyover">Preview flyover</button>
+        <select aria-label="Export format" data-i18n-attrs="aria-label" id="oblique-flight-format"><option value="webp">WebP</option><option value="zip">PNG (ZIP)</option><option value="mp4">MP4</option></select>
+        <button type="button" class="btn btn-sm" id="oblique-flight-save" data-i18n="Export flyover">Export flyover</button>
+      </div>
+      <p role="status" id="oblique-flight-status"></p>
+      <img id="oblique-flight-preview" alt="Cinematic flyover" data-i18n-attrs="alt" hidden>
+    </details>
     <footer class="oblique-foot">
       <p id="oblique-status" role="status"></p>
       <div class="btn-row"><button type="button" id="oblique-map" class="btn btn-secondary btn-sm" disabled data-i18n="View on map">View on map</button><a id="oblique-download" class="btn btn-ghost btn-sm" hidden data-i18n="Save PNG">Save PNG</a></div>

@@ -723,3 +723,23 @@ def test_the_route_stands_names_up_only_when_asked(world, tmp_path):
     assert lying.status == standing.status == 200
     assert 'upright_labels' not in lying.body
     assert standing.body['upright_labels']['standing'] >= 1
+
+
+def test_flyover_exports_the_first_and_last_terrain_cameras(world, tmp_path, monkeypatch):
+    import io
+    import zipfile
+    from world import render_flyover
+    bundle = tmp_path / "flight"
+    rs.render(world, str(bundle), resolution=256, layers=LAYERS)
+    monkeypatch.setattr(rs, "resolve_render", lambda *_: str(bundle))
+    points = [dict(x=.25, y=.25, zoom=2, pitch=35), dict(x=.75, y=.75, zoom=3, pitch=60)]
+    animated = render_flyover.export(world, 'flight', points, 'webp')
+    with Image.open(io.BytesIO(animated)) as image:
+        assert image.n_frames == 11
+        assert image.size == (480, 270)
+    data = render_flyover.export(world, 'flight', points, 'zip')
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        assert len(archive.namelist()) == 11
+        assert archive.read('frame-0001.png') != archive.read('frame-0011.png')
+    with pytest.raises(ValueError):
+        list(render_flyover.cameras([points[0], {**points[1], 'x': 2}]))

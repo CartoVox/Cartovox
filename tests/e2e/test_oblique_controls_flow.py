@@ -60,11 +60,11 @@ def test_oblique_controls_preview_download_reset_and_return(atlas_page, tmp_path
         assert image.size == (report['size']['width'], report['size']['height'])
         assert 'tilted 42 degrees' in image.info['Description']
     # Last focusable item wraps to Close; Escape restores the original action.
-    dialog.locator('summary').focus()
+    dialog.get_by_text('About this view', exact=True).focus()
     page.keyboard.press('Tab')
     expect(page.locator('#oblique-close')).to_be_focused()
     page.keyboard.press('Shift+Tab')
-    expect(dialog.locator('summary')).to_be_focused()
+    expect(dialog.get_by_text('About this view', exact=True)).to_be_focused()
     bounds = dialog.evaluate('(el)=>({width:el.clientWidth, scroll:el.scrollWidth, height:el.getBoundingClientRect().height})')
     assert bounds['scroll'] <= bounds['width'] + 1
     assert bounds['height'] <= atlas_page.viewport['height']
@@ -119,3 +119,39 @@ def test_oblique_names_stand_upright_when_asked(atlas_page):
     assert set(report['upright_labels']) == {'standing', 'hidden', 'crowded', 'off_frame'}
     expect(page.locator('#oblique-status')).to_have_text('Preview is up to date.')
     expect(page.locator('#oblique-details')).to_contain_text('Names stand upright')
+
+
+@pytest.mark.viewports("desktop", reason="camera positions use normalized sheet coordinates")
+def test_cinematic_flyover_uses_the_camera_path(atlas_page, tmp_path):
+    import zipfile
+    world = atlas_page.server.world_dir
+    render_studio.render(str(world), str(world / 'renders' / 'Flight'), resolution=512,
+                         layers=['ocean', 'land', 'relief'])
+    atlas_page.open_fixture_world()
+    atlas_page.open_world_tool('#btn-open-render')
+    page = atlas_page.page
+    page.locator('#render-task-export').click()
+    page.locator('[data-render-oblique="Flight"]').click()
+    expect(page.locator('#oblique-status')).to_have_text('Preview is up to date.')
+    artifacts = tmp_path / 'flyover'
+    artifacts.mkdir()
+    page.locator('#oblique-stage').screenshot(path=str(artifacts / 'tilted.png'))
+    page.locator('#oblique-flight summary').click()
+    art = page.locator('#oblique-flight-map')
+    art.focus()
+    art.press('Enter')
+    for _ in range(6):
+        art.press('ArrowRight')
+    art.press('Enter')
+    expect(page.locator('#oblique-flight-status')).to_contain_text('2/8')
+    page.locator('#oblique-flight-play').click()
+    expect(page.locator('#oblique-flight-preview')).to_be_visible(timeout=60_000)
+    page.locator('#oblique-flight-preview').screenshot(path=str(artifacts / 'playback.png'))
+    page.locator('#oblique-flight-format').select_option('zip')
+    with page.expect_download() as download:
+        page.locator('#oblique-flight-save').click()
+    archive = tmp_path / 'frames.zip'
+    download.value.save_as(archive)
+    with zipfile.ZipFile(archive) as frames:
+        assert len(frames.namelist()) == 11
+        assert frames.read('frame-0001.png') != frames.read('frame-0011.png')
