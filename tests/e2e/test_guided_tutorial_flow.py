@@ -5,6 +5,9 @@ reader with a world would skip them; the World steps are done for real, and
 the card has to notice each one. Closing keeps the place, and Help's Resume
 the tutorial brings it back there.
 """
+from urllib.parse import urlsplit
+
+import numpy as np
 import pytest
 from playwright.sync_api import expect
 
@@ -33,14 +36,37 @@ def test_the_first_world_tutorial_waits_for_each_step_and_resumes(atlas_page):
     card.locator('#guided-tutorial-show').click()
     page.locator('#tab-studio.active').wait_for(state='visible')
     expect(page.locator('#layer-bar.tutorial-target')).to_be_visible()
-    other = page.locator('#layer-bar .layer-btn:not(.active)').first
+    other = page.locator(
+        '#layer-bar .layer-btn:is([data-layer="relief"], [data-layer="natural_colour"]):not(.active)'
+    ).first
     other.click()
     expect(card).to_have_attribute('data-step', 'place')
     expect(card.locator('#guided-tutorial-status')).not_to_be_empty()
 
-    stage = page.locator('#map-container')
-    box = stage.bounding_box()
-    page.mouse.click(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+    atlas_page.wait_for_map_ready()
+    with np.load(atlas_page.server.world_dir / 'world_data.npz', allow_pickle=False) as saved:
+        land = saved['land'] & (saved['elevation'] > 0)
+        if 'lake' in saved:
+            land &= ~saved['lake']
+    height, width = land.shape
+    places = [[90 - (row + 0.5) * 180 / height, -180 + (col + 0.5) * 360 / width]
+              for row, col in np.argwhere(land)]
+    point = page.wait_for_function("""places => {
+      const img = document.getElementById('active-map-img');
+      const frame = AtlasEditorBridge.currentGeoFrame();
+      const rect = AtlasMapGeometry.geoRectForImage(img, frame);
+      if (!rect || !state.mapViewportDrawing || state.mapDetailPending) return false;
+      for (const [lat, lon] of places) {
+        const point = AtlasMapGeometry.latLonToPoint(rect, lat, lon);
+        if (point && document.elementFromPoint(point.x, point.y) === img) return point;
+      }
+      return false;
+    }""", arg=places).json_value()
+    with page.expect_response(lambda response: response.request.method == 'GET'
+                              and urlsplit(response.url).path.endswith('/cell')) as reading:
+        page.mouse.click(point['x'], point['y'])
+    assert reading.value.ok and reading.value.json()['surface']['kind'] == 'land'
+    expect(page.locator('#cell-inspector')).to_be_visible()
     expect(card).to_have_attribute('data-step', 'sculpt')
 
     # Closing keeps the place; Help offers to resume it.
