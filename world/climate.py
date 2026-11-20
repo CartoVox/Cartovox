@@ -257,7 +257,9 @@ MOISTURE_CARRIER_GAIN = 1.4
 #: equatorial land rained 1,220 mm. Turned less over land alone, the change
 #: in turning at every coast drew the subtropical coasts' rain inland and
 #: the subtropical seas dried (zonal 15-20° 824 mm).
-MOISTURE_CARRIER_TURNING = 0.7
+#: Slightly less turning retains more sea moisture along the isobars,
+#: improving the deep lowland budget without directly retuning the 10 m wind.
+MOISTURE_CARRIER_TURNING = 0.68
 #: The fastest the moisture's carrier may move, m/s. Earth's strongest
 #: seasonal-mean winds in the lower troposphere, the low-level jets, peak near
 #: 15-20 m/s (the Somali jet; Findlater 1969, QJRMS 95:362-380), while the

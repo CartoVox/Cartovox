@@ -1482,6 +1482,10 @@ since Delta V16.
 
 ## The living world
 
+- The winds that carry moisture turn a little less across pressure lines.
+  This helps rain reach deep tropical lowlands, especially on
+  supercontinents.
+
 - Weather year shows where drifting sea ice may compress and how ocean nutrients rise and fall through the seasons.
 
 - Calendar, Weather Year, and the observatory use the same saved climate
