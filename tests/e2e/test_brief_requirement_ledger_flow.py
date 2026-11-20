@@ -41,7 +41,7 @@ def test_the_total_holds_a_hand_set_value_is_named_and_a_dismissal_lasts(atlas_p
 
     # The ledger: one line of counts, every clause beneath it.
     ledger = reading.locator('.thesis-ledger')
-    assert 'not supported yet' in ledger.locator('summary').inner_text()
+    assert '1 CartoVox does not make yet' in ledger.locator('summary').inner_text()
     ledger.locator('summary').click()
     assert ledger.locator('.ledger-row').filter(
         has_text='gas giant').locator('.ledger-state').inner_text() == 'Not supported yet'
