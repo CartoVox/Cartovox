@@ -33,6 +33,14 @@ def test_natural_colour_seasons_and_picture_exports(atlas_page, tmp_path):
     try:
         atlas_page.open_fixture_world()
         _open(atlas_page, "natural_colour", "terrain")
+        # The pixel comparison below reads each complete seasonal sheet.
+        menu = page.locator("#map-view-menu")
+        if menu.get_attribute("open") is None:
+            menu.locator("summary").first.click()
+        page.locator("#map-detail-select").select_option("original")
+        atlas_page.wait_for_map_ready()
+        if menu.get_attribute("open") is not None:
+            menu.locator("summary").first.click()
         legend = page.locator("#map-layer-legend")
         picker = legend.locator('[data-map-parameter="season"]')
         assert picker.is_visible()
