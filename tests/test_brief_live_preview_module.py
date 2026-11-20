@@ -1,0 +1,52 @@
+"""The live Brief preview keeps its terrain inputs when the picture grows."""
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+NODE = shutil.which("node")
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_hidden_brief_waits_then_draws_the_current_picture_size():
+    module = json.dumps(str(ROOT / "web" / "brief-live-preview.js"))
+    probe = """
+      const api = require(MODULE);
+      const calls = [];
+      let timer, reveal, dpr = 2;
+      Object.defineProperty(globalThis, 'devicePixelRatio', {get: () => dpr});
+      const image = {clientWidth: 0, getClientRects() { return this.clientWidth ? [{}] : []; }};
+      const document = {getElementById: id => id === 'brief-reading-land-img' ? image : null};
+      const preview = api.create({
+        document, seed: () => 22, preset: () => 'archipelago',
+        inputs: () => ({brief: {thesis: 'Cold volcanic archipelago'}}),
+        fetch: async (_url, options) => { calls.push(JSON.parse(options.body));
+          return {ok: false, json: async () => ({})}; },
+        setTimeout: callback => { timer = callback; },
+        IntersectionObserver: class {
+          constructor(callback) { reveal = callback; }
+          observe() {}
+          disconnect() {}
+        },
+      });
+      preview.init();
+      preview.schedule();
+      timer();
+      if (calls.length !== 0) throw new Error('hidden Brief requested a picture');
+      image.clientWidth = 530;
+      reveal([{isIntersecting: true}]);
+      setImmediate(() => {
+        dpr = 1;
+        image.clientWidth = 220;
+        preview.schedule();
+        timer();
+        process.stdout.write(JSON.stringify(calls));
+      });
+    """.replace("MODULE", module)
+    response = subprocess.run([NODE, "-e", probe], check=True, capture_output=True, text=True)
+    base = {"seed": 22, "preset": "archipelago", "width": 240, "height": 120,
+            "brief": {"thesis": "Cold volcanic archipelago"}}
+    assert json.loads(response.stdout) == [dict(base, picture_width=1060), base]

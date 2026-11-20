@@ -6278,6 +6278,22 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 }
 }
 
+/* On tall wide screens give the live Brief map its full landscape format
+   and more width while keeping the index, editor and reading in view. */
+@media (min-width: 1600px) and (min-height: 1000px) {
+@layer workspaces {
+  :where(body.create-workspace-ready) #tab-explorer .create-describe-grid {
+    grid-template-columns: 10.5rem minmax(0, 1fr) minmax(0, 35%);
+  }
+  :where(body.create-workspace-ready) #tab-explorer .brief-reading-picture {
+    height: auto;
+  }
+  :where(body.create-workspace-ready) #tab-explorer .brief-reading-land { aspect-ratio: 2 / 1; }
+  :where(body.create-workspace-ready) #tab-explorer .brief-reading-planet { aspect-ratio: 1; }
+  :where(body.create-workspace-ready) #tab-explorer .brief-reading-land > img { object-fit: contain; }
+}
+}
+
 /* Candidates on a big screen: the twelve worlds take nine of the twelve
    columns. At seven, four 336 px cards ran three rows and left the lower
    third of a 2560 x 1440 window empty beside a side panel that was mostly
@@ -6286,6 +6302,8 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 @media (min-width: 1521px) and (min-height: 1000px) {
 @layer workspaces {
   :where(body.create-workspace-ready) #tab-explorer .candidate-board { --create-main-cols: 9; }
+  :where(body.create-workspace-ready) #tab-explorer .candidate-rail:has(.candidate-detail[data-detail="set"])
+    .candidate-spread-plot { height: clamp(120px, 15vh, 240px); }
 }
 }
 

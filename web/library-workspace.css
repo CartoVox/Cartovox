@@ -536,7 +536,31 @@
 #app .library-shelf-tools > .text-btn { min-height: var(--control-h); }
 /* The count sits on the controls' line, not level with their labels. */
 #app .library-shelf-status { display: inline-flex; align-items: center; align-self: flex-end; min-height: var(--control-h); color: var(--ink-3); font-size: var(--text-xs); }
-#app #archive-grid > .empty-state { grid-column: 1 / -1; }
+#app #archive-grid > :is(.empty-state, .library-example-entry) { grid-column: 1 / -1; }
+#app .library-example-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-5);
+  width: min(100%, 72rem);
+  border: 1px solid var(--rule);
+  background: var(--sheet-2);
+}
+#app .library-example-entry > img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+#app .library-example-copy {
+  padding: var(--space-4) var(--space-5) var(--space-4) 0;
+}
+#app .library-example-copy > p { margin: 0 0 var(--space-2); }
+#app .library-example-copy > .side-note { margin: var(--space-2) 0 0; }
+#app .library-example-copy button { white-space: normal; height: auto; }
+@media (max-width: 760px) {
+  #app .library-example-entry { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  #app .library-example-copy { padding: var(--space-3) var(--space-4); }
+}
 
 /* Cards or list: two pressed-state buttons on the controls' line. */
 #app .library-layout { display: inline-flex; align-self: flex-end; border: 1px solid var(--rule); }

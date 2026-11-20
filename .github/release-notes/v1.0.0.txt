@@ -230,6 +230,8 @@ since Delta V16.
 - The Build map fills its column on short screens. A build started
   from a candidate opens with that world's projected map, then replaces
   it as the new terrain takes shape.
+- On wide screens, the live Brief map shows the whole world, and the
+  candidate comparison plot has more room before you choose.
 - Your own search or build always comes first. Pressing Search candidates
   while a world's atlas plates are still drawing in the background (for
   about a minute and a half after the example world opens) starts the search
@@ -470,7 +472,8 @@ since Delta V16.
   edge would cut them off. Biomes draws rounder reef and shelf edges, and
   Natural colour gives its shores a clearer outline. Languages stays on its
   saved family regions as you zoom.
-
+- The place card leaves more of the map visible on short screens. Its
+  readings scroll under the actions.
 - On curved world maps, ocean current and wind lines reach the edge of the
   world without being cut short along straight tile boundaries.
 
@@ -1542,6 +1545,8 @@ since Delta V16.
 
 - The World overview is ready once its saved details load, even while
   other workspaces are still opening.
+- An empty Library shows a preview of the example world next to the button
+  that opens it.
 - The Library’s Continue panel can show the saved relief map while a world
   rebuilds, then draw a fresh, sharper map when the rebuild is complete.
 - Library cards and the Continue band always show a world's whole

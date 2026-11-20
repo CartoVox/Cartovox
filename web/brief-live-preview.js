@@ -6,7 +6,7 @@
    description read and its words applied, world-brief.js
    onReadingSettled), the land picture is redrawn as a quick map of the
    seed in the seed field with everything the brief now says -- the same
-   /api/preview request Advanced's preview and Choose use, at card size.
+   /api/preview request Advanced's preview and Choose use, on the same small simulation grid, drawn for the picture’s size.
    One request at a time; anything older than the latest brief is dropped,
    and a map that cannot be drawn leaves the last one in place. A brief
    that settles while Create is out of sight (opening a world resets the
@@ -100,10 +100,15 @@
           note(t('Drawing a map of your brief'), 'loading');
           let data = null;
           try {
+            const imageWidth = node(IMAGE)?.clientWidth || 0;
+            const pictureWidth = Math.round(imageWidth * (globalThis.devicePixelRatio || 1));
             const response = await request('/api/preview', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: next.key,
+              // Keep the ordinary 480px picture for smaller panels; only
+              // ask for a wider render when the existing one would upscale.
+              body: pictureWidth > 480
+                ? JSON.stringify({ ...next.payload, picture_width: pictureWidth }) : next.key,
             });
             data = await response.json();
             if (!response.ok || typeof data?.thumbnail !== 'string'
@@ -140,7 +145,7 @@
       timer = later(() => {
         timer = null;
         const payload = body();
-        wanted = { key: JSON.stringify(payload), seed: payload.seed };
+        wanted = { key: JSON.stringify(payload), seed: payload.seed, payload };
         if (!waitForScreen()) pump();
       }, DELAY_MS);
     }

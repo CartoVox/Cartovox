@@ -718,11 +718,14 @@
         // this is worth their afternoon. The offer belongs here, not only
         // behind Create's third step.
         elements.archiveGrid.innerHTML = `
-          <div class="empty-state">
-            <p>${escapeHtml(t('No worlds yet.'))}</p>
-            <button type="button" class="btn btn-ghost btn-sm"
-                    data-example-world-action data-i18n="Build the example world">Build the example world</button>
-            <p class="side-note" data-example-world-note aria-live="polite"></p>
+          <div class="library-example-entry">
+            <img src="help/world.webp" alt="" width="720" height="270" loading="lazy" decoding="async">
+            <div class="library-example-copy">
+              <p>${escapeHtml(t('No worlds yet.'))}</p>
+              <button type="button" class="btn btn-ghost btn-sm"
+                      data-example-world-action data-i18n="Build the example world">Build the example world</button>
+              <p class="side-note" data-example-world-note aria-live="polite"></p>
+            </div>
           </div>
         `;
         // The offer was just drawn into fresh markup; ask its owner to fill in

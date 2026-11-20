@@ -2571,6 +2571,22 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 /* The inspector's actions row holds Report, the two controls and the
    close; a tighter gap keeps "Map cell" on one line at laptop widths. */
 #app #tab-studio .cell-inspector-actions:has(> .map-panel-control) { gap: var(--space-1); }
+/* Leave more map below the place reading on a short desktop display. The
+   heading and its actions keep their full room above the scrolling facts. */
+@media (min-width: 900px) and (max-height: 820px) {
+  :where(body.world-workspace-ready) #app #tab-studio #map-viewport > #cell-inspector.world-tool-drawer {
+    display: flex;
+    flex-direction: column;
+    max-height: min(54dvh, calc(100% - var(--world-drawer-top)
+      - var(--world-readout-clearance, var(--world-workspace-bottom))));
+  }
+  #app #tab-studio #map-viewport > #cell-inspector > .cell-inspector-head { flex: none; }
+  #app #tab-studio #map-viewport > #cell-inspector > .cell-inspector-body {
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+  }
+}
 #app #tab-studio .map-panel-control:is(:hover, :focus-visible) { color: var(--dock-ink); }
 /* The toolbar grip's two rules (map-dock.css), a size smaller. */
 #app #tab-studio .map-panel-grip { cursor: grab; touch-action: none; }

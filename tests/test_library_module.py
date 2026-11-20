@@ -269,6 +269,30 @@ def test_the_shelf_is_busy_while_listing_and_says_when_listing_failed():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_example_picture_belongs_only_to_an_empty_library():
+    result = _run_library("""
+      const shelf = {addEventListener(type, handler) {this[type] = handler;}};
+      const trash = {addEventListener() {}};
+      const grid = {innerHTML: '', addEventListener() {}};
+      const world = {id: 'eofordal', name: 'Eofordal', ready: true, stats: {}};
+      const state = {savedWorlds: [world]};
+      const nodes = {'library-shelf-tools': shelf, 'trash-list': trash};
+      const document = {getElementById: id => nodes[id] || null};
+      const controller = library.create({document, state, elements: {archiveGrid: grid}});
+      controller.renderArchiveGrid([]);
+      const empty = grid.innerHTML;
+      controller.init();
+      shelf.input({target: {id: 'library-search', value: 'no such world'}});
+      return {empty, filtered: grid.innerHTML};
+    """)
+    assert 'src="help/world.webp"' in result["empty"]
+    assert 'data-example-world-action' in result["empty"]
+    assert 'No worlds match this view.' in result["filtered"]
+    assert 'help/world.webp' not in result["filtered"]
+    assert 'data-example-world-action' not in result["filtered"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_a_failed_project_card_says_what_went_wrong_escaped():
     result = _run_library_async("""
         const grid = { innerHTML: '', setAttribute() {}, removeAttribute() {}, querySelector: () => null, querySelectorAll: () => [] };
