@@ -499,6 +499,8 @@ since Delta V16.
 
 ## Maps and exports
 
+- Keep the Grid and Lines controls clear of the map navigation on continent and region maps.
+
 - Tributaries can turn into the main river within their existing junction when a wider curve would climb nearby ground.
 - Sculpt can move long landmasses that spiral across the date line several times. The map preview and rebuilt terrain carry even the far tips.
 
