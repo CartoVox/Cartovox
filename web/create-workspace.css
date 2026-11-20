@@ -5921,7 +5921,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 }
 }
 
-@media (min-width: 900px) and (max-width: 1500px) and (max-height: 800px) {
+@media (min-width: 900px) and (max-width: 1520px) and (max-height: 800px) {
 @layer workspaces {
   /* On a short screen the map fills its column. The strip and globe
      remain reachable by scrolling the preview pane. */
@@ -6287,7 +6287,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
 
 /* On tall wide screens give the live Brief map its full landscape format
    and more width while keeping the index, editor and reading in view. */
-@media (min-width: 1600px) and (min-height: 1000px) {
+@media (min-width: 1521px) and (min-height: 1000px) {
 @layer workspaces {
   :where(body.create-workspace-ready) #tab-explorer .create-describe-grid {
     grid-template-columns: 10.5rem minmax(0, 1fr) minmax(0, 35%);
