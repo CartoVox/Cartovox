@@ -162,6 +162,10 @@
       }
 
       function composeMapExportsDomain() {
+        window.AtlasMapSketches?.init({
+          state, currentMapView,
+          exportWorld: () => services.mapExportsDomain.saveOnScreenIfAvailable(),
+        });
         return window.AtlasMapExports.create({
           requestConfirmation: actions.requestConfirmation,
           holdWorldDrawing: worldId => services.generationRunnerDomain.holdDrawing(worldId),
@@ -206,6 +210,7 @@
             projection: window.AtlasMapProjection,
             geometry: window.AtlasMapGeometry,
             density: window.AtlasMapDensity,
+            sketches: () => window.AtlasMapSketches?.worldPicture(),
           }) || null,
         });
       }

@@ -476,6 +476,7 @@
       const { url } = pictureAddress(view);
       const grid = extras()?.gridDrawing?.() || null;
       const overlays = shownOverlays();
+      const sketches = context.sketches?.();
       if (overlays.length) await doc.fonts?.ready;
       const base = await picture(url);
       const canvas = doc.createElement('canvas');
@@ -487,6 +488,7 @@
       const plate = plateIn(canvas.width, canvas.height, view.geo_frame, context.geometry);
       if (grid) paintGrid(ctx, grid, plate, win, gridInk());
       for (const svg of overlays) paintOverlay(ctx, svg, plate, win, doc);
+      if (sketches) sketches(ctx, plate);
       if (grey) greyscale(ctx, canvas.width, canvas.height);
       const world = state.activeWorldData?.name
         || node('active-world-title')?.textContent?.trim() || state.activeWorldId;

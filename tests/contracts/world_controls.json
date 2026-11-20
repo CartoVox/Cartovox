@@ -859,6 +859,7 @@
     "weather-year-variability": "NESTED:btn-weather-year",
     "weather-year-wind": "NESTED:btn-weather-year",
     "world-rebuild-settings": "NESTED:world-task-rail",
-    "world-rules-code": "NESTED:btn-climate-lab"
+    "world-rules-code": "NESTED:btn-climate-lab",
+    "world-sketch-toggle": "MODE:tools"
   }
 }

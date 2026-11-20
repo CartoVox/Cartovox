@@ -94,6 +94,7 @@ AUTHORITATIVE_FILES = (
     "own_regions.json",
     # The author's tour of saved views (world/world_tour.py).
     "world_tour.json",
+    "map_sketches.json",
     "regional_projects.json",
     "historical_map.json",
     # The author's Living History pins (world/history_pins.py); the run itself

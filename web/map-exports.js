@@ -2774,6 +2774,7 @@
         exportProjection,
         markCurrentProjection,
         saveOnScreen,
+        saveOnScreenIfAvailable: () => onScreen() ? saveOnScreen() : null,
         toggleGreyscale,
         exportViewSvg,
         exportHeightmap,

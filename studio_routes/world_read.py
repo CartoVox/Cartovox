@@ -7,6 +7,7 @@ import re
 
 from world.allocator import release_freed_blocks
 from studio_routes.map_views import get_map_views
+from studio_routes.map_sketches import get_map_sketches
 from studio_routes.world_tour import get_world_tour, get_world_tour_page
 from studio_routes.cities import get_city_site
 from studio_routes.city_world import get_place_city
@@ -280,6 +281,7 @@ WORLD_READ_ROUTES = (
     _world_route('/api/worlds/{world_id}/place-shortlists', 'place-shortlists', get_place_shortlists),
     _world_route("/api/worlds/{world_id}/map-views", "map-views", get_map_views),
     # The author's tour of saved views (world/world_tour.py) and its offline page.
+    _world_route("/api/worlds/{world_id}/map-sketches", "map-sketches", get_map_sketches),
     _world_route("/api/worlds/{world_id}/world-tour", "world-tour", get_world_tour),
     _world_route("/api/worlds/{world_id}/world-tour/page", "world-tour/page", get_world_tour_page),
     _world_route('/api/worlds/{world_id}/sync-safety', 'sync-safety', get_sync_safety),

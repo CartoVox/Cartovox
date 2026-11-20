@@ -71,6 +71,7 @@ def post_arms_preview(_world_id: str, _world_dir: str, body: Body,
 
 
 from studio_routes.map_views import post_map_views
+from studio_routes.map_sketches import post_map_sketches
 from studio_routes.world_tour import post_world_tour
 from studio_routes.place_finder import post_place_shortlists
 from studio_routes.sync_safety import post_sync_safety
@@ -1611,6 +1612,7 @@ WORLD_ACTION_ROUTES = (
     _world_route("/api/worlds/{world_id}/city-names", "city-names", post_city_names),
     _world_route("/api/worlds/{world_id}/city-ground", "city-ground", post_city_ground),
     _world_route("/api/worlds/{world_id}/map-views", "map-views", post_map_views),
+    _world_route("/api/worlds/{world_id}/map-sketches", "map-sketches", post_map_sketches),
     _world_route("/api/worlds/{world_id}/world-tour", "world-tour", post_world_tour),
     _world_route('/api/worlds/{world_id}/place-shortlists', 'place-shortlists', post_place_shortlists),
     _world_route('/api/worlds/{world_id}/cave-scene', 'cave-scene', post_cave_scene),

@@ -5382,7 +5382,9 @@
                         data-i18n-attrs="aria-label">&times;</button>
               </figure>
               <div id="home-map-preview" hidden aria-hidden="true"><img alt="" hidden></div>
+              <div id="world-sketch-tools" class="sketch-dock"></div>
               <div class="map-canvas-container" id="map-container">
+                <canvas id="world-sketch-overlay" class="sketch-overlay" hidden></canvas>
                 <img id="active-map-img" src="" alt="Active world map" data-i18n-attrs="alt">
                 <canvas id="sculpt-live-canvas" class="sculpt-live-canvas hidden"
                         aria-hidden="true"></canvas>
@@ -6558,6 +6560,7 @@
                   <div id="map-political-layers" class="map-political-layers"></div>
                 </div>
                 <div class="map-hud-tools" id="map-hud-tools">
+                  <button id="world-sketch-toggle" class="btn btn-ghost btn-sm" type="button" aria-expanded="false" aria-controls="world-sketch-tools" hidden data-i18n="Sketches">Sketches</button>
                   <button id="btn-map-lettering" class="hud-action" type="button"
                           aria-expanded="false" aria-controls="map-lettering-controls"
                           aria-label="Text and symbols" data-tip-name="Text and symbols" data-i18n="Text and symbols" data-i18n-attrs="aria-label">Text and symbols</button>
@@ -6920,6 +6923,7 @@
                 </div>
               </div>
               <div class="btn-row">
+                <button id="plate-sketch-toggle" class="btn btn-ghost btn-sm" type="button" aria-expanded="false" aria-controls="plate-sketch-tools" hidden data-i18n="Sketches">Sketches</button>
                 <a id="atlas-open-full" class="btn btn-ghost btn-sm" href="#" target="_blank" data-i18n="Original">
                   <svg class="icon"><use href="#i-open"/></svg> Original
                 </a>
@@ -6939,6 +6943,7 @@
               <p id="atlas-sheet-status-text"></p>
               <button type="button" id="atlas-sheet-refresh" class="btn btn-ghost btn-sm" hidden data-i18n="Refresh atlas labels">Refresh atlas labels</button>
             </div>
+            <div id="plate-sketch-tools" class="sketch-dock"></div>
             <div class="atlas-viewport" id="atlas-viewport" data-map-surface
                  data-map-label="Atlas plate">
               <!-- Focusable so its keys work: arrows move, + and − zoom, 0 fits
@@ -6947,6 +6952,7 @@
                    aria-label="Atlas plate: drag or use the arrow keys to move, + and − to zoom, 0 to fit, 1 for actual pixels"
                    data-i18n-attrs="aria-label">
               <div class="atlas-zoom-wrap" id="atlas-zoom-wrap">
+                <canvas id="plate-sketch-overlay" class="sketch-overlay" hidden></canvas>
                 <img id="atlas-plate-img" alt="Atlas plate" data-i18n-attrs="alt" draggable="false">
               </div>
               </div>
@@ -11692,6 +11698,7 @@
   <script src="make-guides.js" defer></script>
   <script src="app-make-guides.js" defer></script>
   <script src="map-catalog.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="map-sketches.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-view-picture.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-first-frame.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-exports.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
@@ -11800,6 +11807,30 @@
   <script src="app-shell.js" defer></script>
   <script src="app-create-candidates.js" defer></script>
   <script src="app-formatting.js" defer></script>
+  <template id="sketch-toolbar">
+    <div class="sketch-tools" hidden>
+      <label><span data-i18n="Sketch tool">Sketch tool</span>
+        <select data-sketch-kind>
+          <option value="pen" data-i18n="Freehand pen">Freehand pen</option>
+          <option value="arrow" data-i18n="Arrow">Arrow</option>
+          <option value="route" data-i18n="Dashed route">Dashed route</option>
+          <option value="text" data-i18n="Text note">Text note</option>
+          <option value="rectangle" data-i18n="Rectangle">Rectangle</option>
+          <option value="ellipse" data-i18n="Ellipse">Ellipse</option>
+        </select>
+      </label>
+      <label data-sketch-note-label hidden><span data-i18n="Text note">Text note</span>
+        <input data-sketch-note type="text" maxlength="180">
+      </label>
+      <button class="btn btn-ghost btn-sm" type="button" data-sketch-undo data-i18n="Undo">Undo</button>
+      <button class="btn btn-ghost btn-sm" type="button" data-sketch-redo data-i18n="Redo">Redo</button>
+      <label><input type="checkbox" data-sketch-show checked> <span data-i18n="Show sketches">Show sketches</span></label>
+      <label><input type="checkbox" data-sketch-export> <span data-i18n="Include sketches in picture exports">Include sketches in picture exports</span></label>
+      <button class="btn btn-ghost btn-sm" type="button" data-sketch-picture data-i18n="Download picture">Download picture</button>
+      <span class="sketch-status" data-sketch-status role="status"></span>
+      <button class="icon-btn" type="button" data-sketch-close data-panel-close aria-label="Close Sketches" data-i18n-attrs="aria-label">&times;</button>
+    </div>
+  </template>
   <script src="app-world-maps.js" defer></script>
   <script src="app-world-inspection.js" defer></script>
   <script src="app-world-exploration.js" defer></script>

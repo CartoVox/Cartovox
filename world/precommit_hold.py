@@ -39,6 +39,7 @@ NOT_RESTORED = frozenset({
     "calendars.json",
     "hex_keys.json",
     "world_tour.json",
+    "map_sketches.json",
     "bestiary.json",
     "world.json", "world_config.json", "overrides.json", "lore_overrides.json",
     "world_brief.json", "nation_brief.json", "name_choices.json", "lexicon.json", "campaigns.json", "world_hotspots.json",

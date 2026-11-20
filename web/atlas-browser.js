@@ -555,7 +555,7 @@
       const thumb = list && Array.from(list.querySelectorAll('[data-atlas-sheet-open]'))
         .find(button => button.dataset.atlasSheetOpen === source);
       sheetView.current = source;
-      showAtlasPlate(plate.url, sheet.title, sheet.kind, thumb || null, { keepSheet: true });
+      showAtlasPlate(plate.url, sheet.title, sheet.kind, thumb || null, { keepSheet: true, sketchKey: sheet.source });
       syncLetteringControl();
       showSheetStatus(sheet);
     }
@@ -1286,6 +1286,7 @@
             .then(() => applyAtlasZoom());
         };
         image.src = url;
+        image.dataset.sketchPlate = options.sketchKey || url || "";
       }
       if (titleNode) titleNode.textContent = title || t('Plate|atlas');
       if (kindNode) kindNode.textContent = KIND_LABEL[kind] ? t(KIND_LABEL[kind]) : kind || '';
