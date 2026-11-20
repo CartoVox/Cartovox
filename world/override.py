@@ -674,7 +674,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                               local: bool = False,
                               build_kind: str = "whole_rebuild",
                               repair_attempts: Sequence[Mapping[str, Any]] = (),
-                              preview_callback=None) -> Dict[str, Any]:
+                              preview_callback=None,
+                              require_whole_ground: bool = False) -> Dict[str, Any]:
     """Re-run the world with the author's tongues installed, as the build had them.
 
     ``commit_callback`` is called once, at the last point where stopping
@@ -696,8 +697,9 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
 
     ``local`` lets the rebuild solve again only the part of the world the new
     edits reach, when :mod:`world.edit_influence` says that is a small part
-    (:mod:`world.local_rebuild`). The Sculptor's Apply asks for it; anything
-    else, and "Rebuild the whole world instead", rebuilds the whole planet.
+    (:mod:`world.local_rebuild`). The Sculptor's Apply can ask for it.
+    ``require_whole_ground`` is the explicit whole-world choice. It declines
+    checkpoints made by stitching local solves into the saved ground.
 
     ``build_kind`` is what the world's manifest calls this build when its wall
     time is recorded (``world.build_history.WORLD_BUILD_KINDS``); a local
@@ -777,7 +779,7 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 name_continuity=name_continuity, precommit_hold=hold,
                 reuse_checkpoint=reuse_checkpoint, datum_migration=datum_migration,
                 local=local, build_kind=build_kind, repair_attempts=repair_attempts,
-                preview_callback=preview_callback)
+                preview_callback=preview_callback, require_whole_ground=require_whole_ground)
     except BaseException:
         if not committed:
             hold.restore()
@@ -1026,6 +1028,31 @@ def _rebuild_atlas_request(out_dir: str, previous_summary: Mapping[str, Any]
     }
 
 
+def _rebuild_checkpoints(ctx, *, reuse_checkpoint, require_whole_ground, datum_migration):
+    """Find the deepest usable starting point before planning the rebuild."""
+    # A rebuild whose simulation reads exactly what the last one's did -- a
+    # story pin, a rename, a lore edit -- starts at the names.
+    from . import stage_checkpoint
+    resumed, reason = (stage_checkpoint.resume(ctx) if reuse_checkpoint
+                       else (None, 'this version update requires fresh simulation'))
+    # A rebuild that changes only the peoples -- the Peoples setting, a drawn
+    # realm, a cleared or removed one -- starts at the civilisation phase.
+    terrain, terrain_reason = ((None, "") if resumed is not None or not reuse_checkpoint
+                               else stage_checkpoint.resume_terrain(ctx))
+    # A rebuild whose only change is the planet's rainfall or temperature
+    # keeps the terrain and solves the climate on it again
+    # (world/climate_rebuild.py).
+    climate_ground = None
+    if (resumed is None and terrain is None and reuse_checkpoint and datum_migration is None
+            and not str(ctx.cfg.terrain_heightmap_path or "").strip()):
+        climate_ground, _climate_reason = stage_checkpoint.resume_climate_ground(ctx)
+    if require_whole_ground:
+        for saved in (resumed, terrain, climate_ground):
+            if saved is not None and (saved.published or {}).get("local_rebuild"):
+                return None, "the saved ground was rebuilt locally", None, "", None
+    return resumed, reason, terrain, terrain_reason, climate_ground
+
+
 def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                overrides_data: Dict[str, Any],
                                log_callback=None,
@@ -1042,7 +1069,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                local: bool = False,
                                build_kind: str = "whole_rebuild",
                                repair_attempts: Sequence[Mapping[str, Any]] = (),
-                               preview_callback=None) -> Dict[str, Any]:
+                               preview_callback=None,
+                              require_whole_ground: bool = False) -> Dict[str, Any]:
     """
     Re-simulate the entire world cascade after applying author sculpt edits and custom POIs.
     """
@@ -1184,22 +1212,10 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
     ctx.story_cfg = story_config(cfg)
     ctx.story_seed = int(ctx.story_cfg.seed)
 
-    # A rebuild whose simulation reads exactly what the last one's did -- a
-    # story pin, a rename, a lore edit -- starts at the names.
     from . import stage_checkpoint
-    resumed, reason = (stage_checkpoint.resume(ctx) if reuse_checkpoint
-                       else (None, 'this version update requires fresh simulation'))
-    # A rebuild that changes only the peoples -- the Peoples setting, a drawn
-    # realm, a cleared or removed one -- starts at the civilisation phase.
-    terrain, terrain_reason = ((None, "") if resumed is not None or not reuse_checkpoint
-                               else stage_checkpoint.resume_terrain(ctx))
-    # A rebuild whose only change is the planet's rainfall or temperature
-    # keeps the terrain and solves the climate on it again
-    # (world/climate_rebuild.py).
-    climate_ground = None
-    if (resumed is None and terrain is None and reuse_checkpoint and datum_migration is None
-            and not str(cfg.terrain_heightmap_path or "").strip()):
-        climate_ground, _climate_reason = stage_checkpoint.resume_climate_ground(ctx)
+    resumed, reason, terrain, terrain_reason, climate_ground = _rebuild_checkpoints(
+        ctx, reuse_checkpoint=reuse_checkpoint, require_whole_ground=require_whole_ground,
+        datum_migration=datum_migration)
     # A terrain, river or built-ground edit that reaches a small part of the
     # world solves that part again (world/edit_influence.py).
     influence, influence_note = None, ""

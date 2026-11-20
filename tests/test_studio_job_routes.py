@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import pytest
 
 from studio_routes.jobs import (
     GLOBAL_JOB_ROUTES, WORLD_JOB_ROUTES, dispatch_job_route,
@@ -309,6 +312,72 @@ def test_an_erosion_change_is_named_from_the_world_and_priced_before_it_runs(tmp
     # The untouched rounds keep the world's three.
     assert response.body["settings"]["erosion_passes"] == 3
     assert response.body["settings"]["fluvial_erosion_scale"] == 2.0
+
+
+@pytest.mark.parametrize(("scope", "recovery", "local", "require_whole_ground"), [
+    (None, False, True, False),
+    ("local", False, True, False),
+    ("whole", False, False, True),
+    ("whole", True, False, False),
+])
+def test_sculpt_scope_reaches_the_actual_rebuild_job(
+        tmp_path, monkeypatch, scope, recovery, local, require_whole_ground):
+    world = _world(tmp_path)
+    ensure_manifest(str(world), world_id=WORLD_ID, seed=991,
+                    project_status="incomplete" if recovery else "completed")
+    body = {"recovery": recovery}
+    if scope is not None:
+        body["rebuild_scope"] = scope
+    response, launcher = _dispatch(tmp_path, f"/api/worlds/{WORLD_ID}/resimulate", body)
+    assert response.status == 200
+    assert response.body["rebuild_scope"] == (scope or "local")
+    launch, = launcher.launches
+    assert launch.kind == ("world_recovery" if recovery else "resimulate")
+    assert launch.cancellable
+
+    build = Mock(return_value={})
+    monkeypatch.setattr("world.override.resimulate_with_overrides", build)
+    monkeypatch.setattr("world.world_update_job_runners.record_revision", Mock())
+    monkeypatch.setattr("world.kept_answers.warm_in_background", Mock())
+    monkeypatch.setattr("world.diff.diff_world", lambda _path: "")
+    handle = Mock()
+    launch.runner(handle)
+    handle.complete.assert_called_once()
+    handle.fail.assert_not_called()
+    options = build.call_args.kwargs
+    assert options["local"] is local
+    assert options["require_whole_ground"] is require_whole_ground
+    assert options.get("reuse_checkpoint", True) is True
+    assert options["cancel_callback"] is handle.cancel
+    assert callable(options["commit_callback"])
+
+
+@pytest.mark.parametrize(("slot", "method"), [
+    (0, "resume"), (2, "resume_terrain"), (4, "resume_climate_ground"),
+])
+def test_explicit_whole_rejects_a_checkpoint_only_if_its_ground_was_local(monkeypatch, slot, method):
+    from world import stage_checkpoint
+    from world.override import _rebuild_checkpoints
+
+    ctx = SimpleNamespace(cfg=SimpleNamespace(terrain_heightmap_path=""))
+    local = SimpleNamespace(published={"local_rebuild": {"solves": [{}]}})
+    whole = SimpleNamespace(published={})
+    readers = ("resume", "resume_terrain", "resume_climate_ground")
+    for reader in readers:
+        monkeypatch.setattr(stage_checkpoint, reader, Mock(return_value=(None, "")))
+    selected = Mock(return_value=(local, ""))
+    monkeypatch.setattr(stage_checkpoint, method, selected)
+
+    def choose(require_whole_ground):
+        return _rebuild_checkpoints(ctx, reuse_checkpoint=True,
+                                    require_whole_ground=require_whole_ground, datum_migration=None)
+
+    assert choose(False)[slot] is local
+    checkpoint = choose(True)
+    assert all(checkpoint[index] is None for index in (0, 2, 4))
+    assert checkpoint[1] == "the saved ground was rebuilt locally"
+    selected.return_value = (whole, "")
+    assert choose(True)[slot] is whole
 
 
 def test_a_climate_change_is_previewed_then_applied_as_a_whole_rebuild(tmp_path):

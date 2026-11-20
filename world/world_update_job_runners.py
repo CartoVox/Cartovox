@@ -396,6 +396,7 @@ class ResimulateSpec:
     #: Rebuild only the area the edits reach when that is small (world/local_rebuild.py).
     local: bool = False
     terrain_foundation: Mapping[str, Any] | None = None
+    require_whole_ground: bool = False
 
 
 def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
@@ -448,6 +449,7 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
                 commit_callback=_commit,
                 merge_existing=(spec.override_strategy == "append"),
                 name_continuity=True, local=local,
+                require_whole_ground=spec.require_whole_ground,
                 preview_callback=_show_preview(handle))
 
         try:

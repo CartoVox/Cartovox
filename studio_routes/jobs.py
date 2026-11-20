@@ -2650,7 +2650,8 @@ def post_resimulate(world_id: str, world_dir: str, body: Body,
             }, 409)
     spec = world_update_job_runners.ResimulateSpec(
         world_id, world_dir, seed, preset, overrides, override_strategy, recovery=recovery,
-        local=rebuild_scope == "local" and not recovery)
+        local=rebuild_scope == "local" and not recovery,
+        require_whole_ground=rebuild_scope == "whole" and not recovery)
     # Two re-simulations of one world write the same directory. The registry
     # refuses the second rather than letting them interleave.
     return _launch(context, JobLaunch(

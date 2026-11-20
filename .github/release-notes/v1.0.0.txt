@@ -891,6 +891,8 @@ since Delta V16.
 - The comparison draft list stays available while project documents
   are being saved.
 
+- Choosing a whole-world rebuild after a local terrain edit solves the
+  whole planet again, including the ground previously rebuilt locally.
 - Small edits near a river delta can stay local when a nearby inland
   basin lies below sea level.
 - A terrain edit rebuilt locally leaves deltas, sandbars, lagoons and reefs
