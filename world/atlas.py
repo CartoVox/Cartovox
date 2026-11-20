@@ -2111,7 +2111,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
             sub = {"world": "the known world",
                    "continent": "a continent of " + str(world_name),
                    "region": "a region of " + str(world_name)}.get(mode, "")
-            if head == world_name:
+            if not world_name or head == world_name:
                 sub = "the known world" if mode == "world" else ""
             if mode == "world" and flat_sheet:
                 sub = (f"the whole sheet, {grid.width_km:,.0f} \u00d7 {grid.height_km:,.0f} km, "

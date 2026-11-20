@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
-from PIL import Image, ImageChops
+from PIL import Image, ImageChops, ImageDraw
 import pytest
 
 from world import atlas, deferred_atlas
@@ -54,6 +54,30 @@ def _tiny_plate_inputs():
     return (grid, cfg, elevation, land, hydrology,
             np.zeros_like(realm), np.zeros_like(elevation),
             civilization, settlement, names)
+
+
+@pytest.mark.parametrize("mode,world_name", [
+    ("continent", None), ("region", None), ("continent", "Variant World"),
+])
+def test_a_titled_plate_prints_a_world_subtitle_only_with_a_world_name(
+        tmp_path, monkeypatch, mode, world_name):
+    grid, cfg, elev, land, hyd, biome, canopy, civ, settle, names = _tiny_plate_inputs()
+    if world_name is None:
+        names.pop("world")
+    lettering = []
+    draw_text = ImageDraw.ImageDraw.text
+
+    def record(draw, xy, text, *args, **kwargs):
+        lettering.append(text)
+        return draw_text(draw, xy, text, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", record)
+    atlas.render_atlas(grid, cfg, elev, land, hyd, biome, canopy,
+                       str(tmp_path / "plate.png"), civ=civ, settle=settle,
+                       names=names, mode=mode, title="Northern range", width_px=420)
+    assert "NORTHERN RANGE" in lettering
+    subtitles = [text for text in lettering if text.startswith(f"a {mode} of ")]
+    assert subtitles == ([f"a {mode} of {world_name}"] if world_name else [])
 
 
 def _render(path, *, label_mode="full", companion_path=None, mode="world"):
