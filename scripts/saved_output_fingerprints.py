@@ -19,8 +19,11 @@ from scripts.benchmark_small_edits import stable
 # current outputs. Generated Compendium pages and handbooks ARE included.
 EXCLUDED_FOLDERS = frozenset({
     '.stage-cache', '.export-cache', '.deposits-cache', '.geosites-cache',
-    'snapshots', 'revisions',
+    '.kept-answers', 'snapshots', 'revisions',
 })
+# Normal desktop opens and jobs leave the current editor lease and the job
+# runner's recovery state beside the world. Other files remain in scope.
+RUN_BOOKKEEPING = frozenset({'.cartovox-edit-session.json', '.atlas-jobs/checkpoint.json'})
 
 
 def canonical_json(value, name):
@@ -41,9 +44,11 @@ def fingerprints(root: Path):
     result = {}
     for path in sorted(root.rglob('*')):
         relative = path.relative_to(root)
-        if not path.is_file() or relative.parts[0] in EXCLUDED_FOLDERS:
+        if relative.parts[0] in EXCLUDED_FOLDERS or not path.is_file():
             continue
         name = relative.as_posix()
+        if name in RUN_BOOKKEEPING:
+            continue
         if path.suffix in {'.npz', '.zip'}:
             with zipfile.ZipFile(path) as archive:
                 members = archive.infolist()

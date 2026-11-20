@@ -133,3 +133,29 @@ def test_saved_output_collector_includes_unknown_files_and_archive_members(tmp_p
     assert fingerprints(tmp_path) == first
     (tmp_path / 'unknown.bin').write_bytes(b'two')
     assert set(differences(first, fingerprints(tmp_path))) == {'unknown.bin'}
+
+
+def test_opening_library_preserves_saved_output_fingerprints(tmp_path):
+    from scripts.saved_output_fingerprints import fingerprints
+    from world import kept_answers
+
+    delivered = tmp_path / 'world_summary.json'
+    delivered.write_text('{"towns": 3}')
+    before = fingerprints(tmp_path)
+    cached = kept_answers._path(str(tmp_path), 'catalog', {})
+    key = 'a' * 64
+    kept_answers._write(cached, key, '{"map_count": 12}')
+    assert kept_answers._read(cached, key) == {'map_count': 12}
+    (tmp_path / '.cartovox-edit-session.json').write_text('{"pid": 42}')
+    jobs = tmp_path / '.atlas-jobs'
+    jobs.mkdir()
+    (jobs / 'checkpoint.json').write_text('{"updated_at": 123}')
+    assert fingerprints(tmp_path) == before
+    (jobs / 'other.json').write_text('{"unknown": true}')
+    assert set(fingerprints(tmp_path)) == set(before) | {'.atlas-jobs/other.json'}
+
+    delivered.write_text('{"towns": 4}')
+    assert fingerprints(tmp_path)['world_summary.json'] != before['world_summary.json']
+    delivered.write_text('unreadable')
+    with pytest.raises(json.JSONDecodeError):
+        fingerprints(tmp_path)
