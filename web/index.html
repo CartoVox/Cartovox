@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="atlas-session-token" content="__ATLAS_SESSION_TOKEN__">
   <title>CartoVox</title>
-  <meta name="theme-color" content="#1d1915">
+  <meta name="theme-color" content="#0e182e">
   <!-- Recovery must load with the document: another external script cannot
        report its own failed download. Keep its controls independent of the
        dashboard controllers and stylesheets. -->
@@ -34,11 +34,11 @@
     html[data-scene-world-return="pending"] #scene-return-loading {
       position: fixed; inset: 0; z-index: 1000;
       display: grid; place-items: center;
-      background: #1d1915; color: #f1e8d8;
+      background: #0e182e; color: #efe9db;
       font: 600 16px/1.5 system-ui, sans-serif;
     }
-    html[data-app-theme="lamplight-light"][data-scene-world-return="pending"] #scene-return-loading {
-      background: #f6efdf; color: #1f1912;
+    html[data-app-theme="atlas-light"][data-scene-world-return="pending"] #scene-return-loading {
+      background: #f6efdf; color: #1b1c24;
     }
     html[data-app-theme="parchment-light"][data-scene-world-return="pending"] #scene-return-loading {
       background: #f4ece0; color: #29231d;
@@ -128,14 +128,14 @@
     (function () {
       'use strict';
       var KEY = 'cartovox.appPreferences.v1';
-      var THEMES = ['lamplight-dark', 'lamplight-light', 'system', 'cartovox-dark', 'parchment-light', 'abyssal-cartographer', 'ember-forge', 'sage-observatory'];
+      var THEMES = ['atlas-dark', 'atlas-light', 'system', 'cartovox-dark', 'parchment-light', 'abyssal-cartographer', 'ember-forge', 'sage-observatory'];
       var DENSITIES = ['comfortable', 'compact'];
       var TEXT_SCALES = [1, 1.1, 1.25];
       var MOTIONS = ['system', 'reduced'];
       var UNIT_SYSTEMS = ['metric', 'imperial'];
       var EXPLANATIONS = ['folded', 'always'];
       var THEME_COLORS = {
-        'lamplight-dark': '#1d1915', 'lamplight-light': '#f6efdf', 'cartovox-dark': '#131417',
+        'atlas-dark': '#0e182e', 'atlas-light': '#f6efdf', 'cartovox-dark': '#131417',
         'parchment-light': '#f4ece0', 'abyssal-cartographer': '#061820', 'ember-forge': '#191511', 'sage-observatory': '#f0ead8'
       };
       function pick(allowed, value, fallback) {
@@ -166,7 +166,7 @@
       var choice = pick(THEMES, appearance.theme, 'system');
       var light = media('(prefers-color-scheme: light)');
       var resolved = choice === 'system'
-        ? (light && light.matches ? 'lamplight-light' : 'lamplight-dark')
+        ? (light && light.matches ? 'atlas-light' : 'atlas-dark')
         : choice;
       var reduce = media('(prefers-reduced-motion: reduce)');
       var motion = pick(MOTIONS, appearance.motion, 'system');
@@ -185,7 +185,7 @@
         pick(UNIT_SYSTEMS, appearance.units, 'metric'));
       root.setAttribute('data-explanations',
         pick(EXPLANATIONS, appearance.explanations, 'folded'));
-      root.style.colorScheme = (resolved === 'lamplight-light' || resolved === 'parchment-light'
+      root.style.colorScheme = (resolved === 'atlas-light' || resolved === 'parchment-light'
         || resolved === 'sage-observatory') ? 'light' : 'dark';
       try {
         var meta = document.querySelector('meta[name="theme-color"]');

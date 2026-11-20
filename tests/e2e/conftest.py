@@ -223,7 +223,7 @@ class AtlasBrowserPage:
 
     def set_theme(self, theme: str) -> None:
         """Use canonical preference values and verify the applied theme."""
-        chosen = {'dark': 'lamplight-dark', 'light': 'lamplight-light'}[theme]
+        chosen = {'dark': 'atlas-dark', 'light': 'atlas-light'}[theme]
         self.page.evaluate('theme=>atlasAppSettings.set({appearance:{theme}})', chosen)
         actual = self.page.locator('html').get_attribute('data-app-theme')
         assert actual == chosen, f'Requested {chosen}; browser applied {actual}'

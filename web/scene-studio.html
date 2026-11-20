@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="atlas-session-token" content="__ATLAS_SESSION_TOKEN__">
-<meta name="theme-color" content="#1d1915">
+<meta name="theme-color" content="#0e182e">
 <title data-i18n="Scene maps · CartoVox">Scene maps · CartoVox</title>
   <script data-atlas-theme-bootstrap>
   // First-paint appearance, before a single stylesheet is fetched.
@@ -18,14 +18,14 @@
   (function () {
     'use strict';
     var KEY = 'cartovox.appPreferences.v1';
-    var THEMES = ['lamplight-dark', 'lamplight-light', 'system', 'cartovox-dark', 'parchment-light', 'abyssal-cartographer', 'ember-forge', 'sage-observatory'];
+    var THEMES = ['atlas-dark', 'atlas-light', 'system', 'cartovox-dark', 'parchment-light', 'abyssal-cartographer', 'ember-forge', 'sage-observatory'];
     var DENSITIES = ['comfortable', 'compact'];
     var TEXT_SCALES = [1, 1.1, 1.25];
     var MOTIONS = ['system', 'reduced'];
     var UNIT_SYSTEMS = ['metric', 'imperial'];
     var EXPLANATIONS = ['folded', 'always'];
     var THEME_COLORS = {
-      'lamplight-dark': '#1d1915', 'lamplight-light': '#f6efdf', 'cartovox-dark': '#131417',
+      'atlas-dark': '#0e182e', 'atlas-light': '#f6efdf', 'cartovox-dark': '#131417',
       'parchment-light': '#f4ece0', 'abyssal-cartographer': '#061820', 'ember-forge': '#191511', 'sage-observatory': '#f0ead8'
     };
     function pick(allowed, value, fallback) {
@@ -56,7 +56,7 @@
     var choice = pick(THEMES, appearance.theme, 'system');
     var light = media('(prefers-color-scheme: light)');
     var resolved = choice === 'system'
-      ? (light && light.matches ? 'lamplight-light' : 'lamplight-dark')
+      ? (light && light.matches ? 'atlas-light' : 'atlas-dark')
       : choice;
     var reduce = media('(prefers-reduced-motion: reduce)');
     var motion = pick(MOTIONS, appearance.motion, 'system');
@@ -75,7 +75,7 @@
       pick(UNIT_SYSTEMS, appearance.units, 'metric'));
     root.setAttribute('data-explanations',
       pick(EXPLANATIONS, appearance.explanations, 'folded'));
-    root.style.colorScheme = (resolved === 'lamplight-light' || resolved === 'parchment-light'
+    root.style.colorScheme = (resolved === 'atlas-light' || resolved === 'parchment-light'
       || resolved === 'sage-observatory') ? 'light' : 'dark';
     try {
       var meta = document.querySelector('meta[name="theme-color"]');

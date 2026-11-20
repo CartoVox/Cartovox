@@ -584,9 +584,9 @@ class PreferenceSchemaTests(unittest.TestCase):
         """)
         self.assertEqual(result["stored"], "system",
                          "a resolved value was written back over the choice")
-        self.assertEqual(result["dark"], "lamplight-dark")
-        self.assertEqual(result["light"], "lamplight-light")
-        self.assertEqual(result["unknownSystem"], "lamplight-dark")
+        self.assertEqual(result["dark"], "atlas-dark")
+        self.assertEqual(result["light"], "atlas-light")
+        self.assertEqual(result["unknownSystem"], "atlas-dark")
         self.assertEqual(result["fixed"], "parchment-light",
                          "a fixed choice must ignore the system preference")
 
@@ -617,7 +617,7 @@ class PreferenceSchemaTests(unittest.TestCase):
             }));
         """)
         self.assertEqual(result["attrs"], {
-            "data-app-theme": "lamplight-light",
+            "data-app-theme": "atlas-light",
             "data-theme-choice": "system",
             "data-ui-density": "compact",
             "data-text-scale": "1.1",
@@ -628,8 +628,8 @@ class PreferenceSchemaTests(unittest.TestCase):
         self.assertEqual(result["scheme"], "light")
         self.assertEqual(result["color"], "#f6efdf")
 
-    def test_delta_themes_stay_choosable_beside_the_lamplight_default(self):
-        # 1.0 makes Lamplight the default; an author who chose Delta's look
+    def test_delta_themes_stay_choosable_beside_the_atlas_default(self):
+        # 1.0 makes Atlas the default; an author who chose Delta's look
         # (cartovox-dark / parchment-light) keeps it, and an id nobody
         # publishes reads back as the default.
         result = _run_settings("""
@@ -641,8 +641,8 @@ class PreferenceSchemaTests(unittest.TestCase):
                 stale: settings.normalize(
                     { appearance: { theme: 'v1-midnight-dark' } }).appearance.theme,
                 fresh: settings.defaults().appearance.theme,
-                scheme: settings.colorScheme('lamplight-light'),
-                night: settings.colorScheme('lamplight-dark'),
+                scheme: settings.colorScheme('atlas-light'),
+                night: settings.colorScheme('atlas-dark'),
                 order: settings.THEMES.slice(0, 3),
             }));
         """)
@@ -651,7 +651,7 @@ class PreferenceSchemaTests(unittest.TestCase):
         self.assertEqual(result["stale"], "system")
         self.assertEqual(result["fresh"], "system")
         self.assertEqual((result["scheme"], result["night"]), ("light", "dark"))
-        self.assertEqual(result["order"], ["lamplight-dark", "lamplight-light", "system"])
+        self.assertEqual(result["order"], ["atlas-dark", "atlas-light", "system"])
 
 
 class FirstPaintBootstrapTests(unittest.TestCase):
@@ -730,7 +730,7 @@ class FirstPaintBootstrapTests(unittest.TestCase):
 
     def test_the_bootstrap_uses_the_same_key_and_colours_as_the_module(self):
         self.assertIn("'cartovox.appPreferences.v1'", self.bootstrap)
-        for theme in ("lamplight-dark", "lamplight-light", "cartovox-dark",
+        for theme in ("atlas-dark", "atlas-light", "cartovox-dark",
                       "parchment-light", "abyssal-cartographer",
                       "ember-forge", "sage-observatory"):
             colour = re.search(

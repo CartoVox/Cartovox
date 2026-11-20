@@ -18,8 +18,8 @@
      reads: [legend, record section, field, value, option]. The words are the
      dialog's own, so the catalogue already says them in every language. */
   const PREFERENCE_CHOICES = Object.freeze([
-    ['Theme', 'appearance', 'theme', 'lamplight-dark', 'Lamplight Night'],
-    ['Theme', 'appearance', 'theme', 'lamplight-light', 'Lamplight Day'],
+    ['Theme', 'appearance', 'theme', 'atlas-dark', 'Atlas Night'],
+    ['Theme', 'appearance', 'theme', 'atlas-light', 'Atlas Day'],
     ['Theme', 'appearance', 'theme', 'cartovox-dark', 'Delta Dark'],
     ['Theme', 'appearance', 'theme', 'parchment-light', 'Delta Light'],
     ['Theme', 'appearance', 'theme', 'abyssal-cartographer', 'Abyssal Cartographer'],

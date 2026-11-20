@@ -101,7 +101,7 @@
   --map-scrim-veil:   rgba(10, 11, 13, .62);
   --map-rail-symbol: #ece4d2;
   --map-canvas:     #0a0d13;
-  /* An image laid on the stage around the map: none, except Lamplight's
+  /* An image laid on the stage around the map: none, except Atlas's
      faint ruled grid (below). */
   --map-stage-art:  none;
   --surface-veil:   rgba(255, 255, 255, .02);
@@ -562,53 +562,52 @@
 }
 
 /* ==========================================================================
-   Lamplight: the CartoVox 1.0 look (the default from 1.0)
+   Atlas: the CartoVox 1.0 look (the default from 1.0)
 
-   Night is warm charcoal and brass, lit like a desk lamp rather than a
-   screen: every chrome surface keeps its blue channel at or below its red
-   and green (test_theme_tokens measures it), because people build worlds
-   late and blue light keeps them awake. Day is parchment with umber ink and
-   an umber action colour, so the two read as one family with no blue
-   chrome. Delta's look stays as Delta Dark / Delta Light (cartovox-dark and
-   parchment-light above), and 'system' resolves to the Lamplight pair.
+   Night is a deep navy sheet under brass, the Midnight atlas direction
+   with its glare taken off: every chrome surface is blended a fifth of the
+   way toward a slightly warm charcoal of the same lightness, so it reads
+   as ink-blue paper rather than a lit screen (test_theme_tokens caps how
+   far the blue may lead). Day is parchment with an ink-navy action colour,
+   so the two read as one atlas. Delta's look stays as Delta Dark / Delta
+   Light (cartovox-dark and parchment-light above), and 'system' resolves
+   to the Atlas pair.
 
    Three blocks: one per theme with the chrome colours, and one both share
-   with the instruments (the cards and scrims over the map, warm dark in
-   both themes), the type and the geometry. By day the map's surround is
-   paper; at night it is warm near-black; a faint ruled grid lies on both.
+   with the instruments (the cards and scrims over the map, navy in both
+   themes), the type and the geometry. By day the map's surround is paper;
+   at night it is the navy sheet; a faint ruled grid lies on both.
    ========================================================================== */
 
 @layer theme {
-:root[data-app-theme="lamplight-dark"] {
-  --desk:        #15120f;
-  --desk-grid:   rgba(236, 214, 178, .06);
+:root[data-app-theme="atlas-dark"] {
+  --desk:        #081021;
+  --desk-grid:   rgba(170, 184, 210, .07);
   --desk-tile:   url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><path d='M80 72v16M72 80h16' stroke='rgba(220,180,102,.16)' stroke-width='1'/><circle cx='80' cy='80' r='3.5' fill='none' stroke='rgba(220,180,102,.12)'/></svg>");
-  --sheet:       #1d1915;
-  --sheet-2:     #221d18;
-  --sheet-3:     #28221c;
-  --sheet-4:     #2e2822;
-  --well:        #181410;
-  --rule:        rgba(236, 214, 178, .11);
-  --rule-2:      rgba(236, 214, 178, .2);
+  --sheet:       #0e182e;
+  --sheet-2:     #131f37;
+  --sheet-3:     #1a2842;
+  --sheet-4:     #21314f;
+  --well:        #0b1428;
+  --rule:        rgba(170, 184, 210, .12);
+  --rule-2:      rgba(170, 184, 210, .22);
   --neat:        rgba(220, 180, 102, .34);
-  --ink:         #f1e8d8;
-  --ink-2:       #cfc3af;
-  --ink-3:       #afa38f;
-  --ink-inverse: #1a1408;
+  --ink:         #efe9db;
+  --ink-2:       #c6c2b6;
+  --ink-3:       #a3a8b6;
+  --ink-inverse: #0a0f1d;
   --brass:       #dcb466;
   --brass-hi:    #efcd8a;
   --brass-edge:  #9c7b36;
   --brass-dim:   rgba(220, 180, 102, .14);
   --brass-line:  rgba(220, 180, 102, .5);
   --accent-secondary: #dcb466;
-  /* Measured data and links: a muted teal-grey, the one cool note, kept
-     below its own green so it never reads as screen blue. */
-  --plate:       #a9bab0;
-  --plate-dim:   rgba(169, 186, 176, .14);
+  --plate:       #a5bfe2;
+  --plate-dim:   rgba(165, 191, 226, .14);
   --stamp:       #e8866c;
-  --danger:      #ef9a88;
-  --warning:     #e8b877;
-  --ok:          #a9c48e;
+  --danger:      #ef9a92;
+  --warning:     #ebbc85;
+  --ok:          #8acb9e;
   --focus-ring:  var(--brass);
   --shadow-ink:  #000;
   --shadow-sheet: 0 1px 0 rgba(0, 0, 0, .4), 0 14px 36px -14px rgba(0, 0, 0, .75);
@@ -617,94 +616,93 @@
   --shadow-2: var(--shadow-instrument);
   --shadow-3: var(--shadow-sheet);
   --surface-veil:     rgba(220, 180, 102, .02);
-  --surface-recessed: rgba(21, 18, 15, .6);
-  --overlay-scrim:    rgba(10, 8, 6, .7);
-  --bar-scrim:        rgba(29, 25, 21, .97);
-  --scroll-thumb:       rgba(236, 214, 178, .16);
-  --scroll-thumb-hover: rgba(236, 214, 178, .3);
-  --chrome-texture: radial-gradient(ellipse at 100% 0%, rgba(220, 160, 80, .06), transparent 65%);
-  --map-canvas:  #120f0c;
+  --surface-recessed: rgba(8, 16, 33, .6);
+  --overlay-scrim:    rgba(8, 16, 33, .72);
+  --bar-scrim:        rgba(14, 24, 46, .97);
+  --scroll-thumb:       rgba(170, 184, 210, .16);
+  --scroll-thumb-hover: rgba(170, 184, 210, .3);
+  --chrome-texture: radial-gradient(ellipse at 100% 0%, rgba(110, 130, 175, .07), transparent 65%);
+  --map-canvas:  #0c152a;
 }
 
-:root[data-app-theme="lamplight-light"] {
+:root[data-app-theme="atlas-light"] {
   --desk:        #e4d9c2;
-  --desk-grid:   rgba(60, 42, 22, .09);
-  --desk-tile:   url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><path d='M80 72v16M72 80h16' stroke='rgba(60,42,22,.2)' stroke-width='1'/><circle cx='80' cy='80' r='3.5' fill='none' stroke='rgba(138,104,30,.22)'/></svg>");
+  --desk-grid:   rgba(28, 40, 72, .09);
+  --desk-tile:   url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><path d='M80 72v16M72 80h16' stroke='rgba(28,40,72,.2)' stroke-width='1'/><circle cx='80' cy='80' r='3.5' fill='none' stroke='rgba(138,104,30,.22)'/></svg>");
   --sheet:       #f6efdf;
   --sheet-2:     #efe6d2;
   --sheet-3:     #e8dcc5;
   --sheet-4:     #e1d3b9;
   --well:        #fcf8ee;
-  --rule:        rgba(60, 42, 22, .14);
-  --rule-2:      rgba(60, 42, 22, .26);
+  --rule:        rgba(28, 40, 72, .14);
+  --rule-2:      rgba(28, 40, 72, .26);
   --neat:        rgba(138, 104, 30, .5);
-  --ink:         #1f1912;
-  --ink-2:       #453b2f;
-  --ink-3:       #594e40;
+  --ink:         #1b1c24;
+  --ink-2:       #3d3f4b;
+  --ink-3:       #50525e;
   --ink-inverse: #f8f2e4;
-  /* By day the brass cannot carry text on paper; a deep umber does, and is
-     neither Parchment Light's olive bronze nor the danger red. The brass
-     stays in the rules, the neatline and the name. */
-  --brass:       #5b3920;
-  --brass-hi:    #472b16;
-  --brass-edge:  #331e0d;
-  --brass-dim:   rgba(91, 57, 32, .1);
-  --brass-line:  rgba(91, 57, 32, .45);
+  /* By day the brass cannot carry text on paper; the night's navy, as ink,
+     does. The brass stays in the rules, the neatline and the name. */
+  --brass:       #2a3d6a;
+  --brass-hi:    #1f2f57;
+  --brass-edge:  #142142;
+  --brass-dim:   rgba(42, 61, 106, .1);
+  --brass-line:  rgba(42, 61, 106, .45);
   --accent-secondary: #82621a;
-  --plate:       #2f5955;
-  --plate-dim:   rgba(47, 89, 85, .12);
+  --plate:       #22567f;
+  --plate-dim:   rgba(34, 86, 127, .12);
   --stamp:       #a23b22;
   --danger:      #9b3127;
   --warning:     #774a0c;
-  --ok:          #2f5a32;
+  --ok:          #275c3b;
   --focus-ring:  var(--brass);
-  --shadow-ink:  rgba(60, 42, 22, .45);
-  --shadow-sheet: 0 1px 0 rgba(60, 42, 22, .1), 0 12px 32px -14px rgba(60, 42, 22, .3);
-  --shadow-instrument: 0 10px 28px -12px rgba(60, 42, 22, .32);
+  --shadow-ink:  rgba(28, 32, 52, .45);
+  --shadow-sheet: 0 1px 0 rgba(28, 32, 52, .1), 0 12px 32px -14px rgba(28, 32, 52, .3);
+  --shadow-instrument: 0 10px 28px -12px rgba(28, 32, 52, .32);
   --shadow-1: none;
   --shadow-2: var(--shadow-instrument);
   --shadow-3: var(--shadow-sheet);
-  --surface-veil:     rgba(60, 42, 22, .04);
-  --surface-recessed: rgba(60, 42, 22, .06);
-  --overlay-scrim:    rgba(31, 25, 18, .45);
+  --surface-veil:     rgba(28, 40, 72, .04);
+  --surface-recessed: rgba(28, 40, 72, .06);
+  --overlay-scrim:    rgba(22, 26, 38, .45);
   --bar-scrim:        rgba(246, 239, 223, .97);
-  --scroll-thumb:       rgba(60, 42, 22, .22);
-  --scroll-thumb-hover: rgba(60, 42, 22, .4);
+  --scroll-thumb:       rgba(28, 40, 72, .22);
+  --scroll-thumb-hover: rgba(28, 40, 72, .4);
   --chrome-texture: radial-gradient(ellipse at 100% 0%, rgba(138, 104, 30, .07), transparent 65%);
   --map-canvas:  #d7cab0;
 }
 
-/* Shared by both Lamplight themes: the instruments (fixed warm night), the
+/* Shared by both Atlas themes: the instruments (fixed navy night), the
    engraved geometry and the serif voice. */
-:root:is([data-app-theme="lamplight-dark"], [data-app-theme="lamplight-light"]) {
-  --dock-ink:         #f1e8d8;
-  --dock-ink-2:       #cfc3af;
-  --dock-ink-3:       #afa38f;
-  --dock-ink-inverse: #1a1408;
+:root:is([data-app-theme="atlas-dark"], [data-app-theme="atlas-light"]) {
+  --dock-ink:         #efe9db;
+  --dock-ink-2:       #c6c2b6;
+  --dock-ink-3:       #a3a8b6;
+  --dock-ink-inverse: #0a0f1d;
   --dock-accent:      #dcb466;
   --dock-accent-hi:   #efcd8a;
   --dock-accent-dim:  rgba(220, 180, 102, .14);
   --dock-accent-line: rgba(220, 180, 102, .5);
-  --dock-danger:      #ef9a88;
-  --dock-warning:     #e8b877;
-  --dock-info:        #a9bab0;
-  --dock-ok:          #a9c48e;
-  --dock-line:        rgba(236, 214, 178, .11);
-  --dock-line-strong: rgba(236, 214, 178, .2);
-  --dock-surface:     rgba(24, 20, 16, .92);
-  --dock-panel:       rgba(29, 25, 21, .95);
-  --dock-bg:          #1d1915;
-  --dock-bg-sunken:   #15120f;
-  --dock-bg-raised:   #221d18;
-  --dock-bg-panel:    #221d18;
-  --dock-bg-hover:    #28221c;
-  --dock-bg-active:   #2e2822;
-  --map-scrim:        rgba(29, 25, 21, .96);
-  --map-scrim-strong: rgba(21, 18, 15, .88);
-  --map-scrim-soft:   rgba(21, 18, 15, .84);
-  --map-scrim-thin:   rgba(21, 18, 15, .76);
-  --map-scrim-veil:   rgba(21, 18, 15, .66);
-  --map-dim:          rgba(12, 10, 8, .36);
+  --dock-danger:      #ef9a92;
+  --dock-warning:     #ebbc85;
+  --dock-info:        #a5bfe2;
+  --dock-ok:          #8acb9e;
+  --dock-line:        rgba(170, 184, 210, .12);
+  --dock-line-strong: rgba(170, 184, 210, .22);
+  --dock-surface:     rgba(9, 17, 33, .92);
+  --dock-panel:       rgba(14, 24, 46, .95);
+  --dock-bg:          #0e182e;
+  --dock-bg-sunken:   #081021;
+  --dock-bg-raised:   #131f37;
+  --dock-bg-panel:    #131f37;
+  --dock-bg-hover:    #1a2842;
+  --dock-bg-active:   #21314f;
+  --map-scrim:        rgba(14, 24, 46, .96);
+  --map-scrim-strong: rgba(8, 16, 33, .88);
+  --map-scrim-soft:   rgba(8, 16, 33, .84);
+  --map-scrim-thin:   rgba(8, 16, 33, .76);
+  --map-scrim-veil:   rgba(8, 16, 33, .66);
+  --map-dim:          rgba(4, 8, 18, .36);
   --heading-face:    var(--serif);
   --heading-weight:  560;
   --heading-page:    var(--text-5xl);
@@ -719,33 +717,33 @@
 
 /* The studio's heading voice (--display) and its small furniture. Scene
    Studio keeps its engraved face, as it does in every other theme. */
-:where(:root):not(:has(> .scene-page)):is([data-app-theme="lamplight-dark"], [data-app-theme="lamplight-light"]) {
+:where(:root):not(:has(> .scene-page)):is([data-app-theme="atlas-dark"], [data-app-theme="atlas-light"]) {
   --display: var(--serif);
 }
-:where(:root):not(:has(> .scene-page))[data-app-theme="lamplight-dark"] {
-  --tip-bg: #f1e8d8;
-  --tip-ink: #1d1913;
-  --graticule: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'><path d='M0 .5H48M.5 0V48' fill='none' stroke='rgba(236,214,178,.04)' stroke-width='1'/></svg>");
-  --map-stage-art: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'><path d='M0 .5H72M.5 0V72' fill='none' stroke='rgba(220,180,102,.07)' stroke-width='1'/></svg>");
+:where(:root):not(:has(> .scene-page))[data-app-theme="atlas-dark"] {
+  --tip-bg: #f1ead9;
+  --tip-ink: #121a2c;
+  --graticule: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'><path d='M0 .5H48M.5 0V48' fill='none' stroke='rgba(170,184,210,.045)' stroke-width='1'/></svg>");
+  --map-stage-art: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'><path d='M0 .5H72M.5 0V72' fill='none' stroke='rgba(220,180,102,.075)' stroke-width='1'/></svg>");
 }
-:where(:root):not(:has(> .scene-page))[data-app-theme="lamplight-light"] {
-  --tip-bg: #241d15;
+:where(:root):not(:has(> .scene-page))[data-app-theme="atlas-light"] {
+  --tip-bg: #161a26;
   --tip-ink: #f6efdf;
-  --graticule: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'><path d='M0 .5H48M.5 0V48' fill='none' stroke='rgba(60,42,22,.07)' stroke-width='1'/></svg>");
-  --map-stage-art: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'><path d='M0 .5H72M.5 0V72' fill='none' stroke='rgba(91,57,32,.11)' stroke-width='1'/></svg>");
+  --graticule: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48'><path d='M0 .5H48M.5 0V48' fill='none' stroke='rgba(28,40,72,.07)' stroke-width='1'/></svg>");
+  --map-stage-art: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='72' height='72' viewBox='0 0 72 72'><path d='M0 .5H72M.5 0V72' fill='none' stroke='rgba(28,40,72,.11)' stroke-width='1'/></svg>");
   --field-bg: var(--well);
-  --field-shadow: inset 0 1px 0 rgba(60, 42, 22, .05);
-  --tip-shadow: 0 10px 30px -8px rgba(60, 42, 22, .32), 0 0 0 1px rgba(60, 42, 22, .12);
+  --field-shadow: inset 0 1px 0 rgba(28, 40, 72, .05);
+  --tip-shadow: 0 10px 30px -8px rgba(28, 32, 52, .32), 0 0 0 1px rgba(28, 32, 52, .12);
 }
 }
 
-/* The type and accent rules Lamplight needs beyond its tokens. In the
-   theme layer, so they outrank the component sheets without specificity. */
+/* The type and accent rules Atlas needs beyond its tokens. In the theme
+   layer, so they outrank the component sheets without specificity. */
 @layer theme {
 /* Engraved titles: the page titles, the workspace name in the header and
    the Library's world name take the wordmark's capitals; panel and section
    titles the reading serif; controls and small labels stay the sans. */
-:root:is([data-app-theme="lamplight-dark"], [data-app-theme="lamplight-light"]) #app :is(h1, .library-title, .page-title,
+:root:is([data-app-theme="atlas-dark"], [data-app-theme="atlas-light"]) #app :is(h1, .library-title, .page-title,
   .workspace-context-label, .library-continue-body h2) {
   font-family: var(--wordmark);
   font-weight: 600;
@@ -755,33 +753,27 @@
      them spill out of their own heading. */
   line-height: 1.25;
 }
-:root:is([data-app-theme="lamplight-dark"], [data-app-theme="lamplight-light"]) #app :is(h2, h3) {
+:root:is([data-app-theme="atlas-dark"], [data-app-theme="atlas-light"]) #app :is(h2, h3) {
   letter-spacing: .005em;
 }
-:root:is([data-app-theme="lamplight-dark"], [data-app-theme="lamplight-light"]) #app .app-header {
+:root:is([data-app-theme="atlas-dark"], [data-app-theme="atlas-light"]) #app .app-header {
   border-bottom-color: var(--neat);
 }
-:root:is([data-app-theme="lamplight-dark"], [data-app-theme="lamplight-light"]) #app .brand-name {
+:root:is([data-app-theme="atlas-dark"], [data-app-theme="atlas-light"]) #app .brand-name {
   color: var(--accent-secondary);
 }
 /* The title screen's menu in the same engraved capitals. */
-:root:is([data-app-theme="lamplight-dark"], [data-app-theme="lamplight-light"]) .title-item-label {
+:root:is([data-app-theme="atlas-dark"], [data-app-theme="atlas-light"]) .title-item-label {
   font-family: var(--wordmark);
   font-weight: 600;
   letter-spacing: .07em;
 }
-/* The title screen's sky is one picture for every theme, painted night
-   blue; under the lamp it is warmed to an old star chart. (By day the
-   light-theme rule in title-screen.css already turns it into an engraving.) */
-:root[data-app-theme="lamplight-dark"] .title-map {
-  filter: sepia(.6) saturate(.7) brightness(.8);
-}
-/* Progress is the action colour, and the chrome carries the warm texture
+/* Progress is the action colour, and the chrome carries the faint texture
    as the built-in moods carry theirs. */
-:root:is([data-app-theme="lamplight-dark"], [data-app-theme="lamplight-light"]) #app .progress-bar {
+:root:is([data-app-theme="atlas-dark"], [data-app-theme="atlas-light"]) #app .progress-bar {
   background: var(--accent);
 }
-:root:is([data-app-theme="lamplight-dark"], [data-app-theme="lamplight-light"]) #app :is(.app-header, .context-nav-row, .brief-panel, .app-settings) {
+:root:is([data-app-theme="atlas-dark"], [data-app-theme="atlas-light"]) #app :is(.app-header, .context-nav-row, .brief-panel, .app-settings) {
   background-image: var(--chrome-texture);
 }
 }

@@ -9,8 +9,8 @@ from playwright.sync_api import expect
 pytestmark = pytest.mark.e2e
 
 PALETTES = [
-    ("lamplight-dark", "#1d1915", "dark"),
-    ("lamplight-light", "#f6efdf", "light"),
+    ("atlas-dark", "#0e182e", "dark"),
+    ("atlas-light", "#f6efdf", "light"),
     ("abyssal-cartographer", "#061820", "dark"),
     ("ember-forge", "#191511", "dark"),
     ("sage-observatory", "#f0ead8", "light"),
@@ -95,11 +95,11 @@ def test_builtin_choice_replaces_custom_preview_and_keeps_legacy_choices(atlas_p
         for theme, _, _ in PALETTES:
             page.locator('input[name="app-theme"][value="' + theme + '"]').check()
             page.screenshot(path=str(Path(directory) / (theme + "-settings.png")))
-    for theme in ("lamplight-dark", "lamplight-light", "cartovox-dark", "parchment-light"):
+    for theme in ("atlas-dark", "atlas-light", "cartovox-dark", "parchment-light"):
         page.locator('input[name="app-theme"][value="' + theme + '"]').check()
         expect(page.locator("html")).to_have_attribute("data-app-theme", theme)
     page.locator('input[name="app-theme"][value="system"]').check()
     page.emulate_media(color_scheme="light")
-    expect(page.locator("html")).to_have_attribute("data-app-theme", "lamplight-light")
+    expect(page.locator("html")).to_have_attribute("data-app-theme", "atlas-light")
     page.emulate_media(color_scheme="dark")
-    expect(page.locator("html")).to_have_attribute("data-app-theme", "lamplight-dark")
+    expect(page.locator("html")).to_have_attribute("data-app-theme", "atlas-dark")

@@ -82,7 +82,7 @@
   opacity: .35;
   animation: title-twinkle 11s ease-in-out 2s infinite alternate-reverse;
 }
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="lamplight-light"]) .title-stars { display: none; }
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="atlas-light"]) .title-stars { display: none; }
 /* Two depths of parallax, set from the pointer by title-backdrop.js. */
 .title-pan {
   position: absolute;
@@ -110,7 +110,7 @@
 }
 /* On paper the night sky turns into an engraved star chart: the same
    picture inverted, its colours kept, laid on the page. */
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="lamplight-light"]) .title-map {
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="atlas-light"]) .title-map {
   filter: invert(1) hue-rotate(180deg) saturate(.7);
   mix-blend-mode: multiply;
   opacity: .55;
@@ -328,7 +328,7 @@
   height: auto;
   filter: drop-shadow(0 10px 24px color-mix(in srgb, var(--shadow-ink) 45%, transparent));
 }
-:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="lamplight-light"]) .title-wordmark img {
+:root:is([data-app-theme="parchment-light"], [data-app-theme="sage-observatory"], [data-app-theme="atlas-light"]) .title-wordmark img {
   content: url("brand-wordmark-light.svg");
 }
 .title-tagline {

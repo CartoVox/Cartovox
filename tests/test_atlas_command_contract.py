@@ -82,7 +82,7 @@ def test_a_preference_is_set_from_the_palette_without_the_dialog(palette):
     found = palette.evaluate("AtlasCommand.instance.find('compact')")
     assert found[0]['label'] == 'Interface density: Compact'
     labels = [row['label'] for row in palette.evaluate("AtlasCommand.instance.find('theme')")]
-    for name in ('Lamplight Night', 'Lamplight Day', 'Delta Dark', 'Delta Light',
+    for name in ('Atlas Night', 'Atlas Day', 'Delta Dark', 'Delta Light',
                  'Abyssal Cartographer', 'Ember Forge',
                  'Sage Observatory', 'Follow system'):
         assert f'Theme: {name}' in labels

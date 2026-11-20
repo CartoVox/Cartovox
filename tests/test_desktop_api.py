@@ -179,7 +179,7 @@ def test_diagnostics_redact_paths_and_exclude_personal_worlds(tmp_path, monkeypa
     assert report["privacy"]["custom_themes_included"] is False
     serialised = json.dumps(report, sort_keys=True)
     for leaked in ("appPreferences", "customThemes", "data-app-theme",
-                   "parchment-light", "cartovox-dark", "lamplight-dark", "textScale"):
+                   "parchment-light", "cartovox-dark", "atlas-dark", "textScale"):
         assert leaked not in serialised, leaked
     assert str(private_world) not in log
     assert str(Path.home()) not in log

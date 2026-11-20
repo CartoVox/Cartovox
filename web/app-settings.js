@@ -38,12 +38,12 @@
   /* The allowed values, in one place. The inline first-paint bootstrap in
      index.html necessarily restates these — it runs before this file loads —
      so a test compares the two and fails if they drift apart. */
-  /* Lamplight (1.0) is the default pair; Delta's look stays as Delta Dark
+  /* Atlas (1.0) is the default pair; Delta's look stays as Delta Dark
      and Delta Light under its old ids, so a saved choice still opens it. */
-  const THEMES = Object.freeze(['lamplight-dark', 'lamplight-light', 'system',
+  const THEMES = Object.freeze(['atlas-dark', 'atlas-light', 'system',
     'cartovox-dark', 'parchment-light',
     'abyssal-cartographer', 'ember-forge', 'sage-observatory']);
-  const LIGHT_THEMES = Object.freeze(['lamplight-light', 'parchment-light', 'sage-observatory']);
+  const LIGHT_THEMES = Object.freeze(['atlas-light', 'parchment-light', 'sage-observatory']);
   const LANGUAGES = Object.freeze(['en', 'de', 'fr', 'es', 'pt', 'pl']);
   const DENSITIES = Object.freeze(['comfortable', 'compact']);
   const TEXT_SCALES = Object.freeze([1, 1.1, 1.25]);
@@ -64,8 +64,8 @@
 
   /* Browser chrome follows the selected built-in palette. */
   const THEME_COLORS = Object.freeze({
-    'lamplight-dark': '#1d1915',
-    'lamplight-light': '#f6efdf',
+    'atlas-dark': '#0e182e',
+    'atlas-light': '#f6efdf',
     'cartovox-dark': '#131417',
     'parchment-light': '#f4ece0',
     'abyssal-cartographer': '#061820',
@@ -77,8 +77,8 @@
     version: SCHEMA_VERSION,
     appearance: Object.freeze({
       // Follows the system's light or dark setting (1.0): a Mac in light
-      // mode opens on Lamplight Day. With no preference known it resolves
-      // to Lamplight Night (resolveTheme).
+      // mode opens on Atlas Day. With no preference known it resolves
+      // to Atlas Night (resolveTheme).
       theme: 'system',
       language: 'en',
       density: 'comfortable',
@@ -206,9 +206,9 @@
      it was read. */
   function resolveTheme(theme, prefersDark) {
     if (theme === 'system') {
-      return prefersDark === false ? 'lamplight-light' : 'lamplight-dark';
+      return prefersDark === false ? 'atlas-light' : 'atlas-dark';
     }
-    return pick(THEMES, theme, 'lamplight-dark');
+    return pick(THEMES, theme, 'atlas-dark');
   }
 
   function resolveMotion(motion, prefersReducedMotion) {
@@ -223,7 +223,7 @@
   }
 
   function themeColor(resolvedTheme) {
-    return THEME_COLORS[resolvedTheme] || THEME_COLORS['lamplight-dark'];
+    return THEME_COLORS[resolvedTheme] || THEME_COLORS['atlas-dark'];
   }
 
   /* --- custom themes -----------------------------------------------------
@@ -1442,8 +1442,8 @@
       const note = doc.getElementById('app-theme-system-note');
       if (note) {
         note.textContent = prefs.appearance.theme === 'system'
-          ? t('Currently {theme}', { theme: t(controller.resolvedTheme() === 'lamplight-light'
-            ? 'Lamplight Day' : 'Lamplight Night') })
+          ? t('Currently {theme}', { theme: t(controller.resolvedTheme() === 'atlas-light'
+            ? 'Atlas Day' : 'Atlas Night') })
           : '';
       }
     }

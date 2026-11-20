@@ -178,22 +178,22 @@ def _root_block(source):
 
 #: Every built-in theme, as the selector that switches it on. Delta Dark
 #: (cartovox-dark) is the base `:root`; anything else layers over it,
-#: including Lamplight, the 1.0 default pair.
+#: including Atlas, the 1.0 default pair.
 THEME_SELECTORS = {
     "cartovox-dark": ":root {",
     "parchment-light": ':root[data-app-theme="parchment-light"]',
     "abyssal-cartographer": ':root[data-app-theme="abyssal-cartographer"]',
     "ember-forge": ':root[data-app-theme="ember-forge"]',
     "sage-observatory": ':root[data-app-theme="sage-observatory"]',
-    "lamplight-dark": ':root[data-app-theme="lamplight-dark"]',
-    "lamplight-light": ':root[data-app-theme="lamplight-light"]',
+    "atlas-dark": ':root[data-app-theme="atlas-dark"]',
+    "atlas-light": ':root[data-app-theme="atlas-light"]',
 }
 
 #: Theme pairs that share one block -- their type, geometry and
 #: instruments -- which every measurement of either theme reads after the
 #: theme's own block.
 DIRECTIONS = {
-    "lamplight": ("lamplight-dark", "lamplight-light"),
+    "atlas": ("atlas-dark", "atlas-light"),
 }
 
 
@@ -569,8 +569,8 @@ class ParchmentLightTests(unittest.TestCase):
         self.assertLess(max(canvas), 250, "stark white was explicitly rejected")
 
 
-class LamplightTests(unittest.TestCase):
-    """Lamplight, the 1.0 default pair (owner, 2026-11-20).
+class AtlasTests(unittest.TestCase):
+    """Atlas, the 1.0 default pair (owner, 2026-11-20).
 
     The dock rule above still holds in spirit: the instruments over the map
     never follow the light/dark flip. What a pair may do is bring its own
@@ -582,21 +582,34 @@ class LamplightTests(unittest.TestCase):
                        "--well", "--map-canvas", "--dock-bg", "--dock-bg-sunken",
                        "--dock-bg-raised", "--dock-bg-panel", "--dock-bg-hover",
                        "--dock-bg-active")
+    #: How far blue may lead the mean of red and green, in 8-bit steps. The
+    #: owner wants the night navy but never a saturated, glaring blue:
+    #: Midnight atlas as first drawn led by up to 48 (36 on average), Atlas
+    #: keeps about four fifths of that.
+    MAX_BLUE_LEAD = 40
+    MAX_MEAN_BLUE_LEAD = 32
 
-    def test_no_chrome_surface_leans_blue(self):
-        # Owner: the night theme must not be blue, because blue light keeps
-        # people who build worlds at night awake. Held for both themes so
-        # day and night stay one warm family.
+    def test_no_chrome_surface_is_a_glaring_blue(self):
         for pair in DIRECTIONS.values():
             for theme in pair:
                 tokens = _tokens(theme)
+                leads = []
                 for token in self.CHROME_SURFACES:
                     r, g, b = _rgb(tokens[token], tokens)
-                    self.assertLessEqual(b, min(r, g), f"{theme}: {token} leans blue")
+                    leads.append(b - (r + g) / 2)
+                    self.assertLessEqual(leads[-1], self.MAX_BLUE_LEAD,
+                                         f"{theme}: {token} is too saturated a blue")
+                self.assertLessEqual(sum(leads) / len(leads), self.MAX_MEAN_BLUE_LEAD,
+                                     f"{theme}: the chrome leans too far into blue")
 
-    def test_following_the_system_lands_on_lamplight(self):
+    def test_the_scan_would_notice_midnight_atlas_as_first_drawn(self):
+        # #1d3157 was the first draft's busiest panel.
+        r, g, b = 0x1d, 0x31, 0x57
+        self.assertGreater(b - (r + g) / 2, self.MAX_BLUE_LEAD)
+
+    def test_following_the_system_lands_on_atlas(self):
         source = (WEB / "app-settings.js").read_text(encoding="utf-8")
-        self.assertIn("prefersDark === false ? 'lamplight-light' : 'lamplight-dark'", source)
+        self.assertIn("prefersDark === false ? 'atlas-light' : 'atlas-dark'", source)
 
     def _block(self, theme):
         start = DESIGN.index(THEME_SELECTORS[theme])
