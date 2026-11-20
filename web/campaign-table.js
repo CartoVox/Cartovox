@@ -74,7 +74,7 @@
 
   function options(rows, chosen) {
     const said = (label, key) => { const text = t(key || label); return text === key ? label : text; };
-    return rows.map(([value, label, key]) => `<option value="${value}"${value === chosen ? ' selected' : ''}>${said(label, key)}</option>`).join('');
+    return rows.map(([value, label, key]) => `<option value="${value}"${value === chosen ? ' selected' : ''} data-i18n-live>${said(label, key)}</option>`).join('');
   }
 
   function create({document: doc, state, annotations, campaign, escapeHtml, requestConfirmation, fetch: request}) {
@@ -134,7 +134,7 @@
       panel.innerHTML = `
         <summary data-i18n="At the table">At the table</summary>
         <div class="campaign-clock">
-          <strong id="campaign-clock-label" aria-live="polite" data-i18n="Day 1">Day 1</strong>
+          <strong id="campaign-clock-label" aria-live="polite" data-i18n-live>Day 1</strong>
           <div class="btn-row">
             <button type="button" id="campaign-clock-next" class="btn btn-ghost btn-sm" data-i18n="Next day">Next day</button>
             <label class="campaign-clock-days"><span data-i18n="Days">Days</span>
@@ -239,7 +239,7 @@
             <button type="button" id="campaign-fog-cover-all" class="btn btn-ghost btn-sm" data-i18n="Cover everything">Cover everything</button>
           </div>
           <p id="campaign-fog-summary" class="side-note"></p></details>
-        <p id="campaign-table-status" class="side-note" role="status"></p>`;
+        <p id="campaign-table-status" data-i18n-live class="side-note" role="status"></p>`;
       actions.before(panel);
       rolls?.mount(actions);
       beasts?.mount(actions);
@@ -690,19 +690,29 @@
       await saveSecrets(current, sessionId, rows => [...rows, {text, found: false}], t('Secret added; only you see it.'), true);
     }
 
+    function renderClock(current) {
+      const caption = node('campaign-clock-label');
+      if (!caption) return;
+      caption.textContent = current
+        ? say(current.i18n?.clock_label, current.clock_label || t('Day {day}', {day: (current.clock?.day || 0) + 1}))
+        : t('No campaign');
+    }
+
+    doc.defaultView?.addEventListener('atlas:interface-language-changed', () => renderClock(active()));
+
     function renderLists(current) {
       if (!node('campaign-clock-label')) return;
-      node('campaign-clock-label').textContent = current ? current.clock_label || t('Day {day}', {day: (current.clock?.day || 0) + 1}) : t('No campaign');
+      renderClock(current);
       const sessions = [...(current?.sessions || [])].reverse();
       node('campaign-sessions').innerHTML = sessions.length ? sessions.map(session => `
         <div class="campaign-table-row" data-session="${escapeHtml(session.id)}">
-          <strong>${escapeHtml(session.title ? t('Session {number}: {title}', {number: session.number, title: session.title}) : t('Session {number}', {number: session.number}))}</strong>
-          <span class="side-note">${escapeHtml(session.end_day === null ? t('from day {day}, in play', {day: session.start_day + 1}) : t('days {first}–{last}', {first: session.start_day + 1, last: session.end_day + 1}))}</span>
+          <strong data-i18n-live>${escapeHtml(session.title ? t('Session {number}: {title}', {number: session.number, title: session.title}) : t('Session {number}', {number: session.number}))}</strong>
+          <span class="side-note" data-i18n-live>${escapeHtml(session.end_day === null ? t('from day {day}, in play', {day: session.start_day + 1}) : t('days {first}–{last}', {first: session.start_day + 1, last: session.end_day + 1}))}</span>
           <textarea rows="3" maxlength="8000" data-session-notes="${escapeHtml(session.id)}" aria-label="${escapeHtml(t('Notes for session {number}', {number: session.number}))}" placeholder="What happened; only you see these notes" data-i18n-attrs="placeholder">${escapeHtml(session.notes || '')}</textarea>
           ${recapMarkup(session)}
           ${session.end_day !== null && !playerMode() ? `<div class="btn-row">
             <button type="button" class="btn btn-ghost btn-sm" data-session-catchup="${escapeHtml(session.id)}"
-              aria-controls="campaign-catchup">${escapeHtml(t('Player catch-up'))}</button></div>` : ''}
+              aria-controls="campaign-catchup" data-i18n-live>${escapeHtml(t('Player catch-up'))}</button></div>` : ''}
           ${prepMarkup(session)}
         </div>`).join('') : '<p class="side-note" data-i18n="No sessions yet.">No sessions yet.</p>';
       syncSessionButtons(current);
@@ -717,13 +727,13 @@
             <label class="campaign-clock-days${supplyClass(token.water_days)}"><span>${escapeHtml(t('Water'))}</span><input type="number" min="0" max="10000" step="1" value="${token.water_days ?? ''}" placeholder="–" data-token-field="water_days" aria-label="${escapeHtml(t('Days of water {name} carries; the clock uses one a day', {name: shownName(token.name)}))}"><span>${escapeHtml(t('days'))}</span></label>
             <label data-i18n="Players see it"><input type="checkbox" data-token-field="player_visible"${token.player_visible ? ' checked' : ''}> Players see it</label>
           </div>
-          <span class="side-note">${escapeHtml(token.trail.length > 1 ? t(token.trail.length === 2 ? '1 move since day {day}' : '{count} moves since day {day}', {count: token.trail.length - 1, day: token.trail[0].day + 1}) : t('placed on day {day}', {day: token.trail[0]?.day + 1 || 1}))}</span>
+          <span class="side-note" data-i18n-live>${escapeHtml(token.trail.length > 1 ? t(token.trail.length === 2 ? '1 move since day {day}' : '{count} moves since day {day}', {count: token.trail.length - 1, day: token.trail[0].day + 1}) : t('placed on day {day}', {day: token.trail[0]?.day + 1 || 1}))}</span>
           ${militaryMarkup(token)}
           ${fleetRealmMarkup(token)}
           <button type="button" class="btn btn-ghost btn-sm" data-token-undo="${escapeHtml(token.id)}" ${token.trail.length > 1 ? '' : 'disabled'} data-i18n="Undo last recorded move">Undo last recorded move</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-token-forage="${escapeHtml(token.id)}" title="${escapeHtml(t('Draws from the foraging roll table for the ground where it stands and adds the days of rations it finds; by a river or lake it fills its water too'))}">${escapeHtml(t('Forage'))}</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-token-restock="${escapeHtml(token.id)}" title="${escapeHtml(t('Buys a week of rations and water at the inns and markets of a town within 25 km'))}">${escapeHtml(t('Restock in town'))}</button>
-          <button type="button" class="btn btn-danger btn-sm action-apart" data-token-delete="${escapeHtml(token.id)}">${escapeHtml(t('Remove {name}', {name: shownName(token.name)}))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-i18n-live data-token-forage="${escapeHtml(token.id)}" title="${escapeHtml(t('Draws from the foraging roll table for the ground where it stands and adds the days of rations it finds; by a river or lake it fills its water too'))}">${escapeHtml(t('Forage'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-i18n-live data-token-restock="${escapeHtml(token.id)}" title="${escapeHtml(t('Buys a week of rations and water at the inns and markets of a town within 25 km'))}">${escapeHtml(t('Restock in town'))}</button>
+          <button type="button" class="btn btn-danger btn-sm action-apart" data-i18n-live data-token-delete="${escapeHtml(token.id)}">${escapeHtml(t('Remove {name}', {name: shownName(token.name)}))}</button>
         </div>`).join('');
       node('campaign-quests').innerHTML = (current?.quests || []).map(quest => `
         <div class="campaign-table-row" data-quest="${escapeHtml(quest.id)}">
@@ -735,7 +745,7 @@
           <input maxlength="600" value="${escapeHtml(quest.player_text || '')}" data-quest-field="player_text" aria-label="What the players are told" placeholder="What the players are told" data-i18n-attrs="aria-label placeholder">
           <textarea rows="2" maxlength="2000" data-quest-field="notes" aria-label="${escapeHtml(t('Your notes on {title}', {title: quest.title}))}" placeholder="Your notes" data-i18n-attrs="placeholder">${escapeHtml(quest.notes || '')}</textarea>
           <span class="side-note">${escapeHtml(questDays(quest))}</span>
-          <button type="button" class="btn btn-danger btn-sm action-apart" data-quest-delete="${escapeHtml(quest.id)}">${escapeHtml(t('Remove {name}', {name: quest.title}))}</button>
+          <button type="button" class="btn btn-danger btn-sm action-apart" data-i18n-live data-quest-delete="${escapeHtml(quest.id)}">${escapeHtml(t('Remove {name}', {name: quest.title}))}</button>
         </div>`).join('');
       node('campaign-operations').innerHTML = (current?.operations || []).map(operation => `
         <div class="campaign-table-row" data-operation="${escapeHtml(operation.id)}">
@@ -745,7 +755,7 @@
             <label data-i18n="Players see it"><input type="checkbox" data-operation-field="player_visible"${operation.player_visible ? ' checked' : ''}> Players see it</label>
           </div>
           <span class="side-note">${escapeHtml(t('Day {day}', {day: operation.day + 1}))}</span>
-          <button type="button" class="btn btn-danger btn-sm action-apart" data-operation-delete="${escapeHtml(operation.id)}">${escapeHtml(t('Remove {name}', {name: shownName(operation.title)}))}</button>
+          <button type="button" class="btn btn-danger btn-sm action-apart" data-i18n-live data-operation-delete="${escapeHtml(operation.id)}">${escapeHtml(t('Remove {name}', {name: shownName(operation.title)}))}</button>
         </div>`).join('');
       const realmPick = node('campaign-territory-realm'), realmChosen = realmPick.value;
       realmPick.innerHTML = realmOptions(realmChosen);

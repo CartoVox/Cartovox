@@ -232,3 +232,6 @@
   .city-builder .studio-head, .city-builder .studio-head .city-actions { gap: var(--space-1); }
  }
 }
+
+.city-tool, #city-more { min-width: 0; height: auto; white-space: normal; }
+.city-tool > span { overflow-wrap: anywhere; }

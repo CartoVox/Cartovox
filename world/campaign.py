@@ -741,8 +741,9 @@ def clock_label(calendar: Mapping[str, Any] | None, clock: Mapping[str, Any],
     """The campaign's date in the world's own calendar: day, year, month,
     season; with a culture's calendar, the date as that culture writes it."""
     import math
+    from .ui_text import Joined, Text
     day = int(clock.get("day") or 0)
-    label = f"Day {day + 1}"
+    label = Text("Day {day}", day=day + 1)
     if not calendar:
         return label
     from .calendar import date_for_day
@@ -750,15 +751,18 @@ def clock_label(calendar: Mapping[str, Any] | None, clock: Mapping[str, Any],
     absolute = float(clock.get("start_day_of_year") or 0.0) + day
     if design is not None:
         named = date_for_day(calendar, absolute, design)["named"]
-        return f"{label} · {named['long']}"
+        return Joined((label, named["long"]), " · ")
     date = date_for_day(calendar, absolute)
-    label += f" · year {int(absolute // year_days) + 1}"
+    year = int(absolute // year_days) + 1
     if "month_index" in date:
-        label += (f", month {int(date['month_index']) + 1}, "
-                  f"day {int(math.floor(date['day_of_month'])) + 1}")
+        dated = Text("year {year}, month {month}, day {day}", year=year,
+                     month=int(date["month_index"]) + 1, day=int(math.floor(date["day_of_month"])) + 1)
+    else:
+        dated = Text("year {year}", year=year)
+    parts = [label, dated]
     if date.get("season"):
-        label += f" · northern {date['season']}"
-    return label
+        parts.append(Text("northern {season}", season=Text(str(date["season"]))))
+    return Joined(parts, " · ")
 
 
 def day_label(calendar: Mapping[str, Any] | None, clock: Mapping[str, Any], day: int,
@@ -845,10 +849,13 @@ def campaign_calendar(world_dir: str, campaign: Mapping[str, Any],
 
 
 def _with_clock_labels(world_dir: str, result: Dict[str, Any]) -> Dict[str, Any]:
+    from .ui_text import message
     calendar = world_calendar(world_dir)
     for campaign in result.get("campaigns") or []:
         design = campaign_calendar(world_dir, campaign, calendar)
-        campaign["clock_label"] = clock_label(calendar, campaign.get("clock") or {}, design)
+        label = clock_label(calendar, campaign.get("clock") or {}, design)
+        campaign["clock_label"] = label
+        campaign.setdefault("i18n", {})["clock_label"] = message(label)
         if design is not None:
             clock = campaign.get("clock") or {}
             campaign["calendar_date"] = date_for(calendar, design, clock.get("day") or 0,

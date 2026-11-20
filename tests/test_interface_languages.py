@@ -297,12 +297,14 @@ def test_a_label_a_card_was_built_with_follows_a_language_switch():
     # its values, and leaves author content and marked attributes alone.
     result=node("""
       const ui=require('./web/interface-language.js');
-      const element=(attrs,ignored=false)=>({nodeType:1,childNodes:[],attrs,closest:()=>ignored?{}:null,
+      const element=(attrs,ignored=false)=>({nodeType:1,childNodes:[],children:[],attrs,closest:()=>ignored?{}:null,
         hasAttribute(name){return name in this.attrs;},getAttribute(name){return name in this.attrs?this.attrs[name]:null;},
         setAttribute(name,value){this.attrs[name]=String(value);},removeAttribute(name){delete this.attrs[name];}});
       const card=element({}),field=element({}),author=element({}),marked=element({'data-i18n-attrs':'title'});
-      const all=[card,field,author,marked],body=element({});body.querySelectorAll=()=>all;
-      const doc={documentElement:{},body,getElementById:()=>null,querySelectorAll:()=>all};
+      const status=element({'data-i18n-live':''}),all=[card,field,author,marked],body=element({});
+      body.querySelectorAll=()=>all;
+      const doc={documentElement:{},body,getElementById:()=>null,
+        querySelectorAll:selector=>selector==='[data-i18n-live]'?[status]:all};
       const catalogs={de:{'Minimap':'Minikarte','Show {line}':'{line} zeigen','Seed':'Startwert'},
         fr:{'Minimap':'Mini-carte','Show {line}':'Afficher {line}','Seed':'Graine'}};
       const win={document:doc,localStorage:{},queueMicrotask,
@@ -315,7 +317,9 @@ def test_a_label_a_card_was_built_with_follows_a_language_switch():
         field.setAttribute('data-tip',api.t('Show {line}',{line:'66°'}));
         author.attrs['aria-label']='Minikarte';author.closest=()=>({});
         marked.setAttribute('title',api.t('Seed'));
+        status.textContent=api.t('Show {line}',{line:'66°'});
         await api.set('fr');const french=[card.attrs['aria-label'],field.attrs['data-tip'],author.attrs['aria-label'],marked.attrs.title];
+        if(status.textContent!=='Afficher 66°')throw Error(status.textContent);
         await api.set('en');
         process.stdout.write(JSON.stringify([french,card.attrs['aria-label'],field.attrs['data-tip']]));
       },50);

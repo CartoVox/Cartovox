@@ -56,11 +56,18 @@
       said.set(result,[key,values]);
       return result;
     }
-    // Each attribute in the old language's words that t() said is said in
-    // the new one; one the page marks (data-i18n-attrs) is the scan's, and
-    // author content is never touched.
+    // Repeat a previously rendered message in the new language. A live-text
+    // marker belongs only on generated leaf text, never on a field or draft.
     function resay(previous) {
       if(!previous.size) return;
+      for(const element of doc.querySelectorAll('[data-i18n-live]')) {
+        if(element.children.length || element.closest('[data-i18n-ignore], [contenteditable]:not([contenteditable="false"]), pre, code')) continue;
+        const spoken=previous.get(element.textContent);
+        if(spoken) {
+          element.textContent=saying(spoken[0],spoken[1]);
+          element.lang=language;
+        }
+      }
       for(const element of doc.querySelectorAll(SAID_SELECTOR)) {
         if(element.closest('[data-i18n-ignore], [contenteditable]:not([contenteditable="false"]), pre, code')) continue;
         const marked=(element.getAttribute('data-i18n-attrs')||'').split(' ');

@@ -1699,3 +1699,4 @@ since Delta V16.
 - Explore the World map by keyboard. The map cursor reads the terrain, biome, climate, and elevation, and you can jump through named places, realms, and rivers.
 - Cold map views reuse the saved ground, and City Builder starts the terrain and district reads together when you open a saved city.
 - Classifying the surface of a disc or region uses less working memory.
+- Campaign dates, City Builder controls, and title-based assistive labels update when you change the interface language.

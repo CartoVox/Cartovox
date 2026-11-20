@@ -948,6 +948,7 @@ for(const preset of POPULATION_PRESETS){
  const button=document.createElement('button');
  button.type='button';button.className='city-choice';
  button.textContent=t(preset.label);
+ button.dataset.i18n=preset.label;
  button.title=t('{people} people',{people:number(preset.people)});
  button.addEventListener('click',()=>setPopulation(preset.people));
  node('city-population-presets').append(button);
@@ -957,6 +958,7 @@ for(const preset of POPULATION_PRESETS.filter(p=>p.people<=60000)){
  const button=document.createElement('button');
  button.type='button';button.className='city-choice';
  button.textContent=t(preset.label);
+ button.dataset.i18n=preset.label;
  button.title=t('{people} people',{people:number(preset.people)});
  button.addEventListener('click',()=>{setPopulation(preset.people);node('city-new').requestSubmit();});
  node('city-welcome-sizes').append(button);
@@ -988,6 +990,15 @@ node('city-more').addEventListener('click',()=>{moreShown=!moreShown;depthCount(
 document.addEventListener('DOMContentLoaded',depthCount);
 addEventListener('storage',depthCount);
 addEventListener('atlas:preferences-changed',depthCount);
+addEventListener('atlas:interface-language-changed',()=>{
+ depthCount();
+ showScale();
+ for(const id of ['city-population-presets','city-welcome-sizes']){
+  [...node(id).children].forEach((button,index)=>{
+   button.title=t('{people} people',{people:number(POPULATION_PRESETS[index].people)});
+  });
+ }
+});
 
 /* ---- keyboard ----------------------------------------------------------- */
 
@@ -1129,6 +1140,8 @@ globalThis.CartoVoxPage?.onFlush(()=>!state.busy&&!editor.busy&&(state.saved||!s
 // For journeys and the frame-time probe: the view, the editor and the open document.
 globalThis.CartoVoxCityBuilder={view,state,tiles,editor,overlay,history,refreshNames,panels,get engine(){return engine;}};
 
+status(t('Ready.'));
+node('city-tool-title').textContent=TOOL_NAMES[editor.tool]();
 offerWorld();
 renderHistory();
 inspector.render();

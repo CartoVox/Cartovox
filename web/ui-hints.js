@@ -460,6 +460,7 @@
           node.removeAttribute('aria-label');
           node.hintLabelFromTitle = undefined;
         }
+        node.hintAccessibleTitle = undefined;
         if (node.hintDescriptionFromTitle && node.getAttribute('aria-description') === node.hintDescriptionFromTitle) {
           node.removeAttribute('aria-description');
           node.hintDescriptionFromTitle = undefined;
@@ -471,27 +472,35 @@
         setTip(node, title);
         node.hintTipFromTitle = title;
       }
+      syncTitleAccessibility(node, title);
+      node.removeAttribute('title');
+    }
+
+    function syncTitleAccessibility(node, title) {
       // An icon-only control named itself by its title. Keep that name
       // where assistive technology reads it, up to the first colon, and
       // keep the rest as its description rather than dropping it: the
       // sentence after the colon is usually the one that says what the
       // control will do.
-      const name = title.split(':')[0].trim() || title;
-      const rest = title.slice(title.indexOf(':') + 1).trim();
+      const spoken = said(node, node.getAttribute('data-i18n-title') || title);
+      const name = spoken.split(':')[0].trim() || spoken;
+      const rest = spoken.slice(spoken.indexOf(':') + 1).trim();
       const labelNow = node.getAttribute('aria-label');
       // `labels` is read last: for a form control it walks the whole
       // document, and most titled controls have words of their own.
       if (!node.hasAttribute('aria-labelledby')
           && !node.dataset.disabledReason && !(node.textContent || '').trim()
-          && (labelNow === null || labelNow === node.hintLabelFromTitle)
+          && (labelNow === null || labelNow === node.hintLabelFromTitle || (node.hintAccessibleTitle && labelNow === name))
           && !node.labels?.length) {
         node.setAttribute('aria-label', name);
         node.hintLabelFromTitle = name;
+        node.hintAccessibleTitle = title;
         const describedNow = node.getAttribute('aria-description');
         const describedByUs = describedNow === null
-          || describedNow === node.hintDescriptionFromTitle;
+          || describedNow === node.hintDescriptionFromTitle
+          || (node.hintDescriptionFromTitle !== undefined && describedNow === rest);
         if (describedByUs && !node.hasAttribute('aria-describedby')) {
-          if (name !== title && rest) {
+          if (name !== spoken && rest) {
             node.setAttribute('aria-description', rest);
             node.hintDescriptionFromTitle = rest;
           } else if (describedNow !== null) {
@@ -500,7 +509,6 @@
           }
         }
       }
-      node.removeAttribute('title');
     }
 
     function foldNote(note) {
@@ -691,6 +699,9 @@
     /* Marks made before the reader's language loaded still say Explain in
        English; they are relabelled whenever the language arrives or changes. */
     function onLanguage() {
+      doc.querySelectorAll('[aria-label]').forEach(node => {
+        if (node.hintAccessibleTitle) syncTitleAccessibility(node, node.hintAccessibleTitle);
+      });
       doc.querySelectorAll('.hint-mark').forEach(mark => mark.setAttribute('aria-label', t('Explain')));
       // A tip on screen was said when it opened: say it again in the new language.
       if (tipOwner && tip?.classList.contains('is-visible')) {
