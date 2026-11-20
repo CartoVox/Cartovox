@@ -60,11 +60,12 @@ def test_many_classes_wrap_without_horizontal_scrolling(atlas_page):
         '#world-task-rail button[data-world-task="maps"]').click()
     page.evaluate("selectMapView('biomes')")
     options = page.locator("#map-filter-class-options")
-    options.wait_for()
+    options.wait_for(state="attached")
     toggle = page.locator('[data-map-filter-action="collapse"]')
     if toggle.get_attribute("aria-expanded") == "true":
         toggle.click()
     toggle.click()
+    options.wait_for(state="visible")
     more = page.locator('[data-map-filter-action="expand"]')
     if more.count():
         more.click()
