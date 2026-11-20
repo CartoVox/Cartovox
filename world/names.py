@@ -2704,6 +2704,9 @@ class NameForge:
         self._openings = set()
         self._names = set()
         self._heads = {}
+        # Every collision-state mutation comes from accepting a draft or
+        # reserving a kept name. Equal event prefixes reconstruct equal state.
+        self._choice_history = hashlib.sha256()
         # Look-alikes: every name drawn, and the important ones (realms,
         # capitals, seas, continents, ranges, rivers...) on their own, so a
         # name gives way to the more important names drawn before it.
@@ -2716,6 +2719,13 @@ class NameForge:
     #: Drafts an earlier build's forge drew (:class:`DraftMemo`), or None.
     draft_memo = None
     choice_memo = None
+    _choice_history = None
+
+    def _record_collision_event(self, *changes):
+        if self._choice_history is not None:
+            # JSON escapes newlines in each value, keeping events delimited.
+            record = json.dumps(changes, ensure_ascii=True, separators=(',', ':'))
+            self._choice_history.update(record.encode('ascii') + b'\n')
 
     def _rng_for(self, key):
         h = _stable_hash((self.seed, key)) % (2 ** 31)
@@ -2767,17 +2777,15 @@ class NameForge:
 
     def _fresh(self, lang, key, kind, tries=20):
         memo = self.choice_memo
-        if memo is None or type(lang) is not Language:
+        if memo is None or type(lang) is not Language or self._choice_history is None:
             return self._fresh_uncached(lang, key, kind, tries)
-        # A name is not independent of earlier names: their exact collision
-        # state, including reservations made by continuity, qualifies reuse.
-        # Encode the complete state in one call instead of hashing each word
-        # separately. No draw is skipped merely because its feature stayed put.
+        # The earlier draws and the reservations made by continuity determine
+        # how every candidate scores. The digest covers those actual mutations
+        # without sorting and copying three growing sets for every feature.
         state = (self.seed, lang.identity, key, kind, tries,
                  getattr(self.cfg, 'name_max_syllables', 4),
                  getattr(self.cfg, 'name_apostrophe_policy', 'rare'),
-                 sorted(self._names), sorted(self._skeletons), sorted(self._openings),
-                 self._heads, self._alikes.screen.names, self._major_alikes.screen.names)
+                 self._choice_history.digest())
         from .publication_cache import input_digest
         stamp = input_digest(state)
         held = memo.get(stamp)
@@ -2799,6 +2807,7 @@ class NameForge:
             self._major_alikes.add(word)
         head = self._lead_root(best)
         self._heads[head] = self._heads.get(head, 0) + 1
+        self._record_collision_event('draw', best['name'], spine, opening, word, head, major)
 
     def _fresh_uncached(self, lang, key, kind, tries=20):
         """

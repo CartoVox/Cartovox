@@ -1712,7 +1712,11 @@ def forge_hands(forge: Any) -> Tuple[Callable[[Iterable[str]], None],
                (every() if callable(every) else [*getattr(forge, "hearth_lang", []), forge.ancient])}
 
     def reserve(names: Iterable[str]) -> None:
-        for name in names:
+        record = getattr(forge, "_record_collision_event", None)
+        # A rebuild commonly supplies a set. A reservation batch precedes all
+        # redraws, so its order is immaterial to collisions but must be stable
+        # for the next process to recognize the same history.
+        for name in sorted(names):
             forge._names.add(name)
             spine, opening = forge._shape({"name": name, "stem": name})
             forge._skeletons.add(spine)
@@ -1720,6 +1724,8 @@ def forge_hands(forge: Any) -> Tuple[Callable[[Iterable[str]], None],
             alikes = getattr(forge, "_alikes", None)
             if alikes is not None:
                 alikes.add(name)
+            if record is not None:
+                record("reserve", name, spine, opening)
 
     def redraw(bucket: str, key: str, draw: Any = None) -> Optional[Tuple[str, Mapping[str, Any]]]:
         record = (forge.etymology.get(bucket) or {}).get(key) or {}

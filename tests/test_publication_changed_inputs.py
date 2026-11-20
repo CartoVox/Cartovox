@@ -179,12 +179,12 @@ def test_names_replay_the_complete_collision_state_and_readability_policy(tmp_pa
         calls.append(1)
         return original(self, *args, **kwargs)
     monkeypatch.setattr(NameForge, '_fresh_uncached', counted)
-    def run(cache, *, reserve=False, policy=False):
+    def run(cache, *, reserve=(), policy=False):
         f = forge()
         if policy:
             f.cfg = replace(f.cfg, name_max_syllables=2, name_apostrophe_policy='forbid')
         if reserve:
-            forge_hands(f)[0](['The Silvery Hills', 'Kharak'])
+            forge_hands(f)[0](reserve)
         f.choice_memo = ResultMemo(tmp_path, 'names', identity='test') if cache else None
         records = [f._fresh(f.ancient, ('city', f'C{i}'), 'city') for i in range(20)]
         state = (f._names, f._skeletons, f._openings, f._heads,
@@ -196,8 +196,14 @@ def test_names_replay_the_complete_collision_state_and_readability_policy(tmp_pa
     assert run(True) == reference
     calls.clear()
     assert run(True) == reference and calls == []
-    for options in ({'reserve': True}, {'policy': True}):
-        assert run(True, **options) == run(False, **options)
+    kept = ('The Silvery Hills', 'Kharak')
+    for options in ({'policy': True}, {'reserve': kept}):
+        expected = run(False, **options)
+        calls.clear()
+        assert run(True, **options) == expected and calls
+    expected = run(False, reserve=kept)
+    calls.clear()
+    assert run(True, reserve=kept[::-1]) == expected and calls == []
 
 
 @pytest.mark.parametrize("damage", ["reordered", "malformed"])
