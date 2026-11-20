@@ -1717,9 +1717,9 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
     --world-workspace-bottom: 96px;
   }
 
-  #tab-studio #map-viewport {
-    /* Keep the compact sheet below the Keyboard map trigger. The rail
-       clearance also accounts for the second row of saved tools. */
+  #tab-studio .map-panel {
+    /* Both viewport drawers and its sibling Render Studio stay below the
+       Keyboard map trigger and the second row of saved tools. */
     --world-compact-sheet-top: calc(var(--world-drawer-top) + 44px);
   }
 
