@@ -244,6 +244,8 @@ since Delta V16.
 
 ## Create
 
+- Trace the shore between cells when inspecting a candidate strait, and check whether water or land still crosses the selected box.
+
 - Box a narrow passage on a chosen candidate to compare land and water at
   the shortlist and selected build sizes before you build.
 

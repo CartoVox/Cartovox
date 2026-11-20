@@ -1,5 +1,6 @@
 /* Box a passage in the selected build preview. Both results are registered
-   native cells returned only in response to the user's comparison. */
+   native grids and the finer, interpolated shoreline are returned only for
+   the user's comparison. */
 (function attach(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -28,7 +29,8 @@
     const results = () => node('candidate-strait-results');
     const message = () => node('candidate-strait-status');
     const compare = () => node('candidate-strait-compare');
-    let frame = null, box = null, drag = null, requestId = 0;
+    const trace = () => node('candidate-strait-trace');
+    let frame = null, box = null, drag = null, requestId = 0, compared = null;
 
     function place(el, [left, top, width, height]) {
       Object.assign(el.style, {left: `${left * 100}%`, top: `${top * 100}%`,
@@ -37,6 +39,7 @@
 
     function draw(next) {
       box = next;
+      compared = null;
       requestId += 1;
       results().hidden = true;
       message().textContent = '';
@@ -95,7 +98,7 @@
         : rectangle(x + dx / 360, y + dy / 180, w, h));
     }
 
-    function renderView(which, view, ratio) {
+    function renderView(which, view, ratio, native = view) {
       const plate = node(`candidate-strait-${which}-plate`);
       plate.style.aspectRatio = String(ratio);
       plate.style.setProperty('--strait-ratio', String(ratio));
@@ -103,12 +106,37 @@
       place(image, view.placement);
       image.src = view.picture;
       node(`candidate-strait-${which}-grid`).textContent = t('{width} × {height} world grid · {columns} × {rows} in box', {
-        width: view.resolution[0], height: view.resolution[1], columns: view.cells[0], rows: view.cells[1],
+        width: native.resolution[0], height: native.resolution[1], columns: native.cells[0], rows: native.cells[1],
       });
-      const word = value => value === null ? t('Too few cells') : value ? t('Water passes') : t('Blocked');
-      node(`candidate-strait-${which}-water`).textContent = t('Water crossing · west–east: {across} · north–south: {down}', {
-        across: word(view.water.west_east), down: word(view.water.north_south),
+      const withheld = view === native ? 'Too few cells' : 'Unresolved';
+      const crossing = (axes, positive) => ({
+        across: word(axes.west_east, positive), down: word(axes.north_south, positive),
       });
+      function word(value, positive) {
+        return value === null ? t(withheld) : value ? t(positive) : t('Blocked');
+      }
+      node(`candidate-strait-${which}-water`).textContent = t(
+        'Water crossing · west–east: {across} · north–south: {down}', crossing(view.water, 'Water passes'));
+      if (which === 'build') {
+        node('candidate-strait-build-land').textContent = t(
+          'Land crossing · west–east: {across} · north–south: {down}', crossing(view.land, 'Land connects'));
+        node('candidate-strait-trace-note').hidden = view === native;
+      }
+    }
+
+    function renderBuild() {
+      if (!compared) return;
+      const { data, ratio } = compared;
+      const traced = trace().checked;
+      renderView('build', traced ? data.trace : data.build, ratio, data.build);
+      const axes = ['west_east', 'north_south'];
+      const different = (first, second) => axes.some(key => first[key] !== null && second[key] !== null
+        && first[key] !== second[key]);
+      const interpolatedChange = traced && (different(data.trace.water, data.build.water)
+        || different(data.trace.land, data.build.land));
+      const nativeChange = different(data.shortlist.water, data.build.water);
+      message().textContent = interpolatedChange ? t('Tracing between cells changes a crossing in the build grid.')
+        : nativeChange ? t('The grids disagree on whether water crosses this box.') : '';
     }
 
     async function inspect() {
@@ -129,13 +157,9 @@
         if (mine !== requestId || !dialog().open) return;
         if (!response.ok) throw Error(globalThis.AtlasInterfaceLanguage?.say(data.i18n?.error, data.error) || data.error);
         const [,, wide, tall] = data.box, ratio = wide * 2 / tall;
+        compared = {data, ratio};
         renderView('shortlist', data.shortlist, ratio);
-        renderView('build', data.build, ratio);
-        const axes = ['west_east', 'north_south'];
-        const changed = axes.some(key => data.shortlist.water[key] !== null && data.build.water[key] !== null
-          && data.shortlist.water[key] !== data.build.water[key]);
-        message().textContent = changed ? t('The grids disagree on whether water crosses this box.')
-          : t('Both native grids are shown below.');
+        renderBuild();
         results().hidden = false;
       } catch (error) {
         if (mine === requestId) message().textContent = error.message || t('Could not compare this passage.');
@@ -154,6 +178,7 @@
         if (!node('btn-inspect-candidate-strait')?.hidden) node('btn-inspect-candidate-strait')?.focus();
       });
       listen(compare(), 'click', inspect);
+      listen(trace(), 'change', renderBuild);
       listen(map(), 'keydown', onKey);
       listen(map(), 'pointerdown', event => {
         if (event.button !== 0 || drag) return;

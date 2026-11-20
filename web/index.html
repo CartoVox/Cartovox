@@ -2380,9 +2380,14 @@
                     <img alt="Land and water on the selected build grid" data-i18n-attrs="alt">
                   </div>
                   <p id="candidate-strait-build-grid" class="side-note"></p>
-                  <p id="candidate-strait-build-water"></p>
+                  <label class="candidate-strait-trace"><input type="checkbox" id="candidate-strait-trace" checked>
+                    <span data-i18n="Trace the shore between cells">Trace the shore between cells</span>
+                  </label>
+                  <p id="candidate-strait-build-water" aria-live="polite"></p>
+                  <p id="candidate-strait-build-land" aria-live="polite"></p>
+                  <p id="candidate-strait-trace-note" class="side-note" data-keep-note data-i18n="This trace estimates the shoreline between build cells. A crossing is unresolved if the two sampling spacings disagree.">This trace estimates the shoreline between build cells. A crossing is unresolved if the two sampling spacings disagree.</p>
                 </figure>
-                <p class="side-note candidate-strait-legend" data-i18n="Blue is water. Tan is land. Crossings use water cells that share edges inside the box.">Blue is water. Tan is land. Crossings use water cells that share edges inside the box.</p>
+                <p class="side-note candidate-strait-legend" data-i18n="Blue is water. Tan is land. Crossings must connect opposite edges inside the box.">Blue is water. Tan is land. Crossings must connect opposite edges inside the box.</p>
               </div>
             </dialog>
             <div id="create-build-details" class="create-frame create-build-sheet">

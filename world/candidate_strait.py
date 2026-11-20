@@ -17,6 +17,9 @@ from .ui_text import Text
 
 MAX_DEGREES = 60
 MIN_DEGREES = 1
+SUBCELL_STEPS = 8
+MAX_TRACE_STEPS = 960
+PALETTE = np.array(((67, 130, 154), (208, 180, 126), (154, 157, 135)), dtype=np.uint8)
 # Own the masks instead of enlarging the candidate ranking or preview caches.
 _SOLVE = threading.Lock()
 
@@ -41,24 +44,32 @@ def _mask(seed, preset, width, height, tier, options_key):
     grid, tec, elevation, land = preview_structure(cfg, seed, intent, guide, regions)
     if regions:
         from .thesis_places import preview_places
-        _height, land, _tint, _report = preview_places(cfg, grid, elevation, land, regions)
+        elevation, land, _tint, _report = preview_places(cfg, grid, elevation, land, regions)
     land = np.array(land, dtype=bool, copy=True)
     land.flags.writeable = False
-    return land, tec.seam_shift_cells / grid.w
+    surface = None
+    if tier is not None:
+        # Preserve the preview's authoritative water/land classification at
+        # every native sample; only the elevation magnitudes position the
+        # trace between samples. Zero-height native cells retain their class.
+        magnitude = np.maximum(np.abs(np.asarray(elevation, dtype=np.float32)), np.float32(.001))
+        surface = np.where(land, magnitude, -magnitude)
+        surface.flags.writeable = False
+    return land, tec.seam_shift_cells / grid.w, surface
 
 
-def _crossings(land):
+def _opposite_edges(mask):
     import cv2
 
     # Label the rectangle itself. Its outer edges do not wrap or join at
     # corners, even when the longitude seam runs through its interior.
-    _count, labels = cv2.connectedComponents(np.ascontiguousarray(~land, dtype=np.uint8), connectivity=4)
+    _count, labels = cv2.connectedComponents(np.ascontiguousarray(mask, dtype=np.uint8), connectivity=4)
 
     def connected(first, last):
         return bool((set(first) & set(last)) - {0})
 
-    return {"west_east": connected(labels[:, 0], labels[:, -1]) if land.shape[1] > 1 else None,
-            "north_south": connected(labels[0], labels[-1]) if land.shape[0] > 1 else None}
+    return {"west_east": connected(labels[:, 0], labels[:, -1]) if mask.shape[1] > 1 else None,
+            "north_south": connected(labels[0], labels[-1]) if mask.shape[0] > 1 else None}
 
 
 def _registered_view(land, box, delta):
@@ -70,16 +81,62 @@ def _registered_view(land, box, delta):
     row_first = math.floor(top * h + 1e-10)
     row_stop = min(h, math.ceil((top + tall) * h - 1e-10))
     patch = land[row_first:row_stop, np.arange(col_first, col_stop) % w]
-    palette = np.array(((67, 130, 154), (208, 180, 126)), dtype=np.uint8)
     return {
         "resolution": [w, h],
         "cells": [patch.shape[1], patch.shape[0]],
-        "picture": image_to_base64(Image.fromarray(palette[patch.astype(np.uint8)]), format="PNG"),
+        "picture": image_to_base64(Image.fromarray(PALETTE[patch.astype(np.uint8)]), format="PNG"),
         # Draw each native cell at its full extent, then clip both images
         # to the user's identical rectangle. Never stretch a partial cell.
         "placement": [(col_first / w - start) / wide, (row_first / h - top) / tall,
                       patch.shape[1] / w / wide, patch.shape[0] / h / tall],
-        "water": _crossings(patch),
+        "water": _opposite_edges(~patch),
+        "land": _opposite_edges(patch),
+    }
+
+
+def _subcell_surface(surface, box):
+    """Sample the bilinear zero-height contour in the exact geographic box.
+
+    The first and last sample stations lie on the selected edges. Longitude
+    wraps inside the box and latitude ends at the outermost native row.
+    Even step counts let the second spacing share these same four edges.
+    """
+    left, top, wide, tall = box
+    h, w = surface.shape
+
+    def count(native_cells):
+        return min(MAX_TRACE_STEPS, 2 * math.ceil(native_cells * SUBCELL_STEPS / 2))
+
+    nx, ny = count(wide * w), count(tall * h)
+    x = np.linspace(left * w - .5, (left + wide) * w - .5, nx + 1, dtype=np.float32)
+    y = np.linspace(top * h - .5, (top + tall) * h - .5, ny + 1, dtype=np.float32)
+    y = np.clip(y, 0, h - 1)
+    x0, y0 = np.floor(x).astype(np.intp), np.floor(y).astype(np.intp)
+    dx = x - x0.astype(np.float32)
+    dy = (y - y0.astype(np.float32))[:, None]
+    x1 = (x0 + 1) % w
+    x0 %= w
+    y1 = np.minimum(y0 + 1, h - 1)
+    north = surface[y0[:, None], x0] * (1 - dx) + surface[y0[:, None], x1] * dx
+    south = surface[y1[:, None], x0] * (1 - dx) + surface[y1[:, None], x1] * dx
+    return north * (1 - dy) + south * dy
+
+
+def _traced_view(surface, box):
+    trace = _subcell_surface(surface, box)
+    # A zero-height point belongs to neither side. In particular, a saddle
+    # where two shores only touch cannot create a diagonal crossing.
+    def crossings(mask):
+        fine, half = _opposite_edges(mask), _opposite_edges(mask[::2, ::2])
+        return {edge: value if value == half[edge] else None for edge, value in fine.items()}
+
+    wet, dry = trace < 0, trace > 0
+    colors = np.where(wet, 0, np.where(dry, 1, 2)).astype(np.uint8)
+    return {
+        "picture": image_to_base64(Image.fromarray(PALETTE[colors]), format="PNG"),
+        "placement": [0, 0, 1, 1],
+        "water": crossings(wet),
+        "land": crossings(dry),
     }
 
 
@@ -107,7 +164,7 @@ def inspect(seed, body):
     if source[0] >= native["width"] or source[1] >= native["height"]:
         raise ValueError(Text("Choose a build grid finer than the candidate grid."))
     with _SOLVE:
-        coarse, coarse_shift = _mask(seed, preset, *source, None, options)
-        fine, fine_shift = _mask(seed, preset, native["width"], native["height"], tier, options)
+        coarse, coarse_shift, _ = _mask(seed, preset, *source, None, options)
+        fine, fine_shift, surface = _mask(seed, preset, native["width"], native["height"], tier, options)
     return {"box": list(box), "shortlist": _registered_view(coarse, box, coarse_shift - fine_shift),
-            "build": _registered_view(fine, box, 0)}
+            "build": _registered_view(fine, box, 0), "trace": _traced_view(surface, box)}

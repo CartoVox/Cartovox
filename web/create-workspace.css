@@ -2516,6 +2516,12 @@ body.create-workspace-ready #app #tab-explorer :is(.candidate-board, .candidate-
 .candidate-strait-plate { width: min(100%, calc(38vh * var(--strait-ratio, 1))); }
 .candidate-strait-plate img { position: absolute; image-rendering: pixelated; display: block; }
 .candidate-strait-legend { grid-column: 1 / -1; }
+.candidate-strait-trace {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
 @media (max-width: 620px) {
   .candidate-strait-results { grid-template-columns: minmax(0, 1fr); }
 }

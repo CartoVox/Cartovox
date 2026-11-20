@@ -1,4 +1,4 @@
-"""Box a real candidate passage and compare the two registered native masks."""
+"""Box a real candidate passage and compare the registered native grids and the shoreline trace."""
 import hashlib
 
 import pytest
@@ -38,7 +38,7 @@ def choose_strait_fixture(atlas_page):
 
 
 @pytest.mark.viewports("desktop", reason="the passage and its two registered masks fit a desktop card")
-def test_strait_selection_uses_real_sketch_and_shortlist_masks(atlas_page):
+def test_strait_selection_uses_real_sketch_and_shortlist_masks(atlas_page, tmp_path):
     page = atlas_page.page
     world_dir = atlas_page.server.world_dir
     names = ("world_data.npz", "world_config.json", "world_lore.json")
@@ -72,6 +72,17 @@ def test_strait_selection_uses_real_sketch_and_shortlist_masks(atlas_page):
     expect(page.locator("#candidate-strait-results")).to_be_visible()
     expect(page.locator("#candidate-strait-uncertainty")).to_be_in_viewport()
     expect(page.locator("#candidate-strait-uncertainty")).to_contain_text("Erosion and coastal processes")
+    expect(page.locator("#candidate-strait-trace")).to_be_checked()
+    assert payload["trace"]["picture"] != payload["build"]["picture"]
+    view = page.locator("#candidate-strait-build-plate img")
+    expect(view).to_have_attribute("src", payload["trace"]["picture"])
+    expect(page.locator("#candidate-strait-build-land")).to_contain_text("Land crossing")
+    expect(page.locator("#candidate-strait-trace-note")).to_be_visible()
+    page.locator("#candidate-strait-results").screenshot(path=str(tmp_path / "traced.png"))
+    page.locator("#candidate-strait-trace").uncheck()
+    expect(view).to_have_attribute("src", payload["build"]["picture"])
+    expect(page.locator("#candidate-strait-trace-note")).to_be_hidden()
+    page.locator("#candidate-strait-results").screenshot(path=str(tmp_path / "native.png"))
     page.keyboard.press("Escape")
     expect(page.locator("#candidate-strait-dialog")).to_be_hidden()
     expect(trigger).to_be_focused()

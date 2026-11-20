@@ -36,8 +36,37 @@ def test_native_cell_crops_register_rotated_seams_at_the_same_box():
 
 def test_crossing_ignores_diagonal_contact_and_reports_missing_native_samples():
     diagonal_water = ~np.eye(4, dtype=bool)
-    assert strait._crossings(diagonal_water) == {"west_east": False, "north_south": False}
-    assert strait._crossings(np.zeros((4, 1), bool)) == {"west_east": None, "north_south": True}
+    assert strait._opposite_edges(~diagonal_water) == {"west_east": False, "north_south": False}
+    assert strait._opposite_edges(np.ones((4, 1), bool)) == {"west_east": None, "north_south": True}
+
+
+def test_subcell_crossings_distinguish_shallow_water_land_bridges_and_point_contacts():
+    box = [.25, .25, .5, .5]  # Native cell centres bound the test square.
+    height = np.array([[-3, 1], [1, -3]], dtype=np.float32)
+    none = {"west_east": False, "north_south": False}
+    passes = {"west_east": True, "north_south": True}
+    # Same native water count and the same isolated diagonals in both cases.
+    assert strait._opposite_edges(height < 0) == strait._opposite_edges(height > 0) == none
+    water_path = strait._traced_view(height, box)
+    land_path = strait._traced_view(-height, box)
+    assert water_path["water"] == land_path["land"] == passes
+    assert water_path["land"] == land_path["water"] == none
+    touching = strait._traced_view(np.sign(height), box)
+    assert touching["water"] == touching["land"] == none
+
+
+def test_subcell_trace_withholds_a_crossing_that_depends_on_sample_spacing():
+    height = np.array([[18, 0, 14], [-11, -6, 7], [-11, -14, -3]], dtype=np.float32)
+    answer = strait._traced_view(height, [.18, .19, .51, .56])
+    assert answer["water"] == {"west_east": True, "north_south": None}
+
+
+def test_subcell_wrap_uses_the_same_contour_inside_the_box():
+    height = np.broadcast_to(np.array([-3, 2, -1, 5, 3, -1, 4, 2], dtype=np.float32), (4, 8))
+    seam = strait._subcell_surface(height, [.875, 0, .25, .25])
+    interior = strait._subcell_surface(np.roll(height, -4, axis=1), [.375, 0, .25, .25])
+    np.testing.assert_array_equal(seam, interior)
+    assert np.all(seam[:, 4] == 2) and np.all(seam[:, 12] == -3)
 
 
 def test_strait_route_reuses_native_masks_and_rejects_bad_windows(monkeypatch):
@@ -46,7 +75,8 @@ def test_strait_route_reuses_native_masks_and_rejects_bad_windows(monkeypatch):
     def structure(cfg, seed, intent, guide, regions):
         calls.append((cfg.width, cfg.height, seed, cfg.n_plates))
         mask = np.broadcast_to(np.arange(cfg.width)[None, :] < cfg.width / 2, (cfg.height, cfg.width))
-        return SimpleNamespace(w=cfg.width), SimpleNamespace(seam_shift_cells=0), None, mask
+        elevation = np.where(mask, 3, -1).astype(np.float32)
+        return SimpleNamespace(w=cfg.width), SimpleNamespace(seam_shift_cells=0), elevation, mask
 
     monkeypatch.setattr(strait, "preview_structure", structure)
     strait._mask.cache_clear()
@@ -60,6 +90,8 @@ def test_strait_route_reuses_native_masks_and_rejects_bad_windows(monkeypatch):
         assert first.body["shortlist"]["resolution"] == [240, 120]
         assert first.body["build"]["resolution"] == [360, 180]
         assert first.body["build"]["picture"] != second.body["build"]["picture"]
+        assert first.body["trace"]["picture"] != first.body["build"]["picture"]
+        assert first.body["trace"]["placement"] == [0, 0, 1, 1]
         assert calls == [(240, 120, 47, 11), (360, 180, 47, 11)]
         for update in ({"box": [.0, .0, .76, .2]}, {"box": [.0, .0, float("nan"), .2]},
                        {"shortlist": [720, 360]}, {"inputs_hash": "stale"}, {"tier": "invalid"}):

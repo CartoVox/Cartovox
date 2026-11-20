@@ -567,3 +567,6 @@ assets/example-world/
 # Historical stepped lake verification
 !docs/scientific-evidence/v1-99-stepped-lake-equilibria-2026-11-20/*.md
 !/docs/scientific-evidence/v1-96-cold-views-city-2026-11-20/README.md
+
+# Candidate shoreline-trace verification
+!docs/scientific-evidence/v1-109-strait-fidelity-2026-11-20/*.md
