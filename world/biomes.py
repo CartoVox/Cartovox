@@ -264,18 +264,19 @@ def smooth_biome_boundaries(grid, biome_id, mutable_land, passes=1, polar=None):
         return compiled
     for _ in range(max(0, int(passes))):
         neighbours = grid.neighbors8(out)
-        agreement = (neighbours == out[None, :, :]).sum(axis=0)
-        counts = []
+        agreement = (neighbours == out[None, :, :]).sum(axis=0, dtype=np.uint8)
+        # A count fits eight neighbours. Keep the first maximum (the old
+        # stack's argmax) without holding a count plane for every biome.
+        winner_count = np.zeros(out.shape, dtype=np.uint8)
+        winner = np.full_like(out, first_land)
         for biome in range(first_land, len(BIOMES)):
-            count = (neighbours == biome).sum(axis=0)
+            count = (neighbours == biome).sum(axis=0, dtype=np.uint8)
             if polar is not None and biome not in _EITHER_SIDE_IDS:
                 own_side = polar if biome in _POLAR_CLASS_IDS else ~polar
-                count = np.where(own_side, count, 0)
-            counts.append(count)
-        counts = np.stack(counts)
-        winner_offset = np.argmax(counts, axis=0)
-        winner_count = np.max(counts, axis=0)
-        winner = winner_offset + first_land
+                count[~own_side] = 0
+            better = count > winner_count
+            np.copyto(winner_count, count, where=better)
+            winner[better] = biome
         replace = mutable & (agreement <= 1) & (winner_count >= 3)
         if not replace.any():
             break
