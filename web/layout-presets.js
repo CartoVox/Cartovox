@@ -96,6 +96,7 @@
     // World: the map, its toolbar and its workbenches.
     'region:map-tools-menu': 'Map toolbar: Tools menu',
     'region:map-view-menu': 'Map toolbar: Map appearance menu',
+    'region:keyboard-map-control': 'Keyboard map',
     'region:export-all-formats': 'Export menu: every format',
     'region:active-map-evidence': 'How this map was made',
     'region:flat-world-night': 'Day & night',
