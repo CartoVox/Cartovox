@@ -1,9 +1,12 @@
 """Tester requests exercised through the real map and atlas controls."""
 import json
 import re
+from urllib.parse import parse_qs, urlsplit
 import numpy as np
 import pytest
 from playwright.sync_api import expect
+
+from e2e.browser_helpers import select_tiled_choice, wait_for_tiled_choice
 
 pytestmark=pytest.mark.e2e
 
@@ -56,11 +59,12 @@ def test_camera_gradients_hover_lettering_and_moving_lens(atlas_page,tmp_path):
     after=page.evaluate('mapInteractionsDomain.captureCamera()')
     assert after==pytest.approx(before,abs=.02)
     gradient=page.locator('#map-layer-legend [data-map-parameter="palette"]')
-    gradient.select_option('cividis');app.wait_for_map_ready()
-    assert 'palette=cividis' in page.locator('#active-map-img').get_attribute('src')
+    select_tiled_choice(page, 'temperature', 'palette', 'cividis',
+                        lambda: gradient.select_option('cividis'))
     assert page.evaluate("localStorage.getItem('cartovox.mapPalette.temperature')")=='cividis'
     select_layer(app,'biomes');select_layer(app,'temperature')
     expect(gradient).to_have_value('cividis')
+    wait_for_tiled_choice(page, 'temperature', 'palette', 'cividis')
     select_layer(app,'uv_exposure')
     point=map_point(page);page.mouse.move(**point)
     expect(page.locator('#map-hover-reading')).to_contain_text(re.compile('UV|No saved value at this cell'),timeout=15000)
@@ -71,8 +75,21 @@ def test_camera_gradients_hover_lettering_and_moving_lens(atlas_page,tmp_path):
     expect(page.locator('#map-hover-reading')).not_to_contain_text('No saved reading')
     select_layer(app,'tectonics')
     fill=page.locator('[data-map-parameter="land_fill"]');expect(fill).to_have_value('50')
-    fill.fill('100');fill.dispatch_event('change');app.wait_for_map_ready()
-    assert 'land_fill=100' in page.locator('#active-map-img').get_attribute('src')
+    # Tectonics is a dynamic sheet, so its live Land fill changes the
+    # decoded raster rather than scheduling World map tiles.
+    def filled_tectonics(response):
+        url = urlsplit(response.url)
+        query = parse_qs(url.query)
+        return (response.ok and response.request.method == 'GET'
+                and url.path.endswith(('/dynamic-map', '/scaled-map')) and query.get('view') == ['tectonics']
+                and query.get('land_fill') == ['100'])
+
+    with page.expect_response(filled_tectonics):
+        fill.press('End')
+    app.wait_for_map_ready()
+    expect(fill).to_have_value('100')
+    assert parse_qs(urlsplit(page.locator('#active-map-img').get_attribute('src')).query).get(
+        'land_fill') == ['100']
     select_layer(app,'realms')
     page.locator('#map-view-menu > summary').click()
     page.locator('#btn-map-lettering').click()

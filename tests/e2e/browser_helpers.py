@@ -12,26 +12,39 @@ def open_map_classes(legend):
         show.click()
 
 
-def select_tiled_variant(page, view, variant):
-    """Choose a fresh map variant and wait for its decoded tiles to replace the old group."""
-    def variant_raster(response):
+def wait_for_tiled_choice(page, view, key, value, old_group=None):
+    """Wait for the selected filter and its decoded map, even on a cache hit."""
+    page.wait_for_function("""([oldGroup, view, key, value]) => {
+      const group = document.querySelector('.map-sharp-layer .map-sharp-group');
+      const filter = state.dynamicMapFilters[`${state.activeWorldId}:${view}`];
+      const selected = key === 'variant' ? filter?.variant : filter?.parameters?.[key];
+      return group && group !== oldGroup && group.querySelector('[data-map-tile-picture]')
+        && state.activeLayer === view && state.mapViewportDrawing?.view === view
+        && selected === value && !state.mapDetailPending && !state.mapDetailDebounceTimer;
+    }""", arg=[old_group, view, key, value])
+
+
+def select_tiled_choice(page, view, key, value, choose):
+    """Choose a fresh map setting and witness its successful raster and decoded tiles."""
+    def chosen_raster(response):
         url = urlsplit(response.url)
-        if not response.ok or not url.path.endswith('/map-tile'):
+        if not response.ok or response.request.method != 'GET' or not url.path.endswith('/map-tile'):
             return False
         query = parse_qs(url.query)
-        return query.get('view') == [view] and query.get('variant') == [variant] and 'kind' not in query
+        return query.get('view') == [view] and query.get(key) == [value] and 'kind' not in query
 
     old_group = page.evaluate_handle("document.querySelector('.map-sharp-group')")
     try:
-        with page.expect_response(variant_raster):
-            page.locator(f'#map-layer-legend [data-map-variant="{variant}"]').check()
-        page.wait_for_function("""([oldGroup, view]) => {
-          const group = document.querySelector('.map-sharp-layer .map-sharp-group');
-          return group && group !== oldGroup && group.querySelector('[data-map-tile-picture]')
-            && state.mapViewportDrawing?.view === view && !state.mapDetailPending;
-        }""", arg=[old_group, view])
+        with page.expect_response(chosen_raster):
+            choose()
+        wait_for_tiled_choice(page, view, key, value, old_group)
     finally:
         old_group.dispose()
+
+
+def select_tiled_variant(page, view, variant):
+    select_tiled_choice(page, view, 'variant', variant,
+                        lambda: page.locator(f'#map-layer-legend [data-map-variant="{variant}"]').check())
 
 
 def manuscript_command(page, body, *, world_id='world_professionalization'):
