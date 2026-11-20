@@ -102,6 +102,10 @@
       let shownPreview = '';
       let shownStage = '';
 
+      function isRebuildFrame(path) {
+        return /^(?:\/api\/worlds\/[^/]+\/file\/)?previews\/rebuild-/.test(path || '');
+      }
+
       /* The picture on the stage, faded in over the one before: the last
          picture is kept under the new one until the new one has loaded, so
          a stage arrives as a cross-fade rather than a blank and a flash.
@@ -113,9 +117,15 @@
         if (!figure || !image || !src) return;
         const under = node('generation-preview-under');
         const before = image.getAttribute?.('src') || '';
-        if (under && before && !figure.classList?.contains('hidden')) {
-          under.src = before;
-          under.hidden = false;
+        if (under) {
+          // Rebuild frames can be deleted before the status poll sees completion.
+          if (before && !isRebuildFrame(before) && !figure.classList?.contains('hidden')) {
+            under.src = before;
+            under.hidden = false;
+          } else {
+            under.hidden = true;
+            under.removeAttribute?.('src');
+          }
         }
         image.classList?.add('is-arriving');
         const arrived = event => {
@@ -942,8 +952,14 @@
           elements.generationModal?.classList?.remove('hidden');
           openingPicture(worldId, options.kind || 'generation', null);
         } else {
-          // A new job's stages start from the first rung, whatever the
-          // last build's reveal reached; its pictures stay until replaced.
+          // Keep a saved picture until replaced, but reset live frame identity
+          // even when the next job is rebuilding the same world.
+          if (isRebuildFrame(node('generation-preview-image')?.getAttribute?.('src'))) {
+            hideLivePreview();
+          }
+          shownPreview = '';
+          shownStage = '';
+          // The next job's stages start from the first rung.
           stageFloor = 0;
           elements.generationModal?.classList?.remove('is-revealed');
           node('build-next-steps')?.classList?.add('hidden');
@@ -1088,7 +1104,9 @@
             }
             // A cancelled or failed build's folder goes to the Trash, and its
             // last frame with it: asking for it then is only a 404.
-            if (data.status !== 'cancelled' && data.status !== 'failed') {
+            // A successful rebuild also discards its provisional frames.
+            if (data.status !== 'cancelled' && data.status !== 'failed'
+                && (data.status !== 'completed' || !isRebuildFrame(data.live_preview?.file))) {
               showLivePreview(worldId, data.live_preview);
             }
             announceStatus(reportedId, kind, data);

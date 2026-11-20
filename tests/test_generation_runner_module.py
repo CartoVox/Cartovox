@@ -1083,6 +1083,64 @@ def test_a_build_is_revealed_stage_by_stage_and_lands_on_its_named_world():
     assert result["rungs"] == ["done"] * 6
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("next_world", ["w1", "w2"])
+@pytest.mark.parametrize("terminal_frame", ["rebuild-biomes.png", "rebuild-relief.png"])
+def test_rebuild_reveal_does_not_reopen_discarded_frames(next_world, terminal_frame):
+    result = _run("""
+      const writes=[];
+      for (const id of ['generation-preview','generation-preview-image','generation-preview-under'])
+        nodes[id]=node(id);
+      const image=nodes['generation-preview-image'];
+      const under=nodes['generation-preview-under'];
+      for (const picture of [image,under]) {
+        picture.removeAttribute=name=>picture.setAttribute(name,'');
+        Object.defineProperty(picture,'src',{
+          get:()=>picture.getAttribute('src') || '',
+          set:src=>{picture.setAttribute('src',src);writes.push([picture.id,src]);},
+        });
+      }
+      const before='/api/worlds/w1/region-world/picture?revision=before';
+      const saved='/api/worlds/w1/region-world/picture?revision=saved';
+      image.setAttribute('src',before);
+      elements.generationModal.classList.remove('hidden');
+      const next=NEXT_WORLD;
+      const answers=[
+        {status:'running',world_id:'w1',live_preview:{stage:'biomes',file:'previews/rebuild-biomes.png'}},
+        {status:'completed',world_id:'w1',live_preview:{stage:'map',file:'previews/' + TERMINAL_FRAME}},
+        {status:'running',world_id:next,live_preview:{stage:'biomes',file:'previews/rebuild-biomes.png'}},
+      ];
+      const state={activeWorldId:'w1',savedWorlds:[{id:'w1',name:'Region',region_world:{picture:saved}}]};
+      const controller=generationRunner.create({document,state,elements,
+        fetch:async()=>({ok:true,json:async()=>({kind:'resimulate',logs:[],...answers.shift()})}),
+        interactionState:{setDisabled(){}},setInterval,clearInterval,showDock(){},
+        loadArchive:async()=>{},loadWorldIntoStudio:async()=>{},logError(){}});
+      controller.init();controller.poll('w1',{kind:'resimulate'});
+      (async()=>{
+        const poll=timerCallbacks.get(2);
+        await poll();
+        const running=[image.src,under.src,under.hidden];
+        await poll();
+        const completed=[image.src,under.src,under.hidden];
+        controller.poll(next,{kind:'resimulate'});
+        await [...timerCallbacks.values()].at(-1)();
+        process.stdout.write(JSON.stringify({running,completed,next:image.src,writes}));
+      })();
+    """.replace("NEXT_WORLD", json.dumps(next_world)).replace(
+        "TERMINAL_FRAME", json.dumps(terminal_frame)))
+    image, under = "generation-preview-image", "generation-preview-under"
+    opening = "/api/worlds/w1/region-world/picture?revision=before"
+    saved = "/api/worlds/w1/region-world/picture?revision=saved"
+    first = result["running"][0]
+    assert first.startswith("/api/worlds/w1/file/previews/rebuild-biomes.png?frame=")
+    assert result["running"] == [first, opening, False]
+    assert result["completed"] == [saved, "", True]
+    assert result["next"].startswith(f"/api/worlds/{next_world}/file/previews/rebuild-biomes.png?frame=")
+    assert result["writes"] == [
+        [under, opening], [image, first], [image, saved], [under, saved], [image, result["next"]],
+    ]
+
+
 def _first_frame(draws):
     return _run("""
       for (const id of ['build-stage-line','build-stage-ladder','build-time-left','build-next-steps',
