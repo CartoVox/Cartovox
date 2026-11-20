@@ -219,7 +219,14 @@ def test_wrapping_band_previews_without_a_turn_handle_and_undo_restores_it(atlas
     page.get_by_label("Sculpt tool", exact=True).select_option("move-island")
     page.wait_for_function("window.mapEditor.live?.ready === true")
     _hide_controls(page)
-    source, destination = (25.0, 10.0), (4.0, 33.0)
+    # The synthetic band spans every longitude. Keep the same translation
+    # and choose a grip and drop clear of the workspace controls.
+    for lon in (10.0, -130.0, 125.0, -90.0, 90.0):
+        source, destination = (25.0, lon), (4.0, lon + 23.0)
+        if all(_uncovered(page, {"lat": lat, "lon": x}) for lat, x in (source, destination)):
+            break
+    else:
+        pytest.fail("No exposed grip and drop pair for the wrapping band")
     start, end = _screen(page, *source), _screen(page, *destination)
     _on_map(page, start)
     _on_map(page, end)
