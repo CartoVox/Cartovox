@@ -276,19 +276,20 @@ def test_the_atlas_tab_honours_a_requested_sheet_once():
       window.AtlasWorkspaceNavigation={create:options=>{navigation=options;return {};}};
       shell.composeWorkspaceNavigationDomain();navigation.loadGallery();
       const list={innerHTML:'',querySelectorAll:()=>[],querySelector:()=>null,addEventListener(){},removeEventListener(){}};
-      const image={src:''};document.getElementById=id=>id==='atlas-plate-list'?list:id==='atlas-plate-img'?image:null;
+      const image={src:'',dataset:{}};document.getElementById=id=>id==='atlas-plate-list'?list:id==='atlas-plate-img'?image:null;
       document.querySelectorAll=()=>[];
       const browser=webModule('atlas-browser.js').create({document,state,logError:(...args)=>{throw Error(args.join(' '));},
         fetch:async()=>({ok:true,json:async()=>({plates:[
           {file:'first.png',title:'First',kind:'world',url:'/first',variant:'named'},
           {file:'second.png',title:'Second',kind:'world',url:'/second',variant:'named'}]})})});
       state.activeWorldId='saved';state.pendingAtlasPlate={worldId:'saved',url:'/second'};
-      await browser.load();const first={src:image.src,pending:state.pendingAtlasPlate};
-      await browser.load();const again=image.src;
+      await browser.load();const first={src:image.src,sketch:image.dataset.sketchPlate,pending:state.pendingAtlasPlate};
+      await browser.load();const again={src:image.src,sketch:image.dataset.sketchPlate};
       state.pendingAtlasPlate={worldId:'other',url:'/second'};await browser.load();
       const wrong={src:image.src,pending:state.pendingAtlasPlate};state.activeWorldId='other';await browser.load();
       return {calls,first,again,wrong,last:{src:image.src,pending:state.pendingAtlasPlate},state:gallery.state===state};
     """)
-    assert result == {'calls': ['gallery'], 'first': {'src': '/second', 'pending': None}, 'again': '/first',
+    assert result == {'calls': ['gallery'], 'first': {'src': '/second', 'sketch': 'second.png', 'pending': None},
+                      'again': {'src': '/first', 'sketch': 'first.png'},
                       'wrong': {'src': '/first', 'pending': {'worldId': 'other', 'url': '/second'}},
                       'last': {'src': '/second', 'pending': None}, 'state': True}
