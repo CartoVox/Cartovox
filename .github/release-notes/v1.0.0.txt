@@ -1555,6 +1555,9 @@ since Delta V16.
 
 ## Saving, updating and the Library
 
+- Opening a map in another visual style preserves the saved Relief and Biomes
+  sheets and their integrity checks.
+
 - The World overview is ready once its saved details load, even while
   other workspaces are still opening.
 - An empty Library shows a preview of the example world next to the button

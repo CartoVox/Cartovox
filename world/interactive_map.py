@@ -87,7 +87,7 @@ def _sheet(world_dir: str, source: str,
         raise ValueError(f"Choose a map for the page: {', '.join(SOURCES)}")
     stem, ext = os.path.splitext(SOURCES[source][1])
     folder = os.path.join(world_dir, "projection_sources")
-    for scale in ("@4x", "@3x", "@2x", ""):
+    for scale in ("@4x", "@3x", "@2x", "@1x", ""):
         path = os.path.join(folder, f"{stem}{scale}{ext}")
         if os.path.isfile(path):
             break

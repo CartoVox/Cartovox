@@ -177,6 +177,39 @@ def test_card_globe_and_projection_export_follow_saved_style(tmp_path):
     assert raw.path == str(tmp_path / '01_relief.png')
 
 
+@pytest.mark.parametrize("sheet", ["01_relief", "02_biomes"])
+def test_styled_map_open_preserves_the_delivered_sheet_and_seal(tmp_path, sheet):
+    from studio_routes.world_map_reads import get_world_file
+    from world import publication
+    from world.upsample import invalidate_scaled_cache
+
+    _saved_world(str(tmp_path))
+    (tmp_path / "world_config.json").write_text('{"seed":7}')
+    saved = tmp_path / "projection_sources" / f"{sheet}.png"
+    saved.parent.mkdir()
+    Image.new("RGB", (24, 12), "red").save(saved)
+    before = saved.read_bytes()
+    (tmp_path / saved.name).write_bytes(before)
+    publication.begin(tmp_path)
+    publication.writing(tmp_path)
+    publication.finish(tmp_path, validated=lambda: {
+        "passed": True, "integrity_passed": True, "schema_version": 1,
+        "counts": {"pass": 1, "warning": 0, "error": 0}, "checks": [],
+    })
+    save_presentation(str(tmp_path), {"map_style": "verdant", "projection": "robinson"})
+    response = get_world_file("w", str(tmp_path), {"projection": ["world"], "caption": ["0"]},
+                              {"path": saved.name})
+    source = response.path if hasattr(response, "path") else io.BytesIO(response.body)
+    with Image.open(source) as image:
+        colors = np.asarray(image.convert("RGB")).reshape(-1, 3)
+        assert len(np.unique(colors, axis=0)) > 5
+    displayed = saved.with_name(f"{sheet}@1x.png")
+    assert displayed.is_file() and publication.verify(tmp_path)["verified"]
+    invalidate_scaled_cache(str(tmp_path))
+    assert not displayed.exists()
+    assert saved.read_bytes() == before and publication.verify(tmp_path)["verified"]
+
+
 def test_palette_breakpoints_and_class_identifiers_are_stable():
     from world.biomes import BIOMES
     from world.custom_biomes import PLACEHOLDER_COLOUR, SLOT_KEYS

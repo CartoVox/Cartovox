@@ -1595,7 +1595,9 @@ def _scaled_output_path(world_dir: str, source_key: str, scale: int,
     if variant:
         stem, extension = os.path.splitext(filename)
         filename = f"{stem}--{variant}{extension}"
-    if scale > 1:
+    # Generation owns the unqualified Relief and Biomes files. Even at 1x
+    # the dashboard paints the current appearance from the saved fields.
+    if scale > 1 or source_key in {"relief", "biomes"}:
         stem, extension = os.path.splitext(filename)
         filename = f"{stem}@{scale}x{extension}"
     return os.path.join(world_dir, "projection_sources", filename)
@@ -1669,9 +1671,8 @@ def _cache_output_records(world_dir: str) -> list[dict]:
     """Known rebuildable cache pairs, without scanning arbitrary world data."""
     records = []
     for view_id in SCALED_VIEW_REGISTRY:
-        first_scale = 1 if _is_dynamic_cache_view(view_id) else 2
         for variant in _view_variant_keys(view_id):
-            for scale in range(first_scale, MAX_SCALE + 1):
+            for scale in range(1, MAX_SCALE + 1):
                 output = _scaled_output_path(
                     world_dir, view_id, scale, variant)
                 metadata = _scaled_metadata_path(output)
@@ -1718,9 +1719,8 @@ def is_rebuildable_scaled_cache_path(relative_path: str) -> bool:
     if "/" in filename:
         return False
     for view_id in SCALED_SOURCE_FILES:
-        first_scale = 1 if _is_dynamic_cache_view(view_id) else 2
         for variant in _view_variant_keys(view_id):
-            for scale in range(first_scale, MAX_SCALE + 1):
+            for scale in range(1, MAX_SCALE + 1):
                 output = os.path.basename(
                     _scaled_output_path("", view_id, scale, variant))
                 if filename in {output, output + ".cache.json"}:
@@ -1728,9 +1728,7 @@ def is_rebuildable_scaled_cache_path(relative_path: str) -> bool:
     from .sheet_density import is_cache_filename
     if is_cache_filename(filename):
         return True
-    # Metadata for the durable 1x relief/biome source is itself derived. The
-    # source PNG remains in backups; a restored world simply rebuilds this
-    # sidecar on the next density request.
+    # A sidecar left beside a delivered sheet is also disposable.
     return filename in {
         base + ".cache.json"
         for view_id, base in SCALED_SOURCE_FILES.items()
