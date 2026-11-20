@@ -59,8 +59,17 @@ def _same_places(page, world, kind):
     boxes = _boxes(page)
     for name, box in world.items():
         assert box, (kind, name, "not on the World map")
-        assert boxes[name], (kind, name, "not on screen")
-        assert all(abs(a - b) <= 2 for a, b in zip(box, boxes[name])), (kind, name, box, boxes[name])
+        actual = boxes[name]
+        assert actual, (kind, name, "not on screen")
+        # The key uses the same left and bottom anchors, with width fitted
+        # to this map's own classes and controls inside the shared readout.
+        if name == "key":
+            readout = page.locator("#map-dock-readout").bounding_box()
+            assert readout is not None
+            left, _, width = actual
+            assert 0 < width and left + width <= readout["x"] + readout["width"] + 2
+            actual = actual[:2]
+        assert all(abs(a - b) <= 2 for a, b in zip(box, actual)), (kind, name, box, boxes[name])
     # Nothing of the old bar is left.
     assert page.locator("#continent-bar").count() == 0
 
@@ -188,18 +197,28 @@ def _shown_on_the_open_map(atlas_page, world_dir, number):
     assert page.evaluate("() => state.mapZoom") == world_zoom
 
 
-@pytest.mark.viewports('desktop', reason='the four maps are the point; one viewport is enough')
-def test_world_continent_region_and_disc_share_one_map_shell(atlas_page):
-    worlds = atlas_page.server.data_root / "worlds"
+@pytest.fixture(autouse=True)
+def shell_worlds(atlas_server, isolated_library):
+    """Own only the worlds added by this journey, after the browser closes."""
+    from conftest import _stop_active_jobs
+    from world.manager import rebuild_index
+
+    worlds = atlas_server.data_root / "worlds"
     before = {path.name for path in worlds.iterdir()}
-    try:
-        _journey(atlas_page)
-    finally:
-        from world.manager import rebuild_index
+    yield
+    leaked = _stop_active_jobs()
+    with atlas_server.request_lifecycle.quiesce():
         for path in worlds.iterdir():
             if path.is_dir() and path.name not in before:
-                shutil.rmtree(path, ignore_errors=True)
+                shutil.rmtree(path)
         rebuild_index()
+    if leaked:
+        pytest.fail(f'This journey left active jobs (cancelled them): {leaked}', pytrace=False)
+
+
+@pytest.mark.viewports('desktop', reason='the four maps are the point; one viewport is enough')
+def test_world_continent_region_and_disc_share_one_map_shell(atlas_page):
+    _journey(atlas_page)
 
 
 def _journey(atlas_page):
