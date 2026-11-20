@@ -1,5 +1,6 @@
 """Realm arms: drawn from the world, changed in the lore editor within heraldry's rules, kept as canon."""
 import json
+import re
 import pytest
 from playwright.sync_api import expect
 from test_write_flow import _open_lore_section
@@ -20,7 +21,16 @@ def test_arms_are_shown_changed_refused_and_kept(atlas_page, tmp_path):
     expect(arms).to_be_visible()
     blazon = page.locator('#le-arms-blazon')
     expect(blazon).not_to_be_empty()
-    page.wait_for_function("document.getElementById('le-arms-image').naturalWidth > 0")
+    image = page.locator('#le-arms-image')
+    expect(image).to_have_attribute('src', re.compile(r'/arms/realm_0\.svg\?v='))
+    assert image.evaluate('async image => { await image.decode(); return image.naturalWidth > 0; }')
+    # The section's own realm chooser updates the displayed saved design
+    # without leaving the open Arms tool.
+    realm = page.locator('#lore-desk-realm')
+    realm.select_option('realm_1')
+    expect(image).to_have_attribute('src', re.compile(r'/arms/realm_1\.svg\?v='))
+    assert image.evaluate('async image => { await image.decode(); return image.naturalWidth > 0; }')
+    realm.select_option('realm_0')
     assert "world's colour" not in page.locator('#le-arms-origin').inner_text()
 
     # A colour on a colour is refused, with the reason, and cannot be kept.

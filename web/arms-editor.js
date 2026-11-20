@@ -46,7 +46,7 @@
     let data = null, current = null, epoch = 0, previewing = 0, mounted = false, valid = false;
     // Every house's and place's arms as last read, and which one the
     // controls are editing (`current.group` set) instead of the realm's.
-    let more = null, shownArms = null;
+    let more = null, shownArms = null, savedImage = '';
     const words = row => globalThis.AtlasInterfaceLanguage?.blazon?.(row) ?? row.blazon;
     function showBlazon(row) {
       shownArms = row;
@@ -138,6 +138,10 @@
       // The lore editor rewrites the realm list whenever the world's lore is
       // read again: the arms follow.
       new MutationObserver(() => load()).observe(node('le-realm-select'), {childList: true});
+      const visibility = new MutationObserver(showSavedImage);
+      visibility.observe(group, {attributes: true, attributeFilter: ['hidden']});
+      visibility.observe(node('lore-editor'), {attributes: true, attributeFilter: ['open']});
+      visibility.observe(node('tab-dossier'), {attributes: true, attributeFilter: ['class']});
       return true;
     }
 
@@ -185,6 +189,7 @@
       const row = (more?.[group] || []).find(item => item.id === id);
       if (!row || !data) return;
       current = {...row, group};
+      savedImage = '';
       node('le-arms-image').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(row.svg);
       node('le-arms-image').alt = tr('Arms of {name}', {name: row.name});
       node('le-arms-realm').textContent = row.name;
@@ -280,11 +285,21 @@
       return true;
     }
 
+    function showSavedImage() {
+      // The realm list refreshes even in Flags, when the disclosure is
+      // closed, or before the Compendium workspace becomes active.
+      if (!savedImage || dataWorld !== state.activeWorldId || node('le-arms')?.hidden
+          || !node('lore-editor')?.open || !node('tab-dossier')?.classList.contains('active')) return;
+      const image = node('le-arms-image');
+      if (image.getAttribute('src') !== savedImage) image.src = savedImage;
+    }
+
     function show() {
       current = chosen();
       const image = node('le-arms-image');
       if (!current) {
         shownArms = null;
+        savedImage = '';
         node('le-arms-realm').textContent = '';
         image.removeAttribute('src');
         node('le-arms-blazon').textContent = data ? tr('Choose a realm above.') : '';
@@ -292,10 +307,8 @@
         node('le-arms-keep').disabled = node('le-arms-world').disabled = true;
         return;
       }
-      const source = `/api/worlds/${encodeURIComponent(dataWorld)}/file/${current.path}?v=${encodeURIComponent(current.blazon)}`;
-      // Lore refreshes this editor even when a different tool is open.
-      // Leave an unchanged image, including its in-flight decode, alone.
-      if (image.getAttribute('src') !== source) image.src = source;
+      savedImage = `/api/worlds/${encodeURIComponent(dataWorld)}/file/${current.path}?v=${encodeURIComponent(current.blazon)}`;
+      showSavedImage();
       image.alt = tr('Arms of {name}', {name: current.name});
       node('le-arms-realm').textContent = current.name;
       showBlazon(current);
@@ -342,6 +355,7 @@
         if (!response.ok) throw Error(value.error || tr('These arms could not be drawn'));
         if (!value.valid) { valid = false; node('le-arms-keep').disabled = true; status(value.reason); return; }
         valid = true;
+        savedImage = '';
         node('le-arms-image').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(value.svg);
         showBlazon(value);
         node('le-arms-keep').disabled = false;
