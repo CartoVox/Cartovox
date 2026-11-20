@@ -1471,8 +1471,8 @@ since Delta V16.
 - Opening a dossier in the Manuscript World panel brings its title into
   view below the toolbar.
 
-- Compendium dossiers stay available when you rename a world or undo the
-  rename in the Lore editor.
+- Compendium dossiers and open atlas plates stay available when you rename
+  a world or undo the rename in the Lore editor.
 - Project review opens on changes that need your judgment. Story prompts,
   similarities between generated names and optional atlas sheets are under
   Possibilities. Each question still opens where you can answer it.

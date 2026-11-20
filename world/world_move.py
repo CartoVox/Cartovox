@@ -306,28 +306,35 @@ def move_world(worlds_root: str, old_id: str, new_id: str, *,
                                  rewrite_inputs=rewrite_inputs)
             outside, described = plan_outside(worlds_root, old_id, new_id,
                                               manifest.get("created_at"))
-            try:
-                rename_path(old_dir, new_dir)
-            except OSError as error:
-                raise MoveRefused(
-                    "the system would not rename its folder, usually because a "
-                    "file in it is open in another program") from error
-            def relocated(path: str) -> str:
-                # Every planned inside path was found by walking old_dir.
-                return new_dir + path[len(old_dir):]
-
-            try:
-                inside.write(relocated)
-                outside.write()
-                _move_session(old_dir, new_dir)
-            except BaseException:
-                outside.undo()
-                inside.undo()
+            # Keep a missing-folder lookup out of the gap between the
+            # filesystem rename and publication of its durable alias.
+            with _ALIASES_LOCK:
                 try:
-                    rename_path(new_dir, old_dir)
+                    rename_path(old_dir, new_dir)
+                except OSError as error:
+                    raise MoveRefused(
+                        "the system would not rename its folder, usually because a "
+                        "file in it is open in another program") from error
+                def relocated(path: str) -> str:
+                    # Every planned inside path was found by walking old_dir.
+                    return new_dir + path[len(old_dir):]
+
+                try:
+                    inside.write(relocated)
+                    outside.write()
+                    _move_session(old_dir, new_dir)
+                except BaseException:
+                    outside.undo()
+                    inside.undo()
+                    try:
+                        rename_path(new_dir, old_dir)
+                    except OSError:
+                        pass
+                    raise
+                try:
+                    _record_alias(worlds_root, old_id, new_id)
                 except OSError:
                     pass
-                raise
     except DocumentBusy as error:
         raise MoveRefused("another CartoVox request is saving this world right "
                           "now; try the rename again in a moment") from error
@@ -338,10 +345,6 @@ def move_world(worlds_root: str, old_id: str, new_id: str, *,
             step()
         except (OSError, ValueError):
             pass
-    try:
-        _record_alias(worlds_root, old_id, new_id)
-    except OSError:
-        pass
     try:
         # The world's collection card names its folder; it follows here.
         # A move never issues a card, which would write into the world.
@@ -359,7 +362,7 @@ def move_world(worlds_root: str, old_id: str, new_id: str, *,
 #: or another open window that still names an old id reaches the world.
 ALIASES_NAME = ".moved.json"
 _ALIASES_LIMIT = 2000
-_ALIASES_LOCK = threading.Lock()
+_ALIASES_LOCK = threading.RLock()
 
 
 def _aliases(worlds_root: str) -> Dict[str, str]:
@@ -390,12 +393,13 @@ def resolve_alias(worlds_root: str, world_id: str) -> Optional[str]:
 
     Only for an id with no folder of its own: a real folder always wins.
     """
-    if not is_world_id(world_id) or os.path.lexists(os.path.join(worlds_root, world_id)):
+    with _ALIASES_LOCK:
+        if not is_world_id(world_id) or os.path.lexists(os.path.join(worlds_root, world_id)):
+            return None
+        target = _aliases(worlds_root).get(world_id)
+        if target and os.path.isdir(os.path.join(worlds_root, target)):
+            return target
         return None
-    target = _aliases(worlds_root).get(world_id)
-    if target and os.path.isdir(os.path.join(worlds_root, target)):
-        return target
-    return None
 
 
 def _move_session(old_dir: str, new_dir: str) -> None:

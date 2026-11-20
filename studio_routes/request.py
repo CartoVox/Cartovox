@@ -156,11 +156,13 @@ def resolve_world_directory(root: str, world_id: str, *,
         # the id a link, a bookmark or another window still holds.
         from world.world_move import resolve_alias
         moved = resolve_alias(worlds_root, str(world_id))
-        if moved is None:
-            return None, RequestPolicyError(Text("World not found"), 404)
-        candidate = os.path.realpath(os.path.join(worlds_root, moved))
+        candidate = os.path.realpath(os.path.join(worlds_root, moved or world_id))
         if os.path.dirname(candidate) != worlds_root:
             return None, RequestPolicyError("Invalid world", 400)
+        if not os.path.isdir(candidate):
+            # The lookup may have waited for a refused move to restore the
+            # original folder, or for a move back to this particular name.
+            return None, RequestPolicyError(Text("World not found"), 404)
     if must_exist:
         # Its own biomes are the table of this request's work before the
         # route reads any of its maps, names or keys (world/custom_biomes.py;

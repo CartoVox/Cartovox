@@ -12,7 +12,9 @@ from __future__ import annotations
 import json
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from pathlib import Path
+from threading import Event
 
 import pytest
 
@@ -292,6 +294,64 @@ def test_the_saved_simulation_answers_the_rebuild_after_a_move():
     two = dataclasses.replace(CONFIG, out_dir="/library/dhurrond-1a2b3c4d")
     assert sc._simulated_config(one) == sc._simulated_config(two)
     assert sc._terrain_config(one) == sc._terrain_config(two)
+
+
+@pytest.mark.parametrize("rollback", [False, True])
+def test_plate_request_waits_for_folder_rename_to_settle(library, monkeypatch, rollback):
+    from studio_routes.world_read import dispatch_world_read_route
+
+    old_id, new_id = "world-1a2b3c4d", "dhurrond-1a2b3c4d"
+    old = make_world(library, old_id)
+    plate = Path("plates/00-world.webp")
+    (old / plate).parent.mkdir()
+    (old / plate).write_bytes(b"saved plate")
+    rewriting = Event()
+    resolving = Event()
+    release_move = Event()
+    write_plan = wm._Plan.write
+    resolve_alias = wm.resolve_alias
+
+    def hold_rewrite(plan, *args):
+        rewriting.set()
+        assert release_move.wait(5)
+        if rollback:
+            raise OSError("cannot rewrite moved files")
+        return write_plan(plan, *args)
+
+    def watch_resolution(*args):
+        resolving.set()
+        return resolve_alias(*args)
+
+    def load_plate(world_id, path):
+        return dispatch_world_read_route(f"/api/worlds/{world_id}/file/{path}",
+                                         query={}, worlds_root=str(library))
+
+    monkeypatch.setattr(wm._Plan, "write", hold_rewrite)
+    monkeypatch.setattr(wm, "resolve_alias", watch_resolution)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        move = pool.submit(wm.move_world, str(library), old_id, new_id)
+        try:
+            assert rewriting.wait(5)
+            assert not old.is_dir()
+            request = pool.submit(load_plate, old_id, plate)
+            assert resolving.wait(5)
+            with pytest.raises(TimeoutError):
+                request.result(timeout=0.1)
+        finally:
+            release_move.set()
+        if rollback:
+            with pytest.raises(wm.MoveRefused, match="cannot rewrite"):
+                move.result(timeout=5)
+        else:
+            assert move.result(timeout=5)["world_id"] == new_id
+        response = request.result(timeout=5)
+
+    assert response.status == 200
+    assert Path(response.path).resolve() == (library / (old_id if rollback else new_id) / plate).resolve()
+    assert Path(response.path).read_bytes() == b"saved plate"
+    missing = load_plate("missing-world", plate)
+    assert missing.status == 404
+    assert missing.body["error"] == "World not found"
 
 
 def test_renaming_through_the_route_moves_the_folder_and_says_so(library):
