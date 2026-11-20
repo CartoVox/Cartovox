@@ -336,6 +336,34 @@ async function overlap(firstToEnd, focused, originallyDisabled) {{
         """)
         self.assertEqual(result, "Import a reference map image first.")
 
+    def test_artwork_hints_identify_the_missing_inputs(self):
+        expected = {
+            "btn-art-place": "Choose a piece of artwork in the list first.",
+            "btn-layer-up": "This layer is already at the top.",
+            "btn-group-move": "Select a complete group, then choose a destination.",
+            "btn-clip-objects": "Choose a saved mask and select unlocked objects.",
+            "render-place-fields": "Choose a place first.",
+            "render-place-x": "Choose Exact text center under Placement to set coordinates.",
+            "render-feature-label-group": "No saved feature is available in this group.",
+        }
+        found = {}
+        for control in expected:
+            match = re.search(fr'id="{control}" data-disabled-hint="([^"]+)"', INDEX)
+            self.assertIsNotNone(match, control)
+            found[control] = match[1]
+        result = run_node(f"""
+          const hints = {json.dumps(found)};
+          return Object.fromEntries(Object.entries(hints).map(([id, disabledHint]) =>
+            [id, states.reasonFor({{id, closest: () => ({{dataset: {{disabledHint}}}})}})]));
+        """)
+        self.assertEqual(result, expected)
+        for language in ("de", "fr", "es", "pt", "pl"):
+            locale = json.loads((ROOT / "web" / "locales" / f"{language}.json").read_text())
+            for reason in expected.values():
+                with self.subTest(language=language, reason=reason):
+                    self.assertIn(reason, locale["messages"])
+                    self.assertNotEqual(locale["messages"][reason], reason)
+
     def test_lore_editor_and_atlas_lettering_say_what_they_wait_for(self):
         result = run_node("""
           const stock = 'This action becomes available when its required inputs are ready.';

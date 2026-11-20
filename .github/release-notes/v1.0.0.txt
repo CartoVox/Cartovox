@@ -1002,6 +1002,9 @@ since Delta V16.
 
 ## Render Studio
 
+- Unavailable Artwork controls explain what to select or change to use
+  them, including drawing points, alignment, groups and clipping masks.
+
 - On narrow screens, the composition preview stays with the controls so
   you can tap the map to place captions and other elements. Larger preview
   opens the composition across the map.

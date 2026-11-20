@@ -4422,7 +4422,7 @@
                     <p id="render-editable-terrain-status" class="side-note" role="status" data-i18n="Geographic world maps only.">Geographic world maps only.</p>
                   </details>
                   <div class="render-row">
-                    <label data-i18n="Canvas tool">Canvas tool <select id="render-object-mode"><option value="select" data-i18n="Select and move">Select and move</option><option value="place" data-i18n="Place stamp or shape">Place stamp or shape</option><option value="structure" disabled data-i18n="Place loaded structure">Place loaded structure</option><option value="light" data-i18n="Place or move a light">Place or move a light</option><option value="sight" data-i18n="Check line of sight">Check line of sight</option><option value="room" data-i18n="Draw rooms and corridors">Draw rooms and corridors</option><option value="path" data-i18n="Draw path / wall">Draw path / wall</option><option value="polygon" data-i18n="Draw polygon">Draw polygon</option><option value="curve" data-i18n="Draw smooth curve">Draw smooth curve</option><option value="curve-polygon" data-i18n="Draw smooth polygon">Draw smooth polygon</option><option value="brush" data-i18n="Freehand brush">Freehand brush</option><option value="paint" data-i18n="Paint and scatter stamps">Paint and scatter stamps</option><option value="eraser" data-i18n="Erase earlier artwork in active layer">Erase earlier artwork in active layer</option><option value="mask-erase" data-i18n="Hide parts of selected object">Hide parts of selected object</option><option value="mask-restore" data-i18n="Restore selected object mask">Restore selected object mask</option><option value="layer-mask-erase" data-i18n="Hide parts of active layer">Hide parts of active layer</option><option value="layer-mask-restore" data-i18n="Restore active layer mask">Restore active layer mask</option><option value="vertices" data-i18n="Edit drawing points">Edit drawing points</option></select></label>
+                    <label data-i18n="Canvas tool">Canvas tool <select id="render-object-mode"><option value="select" data-i18n="Select and move">Select and move</option><option value="place" data-i18n="Place stamp or shape">Place stamp or shape</option><option value="structure" disabled data-i18n="Place loaded structure" data-disabled-hint="Load a saved structure before choosing this tool.">Place loaded structure</option><option value="light" data-i18n="Place or move a light">Place or move a light</option><option value="sight" data-i18n="Check line of sight">Check line of sight</option><option value="room" data-i18n="Draw rooms and corridors">Draw rooms and corridors</option><option value="path" data-i18n="Draw path / wall">Draw path / wall</option><option value="polygon" data-i18n="Draw polygon">Draw polygon</option><option value="curve" data-i18n="Draw smooth curve">Draw smooth curve</option><option value="curve-polygon" data-i18n="Draw smooth polygon">Draw smooth polygon</option><option value="brush" data-i18n="Freehand brush">Freehand brush</option><option value="paint" data-i18n="Paint and scatter stamps">Paint and scatter stamps</option><option value="eraser" data-i18n="Erase earlier artwork in active layer">Erase earlier artwork in active layer</option><option value="mask-erase" data-i18n="Hide parts of selected object">Hide parts of selected object</option><option value="mask-restore" data-i18n="Restore selected object mask">Restore selected object mask</option><option value="layer-mask-erase" data-i18n="Hide parts of active layer">Hide parts of active layer</option><option value="layer-mask-restore" data-i18n="Restore active layer mask">Restore active layer mask</option><option value="vertices" data-i18n="Edit drawing points">Edit drawing points</option></select></label>
                     <label data-i18n="Stamp or shape">Stamp or shape <select id="render-object-kind"></select></label>
                     <label id="render-room-use-row" hidden title="A room drawn for a use comes furnished for it; Undo takes the room and its furniture away together" data-i18n-attrs="title"><span data-i18n="Room is">Room is</span> <select id="render-room-use"><option value="" data-i18n="Empty">Empty</option><option value="tavern" data-i18n="Tavern hall">Tavern hall</option><option value="bedroom" data-i18n="Bedroom">Bedroom</option><option value="library" data-i18n="Library">Library</option><option value="storeroom" data-i18n="Storeroom">Storeroom</option><option value="shrine" data-i18n="Shrine">Shrine</option><option value="guardroom" data-i18n="Guard room">Guard room</option><option value="kitchen" data-i18n="Kitchen">Kitchen</option><option value="throne" data-i18n="Throne room">Throne room</option><option value="crypt" data-i18n="Crypt">Crypt</option></select></label>
                     <span id="render-dungeon-row" class="render-kind-tools" hidden><label title="Describe a dungeon: how many rooms, what they are for, and whether it is flooded or ruined" data-i18n-attrs="title"><span data-i18n="Dungeon from a description">Dungeon from a description</span> <input id="render-dungeon-brief" type="text" maxlength="200" placeholder="a flooded crypt of six rooms" data-i18n-attrs="placeholder"></label><button id="btn-dungeon-generate" type="button" class="btn btn-ghost btn-sm" data-i18n="Generate dungeon">Generate dungeon</button></span>
@@ -4520,13 +4520,13 @@
                     <label data-i18n="Artwork">Artwork <select id="render-art-list" size="4"></select></label>
                     <img id="render-art-preview" alt="Selected custom artwork" hidden data-i18n-attrs="alt">
                     <div class="render-row">
-                      <label data-i18n="Art name">Art name <input id="render-art-name" maxlength="80"></label>
-                      <label data-i18n="Pack">Pack <input id="render-art-pack" maxlength="40"></label>
-                      <label data-i18n="Tags">Tags <input id="render-art-tags" maxlength="160" placeholder="forest, winter, trees" data-i18n-attrs="placeholder"></label>
+                      <label data-i18n="Art name">Art name <input id="render-art-name" data-disabled-hint="Choose a piece of artwork in the list first." maxlength="80"></label>
+                      <label data-i18n="Pack">Pack <input id="render-art-pack" data-disabled-hint="Choose a piece of artwork in the list first." maxlength="40"></label>
+                      <label data-i18n="Tags">Tags <input id="render-art-tags" data-disabled-hint="Choose a piece of artwork in the list first." maxlength="160" placeholder="forest, winter, trees" data-i18n-attrs="placeholder"></label>
                     </div>
                     <div class="btn-row">
                       <button id="btn-art-update" type="button" class="btn btn-ghost btn-sm" data-i18n="Save art details">Save art details</button>
-                      <button id="btn-art-place" type="button" class="btn btn-ghost btn-sm" data-i18n="Place selected art">Place selected art</button>
+                      <button id="btn-art-place" data-disabled-hint="Choose a piece of artwork in the list first." type="button" class="btn btn-ghost btn-sm" data-i18n="Place selected art">Place selected art</button>
                       <button id="btn-art-export" type="button" class="btn btn-ghost btn-sm" data-i18n="Export art pack">Export art pack</button>
                     <button id="btn-art-delete" type="button" class="text-btn" data-i18n="Remove unused art">Remove unused art</button>
                       <button id="btn-art-prune" type="button" class="btn btn-ghost btn-sm" data-i18n="Remove all unused art">Remove all unused art</button>
@@ -4608,7 +4608,7 @@
                     <p id="render-mask-status" class="side-note" role="status"></p>
                     <button id="btn-mask-clear" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear selected object mask">Clear selected object mask</button>
                   </details>
-                  <details><summary data-i18n="Curve and point editing">Curve and point editing</summary>
+                  <details data-disabled-hint="Select an unlocked path or polygon to edit its points."><summary data-i18n="Curve and point editing">Curve and point editing</summary>
                     <label data-i18n="Active anchor">Active anchor <select id="render-curve-anchor"></select></label>
                     <div class="render-row">
                       <label data-i18n="Anchor from left (%)">Anchor from left (%) <input id="render-anchor-x" type="number" min="0" max="100" step="any"></label>
@@ -4616,7 +4616,7 @@
                       <button id="btn-anchor-move" type="button" class="btn btn-ghost btn-sm" data-i18n="Move anchor">Move anchor</button>
                     </div>
                     <div class="btn-row">
-                      <button id="btn-curve-smooth" type="button" class="btn btn-ghost btn-sm" data-i18n="Smooth drawing">Smooth drawing</button>
+                      <button id="btn-curve-smooth" data-disabled-hint="Choose a drawing with 2–64 anchors to smooth." type="button" class="btn btn-ghost btn-sm" data-i18n="Smooth drawing">Smooth drawing</button>
                       <button id="btn-curve-straight" type="button" class="btn btn-ghost btn-sm" data-i18n="Straighten drawing">Straighten drawing</button>
                       <button id="btn-curve-split" type="button" class="btn btn-ghost btn-sm" data-i18n="Split after anchor">Split after anchor</button>
                       <button id="btn-curve-remove" type="button" class="text-btn" data-i18n="Remove anchor">Remove anchor</button>
@@ -4642,9 +4642,9 @@
                     </div>
                     <div class="btn-row">
                       <button id="btn-layer-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add drawing layer">Add drawing layer</button>
-                      <button id="btn-layer-up" type="button" class="btn btn-ghost btn-sm" data-i18n="Raise layer">Raise layer</button>
-                      <button id="btn-layer-down" type="button" class="btn btn-ghost btn-sm" data-i18n="Lower layer">Lower layer</button>
-                      <button id="btn-layer-move" type="button" class="btn btn-ghost btn-sm" data-i18n="Move selection to layer">Move selection to layer</button>
+                      <button id="btn-layer-up" data-disabled-hint="This layer is already at the top." type="button" class="btn btn-ghost btn-sm" data-i18n="Raise layer">Raise layer</button>
+                      <button id="btn-layer-down" data-disabled-hint="This layer is already at the bottom." type="button" class="btn btn-ghost btn-sm" data-i18n="Lower layer">Lower layer</button>
+                      <button id="btn-layer-move" data-disabled-hint="Select unlocked objects and choose an unlocked drawing layer." type="button" class="btn btn-ghost btn-sm" data-i18n="Move selection to layer">Move selection to layer</button>
                       <button id="btn-layer-remove" type="button" class="text-btn" data-i18n="Remove layer, keep objects">Remove layer, keep objects</button>
                     </div>
                     <div class="render-row">
@@ -4803,8 +4803,8 @@
                   <label data-i18n="Selected object">Selected object <select id="render-object-list" size="4" aria-describedby="render-object-page"></select></label>
                   <p id="render-object-page" role="status"></p>
                   <div class="btn-row">
-                    <button id="btn-object-prev" type="button" class="btn btn-ghost btn-sm" data-i18n="Previous objects">Previous objects</button>
-                    <button id="btn-object-next" type="button" class="btn btn-ghost btn-sm" data-i18n="Next objects">Next objects</button>
+                    <button id="btn-object-prev" data-disabled-hint="There is no previous page." type="button" class="btn btn-ghost btn-sm" data-i18n="Previous objects">Previous objects</button>
+                    <button id="btn-object-next" data-disabled-hint="There is no next page." type="button" class="btn btn-ghost btn-sm" data-i18n="Next objects">Next objects</button>
                     <button id="btn-object-reveal" type="button" class="text-btn" data-i18n="Show active object">Show active object</button>
                   </div>
                   <label data-i18n="Add to selection (or Shift-click)"><input id="render-object-multi" type="checkbox"> Add to selection (or Shift-click)</label>
@@ -4816,7 +4816,7 @@
                   <details id="render-arrange-panel" class="render-arrangement"><summary data-i18n="Align and space selection">Align and space selection</summary>
                     <label data-i18n="Align to">Align to <select id="render-arrange-target"><option value="selection" data-i18n="Selection bounds">Selection bounds</option><option value="active" data-i18n="Active object or group">Active object or group</option><option value="canvas" data-i18n="Canvas (move selection together)">Canvas (move selection together)</option></select></label>
                     <p id="render-arrange-count"></p>
-                    <div class="btn-row">
+                    <div class="btn-row" data-disabled-hint="Select two unlocked items, or choose Canvas to align one.">
                       <button id="btn-arrange-left" type="button" class="btn btn-ghost btn-sm" data-i18n="Align left edges">Align left edges</button>
                       <button id="btn-arrange-cx" type="button" class="btn btn-ghost btn-sm" data-i18n="Align horizontal centers">Align horizontal centers</button>
                       <button id="btn-arrange-right" type="button" class="btn btn-ghost btn-sm" data-i18n="Align right edges">Align right edges</button>
@@ -4824,7 +4824,7 @@
                       <button id="btn-arrange-cy" type="button" class="btn btn-ghost btn-sm" data-i18n="Align vertical centers">Align vertical centers</button>
                       <button id="btn-arrange-bottom" type="button" class="btn btn-ghost btn-sm" data-i18n="Align bottom edges">Align bottom edges</button>
                     </div>
-                    <div class="btn-row">
+                    <div class="btn-row" data-disabled-hint="Select at least three unlocked items to space them evenly.">
                       <button id="btn-arrange-space-x" type="button" class="btn btn-ghost btn-sm" data-i18n="Equal horizontal gaps">Equal horizontal gaps</button>
                       <button id="btn-arrange-space-y" type="button" class="btn btn-ghost btn-sm" data-i18n="Equal vertical gaps">Equal vertical gaps</button>
                       <button id="btn-arrange-centers-x" type="button" class="btn btn-ghost btn-sm" data-i18n="Equal horizontal center spacing">Equal horizontal center spacing</button>
@@ -4832,9 +4832,9 @@
                     </div>
                     <div class="render-row">
                       <label data-i18n="Fixed gap (% of sheet width)">Fixed gap (% of sheet width) <input id="render-arrange-gap" type="number" min="0" max="50" step="0.5" value="2"></label>
-                      <button id="btn-arrange-gap-x" type="button" class="btn btn-ghost btn-sm" data-i18n="Fixed horizontal gap">Fixed horizontal gap</button>
-                      <button id="btn-arrange-gap-y" type="button" class="btn btn-ghost btn-sm" data-i18n="Fixed vertical gap">Fixed vertical gap</button>
-                      <button id="btn-arrange-spread" type="button" class="btn btn-ghost btn-sm" data-i18n="Spread overlapping items apart">Spread overlapping items apart</button>
+                      <button id="btn-arrange-gap-x" data-disabled-hint="Select at least two unlocked items to set a gap or spread them apart." type="button" class="btn btn-ghost btn-sm" data-i18n="Fixed horizontal gap">Fixed horizontal gap</button>
+                      <button id="btn-arrange-gap-y" data-disabled-hint="Select at least two unlocked items to set a gap or spread them apart." type="button" class="btn btn-ghost btn-sm" data-i18n="Fixed vertical gap">Fixed vertical gap</button>
+                      <button id="btn-arrange-spread" data-disabled-hint="Select at least two unlocked items to set a gap or spread them apart." type="button" class="btn btn-ghost btn-sm" data-i18n="Spread overlapping items apart">Spread overlapping items apart</button>
                     </div>
                     <p id="render-arrange-status" role="status"></p>
                     <p class="side-note" data-i18n="A fixed gap keeps the first item in place and lines the rest up after it.">A fixed gap keeps the first item in place and lines the rest up after it.</p>
@@ -4975,19 +4975,19 @@
                     </details>
                     <p class="side-note" data-i18n="Colour and line settings affect vector artwork only.">Colour and line settings affect vector artwork only.</p>
                   </details>
-                  <details id="render-group-controls"><summary data-i18n="Nested groups">Nested groups</summary>
+                  <details id="render-group-controls" data-disabled-hint="Select a complete group first."><summary data-i18n="Nested groups">Nested groups</summary>
                     <p class="side-note" data-i18n="Groups nest up to eight levels; Ungroup removes one.">Groups nest up to eight levels; Ungroup removes one.</p>
                     <div class="render-row">
                       <button id="btn-group-enter" type="button" class="btn btn-ghost btn-sm" data-i18n="Edit selected group">Edit selected group</button>
-                      <button id="btn-group-parent" type="button" class="btn btn-ghost btn-sm" data-i18n="Select parent group">Select parent group</button>
-                      <button id="btn-group-root" type="button" class="btn btn-ghost btn-sm" data-i18n="Return to whole map">Return to whole map</button>
+                      <button id="btn-group-parent" data-disabled-hint="Open a group for editing first." type="button" class="btn btn-ghost btn-sm" data-i18n="Select parent group">Select parent group</button>
+                      <button id="btn-group-root" data-disabled-hint="Open a group for editing first." type="button" class="btn btn-ghost btn-sm" data-i18n="Return to whole map">Return to whole map</button>
                     </div>
                     <p id="render-group-status" role="status"></p>
                     <label data-i18n="Find artwork groups">Find artwork groups <input id="render-group-search" type="search" placeholder="Search group names or parent paths" data-i18n-attrs="placeholder"></label>
-                    <div class="render-row"><button id="btn-group-expand" type="button" class="btn btn-ghost btn-sm" data-i18n="Expand all groups">Expand all groups</button><button id="btn-group-collapse" type="button" class="btn btn-ghost btn-sm" data-i18n="Collapse all groups">Collapse all groups</button><button id="btn-group-reveal" type="button" class="btn btn-ghost btn-sm" data-i18n="Show selected group">Show selected group</button></div>
+                    <div class="render-row"><button id="btn-group-expand" data-disabled-hint="Clear the search and make sure there are groups to expand or collapse." type="button" class="btn btn-ghost btn-sm" data-i18n="Expand all groups">Expand all groups</button><button id="btn-group-collapse" data-disabled-hint="Clear the search and make sure there are groups to expand or collapse." type="button" class="btn btn-ghost btn-sm" data-i18n="Collapse all groups">Collapse all groups</button><button id="btn-group-reveal" type="button" class="btn btn-ghost btn-sm" data-i18n="Show selected group">Show selected group</button></div>
                     <p id="render-group-tree-help"></p>
                     <div id="render-group-tree" role="tree" aria-label="Artwork group hierarchy" aria-describedby="render-group-list-status render-group-tree-help" data-i18n-attrs="aria-label"></div>
-                    <div class="render-row"><button id="btn-group-prev" type="button" class="btn btn-ghost btn-sm" data-i18n="Previous groups">Previous groups</button><button id="btn-group-next" type="button" class="btn btn-ghost btn-sm" data-i18n="Next groups">Next groups</button></div>
+                    <div class="render-row"><button id="btn-group-prev" data-disabled-hint="There is no previous page." type="button" class="btn btn-ghost btn-sm" data-i18n="Previous groups">Previous groups</button><button id="btn-group-next" data-disabled-hint="There is no next page." type="button" class="btn btn-ghost btn-sm" data-i18n="Next groups">Next groups</button></div>
                     <p id="render-group-list-status" role="status"></p>
                     <p id="render-group-selection-status" role="status"></p>
                     <label data-i18n="Selected group name">Selected group name <input id="render-group-name" type="text" maxlength="80" placeholder="Leave blank for an automatic name" data-i18n-attrs="placeholder"></label>
@@ -5001,10 +5001,10 @@
                       <label data-i18n="Group blend">Group blend <select id="render-group-blend" aria-label="Group blend" data-i18n-attrs="aria-label"><option value="normal" data-i18n="Normal">Normal</option><option value="multiply" data-i18n="Multiply">Multiply</option><option value="screen" data-i18n="Screen">Screen</option></select></label>
                     </div>
                     <p id="render-group-name-status" role="status" aria-live="polite"></p>
-                    <details id="render-group-move-controls"><summary data-i18n="Move selected group">Move selected group</summary>
+                    <details id="render-group-move-controls" data-disabled-hint="Select a complete group to choose its parent."><summary data-i18n="Move selected group">Move selected group</summary>
                       <label data-i18n="Find parent groups">Find parent groups <input id="render-group-parent-search" type="search" placeholder="Search parent names or paths" data-i18n-attrs="placeholder"></label>
                       <label data-i18n="New parent group">New parent group <select id="render-group-parent" aria-label="New parent group" aria-describedby="render-group-parent-status" data-i18n-attrs="aria-label"><option value="" data-i18n="Choose a destination">Choose a destination</option></select></label>
-                      <button id="btn-group-move" type="button" class="btn btn-ghost btn-sm" data-i18n="Move group">Move group</button>
+                      <button id="btn-group-move" data-disabled-hint="Select a complete group, then choose a destination." type="button" class="btn btn-ghost btn-sm" data-i18n="Move group">Move group</button>
                       <p id="render-group-parent-status" role="status"></p>
                     </details>
                     <div id="render-group-root-drop" data-i18n="Top level — drop a group here to remove its parent">Top level — drop a group here to remove its parent</div>
@@ -5017,14 +5017,14 @@
                       <label data-i18n="Mask name">Mask name <input id="render-clip-name" type="text" maxlength="80" placeholder="Leave blank for an automatic name" data-i18n-attrs="placeholder"></label>
                       <button id="btn-clip-save" type="button" class="btn btn-ghost btn-sm" data-i18n="Save selected shape as a mask">Save selected shape as a mask</button>
                     </div>
-                    <label data-i18n="Saved mask">Saved mask <select id="render-clip-mask" aria-describedby="render-clip-status"></select></label>
+                    <label data-i18n="Saved mask">Saved mask <select id="render-clip-mask" data-disabled-hint="Save a shape as a mask first." aria-describedby="render-clip-status"></select></label>
                     <div class="render-row">
-                      <button id="btn-clip-objects" type="button" class="btn btn-ghost btn-sm" data-i18n="Clip selected objects">Clip selected objects</button>
-                      <button id="btn-clip-group" type="button" class="btn btn-ghost btn-sm" data-i18n="Clip selected group">Clip selected group</button>
+                      <button id="btn-clip-objects" data-disabled-hint="Choose a saved mask and select unlocked objects." type="button" class="btn btn-ghost btn-sm" data-i18n="Clip selected objects">Clip selected objects</button>
+                      <button id="btn-clip-group" data-disabled-hint="Choose a saved mask and select an unlocked group." type="button" class="btn btn-ghost btn-sm" data-i18n="Clip selected group">Clip selected group</button>
                       <button id="btn-clip-release" type="button" class="btn btn-ghost btn-sm" data-i18n="Remove clipping from selection">Remove clipping from selection</button>
                     </div>
                     <div class="render-row">
-                      <button id="btn-clip-rename" type="button" class="btn btn-ghost btn-sm" data-i18n="Rename mask">Rename mask</button>
+                      <button id="btn-clip-rename" data-disabled-hint="Choose a saved mask first." type="button" class="btn btn-ghost btn-sm" data-i18n="Rename mask">Rename mask</button>
                       <button id="btn-clip-delete" type="button" class="text-btn" data-i18n="Delete mask and unclip its artwork">Delete mask and unclip its artwork</button>
                       <label data-i18n="Outline the saved mask in the editor"><input id="render-clip-outline" type="checkbox"> Outline the saved mask in the editor</label>
                     </div>
@@ -5052,7 +5052,7 @@
                     <label data-i18n="Selection rotation (°)">Selection rotation (°) <input id="render-selection-angle" type="number" min="-180" max="180" step="1" value="0"></label>
                     <button id="btn-selection-transform" type="button" class="btn btn-ghost btn-sm" data-i18n="Transform selection">Transform selection</button>
                   </div>
-                  <label data-i18n="Lock selected object"><input id="render-object-lock" type="checkbox"> Lock selected object</label>
+                  <label data-i18n="Lock selected object"><input id="render-object-lock" data-disabled-hint="Select an object on an unlocked layer first." type="checkbox"> Lock selected object</label>
                   <fieldset id="render-object-fields" disabled data-disabled-hint="Select an object on the canvas first.">
                     <div class="render-row">
                       <label data-i18n="Object name">Object name <input id="render-object-name" maxlength="80" required></label>
@@ -5099,9 +5099,9 @@
                     <p id="render-object-status" class="side-note" role="status" aria-live="polite"></p>
                   </fieldset>
                   <div class="btn-row">
-                    <button id="btn-object-copy" type="button" class="btn btn-ghost btn-sm" data-i18n="Duplicate object">Duplicate object</button>
-                    <button id="btn-object-up" type="button" class="btn btn-ghost btn-sm" data-i18n="Raise object">Raise object</button>
-                    <button id="btn-object-down" type="button" class="btn btn-ghost btn-sm" data-i18n="Lower object">Lower object</button>
+                    <button id="btn-object-copy" data-disabled-hint="Select unlocked objects with the Select tool first." type="button" class="btn btn-ghost btn-sm" data-i18n="Duplicate object">Duplicate object</button>
+                    <button id="btn-object-up" data-disabled-hint="Select unlocked objects with the Select tool first." type="button" class="btn btn-ghost btn-sm" data-i18n="Raise object">Raise object</button>
+                    <button id="btn-object-down" data-disabled-hint="Select unlocked objects with the Select tool first." type="button" class="btn btn-ghost btn-sm" data-i18n="Lower object">Lower object</button>
                     <button id="btn-object-delete" type="button" class="text-btn" data-i18n="Delete object">Delete object</button>
                   </div>
                 </details>
@@ -5115,7 +5115,7 @@
                   </div>
                   <label data-i18n="Find a place">Find a place <input id="render-place-search" type="search" placeholder="Search name, hierarchy or status" data-i18n-attrs="placeholder"></label>
                   <label data-i18n="Saved place">Saved place <select id="render-place-select"></select></label>
-                  <fieldset id="render-place-fields" disabled>
+                  <fieldset id="render-place-fields" data-disabled-hint="Choose a place first." disabled>
                     <div class="render-row">
                       <label data-i18n="Display text">Display text <input id="render-place-text" type="text" maxlength="160" required></label>
                       <label data-i18n="Typeface">Typeface <select id="render-place-font"><option value="" data-i18n="Use layer typeface">Use layer typeface</option><option value="serif" data-i18n="Serif">Serif</option><option value="italic" data-i18n="Italic serif">Italic serif</option><option value="display" data-i18n="Display capitals">Display capitals</option></select></label>
@@ -5123,9 +5123,9 @@
                       <label data-i18n="Turn the name (degrees)">Turn the name (degrees) <input id="render-place-angle" type="number" min="-90" max="90" step="1" value="0" required></label>
                       <label data-i18n="Label hierarchy">Label hierarchy <select id="render-place-priority"><option value="" data-i18n="Automatic from place type">Automatic from place type</option><option value="primary" data-i18n="Primary — largest and placed first">Primary — largest and placed first</option><option value="secondary" data-i18n="Secondary — medium importance">Secondary — medium importance</option><option value="supporting" data-i18n="Supporting — smallest and placed last">Supporting — smallest and placed last</option></select></label>
                       <label data-i18n="Placement">Placement <select id="render-place-position"><option value="auto" data-i18n="Automatic collision-aware position">Automatic collision-aware position</option><option value="manual" data-i18n="Exact text center">Exact text center</option></select></label>
-                      <label data-i18n="Preferred automatic side">Preferred automatic side <select id="render-place-side"><option value="" data-i18n="Best available side">Best available side</option><option value="n" data-i18n="Above">Above</option><option value="ne" data-i18n="Above-right">Above-right</option><option value="e" data-i18n="Right">Right</option><option value="se" data-i18n="Below-right">Below-right</option><option value="s" data-i18n="Below">Below</option><option value="sw" data-i18n="Below-left">Below-left</option><option value="w" data-i18n="Left">Left</option><option value="nw" data-i18n="Above-left">Above-left</option></select></label>
-                      <label data-i18n="Horizontal (%)">Horizontal (%) <input id="render-place-x" type="number" min="0" max="100" step="0.1" required></label>
-                      <label data-i18n="Vertical (%)">Vertical (%) <input id="render-place-y" type="number" min="0" max="100" step="0.1" required></label>
+                      <label data-i18n="Preferred automatic side">Preferred automatic side <select id="render-place-side" data-disabled-hint="Choose Automatic collision-aware position to set a preferred side."><option value="" data-i18n="Best available side">Best available side</option><option value="n" data-i18n="Above">Above</option><option value="ne" data-i18n="Above-right">Above-right</option><option value="e" data-i18n="Right">Right</option><option value="se" data-i18n="Below-right">Below-right</option><option value="s" data-i18n="Below">Below</option><option value="sw" data-i18n="Below-left">Below-left</option><option value="w" data-i18n="Left">Left</option><option value="nw" data-i18n="Above-left">Above-left</option></select></label>
+                      <label data-i18n="Horizontal (%)">Horizontal (%) <input id="render-place-x" data-disabled-hint="Choose Exact text center under Placement to set coordinates." type="number" min="0" max="100" step="0.1" required></label>
+                      <label data-i18n="Vertical (%)">Vertical (%) <input id="render-place-y" data-disabled-hint="Choose Exact text center under Placement to set coordinates." type="number" min="0" max="100" step="0.1" required></label>
                     </div>
                     <label data-i18n="Always show this name even if it overlaps another label"><input id="render-place-force" type="checkbox"> Always show this name even if it overlaps another label</label>
                     <label data-i18n="Draw a leader line from the place to displaced text"><input id="render-place-leader" type="checkbox"> Draw a leader line from the place to displaced text</label>
@@ -5147,7 +5147,7 @@
                     <summary data-i18n="Label a saved map feature">Label a saved map feature</summary>
                     <p class="side-note" data-i18n="Names follow the feature’s saved path; adding one never renames it.">Names follow the feature’s saved path; adding one never renames it.</p>
                     <div class="render-row">
-                      <label data-i18n="Feature family">Feature family <select id="render-feature-label-group"></select></label>
+                      <label data-i18n="Feature family">Feature family <select id="render-feature-label-group" data-disabled-hint="No saved feature is available in this group."></select></label>
                       <label data-i18n="Saved feature">Saved feature <select id="render-feature-label-select"></select></label>
                     </div>
                     <label data-i18n="Text on this map">Text on this map <input id="render-feature-label-text" type="text" maxlength="160" required></label>
