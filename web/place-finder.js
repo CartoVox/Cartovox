@@ -100,7 +100,7 @@
       if (!locatorSource || found.hub || !Number.isFinite(found.lat) || !Number.isFinite(found.lon)) return '';
       const left = ((found.lon + 180) / 360) * 100, top = ((90 - found.lat) / 180) * 100;
       return `<span class="finder-locator" aria-hidden="true" style="background-image:url('${esc(locatorSource)}')"><i style="left:${
-        left.toFixed(1)}%;top:${top.toFixed(1)}%"></i></span>`;
+        Number(left.toFixed(1))}%;top:${Number(top.toFixed(1))}%"></i></span>`;
     }
     function syncKinds() {
       for (const chip of node('kinds')?.querySelectorAll?.('[data-kind]') || []) {
