@@ -35,6 +35,13 @@ def test_paper_blend_drag_and_history(atlas_page):
     }""")
     handle = stage.locator('.render-furniture-handle[data-furniture-handle="compass"]')
     handle.wait_for(state='visible')
+    # A fresh preview also lays out the controls when its image finishes
+    # loading. A focused compass must remain the same usable button.
+    assert handle.evaluate("""button => {
+      button.focus();
+      document.getElementById('render-preview-img').dispatchEvent(new Event('load'));
+      return button.isConnected && document.activeElement === button;
+    }""")
     frame = stage.locator('#render-furniture-handles').bounding_box()
     box = handle.bounding_box()
     page.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)

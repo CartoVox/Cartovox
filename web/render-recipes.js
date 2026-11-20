@@ -797,20 +797,33 @@
       if (overlay.previousElementSibling !== image) image.after(overlay);
       Object.assign(overlay.style, {left: `${image.offsetLeft}px`, top: `${image.offsetTop}px`,
         width: `${image.offsetWidth}px`, height: `${image.offsetHeight}px`});
-      overlay.replaceChildren(...placed.map(([id, extent]) => {
+      // A preview or resize can finish while a piece is focused or being
+      // dragged. Keep its actual button and pointer capture across repaints.
+      const handles = new Map(Array.from(overlay.children, handle => [handle.dataset.furnitureHandle, handle]));
+      const ordered = placed.map(([id, extent]) => {
         const [left, top, right, bottom] = extent.box;
-        const handle = doc.createElement('button'); handle.type = 'button';
-        handle.className = 'render-furniture-handle'; handle.dataset.furnitureHandle = id;
+        let handle = handles.get(id);
+        if (handle) {
+          handles.delete(id);
+        } else {
+          handle = doc.createElement('button'); handle.type = 'button';
+          handle.className = 'render-furniture-handle'; handle.dataset.furnitureHandle = id;
+          const corner = doc.createElement('span'); corner.className = 'render-furniture-resize';
+          corner.dataset.furnitureResize = id; corner.setAttribute('aria-hidden', 'true');
+          handle.append(corner);
+        }
         const named = furnitureName(id);
         handle.setAttribute('aria-label', t('Move {piece}', {piece: named}));
         handle.title = t('Drag to move {piece}; drag its corner to resize it. It settles on the centre lines or level with another piece; hold Alt to drop it exactly. Arrow keys move it, + and − resize it.', {piece: named});
         Object.assign(handle.style, {left: `${left}%`, top: `${top}%`,
           width: `${Math.max(right - left, 1)}%`, height: `${Math.max(bottom - top, 1)}%`});
-        const corner = doc.createElement('span'); corner.className = 'render-furniture-resize';
-        corner.dataset.furnitureResize = id; corner.setAttribute('aria-hidden', 'true');
-        handle.append(corner);
         return handle;
-      }));
+      });
+      for (const obsolete of handles.values()) obsolete.remove();
+      ordered.forEach((handle, index) => {
+        const current = overlay.children[index];
+        if (current !== handle) overlay.insertBefore(handle, current || null);
+      });
     }
     /* A dropped piece settles on the sheet's centre lines, or level with
        another piece, when it lands within a whisker of one; Alt drops it

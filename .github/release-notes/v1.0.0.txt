@@ -1061,7 +1061,8 @@ since Delta V16.
   opens the composition across the map.
 
 - The Preview button becomes available again when overlapping redraws
-  finish.
+  finish. A compass or scale bar keeps its keyboard focus and drag handle
+  when the preview finishes drawing.
 
 - Viewing a finished render returns to the map and puts the drawing tools away.
 
