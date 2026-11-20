@@ -55,6 +55,7 @@ class RestoreSpec:
     seed: int
     preset: str
     revision_id: str
+    expected_revision: str | None = None
 
 
 def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
@@ -66,6 +67,9 @@ def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
         # A revision that cannot be restored whole is refused before the
         # world is checkpointed or marked: it used to gain a "Before
         # restoring" revision and read incomplete with nothing restored.
+        if (spec.expected_revision is not None
+                and (load_manifest(world_dir) or {}).get("active_revision") != spec.expected_revision):
+            raise ValueError(Text("This basin repair is no longer the active revision."))
         check_revision(world_dir, revision_id)
     except (OSError, ValueError) as exc:
         handle.fail(exc)
@@ -397,6 +401,7 @@ class ResimulateSpec:
     local: bool = False
     terrain_foundation: Mapping[str, Any] | None = None
     require_whole_ground: bool = False
+    basin_repair: Mapping[str, Any] | None = None
 
 
 def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
@@ -441,6 +446,13 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
             # Holding in place needs no copy of the world's own records.
             terrain_snapshot.install(world_dir, data,
                 hold=spec.terrain_foundation.get('preserve_world') is True)
+        if spec.basin_repair is not None:
+            from .health_repair import basin_plan
+            preview, operations = basin_plan(world_dir, spec.basin_repair["pit"])
+            if preview["token"] != spec.basin_repair["token"]:
+                raise ValueError(Text("This world changed after the outlet was previewed. Preview it again."))
+            overrides = {"elevation_nudges": operations}
+
         def _rebuild(local: bool):
             return resimulate_with_overrides(
                 spec.world_id, spec.seed, spec.preset, overrides,
@@ -450,6 +462,7 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
                 merge_existing=(spec.override_strategy == "append"),
                 name_continuity=True, local=local,
                 require_whole_ground=spec.require_whole_ground,
+                basin_repair=spec.basin_repair,
                 preview_callback=_show_preview(handle))
 
         try:
@@ -474,6 +487,9 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
             revision_label = ("Kept current terrain with supplied plates"
                               if spec.terrain_foundation.get('guide') is not None
                               else "Kept current terrain")
+        if spec.basin_repair is not None:
+            revision_kind = "basin_repair"
+            revision_label = Text("Repaired a basin outlet")
         record_revision(
             world_dir, kind=revision_kind, label=revision_label,
             resolved_config=_saved_config(world_dir),
@@ -482,6 +498,8 @@ def run_resimulate(handle: JobHandle, spec: ResimulateSpec) -> None:
                     len(value) for value in overrides.values()
                     if isinstance(value, list)),
                 "override_strategy": spec.override_strategy,
+                **({"basin_repair_before": spec.basin_repair["revision"]}
+                   if spec.basin_repair is not None else {}),
             },
         )
         from .diff import diff_world

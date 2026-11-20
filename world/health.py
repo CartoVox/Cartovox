@@ -999,6 +999,10 @@ def _closed_basin_check(report: _Report, grid: Grid, hydrology: Any, cfg: Any) -
         pit_cells = np.zeros((grid.h, grid.w), dtype=bool)
         for basin in pits:
             mark_cells(pit_cells, basin.cells)
+        evidence["outlet_candidates"] = [
+            {"cell": int(basin.pit), "depth_m": round(float(basin.maximum_depth_m)),
+             **_location(grid, *divmod(int(basin.pit), grid.w), "relief")}
+            for basin in sorted(pits, key=lambda item: (-item.maximum_depth_m, item.pit))[:200]]
         pit_place = mask_place(pit_cells, "cells", focus=(row, column))
         # The lever as a repair: the setting raised to the depth the pits
         # say, the rebuild doing the draining. It reaches the whole world,

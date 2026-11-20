@@ -195,3 +195,65 @@ def test_the_rebuild_reports_what_came_of_a_setting_repair(tmp_path):
     repaired = eased["attempted_repairs"][0]
     assert repaired["measure"] == "isolated_land_cell_share"
     assert (repaired["outcome"], repaired["before"], repaired["after"]) == ("reduced", 0.0651, 0.0545)
+
+
+def test_basin_outlet_is_a_revision_bound_cut_with_a_downstream_reach(tmp_path):
+    from types import SimpleNamespace
+    from world.health_repair import basin_plan, verify_basin_repair
+    from world.hydrography import priority_flood
+    from world.sphere import Grid
+    from world.terrain_protection import TerrainProtection
+
+    grid = Grid(16, 8, 6100.)
+    elevation = np.full((grid.h, grid.w), -100., dtype=np.float32)
+    elevation[2:6, 3:11] = 60
+    elevation[3, 4] = 20
+    elevation[3, 6:11] = 10
+    land = elevation > 0
+    pit = 3 * grid.w + 4
+    other_pit = 4 * grid.w + 8
+    filled, receiver = priority_flood(grid, elevation, land)
+    labels = np.where(land, 1, 0).astype(np.int32)
+    labels.ravel()[pit] = pit + 1
+    labels.ravel()[other_pit] = other_pit + 1
+    protected = np.zeros(land.shape, dtype=bool)
+    archive = tmp_path / 'world_data.npz'
+
+    def write():
+        np.savez(archive, elevation=elevation, land=land, drainage_basin_id=labels,
+                 channel_receiver=receiver, depression_depth_m=np.maximum(0, filled - elevation),
+                 drainage_terrain_protected=protected)
+
+    write()
+    (tmp_path / 'world_config.json').write_text(json.dumps({'radius_km': 6100., 'sea_level_m': 0.}))
+    (tmp_path / 'simulation_health.json').write_text(json.dumps({'schema_version': 3, 'checks': [
+        {'id': 'hydrology.closed_basins', 'evidence': {'outlet_candidates': [{'cell': pit}]}}]}))
+    baseline = archive.read_bytes()
+    plan, ops = basin_plan(str(tmp_path), pit)
+    assert archive.read_bytes() == baseline
+    assert plan['downstream_cells'] >= 1
+    assert plan['downstream']['cells']
+    assert all(row['after_m'] < row['before_m'] for row in plan['cuts'])
+    assert {row['cell'] for row in plan['cuts']}.isdisjoint([other_pit])
+    assert basin_plan(str(tmp_path), pit)[0]['token'] == plan['token']
+    (tmp_path / 'world.json').write_text(json.dumps({'active_revision': 'r0002'}))
+    assert basin_plan(str(tmp_path), pit)[0]['token'] != plan['token']
+    with pytest.raises(ValueError, match='Choose a basin'):
+        basin_plan(str(tmp_path), other_pit)
+
+    repaired = elevation.copy()
+    protection = TerrainProtection.from_elevation(grid, elevation, ops)
+    protection.restore(repaired)
+    assert np.flatnonzero(repaired != elevation).tolist() == sorted(row['cell'] for row in plan['cuts'])
+    _, repaired_receiver = priority_flood(grid, repaired, land)
+    repaired_basins = labels.copy()
+    repaired_basins.ravel()[pit] = 1
+    hyd = SimpleNamespace(drainage_basin_id=repaired_basins, channel_downstream=repaired_receiver)
+    verify_basin_repair(str(tmp_path), plan, repaired, land, hyd)
+    repaired_basins.ravel()[other_pit] = 1
+    with pytest.raises(ValueError, match='other closed basins'):
+        verify_basin_repair(str(tmp_path), plan, repaired, land, hyd)
+    protected[:] = land
+    write()
+    with pytest.raises(ValueError, match='No safe outlet'):
+        basin_plan(str(tmp_path), pit)

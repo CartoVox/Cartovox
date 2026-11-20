@@ -1989,6 +1989,9 @@ def post_health_repair(world_id: str, world_dir: str, body: Body,
     how far the repair reaches on the saved world and how long the rebuild
     takes, for the confirmation before it starts, without writing anything.
     """
+    if "basin_action" in body:
+        return _post_basin_repair(world_id, world_dir, body, context)
+
     from world.build_estimate import quote
     from world.build_history import load as load_build_history
     from world.build_stamp import world_generator_notice
@@ -2047,6 +2050,70 @@ def post_health_repair(world_id: str, world_dir: str, body: Body,
         world_conflict=_project_conflict(world_id),
         memory_estimate_bytes=saved_world_estimate_bytes(world_dir),
         started_response=described))
+
+
+def _post_basin_repair(world_id, world_dir, body, context):
+    from world.health_repair import basin_plan
+    from world.world_reproduction import enabled
+
+    action = body.get("basin_action")
+    if action not in ("preview", "apply", "undo"):
+        return JsonResponse(error_body(Text("Choose preview, apply or undo for the basin repair.")), 400)
+    manifest = load_manifest(world_dir) or {}
+    revision = str(manifest.get("active_revision") or "")
+    row = next((item for item in manifest.get("revisions", []) if item.get("id") == revision), {})
+    try:
+        if action == "undo":
+            previous = (row.get("metadata") or {}).get("basin_repair_before")
+            if row.get("kind") != "basin_repair" or not previous or body.get("revision") != revision:
+                return JsonResponse(error_body(Text("This basin repair is no longer the active revision.")), 409)
+            check_revision(world_dir, previous)
+            seed = saved_world_seed(world_dir)
+            if seed is None:
+                return JsonResponse(error_body(Text("This world has no saved configuration to rebuild from")), 409)
+            spec = world_update_job_runners.RestoreSpec(
+                world_id, world_dir, seed, manifest.get("preset") or "balanced", previous, revision)
+            return _launch(context, JobLaunch(
+                world_id=world_id, world_dir=world_dir, seed=seed, preset=spec.preset,
+                first_line=f"[   0.0s] restoring {previous} into {world_id}",
+                first_step=Text("Undoing the basin repair…"),
+                runner=lambda handle: world_update_job_runners.run_restore(handle, spec),
+                kind="restore", cancellable=False, world_conflict=_project_conflict(world_id),
+                started_response={"revision": previous}))
+        if enabled(world_dir):
+            return JsonResponse(error_body(Text("This world has fixed ground and cannot accept an outlet cut.")), 409)
+        if not revision:
+            return JsonResponse(error_body(Text("Create a world checkpoint before planning a basin repair.")), 409)
+        check_revision(world_dir, revision)
+        if action == "preview":
+            preview, _ = basin_plan(world_dir, body.get("pit"))
+            return JsonResponse({"preview": preview})
+        if body.get("revision") != revision or not isinstance(body.get("token"), str):
+            return JsonResponse(error_body(Text("This world changed after the outlet was previewed. Preview it again.")), 409)
+        pit, token = body.get("pit"), body["token"]
+        if type(pit) is not int or not re.fullmatch(r"[0-9a-f]{24}", token):
+            return JsonResponse(error_body(Text("Preview the basin outlet before applying it.")), 400)
+        preview, _ = basin_plan(world_dir, pit)
+        if token != preview["token"]:
+            return JsonResponse(error_body(Text("This world changed after the outlet was previewed. Preview it again.")), 409)
+        seed = saved_world_seed(world_dir)
+        if seed is None:
+            return JsonResponse(error_body(Text("This world has no saved configuration to rebuild from")), 409)
+    except RuntimeError as exc:
+        return JsonResponse(error_body(exc), 409)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    spec = world_update_job_runners.ResimulateSpec(
+        world_id, world_dir, seed, manifest.get("preset") or "balanced", {}, "append", local=True,
+        basin_repair=preview)
+    return _launch(context, JobLaunch(
+        world_id=world_id, world_dir=world_dir, seed=seed, preset=spec.preset,
+        first_line=f"[   0.0s] applying basin outlet in {world_id}",
+        first_step=Text("Applying the basin outlet…"),
+        runner=lambda handle: world_update_job_runners.run_resimulate(handle, spec),
+        kind="resimulate", cancellable=True, world_conflict=_project_conflict(world_id),
+        memory_estimate_bytes=saved_world_estimate_bytes(world_dir),
+        started_response={"revision": revision}))
 
 
 def post_generated_lore(world_id: str, world_dir: str, body: Body,

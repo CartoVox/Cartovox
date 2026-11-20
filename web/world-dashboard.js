@@ -547,7 +547,7 @@
           ${state.activeWorldId && !regionWorld ? '<section id="world-meaning" class="world-meaning" aria-labelledby="world-meaning-title" hidden></section>' : ''}
           ${state.activeWorldId && world.realms_setting?.available && !regionWorld ? '<section id="world-realms" class="dashboard-realms" data-realms-host="row" aria-label="Realms and settlements" data-i18n-attrs="aria-label"></section>' : ''}
           ${renderFindings(warnings)}
-          ${renderHealth(simulationHealth, Boolean(state.activeWorldId), warnings)}
+          ${renderHealth(simulationHealth, Boolean(state.activeWorldId), warnings, activeRevision)}
           <div class="dashboard-meta">
             <span>${escapeHtml(t('Seed {seed}', { seed: value(world.seed) }))}</span>
             <span>${escapeHtml(state.activeWorldId ? t('Saved project') : t('Preview only'))}</span>
@@ -1446,7 +1446,7 @@
           </details>`;
       }
 
-      function renderHealth(report, canLoad, reviewFindings = []) {
+      function renderHealth(report, canLoad, reviewFindings = [], activeRevision = null) {
         if (!report) {
           return canLoad
             ? `<div class="simulation-health is-loading"><span class="health-kicker">${t('Simulation health')}</span><p>${t('Checking the saved world…')}</p></div>`
@@ -1512,11 +1512,49 @@
         };
         const repairLabel = repair => (repair.kind === 'guided_sculpt'
           ? t('Prepare repair') : t('Preview repair'));
+        const basinCandidates = check => check.id === 'hydrology.closed_basins'
+          ? (check.evidence?.outlet_candidates || check.repair?.drained || []) : [];
+        const basinCard = (check, preview) => {
+          const data = preview.data?.preview;
+          const grid = check.place?.grid || [];
+          const pitLabel = row => {
+            if (Number.isFinite(row.latitude) && Number.isFinite(row.longitude)) {
+              return `${value(row.latitude)}°, ${value(row.longitude)}°`;
+            }
+            const width = Number(grid[0]), height = Number(grid[1]);
+            if (!(width > 0 && height > 0)) return value(row.cell);
+            const lat = (90 - (Math.floor(row.cell / width) + .5) * 180 / height).toFixed(2);
+            const lon = ((row.cell % width + .5) * 360 / width - 180).toFixed(2);
+            return `${value(Number(lat))}°, ${value(Number(lon))}°`;
+          };
+          const status = preview.loading ? t('Measuring what it reaches on the saved world…') : preview.error || '';
+          return `<div class="health-repair-preview health-basin-preview" data-health-repair-card="${escapeHtml(check.id)}" role="group" aria-label="${escapeHtml(t('Basin outlet repair'))}">
+            <label>${escapeHtml(t('Choose a basin'))}
+              <select>${basinCandidates(check).map(row => `<option value="${Number(row.cell)}"${Number(row.cell) === preview.pit ? ' selected' : ''}>${escapeHtml(t('{place} · {depth} m deep', { place: pitLabel(row), depth: value(row.depth_m) }))}</option>`).join('')}</select>
+            </label>
+            ${status ? `<p role="status">${escapeHtml(status)}</p>` : ''}
+            ${data ? `<p>${escapeHtml(t('Outlet cut · {count} cells · up to {depth} m deep', { count: value(data.cuts.length), depth: value(Math.round(data.depth_m)) }))}</p>
+            <p>${escapeHtml(t('Downstream · {count} land cells beyond the basin · {area} km² of contributing ground', { count: value(data.downstream_cells), area: value(data.catchment_km2) }))}</p>
+            <p>${escapeHtml(t('Downstream shows where water can drain on the saved ground. It does not estimate flood depth.'))}</p>
+            <div class="map-basin-key">
+              <span class="map-basin-key-basin">${escapeHtml(t('Basin'))}</span>
+              <span class="map-basin-key-cut">${escapeHtml(t('Outlet cut'))}</span>
+              <span class="map-basin-key-downstream">${escapeHtml(t('Downstream reach'))}</span>
+            </div>` : ''}
+            <span class="health-check-actions">
+              <button type="button" class="health-action" data-ui-action="basin-repair-preview" ${preview.loading ? 'disabled' : ''}>${escapeHtml(t('Preview outlet'))}</button>
+              ${data ? `<button type="button" class="health-action" data-ui-action="health-repair-show">${escapeHtml(t('Show on map'))}</button>
+              <button type="button" class="health-action health-action-repair" data-ui-action="health-repair-apply" data-check-id="${escapeHtml(check.id)}">${escapeHtml(t('Apply outlet cut'))}</button>` : ''}
+              <button type="button" class="health-action" data-ui-action="health-repair-discard">${escapeHtml(t('Discard'))}</button>
+            </span>
+          </div>`;
+        };
         /* A setting repair being previewed: what it reaches, measured on the
            saved world, and the choice (web/app-world.js previewSettingRepair). */
         const repairCard = check => {
           const preview = state.healthRepairPreview;
           if (!preview || preview.checkId !== check.id || preview.worldId !== state.activeWorldId) return '';
+          if (preview.basin) return basinCard(check, preview);
           const repair = check.repair || {};
           const title = say(repair.i18n?.title, repair.title || '');
           const guidance = say(repair.i18n?.guidance, repair.guidance || '');
@@ -1548,15 +1586,23 @@
           if (location && check.repair) {
             actions.push(`<button type="button" class="health-action health-action-repair" data-ui-action="health-repair" data-check-id="${escapeHtml(check.id)}">${repairLabel(check.repair)}</button>`);
           }
+          if (basinCandidates(check).length) {
+            actions.push(`<button type="button" class="health-action health-action-repair" data-ui-action="basin-repair-open" data-check-id="${escapeHtml(check.id)}">${escapeHtml(t('Repair a basin outlet'))}</button>`);
+          }
+          const preview = repairCard(check);
+          const basinOpen = state.healthRepairPreview?.basin && state.healthRepairPreview.checkId === check.id;
           const ground = check.ground
             ? `<small class="health-check-ground">${escapeHtml(say(check.ground.i18n?.message, check.ground.message || ''))}</small>` : '';
           return `<div class="health-check health-${escapeHtml(check.status)}${authored(check) ? ' is-authored' : ''}">
             <span class="health-check-icon">${check.status === 'error' ? '!' : check.status === 'warning' ? '△' : check.status === 'pass' ? '✓' : 'i'}</span>
-            <span><strong>${escapeHtml(checkText(check, 'title') || check.id)}</strong><small>${escapeHtml(checkText(check, 'message') || '')}</small>${ground}${placeNote(check)}${renderCheckExplanation(check)}${repairCard(check)}</span>
+            <span><strong>${escapeHtml(checkText(check, 'title') || check.id)}</strong><small>${escapeHtml(checkText(check, 'message') || '')}</small>${ground}${placeNote(check)}${renderCheckExplanation(check)}${basinOpen ? '' : preview}</span>
             ${actions.length ? `<span class="health-check-actions">${actions.join('')}</span>` : ''}
+            ${basinOpen ? preview : ''}
           </div>`;
         };
 
+        const appliedBasin = activeRevision?.kind === 'basin_repair'
+          && activeRevision.metadata?.basin_repair_before ? activeRevision : null;
         return `<details class="simulation-health health-${escapeHtml(report.status || 'healthy')}" ${findings.length ? 'open' : ''}>
           <summary>
             <span><span class="health-kicker">${t('Simulation health')}</span><strong>${escapeHtml(statusLabel)}</strong></span>
@@ -1564,6 +1610,7 @@
           </summary>
           <p>${escapeHtml(say(report.i18n?.summary, report.summary || ''))}</p>
           <p class="health-score-scope">${t('The score summarizes the available checks for this save. Physical accuracy requires independent calibration.')}</p>
+          ${appliedBasin ? `<button type="button" class="health-action" data-ui-action="basin-repair-undo" data-revision="${escapeHtml(appliedBasin.id)}">${escapeHtml(t('Undo basin repair'))}</button>` : ''}
           <div class="health-counts">
             <span>${escapeHtml(t('{count} errors', {count: value(counts.errors || 0)}))}</span>
             <span>${escapeHtml(t('{count} warnings', {count: value(counts.warnings || 0)}))}</span>

@@ -33,6 +33,10 @@
      edge wherever the set ends. `geometry` is AtlasMapGeometry, so a cell's
      corners follow the sheet's projection. */
   function areaMarkup(place, plate, geometry) {
+    if (place.layers) {
+      return `<g class="map-focus-area" aria-hidden="true">${place.layers.map(({ layer, place: patch }) =>
+        `<g class="map-basin-${layer}">${areaMarkup(patch, plate, geometry)}</g>`).join('')}</g>`;
+    }
     const [width, height] = place.grid.map(Number);
     const step = Math.max(1, Number(place.step) || 1);
     const columns = Math.ceil(width / step);
@@ -134,10 +138,90 @@
     function showReach() {
       const preview = state.healthRepairPreview;
       const row = preview?.data ? finding(preview.checkId) : null;
+      if (preview?.basin && preview.data?.preview) {
+        const { place, basin, cut, downstream } = preview.data.preview;
+        return map().focusArea({ ...place, layers: [
+          { layer: 'basin', place: basin }, { layer: 'downstream', place: downstream },
+          { layer: 'cut', place: cut },
+        ] }, 'relief', { label: t('Basin outlet and downstream reach') });
+      }
       const place = preview?.data?.preview?.place || row?.place;
       if (!row || !place?.cells?.length) return false;
       return map().focusArea(place, row.location?.layer || 'relief', {
         label: say(row.repair.i18n?.title, row.repair.title) });
+    }
+
+    function openBasin(checkId) {
+      const row = finding(checkId);
+      const candidates = row?.evidence?.outlet_candidates || row?.repair?.drained || [];
+      if (!candidates.length) return;
+      state.healthRepairPreview = { worldId: state.activeWorldId, checkId, basin: true };
+      rerender();
+      revealCard(checkId);
+    }
+
+    async function basinRequest(worldId, body) {
+      const response = await win.fetch(`/api/worlds/${encodeURIComponent(worldId)}/health-repair`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(say(data.i18n?.error, data.error) || t('The basin repair could not be completed.'));
+      return data;
+    }
+
+    async function previewBasin(pit) {
+      const previous = state.healthRepairPreview;
+      if (!previous?.basin || !Number.isInteger(pit)) return;
+      const request = { ...previous, pit, loading: true, data: null, error: '' };
+      state.healthRepairPreview = request;
+      map().showFocusArea?.(null);
+      rerender();
+      try {
+        const data = await basinRequest(request.worldId, { basin_action: 'preview', pit });
+        if (state.healthRepairPreview !== request || state.activeWorldId !== request.worldId) return;
+        state.healthRepairPreview = { ...request, loading: false, data };
+        rerender();
+        revealCard(request.checkId);
+        if (!win.matchMedia?.('(max-width: 899px)').matches) showReach();
+      } catch (error) {
+        if (state.healthRepairPreview !== request) return;
+        state.healthRepairPreview = { ...request, loading: false, error: error.message };
+        rerender();
+        revealCard(request.checkId);
+      }
+    }
+
+    async function finishBasin(preview, revision = null) {
+      const worldId = state.activeWorldId;
+      if (!worldId || state.isGenerating) return;
+      const applying = !revision;
+      const label = applying ? t('Apply outlet cut') : t('Undo basin repair');
+      if (!await actions.requestConfirmation({
+        eyebrow: t('Simulation health'), title: label, confirmLabel: label,
+        description: applying
+          ? t('Apply the previewed outlet and rebuild its drainage. Some worlds need a full rebuild. The prior revision is kept for undo.')
+          : t('Restore the revision from before this outlet cut and rebuild its maps.'),
+      })) return;
+      if (state.activeWorldId !== worldId || (applying && state.healthRepairPreview?.data?.preview !== preview)) return;
+      try {
+        await basinRequest(worldId, applying
+          ? { basin_action: 'apply', pit: preview.pit, token: preview.token, revision: preview.revision }
+          : { basin_action: 'undo', revision });
+        if (state.activeWorldId !== worldId) return;
+        discard();
+        services.generationRunnerDomain.attach(worldId, {
+          kind: applying ? 'resimulate' : 'restore', startText: label,
+          doneText: applying ? t('Basin outlet repaired.') : t('Basin repair undone.'),
+        });
+      } catch (error) {
+        if (state.activeWorldId !== worldId) return;
+        if (applying && state.healthRepairPreview?.data?.preview === preview) {
+          state.healthRepairPreview = { ...state.healthRepairPreview, error: error.message };
+          rerender();
+        } else {
+          actions.announceInteraction?.('unavailable', label, error.message);
+        }
+      }
     }
 
     async function previewSetting(row) {
@@ -175,6 +259,18 @@
       const preview = state.healthRepairPreview;
       const worldId = state.activeWorldId;
       if (!worldId || preview?.checkId !== checkId || !preview.data) return;
+      if (preview.basin) {
+        const selected = doc.querySelector('[data-health-repair-card] select')?.value;
+        if (Number(selected) !== preview.pit) {
+          state.healthRepairPreview = { ...preview, pit: Number(selected), data: null,
+            error: t('Preview the basin outlet before applying it.') };
+          map().showFocusArea?.(null);
+          rerender();
+          revealCard(checkId);
+          return;
+        }
+        return finishBasin(preview.data.preview);
+      }
       const data = preview.data;
       const label = say(data.i18n?.label, data.label);
       const description = [
@@ -249,7 +345,8 @@
       }
     }
 
-    return Object.freeze({ focus, prepare, apply, discard, showReach });
+    return Object.freeze({ focus, prepare, apply, discard, showReach, openBasin, previewBasin,
+      undoBasin: revision => finishBasin(null, revision) });
   }
 
   return { create, areaMarkup, frame };

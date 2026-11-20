@@ -675,7 +675,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                               build_kind: str = "whole_rebuild",
                               repair_attempts: Sequence[Mapping[str, Any]] = (),
                               preview_callback=None,
-                              require_whole_ground: bool = False) -> Dict[str, Any]:
+                              require_whole_ground: bool = False,
+                              basin_repair: Mapping[str, Any] | None = None) -> Dict[str, Any]:
     """Re-run the world with the author's tongues installed, as the build had them.
 
     ``commit_callback`` is called once, at the last point where stopping
@@ -779,7 +780,8 @@ def resimulate_with_overrides(world_id: str, seed: int, preset: str,
                 name_continuity=name_continuity, precommit_hold=hold,
                 reuse_checkpoint=reuse_checkpoint, datum_migration=datum_migration,
                 local=local, build_kind=build_kind, repair_attempts=repair_attempts,
-                preview_callback=preview_callback, require_whole_ground=require_whole_ground)
+                preview_callback=preview_callback, require_whole_ground=require_whole_ground,
+                basin_repair=basin_repair)
     except BaseException:
         if not committed:
             hold.restore()
@@ -1070,7 +1072,8 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
                                build_kind: str = "whole_rebuild",
                                repair_attempts: Sequence[Mapping[str, Any]] = (),
                                preview_callback=None,
-                               require_whole_ground: bool = False) -> Dict[str, Any]:
+                               require_whole_ground: bool = False,
+                               basin_repair: Mapping[str, Any] | None = None) -> Dict[str, Any]:
     """
     Re-simulate the entire world cascade after applying author sculpt edits and custom POIs.
     """
@@ -1207,7 +1210,7 @@ def _resimulate_with_overrides(world_id: str, seed: int, preset: str,
         repair_attempts=repair_attempts, register=register, t_start=t_start,
         cancel_callback=cancel_callback, commit_callback=commit_callback,
         precommit_hold=precommit_hold, write_author_edits=_write_author_edits,
-        build_kind=build_kind, world_build_kind=build_kind)
+        build_kind=build_kind, world_build_kind=build_kind, basin_repair=basin_repair)
     from .generation_policy import story_config
     ctx.story_cfg = story_config(cfg)
     ctx.story_seed = int(ctx.story_cfg.seed)
@@ -3446,6 +3449,9 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     # the old archive, so this is where the offer ends.
     if cancel_callback is not None:
         cancel_callback()
+    if getattr(ctx, "basin_repair", None) is not None:
+        from .health_repair import verify_basin_repair
+        verify_basin_repair(out_dir, ctx.basin_repair, elev, land, hyd)
     if commit_callback is not None:
         commit_callback()
     from .publication import retire_disabled_outputs

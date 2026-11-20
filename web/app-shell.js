@@ -433,6 +433,17 @@
                 Number(control.dataset.latitude), Number(control.dataset.longitude),
                 control.dataset.layer || 'relief', control.dataset.checkId || '');
               break;
+            case 'basin-repair-open':
+              actions.openBasinRepair(control.dataset.checkId);
+              break;
+            case 'basin-repair-preview': {
+              const value = control.closest('[data-health-repair-card]')?.querySelector('select')?.value;
+              if (value) actions.previewBasinRepair(Number(value));
+              break;
+            }
+            case 'basin-repair-undo':
+              actions.undoBasinRepair(control.dataset.revision);
+              break;
             case 'health-repair':
               actions.prepareHealthRepair(encodeURIComponent(control.dataset.checkId || ''));
               break;

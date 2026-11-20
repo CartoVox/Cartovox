@@ -925,6 +925,8 @@ since Delta V16.
   estimate" and "A reasoned guess".
 
 ## Editing a built world
+- Choose one closed basin in Simulation health, see its proposed outlet and
+  downstream reach, then apply or undo the cut.
 - When a rebuild finishes, its progress window shows the saved map without reopening a temporary picture.
 
 - Applying or undoing a home region’s terrain edit shows the rebuilt

@@ -13,6 +13,8 @@ nothing (tests/test_health_repair.py hashes every file around it).
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 from typing import Any, Dict, Mapping
 
@@ -180,3 +182,160 @@ def said(preview: Dict[str, Any]) -> Dict[str, Any]:
     if words is not None:
         preview["i18n"] = words
     return preview
+
+
+BASIN_CHECK = "hydrology.closed_basins"
+BASIN_CUT_LIMIT_M = 3000.0
+BASIN_PATH_LIMIT = 18
+
+
+def _chosen_pit(world_dir, cell):
+    if type(cell) is not int or cell < 0:
+        raise ValueError(Text("Choose a basin from the drainage finding."))
+    check = next((row for row in _saved_report(world_dir).get("checks", [])
+                  if row.get("id") == BASIN_CHECK), {})
+    candidates = ((check.get("evidence") or {}).get("outlet_candidates")
+                  or (check.get("repair") or {}).get("drained") or [])
+    if not any(isinstance(row, Mapping) and row.get("cell") == cell for row in candidates):
+        raise ValueError(Text("Choose a basin from the drainage finding."))
+    return cell
+
+
+def _downstream(start, receiver, land, forbidden):
+    path = []
+    seen = set()
+    cell = int(start)
+    while 0 <= cell < land.size and cell not in seen:
+        if forbidden[cell]:
+            break
+        path.append(cell)
+        if not land[cell]:
+            return path
+        seen.add(cell)
+        cell = int(receiver[cell])
+    raise ValueError(Text("No safe outlet to the sea was found within the repair limits."))
+
+
+def basin_plan(world_dir, cell):
+    """Measure one actual cut against the active native terrain and its receivers."""
+    from .drainage_escape import alternate_escape
+    from .freshness import input_stamp
+    from .grid_for import grid_for
+    from .hydrography import priority_flood
+    from .manifest import load_manifest, read_json
+    from .override import get_world_overrides
+    from .region_briefs import terrain_operations
+    from .terrain_protection import TerrainProtection, sculpt_protection_mask
+    from .terrain_footprint import ENCODING
+
+    files = ("world_data.npz", "world_config.json", "simulation_health.json",
+             "overrides.json", "terrain_preservation.npz")
+    stamp = input_stamp(world_dir, files)
+    revision = str((load_manifest(world_dir) or {}).get("active_revision") or "legacy")
+    pit = _chosen_pit(world_dir, cell)
+    cfg = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as saved:
+        keys = ("elevation", "land", "drainage_basin_id", "channel_receiver", "depression_depth_m")
+        if not set(keys) <= set(saved.files):
+            raise ValueError(Text("This world needs saved drainage data before an outlet can be planned."))
+        elevation, land, basin, receiver, depth = (np.asarray(saved[key]) for key in keys)
+        stored_protection = (np.asarray(saved["drainage_terrain_protected"], dtype=bool)
+                             if "drainage_terrain_protected" in saved else np.zeros(land.shape, bool))
+    if elevation.ndim != 2 or not elevation.size:
+        raise ValueError(Text("This world needs saved drainage data before an outlet can be planned."))
+    height, width = elevation.shape
+    grid = grid_for(world_dir, width, height, float(cfg.get("radius_km") or 6100))
+    if not all(array.shape == elevation.shape for array in (land, basin, receiver, depth, stored_protection)):
+        raise ValueError(Text("This world needs saved drainage data before an outlet can be planned."))
+    z = elevation.astype(np.float64).ravel()
+    sea = float(cfg.get("sea_level_m") or 0.)
+    dry = np.asarray(land, dtype=bool).ravel() & (z > sea)
+    labels = basin.ravel()
+    if (not np.isfinite(z).all() or pit >= z.size or not dry[pit] or depth.ravel()[pit] <= 0
+            or not 0 < labels[pit] <= z.size or not dry[int(labels[pit]) - 1]):
+        raise ValueError(Text("This warning no longer identifies a closed basin in the saved terrain."))
+    selected = labels == labels[pit]
+    terminals = np.clip(labels - 1, 0, z.size - 1)
+    other_closed = (labels > 0) & (labels != labels[pit]) & dry[terminals]
+    overrides = get_world_overrides(world_dir)
+    edits = list(overrides.get("elevation_nudges") or []) + list(terrain_operations(overrides.get("region_briefs") or []))
+    blocked = stored_protection.copy()
+    protection = TerrainProtection.from_world(grid, world_dir, edits)
+    if protection is not None:
+        blocked |= protection.mask
+    for op in edits:
+        if op.get("mode") == "protect" and op.get("enabled", True):
+            blocked |= sculpt_protection_mask(grid, op)
+    filled, _ = priority_flood(grid, elevation, dry.reshape(elevation.shape))
+    neighbours = grid.neighbors8(np.arange(z.size).reshape(elevation.shape)).reshape(8, -1)
+    escape = alternate_escape(pit, z, z, filled.ravel(), blocked.ravel() | other_closed, neighbours,
+                              max_steps=BASIN_PATH_LIMIT, max_cut=BASIN_CUT_LIMIT_M, land=dry, sea_level=sea)
+    if escape is None:
+        raise ValueError(Text("No safe outlet to the sea was found within the repair limits."))
+    path, heads = escape
+    lowered = z[path] > heads
+    cut, targets = path[lowered], heads[lowered].astype(np.float32)
+    if not cut.size or np.any(other_closed[path]) or np.any(targets <= sea):
+        raise ValueError(Text("No safe outlet to the sea was found within the repair limits."))
+    downstream = _downstream(path[-1], receiver.ravel(), dry, other_closed | selected)
+    corrected = elevation.copy()
+    corrected.ravel()[cut] = targets
+    after, _ = priority_flood(grid, corrected, dry.reshape(elevation.shape))
+    if (after.ravel()[pit] > z[pit] + 1e-5
+            or np.any(after.ravel()[other_closed] < filled.ravel()[other_closed] - 1e-5)):
+        raise ValueError(Text("This outlet would also change another closed basin."))
+    outside = list(dict.fromkeys([int(node) for node in path if not selected[node]] + downstream))
+    route_cells = list(dict.fromkeys(path.tolist() + downstream))
+
+    def place(indices, kind):
+        mask = np.zeros(elevation.shape, dtype=bool)
+        mask.ravel()[indices] = True
+        return mask_place(mask, kind, whole=True)
+
+    cuts = [{"cell": int(index), "before_m": float(z[index]), "after_m": float(target)}
+            for index, target in zip(cut, targets)]
+    body = {"revision": revision, "pit": pit, "cuts": cuts}
+    token = hashlib.sha256(json.dumps([stamp, body], sort_keys=True).encode()).hexdigest()[:24]
+    if stamp != input_stamp(world_dir, files) or revision != str((load_manifest(world_dir) or {}).get("active_revision") or "legacy"):
+        raise RuntimeError(Text("This world changed after the outlet was previewed. Preview it again."))
+    operations = []
+    row, column = divmod(pit, width)
+    for index, target in zip(cut, targets):
+        y, x = divmod(int(index), width)
+        operations.append({
+            "id": f"basin-outlet-{token}-{index}", "mode": "footprint_target",
+            "strength": 1, "target_m": float(target), "basin_outlet": True,
+            "footprint": {"encoding": ENCODING, "width": width, "height": height,
+                          "spans": [[y, x, x + 1]]},
+        })
+    preview = {**body, "token": token, "depth_m": float(max(z[cut] - targets)),
+               "downstream_cells": sum(bool(dry[node]) for node in outside),
+               "catchment_km2": round(float(grid.cell_area_km2.ravel()[selected].sum())),
+               "basin": mask_place(selected.reshape(elevation.shape), "region", focus=(row, column), whole=True),
+               "cut": place(cut, "cells"), "downstream": place(outside, "reach"),
+               "place": place(route_cells, "reach")}
+    return preview, operations
+
+
+def verify_basin_repair(world_dir, plan, elevation, land, hyd):
+    """Decline to publish an outlet whose actual ground or receivers disagree."""
+    from .manifest import read_json
+
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as saved:
+        old_height = saved["elevation"].ravel()
+        old_land = saved["land"].ravel()
+        old_basins = saved["drainage_basin_id"].ravel()
+    pit = plan["pit"]
+    new_height = np.asarray(elevation, dtype=np.float32).ravel()
+    new_land = np.asarray(land, dtype=bool).ravel()
+    new_basins = np.asarray(hyd.drainage_basin_id).ravel()
+    cfg = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    sea = float(cfg.get("sea_level_m") or 0.)
+    dry_before = old_land & (old_height > sea)
+    old_terminal = np.clip(old_basins - 1, 0, old_height.size - 1)
+    closed = (old_basins > 0) & (old_basins != old_basins[pit]) & dry_before[old_terminal]
+    if (not np.array_equal(old_land, new_land) or not np.array_equal(old_basins[closed], new_basins[closed])
+            or new_basins[pit] == old_basins[pit]
+            or any(new_height[row["cell"]] != np.float32(row["after_m"]) for row in plan["cuts"])):
+        raise ValueError(Text("The rebuilt outlet did not match the preview or keep the other closed basins safe. No repair was saved."))
+    _downstream(pit, np.asarray(hyd.channel_downstream).ravel(), new_land & (new_height > sea), closed)

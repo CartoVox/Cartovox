@@ -249,6 +249,32 @@ def _built_heights(grid, operations):
     return held_heights(grid, operations)
 
 
+def _fixed_heights(grid, operations):
+    """Exact levels of authored outlet cuts and built platforms."""
+    from .terrain_footprint import decode_mask
+
+    built = _built_heights(grid, operations)
+    cuts = [op for op in enabled_operations(operations)
+            if op.get("mode") == "footprint_target" and op.get("basin_outlet") is True]
+    if not cuts:
+        return built
+    shape = (grid.h, grid.w)
+    cells = np.zeros(shape, dtype=bool)
+    heights = np.zeros(shape, dtype=np.float64)
+    for op in cuts:
+        selected = decode_mask(op["footprint"], shape)
+        target = float(op["target_m"])
+        if not np.isfinite(target):
+            raise ValueError("An outlet height must be finite")
+        heights[selected] = target
+        cells |= selected
+    if built is not None:
+        built_cells, built_heights = built
+        heights[built_cells] = built_heights[built_cells]
+        cells |= built_cells
+    return cells, heights
+
+
 @dataclass
 class TerrainProtection:
     mask: np.ndarray
@@ -262,7 +288,7 @@ class TerrainProtection:
         selected = [op for op in enabled_operations(operations)
                     if op.get("mode") == "protect"
                     and op.get("protection_scope") == "terrain"]
-        built = _built_heights(grid, operations)
+        built = _fixed_heights(grid, operations)
         if not selected and built is None:
             return None
         if elevation.shape != (grid.h, grid.w) or not np.isfinite(elevation).all():
@@ -286,7 +312,7 @@ class TerrainProtection:
     def from_world(cls, grid, world_dir, operations):
         selected = [op for op in enabled_operations(operations)
                     if op.get("mode") == "protect" and op.get("protection_scope") == "terrain"]
-        built = _built_heights(grid, operations)
+        built = _fixed_heights(grid, operations)
         if not selected and built is None:
             return None
         if not selected:

@@ -12767,3 +12767,26 @@ body.flat-sculpt-placing #app #map-viewport { cursor: crosshair; }
 .invite-grants-travel { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .invite-grants-activity { display: grid; gap: var(--space-1); margin: 0; padding-left: var(--space-4); font-size: var(--text-sm); color: var(--ink-2); }
 }
+
+.map-basin-basin .map-focus-area-fill { fill: color-mix(in srgb, var(--info) 26%, transparent); }
+.map-basin-basin .map-focus-area-edge { stroke: var(--info); }
+.map-basin-cut .map-focus-area-fill { fill: color-mix(in srgb, var(--danger) 60%, transparent); }
+.map-basin-cut .map-focus-area-edge { stroke: var(--danger); }
+.map-basin-downstream .map-focus-area-fill { fill: color-mix(in srgb, var(--warning) 42%, transparent); }
+.map-basin-downstream .map-focus-area-edge { stroke: var(--warning); }
+
+.map-basin-key { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); font-size: var(--text-2xs); }
+.map-basin-key span::before {
+  content: "";
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  margin-inline-end: 0.3em;
+  background: var(--basin-colour);
+}
+.map-basin-key-basin { --basin-colour: var(--info); }
+.map-basin-key-cut { --basin-colour: var(--danger); }
+.map-basin-key-downstream { --basin-colour: var(--warning); }
+
+.health-basin-preview { grid-column: 2 / -1; min-width: 0; }
+.health-basin-preview select { display: block; width: 100%; min-width: 0; }
