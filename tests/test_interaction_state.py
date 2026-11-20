@@ -248,6 +248,78 @@ states.track(doc, async () => {{
         self.assertEqual(result["after"], {
             "disabled": False, "aria": "false", "held": None, "swallowed": False, "other": False})
 
+    def test_overlapping_work_releases_the_button_after_both_requests(self):
+        script = f"""
+const states = require({json.dumps(str(MODULE))});
+async function overlap(firstToEnd, focused, originallyDisabled) {{
+  const makeNode = (text = '') => {{
+    const attrs = new Map(), classes = new Set();
+    return {{
+      childNodes: text ? [{{textContent: text}}] : [], disabled: false, dataset: {{}},
+      get textContent() {{ return this.childNodes.map(node => node.textContent || '').join(''); }},
+      set textContent(textContent) {{ this.childNodes = [{{textContent}}]; }},
+      get firstChild() {{ return this.childNodes[0]; }},
+      classList: {{add: value => classes.add(value), remove: value => classes.delete(value),
+        contains: value => classes.has(value)}},
+      getAttribute: name => attrs.get(name) ?? null,
+      setAttribute: (name, value) => attrs.set(name, String(value)),
+      removeAttribute: name => attrs.delete(name),
+      replaceChildren(...nodes) {{ this.childNodes = nodes; }},
+      insertBefore(node) {{ this.childNodes.unshift(node); }},
+    }};
+  }};
+  const button = makeNode('Preview');
+  const original = button.firstChild;
+  button.disabled = originallyDisabled;
+  if (originallyDisabled) button.setAttribute('aria-busy', 'false');
+  const doc = {{createElement: () => makeNode(), activeElement: focused ? button : null}};
+  const snapshot = () => ({{
+    disabled: button.disabled,
+    ariaBusy: button.getAttribute('aria-busy'),
+    held: Boolean(button.dataset.busyHeld),
+    busyClass: button.classList.contains('is-busy'),
+    spinners: button.childNodes.filter(node => node.className === 'busy-spinner').length,
+    restoredNode: button.firstChild === original,
+    label: button.textContent,
+  }});
+  const finishes = [];
+  const work = [0, 1].map(index =>
+    states.track(doc, new Promise((resolve, reject) => {{ finishes[index] = {{resolve, reject}}; }}),
+      {{control: button, working: 'Drawing…', notice: false}}).catch(error => error.message));
+  const started = snapshot();
+  finishes[firstToEnd].reject(new Error('draw failed'));
+  const rejection = await work[firstToEnd];
+  const waiting = snapshot();
+  finishes[1 - firstToEnd].resolve();
+  await work[1 - firstToEnd];
+  return {{started, waiting, final: snapshot(), rejection}};
+}}
+(async () => {{
+  const results = [];
+  for (const first of [0, 1]) {{
+    results.push(await overlap(first, false, false));
+    results.push(await overlap(first, true, false));
+    results.push(await overlap(first, false, true));
+  }}
+  process.stdout.write(JSON.stringify(results));
+}})().catch(error => {{ console.error(error); process.exitCode = 1; }});
+"""
+        results = json.loads(subprocess.run(["node", "-e", script], check=True,
+                                            capture_output=True, text=True).stdout)
+        for index, result in enumerate(results):
+            focused = index % 3 == 1
+            self.assertEqual(result["rejection"], "draw failed")
+            self.assertEqual(result["started"], {
+                "disabled": not focused, "ariaBusy": "true", "held": focused,
+                "busyClass": True, "spinners": 1, "restoredNode": False, "label": "Drawing…",
+            })
+            self.assertEqual(result["waiting"], result["started"])
+            self.assertEqual(result["final"], {
+                "disabled": index % 3 == 2, "held": False,
+                "ariaBusy": "false" if index % 3 == 2 else None,
+                "busyClass": False, "spinners": 0, "restoredNode": True, "label": "Preview",
+            })
+
     def test_a_section_hint_explains_its_controls(self):
         result = run_node("""
           const attrs = new Map();

@@ -711,7 +711,33 @@
       && (active === control || control.contains?.(active)));
   }
 
+  // Overlapping work shares the first snapshot and restores it only once.
+  const controlState = new WeakMap();
+
   function busyControl(doc, control, working) {
+    let entry = controlState.get(control);
+    if (!entry) {
+      entry = {count: 0, started: Date.now(), display: startBusyControl(doc, control, working)};
+      controlState.set(control, entry);
+    }
+    entry.count += 1;
+    let ended = false;
+    return {
+      tick() {
+        entry.display.tick(Date.now() - entry.started);
+      },
+      restore() {
+        if (ended) return;
+        ended = true;
+        entry.count -= 1;
+        if (entry.count) return;
+        controlState.delete(control);
+        entry.display.restore();
+      },
+    };
+  }
+
+  function startBusyControl(doc, control, working) {
     const saved = {
       nodes: Array.from(control.childNodes),
       disabled: controlIsDisabled(control),

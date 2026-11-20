@@ -1002,6 +1002,9 @@ since Delta V16.
 
 ## Render Studio
 
+- The Preview button becomes available again when overlapping redraws
+  finish.
+
 - Viewing a finished render returns to the map and puts the drawing tools away.
 
 - The composition preview draws for the width and pixel density of your screen.
