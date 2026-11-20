@@ -198,6 +198,7 @@
       // The author closed the full stage: until Render Studio is opened
       // again, the preview stays in the panel.
       let stageDismissed = false;
+      let stageOpenedAutomatically = false;
       let renderVersion = 0;
       let listVersion = 0;
       let pollVersion = 0;
@@ -688,22 +689,30 @@
         return Boolean(stage && !stage.hidden);
       }
 
-      /* Over the map's stage, from the panel's right edge to the stage's
-         own: measured, so a docked panel, a pinned world bar or a narrow
-         window each leave the canvas the room that is really there. */
-      function placePreviewStage() {
-        const stage = doc.getElementById?.('render-preview-stage');
-        if (!stage || stage.hidden) return;
+      function previewStageRoom() {
         const win = doc.defaultView;
         const panel = doc.getElementById('render-studio')?.getBoundingClientRect?.();
         const map = doc.getElementById('map-viewport')?.getBoundingClientRect?.();
-        if (!win || !map?.width) {
-          stage.style.left = panel?.right ? `${Math.round(panel.right + 12)}px` : '';
+        if (!win || !map?.width) return null;
+        const left = Math.max(map.left, panel?.right ? panel.right + 8 : map.left);
+        return {win, map, left, beside: map.right - left >= 280};
+      }
+
+      /* Keep a wide stage beside the controls. On a compact sheet only an
+         explicit Larger preview takes over the map's full width. */
+      function placePreviewStage() {
+        const stage = doc.getElementById?.('render-preview-stage');
+        if (!stage || stage.hidden) return;
+        const room = previewStageRoom();
+        if (!room) return;
+        const {win, map, left, beside} = room;
+        if (!beside && stageOpenedAutomatically) {
+          closePreviewStage(false);
           return;
         }
-        const left = Math.max(map.left, panel?.right ? panel.right + 8 : map.left);
+        stage.classList.toggle('is-overlay-stage', !beside);
         Object.assign(stage.style, {
-          left: `${Math.round(left)}px`, top: `${Math.round(map.top)}px`,
+          left: `${Math.round(beside ? left : map.left)}px`, top: `${Math.round(map.top)}px`,
           right: `${Math.max(0, Math.round(win.innerWidth - map.right))}px`,
           bottom: `${Math.max(0, Math.round(win.innerHeight - map.bottom))}px`,
         });
@@ -737,6 +746,8 @@
         const body = doc.getElementById?.('render-preview-stage-body');
         const image = doc.getElementById?.('render-preview-img');
         if (!stage || !body || !image || image.classList.contains('hidden')) return;
+        if (!focus && !previewStageRoom()?.beside) return;
+        stageOpenedAutomatically = !focus;
         previewHome = image.parentElement;
         stage.classList.add('is-full-stage');
         stage.hidden = false;
@@ -749,7 +760,7 @@
         if (focus) doc.getElementById('btn-render-preview-stage-close')?.focus();
       }
 
-      function closePreviewStage() {
+      function closePreviewStage(focus = true) {
         const stage = doc.getElementById?.('render-preview-stage');
         const image = doc.getElementById?.('render-preview-img');
         if (!stage || stage.hidden) return;
@@ -758,8 +769,10 @@
         const home = previewHome?.isConnected ? previewHome
           : doc.getElementById('render-preview-dock') || doc.getElementById('render-task-view-export');
         if (image && home) home.prepend(image);
+        const active = doc.querySelector?.('#render-studio [data-render-task][aria-selected="true"]');
+        if (active) selectTask(active.dataset.renderTask);
         recipes?.refreshFurnitureHandles?.();
-        doc.getElementById('btn-render-preview-large')?.focus();
+        if (focus) doc.getElementById('btn-render-preview-large')?.focus();
       }
 
       function revokePreview() {
@@ -1305,7 +1318,9 @@
         const home = panel.querySelector(`[data-render-task-view="${name}"]`);
         // Only from one task's top to another's: the larger preview and an
         // art direction being tried keep the picture they show.
-        if (dock && home && PREVIEW_TASKS.has(name) && dock.parentElement !== home
+        const room = name === 'artwork' ? previewStageRoom() : null;
+        const showsPreview = PREVIEW_TASKS.has(name) || (room && !room.beside);
+        if (dock && home && showsPreview && dock.parentElement !== home
             && dock.parentElement?.matches?.('[data-render-task-view]')) {
           const canvas = doc.getElementById?.('render-preview-live');
           home.prepend(dock);
@@ -1440,7 +1455,7 @@
         listen(panel, 'toggle', () => {
           if (panel.open) open();
           // Render Studio closing takes its stage with it.
-          else { closePreviewStage(); stageDismissed = false; }
+          else { closePreviewStage(false); stageDismissed = false; }
         });
         listen(doc.defaultView, 'resize', () => {
           placePreviewStage(); fitStageImage();
@@ -1481,7 +1496,7 @@
           record('change decorative detail', before);
         });
         listen(doc.getElementById?.('btn-render-preview'), 'click', () => runPreview());
-        listen(doc.getElementById?.('btn-render-preview-large'), 'click', openPreviewStage);
+        listen(doc.getElementById?.('btn-render-preview-large'), 'click', () => openPreviewStage());
         listen(doc.getElementById?.('btn-render-preview-fold'), 'click', togglePreviewFold);
         listen(doc.getElementById?.('btn-render-preview-stage-close'), 'click', () => {
           stageDismissed = true;

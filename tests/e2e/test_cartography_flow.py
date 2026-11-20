@@ -140,6 +140,19 @@ def test_caption_marker_and_furniture_controls(atlas_page, tmp_path):
     preview = page.locator('#render-preview-img')
     preview.wait_for(state='visible')
     page.locator('#render-position-target').select_option('caption:0')
+    compact = atlas_page.viewport['name'] == 'compact'
+    if compact:
+        assert page.locator('#render-preview-stage').is_hidden()
+        assert page.locator('#render-preview-dock #render-preview-img').is_visible()
+        page.wait_for_function("document.getElementById('render-preview-img').naturalWidth > 0")
+        preview.scroll_into_view_if_needed()
+        assert preview.evaluate('''image => {
+          const box = image.getBoundingClientRect();
+          return image.complete && image.naturalWidth > 0 && box.width > 0
+            && box.left >= 0 && box.right <= innerWidth
+            && document.elementFromPoint(box.left + box.width * .4,
+                                         box.top + box.height * .3) === image;
+        }''')
     bounds = preview.bounding_box()
     preview.click(position={'x': bounds['width'] * .4, 'y': bounds['height'] * .3})
     assert abs(float(page.get_by_label('Caption 1 horizontal (%)', exact=True).input_value()) - 40) < 1
@@ -149,6 +162,18 @@ def test_caption_marker_and_furniture_controls(atlas_page, tmp_path):
     page.locator('#render-position-target').select_option('compass')
     bounds = preview.bounding_box()
     preview.click(position={'x': bounds['width'] * .75, 'y': bounds['height'] * .25})
+    if compact:
+        reach(page, '#btn-render-preview-large').click()
+        stage = page.locator('#render-preview-stage')
+        stage.locator('#render-preview-img').wait_for(state='visible')
+        assert stage.evaluate('''element => {
+          const rect = element.getBoundingClientRect();
+          const map = document.getElementById('map-viewport').getBoundingClientRect();
+          return Math.abs(rect.left - map.left) <= 1 && Math.abs(rect.right - map.right) <= 1;
+        }''')
+        stage.locator('#btn-render-preview-stage-close').click()
+        stage.wait_for(state='hidden')
+        assert page.locator('#render-preview-dock #render-preview-img').is_visible()
     reach(page, '#render-recipe-name').fill('Positioned captions')
     page.locator('#btn-render-save-recipe').click()
     with page.expect_download() as downloaded:

@@ -64,7 +64,9 @@ TWEAK = """async ([label, value]) => {
 
 def test_a_colour_tweak_repaints_the_preview_without_the_server(atlas_page):
     page = _open_render(atlas_page)
-    page.locator("#render-preview-stage-body #render-preview-img").wait_for(state="visible", timeout=90000)
+    preview_home = ("#render-preview-dock" if atlas_page.viewport["name"] == "compact"
+                    else "#render-preview-stage-body")
+    page.locator(f"{preview_home} #render-preview-img").wait_for(state="visible", timeout=90000)
     drawn = []
     page.on("request", lambda request: drawn.append(request)
             if request.url.endswith("/render-studio/preview-layers") else None)
@@ -92,10 +94,10 @@ def test_a_colour_tweak_repaints_the_preview_without_the_server(atlas_page):
         assert difference["mean"] < 2 and difference["p99"] < 12, (recipe, difference)
         report[recipe] = difference
 
-    # The larger preview stands beside the panel while the author styles layers.
-    if page.locator("#render-preview-stage").is_hidden():
+    # The preview remains beside the desktop controls or in the compact task dock.
+    if preview_home == "#render-preview-stage-body" and page.locator("#render-preview-stage").is_hidden():
         reach(page, "#btn-render-preview-large").click()
-    page.locator("#render-preview-stage-body #render-preview-img").wait_for(state="visible")
+    page.locator(f"{preview_home} #render-preview-img").wait_for(state="visible")
     # Colour, opacity and blend are laid on in the browser: no new layers.
     row = page.locator('[data-layer-id="coastline"]')
     reach(page, row.get_by_label("Coastline opacity", exact=True))

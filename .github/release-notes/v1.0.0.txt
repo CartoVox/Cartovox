@@ -1002,6 +1002,10 @@ since Delta V16.
 
 ## Render Studio
 
+- On narrow screens, the composition preview stays with the controls so
+  you can tap the map to place captions and other elements. Larger preview
+  opens the composition across the map.
+
 - The Preview button becomes available again when overlapping redraws
   finish.
 

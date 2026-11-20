@@ -153,7 +153,11 @@ def _photograph_and_compare(atlas_page, screen, theme="dark"):
         atlas_page.open_world_tool("#btn-open-render")
         page.locator('#render-art-direction option[value="engraved"]').wait_for(
             state="attached")
-        page.locator('#render-preview-stage-body #render-preview-img').wait_for(
+        preview_home = ('#render-preview-dock' if atlas_page.viewport['name'] == 'compact'
+                        else '#render-preview-stage-body')
+        page.locator(f'{preview_home} #render-preview-img').wait_for(
+            state="visible", timeout=MAP_DRAW_TIMEOUT)
+        page.locator('#render-studio[open] [data-render-task][aria-selected="true"]').wait_for(
             state="visible", timeout=MAP_DRAW_TIMEOUT)
     # These workspaces open directly onto a composed sheet. Its pixels must
     # be decoded before capturing either the full stage or a compact layout.
@@ -238,6 +242,14 @@ def _photograph_and_compare(atlas_page, screen, theme="dark"):
         # viewport drawing rather than a scheduling-dependent base preview.
         page.wait_for_function('() => !state.mapDetailPending && state.mapViewportDrawing',
                                timeout=MAP_DRAW_TIMEOUT)
+    if screen[0] == 'world-render':
+        assert page.locator('#render-preview-img').evaluate("""image => {
+          const rect = image.getBoundingClientRect();
+          const sample = document.elementFromPoint(rect.left + rect.width / 2,
+                                                   rect.top + rect.height / 2);
+          return image.complete && image.naturalWidth > 0 && rect.width > 0 && rect.height > 0
+            && sample === image;
+        }""")
     compare_screen(atlas_page, name)
 
 

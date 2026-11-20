@@ -2490,8 +2490,21 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 #app #tab-studio #render-art-direction-preview .render-preview-dock { position: static; width: auto; margin: 0 0 var(--space-3); }
 /* A bottom sheet scrolls as one, under its sticky tabs: the dock rides with it. */
 @media (max-width: 899px) {
-  #app #tab-studio .render-preview-dock { position: static; width: auto; margin: 0 0 var(--space-2); padding-inline: 0; }
+  #app #tab-studio .render-preview-dock {
+    position: static; width: auto; margin: 0 0 var(--space-2); padding-inline: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .render-preview-dock-head {
+    grid-column: 1; max-width: none;
+  }
+  .render-preview-dock-head > span {
+    flex: 1 0 auto; text-align: start;
+  }
+  #app #tab-studio .render-preview-dock > .render-preview-img {
+    grid-row: 2; justify-self: center;
+  }
 }
+.render-preview-stage.is-overlay-stage { min-width: 0; }
 .render-task-actions { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); padding: var(--space-3); border-top: 1px solid var(--line); background: var(--dock-surface); }
 .render-task-actions .btn { height: auto; min-height: var(--control-h); padding-inline: var(--space-2); white-space: normal; }
 .render-task-tabs button:focus-visible, .render-task-view:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
