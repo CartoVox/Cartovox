@@ -561,3 +561,6 @@ assets/example-world/
 !/docs/scientific-evidence/v1-98-marine-shoulders-2026-11-20/README.md
 
 !/docs/scientific-evidence/v1-105-keyboard-map-2026-11-20/README.md
+
+# Terrain-limited river junction verification
+!docs/scientific-evidence/v1-97-terrain-limited-confluences-2026-11-20/*.md

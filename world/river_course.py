@@ -56,7 +56,8 @@ SAMPLES_PER_CELL = 6
 # little way down the river they feed (``_staggered_joins``).
 # 10: tributaries arrive at a finite angle; the main stem stays tangent.
 # 11: ordinary tributaries keep a finite angle to the drawn trunk.
-GEOMETRY_MODEL_VERSION = 11
+# 12: a terrain-limited join can bend inside its existing junction cell.
+GEOMETRY_MODEL_VERSION = 12
 
 #: A tributary's course coming within this many cells of the river it joins
 #: (the reach it flows into, or another feeding it) joins it there.
@@ -1708,7 +1709,7 @@ def _point_along(points: np.ndarray, distance: float) -> np.ndarray:
 
 def _ended_at(points: np.ndarray, last: int, end: np.ndarray,
               tangent: Optional[np.ndarray] = None, *, degrees=40.0,
-              accepts_join=None) -> np.ndarray:
+              exit_strength: float = 1.0, accepts_join=None) -> np.ndarray:
     """Keep the course to ``last`` and join ``end`` from its own side.
 
     Keep the old straight join where the curve would enter water or climb.
@@ -1727,7 +1728,7 @@ def _ended_at(points: np.ndarray, last: int, end: np.ndarray,
     if leave is None:
         leave = arrive
     leg = float(np.linalg.norm(chord))
-    curved = _hermite(points[last], leave * leg, end, arrive * leg, count)
+    curved = _hermite(points[last], leave * leg, end, arrive * (leg * exit_strength), count)
     if accepts_join is not None and not accepts_join(np.vstack([points[last], curved])):
         curved = straight
     return np.vstack([points[:last + 1], curved])
@@ -1765,11 +1766,33 @@ def _open_shallow_joins(rows, by_id, main_feeder, scale, samples, *, attached, a
         # The sampled approach also turns along the chord, so the drawn
         # angle is wider than the endpoint tangent of this short Hermite tail.
         trial = _ended_at(points, last, points[-1], tangent, degrees=26.5)
-        reverse_approach = direction(trial[::-1])
-        if (reverse_approach is not None
-                and _WIDE_JOIN_COS <= -np.dot(tangent, reverse_approach) <= _NEAR_PARALLEL_JOIN_COS
-                and accepts_join(trial[last:])):
+        def acceptable(course, start):
+            incoming = direction(course[::-1])
+            return (incoming is not None
+                    and _WIDE_JOIN_COS <= -np.dot(tangent, incoming) <= _NEAR_PARALLEL_JOIN_COS
+                    and accepts_join(course[start:]))
+
+        if acceptable(trial, last):
             reach["geometry_xy"] = trial
+            continue
+
+        # If the longer curve climbs adjacent ground, turn the last two
+        # segments more sharply inside the cell the junction already occupies.
+        # A straight segment between points inside this cell cannot cross any
+        # water or rising ground. Keep the original entry to the cell as well.
+        last = len(points) - 3
+        if last < 1:
+            continue
+        terminal = np.floor(points[-1] / scale)
+        if not np.all(np.floor(points[last:] / scale) == terminal):
+            continue
+        short = _ended_at(points, last, points[-1], tangent, degrees=55.0, exit_strength=2.0)
+        tail = short[last:]
+        chord = tail[-1] - tail[0]
+        if (np.all(np.floor(tail / scale) == terminal)
+                and np.all(np.diff(tail, axis=0) @ chord > 0.0)
+                and acceptable(short, last)):
+            reach["geometry_xy"] = short
 
 
 def _staggered_joins(rows, by_id, scale: float, *, accepts_join=None) -> set[int]:

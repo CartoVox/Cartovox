@@ -196,6 +196,58 @@ def test_ordinary_confluence_opens_against_the_drawn_trunk():
     assert len(arriving) == 1 + 3 * rc.SAMPLES_PER_CELL
 
 
+@pytest.mark.parametrize("blocked", [False, True])
+def test_acute_tributary_can_turn_inside_the_cell_it_already_entered(blocked):
+    # Crop of the 25.75° N, 112.25° E seed-7 Sharpen junction. The preceding
+    # cell transition is on the inherited coarse path; the final cell
+    # contains enough room to open the join without moving that transition.
+    points = np.array([
+        [3.772, 1.134], [3.544, 1.267], [3.316, 1.401],
+        [3.256, 1.598], [3.197, 1.794], [3.092, 1.970],
+        [2.919, 2.045], [2.715, 2.061], [2.513, 2.098],
+    ])
+    trunk = np.array([[2.513, 2.098], [2.341, 2.100],
+                      [2.169, 2.106], [2.001, 2.081]])
+    elevation = np.zeros((4, 5))
+    elevation[1, 3], elevation[1, 2], elevation[2, 2] = 109.66, 128.76, 161.45
+    land = np.ones_like(elevation, dtype=bool)
+    water = np.zeros_like(land)
+    if blocked:
+        water[2, 2] = True
+
+    def accepts(tail):
+        rr, cc = rc._cells_under(tail[1:-1], 5, 4)
+        return not water[rr, cc].any() and not rc._course_climbs_prepared(
+            tail, elevation, land, water)
+
+    def join_angle(course):
+        departing = rc._point_along(trunk, 0.2) - trunk[0]
+        arriving = course[-1] - rc._point_along(course[::-1], 0.2)
+        return np.degrees(np.arccos(np.dot(rc._unit(departing), rc._unit(arriving))))
+
+    reach = {"geometry_xy": points, "downstream_reach": 0}
+    receiver = {"geometry_xy": trunk}
+    tangent = rc._unit(rc._point_along(trunk, 0.2) - trunk[0])
+    long_curve = rc._ended_at(points, 2, points[-1], tangent, degrees=26.5)
+    if not blocked:
+        assert 20 <= join_angle(long_curve) <= 55
+        assert not accepts(long_curve[2:])
+
+    assert join_angle(points) < 15
+    rc._open_shallow_joins([reach], {0: receiver}, lambda _: None, 1.0, 6,
+                           attached=set(), accepts_join=accepts)
+    fixed = reach["geometry_xy"]
+    if blocked:
+        np.testing.assert_array_equal(fixed, points)
+    else:
+        assert 20 <= join_angle(fixed) <= 55
+        assert len(fixed) == len(points)
+        np.testing.assert_array_equal(fixed[:-2], points[:-2])
+        np.testing.assert_array_equal(fixed[-1], trunk[0])
+        np.testing.assert_array_equal(np.floor(fixed[-3:]), np.floor(points[-3:]))
+        assert accepts(fixed[-3:])
+
+
 def test_the_saved_routing_walks_back_to_the_channel_and_gives_up_honestly():
     width = 10
     receiver = -np.ones(40, dtype=np.int64)
