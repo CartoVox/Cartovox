@@ -37,6 +37,7 @@ def test_native_routes_without_optional_vectors_reach_historical_travel(atlas_pa
 
     page = atlas_page.page
     atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'chronicle')
     expect(page.locator('#chronicle-map-image')).to_have_attribute(
         'src', re.compile(r'/file/01_relief\.png(?:\?|$)'))
     atlas_page.open_fixture_journey_setup()
