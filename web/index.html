@@ -5370,6 +5370,26 @@
                    the new one, stage by stage, over the map it replaces
                    (generation-jobs.js). The map under it is still the
                    saved world until the build ends. -->
+              <div id="keyboard-map-cursor" aria-hidden="true" hidden></div>
+              <details id="keyboard-map-control">
+                <summary data-i18n="Keyboard map">Keyboard map</summary>
+                <button type="button" id="keyboard-map-start" class="btn btn-sm" data-i18n="Move map cursor">Move map cursor</button>
+                <div id="keyboard-map-surface" role="application" tabindex="-1"
+                     aria-label="Map cursor" aria-describedby="keyboard-map-help" data-i18n-attrs="aria-label">
+                  <p id="keyboard-map-help" data-i18n="Use the arrow keys to explore. Press Tab to leave the map cursor.">Use the arrow keys to explore. Press Tab to leave the map cursor.</p>
+                </div>
+                <div class="keyboard-map-jump">
+                  <label for="keyboard-map-kind" data-i18n="Jump to">Jump to</label>
+                  <select id="keyboard-map-kind">
+                    <option value="place" data-i18n="Named place">Named place</option>
+                    <option value="realms" data-i18n="Realm">Realm</option>
+                    <option value="rivers" data-i18n="River">River</option>
+                  </select>
+                  <button type="button" id="keyboard-map-previous" class="btn btn-sm" data-i18n="Previous">Previous</button>
+                  <button type="button" id="keyboard-map-next" class="btn btn-sm" data-i18n="Next">Next</button>
+                </div>
+                <p id="keyboard-map-reading" role="status" aria-live="polite" aria-atomic="true"></p>
+              </details>
               <figure id="map-build-preview" class="map-build-preview hidden">
                 <img alt="" width="320" height="160">
                 <figcaption>
@@ -11682,6 +11702,7 @@
   <script src="rock-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="cell-inspector.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-key-view.js" defer></script>
+  <script src="map-keyboard.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-interactions.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-tiles.js" defer></script>
   <script src="map-detail.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

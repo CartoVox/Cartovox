@@ -1687,3 +1687,4 @@ since Delta V16.
 - The compact Campaign header leaves more room for the map while keeping Board and Battle side by side.
 - An imported region shows its saved cover while the high-resolution region rebuilds.
 - Create is ready after the Library opens. Its 3D renderer loads when a candidate globe is visible, keeping the reduced-motion title screen still and light.
+- Explore the World map by keyboard. The map cursor reads the terrain, biome, climate, and elevation, and you can jump through named places, realms, and rivers.

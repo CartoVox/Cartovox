@@ -559,3 +559,5 @@ assets/example-world/
 # Personal map sketches verification
 !docs/scientific-evidence/v1-103-personal-map-sketches-2026-11-20/*.md
 !/docs/scientific-evidence/v1-98-marine-shoulders-2026-11-20/README.md
+
+!/docs/scientific-evidence/v1-105-keyboard-map-2026-11-20/README.md

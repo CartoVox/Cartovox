@@ -1,0 +1,54 @@
+"""Keyboard exploration through the saved World's public map."""
+import json
+
+import pytest
+from playwright.sync_api import expect
+
+pytestmark = pytest.mark.e2e
+
+
+def test_keyboard_map_reads_cells_and_jumps_without_switching_layer(atlas_page, tmp_path):
+    page = atlas_page.page
+    world = atlas_page.server.data_root / "worlds" / "world_professionalization"
+    summary_path = world / "world_summary.json"
+    summary = json.loads(summary_path.read_text())
+    summary["rivers"] = [{"rank": 1, "mouth": "3.75°S 116.25°W", "length_km": 310}]
+    summary["names"]["rivers"] = {"R1": "Lantern River"}
+    summary_path.write_text(json.dumps(summary))
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("world", "studio")
+    control = page.locator("#keyboard-map-control")
+    expect(control).to_be_visible()
+    page.screenshot(path=tmp_path / "keyboard-map-before.png")
+    control.locator("summary").focus()
+    page.keyboard.press("Enter")
+    surface = control.get_by_role("application", name="Map cursor")
+    control.get_by_role("button", name="Move map cursor").focus()
+    page.keyboard.press("Enter")
+    expect(surface).to_be_focused()
+    reader = control.get_by_role("status")
+    expect(reader).to_contain_text("Elevation:", timeout=15000)
+    before = reader.inner_text()
+    original_layer = page.evaluate("window.currentMapView().id")
+    surface.press("ArrowRight")
+    expect(reader).not_to_have_text(before)
+    expect(reader).to_contain_text("Biome:")
+    expect(reader).to_have_attribute("aria-live", "polite")
+    assert page.evaluate("window.currentMapView().id") == original_layer
+    control.locator("#keyboard-map-kind").select_option("place")
+    control.get_by_role("button", name="Next").press("Enter")
+    expect(surface).to_be_focused()
+    expect(reader).to_contain_text("Climate:")
+    previous = reader.inner_text()
+    control.get_by_role("button", name="Previous").press("Enter")
+    expect(reader).not_to_have_text(previous)
+    expect(reader).to_contain_text("Terrain:")
+    page.screenshot(path=tmp_path / "keyboard-map-after.png")
+    control.locator("#keyboard-map-kind").select_option("realms")
+    control.get_by_role("button", name="Next").press("Enter")
+    expect(reader).to_contain_text("Eastmark")
+    control.locator("#keyboard-map-kind").select_option("rivers")
+    control.get_by_role("button", name="Next").press("Enter")
+    expect(reader).to_contain_text("Lantern River")
+    surface.press("Tab")
+    expect(control.locator("#keyboard-map-kind")).to_be_focused()

@@ -336,6 +336,7 @@ WORLD = {
         # Clicking the map opens the inspector; the preview flow from Create
         # lands on the map too.
         "#cell-inspector": "NESTED:map-viewport",
+        "#keyboard-map-control": "NESTED:map-viewport",
         "#candidate-preview-context": "NESTED:map-viewport",
         "#world-planet": "NESTED:globe-panel",
         # A flat world's card (flat-world-map.js), in the planet card's place
@@ -357,6 +358,7 @@ WORLD = {
         "#render-kit-panel": "NESTED",
     },
     "controls": {
+        "keyboard-map-control": PERSISTENT,
         # Composed into Map appearance's aids grid by world-workspace.js.
         "btn-map-lettering": "MODE:view",
         # The two menus map-dock.js composes at boot; they have no markup.

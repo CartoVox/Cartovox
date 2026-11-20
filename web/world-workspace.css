@@ -2698,3 +2698,34 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   }
 }
 }
+
+#keyboard-map-control {
+  position: absolute;
+  inset-block-start: 56px;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  z-index: 18;
+  max-width: calc(100% - 24px);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--dock-bg);
+  color: var(--dock-ink);
+}
+#keyboard-map-control > summary { cursor: pointer; padding: 6px 12px; }
+#keyboard-map-control[open] { width: min(390px, calc(100% - 24px)); padding: 0 10px 8px; }
+#keyboard-map-control[open] > summary { padding-inline: 2px; }
+#keyboard-map-help { margin: 5px 0; }
+.keyboard-map-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#keyboard-map-reading { margin: 6px 0 0; }
+#keyboard-map-surface:focus { outline: 2px solid currentColor; outline-offset: 2px; }
+#keyboard-map-cursor {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  z-index: 17;
+  translate: -50% -50%;
+  border: 2px solid white;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #121212;
+  pointer-events: none;
+}

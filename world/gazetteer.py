@@ -1168,6 +1168,10 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
         if lore.get("capital"):
             pieces.append(Text("capital {name}", name=lore["capital"]))
         seat = (lore.get("provenance") or {}).get("seat") or {}
+        if seat.get("lat") is None or seat.get("lon") is None:
+            # Older worlds record the realm and its seat separately, without provenance.
+            seat = (world.settlements_by_name.get(str(lore.get("capital") or "").casefold())
+                    or world.settlements_by_id.get(str(fid)) or {})
         subtitle = Joined(pieces, " · ")
         entry = _entry(
             "realms", str(fid), str(name), str(subtitle), seat.get("lat"), seat.get("lon"),

@@ -33,6 +33,7 @@
       '.coast-lab-panel',
       '.map-measure-panel',
       '.map-hud',
+      '#keyboard-map-control',
       '.map-dock-resolution',
     ].join(', ');
 
@@ -74,6 +75,7 @@
       let shownArea = null;
       let lastPlateWidth = 0;
       let letteringZoom = null;
+      let repaintKeyboardCursor;
       let closeMarked = false;
       let turnSyncPending = false;
       /* A gesture moves the picture at most once a frame. Pointer and wheel
@@ -105,6 +107,23 @@
         const image = elements.activeMapImg;
         const surface = viewport();
         if (image) image.draggable = false;
+        if (context.displayUnit) {
+          repaintKeyboardCursor = win.AtlasMapKeyboard?.mount({
+            document: doc, state, currentGeoRect, displayUnit: context.displayUnit, listen,
+            request: (...args) => win.fetch(...args),
+            center: (lat, lon) => {
+              const rect = currentGeoRect();
+              const point = geometry.latLonToPoint(rect, lat, lon);
+              const box = surface.getBoundingClientRect();
+              if (!point || (point.x >= box.left + 16 && point.x <= box.right - 16
+                  && point.y >= box.top + 16 && point.y <= box.bottom - 16)) return;
+              state.mapPan = {x: state.mapPan.x + box.left + box.width / 2 - point.x,
+                y: state.mapPan.y + box.top + box.height / 2 - point.y};
+              clampPan();
+              updateTransform();
+            },
+          });
+        }
         listen(image, 'dragstart', preventNativeDrag);
         listen(image, 'load', syncMobileMapAspect);
         listen(image, 'load', handleResolutionRefresh);
@@ -952,6 +971,7 @@
           context.syncMapLettering?.();
           syncMapPointOverlay();
         }
+        repaintKeyboardCursor?.();
         if (detail) context.scheduleAutoMapDetail?.();
       }
 

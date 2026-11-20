@@ -3534,6 +3534,8 @@
     function paint() {
       if (!open || !canvas) return;
       if (appState().activeWorldId !== open.worldId) { close(); return; }
+      const keyboard = el('keyboard-map-control');
+      if (keyboard?.open) keyboard.parentElement.dispatchEvent(new win.Event('cartovox:keyboard-map-repaint'));
       const ratio = win.devicePixelRatio || 1;
       const { width, height } = size();
       if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
@@ -5108,7 +5110,7 @@
       const started = clock();
       const step = () => {
         if (!open || open.camera !== camera) return;
-        const f = reduced ? 1 : Math.min(1, (clock() - started) / duration);
+        const f = reduced || !duration ? 1 : Math.min(1, (clock() - started) / duration);
         const ease = f < 0.5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2;
         camera.cx = from.cx + (target.cx - from.cx) * ease;
         camera.cy = from.cy + (target.cy - from.cy) * ease;
@@ -5979,6 +5981,26 @@
         if (!at) return null;
         const rect = canvas.getBoundingClientRect();
         return { x: rect.left + at[0], y: rect.top + at[1] };
+      },
+      keyboardPlaceOnMap: (lat, lon) => Boolean(open && onMap(lat, lon)
+        && (open.projection === 'laea' || sheetScreen(lat, lon))),
+      panKeyboardPlace: (lat, lon, onlyOutside = false) => {
+        if (!open?.camera || open.projection !== 'laea' || !onMap(lat, lon)) return;
+        if (onlyOutside) {
+          const point = screenView().project(lon, lat);
+          const {width, height} = size();
+          if (point && point[0] > 16 && point[0] < width - 16
+              && point[1] > 16 && point[1] < height - 16) return;
+        }
+        const at = laea()?.toFraction(open.info.frame, lat, lon);
+        if (at) flyTo(at.fx, at.fy, open.camera.scale, 0);
+      },
+      readKeyboardCell: async (lat, lon, options) => {
+        if (!open || !onMap(lat, lon)) return null;
+        const at = laea()?.toFraction(open.info.frame, lat, lon);
+        if (!at) return null;
+        const {ok, body} = await getJson(`${subjectRoute(open, 'cell')}&fx=${at.fx}&fy=${at.fy}`, options);
+        return ok ? body : null;
       },
       kmPerPixel: () => (open?.projection && open.projection !== 'laea' ? sheetKmPerPixel()
         : measureScale()?.kmPerPixel || null),
