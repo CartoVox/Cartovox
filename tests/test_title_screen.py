@@ -640,16 +640,22 @@ def test_cold_title_yields_only_with_a_safe_saved_relief(tmp_path, monkeypatch, 
     from threading import Event
 
     from PIL import Image
+    from studio_routes.parsers import BinaryResponse
     from studio_routes.region_world_reads import get_title_picture
-    from world import folder_access, map_tiles, title_picture
+    from world import folder_access, map_tiles, render_cache, title_picture
 
-    world = str(tmp_path)
-    saved = tmp_path / "projection_sources" / "01_relief.png"
+    world_folder = tmp_path / f"globe-{saved_relief}"
+    world_folder.mkdir()
+    (world_folder / "world.json").write_text('{"name": "Title Test Globe"}')
+    world = str(world_folder)
+    saved = world_folder / "projection_sources" / "01_relief.png"
     saved.parent.mkdir()
     if saved_relief == "valid":
         Image.new("RGB", (32, 16), "#526f75").save(saved)
     elif saved_relief == "unreadable":
         saved.write_bytes(b"unreadable")
+    else:
+        assert not saved.exists()
 
     tile = tmp_path / "tile.png"
     ink = tmp_path / "tile.json"
@@ -678,20 +684,28 @@ def test_cold_title_yields_only_with_a_safe_saved_relief(tmp_path, monkeypatch, 
         return ink if geography else tile
 
     monkeypatch.setattr(folder_access._CONDITION, "wait_for", observe_wait)
-    monkeypatch.setattr(map_tiles, "revision", lambda *_: "held")
+    revision = f"held-{saved_relief}"
+    monkeypatch.setattr(map_tiles, "revision", lambda *_: revision)
+    exact_key = render_cache.key(
+        "title-picture", title_picture.VERSION, "globe", 1600, [("relief-tiles", revision)])
+    assert render_cache.lookup(world, exact_key) is None
     monkeypatch.setattr(map_tiles, "render_tile", render_tile)
     with ThreadPoolExecutor(max_workers=1) as pool:
         with folder_access.reading(world):
             response = get_title_picture("world", world, {"size": ["1600"]}, {})
+            assert isinstance(response, BinaryResponse), response
+            assert waiting.is_set(), "Cold title did not encounter its pending writer"
             assert not moved.is_set()
             if saved_relief == "valid":
                 assert requests == [False]
                 assert response.cache_control == "private, no-store"
                 assert response.body_etag is False
                 assert Image.open(io.BytesIO(response.body)).size == (32, 16)
-                assert not list((tmp_path / ".render-cache").glob("*"))
+                assert render_cache.lookup(world, exact_key) is None
+                assert not list((world_folder / ".render-cache").glob("*"))
             else:
-                assert len(requests) == 16
+                assert requests == [False, True] * 8
+                assert Image.open(io.BytesIO(response.body)).size == (1600, 800)
                 assert response.body_etag is True
         assert moved.wait(5)
     assert not folder_access.writer_waiting(world)
