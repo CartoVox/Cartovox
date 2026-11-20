@@ -79,7 +79,7 @@
       group.innerHTML = `
         <h3 class="realm-design-title" data-i18n="Arms of the chosen realm">Arms of the chosen realm</h3>
         <figure class="le-arms-view realm-design-preview" aria-label="Arms preview" data-i18n-attrs="aria-label">
-          <div class="realm-design-art"><img id="le-arms-image" alt=""></div>
+          <div class="realm-design-art"><img id="le-arms-image" loading="lazy" alt=""></div>
           <figcaption>
             <h4 id="le-arms-realm" class="realm-design-name"></h4>
             <p id="le-arms-blazon" class="le-arms-blazon"></p>
@@ -292,7 +292,10 @@
         node('le-arms-keep').disabled = node('le-arms-world').disabled = true;
         return;
       }
-      image.src = `/api/worlds/${encodeURIComponent(dataWorld)}/file/${current.path}?v=${encodeURIComponent(current.blazon)}`;
+      const source = `/api/worlds/${encodeURIComponent(dataWorld)}/file/${current.path}?v=${encodeURIComponent(current.blazon)}`;
+      // Lore refreshes this editor even when a different tool is open.
+      // Leave an unchanged image, including its in-flight decode, alone.
+      if (image.getAttribute('src') !== source) image.src = source;
       image.alt = tr('Arms of {name}', {name: current.name});
       node('le-arms-realm').textContent = current.name;
       showBlazon(current);

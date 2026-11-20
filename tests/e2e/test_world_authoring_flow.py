@@ -128,7 +128,16 @@ def test_flag_preview_save_reopen_download_remove_and_undo(atlas_page, tmp_path)
     with Image.open(tmp_path / 'flag.png') as image:
         assert image.size == (1200, 600)
     open_compendium_section(page, 'realms')
-    expect(page.locator('#dossier-content img[alt="Flag of Westreach"]')).to_be_visible()
+    picture = page.locator('#dossier-content img[alt="Flag of Westreach"]')
+    expect(picture).to_be_visible()
+    assert picture.evaluate('async image => { await image.decode(); return image.naturalWidth > 0; }')
+    hidden_arms = []
+
+    def watch_arms(request):
+        if '/file/arms/realm_0.svg?v=' in request.url:
+            hidden_arms.append(request.url)
+
+    page.on('request', watch_arms)
     reopen(atlas_page)
     open_tool(page, 'flags')
     expect(page.locator('#le-flag-pattern')).to_have_value('nordic')
@@ -143,3 +152,4 @@ def test_flag_preview_save_reopen_download_remove_and_undo(atlas_page, tmp_path)
     page.locator('#le-undo').click()
     expect(page.locator('#le-flag-remove')).to_be_enabled()
     assert saved_lore(world)['realms'][0]['flag'] == flag
+    assert hidden_arms == []
