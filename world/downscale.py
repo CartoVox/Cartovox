@@ -133,7 +133,8 @@ import numpy as np
 #: two channels end in one cell (``joined_channels``).
 #: 31: carried tributaries meet the trunk at a finite angle (river geometry 10).
 #: 32: natural catchments route around paved ground in a sharpened window.
-SCHEMA_VERSION = 32
+#: 33: acute tributary approaches use the eased trunk tangent (river geometry 11).
+SCHEMA_VERSION = 33
 
 #: Refinement factors an author may ask for. Beyond eight the generated
 #: component dominates what the simulation contributed: sixteen and

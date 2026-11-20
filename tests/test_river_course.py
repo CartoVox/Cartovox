@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from world import river_course as rc
 
@@ -131,6 +132,38 @@ def test_confluences_are_tangential_and_every_reach_gets_a_course():
     scaled = [dict(trunk)]
     rc.courses_for_reaches(scaled, width, height, scale=3.0)
     assert np.allclose(scaled[0]["geometry_xy"][0], [31.5, 31.5])
+
+
+@pytest.mark.parametrize("side", [-1, 1])
+@pytest.mark.parametrize("slope", [0.0, 10.0])
+def test_join_angle_uses_the_eased_start_of_the_outgoing_trunk(side, slope):
+    width, height = 48, 40
+    row, col = 20, 24
+    trunk = {"id": 0, "path": _cells([(row, col + k) for k in range(4)], width),
+             "upstream_reaches": [1, 2], "downstream_reach": -1, "mean_discharge_m3s": 100}
+    dominant = {"id": 1, "path": _cells([(row + side * k, col - k) for k in (3, 2, 1, 0)], width),
+                "downstream_reach": 0, "mean_discharge_m3s": 80}
+    tributary = {"id": 2, "path": _cells([(row + side * k, col) for k in (3, 2, 1, 0)], width),
+                 "downstream_reach": 0, "mean_discharge_m3s": 20}
+    reaches = [trunk, dominant, tributary]
+    elevation = np.broadcast_to(np.arange(width)[::-1] * slope, (height, width))
+    land = np.ones((height, width), dtype=bool)
+    paths = [reach["path"].copy() for reach in reaches]
+
+    rc.courses_for_reaches(reaches, width, height, land=land, elevation=elevation, meander_scale=0)
+
+    outgoing = trunk["geometry_xy"]
+    incoming = tributary["geometry_xy"]
+    main = dominant["geometry_xy"]
+    assert np.array_equal(incoming[-1], outgoing[0])
+    assert np.array_equal(main[-1], outgoing[0])
+    outgoing_leg = rc._point_along(outgoing, 0.2) - outgoing[0]
+    incoming_leg = incoming[-1] - rc._point_along(incoming[::-1], 0.2)
+    cosine = np.dot(outgoing_leg, incoming_leg) / (np.linalg.norm(outgoing_leg) * np.linalg.norm(incoming_leg))
+    assert 35 <= np.degrees(np.arccos(np.clip(cosine, -1, 1))) <= 45
+    assert np.floor(incoming[-1]).tolist() == [col, row]
+    assert not rc.course_climbs_terrain(incoming, elevation)
+    assert [reach["path"] for reach in reaches] == paths
 
 
 def test_the_saved_routing_walks_back_to_the_channel_and_gives_up_honestly():

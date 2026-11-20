@@ -55,7 +55,8 @@ SAMPLES_PER_CELL = 6
 # three or more rivers meet at one point the smaller tributaries join a
 # little way down the river they feed (``_staggered_joins``).
 # 10: tributaries arrive at a finite angle; the main stem stays tangent.
-GEOMETRY_MODEL_VERSION = 10
+# 11: nearly parallel tributaries aim off the trunk's eased starting tangent.
+GEOMETRY_MODEL_VERSION = 11
 
 #: A tributary's course coming within this many cells of the river it joins
 #: (the reach it flows into, or another feeding it) joins it there.
@@ -66,6 +67,8 @@ JOIN_REACH_CELLS = 1.5
 #: Where three or more rivers meet at one point, each tributary after the
 #: largest two joins this much further down the river they feed, in cells.
 STAR_SPACING_CELLS = 0.35
+#: Leave a five-degree margin for sampled approaches measured under 15°.
+_NEAR_PARALLEL_JOIN_COS = math.cos(math.radians(20.0))
 
 #: The longest course across a lake and down to the reach leaving it, in
 #: routed cells: a long thin lake the map hides is crossed whole (Full seed
@@ -1195,8 +1198,9 @@ def _hermite(p0: np.ndarray, m0: np.ndarray, p1: np.ndarray, m1: np.ndarray,
             + (-2 * t3 + 3 * t2) * p1 + (t3 - t2) * m1)
 
 
-def _confluence_tangent(incoming: Optional[np.ndarray], trunk: Optional[np.ndarray]) -> Optional[np.ndarray]:
-    """A tributary arrives forty degrees off its trunk, from its own side.
+def _confluence_tangent(incoming: Optional[np.ndarray], trunk: Optional[np.ndarray], *,
+                        degrees: float = 40.0) -> Optional[np.ndarray]:
+    """A tributary arrives at an angle off its trunk, from its own side.
 
     Only tributaries use this; the main feeder remains the trunk's smooth
     continuation. An exactly aligned approach has no side to invent.
@@ -1207,7 +1211,7 @@ def _confluence_tangent(incoming: Optional[np.ndarray], trunk: Optional[np.ndarr
     side = float(trunk[0] * incoming[1] - trunk[1] * incoming[0])
     if abs(side) < 1e-9:
         return trunk
-    angle = math.copysign(math.radians(40.0), side)
+    angle = math.copysign(math.radians(degrees), side)
     normal = np.array([-trunk[1], trunk[0]])
     return trunk * math.cos(angle) + normal * math.sin(angle)
 
@@ -1626,9 +1630,22 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
         downstream = by_id.get(int(reach.get("downstream_reach", -1)))
         exit_tangent = (_leg_direction(downstream["path"], width, at_start=True)
                         if downstream is not None and downstream.get("path") is not None else None)
-        if downstream is not None and main_feeder(downstream) is not reach:
-            exit_tangent = _confluence_tangent(
-                _leg_direction(path, width, at_start=False), exit_tangent)
+        if downstream is not None:
+            dominant = main_feeder(downstream)
+            if dominant is not reach:
+                arrival = _leg_direction(path, width, at_start=False)
+                exit_tangent = _confluence_tangent(arrival, exit_tangent)
+                if dominant is not None and exit_tangent is not None:
+                    # The trunk starts in its dominant feeder's direction.
+                    # Only change its neighbour when aiming off the raw leg
+                    # would put that tributary nearly along the eased trunk.
+                    eased = _leg_direction(dominant["path"], width, at_start=False)
+                    if eased is not None and np.dot(exit_tangent, eased) > _NEAR_PARALLEL_JOIN_COS:
+                        # The curved approach still carries some of its own
+                        # turning angle before it reaches this tangent.
+                        angled = _confluence_tangent(arrival, eased, degrees=35.0)
+                        if float(np.dot(angled, eased)) <= _NEAR_PARALLEL_JOIN_COS:
+                            exit_tangent = angled
         feeders = [by_id[int(value)] for value in reach.get("upstream_reaches", []) or []
                    if int(value) in by_id and by_id[int(value)].get("path") is not None]
         entry_tangent = None
