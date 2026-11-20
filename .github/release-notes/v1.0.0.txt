@@ -1023,6 +1023,9 @@ since Delta V16.
 - When Overwrite is the only reason an edit rebuilds the whole world rather
   than the area around it, the rebuild review now says so, so you can untick
   it and rebuild only the area around the edit.
+- Move island previews globe-spanning land without a turn handle. Authored
+  river lines and their carved ground follow an island across the date line,
+  and return when the move is removed.
 - Move island now picks up a long landmass that stretches across every
   longitude without closing into a ring round the world, such as a continent
   whose two ends lie apart across the date line. It moves and turns like any

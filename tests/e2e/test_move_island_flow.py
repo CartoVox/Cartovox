@@ -181,3 +181,68 @@ def test_an_island_is_picked_up_dragged_applied_and_rebuilt(atlas_page):
     window = land[max(0, r - 1):r + 2, [(c - 1) % w, c, (c + 1) % w]]
     assert window.any(), "the island is not at its new place"
     assert land[island].mean() < 0.15, "the old site is still land"
+
+
+def test_wrapping_band_previews_without_a_turn_handle_and_undo_restores_it(atlas_page, tmp_path):
+    """Use the public Sculptor controls with a deterministic longitude-wide field."""
+    import json
+    import struct
+
+    page = atlas_page.page
+
+    def band_field(route):
+        # Keep the world's real view, editor and controls. Supply ground which
+        # has the otherwise rare topology this gesture needs to exercise.
+        response = route.fetch()
+        assert response.ok
+        body = response.body()
+        assert body[:4] == b"CVSF"
+        length, = struct.unpack_from("<I", body, 4)
+        header = json.loads(body[8:8 + length])
+        width, height = header["width"], header["height"]
+        header["below_sea_land"] = []
+        header["protections"] = []
+        lat = 90.0 - (np.arange(height)[:, None] + 0.5) * 180.0 / height
+        lon = -180.0 + (np.arange(width)[None, :] + 0.5) * 360.0 / width
+        edge = 2.0 * np.sin(np.radians(3.0 * lon))
+        field = np.where((lat > 19.0 + edge) & (lat < 31.0 + edge), 450.0, -2500.0)
+        metadata = json.dumps(header).encode()
+        route.fulfill(response=response, body=(
+            b"CVSF" + struct.pack("<I", len(metadata)) + metadata
+            + field.astype("<f4").tobytes()
+        ))
+
+    page.route("**/sculpt-field", band_field)
+    atlas_page.open_fixture_world()
+    atlas_page.wait_for_map_ready()
+    raise_sculptor(page)
+    page.get_by_label("Sculpt tool", exact=True).select_option("move-island")
+    page.wait_for_function("window.mapEditor.live?.ready === true")
+    _hide_controls(page)
+    source, destination = (25.0, 10.0), (4.0, 33.0)
+    start, end = _screen(page, *source), _screen(page, *destination)
+    _on_map(page, start)
+    _on_map(page, end)
+    page.mouse.move(*start)
+    page.mouse.down()
+    page.wait_for_function("window.mapEditor.islandMove?.record?.wraps === true")
+    overlay = page.locator("#sculpt-map-overlay")
+    overlay.locator(".sculpt-island-outline").first.wait_for(state="attached", timeout=5000)
+    assert overlay.locator(".sculpt-turn-handle").count() == 0
+    page.mouse.move(*end, steps=7)
+    page.mouse.up()
+    page.wait_for_function("""() => window.mapEditor.pendingEdits.elevation_nudges
+        .filter(row => row.mode === 'island_move' && row.wraps).length === 1""")
+    page.wait_for_function("""([source, destination]) => {
+      const live = window.mapEditor.live;
+      return live.heightAt(...source) < 0 && live.heightAt(...destination) > 0;
+    }""", arg=[source, destination])
+    page.screenshot(path=str(tmp_path / "band-moved.png"), animations="disabled")
+
+    _show_controls(page)
+    page.locator("#btn-undo-edit").click()
+    page.wait_for_function("""([source, destination]) => {
+      const editor = window.mapEditor;
+      return !editor.pendingEdits.elevation_nudges.some(row => row.mode === 'island_move')
+        && editor.live.heightAt(...source) > 0 && editor.live.heightAt(...destination) < 0;
+    }""", arg=[source, destination])

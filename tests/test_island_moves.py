@@ -178,6 +178,118 @@ def test_places_on_the_island_follow_it_and_come_home_when_it_is_removed(tmp_pat
                (22.0, 39.0)) < 0.05
 
 
+
+def _river_edit(id, points, **extra):
+    lon, lat = points[len(points) // 2]
+    return {"id": id, "domain": "hydrology", "action": "draw", "feature_type": "river",
+            "name": "Pale River", "points": points, "lon": lon, "lat": lat,
+            "geometry": {"type": "Point", "coordinates": [lon, lat]}, **extra}
+
+
+def _carve(id, river):
+    return {"id": id, "mode": "stroke", "tool": "lower", "radius_km": 180.0,
+            "delta_m": 250.0, "strength": 1.0, "source_line_id": river["id"],
+            "lon": river["lon"], "lat": river["lat"],
+            "geometry": {"type": "Point", "coordinates": [river["lon"], river["lat"]]},
+            "path": [{"lon": lon, "lat": lat, "pressure": 1.0}
+                     for lon, lat in river["points"]]}
+
+
+def test_a_named_river_and_pin_cross_the_seam_without_reapplying_an_earlier_carve(tmp_path):
+    from copy import deepcopy
+
+    grid, elevations, island = _world()
+    # Move the test island's source from 40 E to 173.5 E, a whole-cell roll.
+    elevations = np.roll(elevations, 89, axis=1)
+    island = np.roll(island, 89, axis=1)
+    move = _move({"lat": 20, "lon": -174})
+    move.update(source={"lat": 20, "lon": 173.5}, polygon=_outline(lon0=173.5))
+    line = _river_edit("edit_islandriver", [[172.5, 19.0], [173.5, 20.0], [174.5, 21.0]],
+                       replaces={"points": [[172.5, 19.0], [174.5, 20.0]],
+                                 "leaves": {"lon": 172.5, "lat": 19.0},
+                                 "meets": {"lon": 174.5, "lat": 20.0}})
+    original = deepcopy(line)
+    off_island = _river_edit("edit_offriver", [[171.0, 21.0], [140.0, 21.0], [144.0, 22.0]])
+    other = deepcopy(off_island)
+    carve = _carve("edit_islandcarve", line)
+    drawn = deepcopy(carve)
+    other_carve = _carve("edit_offcarve", off_island)
+    unrelated = deepcopy(other_carve)
+    pin = {"name": "Spring", "lon": 173.5, "lat": 20.0}
+    sites = {"sites": {"cities": {"town": [20.0, 173.5], "outside": [21.0, 140.0]}}}
+    edits = {"elevation_nudges": [carve, other_carve, move],
+             "feature_removals": [line, off_island], "custom_pois": [pin]}
+    moved = island_moves.follow(str(tmp_path), edits, sites)
+    transform = island_moves.Placement(island_moves.validate(move))
+    assert all(-180 < lon < -170 for lon, _ in line["points"])
+    for (lon, lat), (old_lon, old_lat) in zip(line["points"], original["points"]):
+        assert (lat, lon) == pytest.approx(transform.forward(old_lat, old_lon), abs=.00006)
+    assert line["geometry"]["coordinates"] == [line["lon"], line["lat"]]
+    for key in ("leaves", "meets"):
+        place = line["replaces"][key]
+        old_place = original["replaces"][key]
+        assert (place["lat"], place["lon"]) == pytest.approx(
+            transform.forward(old_place["lat"], old_place["lon"]), abs=.00006)
+    assert pin["lon"] == pytest.approx(-174.0)
+    assert sites["sites"]["cities"]["town"] == pytest.approx([20.0, -174.0])
+    assert sites["sites"]["cities"]["outside"] == [21.0, 140.0]
+    assert off_island == other and other_carve == unrelated and carve == drawn
+
+    # The carve lives in the source island's ground and crosses with it.
+    # The same ordered replay with no carve is measurably higher on arrival.
+    with_carve = apply_elevation_nudges(grid, elevations, edits["elevation_nudges"])
+    without_carve = apply_elevation_nudges(grid, elevations, [other_carve, move])
+    assert (with_carve[island] <= 0).all()
+    from world.river_inclusion import line_cells
+    assert (with_carve.ravel()[line_cells(line, grid.w, grid.h)] > 0).all()
+    assert (with_carve.ravel()[line_cells(original, grid.w, grid.h)] <= 0).all()
+    destination = (np.abs(grid.lon2d_deg + 174.0) < 5.0) & (np.abs(grid.lat2d_deg - 20.0) < 4)
+    assert float((without_carve - with_carve)[destination].max()) > 50
+    island_moves.write_applied(str(tmp_path), moved)
+    again = deepcopy(edits)
+    island_moves.follow(str(tmp_path), edits, sites)
+    assert edits == again
+
+    # Removing the move returns the registered places and river. The carve
+    # remains an original edit at home, ready to replay there as before.
+    edits["elevation_nudges"].pop()
+    assert island_moves.follow(str(tmp_path), edits, sites) == []
+    np.testing.assert_allclose(line["points"], original["points"], atol=.0002)
+    np.testing.assert_allclose(line["replaces"]["points"], original["replaces"]["points"], atol=.0002)
+    assert carve == drawn and other_carve == unrelated
+    assert pin["lon"] == pytest.approx(173.5)
+    assert sites["sites"]["cities"]["town"] == pytest.approx([20.0, 173.5])
+
+
+def test_a_carve_drawn_after_the_move_follows_adjustment_and_applied_undo(tmp_path):
+    from world.override import save_world_overrides
+
+    old_move = _move({"lat": 20.0, "lon": -179.0})
+    line = _river_edit("edit_laterriver", [[179.0, 19.0], [-179.0, 20.0], [-177.0, 21.0]],
+                       branch={"river": "Pale River", "joins": {"lat": 21.0, "lon": -177.0}})
+    carve = _carve("edit_latercarve", line)
+    after = _move({"lat": 20.0, "lon": 164.0})
+    edits = {"feature_removals": [line], "elevation_nudges": [after, carve]}
+    island_moves.write_applied(str(tmp_path), island_moves.moves([old_move]))
+    adjusted = island_moves.follow(str(tmp_path), edits, None)
+    assert line["lon"] == pytest.approx(164.0)
+    assert carve["lon"] == line["lon"]
+    assert carve["geometry"] == line["geometry"]
+    for node, point in zip(carve["path"], line["points"]):
+        assert [node["lon"], node["lat"]] == point
+        assert node["pressure"] == 1.0
+    assert line["branch"]["joins"] == {"lon": line["points"][-1][0],
+                                       "lat": line["points"][-1][1]}
+
+    island_moves.write_applied(str(tmp_path), adjusted)
+    save_world_overrides(str(tmp_path), edits)
+    edits["elevation_nudges"] = [carve]
+    assert island_moves.follow(str(tmp_path), edits, None) == []
+    assert carve["lon"] == line["lon"] == pytest.approx(40.0)
+    for node, point in zip(carve["path"], line["points"]):
+        assert [node["lon"], node["lat"]] == point
+
+
 def test_a_kept_area_on_the_island_goes_with_it_and_holds_there():
     from world.terrain_protection import TerrainProtection, sculpt_protection_mask
     grid, elevation, island = _world()

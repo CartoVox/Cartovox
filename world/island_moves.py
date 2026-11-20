@@ -559,6 +559,7 @@ def carrier(previous: List[Mapping[str, Any]], current: List[Mapping[str, Any]])
     order = [key for key in before] + [key for key in now if key not in before]
     steps = []
     arrivals = []
+    move_ids = []
     for key in order:
         old, new = before.get(key), now.get(key)
         if old == new:
@@ -568,6 +569,7 @@ def carrier(previous: List[Mapping[str, Any]], current: List[Mapping[str, Any]])
         except ValueError:
             continue
         arrivals.append(new)
+        move_ids.append(key)
     if not steps:
         return None
 
@@ -590,6 +592,7 @@ def carrier(previous: List[Mapping[str, Any]], current: List[Mapping[str, Any]])
 
     # The move each step leaves a carried place on (None: it went home).
     carry.arrivals = arrivals
+    carry.move_ids = move_ids
     return carry
 
 
@@ -631,7 +634,7 @@ def follow(world_dir: str, overrides: Dict[str, Any],
 
     In place: the previous build's name sites (so name continuity, the
     settlements a rebuild holds and the realms' seats find each place where
-    it stands now), the story pins and the built islands on a moved island.
+    it stands now), story pins, built islands and authored lines on the island.
     Returns the moves to record as applied once the rebuild commits.
     """
     current = moves(overrides.get("elevation_nudges") or [])
@@ -689,6 +692,7 @@ def follow(world_dir: str, overrides: Dict[str, Any],
             continue
         carried = [_carry_pair(carry, [point[1], point[0]], riding[0])[0] for point in points]
         operation["points"] = [[point[1], point[0]] for point in carried]
+    _follow_river_lines(world_dir, overrides, carry)
     return current
 
 
@@ -705,6 +709,81 @@ def _drawn_line(operation: Any) -> bool:
     points = operation.get("points")
     return isinstance(points, list) and len(points) >= 2 and all(
         isinstance(point, (list, tuple)) and len(point) >= 2 for point in points)
+
+
+def _follow_river_lines(world_dir, overrides, carry):
+    from .river_inclusion import is_line
+
+    nudges = overrides.get("elevation_nudges") or []
+    lines = [op for op in overrides.get("feature_removals") or [] if is_line(op)]
+    if not lines:
+        return
+    carves = {}
+    for operation in nudges:
+        if operation.get("mode") == "stroke" and operation.get("source_line_id"):
+            carves.setdefault(str(operation["source_line_id"]), []).append(operation)
+    previous_order = {}
+    if carves and any(row is None for row in carry.arrivals):
+        # A removed or disabled move may no longer be in the submitted list.
+        # Its saved position tells us whether that move already carried the cut.
+        from .override import get_world_overrides
+        previous = get_world_overrides(world_dir).get("elevation_nudges") or []
+        previous_order = {op.get("id"): index for index, op in enumerate(previous)}
+    current_order = {op.get("id"): index for index, op in enumerate(nudges)}
+
+    def valid_points(points):
+        return isinstance(points, (list, tuple)) and all(
+            isinstance(point, (list, tuple)) and len(point) >= 2 for point in points)
+
+    def carried_points(points, riding):
+        carried = [_carry_pair(carry, [lat, lon], riding)[0]
+                   for lon, lat, *_ in points]
+        return [[lon, lat] for lat, lon in carried]
+
+    def carry_location(location, riding):
+        if isinstance(location, dict) and "lat" in location and "lon" in location:
+            point, _ = _carry_pair(carry, [location["lat"], location["lon"]], riding)
+            location["lat"], location["lon"] = point
+            geometry = location.get("geometry")
+            if isinstance(geometry, dict) and geometry.get("type") == "Point":
+                geometry["coordinates"] = [point[1], point[0]]
+
+    for line in lines:
+        points = line.get("points") or []
+        if not valid_points(points) or len(points) < 2:
+            continue
+        decisions = [_carry_pair(carry, [lat, lon])[1] for lon, lat, *_ in points]
+        # The whole river rides each move whose footprint covers most of its
+        # vertices. A river touching the island at one end stays in place.
+        riding = [sum(bool(row and row[index]) for row in decisions) * 2 > len(points)
+                  for index in range(len(carry.move_ids))]
+        if not any(riding):
+            continue
+        line["points"] = carried_points(points, riding)
+        carry_location(line, riding)
+        branch = line.get("branch")
+        if isinstance(branch, dict):
+            carry_location(branch.get("joins"), riding)
+        replaces = line.get("replaces")
+        if isinstance(replaces, dict):
+            if valid_points(replaces.get("points")):
+                replaces["points"] = carried_points(replaces["points"], riding)
+            for field in ("leaves", "meets"):
+                carry_location(replaces.get(field), riding)
+        for carve in carves.get(str(line.get("id")), ()):
+            # A cut earlier in edit history is in the island's source ground.
+            # Replaying the move will carry it; changing its path would cut
+            # the destination before the island gets there. Only a later cut
+            # needs its own coordinates updated on adjustment or undo.
+            direct = []
+            for ride, key, arrival in zip(riding, carry.move_ids, carry.arrivals):
+                order = previous_order if arrival is None else current_order
+                carve_at = order.get(carve.get("id"), len(order))
+                direct.append(ride and key in order and order[key] < carve_at)
+            if any(direct):
+                carry_location(carve, direct)
+                for node in carve.get("path") or []:
+                    carry_location(node, direct)
 
 
 def pair_on_islands(groups: Iterable[Mapping[str, Any]], before: Mapping[str, List[float]],

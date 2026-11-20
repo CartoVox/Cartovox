@@ -3250,9 +3250,11 @@ class MapEditor {
       && operation.target.lon === operation.source.lon && !Number(operation.rotation_deg);
     const home = still ? '' : this.pathMarkup(ring(operation.polygon), plate, 'sculpt-island-home');
     const handle = this.islandTurnHandle(operation);
+    const outline = '<g class="sculpt-operation is-move is-selected">'
+      + home + this.pathMarkup(ring(moved), plate, 'sculpt-island-outline');
+    if (!handle) return outline + '</g>';
     const knob = geometry.latLonToPoint(local, handle.lat, handle.lon);
-    return '<g class="sculpt-operation is-move is-selected">'
-      + home + this.pathMarkup(ring(moved), plate, 'sculpt-island-outline')
+    return outline
       + `<line class="sculpt-turn-arm" x1="${centre.x.toFixed(2)}" y1="${centre.y.toFixed(2)}" `
       + `x2="${knob.x.toFixed(2)}" y2="${knob.y.toFixed(2)}"></line>`
       + `<circle class="sculpt-turn-handle" cx="${knob.x.toFixed(2)}" cy="${knob.y.toFixed(2)}" r="8"></circle>`
