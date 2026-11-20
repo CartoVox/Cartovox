@@ -97,7 +97,6 @@ export class CityView extends EventTarget{
   this.furniture={scale:true,compass:true,legend:false,title:false,places:false};
   // The sun's side and whether things cast shadows: every tile and export is drawn so.
   this.light=savedLight();
-  this._sendLight();
   this.legendKeys=[];
   // The names drawn over the tiles: {labels, z, style, generation}, in frame metres.
   this.names=null;this.namesAsked=0;
@@ -113,6 +112,13 @@ export class CityView extends EventTarget{
   });
   this._resize.observe(host);
   if(tools&&typeof document!=='undefined'){ensureStyles();this._tools();}
+ }
+
+ /** Start the tile workers only once there is a city for them to draw. */
+ loadTiles(doc){
+  return this.pool.broadcast('load',{header:doc.header,
+   terrain:{height:doc.terrainFiles.height,water:doc.terrainFiles.water},
+   chunks:Object.fromEntries(doc.chunks),names:doc.names,light:this._tileLight()});
  }
 
  /** Show a document whose tile workers are already loaded with it. */
@@ -162,12 +168,14 @@ export class CityView extends EventTarget{
   this.light={sun,shadows:shadows!==false};
   try{globalThis.localStorage?.setItem(LIGHT_KEY,JSON.stringify(this.light));}catch{/* a full or blocked store just forgets */}
   if(this.sunSelect)this.sunSelect.value=this.light.shadows?String(sun):'none';
-  this._sendLight().then(()=>{this.clearCache();this.requestFrame();});
+  if(this.header)this._sendLight().then(()=>{this.clearCache();this.requestFrame();});
+ }
+ _tileLight(){
+  // The default sun is sent as none, so the tiles are drawn exactly as they always were.
+  return this.light.sun===DEFAULT_LIGHT.sun&&this.light.shadows?null:this.light;
  }
  _sendLight(){
-  // The default sun is sent as none, so the tiles are drawn exactly as they always were.
-  const light=this.light.sun===DEFAULT_LIGHT.sun&&this.light.shadows?null:this.light;
-  return Promise.resolve(this.pool?.broadcast?.('light',{light})).catch(()=>{});
+  return Promise.resolve(this.pool?.broadcast?.('light',{light:this._tileLight()})).catch(()=>{});
  }
  /** Names (names.json) for the open document: every tile worker places its labels again. */
  async setNames(names){
@@ -611,7 +619,7 @@ export class CityView extends EventTarget{
   return {distance:Math.max(1,Math.hypot(b[0]-a[0],b[1]-a[1])),mid:[(a[0]+b[0])/2,(a[1]+b[1])/2]};
  }
  async _pick(sx,sy){
-  if(!this.pool)return;
+  if(!this.header||!this.pool)return;
   const point=this.toFrame(sx,sy);
   try{
    const feature=await this.pool.run('pick',{point,reach:Math.max(1,3*this.mpp)},{priority:10});

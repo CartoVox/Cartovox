@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT
  * CartoVox city tile worker (Delta V15), one of a pool (cartovox-city-pool.js).
  *
- * {action: 'load', payload: {header, terrain: {height, water}, chunks: {id: bytes}, names?}} → {districts}
+ * {action: 'load', payload: {header, terrain: {height, water}, chunks: {id: bytes}, names?, light?}} → {districts}
  * {action: 'update', payload: {districtId, bytes, sha256, header?}} → {district}: one district's chunk
  *   replaced after an edit, regeneration or undo (tiles touching it miss the view's cache by sha256)
  * {action: 'names', payload: {names}}          → {names}: names.json arrived or changed; labels re-placed
@@ -58,6 +58,8 @@ self.onmessage=async event=>{
   }
   if(action==='load'){
    view=loadDocView(payload.header,payload);
+   // Replacements replay this load on a new worker with no previous light.
+   if(Object.hasOwn(payload,'light'))light=payload.light;
    setLight(view,light);
    self.postMessage({id,result:{districts:view.chunks.size}});
    return;

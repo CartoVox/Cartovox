@@ -61,3 +61,62 @@ out({message,after:after.payload});
 """)
     assert result['message'] == 'A city worker stopped.'
     assert result['after'] == 3
+
+
+def test_blank_city_view_defers_workers_until_it_has_a_document():
+    result = run(FAKE + """
+const {CityView}=await import('./web/city-view.js');
+globalThis.document={createElement:()=>({getContext:()=>({}),addEventListener(){},setAttribute(){}})};
+globalThis.ResizeObserver=class{observe(){}};
+Object.defineProperty(globalThis,'localStorage',{value:{
+ getItem:()=>JSON.stringify({sun:90,shadows:false}),setItem(){},
+}});
+const pool=new WorkerPool('tile.js',{size:4,name:'city-tiles'});
+const view=new CityView({appendChild(){}},{pool,tools:false});
+const constructed=started;
+await view._pick(10,10);
+const clickedBlank=started;
+const town={header:{name:'A'},terrainFiles:{height:new Uint8Array(8),water:{}},chunks:new Map()};
+await view.loadTiles(town);
+const loaded=started;
+const initial=pool.replay.map(message=>[message.action,message.payload.light]);
+view.header=town.header;
+view.requestFrame=()=>{};
+view.setLight({sun:180,shadows:true});
+const after=pool.replay.map(message=>[message.action,message.payload.light]);
+pool.terminate();
+out({constructed,clickedBlank,loaded,initial,after});
+""")
+    assert result == {
+        'constructed': 0, 'clickedBlank': 0, 'loaded': 4,
+        'initial': [['load', {'sun': 90, 'shadows': False}]],
+        'after': [['load', {'sun': 90, 'shadows': False}], ['light', {'sun': 180, 'shadows': True}]],
+    }
+
+
+def test_city_tile_worker_draws_the_document_with_the_light_in_its_load():
+    result = run("""
+const generated=await city.generateCity(inputFor(20000,{
+  waterSystem:{version:1,basis:'authored',surface:'river',bearingDeg:30}}));
+const files={header:generated.header,terrain:{
+  height:generated.terrainFiles.height,water:generated.terrainFiles.water},
+  chunks:Object.fromEntries(generated.chunks)};
+const tiles=await import('./web/cartovox-city-tiles.js');
+const projection={area:[-160,-160,160,160],width:400,height:400,style:'plan'};
+const view=tiles.loadDocView(files.header,files);
+const baseline=await tiles.areaSvg(view,projection);
+const light={sun:90,shadows:false};
+tiles.setLight(view,light);
+const expected=await tiles.areaSvg(view,projection);
+const replies=[];
+globalThis.self={postMessage:row=>replies.push(row)};
+await import('./web/city-tile-worker.js');
+await self.onmessage({data:{id:1,action:'load',payload:{...files,light}}});
+await self.onmessage({data:{id:2,action:'svg',payload:projection}});
+await self.onmessage({data:{id:3,action:'load',payload:{...files,light:null}}});
+await self.onmessage({data:{id:4,action:'svg',payload:projection}});
+assert(replies.every(row=>row.result),JSON.stringify(replies.map(row=>row.error)));
+out({changed:expected!==baseline,loaded:replies[1].result.svg===expected,
+     defaultRestored:replies[3].result.svg===baseline});
+""")
+    assert result == {'changed': True, 'loaded': True, 'defaultRestored': True}

@@ -1272,6 +1272,8 @@ since Delta V16.
 - The City builder's toolbar keeps its height from the start: the map's
   style, key, places and export buttons wait, greyed, in their row before
   the first city, so the map no longer jumps down when a city is drawn.
+- City Builder waits until you open or generate a city before starting its
+  map drawing.
 - The City builder gives the map the window, with settings and inspection
   panels you can fold away. Level towns can grow around surveyed blocks,
   river crossings can join two neighbourhoods, and hillside quarters lay

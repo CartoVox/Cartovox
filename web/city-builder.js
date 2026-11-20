@@ -301,7 +301,7 @@ editor.addEventListener('change',async({detail:{patch}})=>{
   if(patch.whole){
    // New ground, a new sheet or a district gone: the tile workers take the city again.
    groundCache=null;
-   await loadTiles(doc);
+   await view.loadTiles(doc);
    view.clearCache();
    view.refresh(doc.header);
   }else if(patch.replaced.length){
@@ -520,12 +520,6 @@ function showScale(){
 }
 view.addEventListener('viewport',showScale);
 
-async function loadTiles(doc){
- const chunks={};
- for(const [id,bytes] of doc.chunks)chunks[id]=bytes;
- await tiles.broadcast('load',{header:doc.header,terrain:{height:doc.terrainFiles.height,water:doc.terrainFiles.water},chunks,names:doc.names});
-}
-
 /** Hand a document to the tile workers and show it. */
 async function show(doc){
  doc={...doc,names:namesTable(doc.names)};
@@ -533,7 +527,7 @@ async function show(doc){
  state.doc=doc;
  state.dirty.clear();state.wholeDirty=false;state.shownTarget=null;
  decoded.clear();groundCache=null;
- await loadTiles(doc);
+ await view.loadTiles(doc);
  node('city-empty').hidden=true;
  editor.open(doc);
  view.open(doc.header);
