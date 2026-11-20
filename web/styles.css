@@ -3201,6 +3201,10 @@ input[type=range]::-moz-range-thumb {
   display: block;
   filter: drop-shadow(0 8px 24px rgba(0,0,0,.55));
 }
+/* At wide fit, the complete tile batch owns the curved edge and its shadow.
+   A preview underneath would add a second copy of every partially covered pixel. */
+#map-viewport:not(.is-panning, .is-zooming) #active-map-img.is-covered-fit-preview { opacity: 0; filter: none; }
+#map-viewport:not(.is-panning, .is-zooming) .map-sharp-layer.is-fit-picture { filter: drop-shadow(0 8px 24px rgba(0,0,0,.55)); }
 /* In WebKit (the macOS app) the plate is its own compositor layer at all
    times. Without it the first frame of every zoom repainted the shadowed
    plate and the sharp tiles over it at the new scale, a 60-100 ms stall on

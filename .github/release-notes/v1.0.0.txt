@@ -547,7 +547,8 @@ since Delta V16.
   including when you zoom in.
 - The Biomes map draws reef and shelf edges as curves, with the water colours
   meeting the shore. Biomes, Natural colour and Languages follow the same
-  inked coastline. The rounded edges of the world stay smooth on large screens.
+  inked coastline. On large screens the curved edge stays smooth when the
+  sharp fit map takes over from its preview.
 - The World map's names are easier to read. Summits are set from 13 px down
   to 11 px by height, and no name on the World map is smaller than 11 px.
   Town names are 12 px and capitals 13 px. Each name sits on a thin halo of

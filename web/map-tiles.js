@@ -38,6 +38,19 @@
     return { level, tiles, offset, width: columns * 512, height: rows * 512, zoom };
   }
 
+  const CURVED_LIMBS = new Set(['equal-earth', 'mollweide', 'robinson']);
+
+  function fullFitCoverage(batch, plate, viewport, projectionId) {
+    if (!CURVED_LIMBS.has(projectionId) || batch.zoom !== 1 || batch.offset
+      || plate.width <= 2048 || batch.width < 4096) return false;
+    const offers = batch.width / 512 * batch.height / 512;
+    if (batch.tiles.length !== offers) return false;
+    // All of the plate must be on screen, up to layout's subpixel rounding.
+    return plate.left >= viewport.left - 1 && plate.top >= viewport.top - 1
+      && plate.left + plate.width <= viewport.left + viewport.width + 1
+      && plate.top + plate.height <= viewport.top + viewport.height + 1;
+  }
+
   // Interface text in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -47,7 +60,7 @@
     const cache = new Map();
     let cacheBytes = 0, layer = null, group = null, token = 0, activeKey = '',
       abort = null, groupOffset = 0, disposed = false, failedRevision = '',
-      failures = 0, retryAt = 0, failedKey = '';
+      failures = 0, retryAt = 0, failedKey = '', groupKey = '', movedCamera = 0, coveringFit = false;
     const node = id => doc.getElementById(id);
     /* A view's tiles that moved to a new revision since the catalogue was
        read (an edit here or in another window), by view: the server sends
@@ -78,10 +91,26 @@
         && view.layout === 'world-map');
     }
 
+    function showOnlyTiles(show) {
+      if (coveringFit === show) return;
+      coveringFit = show;
+      // The preview still provides layout and hit-test coordinates.
+      elements.activeMapImg?.classList?.toggle?.('is-covered-fit-preview', show);
+      layer?.classList?.toggle?.('is-fit-picture', show);
+    }
+
+    function restoreFitPreview() {
+      movedCamera += 1;
+      showOnlyTiles(false);
+    }
+
+    doc.addEventListener?.('cartovox:map-moved', restoreFitPreview);
+
     function clear() {
+      showOnlyTiles(false);
       token++;
       abort?.abort(); abort = null;
-      activeKey = '';
+      activeKey = ''; groupKey = '';
       layer?.remove(); layer = null; group = null;
       state.mapViewportDrawing = null;
       state.mapTilesLost = false;
@@ -89,6 +118,7 @@
 
     function dispose() {
       disposed = true; clear();
+      doc.removeEventListener?.('cartovox:map-moved', restoreFitPreview);
       for (const entry of cache.values()) context.URL.revokeObjectURL(entry.url);
       cache.clear(); cacheBytes = 0;
     }
@@ -255,7 +285,8 @@
         ? { width: image.naturalWidth, height: image.naturalHeight }
         : { width: source.width, height: source.width / (projection?.describe?.(projection?.activeId?.()).aspect || 2) };
       const fitted = geometry.geoRect(imageBox, dimensions.width, dimensions.height, view.geo_frame);
-      const batch = visibleTiles({ plate: fitted, viewport: viewport.getBoundingClientRect(),
+      const viewportBox = viewport.getBoundingClientRect();
+      const batch = visibleTiles({ plate: fitted, viewport: viewportBox,
         zoom: state.mapZoom, dpr: context.devicePixelRatio(),
         centre: projection?.centreLongitude?.() || 0, maxLevel: view.resolution.tiles.max_level });
       // A map with no size on screen yet is still being laid out, which is
@@ -279,6 +310,12 @@
       if (layer.dataset.inkZoom !== String(state.mapZoom || 1)) ink(layer);
       const cap = view.resolution.tiles;
       const revision = revisionOf(view);
+      const projectionId = projection?.activeId?.() || 'equirectangular';
+      const fullFit = fullFitCoverage(batch, fitted, viewportBox, projectionId);
+      const camera = movedCamera;
+      const imageSource = image.currentSrc;
+      const canCover = () => fullFit && camera === movedCamera && state.mapZoom === 1
+        && image.currentSrc === imageSource;
       const sourceUrl = new URL(context.mapViewUrl(view), 'http://atlas.local');
       const params = new URLSearchParams(sourceUrl.search);
       for (const key of Array.from(params.keys())) {
@@ -287,7 +324,7 @@
         if (!['include', 'rivers', 'lakes', 'graticule', 'variant', 'palette', 'season'].includes(key)) params.delete(key);
       }
       params.set('view', view.id); params.set('rev', revision); params.set('level', batch.level);
-      params.set('projection', projection?.activeId?.() || 'equirectangular');
+      params.set('projection', projectionId);
       const urls = batch.tiles.map(tile => {
         const next = new URLSearchParams(params); next.set('x', tile.x); next.set('y', tile.y);
         return `${cap.endpoint}?${next}`;
@@ -297,6 +334,7 @@
       // stay, and it is asked for again once the wait is over.
       if (key === failedKey && Date.now() < retryAt) return true;
       if (activeKey === key) {
+        if (groupKey === key) showOnlyTiles(canCover());
         // Past the finest level a deeper zoom fetches nothing new, but the
         // cells are larger on screen and the honesty line says by how much.
         if (state.mapViewportDrawing && state.mapViewportDrawing.shownZoom !== state.mapZoom) {
@@ -305,6 +343,7 @@
         }
         return true;
       }
+      showOnlyTiles(false);
       activeKey = key;
       const mine = ++token;
       abort?.abort(); abort = new context.AbortController();
@@ -336,7 +375,11 @@
           doc.defaultView?.AtlasMapSharpen?.settlementPlaces(doc, ready, batch.tiles,
             urls.map(url => cache.get(url)?.geography));
         }
-        group = ready; groupOffset = batch.offset;
+        group = ready; groupOffset = batch.offset; groupKey = key;
+        // Two partially covered pixels at the same limb combine to more
+        // coverage than the projected world has. Paint only the decoded
+        // fit tiles where they can replace the complete underlying plate.
+        showOnlyTiles(canCover());
         layer.dataset.inkZoom = String(state.mapZoom || 1);
         layer.dataset.level = batch.level;
         const columns = Number(view.resolution.simulation_dimensions?.width);
@@ -359,6 +402,7 @@
         trim(new Set(urls));
       } catch (error) {
         if (mine !== token || signal.aborted) return true;
+        showOnlyTiles(false);
         abort.abort(); activeKey = ''; state.mapDetailPending = false;
         if (error?.revision && error.revision !== revision) {
           // The tiles on screen stay until the new revision's are ready.
@@ -392,5 +436,5 @@
 
     return Object.freeze({ eligible, render, clear, dispose });
   }
-  return { create, visibleTiles, CACHE_BYTES };
+  return { create, visibleTiles, fullFitCoverage, CACHE_BYTES };
 }));

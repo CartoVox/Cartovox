@@ -337,6 +337,81 @@ def test_visible_tiles_cover_retina_demand_and_wrap_the_seam():
     assert 0 in xs and 2 ** (data['seam']['level'] + 1) - 1 in xs
 
 
+def test_wide_curved_fit_replaces_preview_only_after_complete_decode():
+    module = Path(__file__).parents[1] / "web/map-tiles.js"
+    script = """
+      const {create, fullFitCoverage, visibleTiles} = require(process.argv[1]);
+      function element() {
+        const flags = new Set();
+        return {style: {}, dataset: {}, classList: {
+          toggle(flag, on) { if (on) flags.add(flag); else flags.delete(flag); },
+          contains: flag => flags.has(flag),
+        }, setAttribute() {}, append() {}, appendChild() {}, replaceChildren() {},
+        querySelectorAll: () => [], remove() {}};
+      }
+      const frame = {left: 96, top: 126, width: 2440, height: 1188};
+      const viewport = {left: 72, top: 48, width: 2488, height: 1370};
+      const image = Object.assign(element(), {offsetLeft: frame.left, offsetTop: frame.top,
+        offsetWidth: frame.width, offsetHeight: frame.height, complete: true, naturalWidth: frame.width,
+        naturalHeight: frame.height, currentSrc: '/sheet', getBoundingClientRect: () => frame});
+      const stage = element();
+      const state = {mapZoom: 1};
+      const callbacks = new Map();
+      let finish;
+      const decoded = new Promise(done => { finish = done; });
+      let requests = 0, failing = false;
+      const doc = {
+        getElementById: id => id === 'map-viewport' ? {getBoundingClientRect: () => viewport} : stage,
+        createElement: tag => Object.assign(element(), tag === 'img' ? {decode: () => decoded} : {}),
+        createElementNS: element,
+        addEventListener: (id, fn) => callbacks.set(id, fn),
+        removeEventListener: id => callbacks.delete(id),
+      };
+      const view = {id:'relief', layout:'world-map', resolution:{
+        tiles:{endpoint:'/tile',revision:'r',max_level:8},source_dimensions:{width:720,height:360}}};
+      const noop = () => {};
+      const painter = create({document:doc,state,elements:{activeMapImg:image},mapGeometry:{geoRect:box=>box},
+        projection:{centreLongitude:()=>0,activeId:()=> 'equal-earth'}, currentMapView:()=>view,
+        fetch:async()=>{requests++;return {ok:!failing,blob:async()=>({size:1}),json:async()=>({paths:[],bleed:2})}},
+        URL:{createObjectURL:()=> 'blob:tile',revokeObjectURL:noop}, AbortController,
+        selection:()=> 'auto',devicePixelRatio:()=>1,mapViewUrl:()=>'/sheet',
+        setStatus:noop,hideStatusSoon:noop,updateResolutionBadge:noop,updateDrawingActions:noop,originalScale:()=>1});
+      const cover = () => image.classList.contains('is-covered-fit-preview');
+      (async()=>{
+        const first = painter.render();
+        const pending = cover();
+        callbacks.get('cartovox:map-moved')();
+        finish();
+        await first;
+        const movedWhileDecoding = cover();
+        await painter.render();
+        const fit = cover();
+        const fitRequests = requests;
+        callbacks.get('cartovox:map-moved')();
+        const moved = cover();
+        await painter.render();
+        const fittedAgain = cover();
+        const repeatedRequests = requests - fitRequests;
+        failing = true; view.resolution.tiles.revision = 'new';
+        await painter.render();
+        const failed = cover();
+        painter.dispose();
+        const batch = visibleTiles({plate:frame,viewport,zoom:1,dpr:1});
+        const small = fullFitCoverage(batch,{...frame,width:1400},viewport,'equal-earth');
+        const zoomed = fullFitCoverage({...batch,zoom:2},frame,viewport,'equal-earth');
+        const partial = fullFitCoverage({...batch,tiles:batch.tiles.slice(1)},frame,viewport,'equal-earth');
+        const flat = fullFitCoverage(batch,frame,viewport,'equirectangular');
+        console.log(JSON.stringify({pending,movedWhileDecoding,fit,moved,fittedAgain,repeatedRequests,failed,small,zoomed,partial,flat,
+          listeners:callbacks.size,disposed:cover(),fitRequests}));
+      })().catch(error=>{console.error(error);process.exit(1)});
+    """
+    result = subprocess.run(["node", "-e", script, str(module)], capture_output=True, text=True, check=True)
+    assert json.loads(result.stdout) == {
+        "pending": False, "movedWhileDecoding": False, "fit": True, "moved": False, "fittedAgain": True,
+        "repeatedRequests": 0, "failed": False, "small": False, "zoomed": False,
+        "partial": False, "flat": False, "listeners": 0, "disposed": False, "fitRequests": 64}
+
+
 def test_a_map_not_yet_laid_out_is_unplaced_not_finished():
     """The first request of a busy page can come before the image has a box.
 
