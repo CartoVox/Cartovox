@@ -24,11 +24,11 @@ def test_a_tie_is_drawn_named_and_removed(province_page):
     expect(realms.first).to_be_visible()
     page.locator("#relations-draw").click()
     expect(page.locator("#relations-draw")).to_have_attribute("aria-pressed", "true")
-    first, second = realms.nth(0).locator("circle").bounding_box(), realms.nth(1).locator("circle").bounding_box()
-    page.mouse.move(first["x"] + first["width"] / 2, first["y"] + first["height"] / 2)
-    page.mouse.down()
-    page.mouse.move(second["x"] + second["width"] / 2, second["y"] + second["height"] / 2, steps=6)
-    page.mouse.up()
+    # Draw mode remounts the graph. Resolve the circles at the gesture,
+    # after Playwright has scrolled them into view and checked stability.
+    first = realms.nth(0).locator("circle")
+    second = realms.nth(1).locator("circle")
+    first.drag_to(second)
     page.locator("#relations-pending-label").fill("sworn to")
     page.locator("#relations-pending-save").click()
     expect(page.locator(".relations-drawn [data-relation-id]")).to_have_count(1)

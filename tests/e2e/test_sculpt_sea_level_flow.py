@@ -31,7 +31,15 @@ def test_flatten_to_sea_level_stays_water_across_tool_switches(atlas_page):
         count:window.mapEditor.pendingEdits.elevation_nudges.length};
     }""")
     assert initial['height'] == 0
-    assert initial['colour'][2] > initial['colour'][1] > initial['colour'][0]
+    # Hillshade scales the natural palette's sea-level colour equally in RGB.
+    from world.map_appearance import ramp_stops
+    _, sea = ramp_stops('natural')
+    elevation, shore = sea[-1]
+    assert elevation == initial['height']
+    red, green, blue, alpha = initial['colour']
+    shade = green / shore[1]
+    assert 0.7 <= shade <= 1.2 and alpha == 255
+    assert [red, green, blue] == pytest.approx([channel * shade for channel in shore], abs=1)
     page.locator('#btn-minimize-sculptor').click()
     assert f"{initial['lost']} become sea" in page.locator('#sculpt-preview-summary').inner_text()
 
