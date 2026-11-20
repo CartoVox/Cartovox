@@ -12,6 +12,12 @@ def open_map_classes(legend):
         show.click()
 
 
+def open_species_details(legend):
+    show = legend.get_by_role("button", name="Show what it needs and the plain colours", exact=True)
+    if show.is_visible():
+        show.click()
+
+
 def wait_for_tiled_choice(page, view, key, value, old_group=None):
     """Wait for the selected filter and its decoded map, even on a cache hit."""
     page.wait_for_function("""([oldGroup, view, key, value]) => {

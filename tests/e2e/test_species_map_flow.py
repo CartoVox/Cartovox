@@ -9,6 +9,7 @@ one group, searches "saffron", shows it with Enter, and reads the key.
 
 import numpy as np
 import pytest
+from e2e.browser_helpers import open_species_details
 
 
 pytestmark = pytest.mark.e2e
@@ -59,6 +60,7 @@ def test_species_map_filters_by_group_finds_saffron_and_explains_its_colours(atl
     # The key is beside the map, not only burned into a download.
     key = legend.locator(".map-species-key")
     assert key.is_visible()
+    open_species_details(legend)
     key_text = key.inner_text()
     for words in ("Cannot live", "Marginal", "Thrives", "Ideal", "Plain relief"):
         assert words in key_text, words
@@ -83,6 +85,7 @@ def test_species_map_filters_by_group_finds_saffron_and_explains_its_colours(atl
     _map_shows(page, "saffron")
     card = legend.locator(".map-species-card")
     card.get_by_text("Saffron", exact=True).wait_for()
+    open_species_details(legend)
     card_text = card.inner_text()
     assert "Crops" in card_text and "dry-summer uplands" in card_text
     assert "altitude" in card_text.lower() and "spice" in card_text
