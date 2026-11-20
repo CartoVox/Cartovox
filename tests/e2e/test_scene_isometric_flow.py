@@ -59,21 +59,25 @@ def settled_views(atlas_page, ready, patience=10.0, scene='scene_*'):
                       timeout=patience)
 
 
-def drawn(page, action=None, fog=None):
+def drawn(page, action=None, fog=None, *, lamps=None, captions=None):
     """Do something, then wait for the isometric picture drawn after it.
 
-    For a fog toggle, also require that picture to show the requested fog
-    state; a queued draw from another action cannot satisfy the wait.
+    When a layer is specified, require the completed picture to show that
+    state so a queued draw from another action cannot satisfy the wait.
     Returns the number of pieces in that picture."""
     before = page.locator('#scene-iso-canvas').get_attribute('data-draws') or '0'
     if action:
         action()
+    layers = {name: state for name, state in (
+        ('fog', fog), ('lamps', None if lamps is None else 'shown' if lamps else ''),
+        ('captions', None if captions is None else 'shown' if captions else ''),
+    ) if state is not None}
     page.wait_for_function(
         "wanted => { const c = document.querySelector('#scene-iso-canvas');"
         " return document.querySelector('#scene-iso-status').textContent.startsWith('Drawn')"
         " && Number(c.dataset.draws || 0) > wanted.before"
-        " && (!wanted.checkFog || c.dataset.fog === wanted.fog); }",
-        arg={'before': int(before), 'checkFog': fog is not None, 'fog': fog or ''}, timeout=20000)
+        " && Object.entries(wanted.layers).every(([layer, state]) => c.dataset[layer] === state); }",
+        arg={'before': int(before), 'layers': layers}, timeout=20000)
     return int(page.locator('#scene-iso-canvas').get_attribute('data-pieces'))
 
 
@@ -191,21 +195,21 @@ def test_lamps_captions_a_click_and_the_corner_all_come_through_in_isometric(atl
         page.goto(atlas_page.server.url.rstrip('/') + f'/scene-studio.html?scene={identifier}')
     page.locator('#scene-title').get_by_text('The Crooked Oar', exact=True).wait_for()
     open_scene_sections(page)
-    drawn(page, lambda: page.locator('#scene-view-iso').check())
+    drawn(page, lambda: page.locator('#scene-view-iso').check(), lamps=True, captions=True)
     lit = page.evaluate(PICTURE)
     page.locator('#scene-iso').screenshot(path=str(tmp_path / 'lamps-and-captions.png'))
     # The lamps and the dark: without them the picture is lighter.
-    drawn(page, lambda: page.locator('#scene-iso-lamps').uncheck())
+    drawn(page, lambda: page.locator('#scene-iso-lamps').uncheck(), lamps=False)
     unlit = page.evaluate(PICTURE)
     assert unlit['mean'] > lit['mean'] + 10, (lit, unlit)
     # The captions are lettered on it: without them it is another picture.
-    drawn(page, lambda: page.locator('#scene-iso-captions').uncheck())
+    drawn(page, lambda: page.locator('#scene-iso-captions').uncheck(), captions=False)
     assert page.evaluate(PICTURE)['hash'] != unlit['hash']
-    drawn(page, lambda: page.locator('#scene-iso-captions').check())
+    drawn(page, lambda: page.locator('#scene-iso-captions').check(), captions=True)
     assert page.evaluate(PICTURE)['hash'] == unlit['hash']
 
     # The dark comes through an export at the largest size too.
-    drawn(page, lambda: page.locator('#scene-iso-lamps').check())
+    drawn(page, lambda: page.locator('#scene-iso-lamps').check(), lamps=True)
     page.locator('#scene-iso-size').select_option('8192')
     with page.expect_download(timeout=120000) as download:
         page.locator('#scene-iso-export').click()
@@ -213,7 +217,7 @@ def test_lamps_captions_a_click_and_the_corner_all_come_through_in_isometric(atl
     big = Image.open(path).convert('RGB')
     assert max(big.size) == 8192
     assert page.locator('#scene-iso-export-status').inner_text().startswith('Exported 8,192')
-    drawn(page, lambda: page.locator('#scene-iso-lamps').uncheck())
+    drawn(page, lambda: page.locator('#scene-iso-lamps').uncheck(), lamps=False)
     # A click on the table in the picture selects it in the plan.
     point = page.evaluate("""async () => {
       const iso = window.AtlasSceneIso, canvas = document.querySelector('#scene-iso-canvas');

@@ -203,8 +203,10 @@
         canvas.dataset.pieces = String(model.units.length);
         canvas.dataset.corner = model.corner;
         canvas.dataset.drawnMs = String(Math.round(result.ms));
-        canvas.dataset.draws = String(Number(canvas.dataset.draws || 0) + 1);
         canvas.dataset.fog = model.fog ? 'shown' : '';
+        canvas.dataset.lamps = model.lighting ? 'shown' : '';
+        canvas.dataset.captions = model.captions.length ? 'shown' : '';
+        canvas.dataset.draws = String(Number(canvas.dataset.draws || 0) + 1);
         status.textContent = describe(model, result) + fogged.note;
       } catch (error) {
         status.textContent = t('The isometric view could not be drawn: {error}', {error: error.message});
