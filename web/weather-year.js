@@ -1304,6 +1304,11 @@
         const host = node('weather-year-summary');
         if (!host) return;
         const data = year.events;
+        const note = node('weather-year-extremes-note');
+        if (note) {
+          note.textContent = say(data?.extremes?.i18n?.note, data?.extremes?.note || '');
+          note.hidden = !note.textContent;
+        }
         if (!data) { host.textContent = ''; return; }
         const total = data.summary || {};
         const character = data.character || {};
@@ -2112,6 +2117,12 @@
         observatory?.init();
         listen(doc, 'visibilitychange', () => {
           if (doc.hidden) { pause(); stopAnimation(); } else startAnimation();
+        });
+        listen(win, 'atlas:interface-language-changed', () => {
+          if (panel.classList.contains('hidden')) return;
+          renderLegend();
+          renderSummary();
+          renderLog();
         });
         listen(node('btn-sky-observatory'), 'click', () => {pause();stopAnimation();observatory?.open();});
         // Day and night has its own Tools button: people looked for it there,

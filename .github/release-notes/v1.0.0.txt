@@ -1700,3 +1700,4 @@ since Delta V16.
 - Cold map views reuse the saved ground, and City Builder starts the terrain and district reads together when you open a saved city.
 - Classifying the surface of a disc or region uses less working memory.
 - Campaign dates, City Builder controls, and title-based assistive labels update when you change the interface language.
+- Weather Year explains how heatwaves, gusts and the polar vortex are estimated from the world’s saved seasons.
