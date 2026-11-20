@@ -114,6 +114,14 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
   #campaign-invitation .campaign-export-options { left:0; right:auto; }
 }
 }
+@media (min-width: 621px) {
+@layer theme {
+  /* Cinzel's line metrics extend beyond the standard Atlas heading line at 125%. */
+  :root[data-text-scale="1.25"]:is([data-app-theme="atlas-dark"], [data-app-theme="atlas-light"]) #app #campaign-title {
+    line-height: 1.4;
+  }
+}
+}
 /* GM table authoring stays in the campaign sidebar, outside the map image. */
 @layer components {
 #campaign-roll-tables > :not(summary) { margin: 0 10px 10px; }
