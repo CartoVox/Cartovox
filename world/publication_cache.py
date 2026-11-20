@@ -123,7 +123,7 @@ class ResultMemo:
         except (OSError, ValueError, AttributeError, RecursionError):
             pass
 
-    def get(self, key):
+    def get(self, key, *, accept=None):
         record = self.next.get(key, self.old.get(key))
         if isinstance(record, dict) and set(record) == {'value', 'digest'}:
             value = record['value']
@@ -131,7 +131,7 @@ class ResultMemo:
                 intact = record['digest'] == _receipt(self.identity, key, value)
             except (ValueError, RecursionError):
                 intact = False
-            if intact:
+            if intact and (accept is None or accept(value)):
                 self._keep(key, record)
                 self.hits += 1
                 return copy.deepcopy(value)

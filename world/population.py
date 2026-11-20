@@ -91,7 +91,7 @@ def province_residents(world, ground, residents, provinces):
     return {str(row['id']): float(total[index]) for index, row in enumerate(rows)}
 
 
-def world_reference(world, provinces=None):
+def world_reference(world, provinces=None, *, flood_memo=None):
     """Realm reference residents from exactly the ground used to start history.
 
     The fingerprint identifies the population calculation's input snapshot;
@@ -110,7 +110,7 @@ def world_reference(world, provinces=None):
         return {'version': 1, 'method': 'no_inhabitable_ground', 'units': 'reference residents',
                 'realms': {}, 'reference_residents': 0., 'model': dict(MODEL),
                 'source_fingerprint': source_fingerprint(world)}
-    ground = build_ground(world, int(seed))
+    ground = build_ground(world, int(seed), flood_memo=flood_memo)
     residents, evidence = reference_population(ground)
     out = {'version': 1, 'method': 'shared_history_reference', 'units': 'reference residents',
            'source_fingerprint': source_fingerprint(world), 'ground_version': ground.evidence['version'],
@@ -228,7 +228,7 @@ def saved_provinces(world_dir):
     return raster, list(geometry.get('provinces') or [])
 
 
-def saved_reference(world_dir, summary, lore):
+def saved_reference(world_dir, summary, lore, *, flood_memo=None):
     """Refresh from saved ground; missing optional archives retain a labelled snapshot."""
     from pathlib import Path
     from copy import deepcopy
@@ -250,6 +250,11 @@ def saved_reference(world_dir, summary, lore):
         # A world saved without realm owners cannot recompute residents;
         # keep its labelled snapshot rather than block a lore or name edit.
         return saved_snapshot('saved reference; archive has no realm owners to recompute from')
+    if flood_memo is not None:
+        state = read_world(world_dir, summary=summary, lore=lore)
+        if state.get('seed') is None:
+            return None
+        return world_reference(state, saved_provinces(world_dir), flood_memo=flood_memo)
     # A lore save changes no ground: the reference residents come out as
     # last time, so the same inputs are not grown from the ground again.
     # The fingerprint covers the ground, towns, owners and routes; the stamps

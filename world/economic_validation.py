@@ -6,6 +6,7 @@ production, transport capacity, demand or historical economic activity.
 from __future__ import annotations
 
 import copy
+import json
 from pathlib import Path
 
 from .economic_facts import resource_views
@@ -14,15 +15,45 @@ from .manifest import load_json
 from .species_ranges import saved_radius_km
 from .lore_status import field_status
 from .market_transport import connections, saved_records
-from .markets import GOODS, REACH_KM, MARKET_RULES_VERSION, _craft_markets, reckon
+from .markets import GOODS, REACH_KM, MARKET_RULES_VERSION, _craft_markets, _reckon
 
 
-def check_saved_economy(world_dir):
+def _goods_from_saved_habitat(row, evidence, *, memo, **flags):
+    """Share only a previous validator's independent habitat calculation."""
+    from .markets import goods_at, own_goods
+    from .publication_cache import input_digest
+    if memo is None:
+        return goods_at(row, evidence, **flags)
+    # Preserve dictionary order for tie-breaking and exact evidence output.
+    # Own goods are contextual, so read them here inside world_goods().
+    try:
+        text = json.dumps((row, evidence, flags, own_goods()), ensure_ascii=False, allow_nan=False)
+    except (TypeError, ValueError, RecursionError):
+        return goods_at(row, evidence, **flags)
+    key = input_digest(text)
+
+    def valid(value):
+        return (isinstance(value, list) and len(value) == 2
+                and isinstance(value[0], list) and all(isinstance(good, str) for good in value[0])
+                and isinstance(value[1], dict) and all(isinstance(reason, dict) for reason in value[1].values()))
+
+    held = memo.get(key, accept=valid)
+    if held is not None:
+        return tuple(held)
+    result = goods_at(row, evidence, **flags)
+    memo.put(key, list(result))
+    return result
+
+
+def check_saved_economy(world_dir, *, local=False):
+    from functools import partial
+    from .publication_cache import ResultMemo
     from .scientific_validation import InvariantResult
 
     root = Path(world_dir)
     issues, missing = [], []
     counts = {"markets": 0, "priced_connections": 0}
+    habitat_memo = ResultMemo(root, "check-market-habitats") if local else None
 
     def read(name):
         return load_json(root / name)
@@ -56,7 +87,8 @@ def check_saved_economy(world_dir):
         summary = read("world_summary.json") if config.get("save_json", True) else None
         source = read("transport_source.json") if (root / "transport_source.json").exists() else {}
         names = summary.get("names", {}) if summary is not None else source.get("names", {})
-        access = connections(saved_records(root, names), [row["settlement"] for row in markets], REACH_KM)
+        transport = saved_records(root, names)
+        access = connections(transport, [row["settlement"] for row in markets], REACH_KM)
         if access is None:
             missing.append("recorded transport source; legacy straight-line proxy retained")
         from .lore_override import get_lore_overrides
@@ -68,7 +100,8 @@ def check_saved_economy(world_dir):
             # output row whose total and contributor list were edited together.
             fresh_rows = generated(lore, summary, memberships, names, radius,
                                    world_dir=str(root) if config.get("save_npz", True) else None,
-                                   transport=saved_records(root, names))
+                                   transport=transport,
+                                   _validation_goods=partial(_goods_from_saved_habitat, memo=habitat_memo))
             fresh_by_id = {row["id"]: row for row in fresh_rows}
             if set(fresh_by_id) != {row["id"] for row in markets}:
                 issues.append("Markets disagree with their recorded realm seats and settlements")
@@ -129,7 +162,7 @@ def check_saved_economy(world_dir):
         expected = copy.deepcopy(markets)
         _craft_markets(expected, radius)
         # Ordered by the counts the text was written with (markets.held_counts).
-        reckon(expected, radius, (lore.get("market_counts") or {}).get("markets"))
+        _reckon(expected, radius, (lore.get("market_counts") or {}).get("markets"))
         for actual, fresh in zip(markets, expected):
             for field in ("supply", "prices", "sells", "staples", "buys"):
                 if actual.get(field) != fresh.get(field):
@@ -145,6 +178,8 @@ def check_saved_economy(world_dir):
                     issues.append(f"Summary {field} disagrees with saved lore")
     except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError) as error:
         issues.append(f"Economic evidence could not be read: {type(error).__name__}: {error}")
+    if habitat_memo is not None and not issues and not missing and habitat_memo.next != habitat_memo.old:
+        habitat_memo.save()
     return InvariantResult("lore.economic_evidence", "error" if issues else "warning" if missing else "pass",
                            "Economic claims disagree with saved evidence" if issues else
                            "Market views agree; some evidence is unavailable" if missing else

@@ -3969,6 +3969,7 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
         # it: 402 MiB at their height on a Quick world (seed 20260914), about
         # 1,600 bytes a cell.
         checks = _drawn_beside(ctx, publication_checks, out_dir,
+                               local=getattr(ctx, "local_influence", None) is not None,
                                room=int(cfg.width) * int(cfg.height) * 1600)
     # The two checkpoints are written side by side (world/stage_checkpoint.py).
     why_not, ground_not = stage_checkpoint.save_both(ctx, sim, simulation_kept, terrain_kept)

@@ -486,6 +486,75 @@ def test_saved_market_contradictions_fail_the_publication_check(saved_economy, c
     assert result.status == "error", result
 
 
+
+def test_local_market_validation_keeps_only_independently_checked_habitats(tmp_path, monkeypatch):
+    from tests.professionalization_world import build_professionalization_world
+    from world import economic_validation, goods, market_transport
+    from world.lore_override import reapply_to_world
+    from world.publication_cache import _receipt
+
+    root = build_professionalization_world(tmp_path)
+    habitats = root / "test-habitats.json"
+    habitats.write_text(json.dumps({"C1": {"wheat": .8}, "s1": {"barley": .8}}))
+
+    def read_ground(world_dir, places, **_kwargs):
+        fields = json.loads(habitats.read_text())
+        return {"species_known": True, "sea_known": True, "deposits_known": True,
+                "places": {key: {"species": fields.get(key, {})} for key in places},
+                "evidence": {"deposit_rules_version": markets_deposit_rules, "missing": []}}
+
+    from world.deposits import RULES_VERSION as markets_deposit_rules
+    monkeypatch.setattr(goods, "read", read_ground)
+    monkeypatch.setattr(market_transport, "saved_records", lambda *_: [])
+    monkeypatch.setattr(economic_validation, "saved_records", market_transport.saved_records)
+    reapply_to_world(str(root))
+    check = economic_validation.check_saved_economy
+    expected = check(root).to_dict()
+    assert expected["status"] == "pass", expected
+
+    produce, calls = markets.goods_at, []
+
+    def count(row, evidence, **flags):
+        calls.append(evidence.get("species"))
+        return produce(row, evidence, **flags)
+
+    monkeypatch.setattr(markets, "goods_at", count)
+    assert check(root, local=True).to_dict() == expected
+    cold = len(calls)
+    assert cold >= 2
+    calls.clear()
+    assert check(root, local=True).to_dict() == expected
+    assert calls == []
+
+    cache = root / ".stage-cache" / "check-market-habitats.json"
+    data = json.loads(cache.read_text())
+    key, record = next(iter(data["entries"].items()))
+    record["value"][0] = 27
+    record["digest"] = _receipt(data["identity"], key, record["value"])
+    cache.write_text(json.dumps(data))
+    assert check(root, local=True).to_dict() == expected
+    assert len(calls) == 1
+
+    path = root / "world_lore.json"
+    original = path.read_text()
+    lore = json.loads(original)
+    for rows in (list(reversed(lore["markets"])), lore["markets"][1:],
+                 [{**lore["markets"][0], "added": ["iron"]}, *lore["markets"][1:]]):
+        path.write_text(json.dumps({**lore, "markets": rows}))
+        calls.clear()
+        actual = check(root, local=True).to_dict()
+        assert calls == []
+        assert actual == check(root).to_dict()
+        assert actual["status"] == "error"
+    path.write_text(original)
+    habitats.write_text(json.dumps({"C1": {"wheat": .8}, "s1": {"grape": .9}}))
+    calls.clear()
+    actual = check(root, local=True).to_dict()
+    assert calls == [{"grape": .9}]
+    assert actual == check(root).to_dict()
+    assert actual["status"] == "error"
+    assert "source settlements and ground" in str(actual)
+
 def test_ground_evidence_ignores_folder_and_workers_but_not_planet_radius(saved_economy):
     lore_path = saved_economy / "world_lore.json"
     config_path = saved_economy / "world_config.json"

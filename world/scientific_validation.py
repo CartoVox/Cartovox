@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
 VALIDATION_SCHEMA_VERSION = 2
 _PUBLISHING_CHECKS = ContextVar('publishing_field_checks', default=False)
+_LOCAL_CHECKS = ContextVar('publishing_local_entity_checks', default=False)
 SIMULATION_STATE_FILES = (
     "world_data.npz", "world_config.json", "hydrology_graph.json",
     "tectonic_provenance.json", "orbital_provenance.json",
@@ -1462,17 +1463,22 @@ def _json_check(path: Path, checker) -> InvariantResult:
 SHARED_CHECK_DOCUMENTS = ("world_summary.json", "hydrology_graph.json")
 
 
-def publication_checks(world_dir: Path | str) -> dict[str, Any]:
+def publication_checks(world_dir: Path | str, *, local: bool = False) -> dict[str, Any]:
     """Validate during publication, which may refresh disposable field results.
+
+    An actual local rebuild can also reuse independently checked exact
+    entity partitions. Whole builds and explicit audits run the full checks.
 
     Ordinary inspection remains read-only, even if no cache exists. Keep the
     public validator as the shared boundary for diagnostics and failure hooks.
     Context-local permission cannot leak into concurrent inspection requests.
     """
     token = _PUBLISHING_CHECKS.set(True)
+    local_token = _LOCAL_CHECKS.set(local)
     try:
         return validate_saved_world(world_dir)
     finally:
+        _LOCAL_CHECKS.reset(local_token)
         _PUBLISHING_CHECKS.reset(token)
 
 
@@ -1616,9 +1622,9 @@ def _validate_saved_world(world_dir: Path | str) -> dict[str, Any]:
         from .lore_evidence import check_saved_lore
         checks.append(check_saved_lore(root))
         from .economic_validation import check_saved_economy
-        checks.append(check_saved_economy(root))
+        checks.append(check_saved_economy(root, local=_LOCAL_CHECKS.get()))
         from .military_validation import check_saved_military
-        checks.append(check_saved_military(root))
+        checks.append(check_saved_military(root, local=_LOCAL_CHECKS.get()))
     payload = report["checks"] + [result.to_dict() for result in checks]
     errors = [row for row in payload if row["status"] == "error"]
     physical = [row for row in errors
