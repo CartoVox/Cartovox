@@ -201,11 +201,16 @@ def test_world_and_lore_names_are_optional_drafts_with_preferences(atlas_page):
     first.get_by_role("button", name="Put in name field").click()
     expect(page.locator("#le-world-name")).to_have_value(chosen)
     assert json.loads((world / "world_lore.json").read_text())["world_name"] == old_name
-    page.locator("#le-apply-world-name").click()
+    with page.expect_response(lambda reply: reply.url.endswith("/lore_overrides")
+                              and reply.request.method == "PATCH") as saved:
+        page.locator("#le-apply-world-name").click()
+    assert saved.value.ok
+    receipt = saved.value.json()
     expect(page.locator("#lore-editor-status")).to_contain_text("saved & reapplied")
-    # Its folder followed the new name (world/world_move.py).
+    # Its folder followed the new name, and that canon save owns the redraw.
     page.wait_for_function("old => state.activeWorldId !== old", arg=WORLD_ID)
     world = atlas_page.world_dir_now()
+    assert receipt["folder"]["world_id"] == receipt["atlas_label_job"] == world.name
     assert json.loads((world / "world_lore.json").read_text())["world_name"] == chosen
     atlas_page.finish_label_refresh()
 
