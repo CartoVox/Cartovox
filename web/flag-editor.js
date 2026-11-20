@@ -44,7 +44,13 @@
           <p id="le-flag-status" class="side-note realm-design-status" role="status"></p>
         </div></div>`;
       host.after(group);group.addEventListener('toggle',()=>{if(group.open)load();});
-      node('btn-open-flags')?.addEventListener('click',()=>{node('lore-editor').open=true;group.open=true;group.scrollIntoView({block:'start'});load();});
+      node('btn-open-flags')?.addEventListener('click',()=>{
+        group.dispatchEvent(new Event('atlas:lore-section-request', {bubbles:true}));
+        node('lore-editor').open=true;
+        group.open=true;
+        group.scrollIntoView({block:'start'});
+        load();
+      });
       group.addEventListener('input',event=>{if(event.target.matches('input,select')&&event.target.id!=='le-flag-realm-select')preview();});
       node('le-flag-realm-select').addEventListener('change',()=>{node('le-realm-select').value=node('le-flag-realm-select').value;node('le-realm-select').dispatchEvent(new Event('change',{bubbles:true}));});
       node('le-realm-select').addEventListener('change',()=>{if(group.open)load();});

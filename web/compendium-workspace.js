@@ -251,6 +251,13 @@
       function headSize() {
         if (head.offsetHeight) body.style.setProperty('--lore-desk-head-h', head.offsetHeight + 'px');
       }
+      // A tool shortcut selects its section before opening the shared editor.
+      // Native details toggle events arrive later than visibility observers.
+      body.addEventListener('atlas:lore-section-request', event => {
+        const section = event.target;
+        if (!targets.has(section.id)) syncSections();
+        if (targets.get(section.id) === section) showSection(section);
+      });
       jump.addEventListener('change', () => {
         const section = targets.get(jump.value);
         if (!section) return;
