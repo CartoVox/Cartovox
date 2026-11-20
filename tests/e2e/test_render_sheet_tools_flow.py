@@ -21,10 +21,18 @@ def test_paper_blend_drag_and_history(atlas_page):
     assert 'paper' in shown and 'scene' not in shown
 
     reach(page, '#btn-render-preview').click()
-    page.locator('.render-furniture-handle[data-furniture-handle="compass"]').wait_for(state='attached')
-    reach(page, '#btn-render-preview-large').click()
     stage = page.locator('#render-preview-stage')
+    # The preview can open beside the panel on its own. In that layout the
+    # dock button is hidden because the picture is already on the stage.
+    page.locator('#render-preview-stage:visible, #btn-render-preview-large:visible').first.wait_for()
+    if stage.is_hidden():
+        reach(page, '#btn-render-preview-large').click()
     stage.wait_for(state='visible')
+    page.wait_for_function("""() => {
+      const stage = document.querySelector('#render-preview-stage:not([hidden])');
+      const image = stage?.querySelector('#render-preview-img');
+      return image?.complete && image.naturalWidth > 0;
+    }""")
     handle = stage.locator('.render-furniture-handle[data-furniture-handle="compass"]')
     handle.wait_for(state='visible')
     frame = stage.locator('#render-furniture-handles').bounding_box()
