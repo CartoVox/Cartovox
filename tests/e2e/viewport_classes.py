@@ -171,6 +171,7 @@ LAYOUT = frozenset({
     "test_map_town_plans_flow.py",
     "test_map_views_toolbar_flow.py",
     "test_measure_instruments_flow.py",
+    "test_modal_focus_flow.py",
     "test_mountain_guide_flow.py",
     "test_move_island_flow.py",
     "test_nations_flow.py",
@@ -252,6 +253,7 @@ LAYOUT = frozenset({
     "test_world_authoring_flow.py",
     "test_world_data_views_flow.py",
     "test_world_rules_flow.py",
+    "test_world_setup_feedback_flow.py",
     "test_world_switcher_everywhere.py",
     "test_world_tool_readings.py",
     "test_write_flow.py",
@@ -473,7 +475,6 @@ LOGIC = frozenset({
     "test_mention_menu_flow.py",
     "test_merak_import_flow.py",
     "test_migration_feedback_flow.py",
-    "test_modal_focus_flow.py",
     "test_more_arms_flow.py",
     "test_muted_coastline_import_flow.py",
     "test_name_by_meaning_flow.py",
@@ -645,7 +646,6 @@ LOGIC = frozenset({
     "test_world_open_once_flow.py",
     "test_world_opens_fresh_flow.py",
     "test_world_scene_import_flow.py",
-    "test_world_setup_feedback_flow.py",
     "test_writers_tongues_flow.py",
 })
 
