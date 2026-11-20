@@ -470,6 +470,9 @@ since Delta V16.
   the requested version is ready again. Tiles also follow a world when
   it is renamed, including during undo and redo.
 
+- Tributaries that nearly followed the main river now meet it at a clearer
+  angle where the ground allows.
+
 - Continent relief maps draw smoother shores as you zoom in. The coastline
   follows the edge between the painted land and sea even on finer maps.
 
