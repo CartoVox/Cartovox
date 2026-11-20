@@ -7,6 +7,7 @@ from playwright.sync_api import expect
 
 from professionalization_world import build_professionalization_world
 from world import offline_web_map
+from tests.e2e.feature_baselines import compare_feature_page
 
 pytestmark = pytest.mark.e2e
 
@@ -37,6 +38,7 @@ def test_extracted_web_map_uses_only_its_own_folder(tmp_path, browser_engine, mo
             .every(img => img.complete && img.naturalWidth && img.src.includes('/biomes/'))""")
         assert not errors
         assert requests and all(url.startswith(folder.as_uri() + "/") for url in requests)
+        compare_feature_page(page, "offline-web-map")
 
     with browser_engine.new_context(offline=True, color_scheme="light",
                                     viewport={"width": 390, "height": 844}) as context:

@@ -5,6 +5,8 @@ from playwright.sync_api import expect
 from e2e.clipped_text import format_rows, scan
 from test_standalone_scene_flow import navigating
 
+from tests.e2e.feature_baselines import compare_feature
+
 pytestmark = pytest.mark.e2e
 
 
@@ -52,6 +54,7 @@ def test_campaign_and_city_language_changes_keep_open_fields(atlas_page, tmp_pat
     expect(preset).to_have_text("Bourg")
     page.locator("#city-name").fill("Duskfall")
     page.screenshot(path=tmp_path / "city-fr.png")
+    compare_feature(atlas_page, "city-builder-fr")
     page.evaluate("window.__atlasInterfaceLanguage.set('en')")
     expect(preset).to_have_text("Market town")
     expect(page.locator("#city-name")).to_have_value("Duskfall")

@@ -17,6 +17,8 @@ import pytest
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from tests.e2e.map_shell import choose_view, press, GRID
 
+from tests.e2e.feature_baselines import compare_feature
+
 pytestmark = pytest.mark.e2e
 
 #: Where the journey's pictures go when asked for (the lead's review).
@@ -203,6 +205,7 @@ def _journey(atlas_page, monkeypatch):
     choose_view(page, "natural_colour")
     _stage_ready(page, "natural_colour")
     _shot(page, "03-disc-natural")
+    compare_feature(atlas_page, "world-disc-natural", locator=page.locator("#continent-stage"))
 
     # Day and night is drawn on the disc: under a sun over the hub it is
     # always day, and the explorer says so beside the disc's own picture.

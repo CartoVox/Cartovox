@@ -1,5 +1,7 @@
 """V11 sky instruments remain legible and steady while their data changes."""
 import json
+from tests.e2e.feature_baselines import compare_feature
+
 import pytest
 from playwright.sync_api import expect
 from test_planet_observatory_flow import _open
@@ -218,9 +220,11 @@ def test_sky_shows_seeded_stream_peaks_and_largest_crater(atlas_page, tmp_path):
     stream.locator('summary').click()
     expect(stream).to_contain_text('Radiant altitude')
     stream.locator('..').screenshot(path=str(tmp_path/'stream.png'))
+    compare_feature(atlas_page, "observatory-meteor-stream", locator=report)
     page.locator('#sky-layer').select_option('craters')
     craters = report.locator('[data-sky-reading="impacts"]')
     expect(craters).to_be_visible()
     craters.locator('summary').click()
     expect(craters).to_contain_text('Largest crater’s remaining bowl depth')
     craters.locator('..').screenshot(path=str(tmp_path/'craters.png'))
+    compare_feature(atlas_page, "observatory-impact-history", locator=report)

@@ -19,6 +19,8 @@ import pytest
 from test_built_island_flow import _hide_controls, _on_map, _open_sea, _screen, _show_controls
 from test_sculpt_protection_flow import raise_sculptor
 
+from tests.e2e.feature_baselines import compare_feature
+
 pytestmark = pytest.mark.e2e
 
 WORLD_ID = "world_move_island_journey"
@@ -245,6 +247,7 @@ def test_wrapping_band_previews_without_a_turn_handle_and_undo_restores_it(atlas
       return live.heightAt(...source) < 0 && live.heightAt(...destination) > 0;
     }""", arg=[source, destination])
     page.screenshot(path=str(tmp_path / "band-moved.png"), animations="disabled")
+    compare_feature(atlas_page, "world-seam-island-move")
 
     _show_controls(page)
     page.locator("#btn-undo-edit").click()

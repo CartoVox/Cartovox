@@ -6,6 +6,8 @@ from playwright.sync_api import expect
 
 from tests.e2e.test_v082_flow import open_create
 
+from tests.e2e.feature_baselines import compare_feature
+
 pytestmark = pytest.mark.e2e
 
 
@@ -82,6 +84,8 @@ def test_strait_selection_uses_real_sketch_and_shortlist_masks(atlas_page, tmp_p
     page.locator("#candidate-strait-trace").uncheck()
     expect(view).to_have_attribute("src", payload["build"]["picture"])
     expect(page.locator("#candidate-strait-trace-note")).to_be_hidden()
+    view.evaluate("(image) => image.decode()")
+    compare_feature(atlas_page, "create-native-strait", locator=page.locator("#candidate-strait-results"))
     page.locator("#candidate-strait-results").screenshot(path=str(tmp_path / "native.png"))
     page.keyboard.press("Escape")
     expect(page.locator("#candidate-strait-dialog")).to_be_hidden()

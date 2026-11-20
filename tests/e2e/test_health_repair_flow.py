@@ -21,6 +21,8 @@ import pytest
 
 from e2e.browser_helpers import wait_for_saved
 
+from tests.e2e.feature_baselines import compare_feature
+
 pytestmark = pytest.mark.e2e
 
 WORLD_ID = "world_health_repair_journey"
@@ -134,6 +136,7 @@ def test_a_warning_is_shown_on_the_map_and_its_repair_previewed_discarded_and_ap
     assert page.evaluate("window.mapEditor.live.summary().affected_cells") > 0
     _assert_nothing_clipped(page, "#sculpt-health-repair")
     page.screenshot(path=str(tmp_path / "repair-preview.png"))
+    compare_feature(atlas_page, "world-basin-repair", locator=card)
     assert _hashes(world_dir) == before
 
     # Discard takes the stroke away; Undo would bring it back.
@@ -261,6 +264,7 @@ def test_warning_comparisons_measure_the_rebuilt_copy_and_restore_the_world(atla
     assert biome_report["elevation_cells"] == 0
     assert biome_report["biome_cells"] > 0
     expect(biome).to_contain_text("Isolated biome cells")
+    compare_feature(atlas_page, "world-warning-repair-comparison", locator=biome)
     with np.load(world_dir / "world_data.npz") as saved:
         np.testing.assert_array_equal(saved["elevation"], heights)
     biome.locator('p').filter(has_text="Exact footprint").first.screenshot(path=str(tmp_path / "biome-footprint.png"))

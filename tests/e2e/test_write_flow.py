@@ -23,6 +23,8 @@ from e2e.browser_helpers import open_manuscript_panel as open_panel
 from e2e.clipped_text import format_rows, scan
 from tests.test_scrivener_import import _scrivener3_project, _zip
 
+from tests.e2e.feature_baselines import compare_feature
+
 pytestmark = pytest.mark.e2e
 
 
@@ -1102,6 +1104,9 @@ def test_scene_journey_matches_checks_travel_and_keeps_its_mode(atlas_page):
         issue = page.locator('#manuscript-checks-body .ms-check-travel')
         expect(issue).to_have_count(1,timeout=20_000)
         expect(issue).to_contain_text('relay courier')
+        calendar = page.locator(".ms-journey-calendar")
+        expect(calendar.locator("[data-journey-first]")).to_contain_text("First impossible arrival")
+        compare_feature(atlas_page, "manuscript-journey-calendar", locator=calendar)
         with page.expect_response(lambda response:'/travel/route' in response.url) as response:
             issue.locator('[data-check-route]').click()
         solved = response.value.json()

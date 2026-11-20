@@ -246,6 +246,7 @@ LAYOUT = frozenset({
     "test_v11_rebuild_reference_flow.py",
     "test_vector_editing_flow.py",
     "test_version_update_flow.py",
+    "test_round_feature_baselines.py",
     "test_visual_baselines.py",
     "test_visual_consistency_flow.py",
     "test_vtt_maps_flow.py",

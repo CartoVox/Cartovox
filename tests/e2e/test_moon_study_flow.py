@@ -4,6 +4,8 @@ import json
 import pytest
 from playwright.sync_api import expect
 
+from tests.e2e.feature_baselines import compare_feature
+
 pytestmark = pytest.mark.e2e
 
 
@@ -47,5 +49,6 @@ def test_the_planetarium_studies_a_giant_hosts_saved_moons(atlas_page, tmp_path)
     expect(page.locator("#sky-study-results")).to_contain_text("Ash")
     expect(page.locator("#sky-study-results")).to_contain_text("Host climate inputs")
     expect(page.locator("#sky-study-results")).to_contain_text("Earth days")
+    compare_feature(atlas_page, "world-moon-study", locator=page.locator("#sky-moon-study"))
     page.locator("#sky-moon-study").screenshot(path=tmp_path / "moon-study-after.png")
     assert archive.read_bytes() == before

@@ -8,6 +8,8 @@ from playwright.sync_api import expect
 from world.campaign import update_campaigns
 from world.campaign_invite import catchup_key
 
+from tests.e2e.feature_baselines import compare_feature
+
 pytestmark = pytest.mark.e2e
 
 
@@ -64,6 +66,7 @@ def test_closed_session_catchup_previews_each_player_and_downloads_only_visible_
     expect(preview).to_contain_text("The ferry reached the west bank")
     expect(preview).not_to_contain_text("Moved your token.")
     expect(preview).not_to_contain_text("Salt Door")
+    compare_feature(atlas_page, "campaign-player-catchup", locator=page.locator("#campaign-catchup"))
     with page.expect_download() as pending:
         page.locator("#campaign-catchup-download").click()
     document = Path(pending.value.path()).read_text()

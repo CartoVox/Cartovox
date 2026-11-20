@@ -6,6 +6,8 @@ from playwright.sync_api import expect
 
 from test_provinces_flow import WORLD_ID, province_page  # noqa: F401 (a world of its own)
 
+from tests.e2e.feature_baselines import compare_feature
+
 pytestmark = pytest.mark.e2e
 
 
@@ -68,6 +70,7 @@ def test_a_war_is_dated_scrubbed_and_compared(province_page, tmp_path):
     expect(page.locator("#chronicle-events")).to_contain_text("Meridian Road opened")
     expect(overlay.locator(".chronicle-war")).to_have_count(1)
     page.locator(".chronicle-stage").screenshot(path=str(tmp_path / "chronicle-war.png"))
+    compare_feature(province_page, "chronicle-history-playback", locator=page.locator(".chronicle-stage"))
     page.locator('[data-chronicle-step="1"]').click()
     expect(page.locator("#chronicle-position")).to_have_text("Year 26")
     page.locator('[data-chronicle-step="-1"]').click()

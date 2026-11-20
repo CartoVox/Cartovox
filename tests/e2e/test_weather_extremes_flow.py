@@ -1,7 +1,11 @@
 """Heatwave and gust layers, and the year's extremes, in the Weather panel."""
+import os
+
 import numpy as np
 import pytest
 from playwright.sync_api import expect
+
+from tests.e2e.feature_baselines import compare_feature
 
 pytestmark = pytest.mark.e2e
 
@@ -23,6 +27,7 @@ def test_extreme_layers_read_at_the_pointer_and_the_year_lists_its_extremes(atla
         saved = fields[key].astype(np.float32)
         latitude = np.linspace(90, -90, saved.shape[0], dtype=np.float32)[:, None]
         fields[key] = saved - np.maximum(sign * latitude - 45, 0) * 1.2
+    fields.setdefault("sst_anomaly", np.zeros(fields["land"].shape, dtype=np.float32))
     np.savez_compressed(path, **fields)
     before = path.read_bytes()
     page = atlas_page.page
@@ -69,5 +74,32 @@ def test_extreme_layers_read_at_the_pointer_and_the_year_lists_its_extremes(atla
     select_step(heat['steps'][0])
     page.locator('#weather-year-layer').select_option('heatwave_days')
     expect(page.locator('#weather-year-log')).to_contain_text('Heatwave')
+    if os.environ.get("ATLAS_FEATURE_BASELINES") == "1":
+        # The log can update before the asynchronous raster. Compare after
+        # the selected weather frame is what the canvas actually contains.
+        for layer, name in (("heatwave_days", "world-weather-extremes"),
+                            ("sea_ice_compression", "world-sea-ice-compression"),
+                            ("ocean_nutrients", "world-ocean-nutrients")):
+            page.locator("#weather-year-layer").select_option(layer)
+            page.evaluate("""async layer => {
+              const step = document.querySelector('#weather-year-step').value;
+              const steps = document.querySelector('#weather-year-steps').value;
+              const ice = document.querySelector('#weather-year-ice').checked ? 1 : 0;
+              const response = await fetch('/api/worlds/world_professionalization/weather-year/frame'
+                + `?layer=${layer}&step=${step}&steps=${steps}&ice=${ice}`);
+              if (!response.ok) throw Error('Selected Weather Year frame failed');
+              const image = await createImageBitmap(await response.blob());
+              const canvas = document.createElement('canvas');
+              const display = document.querySelector('#weather-year-canvas');
+              canvas.width = display.width;
+              canvas.height = display.height;
+              canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+              window.weatherExpectedFrame = canvas.toDataURL();
+              image.close();
+            }""", layer)
+            page.wait_for_function("""() => document.querySelector('#weather-year-canvas')
+                .toDataURL() === window.weatherExpectedFrame""")
+            compare_feature(atlas_page, name, locator=page.locator("#weather-year-stage"))
+        page.locator("#weather-year-layer").select_option("heatwave_days")
     page.locator('#weather-year-panel').screenshot(path=tmp_path / 'heatwaves.png')
     assert path.read_bytes() == before

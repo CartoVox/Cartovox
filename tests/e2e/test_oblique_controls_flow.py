@@ -9,6 +9,8 @@ from playwright.sync_api import expect
 
 from world import render_studio
 
+from tests.e2e.feature_baselines import compare_feature
+
 pytestmark = pytest.mark.e2e
 
 
@@ -144,6 +146,7 @@ def test_cinematic_flyover_uses_the_camera_path(atlas_page, tmp_path):
         art.press('ArrowRight')
     art.press('Enter')
     expect(page.locator('#oblique-flight-status')).to_contain_text('2/8')
+    compare_feature(atlas_page, "render-flyover-keyframes", locator=page.locator("#oblique-flight"))
     page.locator('#oblique-flight-play').click()
     expect(page.locator('#oblique-flight-preview')).to_be_visible(timeout=60_000)
     page.locator('#oblique-flight-preview').screenshot(path=str(artifacts / 'playback.png'))

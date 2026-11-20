@@ -10,6 +10,8 @@ a fine one shows as a block.
 """
 import pytest
 
+from tests.e2e.feature_baselines import compare_feature
+
 pytestmark = pytest.mark.e2e
 
 # Put the plate fraction (fx, fy) at the middle of the map at a zoom.
@@ -163,20 +165,24 @@ def test_a_political_map_and_the_planets_flow_stay_sharp_zoomed_deep(atlas_page)
     fields["season_midwinter_pressure"] = (10 * np.sin(yy / 3.0)).astype(np.float16)
     fields["season_midwinter_wind_u"] = (6 * np.cos(yy / 3.0)).astype(np.float16)
     fields["season_midwinter_wind_v"] = (2 * np.sin(xx / 4.0)).astype(np.float16)
+    fields["sst_anomaly"] = (2 * np.sin(yy / 3.0)).astype(np.float16)
+    fields["current_u"] = (0.45 * np.cos(yy / 5.0)).astype(np.float16)
+    fields["current_v"] = (0.30 * np.cos(xx / 4.0)).astype(np.float16)
     np.savez_compressed(world / "world_data.npz", **fields)
     shutil.copyfile(world / "01_relief.png", world / "15_winds_1_midwinter.png")
+    shutil.copyfile(world / "01_relief.png", world / "11_ocean_currents.png")
     atlas_page.open_fixture_world()
     atlas_page.wait_for_map_ready()
     tiled = page.evaluate("""() => state.mapCatalog
       .filter(row => row.available && row.resolution?.tiles).map(row => row.id)""")
-    assert {"realms", "wind_midwinter"} <= set(tiled), tiled
-    flow = "wind_midwinter"
-    for view in ("realms", flow):
+    assert {"realms", "wind_midwinter", "currents"} <= set(tiled), tiled
+    for view in ("realms", "wind_midwinter", "currents"):
         page.evaluate("id => selectMapView(id)", view)
         page.wait_for_function("id => state.activeLayer === id", arg=view)
         atlas_page.wait_for_map_ready()
-        for zoom in (3, 8, 32):
-            page.evaluate(CENTRE, [0.42, 0.5, zoom])
+        zooms = (8,) if view == "currents" else (3, 8, 32)
+        for zoom in zooms:
+            page.evaluate(CENTRE, [0.82 if view == "currents" else 0.42, 0.5, zoom])
             page.wait_for_function(TILES_SETTLED, timeout=120_000)
             tiles = page.evaluate(VIEW_TILES)
             # Drawn as tiles to the World map's deepest zoom, not a picture
@@ -185,8 +191,11 @@ def test_a_political_map_and_the_planets_flow_stay_sharp_zoomed_deep(atlas_page)
             assert tiles["covered"], (view, zoom, tiles)
             # Each tile has about a pixel, or more, for every device pixel.
             assert min(tiles["density"]) > 0.6, (view, zoom, tiles["density"])
-            if view == flow:
+            if view != "realms":
                 assert tiles["arrows"] > 0, (view, zoom, tiles)
+                if zoom == 8:
+                    name = "world-tiled-currents" if view == "currents" else "world-tiled-winds"
+                    compare_feature(atlas_page, name, locator=page.locator("#map-viewport"))
 
 
 @pytest.mark.viewports('desktop', reason='one large screen is enough for the zoom')

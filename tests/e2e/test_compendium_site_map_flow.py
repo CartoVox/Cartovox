@@ -8,6 +8,8 @@ from conftest import reveal
 from e2e.compendium_helpers import open_compendium_section
 from test_standalone_scene_flow import studio_frame
 
+from tests.e2e.feature_baselines import compare_feature
+
 pytestmark = pytest.mark.e2e
 
 
@@ -48,3 +50,4 @@ def test_a_saved_compendium_ruin_becomes_a_linked_site_map(atlas_page, tmp_path)
     svg = path.read_text()
     assert "<svg " in svg and "<polyline" in svg and "url(#grid)" in svg
     page.screenshot(path=tmp_path / "linked-ruin.png")
+    compare_feature(atlas_page, "compendium-linked-site")

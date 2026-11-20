@@ -4,6 +4,8 @@ import json
 import pytest
 from playwright.sync_api import expect
 
+from tests.e2e.feature_baselines import compare_feature
+
 pytestmark = pytest.mark.e2e
 
 
@@ -44,6 +46,7 @@ def test_keyboard_map_reads_cells_and_jumps_without_switching_layer(atlas_page, 
     expect(reader).not_to_have_text(previous)
     expect(reader).to_contain_text("Terrain:")
     page.screenshot(path=tmp_path / "keyboard-map-after.png")
+    compare_feature(atlas_page, "world-keyboard-map")
     control.locator("#keyboard-map-kind").select_option("realms")
     control.get_by_role("button", name="Next").press("Enter")
     expect(reader).to_contain_text("Eastmark")

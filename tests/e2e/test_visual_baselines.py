@@ -320,9 +320,12 @@ def settle(page):
 
 
 def compare_screen(atlas_page, name):
-    """Photograph the settled page and compare it with this platform's
-    baseline ``name`` at the page's viewport (recorded when missing)."""
-    page = atlas_page.page
+    """Compare a workspace screen at the active viewport."""
+    _compare_screen(atlas_page.page, name, atlas_page.viewport["name"])
+
+
+def _compare_screen(page, name, viewport, *, locator=None):
+    """Use the platform's existing pixel threshold and reference policy."""
     # The publication and storage notices intentionally remove themselves
     # after a short reading interval.  A screen captured while that timer is
     # expiring compares browser scheduling rather than the persistent layout;
@@ -354,10 +357,12 @@ def compare_screen(atlas_page, name):
     page.add_style_tag(content=(
         "#world-planet canvas, #globe-canvas, .planet-globe canvas, .globe-canvas, "
         "#globe-coords { visibility: hidden !important; }"))
-    actual = page.screenshot(full_page=False, animations="disabled",
-                             caret="hide")
+    if locator is None:
+        actual = page.screenshot(full_page=False, animations="disabled", caret="hide")
+    else:
+        actual = locator.screenshot(animations="disabled", caret="hide")
 
-    baseline = _platform_dir() / f"{name}-{atlas_page.viewport['name']}.png"
+    baseline = _platform_dir() / f"{name}-{viewport}.png"
     update = os.environ.get("ATLAS_UPDATE_BASELINES") == "1"
     if update or not baseline.is_file():
         if not update and os.environ.get("ATLAS_REQUIRE_BASELINES") == "1":
@@ -379,7 +384,7 @@ def compare_screen(atlas_page, name):
                          or Path(__file__).resolve().parents[2]
                          / "out" / "test-artifacts" / "e2e") / "visual"
         artifacts.mkdir(parents=True, exist_ok=True)
-        stem = f"{name}-{atlas_page.viewport['name']}"
+        stem = f"{name}-{viewport}"
         (artifacts / f"{stem}-actual.png").write_bytes(actual)
         changed.save(artifacts / f"{stem}-diff.png")
         pytest.fail(
