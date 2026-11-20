@@ -1176,7 +1176,7 @@ def get_map_tile(world_id: str, world_dir: str, query: Query,
             raise ValueError("tile kind must be terrain or geography")
         include = query_value(query, "include")
         selected = None if include is None else ([] if include == "_none" else include.split(","))
-        def draw():
+        def draw() -> Path:
             return render_tile(
                 world_dir, query_value(query, "view", "relief"),
                 _integer_query(query, "level", "0"), _integer_query(query, "x", "0"),

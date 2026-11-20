@@ -230,7 +230,8 @@ def _flat_world_night(world_id: str, world_dir: str, query: Query,
     return get_flat_world(world_id, world_dir, query, params)
 
 
-def get_rebuild_drafts(_world_id, world_dir, _query, _params):
+def get_rebuild_drafts(_world_id: str, world_dir: str, _query: Query,
+                       _params: dict[str, str]) -> JsonResponse:
     from world import rebuild_drafts
 
     try:
