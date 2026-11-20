@@ -166,6 +166,36 @@ def test_join_angle_uses_the_eased_start_of_the_outgoing_trunk(side, slope):
     assert [reach["path"] for reach in reaches] == paths
 
 
+def test_ordinary_confluence_opens_against_the_drawn_trunk():
+    width, height = 48, 40
+    row, col = 20, 24
+
+    def path(dy, dx, steps):
+        return _cells([(row + dy * k, col + dx * k) for k in steps], width)
+
+    trunk = {"id": 0, "path": path(1, -1, range(4)), "downstream_reach": -1,
+             "upstream_reaches": [1, 2], "mean_discharge_m3s": 100}
+    dominant = {"id": 1, "path": path(-1, -1, range(-3, 1)),
+                "downstream_reach": 0, "mean_discharge_m3s": 80}
+    tributary = {"id": 2, "path": path(-1, 0, range(-3, 1)),
+                 "downstream_reach": 0, "mean_discharge_m3s": 20}
+    land = np.ones((height, width), dtype=bool)
+    elevation = np.zeros((height, width))
+    rc.courses_for_reaches([trunk, dominant, tributary], width, height,
+                           land=land, elevation=elevation, meander_scale=0)
+
+    departing, arriving = trunk["geometry_xy"], tributary["geometry_xy"]
+    np.testing.assert_array_equal(departing[0], arriving[-1])
+    np.testing.assert_array_equal(departing[0], dominant["geometry_xy"][-1])
+    away = rc._point_along(departing, 0.2) - departing[0]
+    into = arriving[-1] - rc._point_along(arriving[::-1], 0.2)
+    degrees = np.degrees(np.arccos(np.dot(away, into) /
+                                   (np.linalg.norm(away) * np.linalg.norm(into))))
+    assert 35 <= degrees <= 45
+    assert not rc.course_climbs_terrain(arriving, elevation)
+    assert len(arriving) == 1 + 3 * rc.SAMPLES_PER_CELL
+
+
 def test_the_saved_routing_walks_back_to_the_channel_and_gives_up_honestly():
     width = 10
     receiver = -np.ones(40, dtype=np.int64)

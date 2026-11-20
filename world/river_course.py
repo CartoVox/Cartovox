@@ -55,7 +55,7 @@ SAMPLES_PER_CELL = 6
 # three or more rivers meet at one point the smaller tributaries join a
 # little way down the river they feed (``_staggered_joins``).
 # 10: tributaries arrive at a finite angle; the main stem stays tangent.
-# 11: nearly parallel tributaries aim off the trunk's eased starting tangent.
+# 11: ordinary tributaries keep a finite angle to the drawn trunk.
 GEOMETRY_MODEL_VERSION = 11
 
 #: A tributary's course coming within this many cells of the river it joins
@@ -69,6 +69,8 @@ JOIN_REACH_CELLS = 1.5
 STAR_SPACING_CELLS = 0.35
 #: Leave a five-degree margin for sampled approaches measured under 15°.
 _NEAR_PARALLEL_JOIN_COS = math.cos(math.radians(20.0))
+_ACUTE_JOIN_COS = math.cos(math.radians(15.0))
+_WIDE_JOIN_COS = math.cos(math.radians(55.0))
 
 #: The longest course across a lake and down to the reach leaving it, in
 #: routed cells: a long thin lake the map hides is crossed whole (Full seed
@@ -1686,8 +1688,10 @@ def courses_for_reaches(reaches: Iterable[Dict[str, Any]], width: int, height: i
                 return False
         return terrain is None or not _course_climbs_prepared(native, *terrain)
 
-    _joined_beside(rows, by_id, float(scale), accepts_join=accepts_join)
-    _staggered_joins(rows, by_id, float(scale), accepts_join=accepts_join)
+    attached = _joined_beside(rows, by_id, float(scale), accepts_join=accepts_join)
+    attached.update(_staggered_joins(rows, by_id, float(scale), accepts_join=accepts_join))
+    _open_shallow_joins(rows, by_id, main_feeder, float(scale), samples_per_cell,
+                       attached=attached, accepts_join=accepts_join)
     if lake is not None and elevation is not None:
         _lake_crossings(rows, by_id, width, height, land=land, lake=lake,
                         elevation=elevation, scale=scale, samples_per_cell=samples_per_cell)
@@ -1703,7 +1707,8 @@ def _point_along(points: np.ndarray, distance: float) -> np.ndarray:
 
 
 def _ended_at(points: np.ndarray, last: int, end: np.ndarray,
-              tangent: Optional[np.ndarray] = None, *, accepts_join=None) -> np.ndarray:
+              tangent: Optional[np.ndarray] = None, *, degrees=40.0,
+              accepts_join=None) -> np.ndarray:
     """Keep the course to ``last`` and join ``end`` from its own side.
 
     Keep the old straight join where the curve would enter water or climb.
@@ -1713,7 +1718,7 @@ def _ended_at(points: np.ndarray, last: int, end: np.ndarray,
     if count <= 0:
         return points
     chord = end - points[last]
-    arrive = _confluence_tangent(chord, tangent)
+    arrive = _confluence_tangent(chord, tangent, degrees=degrees)
     tail = np.linspace(0.0, 1.0, count + 1)[1:, None]
     straight = points[last] + tail * chord
     if arrive is None or count < 2:
@@ -1728,7 +1733,46 @@ def _ended_at(points: np.ndarray, last: int, end: np.ndarray,
     return np.vstack([points[:last + 1], curved])
 
 
-def _staggered_joins(rows, by_id, scale: float, *, accepts_join=None) -> None:
+def _open_shallow_joins(rows, by_id, main_feeder, scale, samples, *, attached, accepts_join):
+    """Open shallow ordinary joins using the finished courses at the junction."""
+    span = 0.2 * scale
+
+    def direction(points):
+        # For an ordinarily sampled course four points cover the look-ahead.
+        short = points[:4]
+        if len(points) > len(short) and np.hypot(*np.diff(short, axis=0).T).sum() < span:
+            short = points
+        return _unit(_point_along(short, span) - short[0])
+
+    for reach in rows:
+        if id(reach) in attached:
+            continue  # Keep both courses in an already repositioned join.
+        points = reach.get("geometry_xy")
+        downstream = by_id.get(int(reach.get("downstream_reach", -1)))
+        if points is None or downstream is None or main_feeder(downstream) is reach:
+            continue
+        trunk = downstream.get("geometry_xy")
+        if trunk is None or len(trunk) < 2 or len(points) < 3:
+            continue
+        if not np.array_equal(points[-1], trunk[0]):
+            continue  # Early or staggered joins already follow their own targets.
+        tangent = direction(trunk)
+        reverse_approach = direction(points[::-1])
+        if (tangent is None or reverse_approach is None
+                or -np.dot(tangent, reverse_approach) <= _ACUTE_JOIN_COS):
+            continue
+        last = max(1, len(points) - samples - 1)
+        # The sampled approach also turns along the chord, so the drawn
+        # angle is wider than the endpoint tangent of this short Hermite tail.
+        trial = _ended_at(points, last, points[-1], tangent, degrees=26.5)
+        reverse_approach = direction(trial[::-1])
+        if (reverse_approach is not None
+                and _WIDE_JOIN_COS <= -np.dot(tangent, reverse_approach) <= _NEAR_PARALLEL_JOIN_COS
+                and accepts_join(trial[last:])):
+            reach["geometry_xy"] = trial
+
+
+def _staggered_joins(rows, by_id, scale: float, *, accepts_join=None) -> set[int]:
     """Where three or more courses end at the start of the reach they feed
     (the world routes them all into one cell, and every reach meeting there
     is drawn to one point), the main feeder and the largest tributary keep
@@ -1736,6 +1780,7 @@ def _staggered_joins(rows, by_id, scale: float, *, accepts_join=None) -> None:
     :data:`STAR_SPACING_CELLS` further down the reach: its course is cut
     back by as much and drawn on to that point. A star of rivers meeting
     at one point became, on a sharpened window, a star of channels."""
+    attached = set()
     spacing = STAR_SPACING_CELLS * scale
     for reach in rows:
         course = reach.get("geometry_xy")
@@ -1759,14 +1804,16 @@ def _staggered_joins(rows, by_id, scale: float, *, accepts_join=None) -> None:
                 continue
             points = np.asarray(row["geometry_xy"], dtype=float)
             away = np.flatnonzero(np.hypot(*(points - meeting).T) > shift)
+            attached.update((id(reach), id(row)))
             row["geometry_xy"] = _ended_at(points, int(away[-1]) if away.size else 0,
                                            _point_along(trunk, shift),
                                            _point_along(trunk, min(shift + 0.1 * scale, along))
                                            - _point_along(trunk, max(0.0, shift - 0.1 * scale)),
                                            accepts_join=accepts_join)
+    return attached
 
 
-def _joined_beside(rows, by_id, scale: float, *, accepts_join=None) -> None:
+def _joined_beside(rows, by_id, scale: float, *, accepts_join=None) -> set[int]:
     """Each tributary that runs beside the river it joins before its junction
     ends where it first comes within :data:`BESIDE_CELLS` of it, at the
     nearest point of that river's course: it joins there, not alongside.
@@ -1778,6 +1825,7 @@ def _joined_beside(rows, by_id, scale: float, *, accepts_join=None) -> None:
     is the reach it flows into and the larger reaches feeding that one (the
     largest, the main stem, never joins early); the last
     :data:`JOIN_REACH_CELLS` before its junction are the join itself."""
+    attached = set()
     near = BESIDE_CELLS * scale
     tail = JOIN_REACH_CELLS * scale
     for reach in rows:
@@ -1804,8 +1852,8 @@ def _joined_beside(rows, by_id, scale: float, *, accepts_join=None) -> None:
             continue
         low = before.min(axis=0) - near
         high = before.max(axis=0) + near
-        courses = [np.asarray(other["geometry_xy"], dtype=float) for other in others
-                   if len(other["geometry_xy"]) >= 2]
+        targets = [other for other in others if len(other["geometry_xy"]) >= 2]
+        courses = [np.asarray(other["geometry_xy"], dtype=float) for other in targets]
         if not courses:
             continue
         target = np.concatenate(courses)
@@ -1821,8 +1869,12 @@ def _joined_beside(rows, by_id, scale: float, *, accepts_join=None) -> None:
             continue
         first = int(close[0])
         nearest = int(np.argmin(gap[first]))
+        selected = np.flatnonzero(nearby)[nearest]
+        owner = np.searchsorted(np.cumsum([len(course) for course in courses]), selected, side="right")
+        attached.update((id(reach), id(targets[owner])))
         reach["geometry_xy"] = _ended_at(points, first, target[nearest], tangents[nearest],
                                         accepts_join=accepts_join)
+    return attached
 
 
 def _lake_crossings(rows, by_id, width, height, *, land, lake, elevation, scale,
