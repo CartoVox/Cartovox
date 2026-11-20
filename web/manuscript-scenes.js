@@ -24,7 +24,7 @@
   // "Part II" and the scene panel read in the app's language.
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
-  const SCENE_FIELDS = Object.freeze(['title', 'pov', 'plotlines', 'characters', 'location', 'when', 'summary', 'day', 'hour', 'year', 'history_branch', 'travel_mode', 'travel_profile', 'travel_party_size', 'travel_season', 'chronology', 'journey_from_id']);
+  const SCENE_FIELDS = Object.freeze(['title', 'pov', 'plotlines', 'characters', 'location', 'when', 'summary', 'day', 'hour', 'year', 'history_branch', 'travel_mode', 'travel_profile', 'travel_party_size', 'travel_season', 'chronology', 'journey_from_id', 'journey_exception']);
   const JOURNEY_DEFAULTS = Object.freeze({ travel_profile: 'balanced', travel_party_size: 4, travel_season: '', history_branch:'canon' });
   const searchWorld = World && World.searchWorld ? World.searchWorld : () => [];
   const CONTEXT_DEBOUNCE_MS = 400;
@@ -248,7 +248,7 @@
       const details = {};
       for (const field of SCENE_FIELDS) { const control = sceneControl(field); if (control) details[field] = String(control.value || ''); }
       // A typed name that no longer matches the picked entry drops the id.
-      details.location_id = chosen.name && details.location === chosen.name ? chosen.id : '';
+      details.location_id = details.location === chosen.name ? chosen.id : '';
       return details;
     }
 
@@ -300,7 +300,7 @@
         profile: details.travel_profile ?? 'balanced', party_size: details.travel_party_size ?? 4,
         season: details.travel_season ?? '',
         history_branch: details.history_branch || 'canon',
-        journey_from: details.journey_from_id || '' };
+        journey_from: details.journey_from_id || '', journey_exception: details.journey_exception || '' };
     }
 
     function scheduleContext() {
@@ -1077,7 +1077,7 @@
       for (const field of SCENE_FIELDS) {
         listen(sceneControl(field), 'input', () => {
           scheduleDetailsSave();
-          if (['day', 'hour', 'year', 'history_branch', 'pov', 'travel_mode', 'travel_profile', 'travel_party_size', 'travel_season', 'chronology', 'journey_from_id'].includes(field)) scheduleContext();
+          if (['day', 'hour', 'year', 'history_branch', 'pov', 'travel_mode', 'travel_profile', 'travel_party_size', 'travel_season', 'chronology', 'journey_from_id', 'journey_exception'].includes(field)) scheduleContext();
         });
       }
       listen(el(ids.sceneLocation), 'input', event => { searchPlaces(event?.target?.value); });

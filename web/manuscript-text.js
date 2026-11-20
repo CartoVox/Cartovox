@@ -228,7 +228,7 @@
         characters: Array.isArray(meta.characters) ? meta.characters : [],
         location_id: meta.location_id || '',
         day: meta.day ?? null, hour: meta.hour ?? null, year: meta.year ?? null,
-        travel_mode: meta.travel_mode || '', chronology: meta.chronology || '', journey_from_id: meta.journey_from_id || '',
+        travel_mode: meta.travel_mode || '', chronology: meta.chronology || '', journey_from_id: meta.journey_from_id || '', journey_exception: meta.journey_exception || '',
         travel_profile: meta.travel_profile || 'balanced', travel_party_size: meta.travel_party_size ?? 4,
         travel_season: meta.travel_season || '',
         history_branch: meta.history_branch || 'canon',

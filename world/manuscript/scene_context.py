@@ -285,7 +285,7 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
                   from_location: Any = None, from_day: Any = None, *, mode=None, year=None,
                   from_year=None, from_hour=None, book=None, chapter=None, scene=None,
                   pov=None, chronology=None, journey_from_id=None, profile=None,
-                  party_size=None, season=None, history_branch=None) -> Dict[str, Any]:
+                  party_size=None, season=None, history_branch=None, journey_exception=None) -> Dict[str, Any]:
     """Everything the world knows about one place on one day."""
     entry_id = str(location or "").strip()
     if not entry_id:
@@ -294,7 +294,7 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
     by_id = {row["id"]: row for row in index["entries"]}
     entry = by_id.get(entry_id)
     world = gz._World(world_dir)
-    from .scenes import journey_settings
+    from .scenes import JOURNEY_EXCEPTIONS, journey_settings
     settings = journey_settings({'travel_profile': profile, 'travel_party_size': party_size,
                                  'travel_season': season}, strict=True)
     journey_note = ''
@@ -309,6 +309,8 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
         clean = normalise_scene({'id': scene, **details}) or {}
         current, before = book_predecessor(world_dir, book, chapter, scene,
                                           {key: clean[key] for key in details})
+        if journey_exception is None:
+            journey_exception = current.get('journey_exception')
         mode, year = current.get('travel_mode'), current.get('year')
         history_branch = current.get('history_branch', 'canon')
         settings = journey_settings(current)
@@ -525,7 +527,8 @@ def scene_context(world_dir: str, location: Any, day: Any = None, hour: Any = No
                         travel["elapsed_days"] = round(elapsed, 1)
                         fastest = min((row["days"] for row in travel["estimates"]), default=None)
                         allowance = .05 if hour_number is not None and from_hour not in (None, '') else 1.0
-                        travel["too_far"] = bool(fastest is not None and elapsed >= 0 and elapsed + allowance < fastest)
+                        travel["too_far"] = bool(journey_exception not in JOURNEY_EXCEPTIONS
+                                                 and fastest is not None and elapsed >= 0 and elapsed + allowance < fastest)
                 out["travel"] = travel
                 legs = ", ".join(f"{row['days']} days {row['label'].lower()}" for row in travel["estimates"][:3])
                 if travel['status'] == 'available':

@@ -1518,6 +1518,8 @@ since Delta V16.
   villages grow by the region's roads the same way.
 
 ## Writing, lore and history
+- The Manuscript journey calendar compares scene dates with seasonal travel times,
+  flags the first impossible arrival and lets you mark intentional exceptions.
 
 - The web of relations keeps the name you are typing for a new tie when
   the Compendium refreshes.

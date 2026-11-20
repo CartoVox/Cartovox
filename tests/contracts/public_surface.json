@@ -1780,6 +1780,7 @@
     "id:manuscript-scene-day": "input",
     "id:manuscript-scene-history-branch": "select",
     "id:manuscript-scene-hour": "input",
+    "id:manuscript-scene-journey-exception": "select",
     "id:manuscript-scene-journey-from": "select",
     "id:manuscript-scene-location": "input",
     "id:manuscript-scene-plotlines": "input",

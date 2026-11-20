@@ -30397,3 +30397,21 @@ Atlas Dark	Atlas Dunkel	Atlas sombre	Atlas oscuro	Atlas escuro	Atlas ciemny
 Atlas Day	Atlas Tag	Atlas jour	Atlas día	Atlas dia	Atlas dzień
 Deep charcoal · gold	Tiefes Anthrazit · Gold	Anthracite profond · or	Carbón profundo · oro	Carvão profundo · ouro	Głęboki grafit · złoto
 Parchment · ink blue · paper map	Pergament · Tintenblau · Papierkarte	Parchemin · bleu encre · carte papier	Pergamino · azul tinta · mapa en papel	Pergaminho · azul-tinta · mapa em papel	Pergamin · atramentowy granat · mapa na papierze
+Journey exception	Ausnahme für die Reise	Exception de voyage	Excepción de viaje	Exceção de viagem	Wyjątek dotyczący podróży
+No exception	Keine Ausnahme	Aucune exception	Sin excepción	Sem exceção	Bez wyjątku
+Intentional time jump	Beabsichtigter Zeitsprung	Saut temporel volontaire	Salto temporal intencional	Salto temporal intencional	Celowy przeskok w czasie
+Unusual travel	Ungewöhnliche Reise	Déplacement inhabituel	Viaje inusual	Viagem invulgar	Nietypowa podróż
+Hour {hour}	Stunde {hour}	Heure {hour}	Hora {hour}	Hora {hour}	Godzina {hour}
+Arrival precedes the previous scene	Ankunft liegt vor der vorigen Szene	L’arrivée précède la scène précédente	La llegada es anterior a la escena previa	A chegada antecede a cena anterior	Przybycie następuje przed poprzednią sceną
+A saved place is missing	Ein gespeicherter Ort fehlt	Il manque un lieu enregistré	Falta un lugar guardado	Falta um lugar guardado	Brakuje zapisanego miejsca
+No preceding departure	Keine vorherige Abreise	Aucun départ précédent	Sin partida previa	Sem partida anterior	Brak wcześniejszego wyjazdu
+Same place	Gleicher Ort	Même lieu	Mismo lugar	Mesmo lugar	To samo miejsce
+Route unavailable	Route nicht verfügbar	Itinéraire indisponible	Ruta no disponible	Rota indisponível	Trasa niedostępna
+A comparable departure date is missing	Ein vergleichbares Abreisedatum fehlt	Il manque une date de départ comparable	Falta una fecha de partida comparable	Falta uma data de partida comparável	Brakuje porównywalnej daty wyjazdu
+Arrival fits	Ankunft ist zeitlich möglich	L’arrivée est possible	La llegada es viable	A chegada é possível	Przybycie jest możliwe
+Impossible arrival	Unmögliche Ankunft	Arrivée impossible	Llegada imposible	Chegada impossível	Niemożliwe przybycie
+Travel time · {days} days	Reisezeit · {days} Tage	Trajet · {days} jours	Tiempo de viaje · {days} días	Tempo de viagem · {days} dias	Czas podróży · {days} dni
+Available time · {days} days	Verfügbare Zeit · {days} Tage	Temps disponible · {days} jours	Tiempo disponible · {days} días	Tempo disponível · {days} dias	Dostępny czas · {days} dni
+First impossible arrival	Erste unmögliche Ankunft	Première arrivée impossible	Primera llegada imposible	Primeira chegada impossível	Pierwsze niemożliwe przybycie
+Journey calendar	Reisekalender	Calendrier des trajets	Calendario de viajes	Calendário de viagens	Kalendarz podróży
+Add scene dates to compare journeys.	Gib Szenendaten ein, um Reisen zu vergleichen.	Ajoutez les dates des scènes pour comparer les trajets.	Añade fechas a las escenas para comparar los viajes.	Adicione datas às cenas para comparar as viagens.	Dodaj daty scen, aby porównać podróże.

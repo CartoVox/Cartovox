@@ -231,7 +231,7 @@ def evaluate(scenes, previous, entries, reader, *, year_days, day_hours):
                                   'reason': f"Declared {scene['chronology']}; no journey from presentation order is inferred."})
             continue
         elapsed = elapsed_days(before, scene, year_days, day_hours) if before else None
-        if elapsed is not None and elapsed < 0:
+        if elapsed is not None and elapsed < 0 and scene.get('journey_exception') != 'time_jump':
             out['chronology'].append(finding(scene['id'], label, 'order',
                 'comes before this viewpoint’s preceding scene in the calendar.',
                 world=f"The previous {scene.get('pov')} scene is {before.get('chapter', '')}, day {before['day']}.",
@@ -263,6 +263,9 @@ def evaluate(scenes, previous, entries, reader, *, year_days, day_hours):
                                    year_turns=year_turns(departure_day, departure_year, scene.get('year'),
                                                          year_days),
                                    **journey_settings(scene))
+        # An explicit origin may have no dated departure in the manuscript.
+        if origin != (before or {}).get('location_id'):
+            elapsed = None
         result = {**measured, 'scene': scene['id'], 'from_id': origin, 'to_id': target,
                   'elapsed_days': elapsed, 'previous_chapter': (before or {}).get('chapter')}
         if measured['status'] == 'available':
@@ -275,14 +278,10 @@ def evaluate(scenes, previous, entries, reader, *, year_days, day_hours):
                     if departure_day is None else
                     'The journey arrives before the year turns, so it is read in its departure year.'))
             needed = route['travel_days']
-            # An explicit origin may differ from the previous scene: its departure
-            # time is unknown, so the previous scene's timestamp cannot date it.
-            if scene.get('journey_from_id') and origin != (before or {}).get('location_id'):
-                elapsed = None
-                result['elapsed_days'] = None
             allowance = .05 if scene.get('hour') is not None and before and before.get('hour') is not None else 1.0
             result['time_precision'] = 'hour' if allowance == .05 else 'day'
-            result['too_far'] = elapsed is not None and elapsed >= 0 and needed > elapsed + allowance
+            result['too_far'] = (not scene.get('journey_exception') and elapsed is not None
+                                 and elapsed >= 0 and needed > elapsed + allowance)
             if result['too_far']:
                 world_says = f"{a['name']} to {b['name']} is {route['distance_km']:,} km along the route, {needed} days {route['mode_label'].lower()}."
                 issue = finding(scene['id'], label, 'travel',
@@ -294,6 +293,58 @@ def evaluate(scenes, previous, entries, reader, *, year_days, day_hours):
             result['chronology_note'] = 'A departure or arrival date is missing; elapsed time cannot be checked.'
         out['results'].append(result)
     return out
+
+
+def calendar_rows(scenes, previous, entries, journeys, *, year_days, day_hours, blocked=False):
+    """Saved dated scenes in manuscript order, with the incoming timing verdict."""
+    places = {entry['id']: entry['name'] for entry in entries}
+    results = {item['scene']: item for item in journeys}
+    rows = []
+    for scene in scenes:
+        if scene.get('day') is None:
+            continue
+        scene_id = scene['id']
+        before = previous.get(scene_id)
+        origin = scene.get('journey_from_id') or (before or {}).get('location_id')
+        target = scene.get('location_id')
+        exception = scene.get('journey_exception') or ''
+        checked = results.get(scene_id, {})
+        elapsed = (elapsed_days(before, scene, year_days, day_hours)
+                   if before and origin == before.get('location_id') else None)
+        chronology = scene.get('chronology') or ''
+        if exception:
+            status = 'exception'
+        elif chronology in ('flashback', 'parallel'):
+            status = chronology
+        elif blocked:
+            status = 'unavailable'
+        elif not target or target not in places or (origin and origin not in places):
+            status = 'missing_place'
+        elif elapsed is not None and elapsed < 0:
+            status = 'out_of_order'
+        elif not origin:
+            status = 'no_departure'
+        elif origin == target:
+            status = 'same_place'
+        elif checked.get('status') == 'needs_mode':
+            status = 'needs_mode'
+        elif checked.get('status') != 'available':
+            status = 'unavailable'
+        elif elapsed is None:
+            status = 'missing_date'
+        else:
+            status = 'impossible' if checked.get('too_far') else 'fits'
+        rows.append({
+            'scene': scene_id, 'index': scene['index'], 'title': scene.get('title'),
+            'pov': scene.get('pov'), 'day': scene['day'], 'hour': scene.get('hour'),
+            'year': scene.get('year'), 'place': places.get(target) or scene.get('location'),
+            'origin': places.get(origin) or ((before or {}).get('location')
+                                             if origin == (before or {}).get('location_id') else ''),
+            'elapsed_days': elapsed, 'travel_days': checked.get('travel_days'),
+            'season': (checked.get('params') or {}).get('season'),
+            'exception': exception, 'status': status,
+        })
+    return rows
 
 
 def book_predecessor(world_dir, book, chapter, scene, details=None):

@@ -356,6 +356,7 @@
       sceneTravelPartySize: 'manuscript-scene-travel-party-size',
       sceneTravelSeason: 'manuscript-scene-travel-season',
       sceneChronology: 'manuscript-scene-chronology',
+      sceneJourneyException: 'manuscript-scene-journey-exception',
       sceneJourneyFromId: 'manuscript-scene-journey-from',
       scenePlaceResults: 'manuscript-scene-place-results',
       sceneWorld: 'manuscript-scene-world',

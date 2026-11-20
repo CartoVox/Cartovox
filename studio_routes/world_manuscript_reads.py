@@ -299,7 +299,8 @@ def get_manuscript_scene_context(_world_id: str, world_dir: str, query: Query,
             from_year=query_value(query, 'from_year', None), from_hour=query_value(query, 'from_hour', None),
             book=query_value(query, 'book', None), chapter=query_value(query, 'chapter', None),
             scene=query_value(query, 'scene', None), pov=query_value(query, 'pov', None),
-            chronology=query_value(query, 'chronology', None), journey_from_id=query_value(query, 'journey_from', None)))
+            chronology=query_value(query, 'chronology', None), journey_from_id=query_value(query, 'journey_from', None),
+            journey_exception=query_value(query, 'journey_exception', None)))
     except (OSError, ValueError, KeyError) as exc:
         return _manuscript_error(exc)
 

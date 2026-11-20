@@ -824,6 +824,52 @@
       return `<section class="manuscript-checks-next" aria-label="What to do next" data-i18n-attrs="aria-label">${rows.join('')}</section>`;
     }
 
+    function journeyCalendarHtml(chapters) {
+      const rows = chapters.flatMap(chapter => (chapter.journey_calendar || []).map(scene => ({ chapter, scene })));
+      const first = rows.find(({ scene }) => scene.status === 'impossible');
+      const number = value => deviceNumber(Math.round(value * 100) / 100);
+      const date = scene => [
+        scene.year == null ? '' : t('Year {year}', { year: number(scene.year) }),
+        t('Day {day}', { day: number(scene.day) }),
+        scene.hour == null ? '' : t('Hour {hour}', { hour: number(scene.hour) }),
+      ].filter(Boolean).join(' · ');
+      const season = {
+        annual: t('Typical year'), spring: t('Spring'), midsummer: t('Midsummer'),
+        autumn: t('Autumn'), midwinter: t('Midwinter'),
+      };
+      const statuses = {
+        exception: t('Journey exception'), parallel: t('Parallel scene'), flashback: t('Flashback'),
+        out_of_order: t('Arrival precedes the previous scene'), missing_place: t('A saved place is missing'),
+        no_departure: t('No preceding departure'), same_place: t('Same place'),
+        needs_mode: t('Choose a mode to measure it'), unavailable: t('Route unavailable'),
+        missing_date: t('A comparable departure date is missing'), fits: t('Arrival fits'),
+        impossible: t('Impossible arrival'),
+      };
+      const sceneTitle = scene => scene.title || t('Scene {number}', { number: number(scene.index + 1) });
+      const html = rows.map(row => {
+        const { chapter, scene } = row;
+        const name = sceneTitle(scene);
+        const places = scene.origin && scene.place && scene.origin !== scene.place
+          ? t('{from} to {to}', { from: scene.origin, to: scene.place })
+          : scene.place || t('A saved place is missing');
+        const duration = scene.travel_days == null ? '' : t('Travel time · {days} days', { days: number(scene.travel_days) });
+        const available = scene.elapsed_days == null ? '' : t('Available time · {days} days', { days: number(scene.elapsed_days) });
+        const exception = scene.exception === 'time_jump' ? t('Intentional time jump')
+          : scene.exception === 'unusual_travel' ? t('Unusual travel') : '';
+        const status = row === first ? t('First impossible arrival') : (exception || statuses[scene.status] || statuses.unavailable);
+        return `<li class="ms-journey-calendar-row" data-journey-status="${escapeHtml(scene.status)}"${row === first ? " data-journey-first" : ""}>
+          <button type="button" class="ms-check-action" data-open-chapter="${escapeHtml(chapter.file)}" data-journey-scene="${escapeHtml(scene.scene)}">${escapeHtml(`${chapter.title} · ${name}`)}</button>
+          <div>${escapeHtml([date(scene), scene.pov, places].filter(Boolean).join(' · '))}</div>
+          <div>${escapeHtml([duration, season[scene.season], available].filter(Boolean).join(' · '))}</div>
+          <strong>${escapeHtml(status)}</strong>
+        </li>`;
+      });
+      return `<details class="manuscript-checks-kept ms-journey-calendar"${first ? ' open' : ''}>
+        <summary>${escapeHtml(t('Journey calendar'))}</summary>
+        ${rows.length ? `<ol>${html.join('')}</ol>` : `<p>${escapeHtml(t('Add scene dates to compare journeys.'))}</p>`}
+      </details>`;
+    }
+
     function renderChecks() {
       const body = el(ids.checksBody);
       const run = el(ids.checksRun);
@@ -848,6 +894,9 @@
         parts.push(`<p class="manuscript-checks-status" role="status"><strong data-i18n="Checks are out of date.">Checks are out of date.</strong> ${escapeHtml(report.stale_reason || t('The inputs changed while these checks ran.'))} <button type="button" class="ms-check-action" data-check-retry data-i18n="Run checks again">Run checks again</button></p>`);
       }
       parts.push(nextActionsHtml(report, shown, { count: low, show: showLow }));
+      if ((report.chapters || []).some(chapter => Array.isArray(chapter.journey_calendar))) {
+        parts.push(journeyCalendarHtml(report.chapters));
+      }
       const coverage = report.coverage;
       if (coverage) {
         const missing = (coverage.checks || []).filter(row => ['unavailable', 'failed'].includes(row.status));
@@ -1002,6 +1051,11 @@
       const button = target?.closest?.('[data-open-chapter]');
       if (!button || !view.bookId) return;
       const file = button.dataset.openChapter;
+      if (button.dataset.journeyScene !== undefined) {
+        if (view.chapter?.chapter !== file && !await openChapter(view.bookId, file)) return;
+        hub.selectScene?.(button.dataset.journeyScene, { reveal: true });
+        return;
+      }
       if (button.dataset.sceneJump === undefined) {
         openChapter(view.bookId, file);
         return;

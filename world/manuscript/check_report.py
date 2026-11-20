@@ -30,7 +30,7 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
     from . import prose_claims as claims
     from .canon import Canon, finding_id, load_accepted, load_canon
     from .impact import renamed
-    from .journeys import RouteReader, evaluate, predecessors
+    from .journeys import RouteReader, calendar_rows, evaluate, predecessors
     from .removed_places import released_places, removed_place_issues
     from .fact_checks import fact_issues
     from .storage import book_series_facts
@@ -350,7 +350,8 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
         coverage.run("canon", 1, lambda: canon, blocked=canon_error)
         coverage.run("accepted", 1, lambda: accepted, blocked=accepted_error)
         journey_context = []
-        if not (text_error or index_error or world_error or calendar_error):
+        journey_blocked = bool(text_error or index_error or world_error or calendar_error)
+        if not journey_blocked:
             measured = evaluate(scenes, readings['journey_previous'], entries, route_reader,
                                 year_days=year_days, day_hours=day_hours)
             journey_context = [{key: value for key, value in item.items() if key != 'result'}
@@ -405,6 +406,8 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
             "target_words": row["target_words"], "below_target": below,
             "unresolved_links": unresolved, "scene_issues": open_issues, "settled": settled, "accepted": kept_out,
             "coverage": coverage.rows, "complete": coverage.complete, "journeys": journey_context,
+            "journey_calendar": calendar_rows(scenes, readings['journey_previous'], entries, journey_context,
+                                             year_days=year_days, day_hours=day_hours, blocked=journey_blocked),
             "historical_context": historical_context})
     fingerprint = input_fingerprint(world_dir, book)
     changed = fingerprint != started_fingerprint

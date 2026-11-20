@@ -342,3 +342,22 @@
 .book-paths-replay input[type="range"] { flex: 1 1 12rem; }
 .book-paths-replay span { font-size: var(--text-sm); color: var(--ink-2); }
 }
+
+.ms-journey-calendar ol {
+  display: grid;
+  gap: 0.65rem;
+  padding-inline-start: 1.4rem;
+}
+
+.ms-journey-calendar-row {
+  overflow-wrap: anywhere;
+}
+
+.ms-journey-calendar-row > button {
+  white-space: normal;
+  text-align: start;
+}
+
+.ms-journey-calendar-row[data-journey-first] > strong {
+  color: var(--danger);
+}

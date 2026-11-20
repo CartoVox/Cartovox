@@ -278,3 +278,37 @@ def test_date_fix_is_from_measured_result_guarded_and_undoable(book):
             'days':days['days'],'checks_fingerprint':report['input_fingerprint']})
     detail(book, **moved['before'])
     assert len(findings(continuity_report(str(book),'Journey'),'travel')) == 1
+
+
+def test_journey_calendar_keeps_order_and_saved_exception_is_reversible(book):
+    from world.manuscript import read_chapter, save_chapter
+
+    def rows():
+        return [row for chapter in continuity_report(str(book), 'Journey')['chapters']
+                for row in chapter['journey_calendar']]
+
+    start, arrival = rows()
+    assert start['status'] == 'no_departure' and start['place'] == 'Highport'
+    assert (arrival['status'], arrival['origin'], arrival['place']) == ('impossible', 'Highport', 'Eastwatch')
+    assert arrival['season'] == 'midsummer' and arrival['elapsed_days'] == 0
+    assert arrival['travel_days'] > 0
+    chapter = read_chapter(str(book), 'Journey', 'Arrival')
+    save_chapter(str(book), 'Journey', 'Arrival', 'The arrival remains editable.\n', base_version=chapter['version'])
+
+    detail(book, journey_exception='unusual_travel')
+    assert read_chapter(str(book), 'Journey', 'Arrival')['scenes'][0]['journey_exception'] == 'unusual_travel'
+    assert rows()[1] == {**arrival, 'status': 'exception', 'exception': 'unusual_travel'}
+    assert not findings(continuity_report(str(book), 'Journey'), 'travel')
+    assert context(book)['travel']['too_far'] is False
+
+    detail(book, journey_exception='', travel_mode='')
+    assert rows()[1]['status'] == 'needs_mode'
+    detail(book, travel_mode='horse', day=149)
+    assert rows()[1]['status'] == 'out_of_order'
+    detail(book, journey_exception='time_jump')
+    assert rows()[1]['status'] == 'exception'
+    assert not findings(continuity_report(str(book), 'Journey'), 'order')
+    detail(book, journey_exception='', day=150, location_id='cities:missing')
+    assert rows()[1]['status'] == 'missing_place'
+    detail(book, location_id='cities:s1')
+    assert rows()[1]['status'] == 'impossible'

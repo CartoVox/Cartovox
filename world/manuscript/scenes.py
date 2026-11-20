@@ -29,9 +29,10 @@ MAX_SCENE_SUMMARY = 4_000
 MAX_SCENES = 400
 MAX_SCENE_TAGS = 16
 MAX_SCENE_TAG_CHARS = 80
+JOURNEY_EXCEPTIONS = ("time_jump", "unusual_travel")
 SCENE_FIELDS = ("title", "pov", "location", "when", "summary", "location_id", "day", "hour", "year",
                 "travel_mode", "travel_profile", "travel_party_size", "travel_season",
-                "journey_from_id", "chronology", "history_branch", "plotlines", "characters",
+                "journey_from_id", "journey_exception", "chronology", "history_branch", "plotlines", "characters",
                 "chronicle_event_id", "chronicle_event_branch", "colour", "fields")
 
 
@@ -190,6 +191,8 @@ def normalise_scene(row: Mapping[str, Any]) -> dict[str, Any] | None:
         "travel_party_size": settings["party_size"],
         "travel_season": settings["season"],
         "journey_from_id": _clean_detail(row.get("journey_from_id"), limit=MAX_SCENE_DETAIL),
+        **({"journey_exception": row["journey_exception"]}
+           if row.get("journey_exception") in JOURNEY_EXCEPTIONS else {}),
         "chronology": str(row.get("chronology") or "") if row.get("chronology") in
                       ("continuous", "flashback", "parallel") else "",
         # The author's colour label and custom field values (planning.py).
@@ -284,6 +287,8 @@ def with_scene_details(metadata: list[dict[str, Any]] | None, scene_id: Any,
         raise ManuscriptError('Choose a supported travel mode')
     if 'chronology' in details and details['chronology'] not in ('', None, 'continuous', 'flashback', 'parallel'):
         raise ManuscriptError('Choose continuous chronology, a flashback or a parallel scene')
+    if 'journey_exception' in details and details['journey_exception'] not in ('', None, *JOURNEY_EXCEPTIONS):
+        raise ManuscriptError('Choose an intentional time jump or unusual travel')
     journey_settings(details, strict=True)
     if 'fields' in details:
         clean_scene_fields(details['fields'], strict=True)
