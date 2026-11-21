@@ -630,7 +630,11 @@
         label.textContent = dimensionsText(km, km);
       }
       const continent = el('region-continent-size');
-      if (continent) continent.textContent = t('About {size} across', { size: distanceText(3000) });
+      if (continent) {
+        // The static translation is a fallback until the region workspace loads.
+        continent.removeAttribute('data-i18n');
+        continent.textContent = t('About {size} across', { size: distanceText(3000) });
+      }
     }
 
     function renderPlan() {
