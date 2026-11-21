@@ -195,10 +195,10 @@ def test_tile_follows_world_renamed_just_before_loading_saved_fields(world, monk
              "projection": ["equal-earth"], "view": ["relief"]}
     source = map_tiles._source
 
-    def moved(directory, stamp):
+    def moved(directory, stamp, need_river_courses):
         world.rename(live)
         _record_alias(str(world.parent), world.name, live.name)
-        return source(directory, stamp)
+        return source(directory, stamp, need_river_courses)
 
     monkeypatch.setattr(map_tiles, "_source", moved)
     answer = get_map_tile(world.name, str(world), query, {})
@@ -241,7 +241,7 @@ def test_tile_changed_during_draw_retries_when_requested_revision_returns(world,
     draws, sources = [], []
     settling = False
 
-    def source(directory, revision):
+    def source(directory, revision, _need_river_courses):
         key = (str(world.resolve()), revision)
         assert directory == str(world) and key not in map_tiles._SOURCES
         value = object()
@@ -928,6 +928,38 @@ def test_ripple_lines_run_beside_the_drawn_coast_at_deep_zoom(drawn_world):
     distance = _edge_distance(points[inside], polygon)
     assert abs(float(np.median(distance)) - map_tiles.RIPPLE_SPACING_PX) < 1.0
     assert distance.max() - distance.min() < 2.0
+
+
+def test_native_ground_loads_without_courses_and_promotes_for_other_views(world, monkeypatch):
+    from world import upsample
+    from world.kept_answers import arrays_held
+
+    (world / "presentation.json").write_text('{"rivers": false}')
+    real_load = upsample.saved_river_reaches
+    reads = []
+
+    def courses(*args, **kwargs):
+        reads.append(True)
+        return real_load(*args, **kwargs)
+
+    monkeypatch.setattr(upsample, "saved_river_reaches", courses)
+    stamp = map_tiles.revision(str(world))
+    bounds = map_tiles.tile_bounds(1, 1, 0)
+    options = {**_options(), "rivers": False}
+    path = map_tiles.render_tile(str(world), "relief", 1, 1, 0, expected_revision=stamp)
+    source = map_tiles._SOURCES[(str(world.resolve()), stamp)]
+    assert source.river_courses_ready is False
+    assert reads == []
+    assert arrays_held(str(world), map_tiles.GROUND_PARTS, parts=map_tiles.SOURCE_PARTS_VERSION)
+    assert not arrays_held(str(world), map_tiles.SOURCE_PARTS, parts=map_tiles.SOURCE_PARTS_VERSION)
+    before = path.read_bytes(), json.loads(path.with_suffix(".json").read_bytes())
+
+    map_tiles.render_tile(str(world), "biomes", 1, 1, 0, rivers=True)
+    assert map_tiles._SOURCES[(str(world.resolve()), stamp)] is source
+    assert source.river_courses_ready is True
+    assert reads == [True]
+    assert arrays_held(str(world), map_tiles.SOURCE_PARTS, parts=map_tiles.SOURCE_PARTS_VERSION)
+    assert map_tiles._draw(source, "relief", bounds, options) == before
 
 
 def test_a_new_session_draws_its_tiles_from_the_kept_source_byte_for_byte(world, monkeypatch):

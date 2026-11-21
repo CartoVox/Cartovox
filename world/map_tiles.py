@@ -258,11 +258,17 @@ def tile_bounds(level: int, x: int, y: int) -> dict:
             "west": -180 + x * 360 / columns, "east": -180 + (x + 1) * 360 / columns}
 
 
-def _source(world_dir: str, stamp: str):
+def _source(world_dir: str, stamp: str, need_river_courses: bool = True):
     key = (os.path.realpath(world_dir), stamp)
     if key in _SOURCES:
         _SOURCES.move_to_end(key)
-        return _SOURCES[key]
+        source = _SOURCES[key]
+        if need_river_courses and not source.river_courses_ready:
+            parts = _kept_parts(world_dir, source)
+            for name in ("course_blocked", "courses", "extra_runs", "runs"):
+                setattr(source, name, parts[name])
+            source.river_courses_ready = True
+        return source
     from .render_studio import Source
     from .dynamic_map_controls import dynamic_map_spec
     from .upsample import scaled_ice_thickness
@@ -274,12 +280,13 @@ def _source(world_dir: str, stamp: str):
                          draw_titles=False, data_map_detail_scale=1,
                          data_map_coast_detail=0.0)
     source.ice_thickness = scaled_ice_thickness(world_dir, 1)
-    # The parts drawn from the scaled world and its rivers, two thirds of
-    # the source, are a pure function of the saved files and the code:
-    # kept on disk (world/kept_answers.py), so a new session's first tile
-    # does not wait for them again.
-    for name, value in _kept_parts(world_dir, source).items():
+    # The saved-ground terms and river ink are pure derived answers. A
+    # relief view with hidden rivers needs only ground, including its lake
+    # selections and delta washes. Load the courses if a later view wants
+    # them, without replacing the ground an in-flight tile is using.
+    for name, value in _kept_parts(world_dir, source, need_river_courses).items():
         setattr(source, name, value)
+    source.river_courses_ready = need_river_courses
     source.level_runs = {}
     source.level_run_extents = {}
     source.level_run_lock = threading.Lock()
@@ -326,12 +333,14 @@ def _source(world_dir: str, stamp: str):
 SOURCE_PARTS_VERSION = 1
 #: Their name among the world's kept answers.
 SOURCE_PARTS = "map-tile-source"
+GROUND_PARTS = "map-tile-ground"
 
 
-def _kept_parts(world_dir: str, source) -> dict:
+def _kept_parts(world_dir: str, source, need_river_courses: bool = True) -> dict:
     from .kept_answers import kept_arrays
+    name = SOURCE_PARTS if need_river_courses else GROUND_PARTS
     return _unpack_drawn_parts(kept_arrays(
-        world_dir, SOURCE_PARTS, lambda: _pack_drawn_parts(_drawn_parts(world_dir, source)),
+        world_dir, name, lambda: _pack_drawn_parts(_drawn_parts(world_dir, source, need_river_courses)),
         parts=SOURCE_PARTS_VERSION))
 
 
@@ -348,7 +357,7 @@ def keep_source(world_dir: str) -> bool:
     return arrays_held(world_dir, SOURCE_PARTS, parts=SOURCE_PARTS_VERSION)
 
 
-def _drawn_parts(world_dir: str, source) -> dict:
+def _drawn_parts(world_dir: str, source, need_river_courses: bool = True) -> dict:
     """The source's parts read from the world drawn at one pixel a cell:
     its slopes, the lakes shown, the delta fans and the rivers' courses."""
     from .upsample import load_scaled_world
@@ -360,7 +369,8 @@ def _drawn_parts(world_dir: str, source) -> dict:
                                 point_drainage, reach_basin, through_hidden_lakes)
     from .ice_sheets import ice_surface
 
-    grid, cfg, z, land, hydro, _biomes, _canopy = load_scaled_world(world_dir, 1)
+    grid, cfg, z, land, hydro, _biomes, _canopy = load_scaled_world(
+        world_dir, 1, need_river_courses=need_river_courses)
     parts = {}
     shown = ice_surface(z, land, source.ice_thickness)
     parts["slopes"] = (
@@ -374,6 +384,10 @@ def _drawn_parts(world_dir: str, source) -> dict:
                                 plain=plain_mask(grid, hydro, land, z) & ground,
                                 blocked=~ground)
     blocked = hydro.lake | hydro.salt_pan
+    shown_water = displayed.lake | displayed.salt_pan
+    parts.update(blocked=blocked, course_blocked=shown_water, courses=[], extra_runs=[], runs=[])
+    if not need_river_courses:
+        return parts
     # Runs are in sheet cell units, cell i across [i, i + 1) as the fills
     # sample it. A reach's course and a delta's arms are drawn that way
     # already (world/river_course.py, world/deltas.py); only a traced channel
@@ -382,7 +396,6 @@ def _drawn_parts(world_dir: str, source) -> dict:
     # heights cross the datum (world/river_display.py), and carries the
     # drainage at each of its points and its system's whole basin, so a tile
     # draws the rivers its scale calls for (``_runs_at``).
-    parts["blocked"] = blocked
     courses = []
     is_sea = heights_sea(land_heights(source))
     ended = []
@@ -394,8 +407,6 @@ def _drawn_parts(world_dir: str, source) -> dict:
     # A river runs on across a lake the tiles do not paint, so only the
     # painted water cuts its line (world/river_display.through_hidden_lakes).
     # The join is drawn with the reach it leaves, at that reach's drainage.
-    shown_water = displayed.lake | displayed.salt_pan
-    parts["course_blocked"] = shown_water
     for reach in through_hidden_lakes(ended, cell=1.0, shown_water=mask_sea(~shown_water),
                                       is_sea=is_sea, width=grid.w):
         q = max(float(reach.get("mean_discharge_m3s", 0)), 0.01)
@@ -1960,7 +1971,7 @@ def _draw_into(world_dir, stamp, view, bounds, options, cache_dir, png_path, jso
             source_stamp = revision(world_dir)
             if view == "relief" and source_stamp != stamp:
                 raise TileChangedWhileDrawing("The world changed while the tile was drawing.")
-            source = _source(world_dir, source_stamp)
+            source = _source(world_dir, source_stamp, options["rivers"])
             if view in _tile_views.VIEWS:
                 # Its saved fields read once, under the lock, beside the
                 # source they are kept on.
