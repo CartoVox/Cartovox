@@ -149,6 +149,42 @@ def test_a_saved_config_carries_its_biomes_into_the_table():
     assert not custom_biomes.listed(BIOME_INDEX["custom_1"])
 
 
+@pytest.mark.parametrize("mode,first_cell", [("species", True), ("both", False)])
+def test_signature_biomes_require_each_species_on_mutable_ground(mode, first_cell):
+    ground = BIOME_INDEX["temperate_grass"]
+    base = np.full((2, 3), ground, dtype=np.int16)
+    mutable = np.array([[True, True, False], [True, True, True]])
+    temperature = np.array([[12.0, 1.0, 1.0], [1.0, 1.0, 1.0]])
+    masks = {
+        "oak": np.array([[True, True, True], [True, False, True]]),
+        "mason_bee": np.array([[True, False, True], [True, True, False]]),
+    }
+    rows = custom_biomes.normalise([{
+        "name": "Oak glade", "kind": "woodland", "match": mode,
+        "signature_species": ["oak", "mason_bee", "oak"],
+        "envelope": {"temp_mean_c": {"max": 5}},
+    }])
+    assert rows[0]["signature_species"] == ["oak", "mason_bee"]
+    result, canopy = custom_biomes.assign(base, mutable, rows, {"temp_mean_c": temperature},
+                                          signature_masks=masks)
+    expected = np.array([[first_cell, False, False], [True, False, False]])
+    assert np.array_equal(result == BIOME_INDEX[rows[0]["id"]], expected)
+    assert np.array_equal(canopy < 1, expected)
+    assert np.all(base == ground)
+
+
+def test_biome_signatures_cannot_use_missing_or_marine_species():
+    rules = custom_biomes.normalise([{
+        "name": "Oak glade", "match": "species", "signature_species": ["author_reed", "oak"],
+    }])
+    authored = [{"id": "author_reed", "domain": "land"}]
+    custom_biomes.validate_signature_species(rules, authored)
+    with pytest.raises(ValueError, match="Oak glade"):
+        custom_biomes.validate_signature_species(rules, [])
+    with pytest.raises(ValueError, match="Oak glade"):
+        custom_biomes.validate_signature_species(rules, [{"id": "author_reed", "domain": "sea"}])
+
+
 def test_the_rules_group_holds_the_lines_at_earths_values():
     from world.biomes import BIOME_LINE_FIELDS
     from world.config import RULE_FIELDS

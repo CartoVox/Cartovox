@@ -102,6 +102,23 @@ DEFAULT_PRIORITY = 5
 _HEX = re.compile(r"^#?([0-9a-fA-F]{6})$")
 
 
+def _signature_rule(item: Mapping[str, Any]) -> Dict[str, Any]:
+    """Climate-only rows retain their original stored representation."""
+    from .ui_text import Text
+
+    mode = item.get("match", "climate")
+    if mode == "climate":
+        return {}
+    if mode not in ("species", "both"):
+        raise ValueError(Text("Choose how this biome is placed."))
+    species = item.get("signature_species")
+    if not isinstance(species, (list, tuple)) or not species or any(
+        not isinstance(key, str) or not key for key in species
+    ):
+        raise ValueError(Text("Choose at least one signature species for this biome."))
+    return {"match": mode, "signature_species": list(dict.fromkeys(species))}
+
+
 def _hex_colour(value: Any) -> Optional[str]:
     match = _HEX.match(str(value or "").strip())
     return "#" + match.group(1).lower() if match else None
@@ -186,6 +203,7 @@ def normalise(raw: Any) -> List[Dict[str, Any]]:
             "replaces": sorted(set(replaces), key=list(FAMILIES).index),
             "envelope": _envelope(item.get("envelope")),
             "description": re.sub(r"\s+", " ", str(item.get("description") or "")).strip()[:DESCRIPTION_MAX],
+            **_signature_rule(item),
         })
         if len(rows) == MAX_CUSTOM_BIOMES:
             break
@@ -198,6 +216,20 @@ def normalise(raw: Any) -> List[Dict[str, Any]]:
 
 def from_config(cfg: Any) -> List[Dict[str, Any]]:
     return normalise(getattr(cfg, "custom_biomes", ()) or ())
+
+
+def validate_signature_species(specs: Iterable[Mapping[str, Any]],
+                               authored: Iterable[Mapping[str, Any]]) -> None:
+    rules = [row for row in specs if row.get("signature_species")]
+    if not rules:
+        return
+    from .species_ranges import MAP_SPECIES, is_sea_species
+    from .ui_text import Text
+
+    available = {row["id"] for row in (*MAP_SPECIES, *authored) if not is_sea_species(row)}
+    for rule in rules:
+        if not available.issuperset(rule["signature_species"]):
+            raise ValueError(Text("Choose land species available in this world for {biome}.", biome=rule["name"]))
 
 
 # ---- the biome table, one per world being read ---------------------------
@@ -656,7 +688,8 @@ def envelope_mask(envelope: Mapping[str, Mapping[str, Optional[float]]],
 
 
 def assign(out: np.ndarray, mutable: np.ndarray, specs: Iterable[Mapping[str, Any]],
-           fields: Mapping[str, np.ndarray]) -> Tuple[np.ndarray, np.ndarray]:
+           fields: Mapping[str, np.ndarray], *,
+           signature_masks: Optional[Mapping[str, np.ndarray]] = None) -> Tuple[np.ndarray, np.ndarray]:
     """Author's biomes over the generated ones, and each cell's canopy share.
 
     ``fields`` holds the climate an envelope reads, by `ENVELOPE` name.
@@ -665,6 +698,10 @@ def assign(out: np.ndarray, mutable: np.ndarray, specs: Iterable[Mapping[str, An
     where two overlap (the later in the list on a tie). The second array is
     the share of the climate's canopy each cell keeps (1 where nothing
     changed).
+
+    A signature mask is the potential habitat computed from the generated
+    ground before the author's biomes are assigned. Every named species
+    must be suited to the cell. Rules can also require its climate envelope.
     """
     from .biomes import BIOME_INDEX
     base = np.asarray(out, dtype=np.int16)
@@ -674,10 +711,16 @@ def assign(out: np.ndarray, mutable: np.ndarray, specs: Iterable[Mapping[str, An
     if not rows:
         return result, canopy
     mutable = np.asarray(mutable, dtype=bool)
+    signature_masks = {} if signature_masks is None else signature_masks
     order = sorted(range(len(rows)), key=lambda i: (rows[i]["priority"], i))
     for i in order:
         row = rows[i]
-        cells = mutable & envelope_mask(row["envelope"], fields, base.shape)
+        if row.get("match") == "species":
+            cells = mutable.copy()
+        else:
+            cells = mutable & envelope_mask(row["envelope"], fields, base.shape)
+        for key in row.get("signature_species", ()):
+            cells &= signature_masks[key]
         if row["replaces"]:
             allowed = [BIOME_INDEX[key] for family in row["replaces"]
                        for key in FAMILIES[family] if key in BIOME_INDEX]
@@ -771,6 +814,7 @@ def rules_plan(world_dir: str, rules: Any, custom: Any) -> Dict[str, Any]:
             fields[name] = value
     if custom is not None:
         rows = normalise(custom)
+        validate_signature_species(rows, cfg.custom_species)
         if rows != from_config(cfg):
             fields["custom_biomes"] = rows
     if not fields:
