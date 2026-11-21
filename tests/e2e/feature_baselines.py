@@ -8,7 +8,7 @@ def compare_feature(atlas_page, name, *, locator=None):
     """Hold a settled feature state on the desktop during visual gates."""
     if atlas_page.viewport["name"] != "desktop":
         return
-    compare_feature_page(atlas_page.page, name, locator=locator)
+    return compare_feature_page(atlas_page.page, name, locator=locator)
 
 
 def compare_feature_page(page, name, *, locator=None):
@@ -21,4 +21,4 @@ def compare_feature_page(page, name, *, locator=None):
       await document.fonts.ready;
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }""")
-    _compare_screen(page, name, "desktop", locator=locator, transient_mask=True)
+    return _compare_screen(page, name, "desktop", locator=locator, transient_mask=True)

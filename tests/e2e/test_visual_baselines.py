@@ -383,7 +383,7 @@ def _compare_screen(page, name, viewport, *, locator=None, transient_mask=False)
         baseline.write_bytes(actual)
         if not update:
             pytest.skip(f"recorded a new baseline at {baseline}")
-        return
+        return actual
 
     share, changed = _compare(baseline.read_bytes(), actual)
     if share > CHANGED_SHARE_LIMIT:
@@ -398,3 +398,4 @@ def _compare_screen(page, name, viewport, *, locator=None, transient_mask=False)
             f"{stem}: {share:.2%} of pixels changed against {baseline}; "
             f"actual and diff written under {artifacts}. If the change is "
             "deliberate, re-record with ATLAS_UPDATE_BASELINES=1.")
+    return actual

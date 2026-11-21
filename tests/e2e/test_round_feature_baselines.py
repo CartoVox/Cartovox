@@ -1,4 +1,7 @@
 """Feature states that do not already have their own browser journey."""
+from io import BytesIO
+from itertools import groupby
+
 import pytest
 from playwright.sync_api import expect
 
@@ -106,7 +109,31 @@ def test_marine_classes_draw_at_deep_zoom(atlas_page):
     page.wait_for_function(TILES_SETTLED, timeout=120_000)
     assert page.evaluate(VIEW_TILES)["covered"]
     viewport = page.locator("#map-viewport")
-    compare_feature(atlas_page, "world-deep-marine-biomes", locator=viewport)
+    ordinary = compare_feature(atlas_page, "world-deep-marine-biomes", locator=viewport)
     tick(page, "#map-sharpen-zoom")
     page.wait_for_function(SETTLED, arg=["sharp"], timeout=120_000)
-    compare_feature(atlas_page, "world-sharpened-marine-biomes", locator=viewport)
+    sharpened = compare_feature(atlas_page, "world-sharpened-marine-biomes", locator=viewport)
+    if ordinary is not None:
+        _check_marine_part_seams(ordinary, sharpened)
+
+
+def _check_marine_part_seams(ordinary, sharpened):
+    """Across two split-part edges, reef on both sides must remain reef."""
+    import numpy as np
+    from PIL import Image
+
+    plain, sharp = (np.asarray(Image.open(BytesIO(image)).convert("RGB"))
+                    for image in (ordinary, sharpened))
+    assert plain.shape == sharp.shape == (924, 1340, 3)
+    reef = np.all(sharp == (71, 156, 168), axis=2)
+    exposed = np.all(sharp == plain, axis=2) & ~reef
+    for name, cover, water, span, coordinates in (
+        ("vertical", exposed, reef, slice(330, 640), range(1220, 1240)),
+        ("horizontal", exposed.T, reef.T, slice(1040, 1330), range(448, 467)),
+    ):
+        reef_pairs = np.array([water[span, c - 8] & water[span, c + 8] for c in coordinates])
+        assert reef_pairs.any(), f"{name} split must cross a pair of reef samples"
+        leak = reef_pairs & cover[span, coordinates].T
+        longest = max((len(list(run)) for line in leak for present, run in groupby(line)
+                       if present), default=0)
+        assert longest < 12, f"{name} split exposed {longest} continuous ordinary raster pixels"
