@@ -7,8 +7,6 @@ between them. The Satellite look lays the season's clouds and then the night
 side over the region, its own towns and villages lit. A town's card and a
 reading of the ground carry the weather year's day there.
 """
-import shutil
-
 import pytest
 from playwright.sync_api import expect
 from test_region_travel_flow import _region_world
@@ -25,6 +23,28 @@ CENTRE = """() => {
   const data = ctx.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data;
   return [data[0], data[1], data[2], data[3]];
 }"""
+
+#: Radar is beneath labels and linework. Sample the middle of the map
+#: across a grid so a realm label at the centre cannot mask the radar.
+RADAR_SAMPLES = """() => {
+  const canvas = document.getElementById('continent-canvas');
+  const {width, height} = canvas;
+  const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+  const samples = [];
+  for (let y = 4; y <= 12; y++) {
+    for (let x = 4; x <= 12; x++) {
+      const at = 4 * (Math.floor(y * height / 16) * width + Math.floor(x * width / 16));
+      samples.push(Array.from(pixels.subarray(at, at + 4)));
+    }
+  }
+  return samples;
+}"""
+
+
+def _radar_visible(samples, ground):
+    assert all(pixel[3] == 255 for pixel in samples)
+    assert sum(pixel[:3] != base[:3] for pixel, base in zip(samples, ground, strict=True)) > 10
+
 
 #: The canvas's mean brightness (0-765) over a grid of points across it.
 BRIGHTNESS = """() => {
@@ -45,17 +65,7 @@ BRIGHTNESS = """() => {
 
 @pytest.mark.viewports('desktop', reason='a real region build is the point; one viewport is enough')
 def test_a_region_world_plays_its_weather_and_its_satellite_sky(atlas_page):
-    worlds = atlas_page.server.data_root / "worlds"
-    before = {path.name for path in worlds.iterdir()}
-    try:
-        _journey(atlas_page)
-    finally:
-        # The host planet and its region are this journey's own.
-        from world.manager import rebuild_index
-        for path in worlds.iterdir():
-            if path.is_dir() and path.name not in before:
-                shutil.rmtree(path, ignore_errors=True)
-        rebuild_index()
+    _journey(atlas_page)
 
 
 def _settled(page):
@@ -77,7 +87,7 @@ def _journey(atlas_page):
     stage = page.locator("#continent-stage")
     expect(stage).to_have_attribute("data-subject", "region")
     _settled(page)
-    ground = page.evaluate(CENTRE)
+    ground = page.evaluate(RADAR_SAMPLES)
 
     # The Weather panel's year, played over the region's own frame.
     with page.expect_response(lambda response: "/region-weather" in response.url
@@ -86,21 +96,20 @@ def _journey(atlas_page):
     assert first.value.ok and first.value.headers["content-type"] == "image/png"
     expect(stage).to_have_attribute("data-weather", "step-0", timeout=120_000)
     expect(page.locator("#continent-living")).to_contain_text("Weather year on this map")
-    frames = [page.evaluate(CENTRE)]
+    frames = [page.evaluate(RADAR_SAMPLES)]
     # Step by step with the slider: each frame lands, and between them the
     # last one stays on screen, never a blank map.
     for step in (3, 6, 9):
         _step(page, step)
         # While the next frame is on its way the last one stays drawn.
         page.evaluate("() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))")
-        between = page.evaluate(CENTRE)
-        assert between[3] == 255 and between[:3] != ground[:3]
+        _radar_visible(page.evaluate(RADAR_SAMPLES), ground)
         expect(stage).to_have_attribute("data-weather", f"step-{step}", timeout=120_000)
-        frames.append(page.evaluate(CENTRE))
-    assert all(pixel[3] == 255 for pixel in frames)
+        frames.append(page.evaluate(RADAR_SAMPLES))
     # The radar is drawn over the ground, and the year moves through it.
-    assert all(pixel[:3] != ground[:3] for pixel in frames)
-    assert len({tuple(pixel) for pixel in frames}) > 1
+    for frame in frames:
+        _radar_visible(frame, ground)
+    assert any(frame != frames[0] for frame in frames[1:])
     # Play runs the loop on from where it stands.
     page.locator("#btn-weather-year-play").click()
     page.wait_for_function("""() => {
