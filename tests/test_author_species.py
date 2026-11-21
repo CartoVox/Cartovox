@@ -145,8 +145,10 @@ def test_picker_comparison_and_hover_use_the_saved_world_mode(tmp_path):
     atomic_write_json(config, {"custom_species": rows, "ecosystem_mode": "balanced"})
     directory = str(tmp_path)
     parameters = ranges.species_parameter(directory)
-    assert next(r for r in parameters["options"] if r["key"] == "author_reed")["author"]
-    assert "0.50" in ranges.envelope_reading(directory, 0, 90, "author_reed")["species"]["line"]
+    options = {row["key"]: row for row in parameters["options"]}
+    assert options["author_reed"]["author"] and options["author_reed"]["broad_range"]
+    assert "broad_range" not in options["author_moth"]
+    assert "0.40" in ranges.envelope_reading(directory, 0, 90, "author_reed")["species"]["line"]
     difference = ranges.comparison_fields(fields, "author_reed", "author_moth",
                                           world_dir=directory)["species_difference"]
     assert np.nanmax(difference) > 0

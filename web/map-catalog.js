@@ -647,7 +647,10 @@
             document: doc, worldId: () => state.activeWorldId, request, escapeHtml,
             onApply: (id, key) => selectSavedSpecies(id, key),
           });
-          if (worldId) wildlifeEditor?.open(speciesAction.dataset.wildlifeAction, speciesAction.dataset.wildlifeSpecies);
+          const { wildlifeAction, wildlifeSpecies } = speciesAction.dataset;
+          const parameter = legendView()?.dynamic?.parameters?.find(row => row.key === 'species');
+          const selected = parameter?.options?.find(row => row.key === wildlifeSpecies);
+          if (worldId) wildlifeEditor?.open(wildlifeAction, wildlifeSpecies, Boolean(selected?.broad_range));
           return;
         }
         const action = event.target?.closest?.('[data-map-filter-action]');

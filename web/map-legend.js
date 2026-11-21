@@ -521,6 +521,7 @@
                 <strong>${escape(chosen.label)}</strong>
                 <span>${escape(chosen.group || '')}${domain === 'sea' ? ` · ${escape(t('lives at sea'))}` : ''}</span>
               </div>
+              ${chosen.broad_range ? `<p class="map-species-note">${escape(t('This species lives almost everywhere. Give it a more specific habitat.'))}</p>` : ''}
               ${chosen.note ? `<p class="map-species-note">${escape(chosen.note)}</p>` : ''}
               ${collapsed ? '' : `
                 ${(chosen.needs || []).length ? `

@@ -1236,6 +1236,7 @@ def species_parameter(world_dir: str) -> Optional[Dict[str, Any]]:
             "domain": "sea" if sea else "land",
             "note": row["note"],
             "author": row["id"] in links,
+            **({"broad_range": True} if row["id"] in links and not sea and shares["lives"] > 0.6 else {}),
             "uses": list(row.get("uses") or ()),
             "needs": needs(row),
             "habits": found,

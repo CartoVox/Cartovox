@@ -30,6 +30,19 @@
     ['likes', t('Prefers nearby water')], ['irrigated', t('Uses irrigation')],
     ['watered', t('Needs a river, spring or oasis')], ['wetland', t('Wetlands only')]];
 
+  const HABITAT_PRESETS = () => [
+    ['wetland', t('Wetland'), { water: 'wetland' }],
+    ['forest', t('Forest'), { canopy: [0.55, null] }],
+    ['grassland', t('Grassland'), { canopy: [null, 0.25], precip: [275, 1100] }],
+    ['desert', t('Desert'), { canopy: [null, 0.2], precip: [null, 250] }],
+    ['mountain', t('Mountain'), { elevation: [1600, null], slope_min: 0.2 }],
+    ['coast', t('Coast'), { coast: true }],
+    ['polar', t('Polar'), { temp_warmest: [null, 12] }],
+    ['open-sea', t('Open sea'), { depth: [200, 3500] }, 'sea'],
+    ['deep-sea', t('Deep sea'), { depth: [2500, null] }, 'sea'],
+  ];
+  const broadRangeWarning = () => t('This species lives almost everywhere. Give it a more specific habitat.');
+
   function create({ document: doc, worldId, request, escapeHtml: escape, onApply }) {
     const panel = doc.getElementById('wildlife-editor');
     if (!panel) return null;
@@ -56,7 +69,7 @@
 
     function setBusy(value) {
       busy = value;
-      submit.disabled = value || !session;
+      submit.disabled = value || !session || session.needsPreset;
       fields.disabled = value;
       close.disabled = value && Boolean(session);
     }
@@ -70,6 +83,11 @@
           <output>${escape(modeLabel(mode))}</output>
         </label>
         <p class="side-note">${escape(t('Realistic requires overlapping partners. Balanced thins the range. Flexible uses habitat alone. These are static suitability maps.'))}</p>`;
+      if (session.needsPreset) {
+        fields.innerHTML = slider + choice(t('Habitat'), 'habitat-preset',
+          [['', t('Choose a habitat preset')], ...HABITAT_PRESETS()], '');
+        return;
+      }
       if (!draft) {
         fields.innerHTML = slider;
         return;
@@ -84,6 +102,7 @@
         .filter(row => row.links.some(link => link.target === draft.id)).map(row => row.name);
       fields.innerHTML = `
         ${slider}
+        ${session.broadRange ? `<p class="side-note">${escape(broadRangeWarning())}</p>` : ''}
         ${input(t('Name'), 'name', draft.name, 'required maxlength="80"')}
         <div class="wildlife-pair">
           ${choice(t('Kind'), 'kind', KINDS(), draft.kind)}
@@ -131,7 +150,7 @@
     function read() {
       const values = new FormData(form);
       session.mode = MODES[Number(values.get('mode'))];
-      if (!draft) return;
+      if (!draft || session.needsPreset) return;
       const sea = draft.domain === 'sea';
       const envelope = {};
       const number = key => values.get(key) === '' ? null : Number(values.get(key));
@@ -161,7 +180,7 @@
       }
     }
 
-    async function open(action, key) {
+    async function open(action, key, broadRange = false) {
       const id = worldId();
       if (!id || busy) return;
       const turn = ++visit;
@@ -177,7 +196,7 @@
         const data = await response.json();
         if (turn !== visit || id !== worldId()) return;
         if (!response.ok) throw new Error(data.error);
-        session = { id, path, data, mode: data.ecosystem_mode };
+        session = { id, path, data, mode: data.ecosystem_mode, needsPreset: action === 'add', broadRange };
         const original = data.species.find(row => row.id === key);
         if (action === 'edit' && original) draft = structuredClone(original);
         if (action === 'add' || action === 'duplicate') {
@@ -194,7 +213,7 @@
         }
         render();
         status.textContent = '';
-        fields.querySelector('[name="name"]')?.focus();
+        fields.querySelector(session.needsPreset ? '[name="habitat-preset"]' : '[name="name"]')?.focus();
       } catch (error) {
         if (turn === visit) status.textContent = error.message;
       } finally {
@@ -209,6 +228,18 @@
       fields.querySelector('output').textContent = label;
     });
     fields.addEventListener('change', event => {
+      if (session?.needsPreset && event.target.name === 'habitat-preset') {
+        const preset = HABITAT_PRESETS().find(([id]) => id === event.target.value);
+        if (!preset) return;
+        read();
+        const [, , envelope, domain = 'land'] = preset;
+        Object.assign(draft, { envelope, domain, kind: domain === 'sea' ? 'sea' : 'plant' });
+        session.needsPreset = false;
+        render();
+        setBusy(false);
+        fields.querySelector('[name="name"]')?.focus();
+        return;
+      }
       if (draft && ['domain', 'kind'].includes(event.target.name)) {
         const name = event.target.name;
         read();
@@ -239,7 +270,7 @@
     });
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      if (!session || busy || session.id !== worldId()) return;
+      if (!session || session.needsPreset || busy || session.id !== worldId()) return;
       const { id, path, data } = session;
       const removed = event.submitter?.name === 'remove';
       read();
