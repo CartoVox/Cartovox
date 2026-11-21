@@ -617,7 +617,9 @@ class DockToolTests(unittest.TestCase):
         # flat list the dock adopts is TOOL_GROUPS' ids in order.
         block = shell[shell.index("const TOOL_GROUPS = Object.freeze(["):]
         block = block[:block.index("].map(")]
-        owned = tuple(re.findall(r"'(btn-[a-z0-9-]+)'", block))
+        groups = re.findall(r"ids:\s*\[([^]]*)]", block)
+        owned = tuple(control for group in groups
+                      for control in re.findall(r"'([a-z0-9-]+)'", group))
         self.assertTrue(owned, "the shell no longer declares its tools")
 
         conftest = (Path(__file__).resolve().parent / "e2e" / "conftest.py"
