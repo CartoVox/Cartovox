@@ -2702,19 +2702,25 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 @layer workspaces {
 #app .world-map-input-tools {
   position: absolute;
+  display: flex;
+  flex-direction: column;
   inset-block-start: 56px;
   inset-inline: 0;
   z-index: 18;
   pointer-events: none;
 }
 #app #keyboard-map-control {
+  order: 1;
   width: fit-content;
   max-width: calc(100% - 2 * var(--space-3));
-  margin-inline: auto;
+  margin-inline: var(--space-3) auto;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--dock-bg);
   color: var(--dock-ink);
+}
+#app #keyboard-map-control:not([open], [data-keyboard-revealed]) {
+  display: none;
 }
 /* The instructions, reading and cursor can cover map pixels without
    taking pointer input from the map. Leave the actual controls clickable. */

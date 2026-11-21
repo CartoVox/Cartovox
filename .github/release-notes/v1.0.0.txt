@@ -518,6 +518,8 @@ Invited testers received Delta V16 on 13 November 2026.
 
 - Explore the World map by keyboard. The map cursor reads the terrain,
   biome, climate and elevation. Jump between named places, realms or rivers.
+- Tab into the map to show Keyboard map just below the toolbar. Clicking
+  elsewhere hides it. You can also open it from Keyboard shortcuts.
 - Keep the Grid and Lines controls clear of the map navigation on continent and region maps.
 - Large map export waits for the selected size to be checked before you can start.
 - Place Finder keeps your shortlist open when you go there after a search.

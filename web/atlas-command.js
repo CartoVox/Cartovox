@@ -269,7 +269,7 @@
       } catch (_error) { /* private mode */ }
     }
 
-    function go(tab) { g('switchTab')?.(tab); }
+    function go(tab) { return g('switchTab')?.(tab); }
     // Advanced settings is a section of Describe (app.js opens it).
     function advanced(options) { g('openAdvancedSettings')?.(options); }
     function click(id) { doc.getElementById(id)?.click(); }
@@ -1346,6 +1346,21 @@
         cheat.body.querySelector('.cmdk-key-btn')?.focus();
       });
       tools.append(said, reset);
+      if (activeWorld()) {
+        const keyboardMap = doc.createElement('button');
+        keyboardMap.type = 'button';
+        keyboardMap.className = 'btn btn-ghost btn-sm';
+        keyboardMap.textContent = uiText('Keyboard map');
+        keyboardMap.addEventListener('click', async () => {
+          cheat.toggle(false);
+          await go('studio');
+          const control = doc.getElementById('keyboard-map-control');
+          if (!control?.closest('#tab-studio.active')) return;
+          control.open = true;
+          control.querySelector('summary')?.focus({ preventScroll: true });
+        });
+        tools.append(keyboardMap);
+      }
       const note = doc.createElement('p');
       note.className = 'cmdk-cheat-note';
       note.textContent = uiText('Map keys work on the Map while you are not typing.');

@@ -9,6 +9,19 @@ from tests.e2e.feature_baselines import compare_feature
 pytestmark = pytest.mark.e2e
 
 
+def focus_keyboard_map(page):
+    viewport = page.locator("#map-viewport")
+    # Enter keyboard modality before focusing the map as a Tab stop.
+    page.keyboard.press("Tab")
+    viewport.focus()
+    expect(viewport).to_be_focused()
+    summary = page.locator("#keyboard-map-control > summary")
+    expect(summary).to_be_visible()
+    page.keyboard.press("Tab")
+    expect(summary).to_be_focused()
+    return summary
+
+
 def test_keyboard_map_reads_cells_and_jumps_without_switching_layer(atlas_page, tmp_path):
     page = atlas_page.page
     world = atlas_page.server.data_root / "worlds" / "world_professionalization"
@@ -20,10 +33,9 @@ def test_keyboard_map_reads_cells_and_jumps_without_switching_layer(atlas_page, 
     atlas_page.open_fixture_world()
     atlas_page.open_workspace("world", "studio")
     control = page.locator("#keyboard-map-control")
-    expect(control).to_be_visible()
+    expect(control).to_be_hidden()
     page.screenshot(path=tmp_path / "keyboard-map-before.png")
-    control.locator("summary").focus()
-    page.keyboard.press("Enter")
+    focus_keyboard_map(page).press("Enter")
     surface = control.get_by_role("application", name="Map cursor")
     control.get_by_role("button", name="Move map cursor").focus()
     page.keyboard.press("Enter")
@@ -72,10 +84,19 @@ def test_keyboard_overlay_leaves_sketch_controls_and_dialogs_clickable(atlas_pag
     expect(include).to_be_checked()
 
     keyboard = page.locator("#keyboard-map-control")
-    keyboard.locator("summary").click()
+    expect(keyboard).to_be_hidden()
+    summary = focus_keyboard_map(page)
+    summary.press("Enter")
     expect(keyboard.locator("#keyboard-map-start")).to_be_visible()
     include.uncheck()
     expect(include).not_to_be_checked()
+    expect(keyboard).to_be_hidden()
+
+    page.keyboard.press("?")
+    help_dialog = page.get_by_role("dialog", name="Keyboard shortcuts")
+    help_dialog.get_by_role("button", name="Keyboard map", exact=True).click()
+    expect(help_dialog).to_be_hidden()
+    expect(summary).to_be_focused()
     assert keyboard.locator("#keyboard-map-help").evaluate("""el => {
       const box = el.getBoundingClientRect();
       const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
@@ -89,10 +110,6 @@ def test_keyboard_overlay_leaves_sketch_controls_and_dialogs_clickable(atlas_pag
     page.locator("#btn-dl-world-bible").click()
     dialog = page.locator("#world-bible-dialog")
     expect(dialog).to_be_visible()
-    assert keyboard.locator("summary").evaluate("""el => {
-      const box = el.getBoundingClientRect();
-      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
-      return hit && !hit.closest('#keyboard-map-control');
-    }""")
+    expect(keyboard).to_be_hidden()
     dialog.locator("#world-bible-close").click()
     expect(dialog).to_be_hidden()

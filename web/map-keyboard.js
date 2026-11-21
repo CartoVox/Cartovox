@@ -195,6 +195,31 @@
       }
     }
 
+    function hide() {
+      delete control.dataset.keyboardRevealed;
+      control.open = false;
+    }
+
+    listen(viewport, 'focus', () => {
+      if (viewport.matches(':focus-visible')) control.dataset.keyboardRevealed = '';
+    });
+    listen(viewport, 'keydown', event => {
+      // A pointer can leave focus on the viewport. Resume the keyboard path
+      // when Tab would next move from the viewport into the disclosure.
+      if (event.target === viewport && event.key === 'Tab' && !event.shiftKey) {
+        control.dataset.keyboardRevealed = '';
+      }
+    });
+    listen(viewport, 'focusout', event => {
+      const from = event.target;
+      const to = event.relatedTarget;
+      if ((from === viewport || control.contains(from))
+          && to !== viewport && !control.contains(to)) hide();
+    });
+    listen(document, 'pointerdown', event => {
+      if (!control.contains(event.target)) hide();
+    }, true);
+
     listen(button, 'click', () => surface.focus({preventScroll: true}));
     listen(surface, 'focus', () => { start(); repaint(); });
     listen(surface, 'keydown', step);
