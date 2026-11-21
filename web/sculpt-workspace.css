@@ -349,11 +349,12 @@
   }
 }
 @media (max-width: 620px) {
-  /* The map starts below the keyboard disclosure. Give it more of the
-     shared height on phones; the Sculptor's tool and settings panes scroll. */
+  /* Reserve enough of the shared height for a complete tool below the
+     sticky picker and for the preview beside it at enlarged text sizes. */
   #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready) {
-    --sculpt-controls-reserve: 270px;
+    --sculpt-controls-reserve: 286px;
   }
+  #editor-toolbar .sculpt-tool-picker { padding-block: var(--space-2); }
 }
 }
 

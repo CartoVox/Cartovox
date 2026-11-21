@@ -999,6 +999,8 @@ Invited testers received Delta V16 on 13 November 2026.
 - Sculpt can move long landmasses that spiral across the date line.
   The map preview and rebuilt terrain carry even the far tips.
 - The Sculptor keeps the selected impact crater’s age, condition, and underwater status readable beside Stamp it.
+- In narrow windows, Sculpt keeps the selected tool fully visible after you
+  pick it from the catalogue and gives Preview more room at larger text sizes.
 
 - Build a repair comparison for isolated biome cells or an overly round inland sea. Review the measured changes before applying, with the original available to restore.
 - Choose one closed basin in Simulation health, see its proposed outlet and

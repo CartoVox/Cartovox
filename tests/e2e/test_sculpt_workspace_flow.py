@@ -319,6 +319,7 @@ def test_tool_discovery_and_persistent_actions(atlas_page, tmp_path, density):
       const tool = button.getBoundingClientRect(), pane = button.closest('.sculpt-palette').getBoundingClientRect();
       return tool.top >= pane.top && tool.bottom <= pane.bottom;
     }''')
+    page.screenshot(path=str(tmp_path / 'sculpt-catalogue-selection.png'))
     page.get_by_role('button', name='Browse tools', exact=True).click()
     search.press('Escape')
     assert catalogue.is_hidden()
@@ -353,6 +354,7 @@ def test_tool_discovery_and_persistent_actions(atlas_page, tmp_path, density):
       const b = button.getBoundingClientRect(), p = button.closest('.sculpt-palette').getBoundingClientRect();
       return b.top >= p.top && b.bottom <= p.bottom;
     }''')
+    page.screenshot(path=str(tmp_path / 'sculpt-reopened.png'))
 
 
 def test_pending_edit_can_be_previewed_and_undone_without_losing_controls(atlas_page, tmp_path):

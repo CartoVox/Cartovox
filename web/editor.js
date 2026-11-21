@@ -1533,6 +1533,7 @@ class MapEditor {
     const regions = (this.pendingEdits.region_briefs || []).length;
     const profile = window.AtlasSculptPreview?.toolProfile(this.activeTool);
     let text;
+    let countOnly = false;
     // Said in the reader's language: the line sat in English under a
     // German Sculptor (screen-size and language pass, Delta V16).
     if (this.live?.loading && this.isTerrainTool()) {
@@ -1552,6 +1553,7 @@ class MapEditor {
       const woodland = (this.pendingEdits.elevation_nudges || [])
         .filter(op => op.enabled !== false && op.mode === 'stroke'
           && this.isWoodlandTool(op.tool)).length;
+      countOnly = !woodland;
       const count = terrain + regions === 1 ? editorText('1 pending edit')
         : editorText('{count} pending edits', { count: editorDeviceNumber((terrain + regions)) });
       text = !woodland
@@ -1570,6 +1572,9 @@ class MapEditor {
       // the tool, and the header says nothing is pending.
       text = '';
     }
+    // The header already shows the count. Keep the live announcement without
+    // taking a second row away from the scrollable tools and settings.
+    status.classList.toggle('sr-only', countOnly);
     status.textContent = text;
     status.hidden = !text;
   }
