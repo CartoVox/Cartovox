@@ -196,12 +196,8 @@
   <script data-title-screen-bootstrap>
     // Whether this launch opens on the title screen, decided before first
     // paint so neither the title nor the Library flashes for the other.
-    // Once per launch: a reload in the same window (a language change, a
-    // return from Scenes) goes straight back to the app. The last world's
-    // map starts loading here, under the menu, before any script has run:
-    // a globe's texture, or the disc's or plate's sheet the title screen
-    // last showed it with (cartovox.titleWorld.v1, title-screen.js), so a
-    // disc, region or flat world never shows its host planet first.
+    // The bundled globe stands in until the Library confirms which world
+    // can be resumed. A remembered ID may have been removed since last launch.
     (function () {
       'use strict';
       var root = document.documentElement;
@@ -213,31 +209,6 @@
         var off = prefs && prefs.workspace && prefs.workspace.titleScreen === false;
         if (off || window.sessionStorage.getItem('cartovox.titleScreenSeen')
             || new URLSearchParams(location.search).get('scene_world')) return;
-        var world = window.localStorage.getItem('fantasymap.activeWorldId');
-        var last = null;
-        try {
-          last = JSON.parse(window.localStorage.getItem('cartovox.titleWorld.v1') || 'null');
-        } catch (_error) { last = null; /* a damaged record reads as none */ }
-        // Another world opened since: its shape is not known yet.
-        if (!last || typeof last.id !== 'string' || (world && last.id !== world)) last = null;
-        if (last && last.shape !== 'globe') {
-          // A disc, region or flat world: its sheet, or with none yet (a
-          // region not built), the example world's globe, never its host's.
-          var sheet = typeof last.sheet === 'string'
-            && /^\/api\/worlds\/[^"'()\\\s]+$/.test(last.sheet) ? last.sheet : '';
-          if (sheet) {
-            root.setAttribute('data-title-shape', last.shape === 'disc' ? 'disc' : 'plate');
-            root.style.setProperty('--title-sheet', 'url("' + sheet + '")');
-            var aspect = Number(last.aspect);
-            if (aspect > 0.05 && aspect < 20) root.style.setProperty('--title-sheet-aspect', String(aspect));
-            if (last.rim === true) root.style.setProperty('--title-disc-size', '100%');
-          }
-          root.style.setProperty('--title-world', 'none');
-        } else {
-          world = world || (last && last.id);
-          root.style.setProperty('--title-world', world
-            ? 'url("/api/worlds/' + encodeURIComponent(world) + '/file/01_relief.png?globe=1")' : 'none');
-        }
         root.setAttribute('data-title-screen', 'shown');
         // Someone new: the welcome is a card on this screen from the first
         // frame (first-run-tour.js binds it), not a second greeting after it.

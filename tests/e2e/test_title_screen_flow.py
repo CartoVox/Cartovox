@@ -100,6 +100,28 @@ def test_continue_opens_the_last_world(atlas_page):
     atlas_page.wait_for_map_ready()
 
 
+def test_title_skips_artwork_for_a_missing_remembered_world(atlas_page):
+    page = atlas_page.page
+    missing = "world_saltroads"
+    page.evaluate("""id => {
+      localStorage.setItem('fantasymap.activeWorldId', id);
+      localStorage.setItem('cartovox.titleWorld.v1', JSON.stringify({id, shape: 'globe'}));
+    }""", missing)
+    missing_artwork = []
+
+    def record(request):
+        if f"/api/worlds/{missing}/file/" in request.url:
+            missing_artwork.append(request.url)
+
+    page.on("request", record)
+    try:
+        launch(atlas_page, reduced=True)
+        page.wait_for_function("document.getElementById('tab-archive').dataset.libraryState === 'ready'")
+        assert not missing_artwork
+    finally:
+        page.remove_listener("request", record)
+
+
 def test_new_world_opens_create(atlas_page):
     page = launch(atlas_page)
     page.locator('[data-title-action="new"]').click()

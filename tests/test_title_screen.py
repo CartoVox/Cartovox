@@ -58,11 +58,9 @@ def _decide(local=None, session=None, search="", newcomer=False):
 def test_the_head_decides_the_title_screen_before_first_paint():
     shown = _decide(local={"fantasymap.activeWorldId": "skirfell-1f12a1b1"})
     assert shown["attributes"] == {"data-title-screen": "shown"}
-    # The last world's map starts loading under the menu straight away.
-    assert shown["style"]["--title-world"] == \
-        'url("/api/worlds/skirfell-1f12a1b1/file/01_relief.png?globe=1")'
-    # A first launch has no world: the starter world stands in (title-screen.css).
-    assert _decide()["style"]["--title-world"] == "none"
+    # CSS shows the bundled globe until the Library confirms an open world.
+    assert shown["style"] == {}
+    assert _decide()["style"] == {}
     # Off in Settings, already shown in this window, or a return from Scenes:
     # the app opens as before.
     off = {"cartovox.appPreferences.v1": json.dumps({"workspace": {"titleScreen": False}})}
@@ -345,42 +343,16 @@ TITLE_KEY = "cartovox.titleWorld.v1"
 
 
 @pytest.mark.skipif(not NODE, reason="Node runs the head bootstrap")
-def test_the_last_worlds_shape_is_there_from_first_paint():
-    # A disc world the title screen showed sharp last time: the disc, its
-    # sharp picture cut at the rim, and no host planet asked for.
-    sharp = "/api/worlds/w1/title-picture?size=2048"
-    disc = {"id": "w1", "shape": "disc", "sheet": sharp, "aspect": 1, "rim": True}
-    seen = _decide(local={"fantasymap.activeWorldId": "w1", TITLE_KEY: json.dumps(disc)})
-    assert seen["attributes"] == {"data-title-shape": "disc", "data-title-screen": "shown"}
-    assert seen["style"]["--title-sheet"] == f'url("{sharp}")'
-    assert seen["style"]["--title-disc-size"] == "100%"
-    assert seen["style"]["--title-world"] == "none"
-    # A region or flat world is a plate in its own proportions.
-    plate = {"id": "w1", "shape": "region", "sheet": "/api/worlds/w1/region-world/picture",
-             "aspect": 1.7778}
-    seen = _decide(local={"fantasymap.activeWorldId": "w1", TITLE_KEY: json.dumps(plate)})
-    assert seen["attributes"]["data-title-shape"] == "plate"
-    assert seen["style"]["--title-sheet-aspect"] == "1.7778"
-    assert "--title-disc-size" not in seen["style"]
-    # A region not built yet: the example world, not its host planet.
-    bare = {"id": "w1", "shape": "region"}
-    seen = _decide(local={"fantasymap.activeWorldId": "w1", TITLE_KEY: json.dumps(bare)})
-    assert "data-title-shape" not in seen["attributes"] and seen["style"]["--title-world"] == "none"
-    # An address that is not the app's own is never put in the page: still
-    # the disc's world, so no host planet either.
-    odd = json.dumps({**disc, "sheet": '/api/worlds/w1/x") , url("https://example.com/y'})
-    seen = _decide(local={"fantasymap.activeWorldId": "w1", TITLE_KEY: odd})
-    assert seen["attributes"] == {"data-title-screen": "shown"}
-    assert "--title-sheet" not in seen["style"] and seen["style"]["--title-world"] == "none"
-    # Another world opened since, or a damaged record: the open world's
-    # globe, as before.
-    for record in (json.dumps({**disc, "id": "w2"}), "{not json"):
-        seen = _decide(local={"fantasymap.activeWorldId": "w1", TITLE_KEY: record})
+def test_remembered_world_art_waits_for_the_library():
+    for record in (
+        {"id": "world_saltroads", "shape": "globe"},
+        {"id": "w1", "shape": "disc", "sheet": "/api/worlds/w1/title-picture?size=2048"},
+        {"id": "w1", "shape": "region", "sheet": "/api/worlds/w1/region-world/picture"},
+    ):
+        seen = _decide(local={"fantasymap.activeWorldId": record["id"],
+                              TITLE_KEY: json.dumps(record)})
         assert seen["attributes"] == {"data-title-screen": "shown"}
-        assert seen["style"]["--title-world"] == 'url("/api/worlds/w1/file/01_relief.png?globe=1")'
-    # A globe remembered with no world marked open still shows its planet.
-    seen = _decide(local={TITLE_KEY: json.dumps({"id": "w3", "shape": "globe"})})
-    assert seen["style"]["--title-world"] == 'url("/api/worlds/w3/file/01_relief.png?globe=1")'
+        assert seen["style"] == {}
 
 
 @pytest.mark.skipif(not NODE, reason="Node loads title-screen.js")

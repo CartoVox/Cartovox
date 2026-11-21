@@ -154,8 +154,8 @@
        (the still planet here, the turning one in title-backdrop.js); a
        disc, region or flat world shows its own sheet tilted, never wrapped
        round a ball (title-screen.css); no world, or a sheet that will not
-       load, is the example world's globe. The shape is set on the root, as
-       the head's bootstrap sets it from the last launch. */
+       load, is the bundled globe. The Library confirms the world before
+       its artwork is chosen. */
     let sheetShown = '';
     const setShape = kind => root.setAttribute('data-title-shape', kind);
 
@@ -250,10 +250,9 @@
       attempt(0);
     }
 
-    /* A world opened anywhere (the Library, the switcher, Continue): the
-       next launch's first paint wears its shape, even if the title screen
-       never showed it. Its card stands in until the title screen measures
-       it and asks for a sharper one. */
+    /* Remember the shape and card of a world opened anywhere, so the
+       title screen can reuse its settled picture choice after the Library
+       confirms it at the next launch. */
     function noteOpened() {
       const world = context.continueWorld?.();
       if (!world?.id || world.id !== context.activeWorldId?.()) return;
