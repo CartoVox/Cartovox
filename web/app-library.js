@@ -515,12 +515,18 @@
               if (signal.aborted) return;
             }
             actions.loadSimulationHealth(world);
-            actions.renderActiveCodexView();
+            // The Compendium and Atlas fetch their own editions on entry.
+            // Refresh a restored workspace if it stayed open during the load.
+            if (document.getElementById('tab-dossier')?.classList.contains('active')) {
+              actions.renderActiveCodexView();
+            }
             actions.loadLoreOverrides();
             services.vaultSyncDomain.refresh();
             services.syncSafetyDomain.clear();
             services.notesInboxDomain.clear();
-            actions.loadAtlasPlates();
+            if (document.getElementById('tab-atlas')?.classList.contains('active')) {
+              actions.loadAtlasPlates();
+            }
             if (!fresh) actions.restoreWorldPanelArrangement();
 
             // A region world opens on its region (continent-maps.js).

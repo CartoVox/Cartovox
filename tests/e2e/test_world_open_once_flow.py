@@ -47,15 +47,23 @@ def test_resume_while_the_app_reopens_the_world_shows_one_notice(atlas_page):
     assert len(heads) == len(details) == 1
 
 
-def test_the_world_map_leaves_the_historical_read_to_chronicle(atlas_page):
+def test_the_world_map_leaves_other_workspaces_to_read_on_open(atlas_page):
     page = atlas_page.page
-    historical_reads = []
-    page.on('request', lambda req: historical_reads.append(req.url)
-            if req.url.endswith('/historical-map') and req.method == 'GET' else None)
+    workspace_reads = {'historical-map': [], 'plates': []}
+
+    def remember_read(request):
+        route = request.url.rsplit('/', 1)[-1]
+        if request.method == 'GET' and route in workspace_reads:
+            workspace_reads[route].append(request.url)
+
+    page.on('request', remember_read)
     atlas_page.open_fixture_world()
     atlas_page.wait_until_settled()
-    assert historical_reads == []
+    assert workspace_reads == {"historical-map": [], "plates": []}
     with page.expect_response(lambda response: response.url.endswith('/historical-map')) as read:
         atlas_page.open_workspace('write', 'chronicle')
     assert read.value.ok
-    assert len(historical_reads) == 1
+    assert len(workspace_reads['historical-map']) == 1
+    with page.expect_response(lambda response: response.url.endswith('/plates')) as read:
+        atlas_page.open_workspace('world', 'atlas')
+    assert read.value.ok
