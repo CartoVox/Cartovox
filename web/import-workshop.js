@@ -2047,6 +2047,10 @@
           `<div class="cell-reading"><span>${escapeHtml(t(label))}</span>`
           + `<strong>${escapeHtml(String(value))}</strong></div>`;
         const share = Number(after.land_share || 0);
+        const drawnWholePlanet = Boolean(upload?.drawn && !cleanup.complete_world && !cleanup.region_world);
+        const coastPreview = upload?.drawn
+          ? (data.preview_data_url || '')
+          : (data.placement?.preview_data_url || data.preview_data_url || '');
         const extreme = share < 0.02 || share > 0.95;
         // The build refuses a sheet that is all one side of the coast
         // (prepare_generation), so say so here, where it can still be fixed,
@@ -2117,7 +2121,9 @@
                  zoom-in cursor without the handle to go with it, so it
                  offered a zoom it could not do; the inspector shows the
                  source with this interpretation over it either way. -->
-            <figure><img src="${data.placement?.preview_data_url || data.preview_data_url || ''}" alt="Coastline positioned on the world" title="Zoom in" data-world-placement data-import-zoom data-i18n-attrs="title alt"><figcaption>${escapeHtml(cleanup.complete_world ? t('Your map within the world') : t('Interpreted whole-world coastline'))}</figcaption></figure>
+            <figure><img src="${coastPreview}" alt="${escapeHtml(t(upload?.drawn ? 'Interpreted coastline' : 'Coastline positioned on the world'))}" title="Zoom in" data-world-placement data-import-zoom data-i18n-attrs="title"${upload?.drawn ? ' data-drawn-coast-preview' : ''}><figcaption>${escapeHtml(upload?.drawn
+              ? t('Interpreted coastline') : cleanup.complete_world
+                ? t('Your map within the world') : t('Interpreted whole-world coastline'))}</figcaption></figure>
           </div>
           ${upload?.drawn
             ? `<p class="import-trace-note"><strong data-i18n="Drawn on the blank canvas">Drawn on the blank canvas</strong> · ${escapeHtml(
@@ -2305,8 +2311,13 @@
           <!-- Where the map stands now, before what changes it. -->
           <div class="import-placement-facts">
             ${data.placement ? `<p class="import-placement-summary" data-import-world-share>
-              ${escapeHtml(t('Imported land: {share}.', { share: '\u0001' })).replace('\u0001',
-                `<strong>${escapeHtml(t('{percent}% of the planet', { percent: decimalText((data.placement.imported_land_fraction * 100).toFixed(2)) }))}</strong>`)}
+              ${upload?.drawn
+                ? escapeHtml(t('Land covers {picture}% of the picture and {globe}% of the globe.', {
+                  picture: decimalText((share * 100).toFixed(1)),
+                  globe: decimalText((data.placement.imported_land_fraction * 100).toFixed(1)),
+                }))
+                : escapeHtml(t('Imported land: {share}.', { share: '\u0001' })).replace('\u0001',
+                  `<strong>${escapeHtml(t('{percent}% of the planet', { percent: decimalText((data.placement.imported_land_fraction * 100).toFixed(2)) }))}</strong>`)}
               ${cleanup.complete_world && cleanup.completion_fill === 'generated'
                 ? escapeHtml(t('Purple: land CartoVox will generate, not counted here.')) : ''}
               ${cleanup.complete_world && data.placement.ocean_trim?.applied
@@ -2337,8 +2348,10 @@
                 <em data-i18n="Your map is the whole world: a county or a kingdom, built at its own scale on a planet CartoVox makes round it.">Your map is the whole world: a county or a kingdom, built at its own scale on a planet CartoVox makes round it.</em></span>
             </label>
             ${renderRegionWorld(data.world_extent?.aspect?.ratio)}
-            ${data.world_extent?.reason
-              ? `<p class="side-note import-extent-reason" data-keep-note>${escapeHtml(t(data.world_extent.reason))}</p>` : ''}
+            ${drawnWholePlanet
+              ? `<p class="side-note import-extent-reason" data-keep-note>${escapeHtml(t('The drawing canvas spans the whole planet, from pole to pole.'))}</p>`
+              : !upload?.drawn && data.world_extent?.reason
+                ? `<p class="side-note import-extent-reason" data-keep-note>${escapeHtml(t(data.world_extent.reason))}</p>` : ''}
             <div class="import-extent-placement ${cleanup.complete_world ? '' : 'hidden'}"
                  data-import-coverage-field>
               ${renderLandShareTarget(data.placement)}
@@ -2901,7 +2914,7 @@
               .filter(coast => coast.points.length >= 3),
           },
         };
-        const coastOnly = result.tools?.includes('detect-coast')
+        const coastOnly = result.tools?.includes('detect-coast') === true
           && Number(result.highest || 0) <= 0.581
           && !result.tools.some(tool => ['raise', 'lower', 'smooth', 'flatten', 'range', 'river'].includes(tool));
         cleanup.kind = coastOnly ? 'land-water' : 'heightfield';

@@ -985,23 +985,23 @@ def test_imported_and_drawn_worlds_ask_for_a_name_before_starting(drawn, answer)
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 @pytest.mark.parametrize('typed,expected', [('  The   Glass Sea ', 'The Glass Sea'), ('', None)])
-def test_a_generated_world_takes_the_name_typed_on_the_build_step(typed, expected):
-    """The audit: the Generate route had no naming prompt, unlike an import.
-    "Name this world" is optional; blank keeps the generated name."""
+@pytest.mark.parametrize('drawn', [False, True], ids=['generated', 'drawn'])
+def test_a_world_takes_the_name_typed_on_the_build_step(typed, expected, drawn):
+    """The Build name is the single optional field for Generate and Draw."""
     result = _run("""
       const requests=[];
       nodes['create-world-name']=node('create-world-name');
       nodes['create-world-name'].value=TYPED;
-      const state={isGenerating:false,terrainImportUpload:null};
+      const state={isGenerating:false,terrainImportUpload:DRAWN ? {name:'drawing.png',drawn:{},interpretation:{confirmed:true}} : null};
       const controller=generationRunner.create({document,state,elements,
         setInterval,clearInterval,seedValue:Number,
-        requestTextInput:()=>{throw new Error('a generated world is not prompted');},
+        requestTextInput:()=>{throw new Error('the Build field already supplies the name');},
         fetch:async(url,options)=>{requests.push(JSON.parse(options.body));
           return {ok:true,json:async()=>({world_id:'named-world'})};}});
       controller.init();
       controller.start(17,'balanced').then(()=>{
         controller.dispose();process.stdout.write(JSON.stringify({requests}));});
-    """.replace('TYPED', json.dumps(typed)))
+    """.replace('TYPED', json.dumps(typed)).replace('DRAWN', json.dumps(drawn)))
     assert len(result['requests']) == 1
     assert result['requests'][0].get('name') == expected
 

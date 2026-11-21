@@ -1501,6 +1501,8 @@ Invited testers received Delta V16 on 13 November 2026.
 
 ## Imported and drawn worlds
 
+- The drawing canvas has a regular latitude and longitude grid. Coastline review keeps the drawing’s proportions, placement shows its land shares on the picture and globe, and Build asks for the name once.
+
 - A world built from a drawing or imported picture follows the coastline you
   confirmed. Shallow water beside bright land stays water, and low islands
   beside deep water keep their width when the picture changes size.

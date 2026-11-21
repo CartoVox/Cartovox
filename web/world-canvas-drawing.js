@@ -101,20 +101,15 @@
       function drawGraticule(ctx, ox, oy, drawWidth, drawHeight) {
         ctx.save();
         ctx.lineWidth = 1;
-        const lines = [
-          [0, 'rgba(255,255,255,0.32)'],
-          [23.44, 'rgba(255,255,255,0.14)'], [-23.44, 'rgba(255,255,255,0.14)'],
-          [66.56, 'rgba(255,255,255,0.14)'], [-66.56, 'rgba(255,255,255,0.14)'],
-        ];
-        for (const [latitude, colour] of lines) {
+        for (let latitude = -60; latitude <= 60; latitude += 30) {
           const y = oy + ((90 - latitude) / 180) * drawHeight;
-          ctx.strokeStyle = colour;
+          ctx.strokeStyle = latitude === 0 ? 'rgba(255,255,255,0.42)' : 'rgba(255,255,255,0.24)';
           ctx.beginPath();
           ctx.moveTo(ox, Math.round(y) + 0.5);
           ctx.lineTo(ox + drawWidth, Math.round(y) + 0.5);
           ctx.stroke();
         }
-        ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+        ctx.strokeStyle = 'rgba(255,255,255,0.24)';
         for (let longitude = -150; longitude <= 150; longitude += 30) {
           const x = ox + ((longitude + 180) / 360) * drawWidth;
           ctx.beginPath();

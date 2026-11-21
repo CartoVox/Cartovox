@@ -194,7 +194,7 @@ def _journey(atlas_page):
     # Build the first: the world opens on its region.
     first.click()
     page.locator('[data-region-stage="build"]').wait_for(state="visible")
-    assert "50 × 50 mi" in page.locator("#region-build-facts").inner_text()
+    assert "80 × 80 km" in page.locator("#region-build-facts").inner_text()
     page.locator("#btn-region-build").click()
     page.wait_for_function(
         "() => globalThis.AtlasContinentMaps?.instance?.current()?.home === true", timeout=400_000)

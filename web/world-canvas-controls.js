@@ -141,7 +141,7 @@
           status.textContent = t(state.notice.text);
         } else if (status) {
           status.textContent = [
-            t('{percent}% land', { percent: decimalText((summary.land_share * 100).toFixed(1)) }),
+            t('{percent}% of the picture is land', { percent: decimalText((summary.land_share * 100).toFixed(1)) }),
             counted(state.strokes, '1 stroke', '{count} strokes'),
             state.rivers.length ? counted(state.rivers.length, '1 river', '{count} rivers') : null,
             state.labels.length ? counted(state.labels.length, '1 label', '{count} labels') : null,

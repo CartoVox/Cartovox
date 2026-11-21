@@ -4180,6 +4180,12 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   display: none;
 }
 
+/* The interpreted drawing uses the same 2:1 sheet as its canvas. */
+:where(body.create-workspace-ready) #tab-explorer #create-doors > #import-workshop [data-drawn-coast-preview] {
+  aspect-ratio: auto;
+  height: auto;
+}
+
 /* The confirmation row is the step's action bar: Back, the line saying
    where the coastline stands, the confirmation (brass until it is given)
    and the way on once it is. */

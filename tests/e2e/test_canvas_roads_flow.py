@@ -76,10 +76,9 @@ def test_a_road_drawn_on_the_canvas_is_a_road_of_the_world(atlas_page):
     page.locator(".create-make-option:has(#create-make-sketch)").click()
     assert page.locator("#create-make-sketch").is_checked()
     assert not page.locator("#header-atlas").is_checked()
+    page.locator("#create-world-name").fill("The Salt Coast")
     with page.expect_response("**/api/generate") as started:
         page.locator("#btn-generate-full").click()
-        page.locator("#text-input-value").fill("The Salt Coast")
-        page.get_by_role("button", name="Build world", exact=True).click()
     payload = started.value.request.post_data_json
     assert payload["name"] == "The Salt Coast"
     world_id = started.value.json()["world_id"]

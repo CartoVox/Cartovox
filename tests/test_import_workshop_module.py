@@ -766,6 +766,33 @@ def test_the_reader_suggests_region_or_planet_and_the_author_has_the_last_word()
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_blank_canvas_keeps_its_coastline_frame_and_names_both_land_shares():
+    result = _run("""
+      const response={using_kind:'heightfield',sea_level:.5,detected:{kind:'heightfield'},preview_data_url:'data:image/png;base64,COAST',
+        placement:{preview_data_url:'data:image/png;base64,PLACED',imported_land_fraction:.1577},
+        world_extent:{suggested:'region',reason:'The land sits inside the picture with water all round it.'},
+        after:{land_share:.112,landmasses:1},applied:[]};
+      const controller=workshopModule.create({...base,
+        fetch:async()=>({ok:true,json:async()=>response})});
+      controller.init();
+      controller.applyDrawing({name:'drawn.png',data_url:'data:image/png;base64,DRAWING',
+        land_share:.112,width:1024,height:512});
+      const ok = await controller.whenSettled();
+      process.stdout.write(JSON.stringify({ok,html:nodes['import-workshop'].innerHTML,
+        status:nodes['terrain-heightfield-status'].textContent,
+        complete:state.terrainImportUpload.interpretation?.complete_world}));
+    """)
+    assert result["ok"], result["status"]
+    assert result["complete"] is False
+    assert 'src="data:image/png;base64,COAST"' in result["html"]
+    assert 'src="data:image/png;base64,PLACED"' in result["html"]
+    assert 'data-drawn-coast-preview' in result["html"]
+    assert '11.2% of the picture and 15.8% of the globe' in result["html"]
+    assert 'The drawing canvas spans the whole planet, from pole to pole.' in result["html"]
+    assert 'water all round it' not in result["html"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_author_chooses_what_they_want_from_the_map_and_it_travels():
     """D-5: the outcomes the file can have are offered; one it cannot have is
     shown with its reason and cannot be chosen; the choice rides the

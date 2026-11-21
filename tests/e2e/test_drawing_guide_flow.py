@@ -116,16 +116,26 @@ def test_a_drawing_followed_as_a_guide_builds_from_its_shape(atlas_page, tmp_pat
     field.scroll_into_view_if_needed()
     page.screenshot(path=str(shots / "drawing-guide-choice.png"))
 
+    coast = page.locator("[data-drawn-coast-preview]")
+    coast.wait_for(state="visible")
+    page.wait_for_function("document.querySelector('[data-drawn-coast-preview]').naturalWidth > 0")
+    assert coast.evaluate("(image) => image.naturalWidth / image.naturalHeight") == pytest.approx(2)
+    assert coast.evaluate("(image) => image.clientWidth / image.clientHeight") == pytest.approx(2, rel=0.02)
     page.locator("[data-confirm-import]").click()
+    share = page.locator("[data-import-world-share]")
+    share.wait_for(state="visible")
+    assert "of the picture and" in share.inner_text() and "of the globe" in share.inner_text()
+    assert page.locator('[data-import-extent][value="planet"]').is_checked()
+    assert "the whole planet, from pole to pole" in page.locator(".import-extent-reason").inner_text()
     page.locator("[data-import-continue]").click()
     page.locator("#create-stage-build").wait_for(state="visible")
     page.locator(".create-make-option:has(#create-make-sketch)").click()
     assert page.locator("#create-make-sketch").is_checked()
+    page.locator("#create-world-name").fill("The Guided Coast")
     with page.expect_response("**/api/generate") as started:
         page.locator("#btn-generate-full").click()
-        page.locator("#text-input-value").fill("The Guided Coast")
-        page.get_by_role("button", name="Build world", exact=True).click()
     payload = started.value.request.post_data_json
+    assert payload["name"] == "The Guided Coast"
     assert payload["overrides"]["terrain_land_heights"] == "guide"
     assert payload["overrides"]["terrain_sea_floor"] == "guide"
     assert payload["overrides"]["terrain_guide_strength"] == 0.8

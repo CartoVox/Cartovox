@@ -2495,7 +2495,7 @@
                     </label>
                   </fieldset>
                   <!-- The world's name before it is built. Blank keeps the
-                       name the build gives it; an import asks its own way. -->
+                       name the build gives it; a file import can ask separately. -->
                   <label class="field create-build-name">
                     <span data-i18n="Name this world">Name this world</span>
                     <input id="create-world-name" type="text" maxlength="120" autocomplete="off"
@@ -10312,9 +10312,9 @@
                 <option value="2048x1024" data-i18n="Detailed · 2048 × 1024">Detailed · 2048 × 1024</option>
                 <option value="3072x1536" data-i18n="Vast · 3072 × 1536">Vast · 3072 × 1536</option>
               </select> <label class="switch world-canvas-switch">
-                <input type="checkbox" id="world-canvas-grid" checked>
+                <input type="checkbox" id="world-canvas-grid" checked title="Equirectangular grid, every 30°" data-i18n-attrs="title">
                 <span class="switch-track"><span class="switch-thumb"></span></span>
-                <span class="switch-text"><strong data-i18n="Graticule">Graticule</strong></span>
+                <span class="switch-text"><strong data-i18n="Equirectangular grid">Equirectangular grid</strong></span>
               </label> <button type="button" class="btn btn-ghost btn-sm world-canvas-hd-toggle" id="world-canvas-hd" aria-pressed="false" title="Sculpt finer (H): the zoomed patch at up to 8× detail, folded back into the drawing when you are done" data-i18n="Sculpt finer" data-i18n-attrs="title">Sculpt finer</button>
             </div>
             <div class="wc-strip-group" id="world-canvas-strip-reference" data-wc-group="reference" role="group" aria-label="Reference" data-i18n-attrs="aria-label">

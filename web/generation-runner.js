@@ -767,14 +767,17 @@
 
         const imported = state.terrainImportUpload;
         // The Build step's "Name this world"; blank keeps the generated name.
-        const typedName = String(node('create-world-name')?.value || '')
+        const nameField = node('create-world-name');
+        const typedName = String(nameField?.value || '')
           .split(/\s+/).filter(Boolean).join(' ').slice(0, 120);
         // A world made from a Deep Time era is named in that era's own review
         // (geologic-history.js), blank for a generated name: Create's field
         // belongs to the build Create starts, and held the last world's name.
         const chosenName = typeof options.worldName === 'string'
           ? options.worldName.split(/\s+/).filter(Boolean).join(' ').slice(0, 120) : null;
-        if (imported && context.requestTextInput) {
+        if (imported?.drawn && nameField) {
+          imported.world_name = chosenName ?? typedName;
+        } else if (imported && context.requestTextInput) {
           namingPending = true;
           let answer;
           try {

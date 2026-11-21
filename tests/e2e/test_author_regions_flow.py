@@ -108,7 +108,6 @@ def test_drawn_regions_keep_their_borders_names_capitals_and_plates(atlas_page):
         follow.evaluate("el => { el.checked = true; el.dispatchEvent(new Event('change', {bubbles: true})); }")
     with page.expect_response("**/api/generate") as started:
         page.locator("#btn-generate-full").click()
-        page.get_by_role("button", name="Build world", exact=True).click()
     payload = started.value.request.post_data_json
     world_id = started.value.json()["world_id"]
     assert payload["atlas_options"]["region_plates"] == "mine"
