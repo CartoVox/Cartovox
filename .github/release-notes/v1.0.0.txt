@@ -1011,6 +1011,9 @@ Invited testers received Delta V16 on 13 November 2026.
 
 ## Editing a built world
 
+- Renaming a place redraws the atlas plates where its name appears. The
+  other plates stay ready to use.
+
 - The rebuild preview caption follows the current phase while its next
   illustration draws. The original creation recipe stays with the build
   that made it.

@@ -1098,6 +1098,7 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
         ground = on["ground"]
         region_id = body.get("id")
         message = None
+        renamed = False
         if action == "create":
             mask, rings = _shape_mask(ground, body.get("shape"))
             _require_cells(mask)
@@ -1113,7 +1114,9 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
         elif action == "update":
             row = _find(document, region_id)
             if "name" in body:
-                row["name"] = _name(body.get("name"))
+                name = _name(body.get("name"))
+                renamed = row["name"] != name
+                row["name"] = name
             if "kind" in body:
                 row["kind"] = _kind(body.get("kind"), row["kind"])
             if "colour" in body:
@@ -1240,6 +1243,10 @@ def change(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]:
             raise ValueError(Text("Unknown change to the regions."))
         document = clean(document)
         _write(world_dir, document)
+        if renamed and os.path.isfile(os.path.join(world_dir, "atlas-provenance.json")):
+            from .atlas_freshness import pending_label_refresh
+            from .manifest import update_manifest
+            update_manifest(world_dir, {"health": pending_label_refresh()})
     _invalidate(world_dir)
     listing = listing_for(world_dir, body.get("map") if on is not held else None)
     listing["message"] = message

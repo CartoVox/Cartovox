@@ -230,7 +230,7 @@ def post_atlas_render_variants(world_id: str, world_dir: str, body: Body,
             return JsonResponse(error_body(Text("Choose at least one atlas sheet type")), 400)
     spec = atlas_job_runners.AtlasVariantsSpec(
         world_dir, label_output, missing_only, refresh_labels, retry_quality, atlas_options,
-        tuple(only))
+        tuple(only), refresh_labels and bool(context.get("select_changed_labels")))
     return _launch(context, JobLaunch(
         world_id=world_id, seed=seed, preset=preset,
         first_line=f"[   0.0s] redrawing atlas variants for {world_id}",
@@ -283,7 +283,16 @@ def refresh_labels_after_edit(world_id: str, world_dir: str, before: Any,
         return None
     if _running_label_refresh(world_id) is not None:
         return world_id
-    response = post_atlas_render_variants(world_id, world_dir, {"refresh_labels": True}, context)
+    from world.atlas_freshness import label_refresh_finished, label_refresh_plates, sources
+
+    source = sources(world_dir)
+    plates = label_refresh_plates(world_dir)
+    if not plates:
+        label_refresh_finished(world_dir, expected=source, no_matching_names=True)
+        return None
+    response = post_atlas_render_variants(
+        world_id, world_dir, {"refresh_labels": True, "plates": plates},
+        {**context, "select_changed_labels": True})
     return world_id if response.status in (200, 202) else None
 
 

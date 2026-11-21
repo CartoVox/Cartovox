@@ -616,7 +616,7 @@ def _refresh_waiting_regions(world_dir: str, render_state: dict,
 
 
 def _current_plate_titles(inputs: Mapping[str, Any],
-                          world_dir: str = "") -> dict[tuple[str, str], str]:
+                          world_dir: str = "") -> dict[tuple[str, str], tuple[str, str | None]]:
     """Current canon titles matched to stable numeric plate slots."""
     selection = (inputs["summary"].get("atlas_render") or {}).get("selection") or {}
     # Custom sheets already carry their framing/title. Planning them again
@@ -628,8 +628,7 @@ def _current_plate_titles(inputs: Mapping[str, Any],
     title_choice["include_regions"] = True
     fresh, _note = _fresh_plates(inputs, world_dir, title_choice if world_dir else None)
     titles = {
-        _subject_slot(plate):
-            str(plate.get("title") or "")
+        _subject_slot(plate): (str(plate.get("title") or ""), plate.get("title_ref"))
         for plate in fresh
     }
     # A later rectangle request does not remove earlier realm sheets. Their
@@ -639,7 +638,8 @@ def _current_plate_titles(inputs: Mapping[str, Any],
         if plate.get("realm_subject"):
             identifier = plate.get("realm_id")
             if identifier is not None and names.get(f"C{int(identifier) + 1}"):
-                titles[_subject_slot(plate)] = names[f"C{int(identifier) + 1}"]
+                ref = f"C{int(identifier) + 1}"
+                titles[_subject_slot(plate)] = (names[ref], f"realms:{ref}")
     return titles
 
 
@@ -737,8 +737,8 @@ def render_saved_atlas_variants(
             break
         plate = dict(source_plate, label_output=requested)
         slot = _subject_slot(plate)
-        if titles.get(slot):
-            plate["title"] = titles[slot]
+        if slot in titles and titles[slot][0]:
+            plate["title"], plate["title_ref"] = titles[slot]
         plate = atlas_plate_edits.dress(plate, plate_edits)
         paths = plate_output_paths(plate, plates_dir)
         if missing_only:

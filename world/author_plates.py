@@ -146,6 +146,8 @@ def region_plates(grid, cfg, land, regions: Sequence[Mapping[str, Any]],
             plate["subject"] = {"border": region["title"]}
         if outline and region["kind"] == "own":
             plate["subject"] = {"own_region": region["id"]}
+        if region["kind"] == "own":
+            plate["title_ref"] = f"own_regions:{region['id']}"
         plates.append(plate)
     return plates
 

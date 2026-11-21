@@ -119,7 +119,7 @@ class LabelBudgetAuditTests(unittest.TestCase):
             lake=np.zeros_like(land), salt_pan=np.zeros_like(land),
             rivers=[], river_reaches=[], deltas=[])
         civilization = SimpleNamespace(
-            cradles=[{"row": 10, "col": 18}],
+            cradles=[{"row": 10, "col": 18}, {"row": 16, "col": 14}],
             secondary=[{"row": 12, "col": 25}],
             towns=[{"row": 9, "col": 28, "suitability": 0.9},
                    {"row": 15, "col": 31, "suitability": 0.8}],
@@ -131,7 +131,7 @@ class LabelBudgetAuditTests(unittest.TestCase):
             "world": "Audit World",
             "continents": {"L1": "Testland"},
             "realms": {"C1": "The Test Realm"},
-            "cities": {"C1": "Anchor", "s1": "Bridge",
+            "cities": {"C1": "Anchor", "C2": "Anchor", "s1": "Bridge",
                        "t1": "Vale", "t2": "Ford"},
             "ocean_sites": [], "water_sites": [], "lake_sites": [],
             "ranges": {}, "rivers": {}, "powers": {},
@@ -151,6 +151,7 @@ class LabelBudgetAuditTests(unittest.TestCase):
             audit = atlas.PLATE_AUDITS[str(output)]
 
         json.dumps(audit)
+        self.assertTrue({"cities:C1", "cities:C2"} <= set(audit["name_refs"]))
         self.assertEqual(audit["profile"], "balanced")
         self.assertEqual(audit["mode"], "continent")
         self.assertEqual(set(audit["by_class"]), set(LABEL_CLASSES))

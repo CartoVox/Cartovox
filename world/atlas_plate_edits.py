@@ -1139,6 +1139,7 @@ def dress(plate: Mapping[str, Any], doc: Mapping[str, Any]) -> Dict[str, Any]:
     row = doc["plates"].get(stem, {})
     if row.get("title"):
         plate["title"] = row["title"]
+        plate.pop("title_ref", None)
     frame = row.get("frame")
     if frame and plate.get("kind") != "world":
         if plate.get("region") is not None:

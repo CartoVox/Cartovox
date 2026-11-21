@@ -2619,9 +2619,10 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     phase = ["pinned"]
     named = {}        # placer key -> (id, category, text, anchor point)
     hidden, authored, forced_keys = [], set(), set()
+    drawn_refs = set()
 
     def set_label(label_class, key, draw, *, ref, category, text, at=None,
-                  spec=S_POWER, colours=(INK, None, 2), anchor="centre"):
+                  spec=S_POWER, colours=(INK, None, 2), anchor="centre", related_refs=()):
         """Apply the author's edits and the editorial budget before asking the
         geometric placer.
 
@@ -2653,6 +2654,8 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             authored.add(key)
             if label_class:
                 ledger.record(label_class, bool(box))
+            if box:
+                drawn_refs.update((ref, *related_refs))
             return box
         must = category == "capital" or bool(edit.get("always"))
         if label_class:
@@ -2673,6 +2676,8 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
             ledger.record(label_class, bool(placed))
         if not placed and len(lp.dropped) == drops_before:
             lp._drop(key, "no valid placement at this plate scale")
+        if placed:
+            drawn_refs.update((ref, *related_refs))
         return placed
 
     def sub_mask(cells):
@@ -3209,6 +3214,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
 
             if set_label("river", key, draw_river, ref=ref, category="river",
                          text=label, at=run[len(run) // 2], spec=S_RIVER,
+                         related_refs=(f"rivers_far:R{i}",) if mode == "region" else (),
                          colours=(INK_WATER, HALO_WATER, 3)) and len(runs) > 1 and set_at:
                 again.append((label, key, runs[1:], set_at, edits.size("river", ref)))
 
@@ -3219,10 +3225,10 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
         if settle is None or mode not in ("world", "continent"):
             return
         by_cell = {}
-        for i, c in enumerate(getattr(civ, "cradles", []) or [], 1):
-            by_cell[(c["row"], c["col"])] = city_names.get(f"C{i}")
-        for i, c in enumerate(getattr(civ, "secondary", []) or [], 1):
-            by_cell[(c["row"], c["col"])] = city_names.get(f"s{i}")
+        for prefix, tier in (("C", "cradles"), ("s", "secondary")):
+            for i, c in enumerate(getattr(civ, tier, []) or [], 1):
+                ident = f"{prefix}{i}"
+                by_cell[(c["row"], c["col"])] = city_names.get(ident), f"cities:{ident}"
         lanes = list(zip(getattr(settle, "sea_lanes", []) or [],
                          getattr(settle, "sea_lane_ends", []) or []))
         given = list(getattr(settle, "sea_lane_names", []) or [])
@@ -3232,8 +3238,10 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
         for lane, (pa, pb, _dist), own in lanes:
             # A lane the author drew or imported may end at a town or in open
             # water (no harbour record), and goes by its own name if it has one.
-            na = by_cell.get((pa["row"], pa["col"])) if isinstance(pa, dict) else None
-            nb = by_cell.get((pb["row"], pb["col"])) if isinstance(pb, dict) else None
+            na, ra = (by_cell.get((pa["row"], pa["col"]), (None, None))
+                      if isinstance(pa, dict) else (None, None))
+            nb, rb = (by_cell.get((pb["row"], pb["col"]), (None, None))
+                      if isinstance(pb, dict) else (None, None))
             if not own and (not na or not nb):
                 continue
             run = [xy(y, x) for y, x in lane if inside(y, x)]
@@ -3247,6 +3255,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
                           run, label, ladder(S_LANE, k), fill=LETTERING["lane"],
                           halo=LETTERING["lane_halo"], pad=5, key=key),
                       ref=f"lanes:{ident}", category="lane", text=label,
+                      related_refs=() if own else (ra, rb),
                       at=run[len(run) // 2], spec=S_LANE,
                       colours=(LETTERING["lane"], LETTERING["lane_halo"], 3))
 
@@ -3300,6 +3309,7 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
          "box": _rounded(lp.extent[key]), "placed_by": (
              "author" if key in authored else "forced" if key in forced_keys else "placer")}
         for key in dict.fromkeys(lp.placed) if key in named and key in lp.extent]
+    audit["name_refs"] = sorted(drawn_refs)
     audit["hidden_labels"] = hidden
     # The names with no room, most important first and no more than the
     # editor can list: a world sheet offers thousands of towns.

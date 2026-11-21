@@ -58,6 +58,14 @@ def _dispatch(root: Path, path: str, body=None, launcher=None, **context):
     return response, launcher
 
 
+def _drawn_world_plate(world: Path) -> None:
+    (world / "plates").mkdir()
+    (world / "plates" / "00-world.png").write_bytes(b"finished plate")
+    (world / "world_summary.json").write_text(
+        json.dumps({"atlas_plates": [{"file": "00-world", "variant": "named"}]}),
+        encoding="utf-8")
+
+
 def test_job_registry_is_unique_governed_and_matches_examples():
     keys = [route.pattern for route in (*GLOBAL_JOB_ROUTES, *WORLD_JOB_ROUTES)]
     # 12 before `/api/example-world`, which launches an ordinary
@@ -601,6 +609,7 @@ def test_a_rename_starts_its_label_redraw_on_the_server(tmp_path, monkeypatch):
     request then follows the redraw already under way."""
     from studio_routes import jobs
     world = _world(tmp_path)
+    _drawn_world_plate(world)
     ensure_manifest(str(world), world_id=WORLD_ID, seed=991, preset="balanced")
     launcher = Launcher()
     context = {"worlds_root": lambda: str(tmp_path), "launch": launcher}
@@ -617,7 +626,9 @@ def test_a_rename_starts_its_label_redraw_on_the_server(tmp_path, monkeypatch):
     assert spec.kind == "atlas_variants"
     with patch("world.atlas_job_runners.run_atlas_variants") as run:
         spec.runner("handle")
-    assert run.call_args.args[1].refresh_labels is True
+    planned = run.call_args.args[1]
+    assert planned.refresh_labels and planned.select_changed_labels
+    assert planned.plates == ("00-world",)
     # Under way: another save is drawn by it, and the page attaches.
     running[WORLD_ID] = {"kind": "atlas_variants", "status": "running"}
     update_manifest(str(world), {"health": {"maps_stale": True, "labels_changed": 13.0}})
@@ -637,6 +648,7 @@ def test_a_world_rename_that_moves_its_folder_starts_the_redraw_there(tmp_path, 
     from studio_routes import jobs
     from world.world_move import _record_alias
     world = _world(tmp_path)
+    _drawn_world_plate(world)
     ensure_manifest(str(world), world_id=WORLD_ID, seed=991, preset="balanced")
     launcher = Launcher()
     context = {"worlds_root": lambda: str(tmp_path), "launch": launcher}
@@ -659,6 +671,7 @@ def test_canon_http_response_carries_the_job_started_on_the_moved_folder(tmp_pat
     from world.world_move import _record_alias
 
     world = _world(tmp_path)
+    _drawn_world_plate(world)
     ensure_manifest(str(world), world_id=WORLD_ID, seed=991, preset="balanced")
     canonical = tmp_path / "new-name"
     launcher = Launcher()

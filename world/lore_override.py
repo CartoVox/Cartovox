@@ -22,7 +22,6 @@ import os
 import re
 import stat
 import tempfile
-import time
 import zipfile
 from functools import lru_cache
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -1530,8 +1529,9 @@ def _reapply_to_world(world_dir: str, *, strict: bool, refresh_city_plans: bool,
         copy_lore=False)
     # Natural regions live in the physiography report, which the Compendium
     # Lands pages and the region labels read directly.
-    subs.update(apply_region_renames(
-        world_dir, (ov.get("renames") or {}).get(REGION_RENAME_BUCKET)))
+    region_renames = apply_region_renames(
+        world_dir, (ov.get("renames") or {}).get(REGION_RENAME_BUCKET))
+    subs.update(region_renames)
 
     # Reconstruct text/vector derivatives from the same substitution map used
     # for lore.  A map image still needs a later label render, but every
@@ -1624,18 +1624,9 @@ def _reapply_to_world(world_dir: str, *, strict: bool, refresh_city_plans: bool,
             != "none"
             for plate in (summary.get("atlas_plates") or [])
         )
-        if names != previous_names and labelled_atlas:
-            reason = Text("Canon names changed; textual exports are current and raster map labels can be refreshed when ready.")
-            manifest_update["health"] = {
-                "maps_stale": True,
-                "reason": reason,
-                # Said in the reader's language by the World panel.
-                "i18n": {"reason": reason.message()},
-                # When the drawn names last changed: the Studio starts the
-                # label redraw itself when a save moves it
-                # (studio_routes/jobs.py ``refresh_labels_after_edit``).
-                "labels_changed": time.time(),
-            }
+        if (names != previous_names or region_renames) and labelled_atlas:
+            from .atlas_freshness import pending_label_refresh
+            manifest_update["health"] = pending_label_refresh()
         update_manifest(world_dir, manifest_update)
     except Exception as e:
         if strict: raise RuntimeError("Name transfer stopped: manifest update failed") from e

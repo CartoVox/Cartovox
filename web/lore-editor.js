@@ -677,6 +677,7 @@ async function refreshWorldData({ redrawLabels = true, labelJob, viewReady } = {
   const worldId = state.activeWorldId;
   const saveAtStart = saveCount;
   const previousNames = state.activeWorldData?.summary?.names;
+  const previousLettering = state.activeWorldData?.manifest?.health?.labels_changed;
   const res = await request(`/api/worlds/${worldId}`);
   const world = await res.json();
   if (!res.ok) throw new Error(world.error || t('The saved world could not be read'));
@@ -709,6 +710,11 @@ async function refreshWorldData({ redrawLabels = true, labelJob, viewReady } = {
   if (labelJob === worldId) {
     await context.refreshAtlasLabels?.({ ownedWorldId: labelJob });
     return;
+  }
+  const lettering = world.manifest?.health;
+  const notice = lettering?.atlas_label_notice;
+  if (redrawLabels && notice?.key && lettering.labels_changed !== previousLettering) {
+    announceInteraction('completed', t(notice.key, notice.values));
   }
   // All naming tools return here after saving. Start the existing cancellable
   // drawing job once for changed ink, not for ordinary prose saves or its own

@@ -34,6 +34,7 @@ def plan(inputs,selection):
     if not len(identifiers):raise ValueError('This saved world has no realms to illustrate')
     names=(inputs.get('names') or {}).get('realms') or {}
     return [dict(kind='region',file=f'realm-{int(identifier)}',title=names.get(f'C{int(identifier)+1}') or f'Realm {int(identifier)+1}',
+        title_ref=f'realms:C{int(identifier)+1}',
         mode='region',region=_whole_window(grid,np.argwhere(land & (realm==identifier)),cfg.plate_region_km*.6),
         width_px=int(cfg.plate_width_region),subject={'realm':int(identifier)} if selection.get('region_outline') is not False else {},
         realm_subject=True,realm_id=int(identifier),why='Whole saved realm, including its islands') for identifier in identifiers]

@@ -172,6 +172,28 @@ def test_a_rename_during_the_redraw_is_drawn_by_it(tmp_path):
     assert read_json(str(root / 'world.json'))['health']['maps_stale'] is False
 
 
+def test_a_second_rename_reselects_its_plates_during_an_automatic_redraw(tmp_path, monkeypatch):
+    from world import atlas_freshness, deferred_atlas
+
+    root = build_professionalization_world(tmp_path)
+    handle = Handle()
+    pending = [("00-world",), ("00-world", "01-continent")]
+    monkeypatch.setattr(atlas_freshness, "label_refresh_plates", lambda _root: pending.pop(0))
+    calls = []
+
+    def draw(_root, *, only, **_options):
+        calls.append(only)
+        if len(calls) == 1:
+            raise atlas_freshness.AtlasSourceChanged("names changed")
+        return {"completed_plate_count": len(only), "requested_plate_count": len(only)}
+
+    monkeypatch.setattr(deferred_atlas, "render_saved_atlas_variants", draw)
+    run_atlas_variants(handle, AtlasVariantsSpec(
+        str(root), "named", False, True, "draft", plates=("00-world",), select_changed_labels=True))
+    assert handle.completed
+    assert calls == [("00-world",), ("00-world", "01-continent")]
+
+
 def test_failed_redraw_keeps_stale_state_and_previous_plate(tmp_path):
     root = build_professionalization_world(tmp_path)
     world = str(root)

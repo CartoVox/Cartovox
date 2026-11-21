@@ -183,7 +183,7 @@ def test_rectangle_job_validation_and_realm_title_refresh(world):
     names['realms']['C1']='New realm name'
     inputs['summary']={'atlas_plates':realms,'atlas_render':{'selection':{'region_plates':'rectangle',
         'region_bounds':[-10,10,20,40],'region_title':'My coast'}}}
-    assert _current_plate_titles(inputs,str(world))[slot(realms[0])]=='New realm name'
+    assert _current_plate_titles(inputs,str(world))[slot(realms[0])] == ('New realm name', 'realms:C1')
 
 
 def test_full_region_builder_publishes_grouped_islands_and_consistent_areas():

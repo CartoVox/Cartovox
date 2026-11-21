@@ -43,6 +43,62 @@ def test_rename_blocks_named_sheets_but_not_an_unlettered_sheet(tmp_path):
         export_pdf_atlas(world)
 
 
+def test_only_lettered_names_and_title_sources_make_their_sheets_older(tmp_path):
+    from studio_routes.jobs import refresh_labels_after_edit
+    from world.atlas_freshness import freshness, label_refresh_plates, stamp_plates
+    from world.manifest import update_manifest
+    from world.pdf_atlas import plate_sequence
+
+    world = _world(tmp_path)
+    plates = plate_sequence(world)
+    refs = (['cities:C1'], ['rivers:R1'], ['lands:land_2'])
+    records = [
+        {'file': Path(plate['file']).stem, 'path': f"plates/{plate['file']}",
+         'title': plate['title'], 'title_ref': ('realms:C2' if index == 2 else None),
+         'label_audit': {'name_refs': keys}}
+        for index, (plate, keys) in enumerate(zip(plates, refs))
+    ]
+    rewrite(world, 'world_summary.json', lambda row: row.update(
+        atlas_plates=records, names={'world': 'Hanahara', 'cities': {'C1': 'Seat', 't1': 'Unseen'},
+                                    'rivers': {'R1': 'Flow'}, 'realms': {'C2': 'Reach'}}))
+    Path(world, 'physiography.json').write_text(
+        json.dumps({'regions': [{'id': 'land_2', 'name': 'Meadow'}]}))
+    assert stamp_plates(world, records)
+
+    def statuses():
+        return [row['status'] for row in freshness(world, plates)['plates']]
+
+    def change(bucket, key, name):
+        rewrite(world, 'world_summary.json', lambda row: row['names'][bucket].update({key: name}))
+        update_manifest(world, {'health': {'maps_stale': True, 'labels_changed': 12.5}})
+
+    change('cities', 't1', 'Unseen with a longer name')
+    assert statuses() == ['current', 'current', 'current']
+    assert refresh_labels_after_edit('world_book', world, None, {}) is None
+    health = json.loads(Path(world, 'world.json').read_text())['health']
+    assert not health['maps_stale'] and health['atlas_label_notice']['key'].startswith("The changed names")
+
+    change('rivers', 'R1', 'Flowing through the ancient valley')
+    assert statuses() == ['current', 'older', 'current']
+    assert label_refresh_plates(world) == (records[1]['file'],)
+    assert stamp_plates(world, records[1:2])
+
+    rewrite(world, 'physiography.json', lambda row: row['regions'][0].update(name='Long Meadow'))
+    assert statuses() == ['current', 'current', 'older']
+    assert label_refresh_plates(world) == (records[2]['file'],)
+    assert stamp_plates(world, records[2:])
+
+    change('realms', 'C2', 'A new title')
+    assert statuses() == ['current', 'current', 'older']
+    assert stamp_plates(world, records[2:])
+
+    rewrite(world, 'world_summary.json', lambda row: row['names'].update(world='Another world'))
+    assert statuses() == ['older', 'older', 'older']
+    assert stamp_plates(world, records)
+    rewrite(world, 'world_config.json', lambda row: row.update(palette='portolan'))
+    assert label_refresh_plates(world) == tuple(row['file'] for row in records)
+
+
 def test_saved_sheets_have_no_current_gazetteer_and_state_provenance_in_pdf(tmp_path):
     from pypdf import PdfReader
     world = _book_world(tmp_path)

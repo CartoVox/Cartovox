@@ -31,11 +31,13 @@ class AtlasVariantsSpec:
     atlas_options: Mapping[str, Any] | None = None
     #: The plates to draw, by stem (an author's plate edits); empty is all.
     plates: tuple = ()
+    select_changed_labels: bool = False
 
 
 def run_atlas_variants(handle: JobHandle, spec: AtlasVariantsSpec) -> None:
     from .deferred_atlas import render_saved_atlas_variants
-    from .atlas_freshness import AtlasSourceChanged, sources
+    from .atlas_freshness import (AtlasSourceChanged, label_refresh_finished,
+                                  label_refresh_plates, sources)
 
     world_dir = spec.world_dir
     try:
@@ -48,6 +50,17 @@ def run_atlas_variants(handle: JobHandle, spec: AtlasVariantsSpec) -> None:
             attempt += 1
             again = spec.refresh_labels and attempt < LABEL_REFRESH_ATTEMPTS
             source_before = sources(world_dir)
+            plates = spec.plates
+            if spec.select_changed_labels:
+                plates = label_refresh_plates(world_dir)
+                if not plates and label_refresh_finished(
+                        world_dir, expected=source_before, no_matching_names=True):
+                    handle.complete(Text("The changed names did not appear on any drawn atlas plate."))
+                    return
+                if not plates:
+                    if again:
+                        continue
+                    raise AtlasSourceChanged('The saved names changed again while choosing sheets.')
             try:
                 # Drawn in the background: each report is also where the
                 # plates pause for a search or build the author starts
@@ -57,7 +70,7 @@ def run_atlas_variants(handle: JobHandle, spec: AtlasVariantsSpec) -> None:
                     missing_only=spec.missing_only,
                     progress_callback=handle.yielding_progress,
                     stop_callback=handle.stop_requested, log_callback=handle.log,
-                    quality=spec.quality, only=spec.plates,
+                    quality=spec.quality, only=plates,
                     **({"atlas_options": spec.atlas_options}
                        if spec.atlas_options is not None else {}))
             except AtlasSourceChanged:
@@ -73,17 +86,17 @@ def run_atlas_variants(handle: JobHandle, spec: AtlasVariantsSpec) -> None:
             if again and not stopped and not current:
                 handle.log("the names changed while the labels were drawn; drawing them again")
                 continue
+            refresh_complete = (
+                spec.refresh_labels and not stopped
+                and not skipped_count
+                and completed_count == requested_count
+                and current)
+            if refresh_complete:
+                refresh_complete = label_refresh_finished(world_dir, expected=source_before)
+                if again and not refresh_complete:
+                    handle.log("the names changed while the labels were drawn; drawing them again")
+                    continue
             break
-        refresh_complete = (
-            spec.refresh_labels and not stopped
-            and not skipped_count
-            and completed_count == requested_count
-            and current)
-        if refresh_complete:
-            update_manifest(world_dir, {"health": {
-                "maps_stale": False,
-                "reason": "Atlas labels match the current canon.",
-            }})
         record_revision(
             world_dir, kind="atlas_render",
             label=("Refreshed atlas labels" if spec.refresh_labels else

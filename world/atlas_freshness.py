@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 from datetime import datetime, timezone
+from functools import lru_cache
 
 from .manifest import BRIEF_NAME, atomic_write_json, load_json, load_world_brief
 from .freshness import canonical_json, digest as _hash, file_hash, stat_stamp
@@ -68,8 +69,73 @@ def _config_ground(world_dir):
     return config
 
 
-def sources(world_dir):
-    summary = _json(world_dir, 'world_summary.json')
+@lru_cache(maxsize=16)
+def _regional_lettering(world_dir, stamps):
+    from .atlas_regions import _renames, letters_region
+    from .own_regions import load
+
+    natural = _json(world_dir, 'physiography.json').get('regions') or []
+    renamed = _renames(world_dir) if natural else {}
+    names = {f"lands:{row['id']}": renamed.get(row['id'], row['name'])
+             for row in natural if letters_region(row)}
+    try:
+        own = load(world_dir)
+    except (OSError, ValueError):
+        own = {}
+    regions = own.get('regions') or []
+    names.update({f"own_regions:{row['id']}": row['name'] for row in regions})
+    geometry = _hash(([(row['id'], row['parts'], row.get('plate')) for row in regions],
+                      own.get('natural') or [])) if regions or own.get('natural') else None
+    return names, geometry
+
+
+def _lettering(world_dir, summary):
+    from .atlas_label_edits import normalise
+
+    names = summary.get('names') or {}
+    refs = {'world': names.get('world')}
+    for bucket in ('cities', 'realms', 'continents', 'ranges', 'powers', 'built',
+                   'deserts', 'rivers', 'rivers_far'):
+        refs.update({f'{bucket}:{key}': text for key, text in (names.get(bucket) or {}).items()})
+    # These names are read from the positioned sites by the renderer.
+    for bucket, initial in (('ocean', 'O'), ('water', 'W'), ('lake', 'K')):
+        refs.update({f'{bucket}s:{initial}{index}': row.get('name')
+                     for index, row in enumerate(names.get(f'{bucket}_sites') or [], 1)})
+    refs.update({f"built:{row['id']}": (names.get('built') or {}).get(row['id']) or row.get('name')
+                 for row in names.get('built_sites') or [] if row.get('id')})
+    regional, geometry = _regional_lettering(
+        os.path.realpath(world_dir),
+        tuple(stat_stamp(os.path.join(world_dir, file))
+              for file in ('physiography.json', 'name_registry.json', 'own_regions.json')))
+    refs.update(regional)
+    raw_edits = _json(world_dir, 'atlas_label_edits.json')
+    global_labels = _hash({'names': names, 'label_edits': raw_edits} if raw_edits else names)
+    regional_labels = _hash((regional, geometry)) if regional or geometry else None
+    return {
+        'digest': global_labels, 'names': refs, 'edits': normalise(raw_edits),
+        'region_geometry': geometry, 'regional_digest': regional_labels,
+        # The palette supplies the atlas-wide cartouche inks and lettering.
+        'title_style': _json(world_dir, 'world_config.json').get('palette', 'atlas'),
+    }
+
+
+def _plate_labels(lettering, file, refs, title_ref):
+    from .atlas_label_edits import plate_stem
+
+    names = lettering['names']
+    edits = lettering['edits']
+    return _hash({
+        'world': names.get('world'),
+        'names': {key: names.get(key) for key in refs},
+        'title': (title_ref, names.get(title_ref)),
+        'title_style': lettering['title_style'],
+        'categories': edits['categories'],
+        'edits': edits['plates'].get(plate_stem(file)),
+        'region_geometry': lettering['region_geometry'],
+    })
+
+
+def _sources(world_dir, lettering):
     ground = {
         'fields': file_hash(os.path.join(world_dir, 'world_data.npz')),
         'config': _config_ground(world_dir),
@@ -82,15 +148,71 @@ def sources(world_dir):
         # world that has one counts them, so the rest keep their fingerprint.
         ground['walls'] = walls
     ground = _hash(ground)
-    lettering = summary.get('names') or {}
-    edits = _json(world_dir, 'atlas_label_edits.json')
-    if edits:
-        # The author's lettering corrections (world/atlas_label_edits.py)
-        # change what the named sheets say; a world without any keeps the
-        # fingerprint it had.
-        lettering = {'names': lettering, 'label_edits': edits}
-    labels = _hash(lettering)
-    return {'ground': ground, 'labels': labels}
+    current = {'ground': ground, 'labels': lettering['digest']}
+    if lettering['regional_digest'] is not None:
+        current['regional_labels'] = lettering['regional_digest']
+    return current
+
+
+def sources(world_dir):
+    return _sources(world_dir, _lettering(world_dir, _json(world_dir, 'world_summary.json')))
+
+
+def _labels_current(source, lettering, filename):
+    refs = source.get('name_refs')
+    if isinstance(refs, list):
+        return source.get('labels') == _plate_labels(lettering, filename, refs, source.get('title_ref'))
+    return source.get('labels') == lettering['digest']
+
+
+def label_refresh_plates(world_dir):
+    """The stems of drawn named plates whose lettering inputs have changed."""
+    summary = _json(world_dir, 'world_summary.json')
+    lettering = _lettering(world_dir, summary)
+    saved = _json(world_dir, PROVENANCE_FILE).get('plates') or {}
+    stale = (_json(world_dir, 'world.json').get('health') or {}).get('maps_stale')
+    result = []
+    for row in summary.get('atlas_plates') or []:
+        if row.get('variant') == 'unlabelled' or row.get('label_mode') == 'none':
+            continue
+        stem = str(row.get('file') or '')
+        if not stem:
+            continue
+        path = find_sheet(os.path.join(world_dir, 'plates', stem))
+        if not path:
+            continue
+        filename = os.path.basename(path)
+        proof = saved.get(filename) or {}
+        if ('name_refs' not in proof and stale) or not _labels_current(proof, lettering, filename):
+            result.append(stem)
+    return tuple(dict.fromkeys(result))
+
+
+def label_refresh_finished(world_dir, *, expected=None, no_matching_names=False):
+    from .document_lock import document_lock
+    from .manifest import update_manifest
+    from .ui_text import Text
+
+    reason = (Text('The changed names did not appear on any drawn atlas plate.')
+              if no_matching_names else Text('Atlas labels match the current canon.'))
+    with document_lock(world_dir, timeout=None):
+        if expected is not None and sources(world_dir) != expected:
+            return False
+        health = _json(world_dir, 'world.json').get('health') or {}
+        update_manifest(world_dir, {'health': {
+            **health, 'maps_stale': False, 'reason': reason, 'i18n': {'reason': reason.message()},
+            'atlas_label_notice': reason.message() if no_matching_names else None,
+        }})
+        return True
+
+
+def pending_label_refresh():
+    import time
+    from .ui_text import Text
+
+    reason = Text("Canon names changed; textual exports are current and raster map labels can be refreshed when ready.")
+    return {'maps_stale': True, 'reason': reason, 'i18n': {'reason': reason.message()},
+            'atlas_label_notice': None, 'labels_changed': time.time()}
 
 
 def binding_fingerprint(world_dir, plates):
@@ -157,7 +279,8 @@ def stamp_plates(world_dir, records, *, expected=None):
 
 
 def _stamp_plates(world_dir, records, *, expected=None):
-    current = sources(world_dir)
+    lettering = _lettering(world_dir, _json(world_dir, 'world_summary.json'))
+    current = _sources(world_dir, lettering)
     if expected is not None and expected != current:
         return False
     from .pdf_atlas import _world_facts
@@ -174,16 +297,22 @@ def _stamp_plates(world_dir, records, *, expected=None):
         digest = file_hash(path)
         if digest in ('missing', 'unreadable'):
             continue
-        rows[os.path.basename(relative)] = {
+        filename = os.path.basename(relative)
+        proof = rows[filename] = {
             **current, 'image': digest, 'facts': facts,
             'title': record.get('title'), 'region': record.get('region'),
             'saved_at': datetime.now(timezone.utc).isoformat(),
         }
+        refs = (record.get('label_audit') or {}).get('name_refs')
+        if isinstance(refs, list):
+            title_ref = record.get('title_ref')
+            proof.update(name_refs=refs, title_ref=title_ref,
+                         labels=_plate_labels(lettering, filename, refs, title_ref))
         # The author's edits to this plate (world/atlas_plate_edits.py) it
         # was drawn with; a plate never edited has none.
-        edits = plate_digest(plate_edits, os.path.basename(relative))
+        edits = plate_digest(plate_edits, filename)
         if edits:
-            rows[os.path.basename(relative)]['plate_edits'] = edits
+            proof['plate_edits'] = edits
     atomic_write_json(os.path.join(world_dir, PROVENANCE_FILE), {'version': 1, 'plates': rows})
     return True
 
@@ -197,7 +326,9 @@ def _sheet_file(world_dir, stem):
 def freshness(world_dir, plates, *, labelled=True):
     from .atlas_plate_edits import load as load_plate_edits, plate_digest
     saved = _json(world_dir, PROVENANCE_FILE).get('plates') or {}
-    current = sources(world_dir)
+    summary = _json(world_dir, 'world_summary.json')
+    lettering = _lettering(world_dir, summary)
+    current = _sources(world_dir, lettering)
     plate_edits = load_plate_edits(world_dir)
     health = _json(world_dir, 'world.json').get('health') or {}
     rows = []
@@ -207,19 +338,18 @@ def freshness(world_dir, plates, *, labelled=True):
             status, reason = 'unknown', 'This sheet has no verified saved-input record.'
         elif source.get('ground') != current['ground']:
             status, reason = 'older', 'The saved ground or drawing inputs have changed.'
-        elif labelled and source.get('labels') != current['labels']:
+        elif labelled and not _labels_current(source, lettering, plate['file']):
             status, reason = 'older', 'The saved names have changed since this sheet was drawn.'
         elif source.get('plate_edits') != plate_digest(plate_edits, plate['file']):
             status, reason = 'older', 'Your plate edits are not drawn on this sheet yet.'
         else:
             status, reason = 'current', 'Matches the saved drawing inputs.'
-        # An explicit legacy warning remains authoritative for named sheets.
-        if labelled and health.get('maps_stale'):
+        # Older records without a placed-label ledger use the world warning.
+        if labelled and 'name_refs' not in source and health.get('maps_stale'):
             status, reason = 'older', 'Map labels need refreshing after a canon change.'
         rows.append({'file': plate['file'], 'title': plate['title'],
                      'status': status, 'reason': reason, 'saved_at': source.get('saved_at'),
                      'revision': (source.get('facts') or {}).get('revision')})
-    summary = _json(world_dir, 'world_summary.json')
     # By stem: a record may name a sheet .png that is now drawn as .webp.
     present = {sheet_stem(row['file']) for row in rows}
     for row in summary.get('atlas_plates') or []:
