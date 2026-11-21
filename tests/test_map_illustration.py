@@ -35,6 +35,22 @@ def test_illustrated_layers_are_identical_across_tiles_and_renders(world, layer)
     assert np.array_equal(whole, _tile_pixels(rs.Source(world), plan, layer, 128, noise))
 
 
+def test_adventure_softens_offshore_reef_without_changing_land_or_tiles(world):
+    source = rs.Source(world)
+    source.biome_id = np.where(source.elevation < 0, art.BIOME_INDEX["reef"], source.biome_id)
+    plain = rs.plan(world, resolution=512, layers=["paint"], appearance={"map_style": "illustrated"})
+    adventure = {**plain, "appearance": {**plain["appearance"], "art_direction": "adventure"}}
+    before = _tile_pixels(source, plain, "paint", 512, None)
+    after = _tile_pixels(source, adventure, "paint", 512, None)
+    np.testing.assert_array_equal(after, _tile_pixels(source, adventure, "paint", 128, None))
+    land = before[..., 3] == 255
+    assert land.any()
+    np.testing.assert_array_equal(after[land], before[land])
+    reef = (before[..., 3] > 50) & (before[..., 3] < 120) & (after[..., 3] + 25 < before[..., 3])
+    assert np.count_nonzero(reef) > 100
+    assert after[reef, :3].mean() < before[reef, :3].mean()
+
+
 def test_illustrated_recipe_renders_without_touching_the_world(world, tmp_path):
     data = Path(world) / "world_data.npz"
     before = hashlib.sha256(data.read_bytes()).digest()

@@ -1162,6 +1162,7 @@ Invited testers received Delta V16 on 13 November 2026.
 
 ## Render Studio
 
+- Adventure maps keep offshore reefs and shelves in quieter water colours while retaining the coastal glow.
 - Place camera stops on a Render Studio map to preview a terrain flyover or export it as animated WebP, PNG frames or MP4.
 
 - Composition previews stay available while project documents are being saved.

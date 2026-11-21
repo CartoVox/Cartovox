@@ -21,7 +21,7 @@ FILTERS = ("none", "grayscale", "sepia")
 SHEET_BLENDS = ("normal", "multiply", "screen", "overlay", "soft-light",
                 "darken", "lighten", "color-burn")
 # Render cache identity, including frozen builds at the same app version.
-CARTOGRAPHY_RENDER_VERSION = 4
+CARTOGRAPHY_RENDER_VERSION = 5
 ART_DIRECTIONS = (
     {
         "id": "adventure", "label": "Illustrated adventure atlas",

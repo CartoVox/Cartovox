@@ -1630,11 +1630,21 @@ def render_paint(window, cache: Dict[str, Any]) -> np.ndarray:
     glow = np.clip(_blur_mask(land.astype(np.float32), width / 300.0) * 1.6, 0.0, 1.0) * (~land)
     wash = 0.12 * (0.5 + 0.5 * mottle) * (~land)
     reef = (0.34 * (0.6 + 0.4 * mottle)) * ((biome == _REEF) & ~land)
+    reef_rgb = colours["reef"]
+    appearance = window.plan.get("appearance", {})
+    if appearance.get("art_direction") == "adventure":
+        from .map_appearance import ramp, ramp_stops
+
+        # The open shelf still reads as water. Keep the luminous accent
+        # by the coast, and shade distant reef in the sea's own palette.
+        sea = ramp_stops(window.plan.get("map_style"), appearance.get("custom_ramp"))[1]
+        reef_rgb = reef_rgb * 0.45 + ramp(np.array(-600.0), sea) * 0.55
+        reef *= 0.38 + 0.62 * glow
     water_alpha = np.clip(wash + 0.55 * glow + reef, 0.0, 1.0)
     glow_share = np.where(water_alpha > 0, (0.55 * glow) / np.maximum(water_alpha, 1e-6), 0.0)[..., None]
     reef_share = np.where(water_alpha > 0, reef / np.maximum(water_alpha, 1e-6), 0.0)[..., None]
     water_rgb = (np.asarray(colours["water_wash"], dtype=np.float64) * (1.0 - glow_share - reef_share)
-                 + np.asarray(colours["shore_glow"], dtype=np.float64) * glow_share + colours["reef"] * reef_share)
+                 + np.asarray(colours["shore_glow"], dtype=np.float64) * glow_share + reef_rgb * reef_share)
 
     # Sea ice: floes cracked along the same network as the caps.
     ice = np.clip(sample_continuous(window.source.ice, window.box, window.size), 0.0, 1.0)
