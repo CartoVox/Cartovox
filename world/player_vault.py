@@ -35,7 +35,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Set
 
 from .gazetteer import build_gazetteer_entry, build_gazetteer_index, bulk_world
 from .lore_map import build_lore_overlay
-from .player_handout import _campaign, visible
+from .player_handout import _campaign, campaign_features, visible
 from .windows_safe import windows_safe_name
 
 #: Kinds that are public geography: always in a player vault.
@@ -93,7 +93,7 @@ def _entries(world_dir: str, campaign: Mapping[str, Any]) -> tuple[List[Dict[str
     radius_km = float((overlay.get("planet") or {}).get("radius_km") or 6371.0)
     shown: Set[str] = set()
     hidden_names: Set[str] = set()
-    for feature in overlay.get("features") or []:
+    for feature in campaign_features(overlay, campaign):
         # A place still under the campaign's fog is as unknown as a secret.
         if visible(feature, campaign) and unfogged(campaign.get("fog"), float(feature["lon"]),
                                                     float(feature["lat"]), radius_km):

@@ -379,3 +379,31 @@ def test_a_starter_card_on_a_world_without_relief_tiles_cuts_its_own_sheet():
     edge = result['edge']['marks'][0]
     assert 0 <= edge['x'] < 10 and 90 < edge['y'] <= 100
     assert result['unknown']['marks'] == []
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_player_frame_reads_the_initial_hexcrawl_circle_without_expanding_fog():
+    fog_path = json.dumps(str(WEB / "campaign-fog.js"))
+    result = _run_campaign("""
+        const fog = require(""" + fog_path + """);
+        const project = (lon, lat) => ({x: (lon + 180) / .36, y: (90 - lat) / .36});
+        const start = {id: 't340', name: 'Kaikupe', lon: -15.125, lat: -4.625};
+        const reveal = {op: 'reveal', kind: 'circle', points: [[start.lon, start.lat]], radius_km: 60};
+        const campaignData = {starting_place: start, fog: {enabled: true, steps: [reveal]}};
+        const planet = {radius_km: 6100};
+        const frame = campaign.startingFrame(campaignData, project, fog, {}, planet);
+        const centre = project(start.lon, start.lat);
+        const ring = fog.circleRing(reveal.points[0], 60, 6100).map(point => project(...point));
+        const height = Math.max(...ring.map(point => point.y)) - Math.min(...ring.map(point => point.y));
+        campaignData.fog.steps.push({...reveal, op: 'cover'});
+        return {frame, centre, ratio: height / frame.height,
+          afterCover: campaign.startingFrame(campaignData, project, fog, {}, planet),
+          knownAfterCover: fog.visible(campaignData.fog, start.lon, start.lat, 6100)};
+    """)
+    frame = result["frame"]
+    centre = result["centre"]
+    assert frame["x"] + frame["width"] / 2 == pytest.approx(centre["x"])
+    assert frame["y"] + frame["height"] / 2 == pytest.approx(centre["y"])
+    assert 0.4 < result["ratio"] < 0.8
+    assert result["afterCover"] is None
+    assert not result["knownAfterCover"]

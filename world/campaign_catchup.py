@@ -7,7 +7,7 @@ from typing import Mapping
 
 from . import campaign_fog
 from .lore_map import build_lore_overlay
-from .player_handout import _campaign, visible
+from .player_handout import _campaign, campaign_features, visible
 
 PLACE_ACTIONS = {"journey", "accepted", "declined"}
 SIMPLE_ACTIONS = {"roll", "move", "note"}
@@ -21,7 +21,7 @@ def _known_places(world_dir: str, campaign: Mapping) -> dict[str, str]:
     except (OSError, ValueError, TypeError, KeyError):
         return {}
     radius = float((lore.get("planet") or {}).get("radius_km") or 6371.0)
-    return {row["id"]: row["name"] for row in lore.get("features") or []
+    return {row["id"]: row["name"] for row in campaign_features(lore, campaign)
             if visible(row, campaign)
             and campaign_fog.visible(campaign.get("fog"), row["lon"], row["lat"], radius)}
 

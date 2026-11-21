@@ -370,6 +370,12 @@ def plan(world_dir: str, starter_id: Any, world: Optional[_World] = None) -> Dic
         "calendar": str(date.get("calendar") or ""),
         "visible_lore_categories": list(starter.get("categories") or ()),
         "fog": fog,
+        "starting_place": {
+            "id": start["id"], "name": start["name"],
+            "category": ("capitals" if start.get("tier") == "Capital"
+                         else "ports" if start.get("port") else "settlements"),
+            "lat": party["lat"], "lon": party["lon"],
+        },
         "tokens": [party],
         "quests": [{"title": str(hook["title"]), "notes": str(hook["notes"]), "player_text": str(hook["player_text"]),
                     "player_visible": False, "feature_ids": [hook["place"]["id"]] if hook.get("place") else []}

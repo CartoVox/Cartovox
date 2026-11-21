@@ -14,6 +14,7 @@
 #app .campaign-map-canvas > :is(img, svg) { position: absolute; inset: 0; width: 100%; height: 100%; }
 #app .campaign-map-canvas > img { object-fit: fill; }
 #app .campaign-map-canvas > img:not([src]) { display: none; }
+#app .campaign-start-name text { transform: translateY(-16px); }
 #app .campaign-map-canvas > svg { touch-action: none; }
 #app .campaign-map-canvas > :is(#campaign-table-layer, #campaign-fog-layer) { pointer-events: none; }
 #app .campaign-map-canvas > #campaign-table-layer:is(.is-armed, .is-dragging) { pointer-events: all; }

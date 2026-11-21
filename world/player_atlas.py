@@ -45,7 +45,7 @@ import numpy as np
 
 from . import campaign_fog
 from .lore_map import build_lore_overlay
-from .player_handout import _campaign, visible
+from .player_handout import _campaign, campaign_features, visible
 from .windows_safe import remove_tree, replace_file
 from .ui_text import Joined, Text
 
@@ -75,7 +75,7 @@ def shown_features(world_dir: str, campaign: Mapping[str, Any]) -> Tuple[List[Di
     overlay = build_lore_overlay(world_dir)
     radius_km = float((overlay.get("planet") or {}).get("radius_km") or 6371.0)
     fog = campaign.get("fog")
-    rows = [feature for feature in overlay.get("features") or []
+    rows = [feature for feature in campaign_features(overlay, campaign)
             if visible(feature, campaign)
             and campaign_fog.visible(fog, float(feature["lon"]), float(feature["lat"]), radius_km)]
     return rows, radius_km

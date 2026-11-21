@@ -61,10 +61,22 @@ def _campaign(world_dir: str, campaign_id: Optional[str]) -> Mapping[str, Any]:
     return campaign
 
 
+def campaign_features(overlay: Mapping[str, Any], campaign: Mapping[str, Any]) -> list:
+    """Include the starting settlement when the ordinary overlay omits it."""
+    features = overlay.get("features") or []
+    start = campaign.get("starting_place")
+    if start and not any(row.get("id") == start["id"] for row in features):
+        return [*features, start]
+    return features
+
+
 def visible(feature: Mapping[str, Any], campaign: Mapping[str, Any]) -> bool:
     """Player mode's rule for a mapped place."""
     category = feature.get("category")
-    if category in EXCLUDED_CATEGORIES or category not in (campaign.get("visible_lore_categories") or []):
+    start = campaign.get("starting_place") or {}
+    is_start = bool(start) and feature.get("id") == start["id"]
+    if category in EXCLUDED_CATEGORIES or (
+            not is_start and category not in (campaign.get("visible_lore_categories") or [])):
         return False
     if category == BATTLE_CATEGORY:
         # Never another campaign's battle, and never one not yet shown.
@@ -255,7 +267,7 @@ def build(world_dir: str, campaign_id: Optional[str] = None, *, max_width=4096) 
     transform = (lambda image: _conceal_sheet(image, campaign['fog'], radius_km, max_width)
                  ) if (campaign.get('fog') or {}).get('enabled') else None
     sheet, relative = _sheet(world_dir, source, max_width=max_width, transform=transform)
-    for feature in overlay.get("features") or []:
+    for feature in campaign_features(overlay, campaign):
         if not visible(feature, campaign):
             continue
         if not campaign_fog.visible(campaign.get("fog"), float(feature["lon"]), float(feature["lat"]), radius_km):

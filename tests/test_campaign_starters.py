@@ -154,3 +154,39 @@ def test_a_preview_says_where_its_places_stand_for_the_cards_picture(world):
     quest = rows['quest']['destination']
     assert quest['lat'] == pytest.approx(by_id[quest['id']]['lat'], abs=1e-3)
     assert quest['lon'] == pytest.approx(by_id[quest['id']]['lon'], abs=1e-3)
+
+
+@pytest.mark.parametrize("starter_id", starters.STARTER_IDS)
+def test_every_builtin_starter_shares_its_town_without_sharing_secrets(world, starter_id):
+    from world import campaign_fog, player_handout
+
+    plan = starters.plan(world, starter_id)["preview"]
+    saved = campaigns.update_campaigns(world, {
+        "action": "create_from_starter", "starter": starter_id, "token": plan["token"],
+    })
+    campaign = next(row for row in saved["campaigns"] if row["id"] == saved["active_id"])
+    start = campaign["starting_place"]
+    assert start["id"] == plan["start"]["id"]
+    assert start["name"] == plan["start"]["name"]
+    party, = campaign["tokens"]
+    assert (start["lon"], start["lat"]) == (party["lon"], party["lat"])
+
+    # A small town may be missing from the ordinary map's capped list.
+    farther = {"id": "another-town", "name": "Far town", "category": "settlements",
+               "lon": (start["lon"] + 220) % 360 - 180, "lat": start["lat"]}
+    assert player_handout.campaign_features({"features": [farther]}, campaign) == [farther, start]
+    secret_start = {**start, "secret": True}
+    assert player_handout.campaign_features({"features": [secret_start]}, campaign) == [secret_start]
+    assert not player_handout.visible(secret_start, campaign)
+    assert player_handout.visible(start, campaign)
+
+    fog = campaign["fog"]
+    assert campaign_fog.visible(fog, start["lon"], start["lat"])
+    if starter_id == "hexcrawl":
+        assert fog["enabled"] and party["reveal_km"] == fog["steps"][0]["radius_km"] == 60
+        assert not campaign_fog.visible(fog, farther["lon"], farther["lat"])
+        covered = {**fog, "steps": [*fog["steps"], {**fog["steps"][0], "op": "cover"}]}
+        assert not campaign_fog.visible(covered, start["lon"], start["lat"])
+    else:
+        assert not fog["enabled"]
+        assert not player_handout.visible(farther, campaign)

@@ -245,6 +245,29 @@
      A static sheet is not sharp enough to enlarge as far as a tile, so the
      cut keeps at least STARTER_SHEET_SHARE of the sheet's width. */
   const STARTER_SHEET_SHARE = 0.4;
+
+  /* Fit the untouched starting reveal, using the same geography as the fog.
+     After the GM changes the fog or the party explores, show the full map. */
+  function startingFrame(campaign, project, fog, summary, planet) {
+    const start = campaign.starting_place;
+    const steps = campaign.fog?.steps;
+    if (!start || !fog || !campaign.fog?.enabled || steps?.length !== 1) return null;
+    const [step] = steps;
+    if (step.op !== 'reveal' || step.kind !== 'circle'
+        || Math.abs(step.points[0][0] - start.lon) > 0.0001
+        || Math.abs(step.points[0][1] - start.lat) > 0.0001) return null;
+    const centre = project(start.lon, start.lat);
+    if (!centre) return null;
+    const measure = fog.measureFor(summary, planet);
+    const ring = fog.circleRing(step.points[0], step.radius_km, measure).map(([lon, lat]) => project(lon, lat));
+    const width = Math.min(1000, Math.max(8, ...ring.filter(Boolean).map(point => {
+      const dx = Math.abs(point.x - centre.x);
+      return Math.max(Math.min(dx, Math.abs(1000 - dx)), 2 * Math.abs(point.y - centre.y)) * 3.2;
+    })));
+    const height = width / 2;
+    return { x: Math.max(0, Math.min(1000 - width, centre.x - width / 2)),
+      y: Math.max(0, Math.min(500 - height, centre.y - height / 2)), width, height };
+  }
   function starterSheetFrame(aspect, places = []) {
     const tall = Number(aspect) > 0 ? Number(aspect) : 0.5;
     const shown = (places || []).filter(place => Number.isFinite(place?.x) && Number.isFinite(place?.y));
@@ -813,7 +836,8 @@ function campaignSecretFeatures() {
 }
 
 function campaignFeatureIsVisible(feature, campaign) {
-  if (!campaign?.visible_lore_categories?.includes(feature.category)) return false;
+  const isStart = feature.id && campaign?.starting_place?.id === feature.id;
+  if (!isStart && !campaign?.visible_lore_categories?.includes(feature.category)) return false;
   // A campaign's battle shows once that campaign shows it to its players;
   // never another campaign's (world/player_handout.py visible).
   if (feature.category === 'battlefields'
@@ -943,11 +967,24 @@ function paintCampaignTiles(view) {
   if (!layer || !pictures) return;
   const tiled = view && pictures.catalogueView(state, view.id) ? view : null;
   pictures.watch(layer, () => (tiled
-    ? { view: tiled, projection: String(tiled.projection?.id || 'equirectangular') } : null));
+    ? { view: tiled, projection: String(tiled.projection?.id || 'equirectangular'),
+      viewport: presentationFrame ? layer.parentElement?.getBoundingClientRect() : undefined } : null));
+}
+
+let presentationFrame = null;
+
+function projectPresentation(lon, lat) {
+  const point = annotations.projectWorld(lon, lat);
+  const frame = presentationFrame;
+  if (!point || !frame) return point;
+  return { x: (point.x - frame.x) * 1000 / frame.width,
+    y: (point.y - frame.y) * 500 / frame.height };
 }
 
 function renderCampaignMap(campaign = activeCampaign()) {
   const el = campaignElements();
+  presentationFrame = null;
+  placeSheet(el.tiles, null);
   if (!campaign || !state.activeWorldId) {
     paintCampaignTiles(null);
     if (el.image) el.image.removeAttribute('src');
@@ -1003,13 +1040,26 @@ function renderCampaignMap(campaign = activeCampaign()) {
   const view = visibleViews.find(row => row.id === chosenId);
   const url = presentedSheet(mapViewUrl(view), view);
   if (el.image?.getAttribute('src') !== url) el.image.src = url;
+  if (state.campaignPlayerMode) presentationFrame = startingFrame(campaign, annotations.projectWorld,
+    globalThis.AtlasCampaignFog, state.activeWorldData?.summary, state.loreMapData?.planet);
+  if (presentationFrame) {
+    const frame = presentationFrame;
+    const box = { left: -frame.x / frame.width, top: -frame.y / frame.height,
+      width: 1000 / frame.width, height: 500 / frame.height };
+    placeSheet(el.image, box);
+    placeSheet(el.tiles, box);
+  }
   paintCampaignTiles(view);
   el.emptyAction?.classList.add('hidden');
   el.empty?.classList.add('hidden');
 
   const categories = new Map((state.loreMapData?.categories || []).map(row => [row.id, row]));
-  const features = (state.loreMapData?.features || []).filter(feature =>
-    state.campaignPlayerMode ? campaignFeatureIsVisible(feature, campaign) : true);
+  const storedFeatures = state.loreMapData?.features || [];
+  const start = campaign.starting_place;
+  const places = start && !storedFeatures.some(feature => feature.id === start.id)
+    ? [...storedFeatures, start] : storedFeatures;
+  const features = state.campaignPlayerMode
+    ? places.filter(feature => campaignFeatureIsVisible(feature, campaign)) : places;
   const tracks = (campaign.tracks || []).filter(track =>
     !state.campaignPlayerMode || track.player_visible);
   const names = campaignPlaceNames(campaign, features, tracks);
@@ -1022,19 +1072,19 @@ function renderCampaignMap(campaign = activeCampaign()) {
       className: `campaign-pin ${revealed ? 'is-revealed' : 'is-secret'}`,
       colourVar: annotations.COLOUR_VARIABLES.campaignPin, colour, radius: 4.8, labelOffset: 9,
       title: feature.name, attributes: { 'data-campaign-place': feature.id },
-    });
+    }, projectPresentation);
   }).join('')
     // The names go over every pin, so a neighbour's disc never covers one.
     + features.filter(feature => names.shown.has(feature.id)).map(feature => annotations.pointMarkup(feature.lon, feature.lat, {
-      className: `campaign-pin campaign-pin-name ${campaignFeatureIsVisible(feature, campaign) ? 'is-revealed' : 'is-secret'}`,
+      className: `campaign-pin campaign-pin-name ${feature.id === start?.id ? 'campaign-start-name' : ''} ${campaignFeatureIsVisible(feature, campaign) ? 'is-revealed' : 'is-secret'}`,
       radius: 0, labelOffset: 9, label: feature.name,
-    })).join('') + names.markup;
+    }, projectPresentation)).join('') + names.markup;
 
   const trackMarkup = tracks.map(track => {
     const paths = annotations.pathMarkup(track.coordinates, {
       line: 'campaign-track-line', shadow: 'campaign-track-shadow',
       colourVar: annotations.COLOUR_VARIABLES.track, colour: track.colour,
-    });
+    }, projectPresentation);
     if (state.campaignPlayerMode) return `<g><title>${escapeHtml(track.title)}</title>${paths}</g>`;
     const handles = annotations.handleMarkup(track.coordinates, {
       className: 'campaign-track-handle', target: 10,
@@ -1146,9 +1196,10 @@ function campaignPlaceNames(campaign, features, tracks) {
   const unit = width > 0 ? 1000 / width : 1;
   overlay?.style?.setProperty('--campaign-label-unit', unit.toFixed(4));
   const candidates = features.filter(feature =>
-    ['capitals', 'wonders', 'story_pins'].includes(feature.category) && feature.name);
+    (feature.id === campaign.starting_place?.id
+      || ['capitals', 'wonders', 'story_pins'].includes(feature.category)) && feature.name);
   if (!labels) return { shown: new Set(candidates.map(feature => feature.id)), markup: '' };
-  const project = (lon, lat) => (Number.isFinite(lon) && Number.isFinite(lat) ? annotations.projectWorld(lon, lat) : null);
+  const project = (lon, lat) => (Number.isFinite(lon) && Number.isFinite(lat) ? projectPresentation(lon, lat) : null);
   const at = feature => project(Number(feature.lon), Number(feature.lat));
   const near = (feature, points, reach) => {
     const here = at(feature);
@@ -1165,7 +1216,8 @@ function campaignPlaceNames(campaign, features, tracks) {
     quest: questIds,
   };
   const items = candidates.map(feature => ({ ...at(feature), id: feature.id, label: feature.name,
-    radius: 4.8, priority: labels.priority(feature, context) })).filter(item => Number.isFinite(item.x));
+    radius: 4.8, priority: feature.id === campaign.starting_place?.id
+      ? Infinity : labels.priority(feature, context) })).filter(item => Number.isFinite(item.x));
   const { shown, clusters } = labels.thin(items, { unit, offset: 9 });
   const byId = new Map(items.map(item => [item.id, item]));
   const markup = clusters.map(cluster => {
@@ -2467,6 +2519,8 @@ function setupCampaignStudio() {
       restoreDraft: restoreCampaignDraft,
       clearDraft: clearCampaignDraft,
       featureIsVisible: campaignFeatureIsVisible,
+      projectPresentation,
+      presentationFrame: () => presentationFrame,
       pointerCoordinate: campaignPointerCoordinate,
       trackWeatherMarkup,
       downloadTrackWeather,
@@ -2474,5 +2528,6 @@ function setupCampaignStudio() {
     return controller;
   }
 
-  return { create, trackWeatherFromRoute, weatherTimelineMarkdown, weatherRouteStatus, starterArtFrame, starterSheetFrame };
+  return { create, trackWeatherFromRoute, weatherTimelineMarkdown, weatherRouteStatus,
+    starterArtFrame, starterSheetFrame, startingFrame };
 }));

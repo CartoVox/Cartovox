@@ -145,6 +145,17 @@ def _normalise_campaign(value: Mapping[str, Any]) -> Dict[str, Any]:
         value.get("quests"), _normalise_quest, MAX_QUESTS)
     campaign["operations"] = anno.normalise_children(
         value.get("operations"), _normalise_operation, MAX_OPERATIONS)
+    start = value.get("starting_place")
+    if isinstance(start, Mapping) and start.get("category") in ("capitals", "ports", "settlements"):
+        place_id, name = _text(start.get("id"), 80), _text(start.get("name"), 120)
+        if place_id and name:
+            try:
+                campaign["starting_place"] = {
+                    "id": place_id, "name": name, "category": start["category"],
+                    "lat": anno.latitude(start.get("lat")), "lon": anno.longitude(start.get("lon")),
+                }
+            except ValueError:
+                pass
     campaign["fog"] = campaign_fog.clean(value.get("fog"))
     campaign["territory"] = anno.normalise_children(
         value.get("territory"), _normalise_territory, MAX_TERRITORY)

@@ -82,7 +82,8 @@
     /* The overview's plate: a region world's region (web/campaign-region.js)
        or the whole world. Every mark and pointer of the table goes through it. */
     const regionPlate = () => globalThis.AtlasCampaignRegion?.plate?.(state) || null;
-    const project = (lon, lat) => (regionPlate()?.project || annotations.projectWorld)(lon, lat);
+    const project = (lon, lat) =>
+      (regionPlate()?.project || campaign.projectPresentation || annotations.projectWorld)(lon, lat);
     const marks = {
       pathMarkup: (coordinates, style) => annotations.pathMarkup(coordinates, style, project),
       pointMarkup: (lon, lat, style) => annotations.pointMarkup(lon, lat, style, project),
@@ -407,6 +408,9 @@
       // kilometres round a token there unless another reach was chosen.
       const reach = node('campaign-fog-radius');
       if (regionPlate() && reach?.value === reach?.defaultValue && reach.defaultValue === '200') reach.value = '5';
+      const frame = campaign.presentationFrame?.();
+      layer.setAttribute('viewBox', frame
+        ? `${frame.x} ${frame.y} ${frame.width} ${frame.height}` : '0 0 1000 500');
       layer.innerHTML = current && fog ? fog.svg(current.fog, regionPlate()?.projectAll || annotations.projectWorld, {
         radiusKm: fog.measureFor(state.activeWorldData?.summary, state.loreMapData?.planet),
         className: playerMode() ? 'campaign-fog' : 'campaign-fog is-author'}) : '';

@@ -1383,6 +1383,9 @@ Invited testers received Delta V16 on 13 November 2026.
 
 ## Campaigns and the tabletop
 
+- Campaign starters show the party’s starting town to players. A new
+  hexcrawl opens the player map on the terrain revealed around that town.
+
 - The compact Campaign header leaves more room for the map while keeping Board and Battle side by side.
 
 - Generate editable scene maps from Compendium caves, ruins, temples and
