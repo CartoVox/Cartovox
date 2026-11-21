@@ -63,7 +63,7 @@ def _build_region_world():
 @pytest.mark.viewports('desktop', reason='one real region world is the point; one viewport is enough')
 def test_a_region_worlds_atlas_gazetteer_writing_and_large_map(atlas_page, tmp_path):
     page = atlas_page.page
-    _, record = _build_region_world()
+    world_dir, record = _build_region_world()
     village = next(p for p in record["places"] if p["class"] == "village")
     atlas_page.reload()
     page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
