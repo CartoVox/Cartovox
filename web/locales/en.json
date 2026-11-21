@@ -22549,6 +22549,7 @@
     "This line leaves {river} and rejoins it {cells} further down.": "This line leaves {river} and rejoins it {cells} further down.",
     "This line leaves {river} and takes it to the sea by a new mouth; its old lower course is {cells} long.": "This line leaves {river} and takes it to the sea by a new mouth; its old lower course is {cells} long.",
     "This linked copy has no parts left on the map.": "This linked copy has no parts left on the map.",
+    "This local request stays in your description. The brief has no setting for it at that location.": "This local request stays in your description. The brief has no setting for it at that location.",
     "This looks cosmetic and is not. Rotating the seam moves every saved longitude, so a pinned tectonic intent or an authored homeland lands somewhere else.": "This looks cosmetic and is not. Rotating the seam moves every saved longitude, so a pinned tectonic intent or an authored homeland lands somewhere else.",
     "This looks like: {style}.": "This looks like: {style}.",
     "This manuscript scene is no longer in the book. Remove the link, or link the scene again.": "This manuscript scene is no longer in the book. Remove the link, or link the scene again.",

@@ -237,9 +237,9 @@ Invited testers received Delta V16 on 13 November 2026.
 ## Create
 
 - Region briefs fill matching choices and show which words the search could not use. Region sizes and place descriptions follow your display units.
-- A monsoon described for one coast stays in your brief without changing the whole
-  planet’s climate. A rainforest described in the northwest keeps that direction
-  when CartoVox offers a place for it.
+- Create keeps local climate and island requests in the brief when it has no
+  suitable local setting. A rainforest described in the northwest keeps that
+  direction when CartoVox offers a place for it.
 
 - A newly built world opens fitted to the map. During a new build, the browser
   tab shows the world being built.

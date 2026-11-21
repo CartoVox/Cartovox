@@ -332,3 +332,43 @@ def test_rainforest_at_diagonal_keeps_both_map_directions(direction):
     assert (place["region"]["lat"], place["region"]["lon"]) == (45, -90)
     cardinal = read_thesis("A rainforest covers the northern half of the continent.")
     assert any(cue["field"] == "climate_zones.wet.north" for cue in cardinal["cues"])
+
+
+
+def test_archipelago_beside_a_mainland_does_not_choose_whole_world_shape():
+    result = read_thesis("Put an archipelago to the east of the main continent.")
+    assert not any(cue["field"] == "topology.archetype" for cue in result["cues"])
+    assert result["ledger"]["rows"][0]["items"][0]["state"] == "unsupported"
+    assert "cannot place groups of islands" in result["unsupported"][0]
+    world = read_thesis("A world of archipelagos.")
+    assert any(cue["field"] == "topology.archetype" for cue in world["cues"])
+
+
+@pytest.mark.parametrize("thesis", [
+    "A tropical east with a dry west.",
+    "A cold north and a humid south.",
+    "The coast is Mediterranean; the inland plateau is tundra.",
+    "A long winter on the northeastern shore.",
+    "A river mouths into the strait, with marshes only on its east bank.",
+])
+def test_local_climate_phrases_leave_independent_world_request_intact(thesis):
+    result = read_thesis(thesis + " A warm world.")
+    offers = {(cue["field"], cue["evidence"]) for cue in result["cues"]}
+    assert ("climate.temperature", "warm") in offers
+    assert not any(field.startswith(("climate.", "topology.archetype")) and evidence != "warm"
+                   for field, evidence in offers)
+    assert not any("wetland_cover" in field for field, _ in offers)
+    local = [
+        row["text"] for row in result["ledger"]["rows"]
+        if any(item["state"] == "unsupported" for item in row["items"])
+    ]
+    assert local
+    assert all("warm world" not in row for row in local)
+    if thesis.startswith("The coast"):
+        assert local == ["The coast is Mediterranean", "the inland plateau is tundra"]
+
+
+def test_global_coast_and_climate_words_keep_existing_controls():
+    result = read_thesis("A Mediterranean. A humid world with a long winter.")
+    fields = {cue["field"] for cue in result["cues"]}
+    assert fields >= {"topology.archetype", "climate.wetness", "climate.seasonality"}

@@ -22549,6 +22549,7 @@
     "This line leaves {river} and rejoins it {cells} further down.": "Diese Linie verlässt den Fluss {river} und trifft {cells} weiter unten wieder auf ihn.",
     "This line leaves {river} and takes it to the sea by a new mouth; its old lower course is {cells} long.": "Diese Linie verlässt den Fluss {river} und führt ihn durch eine neue Mündung ins Meer; sein alter Unterlauf ist {cells} lang.",
     "This linked copy has no parts left on the map.": "Von dieser verknüpften Kopie sind keine Teile mehr auf der Karte.",
+    "This local request stays in your description. The brief has no setting for it at that location.": "Dieser örtliche Wunsch bleibt in deiner Beschreibung. Der Weltentwurf hat dafür an diesem Ort keine Einstellung.",
     "This looks cosmetic and is not. Rotating the seam moves every saved longitude, so a pinned tectonic intent or an authored homeland lands somewhere else.": "Das wirkt kosmetisch, ist es aber nicht. Das Drehen der Naht verschiebt jede gespeicherte Länge, sodass eine festgelegte tektonische Absicht oder ein vom Autor gesetztes Heimatland woanders landet.",
     "This looks like: {style}.": "Das sieht aus wie: {style}.",
     "This manuscript scene is no longer in the book. Remove the link, or link the scene again.": "Diese Manuskriptszene ist nicht mehr im Buch. Entferne die Verknüpfung oder verknüpfe die Szene erneut.",

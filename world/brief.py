@@ -1736,19 +1736,35 @@ _RELATIVE_STRAIT = re.compile(
     r"(?:[\w-]+\s+){0,3}(?:straits?|sea channels?|narrows)\b")
 _NORTH_SOUTH = re.compile(r"\b(?:north\s*[-–/]\s*south|south\s*[-–/]\s*north)\b")
 _PLACED_ISLANDS = re.compile(
-    r"\b(?:volcanic\s+)?(?:islands|isles)\s+(?:in|to) the "
+    r"\b(?:volcanic\s+)?(?:islands|isles|archipelagos?)\s+(?:in|to) the "
     r"(?:north|south|east|west)\b")
 _SCOPED_GEOGRAPHY = re.compile(
     r"\s+(?P<detail>empire(?:\s+with(?:\s+\w+){0,3}\s+rivers?)?"
     r"|(?:and|with)(?:\s+\w+){0,3}\s+(?:fjords?|rivers?))\b")
 
 
-_MONSOON_AREA = (r"(?:north(?:[ -]?(?:east|west))?|south(?:[ -]?(?:east|west))?|east|west)"
-                 r"(?:ern)?\s+(?:coast|shore|peninsula|island|continent|region)")
+_LOCAL_DIRECTION = r"(?:north(?:[ -]?(?:east|west))?|south(?:[ -]?(?:east|west))?|east|west)"
+_LOCAL_AREA = rf"{_LOCAL_DIRECTION}(?:ern)?\s+(?:coast|shore|peninsula|island|continent|region)"
 _LOCAL_MONSOON = re.compile(
-    rf"\b(?:(?:only\s+)?(?:the\s+)?{_MONSOON_AREA}\s+"
+    rf"\b(?:(?:only\s+)?(?:the\s+)?{_LOCAL_AREA}\s+"
     rf"(?:has|gets|experiences)\s+(?:a\s+)?monsoons?|"
-    rf"monsoons?\s+(?:only\s+)?(?:in|on|along)\s+(?:the\s+)?{_MONSOON_AREA})\b"
+    rf"monsoons?\s+(?:only\s+)?(?:in|on|along)\s+(?:the\s+)?{_LOCAL_AREA})\b"
+)
+
+# An explicit contrast or an adjective tied to a particular landform cannot
+# justify a whole-world climate cue. These phrases don't locate a site by
+# coordinates or give an existing whole-continent zone its usual wording.
+_LOCAL_CLIMATE_ADJECTIVE = r"(?:tropical|dry|cold|humid|warm|wet|temperate)"
+_UNMODELED_LOCAL_CLIMATE = (
+    re.compile(rf"\b{_LOCAL_CLIMATE_ADJECTIVE}\s+{_LOCAL_DIRECTION}\s+"
+               rf"(?:and|with|but|while)\s+(?:(?:a|an|the)\s+)?"
+               rf"{_LOCAL_CLIMATE_ADJECTIVE}\s+{_LOCAL_DIRECTION}\b"),
+    re.compile(r"\b(?:the\s+)?(?:coast|shore)\s+is\s+mediterranean(?:\s+climate)?\b"),
+    re.compile(r"\b(?:the\s+)?inland\s+plateau\s+is\s+tundra\b"),
+    re.compile(rf"\b(?:long|short|bitter)\s+winters?\s+(?:in|on|along)\s+"
+               rf"(?:the\s+)?{_LOCAL_AREA}\b"),
+    re.compile(rf"\b(?:marsh(?:es)?|marshlands?|wetlands?)\s+only\s+on\s+"
+               rf"(?:its|the)\s+{_LOCAL_DIRECTION}(?:ern)?\s+bank\b"),
 )
 
 
@@ -1782,6 +1798,10 @@ def _relative_shape_limits(text, scoped, counts):
     for monsoon in _LOCAL_MONSOON.finditer(text):
         note(monsoon, Text("The brief cannot set a monsoon for just one area. "
                            "This request stays in your description."))
+    for pattern in _UNMODELED_LOCAL_CLIMATE:
+        for local in pattern.finditer(text):
+            note(local, Text("This local request stays in your description. "
+                             "The brief has no setting for it at that location."))
     for scope in scoped:
         if scope.group("feature").split()[1].startswith("desert"):
             note(scope, Text("A placed desert steers rainfall. Its temperature still follows "
