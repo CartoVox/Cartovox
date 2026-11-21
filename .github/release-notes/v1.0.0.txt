@@ -1260,6 +1260,7 @@ Invited testers received Delta V16 on 13 November 2026.
   memory shows the measured peak for building a world and opening its map.
 
 - Classifying the surface of a disc or region uses less working memory.
+- Saved discs and regions draw their own map before loading the globe's maps and Travel's places.
 
 - Cold map views reuse the saved ground, and City Builder starts the terrain and district reads together when you open a saved city.
 - Local terrain edits can reuse unchanged map areas, settlement goods and

@@ -145,7 +145,7 @@
          Resume on the Library behind a spinner for over 5 s while the app's
          own reopen filled panels nobody could see yet (re-audit 2). A region
          world shows its map only once its region is open, so it still waits
-         for the whole open. */
+         for the home map to be chosen. */
       let pendingOpen = null;
       let cancelOpeningPicture = null;
 
@@ -308,8 +308,9 @@
             signal.addEventListener('abort', dashboardReady, { once: true });
           }
           try {
-            const fastOpening = Boolean(listed?.opening_picture
-              && (options.fresh ?? state.activeWorldId !== worldId));
+            const freshOpening = options.fresh ?? state.activeWorldId !== worldId;
+            const fastOpening = Boolean(listed?.opening_picture && freshOpening);
+            const regionFirst = freshOpening && listed?.region_world?.built;
             if (fastOpening) showOpeningPicture(listed, signal);
             // The head of the world's record is asked for while its
             // workspace's scripts load: neither waits on the other, and the
@@ -319,17 +320,20 @@
             // shown (wholeRecord).
             // Both go first to the next free connection: the browser gives the
             // server six, and a world still filling its panels can hold them.
-            const headPart = fastOpening ? 'head&maps=opening' : 'head';
+            const headPart = fastOpening || regionFirst ? 'head&maps=opening' : 'head';
             const detail = fetch(`/api/worlds/${encodeURIComponent(worldId)}?part=${headPart}`,
               { priority: 'high', signal });
             detail.catch(() => {});
             // A cold globe can read the real opening view first. A kept
             // catalogue or a different saved home comes back in full.
             const catalogueOptions = { cache: 'no-store', priority: 'high', signal };
-            const openingCatalog = fastOpening
-              ? fetch(`/api/worlds/${encodeURIComponent(worldId)}/maps?part=opening`, catalogueOptions)
-              : fetch(`/api/worlds/${encodeURIComponent(worldId)}/maps`, catalogueOptions);
-            openingCatalog.catch(() => {});
+            let openingCatalog = null;
+            if (!regionFirst) {
+              openingCatalog = fastOpening
+                ? fetch(`/api/worlds/${encodeURIComponent(worldId)}/maps?part=opening`, catalogueOptions)
+                : fetch(`/api/worlds/${encodeURIComponent(worldId)}/maps`, catalogueOptions);
+              openingCatalog.catch(() => {});
+            }
             await services.workspaceAssets.ensure('world');
             if (signal.aborted) return;
             // A range input can still be inside the short draft debounce when the
@@ -433,8 +437,29 @@
             // puts the planet's back.
             const flatWorld = Boolean(world.flat_world);
             window.AtlasFlatWorldMap?.instance?.worldOpened(world);
+            let triedRegionHome = false;
+            let regionOpened = false;
+            const regionMaps = window.AtlasContinentMaps?.instance;
+            if (regionFirst && world.region_world?.built && regionMaps) {
+              if (options.restoreTab !== false
+                  && (state.primaryNavigationRevision || 0) === openingNavigationRevision) {
+                await actions.switchTab('studio');
+              }
+              if (signal.aborted) return;
+              triedRegionHome = true;
+              const presentation = world.region_opening_presentation;
+              state.mapPresentation = presentation || null;
+              // The saved local ground needs neither the globe beneath it
+              // nor Travel's places. Give its first tile the connection.
+              const visible = document.getElementById('tab-studio')?.classList.contains('active');
+              regionOpened = await regionMaps.openHome(world, {
+                signal, waitForGround: visible, view: presentation?.home_view,
+              });
+              if (signal.aborted) return;
+              if (regionOpened) mapReached();
+            }
             // A saved opening picture can greet the author without waiting
-            // for the full catalogue. Region homes still open on their region.
+            // for the full catalogue.
             const showMapWorkspace = async () => {
               if (!world.region_world && options.restoreTab !== false
                   && (state.primaryNavigationRevision || 0) === openingNavigationRevision) {
@@ -455,7 +480,7 @@
             if (!showingPreview) await showMapWorkspace();
             // The map picture first. Asked for beside the panels' reads it
             // waited on them: a Full world's first map took 6-11 s cold.
-            await mapPictureShown(world.id, 2500, signal);
+            if (!regionOpened) await mapPictureShown(world.id, 2500, signal);
             if (signal.aborted) return;
             const fullCatalogue = readOpening
               ? actions.loadMapCatalog(null, signal, { keepCurrentDrawing: true }) : null;
@@ -480,7 +505,7 @@
                 actions.switchTab('studio');
               }
               // A region world on a flat sheet opens on its region (continent-maps.js).
-              if (fresh && world.region_world) window.AtlasContinentMaps?.instance?.openHome(world);
+              if (fresh && world.region_world && !triedRegionHome) regionMaps?.openHome(world);
               return;
             }
             actions.renderStatsStrip(world.stats || world.summary && world.summary.planet || {});
@@ -530,7 +555,7 @@
             if (!fresh) actions.restoreWorldPanelArrangement();
 
             // A region world opens on its region (continent-maps.js).
-            if (fresh) window.AtlasContinentMaps?.instance?.openHome(world);
+            if (fresh && !triedRegionHome) regionMaps?.openHome(world);
             if (options.restoreTab !== false
                 && (state.primaryNavigationRevision || 0) === openingNavigationRevision) {
               actions.switchTab('studio');

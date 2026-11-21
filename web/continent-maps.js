@@ -2100,8 +2100,8 @@
     }
 
     /* A built region map in the viewer; `home` for a region world's own. */
-    async function openRegion(region, level, options = {}) {
-      return openSubject({ region: String(region), level: String(level || 'standard'), home: Boolean(options.home) },
+    async function openRegion(region, level, { home = false, signal, waitForGround, view } = {}) {
+      return openSubject({ region: String(region), level: String(level || 'standard'), home, signal, waitForGround, view },
         `region-view?region=${encodeURIComponent(region)}&level=${encodeURIComponent(level || 'standard')}`);
     }
 
@@ -2128,8 +2128,8 @@
       }
       // Read ahead of taking over from the World map, or read now.
       const { ok, body } = subject.described ? { ok: true, body: subject.described }
-        : await getJson(`/api/worlds/${encodeURIComponent(worldId)}/${describe}`)
-          .finally(() => busy?.classList.add('hidden'));
+        : await getJson(`/api/worlds/${encodeURIComponent(worldId)}/${describe}`, { signal: subject.signal })
+          .finally(() => { if (request === openRequest) busy?.classList.add('hidden'); });
       if (request !== openRequest || appState().activeWorldId !== worldId) return false;
       if (!ok) {
         note('');
@@ -2144,7 +2144,7 @@
       // the World map's.
       const kept = open && !subject.handoff && body.views?.some(row => row.id === open.view)
         ? { view: open.view, season: open.season || null, projection: null } : null;
-      const catalogue = kept || continentViewFor(appState().activeLayer, body);
+      const catalogue = kept || continentViewFor(subject.view || appState().activeLayer, body);
       // The World map's view not on this map, or on it in another
       // projection: no taking over, which would change what is shown.
       if (subject.handoff && (!catalogue || catalogue.projection || body.disc)) {
@@ -2152,7 +2152,10 @@
         return false;
       }
       // The map open before lets go of what it was fetching.
-      if (open) dropTiles(open);
+      if (open) {
+        open.firstGround?.();
+        dropTiles(open);
+      }
       open = {
         worldId, number: subject.number ?? null, region: subject.region || null,
         level: subject.level || null, home: Boolean(subject.home),
@@ -2196,18 +2199,23 @@
       syncBar();
       markLibrary();
       win.renderMapLayerLegend?.(null);
-      loadOverlays(open);
+      const opened = open;
+      if (!subject.waitForGround) loadOverlays(opened);
       draw();
       note(open.region ? regionNote(body) : t('{name}: the continent’s own fields at {cell} km cells', {
         name: body.name || '', cell: grouped(body.frame.cell_km, 1) }));
       canvas?.focus({ preventScroll: true });
       dive();
+      if (subject.waitForGround) {
+        await waitForFirstGround(opened, subject.signal);
+        if (open !== opened || subject.signal?.aborted) return false;
+        loadOverlays(opened);
+      }
       // A world edit made since its tiles were built: the tiles it reaches
       // are built again now, the rest kept (world/continent_generation.py,
       // region_generation.py); a region world's region settles its peoples
       // again where the ground changed.
       if (body.status === 'out_of_date' && sculpt()) {
-        const opened = open;
         note(t('The world changed since this map was built; updating the tiles it reaches…'));
         sculpt().bringUpToDate(opened).then(() => {
           if (open !== opened) return;
@@ -2216,6 +2224,22 @@
         });
       }
       return true;
+    }
+
+    function waitForFirstGround(opened, signal) {
+      if (signal?.aborted) return Promise.resolve();
+      return new Promise(resolve => {
+        const finish = () => {
+          win.clearTimeout(timer);
+          signal?.removeEventListener('abort', finish);
+          delete opened.firstGround;
+          resolve();
+        };
+        // An unavailable tile or a hidden map must not hold the world open.
+        const timer = win.setTimeout(finish, 2500);
+        signal?.addEventListener('abort', finish, { once: true });
+        opened.firstGround = finish;
+      });
     }
 
     /* Opened from the World map, the map comes in as a dive (Google Earth's
@@ -2750,6 +2774,7 @@
       hideHandoffChip();
       stage?.removeAttribute('data-handoff-under');
       const wasHome = open.home;
+      open.firstGround?.();
       dropTiles(open);
       open = null;
       // The shell's toggles say the World map's states again, and the
@@ -3365,8 +3390,10 @@
       const rect = tileRect(tile, view.camera, view.width, view.height, view.ratio);
       const own = entry.ready && !entry.standing;
       const fade = own ? Math.min(1, (view.now - entry.readyAt) / TILE_FADE_MS) : 1;
+      let painted = false;
       if (!entry.ready || fade < 1) {
         const coarser = paintStandIn(ctx, tile, side, rect, view);
+        painted = Boolean(coarser);
         // Nothing coarser held a few levels up: the parent is fetched
         // first, a quarter as many tiles to cover the view. Taking over from
         // the World map (which stands in under it meanwhile), just after the
@@ -3380,9 +3407,10 @@
         ctx.globalAlpha = fade;
         ctx.drawImage(entry.picture, rect.x, rect.y, rect.w, rect.h);
         ctx.globalAlpha = 1;
+        painted ||= fade > 0;
       }
       // A tile standing in for the one coming is drawn, and waited for.
-      return { waiting: own || entry.state === 'failed' ? 0 : 1, fading: fade < 1 };
+      return { waiting: own || entry.state === 'failed' ? 0 : 1, fading: fade < 1, painted };
     }
 
     /* What stands in for a tile not held yet: the coarser picture's part
@@ -3571,6 +3599,7 @@
       if (open.projection !== 'laea') {
         // A reprojected sheet: a whole picture, with no layers over it.
         const busy = paintSheet(ctx, width, height, ratio);
+        if (open.sheet?.ready) open.firstGround?.();
         placeSwipe(width);
         ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
         // The World tools drawing on the map (the Regions panel) draw on
@@ -3617,6 +3646,7 @@
       const tiles = byCentre(tilesFor(info, level, left, top, right, bottom), camera.cx, camera.cy);
       tiles.forEach((tile, order) => {
         const drawn = paintTile(ctx, tile, null, order, view);
+        if (drawn.painted) open.firstGround?.();
         waiting += drawn.waiting;
         pictures += drawn.waiting ? 0 : 1;
         fading = fading || drawn.fading;
@@ -5843,7 +5873,7 @@
 
     /* The home reopen runs alongside the world catalogue load. A caller
        waiting on the sculpt can follow this same open through the region job. */
-    function openHome(world) {
+    function openHome(world, options = {}) {
       const record = world?.region_world;
       if (!record?.region || (!record.built && record.status !== 'rebuild_needed')) {
         openingHome = null;
@@ -5860,18 +5890,18 @@
         && request === openRequest;
       opening.promise = Promise.resolve().then(() => {
         if (!stillHere()) return false;
-        return record.status === 'rebuild_needed' ? rebuildHome(world, stillHere) : showHome(world);
+        return record.status === 'rebuild_needed' ? rebuildHome(world, stillHere) : showHome(world, options);
       }).finally(() => {
         if (openingHome === opening) openingHome = null;
       });
       return opening.promise;
     }
 
-    function showHome(world) {
+    function showHome(world, options = {}) {
       const record = world.region_world;
       homeRegion = { worldId: world.id, region: record.region, level: record.level, name: world.name };
       if (open) close();
-      return openRegion(record.region, record.level, { home: true });
+      return openRegion(record.region, record.level, { ...options, home: true });
     }
 
     /* Build the saved home extent again when its tiles do not match the

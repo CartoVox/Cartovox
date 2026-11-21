@@ -707,6 +707,53 @@ def test_resume_joining_the_startup_open_shows_the_map_before_the_panels():
     assert region['tabs'] >= 1
 
 
+def test_a_saved_region_opens_before_the_host_catalogue_and_travel_reads():
+    result = run_app_section('library', """
+      const timeline = [];
+      let release, reachedHome;
+      const ground = new Promise(resolve => release = resolve);
+      const home = new Promise(resolve => reachedHome = resolve);
+      const region = {region: 'r0123456789', level: 'high', built: true};
+      const look = {home_view: 'biomes', map_style: 'watercolour', appearance_revision: 'kept'};
+      state.savedWorlds = [{id: 'saved', name: 'Saved', region_world: region}];
+      elements.headerSeedInput = {};
+      elements.activeWorldTitle = {};
+      document.getElementById = id => id === 'tab-studio'
+        ? {classList: {contains: () => true}} : null;
+      global.localStorage = {setItem(){}};
+      window.AtlasContinentMaps = {instance: {openHome: async (world, options) => {
+        timeline.push(['home', world.id, options.waitForGround, options.view,
+          state.mapPresentation.appearance_revision]);
+        reachedHome();
+        await ground;
+        return true;
+      }}};
+      Object.setPrototypeOf(services, new Proxy({}, {get: () => new Proxy({}, {get: () => () => {}})}));
+      services.workspaceAssets = {ensure: async () => {}};
+      Object.setPrototypeOf(actions, new Proxy({}, {get: () => () => Promise.resolve()}));
+      actions.trackWork = work => work();
+      actions.loadMapCatalog = async () => timeline.push(['catalogue']);
+      actions.loadTravelLab = async () => timeline.push(['travel']);
+      global.fetch = async url => {
+        timeline.push(['read', url]);
+        const record = {id:'saved', name:'Saved', seed:4, ready:true, region_world:region};
+        return {ok:true, json:async () => url.endsWith('?part=head&maps=opening')
+          ? {...record, record_part:'head', region_opening_presentation:look} : record};
+      };
+      const opening = section.loadWorldIntoStudio('saved', {fresh: true});
+      await home;
+      const first = [...timeline];
+      release();
+      await opening;
+      return {first, timeline};
+    """)
+    assert result['first'] == [
+        ['read', '/api/worlds/saved?part=head&maps=opening'],
+        ['home', 'saved', True, 'biomes', 'kept'],
+    ]
+    assert result['timeline'][2:] == [['catalogue'], ['read', '/api/worlds/saved'], ['travel']]
+
+
 def test_a_later_open_stops_the_one_it_supersedes():
     """A Library card pressed while the app reopens the last world: the
     reopen asks the server for nothing more once its head lands (its panel
@@ -749,7 +796,9 @@ def test_switching_worlds_aborts_the_startup_panels_before_the_next_head():
       const allPanels = new Promise(resolve => panelsStarted = resolve);
       state.savedWorlds = [{id:'old', name:'Old'}, {id:'new', name:'New'}];
       state.primaryNavigationRevision = 1;
-      document.getElementById = () => null;
+      // Chronicle only reads eagerly when it is the restored workspace.
+      document.getElementById = id => id === 'tab-chronicle'
+        ? {classList: {contains: () => true}} : null;
       elements.headerSeedInput = {};
       elements.activeWorldTitle = {};
       services.workspaceAssets = {ensure: async () => {}};

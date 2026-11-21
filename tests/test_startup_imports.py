@@ -195,6 +195,23 @@ def test_the_head_of_a_world_starts_the_servers_read_ahead(monkeypatch):
     assert response.status == 200 and len(warmed) == 1
 
 
+def test_a_ready_region_head_sends_the_saved_look_without_warming_the_globe(tmp_path, monkeypatch):
+    from studio_routes import library
+    from world import presentation
+
+    record = {"id": "w1", "record_part": "head", "region_world": {"built": True}}
+    monkeypatch.setattr("world.manager.get_world", lambda world_id, head=False: dict(record))
+    monkeypatch.setattr("world.build_stamp.world_generator_notice", lambda folder: None)
+    presentation.save_presentation(str(tmp_path), {"home_view": "imported_map", "map_style": "satellite"})
+    warmed = []
+    context = {"reconcile": lambda *_: None, "warm_open": lambda *args: warmed.append(args)}
+    response = library.get_world_detail("w1", str(tmp_path), {"part": ["head"], "maps": ["opening"]}, {}, context)
+    look = response.body["region_opening_presentation"]
+    assert look["home_view"] == "imported_map" and look["map_style"] == "satellite"
+    assert look["appearance_revision"] == presentation.appearance_revision(str(tmp_path))
+    assert not warmed
+
+
 def test_the_read_ahead_reads_the_catalogue_then_keeps_the_tile_source(tmp_path, monkeypatch):
     from studio_routes import library
     from world import kept_answers
