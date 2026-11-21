@@ -672,6 +672,22 @@ class SavedWorldRenderTests(unittest.TestCase):
         self.assertGreater(
             int(np.count_nonzero(with_river != without_river)), 20)
 
+    def test_saved_maps_skip_course_drawing_when_rivers_are_hidden(self):
+        from world.presentation import save_presentation
+        from world.upsample import render_scaled_source, saved_river_reaches
+
+        save_presentation(self.world, {"rivers": False})
+        for view in ("relief", "biomes"):
+            with self.subTest(view=view), patch("world.upsample.saved_river_reaches",
+                                               wraps=saved_river_reaches) as courses:
+                self.assertTrue(Path(render_scaled_source(self.world, view)).is_file())
+                courses.assert_not_called()
+
+        save_presentation(self.world, {"rivers": True})
+        with patch("world.upsample.saved_river_reaches", wraps=saved_river_reaches) as courses:
+            self.assertTrue(Path(render_scaled_source(self.world, "relief")).is_file())
+            courses.assert_called_once()
+
     def test_every_supported_density_has_the_exact_grid_multiple(self):
         from world.upsample import render_scaled_source
 

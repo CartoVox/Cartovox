@@ -2346,8 +2346,12 @@ def load_saved_config(world_dir: str):
     return apply_dict_overrides(CONFIG, saved), saved
 
 
-def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = False):
+def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = False,
+                      need_river_courses: bool = True):
     """Return (grid, cfg, elevation, land, hydro, biome_id, canopy) at `scale`.
+
+    Lake and delta fields are always read. Restore the drawn river network
+    when the caller will ink its courses.
 
     Raises FileNotFoundError when the world has no saved numeric archive, which
     is the only honest answer for a legacy or partial project.
@@ -2464,8 +2468,9 @@ def load_scaled_world(world_dir: str, scale: int = 1, *, need_biomes: bool = Fal
     from .deltas import attach_saved
     attach_saved(hydro, summary, scale, (simulation_grid.h, simulation_grid.w))
     del summary
-    hydro.river_reaches = saved_river_reaches(
-        world_dir, simulation_grid, scale=scale, as_lists=False)
+    hydro.river_reaches = (
+        saved_river_reaches(world_dir, simulation_grid, scale=scale, as_lists=False)
+        if need_river_courses else [])
     hydro.drawing_scale = scale
     return grid, cfg, elevation, land, hydro, biome_id, canopy
 
@@ -2564,7 +2569,8 @@ def render_scaled_source(world_dir: str, source_key: str, scale: int = 1,
                                 data["biome_id"] == BIOME_INDEX["built_ground"])))
                 grid, cfg, elevation, land, hydro, biome_id, canopy = load_scaled_world(
                     world_dir, scale,
-                    need_biomes=(renderer == "biomes" or has_landcover))
+                    need_biomes=(renderer == "biomes" or has_landcover),
+                    need_river_courses=rivers)
 
                 # No density draws the 30 degree graticule. It used to be ruled
                 # into the 1x sheet only, so a whole-map export carried a grid
