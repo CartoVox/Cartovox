@@ -1340,14 +1340,21 @@ def _edge_reader(sx, sy, columns: int, scale: float, fallback, salt: int = 0):
     if not _coastline.fractal_shows(scale):
         return fallback
 
+    warped_band = None
+    warp = None
+
     def read(field):
+        nonlocal warped_band, warp
         plain = np.array(fallback(field), dtype=np.float32)
         near = np.abs(plain) < EDGE_BAND_SIGN
         if near.any():
-            # A projected tile's positions may come as a row and a column.
-            x, y = np.broadcast_to(sx, plain.shape), np.broadcast_to(sy, plain.shape)
-            warp = _coastline.fractal_warp(x[near], y[near], columns, scale,
-                                           salt=_coastline.FRACTAL_SALT + salt)
+            # The saved and displayed lake fields can differ elsewhere but
+            # use the same fractal coordinates for identical pixel bands.
+            if warped_band is None or not np.array_equal(near, warped_band):
+                x, y = np.broadcast_to(sx, plain.shape), np.broadcast_to(sy, plain.shape)
+                warp = _coastline.fractal_warp(x[near], y[near], columns, scale,
+                                               salt=_coastline.FRACTAL_SALT + salt)
+                warped_band = near
             plain[near] = _coastline.sample_cubic(field, *warp)
         return plain
     return read

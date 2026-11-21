@@ -356,6 +356,32 @@ def test_negative_land_tint_stays_on_its_saved_cells_at_deep_zoom():
     assert 0 < np.abs(a[120, 120] - (127, 159, 128)).max() < 24
 
 
+def test_equal_lake_pixel_bands_reuse_warp_but_keep_distinct_sign_reads(monkeypatch):
+    from world import coastline
+
+    sx, sy = np.meshgrid(np.linspace(2.0, 3.0, 9), np.linspace(1.0, 2.0, 9))
+    a = np.zeros((5, 8), dtype=np.float32)
+    b = np.full((5, 8), 0.25, dtype=np.float32)
+    real_warp = coastline.fractal_warp
+    calls = []
+
+    def count(*args, **kwargs):
+        calls.append(True)
+        return real_warp(*args, **kwargs)
+
+    monkeypatch.setattr(coastline, "fractal_warp", count)
+
+    def reader():
+        return map_tiles._edge_reader(sx, sy, 8, 8.0, lambda field: field[:1, :1] + np.zeros_like(sx))
+
+    shared = reader()
+    first, second = shared(a), shared(b)
+    assert calls == [True]
+    np.testing.assert_array_equal(first, reader()(a))
+    np.testing.assert_array_equal(second, reader()(b))
+    assert np.all(second > first)
+
+
 def test_bicubic_native_coast_reads_elevation_without_moving_saved_centres():
     from world import coastline
 

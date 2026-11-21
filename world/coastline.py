@@ -150,9 +150,9 @@ def _corners(iu, iv, wrap: int, key: int):
         width, height = int(iu.max()) - u0 + 2, int(iv.max()) - v0 + 2
         if width * height <= iu.size:
             uu, vv = np.meshgrid(np.arange(u0, u0 + width), np.arange(v0, v0 + height))
-            table = _lattice_hash(uu % wrap, vv, key)
-            x, y = iu - u0, iv - v0
-            return table[y, x], table[y, x + 1], table[y + 1, x], table[y + 1, x + 1]
+            table = _lattice_hash(uu % wrap, vv, key).ravel()
+            at = (iv - v0) * width + (iu - u0)
+            return tuple(np.take(table, at + offset) for offset in (0, 1, width, width + 1))
     return (_lattice_hash(iu % wrap, iv, key), _lattice_hash((iu + 1) % wrap, iv, key),
             _lattice_hash(iu % wrap, iv + 1, key), _lattice_hash((iu + 1) % wrap, iv + 1, key))
 
