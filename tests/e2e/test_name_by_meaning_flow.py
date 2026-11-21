@@ -275,6 +275,8 @@ def test_lore_description_name_insertion_keeps_other_draft_edits(atlas_page):
     world = atlas_page.server.data_root / "worlds" / WORLD_ID
     _seed_vahlen_name(world)
     atlas_page.open_fixture_world()
+    active_map = page.locator("#active-map-img")
+    initial_map = active_map.get_attribute("src")
     atlas_page.open_workspace("write", "dossier")
     open_compendium_section(page, "realms")
     page.get_by_role("button", name="Edit Westreach", exact=True).click()
@@ -291,8 +293,13 @@ def test_lore_description_name_insertion_keeps_other_draft_edits(atlas_page):
     first.get_by_role("button", name="Put in name field").click()
     expect(history).to_have_value(f"The keeper {chosen} returns.")
     expect(motto).to_have_value("Keep this other draft.")
-    # Leaving the motto saved it; the name is saved with the save button.
+    # Leaving the motto saved it. Its refresh replaces the map image even
+    # while Compendium is visible. Let that image arrive before saving again.
+    expect(active_map).not_to_have_attribute("src", initial_map, timeout=30_000)
+    atlas_page.wait_for_map_ready()
+    # The name is saved with the save button.
     content.get_by_role("button", name=re.compile(r"^Save \d+ changes? now$")).click()
     expect(content.get_by_role("button", name="Saved", exact=True)).to_be_disabled()
     saved = json.loads((world / "world_lore.json").read_text())["realms"][0]
     assert saved["history"] == f"The keeper {chosen} returns." and saved["motto"] == "Keep this other draft."
+    atlas_page.wait_for_map_ready()
