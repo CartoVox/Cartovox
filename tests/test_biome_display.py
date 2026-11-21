@@ -75,6 +75,8 @@ class BiomeDisplayTests(unittest.TestCase):
         self.assertEqual([row["color"] for row in spec["categories"]], ["#1234ab", "#128834"])
 
     def test_saved_key_uses_display_order_for_present_classes_only(self):
+        from matplotlib import pyplot as plt
+
         from world import render
         from world.sphere import Grid
 
@@ -83,7 +85,7 @@ class BiomeDisplayTests(unittest.TestCase):
         before = biome_id.copy()
         fig, ax = Mock(), Mock()
         with patch.object(render, "_base_fig", return_value=(fig, ax)), \
-                patch.object(render, "_coast"), patch.object(render.plt, "close"):
+                patch.object(render, "_coast"), patch.object(plt, "close"):
             render.render_biome_legend(Grid(4, 1, 6371), biome_id > 0,
                                       biome_id, "unused.png")
         handles = ax.legend.call_args.kwargs["handles"]

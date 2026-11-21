@@ -223,23 +223,25 @@ def test_the_legend_sheet_and_the_globes_scale_with_the_page(world):
 
 
 def test_figure_density_is_scoped_to_its_block_and_its_thread():
+    from matplotlib import pyplot as plt
+
     seen = {}
 
     def other_thread():
         fig, _ax = render._base_fig(None)
         seen["other"] = fig.dpi
-        render.plt.close(fig)
+        plt.close(fig)
 
     with render.figure_density(3):
         fig, _ax = render._base_fig(None)
         seen["inside"] = fig.dpi
-        render.plt.close(fig)
+        plt.close(fig)
         worker = threading.Thread(target=other_thread)
         worker.start()
         worker.join()
     fig, _ax = render._base_fig(None)
     seen["after"] = fig.dpi
-    render.plt.close(fig)
+    plt.close(fig)
     assert seen == {"inside": 330, "other": 110, "after": 110}
 
 

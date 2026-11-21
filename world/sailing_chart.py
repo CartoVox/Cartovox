@@ -150,6 +150,7 @@ def draw(world_dir, scale, path):
     from types import SimpleNamespace
     from matplotlib.lines import Line2D
     from matplotlib import patheffects
+    from matplotlib import pyplot as plt
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         shape = validate_fields(data)
         fields = {key: np.asarray(data[key]) for key in REQUIRED_FIELDS}
@@ -171,7 +172,7 @@ def draw(world_dir, scale, path):
     wind_ref = max(float(np.percentile(wind_speed, 85)) if wind_speed.size else 0., 1e-9)
     current_speed = np.hypot(currents[2], currents[3])
     current_ref = max(float(np.percentile(current_speed, 85)) if current_speed.size else 0., 1e-9)
-    fig, axes = render.plt.subplots(2, 2, figsize=(16, 12), dpi=110 * scale)
+    fig, axes = plt.subplots(2, 2, figsize=(16, 12), dpi=110 * scale)
     try:
         fig.set_facecolor("#f8f4e9")
         fig.suptitle("Sailing directions · winds, currents & sea lanes", fontsize=18, color="#223d48", y=.975)
@@ -209,4 +210,4 @@ def draw(world_dir, scale, path):
         fig.subplots_adjust(left=.055, right=.978, top=.923, bottom=.18, hspace=.22, wspace=.13)
         fig.savefig(path, dpi=110 * scale)
     finally:
-        render.plt.close(fig)
+        plt.close(fig)

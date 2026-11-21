@@ -2,6 +2,8 @@
 
 import json
 import os
+import subprocess
+import sys
 import tempfile
 from pathlib import Path
 import unittest
@@ -20,6 +22,22 @@ def _png(path):
 
 
 class MapCatalogTests(unittest.TestCase):
+    def test_catalog_and_relief_import_without_loading_pyplot(self):
+        with tempfile.TemporaryDirectory() as config_dir:
+            result = subprocess.run(
+                [sys.executable, "-c", (
+                    "import sys; "
+                    "from world.map_catalog import build_map_catalog; "
+                    "from world.render import render_relief; "
+                    "assert 'matplotlib.pyplot' not in sys.modules; "
+                    "assert 'matplotlib.font_manager' not in sys.modules"
+                )],
+                cwd=Path(__file__).resolve().parents[1],
+                env={**os.environ, "MPLCONFIGDIR": config_dir},
+                capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_catalog_lists_seasons_winds_and_missing_legacy_products(self):
         with tempfile.TemporaryDirectory() as world_dir:
             for filename in (

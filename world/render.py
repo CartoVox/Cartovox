@@ -18,9 +18,9 @@ import shutil
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+# Keep the headless backend without loading pyplot and its font cache here.
 import matplotlib
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap, ListedColormap, BoundaryNorm
 
 from .biomes import BIOME_COLORS, BIOME_NAMES
@@ -1292,6 +1292,8 @@ def figure_density(scale):
 
 
 def _base_fig(grid, figsize=(16, 8.6)):
+    from matplotlib import pyplot as plt
+
     fig, ax = plt.subplots(figsize=figsize, dpi=110 * _FIGURE_DENSITY.get())
     ax.set_xlim(-180, 180)
     ax.set_ylim(-90, 90)
@@ -1308,6 +1310,8 @@ def _coast(ax, grid, land, color="k", lw=0.7):
 
 
 def _finish(fig, ax, title, path, cbar=None, label=""):
+    from matplotlib import pyplot as plt
+
     ax.set_title(title, fontsize=13, pad=10)
     if cbar is not None:
         cb = fig.colorbar(cbar, ax=ax, fraction=0.025, pad=0.015)
@@ -1425,6 +1429,8 @@ def precipitation_color_scale():
 
 def render_precipitation(grid, land, field, out_path):
     """Render total annual rainfall as comparable, discrete mm/year bands."""
+    from matplotlib import pyplot as plt
+
     fig, ax = _base_fig(grid, figsize=(17, 8.6))
     ax.set_facecolor(PRECIPITATION_OCEAN_COLOR)
     rainfall = np.ma.masked_where(~land, np.maximum(np.asarray(field), 0.0))
@@ -1478,6 +1484,8 @@ def render_precipitation_products(grid, land, field, out_dir):
 
 
 def render_biome_legend(grid, land, biome_id, out_path):
+    from matplotlib import pyplot as plt
+
     from .biome_display import biome_display_rows
 
     fig, ax = _base_fig(grid)
@@ -2632,6 +2640,8 @@ def _save_season_panel(fig, out_path, layout):
 
 def render_season_panel(grid, land, climate, out_path, key, title, cmap, label,
                         vmin, vmax, mask_ocean=False):
+    from matplotlib import pyplot as plt
+
     fig, axes = plt.subplots(2, 2, figsize=(17, 9.6), dpi=105)
     for ax, (name, data) in zip(axes.ravel(), climate.seasons.items()):
         f = data[key]
