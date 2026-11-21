@@ -128,7 +128,7 @@ def test_saved_edit_is_versioned_and_only_changes_ecology_and_history(tmp_path):
 
 
 def test_signature_habitat_edit_plans_a_rebuild_and_never_saves_half_the_change(tmp_path):
-    from world.custom_biomes import rules_plan
+    from world.custom_biomes import rules_plan, world_biomes
 
     path = tmp_path / "world_config.json"
     reed = record("reed", envelope={"temp_annual": [2, 15]})
@@ -143,7 +143,8 @@ def test_signature_habitat_edit_plans_a_rebuild_and_never_saves_half_the_change(
     assert response.status == 409
     assert response.body["reason"] == "signature_rebuild"
     assert load_json(path) == initial
-    plan = rules_plan(str(tmp_path), None, None, wildlife=request)
+    with world_biomes(str(tmp_path)):
+        plan = rules_plan(str(tmp_path), None, None, wildlife=request)
     assert plan["fields"]["custom_species"][0]["envelope"] == edited["envelope"]
     assert load_json(path) == initial
     recipe = _normalise_overrides({"custom_biomes": initial["custom_biomes"], **plan["fields"]}, [])
