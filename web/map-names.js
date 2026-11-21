@@ -656,7 +656,16 @@
         const current = fit();
         if (!current) return 'unplaced';
         const now = geometry.geoRectForImage?.(image, currentGeoFrame());
-        draw(body, zoom, current, now?.width || screenWidth, now, setZoom);
+        const currentWidth = now?.width || current.width * Math.max(0.1, state.mapZoom || 1);
+        const currentSetZoom = labelZoom(currentWidth, frame, zooms);
+        const currentZoom = Math.max(currentSetZoom, nameZoom(currentWidth, frame, zooms));
+        // Fit can change bands while a deep-zoom request is still reading.
+        // Keep the existing lettering until the current band can replace it.
+        if (currentZoom !== zoom) {
+          schedule();
+          return true;
+        }
+        draw(body, zoom, current, currentWidth, now, currentSetZoom);
         layer.classList.remove('hidden');
         return true;
       } catch (_error) {

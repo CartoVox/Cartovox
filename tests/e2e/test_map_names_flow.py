@@ -66,3 +66,48 @@ def test_the_world_map_letters_its_seas_and_lands_and_the_switch_hides_them(atla
     assert page.evaluate("localStorage.getItem('cartovox.mapNames')") == "off"
     page.evaluate("document.getElementById('map-names-toggle').click()")
     page.wait_for_function(SHOWN, timeout=60_000)
+
+
+def test_fit_keeps_existing_names_until_the_fit_band_is_ready(atlas_page):
+    page = atlas_page.page
+    _name_the_fixture(atlas_page.server.world_dir)
+    atlas_page.open_fixture_world()
+    page.wait_for_function(SHOWN, timeout=60_000)
+    layer = page.locator("#map-name-layer")
+    fit_band = int(layer.get_attribute("data-zoom"))
+    # Zoom about an existing name, so a real named feature stays in view.
+    name = next(item for item in page.evaluate(NAMES) if item["kind"] in ("sea", "ocean", "continent"))
+    left, top, right, bottom = name["box"]
+    page.mouse.move((left + right) / 2, (top + bottom) / 2)
+    page.mouse.wheel(0, -900)
+    page.wait_for_function("""band => Number(document.getElementById('map-name-layer')?.dataset.zoom) > band
+      && Number(document.getElementById('map-name-layer')?.dataset.count) > 0""", arg=fit_band)
+    # Clear the earlier Fit cache with the same invalidation a name edit uses.
+    page.evaluate("document.dispatchEvent(new Event('cartovox:regions-changed'))")
+    held = []
+    holding = True
+
+    def hold_fit(route):
+        if holding:
+            held.append(route)
+            page.evaluate("window.__testFitNamesHeld = true")
+        else:
+            route.continue_()
+
+    match = f"**/map-names?z={fit_band}*"
+    page.route(match, hold_fit)
+    try:
+        with page.expect_request(match, timeout=15_000):
+            page.locator("#btn-zoom-reset").click()
+        page.wait_for_function("window.__testFitNamesHeld === true")
+        assert held
+        assert not page.evaluate(HIDDEN)
+        assert int(layer.get_attribute("data-count")) > 0
+        assert int(layer.get_attribute("data-zoom")) > fit_band
+    finally:
+        holding = False
+        for route in held:
+            route.continue_()
+        page.unroute(match)
+    page.wait_for_function("""band => Number(document.getElementById('map-name-layer')?.dataset.zoom) === band
+      && Number(document.getElementById('map-name-layer')?.dataset.count) > 0""", arg=fit_band)
