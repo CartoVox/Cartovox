@@ -10,6 +10,7 @@ from the hub a place is; the World tools read the disc itself (the Coast Lab's
 depth view, Deposits on its map, the Climate panel's rings, the Advisor's
 question); the Library card says it is a disc world.
 """
+import json
 import os
 import shutil
 
@@ -173,6 +174,13 @@ def _journey(atlas_page, monkeypatch):
     assert "globe" in page.locator("#region-host-note").inner_text()
     _shot(page, "01-describe")
 
+    # Use a repeatable globe for the reference while exercising the real
+    # host build and all of the disc's own rendering and inspection paths.
+    def pin_host(route):
+        body = route.request.post_data_json
+        route.continue_(post_data=json.dumps({**body, "seed": 760038990}))
+
+    page.route("**/api/region-world/host", pin_host, times=1)
     # The disc: its globe is built, then the one disc on it.
     page.locator("#btn-region-find").click()
     card = page.locator("#region-candidates .region-candidate")
