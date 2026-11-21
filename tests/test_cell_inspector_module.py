@@ -446,7 +446,11 @@ def test_why_here_links_sources_and_exports_evidence_to_codex_without_simulation
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_explain_action_owns_one_listener_and_renders_cause_residual_and_context():
-    cell = json.dumps(_cell())
+    payload = _cell()
+    payload["why_here"] = _why_here()
+    payload["climate"] = {"temperature_annual_c": 18,
+                          "koppen": {"code": "Dwa", "name": "Hot-summer continental, dry winter"}}
+    cell = json.dumps(payload)
     result = _run(f"""
       const urls=[];
       const fetch=async url=>{{
@@ -467,12 +471,22 @@ def test_explain_action_owns_one_listener_and_renders_cause_residual_and_context
       }};
       const controller=cellInspector.create({{...baseContext,fetch}});
       controller.init();await controller.inspect(7,8);
+      const ordinaryHtml=body.innerHTML;
       const click=[...document.listeners.get('click')][0];
       click({{target:{{closest:selector=>selector==='#cell-why-run'?{{id:'cell-why-run'}}:null}}}});
       await new Promise(resolve=>setTimeout(resolve,0));
-      process.stdout.write(JSON.stringify({{urls,why:why.innerHTML,
+      why.focus=()=>{{why.focused=true;}};
+      await controller.inspect(7,8,{{explainClimate:true}});
+      process.stdout.write(JSON.stringify({{ordinaryHtml,shortcutHtml:body.innerHTML,
+        climateFocused:why.focused,urls,why:why.innerHTML,
         extra:extra.innerHTML,listeners:document.listeners.get('click').size}}));
     """)
+    climate = 'id="cell-why"'
+    general = 'id="cell-why-target"'
+    assert result["ordinaryHtml"].index(general) < result["ordinaryHtml"].index(climate)
+    assert result["shortcutHtml"].index(climate) < result["shortcutHtml"].index(general)
+    assert "Annual temperature temperature-c:18" in result["shortcutHtml"]
+    assert result["climateFocused"]
     assert result["listeners"] == 1
     assert any("/climate-why?lat=7&lon=8" in url for url in result["urls"])
     assert any("/climate-moisture-path?lat=7&lon=8" in url for url in result["urls"])

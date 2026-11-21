@@ -647,7 +647,7 @@
             context.showLandRegionPage?.(data.natural_region.id);
             return;
           }
-          renderCell(data);
+          renderCell(data, options);
           fillDeposits(lat, lon, version, worldId);
           fillGeosites(lat, lon, version, worldId);
           if (options.selectionLabel) {
@@ -683,8 +683,8 @@
             await explainClimate(lat, lon);
             // The explanation grows the panel above whatever was revealed,
             // so a reading asked to land on it lands again once it is there.
-            if (options.focusSection && version === inspectVersion) {
-              revealSection(doc.getElementById?.(options.focusSection));
+            if (version === inspectVersion) {
+              revealSection(doc.getElementById?.(options.focusSection || 'cell-why'));
             }
           }
         } catch (error) {
@@ -749,7 +749,7 @@
           : '';
       }
 
-      function renderCell(data) {
+      function renderCell(data, options = {}) {
         // Drawn in the reader's language; the caller keeps the answer as sent.
         data = sayAll(data);
         const s = data.surface || {};
@@ -824,9 +824,14 @@
         const groups = openGroups();
         const unitText = (kind, value, digits) => (value == null || value === ''
           ? null : displayUnit(kind, value, digits, { fixed: digits != null }));
+        const climateExplanation = `<section id="cell-why" class="cell-why" tabindex="-1">
+            <h4 data-i18n="Why is the climate here?">Why is the climate here?</h4>
+            <button type="button" id="cell-why-run" class="btn btn-ghost btn-sm" data-i18n="Explain this cell">Explain this cell</button>
+          </section>`;
+        const annualTemperature = unitText('temperature-c', c.temperature_annual_c, 1);
         const climateBrief = [
           isWater ? c.sea_ice?.name : (c.koppen?.code ? `${c.koppen.code} · ${c.koppen.name}` : null),
-          unitText('temperature-c', c.temperature_annual_c, 1),
+          annualTemperature && `${t('Annual temperature')} ${annualTemperature}`,
           unitText('precipitation-mm', c.precipitation_annual_mm, currentUnits() === 'imperial' ? 1 : 0),
         ].filter(Boolean).join(' · ');
         const waterBrief = h.river
@@ -864,6 +869,7 @@
             <h4>${escapeHtml(t(civ.settlement.tier || 'Settlement'))} · ${escapeHtml(civ.settlement.name || '')}</h4>
             ${placeRow}</section>` : ''}
           ${summaryHtml}
+          ${options.explainClimate ? climateExplanation : ''}
           ${cellGroup('why', 'Why here?', 'The evidence for what is here', renderWhyHere(data), groups)}
           ${cellGroup('terrain', 'Terrain', 'Ground, plate, soil, ice history and resources', `
           <section id="cell-section-ground" tabindex="-1"><h4 data-i18n="Ground &amp; plate">Ground &amp; plate</h4>${cellRows([
@@ -1009,10 +1015,7 @@
             ['Fantasy intensity', cellValue(f.intensity == null ? null : f.intensity * 100, '%', 0)],
             ...(gazetteerLinks.length ? [['Read the dossier', gazetteerLinks.join(' ')]] : []),
           ])}${d ? '<p class="cell-grid-note" data-i18n="First farming source is spread ancestry; numbered cradle cells are the modelled origins.">First farming source is spread ancestry; numbered cradle cells are the modelled origins.</p>' : ''}${gazetteerLinks.length ? '<p class="cell-grid-note" data-i18n="The gazetteer gathers everything the world knows about a name: seasons, people, roads, and story material.">The gazetteer gathers everything the world knows about a name: seasons, people, roads, and story material.</p>' : ''}</section>`, groups)}
-          <section id="cell-why" class="cell-why" tabindex="-1">
-            <h4 data-i18n="Why is the climate here?">Why is the climate here?</h4>
-            <button type="button" id="cell-why-run" class="btn btn-ghost btn-sm" data-i18n="Explain this cell">Explain this cell</button>
-          </section>
+          ${options.explainClimate ? '' : climateExplanation}
           <p class="cell-grid-note">${escapeHtml(t('Square {row}, {column} of the world grid · centre {latitude}, {longitude}', {
             row: data.coordinates.row + 1, column: data.coordinates.column + 1,
             latitude: `${decimalText(Math.abs(data.coordinates.cell_center_latitude).toFixed(2))}°${data.coordinates.cell_center_latitude >= 0 ? 'N' : 'S'}`,
