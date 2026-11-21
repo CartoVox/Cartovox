@@ -8,6 +8,8 @@ import numpy as np
 from PIL import Image
 import pytest
 
+from browser_helpers import wait_until
+
 
 pytestmark = pytest.mark.e2e
 
@@ -41,4 +43,6 @@ def test_terrain_kit_download_from_map_menu(atlas_page):
     atlas_page.failures.ignore_navigation_aborts = False
     page.locator('#export-dropdown-menu').wait_for(state='hidden')
     # The server removes the unique transfer ZIP after it has been sent.
-    assert not list((atlas_page.server.world_dir / '.export-cache').glob('terrain-kit-*.zip'))
+    cache = atlas_page.server.world_dir / '.export-cache'
+    wait_until(lambda: not list(cache.glob('terrain-kit-*.zip')),
+               'Terrain Kit transfer copies to be removed after download', timeout=5)
