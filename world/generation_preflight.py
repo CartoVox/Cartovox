@@ -51,37 +51,29 @@ STORAGE_WARNING_BYTES = 500 * MIB
 # beside the figures, because a time without its hardware is not a reference.
 REFERENCE_MACHINE = Text("Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, "
                          "macOS 27.0.1)")
-REFERENCE_MEASURED = Text("13 November 2026")
-# Measured 13 November 2026 (Delta V16 release-candidate source 0f3a26bd9,
-# GENERATOR_EPOCH 180, the threaded transport kernel), one fresh
-# process per run through scripts/benchmark_generation.py with a warmed
-# Matplotlib font cache (the app keeps its own; a fresh one adds about eight
-# seconds): Studio's starter brief, seed 20260914, on AC power, running from
-# source under CPython 3.14.8; the app ships CPython 3.14 frozen and was not
-# timed. Without plates, the median of each tier's runs: Sketch 14.6 s, Quick
-# 31.1 s and Full 95.8 s (peak memory 0.92, 1.80 and 4.55 GiB). With
-# ATLAS_TRANSPORT=0 the same machine took Sketch 16.7 s, Quick 53.9 s and
-# Full 314.9 s. The publication figure
-# was not re-timed: a Full world with every publication sheet (12 plates, both
-# lettering products, 24 sheets) took 881 s on 16 October 2026 (epoch 61).
-# Record: docs/PERFORMANCE.md, "Tier reference — November 13, 2026".
+REFERENCE_MEASURED = Text("20 November 2026")
+# The CartoVox 1.0 source reference uses clean main 1f24ce7be (epoch 212).
+# Each tier ran three fresh processes with a warm Matplotlib font cache,
+# Studio's starter brief and seed 20260914. The compiled medians were
+# 15.02 s for Sketch, 27.06 s for Quick and 79.95 s for Full. See
+# docs/PERFORMANCE.md for the fallback, scope and complete publication run.
 REFERENCE_RUNTIME = Text("running from source with Python 3.14; the packaged app "
                          "has not been timed itself")
 REFERENCE_NOTE = Text(
     "Measured {measured} on an {machine}, {runtime}, "
-    "from the starter brief: without plates, Sketch about 15 seconds, Quick about "
-    "30 seconds and Full about 1½ minutes; a Full world with every publication "
-    "plate took about 15 minutes when last measured, on 16 October 2026. Other "
-    "machines, land shapes and settings take their own time.",
+    "from the starter brief. Without plates, Sketch took about 15 seconds, Quick about "
+    "30 seconds and Full about 80 seconds. Full with the complete publication "
+    "set took about 14 minutes. Other machines, land shapes and settings take "
+    "their own time.",
     measured=REFERENCE_MEASURED, machine=REFERENCE_MACHINE, runtime=REFERENCE_RUNTIME)
 #: The same machine without the compiled transport kernel, which is what a
 #: build without it (or with ATLAS_TRANSPORT=0) runs like.
 REFERENCE_NOTE_WITHOUT_KERNEL = Text(
     "Measured {measured} on an {machine}, {runtime}, "
-    "from the starter brief, without the compiled climate kernel this "
-    "installation lacks: without plates, Sketch about 15 seconds, Quick about "
-    "55 seconds and Full about 5 minutes. Other machines, land shapes and "
-    "settings take their own time.",
+    "from the starter brief with the fallback climate solver. Without plates, "
+    "Sketch took about 17 seconds, Quick about 55 seconds and Full about "
+    "5 minutes 20 seconds. Other machines, land shapes and settings take "
+    "their own time.",
     measured=REFERENCE_MEASURED, machine=REFERENCE_MACHINE, runtime=REFERENCE_RUNTIME)
 
 def reference_note() -> str:
@@ -89,7 +81,8 @@ def reference_note() -> str:
 
     The figures were measured with the compiled transport kernel; without it
     (a build that could not compile it, or ATLAS_TRANSPORT=0) a Full world
-    takes more than twice as long, so the note quotes that run instead.
+    takes about four times as long on the reference machine. The note quotes
+    the corresponding measurement.
     """
     from .transport_kernel import available
     return REFERENCE_NOTE if available() else REFERENCE_NOTE_WITHOUT_KERNEL
@@ -107,58 +100,39 @@ BASE_OUTPUT_BYTES = {
     "full": (310 * MIB, 590 * MIB),
 }
 
-# Simulation-only wall clock, before any plate rendering is added.  Each band
-# holds the 13 November 2026 reference build on REFERENCE_MACHINE (Sketch
-# 14.6 s, Quick 31.1 s, Full 95.8 s) from about 0.8x below it to about 1.5x
-# above, for slower machines, on the quarter-minute steps the preflight rounds
-# to (a low edge under one step goes to 5 s steps, so Sketch starts at 10 s).
-# Full's edges are 75 and 150 s, and the band without the kernel 255 and
-# 450 s, so that the two differ by whole minutes, the step a publication quote
-# is rounded to.
+# World-ready wall time, with plate rendering deferred. Each band surrounds
+# the measured median by about 0.8x to 1.5x, rounded to 15-second steps.
+# A lower edge under one step is rounded on 5-second steps.
 BASE_DURATION_SECONDS = {
     "sketch": (10, 30),
     "quick": (15, 45),
-    "full": (75, 150),
+    "full": (60, 120),
 }
-# The same bands around the reference machine's builds without the compiled
-# transport kernel (Sketch 16.7 s, Quick 53.9 s, Full 314.9 s): what an
-# installation without the kernel quotes.
+# The same bands around the builds on the reference machine with the NumPy
+# transport solver.
 BASE_DURATION_SECONDS_WITHOUT_KERNEL = {
-    "sketch": (10, 30),
-    "quick": (30, 75),
-    "full": (255, 450),
+    "sketch": (15, 30),
+    "quick": (30, 90),
+    "full": (255, 495),
 }
 
-# A Full world with every publication sheet, plates included: 881 s on
-# REFERENCE_MACHINE, eleven of its twelve plates at supersample 3 (731 s on
-# 14 October, when the plate planner still drew most at 2).  The beta-era
-# figure was 20-25 minutes.  Fewer sheets or a Draft finish scale only the
-# plate stage, the part above the Full band.
-PUBLICATION_REFERENCE_SECONDS = (720, 1380)
+# The Full starter with all publication plates finished in 835.8 s on
+# 20 November. Eleven of twelve plates used supersample 3, and one used 2.
+# Fewer sheets or a Draft finish scale only the plate stage above the Full band.
+PUBLICATION_REFERENCE_SECONDS = (660, 1260)
 
 
-# Peak memory of a whole build without plates on REFERENCE_MACHINE,
-# measured on 2026-11-12 (Delta V16 memory round three, docs/PERFORMANCE.md;
-# seed 20260914 at every tier through scripts/benchmark_generation.py, so
-# Studio's starter brief and quality rules, with the compiled transport
-# kernel): the larger of the resident high-water mark and the physical
-# footprint's peak, with the climate seasons solved one at a time
-# (``--climate-workers 1``) and four at once, which that machine chose.
-# Low memory (Quick, one season at a time) peaked at 1.47 GB, under the
-# Quick one-season figure of 1.50 GB it is quoted from. Plates are not in
-# these numbers: each plate is sized to the memory free when it is drawn, and
-# deferred if even the smallest does not fit, so a run with an atlas peaks no
-# higher than this plus what the plate budget allows.
-# The 2026-10-16 table (seed 991, `time -l`: 0.95 / 1.73 / 4.84 GB one season
-# at a time, 1.16 / 2.64 / 6.13 GB four at once) predated memory rounds one
-# and two, which took 0.3-1.3 GB off these builds; quoted with its margin it
-# over-stated a Quick build by a third to a half and kept seasons from
-# machines that had room for them.
+# The 20 November reference builds of seed 20260914 used one explicit
+# one-season run and three automatically admitted four-season runs per tier.
+# Take the larger of peak RSS and physical footprint, then round up to MiB.
+# Full's one-season peak was higher than any of its four-season peaks, so
+# both Full columns use that conservative bound. Atlas plates receive a
+# separate memory budget when they draw.
 MEASURED_PEAK_BYTES = (
     # cells, one season at a time, MEASURED_SEASONS at once
-    (360 * 180, 715_674_092, 996_241_572),         # Sketch
-    (720 * 360, 1_497_366_528, 2_009_816_105),     # Quick
-    (1440 * 720, 4_569_432_064, 5_070_536_049),    # Full
+    (360 * 180, 1300 * MIB, 1378 * MIB),    # Sketch
+    (720 * 360, 2153 * MIB, 2391 * MIB),    # Quick
+    (1440 * 720, 5265 * MIB, 5265 * MIB),  # Full
 )
 MEASURED_SEASONS = 4
 # Headroom over the measurement for other seeds, presets and imported terrain.
@@ -184,12 +158,10 @@ def memory_estimate(cfg: Any, *, workers: Optional[int] = None) -> Dict[str, Any
     the last measured slope for a grid larger than Full. The seasons a run on
     this machine would solve side by side now (``workers``, decided here when
     not given) move it in a straight line from the one-season peak to the
-    measured four-season one. That rise is measured, not the per-season
-    allowance ``workers_for`` admits seasons with: at Full the one-season build
-    peaks later, in its styles, so four seasons add 0.5 GB to the build's
-    peak while the climate's own peak rises 0.97 GB, which the allowance
-    (1.1 GB) covers. A flow is held once with or without the transport
-    kernel, so an installation without it is quoted the same.
+    four-season bound. The allowance used by ``workers_for`` budgets each
+    climate worker's buffers. This estimate covers the whole build, with
+    plate memory planned separately. Both transport paths hold the same
+    flows and use this estimate.
     """
     cells = max(1, int(getattr(cfg, "width", 0)) * int(getattr(cfg, "height", 0)))
     serial = _measured_peak(cells, 1) * PEAK_MEMORY_MARGIN

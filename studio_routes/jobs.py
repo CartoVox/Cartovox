@@ -1515,9 +1515,8 @@ def post_generate(body: Body, context: Context,
 def post_example_world(_body: Body, context: Context) -> JsonResponse:
     """Build the example world, or point at the one that already exists.
 
-    Deliberately not automatic. The build costs a measured 80 seconds and
-    about 275 MB of the author's disk (``COST``), and an app that quietly spends
-    either on first launch has decided something that was not its to decide.
+    Building from source starts on request. The reference Studio needed
+    about 80 seconds and 310 MB for the saved example and its Draft plates.
     """
     from world.example_world import (MANIFEST_KEY, RECIPE, bundled_archive, find_example,
                                      install_example, plates_missing)

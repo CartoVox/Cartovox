@@ -127,20 +127,18 @@ def test_the_season_allowance_covers_what_a_season_was_measured_to_add():
 
 
 def test_a_machine_short_of_memory_now_solves_seasons_it_can_afford(monkeypatch):
-    """An 8 GB laptop with 4 GB free at Quick: the old table and allowance
-    (a 1.99 GB serial quote, 249 MB a season) left it one season at a time;
-    the measured ones give it three at once and still quote under what is free."""
+    """The measured Quick estimate and reserve set admission on an 8 GiB machine."""
     from world.generation_preflight import memory_estimate
-    monkeypatch.setattr('world.read_caches.room_for_work', lambda: (4 * 1024**3, 8 * 1024**3))
     quick = replace(CONFIG, width=720, height=360)
-    serial = memory_estimate(quick, workers=1)
-    assert serial['estimate_bytes'] < 1.8e9
-    workers = workers_for(quick, memory=serial, cpus=8, backend='cpu')
-    assert workers == 3
-    together = memory_estimate(quick, workers=workers)
-    assert together['estimate_bytes'] < 4 * 1024**3 and together['fits'] is True
-    old_spare = 4 * 1024**3 - int(1_726_382_080 * 1.15) - 2 * 1024**3
-    assert 1 + old_spare // (720 * 360 * 960) == 1
+    for free_gib, expected_workers in ((4, 1), (5, 4)):
+        available = free_gib * 1024**3
+        monkeypatch.setattr('world.read_caches.room_for_work',
+                            lambda free=available: (free, 8 * 1024**3))
+        serial = memory_estimate(quick, workers=1)
+        workers = workers_for(quick, memory=serial, cpus=8, backend='cpu')
+        assert workers == expected_workers
+        estimate = memory_estimate(quick, workers=workers)
+        assert estimate['estimate_bytes'] < available and estimate['fits'] is True
 
 
 def test_preflight_quotes_the_seasons_this_machine_would_solve_at_once(monkeypatch, tmp_path):
@@ -155,10 +153,14 @@ def test_preflight_quotes_the_seasons_this_machine_would_solve_at_once(monkeypat
     serial = memory_estimate(full, workers=1)['estimate_bytes']
     together = memory_estimate(full, workers=4)['estimate_bytes']
     assert report['memory']['estimate_bytes'] == together
-    # Four seasons add what they were measured to add, which at Full is less
-    # than the allowance they are admitted with.
-    assert serial < together < serial + extra_memory(full, 4)
-    assert serial < memory_estimate(full, workers=2)['estimate_bytes'] < together
+    # Full uses the higher one-worker peak for both columns. Quick has two
+    # distinct measured ends and interpolates between them.
+    assert serial == together
+    quick = replace(CONFIG, width=720, height=360)
+    quick_serial, quick_two, quick_four = (
+        memory_estimate(quick, workers=count)['estimate_bytes'] for count in (1, 2, 4)
+    )
+    assert quick_serial < quick_two < quick_four < quick_serial + extra_memory(quick, 4)
     choices = make_choices(cfg=CONFIG, storage_path=tmp_path)
     assert choices['full']['memory'] == report['memory']['estimate_text']
     low = preflight(cfg=CONFIG, tier='quick', atlas=False, memory_profile='low_memory',

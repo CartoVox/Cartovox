@@ -68,10 +68,11 @@ def test_action_copy_names_the_three_honest_run_shapes():
     assert "later" in result["quick"]["note"]
     assert result["full"]["label"] == "Create full-resolution world"
     assert result["full"]["consequence"].startswith("Saved full-resolution")
-    assert "1½ minutes" in result["full"]["note"]
+    assert "80 seconds" in result["full"]["note"]
     assert result["atlas"]["label"] == "Generate publication atlas"
     assert "selected illustrated plates" in result["atlas"]["consequence"]
     assert "draws the plates you picked" in result["atlas"]["note"]
+    assert "complete set took about 14 min" in result["atlas"]["note"]
 
 
 @pytest.mark.skipif(NODE is None, reason="node is required for browser policy")

@@ -2510,7 +2510,7 @@
                       <span class="create-make-art"><img src="assets/create/make-full.webp" alt="" width="400" height="200" loading="lazy"><img class="is-light" src="assets/create/make-full-light.webp" alt="" width="400" height="200" loading="lazy"></span>
                       <strong data-i18n="Full world">Full world</strong>
                       <span data-i18n="Full resolution">Full resolution</span>
-                      <span class="create-make-cost" data-make-cost="full" data-i18n="about 1½ min">about 1½ min</span>
+                      <span class="create-make-cost" data-make-cost="full" data-i18n="about 80 s">about 80 s</span>
                       <span class="create-make-memory" data-make-memory="full"></span>
                     </label>
                     <label class="create-make-option" data-tip="Stop after any plate and finish later">
@@ -2518,7 +2518,7 @@
                       <span class="create-make-art"><img src="assets/create/make-atlas.webp" alt="" width="400" height="200" loading="lazy"></span>
                       <strong data-i18n="Publication atlas">Publication atlas</strong>
                       <span data-i18n="World + illustrated plates">World + illustrated plates</span>
-                      <span class="create-make-cost" data-make-cost="atlas" data-i18n="about 15 min">about 15 min</span>
+                      <span class="create-make-cost" data-make-cost="atlas" data-i18n="about 14 min">about 14 min</span>
                       <span class="create-make-memory" data-make-memory="atlas"></span>
                     </label>
                   </fieldset>
@@ -10917,28 +10917,25 @@
                  lore, and exportable data from the same seed and settings. Enable
                  <strong data-i18n="Quick">Quick</strong> for coarser testing; publication atlas plates can account
                  for much of the total runtime.</p>
-              <div class="manual-callout" data-i18n="Full generation is deliberately heavy. Measured on 13 November 2026 on an Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, macOS 27.0.1) from the starter brief: without plates, a Sketch world takes about 15 seconds, Quick about 30 seconds and Full about 1½ minutes; a Full world with every publication plate took about 15 minutes when last measured, on 16 October. Windows has not been re-measured; in earlier beta testing it took two to three times as long as a comparable Mac. Plates size themselves to the memory that is free; a full plate set at the full publication finish, re-measured on 16 October, peaked at about 12 GiB on the 48 GB Mac, and a machine with 16 GB draws one comfortably at a lighter finish. Close other heavy applications. Hardware and settings can take longer, and Draft finish or a single world sheet cuts the wait sharply. Keep the progress window open—the elapsed clock continues during long phases.">Full generation is deliberately heavy.
-                Measured on 13 November 2026 on an Apple M5 Pro MacBook Pro (18-core
-                CPU, 48&nbsp;GB memory, macOS 27.0.1) from the starter brief: without
-                plates, a Sketch world takes about 15 seconds, Quick about 30 seconds
-                and Full about 1½ minutes; a Full world with every publication plate
-                took about 15 minutes when last measured, on 16 October. Windows has
-                not been re-measured; in earlier beta testing it took two to three times as long as a comparable Mac.
-                Plates size themselves to the memory that is free; a full plate set
-                at the full publication finish, re-measured on 16 October, peaked at
-                about 12&nbsp;GiB on the 48&nbsp;GB Mac, and a machine with 16&nbsp;GB
-                draws one comfortably at a lighter finish. Close other
-                heavy applications. Hardware
-                and settings can take longer, and Draft finish or a single world sheet
-                cuts the wait sharply. Keep the progress window open—the elapsed clock
-                continues during long phases.</div>
-              <p data-i18n-html="Before you select {c1}, the preflight reports time, output, and free disk for the exact grid, atlas finish, and selected sheets. It learns from completed builds of the same shape on this machine. Until then, its current reference bands are 120–240 MiB for Quick, 310–590 MiB for Full without illustrated plates, and 428–982 MiB for Full with every publication plate selected. CartoVox warns above 500 MiB and when the upper estimate plus a 1 GiB safety reserve will not fit.">Before you select <strong data-i18n="Generate this world">Generate this world</strong>, the preflight reports
+              <div class="manual-callout" data-i18n="Measured from the starter brief on 20 November 2026 with CPython 3.14.8 from source on an Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, macOS 27.0.1). Without illustrated plates, the median waits until the world was ready were about 15 seconds for Sketch, 30 seconds for Quick and 80 seconds for Full. One Full build with the complete publication set took about 14 minutes, including 12 plates with both lettering versions (24 sheets). Eleven plates drew at 3× and one at 2×. Studio peaked at 12.47 GiB of physical memory footprint and 9.91 GiB of resident memory (RSS) in that run. CartoVox adjusts plate resolution to the memory available. Draft finish or a single world sheet cuts the wait. Keep the progress window open. The elapsed clock continues during long phases.">
+                Measured from the starter brief on 20 November 2026 with CPython 3.14.8 from
+                source on an Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, macOS 27.0.1).
+                Without illustrated plates, the median waits until the world was ready were about
+                15 seconds for Sketch, 30 seconds for Quick and 80 seconds for Full. One Full
+                build with the complete publication set took about 14 minutes, including 12
+                plates with both lettering versions (24 sheets). Eleven plates drew at 3× and one
+                at 2×. Studio peaked at 12.47 GiB of physical memory footprint and 9.91 GiB of
+                resident memory (RSS) in that run. CartoVox adjusts plate resolution to the
+                memory available. Draft finish or a single world sheet cuts the wait. Keep the
+                progress window open. The elapsed clock continues during long phases.</div>
+              <p data-i18n-html="Before you select {c1}, the preflight reports time, output, and free disk for the exact grid, atlas finish, and selected sheets. It learns from completed builds of the same shape on this machine. Until then, its current reference bands are 120–240 MiB for Quick, 310–590 MiB for Full without illustrated plates, and 428–982 MiB for Full with every publication plate selected. CartoVox warns when the upper estimate reaches half the free space, or 500 MiB if free space is unavailable. It also warns when the upper estimate plus a 1 GiB safety reserve will not fit.">Before you select <strong data-i18n="Generate this world">Generate this world</strong>, the preflight reports
                  time, output, and free disk for the exact grid, atlas finish, and selected
                  sheets. It learns from completed builds of the same shape on this machine.
                  Until then, its current reference bands are 120–240 MiB for Quick, 310–590 MiB
                  for Full without illustrated plates, and 428–982 MiB for Full with every
-                 publication plate selected. CartoVox warns above 500 MiB and when the upper
-                 estimate plus a 1 GiB safety reserve will not fit.</p>
+                 publication plate selected. CartoVox warns when the upper estimate reaches
+                 half the free space, or 500 MiB if free space is unavailable. It also warns
+                 when the upper estimate plus a 1 GiB safety reserve will not fit.</p>
             </section>
             <section class="manual-section">
               <figure class="manual-figure">

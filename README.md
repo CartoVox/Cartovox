@@ -151,14 +151,13 @@ workflow.
 ## What to expect
 
 - **Fast previews, deliberate full builds.** Candidate previews are lightweight.
-  Measured on 13 November 2026 on an Apple M5 Pro MacBook Pro (18-core CPU,
+  Measured on 20 November 2026 on an Apple M5 Pro MacBook Pro (18-core CPU,
   48 GB memory, macOS 27.0.1) from the starter brief, running from source with
-  Python 3.14 (the packaged app has not been timed itself): without
-  plates, a Sketch world took about 15 seconds, Quick about 30 seconds and Full
-  about 1½ minutes; a Full world with every publication plate took about
-  15 minutes when last measured, on 16 October. A build without the compiled
-  climate kernel takes about three times as long at Full (about 5 minutes), and
-  Create quotes that when it is missing.
+  Python 3.14.8. Without plates, a Sketch world took about 15 seconds, Quick
+  about 30 seconds and Full about 80 seconds. Full with all 12 publication
+  plates and both lettering versions took about 14 minutes. The fallback climate
+  solver took about 5 minutes 20 seconds at Full, and Create shows the timing
+  for the solver the app uses.
   Windows has not been re-measured; earlier beta runs of the full plate set took
   50–55 minutes on a high-end Windows test machine against 20–25 on a Mac.
   Hardware, settings, thermals, and the selected plate count matter; these are
@@ -174,8 +173,9 @@ workflow.
   machine has free. It learns from completed builds of the same shape on
   this machine; until then, the current reference bands are 120–240 MiB for
   Quick, 310–590 MiB for Full without illustrated plates, and 428–982 MiB for
-  Full with every publication plate selected. CartoVox warns above 500 MiB and
-  when the upper estimate plus a 1 GiB safety reserve will not fit. Rebuildable
+  Full with every publication plate selected. CartoVox warns when the upper
+  estimate reaches half the free space or leaves less than a 1 GiB reserve.
+  If the disk's free space is unavailable, it warns above 500 MiB. Rebuildable
   2×–4× display caches have a separate 512 MiB per-world ceiling. Finished
   Studio projects live in `worlds/`, one-off CLI output defaults to `out/`, and
   both are ignored by Git.

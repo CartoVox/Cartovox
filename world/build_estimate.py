@@ -112,10 +112,10 @@ PHASE_SHARES: Dict[str, Dict[str, Dict[str, float]]] = {
     },
 }
 
-#: A whole build on the reference machine, wall clock in seconds. A new
-#: world's are the preflight's own reference builds of 13 November 2026
-#: (world/generation_preflight.py; BASE_DURATION_SECONDS sits around them).
-#: A rebuild's were measured on 10 November 2026 (generator epoch 126) on the
+#: A whole build on the reference machine, wall clock in seconds. The new
+#: world figures are the 20 November 2026 median times to world ready at
+#: epoch 212. See the matching bands in world/generation_preflight.py.
+#: The rebuild figures were measured on 10 November 2026 (epoch 126) on the
 #: same machine, busy with other work: Studio's starter brief, seed 20260914,
 #: each tier's new world, then rebuilt whole and locally with one 300 m
 #: hollow on unglaciated interior lowland. Whole: Sketch 17.7 and 20.9 s,
@@ -130,28 +130,24 @@ PHASE_SHARES: Dict[str, Dict[str, Dict[str, float]]] = {
 #: Full 145.6 -> 95.8 s), the rebuilds moved by the same ratio, as the scaling
 #: above says; the rebuilds themselves were not timed again.
 REFERENCE_SECONDS: Dict[str, Dict[str, float]] = {
-    "generation": {"sketch": 14.6, "quick": 31.1, "full": 95.8},
+    "generation": {"sketch": 15.0, "quick": 27.1, "full": 80.0},
     "rebuild": {"sketch": 13.0, "quick": 34.7, "full": 111.9},
     "local_rebuild": {"sketch": 13.5, "quick": 30.0, "full": 63.2},
 }
 
-#: How much longer the two climate phases take without the compiled transport
-#: kernel, from the 13 November tier reference (docs/PERFORMANCE.md: climate
-#: and final climate 0.8 + 1.4 s against 1.9 + 2.4 at Sketch, 3.4 + 5.6
-#: against 16.2 + 15.6 at Quick, 16.1 + 21.5 against 154.5 + 102.3 at Full).
-#: The 16 October factors (1.6, 2.2 and 3.0) predate V16's compiled noise,
-#: rain and air mixing, which only the kernel path has.
-CLIMATE_WITHOUT_KERNEL = {"sketch": 2.0, "quick": 3.5, "full": 6.8}
+#: Ratio of fallback to compiled time across the two climate phases. The
+#: 20 November reference measured 4.5 / 2.2 s at Sketch, 34.2 / 8.1 s at Quick
+#: and 278.1 / 36.9 s at Full (sum of the two phase medians for each recipe).
+CLIMATE_WITHOUT_KERNEL = {"sketch": 2.0, "quick": 4.2, "full": 7.5}
 CLIMATE_PHASES = ("climate", "climate_final")
 #: The phases a new world and a rebuild run alike, so a new world's timing of
 #: them says how fast this machine rebuilds.
 SIMULATION_PHASES = ("tectonics", "climate", "glaciation", "hydrology", "climate_final",
                      "biomes", "resources")
 
-#: The plate stage of the standard twelve-plate publication batch on the
-#: reference machine (docs/PERFORMANCE.md, 16 October 2026); a selection is
-#: scaled by its delivered pixels and supersampling as the preflight does.
-PLATE_STAGE_SECONDS = 704.5
+#: The plate stage of the twelve-plate set timed on 20 November 2026.
+#: Selected plates scale by delivered pixels and supersampling.
+PLATE_STAGE_SECONDS = 749.1
 
 #: The band around a reference figure, as the preflight draws its own, and
 #: around one read from this machine's builds (the preflight's single-build

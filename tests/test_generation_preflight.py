@@ -78,7 +78,7 @@ def test_publication_preflight_resolves_every_cost_lever(tmp_path):
 
     timing = result["time"]
     assert timing['known'] is False and timing['range_text'] == 'Not measured'
-    assert timing["reference_range_seconds"] == [12 * 60, 23 * 60]
+    assert timing["reference_range_seconds"] == [11 * 60, 21 * 60]
     assert timing["reference_machine"] == (
         "Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, macOS 27.0.1)")
     assert timing["reference_range_seconds"][1] > LONG_PUBLICATION_SECONDS
@@ -418,7 +418,8 @@ def test_memory_is_estimated_from_the_measured_tiers_and_warns_when_tight(monkey
     tight = preflight(cfg=CONFIG, tier="full")
     assert tight["memory"]["fits"] is False
     warning = next(w for w in tight["warnings"] if w["id"] == "low-memory")
-    assert "about 4.9 GiB" in warning["text"] and "or choose Quick" in warning["text"]
+    assert tight["memory"]["estimate_text"] in warning["text"]
+    assert "or choose Quick" in warning["text"]
     assert not any(w["id"] == "low-memory" for w in preflight(cfg=CONFIG, tier="sketch")["warnings"])
 
     monkeypatch.setattr(plate_memory, "machine_memory", lambda: (0, 0))
@@ -459,13 +460,14 @@ def test_an_installation_without_the_transport_kernel_quotes_the_run_without_it(
     assert without["time"]["reference_range_seconds"] == list(BASE_DURATION_SECONDS_WITHOUT_KERNEL["full"])
     assert without["reference_note"] == REFERENCE_NOTE_WITHOUT_KERNEL
     assert REFERENCE_NOTE_WITHOUT_KERNEL in without["time"]["text"]
-    # 314.9 s measured without the kernel: inside its own band, past the other.
+    # The 320.3 s fallback trial is inside its own band and past the other.
     low, high = BASE_DURATION_SECONDS_WITHOUT_KERNEL["full"]
-    assert low < 314.9 < high and 314.9 > BASE_DURATION_SECONDS["full"][1]
-    # The plate stage was measured with the kernel either way; only the
-    # simulation part of a publication quote moves, by the same amount.
+    assert low < 320.3 < high and 320.3 > BASE_DURATION_SECONDS["full"][1]
+    # Only the simulation part of a publication quote moves. The two large
+    # total ranges are independently rounded to minute boundaries.
     shift = [b - a for a, b in zip(BASE_DURATION_SECONDS["full"], BASE_DURATION_SECONDS_WITHOUT_KERNEL["full"])]
-    assert [b - a for a, b in zip(publication_with, publication_without)] == shift
+    for with_seconds, without_seconds, simulation_shift in zip(publication_with, publication_without, shift):
+        assert abs(without_seconds - with_seconds - simulation_shift) < 60
 
 
 def test_durations_round_half_up(monkeypatch):
@@ -475,7 +477,7 @@ def test_durations_round_half_up(monkeypatch):
     from world.generation_preflight import _duration
     assert [_duration(s) for s in (44.5, 89.4, 150, 210, 270, 5670)] == [
         "45 sec", "89 sec", "3 min", "4 min", "5 min", "1.6 hr"]
-    assert preflight(cfg=CONFIG, tier="full")["time"]["reference_range_text"] == "75 sec–3 min"
+    assert preflight(cfg=CONFIG, tier="full")["time"]["reference_range_text"] == "60 sec–2 min"
     assert preflight(cfg=CONFIG, tier="quick")["time"]["reference_range_text"] == "15 sec–45 sec"
     monkeypatch.setattr(transport_kernel, "available", lambda: False)
     assert preflight(cfg=CONFIG, tier="full")["time"]["reference_range_text"] == "4 min–8 min"

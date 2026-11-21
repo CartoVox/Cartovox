@@ -63,22 +63,18 @@ RECIPE: Dict[str, Any] = {
     "atlas_options": {"quality": "draft"},
 }
 
-#: Measured by building it from the Library of a sandbox Studio on macOS arm64,
-#: Python 3.14.8, on the reference Mac below (generator epoch 180, the compiled
-#: transport kernel): the job finished in **80.0 seconds** and the saved world
-#: holds **274,822,166 bytes** for this exact recipe. Stated as a range because
-#: a slower machine is the common case, and a number without a machine
-#: attached is a promise rather than an estimate.
-#: The upper bound is deliberately generous: being early is forgivable here,
-#: being late is what makes someone think the app has hung.
+#: The unbundled Library recipe was measured in a private source Studio with
+#: Python 3.14.8, epoch 212 and the compiled transport kernel. Its job took
+#: 81.4 seconds and saved 309,065,294 bytes with the complete Draft atlas.
+#: The broad upper time and size estimates allow for other machines.
 COST: Dict[str, Any] = {
     "seconds": [80, 300],
-    "bytes": [262 * 1024 * 1024, 305 * 1024 * 1024],
-    "estimated_mb": 275,
+    "bytes": [294 * 1024 * 1024, 342 * 1024 * 1024],
+    "estimated_mb": 310,
     "text": ("about 80 seconds on an M5 Pro Mac, up to 5 minutes on slower machines, "
-             "and about 275 MB of disk"),
+             "and about 310 MB of disk"),
     "measured_on": ("Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, "
-                    "macOS 27.0.1), 13 November 2026"),
+                    "macOS 27.0.1), 20 November 2026"),
 }
 
 #: What the fixed recipe actually names the world. Generation is deterministic,

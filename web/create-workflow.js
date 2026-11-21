@@ -177,7 +177,7 @@
         consequence: paper
           ? t('Saved world + selected illustrated plates + bound {paper} atlas', { paper })
           : t('Saved world + selected illustrated plates'),
-        note: t('Saves the world, then draws the plates you picked: about 15 min for every plate on an M5 Pro Mac; slower machines take longer.')
+        note: t('Saves the world, then draws the plates you picked. The complete set took about 14 min on an M5 Pro Mac.')
           + (paper ? ` ${paper === 'Letter' ? t('Then bound into a {paper} book in seconds.', { paper })
             : t('Then bound into an {paper} book in seconds.', { paper })}` : ''),
       };
@@ -202,7 +202,7 @@
       id: 'full-world',
       label: t('Create full-resolution world'),
       consequence: t('Saved full-resolution world · add illustrated plates later'),
-      note: t('1440 × 720 grid or finer · about 1½ minutes on an M5 Pro Mac · plates later.'),
+      note: t('1440 × 720 grid or finer · about 80 seconds on an M5 Pro Mac · plates later.'),
     };
   }
 

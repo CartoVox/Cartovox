@@ -446,10 +446,11 @@ Invited testers received Delta V16 on 13 November 2026.
 - Eofordal opens with its smooth coastlines and branching rivers already drawn.
   You can read the land while place labels and zoomable map tiles load.
 - The example world comes with CartoVox. Open the example world puts it in
-  your Library in a few seconds instead of building it for a minute and a
-  half; its illustrated atlas plates are drawn in the background while you
-  look around, and every one reads as current once drawn. The installer is
-  about 67 MB larger for it.
+  your Library in a few seconds. Its illustrated atlas plates draw in the
+  background while you look around, and each finished plate is marked
+  current. The bundled archive measured about 67 MB in November. A source
+  checkout builds the example on request, which took about 80 seconds on
+  the reference Mac.
 - The note about collectible card editions (how rare each edition is) moved
   from the Build step to the World collection in the Library, beside the
   cards it describes. Discover a world stays on the Build step.
