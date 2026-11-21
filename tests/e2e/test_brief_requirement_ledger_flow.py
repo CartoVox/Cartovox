@@ -4,6 +4,7 @@ A conflicting count waits for the author. Other words can apply while that
 choice is pending, and a dismissed word survives reloading the brief.
 """
 import pytest
+from playwright.sync_api import expect
 
 pytestmark = pytest.mark.e2e
 
@@ -23,6 +24,31 @@ def open_brief(atlas_page):
             button.first.click()
     page.locator('#brief-thesis').wait_for(state='visible')
     return page
+
+
+@pytest.mark.viewports('desktop', reason='the local choice is a reader and settings check')
+def test_unsupported_local_geology_stays_local_until_a_proxy_is_applied(atlas_page):
+    page = open_brief(atlas_page)
+    page.locator('#brief-tab-story').click()
+    page.locator('#brief-thesis').fill(
+        'A ragged coastline on the western continent. A northern chain of six volcanic islands.')
+    reading = page.locator('#brief-thesis-reading')
+    choices = reading.locator('[data-thesis-proxy]')
+    expect(choices).to_have_count(2)
+    ledger = reading.locator('.thesis-ledger')
+    summary = ledger.locator('summary')
+    if not ledger.locator('.ledger-state').first.is_visible():
+        summary.click()
+    expect(ledger.get_by_text('Not built — local detail', exact=True)).to_have_count(2)
+
+    for choice in choices.all():
+        expect(choice.get_by_role('checkbox')).not_to_be_checked()
+        expect(choice.get_by_role('button', name='Apply')).to_be_disabled()
+    expect(page.locator('#brief-coasts')).to_have_value('auto')
+    coast = choices.filter(has_text='Also make coasts ragged worldwide?')
+    coast.get_by_role('checkbox').check()
+    coast.get_by_role('button', name='Apply').click()
+    expect(page.locator('#brief-coasts')).to_have_value('broken')
 
 
 def test_the_total_holds_a_hand_set_value_is_named_and_a_dismissal_lasts(atlas_page):
