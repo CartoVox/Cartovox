@@ -28,6 +28,15 @@
      used to stay until dismissed, at the foot of every workspace. */
   const QUIET_DONE_MS = 6000;
   const QUIET_FADE_MS = 400;
+  const REGION_DONE_MS = 12000;
+
+  function regionReady(job) {
+    return job?.kind === 'region_map' && job.subject !== 'disc' && job.status === 'completed';
+  }
+
+  function regionTab(tabId) {
+    return tabId === 'studio' || tabId === 'region-project';
+  }
 
   /* A finished job's file ({url, name}, job-presentation.js) saved through
      a plain link, so the file streams from the server however large it is
@@ -61,31 +70,33 @@
     let initialized = false;
     let restoreToken = 0;
     let heightObserver = null;
-    // The finished quiet line's own clearing (QUIET_DONE_MS).
-    let quietTimer = null;
+    let activeTab = null;
+    let dismissedRegionWorld = null;
+    // An atlas line or finished region map clears itself after a short hold.
+    let completionTimer = null;
     const setTimer = context.setTimeout || ((callback, delay) => setTimeout(callback, delay));
     const clearTimer = context.clearTimeout || (timer => clearTimeout(timer));
 
-    function cancelQuietClear() {
-      if (quietTimer) clearTimer(quietTimer);
-      quietTimer = null;
+    function cancelCompletionClear() {
+      if (completionTimer) clearTimer(completionTimer);
+      completionTimer = null;
       elements().root?.classList?.remove('is-fading');
     }
 
     /* A finished background atlas says so briefly, then fades and goes, as
        if dismissed; a failure stays until the author has read it. */
-    function clearQuietLater(worldId) {
-      cancelQuietClear();
-      quietTimer = setTimer(() => {
+    function clearFinishedLater(worldId, hold) {
+      cancelCompletionClear();
+      completionTimer = setTimer(() => {
         elements().root?.classList?.add('is-fading');
-        quietTimer = setTimer(() => {
-          quietTimer = null;
+        completionTimer = setTimer(() => {
+          completionTimer = null;
           if (dock.worldId !== worldId || dock.status !== 'completed') return;
           dock.dismissed = true;
           forget();
           hide();
         }, QUIET_FADE_MS);
-      }, QUIET_DONE_MS);
+      }, hold);
     }
     // The dock folds to one line (title, clock, bar) so a run that takes
     // twenty minutes does not hold the foot of the map: a tester found the
@@ -197,7 +208,10 @@
     }
 
     function hide() {
-      cancelQuietClear();
+      cancelCompletionClear();
+      if (dock.status === 'completed' && regionReady(dock.job)) {
+        dismissedRegionWorld = dock.worldId;
+      }
       dock.worldId = null;
       dock.status = null;
       showPicture(null, null);
@@ -208,13 +222,30 @@
       context.onRender?.(null);
     }
 
+    function tabShown(tabId) {
+      activeTab = tabId;
+      if (!regionTab(tabId) && dock.status === 'completed' && regionReady(dock.job)) {
+        forget();
+        hide();
+      }
+    }
+
     // A card from /api/generate/active and the live poller deliberately share
     // this shape, so render never needs a second job vocabulary.
     function render(job) {
       const el = elements();
       if (!el.root || !job) return;
+      const doneRegion = regionReady(job);
+      if (doneRegion && dismissedRegionWorld === job.world_id) return;
+      if (doneRegion && activeTab && !regionTab(activeTab)) {
+        dismissedRegionWorld = job.world_id;
+        forget(job.world_id);
+        if (dock.worldId === job.world_id && dock.job?.kind === 'region_map') hide();
+        return;
+      }
       if (dock.dismissed && dock.worldId === job.world_id
           && job.status !== 'running') return;
+      if (dock.worldId !== job.world_id || dock.job?.kind !== job.kind) cancelCompletionClear();
       dock.worldId = job.world_id;
       dock.status = job.status;
       dock.job = job;
@@ -222,6 +253,10 @@
       // started, but it is live and can still be cancelled.
       const queued = job.status === 'queued';
       const running = job.status === 'running' || queued;
+      if (running && job.kind === 'region_map') {
+        dismissedRegionWorld = null;
+        dock.dismissed = false;
+      }
       const copy = presentation.describe(job);
       context.presentJob?.(job);
       dock.destination = copy.destination;
@@ -239,7 +274,7 @@
       // first-world buttons too) for a minute or two. A failed atlas still
       // says so in full; the step stays behind the line for Details.
       const quiet = copy.atlas && job.status !== 'failed';
-      if (!quiet || job.status !== 'completed') cancelQuietClear();
+      if ((!quiet && !doneRegion) || job.status !== 'completed') cancelCompletionClear();
       el.root.classList.remove('hidden');
       el.root.classList.toggle('is-quiet', quiet);
       el.root.classList.toggle('is-collapsed', !quiet && collapsed());
@@ -318,7 +353,9 @@
       // Background plate drawing holds no build back: the build starts and
       // the plates pause until it is done (job-presentation.js).
       updateConflicts(running && !presentation.yieldsToAuthor?.(job.kind));
-      if (quiet && job.status === 'completed' && !quietTimer) clearQuietLater(job.world_id);
+      if ((quiet || doneRegion) && job.status === 'completed' && !completionTimer) {
+        clearFinishedLater(job.world_id, doneRegion ? REGION_DONE_MS : QUIET_DONE_MS);
+      }
       syncHeight();
       // What the dock says, for a surface that shows the same job in place
       // (Create's Build step); its buttons stay the dock's.
@@ -337,9 +374,9 @@
     /* A finished job is shown again after a reload only while the session
        remembers it. Opening the world or dismissing the notice is the
        author saying they have seen it, so the memory goes with it. */
-    function forget() {
+    function forget(worldId = dock.worldId) {
       try {
-        if (storage?.getItem?.('cartovox.lastJob') === dock.worldId || !dock.worldId) {
+        if (storage?.getItem?.('cartovox.lastJob') === worldId || !worldId) {
           storage?.removeItem?.('cartovox.lastJob');
         }
       } catch (_error) {
@@ -467,7 +504,7 @@
 
     function dispose() {
       if (!initialized) return;
-      cancelQuietClear();
+      cancelCompletionClear();
       restoreToken += 1;
       const el = elements();
       el.details?.removeEventListener('click', handlers.details);
@@ -498,6 +535,7 @@
       dispose,
       hide,
       restore,
+      tabShown,
       elements,
       updateConflicts,
       resetDismissal,

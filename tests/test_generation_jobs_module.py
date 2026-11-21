@@ -652,3 +652,83 @@ def test_finished_background_atlas_says_so_briefly_then_clears_itself():
     assert result["fading"] is True and result["gone"] is True
     assert result["failedTimers"] == 0
     assert result["buildBlocks"] == [True, True]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_completed_region_notice_clears_when_leaving_the_map_or_after_its_hold():
+    result = _run_module("""
+        function node() {
+          const values = new Set(['hidden']);
+          return {classList: {add: v => values.add(v), remove: v => values.delete(v),
+                              contains: v => values.has(v),
+                              toggle(v, f) { f ? values.add(v) : values.delete(v); }},
+                  dataset: {}, style: {}, textContent: ''};
+        }
+        const ids = Object.fromEntries([
+          'generation-dock', 'dock-title', 'dock-step', 'dock-clock', 'dock-progress-bar',
+          'dock-spinner', 'btn-dock-open', 'btn-dock-details', 'btn-dock-dismiss',
+          'dock-reassurance', 'btn-generate-full', 'btn-quick-preview',
+        ].map(id => [id, node()]));
+        const timers = new Map();
+        const storage = new Map([['cartovox.lastJob', 'world_region']]);
+        let nextTimer = 0;
+        const controller = jobs.create({
+          document: {getElementById: id => ids[id] || null}, body: node(),
+          state: {}, fetch: async () => ({ok: false}),
+          sessionStorage: {getItem: key => storage.get(key), removeItem: key => storage.delete(key)},
+          setTimeout(callback, delay) {
+            timers.set(++nextTimer, {callback, delay});
+            return nextTimer;
+          },
+          clearTimeout: id => timers.delete(id),
+        });
+        const hidden = () => ids['generation-dock'].classList.contains('hidden');
+        const region = {world_id: 'world_region', kind: 'region_map', status: 'completed'};
+        const running = {...region, status: 'running'};
+        const tick = () => {
+          const [id, timer] = timers.entries().next().value;
+          timers.delete(id);
+          timer.callback();
+        };
+
+        controller.tabShown('studio');
+        controller.render(region);
+        const shownOnMap = !hidden();
+        controller.tabShown('manuscript');
+        controller.render(region);
+        const goneOnWrite = hidden() && timers.size === 0 && !storage.has('cartovox.lastJob');
+
+        controller.render(running);
+        const workingOnWrite = !hidden();
+        controller.render(region);
+        const finishedOnWrite = hidden() && timers.size === 0;
+
+        controller.tabShown('studio');
+        controller.render(running);
+        controller.render(region);
+        const hold = timers.values().next().value?.delay;
+        tick();
+        const fades = ids['generation-dock'].classList.contains('is-fading');
+        tick();
+        const goneAfterHold = hidden();
+
+        controller.render(running);
+        controller.render(region);
+        const anotherRunShows = !hidden();
+        controller.render({...region, world_id: 'world_disc', subject: 'disc'});
+        controller.tabShown('manuscript');
+        const discStays = !hidden() && timers.size === 0;
+        return {shownOnMap, goneOnWrite, workingOnWrite, finishedOnWrite, hold,
+                fades, goneAfterHold, anotherRunShows, discStays};
+    """)
+    assert result == {
+        "shownOnMap": True,
+        "goneOnWrite": True,
+        "workingOnWrite": True,
+        "finishedOnWrite": True,
+        "hold": 12000,
+        "fades": True,
+        "goneAfterHold": True,
+        "anotherRunShows": True,
+        "discStays": True,
+    }

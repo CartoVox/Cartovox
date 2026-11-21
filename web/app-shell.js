@@ -70,6 +70,7 @@
           onTabShown: tabId => {
             services.embeddedPagesDomain.tabShown(tabId);
             services.makeGuidesDomain?.tabShown(tabId);
+            services.generationJobsDomain?.tabShown?.(tabId);
             // Opening a saved world writes its seed into Create's field; on the way
             // back the chosen candidate takes it again.
             if (tabId === 'explorer') actions.syncGenerationAction();

@@ -533,6 +533,8 @@ Invited testers received Delta V16 on 13 November 2026.
 - Fit keeps place labels visible while it fetches the new set.
 - Render Studio gives settings more room on short screens while keeping
   Preview composition and Create render bundle in reach.
+- The completed region map notice clears after a short time or when you
+  leave the map, freeing the workspace for the next task.
 
 - Keep World map labels readable at street zoom, and keep terrain visible while sharp tiles load. Refined relief follows the selected look, and automatic town sketches retain the terrain beneath their streets and buildings.
 
