@@ -59,7 +59,8 @@ MATERIAL_WORDS = tuple(tuple(dict.fromkeys((kind.lower(),*desert,
 PLACEMENT_WORDS += MATERIAL_WORDS
 _MATERIAL_FEATURE = re.compile(r'\b(?:'+'|'.join(re.escape(word) for word in sorted(
     {word for group in MATERIAL_WORDS for word in group},key=lambda word:(-len(word),word)))+r')\b',re.I)
-_FEATURE = '|'.join(re.escape(word) for word in sorted(
+_SCOPED_CLIMATE = r"(?:hot|cold|warm) (?:deserts?|forests?|woodlands?)"
+_FEATURE = _SCOPED_CLIMATE + '|' + '|'.join(re.escape(word) for word in sorted(
     {word for group in PLACEMENT_WORDS for word in group},key=lambda word:(-len(word),word)))
 _FEATURE += r"|mountain ranges?|mountains?|highlands?|hills?|forests?|woodlands?|deserts?|rainforests?|jungles?|steppes?|tundra|volcanoes?|swamps?|marshes|wetlands?|plains?"
 _DIAGONAL = r"north[ -]?west|north[ -]?east|south[ -]?west|south[ -]?east"
@@ -72,6 +73,20 @@ _PATTERN = re.compile(
 _ADJECTIVE_PATTERN = re.compile(
     rf"\b(?:(?P<size>small|large|vast|medium)\s+)?(?P<where>(?:{_DIAGONAL})(?:ern)?|"
     rf"northern|southern|eastern|western|central)\s+(?P<feature>{_FEATURE})\b", re.I)
+#: A bounded subject such as "the southern one is a hot desert".
+_CLIMATE_SUBJECT = re.compile(
+    rf"\b(?:the\s+)?(?P<where>{_DIRECTION})(?:\s+(?:one|continent|side|half|lands?))?"
+    rf"\s+(?:is|are|has|have|holds?)\s+(?:(?:a|an)\s+)?"
+    rf"(?:(?P<size>small|large|vast|medium)\s+)?(?P<feature>{_SCOPED_CLIMATE})\b", re.I)
+_SCOPED_CLIMATE_WORDS = re.compile(_SCOPED_CLIMATE, re.I)
+
+
+def scoped_climates(text):
+    """Local temperature phrases that take priority over a generic zone match."""
+    return [match for match in _matches(text)
+            if _SCOPED_CLIMATE_WORDS.fullmatch(match.group("feature"))]
+
+
 #: Where one placed feature ends and the next begins inside a clause.
 _JOIN = re.compile(r"\b(?:and|then|but|while|whereas)\b", re.I)
 _UNCERTAIN = re.compile(r"\b(?:maybe|perhaps|possibly|might|could|either|or)\b", re.I)
@@ -91,7 +106,8 @@ def negates_feature(text, start):
 
 def _matches(text):
     """Every placed feature in ``text``, in order, overlaps dropped."""
-    found = sorted([*_PATTERN.finditer(text), *_ADJECTIVE_PATTERN.finditer(text)],
+    found = sorted([*_PATTERN.finditer(text), *_ADJECTIVE_PATTERN.finditer(text),
+                    *_CLIMATE_SUBJECT.finditer(text)],
                    key=lambda match: (match.start(), -match.end()))
     kept = []
     for match in found:

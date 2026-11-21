@@ -272,3 +272,42 @@ def test_an_area_keeps_its_id_when_earlier_prose_changes():
     assert first == edited
     twice = [p['id'] for p in read_places('Hills in the north, hills in the north')['proposals']]
     assert len(set(twice)) == 2
+
+
+def test_continental_brief_places_climates_and_reports_unbuilt_geography():
+    text = ("Two large continents split by a narrow stormy strait. "
+            "The southern one is a hot desert empire with one great river; "
+            "the north is cold forest and fjords. Many small volcanic islands in the east.")
+    result = read_thesis(text)
+    proposals = result["places"]["proposals"]
+    assert [(row["where"], row["region"]["lat"]) for row in proposals] == [
+        ("south", -45), ("north", 45),
+    ]
+    south, north = [read_description(row["region"]["text"]) for row in proposals]
+    assert south["climate"] == "desert"
+    assert north["climate"] == "cold" and north["vegetation"] == "forest"
+    assert [cue["field"] for cue in result["cues"]] == ["must_have.continent_count"]
+    assert not [echo for echo in result["echoes"] if not echo["same"]]
+    unsupported = [item["note"] for row in result["ledger"]["rows"]
+                   for item in row["items"] if item["state"] == "unsupported"]
+    assert any("a strait of the requested width" in note for note in unsupported)
+    assert any("continent lies north or south" in note for note in unsupported)
+    assert any("groups of islands" in note for note in unsupported)
+
+
+def test_opposite_temperatures_only_clash_within_their_own_scope():
+    cross_scope = read_thesis("A warm world. The north is cold forest. Hot desert in the east.")
+    assert [(row["feature"], row["where"]) for row in cross_scope["places"]["proposals"]] == [
+        ("cold forest", "north"), ("hot desert", "east"),
+    ]
+    assert [cue["evidence"] for cue in cross_scope["cues"] if cue["field"] == "climate.temperature"] == ["warm"]
+    assert not [echo for echo in cross_scope["echoes"] if not echo["same"]]
+
+    same_scope = read_thesis("The north is a hot desert and the north is a cold forest.")
+    assert [row["feature"] for row in same_scope["places"]["proposals"]] == ["hot desert"]
+    assert [echo["field"] for echo in same_scope["echoes"] if not echo["same"]] == [
+        "region_briefs.temperature.north",
+    ]
+
+    world_scope = read_thesis("A warm world. A cold world.")
+    assert [echo["field"] for echo in world_scope["echoes"] if not echo["same"]] == ["climate.temperature"]

@@ -1728,6 +1728,78 @@ def _mark_overrides(cues: List[Dict[str, Any]], settings: Any,
                                 if current in held.values else label}
 
 
+# A candidate may contain a narrow channel, but the brief cannot place one
+# between specific landmasses or require their compass alignment.
+_RELATIVE_STRAIT = re.compile(
+    r"\b(?:split|divided|separated|parted) by (?:an?\s+)?"
+    r"(?:[\w-]+\s+){0,3}(?:straits?|sea channels?|narrows)\b")
+_NORTH_SOUTH = re.compile(r"\b(?:north\s*[-–/]\s*south|south\s*[-–/]\s*north)\b")
+_PLACED_ISLANDS = re.compile(
+    r"\b(?:volcanic\s+)?(?:islands|isles)\s+(?:in|to) the "
+    r"(?:north|south|east|west)\b")
+_SCOPED_GEOGRAPHY = re.compile(
+    r"\s+(?P<detail>empire(?:\s+with(?:\s+\w+){0,3}\s+rivers?)?"
+    r"|(?:and|with)(?:\s+\w+){0,3}\s+(?:fjords?|rivers?))\b")
+
+
+def _relative_shape_limits(text, scoped, counts):
+    """Tell the reader which geography was requested but could not be set."""
+    limits = []
+
+    def note(match, detail, *, mask=True, group=0):
+        limits.append({"at": match.start(group), "evidence": match.group(group), "label": "",
+                       "note": detail, "mask": mask})
+
+    strait = _RELATIVE_STRAIT.search(text)
+    if strait and (counts["total"] or re.search(
+            r"\b(?:continents|landmasses)\b[^.;!?]*$", text[:strait.start()])):
+        note(strait, Text("The brief cannot guarantee a strait of the requested width or weather "
+                          "between these continents. Inspect the channels on your candidates."))
+    axis = _NORTH_SOUTH.search(text) if counts["total"] else None
+    if axis is None and counts["total"]:
+        # "The southern one ... the north ..." describes a pair's position,
+        # even without a literal phrase like "north–south".
+        directions = {match.group("where").removesuffix("ern") for match in scoped}
+        if {"north", "south"} <= directions:
+            axis = re.search(r"\b(?:north(?:ern)?|south(?:ern)?) (?:one|continent)\b", text)
+    if axis:
+        note(axis, Text("The brief cannot guarantee which continent lies north or south. "
+                        "Review the proposed climate areas on the candidate map."), mask=False)
+    islands = _PLACED_ISLANDS.search(text)
+    if islands:
+        note(islands, Text("The brief cannot place groups of islands in the requested direction. "
+                           "Check their position on the candidate map."))
+    for scope in scoped:
+        if scope.group("feature").split()[1].startswith("desert"):
+            note(scope, Text("A placed desert steers rainfall. Its temperature still follows "
+                             "the local climate."), mask=False, group="feature")
+        local = _SCOPED_GEOGRAPHY.match(text, scope.end())
+        if local:
+            note(local, Text("The brief keeps these details with the area you described. "
+                             "Place them by hand to give them an exact location."), group="detail")
+    return limits
+
+
+def _scope_temperature_proposals(places, scoped, echoes):
+    """Opposite local temperatures only compete at the same map direction."""
+    by_start = {match.start(): match for match in scoped}
+    first = {}
+    kept = []
+    for proposal in places["proposals"]:
+        match = by_start.get(proposal["at"])
+        if match:
+            direction = proposal["where"]
+            temperature = "cold" if proposal["feature"].lower().startswith("cold ") else "warm"
+            earlier = first.setdefault(direction, (temperature, proposal))
+            if earlier[0] != temperature:
+                echoes.append(_echo(f"region_briefs.temperature.{direction}", "brief-placed-features",
+                                    proposal["at"], match.group(0), proposal["feature"],
+                                    earlier[1]["evidence"], same=False))
+                continue
+        kept.append(proposal)
+    places["proposals"] = kept
+
+
 def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
                 settings: Optional[Dict[str, Any]] = None,
                 planet_profile: Optional[str] = None, placement_anchors=None,
@@ -1775,13 +1847,21 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     # in the vocabulary; it is, and it asked for the same thing.
     echoes: List[Dict[str, Any]] = []
     brief_claims: Dict[str, List[tuple]] = {}
-    from .thesis_places import affirmative_zones
-    zones = affirmative_zones(lowered, zone_matches(lowered))
-    from .thesis_places import read_places
+    from .thesis_places import affirmative_zones, read_places, scoped_climates
+    scoped = scoped_climates(lowered)
+    shape_limits = _relative_shape_limits(lowered, scoped, counts)
+    limit_spans = [(row["at"], row["at"] + len(row["evidence"]))
+                   for row in shape_limits if row.get("mask")]
+    zones = [row for row in affirmative_zones(lowered, zone_matches(lowered))
+             if not any(row["start"] < match.end() and match.start() < row["end"]
+                        for match in scoped)]
     placement_cfg = _resolved_config(brief,planet_profile,settings)
     anchors = [*(brief.get('region_briefs') or []),*(placement_anchors if isinstance(placement_anchors,list) else [])]
-    places = read_places(text, read_spans=[*switch_spans, *((row["start"], row["end"]) for row in zones)],
+    places = read_places(text, read_spans=[*switch_spans, *limit_spans,
+                                         *((row["start"], row["end"]) for row in zones)],
                          anchors=anchors,radius_km=float(placement_cfg.radius_km))
+    places["spans"].extend(limit_spans)
+    _scope_temperature_proposals(places, scoped, echoes)
     from .thesis_numbers import matches as numeric_matches
     numeric_source=''.join(' ' if any(start<=index<end for start,end in places['spans']) else char
                            for index,char in enumerate(text))
@@ -2167,8 +2247,8 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
                         "span": [start, start + len(continent["evidence"])]})
 
     # --- what CartoVox will not pretend to model -----------------------------
-    unsupported: List[str] = []
-    unsupported_rows: List[Dict[str, Any]] = []
+    unsupported: List[str] = list(dict.fromkeys(row["note"] for row in shape_limits))
+    unsupported_rows: List[Dict[str, Any]] = list(shape_limits)
     for pattern, note in THESIS_UNSUPPORTED:
         found = re.search(pattern, lowered)
         if found:

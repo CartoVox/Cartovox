@@ -236,8 +236,12 @@ Invited testers received Delta V16 on 13 November 2026.
 
 ## Create
 
-- A finished world opens fitted to the map. During a new build, the browser
+- A newly built world opens fitted to the map. During a new build, the browser
   tab shows the world being built.
+
+- The brief reader offers placed climate areas for a hot desert in the south or
+  cold forest in the north. It flags requested straits and continent positions
+  that the candidate search cannot guarantee.
 
 - Box a candidate strait to compare the shortlist and selected build
   sizes. Trace the coast between cells and see whether water or land
