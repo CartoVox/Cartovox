@@ -337,7 +337,7 @@
      sizes. Both the plate and workbench use this same boundary. */
   #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready) {
     --world-sculpt-stage: clamp(150px, calc(100% - var(--world-readout-clearance,
-      var(--world-bar-clearance, 112px)) - 340px), 300px);
+      var(--world-bar-clearance, 112px)) - var(--sculpt-controls-reserve, 340px)), 300px);
   }
   /* A grid's automatic minimum otherwise lets the image keep its intrinsic
      height behind the workbench when larger text makes the map band shorter. */
@@ -346,6 +346,13 @@
   }
   #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready[open]) #active-map-img {
     min-width: 0; min-height: 0;
+  }
+}
+@media (max-width: 620px) {
+  /* The map starts below the keyboard disclosure. Give it more of the
+     shared height on phones; the Sculptor's tool and settings panes scroll. */
+  #tab-studio .studio-layout:has(#editor-toolbar.sculpt-workspace-ready) {
+    --sculpt-controls-reserve: 270px;
   }
 }
 }
