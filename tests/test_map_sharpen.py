@@ -1310,7 +1310,12 @@ def test_natural_colour_sharpens_registered_coast_without_replacing_its_path(tmp
     coast = {"kind": "coastline", "d": "M5,6 L19,22", "colour": "#364a39", "width": .7}
     river = {"kind": "rivers", "d": "M12,8 L19,22"}
     body = {"paths": [coast, river], "width": 400, "height": 200, "extent": [1, -1, -2, 2]}
-    monkeypatch.setattr(world_map_reads, "get_downscale_image", lambda *_: JsonResponse(body))
+
+    def read_relief(_world_id, _world_dir, query, _params, *, sharpen):
+        assert sharpen and query["style"] == ["relief"]
+        return JsonResponse(body)
+
+    monkeypatch.setattr(world_map_reads, "get_downscale_image", read_relief)
     monkeypatch.setattr(dynamic_map_controls, "dynamic_map_spec", lambda *args: {})
     monkeypatch.setattr(sharpen_views, "choices", lambda *args: {"rivers": False})
 
