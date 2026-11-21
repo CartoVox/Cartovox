@@ -1302,6 +1302,35 @@ def test_native_handoff_requires_auto_and_waits_for_the_matching_camera():
     assert out["original"]["reason"] != "native"
 
 
+@pytest.mark.skipif(NODE is None, reason="node is required for the map's policy")
+def test_auto_relief_uses_native_ground_before_the_regional_density_cap():
+    out = _drive("""
+      app.mapCatalog[0].layout = 'world-map';
+      detail.value = 'auto';
+      instance.init();
+      cellPixels = 24;
+      app.mapZoom = 6;
+      instance.sync();
+      await wait(360);
+      const waiting = instance.status();
+      const requestsWhileNative = server.requests.length;
+      app.mapViewportDrawing = {view: 'relief', width: 16384};
+      events['cartovox:map-native-tiles-drawn']({detail: {view: 'relief', zoom: 6}});
+      const completed = instance.status();
+      app.mapTilesLost = true;
+      await look(24);
+      const fallback = instance.status();
+      instance.dispose();
+      process.stdout.write(JSON.stringify({waiting, completed, fallback, requestsWhileNative}));
+    """)
+    assert out["waiting"]["reason"] == "native"
+    assert out["waiting"]["state"] == "loading"
+    assert out["requestsWhileNative"] == 0
+    assert out["completed"]["state"] != "loading"
+    assert out["fallback"]["state"] == "sharp"
+    assert out["fallback"]["source"] == "downscale"
+
+
 def test_natural_colour_sharpens_registered_coast_without_replacing_its_path(tmp_path, monkeypatch):
     from studio_routes import world_map_reads
     from studio_routes.parsers import JsonResponse

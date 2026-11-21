@@ -617,6 +617,17 @@
       const cellPixels = lens ? curvedCellPixels(seen) : viewCellPixels(view, frame);
       if (!(cellPixels >= CELL_PX)) return { reason: 'coarse' };
       if (host.hdBusy()) return { reason: 'hd' };
+      const detail = doc.getElementById('map-detail-select');
+      const autoTiles = view.resolution?.tiles && detail?.value === 'auto';
+      const nativePlan = () => ({ reason: NATIVE_REASON, view: view.id,
+        base: { world: host.worldId(), view: sharpenedId(view), choices: viewChoices(view),
+          revision: revisionOf(view), lens } });
+      // Auto Physical relief already draws a screen-density tile from the
+      // saved ground, with its continuous shores, river ink and seabed light.
+      // Keep the regional solver for explicit detail and native failures.
+      if (autoTiles && view.id === 'relief' && view.layout === 'world-map' && !app.mapTilesLost) {
+        return nativePlan();
+      }
       const dpr = win.devicePixelRatio || 1;
       // The refinement is chosen for the screen's own pixels: chosen for
       // CSS pixels, a Retina screen had a fine cell 5 to 10 of its pixels
@@ -642,11 +653,8 @@
       // ``render_part``, world/sharpen_views.py ``draw``); a style's whole.
       const parted = !lens && VIEWS.includes(sharpenedId(view)) && wanted > MAX_PIXELS;
       const split = parted ? Math.min(MAX_PARTS, Math.ceil(wanted / MAX_PIXELS)) : 1;
-      const detail = doc.getElementById('map-detail-select');
-      if (view.resolution?.tiles && detail?.value === 'auto'
-          && MAX_PIXELS * split < wanted * REFINE_DENSITY_FLOOR) {
-        return { reason: NATIVE_REASON, view: view.id, base: { world: host.worldId(),
-          view: sharpenedId(view), choices: viewChoices(view), revision: revisionOf(view), lens } };
+      if (autoTiles && !app.mapTilesLost && MAX_PIXELS * split < wanted * REFINE_DENSITY_FLOOR) {
+        return nativePlan();
       }
       const pixels = parted ? Math.min(MAX_PIXELS, Math.ceil(wanted / split / PART_STEP) * PART_STEP)
         : styled ? stylePixels(screen, dpr) : tilePixels(screen, dpr, MAX_PIXELS);
@@ -1589,6 +1597,7 @@
     function work(resting) {
       const p = plan();
       if (p.reason === NATIVE_REASON) {
+        cancelAll();
         holdForNative(p);
         return;
       }

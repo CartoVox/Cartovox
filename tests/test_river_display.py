@@ -205,7 +205,10 @@ def test_a_tile_reveals_more_rivers_at_each_zoom_level(monkeypatch):
         reach = _reach(np.linspace(top / 10, top, 6), x0=0.5 + 8 * k)
         drainage = rd.point_drainage(reach, len(reach["geometry_xy"]))
         courses.append((reach["geometry_xy"], drainage, 1.0, 4 * top))
-    source = SimpleNamespace(courses=courses, level_runs={}, extra_runs=[], runs=[],
+    from threading import Lock
+
+    source = SimpleNamespace(courses=courses, level_runs={}, level_run_lock=Lock(),
+                             level_run_extents={}, extra_runs=[], runs=[],
                              radius_km=6371.0, columns=40,
                              course_blocked=np.zeros((4, 40), dtype=bool))
     counts = [len(map_tiles._runs_at(source, 1024 * 2 ** level))

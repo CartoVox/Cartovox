@@ -74,6 +74,25 @@ def test_overlapping_tiles_have_identical_terrain_and_lighting(world):
     assert np.max(np.abs(a.astype(int) - b.astype(int))) <= 1
 
 
+def test_relief_tile_bundle_contains_the_same_png_and_geography(world, monkeypatch):
+    assert map_tiles.capability("test", str(world), "relief")["bundle"]
+    query = {"view": ["relief"], "rev": [map_tiles.revision(str(world), "relief")], "level": ["1"]}
+    answer = get_map_tile("test", str(world), {**query, "kind": ["bundle"]}, {})
+    terrain = get_map_tile("test", str(world), query, {})
+    ink = get_map_tile("test", str(world), {**query, "kind": ["geography"]}, {})
+    assert answer.status == 200
+    assert answer.cache_control == terrain.cache_control == ink.cache_control
+    assert len({answer.etag, terrain.etag, ink.etag}) == 3
+    geography_end = 4 + int.from_bytes(answer.body[:4], "big")
+    assert answer.body[4:geography_end] == Path(ink.path).read_bytes()
+    assert answer.body[geography_end:] == Path(terrain.path).read_bytes()
+
+    from studio_routes import world_map_reads
+    monkeypatch.setattr(world_map_reads, "MAP_TILE_BUNDLE_MAX_BYTES", 6)
+    oversized = get_map_tile("test", str(world), {**query, "kind": ["bundle"]}, {})
+    assert oversized.status == 204 and oversized.body == b""
+
+
 def test_cached_tile_does_not_load_or_redraw_fields(world, monkeypatch):
     first = map_tiles.render_tile(str(world), "relief", 1, 0, 0)
     modified = first.stat().st_mtime_ns
@@ -337,10 +356,13 @@ def test_visible_tiles_cover_retina_demand_and_wrap_the_seam():
     assert 0 in xs and 2 ** (data['seam']['level'] + 1) - 1 in xs
 
 
-def test_wide_curved_fit_replaces_preview_only_after_complete_decode():
+@pytest.mark.parametrize("transport", ["split", "bundle", "oversized"])
+def test_wide_curved_fit_replaces_preview_only_after_complete_decode(transport):
     module = Path(__file__).parents[1] / "web/map-tiles.js"
     script = """
       const {create, fullFitCoverage, visibleTiles} = require(process.argv[1]);
+      const transport = process.argv[2];
+      const bundled = transport !== 'split';
       function element() {
         const flags = new Set();
         return {style: {}, dataset: {}, classList: {
@@ -380,11 +402,19 @@ def test_wide_curved_fit_replaces_preview_only_after_complete_decode():
         removeEventListener: id => callbacks.delete(id),
       };
       const view = {id:'relief', layout:'world-map', resolution:{
-        tiles:{endpoint:'/tile',revision:'r',max_level:8},source_dimensions:{width:720,height:360}}};
+        tiles:{endpoint:'/tile',revision:'r',max_level:8,bundle:bundled},source_dimensions:{width:720,height:360}}};
       const noop = () => {};
+      const ink = JSON.stringify({paths:[],bleed:2});
+      const blob = new Blob([new Uint8Array([0, 0, 0, ink.length]), ink, new Uint8Array([1])]);
       const painter = create({document:doc,state,elements:{activeMapImg:image},mapGeometry:{geoRect:box=>box},
         projection:{centreLongitude:()=>0,activeId:()=> 'equal-earth'}, currentMapView:()=>view,
-        fetch:async()=>{requests++;return {ok:!failing,blob:async()=>({size:1}),json:async()=>({paths:[],bleed:2})}},
+        fetch:async(url)=>{
+          requests++;
+          const bundledRequest = url.includes('kind=bundle');
+          if (transport !== 'oversized' && bundled !== bundledRequest) throw Error('wrong tile transport');
+          if (bundledRequest && transport === 'oversized') return {ok:!failing,status:204};
+          return {ok:!failing,blob:async()=>blob,json:async()=>JSON.parse(ink)};
+        },
         URL:{createObjectURL:()=> 'blob:tile',revokeObjectURL:noop}, AbortController,
         selection:()=> 'auto',devicePixelRatio:()=>1,mapViewUrl:()=>'/sheet',
         setStatus:noop,hideStatusSoon:noop,updateResolutionBadge:noop,updateDrawingActions:noop,originalScale:()=>1});
@@ -437,11 +467,11 @@ def test_wide_curved_fit_replaces_preview_only_after_complete_decode():
           rasterHiddenOnMove,fallback,nativeBeforeDecode,nativeAfterFailed,nativeDeepDraw}));
       })().catch(error=>{console.error(error);process.exit(1)});
     """
-    result = subprocess.run(["node", "-e", script, str(module)], capture_output=True, text=True, check=True)
+    result = subprocess.run(["node", "-e", script, str(module), transport], capture_output=True, text=True, check=True)
     assert json.loads(result.stdout) == {
         "pending": False, "movedWhileDecoding": False, "fit": True, "moved": False, "fittedAgain": True,
         "repeatedRequests": 0, "failed": False, "small": False, "zoomed": False,
-        "partial": False, "flat": False, "listeners": 0, "disposed": False, "fitRequests": 64,
+        "partial": False, "flat": False, "listeners": 0, "disposed": False, "fitRequests": {"split": 64, "bundle": 32, "oversized": 96}[transport],
         "fitPixels": [2441, 1189, "24px", "78px"],
         "fitOffset": [-0.691406, -0.910156, 307.382813, 299.320313],
         "drawCount": 32, "rasterHiddenOnMove": True, "fallback": True,

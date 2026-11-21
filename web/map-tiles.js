@@ -192,21 +192,32 @@
       }
     }
 
-    async function drawing(url, signal, revision) {
+    async function readTile(url, signal, revision, bundled) {
+      const addresses = bundled ? [url] : [url, `${url}&kind=geography`];
+      const responses = await Promise.all(addresses.map(address => context.fetch(address, { signal })));
+      // Redirected to a newer revision: the entire batch must follow.
+      const landed = responses.map(landedRevision).find(rev => rev && rev !== revision);
+      if (landed) throw Object.assign(new Error(), { revision: landed });
+      if (responses.some(response => !response.ok)) throw Error('Map detail unavailable');
+      const [raster, vectors] = responses;
+      if (!bundled) return Promise.all([raster.blob(), vectors.json()]);
+      if (raster.status === 204) {
+        return readTile(url.slice(0, -'&kind=bundle'.length), signal, revision, false);
+      }
+      const body = await raster.blob();
+      if (body.size <= 4) throw Error('Map detail unavailable');
+      const inkEnd = 4 + new DataView(await body.slice(0, 4).arrayBuffer()).getUint32(0);
+      if (inkEnd >= body.size) throw Error('Map detail unavailable');
+      const geography = JSON.parse(await body.slice(4, inkEnd).text());
+      return [body.slice(inkEnd, body.size, 'image/png'), geography];
+    }
+
+    async function drawing(url, signal, revision, bundled) {
       if (cache.has(url)) {
         const entry = cache.get(url); cache.delete(url); cache.set(url, entry);
         return entry;
       }
-      const vectorUrl = `${url}&kind=geography`;
-      const [raster, vectors] = await Promise.all([
-        context.fetch(url, { signal }), context.fetch(vectorUrl, { signal }),
-      ]);
-      // Sent on to a newer revision: this batch is the old revision's. Its
-      // other requests are stopped and the view is asked for again there.
-      const landed = [raster, vectors].map(landedRevision).find(rev => rev && rev !== revision);
-      if (landed) throw Object.assign(new Error(), { revision: landed });
-      if (!raster.ok || !vectors.ok) throw Error('Map detail unavailable');
-      const [blob, geography] = await Promise.all([raster.blob(), vectors.json()]);
+      const [blob, geography] = await readTile(url, signal, revision, bundled);
       if (signal.aborted) throw Error('Map request replaced');
       const entry = { url: context.URL.createObjectURL(blob),
         // Budget decoded RGBA pixels as well as held compressed data.
@@ -452,6 +463,7 @@
       params.set('projection', projectionId);
       const urls = batch.tiles.map(tile => {
         const next = new URLSearchParams(params); next.set('x', tile.x); next.set('y', tile.y);
+        if (cap.bundle) next.set('kind', 'bundle');
         return `${cap.endpoint}?${next}`;
       });
       const key = JSON.stringify([urls, batch.tiles.map(t => t.left), rect.width, rect.height]);
@@ -484,7 +496,7 @@
       async function worker() {
         while (next < urls.length && mine === token) {
           const index = next++;
-          const entry = await drawing(urls[index], signal, revision);
+          const entry = await drawing(urls[index], signal, revision, cap.bundle);
           nodes[index] = await tileNode(batch.tiles[index], entry);
         }
       }
@@ -535,7 +547,8 @@
         // The camera can move while this group decodes. Replan against the
         // published group: the same key reuses its complete coverage and
         // announces the current camera, while new coverage is fetched.
-        if (camera !== movedCamera || (fullFit && image.currentSrc !== imageSource)) {
+        const movedWithoutScheduledView = camera !== movedCamera && !state.mapDetailDebounceTimer;
+        if (movedWithoutScheduledView || (fullFit && image.currentSrc !== imageSource)) {
           return render(view);
         }
       } catch (error) {

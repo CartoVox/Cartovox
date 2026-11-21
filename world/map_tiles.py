@@ -241,7 +241,8 @@ def capability(world_id: str, world_dir: str, view: str) -> dict | None:
             "revision": revision(world_dir, view), "tile_size": TILE_SIZE,
             "base_width": 1024, "max_level": MAX_LEVEL, "bleed": BLEED,
             "projections": list(PROJECTIONS),
-            "vector_geography": True, "terrain": view in TERRAIN_VIEWS}
+            "vector_geography": True, "terrain": view in TERRAIN_VIEWS,
+            "bundle": view == "relief"}
 
 
 def tile_bounds(level: int, x: int, y: int) -> dict:
@@ -280,6 +281,8 @@ def _source(world_dir: str, stamp: str):
     for name, value in _kept_parts(world_dir, source).items():
         setattr(source, name, value)
     source.level_runs = {}
+    source.level_run_extents = {}
+    source.level_run_lock = threading.Lock()
     # Crisp coasts and lakes (VERSION 6): a smoothed sign for each edge,
     # each side's own heights, the author's drawn edges.
     from .sea_basins import land_heights
@@ -872,12 +875,19 @@ def _runs_at(source, sheet_width: int):
     courses = getattr(source, "courses", None)
     if courses is None:
         return source.runs
-    with _LOCK:
+    # Several tiles can enter a new zoom level together. The course
+    # selection and seam splitting runs once, independent of tile locks.
+    with source.level_run_lock:
         runs = source.level_runs.get(sheet_width)
-        if runs is not None:
-            return runs
+        if runs is None:
+            runs = source.level_runs[sheet_width] = _build_level_runs(source, courses, sheet_width)
+        return runs
+
+
+def _build_level_runs(source, courses, sheet_width):
     from .render import _split_wrapped_geometry
     from .river_display import basin_floor, basin_threshold_km2, drawn_threshold_km2, km_per_px
+
     screen = km_per_px(source.radius_km, sheet_width / TILE_PX_PER_SCREEN_PX)
     threshold = drawn_threshold_km2(screen)
     basin_km2 = basin_floor((course[3] for course in courses), basin_threshold_km2(screen))
@@ -894,9 +904,29 @@ def _runs_at(source, sheet_width: int):
                                             excluded=source.course_blocked):
             runs.append((np.asarray(part, dtype=float), weight))
     runs.extend(source.extra_runs)
-    with _LOCK:
-        source.level_runs[sheet_width] = runs
     return runs
+
+
+def _flat_tile_runs(source, sheet_width, reach):
+    runs = _runs_at(source, sheet_width)
+    if not runs:
+        return
+    # Reuse course extents across tiles, and reject invisible courses in
+    # NumPy instead of walking every vertex for every request.
+    with source.level_run_lock:
+        extents = source.level_run_extents.get(sheet_width)
+        if extents is None:
+            extents = np.array([(points.min(axis=0), points.max(axis=0))
+                                for points, _ in runs])
+            source.level_run_extents[sheet_width] = extents
+    east = extents[:, 1, 0, None]
+    west = extents[:, 0, 0, None]
+    shifts = np.array((-source.columns, 0, source.columns))
+    in_view = ((east + shifts >= reach[0]) & (west + shifts <= reach[2])
+               & (extents[:, 1, 1, None] >= reach[1]) & (extents[:, 0, 1, None] <= reach[3]))
+    for index, placement in np.argwhere(in_view):
+        points, weight = runs[index]
+        yield points, weight, int(placement) - 1
 
 
 def _projected_runs(source, projection, sheet_width=None):
@@ -1712,17 +1742,8 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
                           'width': weight, 'kind': 'rivers'})
     reach = np.array((bounds["x"] - 8, bounds["y"] - 8,
                       bounds["x"] + TILE_SIZE + 8, bounds["y"] + TILE_SIZE + 8)) / scale
-    runs = (_runs_at(source, bounds["width"]) if options["rivers"]
-            and projection == 'equirectangular' else [])
-    for points, weight in runs:
-        # Its extent in cells, so a tile skips the runs it cannot meet.
-        low, high = points.min(axis=0), points.max(axis=0)
-        # A seam-cut course may be needed at the other edge of the world.
-        for turn in (-1, 0, 1):
-            shift = turn * source.columns
-            if (high[0] + shift < reach[0] or low[0] + shift > reach[2]
-                    or high[1] < reach[1] or low[1] > reach[3]):
-                continue
+    if options["rivers"] and projection == 'equirectangular':
+        for points, weight, turn in _flat_tile_runs(source, bounds["width"], reach):
             p = points * scale - (bounds["x"], bounds["y"])
             p[:, 0] += turn * bounds["width"]
             if (p[:, 0].max() < -8 or p[:, 0].min() > TILE_SIZE + 8

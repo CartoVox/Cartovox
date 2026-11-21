@@ -1203,13 +1203,16 @@ def _retry_changed_map_tile(world_id: str, world_dir: str, query: Query,
     return _map_tile_redirect(query, current, path)
 
 
+MAP_TILE_BUNDLE_MAX_BYTES = 8 * 1024 * 1024
+
+
 def get_map_tile(world_id: str, world_dir: str, query: Query,
                  _params: Mapping[str, str]) -> RouteResponse:
     from world.map_tiles import StaleTileRevision, TileChangedWhileDrawing, render_tile
     try:
         kind = query_value(query, "kind", "terrain")
-        if kind not in {"terrain", "geography"}:
-            raise ValueError("tile kind must be terrain or geography")
+        if kind not in {"terrain", "geography", "bundle"}:
+            raise ValueError("tile kind must be terrain, geography or bundle")
         include = query_value(query, "include")
         selected = None if include is None else ([] if include == "_none" else include.split(","))
         def draw() -> Path:
@@ -1234,10 +1237,26 @@ def get_map_tile(world_id: str, world_dir: str, query: Query,
             # Draw again outside the project lock. render_tile checks the
             # requested revision and declines to publish if it changes.
             path = draw()
+        cache = ("private, max-age=31536000, immutable" if query_value(query, "rev")
+                 else "private, no-cache, must-revalidate")
+        etag = f'"{path.stem}-{kind}"'
+        if kind == "bundle":
+            # Four big-endian bytes give the length of the UTF-8 geography
+            # JSON. The already-rendered PNG occupies the rest of the bundle.
+            with path.with_suffix(".json").open("rb") as source:
+                ink = source.read(MAP_TILE_BUNDLE_MAX_BYTES + 1)
+            spare = MAP_TILE_BUNDLE_MAX_BYTES - len(ink) - 4
+            if spare > 0:
+                with path.open("rb") as source:
+                    picture = source.read(spare + 1)
+                if len(picture) <= spare:
+                    return BinaryResponse(len(ink).to_bytes(4, "big") + ink + picture,
+                                          "application/octet-stream", cache_control=cache, etag=etag)
+            # Exceptional tiles still load through the two streaming reads.
+            return BinaryResponse(b"", "application/octet-stream", status=204,
+                                  cache_control=cache, etag=etag)
         return FileResponse(str(path), content_type=("application/json" if kind == "geography" else "image/png"),
-                            cache_control=("private, max-age=31536000, immutable" if query_value(query, "rev")
-                                           else "private, no-cache, must-revalidate"),
-                            etag=f'"{path.stem}-{kind}"')
+                            cache_control=cache, etag=etag)
     except StaleTileRevision as exc:
         # The view moved on since the catalogue named this revision: the
         # same tile at the current one. Not an error the page reports; the
