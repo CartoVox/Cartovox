@@ -11263,6 +11263,7 @@ details > summary .side-note { margin-left: auto; color: var(--ink-3); font-size
 #btn-map-measure { --icn: var(--icn-ruler); }
 #btn-lore-overlay { --icn: var(--icn-pin); }
 #btn-add-hotspot { --icn: var(--icn-hotspot); }
+#world-sketch-toggle { --icn: var(--icn-draw); }
 #btn-climate-explain { --icn: var(--icn-climate); }
 #btn-region-lens { --icn: var(--icn-lens); }
 #btn-saved-child-maps { --icn: var(--icn-working-maps); }
