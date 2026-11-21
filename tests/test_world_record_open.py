@@ -140,7 +140,7 @@ def test_ready_library_cards_and_world_heads_offer_a_saved_opening_picture(libra
     update_manifest(str(library), {"active_revision": "r0001"})
     head = _detail(library, {"part": ["head"]})
     picture = head["opening_picture"]
-    assert picture == f"/api/worlds/{library.name}/map-thumbnail?file=01_relief.png"
+    assert picture == f"/api/worlds/{library.name}/map-thumbnail?file=01_relief.png&opening=1"
     assert _detail(library, {})["opening_picture"] == picture
     assert manager.list_worlds()[0]["opening_picture"] == picture
     (library / "01_relief.png").unlink()

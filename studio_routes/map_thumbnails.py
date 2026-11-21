@@ -22,7 +22,7 @@ import os
 import re
 import tempfile
 
-from studio_routes.parsers import FileResponse, JsonResponse, RouteResponse, query_value
+from studio_routes.parsers import FileResponse, JsonResponse, RouteResponse, query_flag, query_value
 from studio_routes.world_read_common import Query
 from world.ui_text import Text, error_body
 from world.windows_safe import replace_file
@@ -30,6 +30,8 @@ from world.windows_safe import replace_file
 THUMB_DIR = ("previews", "maps")
 #: Twice the drawer's 80 px tile, so it stays sharp on a Retina screen.
 THUMB_SIZE = (160, 80)
+#: The saved relief shown full width while the interactive map opens.
+OPENING_SIZE = (640, 320)
 _VIEW_ID = re.compile(r"^[a-z0-9_]{1,64}$")
 _FILE_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,96}\.(?:png|webp|jpe?g)$")
 _REVISION = re.compile(r"^[0-9a-f]{1,40}$")
@@ -71,13 +73,13 @@ def _picture(world_dir: str, source: object):
     return Image.open(io.BytesIO(body))
 
 
-def _write_thumbnail(world_dir: str, source: object, target: str) -> None:
+def _write_thumbnail(world_dir: str, source: object, target: str, size: tuple[int, int]) -> None:
     from PIL import ImageOps
 
     folder = os.path.dirname(target)
     os.makedirs(folder, exist_ok=True)
     with _picture(world_dir, source) as image:
-        small = ImageOps.fit(image.convert("RGB"), THUMB_SIZE, method=3)
+        small = ImageOps.fit(image.convert("RGB"), size, method=3)
     # A temporary file of its own: a drawer and the palette may ask for the
     # same picture at once.
     descriptor, temporary = tempfile.mkstemp(prefix=".tmp-", suffix=".jpg", dir=folder)
@@ -92,16 +94,20 @@ def _write_thumbnail(world_dir: str, source: object, target: str) -> None:
 
 def get_map_thumbnail(_world_id: str, world_dir: str, query: Query,
                       _params: Mapping[str, str]) -> RouteResponse:
-    """One map of this world as a 160x80 JPEG, drawn once and kept."""
+    """A shelf thumbnail or the larger saved opening picture, drawn once."""
     found = _source(world_dir, query)
     if isinstance(found, JsonResponse):
         return found
     stem, revision, source = found
+    opening = query_flag(query, "opening", False) and os.path.isabs(source)
+    if opening:
+        stem = f"opening-{stem}"
+    size = OPENING_SIZE if opening else THUMB_SIZE
     folder = os.path.join(world_dir, *THUMB_DIR)
     target = os.path.join(folder, f"{stem}-{revision}.jpg")
     if not os.path.isfile(target):
         try:
-            _write_thumbnail(world_dir, source, target)
+            _write_thumbnail(world_dir, source, target, size)
         except FileNotFoundError as exc:
             return JsonResponse(error_body(exc), 404)
         except (OSError, KeyError, ValueError) as exc:

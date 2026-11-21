@@ -266,6 +266,10 @@
           const source = map.getAttribute('src') || '';
           if (map.naturalWidth > 0 && source.includes(`/worlds/${encodeURIComponent(world.id)}/`)) cancel();
         }, { signal: heard.signal });
+        document.addEventListener('cartovox:map-native-tiles-drawn', event => {
+          if (state.activeWorldId === world.id && state.activeLayer === event.detail.view
+              && map?.classList.contains('is-covered-fit-preview')) cancel();
+        }, { signal: heard.signal });
         image.fetchPriority = 'high';
         image.src = picture;
       }

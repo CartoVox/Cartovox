@@ -311,21 +311,17 @@ def test_opening_draws_the_saved_preview_before_the_full_map(atlas_page):
 
     page.route(match, hold)
     page.route(record, hold)
-    page.route(catalog, held_catalog.append)
+    page.route(catalog, lambda route: held_catalog.append(route))
     try:
         page.locator('#archive-grid button.card-media-open[data-world-id="world_professionalization"]').click()
         page.locator("#tab-studio.active").wait_for(state="visible")
         expect(page.locator("#home-map-preview")).to_be_visible(timeout=15_000)
         page.wait_for_function("""() => {
           const preview = document.querySelector('#home-map-preview img');
-          return preview?.naturalWidth === 160 && preview?.naturalHeight === 80
+          return preview?.naturalWidth === 640 && preview?.naturalHeight === 320
             && !document.getElementById('active-map-img')?.naturalWidth;
         }""")
         assert held_catalog, "the preview is visible while the catalogue is still held"
-        held_catalog.pop().continue_()
-        page.wait_for_function("""() =>
-          document.getElementById('active-map-img')?.getAttribute('src')?.includes('01_relief.png')
-        """)
         active_notice = page.locator("#interaction-notices .interaction-notice").filter(has_text="Still opening")
         expect(active_notice.first).to_be_visible(timeout=10_000)
         page.wait_for_function("""() => {

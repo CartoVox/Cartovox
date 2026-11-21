@@ -321,7 +321,8 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
             os.path.join(world_dir, "01_relief.png")):
         from urllib.parse import quote
         encoded = quote(world_id, safe="")
-        entry["opening_picture"] = f"/api/worlds/{encoded}/map-thumbnail?file=01_relief.png"
+        entry["opening_picture"] = (
+            f"/api/worlds/{encoded}/map-thumbnail?file=01_relief.png&opening=1")
     # What its continent and region maps take on disk, and the world with
     # them; None for a world with neither (world/storage.py).
     from .storage import map_disk_use, world_disk_use

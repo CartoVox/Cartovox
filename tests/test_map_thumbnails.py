@@ -36,6 +36,18 @@ def test_a_saved_sheet_is_shrunk_once_and_kept(tmp_path):
     assert again.cache_control == "private, no-cache"
 
 
+def test_the_saved_opening_picture_and_drawer_thumbnail_keep_separate_sizes(tmp_path):
+    source = tmp_path / "01_relief.png"
+    _png(source, (40, 120, 60))
+    query = {"file": [source.name]}
+    picture = map_thumbnails.get_map_thumbnail("w", str(tmp_path),
+                                             {**query, "opening": ["1"]}, {})
+    drawer = map_thumbnails.get_map_thumbnail("w", str(tmp_path), query, {})
+    with Image.open(picture.path) as opening_image, Image.open(drawer.path) as drawer_image:
+        assert opening_image.size == (640, 320)
+        assert drawer_image.size == (160, 80)
+
+
 def test_a_changed_sheet_makes_a_new_picture_and_drops_the_old(tmp_path):
     source = tmp_path / "01_relief.png"
     _png(source, (40, 120, 60))
