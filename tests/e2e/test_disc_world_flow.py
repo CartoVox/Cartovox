@@ -278,3 +278,15 @@ def _journey(atlas_page, monkeypatch):
         _stage_ready(page)
         assert page.evaluate("() => AtlasContinentMaps.instance.current()?.home === true")
         assert not starts
+
+
+@pytest.mark.viewports('desktop', reason='the Disc detail estimates use the same Create controls at every viewport')
+def test_disc_estimates_explain_tile_memory_and_procedural_detail(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_workspace('create', 'explorer')
+    page.get_by_role('button', name='A disc world').first.click()
+    page.locator('#disc-size-options input[value="3000km"]').check(force=True)
+    page.get_by_text('Peak memory depends on how many tiles are built together.', exact=False).wait_for(state='visible')
+    estimates = page.locator('#region-level-options .region-level-estimate')
+    for level in estimates.all():
+        level.filter(has_text='memory').wait_for(state='visible')
