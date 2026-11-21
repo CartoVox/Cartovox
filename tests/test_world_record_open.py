@@ -178,3 +178,17 @@ def test_saved_landmass_area_agrees_between_library_planet_and_world_facts(libra
     assert any(row["name"] == "Wide Land" and row["value"] == round(largest)
                for row in land["highlights"])
     assert [row["label"] for row in record["summary"]["landmasses"]] == [8, 1]
+
+
+def test_opening_catalogue_hint_does_not_start_building_the_full_catalogue(library):
+    from studio_routes.library import dispatch_library_route
+
+    warmed = []
+    context = {"reconcile": lambda *_: None, "warm_open": lambda *args: warmed.append(args)}
+    address = f"/api/worlds/{library.name}"
+    response = dispatch_library_route("GET", address, query={"part": ["head"], "maps": ["opening"]},
+                                      worlds_root=str(library.parent), context=context)
+    assert response.status == 200 and not warmed
+    response = dispatch_library_route("GET", address, query={"part": ["head"]},
+                                      worlds_root=str(library.parent), context=context)
+    assert response.status == 200 and len(warmed) == 1

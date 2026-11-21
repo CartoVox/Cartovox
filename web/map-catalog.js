@@ -553,7 +553,7 @@
       function handleCategoryClick(event) {
         const retry = event.target?.closest?.('[data-retry-map-catalog]');
         if (retry) {
-          loadMapCatalog();
+          loadMapCatalog(null, undefined, { keepCurrentDrawing: Boolean(state.mapCatalog.length) });
           return;
         }
         const button = event.target?.closest?.('.map-category-btn');
@@ -830,15 +830,20 @@
         state.mapDetailActiveScale = null;
         state.mapDetailActiveUrl = null;
         context.updateMapResolutionBadge?.(null);
-        if (options.retry && elements.mapCategoryBar) {
-          elements.mapCategoryBar.innerHTML = `
+        if (options.retry) offerCatalogueRetry(options);
+      }
+
+      function offerCatalogueRetry(options) {
+        const categories = elements.mapCategoryBar;
+        if (categories && !categories.querySelector?.('[data-retry-map-catalog]')) {
+          categories.insertAdjacentHTML('beforeend', `
             <button type="button" class="btn btn-ghost btn-sm"
-                    data-retry-map-catalog data-i18n="Retry maps">Retry maps</button>`;
-          context.announce?.(
-            'retrying', options.title || 'Saved maps are temporarily unavailable',
-            options.message || 'CartoVox could not reach the saved map catalogue.',
-            options.recovery || 'The map files remain on disk. Retry now, or restart CartoVox and open this world again.');
+                    data-retry-map-catalog data-i18n="Retry maps">Retry maps</button>`);
         }
+        context.announce?.(
+          'retrying', options.title || 'Saved maps are temporarily unavailable',
+          options.message || 'CartoVox could not reach the saved map catalogue.',
+          options.recovery || 'The map files remain on disk. Retry now, or restart CartoVox and open this world again.');
       }
 
       /* Essentials keeps the ten maps a world is actually read from. The
@@ -2022,7 +2027,9 @@
         }
       }
 
-      async function loadMapCatalog(openingCatalog = null, signal, { preserveCamera = true } = {}) {
+      async function loadMapCatalog(openingCatalog = null, signal, {
+        preserveCamera = true, keepCurrentDrawing = false, onOpening,
+      } = {}) {
         if (presentationPause && presentationPause.worldId !== state.activeWorldId) {
           releasePresentationDrawing();
         }
@@ -2078,16 +2085,23 @@
               catalog, leftOn || homeView || state.activeLayer) || {
               views: [], groups: [], selected: null,
             };
+            const previous = keepCurrentDrawing
+              ? state.mapCatalog.find(view => view.id === state.activeLayer) : null;
             state.mapCatalog = resolved.views;
             state.mapCatalogGroups = resolved.groups;
             const selected = resolved.selected;
+            if (catalog.record_part === 'opening') onOpening?.();
             if (!selected) {
               renderMapCatalog();
               return true;
             }
             state.activeMapGroup = selected.group;
             renderMapCatalog();
-            selectMapView(selected.id, { preserveCamera });
+            const sameDrawing = previous && previous.id === selected.id
+              && previous.url === selected.url && previous.projection?.id === selected.projection?.id
+              && previous.resolution?.tiles?.revision === selected.resolution?.tiles?.revision;
+            if (sameDrawing) selected._mapDetailWorldId = worldId;
+            else selectMapView(selected.id, { preserveCamera });
             return true;
           } catch (error) {
             lastError = error;
@@ -2102,7 +2116,7 @@
         context.logError?.(
           'Failed to load generated map catalogue:', lastError);
         const serviceResponded = Boolean(lastError?.serviceResponded);
-        clearMapCatalog(serviceResponded ? 'Maps unavailable' : 'Connection interrupted', {
+        const failure = {
           title: serviceResponded ? 'Saved maps could not be loaded' : null,
           message: serviceResponded
             ? t('CartoVox is running, but could not load the saved map list. {error}', { error: lastError.message })
@@ -2111,7 +2125,9 @@
             ? 'The map files remain on disk. Retry maps; if this continues, restart CartoVox and open this world again.'
             : null,
           retry: true,
-        });
+        };
+        if (keepCurrentDrawing) offerCatalogueRetry(failure);
+        else clearMapCatalog(serviceResponded ? 'Maps unavailable' : 'Connection interrupted', failure);
         return false;
       }
 

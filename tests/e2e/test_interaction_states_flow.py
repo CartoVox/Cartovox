@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from playwright.sync_api import expect
 
@@ -300,7 +302,7 @@ def test_opening_draws_the_saved_preview_before_the_full_map(atlas_page):
     holding = True
     match = "**/api/worlds/*/file/01_relief.png*"
     record = "**/api/worlds/world_professionalization"
-    catalog = "**/api/worlds/world_professionalization/maps"
+    catalog = re.compile(r"/api/worlds/world_professionalization/maps(?:\?part=opening)?$")
     held_catalog = []
 
     def hold(route):
@@ -309,9 +311,15 @@ def test_opening_draws_the_saved_preview_before_the_full_map(atlas_page):
         else:
             route.continue_()
 
+    def hold_catalog(route):
+        if holding:
+            held_catalog.append(route)
+        else:
+            route.continue_()
+
     page.route(match, hold)
     page.route(record, hold)
-    page.route(catalog, lambda route: held_catalog.append(route))
+    page.route(catalog, hold_catalog)
     try:
         page.locator('#archive-grid button.card-media-open[data-world-id="world_professionalization"]').click()
         page.locator("#tab-studio.active").wait_for(state="visible")

@@ -369,7 +369,7 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
         world["generator"] = world_generator_notice(world_dir)
         # The server reads ahead what the open asks for next (warm_open).
         warm = context.get("warm_open")
-        if warm is not None:
+        if warm is not None and query_value(query, "maps", "") != "opening":
             warm(world_id, world_dir)
         return JsonResponse(world)
     world["config_migration"] = _config_migration_note(world_dir)

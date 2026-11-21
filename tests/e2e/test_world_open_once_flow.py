@@ -25,7 +25,7 @@ def test_resume_while_the_app_reopens_the_world_shows_one_notice(atlas_page):
         heads.append(route.request.url)
         held.append(route)
 
-    page.route(detail_url + "?part=head", slow_detail)
+    page.route(detail_url + "?part=head*", slow_detail)
     atlas_page.reload(wait_for_settled=False)
     # The app is reopening the world on its own; Resume asks for it again.
     resume = page.locator(f'[data-ui-action="open-world"][data-world-id="{world_id}"]').first

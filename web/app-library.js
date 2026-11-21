@@ -308,9 +308,9 @@
             signal.addEventListener('abort', dashboardReady, { once: true });
           }
           try {
-            if (listed?.opening_picture && (options.fresh ?? state.activeWorldId !== worldId)) {
-              showOpeningPicture(listed, signal);
-            }
+            const fastOpening = Boolean(listed?.opening_picture
+              && (options.fresh ?? state.activeWorldId !== worldId));
+            if (fastOpening) showOpeningPicture(listed, signal);
             // The head of the world's record is asked for while its
             // workspace's scripts load: neither waits on the other, and the
             // first open of a session spent both in turn. The whole record
@@ -319,16 +319,16 @@
             // shown (wholeRecord).
             // Both go first to the next free connection: the browser gives the
             // server six, and a world still filling its panels can hold them.
-            const detail = fetch(`/api/worlds/${encodeURIComponent(worldId)}?part=head`, { priority: 'high', signal });
+            const headPart = fastOpening ? 'head&maps=opening' : 'head';
+            const detail = fetch(`/api/worlds/${encodeURIComponent(worldId)}?part=${headPart}`,
+              { priority: 'high', signal });
             detail.catch(() => {});
-            // The map catalogue is read beside the head and scripts, so the
-            // first sheet can be chosen the moment they land. Asked for after
-            // the head, the measurements and the Create sheet's schema, it
-            // was the fifth server answer in a row before the picture, and
-            // each one waits its turn while another world's panels or plate
-            // drawing hold the server: 2.43 s from a Library card (re-audit 2).
-            const openingCatalog = fetch(`/api/worlds/${encodeURIComponent(worldId)}/maps`,
-              { cache: 'no-store', priority: 'high', signal });
+            // A cold globe can read the real opening view first. A kept
+            // catalogue or a different saved home comes back in full.
+            const catalogueOptions = { cache: 'no-store', priority: 'high', signal };
+            const openingCatalog = fastOpening
+              ? fetch(`/api/worlds/${encodeURIComponent(worldId)}/maps?part=opening`, catalogueOptions)
+              : fetch(`/api/worlds/${encodeURIComponent(worldId)}/maps`, catalogueOptions);
             openingCatalog.catch(() => {});
             await services.workspaceAssets.ensure('world');
             if (signal.aborted) return;
@@ -446,16 +446,22 @@
             const showingPreview = fresh && Boolean(world.opening_picture);
             if (showingPreview) await showMapWorkspace();
             if (signal.aborted) return;
-            await actions.loadMapCatalog(openingCatalog, signal, { preserveCamera: !fresh });
+            let readOpening = false;
+            await actions.loadMapCatalog(openingCatalog, signal, {
+              preserveCamera: !fresh,
+              onOpening: () => { readOpening = true; },
+            });
             if (signal.aborted) return;
             if (!showingPreview) await showMapWorkspace();
             // The map picture first. Asked for beside the panels' reads it
             // waited on them: a Full world's first map took 6-11 s cold.
             await mapPictureShown(world.id, 2500, signal);
             if (signal.aborted) return;
+            const fullCatalogue = readOpening
+              ? actions.loadMapCatalog(null, signal, { keepCurrentDrawing: true }) : null;
             const whole = wholeRecord(world, signal).finally(mapShown);
             [world] = await Promise.all([
-              whole, actions.loadSettingsSchema({ reset: true, signal }), measurementsRead,
+              whole, actions.loadSettingsSchema({ reset: true, signal }), measurementsRead, fullCatalogue,
             ]);
             if (signal.aborted) return;
             if (flatWorld) {

@@ -250,6 +250,35 @@ def test_a_late_catalog_response_cannot_replace_the_new_world():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_full_catalogue_keeps_the_first_drawing_and_author_camera():
+    result = _run("""
+      const state = {...baseState};
+      const row = {id:'relief', title:'Relief', group:'terrain', available:true, url:'/relief.png',
+        layout:'world-map', projection:{id:'equirectangular'}, resolution:{tiles:{revision:'paint-1'}}};
+      const groups = [{id:'terrain',title:'Terrain'}];
+      const full = {views:[row,{...row,id:'biomes',url:'/biomes.png'}],groups};
+      const response = data => ({ok:true, text:async()=>JSON.stringify(data)});
+      const opened = response({views:[row],groups,record_part:'opening'});
+      let opening = 0;
+      let drawings = 0;
+      const controller = mapCatalog.create({document,window:windowTarget,state,elements,
+        mapWorkspace, fetch:async()=>response(full), requestAnimationFrame:()=>{},
+        requestMapDetail:()=>drawings++});
+      controller.init();
+      (async () => {
+        await controller.loadMapCatalog(Promise.resolve(opened), undefined, {onOpening:()=>opening++});
+        state.mapZoom = 3;
+        state.mapPan = {x:38,y:10};
+        await controller.loadMapCatalog(null, undefined, {keepCurrentDrawing:true});
+        process.stdout.write(JSON.stringify({opening, drawings, zoom:state.mapZoom, pan:state.mapPan,
+          source:image.src, views:state.mapCatalog.map(view=>view.id)}));
+      })();
+    """)
+    assert result == {"opening": 1, "drawings": 1, "zoom": 3, "pan": {"x": 38, "y": 10},
+                      "source": "/relief.png", "views": ["relief", "biomes"]}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 @pytest.mark.parametrize("failure", ["http", "invalid_json", "network"])
 def test_catalog_errors_distinguish_server_responses_from_lost_connections(failure):
     result = _run("""
