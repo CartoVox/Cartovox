@@ -1,0 +1,236 @@
+"""Local preferences and background work for signed desktop updates."""
+
+from __future__ import annotations
+
+import http.client
+import logging
+import math
+import platform
+from pathlib import Path
+import sys
+import threading
+import time
+
+from desktop.update_install import InstallPlan, mac_bundle
+from desktop.update_manifest import (
+    PROOF_RELEASE_ORIGIN, ReleaseSource, UpdateError, download, read_release, verify_asset, version_parts,
+)
+from desktop.version import APP_VERSION
+from world.manifest import atomic_write_json, read_json
+from world.ui_text import Text
+
+
+CHECK_INTERVAL = 24 * 60 * 60
+
+
+def platform_asset(system=None, machine=None, executable=None):
+    system = system or sys.platform
+    machine = (machine or platform.machine()).lower()
+    if system == "darwin" and machine in {"arm64", "aarch64"}:
+        return "macos-arm64-update"
+    if machine in {"x86_64", "amd64"}:
+        if system == "win32":
+            return "windows-x64"
+        if system.startswith("linux"):
+            where = Path(executable or sys.executable)
+            return "linux-x64-deb" if where.is_relative_to("/opt/cartovox") else "linux-x64-portable"
+    return None
+
+
+class DesktopUpdates:
+    def __init__(self, data_dir, *, idle, version=APP_VERSION, asset_key=None, source=None):
+        self.data_dir = Path(data_dir).absolute()
+        self.folder = self.data_dir / "updates"
+        self.asset_key = asset_key or platform_asset()
+        self.idle = idle
+        self.version = version
+        self.source = source or ReleaseSource(PROOF_RELEASE_ORIGIN)
+        self.lock = threading.RLock()
+        loaded = read_json(self.folder / "preferences.json", {}) or {}
+        self.prefs = loaded if isinstance(loaded, dict) else {}
+        self.release = None
+        self.archive = None
+        self.phase = "idle"
+        self.manual = False
+        self.received = 0
+        self.message = None
+        self.cancel_wait = threading.Event()
+        failure_path = self.folder / "failed.json"
+        if read_json(failure_path, {}) == {"version": version}:
+            self.phase = "error"
+            self.message = Text("The update did not finish. CartoVox reopened the previous version.")
+            self.prefs = {**self.prefs, "checked_at": time.time()}
+            failure_path.unlink(missing_ok=True)
+
+    @property
+    def automatic(self):
+        return self.prefs.get("automatic") is not False
+
+    @property
+    def can_restart(self):
+        return (self.release is not None and self.asset_key in {"macos-arm64-update", "windows-x64"}
+                and version_parts(self.version) >= version_parts(self.release.minimum_version))
+
+    def snapshot(self):
+        with self.lock:
+            release = self.release
+            asset = release.assets[self.asset_key] if release else None
+            return {
+                "available": self.asset_key is not None, "automatic": self.automatic,
+                "phase": self.phase, "manual": self.manual, "running_version": self.version,
+                "version": release.version if release else None,
+                "received": self.received, "size": asset.size if asset else 0,
+                "can_restart": self.can_restart, "message": self.message.message() if self.message else None,
+                "downloaded": self.archive is not None,
+                "can_download": self.asset_key not in {"macos-arm64-update", "windows-x64"} or self.can_restart,
+            }
+
+    def _save(self, **changes):
+        self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if self.folder.is_symlink():
+            raise OSError("The updates directory is a symbolic link")
+        updated = {**self.prefs, **changes}
+        atomic_write_json(self.folder / "preferences.json", updated)
+        self.prefs = updated
+
+    def set_automatic(self, enabled):
+        with self.lock:
+            self._save(automatic=enabled is True)
+            return self.snapshot()
+
+    def check(self, *, manual=False):
+        with self.lock:
+            if self.asset_key is None or self.phase in {"checking", "waiting", "downloading", "saving", "closing"}:
+                return self.snapshot()
+            last = self.prefs.get("checked_at")
+            now = time.time()
+            recent = (type(last) in {int, float} and math.isfinite(last) and 0 <= now - last < CHECK_INTERVAL)
+            if not manual and (not self.automatic or recent):
+                return self.snapshot()
+            self._save(checked_at=now)
+            self.release = self.archive = None
+            self.phase, self.manual, self.message = "checking", manual, None
+            threading.Thread(target=self._check, args=(manual,), daemon=True, name="cartovox-update-check").start()
+            return self.snapshot()
+
+    def _check(self, manual):
+        phase, release, message = "idle", None, None
+        try:
+            candidate = read_release(self.source)
+            if version_parts(candidate.version) > version_parts(self.version):
+                skipped = candidate.version == self.prefs.get("skipped")
+                if not skipped or manual:
+                    phase, release = "offer", candidate
+            elif manual:
+                phase = "current"
+        except UpdateError as exc:
+            logging.getLogger("cartovox.desktop").warning("Update announcement refused: %s", exc)
+            if manual:
+                phase, message = "error", exc.args[0]
+        except (ImportError, OSError, http.client.HTTPException):
+            if manual:
+                phase, message = "error", Text("CartoVox could not check for updates. Try again later.")
+        with self.lock:
+            if manual or self.automatic:
+                self.phase, self.release, self.message = phase, release, message
+            else:
+                self.phase = "idle"
+
+    def dismiss(self, *, skip=False):
+        with self.lock:
+            if self.release and self.phase in {"offer", "error", "ready"}:
+                if skip:
+                    self._save(skipped=self.release.version)
+                self.phase = "idle"
+                self.release = self.archive = None
+                self.message = None
+            return self.snapshot()
+
+    def cancel_waiting(self):
+        with self.lock:
+            if self.phase == "waiting":
+                self.cancel_wait.set()
+        return self.snapshot()
+
+    def begin_download(self):
+        with self.lock:
+            if self.release is None or self.phase not in {"offer", "error"}:
+                return self.snapshot()
+            if not self.can_restart and self.asset_key in {"macos-arm64-update", "windows-x64"}:
+                self.message = Text("Install this update from the release page.")
+                self.phase = "error"
+                return self.snapshot()
+            if self.asset_key == "macos-arm64-update":
+                try:
+                    mac_bundle(sys.executable)
+                except UpdateError as exc:
+                    self.phase, self.message = "error", exc.args[0]
+                    return self.snapshot()
+            self.phase, self.message, self.received = "waiting", None, 0
+            self.cancel_wait.clear()
+            threading.Thread(target=self._download, args=(self.release,), daemon=True,
+                             name="cartovox-update-download").start()
+            return self.snapshot()
+
+    def _progress(self, received):
+        with self.lock:
+            self.received = received
+
+    def _download(self, release):
+        try:
+            while not self.idle():
+                if self.cancel_wait.wait(0.5):
+                    with self.lock:
+                        self.phase = "offer"
+                    return
+            with self.lock:
+                if self.cancel_wait.is_set():
+                    self.phase = "offer"
+                    return
+                self.phase = "downloading"
+            folder = self.folder / release.version
+            if self.folder.is_symlink() or folder.is_symlink():
+                raise OSError("The updates directory is a symbolic link")
+            archive = download(self.source, release.assets[self.asset_key], folder, progress=self._progress)
+            with self.lock:
+                self.archive, self.phase = archive, "ready"
+        except UpdateError as exc:
+            with self.lock:
+                self.phase, self.message = "error", exc.args[0]
+        except (OSError, http.client.HTTPException):
+            with self.lock:
+                self.phase = "error"
+                self.message = Text("The download was interrupted. Try again to continue.")
+
+    def request_restart(self):
+        with self.lock:
+            if self.phase != "ready" or not self.can_restart or self.archive is None:
+                return False
+            self.phase, self.message = "saving", None
+            return True
+
+    def install_plan(self):
+        with self.lock:
+            if self.phase != "saving":
+                return None
+            if not self.idle():
+                self.phase = "ready"
+                self.message = Text("CartoVox will wait for your current work to finish.")
+                return None
+            try:
+                verify_asset(self.archive, self.release.assets[self.asset_key])
+            except UpdateError as exc:
+                self.phase, self.message, self.archive = "error", exc.args[0], None
+                return None
+            self.phase, self.message = "closing", None
+            return InstallPlan(self.archive, self.release, self.source, self.data_dir)
+
+    def stay_open(self):
+        with self.lock:
+            self.phase = "ready"
+            self.message = Text("Finish or save your work before restarting to update.")
+
+    def action_failed(self):
+        with self.lock:
+            self.message = Text("CartoVox could not complete the update action. Try again.")
+            return self.snapshot()

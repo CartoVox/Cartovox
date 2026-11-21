@@ -143,8 +143,8 @@ def test_the_eula_prohibits_reuse_and_resale_explicitly():
 
 def test_the_eula_explains_local_work_and_user_initiated_sharing():
     text = collapsed(eula_markdown()).lower()
-    for phrase in ("cartovox never sends anything on its own",
-                   "anything you type stay on your computer",
+    for phrase in ("anything you type stay on your computer", "at most once a day",
+                   "turn off automatic checks in app settings",
                    "export local diagnostics", "start a player view",
                    "delta has ended"):
         assert phrase in text, phrase

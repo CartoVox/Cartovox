@@ -38,6 +38,8 @@ WINDOWS_VERSION = DESKTOP / ".build" / "windows_version_info.txt"
 MACOS_CODESIGN_IDENTITY = os.environ.get("ATLAS_MACOS_CODESIGN_IDENTITY") or None
 PLATFORM_IMPORTS = ["webview.platforms.qt"] if IS_LINUX else []
 PLATFORM_DATA = copy_metadata("uharfbuzz") + copy_metadata("python-bidi")
+for dependency in ("cryptography", "cffi", "pycparser"):
+    PLATFORM_DATA += copy_metadata(dependency)
 PLATFORM_DATA.append((str(DESKTOP / "legal" / "contextual" / "*.txt"), "third-party-licenses/contextual"))
 # The example world, built and packed by the freeze (build.py
 # build_example_archive, tools/build_example_world.py): a newcomer opens it in

@@ -311,10 +311,10 @@ def test_ctrl_or_cmd_plus_minus_and_zero_zoom_the_page_and_the_palette_lists_the
       const listeners = {};
       const win = {
         navigator: { platform: 'Win32' }, setInterval: () => 0, clearInterval() {},
-        setTimeout: (fn) => fn(), addEventListener: (type, fn) => { listeners[type] = fn; },
+        setTimeout: (fn) => fn(), clearTimeout() {}, addEventListener: (type, fn) => { listeners[type] = fn; },
         removeEventListener() {},
       };
-      const doc = { getElementById: () => null, body: null };
+      const doc = { getElementById: () => null, body: null, addEventListener() {} };
       const call = (name, arg) => { calls.push([name, arg ?? null]); return Promise.resolve({}); };
       const made = shell.create({ document: doc, window: win, call });
       made.start();

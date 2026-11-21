@@ -34,6 +34,8 @@ from desktop.lifecycle import (
 from desktop.downloads import install as install_save_dialogs
 from desktop import app_menu, startup_watch, window_geometry
 from desktop.shell import Handoff, project_paths
+from desktop.update_install import APPLY_FLAG, apply_mac_update, start_handoff
+from desktop.update_manifest import PROOF_RELEASE_ORIGIN, ReleaseSource
 from desktop.licence_gate import (
     eula_text,
     licence_accepted,
@@ -484,7 +486,7 @@ _AUTHOR_DOCUMENT_FLUSH = (
 )
 
 
-def _close_with_saved_tracing(window, session: DesktopSession) -> bool:
+def _close_with_saved_tracing(window, session: DesktopSession, *, updater=None) -> bool:
     """The window's closing handler: hold the close, then decide off the UI thread.
 
     Nothing here may block or open a dialog. Cocoa waits for this handler on
@@ -499,24 +501,35 @@ def _close_with_saved_tracing(window, session: DesktopSession) -> bool:
         return True
     if getattr(window, '_atlas_close_pending', False):
         return False
+    if updater is not None and not updater.request_restart():
+        return False
     window._atlas_close_pending = True
     threading.Thread(target=_close_when_confirmed, args=(window, session),
+                     kwargs={"updater": updater} if updater is not None else {},
                      name='cartovox-close', daemon=True).start()
     return False
 
 
-def _close_when_confirmed(window, session: DesktopSession) -> None:
+def _close_when_confirmed(window, session: DesktopSession, *, updater=None) -> None:
     """Ask about running builds first, then save author documents, then close."""
     log = logging.getLogger(LOGGER_NAME)
     try:
         table_window = getattr(window, '_cartovox_tabletop', False)
-        if not table_window and not _confirm_close_if_busy(window, session):
+        if updater is None and not table_window and not _confirm_close_if_busy(window, session):
             return
         loaded = getattr(getattr(window, 'events', None), 'loaded', None)
         saved = loaded is None or not loaded.is_set() or _author_documents_saved(window)
         if not table_window:
             saved = _open_tables_saved(window) and saved
-        if not saved and not window.create_confirmation_dialog(
+        if updater is not None:
+            if not saved:
+                updater.stay_open()
+                return
+            plan = updater.install_plan()
+            if plan is None:
+                return
+            window._cartovox_update_plan = plan
+        elif not saved and not window.create_confirmation_dialog(
                 'Authoring changes have not been saved',
                 'CartoVox could not confirm that all drawing, writing, tracing, map or tabletop '
                 'edits were saved. Cancel to stay open: save or cancel any open naming form, wait '
@@ -528,6 +541,10 @@ def _close_when_confirmed(window, session: DesktopSession) -> None:
     except Exception:
         window._atlas_close_ready = False
         log.exception('Could not close the window cleanly')
+        if updater is not None:
+            window._cartovox_update_plan = None
+            updater.stay_open()
+            return
         try:
             if window.create_confirmation_dialog(
                     'CartoVox could not check before closing',
@@ -622,7 +639,7 @@ class DesktopShell:
         # Tokens an earlier run handed out are never imported now.
         api._opened_files.clear()
         if menu_bar is None and app_menu.supported(self.platform):
-            menu_bar = app_menu.MacMenuBar(self.dispatch)
+            menu_bar = app_menu.MacMenuBar(self.dispatch, updates=api._updates is not None)
         self.menu_bar = menu_bar
         api._shell_update = self.update_menu
         api._zoom = self.zoom_page
@@ -878,6 +895,11 @@ def main() -> int:
         return run_server_worker()
     _linux_qt_environment()
     session = DesktopSession()
+    if sys.argv[1:2] == [APPLY_FLAG]:
+        if sys.platform != "darwin" or not getattr(sys, "frozen", False) or len(sys.argv) != 3:
+            return 2
+        configure_logging(session.app_data_dir / "logs", filename="updates.log")
+        return apply_mac_update(sys.argv[2], session.app_data_dir, ReleaseSource(PROOF_RELEASE_ORIGIN))
     smoke_seconds = _smoke_test_seconds()
     if smoke_seconds is not None:
         try:
@@ -996,6 +1018,9 @@ def main() -> int:
         window.events.closing += lambda: _close_with_saved_tracing(window, session)
         # The title screen's Quit takes the same road as the close button.
         desktop_api._close_window = lambda: _close_with_saved_tracing(window, session)
+        if desktop_api._updates is not None:
+            desktop_api._request_update_close = lambda: _close_with_saved_tracing(
+                window, session, updater=desktop_api._updates)
         # The page names the open world in the title bar (atlas-command.js).
         desktop_api._set_title = lambda text: window.set_title(
             f"{text} — {WINDOW_TITLE}" if text else WINDOW_TITLE)
@@ -1026,6 +1051,10 @@ def main() -> int:
             storage_path=str(session.webview_storage_dir),
             **_webview_start_options(),
         )
+        plan = getattr(window, "_cartovox_update_plan", None)
+        if plan is not None:
+            session.stop()
+            start_handoff(plan)
         return 0
     except BaseException as exc:
         logging.getLogger(LOGGER_NAME).exception("Native window failed")

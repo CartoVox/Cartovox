@@ -78,8 +78,9 @@
           const name = info.name || 'CartoVox';
           const release = String(info.release || info.version || '');
           const title = release.startsWith(name) ? release : `${name} ${release}`;
+          const version = info.version && !title.endsWith(info.version) ? ` (${info.version})` : '';
           elements.desktopBuildSummary.textContent =
-            `${title} · ${info.platform || t('desktop')} ${info.architecture || ''} · ${mode}`;
+            `${title}${version} · ${info.platform || t('desktop')} ${info.architecture || ''} · ${mode}`;
         }
         if (elements.desktopWorldCount) {
           const count = Number(info.world_count || 0);
@@ -208,8 +209,7 @@
             : (result?.error || t('Could not open the Discord invite.')), !result?.ok);
         };
         listen(elements.btnDesktopFeedback, 'click', openDiscord(setDesktopSupportStatus));
-        // Updates are announced on Discord rather than polled for, so the
-        // Updates row opens the same one fixed invite the bug button uses.
+        // Source launchers still link to the release announcements on Discord.
         listen(elements.btnDesktopUpdatesDiscord, 'click', openDiscord(setDesktopUpdateSummary));
       }
 

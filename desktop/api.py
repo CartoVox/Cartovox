@@ -27,6 +27,8 @@ from desktop import app_menu
 from desktop.licence_gate import signature_summary
 from desktop.lifecycle import DesktopSession, LOGGER_NAME
 from desktop.shell import OpenedFiles
+from desktop.update_install import mark_launched
+from desktop.updates import DesktopUpdates, platform_asset
 from desktop.version import APP_DISPLAY_NAME, APP_VERSION, RELEASE_NAME
 from world.import_limits import import_limit
 from world.paths import (
@@ -38,10 +40,7 @@ PathOpener = Callable[[Path], None]
 UrlOpener = Callable[[str], bool]
 FolderPicker = Callable[[], Optional[Path]]
 WindowOpener = Callable[[str, str], None]
-# Beta support is the Discord server and nothing else: one place testers are
-# actually read, rather than an issue tracker nobody watches.  It is also where
-# new builds are announced and shared, so CartoVox never has to poll a release
-# feed of its own.
+# Discord is the support channel. The signed release feed is separate.
 FEEDBACK_URL = "https://discord.gg/Y5aRPkk8g2"
 
 
@@ -100,6 +99,10 @@ class DesktopApi:
         # The window's own close path (desktop/launcher.py), handed over once
         # the window exists. Private, so pywebview does not expose it.
         self._close_window: Optional[Callable[[], object]] = None
+        self._request_update_close: Optional[Callable[[], object]] = None
+        self._updates = (DesktopUpdates(session.app_data_dir, idle=self._update_idle)
+                         if getattr(sys, "frozen", False) and platform_asset() else None)
+        self._updates_started = False
         # The window's set_title, handed over with it; private for the same reason.
         self._set_title: Optional[Callable[[str], object]] = None
         # Project files the system asked the app to open, waiting for the page.
@@ -228,6 +231,53 @@ class DesktopApi:
                 "Could not open feedback page: %s", exc
             )
             return {"ok": False, "error": str(exc)}
+
+    def _update_idle(self) -> bool:
+        return self._session.running and self._session.active_jobs() == []
+
+    def _start_updates(self) -> None:
+        if self._updates is None or not self._session.running or self._updates_started:
+            return
+        self._updates_started = True
+        try:
+            mark_launched(self._session.app_data_dir)
+            self._updates.check()
+        except OSError:
+            logging.getLogger(LOGGER_NAME).exception("Could not initialise desktop updates")
+
+    def update_status(self) -> dict:
+        """The dashboard has opened. Return local preferences and update progress."""
+        self._start_updates()
+        return ({"available": False} if self._updates is None or not self._updates_started
+                else self._updates.snapshot())
+
+    def update_action(self, action: str, automatic: bool = False) -> dict:
+        """Only named update actions are exposed. URLs and paths come from verified releases."""
+        updater = self._updates
+        if updater is None or not self._updates_started:
+            return {"available": False}
+        try:
+            if action == "check":
+                return updater.check(manual=True)
+            if action == "automatic":
+                return updater.set_automatic(automatic)
+            if action in {"later", "skip"}:
+                return updater.dismiss(skip=action == "skip")
+            if action == "download":
+                return updater.begin_download()
+            if action == "cancel":
+                return updater.cancel_waiting()
+            release, archive = updater.release, updater.archive
+            if action == "notes" and release and not self._url_opener(release.notes_url):
+                return updater.action_failed()
+            if action == "reveal" and archive:
+                self._path_opener(archive.parent)
+            if action == "restart" and self._request_update_close:
+                self._request_update_close()
+        except (OSError, RuntimeError):
+            logging.getLogger(LOGGER_NAME).exception("Could not complete desktop update action %s", action)
+            return updater.action_failed()
+        return updater.snapshot()
 
     def quit_app(self) -> dict:
         """Close CartoVox as its close button does: running builds and unsaved

@@ -1,0 +1,128 @@
+"""Prepare the signed GitHub release assets. Only the owner runs --publish."""
+
+from __future__ import annotations
+
+import argparse
+import base64
+from datetime import date
+import hashlib
+import json
+from pathlib import Path
+import plistlib
+import shutil
+import stat
+import subprocess
+import sys
+
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from desktop.update_manifest import (
+    ASSET_SUFFIXES, MANIFEST_NAME, PUBLIC_KEY, REPOSITORY, ReleaseSource, signed_bytes,
+    verify_manifest, version_parts,
+)
+from desktop.version import APP_BUNDLE_ID, APP_VERSION
+
+
+def _read_key():
+    from cryptography.hazmat.primitives.serialization import load_pem_private_key
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    path = Path.home() / ".config" / "cartovox" / "update-signing" / "cartovox-ed25519.pem"
+    if path.is_symlink() or not path.is_file() or stat.S_IMODE(path.stat().st_mode) != 0o600:
+        raise ValueError("The local signing key must be a regular file with mode 0600.")
+    key = load_pem_private_key(path.read_bytes(), password=None)
+    if not isinstance(key, Ed25519PrivateKey) or key.public_key().public_bytes_raw() != PUBLIC_KEY:
+        raise ValueError("The local signing key does not match CartoVox's public key.")
+    return key
+
+
+def sign_release(version, minimum, published, assets, key, source=ReleaseSource()):
+    rows = {}
+    for platform, file in assets.items():
+        with file.open("rb") as stream:
+            rows[platform] = {
+                "name": file.name, "url": source.asset_url(version, file.name),
+                "size": file.stat().st_size,
+                "sha256": hashlib.file_digest(stream, "sha256").hexdigest(),
+            }
+    payload = {
+        "schema": 1, "version": version, "minimum_version": minimum,
+        "date": published, "notes_url": source.notes_url(version), "assets": rows,
+    }
+    signature = key.sign(signed_bytes(payload))
+    wire = json.dumps({"release": payload, "signature": base64.b64encode(signature).decode("ascii")},
+                      ensure_ascii=False, indent=2).encode("utf-8") + b"\n"
+    verify_manifest(wire, source, key.public_key().public_bytes_raw())
+    return wire
+
+
+def _zip_app(app, output, version):
+    with (app / "Contents" / "Info.plist").open("rb") as stream:
+        info = plistlib.load(stream)
+    if info.get("CFBundleIdentifier") != APP_BUNDLE_ID or info.get("CFBundleShortVersionString") != version:
+        raise ValueError("The Mac application must be built for this CartoVox release.")
+    subprocess.run(["/usr/bin/ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", str(app), str(output)],
+                   check=True)
+
+
+def prepare(args):
+    version_parts(args.version)
+    version_parts(args.minimum_version)
+    key = _read_key()
+    supplied = {
+        "macos-arm64": args.mac_dmg, "windows-x64": args.windows,
+        "linux-x64-deb": args.linux_deb, "linux-x64-portable": args.linux_portable,
+    }
+    for target, path in supplied.items():
+        if not path.is_file() or not path.name.endswith(ASSET_SUFFIXES[target]):
+            raise ValueError(f"Choose the release file for {target}.")
+    if len({file.name for file in supplied.values()}) != len(supplied):
+        raise ValueError("Every release file needs a distinct filename.")
+    args.output.mkdir(parents=True)
+    assets = {}
+    for target, file in supplied.items():
+        assets[target] = args.output / file.name
+        shutil.copyfile(file, assets[target])
+    zip_path = args.output / f"CartoVox-{args.version}-macOS-arm64-update.zip"
+    _zip_app(args.mac_app, zip_path, args.version)
+    assets["macos-arm64-update"] = zip_path
+    manifest = args.output / MANIFEST_NAME
+    wire = sign_release(args.version, args.minimum_version, args.date, assets, key)
+    manifest.write_bytes(wire)
+    release = verify_manifest(wire, ReleaseSource(), PUBLIC_KEY)
+    checksums = args.output / "SHA256SUMS.txt"
+    checksums.write_text(
+        "".join(f"{asset.sha256}  {asset.name}\n" for asset in sorted(release.assets.values(), key=lambda row: row.name))
+        + f"{hashlib.sha256(wire).hexdigest()}  {manifest.name}\n", encoding="ascii",
+    )
+    return [*assets.values(), checksums, manifest]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", default=APP_VERSION)
+    parser.add_argument("--minimum-version", default="1.0.0")
+    parser.add_argument("--date", default=date.today().isoformat())
+    parser.add_argument("--output", required=True, type=Path)
+    for argument in ("mac-app", "mac-dmg", "windows", "linux-deb", "linux-portable"):
+        parser.add_argument(f"--{argument}", required=True, type=Path)
+    parser.add_argument("--notes", type=Path)
+    parser.add_argument("--publish", action="store_true")
+    args = parser.parse_args(argv)
+    if args.publish and (args.notes is None or not args.notes.is_file()):
+        parser.error("--publish requires a release notes file")
+    try:
+        assets = prepare(args)
+        if args.publish:
+            subprocess.run(["gh", "release", "create", f"v{args.version}", *(str(file) for file in assets),
+                            "--repo", REPOSITORY, "--title", f"CartoVox {args.version}",
+                            "--notes-file", str(args.notes)], check=True)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        parser.exit(1, f"{exc}\n")
+    print(f"Prepared signed CartoVox {args.version} assets in {args.output}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

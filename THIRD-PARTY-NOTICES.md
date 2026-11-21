@@ -63,6 +63,7 @@ relicense, or sublicense any of them.
 | python-bidi (unmodified library) | 0.6.11 (pinned) | LGPL-3.0-or-later; embedded Rust components retain their own notices | `_internal/python_bidi*dist-info/licenses/` |
 | pypdf | 6.20 or later within 6.x (6.20.1 in the build inputs) | BSD-3-Clause | `_internal/pypdf/` |
 | pywebview | 5.4–6.x (6.2.1 in the build inputs) | BSD-3-Clause | `_internal/webview/` |
+| cryptography | 50.0.2 (pinned) | Apache-2.0 or BSD-3-Clause | `_internal/cryptography*dist-info/licenses/` |
 | pywinrt: winrt-runtime, winrt-Windows.Media.Ocr, winrt-Windows.Graphics.Imaging, winrt-Windows.Storage.Streams, winrt-Windows.Globalization, winrt-Windows.Foundation, winrt-Windows.Foundation.Collections | 3.2.1 (pinned), Windows builds only | MIT (Copyright (c) Microsoft Corporation; Copyright (c) 2021-2025 David Lechner) | `_internal/winrt/` |
 | typing_extensions (required by winrt-runtime) | 4.12 or later, Windows builds only | PSF-2.0 | `_internal/` |
 | CPython standard library | 3.14 (3.14.8 in the build inputs) | PSF-2.0 | `_internal/` |
@@ -120,7 +121,7 @@ distribution metadata where the packager keeps it.
 | proxy_tools | 0.1.0 | MIT | pywebview |
 | PyObjC (core, Cocoa, Quartz, Security, UniformTypeIdentifiers, WebKit) | 12.2.2, macOS builds only | MIT | pywebview |
 | pythonnet and clr-loader | 3.2.1 and 0.3.1, Windows builds only | MIT | pywebview |
-| cffi and pycparser | 2.1.1 and 3.11, Windows builds only | MIT and BSD-3-Clause | clr-loader |
+| cffi and pycparser | 2.1.1 and 3.11 | MIT and BSD-3-Clause | cryptography and clr-loader |
 | QtPy | 2.4.3, Linux builds only | MIT | pywebview |
 
 ### 2.4 The application launcher

@@ -1061,17 +1061,15 @@ class DataPrivacyAndSupportTests(unittest.TestCase):
         self.assertIn("detail.textContent = String(value)", block)
         self.assertNotIn("innerHTML", block)
 
-    def test_the_privacy_statement_claims_no_request_and_the_code_makes_none(self):
+    def test_the_privacy_statement_identifies_the_optional_update_check(self):
         panel = self.index[self.index.index('data-settings-panel="data"'):]
         panel = panel[:panel.index("</section>")]
-        self.assertIn("CartoVox never sends anything. Your worlds stay on this computer.", panel)
+        self.assertIn("CartoVox never sends anything about you. It only checks for new versions, and you can turn that off.", panel)
         self.assertNotIn("settings-usage-report", panel)
         self.assertNotIn("access code", panel)
         self.assertNotIn("Delta", panel)
-        # A claim this strong is checked against the code, not trusted. The
-        # daily update check was the last request CartoVox made on its own, so
-        # every remaining call must address the loopback server it started
-        # itself -- never a literal remote host.
+        # Native session probes are loopback. The optional update check has a
+        # separate, allowlisted transport exercised by the desktop update tests.
         root = Path(__file__).resolve().parents[1]
         opened = []
         for module in sorted((root / "desktop").glob("*.py")):

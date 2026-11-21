@@ -120,6 +120,7 @@ MENU = (
         item("What’s New in CartoVox 1.0", "page:act:whats-new"),
         item("Keyboard Shortcuts", "page:act:keys"),
         SEPARATOR,
+        item("Check for updates", "page:menu:check-updates"),
         item("Ask on Discord…", "shell:discord"),
         item("Create Diagnostics Bundle", "shell:diagnostics"),
         item("Show Logs Folder", "shell:logs-folder"),
@@ -188,8 +189,9 @@ class MacMenuBar:
     ui_thread_actions = frozenset({"shell:about", "shell:zoom-in", "shell:zoom-out",
                                    "shell:zoom-reset"})
 
-    def __init__(self, dispatch: Callable[[str], object]):
+    def __init__(self, dispatch: Callable[[str], object], *, updates: bool = False):
         self._dispatch = dispatch
+        self._updates = updates
         self._labels: dict[str, str] = {}
         self._recent: list[dict] = []
         self._target = None
@@ -254,6 +256,8 @@ class MacMenuBar:
             menu.addItem_(AppKit.NSMenuItem.separatorItem())
             return
         title, action = self._text(entry["label"]), entry["action"]
+        if action == "page:menu:check-updates" and not self._updates:
+            return
         if action == "services":
             services = AppKit.NSMenu.alloc().initWithTitle_(title)
             holder = menu.addItemWithTitle_action_keyEquivalent_(title, None, "")

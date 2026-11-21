@@ -1,6 +1,7 @@
 -r ../requirements.txt
 pywebview>=5.4,<7; sys_platform != "linux"
 pywebview[pyside6]>=5.4,<7; sys_platform == "linux"
+cryptography>=50.0.2,<51
 # PySide6 6.12.0 publishes x86_64 manylinux_2_34 wheels for the binding,
 # Essentials, Addons and shiboken6, and supports CPython 3.10-3.15. Its
 # glibc 2.34 wheels set the Linux floor: the portable bundle and the .deb

@@ -165,8 +165,7 @@
       'appearance', source.appearance, DEFAULTS.appearance);
     result.workspace = normalizeSection(
       'workspace', source.workspace, DEFAULTS.workspace);
-    // CartoVox no longer checks for updates, so the preference that gated the
-    // startup check is dropped rather than carried forward as an inert key.
+    // The desktop updater owns this preference. Drop the previous browser key.
     delete result.updates;
     return result;
   }

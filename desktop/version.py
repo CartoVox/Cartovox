@@ -56,5 +56,5 @@ MACOS_MINIMUM_VERSION = "14.0"
 # way that materially affects the user: the settings surface reports which
 # version is in force and the installers show the same text.  Keep it in step
 # with the "Version" and "Effective" lines at the top of EULA.md.
-EULA_VERSION = "3.0"
-EULA_EFFECTIVE_DATE = "13 November 2026"
+EULA_VERSION = "3.1"
+EULA_EFFECTIVE_DATE = "21 November 2026"

@@ -492,8 +492,8 @@
                    data-settings-panel="data"
                    aria-labelledby="settings-heading-data" hidden>
             <h3 id="settings-heading-data" data-i18n="Data &amp; privacy">Data &amp; privacy</h3>
-            <p class="settings-hint app-settings-callout" data-keep-note data-i18n="CartoVox never sends anything. Your worlds stay on this computer.">
-              CartoVox never sends anything. Your worlds stay on this computer.
+            <p class="settings-hint app-settings-callout" data-keep-note data-i18n="CartoVox never sends anything about you. It only checks for new versions, and you can turn that off.">
+              CartoVox never sends anything about you. It only checks for new versions, and you can turn that off.
             </p>
             <div id="settings-data-paths" class="settings-paths"></div>
             <div id="settings-data-location-actions" class="settings-options hidden">
@@ -638,10 +638,37 @@
             <span data-i18n="Your worlds">Your worlds</span>
             <code id="desktop-worlds-path"></code>
           </div>
-          <!-- CartoVox does not poll for updates. New builds are announced and
-               shared on the Discord server, which is also where bugs are
-               handled, so the app needs no release feed of its own. -->
-          <div class="desktop-update-row">
+          <fieldset id="desktop-updates" class="settings-field" hidden>
+            <legend data-i18n="Application updates">Application updates</legend>
+            <div class="settings-options">
+              <label class="settings-option">
+                <input type="checkbox" id="desktop-updates-automatic">
+                <span data-i18n="Check for updates automatically">Check for updates automatically</span>
+              </label>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-desktop-check-updates"
+                      data-update-action="check" data-i18n="Check for updates">Check for updates</button>
+            </div>
+            <p id="desktop-updates-status" class="settings-hint" role="status" aria-live="polite"></p>
+            <progress id="desktop-updates-progress" aria-label="Update download progress"
+                      data-i18n-attrs="aria-label" hidden></progress>
+            <div class="settings-options">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-desktop-update-download"
+                      data-update-action="download" data-i18n="Download" hidden>Download</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-desktop-update-restart"
+                      data-update-action="restart" data-i18n="Restart to update" hidden>Restart to update</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-desktop-update-reveal"
+                      data-update-action="reveal" data-i18n="Open download folder" hidden>Open download folder</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-desktop-update-notes"
+                      data-update-action="notes" data-i18n="Release notes" hidden>Release notes</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-desktop-update-cancel"
+                      data-update-action="cancel" data-i18n="Cancel" hidden>Cancel</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-desktop-update-later"
+                      data-update-action="later" data-i18n="Later" hidden>Later</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-desktop-update-skip"
+                      data-update-action="skip" data-i18n="Skip this version" hidden>Skip this version</button>
+            </div>
+          </fieldset>
+          <div class="desktop-update-row" id="desktop-updates-discord">
             <div>
               <span class="eyebrow" data-i18n="Application updates">Application updates</span>
               <p id="desktop-update-summary" data-i18n="New builds are announced on Discord.">New builds are announced on Discord.</p>

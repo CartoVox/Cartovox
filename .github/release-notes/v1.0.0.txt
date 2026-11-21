@@ -110,14 +110,18 @@ Invited testers received Delta V16 on 13 November 2026.
   nothing moves.
 
 - CartoVox opens offline without Delta access codes or a 21-day check-in.
-  At first launch, read and accept licence 3.0, sign with your full name
+  At first launch, read and accept licence 3.1, sign with your full name
   beside the date, and tick the agreement. Declining closes the app.
   Your signature stays on your computer. **Settings › Licence** shows
   who signed and when, and opens the licence. A new licence version
   asks you to sign again.
 - CartoVox is free to use, and the licence now says so. You still owe
   nothing for selling or publishing what you make with it.
-- CartoVox never sends anything. Your worlds stay on this computer.
+- CartoVox never sends anything about you. It only checks for new versions,
+  and you can turn that off. Your worlds stay on this computer. Read the
+  update notes in Help › Check for updates, or go to Settings › Updates &
+  support to change when it checks. Mac and Windows can update and restart
+  after your work is saved. Linux downloads an installer you can run yourself.
   You can save local diagnostics and choose what to share with support.
 - The start screen is one click away from anywhere: click the CartoVox logo
   at the top of the rail, press Cmd/Ctrl+Shift+H, choose View › Start Screen

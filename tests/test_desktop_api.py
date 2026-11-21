@@ -229,25 +229,12 @@ def test_dashboard_support_is_native_only_and_first_run_aware():
     assert "delta_access" not in js
 
 
-def test_the_bridge_exposes_no_update_or_installer_action(tmp_path):
-    """The public beta repository is retired, so there is nothing to poll.
-
-    An update check that cannot succeed is worse than none: it fails on every
-    launch of every installed copy. New builds are announced on Discord, and
-    the bridge's only outward action is the fixed invite.
-    """
+def test_source_bridge_does_not_check_or_install_updates(tmp_path):
     api = DesktopApi(make_session(tmp_path), path_opener=lambda _path: None)
-
-    for retired in ("check_for_updates", "download_update",
-                    "open_downloaded_update", "open_update_release_page"):
-        assert not hasattr(api, retired), (
-            f"{retired} would poll a repository that no longer exists")
-    assert "updates_supported" not in api.get_app_info()
-
-    source = (Path(__file__).resolve().parents[1] / "desktop" / "api.py").read_text(
-        encoding="utf-8")
-    assert "updater" not in source
-    assert "api.github.com" not in source
+    assert api.update_status() == {"available": False}
+    for action in ("check", "download", "restart", "notes", "reveal"):
+        assert api.update_action(action) == {"available": False}
+    assert not (tmp_path / "updates").exists()
 
 
 def test_feedback_bridge_opens_only_the_fixed_support_server(tmp_path):

@@ -75,6 +75,12 @@
     let lastSent = '';
     let syncTimer = 0;
     let veil = null;
+    let updateState = null;
+    let updateTimer = 0;
+    let updateSequence = 0;
+    let updateNotice = null;
+    let announcedVersion = null;
+    let restartAfterDownload = false;
 
     /* --- what the shell is told ------------------------------------------ */
     function menuWords() {
@@ -118,6 +124,7 @@
     function run(action) {
       const id = String(action || '');
       if (id === 'menu:settings') return doc.getElementById('app-settings-launcher')?.click();
+      if (id === 'menu:check-updates') return checkUpdates();
       if (id === 'menu:new-world') {
         return doc.querySelector('.home-start-card[data-create-choice="generate"]')?.click();
       }
@@ -350,6 +357,125 @@
       showDownloads(answer);
     }
 
+    /* --- signed application updates ------------------------------------- */
+    const updateBox = () => doc.getElementById('desktop-updates');
+    const updateTitle = version => fill(t('CartoVox {version} is available.'), { version });
+
+    function renderUpdates() {
+      const state = updateState;
+      const box = updateBox();
+      const help = doc.getElementById('help-check-updates');
+      if (help) help.hidden = !state?.available;
+      if (!box || !state?.available) return;
+      box.hidden = false;
+      const discord = doc.getElementById('desktop-updates-discord');
+      discord?.classList.add('hidden');
+      const status = box.querySelector('#desktop-updates-status');
+      const downloading = state.phase === 'downloading';
+      const waiting = state.phase === 'waiting';
+      const ready = state.phase === 'ready';
+      const offer = state.version && ['offer', 'error'].includes(state.phase);
+      const busy = ['waiting', 'checking', 'downloading', 'saving', 'closing'].includes(state.phase);
+      const percent = state.size ? Math.floor(100 * state.received / state.size) : 0;
+      const message = state.message;
+      const text = message ? fill(t(message.key), message.values || {}) : ({
+        checking: t('Checking for updates…'),
+        current: t('CartoVox is up to date.'),
+        waiting: t('CartoVox will wait for your current work to finish.'),
+        downloading: fill(t('Downloading update… {percent}%'), { percent }),
+        ready: t('The verified update is ready.'),
+        saving: t('Saving your work before restarting…'),
+        closing: t('Restarting CartoVox…'),
+        offer: state.can_download ? '' : t('Install this update from the release page.'),
+      })[state.phase] || '';
+      const words = [state.version ? updateTitle(state.version) : '', text].filter(Boolean).join(' ');
+      if (status.textContent !== words) status.textContent = words;
+      box.querySelector('#desktop-updates-automatic').checked = state.automatic;
+      const progress = box.querySelector('#desktop-updates-progress');
+      progress.hidden = !downloading;
+      progress.max = state.size || 1;
+      progress.value = state.received;
+      const visible = { check: true, download: offer && state.can_download,
+        restart: ready && state.can_restart, reveal: ready && !state.can_restart,
+        notes: offer || ready, cancel: waiting, later: offer || ready, skip: offer || ready };
+      box.querySelectorAll('[data-update-action]').forEach(control => {
+        control.hidden = !visible[control.dataset.updateAction];
+        if (control.dataset.updateAction === 'check') control.disabled = busy;
+        if (control.dataset.updateAction === 'download') {
+          const key = state.can_restart ? 'Update and restart' : 'Download';
+          control.dataset.i18n = key;
+          control.textContent = t(key);
+        }
+      });
+    }
+
+    function showUpdateNotice(state) {
+      if (state.phase !== 'offer' || state.manual || state.version === announcedVersion) return;
+      announcedVersion = state.version;
+      updateNotice = win.AtlasInteractionState?.notify?.(doc, {
+        kind: 'completed', title: updateTitle(state.version),
+      }, { duration: 0 });
+      if (!updateNotice) return;
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.dataset.i18n = 'View update';
+      button.textContent = t('View update');
+      button.addEventListener('click', () => {
+        openUpdates(button);
+        updateNotice?.remove();
+      });
+      updateNotice.append(button);
+    }
+
+    async function readUpdates(action, value) {
+      win.clearTimeout(updateTimer);
+      const sequence = ++updateSequence;
+      const state = action ? await call('update_action', action, value) : await call('update_status');
+      if (sequence !== updateSequence || !state?.available) return;
+      updateState = state;
+      renderUpdates();
+      showUpdateNotice(state);
+      if (restartAfterDownload && state.phase === 'ready') {
+        restartAfterDownload = false;
+        await readUpdates('restart');
+        return;
+      }
+      if (['idle', 'offer', 'error'].includes(state.phase)) restartAfterDownload = false;
+      if (['checking', 'waiting', 'downloading', 'saving', 'closing'].includes(state.phase)) {
+        updateTimer = win.setTimeout(readUpdates, 650);
+      }
+    }
+
+    function openUpdates(source) {
+      return doc.getElementById('app-settings-host')?.settingsSurface?.open('updates', source);
+    }
+
+    async function checkUpdates(source) {
+      if (doc.body?.classList.contains('campaign-player-presenting')) return;
+      await openUpdates(source);
+      if (updateState?.available) await readUpdates('check');
+    }
+
+    function mountUpdates() {
+      const box = updateBox();
+      if (!box || box.dataset.bound) return;
+      box.dataset.bound = 'true';
+      box.addEventListener('change', event => {
+        if (event.target.id === 'desktop-updates-automatic') readUpdates('automatic', event.target.checked);
+      });
+      box.addEventListener('click', event => {
+        const action = event.target.closest('[data-update-action]')?.dataset.updateAction;
+        if (!action) return;
+        if (action === 'download') restartAfterDownload = !!updateState?.can_restart;
+        readUpdates(action);
+      });
+      renderUpdates();
+    }
+
+    function onHelpUpdate(event) {
+      const source = event.target?.closest?.('#help-check-updates');
+      if (source) checkUpdates(source);
+    }
 
     /* --- the signed licence ----------------------------------------------- */
     /* Settings › Licence: "Signed by … on …, EULA 3.0" under the licence's
@@ -380,12 +506,16 @@
     function mountSettings() {
       mountDownloads();
       mountLicenceSignature();
+      mountUpdates();
     }
 
     async function start() {
       win.addEventListener('cartovox:download-saved', onSaved);
       win.addEventListener('atlas:settings-mounted', mountSettings);
+      win.addEventListener('atlas:interface-language-changed', renderUpdates);
+      doc.addEventListener('click', onHelpUpdate);
       mountSettings();
+      readUpdates();
       const answer = await call('menu_labels');
       english = answer?.ok && answer.menu ? answer.labels || [] : [];
       win.addEventListener('dragover', onDragOver);
@@ -402,6 +532,11 @@
     function dispose() {
       win.removeEventListener('cartovox:download-saved', onSaved);
       win.removeEventListener('atlas:settings-mounted', mountSettings);
+      win.removeEventListener('atlas:interface-language-changed', renderUpdates);
+      doc.removeEventListener('click', onHelpUpdate);
+      win.clearTimeout(updateTimer);
+      ++updateSequence;
+      updateNotice?.remove();
       win.clearInterval(syncTimer);
       win.removeEventListener('dragover', onDragOver);
       win.removeEventListener('drop', onDrop);
