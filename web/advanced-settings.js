@@ -43,9 +43,10 @@
 
     /* A rules file as it is written: its kind, so Import can tell it from a
        recipe, a name, and each rule's value. */
-    function rulesDocument(name, rules, biomes = null) {
+    function rulesDocument(name, rules, biomes = null, species = []) {
       return { kind: RULES_KIND, schema: RULES_SCHEMA, name: cleanRulesName(name), rules: { ...rules },
-        ...(Array.isArray(biomes) ? { biomes: biomes.map(biome => ({ ...biome })) } : {}) };
+        ...(Array.isArray(biomes) ? { biomes: biomes.map(biome => ({ ...biome })) } : {}),
+        ...(species.length ? { custom_species: species } : {}) };
     }
 
     /* The rules a file or a saved set holds, read against the group the
@@ -73,7 +74,8 @@
         rules[name] = number;
       });
       const biomes = Array.isArray(source.biomes) ? source.biomes : null;
-      return { name: cleanRulesName(source.name), rules, skipped, biomes };
+      return { name: cleanRulesName(source.name), rules, skipped, biomes,
+        ...(Array.isArray(source.custom_species) ? { custom_species: source.custom_species } : {}) };
     }
 
     function create(context = {}) {
@@ -104,10 +106,25 @@
       /* The author's own biomes (web/custom-biomes.js), kept beside the
          sheet: ``get()`` the list, ``set(list)`` a new one. */
       const customBiomes = context.customBiomes || { get: () => [], set: () => {} };
+      const wildlife = context.wildlife || { get: () => ({}), set: () => {} };
       let biomeEditor = null;
+      function signatureOptions(list) {
+        const species = wildlife.get().custom_species || [];
+        return species.length || list.some(row => row.signature_species?.length)
+          ? species.filter(row => row.domain === 'land').map(row => ({ id: row.id, name: row.name, author: true }))
+          : null;
+      }
+
       function setBiomes(list) {
         customBiomes.set(Array.isArray(list) ? list : []);
+        biomeEditor?.setSpecies(signatureOptions(customBiomes.get()));
         biomeEditor?.set(customBiomes.get());
+      }
+
+      function currentRulesDocument(name) {
+        const list = customBiomes.get();
+        const records = globalThis.AtlasCustomBiomes?.signatureRecords(list, wildlife.get().custom_species) || [];
+        return rulesDocument(name, currentRules(), list, records);
       }
       let settingsHelpTimer = null;
       let rebaseTimer = null;
@@ -353,6 +370,7 @@
             if (typeof biomes === 'string') {
               try { list = JSON.parse(biomes || '[]'); } catch (_error) { list = []; }
             }
+            wildlife.set(options.values);
             setBiomes(list);
           }
           state.settingsPreset = preset;
@@ -787,7 +805,7 @@
           return null;
         }
         if (!rulesFields().length) return null;
-        const set = rulesDocument(clean, currentRules(), customBiomes.get());
+        const set = currentRulesDocument(clean);
         const others = ruleSets().filter(item => item.name.toLowerCase() !== clean.toLowerCase());
         if (!writeRuleSets([set, ...others])) {
           setRulesStatus(t('This browser could not keep the rules.'));
@@ -806,6 +824,12 @@
         const applied = applyValues(read.rules, label || t('using the rules “{name}”', { name: read.name }));
         // A set saved with biomes of its own brings them; an older set keeps
         // the biomes on the sheet.
+        if (read.custom_species) {
+          const current = wildlife.get();
+          const records = new Map(read.custom_species.filter(row => row?.id).map(row => [row.id, row]));
+          for (const row of current.custom_species || []) records.set(row.id, row);
+          wildlife.set({ ...current, custom_species: [...records.values()] });
+        }
         if (read.biomes) setBiomes(read.biomes);
         const skipped = read.skipped.length
           ? ` ${t('Skipped {count} it does not know: {names}.', {
@@ -838,7 +862,7 @@
         const BlobClass = context.Blob || globalThis.Blob;
         const urlApi = context.URL || globalThis.URL;
         try {
-          const text = JSON.stringify(rulesDocument(clean, currentRules(), customBiomes.get()), null, 2);
+          const text = JSON.stringify(currentRulesDocument(clean), null, 2);
           const url = urlApi.createObjectURL(new BlobClass([text], { type: 'application/json' }));
           const link = doc.createElement?.('a');
           link.href = url;
@@ -864,7 +888,7 @@
           return null;
         }
         const name = read.name || t('Imported rules');
-        const set = rulesDocument(name, read.rules, read.biomes);
+        const set = rulesDocument(name, read.rules, read.biomes, read.custom_species);
         const others = ruleSets().filter(item => item.name.toLowerCase() !== name.toLowerCase());
         writeRuleSets([set, ...others]);
         renderRuleSets(name);
@@ -908,6 +932,7 @@
         const host = doc.getElementById?.('custom-biomes-editor');
         if (Biomes && host && !biomeEditor) {
           biomeEditor = Biomes.createEditor({ host, escapeHtml, biomes: customBiomes.get(),
+            species: signatureOptions(customBiomes.get()),
             onChange: list => customBiomes.set(list) });
         }
         renderRuleSets();
@@ -935,7 +960,7 @@
         const name = cleanRulesName(doc.getElementById?.('rules-preset-name')?.value)
           || selectedRuleSet()?.name || t('My rules');
         try {
-          const code = Biomes.encodeCode(rulesDocument(name, currentRules(), customBiomes.get()));
+          const code = Biomes.encodeCode(currentRulesDocument(name));
           const field = doc.getElementById?.('rules-code');
           if (field) {
             field.value = code;

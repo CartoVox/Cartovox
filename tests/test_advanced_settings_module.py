@@ -399,10 +399,16 @@ def test_signature_biome_entry_keeps_the_preselected_species_in_a_rules_code():
         {{id:'oak',name:'Oaks'}}, {{id:'author_reed',name:'Glow reed',author:true}}
       ]}});
       editor.addBiome('author_reed');
-      const restored=biomes.decodeCode(biomes.encodeCode({{biomes:editor.get()}}));
+      const carried=biomes.signatureRecords(editor.get(), [
+        {{id:'author_reed',links:[{{target:'author_moth'}}]}},
+        {{id:'author_moth'}}, {{id:'author_unrelated'}},
+      ]);
+      const restored=biomes.decodeCode(biomes.encodeCode({{biomes:editor.get(),custom_species:carried}}));
       process.stdout.write(JSON.stringify({{
         rule:restored.biomes[0].match, keys:restored.biomes[0].signature_species,
+        carried:restored.custom_species.map(row => row.id),
         selectedFirst:host.innerHTML.includes('value="author_reed" selected>Glow reed</option><option value="oak"'),
       }}));
     """)
-    assert result == {"rule": "species", "keys": ["author_reed"], "selectedFirst": True}
+    assert result == {"rule": "species", "keys": ["author_reed"], "selectedFirst": True,
+                      "carried": ["author_reed", "author_moth"]}

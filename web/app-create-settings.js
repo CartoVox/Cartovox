@@ -35,6 +35,19 @@
           services.advancedPreviewDomain?.settingsChanged?.();
         },
       };
+      let recipeWildlife = {};
+      const wildlife = {
+        get: () => recipeWildlife,
+        set(values = {}) {
+          recipeWildlife = {};
+          if (Array.isArray(values.custom_species) && values.custom_species.length) {
+            recipeWildlife.custom_species = values.custom_species;
+          }
+          if (['flexible', 'balanced', 'realistic'].includes(values.ecosystem_mode)) {
+            recipeWildlife.ecosystem_mode = values.ecosystem_mode;
+          }
+        },
+      };
 
       function composeAdvancedSettingsDomain() {
         return window.AtlasAdvancedSettings.create({
@@ -59,6 +72,7 @@
             planet_profile: services.planetClassificationDomain?.currentProfile?.() || null,
           }),
           customBiomes,
+          wildlife,
           onSettingChange: () => services.celestialSettingsDomain?.syncFromState(),
           // What the settings do, beside them, follows every change.
           onOverridesChanged: () => services.advancedPreviewDomain?.settingsChanged(),
@@ -281,7 +295,7 @@
         }
         // The author's own biomes have their own editor, not a field.
         if (customBiomes.get().length) out.custom_biomes = customBiomes.get();
-        return out;
+        return { ...out, ...wildlife.get() };
       }
 
       /* Generate chosen while a map is still attached. Every build would be

@@ -845,6 +845,7 @@ def rules_reading(world_dir: str) -> Dict[str, Any]:
         "limits": {name: list(LIMITS[name]) for name in RULE_FIELDS if name in LIMITS},
         "labels": {name: _setting_label(name) for name in RULE_FIELDS},
         "custom_biomes": [dict(row) for row in from_config(cfg)],
+        "custom_species": list(cfg.custom_species),
         "coverage": covered,
         "max_custom_biomes": MAX_CUSTOM_BIOMES,
         "signature_species": [{"id": row["id"], "name": row["name"], "author": author}
@@ -853,7 +854,8 @@ def rules_reading(world_dir: str) -> Dict[str, Any]:
     }
 
 
-def rules_plan(world_dir: str, rules: Any, custom: Any, *, wildlife=None) -> Dict[str, Any]:
+def rules_plan(world_dir: str, rules: Any, custom: Any, *, wildlife=None,
+               incoming_species=None) -> Dict[str, Any]:
     """The settings applying these rules and biomes to a saved world writes.
 
     ``rules`` is ``{field: value}`` over RULE_FIELDS (anything else is
@@ -879,6 +881,16 @@ def rules_plan(world_dir: str, rules: Any, custom: Any, *, wildlife=None) -> Dic
     previous = from_config(cfg)
     rows = previous if custom is None else normalise(custom)
     species = cfg.custom_species
+    if incoming_species is not None:
+        from .author_species import normalise as species_records
+
+        if not isinstance(incoming_species, list):
+            raise ValueError(Text("The world’s saved settings could not be read."))
+        existing = {row["id"] for row in species}
+        additions = [row for row in incoming_species if not isinstance(row, Mapping) or row.get("id") not in existing]
+        if additions:
+            species = species_records([*species, *additions])
+            fields["custom_species"] = species
     if wildlife is not None:
         from .author_species import mode, normalise as species_records
 

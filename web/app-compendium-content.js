@@ -190,6 +190,7 @@
           fetch: (...args) => window.fetch(...args),
           escapeHtml: actions.escapeHtml,
           selectView: view => services.codexBrowserDomain.openView(view),
+          switchTab: actions.switchTab,
           focusMap: (latitude, longitude, marker) =>
             actions.focusWorldMapCoordinate(latitude, longitude, 'relief', true, marker),
           showSpecies: async id => {

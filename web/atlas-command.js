@@ -392,32 +392,40 @@
     /* The open world's named places (the Compendium's gazetteer index): a
        town, a range, a sea or the highest point, by its name. Read once per
        world in the background; the palette lists them when they arrive. */
-    let places = { world: null, rows: [], pending: null };
+    let places = { world: null, rules: null, rows: [], pending: null };
     function ensurePlaces() {
       const world = activeWorld();
-      if (!world || places.world === world || places.pending) return;
+      const rules = appState().mapCatalog?.find(row => row.id === 'species_ranges')?.dynamic
+        ?.parameters?.find(row => row.key === 'species')?.rules_revision || '';
+      if (!world || (places.world === world && places.rules === rules) || places.pending) return;
       places.pending = win.fetch(`/api/worlds/${encodeURIComponent(world)}/gazetteer`)
         .then(response => (response.ok ? response.json() : null))
         .then(data => {
           const rows = (Array.isArray(data?.entries) ? data.entries : [])
-            .filter(row => row && row.name && Number.isFinite(row.lat) && Number.isFinite(row.lon));
-          places = { world, rows, pending: null };
+            .filter(row => row?.name && (row.kind === 'species' || (Number.isFinite(row.lat) && Number.isFinite(row.lon))));
+          places = { world, rules, rows, pending: null };
           if (palette && !palette.hidden && normal(input.value)) {
             all = catalogue();
             render({ keepCursor: true });
           }
         })
-        .catch(() => { places = { world, rows: [], pending: null }; });
+        .catch(() => { places = { world, rules, rows: [], pending: null }; });
     }
     function placeCommands() {
       if (places.world !== activeWorld()) return [];
       return places.rows.map(row => ({
-        id: `place:${row.id}`, group: 'Place', label: row.name,
+        id: `place:${row.id}`, group: row.kind === 'species' ? 'Species' : 'Place', label: row.name,
         purpose: row.subtitle || '',
         hint: row.kind_label || '',
         keywords: row.search || '',
         needsWorld: true,
-        run: () => { go('studio'); after(() => g('focusCoordinate')?.(row.lat, row.lon), 120); },
+        run: () => {
+          if (row.kind === 'species') {
+            if (typeof appActions !== 'undefined') appActions.openGazetteerEntry(row.id);
+            return;
+          }
+          go('studio'); after(() => g('focusCoordinate')?.(row.lat, row.lon), 120);
+        },
       }));
     }
 

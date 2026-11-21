@@ -182,6 +182,20 @@ def test_biome_signatures_cannot_use_missing_or_marine_species():
         custom_biomes.validate_signature_species(rules, [{"id": "author_reed", "domain": "sea"}])
 
 
+def test_rules_code_brings_its_signature_species_without_overwriting_a_world_species(tmp_path):
+    from world.manifest import atomic_write_json
+
+    reed = {"id": "author_reed", "name": "Glow reed", "kind": "plant", "domain": "land",
+            "envelope": {}, "links": [{"relation": "pollinated_by", "target": "author_moth"}]}
+    moth = {"id": "author_moth", "name": "Local moth", "kind": "animal", "domain": "land", "envelope": {}}
+    atomic_write_json(tmp_path / "world_config.json", {"custom_species": [moth]})
+    biomes = [{"name": "Reedlands", "match": "species", "signature_species": [reed["id"]]}]
+    plan = custom_biomes.rules_plan(str(tmp_path), {}, biomes,
+                                   incoming_species=[reed, {**moth, "name": "Foreign moth"}])
+    assert [row["name"] for row in plan["fields"]["custom_species"]] == ["Local moth", "Glow reed"]
+    assert plan["fields"]["custom_biomes"][0]["signature_species"] == [reed["id"]]
+
+
 def test_proxy_biome_keeps_its_pre_author_habitat_in_every_ecosystem_mode():
     from world.species_ranges import Habitat, species
 

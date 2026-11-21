@@ -164,6 +164,25 @@ def test_projected_exports_draw_the_chosen_species(tmp_path):
     assert refused.status == 400 and "species must be one of" in refused.body["error"]
 
 
+def test_projected_author_range_export_reads_the_current_ecosystem_mode(tmp_path):
+    from pathlib import Path
+    from studio_routes.world_exports import get_projection
+    from world.manifest import atomic_write_json
+
+    np.savez_compressed(tmp_path / "world_data.npz", **_fields())
+    config = tmp_path / "world_config.json"
+    rows = [{"id": "author_well_moss", "name": "Well moss", "kind": "parasite", "domain": "land",
+             "envelope": {}, "links": [{"relation": "host", "target": "oak"}]}]
+    query = {"projection": ["robinson"], "source": ["species_ranges"], "species": ["author_well_moss"]}
+    outputs = []
+    for mode in ("balanced", "realistic"):
+        atomic_write_json(config, {"custom_species": rows, "ecosystem_mode": mode})
+        result = get_projection("w", str(tmp_path), query, {})
+        assert "author-well-moss" in result.download_name
+        outputs.append(Path(result.path).read_bytes())
+    assert outputs[0] != outputs[1]
+
+
 # ---------------------------------------------------------------------------
 # Delta V3: spices, fibres, drinks, bees and silkworms, and the sea.
 # Testers: "spices like cinnamon, saffron ... cotton, wool, and other traded

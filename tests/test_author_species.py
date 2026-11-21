@@ -155,6 +155,34 @@ def test_signature_habitat_edit_plans_a_rebuild_and_never_saves_half_the_change(
     assert toggled.status == 200
 
 
+def test_square_frame_species_maps_and_comparison_follow_revised_world_settings(tmp_path):
+    from world import continent_catalog as cc
+    from world.field_source import MemoryFieldSource, WorldFieldSource
+    from world.frames import LAEAFrame
+
+    fields = _fields()
+    np.savez_compressed(tmp_path / "world_data.npz", **fields)
+    height, width = fields["land"].shape
+    frame = LAEAFrame(20, 0, 14, width, height, 6371)
+    source = MemoryFieldSource(fields, frame, world_dir=str(tmp_path))
+    source.world = WorldFieldSource(str(tmp_path))
+    target = cc.Target(world_dir=str(tmp_path), key=("region", str(tmp_path)), rev="same-ground",
+                       source=source, display=frame, ground=None, on_compute=None, style="natural")
+    rows = [record("reed", links=[link("pollinated_by", "moth")]),
+            record("moth", kind="animal", envelope={"precip": [1000, None]})]
+    config = tmp_path / "world_config.json"
+    atomic_write_json(config, {"custom_species": rows, "ecosystem_mode": "balanced"})
+    options = (("species", "author_reed"), ("compare_species", "author_moth"))
+    selected = cc.bundle(target, "species_ranges", variant="suitability", parameters=options)
+    read = selected["fields"]["species_suitability"]
+    assert selected["detail"] == cc.FINE and np.any(read == 0.5)
+    compared = cc.bundle(target, "species_ranges", variant="difference", parameters=options)
+    assert compared["detail"] == cc.FINE and np.nanmax(compared["fields"]["species_difference"]) > 0
+    atomic_write_json(config, {"custom_species": rows, "ecosystem_mode": "realistic"})
+    revised = cc.bundle(target, "species_ranges", variant="suitability", parameters=options)
+    assert not revised["fields"]["species_suitability"][read == 0.5].any()
+
+
 def test_map_catalogue_expands_without_feeding_other_simulation_readers():
     extra = set(ranges.MAP_SPECIES_BY_ID) - set(ranges.SPECIES_BY_ID)
     assert len(extra) == 32

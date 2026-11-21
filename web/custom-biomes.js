@@ -117,6 +117,20 @@
     const CODE_PREFIX = 'CVXR1';
     const CODE_MAX = 16384;
 
+    function signatureRecords(biomes, species) {
+      const authored = new Map((species || []).filter(row => row?.id).map(row => [row.id, row]));
+      const selected = new Set();
+      const pending = (biomes || []).flatMap(row => row.signature_species || []);
+      while (pending.length) {
+        const id = pending.pop();
+        const row = authored.get(id);
+        if (!row || selected.has(id)) continue;
+        selected.add(id);
+        for (const link of row.links || []) pending.push(link.target);
+      }
+      return [...authored.values()].filter(row => selected.has(row.id));
+    }
+
     // FNV-1a over the code's text: enough to tell a damaged paste.
     function checksum(text) {
       let hash = 0x811c9dc5;
@@ -374,6 +388,7 @@
       const ownedListeners = [];
       let editor = null;
       let saved = null;
+      let importedSpecies = [];
       let initialized = false;
       let version = 0;
 
@@ -408,7 +423,9 @@
           const number = Number(input.value);
           if (input.value !== '' && Number.isFinite(number)) rules[input.dataset.worldRule] = number;
         });
-        return { rules, custom_biomes: editor ? editor.get() : saved?.custom_biomes || [] };
+        const biomes = editor ? editor.get() : saved?.custom_biomes || [];
+        const species = signatureRecords(biomes, importedSpecies);
+        return { rules, custom_biomes: biomes, ...(species.length ? { custom_species: species } : {}) };
       }
 
       async function load() {
@@ -422,6 +439,7 @@
           if (!answer.ok) throw new Error(data.error || t('the rules could not be read'));
           if (mine !== version || state.activeWorldId !== worldId) return;
           saved = data;
+          importedSpecies = [];
           renderRules();
           if (!editor) editor = createEditor({ host: el('world-custom-biomes'), escapeHtml });
           editor.setSpecies(data.signature_species || []);
@@ -512,7 +530,8 @@
         const body = asked();
         try {
           const code = encodeCode({ kind: 'cartovox-world-rules', schema: 2, name: state.activeWorldData?.name || '',
-            rules: body.rules, biomes: body.custom_biomes });
+            rules: body.rules, biomes: body.custom_biomes,
+            custom_species: signatureRecords(body.custom_biomes, [...(saved?.custom_species || []), ...importedSpecies]) });
           const field = el('world-rules-code');
           if (field) { field.value = code; field.select?.(); }
           setStatus(await copyCode(code) ? t('The rules code is copied.') : t('Select the code and copy it.'));
@@ -529,7 +548,15 @@
             const value = read.rules?.[input.dataset.worldRule];
             if (typeof value === 'number' && Number.isFinite(value)) input.value = String(value);
           });
-          if (Array.isArray(read.biomes) && editor) editor.set(read.biomes);
+          if (Array.isArray(read.biomes) && editor) {
+            const available = saved.signature_species || [];
+            const known = new Set(available.map(row => row.id));
+            importedSpecies = signatureRecords(read.biomes, Array.isArray(read.custom_species) ? read.custom_species : [])
+              .filter(row => !known.has(row.id));
+            editor.setSpecies([...available, ...importedSpecies.filter(row => row.domain === 'land')
+              .map(row => ({ id: row.id, name: row.name, author: true }))]);
+            editor.set(read.biomes);
+          }
           setStatus(t('The code’s rules are on the panel. Apply them to rebuild the world.'));
         } catch (error) {
           setStatus(error.message);
@@ -548,6 +575,7 @@
       function worldChanged() {
         version += 1;
         saved = null;
+        importedSpecies = [];
         editor?.set([]);
         const host = el('world-rules-fields');
         if (host) host.innerHTML = '';
@@ -567,6 +595,6 @@
       return Object.freeze({ init, load, newBiome, apply, rebuild, share, useCode, worldChanged, dispose });
     }
 
-    return { normalise, encodeCode, decodeCode, createEditor, createWorldRules,
+    return { normalise, encodeCode, decodeCode, signatureRecords, createEditor, createWorldRules,
       MAX_BIOMES, KINDS, SYMBOLS, FAMILIES, ENVELOPE };
   }));

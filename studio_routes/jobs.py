@@ -1890,7 +1890,8 @@ def _start_rules_rebuild(world_id: str, world_dir: str, body: Body,
             "reason": "no_seed",
         }, 409)
     try:
-        plan = rules_plan(world_dir, body.get("rules"), body.get("custom_biomes"), wildlife=body.get("wildlife"))
+        plan = rules_plan(world_dir, body.get("rules"), body.get("custom_biomes"),
+                          wildlife=body.get("wildlife"), incoming_species=body.get("custom_species"))
     except (TypeError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)
     label = Text("Rules of the world changed")
