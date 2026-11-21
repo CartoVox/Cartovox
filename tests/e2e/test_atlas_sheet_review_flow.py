@@ -78,6 +78,12 @@ def test_no_label_refresh_uses_the_saved_source_and_clears_its_warning(atlas_pag
     config_path.write_text(json.dumps(config))
     atlas_page.open_fixture_world()
     atlas_page.open_workspace('world', 'atlas')
+    # Let the named thumbnail load before replacing it with the no-label
+    # edition. A slow initial picture can otherwise be cancelled by the switch.
+    page.wait_for_function("""() => {
+      const preview = document.querySelector('#atlas-plate-list img[src*="/plate-preview/plates/00-world."]');
+      return preview?.complete && preview.naturalWidth > 0;
+    }""")
     page.get_by_role('button', name='No labels', exact=True).click()
     notice = page.locator('#atlas-sheet-status')
     expect(notice).to_contain_text('No labels · Needs refresh.')
