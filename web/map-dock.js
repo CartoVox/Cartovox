@@ -162,20 +162,26 @@
       const centred = hostBox.left + hostBox.width / 2 - width / 2 - hudBox.left;
       const footprint = Math.max(corner?.offsetWidth || 0,
         Math.min(READOUT_FOOTPRINT, hudBox.width - width - GAP));
-      const home = clamp(Math.max(centred, footprint + GAP), minLeft, maxLeft);
+      let home = clamp(Math.max(centred, footprint + GAP), minLeft, maxLeft);
       // The readout stack, which the bar never covers: zoom, Focus and the
       // switch that brings a hidden bar back live there.
       const stack = readout.getBoundingClientRect();
       const keep = stack.width > 0 ? {
         left: stack.left - hudBox.left, right: stack.right - hudBox.left,
-        top: hudBox.bottom - stack.top,
+        top: hudBox.bottom - stack.top, bottom: hudBox.bottom - stack.bottom,
       } : null;
       const cornerBox = corner?.getBoundingClientRect?.();
       const keepCorner = cornerBox && cornerBox.width > 0 ? {
         left: cornerBox.left - hudBox.left, right: cornerBox.right - hudBox.left,
         top: hudBox.bottom - cornerBox.top,
       } : null;
-      return { minLeft, maxLeft, maxBottom, home, height, width, rise, keep, keepCorner, hostBox, hudBox };
+      // Keep the command bar on its bottom row when both corners leave
+      // too little room between them. The readings can sit just above it.
+      const besideCorner = keepCorner ? keepCorner.left - GAP - width : maxLeft;
+      const stackedReadout = besideCorner >= minLeft && home > besideCorner;
+      if (stackedReadout) home = clamp(centred, minLeft, besideCorner);
+      return { minLeft, maxLeft, maxBottom, home, height, width, rise, keep, keepCorner,
+        hostBox, hudBox, stackedReadout };
     }
     /* A bar dropped on the readout stack stands beside it instead. Beside,
        not on top: the stack's height changes as the pointer reads the map
@@ -184,11 +190,11 @@
     function clear(spot, box) {
       let next = spot;
       const keep = box.keep;
-      if (keep) {
-        const across = next.left < keep.right + GAP && next.left + box.width > keep.left - GAP;
-        if (across && next.bottom < keep.top + GAP) {
-          next = { left: clamp(keep.right + GAP, box.minLeft, box.maxLeft), bottom: next.bottom };
-        }
+      const crossesReadout = () => keep && next.left < keep.right + GAP
+        && next.left + box.width > keep.left - GAP && next.bottom < keep.top + GAP
+        && next.bottom + box.height + box.rise > keep.bottom - GAP + 0.5;
+      if (crossesReadout()) {
+        next = { left: clamp(keep.right + GAP, box.minLeft, box.maxLeft), bottom: next.bottom };
       }
       // The corner at the bottom right (zoom, Focus, the toolbar switch):
       // a bar that would sit on it stands to its left. If enlarged text
@@ -201,7 +207,7 @@
           if (next.left + box.width > corner.left - GAP) {
             next.bottom = Math.min(box.maxBottom, corner.top + GAP);
           }
-          if (keep && next.left < keep.right + GAP && next.bottom < keep.top + GAP) {
+          if (crossesReadout()) {
             next.bottom = Math.min(box.maxBottom, Math.max(corner.top, keep.top) + GAP);
           }
         }
@@ -457,7 +463,10 @@
       let box = null;
       if (float && !dock.hidden) {
         box = frame();
-        hud.style.setProperty('--map-readout-room', `${Math.max(220, Math.floor(box.home - GAP))}px`);
+        const room = box.stackedReadout ? READOUT_FOOTPRINT : Math.max(220, Math.floor(box.home - GAP));
+        hud.style.setProperty('--map-readout-room', `${room}px`);
+        hud.style.setProperty('--map-readout-bottom-gap', box.stackedReadout
+          ? `${box.height + box.rise + GAP}px` : '0px');
         // The room above changes the stack's wrapping. Measure its final
         // bounds before choosing the home position and workbench clearance.
         box = frame();
@@ -465,6 +474,7 @@
       } else {
         dock.style.removeProperty('left');
         dock.style.removeProperty('bottom');
+        hud.style.removeProperty('--map-readout-bottom-gap');
         // With the bar hidden the readout may widen, but never under the
         // corner at the bottom right.
         const cornerWidth = float ? corner?.offsetWidth || 0 : 0;

@@ -553,7 +553,10 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
   position: absolute; left: 0; bottom: 0; right: auto; top: auto; margin: 0; justify-self: auto; align-self: auto;
   width: max-content; max-width: calc(100% - 16px);
 }
-#tab-studio #map-viewport > .map-hud.map-dock-layout.is-floating > #map-dock-readout { max-width: var(--map-readout-room, 100%); }
+#tab-studio #map-viewport > .map-hud.map-dock-layout.is-floating > #map-dock-readout {
+  max-width: var(--map-readout-room, 100%);
+  margin-bottom: var(--map-readout-bottom-gap, 0px);
+}
 /* Popovers are placed by map-dock.js towards the room; until then they are
    invisible, so a menu never flashes where it will not stay. */
 #tab-studio #map-viewport > .map-dock-layout.is-floating :is(.map-dock-popover, #export-dropdown-menu):not([data-open]) { visibility: hidden; }
