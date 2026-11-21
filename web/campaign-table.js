@@ -1024,6 +1024,7 @@
         select.disabled = !current;
       };
       fill();
+      if (!select.closest('#tab-campaign')?.classList.contains('active')) return;
       if (calendars.worldId === state.activeWorldId || calendars.pending === state.activeWorldId || !state.activeWorldId) return;
       const worldId = calendars.pending = state.activeWorldId;
       // After the opening world's map picture (app-library.js worldMapShown).

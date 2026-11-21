@@ -265,6 +265,7 @@
     const clearTimer = context.clearTimeout || (timer => clearTimeout(timer));
     const listeners = [];
     const zoomsHeld = new Map();
+    const nameReads = new Map();
     let initialized = false;
     let enabled = true;
     let heights = false;
@@ -403,15 +404,24 @@
       const units = heightUnits();
       const key = `${worldId}|${zoom}|${units}`;
       if (zoomsHeld.has(key)) return zoomsHeld.get(key);
-      const response = await request(
-        `/api/worlds/${encodeURIComponent(worldId)}/map-names?z=${zoom}${units ? `&heights=${units}` : ''}`);
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error || t('Could not read the map names'));
-      if (revision && body.revision !== revision) zoomsHeld.clear();
-      revision = body.revision;
-      zooms = body.zooms;
-      zoomsHeld.set(key, body);
-      return body;
+      if (nameReads.has(key)) return nameReads.get(key);
+      const read = (async () => {
+        const response = await request(
+          `/api/worlds/${encodeURIComponent(worldId)}/map-names?z=${zoom}${units ? `&heights=${units}` : ''}`);
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.error || t('Could not read the map names'));
+        // A world switch or a name edit can invalidate this read in flight.
+        if (nameReads.get(key) === read && state.activeWorldId === worldId) {
+          if (revision && body.revision !== revision) zoomsHeld.clear();
+          revision = body.revision;
+          zooms = body.zooms;
+          zoomsHeld.set(key, body);
+        }
+        return body;
+      })();
+      nameReads.set(key, read);
+      try { return await read; }
+      finally { if (nameReads.get(key) === read) nameReads.delete(key); }
     }
 
     function look() {
@@ -690,6 +700,7 @@
     function reset() {
       worldOf = state.activeWorldId || null;
       zoomsHeld.clear();
+      nameReads.clear();
       revision = null;
       zooms = null;
       restore();
@@ -729,6 +740,7 @@
     /* A region drawn, renamed or hidden: the names are placed again. */
     function regionsChanged() {
       zoomsHeld.clear();
+      nameReads.clear();
       revision = null;
       if (enabled) render();
     }
@@ -766,6 +778,7 @@
       if (timer) clearTimer(timer);
       observer?.disconnect();
       observer = null;
+      nameReads.clear();
       token += 1;
       layer?.remove();
       layer = null;

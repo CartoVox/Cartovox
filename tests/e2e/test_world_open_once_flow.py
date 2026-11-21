@@ -49,7 +49,7 @@ def test_resume_while_the_app_reopens_the_world_shows_one_notice(atlas_page):
 
 def test_the_world_map_leaves_other_workspaces_to_read_on_open(atlas_page):
     page = atlas_page.page
-    workspace_reads = {'historical-map': [], 'plates': []}
+    workspace_reads = {'historical-map': [], 'plates': [], 'calendars': []}
 
     def remember_read(request):
         route = request.url.rsplit('/', 1)[-1]
@@ -59,7 +59,7 @@ def test_the_world_map_leaves_other_workspaces_to_read_on_open(atlas_page):
     page.on('request', remember_read)
     atlas_page.open_fixture_world()
     atlas_page.wait_until_settled()
-    assert workspace_reads == {"historical-map": [], "plates": []}
+    assert workspace_reads == {"historical-map": [], "plates": [], "calendars": []}
     with page.expect_response(lambda response: response.url.endswith('/historical-map')) as read:
         atlas_page.open_workspace('write', 'chronicle')
     assert read.value.ok

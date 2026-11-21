@@ -100,7 +100,13 @@ def test_fit_keeps_existing_names_until_the_fit_band_is_ready(atlas_page):
         with page.expect_request(match, timeout=15_000):
             page.locator("#btn-zoom-reset").click()
         page.wait_for_function("window.__testFitNamesHeld === true")
-        assert held
+        page.evaluate("""() => {
+          const toggle = document.getElementById('map-names-toggle');
+          toggle.dispatchEvent(new Event('change'));
+          toggle.dispatchEvent(new Event('change'));
+          return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        }""")
+        assert len(held) == 1
         assert not page.evaluate(HIDDEN)
         assert int(layer.get_attribute("data-count")) > 0
         assert int(layer.get_attribute("data-zoom")) > fit_band
