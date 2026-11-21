@@ -754,14 +754,15 @@ def get_river_lines(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
-def get_maps(world_id: str, world_dir: str, _query: Query,
+def get_maps(world_id: str, world_dir: str, query: Query,
              _params: Mapping[str, str]) -> JsonResponse:
     from world.kept_answers import map_catalog
 
     try:
         # Kept by the saved files it is drawn from (world/kept_answers.py):
         # the World map waits for it before its first picture.
-        return JsonResponse(map_catalog(world_id, world_dir))
+        opening = (query.get("part") or [""])[0] == "opening"
+        return JsonResponse(map_catalog(world_id, world_dir, opening=opening))
     except (EOFError, OSError, KeyError, TypeError, ValueError,
             zipfile.BadZipFile) as exc:
         return JsonResponse({

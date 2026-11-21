@@ -227,6 +227,67 @@ class MapCatalogTests(unittest.TestCase):
                 view["id"] == "seasonal_temperature"
                 for view in captured["data"]["views"]))
 
+    def test_opening_route_matches_the_full_relief_and_prefers_the_kept_catalogue(self):
+        from studio_routes.world_reference_reads import get_maps
+
+        with tempfile.TemporaryDirectory() as world_dir:
+            shape = (4, 8)
+            np.savez_compressed(
+                Path(world_dir, "world_data.npz"),
+                elevation=np.zeros(shape, dtype=np.float32),
+                land=np.ones(shape, dtype=bool),
+            )
+            _png(Path(world_dir, "01_relief.png"))
+            Path(world_dir, "presentation.json").write_text(
+                json.dumps({"projection": "equirectangular"}), encoding="utf-8")
+            opening_query = {"part": ["opening"]}
+            with patch("world.map_catalog.build_map_catalog",
+                       side_effect=AssertionError("opening must not build the full record")):
+                opening = get_maps("world_test", world_dir, opening_query, {}).body
+            self.assertEqual(opening["record_part"], "opening")
+            self.assertEqual([row["id"] for row in opening["views"]], ["relief"])
+            self.assertEqual([row["id"] for row in opening["groups"]], ["terrain"])
+
+            full = get_maps("world_test", world_dir, {}, {}).body
+            self.assertNotIn("record_part", full)
+            self.assertGreater(full["total_count"], 20)
+            self.assertEqual(opening["presentation"], full["presentation"])
+            relief, = opening["views"]
+            full_relief = next(row for row in full["views"] if row["id"] == "relief")
+            for field in ("id", "title", "available", "url", "original_url",
+                          "projection", "resolution", "contract", "turnable"):
+                self.assertEqual(relief[field], full_relief[field], field)
+            self.assertIn("world_revision=", relief["url"])
+            self.assertIn("&rev=", relief["url"])
+            self.assertTrue(relief["resolution"]["tiles"]["revision"])
+
+            from world.manifest import json_safe
+            with patch("world.map_catalog.build_opening_map_catalog",
+                       side_effect=AssertionError("the complete record is already kept")):
+                self.assertEqual(get_maps("world_test", world_dir, opening_query, {}).body,
+                                 json_safe(full))
+
+    def test_opening_route_falls_back_when_relief_is_not_the_home_picture(self):
+        from studio_routes.world_reference_reads import get_maps
+
+        for case in ("authored_home", "missing_relief", "region_home"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as world_dir:
+                if case != "missing_relief":
+                    _png(Path(world_dir, "01_relief.png"))
+                if case == "authored_home":
+                    _png(Path(world_dir, "imported_map.png"))
+                    Path(world_dir, "presentation.json").write_text(
+                        json.dumps({"home_view": "imported_map"}), encoding="utf-8")
+                if case == "region_home":
+                    from world.manifest import update_manifest
+                    update_manifest(world_dir, {"region_world": {"region": "home", "level": "hd"}})
+
+                answer = get_maps("world_test", world_dir, {"part": ["opening"]}, {}).body
+                self.assertNotIn("record_part", answer)
+                self.assertGreater(answer["total_count"], 20)
+                if case == "authored_home":
+                    self.assertEqual(answer["presentation"]["home_view"], "imported_map")
+
     def test_studio_plate_route_groups_close_sheet_lettering_variants(self):
         import studio
 

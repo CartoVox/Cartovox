@@ -3033,13 +3033,39 @@ def build_map_catalog(world_id: str, world_dir: str, *, with_revisions: bool = T
                     "_source_file": relative,
                 })
 
+    from .presentation import load_presentation
+
+    return _catalogue_record(world_id, world_dir, views, load_presentation(world_dir),
+                             resolution_context, summary, with_revisions=with_revisions)
+
+
+def build_opening_map_catalog(world_id: str, world_dir: str) -> dict | None:
+    """Describe the saved home relief while the rest of the catalogue loads."""
+    from .presentation import load_presentation
+    from .region_travel import is_region_world
+
+    presentation = load_presentation(world_dir)
+    if presentation.get("home_view", "relief") != "relief" or is_region_world(world_dir):
+        return None
+    definition = next(item for item in STATIC_MAP_VIEWS if item["id"] == "relief")
+    relief = _view_row(world_id, world_dir, definition)
+    if not relief["available"]:
+        return None
+    record = _catalogue_record(world_id, world_dir, [relief], presentation,
+                               _saved_grid_context(world_dir), {}, with_revisions=True)
+    record["record_part"] = "opening"
+    record["groups"] = [group for group in record["groups"] if group["id"] == relief["group"]]
+    return record
+
+
+def _catalogue_record(world_id: str, world_dir: str, views: list[dict], presentation: dict,
+                      resolution_context: dict, summary: dict, *, with_revisions: bool) -> dict:
     # The world's presentation: every whole-world sheet that is a plain
     # plate is served in its projection, and the viewer projects its
     # overlays to match. Framed analytical figures, globes, atlas plates
     # and the vector sheet keep their own geometry.
-    from .presentation import (describe as describe_projection, load_presentation,
-                               appearance_revision, viewing_projection, world_parallels)
-    presentation = load_presentation(world_dir)
+    from .presentation import (describe as describe_projection, appearance_revision,
+                               viewing_projection, world_parallels)
     presentation["appearance_revision"] = appearance_revision(world_dir)
     # The parallels the grid can mark: this world's equator, tropics and
     # polar circles, from the tilt its seasons see.
@@ -3073,14 +3099,11 @@ def build_map_catalog(world_id: str, world_dir: str, *, with_revisions: bool = T
             view["url"] = _with_query(view["url"], "appearance_revision", presentation["appearance_revision"])
         view["_projection_id"] = projection_id
 
-    interaction_points = _domestication_interaction_points(world_dir)
-
     # A numeric world can rebuild the clean 1x relief even when an old or
     # partial project lost its durable PNG. Make that recovery path visible.
     for view in views:
         if view.get("id") == "domestication":
-            view["interaction_points"] = [
-                dict(point) for point in interaction_points]
+            view["interaction_points"] = _domestication_interaction_points(world_dir)
         capability = _resolution_capability(
             world_id, world_dir, view, resolution_context)
         if (capability["mode"] == "saved_field_rerender"

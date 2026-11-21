@@ -261,7 +261,7 @@ def arrays_held(world_dir: str, name: str, *, parts: Any = None,
         return False
 
 
-def map_catalog(world_id: str, world_dir: str) -> dict:
+def map_catalog(world_id: str, world_dir: str, *, opening: bool = False) -> dict:
     """The World map's catalogue (world/map_catalog.py), kept."""
 
     def build() -> dict:
@@ -274,6 +274,23 @@ def map_catalog(world_id: str, world_dir: str) -> dict:
         # Its readers ask for the same saved files again and again.
         with shared_reads():
             return build_map_catalog(world_id, world_dir)
+
+    if opening:
+        path = _path(world_dir, "maps", world_id)
+        if os.path.isfile(path):
+            key = _key(files_stamp(world_dir), "maps", world_id)
+            answer = _read(path, key)
+            if answer is not None:
+                return answer
+
+        from .manifest import shared_reads
+        from .map_catalog import build_opening_map_catalog
+
+        # A partial record never occupies the slot for the complete catalogue.
+        with shared_reads():
+            answer = build_opening_map_catalog(world_id, world_dir)
+        if answer is not None:
+            return answer
 
     return kept(world_dir, "maps", build, parts=world_id)
 
