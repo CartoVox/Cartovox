@@ -27,6 +27,7 @@ RELEASE_HOSTS = {"github.com", "objects.githubusercontent.com", "release-assets.
 MAX_MANIFEST_BYTES = 64 * 1024
 MAX_ASSET_BYTES = 2 * 1024**3
 CHUNK = 256 * 1024
+ASSET_INTEGRITY_MESSAGE = "The download was damaged or did not come from CartoVox. Nothing was changed."
 SYSTEM_CA_BUNDLES = (
     "/etc/ssl/cert.pem",
     "/etc/ssl/certs/ca-certificates.crt",
@@ -208,10 +209,10 @@ def verify_frozen_crypto() -> None:
 
 def verify_asset(path: Path, asset: Asset):
     if path.is_symlink() or not path.is_file() or path.stat().st_size != asset.size:
-        raise UpdateError(Text("The update file did not pass its integrity check."))
+        raise UpdateError(Text(ASSET_INTEGRITY_MESSAGE))
     with path.open("rb") as stream:
         if hashlib.file_digest(stream, "sha256").hexdigest() != asset.sha256:
-            raise UpdateError(Text("The update file did not pass its integrity check."))
+            raise UpdateError(Text(ASSET_INTEGRITY_MESSAGE))
 
 
 def download(source, asset, folder, *, progress):
@@ -220,7 +221,7 @@ def download(source, asset, folder, *, progress):
     target = folder / asset.name
     partial = target.with_suffix(target.suffix + ".part")
     if partial.is_symlink() or target.is_symlink():
-        raise UpdateError(Text("The update file did not pass its integrity check."))
+        raise UpdateError(Text(ASSET_INTEGRITY_MESSAGE))
     if target.is_file():
         try:
             verify_asset(target, asset)
@@ -245,7 +246,7 @@ def download(source, asset, folder, *, progress):
                 for chunk in iter(lambda: response.read(CHUNK), b""):
                     offset += len(chunk)
                     if offset > asset.size:
-                        raise UpdateError(Text("The update file did not pass its integrity check."))
+                        raise UpdateError(Text(ASSET_INTEGRITY_MESSAGE))
                     stream.write(chunk)
                     progress(offset)
     if offset < asset.size:

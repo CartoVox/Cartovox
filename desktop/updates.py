@@ -51,6 +51,7 @@ class DesktopUpdates:
         self.release = None
         self.archive = None
         self.phase = "idle"
+        self.download_blocked = False
         self.manual = False
         self.received = 0
         self.message = None
@@ -82,7 +83,8 @@ class DesktopUpdates:
                 "received": self.received, "size": asset.size if asset else 0,
                 "can_restart": self.can_restart, "message": self.message.message() if self.message else None,
                 "downloaded": self.archive is not None,
-                "can_download": self.asset_key not in {"macos-arm64-update", "windows-x64"} or self.can_restart,
+                "can_download": not self.download_blocked and (
+                    self.asset_key not in {"macos-arm64-update", "windows-x64"} or self.can_restart),
             }
 
     def _save(self, **changes):
@@ -109,6 +111,7 @@ class DesktopUpdates:
                 return self.snapshot()
             self._save(checked_at=now)
             self.release = self.archive = None
+            self.download_blocked = False
             self.phase, self.manual, self.message = "checking", manual, None
             threading.Thread(target=self._check, args=(manual,), daemon=True, name="cartovox-update-check").start()
             return self.snapshot()
@@ -154,7 +157,7 @@ class DesktopUpdates:
 
     def begin_download(self):
         with self.lock:
-            if self.release is None or self.phase not in {"offer", "error"}:
+            if self.release is None or self.download_blocked or self.phase not in {"offer", "error"}:
                 return self.snapshot()
             if not self.can_restart and self.asset_key in {"macos-arm64-update", "windows-x64"}:
                 self.message = Text("Install this update from the release page.")
@@ -164,6 +167,7 @@ class DesktopUpdates:
                 try:
                     mac_bundle(sys.executable)
                 except UpdateError as exc:
+                    self.download_blocked = True
                     self.phase, self.message = "error", exc.args[0]
                     return self.snapshot()
             self.phase, self.message, self.received = "waiting", None, 0

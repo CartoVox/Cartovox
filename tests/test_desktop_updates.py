@@ -130,7 +130,7 @@ def test_download_resumes_and_publishes_only_a_matching_file(tmp_path, announcem
     assert archive.read_bytes() == content
     assert not partial.exists()
     archive.unlink()
-    with pytest.raises(UpdateError, match="integrity check"):
+    with pytest.raises(UpdateError, match="The download was damaged"):
         download(Server(), asset, folder, progress=received.append)
     assert not (partial.exists() or archive.exists())
 

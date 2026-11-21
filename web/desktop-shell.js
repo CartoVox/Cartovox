@@ -402,7 +402,10 @@
         control.hidden = !visible[control.dataset.updateAction];
         if (control.dataset.updateAction === 'check') control.disabled = busy;
         if (control.dataset.updateAction === 'download') {
-          const key = state.can_restart ? 'Update and restart' : 'Download';
+          const retry = state.phase === 'error';
+          const key = retry ? 'Try again' : state.can_restart ? 'Update and restart' : 'Download';
+          control.classList.toggle('btn-primary', !retry);
+          control.classList.toggle('btn-ghost', retry);
           control.dataset.i18n = key;
           control.textContent = t(key);
         }
@@ -434,6 +437,7 @@
       if (sequence !== updateSequence || !state?.available) return;
       updateState = state;
       renderUpdates();
+      if (state.phase !== 'offer') updateNotice?.remove();
       showUpdateNotice(state);
       if (restartAfterDownload && state.phase === 'ready') {
         restartAfterDownload = false;
