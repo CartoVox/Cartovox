@@ -21,6 +21,11 @@
   padding: var(--space-2) var(--space-3); background: var(--dock-bg);
   position: sticky; top: 0; z-index: 2;
 }
+@media (max-width: 620px) {
+  /* The map's reading can leave only a short drawer. Let the search
+     scroll away so results can use the full height of that drawer. */
+  #generated-map-library .map-discovery { position: static; }
+}
 #map-layer-search {
   width: 100%; min-width: 0; min-height: var(--control-h);
   padding: var(--space-2); font: 400 var(--text-base)/1.4 var(--sans);

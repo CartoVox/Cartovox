@@ -1717,9 +1717,9 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
     --world-workspace-bottom: 96px;
   }
 
-  #tab-studio .map-panel {
-    /* Both viewport drawers and its sibling Render Studio stay below the
-       Keyboard map trigger and the second row of saved tools. */
+  #tab-studio .studio-layout {
+    /* The compact viewport drawers and their siblings share the space
+       below the task rail and its second row of tools. */
     --world-compact-sheet-top: calc(var(--world-drawer-top) + 44px);
   }
 

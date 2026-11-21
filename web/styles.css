@@ -7931,6 +7931,12 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
     flex: none;
     overflow: visible;
   }
+  /* The workspace turns the World overview into a bounded drawer. Its
+     contents need their own scrollport after that layout takes over. */
+  body.world-workspace-ready #tab-studio .studio-layout > #world-context-panel {
+    overflow: auto;
+  }
+
   .atlas-layout, .travel-layout, .campaign-layout, .regional-project-layout, .chronicle-layout, .dossier-layout { display: block; }
   .globe-panel { min-height: auto; }
   .globe-viewport { max-height: none; width: 100%; }
