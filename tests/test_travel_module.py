@@ -39,21 +39,34 @@ def test_travel_geometry_splits_at_the_dateline_without_losing_segments():
 def test_fit_reframes_the_short_journey_after_panning_or_zooming():
     result = _run_travel("""
         const handlers = {};
+        const urls = [];
         const style = {setProperty() {}};
         const button = id => ({addEventListener: (_, fn) => { handlers[id] = fn; }});
         const nodes = {
+          'tab-travel': {classList: {contains: () => true}},
+          'travel-map-image': {},
           'travel-map-canvas': {addEventListener() {}, getBoundingClientRect: () => ({width: 800, height: 400})},
           'travel-map-stage': {addEventListener() {}, classList: {toggle() {}}, style},
           'travel-route-overlay': {innerHTML: ''},
           'travel-zoom-fit': button('fit'), 'travel-zoom-out': button('out'),
         };
         const route = {coordinates: [[30, 12], [32, 13]]};
-        const state = {travelResult: {route}};
-        const controller = travel.create({document: {getElementById: id => nodes[id]}, state});
+        const state = {activeWorldId: 'w', mapPresentation: {projection: 'equal-earth'}};
+        const lens = {toFraction(id, lon, lat) {
+          return {x: (lon + 180) / 360, y: (90 - lat) / 180 + (id === 'gott' ? 0.1 : 0)};
+        }};
+        const controller = travel.create({
+          document: {getElementById: id => nodes[id]}, window: {AtlasMapProjection: lens}, state,
+          fetch(url) { urls.push(url); return new Promise(() => {}); },
+        });
         controller.init();
+        controller.setMapView("01_relief");
+        state.travelResult = {route};
         controller.renderGeometry(route);
         const original = style.transform;
-        handlers.out();
+        // The World projection becomes available while its background panels finish.
+        state.mapPresentation.projection = 'gott';
+        for (let i = 0; i < 5; i += 1) handlers.out();
         const zoomedOut = style.transform;
         handlers.fit();
         const refit = style.transform;
@@ -62,13 +75,15 @@ def test_fit_reframes_the_short_journey_after_panning_or_zooming():
         state.travelResult = null;
         handlers.fit();
         return {original, zoomedOut, refit, refitAgain, noRoute: style.transform,
-                svg: nodes['travel-route-overlay'].innerHTML};
+                urls, svg: nodes['travel-route-overlay'].innerHTML};
     """)
     assert result["original"].endswith("scale(24)")
     assert result["zoomedOut"] != result["original"]
     assert result["refit"] == result["refitAgain"] == result["original"]
     assert result["noRoute"] == "translate(0px, 0px) scale(1)"
     assert 'class="travel-route-line"' in result["svg"]
+    assert len(result["urls"]) >= 3
+    assert all("projection=equal-earth" in url for url in result["urls"])
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

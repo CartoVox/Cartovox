@@ -883,6 +883,9 @@
         return;
       }
       clearRegionMapBox();
+      // Keep a solved route and every resolution of its background on the
+      // same projection, even if the World map finishes opening meanwhile.
+      if (!state.travelResult) travelProjection = String(state.mapPresentation?.projection || 'equal-earth');
       const chosen = TRAVEL_MAP_VIEWS.some(([key]) => key === id) ? id : '01_relief';
       travelMapFile = chosen;
       // The detail the frame's zoom wants, asked for once (syncTravelMapDetail).
@@ -899,10 +902,7 @@
     let travelProjection = 'equirectangular';
 
     function presentedQuery(joiner = '?') {
-      const projection = String(state.mapPresentation?.projection || 'equal-earth');
-      travelProjection = projection;
-      win.AtlasMapProjection?.setActive?.(projection);
-      return `${joiner}projection=${encodeURIComponent(projection)}&caption=0`;
+      return `${joiner}projection=${encodeURIComponent(travelProjection)}&caption=0`;
     }
 
     /* Where a place sits on the journey sheet, as a share of its width and
