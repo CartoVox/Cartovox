@@ -1429,12 +1429,19 @@
 
       /* Details opens the engine's own account (the step, the clock, the
          machine's memory and the log) as a drawer beside the reveal. */
-      function toggleDetails() {
-        const modal = elements.generationModal;
-        const open = !modal?.classList?.contains('is-details-open');
-        modal?.classList?.toggle('is-details-open', open);
+      function setDetailsOpen(open) {
+        elements.generationModal?.classList?.toggle('is-details-open', open);
         node('btn-generation-details')?.setAttribute?.('aria-expanded', open ? 'true' : 'false');
         if (open) keepLogAtEnd(true);
+        node(open ? 'btn-close-generation-details' : 'btn-generation-details')?.focus({ preventScroll: true });
+      }
+
+      function onRevealKeyDown(event) {
+        const modal = elements.generationModal;
+        if (event.key !== 'Escape' || event.defaultPrevented || modal.inert
+            || modal.classList.contains('hidden') || !modal.classList.contains('is-details-open')) return;
+        event.preventDefault();
+        setDetailsOpen(false);
       }
 
       /* The three first things to do with a world that has just been built.
@@ -1459,7 +1466,11 @@
       function onRevealClick(event) {
         const target = event.target;
         if (target?.closest?.('#btn-generation-details')) {
-          toggleDetails();
+          setDetailsOpen(!elements.generationModal.classList.contains('is-details-open'));
+          return;
+        }
+        if (target?.closest?.('#btn-close-generation-details')) {
+          setDetailsOpen(false);
           return;
         }
         const step = target?.closest?.('[data-build-next]');
@@ -1483,6 +1494,7 @@
         win.addEventListener?.('pagehide', abortPendingPoll);
         win.addEventListener?.('atlas:interface-language-changed', onLanguageChange);
         elements.generationModal?.addEventListener?.('click', onRevealClick);
+        elements.generationModal?.addEventListener?.('keydown', onRevealKeyDown);
         const bar = elements.generationProgressBar;
         if (bar && !progressObserver && typeof MutationObserver === 'function') {
           progressObserver = new MutationObserver(syncProgressValue);
@@ -1499,6 +1511,7 @@
         win.removeEventListener?.('pagehide', abortPendingPoll);
         win.removeEventListener?.('atlas:interface-language-changed', onLanguageChange);
         elements.generationModal?.removeEventListener?.('click', onRevealClick);
+        elements.generationModal?.removeEventListener?.('keydown', onRevealKeyDown);
         operationVersion += 1;
         invalidatePoll();
         for (const hold of drawingHolds) hold.release();

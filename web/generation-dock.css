@@ -294,6 +294,7 @@ body.has-generation-dock[data-active-workspace="create"]:has(.generation-dock.is
 #generation-modal .build-reveal,
 #generation-modal .build-stage-forming,
 #generation-modal #btn-generation-details,
+#generation-modal .generation-details-head,
 #generation-modal .generation-preview-under { display: none; }
 #generation-modal #generation-subtitle { order: 1; }
 #generation-modal .progress-bar-container { order: 2; }
@@ -621,23 +622,31 @@ body.has-generation-dock[data-active-workspace="create"]:has(.generation-dock.is
 #generation-modal.is-reveal:not(.is-beside-map) .generation-details { display: none; }
 #generation-modal.is-reveal.is-details-open:not(.is-beside-map) .generation-details {
   position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
+  top: var(--reveal-top);
+  right: var(--reveal-edge);
+  bottom: 76px;
   z-index: 5;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  width: min(560px, 100%);
-  padding: var(--reveal-top) var(--space-5) 84px;
-  border-left: 1px solid var(--line-strong);
+  width: min(560px, calc(100% - 2 * var(--reveal-edge)));
+  box-sizing: border-box;
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
   background: var(--dock-bg);
   animation: cv-arrive-right var(--dur-2) var(--ease);
 }
+#generation-modal.is-reveal:not(.is-beside-map) .generation-details-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.generation-details-head h3 { margin: 0; }
 #generation-modal.is-reveal.is-details-open:not(.is-beside-map) .generation-details .log-terminal {
   flex: 1 1 auto;
   height: auto;
-  min-height: 160px;
+  min-height: 0;
 }
 #generation-modal.is-reveal.is-details-open:not(.is-beside-map) .generation-details .progress-meta {
   flex-wrap: wrap;
@@ -691,6 +700,7 @@ body.has-generation-dock[data-active-workspace="create"]:has(.generation-dock.is
   .build-stage-line { font-size: var(--text-2xl); }
   .build-next-steps { grid-template-columns: minmax(0, 1fr); }
   #generation-modal.is-reveal:not(.is-beside-map) .modal-foot { flex-wrap: wrap; }
+  #generation-modal.is-reveal.is-details-open:not(.is-beside-map) .generation-details { bottom: 120px; }
 }
 
 /* Nothing drifts, pulses or floats for a reader who asked for stillness:

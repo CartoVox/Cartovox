@@ -572,6 +572,7 @@
     "id:btn-close-director-audit": "button",
     "id:btn-close-erosion-lab": "button",
     "id:btn-close-flat-world": "button",
+    "id:btn-close-generation-details": "button",
     "id:btn-close-history-editor": "button",
     "id:btn-close-lore-feature": "button",
     "id:btn-close-lore-overlay": "button",

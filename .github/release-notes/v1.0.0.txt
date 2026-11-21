@@ -236,6 +236,7 @@ Invited testers received Delta V16 on 13 November 2026.
 
 ## Create
 
+- Close the build log with its own button or Escape and keep the world preview open.
 - Region briefs fill matching choices and show which words the search could not use. Region sizes and place descriptions follow your display units.
 - Create keeps local climate and island requests in the brief when it has no
   suitable local setting. A rainforest described in the northwest keeps that
