@@ -637,7 +637,8 @@ def _analysed(world_dir: str, digest: str) -> Dict[str, Any]:
         from .flat_closer import landmass_rows
         rows = landmass_rows(rows)
     label_numbers = {label: number for number, label in number_labels(rows).items()}
-    names = ((summary.get("names") or {}).get("continents") or {})
+    from .world_labels import current_names
+    names = current_names(world_dir, summary).get("continents") or {}
     continents = []
     for row in bounds:
         number, label = int(row["number"]), int(row["label"])
@@ -654,10 +655,11 @@ def _analysed(world_dir: str, digest: str) -> Dict[str, Any]:
 def analyse(world_dir: str) -> Dict[str, Any]:
     """Every continent of a saved world framed, with its islands; kept for
     the few worlds read last, keyed by the saved arrays' digest and the
-    summary (a rename changes the names, not the arrays)."""
+    summary and registry (a rename can change just those files)."""
     from .freshness import input_stamp
     digest = generation_digest(world_dir)
-    key = (os.path.realpath(world_dir), digest, input_stamp(world_dir, ("world_summary.json",)))
+    names_files = ("world_summary.json", "name_registry.json")
+    key = (os.path.realpath(world_dir), digest, input_stamp(world_dir, names_files))
     with _ANALYSES_LOCK:
         if key in _ANALYSES:
             _ANALYSES.move_to_end(key)

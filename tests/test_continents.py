@@ -269,6 +269,24 @@ def test_records_are_a_derived_cache_written_again_byte_for_byte(tmp_path):
     assert cn.list_continents(str(world))["continents"][0]["name"] == "Ostmarch"
 
 
+def test_listing_recovers_a_saved_continents_canonical_name_from_the_registry(tmp_path):
+    world = _saved_world(tmp_path)
+    summary_path = world / "world_summary.json"
+    summary = json.loads(summary_path.read_text())
+    del summary["names"]["continents"]["L1"]
+    summary_path.write_text(json.dumps(summary))
+    assert cn.list_continents(str(world))["continents"][0]["name"] is None
+
+    registry = {"records": [
+        {"type": "continents", "feature_id": "L1", "canonical": "Ostmarch"},
+        {"type": "continents", "feature_id": "L9", "canonical": "Retired"},
+    ]}
+    (world / "name_registry.json").write_text(json.dumps(registry))
+    rows = cn.list_continents(str(world))["continents"]
+    assert [(row["id"], row["name"]) for row in rows] == [("L1", "Ostmarch"), ("L2", "Ysmere")]
+    assert json.loads(summary_path.read_text()) == summary
+
+
 def test_status_reads_generated_and_out_of_date_from_the_record(tmp_path):
     from world.continent_generation import TERRAIN_ALGORITHM
     world = _saved_world(tmp_path)

@@ -65,6 +65,21 @@ def test_a_world_names_its_ocean_continents_and_range_along_its_crest(world):
     assert land.shape == (90, 180)
 
 
+def test_map_names_a_continent_with_a_kept_number_above_eight(world):
+    summary_path = world / "world_summary.json"
+    summary = json.loads(summary_path.read_text())
+    summary["names"]["continents"] = {"L1": "Westmark", "L9": "Eastholm"}
+    summary["names"]["feature_order"] = {"continents": [0, 2, 3, 4, 5, 6, 7, 8, 1]}
+    summary_path.write_text(json.dumps(summary))
+
+    features, _ = world_labels.world_features(str(world))
+    assert {feature["id"] for feature in features if feature["kind"] == "continent"} == {"L1", "L9"}
+    shown = {label["id"] for zoom in range(5)
+             for label in world_labels.labels_at(str(world), zoom)["labels"]
+             if label["kind"] == "continent"}
+    assert shown == {"L1", "L9"}
+
+
 def test_every_zoom_keeps_the_names_apart_and_nothing_is_written(world):
     before = _hashes(world)
     shown = set()

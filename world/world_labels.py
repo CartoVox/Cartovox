@@ -62,7 +62,8 @@ from . import continent_labels
 #:    sized by area.
 #: 7: no name under READABLE_PX; summits set from SUMMIT_PX.
 #: 8: settlements, and more rivers, regions and lakes for the deeper zooms.
-VERSION = 8
+#: 9: names for every saved continent number, including kept numbers beyond eight.
+VERSION = 9
 #: Natural regions lettered on the World map: the largest this many, each
 #: at least this large; a smaller one first shows at a deeper zoom, where
 #: its ground holds its name. A mountain or desert region is its range's or
@@ -135,12 +136,18 @@ def current_names(world_dir: str, summary: Mapping[str, Any]) -> Dict[str, Any]:
     from .manifest import read_json
     names = json.loads(json.dumps(summary.get("names") or {}))
     registry = read_json(os.path.join(world_dir, "name_registry.json"), {}) or {}
+    continent_ids = {f"L{row['number']}" for row in summary.get("continent_bounds") or []
+                     if isinstance(row, Mapping) and row.get("number") is not None}
     for record in (registry.get("records") or []) if isinstance(registry, dict) else []:
         if not isinstance(record, dict):
             continue
         bucket, ident = str(record.get("type") or ""), str(record.get("feature_id") or "")
         canonical = record.get("canonical")
-        if canonical and isinstance(names.get(bucket), dict) and ident in names[bucket]:
+        if not canonical:
+            continue
+        if bucket == "continents" and ident in continent_ids:
+            names.setdefault(bucket, {})[ident] = str(canonical)
+        elif isinstance(names.get(bucket), dict) and ident in names[bucket]:
             names[bucket][ident] = str(canonical)
     # The sites carry their names too: follow the registry there as well.
     for bucket, sites in (("oceans", "ocean_sites"), ("waters", "water_sites"),
@@ -285,7 +292,7 @@ def world_features(world_dir: str, heights: Optional[str] = None
 
     # Continents, numbered as every reader numbers them.
     _labels, comps = label_components(grid, land, min_area_km2=CONTINENT_MIN_AREA_KM2)
-    for number, comp in numbered(comps, order.get("continents"), 8):
+    for number, comp in numbered(comps, order.get("continents")):
         name = (names.get("continents") or {}).get(f"L{number}")
         if not name:
             continue
