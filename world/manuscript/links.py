@@ -7,6 +7,7 @@ import os
 import re
 import time
 from typing import Any, Mapping
+from ..manifest import read_json
 from .base import SCHEMA_VERSION
 from .figures import is_figure_path
 from .metrics import count_words
@@ -40,6 +41,9 @@ def list_link_targets(world_dir: str, *, strict: bool = False) -> dict[str, Any]
     # its pages can be linked.
     if not os.path.isdir(codex) or os.path.realpath(codex) != codex:
         return {"schema_version": SCHEMA_VERSION, "targets": rows, "truncated": False}
+    manifest = read_json(os.path.join(root, "world.json"), {})
+    world_name = str(manifest.get("name") or "").strip() if isinstance(manifest, Mapping) else ""
+
     def walk_error(error):
         if strict:
             raise error
@@ -88,12 +92,16 @@ def list_link_targets(world_dir: str, *, strict: bool = False) -> dict[str, Any]
                 full = os.path.realpath(full)
                 if not full.startswith(codex + os.sep):
                     continue
-            rows.append({
+            path = os.path.relpath(full, root).replace(os.sep, "/")
+            row = {
                 "title": os.path.splitext(name)[0],
-                "path": os.path.relpath(full, root).replace(os.sep, "/"),
+                "path": path,
                 "kind": kind,
                 "label": _KIND_LABELS.get(kind, kind.replace("_", " ").title() if kind else "Page"),
-            })
+            }
+            if world_name and relative_folder == "_generated" and name == "Overview.md" and full == entry.path:
+                row.update(display_title=world_name, kind="world", label="World")
+            rows.append(row)
             if len(rows) >= MAX_LINK_TARGETS:
                 return {"schema_version": SCHEMA_VERSION, "targets": rows, "truncated": True}
     rows.sort(key=lambda row: (row["title"].casefold(), row["path"]))

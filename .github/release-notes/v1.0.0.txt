@@ -1618,6 +1618,8 @@ Invited testers received Delta V16 on 13 November 2026.
 
 ## Writing, lore and history
 
+- Manuscript link suggestions put names that start with what you type first and let you link to the world by its name.
+
 - Restoring a world keeps the Chronicle panel folded if you closed it.
 - Chronicle map labels make room for nearby events and use leader lines
   when a title needs to sit farther from its marker.

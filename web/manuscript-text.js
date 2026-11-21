@@ -357,21 +357,24 @@
     const needle = String(query || '').trim().toLowerCase();
     const rows = [];
     for (const row of targets || []) {
-      const title = String(row.title || '').toLowerCase();
-      if (!title) continue;
-      let score;
-      if (!needle) score = 2;
-      else if (title.startsWith(needle)) score = 0;
-      else if (title.includes(needle)) score = 1;
-      else continue;
-      rows.push({ row, score });
+      const titles = [row.display_title, row.title].filter(Boolean).map(title => title.toLowerCase());
+      if (!titles.length) continue;
+      const scores = titles.map(title => {
+        if (!needle) return 3;
+        if (title === needle) return 0;
+        if (title.startsWith(needle)) return 1;
+        if (title.split(/[^\p{L}\p{N}]+/u).some(word => word.startsWith(needle))) return 2;
+        return title.includes(needle) ? 3 : 4;
+      });
+      const score = Math.min(...scores);
+      if (score < 4) rows.push({ row, score });
     }
     // Within a kind, a ranked target (a region's towns before its hamlets)
     // comes first.
     rows.sort((a, b) => a.score - b.score
       || kindRank(a.row.kind) - kindRank(b.row.kind)
       || (Number(a.row.rank) || 0) - (Number(b.row.rank) || 0)
-      || a.row.title.localeCompare(b.row.title));
+      || (a.row.display_title || a.row.title).localeCompare(b.row.display_title || b.row.title));
     return rows.slice(0, limit).map(item => item.row);
   }
 
@@ -388,7 +391,9 @@
     });
     if (byPath) return byPath;
     const stem = lower.slice(lower.lastIndexOf('/') + 1);
-    return (targets || []).find(row => String(row.title || '').toLowerCase() === stem) || null;
+    return (targets || []).find(row => String(row.title || '').toLowerCase() === stem)
+      || (targets || []).find(row => String(row.display_title || '').toLowerCase() === lower)
+      || null;
   }
 
   function encodePath(path) {

@@ -1000,9 +1000,10 @@
           const to = editorState.selection.from;
           // The page keeps its full name as the target; the prose shows the
           // place's own name ([[Aearil (phys_0208)|Aearil]]).
-          const name = linkTargetName(row.title);
+          const name = row.display_title || linkTargetName(row.title);
+          const target = row.kind === 'world' ? row.path.replace(/\.md$/, '') : row.title;
           let tr = editorState.tr.replaceWith(from, to,
-            kit.wikilinkNode(row.title, name !== row.title ? name : null));
+            kit.wikilinkNode(target, name !== target ? name : null));
           const end = Math.min(tr.doc.content.size, from + 3);
           const after = tr.doc.textBetween(from + 1, end, undefined, LEAF);
           if (after === ']]') tr = tr.delete(from + 1, from + 3);
@@ -1400,7 +1401,7 @@
         menu.innerHTML = items.map((row, index) =>
           `<li><button type="button" class="manuscript-link-item${index === linkMenu.index ? ' active' : ''}"
               data-index="${index}" role="option" aria-selected="${index === linkMenu.index}">
-            <span class="manuscript-link-title">${escapeHtml(linkTargetName(row.title))}</span>
+            <span class="manuscript-link-title">${escapeHtml(row.display_title || linkTargetName(row.title))}</span>
             <span class="manuscript-link-kind">${escapeHtml(row.label ? t(row.label) : row.kind || '')}</span>
           </button></li>`).join('');
       }

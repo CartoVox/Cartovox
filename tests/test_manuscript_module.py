@@ -643,6 +643,15 @@ def test_link_query_ranking_and_target_resolution_are_pure():
             { title: 'Barrowby', path: '', kind: 'regionplaces', label: 'Hamlet', rank: 4 },
             { title: 'Barford', path: '', kind: 'regionplaces', label: 'Town', rank: 2 }],
             'bar').map(r => r.title),
+          brith: manuscript.filterLinkTargets([
+            { title: 'Narabrithas', kind: 'realms' },
+            { title: 'Barony of Brithath', kind: 'divisions' },
+            { title: 'Overview', display_title: 'Brithiath', kind: 'world' },
+          ], 'brith').map(row => row.display_title || row.title),
+          world: manuscript.resolveLinkTarget([
+            { title: 'Overview', path: 'codex/Overview.md' },
+            { title: 'Overview', display_title: 'Brithiath', path: 'codex/_generated/Overview.md' },
+          ], 'codex/_generated/Overview|Brithiath').display_title,
           byTitle: manuscript.resolveLinkTarget(targets, 'baraziath').path,
           byPath: manuscript.resolveLinkTarget(targets, 'lands/Mithiath (phys_0035)').title,
           byFolderless: manuscript.resolveLinkTarget(targets, 'My notes/Ideas').title,
@@ -660,6 +669,8 @@ def test_link_query_ranking_and_target_resolution_are_pure():
     assert result["bar"] == ["Baraziath", "Abar"]
     assert result["empty"] == ["Beorrik", "Baraziath", "Abar"]
     assert result["region"] == ["Barford", "Barrowby", "Baraziath", "Abar"]
+    assert result["brith"] == ["Brithiath", "Barony of Brithath", "Narabrithas"]
+    assert result["world"] == "Brithiath"
     assert result["byTitle"] == "codex/_generated/cities/Baraziath.md"
     assert result["byPath"] == "Mithiath (phys_0035)"
     assert result["byFolderless"] == "Ideas"

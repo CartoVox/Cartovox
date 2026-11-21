@@ -594,6 +594,7 @@ def test_manuscript_json_is_readable_and_versioned(tmp_path):
 
 def test_link_targets_cover_generated_author_and_manuscript_pages_only(tmp_path):
     world = _world(tmp_path)
+    (world / "world.json").write_text('{"name": "Brithiath"}', encoding="utf-8")
     generated = world / "codex" / "_generated"
     (generated / "cities").mkdir()
     (generated / "cities" / "Baraziath.md").write_text("# Baraziath\n", encoding="utf-8")
@@ -625,7 +626,10 @@ def test_link_targets_cover_generated_author_and_manuscript_pages_only(tmp_path)
     assert rows["One"] == {"title": "One", "path": "codex/novels/Book/One.md",
                            "kind": "novels", "label": "Chapter"}
     assert rows["Ideas"]["label"] == "My Notes"
-    assert rows["Overview"]["kind"] == ""
+    assert rows["Overview"] == {
+        "title": "Overview", "display_title": "Brithiath", "kind": "world", "label": "World",
+        "path": "codex/_generated/Overview.md",
+    }
 
     response = _get(tmp_path, "manuscript/links")
     assert response.status == 200
