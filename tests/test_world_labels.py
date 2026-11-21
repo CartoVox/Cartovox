@@ -156,6 +156,7 @@ def test_map_names_a_continent_with_a_kept_number_above_eight(world):
 def test_every_zoom_keeps_the_names_apart_and_nothing_is_written(world):
     before = _hashes(world)
     shown = set()
+    seen = {}
     for zoom in range(0, 5):
         body = world_labels.labels_at(str(world), zoom)
         assert body["frame"] == {"width": 180, "height": 90}
@@ -163,18 +164,14 @@ def test_every_zoom_keeps_the_names_apart_and_nothing_is_written(world):
         for i, a in enumerate(boxes):
             for b in boxes[i + 1:]:
                 assert not continent_labels.boxes_overlap(a, b, pad=-1.0)
-        shown |= {label["text"] for label in body["labels"]}
+        for label in body["labels"]:
+            shown.add(label["text"])
+            seen.setdefault(label["id"], []).append(zoom)
     assert {"THE LONG SEA", "WESTMARK", "SUNREACH", "GREYSPINE"} <= shown
+    for label_id, zooms in seen.items():
+        assert zooms == list(range(zooms[0], zooms[0] + len(zooms))), label_id
     assert _hashes(world) == before
 
-
-def test_a_name_once_shown_stays_shown_deeper_in(world):
-    seen = {}
-    for zoom in range(0, 5):
-        for label in world_labels.labels_at(str(world), zoom)["labels"]:
-            seen.setdefault(label["id"], []).append(zoom)
-    for zooms in seen.values():
-        assert zooms == list(range(zooms[0], zooms[0] + len(zooms)))
 
 
 def test_the_route_answers_one_zoom_and_refuses_a_bad_one(world):
