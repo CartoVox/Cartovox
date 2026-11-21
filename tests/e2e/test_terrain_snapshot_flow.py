@@ -53,6 +53,7 @@ def completed(page):
     page.wait_for_function('!document.querySelector("#map-viewport")?.classList.contains("map-waiting")')
 
 
+@pytest.mark.merge_on_demand
 def test_saved_plates_export_import_and_rebuild(atlas_page, tmp_path):
     page = atlas_page.page
     page.add_init_script("window.addEventListener('atlas:ready', () => { window.__roundTripReady = true; });")

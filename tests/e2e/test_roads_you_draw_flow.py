@@ -85,6 +85,7 @@ def _screen(page, lat, lon):
 
 
 @pytest.mark.viewports('desktop', reason='two real rebuilds are the point; the controls are covered elsewhere')
+@pytest.mark.merge_on_demand
 def test_roads_switched_on_and_a_drawn_road_is_built(atlas_page):
     page = atlas_page.page
     world_dir = _build_world()

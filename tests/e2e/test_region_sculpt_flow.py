@@ -61,6 +61,7 @@ def _confirm(page, alternative=False):
 
 
 @pytest.mark.viewports('desktop', reason='a real region world build and rebuild; one viewport is enough')
+@pytest.mark.merge_on_demand
 def test_a_stroke_painted_on_a_region_reaches_the_world_and_undo_brings_both_back(atlas_page):
     worlds = atlas_page.server.data_root / "worlds"
     before = {path.name for path in worlds.iterdir()}

@@ -26,6 +26,7 @@ BRIEF = "a green county of farms and rivers"
 
 
 @pytest.mark.viewports('desktop', reason='a real region build is the point; one viewport is enough')
+@pytest.mark.merge_on_demand
 def test_a_region_world_travels_and_plays_on_its_region(atlas_page):
     worlds = atlas_page.server.data_root / "worlds"
     scenes = atlas_page.server.data_root / "scenes"

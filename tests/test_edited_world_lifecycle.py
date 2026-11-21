@@ -98,6 +98,7 @@ def test_archive_and_restore_keep_a_held_world_and_its_input_in_place(saved, tmp
                                  get_world_overrides(str(saved)))
 
 
+@pytest.mark.merge_on_demand
 def test_sculpted_world_archive_portable_restore_and_repeated_regeneration(original, tmp_path, monkeypatch):
     from world.deferred_atlas import render_saved_atlas_variants, render_deferred_atlas
     from world.override import resimulate_with_overrides, get_world_overrides

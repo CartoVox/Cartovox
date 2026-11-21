@@ -81,6 +81,7 @@ def _screen(page, lat, lon):
 
 
 @pytest.mark.viewports('desktop', reason='a real rebuild is the point; the controls are covered elsewhere')
+@pytest.mark.merge_on_demand
 def test_a_rail_line_and_a_causeway_are_drawn_built_and_travelled(atlas_page, tmp_path):
     page = atlas_page.page
     world_dir = _build_world()

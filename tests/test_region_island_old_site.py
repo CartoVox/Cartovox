@@ -85,6 +85,7 @@ def _finest(world, rid):
     return fine, z, known
 
 
+@pytest.mark.merge_on_demand
 def test_every_region_islet_moved_out_to_sea_leaves_sea_behind(region):
     world, rid = region
     fine, z, known = _finest(world, rid)

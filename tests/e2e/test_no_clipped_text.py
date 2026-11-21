@@ -562,6 +562,7 @@ def _set_theme(atlas_page, theme: str | None) -> None:
         "language => document.documentElement.lang === language", arg=LANGUAGE)
 
 
+@pytest.mark.merge_on_demand
 def test_no_button_option_or_label_is_cut_off(atlas_page):
     width, height = SIZES[atlas_page.viewport["name"]]
     atlas_page.page.set_viewport_size({"width": width, "height": height})
@@ -627,6 +628,7 @@ def test_the_scan_sees_cut_text_and_spares_whole_text(atlas_page):
 
 
 @pytest.mark.viewports('laptop', reason='the shortest window the sweep measures, at the largest text')
+@pytest.mark.merge_on_demand
 def test_delta_v16_surfaces_keep_their_words_at_the_largest_text(atlas_page):
     """Every surface Delta V16 added or changed, with App settings' text size
     at its largest (125%), in the 1280 x 720 window: nothing is cut off."""

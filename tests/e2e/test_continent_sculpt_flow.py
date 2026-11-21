@@ -97,6 +97,7 @@ def _updated(page, count):
 
 
 @pytest.mark.viewports('desktop', reason='a real world rebuild and continent update; one viewport is enough')
+@pytest.mark.merge_on_demand
 def test_a_stroke_painted_on_a_continent_reaches_the_world_and_undo_brings_both_back(atlas_page):
     from world import continent_generation as gen
     from world import continents as cn

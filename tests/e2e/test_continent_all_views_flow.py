@@ -67,6 +67,7 @@ def _colours(page) -> int:
 
 
 @pytest.mark.viewports('desktop', reason='every view on one continent; one viewport is enough')
+@pytest.mark.merge_on_demand
 def test_every_view_style_and_projection_draws_on_a_continent(atlas_page):
     from world import continent_generation as gen
     from world import continents as cn

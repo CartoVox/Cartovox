@@ -61,6 +61,7 @@ def _build_region_world():
 
 
 @pytest.mark.viewports('desktop', reason='one real region world is the point; one viewport is enough')
+@pytest.mark.merge_on_demand
 def test_a_region_worlds_atlas_gazetteer_writing_and_large_map(atlas_page, tmp_path):
     page = atlas_page.page
     world_dir, record = _build_region_world()

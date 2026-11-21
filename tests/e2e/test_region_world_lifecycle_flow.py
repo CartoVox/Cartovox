@@ -103,6 +103,7 @@ def region_lifecycle_worlds(atlas_server, isolated_library):
 
 
 @pytest.mark.viewports('desktop', reason='real builds are the point; one viewport is enough')
+@pytest.mark.merge_on_demand
 def test_a_region_world_is_backed_up_imported_and_updated_as_a_region_world(atlas_page, tmp_path):
     _journey(atlas_page, tmp_path)
 

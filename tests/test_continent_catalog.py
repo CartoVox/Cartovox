@@ -76,6 +76,7 @@ def test_the_classification_covers_every_catalogue_view():
     assert len(cc.STYLES) == 8
 
 
+@pytest.mark.merge_on_demand
 def test_every_view_and_style_draws_on_the_continent_where_the_world_does(built):
     from world.dynamic_map_types import DYNAMIC_VIEW_IDS
     from world.dynamic_maps import render_dynamic_map
@@ -135,6 +136,7 @@ def test_a_fine_view_reads_the_continents_own_fields(built):
     assert "sst_anomaly" in target.source.available()
 
 
+@pytest.mark.merge_on_demand
 def test_every_view_and_style_draws_on_the_region(built):
     from world import region_views as rv
     world, rid = built["world"], built["rid"]

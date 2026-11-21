@@ -217,6 +217,7 @@ def shell_worlds(atlas_server, isolated_library):
 
 
 @pytest.mark.viewports('desktop', reason='the four maps are the point; one viewport is enough')
+@pytest.mark.merge_on_demand
 def test_world_continent_region_and_disc_share_one_map_shell(atlas_page):
     _journey(atlas_page)
 

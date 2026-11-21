@@ -324,6 +324,7 @@ def _journey(atlas_page):
 
 
 @pytest.mark.viewports('desktop', reason='a real region build is the point; one viewport is enough')
+@pytest.mark.merge_on_demand
 def test_contradicting_choices_are_noted_and_a_wild_region_has_no_towns(atlas_page):
     """Two choices that contradict each other say, as they are picked, which
     wins and why, and Find places still works. A region chosen None/wild
