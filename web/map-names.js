@@ -282,6 +282,8 @@
     let drawnWidth = 0;
     let observer = null;
     let unplaced = 0;
+    const nativeBacking = doc.defaultView?.CSS?.supports?.('font', '-apple-system-body');
+    let backingFrame = null;
 
     const node = id => doc.getElementById?.(id) || null;
 
@@ -630,7 +632,19 @@
         fragment.appendChild(group);
         kept.push({ id: label.id, kind: label.kind, text: label.text });
       }
-      svg.replaceChildren(fragment);
+      const camera = screen && `${screen.left},${screen.top},${screenWidth}`;
+      if (nativeBacking && node('map-viewport')?.classList?.contains('is-close-zoom')
+          && backingFrame && backingFrame !== camera && !state.isPanning && !state.zoomDrag) {
+        // The new lettering arrives whole, on a fresh WebKit backing for
+        // this camera. There is never an empty lettering layer to paint.
+        const fresh = svg.cloneNode(false);
+        fresh.appendChild(fragment);
+        svg.replaceWith(fresh);
+        svg = fresh;
+      } else {
+        svg.replaceChildren(fragment);
+      }
+      backingFrame = camera;
       drawnWidth = screenWidth;
       svg.dataset.held = '';
       layer.dataset.zoom = String(zoom);

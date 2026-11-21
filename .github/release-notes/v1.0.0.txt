@@ -538,7 +538,7 @@ Invited testers received Delta V16 on 13 November 2026.
 
 ## Maps and exports
 
-- In the Mac app, close-up maps keep their fine shoreline detail when dragged.
+- In the Mac app, pinch the map to zoom. Close-up maps keep their shoreline detail when dragged.
 - The region overview now shows a clear terrain thumbnail around the region.
 - Region maps show their main rivers in blue and reveal smaller streams and short roads as you zoom in.
 - At Fit, names can follow narrow continents and use tighter lettering over water to stay clear of islands.

@@ -138,6 +138,7 @@
         listen(win, 'keyup', event => trackSpace(event, false));
         listen(win, 'blur', () => {
           spaceDown = false;
+          nativePinch = 0;
           // WebKit can hand the release to another window when this one
           // loses focus. Flush the last movement and sharpen here too.
           if (state.isPanning || state.zoomDrag) handleMouseUp();
@@ -145,6 +146,11 @@
         listen(win, 'mouseup', handleMouseUp);
         listen(win, 'mousemove', handleWindowMouseMove);
         listen(surface, 'wheel', handleWheel, { passive: false });
+        if (typeof win.GestureEvent === 'function') {
+          listen(surface, 'gesturestart', startNativePinch, { passive: false });
+          listen(surface, 'gesturechange', changeNativePinch, { passive: false });
+          listen(surface, 'gestureend', endNativePinch, { passive: false });
+        }
         listen(elements.btnZoomIn, 'click', zoomIn);
         listen(elements.btnZoomOut, 'click', zoomOut);
         listen(elements.btnZoomReset, 'click', resetZoom);
@@ -191,6 +197,7 @@
         resizeObserver?.disconnect?.();
         resizeObserver = null;
         state.isPanning = false;
+        nativePinch = 0;
         pendingPointer = null;
         pendingWheel = null;
         viewport()?.classList?.remove('is-panning');
@@ -449,6 +456,7 @@
          without thinking. Tracked here so it works with every tool, not
          only the Sculptor's. */
       let spaceDown = false;
+      let nativePinch = 0;
       function trackSpace(event, down) {
         if (event.code !== 'Space' && event.key !== ' ') return;
         if (down && event.target?.closest?.(
@@ -487,10 +495,16 @@
         viewport()?.classList?.add('is-panning');
       }
 
-      function handleMouseUp() {
+      function handleMouseUp(event) {
         const wasPanning = state.isPanning || Boolean(state.zoomDrag);
-        // The last move of a drag is where the map comes to rest, even when
-        // its frame had not come round yet.
+        // WebKit can coalesce the last movement into the release. Use that
+        // position before testing the drag threshold or sharpening the view.
+        const start = state.zoomDrag || state.panPointerStart;
+        if (wasPanning && Number.isFinite(event?.clientX) && Number.isFinite(event?.clientY)
+            && (state.mapWasDragged || event.clientY !== start.y
+                || (!state.zoomDrag && event.clientX !== start.x))) {
+          handleWindowMouseMove(event);
+        }
         if (pendingPointer) flushViewFrame();
         const wasTurning = state.isPanning && turnArmed();
         // A right-drag that moved the map is a pan, not a request for the
@@ -738,6 +752,7 @@
         if (compactKeySheet() && !event.ctrlKey) return;
         if (mapEventTargetsInterface(event)) return;
         event.preventDefault();
+        if (nativePinch && event.ctrlKey) return;
         // Only while the Turn world tool is on. Otherwise every scroll
         // zooms, as it always did -- a trackpad's sideways drift is not a
         // request to reproject the world.
@@ -748,17 +763,40 @@
             return;
           }
         }
+        queueZoom(event, wheelZoomFactor(event));
+      }
+
+      function startNativePinch(event) {
+        if (mapEventTargetsInterface(event)) return;
+        event.preventDefault();
+        nativePinch = 1;
+      }
+
+      function changeNativePinch(event) {
+        if (!nativePinch) return;
+        event.preventDefault();
+        if (!Number.isFinite(event.scale) || event.scale <= 0) return;
+        queueZoom(event, event.scale / nativePinch);
+        nativePinch = event.scale;
+      }
+
+      function endNativePinch(event) {
+        changeNativePinch(event);
+        nativePinch = 0;
+      }
+
+      function queueZoom(event, factor) {
         const rect = viewport()?.getBoundingClientRect?.();
-        if (!rect) return;
+        if (!rect || factor === 1) return;
         const point = {
-          x: event.clientX - rect.left - rect.width / 2,
-          y: event.clientY - rect.top - rect.height / 2,
+          x: Number.isFinite(event.clientX) ? event.clientX - rect.left - rect.width / 2 : 0,
+          y: Number.isFinite(event.clientY) ? event.clientY - rect.top - rect.height / 2 : 0,
         };
         // Several events can land in one frame; their zooms multiply, about
         // the newest pointer position.
         pendingWheel = {
           point,
-          factor: (pendingWheel?.factor || 1) * wheelZoomFactor(event),
+          factor: (pendingWheel?.factor || 1) * factor,
         };
         scheduleViewFrame();
       }

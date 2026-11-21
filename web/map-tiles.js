@@ -74,6 +74,8 @@
       abort = null, groupOffset = 0, disposed = false, failedRevision = '',
       failures = 0, retryAt = 0, failedKey = '', groupKey = '', movedCamera = 0, coveringFit = false;
     const node = id => doc.getElementById(id);
+    const nativeBacking = doc.defaultView?.CSS?.supports?.('font', '-apple-system-body');
+    let backingCamera = -1;
     let fitRaster = null, fitRasterKey = '', fitPictures = null;
     /* A view's tiles that moved to a new revision since the catalogue was
        read (an edit here or in another window), by view: the server sends
@@ -479,6 +481,18 @@
       if (key === failedKey && Date.now() < retryAt) return true;
       if (activeKey === key) {
         if (groupKey === key) {
+          if (nativeBacking && backingCamera !== camera && viewport.classList?.contains('is-close-zoom')
+              && !state.isPanning && !state.zoomDrag) {
+            // WebKit can retain the previous backing on a transformed
+            // group even after a new camera comes to rest. Reparent its
+            // decoded tiles into a fresh backing in one turn, without a
+            // frame with the layer off or a second tile request.
+            const fresh = group.cloneNode(false);
+            fresh.append(...group.childNodes);
+            group.replaceWith(fresh);
+            group = fresh;
+            backingCamera = camera;
+          }
           showOnlyTiles(canCover());
           announceNativeDrawing(view.id, batch.zoom);
         }
@@ -527,6 +541,7 @@
             urls.map(url => cache.get(url)?.geography));
         }
         group = ready; groupOffset = batch.offset; groupKey = key;
+        backingCamera = camera;
         fitPictures = fullFit ? nodes : null;
         fitRasterKey = '';
         // Two partially covered pixels at the same limb combine to more

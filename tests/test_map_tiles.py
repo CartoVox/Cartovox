@@ -423,13 +423,15 @@ def test_wide_curved_fit_replaces_preview_only_after_complete_decode(transport):
       const {create, fullFitCoverage, visibleTiles} = require(process.argv[1]);
       const transport = process.argv[2];
       const bundled = transport !== 'split';
+      const native = transport === 'bundle';
+      let backingSwaps = 0;
       function element() {
         const flags = new Set();
-        return {style: {}, dataset: {}, classList: {
+        return {style: {}, dataset: {}, childNodes: [], classList: {
           toggle(flag, on) { if (on) flags.add(flag); else flags.delete(flag); },
           contains: flag => flags.has(flag),
         }, setAttribute() {}, append() {}, appendChild() {}, replaceChildren() {},
-        querySelectorAll: () => [], remove() {}};
+        cloneNode: element, replaceWith() { backingSwaps++; }, querySelectorAll: () => [], remove() {}};
       }
       const frame = {left: 96.5, top: 126.25, width: 2440, height: 1188};
       const viewport = {left: 72, top: 48, width: 2488, height: 1370};
@@ -438,7 +440,7 @@ def test_wide_curved_fit_replaces_preview_only_after_complete_decode(transport):
         naturalHeight: frame.height, currentSrc: '/sheet', getBoundingClientRect: () => frame});
       const stage = Object.assign(element(), {getBoundingClientRect: () => viewport});
       let canvas, draws = [], noCanvas = false;
-      const port = {getBoundingClientRect: () => viewport,
+      const port = {...element(), getBoundingClientRect: () => viewport,
         insertBefore(value, sibling) { if (sibling !== stage) throw Error('Fit raster must not be in the transformed stage');
           canvas = value; }};
       const state = {mapZoom: 1};
@@ -448,7 +450,7 @@ def test_wide_curved_fit_replaces_preview_only_after_complete_decode(transport):
       let requests = 0, failing = false;
       const nativeDraws = [];
       const doc = {
-        defaultView: {CustomEvent: class {
+        defaultView: {CSS:{supports:() => native}, CustomEvent: class {
           constructor(type, {detail}) { this.type = type; this.detail = detail; }
         }},
         dispatchEvent(event) {
@@ -511,11 +513,23 @@ def test_wide_curved_fit_replaces_preview_only_after_complete_decode(transport):
         await painter.render();
         const fallback = !cover() && canvas.hidden;
         state.mapZoom = 84;
+        port.classList.toggle('is-close-zoom', true);
         view.resolution.tiles.revision = 'deep';
         const deep = painter.render();
         callbacks.get('cartovox:map-moved')();
         await deep;
         const nativeDeepDraw = nativeDraws.at(-1);
+        const previousSwaps = backingSwaps;
+        const previousRequests = requests;
+        state.isPanning = true;
+        callbacks.get('cartovox:map-moved')();
+        await painter.render();
+        const heldSwaps = backingSwaps - previousSwaps;
+        state.isPanning = false;
+        await painter.render();
+        await painter.render();
+        const settledSwaps = backingSwaps - previousSwaps;
+        const settledRequests = requests - previousRequests;
         painter.dispose();
         const batch = visibleTiles({plate:frame,viewport,zoom:1,dpr:1});
         const small = fullFitCoverage(batch,{...frame,width:1400},viewport,'equal-earth');
@@ -524,7 +538,8 @@ def test_wide_curved_fit_replaces_preview_only_after_complete_decode(transport):
         const flat = fullFitCoverage(batch,frame,viewport,'equirectangular');
         console.log(JSON.stringify({pending,movedWhileDecoding,fit,moved,fittedAgain,repeatedRequests,failed,small,zoomed,partial,flat,
           listeners:callbacks.size,disposed:cover(),fitRequests,fitPixels,fitOffset,drawCount,
-          rasterHiddenOnMove,fallback,nativeBeforeDecode,nativeAfterFailed,nativeDeepDraw}));
+          rasterHiddenOnMove,fallback,nativeBeforeDecode,nativeAfterFailed,nativeDeepDraw,
+          heldSwaps,settledSwaps,settledRequests}));
       })().catch(error=>{console.error(error);process.exit(1)});
     """
     result = subprocess.run(["node", "-e", script, str(module), transport], capture_output=True, text=True, check=True)
@@ -538,6 +553,7 @@ def test_wide_curved_fit_replaces_preview_only_after_complete_decode(transport):
         "nativeBeforeDecode": 0,
         "nativeAfterFailed": [{"view": "relief", "zoom": 1}, {"view": "relief", "zoom": 1}],
         "nativeDeepDraw": {"view": "relief", "zoom": 84},
+        "heldSwaps": 0, "settledSwaps": int(transport == "bundle"), "settledRequests": 0,
     }
 
 

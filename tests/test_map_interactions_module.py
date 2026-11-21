@@ -295,6 +295,62 @@ def test_drag_settles_after_release_or_window_blur(finish):
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_native_release_supplies_the_movement_coalesced_by_webkit():
+    result = _run("""
+      const frames=[];
+      let scheduled=0;
+      const controller=mapInteractions.create({document,window:windowTarget,state,elements,
+        mapWorkspace:{clampPan:options=>options.pan},
+        mapGeometry:{geoRectInLayout:()=>({width:700,height:350})},
+        requestAnimationFrame:callback=>frames.push(callback),
+        scheduleAutoMapDetail:()=>{scheduled++;}});
+      controller.init();
+      [...viewport.listeners.get('mousedown')][0]({button:0,target:{closest:()=>null},
+        clientX:577,clientY:323,preventDefault(){}});
+      [...windowTarget.listeners.get('mousemove')][0]({clientX:578,clientY:323});
+      [...windowTarget.listeners.get('mouseup')][0]({clientX:586,clientY:323});
+      for (const frame of frames) frame();
+      process.stdout.write(JSON.stringify({pan:state.mapPan,dragged:state.mapWasDragged,
+        panning:state.isPanning,scheduled}));
+    """)
+    assert result == {"pan": {"x": 9, "y": 0}, "dragged": True, "panning": False, "scheduled": 1}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_native_pinch_uses_map_camera_and_does_not_consume_the_next_wheel():
+    result = _run("""
+      const frames=[], zooms=[];
+      windowTarget.GestureEvent = class {};
+      const workspace={zoomAround({zoom,factor,point}) {
+        zooms.push({factor,point});return {zoom:zoom*factor,pan:{x:0,y:0}};
+      },clampPan:options=>options.pan};
+      const geometry={geoRectInLayout:()=>({width:700,height:350})};
+      const controller=mapInteractions.create({document,window:windowTarget,state,
+        elements,mapWorkspace:workspace,mapGeometry:geometry,
+        requestAnimationFrame:callback=>frames.push(callback)});
+      controller.init();
+      let prevented=0;
+      const event=(extra={})=>({target:{closest:()=>null},preventDefault(){prevented++;},
+        clientX:510,clientY:270,...extra});
+      const send=(name,extra)=>[...viewport.listeners.get(name)][0](event(extra));
+      send('gesturestart');
+      send('gesturechange',{scale:1.5});
+      send('wheel',{ctrlKey:true,deltaY:-35});
+      send('gesturechange',{scale:2});
+      send('gestureend',{scale:2});
+      frames.shift()();
+      const afterPinch=state.mapZoom;
+      send('wheel',{ctrlKey:true,deltaY:-50});
+      frames.shift()();
+      process.stdout.write(JSON.stringify({afterPinch,zoom:state.mapZoom,zooms,prevented}));
+    """)
+    assert result == {"afterPinch": 2, "zoom": 4, "prevented": 6, "zooms": [
+        {"factor": 2, "point": {"x": 100, "y": 50}},
+        {"factor": 2, "point": {"x": 100, "y": 50}},
+    ]}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_wheel_zoom_follows_the_distance_scrolled_and_coalesces_into_one_frame():
     result = _run("""
       const factors=[];let writes=0;
