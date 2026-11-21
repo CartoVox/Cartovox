@@ -248,6 +248,10 @@ def _cell_distance_weights(grid, path):
     return weights
 
 
+class TravelRouteUnavailable(ValueError):
+    """The saved travel surface has no path between the requested places."""
+
+
 def _astar(passable: np.ndarray, cell_cost: np.ndarray, grid: Grid,
            start: Tuple[int, int], goal: Tuple[int, int],
            current_u=None, current_v=None, *, router=None,
@@ -262,7 +266,7 @@ def _astar(passable: np.ndarray, cell_cost: np.ndarray, grid: Grid,
     path = router.solve(cell_cost, start, goal, edge_multiplier=multiplier,
                         min_multiplier=bound)
     if path is None:
-        raise ValueError("No route connects those places in this travel mode")
+        raise TravelRouteUnavailable("No route connects those places in this travel mode")
     return path, _path_effective_distance(grid, path, cell_cost, current_u, current_v,
                                           edge_factor=edge_factor)
 

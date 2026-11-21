@@ -395,6 +395,7 @@ def post_writing_import(_world_id: str, world_dir: str, body: Body,
 def post_travel_route(_world_id: str, world_dir: str, body: Body,
                       _context: Context) -> JsonResponse:
     from world.travel import solve_travel_route
+    from world.travel_ground import TravelRouteUnavailable
 
     if body.get("scope") == "region":
         return _region_travel(lambda: _region_solve(world_dir, body),
@@ -418,6 +419,10 @@ def post_travel_route(_world_id: str, world_dir: str, body: Body,
             from world.campaign import date_journey
             result = date_journey(world_dir, body["campaign_id"], result)
         return JsonResponse(result)
+    except TravelRouteUnavailable as exc:
+        if body.get("suggested") is True:
+            return JsonResponse({"suggestion_unavailable": True})
+        return JsonResponse(error_body(exc), 400)
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, ValueError) as exc:

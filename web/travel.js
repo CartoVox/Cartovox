@@ -2215,9 +2215,10 @@
             : await request(`/api/worlds/${world}/travel/route`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(regionCatalog()
-                ? { ...single, scope: 'region', ...(options.suggested ? { suggested: true } : {}) }
-                : single),
+              body: JSON.stringify({
+                ...single, ...(regionCatalog() ? { scope: 'region' } : {}),
+                ...(options.suggested ? { suggested: true } : {}),
+              }),
             });
           return { response: answer, result: await answer.json() };
         }, {

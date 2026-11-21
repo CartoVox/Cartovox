@@ -28,6 +28,24 @@ def saved_world(root, land, lake, places, *, port=False):
     return root
 
 
+def test_an_unreachable_globe_suggestion_preserves_explicit_errors(tmp_path):
+    from studio_routes.world_actions import post_travel_route
+
+    land = np.zeros((24, 48), dtype=bool)
+    land[8:15, 8:16] = True
+    land[8:15, 28:36] = True
+    world = saved_world(tmp_path, land, np.zeros_like(land), [(11, 11), (11, 31)])
+    body = {"start_id": "C1", "end_id": "C2", "mode": "foot"}
+    automatic = post_travel_route("world", str(world), {**body, "suggested": True}, {})
+    assert automatic.status == 200 and automatic.body == {"suggestion_unavailable": True}
+    explicit = post_travel_route("world", str(world), body, {})
+    assert explicit.status == 400
+    assert explicit.body["error"] == "No route connects those places in this travel mode"
+    invalid = post_travel_route("world", str(world),
+                                {**body, "suggested": True, "end_id": "missing"}, {})
+    assert invalid.status == 400 and invalid.body["error"] == "Unknown route endpoint"
+
+
 def test_a_one_cell_strait_never_becomes_a_land_bridge(tmp_path):
     land = np.ones((720, 1440), bool)
     land[:, 0] = land[:, 720] = False
