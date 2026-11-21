@@ -1198,6 +1198,7 @@
 
       async function open() {
         const version = ++openVersion;
+        const previewAtOpen = previewVersion;
         try {
           await loadCatalog();
           if (!initialized || version !== openVersion) return;
@@ -1207,7 +1208,8 @@
           if (!initialized || version !== openVersion) return;
           // The sheet is drawn and laid on the stage as the studio opens:
           // every change after this repaints the canvas it is made on.
-          if (!context.sceneOnly && state.activeWorldId && !stageDismissed) {
+          if (!context.sceneOnly && state.activeWorldId && !stageDismissed
+              && previewVersion === previewAtOpen) {
             // Drawn where it is, so the panel stays on the task it opened on.
             const drawn = await runPreview(null, null);
             if (drawn && initialized && version === openVersion

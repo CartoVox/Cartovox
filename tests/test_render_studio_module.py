@@ -378,3 +378,55 @@ def test_an_empty_render_list_says_so_instead_of_staying_blank():
     assert result["rows"] == []
     assert result["classes"] == ["empty-state"]
     assert result["text"].startswith("No render bundles for this world yet.")
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_explicit_direction_preview_supersedes_pending_opening_draw():
+    result = _run("""
+      const calls = [];
+      const controls = {};
+      for (const id of ['render-studio', 'render-preview-img', 'btn-render-preview']) {
+        controls[id] = {id, open:true, textContent:'', dataset:{},
+          addEventListener(){}, removeEventListener(){},
+          classList:{remove(){}, add(){}}};
+      }
+      let reachPlan, releasePlan, releasePreview;
+      const atPlan = new Promise(resolve => { reachPlan = resolve; });
+      const plan = new Promise(resolve => { releasePlan = resolve; });
+      const preview = new Promise(resolve => { releasePreview = resolve; });
+      const controller = renderStudio.create({
+        URL:{createObjectURL:blob => 'blob:' + blob.direction},
+        document:{getElementById:id => controls[id] || null},
+        state:{activeWorldId:'w1'},
+        async fetch(url, options={}) {
+          if (url === '/api/render-studio') return {ok:true, async json(){
+            return {resolutions:[], bases:[], layers:[], textures:[], texture_slots:[]};
+          }};
+          if (url.endsWith('/plan')) {
+            reachPlan();
+            await plan;
+            return {ok:true, async json(){return {};}};
+          }
+          if (url.endsWith('/preview')) {
+            const direction = JSON.parse(options.body).appearance?.art_direction || 'editor';
+            calls.push(direction);
+            if (direction === 'adventure') await preview;
+            return {ok:true, async blob(){return {direction};}};
+          }
+          return {ok:true, async json(){return {renders:[]};}};
+        },
+      });
+      controller.init();
+      return (async () => {
+        const opening = controller.open();
+        await atPlan;
+        const chosen = controller.preview({appearance:{art_direction:'adventure'}});
+        releasePlan();
+        await opening;
+        releasePreview();
+        return {shown:await chosen, calls, src:controls['render-preview-img'].src};
+      })();
+    """)
+    assert result == {
+        "shown": True, "calls": ["adventure"], "src": "blob:adventure",
+    }
