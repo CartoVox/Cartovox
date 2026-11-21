@@ -629,9 +629,9 @@
             '<p class="cell-loading" data-i18n="Reading saved simulation fields…">Reading saved simulation fields…</p>';
         }
         try {
+          const query = new URLSearchParams({ lat, lon, ...context.speciesStudy?.() });
           const response = await fetchRequest(
-            `/api/worlds/${encodeURIComponent(worldId)}/cell`
-            + `?lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`);
+            `/api/worlds/${encodeURIComponent(worldId)}/cell?${query}`);
           const data = await response.json();
           if (version !== inspectVersion || state.activeWorldId !== worldId) return;
           if (!response.ok) throw new Error(data.error || t('cell query failed'));
@@ -992,7 +992,7 @@
               ['Realm of wild life', cellValue(e.biogeographic_realm.name)],
               ['Found nowhere else', cellValue(e.biogeographic_realm.endemism == null ? null : e.biogeographic_realm.endemism * 100, '%', 0)],
             ] : []),
-          ])}${!isWater && e.grassland?.why ? `<p class="cell-grid-note" data-cell-grassland="${escapeHtml(e.grassland.kind)}">${escapeHtml(e.grassland.why)}</p>` : ''}${!isWater && e.own_biome?.why ? `<p class="cell-grid-note" data-cell-own-biome="${escapeHtml(e.own_biome.kind)}">${escapeHtml(e.own_biome.why)}${e.own_biome.description ? ` ${escapeHtml(e.own_biome.description)}` : ''}</p>` : ''}${!isWater && e.wetland?.why ? `<p class="cell-grid-note" data-cell-wetland="${escapeHtml(e.wetland.kind)}">${escapeHtml(e.wetland.why)}</p>` : ''}${!isWater && e.biogeographic_realm?.text ? `<p class="cell-grid-note" data-cell-bio-realm="${escapeHtml(String(e.biogeographic_realm.id))}">${escapeHtml(e.biogeographic_realm.text)}</p>` : ''}</section>`, groups)}
+          ])}${data.species?.line ? `<p class="cell-grid-note" data-cell-species>${escapeHtml(data.species.line)}</p>` : ''}${!isWater && e.grassland?.why ? `<p class="cell-grid-note" data-cell-grassland="${escapeHtml(e.grassland.kind)}">${escapeHtml(e.grassland.why)}</p>` : ''}${!isWater && e.own_biome?.why ? `<p class="cell-grid-note" data-cell-own-biome="${escapeHtml(e.own_biome.kind)}">${escapeHtml(e.own_biome.why)}${e.own_biome.description ? ` ${escapeHtml(e.own_biome.description)}` : ''}</p>` : ''}${!isWater && e.wetland?.why ? `<p class="cell-grid-note" data-cell-wetland="${escapeHtml(e.wetland.kind)}">${escapeHtml(e.wetland.why)}</p>` : ''}${!isWater && e.biogeographic_realm?.text ? `<p class="cell-grid-note" data-cell-bio-realm="${escapeHtml(String(e.biogeographic_realm.id))}">${escapeHtml(e.biogeographic_realm.text)}</p>` : ''}</section>`, groups)}
           ${cellGroup('story', 'Story', 'Realm, settlements, farming and the dossier', `
           <section id="cell-section-story" tabindex="-1"><h4 data-i18n="Story layer">Story layer</h4>${cellRows([
             ...(civ.settlement ? [[

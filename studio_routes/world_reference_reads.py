@@ -665,6 +665,14 @@ def get_cell(_world_id: str, world_dir: str, query: Query,
                 time.sleep(delay)
                 paused += delay
                 delay = min(delay * 2, 0.5)
+        if query_value(query, "layer") == "species_ranges":
+            from world.species_ranges import envelope_reading
+
+            reading = envelope_reading(
+                world_dir, latitude, longitude, query_value(query, "species", "") or None,
+                query_value(query, "compare_species", "none"), query_value(query, "variant", "suitability"),
+                translate=False)
+            cell["species"] = reading["species"]
         # Its names, details and sentences carry their messages, so the
         # inspector and the Sculptor say them in the reader's language.
         return JsonResponse(sidecars(cell))

@@ -252,6 +252,9 @@ def run_erosion_accept(handle: JobHandle, spec: ErosionAcceptSpec) -> None:
         record_revision(
             world_dir, kind=spec.revision_kind, label=spec.label,
             resolved_config=_saved_config(world_dir), extra=extra)
+        if "custom_species" in spec.settings:
+            from .manager import invalidate_search_index
+            invalidate_search_index(os.path.dirname(os.path.abspath(world_dir)))
         _set_project_status(world_dir, "completed")
         handle.complete(Text("Finished in {seconds}s", seconds=Figure(time.time() - started, ".1f")), outputs=outputs,
                         eta=None, clear_atlas_phase=False)

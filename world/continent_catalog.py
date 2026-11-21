@@ -600,14 +600,15 @@ def _plane_bundle(target: Target, view: str, variant: Optional[str],
         p = _defaults(spec)
         realms = read_table(source.world_dir)
         home = Habitat(saved_fields(world.fields()), radius_km=world.radius_km, realms=realms)
+        inputs = {"radius_km": source.radius_km, "plane": plane, "world": home,
+                  "world_dir": source.world_dir}
+        fields = saved_fields(data)
         if component == "species_suitability":
-            out = suitability_fields(saved_fields(data), p["species"] or None,
-                                     radius_km=source.radius_km, plane=plane, world=home)
+            out = suitability_fields(fields, p["species"] or None, **inputs)
         else:
             if p["compare_species"] == "none":
                 raise ValueError("Choose a second species to compare habitat envelopes")
-            out = comparison_fields(saved_fields(data), p["species"] or None, p["compare_species"],
-                                    radius_km=source.radius_km, plane=plane, world=home)
+            out = comparison_fields(fields, p["species"] or None, p["compare_species"], **inputs)
         return {component: np.asarray(out[component])}
     native = {name: np.asarray(data[name]) for name in names}
     if view in ("water_security", "floodplain_exposure", "agricultural_calendar"):
@@ -977,6 +978,14 @@ def _style_bundle(target: Target, key: str) -> Dict[str, np.ndarray]:
     return out
 
 
+def view_source_stamp(world_dir: str, view: str) -> tuple:
+    """Species settings can change with the frame's terrain held."""
+    if view == "species_ranges":
+        from .freshness import stat_stamp
+        return stat_stamp(os.path.join(world_dir, "world_config.json"))
+    return ()
+
+
 def bundle(target: Target, view: str, *, variant: Optional[str] = None,
            season: Optional[str] = None, parameters: Tuple[Tuple[str, str], ...] = ()
            ) -> Dict[str, Any]:
@@ -985,7 +994,8 @@ def bundle(target: Target, view: str, *, variant: Optional[str] = None,
     ``value_scale`` and its ``detail`` (``fine`` or ``world``).
     ``parameters`` are the World map's field parameters chosen for it
     (``Choices.fields_key``)."""
-    key = (target.key, target.rev, view, variant, season, tuple(parameters))
+    key = (target.key, target.rev, view, variant, season, tuple(parameters),
+           view_source_stamp(target.world_dir, view))
     with _LOCK:
         if key in _BUNDLES:
             _BUNDLES.move_to_end(key)

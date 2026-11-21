@@ -1377,7 +1377,7 @@ def _catalogue_tile(world_dir: str, number: int, view: str, level: int, x: int, 
     choices = choices or cc.DEFAULT_CHOICES
     detail = _detail(world_dir, number)
     key = ("png", os.path.realpath(world_dir), int(number), rev, view, season, variant, choices,
-           detail and detail["revision"], level, x, y)
+           cc.view_source_stamp(world_dir, view), detail and detail["revision"], level, x, y)
     with _LOCK:
         if key in _TILES:
             _TILES.move_to_end(key)

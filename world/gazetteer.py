@@ -76,6 +76,7 @@ KINDS: Tuple[Tuple[str, str, str], ...] = (
     ("ranges", "Mountain range", "lands"),
     ("deserts", "Desert", "lands"),
     ("biomes", "Biome", "lands"),
+    ("species", "Species", "lands"),
     ("rivers", "River", "waters"),
     ("lakes", "Lake", "waters"),
     ("oceans", "Ocean", "waters"),
@@ -1297,6 +1298,11 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
         if area is None:
             continue
         entries.append(_entry("biomes", str(index), biome, _km2(area)))
+
+    from .species_ranges import GROUP_LABELS as SPECIES_GROUPS, catalogue_rows
+    for row in catalogue_rows(root):
+        entries.append(_entry("species", row["id"], row["name"], SPECIES_GROUPS[row["group"]],
+                              aliases=(row["note"], *row.get("uses", ()))))
 
     for index, row in enumerate(summary.get("rivers") or [], 1):
         if not isinstance(row, Mapping):
@@ -5488,6 +5494,45 @@ def _land_dossier(world: _World, fid: str) -> Dict[str, Any]:
     return _finish(world, dossier)
 
 
+def _species_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    from . import author_species, species_ranges
+
+    authored, mode = author_species.configuration(world.dir)
+    try:
+        row = species_ranges.species(fid, authored=authored)
+    except ValueError as exc:
+        raise KeyError(f"No species {fid!r}") from exc
+    name = row["name"] if row["group"] == "author_species" else _word(row["name"])
+    dossier = _base("species", fid, name, Text(species_ranges.GROUP_LABELS[row["group"]]))
+    dossier["species_map"] = fid
+    labels = {"flexible": "Very flexible", "balanced": "Balanced", "realistic": "Very realistic"}
+    facts = [_fact(Text("Ecosystem realism"), Text(labels[mode]), AUTHORED)]
+    for band in species_ranges.needs(row):
+        low, high, unit = band["low"], band["high"], band["unit"]
+        if low is None and high is None:
+            continue
+        if low is None:
+            value = f"≤ {high:g} {unit}".rstrip()
+        elif high is None:
+            value = f"≥ {low:g} {unit}".rstrip()
+        else:
+            value = Text("{low} to {high} {unit}" if unit else "{low} to {high}",
+                         low=f"{low:g}", high=f"{high:g}", **({"unit": unit} if unit else {}))
+        facts.append(_fact(Text(band["label"]), value, DERIVED))
+    if row.get("uses"):
+        facts.append(_fact(Text("Uses"), ", ".join(row["uses"]), DERIVED))
+    catalogue = (*species_ranges.MAP_SPECIES, *authored)
+    names = {entry["id"]: entry["name"] for entry in catalogue}
+    relations = author_species.relationship_notes(authored, names).get(fid, ())
+    paragraphs = [row["note"], *map(_said, species_ranges.habits(row)), *relations]
+    dossier["sections"].append(_section("habitat", Text("Habitat requirements"), facts, paragraphs))
+    related = {link["target"] for link in row.get("links", ())}
+    related.update(entry["id"] for entry in authored if any(link["target"] == fid for link in entry["links"]))
+    dossier["related"].extend({"id": f"species:{key}", "kind": "species", "name": names[key]}
+                              for key in sorted(related))
+    return _finish(world, dossier)
+
+
 def _biome_dossier(world: _World, fid: str) -> Dict[str, Any]:
     try:
         from .biome_traits import TERRAN_TRADE_GOODS, TERRAN_TRAITS
@@ -6620,6 +6665,8 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
         return _desert_dossier(world, fid)
     if kind == "biomes":
         return _biome_dossier(world, fid)
+    if kind == "species":
+        return _species_dossier(world, fid)
     if kind == "rivers":
         return _river_dossier(world, fid)
     if kind == "lakes":

@@ -313,7 +313,7 @@ def test_index_lists_one_entry_per_named_thing_with_kinds_and_pages(world: Path)
     assert index["world"] == "Testland"
     assert {row["id"] for row in index["kinds"]} == {
         "world", "extremes", "cities", "realms", "cultures", "religions", "tongues", "continents", "lands",
-        "ranges", "deserts", "biomes", "rivers", "lakes", "waters", "powers",
+        "ranges", "deserts", "biomes", "species", "rivers", "lakes", "waters", "powers",
         # The night sky's constellations (world/sky_lore.py).
         "sky",
     }
@@ -336,6 +336,30 @@ def test_index_lists_one_entry_per_named_thing_with_kinds_and_pages(world: Path)
                if row["id"] not in ("religions:religion_1", "sky:overview"))
     assert by_id["religions:religion_1"]["kind_label"] == "Faith question"
     assert by_id["sky:overview"]["kind_label"] == "Night sky"
+
+
+def test_author_species_links_its_dossier_to_the_map_and_host(world: Path):
+    from world.search_index import build_index, search
+
+    settings = world / "world_config.json"
+    config = json.loads(settings.read_text())
+    config["custom_species"] = [{
+        "id": "author_tide_mistletoe", "name": "Tide mistletoe", "kind": "parasite", "domain": "land",
+        "envelope": {"temp_annual": [8, 30]}, "note": "A blue plant of brackish ground.",
+        "links": [{"relation": "host", "target": "mangrove"}],
+    }]
+    _write(settings, config)
+    key = "species:author_tide_mistletoe"
+    index = build_gazetteer_index(str(world))
+    assert any(row["id"] == key and "brackish" in row["search"] for row in index["entries"])
+    dossier = build_gazetteer_entry(str(world), key)
+    assert dossier["name"] == "Tide mistletoe"
+    assert dossier["species_map"] == "author_tide_mistletoe"
+    assert any(row["id"] == "species:mangrove" for row in dossier["related"])
+    host = build_gazetteer_entry(str(world), "species:mangrove")
+    assert any(row["id"] == key for row in host["related"])
+    hits = search(build_index(str(world.parent)), "tide mistletoe", kinds=["species"])
+    assert hits["results"][0]["reference"] == key
 
 
 def test_a_generated_faith_question_has_its_own_page(world: Path):

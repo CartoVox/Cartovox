@@ -34,7 +34,7 @@ import re
 import time
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 INDEX_FILENAME = "search_index.json"
 
@@ -58,6 +58,7 @@ KIND_WEIGHT = {
     "era": 2.0,
     "lore": 1.8,
     "campaign": 1.6,
+    "species": 1.6,
     "aquifer": 1.2,
     "constellation": 1.4,
     "note": 1.0,
@@ -140,6 +141,8 @@ def build_world_records(world_dir: str, world_id: str,
             return
         marker = (record["title"].lower(),
                   record.get("latitude_deg"), record.get("longitude_deg"))
+        if record["kind"] == "species":
+            marker = ("species", record["reference"])
         if marker in seen:
             return
         seen.add(marker)
@@ -151,6 +154,11 @@ def build_world_records(world_dir: str, world_id: str,
             _text(" ".join(manifest.get("tags") or []), 200),
             _text((load_world_brief(world_dir) or {}).get("thesis"), 400)])),
         reference="world")
+
+    from .species_ranges import GROUP_LABELS, catalogue_rows
+    for row in catalogue_rows(world_dir):
+        body = " ".join((GROUP_LABELS[row["group"]], row["note"], *row.get("uses", ())))
+        add("species", row["name"], body, reference=f"species:{row['id']}")
 
     # Every named place, joined once by the lore overlay rather than
     # re-derived from four saved files here.
@@ -427,7 +435,8 @@ def write_index(worlds_root: str, **kwargs) -> Dict[str, Any]:
 
 
 def load_index(worlds_root: str) -> Dict[str, Any]:
-    return _json(os.path.join(worlds_root, INDEX_FILENAME), {}) or {}
+    index = _json(os.path.join(worlds_root, INDEX_FILENAME), {})
+    return index if isinstance(index, Mapping) and index.get("schema_version") == SCHEMA_VERSION else {}
 
 
 def _snippet(body: str, terms: List[str]) -> str:

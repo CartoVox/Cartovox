@@ -2969,6 +2969,7 @@
       const selected = [...filter.selected].filter(key => listed.has(key)).sort();
       return {
         variant: (dynamic.variants || []).length ? filter.variant || null : null,
+        rulesRevision: dynamic.parameters?.find(row => row.key === 'species')?.rules_revision,
         include: (dynamic.categories || []).length && selected.join(',') !== defaults.join(',') ? selected : null,
         parameters: Object.fromEntries((dynamic.parameters || [])
           .filter(row => filter.parameters?.[row.key]).map(row => [row.key, filter.parameters[row.key]])),
@@ -2981,6 +2982,7 @@
       if (!chosen) return '';
       const parts = [];
       if (chosen.variant) parts.push(`variant=${encodeURIComponent(chosen.variant)}`);
+      if (chosen.rulesRevision) parts.push(`rules_rev=${encodeURIComponent(chosen.rulesRevision)}`);
       if (chosen.include) parts.push(`include=${encodeURIComponent(chosen.include.join(',') || '_none')}`);
       for (const [key, value] of Object.entries(chosen.parameters)) parts.push(`p_${key}=${encodeURIComponent(value)}`);
       for (const [key, on] of Object.entries(chosen.overlays)) parts.push(`o_${key}=${on ? 1 : 0}`);

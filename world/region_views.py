@@ -1056,7 +1056,7 @@ def _catalogue_tile(world_dir: str, rid: str, level: str, plan, view: str, z: in
     choices = choices or cc.DEFAULT_CHOICES
     disc = _disc(world_dir, rid)
     key = ("png", os.path.realpath(world_dir), rid, level, rev, view, season, variant, choices,
-           disc and disc.get("edge"), z, x, y)
+           cc.view_source_stamp(world_dir, view), disc and disc.get("edge"), z, x, y)
     with _LOCK:
         if key in _TILES:
             _TILES.move_to_end(key)

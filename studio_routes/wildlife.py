@@ -97,6 +97,9 @@ def patch_wildlife(world_id, world_dir, body, _params):
             except (OSError, ValueError):
                 atomic_write_json(path, current)
                 raise
+            if rows != previous["species"]:
+                from world.manager import invalidate_search_index
+                invalidate_search_index(str(Path(world_dir).parent))
             return JsonResponse(_state(updated, path))
     except DocumentBusy as exc:
         return JsonResponse(error_body(exc), 409)

@@ -937,6 +937,7 @@
     const switchTab = context.switchTab || (() => {});
     const selectView = context.selectView || (() => {});
     const focusMap = context.focusMap || null;
+    const showSpecies = context.showSpecies || null;
     const copyText = context.copyText || null;
     const announce = context.announce || (() => {});
     const renderMarkdown = context.renderMarkdown || null;
@@ -1329,7 +1330,9 @@
       ].filter(Boolean).join('');
       return `<div class="manuscript-side-page-actions">
         ${typeof openInManuscript === 'function' ? '<button type="button" class="btn btn-primary btn-sm" data-gazetteer-action="manuscript" title="Open this dossier beside the chapter you are writing" data-i18n="Write with it" data-i18n-attrs="title">Write with it</button>' : ''}
-        <button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="map"${dossier.location && typeof focusMap === 'function' ? '' : ' disabled'} title="Show this place on the world map" data-i18n="Show on map" data-i18n-attrs="title">Show on map</button>
+        ${dossier.species_map && showSpecies
+          ? `<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="species-map">${escapeHtml(t('Show on map'))}</button>`
+          : `<button type="button" class="btn btn-ghost btn-sm" data-gazetteer-action="map"${dossier.location && typeof focusMap === 'function' ? '' : ' disabled'} title="Show this place on the world map" data-i18n="Show on map" data-i18n-attrs="title">Show on map</button>`}
         <div class="gazetteer-more">
           <button type="button" class="btn btn-ghost btn-sm" id="gazetteer-more-button" data-gazetteer-more aria-haspopup="menu" aria-expanded="false" aria-controls="gazetteer-more-items" title="${escapeHtml(t('More actions'))}">${escapeHtml(t('More'))} <span aria-hidden="true">▾</span></button>
           <div class="gazetteer-more-items" id="gazetteer-more-items" role="menu" aria-labelledby="gazetteer-more-button" hidden>${more}</div>
@@ -1728,6 +1731,7 @@
         else if (kind === 'print-kind') printKind(action);
         else if (kind === 'random') openRandom();
         else if (kind === 'home') goHome();
+        else if (kind === 'species-map' && view.dossier?.species_map) showSpecies?.(view.dossier.species_map);
         else if (kind === 'map' && view.dossier?.region_map && globalThis.AtlasContinentMaps?.instance) {
           showOnRegion(view.dossier);
         } else if (kind === 'map' && view.dossier?.location && typeof focusMap === 'function') {

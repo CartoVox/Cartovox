@@ -639,6 +639,21 @@
         refreshLegendView();
       }
 
+      async function showSpecies(key) {
+        const worldId = state.activeWorldId;
+        if (!worldId || (!state.mapCatalog.length && !await loadMapCatalog()) || state.activeWorldId !== worldId) return false;
+        const view = state.mapCatalog.find(row => row.id === 'species_ranges' && row.available);
+        const species = view?.dynamic?.parameters?.find(row => row.key === 'species');
+        if (!species?.options?.some(row => row.key === key)) return false;
+        const filter = dynamicMapFilter(view);
+        filter.parameters.species = key;
+        filter.variant = 'suitability';
+        filter.browse = {};
+        if (continentMap()) win.AtlasContinentMaps?.instance?.close?.();
+        context.openMapLibrary?.();
+        return selectMapView(view.id);
+      }
+
       function handleLegendClick(event) {
         if (event.target?.closest?.('[data-make-biome]')) {
           context.openBiomeEditor?.();
@@ -2243,6 +2258,7 @@
         refreshActiveDynamicMap,
         changePresentation,
         selectMapView,
+        showSpecies,
         setDynamicVariant,
         createMapView,
         loadMapCatalog,

@@ -965,6 +965,13 @@ def species_by_id(species_id: str) -> Mapping[str, Any]:
     return SPECIES_BY_ID[str(species_id)]
 
 
+def catalogue_rows(world_dir: str) -> tuple:
+    """Map species that can be listed without loading any numerical fields."""
+    authored, _mode = author_species.configuration(world_dir)
+    builtins = MAP_SPECIES if os.path.isfile(os.path.join(world_dir, "world_data.npz")) else ()
+    return (*builtins, *map(author_species.habitat_row, authored))
+
+
 def species(species_id: Optional[str], *, world_dir=None, authored=None) -> Mapping[str, Any]:
     """Resolve a map species in the world that owns the selection."""
     key = str(species_id or DEFAULT_SPECIES)
@@ -1201,6 +1208,8 @@ def species_parameter(world_dir: str) -> Optional[Dict[str, Any]]:
     """The map's species picker, grouped, each with its note, its needs and
     its shares of this world's land (or sea); None when the world cannot be
     read."""
+    from .freshness import stat_stamp
+
     summary = world_summary(world_dir)
     if not summary:
         return None
@@ -1261,6 +1270,7 @@ def species_parameter(world_dir: str) -> Optional[Dict[str, Any]]:
         # and uses, the groups as filters, and a key for the colours.
         "browse": True,
         "ecosystem_mode": ecosystem_mode,
+        "rules_revision": "-".join(map(str, stat_stamp(os.path.join(world_dir, "world_config.json")))),
         "groups": [{"key": key, "label": label, "count": counts.get(key, 0)}
                    for key, label in MAP_GROUPS if counts.get(key, 0)],
         "legend": key_rows(),
@@ -1291,7 +1301,7 @@ def _hover_envelopes(path: str, stamp: tuple, first: str, second: str,
 
 def envelope_reading(world_dir: str, latitude: float, longitude: float,
                      first_id: Optional[str], second_id: str = "none",
-                     variant: str = "suitability") -> Dict[str, Any]:
+                     variant: str = "suitability", *, translate: bool = True) -> Dict[str, Any]:
     """Native-cell readings keyed by source stamp and both selections."""
     from .freshness import stat_stamp
     authored, _mode = author_species.configuration(world_dir)
@@ -1334,4 +1344,5 @@ def envelope_reading(world_dir: str, latitude: float, longitude: float,
                       Text("{label}: {value}", label=label, value=signed_figure(value, 2))]
         parts.append(Text("habitat envelope, not observed occurrence"))
         line = Joined(parts, " · ")
-    return sidecars({"species": {"line": line}, "cell": {"row": row, "col": col}})
+    result = {"species": {"line": line}, "cell": {"row": row, "col": col}}
+    return sidecars(result) if translate else result

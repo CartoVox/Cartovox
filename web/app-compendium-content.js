@@ -192,6 +192,10 @@
           selectView: view => services.codexBrowserDomain.openView(view),
           focusMap: (latitude, longitude, marker) =>
             actions.focusWorldMapCoordinate(latitude, longitude, 'relief', true, marker),
+          showSpecies: async id => {
+            await actions.switchTab('studio');
+            return services.mapCatalogDomain.showSpecies(id);
+          },
           copyText: text => navigator.clipboard.writeText(text),
           announce: actions.announceInteraction,
           renderMarkdown: (target, markdown) => services.codexBrowserDomain.renderMarkdown(target, markdown),

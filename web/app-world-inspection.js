@@ -61,6 +61,13 @@
         return window.AtlasCellInspector.create({
           mountRockEditor: (...args) => services.rockEditorDomain.mount(...args),
           disposeRockEditor: () => services.rockEditorDomain.dispose(),
+          speciesStudy: () => {
+            if (state.activeLayer !== 'species_ranges') return null;
+            const species = state.mapCatalog.find(row => row.id === 'species_ranges');
+            if (!species) return null;
+            const filter = services.mapCatalogDomain.dynamicMapFilter(species);
+            return { layer: species.id, variant: filter.variant, ...filter.parameters };
+          },
           document,
           state,
           elements: {
