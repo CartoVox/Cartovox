@@ -350,14 +350,13 @@ PURPOSES: tuple = (
 #: cannot do anything yet. A task that quietly omitted the flag would claim it
 #: works from an empty library, so `validate` insists on an explicit answer.
 #:
-#: `used_by` is what counts as having tried the task, in the usage counter's
-#: own vocabulary (`AtlasUsage.nameFor` in web/usage.js: `control:<id>`,
+#: `used_by` is what counts as having tried the task, using the local control
+#: names from web/untried-tools.js (`control:<id>`,
 #: `map:<view>`, `do:<attribute>`...). The World workspace's "You have not
 #: tried N of these" strip records a task as tried when the author clicks a
 #: control with one of these names -- not when the tour opens a menu or
-#: selects a map for them, which is done without a click. One naming scheme,
-#: so the strip and the Delta usage report can never disagree about what was
-#: used.
+#: selects a map for them, which is done without a click. The same names
+#: let the local hint layer recognise familiar controls.
 CAPABILITY_TOUR: tuple = (
     {
         # First, because a reader who does not know what the instruments are

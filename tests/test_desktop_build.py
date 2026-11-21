@@ -25,7 +25,6 @@ from desktop.build.build import (
     validate_linux_build_python,
     validate_release_tag,
     verify_frozen_source_hidden,
-    usage_service_url,
     verify_frozen_licence_documents,
     verify_frozen_linux_python,
     verify_frozen_linux_system_libraries,
@@ -644,12 +643,13 @@ def test_frozen_app_collects_the_lazily_imported_route_modules():
     assert 'collect_submodules("studio_routes")' in spec
 
 
-def test_frozen_app_bundles_the_usage_service_address_and_no_code_list():
+def test_frozen_app_has_no_reporting_service_or_code_list():
     root = Path(__file__).resolve().parents[1]
     spec = (root / "desktop" / "build" / "cartovox.spec").read_text(
         encoding="utf-8"
     )
-    assert '(str(STAGE / "desktop" / "usage_service.json"), "desktop")' in spec
+    assert "usage_service" not in spec
+    assert not (root / "desktop" / "usage_report.py").exists()
     assert "delta_access" not in spec
     assert not (root / "desktop" / "delta_access").exists()
 
@@ -668,13 +668,6 @@ def test_frozen_app_is_compiled_from_the_staged_copy_and_ships_no_source():
         assert shipped_source not in spec
 
 
-def test_a_release_build_knows_where_an_opted_in_report_goes():
-    assert usage_service_url({}) == "https://cartovox.org"
-    with pytest.raises(RuntimeError, match="https"):
-        usage_service_url({"CARTOVOX_USAGE_SERVICE_URL": "http://usage.example"})
-    assert usage_service_url(
-        {"CARTOVOX_USAGE_SERVICE_URL": "https://usage.example/"}) == "https://usage.example"
-    assert usage_service_url({"CARTOVOX_BUILD_WITHOUT_USAGE_SERVICE": "1"}) == ""
 
 
 def _bundle(tmp_path):

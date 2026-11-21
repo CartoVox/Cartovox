@@ -30,7 +30,6 @@ import time
 import traceback
 from typing import Any
 
-from . import usage
 from .manifest import atomic_write_json, read_json
 from .sheet_files import is_sheet
 from .ui_text import Figure, Joined, Text, kept, message, revive, sidecars
@@ -729,9 +728,7 @@ class JobHandle:
             # terminal status before its outputs exist.
             job["status"] = "completed"
             self.checkpoint.write(job, force=True)
-            finished = dict(job)
         self.registry.release(self.world_id)
-        usage.job_finished(finished, "completed")
 
     def cancelled(self, error: BaseException, current_step: str,
                   log_line: str, *, eta: int | None = None) -> None:
@@ -750,9 +747,7 @@ class JobHandle:
             job["outputs"]["state"] = output_state(self.checkpoint.world_dir)
             job["status"] = "cancelled"
             self.checkpoint.write(job, force=True)
-            finished = dict(job)
         self.registry.release(self.world_id)
-        usage.job_finished(finished, "cancelled")
 
     def fail(self, error: BaseException, current_step: str | None = None, *,
              log_traceback: bool = True, eta: int | None = None,
@@ -779,9 +774,7 @@ class JobHandle:
             job["outputs"]["state"] = output_state(self.checkpoint.world_dir)
             job["status"] = "failed"
             self.checkpoint.write(job, force=True)
-            finished = dict(job, elapsed=round(time.time() - self.started, 1))
         self.registry.release(self.world_id)
-        usage.job_finished(finished, "failed")
 
 
 # ---------------------------------------------------------------------------

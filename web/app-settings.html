@@ -492,11 +492,8 @@
                    data-settings-panel="data"
                    aria-labelledby="settings-heading-data" hidden>
             <h3 id="settings-heading-data" data-i18n="Data &amp; privacy">Data &amp; privacy</h3>
-            <p class="settings-hint app-settings-callout" data-keep-note data-i18n="Worlds, maps, lore and manuscripts never leave it. CartoVox makes no network request of its own unless you turn on usage and crash reports below: nothing else is checked, fetched or sent.">
-              <strong data-i18n="Your work stays on this computer.">Your work stays on this computer.</strong> Worlds, maps,
-              lore and manuscripts never leave it. CartoVox makes no network
-              request of its own unless you turn on usage and crash reports
-              below: nothing else is checked, fetched or sent.
+            <p class="settings-hint app-settings-callout" data-keep-note data-i18n="CartoVox never sends anything. Your worlds stay on this computer.">
+              CartoVox never sends anything. Your worlds stay on this computer.
             </p>
             <div id="settings-data-paths" class="settings-paths"></div>
             <div id="settings-data-location-actions" class="settings-options hidden">
@@ -579,49 +576,6 @@
                  aria-live="polite"></p>
             </details>
 
-            <!-- The anonymous usage and crash report (desktop/usage_report.py):
-                 off until the author ticks it, in the installed app only.
-                 desktop-shell.js shows it once the bridge answers. -->
-            <fieldset class="settings-field" id="settings-usage-report" hidden>
-              <legend data-i18n="Usage and crash reports">Usage and crash reports</legend>
-              <label class="settings-option">
-                <input type="checkbox" id="settings-usage-report-on"
-                       aria-describedby="settings-usage-report-what">
-                <span data-i18n="Send anonymous usage and crash reports">Send anonymous usage and crash reports</span>
-              </label>
-              <p class="settings-hint" id="settings-usage-report-what" data-keep-note data-i18n="Off unless you turn it on, and nothing is sent until you do. When on, CartoVox sends these to cartovox.org: your operating system and its version, processor type and core count, installed memory, screen and window size and graphics processor; how long sessions last and whether CartoVox closed cleanly; which tools, maps and exports you use, by their names in CartoVox; how long builds and renders take and how they ended; and errors and crashes, with no file paths.">
-                Off unless you turn it on, and nothing is sent until you do.
-                When on, CartoVox sends these to cartovox.org: your operating system and
-                its version, processor type and core count, installed memory,
-                screen and window size and graphics processor; how long
-                sessions last and whether CartoVox closed cleanly; which tools,
-                maps and exports you use, by their names in CartoVox; how long
-                builds and renders take and how they ended; and errors and
-                crashes, with no file paths.
-              </p>
-              <p class="settings-hint" data-keep-note data-i18n="Never your worlds, maps, lore, manuscripts, names, file names or anything you type. Reports carry a random id made on this computer when you turn them on, not your name, account or computer. Turning reports off deletes anything not yet sent.">
-                Never your worlds, maps, lore, manuscripts, names, file names or
-                anything you type. Reports carry a random id made on this
-                computer when you turn them on, not your name, account or
-                computer. Turning reports off deletes anything not yet sent.
-              </p>
-              <div class="settings-paths" id="settings-usage-report-id-row" hidden>
-                <div class="settings-path-row">
-                  <span data-i18n="Report id">Report id</span>
-                  <code id="settings-usage-report-id"></code>
-                </div>
-              </div>
-              <div class="settings-options" id="settings-usage-report-actions" hidden>
-                <button type="button" class="btn btn-ghost btn-sm"
-                        id="btn-settings-usage-report-reset" data-i18n="Reset id">Reset id</button>
-              </div>
-              <p class="settings-hint" id="settings-usage-report-status"
-                 role="status" aria-live="polite"></p>
-            </fieldset>
-            <p class="settings-hint" id="settings-usage-report-browser-note" hidden data-i18n="Usage and crash reports are a choice in the installed app. In a browser, CartoVox sends none.">
-              Usage and crash reports are a choice in the installed app. In a
-              browser, CartoVox sends none.
-            </p>
 
             <fieldset class="settings-field">
               <legend data-i18n="Undo history between sessions">Undo history between sessions</legend>

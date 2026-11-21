@@ -1060,8 +1060,7 @@
       const browser = !appInfo || appInfo.mode === 'Browser';
       const support = doc.getElementById('desktop-support');
       if (support) support.classList.toggle('hidden', browser);
-      ['settings-updates-browser-note', 'settings-data-browser-note', 'settings-downloads-browser-note',
-       'settings-usage-report-browser-note']
+      ['settings-updates-browser-note', 'settings-data-browser-note', 'settings-downloads-browser-note']
         .forEach(id => { const note = doc.getElementById(id);
           if (note) note.hidden = !browser; });
       const paths = doc.getElementById('settings-data-paths');
@@ -1083,9 +1082,7 @@
     }
 
     function copyAppInfo() {
-      // Exactly the allowlist in section 5.7: no paths, no report id, no
-      // environment, no world names, nothing authored. The release name
-      // carries the product's own from 1.0 ("CartoVox 1.0").
+      // Copy the public release label and allowlisted build details.
       const name = appInfo?.name || 'CartoVox';
       const release = String(appInfo?.release || appInfo?.version || '');
       const lines = [(release.startsWith(name) ? release : `${name} ${release}`).trim()];

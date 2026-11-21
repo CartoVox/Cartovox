@@ -116,13 +116,6 @@
         <svg viewBox="0 0 560 350" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
           <circle cx="300" cy="182" r="128" class="wn-loupe"/>
         </svg>`,
-      usage: () => `<svg viewBox="0 0 560 350" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <rect width="560" height="350" class="wn-well"/>
-          <rect x="110" y="104" width="340" height="142" rx="2" class="wn-card"/>
-          <rect x="138" y="140" width="26" height="26" rx="2" class="wn-box"/>
-          <path d="M184 153h220M184 186h180M184 212h140" class="wn-rule"/>
-          <path d="M386 54c34 12 60 12 60 12v34c0 30-26 48-60 60-34-12-60-30-60-60V66s26 0 60-12Z" class="wn-shield"/>
-        </svg>`,
     });
 
     /* --- what 1.0 brings --------------------------------------------------
@@ -176,12 +169,6 @@
         title: 'Every town has streets',
         text: 'Zoom in on any town or village on the World map and its plan fades in at its true size: blocks, houses, square, temple and, where it has them, walls and gates.',
         needsWorld: true,
-      },
-      {
-        id: 'usage',
-        title: 'Usage reports are your choice',
-        text: 'CartoVox sends nothing until you tick Send anonymous usage and crash reports in Settings › Data & privacy, which lists exactly what a report holds.',
-        needsWorld: false,
       },
     ].map(feature => Object.freeze({ ...feature, art: ART[feature.id] })));
 
@@ -247,8 +234,7 @@
         node('whats-new-skip')?.classList.toggle('hidden', last);
       }
 
-      /* Show me, or what it needs first. Usage's goes through Settings'
-         own section links, so its button carries the section. */
+      /* Show me, or what it needs first. */
       function renderShowMe() {
         const feature = current();
         const button = node('whats-new-show');
@@ -256,8 +242,6 @@
         const blocked = feature.needsWorld && !hasWorld();
         if (button) {
           button.textContent = blocked ? t('Open a world first') : t('Show me');
-          if (feature.id === 'usage') button.setAttribute('data-open-app-settings-section', 'data');
-          else button.removeAttribute?.('data-open-app-settings-section');
         }
         if (note) {
           note.textContent = blocked
@@ -377,8 +361,6 @@
           const finder = await until(() => node('btn-place-finder'), ticket);
           finder?.click();
         },
-        // Settings' own section link carries it (renderShowMe).
-        async usage() {},
       };
 
       function showMe() {

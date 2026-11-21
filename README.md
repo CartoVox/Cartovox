@@ -34,9 +34,7 @@ the winner from plate tectonics upward: climate, ocean currents, rivers, biomes,
 soils, resources, settlement, realms, roads, and history. Every number in the
 dossier is measured from that simulation, not invented.
 
-It runs on your own computer, and your worlds never leave it. It sends nothing
-unless you turn on its anonymous usage and crash reports; see
-[Getting CartoVox](#getting-cartovox).
+CartoVox runs locally. Your worlds stay on your computer.
 
 ![The Create workspace](docs/screenshots/dashboard-create.jpg)
 
@@ -112,16 +110,10 @@ so macOS Gatekeeper and Windows SmartScreen will warn you. Each release
 publishes checksums so you can verify the file you downloaded, and you should
 never install CartoVox from a mirror or a third-party link.
 
-**Usage and crash reports are off unless you turn them on.** **App settings →
-Data & privacy → Send anonymous usage and crash reports** sends sessions, the
-tools and exports you use, errors and crashes, and how long work takes, under
-a random id made on your computer when you turn it on; **Reset id** makes a
-new one, and turning it off deletes anything not yet sent. It never sends your
-worlds, maps, lore, manuscripts or anything you type; the setting and section 6
-of the [licence](EULA.md) list exactly what is sent. Apart from that report,
-and only while it is on, CartoVox makes no network request of its own. It does not check for updates: new builds are
-announced in the Discord server, and **App settings → Updates & support** says
-so. Installing a new version is what it always was — something you choose to do.
+**CartoVox never sends anything. Your worlds stay on this computer.**
+Local diagnostics are available if you want to inspect them or include them
+in a bug report. New builds are announced on Discord. **App settings →
+Updates & support** opens it when you choose.
 
 Running from source is also possible and is documented in
 [installing](docs/reference/installing.md), together with the native desktop

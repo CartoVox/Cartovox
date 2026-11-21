@@ -1050,8 +1050,7 @@ class DataPrivacyAndSupportTests(unittest.TestCase):
 
     def test_copied_app_info_carries_nothing_sensitive(self):
         block = _between(self.module, "function copyAppInfo", "\n    }")
-        # Version and build only; every path, and the usage report's id, are
-        # excluded by construction rather than by hoping they are absent.
+        # The copy is limited to the public version and build details.
         self.assertIn("label === 'Version'", block)
         for leaked in ("worlds_path", "data_path", "logs_path", "beta", "install_id",
                        "delta_access"):
@@ -1065,14 +1064,8 @@ class DataPrivacyAndSupportTests(unittest.TestCase):
     def test_the_privacy_statement_claims_no_request_and_the_code_makes_none(self):
         panel = self.index[self.index.index('data-settings-panel="data"'):]
         panel = panel[:panel.index("</section>")]
-        # Usage and crash reports are off unless the author turns them on;
-        # the panel says so, says what is in them, and still promises the
-        # author's work never leaves.
-        self.assertIn("stays on this computer", panel)
-        self.assertIn("Send anonymous usage and crash reports", panel)
-        self.assertIn("Off unless you turn it on", panel)
-        self.assertIn("never leave it", panel)
-        self.assertIn("no network", panel)
+        self.assertIn("CartoVox never sends anything. Your worlds stay on this computer.", panel)
+        self.assertNotIn("settings-usage-report", panel)
         self.assertNotIn("access code", panel)
         self.assertNotIn("Delta", panel)
         # A claim this strong is checked against the code, not trusted. The
@@ -1090,19 +1083,15 @@ class DataPrivacyAndSupportTests(unittest.TestCase):
                        in re.findall(r"urlopen\(\s*([^,)]+)", source)]
         self.assertTrue(opened, "expected the loopback health checks to exist")
         for name, argument in opened:
-            if name == "usage_report.py":
-                continue  # the one remote address, checked below
             self.assertIn(
                 "url", argument,
                 f"{name} opens an address that is not the local session:"
                 f" {argument}")
-        # The one remote address is the opt-in usage service, fixed per
-        # build and reached only from its own module.
         remote = [path.relative_to(root).as_posix()
                   for path in sorted(root.glob("desktop/**/*.py"))
                   if not {"build", ".build", "dist"} & set(path.parts)
                   and re.search(r"urllib\.request\.urlopen\(\s*request", path.read_text(encoding="utf-8"))]
-        self.assertEqual(remote, ["desktop/usage_report.py"])
+        self.assertEqual(remote, [])
 
 
 if __name__ == "__main__":

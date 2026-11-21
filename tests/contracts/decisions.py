@@ -762,6 +762,12 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    'POST /api/usage': "1.0 keeps work and diagnostics on the computer. The anonymous reporting route was removed.",
+    'id:settings-usage-report-on': "1.0 removed the anonymous reporting preference.",
+    'id:btn-settings-usage-report-reset': "1.0 removed the anonymous reporting identifier and its reset control.",
+    'reset_usage_report_id': "1.0 removed the anonymous reporting identifier.",
+    'set_usage_report': "1.0 removed the anonymous reporting preference.",
+    'usage_report_settings': "1.0 removed the anonymous reporting settings.",
     'GET /api/worlds/{world_id}/places/{path}/city': "City Builder opens the authoritative document directly and requests the site when it is absent. The place summary route remains for dossier and map readers.",
     'id:tour-back': "1.0 polish 2A (18 November 2026): the six-panel welcome modal became one card on the title screen; it has no panels to step through, and its three ways on and its close are always in view.",
     'id:tour-next': "1.0 polish 2A (18 November 2026): the six-panel welcome modal became one card on the title screen; it has no panels to step through, and its three ways on and its close are always in view.",

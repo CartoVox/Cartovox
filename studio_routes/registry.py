@@ -21,16 +21,6 @@ from typing import Any, Literal
 from studio_routes.parsers import JsonResponse
 
 
-def post_usage(body: Mapping[str, Any]) -> JsonResponse:
-    """The dashboard's usage batch for the opt-in report (world/usage.py).
-
-    Answers the same whether or not the report is on, so the page never has
-    to know; unless the author turned it on in Settings nothing is kept.
-    """
-    from world import usage
-    return JsonResponse({"accepted": usage.client_events(body), "recording": usage.enabled()})
-
-
 def _resolve(target: str) -> Callable[..., Any]:
     """``"<module>:<name>"`` in studio_routes, imported on first use."""
     module, name = target.split(":", 1)
@@ -126,7 +116,6 @@ EXACT_ROUTES = (
     ExactRoute("POST", "/api/storage/cleanup/preview",
                "storage:post_storage_cleanup_preview", "body"),
     ExactRoute("POST", "/api/storage/cleanup", "storage:post_storage_cleanup", "body"),
-    ExactRoute("POST", "/api/usage", "registry:post_usage", "body"),
     ExactRoute("POST", "/api/city-names", "city_world:post_blank_city_names", "body"),
 )
 _BY_KEY = {(route.method, route.path): route for route in EXACT_ROUTES}

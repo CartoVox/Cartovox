@@ -4,11 +4,8 @@ import re
 
 APP_VERSION = "1.0.0"
 APP_DISPLAY_NAME = "CartoVox"
-# The programme a build is released under. The Delta programme (invited
-# testers with access codes, a required usage report) ended with Delta V16.1;
-# from 1.0 every build is a stable release anyone may open, and its usage
-# report is the author's choice, off until they turn it on
-# (desktop/usage_report.py). The release name is the version people see:
+# The Delta programme for invited testers ended with Delta V16.1. From 1.0,
+# every build is a stable release anyone may open. The release name is the version people see:
 # About, the release notes, the reference pages and the installer file names
 # say "CartoVox 1.0", never a three-part number. APP_VERSION stays a plain
 # X.Y.Z inside the packages, where operating systems need one (Windows file

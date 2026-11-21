@@ -77,7 +77,7 @@ from world.jobs import (
 from world.manager import delete_world, get_world, worlds_dir
 from world.manifest import json_safe, load_manifest, update_manifest
 from world.paths import resource_root, resource_path
-from world import server_activity, usage
+from world import server_activity
 from world.web_assets import WebAssets
 from world.windows_safe import open_shared
 
@@ -889,7 +889,6 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._send_json({"error": str(exc)}, 400)
         except Exception as exc:
             traceback.print_exc()
-            usage.error(exc, "server", method=str(self.command or "")[:8])
             # The reason itself, so a screenshot says what failed: a tester's
             # restore, rebuild and render all answered this sentence alone.
             reason = " ".join(f"{type(exc).__name__}: {exc}".split())[:300]
@@ -950,7 +949,6 @@ class StudioHandler(BaseHTTPRequestHandler):
                 and not self._window_allowed()):
             return self._send_json(
                 {"error": "This API requires the application window"}, 403)
-        usage.request_seen("GET", path)
 
         # -------------------------------------------------------------
         # API Routes

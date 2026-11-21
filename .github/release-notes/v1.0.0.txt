@@ -117,13 +117,8 @@ Invited testers received Delta V16 on 13 November 2026.
   asks you to sign again.
 - CartoVox is free to use, and the licence now says so. You still owe
   nothing for selling or publishing what you make with it.
-- Usage and crash reports are your choice now, and off to begin with. Delta
-  builds always sent them, tied to your access code; CartoVox 1.0 sends
-  nothing until you tick Send anonymous usage and crash reports in Settings ›
-  Data & privacy, which lists exactly what a report holds. Reports go under a
-  random id made on your computer, shown beside the box, and Reset id makes a
-  new one. Unticking the box deletes anything not yet sent.
-- The privacy section of licence 3.0 describes the optional reports.
+- CartoVox never sends anything. Your worlds stay on this computer.
+  You can save local diagnostics and choose what to share with support.
 - The start screen is one click away from anywhere: click the CartoVox logo
   at the top of the rail, press Cmd/Ctrl+Shift+H, choose View › Start Screen
   on a Mac or Go to the start screen in the command palette. Nothing you have
@@ -163,8 +158,8 @@ Invited testers received Delta V16 on 13 November 2026.
   opens it shows a card for each of 1.0's headline features instead of the
   welcome: shaping the night sky, editing and zooming into atlas plates,
   regions of your own, your own biomes and rules, the city builder's skies
-  and heights, disc and flat worlds, every town's streets and the optional
-  usage report. Each card has Show me, which opens that feature on the
+  and heights, disc and flat worlds, and every town's streets. Each card
+  has Show me, which opens that feature on the
   world you have open, or says it needs one and takes you to the Library.
   It shows once; Help, the command palette, the title screen and the
   desktop Help menu open it again.

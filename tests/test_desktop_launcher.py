@@ -484,7 +484,7 @@ def test_the_launch_trail_follows_the_splash_to_the_app(tmp_path, monkeypatch):
     _note_page_loaded(window, trail, watching)   # the splash
     assert trail.outcome == "opening" and watching == {"started": True}
     api = WindowApi(session)
-    assert _start_behind_splash(window, session, api, None, trail) is True
+    assert _start_behind_splash(window, session, api, trail) is True
     assert trail.last_step == "service"
     _note_page_loaded(window, trail, watching)   # the app
     assert trail.outcome == "opened" and trail.finished.is_set()
@@ -520,6 +520,6 @@ def test_a_service_that_did_not_start_is_noted_in_the_trail(tmp_path):
     trail.begin()
     window, session = SplashWindow(), SplashSession(tmp_path, failures=1)
     api = WindowApi(session)
-    assert _start_behind_splash(window, session, api, None, trail) is False
+    assert _start_behind_splash(window, session, api, trail) is False
     assert trail.last_step == "launched"
     assert "port in use" in StartupTrail(tmp_path / "logs").describe_previous()

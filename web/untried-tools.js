@@ -8,16 +8,15 @@
    tools this author has never used, opens into the list of them, and sends
    the author to each exactly as the tour's "Show me" does.
 
-   "Used" is decided by the author's own clicks, named by the usage counter
-   (`AtlasUsage.nameFor` in usage.js) and matched against each task's
-   `used_by` in world/workflows.py. The tour selecting a map or opening a menu
+   "Used" is decided by the author's own clicks, matched against each
+   task's `used_by` in world/workflows.py. The tour selecting a map or opening a menu
    for the author does that without a click, so being shown a tool never
    counts as having tried it. What has been tried, and whether the line was
    dismissed, is remembered on this machine only (`STORE_KEY`); it is never
    sent anywhere, and the line goes away for good once everything is tried.
 
    The same record keeps every control name the author has used (`used`),
-   clicked or changed, in the counter's vocabulary. It is how the hint layer
+   clicked or changed. It is how the hint layer
    (ui-hints.js) knows which explanations the author has outgrown: a note
    folds under Auto once its own control is in this list, not after some
    number of launches. One record, one naming scheme, two readers.
@@ -48,6 +47,63 @@
   /* A ceiling, not an expectation: the page has about two thousand named
      controls, and a damaged record must not grow without bound. */
   const USED_LIMIT = 4000;
+
+  // Local help recognises app controls by their built-in names and IDs.
+  const NAME = /^[A-Za-z0-9][A-Za-z0-9_:-]{0,59}$/;
+  const SOURCES = [
+    ['data-tool', 'tool'], ['data-tab', 'tab'], ['data-workspace', 'workspace'],
+    ['data-sculpt-view', 'view'], ['data-lore-action', 'lore'], ['data-command', 'command'],
+    ['data-layer', 'map'], ['data-map-group', 'map-group'], ['data-atlas-variant', 'atlas-variant'],
+    ['data-pack-apply', 'desk'], ['data-pack-view', 'desk-view'],
+    ['data-ui-action', 'action'], ['data-realms-action', 'realms'],
+    ['data-world-task', 'world-task'], ['data-world-extreme', 'extreme'],
+    ['data-region-project-tool', 'region-tool'], ['data-workbench-tool', 'workbench'],
+    ['data-director-map-tool', 'director'], ['data-route-choice', 'route'],
+    ['data-create-segment', 'segment'], ['data-create-choice', 'start'],
+    ['data-route-step', 'route-step'], ['data-step-toggle', 'checklist'],
+    ['data-checklist-shortcut', 'checklist'], ['data-profile', 'planet'],
+    ['data-preset', 'shape'], ['data-brief-fold', 'fold'],
+    ['data-open-tab', 'open'], ['data-open-workspace', 'open'],
+    ['data-settings-section', 'settings'], ['data-theme-action', 'theme'],
+    ['data-diagnostics-action', 'diagnostics'], ['data-layout-preset', 'layout'],
+    ['data-depth-more', 'more'], ['data-tools-shown', 'tools-shown'],
+    ['data-side-tab', 'side'], ['data-format', 'format'], ['data-group', 'group'],
+    ['data-codex-page-action', 'compendium'], ['data-jump-setting', 'setting'],
+    ['data-demo-for', 'demo'], ['data-setting', 'setting'], ['data-lens', 'lens'],
+    ['data-style-key', 'book-style'], ['data-manuscript-empty-action', 'manuscript'],
+    ['data-advisor', 'advisor'], ['data-view', 'compendium-view'], ['data-tour-go', 'tour'],
+  ];
+  /* Controls that name themselves by carrying an attribute at all: the
+     attribute is the name. */
+  const PRESENCE = [
+    'data-open-manual', 'data-open-import', 'data-open-draw', 'data-open-tracing-drafts',
+    'data-open-drawing-drafts',
+    'data-open-app-settings', 'data-open-app-settings-section', 'data-start-capability-tour',
+    'data-close-tour', 'data-close-manual', 'data-world-edit-map',
+    'data-desktop-open', 'data-settings-layout', 'data-settings-reset-section',
+    'data-settings-reset-all', 'data-settings-copy-app-info', 'data-theme-picker-system',
+    'data-layout-reset', 'data-layout-preset-apply', 'data-pack-preview', 'data-scene-jump',
+  ];
+
+  function nameFor(target) {
+    let node = target && target.nodeType === 1 ? target : target?.parentElement;
+    for (let depth = 0; node && depth < 6; depth += 1, node = node.parentElement) {
+      for (const [attribute, prefix] of SOURCES) {
+        const value = node.getAttribute?.(attribute);
+        if (value && NAME.test(value)) return `${prefix}:${value}`;
+      }
+      for (const attribute of PRESENCE) {
+        if (node.hasAttribute?.(attribute)) return `do:${attribute.slice(5)}`;
+      }
+      const tag = node.tagName;
+      if ((tag === 'BUTTON' || tag === 'A' || tag === 'SUMMARY' || tag === 'SELECT'
+           || tag === 'DETAILS' || tag === 'INPUT'
+           || node.getAttribute?.('role') === 'tab') && node.id && NAME.test(node.id)) {
+        return `control:${node.id}`;
+      }
+    }
+    return null;
+  }
 
   function cleanNames(value) {
     return Array.isArray(value)
@@ -81,7 +137,7 @@
     const tasks = context.tasks || (() => []);
     /* Sends the author to a task's control, exactly as the tour does. */
     const go = context.go || (() => {});
-    const nameFor = context.nameFor || (() => null);
+    const controlName = context.nameFor || nameFor;
     /* True while something else is teaching: the capability tour card or
        the welcome. Two guides at once is one too many. */
     const suppressed = context.suppressed || (() => false);
@@ -266,12 +322,12 @@
         if (open) setOpen(false);
         // Asking a control to explain itself is not using it.
         if (target?.closest?.('.hint-mark')) return;
-        record(nameFor(target));
+        record(controlName(target));
       }, true);
       /* A select or field changed from the keyboard is used as surely as one
          that was clicked, and it raises no click. */
       doc.addEventListener?.('change', event => {
-        record(nameFor(event.target));
+        record(controlName(event.target));
       }, true);
       win.addEventListener?.('resize', place);
       doc.addEventListener?.('keydown', event => {
@@ -300,5 +356,5 @@
     return controller;
   }
 
-  return { create, familiarNames, STORE_KEY };
+  return { create, familiarNames, nameFor, STORE_KEY };
 }));

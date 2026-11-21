@@ -124,9 +124,6 @@ analysis = Analysis(
             str(DESKTOP / ".build" / "provenance" / "*.json"),
             "build-provenance",
         ),
-        # Where the opt-in usage report goes once an author turns it on
-        # (desktop/usage_report.py).
-        (str(STAGE / "desktop" / "usage_service.json"), "desktop"),
     ] + PLATFORM_DATA,
     # The local server imports each route module on its first request
     # (studio_routes/registry.py), so the analysis cannot see them.

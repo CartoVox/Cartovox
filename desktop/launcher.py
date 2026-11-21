@@ -41,7 +41,6 @@ from desktop.licence_gate import (
     licence_html,
     record_acceptance,
 )
-from desktop.usage_report import UsageReport, UsageService, service_url
 from desktop.version import APP_VERSION, RELEASE_NAME
 from world import windows_safe
 
@@ -301,7 +300,6 @@ setTimeout(function () {{
 
 
 def _start_behind_splash(window, session: DesktopSession, api: "WindowApi",
-                         report: Optional[UsageReport] = None,
                          trail: Optional[startup_watch.StartupTrail] = None) -> bool:
     """Start the local service while the splash shows, then open the app.
 
@@ -311,10 +309,7 @@ def _start_behind_splash(window, session: DesktopSession, api: "WindowApi",
     """
     log = logging.getLogger(LOGGER_NAME)
     try:
-        began = time.monotonic()
         session.start()
-        if report is not None:
-            report.startup(time.monotonic() - began)
         api._startup_problem = None
         if trail is not None:
             # The next page to load is the app (_note_page_loaded).
@@ -334,7 +329,7 @@ def _start_behind_splash(window, session: DesktopSession, api: "WindowApi",
         def try_again():
             window.load_html(_splash_html())
             threading.Thread(target=_start_behind_splash,
-                             args=(window, session, api, report, trail),
+                             args=(window, session, api, trail),
                              name="cartovox-startup", daemon=True).start()
 
         api._startup_problem = _StartupProblemApi(message, log_path, close=try_again)
@@ -373,9 +368,8 @@ def _relaunch() -> None:
 class WindowApi(DesktopApi):
     """The allowlisted native bridge, plus the startup problem page's buttons."""
 
-    def __init__(self, session: DesktopSession, report: Optional[UsageReport] = None):
+    def __init__(self, session: DesktopSession):
         super().__init__(session)
-        self._usage_report = report
         # Set while the window shows the startup problem page (_start_behind_splash).
         self._startup_problem: Optional[_StartupProblemApi] = None
         # The launch's steps (desktop/startup_watch.py), when main keeps them.
@@ -429,10 +423,7 @@ class WindowApi(DesktopApi):
         if self._licence_is_due():
             return {"ok": False, "error": "Accept the licence terms before opening CartoVox."}
         try:
-            began = time.monotonic()
             self._session.start()
-            if self._usage_report is not None:
-                self._usage_report.startup(time.monotonic() - began)
             if self._trail is not None:
                 # The licence page goes to the app next (_note_page_loaded).
                 self._trail.reach("service")
@@ -759,8 +750,7 @@ class DesktopShell:
             self.open_paths(chosen if isinstance(chosen, (list, tuple)) else [chosen])
 
 
-def _after_window_opens(shell: DesktopShell, api, report: Optional[UsageReport],
-                        start_service: bool,
+def _after_window_opens(shell: DesktopShell, api, start_service: bool,
                         trail: Optional[startup_watch.StartupTrail] = None) -> None:
     """The GUI loop is running: build the menu bar, then (unless the licence
     page is up) start the local service behind the splash."""
@@ -771,7 +761,7 @@ def _after_window_opens(shell: DesktopShell, api, report: Optional[UsageReport],
     except Exception:
         logging.getLogger(LOGGER_NAME).exception("The desktop shell did not start")
     if start_service:
-        _start_behind_splash(shell.window, shell.session, api, report, trail)
+        _start_behind_splash(shell.window, shell.session, api, trail)
 
 
 def _note_page_loaded(window, trail: startup_watch.StartupTrail, watching: dict) -> None:
@@ -941,18 +931,7 @@ def main() -> int:
     except Exception:  # noqa: BLE001 - diagnostics never stop a launch
         log.exception("Startup diagnostics could not start")
 
-    # The anonymous usage report starts only if the author turned it on in
-    # Settings (desktop/usage_report.py); either way the server worker is
-    # told where it would queue, so turning it on later in this run works.
-    report = UsageReport(session.app_data_dir,
-                         UsageService(service_url(), user_agent=f"CartoVox/{APP_VERSION}"),
-                         app_version=APP_VERSION, release=RELEASE_NAME)
-    try:
-        report.start()
-    except Exception:  # noqa: BLE001 - reporting never stops a launch
-        log.exception("The usage report did not start")
     atexit.register(session.stop)
-    atexit.register(report.stop)
     # The server worker starts now, beside the window toolkit's import and
     # the window, not after them (DesktopSession.prestart); the splash then
     # waits only for what is left of its start. Not while the licence page
@@ -976,7 +955,7 @@ def main() -> int:
         webview.settings["ALLOW_DOWNLOADS"] = True
         install_save_dialogs(webview, session.app_data_dir)
         session.webview_storage_dir.mkdir(parents=True, exist_ok=True)
-        desktop_api = WindowApi(session, report)
+        desktop_api = WindowApi(session)
         desktop_api._trail = trail
         # It opens as large and where it was last closed, within the screens
         # there are now (desktop/window_geometry.py). Linux is not asked: the
@@ -1039,7 +1018,7 @@ def main() -> int:
         logging.getLogger(LOGGER_NAME).info("Opening native application window")
         webview.start(
             _after_window_opens,
-            (shell, desktop_api, report, not licence_due, trail),
+            (shell, desktop_api, not licence_due, trail),
             # An installed build never opens the web inspector: it would
             # show the interface's code to anyone who pressed a key.
             debug=_debug_enabled() and not getattr(sys, "frozen", False),
@@ -1056,8 +1035,6 @@ def main() -> int:
     finally:
         session.stop()
         atexit.unregister(session.stop)
-        report.stop()
-        atexit.unregister(report.stop)
 
 
 def run() -> int:

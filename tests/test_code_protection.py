@@ -65,7 +65,7 @@ def test_the_whole_application_stages_cleanly(tmp_path):
     assert not (staged / "desktop" / "build").exists()
     # CartoVox 1.0 has no access codes: no code list, no issuer.
     assert not (staged / "desktop" / "delta_access").exists()
-    assert (staged / "desktop" / "usage_report.py").is_file()
+    assert not (staged / "desktop" / "usage_report.py").exists()
     # Every module the application imports from the checkout's top level is
     # staged, or the frozen app would start and then fail to generate.
     top_level = {path.stem for path in ROOT.glob("*.py")}

@@ -1,11 +1,9 @@
 """"You have not tried N of these": the capability tour, promoted.
 
 Two promises are tested here. A tool counts as tried only when the author
-clicks it -- never because the tour opened its menu or selected its map for
-them -- and what counts as "clicking it" is the usage counter's own name for
-the control, so the strip and the Delta usage report cannot disagree about
-what was used. The second half of this file proves every name a tour task
-gives is a name `AtlasUsage.nameFor` really produces for the control.
+clicks it. Opening its menu or selecting its map through the tour only
+shows it. The second half of this file checks every control name against
+the local help module that recognises it.
 """
 
 import html
@@ -73,7 +71,7 @@ def _run(script, tasks=None):
         }};
         const tasks = {json.dumps(tasks if tasks is not None else TASKS)};
         const went = [];
-        /* A click on a control the usage counter names `name`. */
+        /* A click on a control the local help module names `name`. */
         const clickNamed = name => listeners.click.forEach(handler => handler({{
           target: {{ name, closest: () => null }} }}));
         const make = () => strip.create({{
@@ -234,7 +232,7 @@ def test_a_hidden_task_is_not_counted():
     assert out == "Discover 3 tools"
 
 
-# --- the names are the usage counter's names ---------------------------------
+# --- control names for local help --------------------------------------------
 
 def _tag_with(attribute, value=None):
     """The opening tag in index.html carrying ``attribute`` (= ``value``)."""
@@ -276,15 +274,15 @@ def _element_for(name):
         assert 'data-layer="${escapeHtml(view.id)}"\n' in source
         assert value in workflows.LATE_MAP_VIEWS + workflows.DECISION_MAP_VIEWS
         return "BUTTON", {"data-layer": value, "class": "layer-btn"}
-    raise AssertionError(f"{name!r} is not a usage name the strip understands")
+    raise AssertionError(f"{name!r} is not a control name the strip understands")
 
 
-def test_every_tour_task_names_a_control_the_usage_counter_names_that_way():
+def test_every_tour_task_names_a_control_the_local_help_recognises():
     rows = [(name, *_element_for(name))
             for task in TASKS for name in task["used_by"]]
-    usage = (WEB / "usage.js").as_posix()
+    local_help = (WEB / "untried-tools.js").as_posix()
     produced = _node(textwrap.dedent(f"""
-        const usage = require({json.dumps(usage)});
+        const localHelp = require({json.dumps(local_help)});
         const rows = {json.dumps(rows)};
         const build = (tag, attributes) => ({{
           nodeType: 1, tagName: tag, id: attributes.id || '',
@@ -293,7 +291,7 @@ def test_every_tour_task_names_a_control_the_usage_counter_names_that_way():
           hasAttribute: key => key in attributes,
         }});
         console.log(JSON.stringify(rows.map(([name, tag, attributes]) =>
-          [name, usage.nameFor(build(tag, attributes))])));
+          [name, localHelp.nameFor(build(tag, attributes))])));
     """))
     assert [name for name, got in produced if name != got] == [], produced
 
@@ -303,4 +301,3 @@ def test_the_strip_lives_in_the_world_workspace_and_loads_before_the_app():
     assert 'id="untried-tools"' in world[:world.index('class="map-panel"')]
     scripts = re.findall(r'<script src="([^"]+)"', INDEX)
     assert scripts.index("untried-tools.js") < scripts.index("app.js")
-    assert scripts.index("usage.js") < scripts.index("app.js")

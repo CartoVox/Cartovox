@@ -137,8 +137,6 @@
 .whats-new-figure .wn-s3 { fill: color-mix(in srgb, var(--accent) 30%, var(--map-scrim)); }
 .whats-new-figure .wn-rule { stroke: var(--ink-3); stroke-width: 3; stroke-linecap: round; opacity: .6; }
 .whats-new-figure .wn-code { stroke: var(--accent); stroke-width: 4; stroke-linecap: round; }
-.whats-new-figure .wn-box { fill: none; stroke: var(--ink-2); stroke-width: 2; }
-.whats-new-figure .wn-shield { fill: color-mix(in srgb, var(--accent) 18%, transparent); stroke: var(--accent); stroke-width: 2; }
 .whats-new-figure .wn-sun { fill: color-mix(in srgb, var(--accent) 70%, var(--dock-ink)); opacity: .9; }
 .whats-new-figure .wn-horizon { fill: color-mix(in srgb, var(--map-scrim) 22%, transparent); }
 .whats-new-figure .wn-edge { fill: none; stroke: var(--dock-ink); stroke-width: 2; stroke-dasharray: 2 4; opacity: .7; }

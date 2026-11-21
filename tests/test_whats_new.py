@@ -146,7 +146,7 @@ def _whats_new():
 def test_every_headline_of_1_0_has_a_card_a_picture_and_words_in_five_languages():
     features = _whats_new()
     assert [f["id"] for f in features] == [
-        "constellations", "atlas", "regions", "biomes", "city", "disc", "flat", "streets", "usage"]
+        "constellations", "atlas", "regions", "biomes", "city", "disc", "flat", "streets"]
     catalogs = {lang: json.loads((WEB / "locales" / f"{lang}.json").read_text(encoding="utf-8"))["messages"]
                 for lang in ("de", "fr", "es", "pt", "pl")}
     for feature in features:

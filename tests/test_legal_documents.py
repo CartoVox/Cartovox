@@ -141,19 +141,15 @@ def test_the_eula_prohibits_reuse_and_resale_explicitly():
         assert phrase in text, phrase
 
 
-def test_the_eula_says_the_usage_report_is_optional_and_what_it_sends():
-    """From 1.0 the report is the author's choice, off until they turn it on;
-    the agreement must say so, say exactly what it sends, and promise the
-    author's content is not in it. No access code is left in it."""
+def test_the_eula_explains_local_work_and_user_initiated_sharing():
     text = collapsed(eula_markdown()).lower()
-    for phrase in ("usage report", "off unless you turn it on",
-                   "send anonymous usage and crash reports", "sessions",
-                   "feature use", "errors and crashes", "performance",
-                   "never contains your content", "random identifier", "reset id",
-                   "cloudflare", "24 months", "delta has ended"):
+    for phrase in ("cartovox never sends anything on its own",
+                   "anything you type stay on your computer",
+                   "export local diagnostics", "start a player view",
+                   "delta has ended"):
         assert phrase in text, phrase
-    for gone in ("no telemetry", "condition of the programme", "access code is personal",
-                 "unlocking the software"):
+    for gone in ("usage report", "cloudflare", "condition of the programme",
+                 "access code is personal", "unlocking the software"):
         assert gone not in text, gone
 
 

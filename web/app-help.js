@@ -131,7 +131,6 @@
           storage: (() => { try { return window.localStorage; } catch (_error) { return null; } })(),
           tasks: () => capabilityTourTasks(),
           go: taskId => goToCapabilityTask(taskId),
-          nameFor: target => window.AtlasUsage?.nameFor?.(target) || null,
           hasWorld: () => Boolean(state.activeWorldId),
           suppressed: () => Boolean(services.firstRunTourDomain?.isOpen()
             || !document.getElementById('capability-tour')?.classList.contains('hidden')),
