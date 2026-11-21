@@ -248,9 +248,9 @@ class Ranges:
             sample._memo.clear()
         groups = self.groups[key]
         if self.mode == "balanced":
-            # Evaluate overlap once. Keep some potential habitat even if
-            # food or another partner is scarce, below the thriving band.
-            return np.where(self._supported(groups, present, value.shape), value, 0.4 * value)
+            # Evaluate overlap once. Ideal habitat can reach the start of
+            # the thriving band even where a required partner is scarce.
+            return np.where(self._supported(groups, present, value.shape), value, 0.5 * value)
         active = [partner for partner in relevant if self.groups.get(partner)]
         # Each cell loses at least one species per changing round. No cell
         # can change more than the number of dependent species in this set.

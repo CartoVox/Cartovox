@@ -546,7 +546,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         # 7: ...from oases and springs too, and half from flooding rivers;
         #    the date palm grows at an oasis.
         # 8: suitable cells retain their full range colour at fit.
-        "recipe_version": 8,
+        # 9: ideal habitat can just thrive in Balanced without its partners.
+        "recipe_version": 9,
         "variants": (
             {
                 "key": "suitability", "label": "Habitat suitability",

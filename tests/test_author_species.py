@@ -58,7 +58,7 @@ def test_range_modes_resolve_cycles_without_erasing_potential_habitat():
     for mode in ecology.MODES:
         np.testing.assert_array_equal(answers[mode].field("author_reed")[wet], 1)
     np.testing.assert_array_equal(answers["realistic"].field("author_reed")[dry], 0)
-    np.testing.assert_array_equal(answers["balanced"].field("author_reed")[dry], np.float32(0.4))
+    np.testing.assert_array_equal(answers["balanced"].field("author_reed")[dry], np.float32(ranges.THRIVES))
     np.testing.assert_array_equal(answers["flexible"].field("author_reed")[dry], 1)
 
 
@@ -95,7 +95,7 @@ def test_ecosystem_modes_never_expand_a_wetland_species_past_its_envelope():
     assert np.all(realistic <= balanced) and np.all(balanced <= flexible)
     assert np.array_equal(flexible >= ranges.LIVES, wetland)
     assert np.array_equal(balanced >= ranges.LIVES, wetland)
-    assert np.array_equal(balanced >= ranges.THRIVES, realistic >= ranges.LIVES)
+    assert np.array_equal(balanced >= ranges.THRIVES, wetland)
     assert 0 < np.count_nonzero(realistic) < np.count_nonzero(wetland)
 
 
@@ -176,7 +176,7 @@ def test_picker_comparison_and_hover_use_the_saved_world_mode(tmp_path):
     options = {row["key"]: row for row in parameters["options"]}
     assert options["author_reed"]["author"] and options["author_reed"]["broad_range"]
     assert "broad_range" not in options["author_moth"]
-    assert "0.40" in ranges.envelope_reading(directory, 0, 90, "author_reed")["species"]["line"]
+    assert "0.50" in ranges.envelope_reading(directory, 0, 90, "author_reed")["species"]["line"]
     difference = ranges.comparison_fields(fields, "author_reed", "author_moth",
                                           world_dir=directory)["species_difference"]
     assert np.nanmax(difference) > 0
