@@ -25,6 +25,7 @@ from tests.e2e.feature_baselines import compare_feature
 
 pytestmark = pytest.mark.e2e
 
+MAP_DRAW_TIMEOUT = 120_000
 WORLD_ID = "world_health_repair_journey"
 NAME = "Health Repair Journey"
 SAVED = ("world_data.npz", "world_config.json", "simulation_health.json",
@@ -77,11 +78,13 @@ def _open(atlas_page):
     page = atlas_page.page
     atlas_page.reload()
     card = page.locator(f'#archive-grid button.card-media-open[data-world-id="{WORLD_ID}"]')
-    card.wait_for(state="visible", timeout=120_000)
+    card.wait_for(state="visible", timeout=MAP_DRAW_TIMEOUT)
     card.click()
-    page.locator("#tab-studio.active").wait_for(state="visible", timeout=120_000)
+    page.locator("#tab-studio.active").wait_for(state="visible", timeout=MAP_DRAW_TIMEOUT)
     page.wait_for_function("id => state.activeWorldId === id", arg=WORLD_ID)
-    atlas_page.wait_for_map_ready()
+    # Unlike the common atlas fixture, this generated Sketch starts with
+    # cold relief tiles. Use the same budget as its saved-world opening.
+    atlas_page.wait_for_map_ready(timeout=MAP_DRAW_TIMEOUT)
     return page
 
 

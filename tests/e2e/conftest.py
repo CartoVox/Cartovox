@@ -247,7 +247,7 @@ class AtlasBrowserPage:
         # canonical reads. Strict error collectors remain active throughout.
         self.wait_for_map_ready()
 
-    def wait_for_map_ready(self) -> None:
+    def wait_for_map_ready(self, *, timeout: float | None = None) -> None:
         """Finish the selected picture and queued automatic detail reads."""
         self.page.wait_for_function("""() => {
           const image = document.getElementById('active-map-img');
@@ -255,7 +255,7 @@ class AtlasBrowserPage:
             && image.getAttribute('aria-busy') !== 'true'
             && document.getElementById('map-viewport')?.getAttribute('aria-busy') !== 'true'
             && !state.mapDetailPending && !state.mapDetailDebounceTimer;
-        }""")
+        }""", timeout=timeout)
 
     #: The map instruments the World shell moves into the dock's Tools menu.
     #: They are still the same buttons with the same ids -- the shell adopts
