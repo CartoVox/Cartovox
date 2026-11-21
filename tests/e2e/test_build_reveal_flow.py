@@ -32,9 +32,11 @@ def test_details_and_flat_preview_keep_the_build_open(atlas_page, tmp_path):
     opener = modal.get_by_role("button", name="Details", exact=True)
     close_details = modal.get_by_role("button", name="Close build details")
     close_build = modal.get_by_role("button", name="Close build progress")
+    transcript = modal.locator("#generation-log-terminal")
     expect(forming).to_be_visible()
     opener.click()
     expect(close_details).to_be_focused()
+    expect(transcript).to_be_hidden()
     close_details.click()
     expect(details).to_be_hidden()
     expect(opener).to_be_focused()
@@ -51,6 +53,8 @@ def test_details_and_flat_preview_keep_the_build_open(atlas_page, tmp_path):
     )
     for index, (phase, frame) in enumerate(phases, 1):
         job.update(status="running", progress=10 * index, current_step=phase)
+        if phase == "Biomes":
+            job.update(logs=["Classifying the ground", "Applying wetland rules", "Drawing biome preview"], log_total=3)
         if frame:
             job["live_preview"] = {
                 "file": f"previews/build-{frame}.jpg", "stage": frame, "label": phase,
@@ -69,8 +73,19 @@ def test_details_and_flat_preview_keep_the_build_open(atlas_page, tmp_path):
                 if phase == "Biomes" and width in (1180, 2880):
                     opener.click()
                     expect(close_details).to_be_focused()
-                    assert close_build.bounding_box()["y"] + close_build.bounding_box()["height"] <= details.bounding_box()["y"]
-                    assert details.bounding_box()["x"] + details.bounding_box()["width"] <= width
+                    expect(transcript).to_contain_text("Applying wetland rules")
+                    expect(transcript).to_be_visible()
+                    drawer = details.bounding_box()
+                    close = close_build.bounding_box()
+                    assert close["y"] + close["height"] <= drawer["y"]
+                    assert drawer["x"] + drawer["width"] <= width
+                    assert modal.locator("#build-stage-ladder").evaluate("""ladder => {
+                        const drawerLeft = document.getElementById('generation-details').getBoundingClientRect().left;
+                        return ladder.children.length === 6 && [...ladder.children].every(rung => {
+                            const box = rung.getBoundingClientRect();
+                            return box.width > 0 && box.right <= drawerLeft;
+                        });
+                    }""")
                     page.screenshot(path=str(tmp_path / f"reveal-{theme}-{width}.png"), animations="disabled")
                     close_details.click()
                     expect(modal).to_be_visible()
