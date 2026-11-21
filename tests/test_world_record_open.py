@@ -130,3 +130,18 @@ def test_the_records_head_is_what_the_page_reads_before_the_map(library, monkeyp
         assert head.get(key) == whole.get(key), key
     assert set(head) - {"record_part"} <= set(whole)
     assert len(json.dumps(head)) < len(json.dumps(whole))
+
+
+
+def test_ready_library_cards_and_world_heads_offer_a_saved_opening_picture(library):
+    from world.manifest import update_manifest
+
+    assert "opening_picture" not in _detail(library, {"part": ["head"]})
+    update_manifest(str(library), {"active_revision": "r0001"})
+    head = _detail(library, {"part": ["head"]})
+    picture = head["opening_picture"]
+    assert picture == f"/api/worlds/{library.name}/map-thumbnail?file=01_relief.png"
+    assert _detail(library, {})["opening_picture"] == picture
+    assert manager.list_worlds()[0]["opening_picture"] == picture
+    (library / "01_relief.png").unlink()
+    assert "opening_picture" not in _detail(library, {"part": ["head"]})

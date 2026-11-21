@@ -278,6 +278,12 @@
     host.setAttribute('data-i18n-attrs', 'aria-label');
     host.setAttribute('data-i18n-aria-label', 'CartoVox status messages');
     doc.body.appendChild(host);
+    const win = doc.defaultView;
+    const reposition = () => { if (host.childElementCount) clearOfMapBars(doc, host); };
+    win?.addEventListener?.('atlas:map-chrome-moved', reposition);
+    win?.addEventListener?.('resize', reposition);
+    const studio = doc.getElementById('tab-studio');
+    if (studio && win?.ResizeObserver) new win.ResizeObserver(reposition).observe(studio);
     return host;
   }
 

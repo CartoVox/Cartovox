@@ -147,6 +147,7 @@
          world shows its map only once its region is open, so it still waits
          for the whole open. */
       let pendingOpen = null;
+      let cancelOpeningPicture = null;
 
       function loadWorldIntoStudio(worldId, options = {}) {
         if (pendingOpen && pendingOpen.worldId === worldId) {
@@ -222,6 +223,53 @@
         return world;
       }
 
+      function showOpeningPicture(world, signal) {
+        const preview = document.getElementById('home-map-preview');
+        const image = preview?.querySelector('img');
+        if (!image) return;
+        const home = world.region_world;
+        const region = Boolean(home?.region);
+        const picture = region ? home.picture : world.opening_picture;
+        if (!region && picture && preview.dataset.worldId === world.id
+            && image.getAttribute('src') === picture) return;
+        cancelOpeningPicture?.();
+        preview.hidden = !region;
+        preview.dataset.worldId = region || picture ? world.id : '';
+        image.hidden = !picture;
+        if (!picture) {
+          image.removeAttribute('src');
+          return;
+        }
+        if (region) {
+          image.src = picture;
+          return;
+        }
+        // A cheap saved thumbnail can paint while the selected projection
+        // and its full-size picture are drawn. Only that world's decoded
+        // map (or an abandoned open) removes the thumbnail.
+        const heard = new AbortController();
+        const cancel = () => {
+          heard.abort();
+          signal.removeEventListener('abort', cancel);
+          preview.hidden = true;
+          preview.dataset.worldId = '';
+          image.hidden = true;
+          image.removeAttribute('src');
+          if (cancelOpeningPicture === cancel) cancelOpeningPicture = null;
+        };
+        cancelOpeningPicture = cancel;
+        signal.addEventListener('abort', cancel, { once: true });
+        image.addEventListener('load', () => { preview.hidden = false; },
+          { once: true, signal: heard.signal });
+        const map = document.getElementById('active-map-img');
+        map?.addEventListener('load', () => {
+          const source = map.getAttribute('src') || '';
+          if (map.naturalWidth > 0 && source.includes(`/worlds/${encodeURIComponent(world.id)}/`)) cancel();
+        }, { signal: heard.signal });
+        image.fetchPriority = 'high';
+        image.src = picture;
+      }
+
       async function openWorldNow(worldId, options, mapReached, signal) {
         // Opening a world is the detail request plus every panel that follows it,
         // and a big world's panels take a while: the Open button that started it
@@ -256,6 +304,9 @@
             signal.addEventListener('abort', dashboardReady, { once: true });
           }
           try {
+            if (listed?.opening_picture && (options.fresh ?? state.activeWorldId !== worldId)) {
+              showOpeningPicture(listed, signal);
+            }
             // The head of the world's record is asked for while its
             // workspace's scripts load: neither waits on the other, and the
             // first open of a session spent both in turn. The whole record
@@ -301,18 +352,7 @@
             // no overlay. A reload of the open world (an adopted rebuild draft)
             // keeps where they were.
             const fresh = options.fresh ?? changedWorld;
-            if (fresh) {
-              const preview = document.getElementById('home-map-preview');
-              if (preview) {
-                const home = world.region_world;
-                preview.hidden = !home?.region;
-                preview.dataset.worldId = home?.region ? world.id : '';
-                const image = preview.querySelector('img');
-                image.hidden = !home?.picture;
-                if (home?.picture) image.src = home.picture;
-                else image.removeAttribute('src');
-              }
-            }
+            if (fresh) showOpeningPicture(world, signal);
             if (changedWorld) actions.discardWorldMapFocus();
             state.activeWorldId = world.id;
             opened = true;

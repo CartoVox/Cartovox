@@ -581,6 +581,7 @@ def get_chronicle_connections(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({'error': str(exc)}, 400)
 
 
+@document_snapshot_read
 def get_historical_map(_world_id: str, world_dir: str, _query: Query,
                        _params: Mapping[str, str]) -> JsonResponse:
     from world.historical_maps import load_historical_map

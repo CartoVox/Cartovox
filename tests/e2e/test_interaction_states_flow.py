@@ -291,3 +291,46 @@ def test_controls_added_during_loading_unlock_with_their_fieldset(atlas_page):
     choice.click()
     assert choice.inner_text() == 'Map chosen'
     assert choice.get_attribute('aria-disabled') != 'true'
+
+
+def test_opening_draws_the_saved_preview_before_the_full_map(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_workspace("home", "archive")
+    held = []
+    holding = True
+    match = "**/api/worlds/*/file/01_relief.png*"
+    record = "**/api/worlds/world_professionalization"
+
+    def hold(route):
+        if holding:
+            held.append(route)
+        else:
+            route.continue_()
+
+    page.route(match, hold)
+    page.route(record, hold)
+    try:
+        page.locator('#archive-grid button.card-media-open[data-world-id="world_professionalization"]').click()
+        page.locator("#tab-studio.active").wait_for(state="visible")
+        expect(page.locator("#home-map-preview")).to_be_visible(timeout=15_000)
+        page.wait_for_function("""() => {
+          const preview = document.querySelector('#home-map-preview img');
+          return preview?.naturalWidth === 160 && preview?.naturalHeight === 80
+            && !document.getElementById('active-map-img')?.naturalWidth;
+        }""")
+        assert held
+        active_notice = page.locator("#interaction-notices .interaction-notice").filter(has_text="Still opening")
+        expect(active_notice.first).to_be_visible(timeout=10_000)
+        page.wait_for_function("""() => {
+          const toast = document.querySelector('#interaction-notices .interaction-notice');
+          const fit = document.getElementById('btn-zoom-reset');
+          return toast?.getBoundingClientRect().bottom < fit?.getBoundingClientRect().top;
+        }""")
+    finally:
+        holding = False
+        for route in held:
+            route.continue_()
+        page.unroute(match)
+        page.unroute(record)
+    atlas_page.wait_for_map_ready(timeout=60_000)
+    expect(page.locator("#home-map-preview")).to_be_hidden()

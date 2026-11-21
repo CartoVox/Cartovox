@@ -236,6 +236,35 @@ def test_fixture_exercises_authoring_and_explanation_reads(tmp_path):
     assert climate.status == 200 and climate.body["method"]
 
 
+def test_historical_map_reads_inside_the_document_snapshot(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    from world import historical_maps
+
+    world = build_professionalization_world(tmp_path)
+    held = []
+
+    @contextmanager
+    def snapshot(directory, *, timeout, shared):
+        assert Path(directory) == world
+        assert timeout is None
+        held.append(shared)
+        try:
+            yield
+        finally:
+            held.pop()
+
+    def historical_map(directory, *, draft):
+        assert Path(directory) == world and draft
+        assert held
+        return {"active_era_id": "snapshot"}
+
+    monkeypatch.setattr("world.document_lock.document_lock", snapshot)
+    monkeypatch.setattr("world.political_maps.publication_pending", lambda _world: False)
+    monkeypatch.setattr(historical_maps, "load_historical_map", historical_map)
+    assert _dispatch(tmp_path, "historical-map").body == {"active_era_id": "snapshot"}
+    assert not held
+
+
 def test_extracted_routes_keep_actionable_error_shapes(tmp_path):
     build_professionalization_world(tmp_path)
     bad_day = _dispatch(tmp_path, "calendar", {"day": ["tomorrow"]})

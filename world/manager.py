@@ -317,6 +317,11 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
     # A flat world's card says "Flat world · 6,000 × 4,000 km" (world/flat_library.py).
     from .flat_library import library_card
     entry["flat_world"] = library_card(world_dir)
+    if ready and not region and not entry["flat_world"] and os.path.isfile(
+            os.path.join(world_dir, "01_relief.png")):
+        from urllib.parse import quote
+        encoded = quote(world_id, safe="")
+        entry["opening_picture"] = f"/api/worlds/{encoded}/map-thumbnail?file=01_relief.png"
     # What its continent and region maps take on disk, and the world with
     # them; None for a world with neither (world/storage.py).
     from .storage import map_disk_use, world_disk_use
