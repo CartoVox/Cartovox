@@ -4159,12 +4159,17 @@
     }
 
     function locatorImage() {
-      const url = `/api/worlds/${encodeURIComponent(open.worldId)}/dynamic-map?view=natural_colour&globe=1`;
+      const world = `/api/worlds/${encodeURIComponent(open.worldId)}`;
+      // Read the host terrain as a 2:1 sheet. The Natural Colour globe's
+      // snow and ice wash can hide the coastline on a cold region's inset.
+      const url = open.region ? `${world}/map-thumbnail?file=01_relief.png&opening=1`
+        : `${world}/dynamic-map?view=natural_colour&globe=1`;
       if (locatorPicture?.url !== url) {
         const picture = new win.Image();
         locatorPicture = { url, picture, ready: false };
         const entry = locatorPicture;
         picture.onload = () => {
+          if (locatorPicture !== entry) return;
           entry.ready = true;
           planetKey = '';
           schedulePlanet();
