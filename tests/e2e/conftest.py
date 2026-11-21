@@ -271,7 +271,7 @@ class AtlasBrowserPage:
         "btn-climate-adjust", "btn-climate-lab", "btn-weather-year", "btn-director-audit",
         "btn-erosion-lab", "btn-planet-advisor", "btn-nations", "btn-political-hierarchy",
         "btn-world-facts", "btn-coast-lab", "btn-day-night", "btn-continents", "btn-regions",
-        "btn-name-forge", "btn-trade-flows",
+        "btn-name-forge", "btn-trade-flows", "world-sketch-toggle",
     )
 
     def open_world_tool(self, selector: str):

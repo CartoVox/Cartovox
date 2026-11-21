@@ -51,7 +51,10 @@ def _rename(page, index, name):
     page.locator("#le-rename-target").select_option(index=index)
     page.locator("#le-rename-new").fill(name)
     held = HeldStatus(page)
-    page.locator("#le-apply-rename").click()
+    with page.expect_response(lambda response: response.request.method == "PATCH"
+                              and response.url.endswith("/lore_overrides")) as saved:
+        page.locator("#le-apply-rename").click()
+    assert saved.value.ok, saved.value.text()
     expect(page.locator("#lore-editor-status")).to_contain_text("saved & reapplied")
     page.wait_for_function("() => state.isGenerating && state.activeJobId")
     return held
