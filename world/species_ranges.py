@@ -672,6 +672,7 @@ class Habitat:
         self.ruggedness = (self.slope / max(rugged, 1e-5)).astype(np.float32)
         biome = np.asarray(f.get("biome_id", np.zeros(self.shape)), dtype=int)
         from .biomes import BIOME_INDEX
+        self._biome = biome
         self.barren = self.land & np.isin(biome, [BIOME_INDEX["ice_cap"], BIOME_INDEX["salt_pan"],
                                                   BIOME_INDEX["lake"]])
         if plane is None:
@@ -869,6 +870,9 @@ class Habitat:
                 value *= rain
             if water == "likes":
                 value *= 0.6 + 0.4 * self.water
+            elif water == "wetland":
+                from .biomes import BIOME_INDEX, WETLAND_CLASSES
+                value *= np.isin(self._biome, [BIOME_INDEX[key] for key in WETLAND_CLASSES])
         if "slope_max" in s:
             limit = _ruggedness_limit(s["slope_max"])
             value *= np.clip(1.0 - (self.ruggedness - limit) / limit, 0.0, 1.0)
@@ -1056,6 +1060,8 @@ def habits(row: Mapping[str, Any]) -> List[str]:
         words.append("Irrigation supports dry ground; excess rain still limits suitability")
     elif water == "likes":
         words.append("Best near rivers and lakes")
+    elif water == "wetland":
+        words.append("Wetlands only")
     if row.get("coast"):
         words.append("On the shore only")
     low, high = _bounds(row, "canopy")

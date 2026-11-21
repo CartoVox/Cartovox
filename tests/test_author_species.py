@@ -8,6 +8,7 @@ import pytest
 from studio_routes.wildlife import get_wildlife, patch_wildlife
 from world import author_species as ecology
 from world import species_ranges as ranges
+from world.biomes import BIOME_INDEX
 from world.config import CONFIG, apply_dict_overrides
 from world.manifest import atomic_write_json, load_json, load_manifest
 from world.world_recipe import _normalise_overrides
@@ -57,7 +58,7 @@ def test_range_modes_resolve_cycles_without_erasing_potential_habitat():
     for mode in ecology.MODES:
         np.testing.assert_array_equal(answers[mode].field("author_reed")[wet], 1)
     np.testing.assert_array_equal(answers["realistic"].field("author_reed")[dry], 0)
-    np.testing.assert_array_equal(answers["balanced"].field("author_reed")[dry], 0.5)
+    np.testing.assert_array_equal(answers["balanced"].field("author_reed")[dry], np.float32(0.4))
     np.testing.assert_array_equal(answers["flexible"].field("author_reed")[dry], 1)
 
 
@@ -74,6 +75,28 @@ def test_inverse_links_and_unavailable_hosts_propagate_in_strict_mode():
     assert not strict.field("author_spreader").any()
     soft = ecology.Ranges(habitat, rows, "balanced", ranges.MAP_SPECIES_BY_ID, ranges.LIVES)
     assert soft.field("author_parasite").any()
+
+
+def test_ecosystem_modes_never_expand_a_wetland_species_past_its_envelope():
+    data = _fields()
+    data["biome_id"][12:18, 28:36] = BIOME_INDEX["marsh"]
+    data["biome_id"][12:18, 44:51] = BIOME_INDEX["swamp"]
+    habitat = ranges.Habitat(data)
+    wetland = np.isin(data["biome_id"], [BIOME_INDEX["marsh"], BIOME_INDEX["swamp"]])
+    rows = ecology.normalise([
+        record("reed", envelope={"precip": [1100, None]}),
+        record("marshwing", kind="animal", envelope={"water": "wetland"},
+               links=[link("eats", "reed")]),
+    ])
+    realistic, balanced, flexible = [
+        ecology.Ranges(habitat, rows, mode, ranges.MAP_SPECIES_BY_ID, ranges.LIVES).field("author_marshwing")
+        for mode in ecology.MODES
+    ]
+    assert np.all(realistic <= balanced) and np.all(balanced <= flexible)
+    assert np.array_equal(flexible >= ranges.LIVES, wetland)
+    assert np.array_equal(balanced >= ranges.LIVES, wetland)
+    assert np.array_equal(balanced >= ranges.THRIVES, realistic >= ranges.LIVES)
+    assert 0 < np.count_nonzero(realistic) < np.count_nonzero(wetland)
 
 
 def test_saved_edit_is_versioned_and_only_changes_ecology_and_history(tmp_path):

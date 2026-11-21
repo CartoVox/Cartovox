@@ -27,7 +27,8 @@
     ['slope_max', t('Maximum slope (rise/run)')], ['fertility', t('How much fertile soil matters (0–1)')]];
   const SEA_FACTORS = () => [['ice_max', t('Maximum sea ice cover (0–1)')]];
   const WATER = () => [['needs', t('Needs nearby water')], ['oasis', t('Rain or nearby water')],
-    ['likes', t('Prefers nearby water')], ['irrigated', t('Uses irrigation')], ['watered', t('Needs a river, spring or oasis')]];
+    ['likes', t('Prefers nearby water')], ['irrigated', t('Uses irrigation')],
+    ['watered', t('Needs a river, spring or oasis')], ['wetland', t('Wetlands only')]];
 
   function create({ document: doc, worldId, request, escapeHtml: escape, onApply }) {
     const panel = doc.getElementById('wildlife-editor');

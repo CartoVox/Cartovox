@@ -19,7 +19,7 @@ KINDS = ("plant", "animal", "sea", "fungus", "parasite")
 RELATIONS = ("eats", "eaten_by", "host", "hosts", "pollinated_by", "spread_by", "depends_on")
 SPREAD = ("wind", "animal", "water", "runners")
 SEASONS = ("spring", "summer", "autumn", "winter", "all")
-WATER = ("needs", "oasis", "likes", "irrigated", "watered")
+WATER = ("needs", "oasis", "likes", "irrigated", "watered", "wetland")
 
 LAND_BANDS = {
     "temp_annual": (-150, 150), "temp_coldest": (-150, 150), "temp_warmest": (-150, 150),
@@ -249,8 +249,8 @@ class Ranges:
         groups = self.groups[key]
         if self.mode == "balanced":
             # Evaluate overlap once. Keep some potential habitat even if
-            # food or another partner is scarce.
-            return np.where(self._supported(groups, present, value.shape), value, 0.5 * value)
+            # food or another partner is scarce, below the thriving band.
+            return np.where(self._supported(groups, present, value.shape), value, 0.4 * value)
         active = [partner for partner in relevant if self.groups.get(partner)]
         # Each cell loses at least one species per changing round. No cell
         # can change more than the number of dependent species in this set.
