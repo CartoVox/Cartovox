@@ -294,8 +294,10 @@ def test_a_put_away_tool_takes_its_line_and_an_empty_heading_with_it(page, mode)
             document.getElementById(id).dataset.depthScope = 'tools';
           document.getElementById('app').dataset.surface = 'essentials';
         }""")
-    page.wait_for_function("""() => !document.querySelector(
-        '#map-tools-menu .world-tool-section:has(#btn-continents)').checkVisibility()""")
+    # Essentials CSS hides the empty section immediately. Wait for the
+    # controller to set its hidden flag and rebalance both columns.
+    page.wait_for_function("""() => document.querySelector(
+        '#map-tools-menu .world-tool-section:has(#btn-continents)').hidden""")
     after = page.evaluate(TOOL_SECTIONS)
     for row in after:
         # No line without its tile, no heading over nothing.
