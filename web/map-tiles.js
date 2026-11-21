@@ -168,6 +168,12 @@
     function clear() {
       showOnlyTiles(false);
       token++;
+      // A detail selection can retire a tile batch while its requests are
+      // pending. Its old completion cannot clear the status after an abort.
+      if (abort && state.mapDetailPending && !state.mapDetailPendingUrl) {
+        state.mapDetailPending = false;
+        context.setStatus('');
+      }
       abort?.abort(); abort = null;
       activeKey = ''; groupKey = '';
       layer?.remove(); layer = null; group = null;

@@ -265,10 +265,11 @@ SAMPLER = """() => {
     const image = document.getElementById('active-map-img');
     const sheet = image.getBoundingClientRect();
     const sheetDensity = image.naturalWidth / (sheet.width * devicePixelRatio);
+    const status = window.AtlasMapSharpen?.instance?.status();
     window.__seamless.push({ zoom: state.mapZoom, density, sheet: sheetDensity,
       plates: document.querySelectorAll('.map-sharpen-layer .map-sharpen-plate').length,
       parts: document.querySelectorAll('.map-sharpen-layer .map-sharpen-plate[data-part]').length,
-      state: window.AtlasMapSharpen?.instance?.status().state || '',
+      state: status?.state, reason: status?.reason,
       native: state.mapViewportDrawing?.view === state.activeLayer
         && state.mapViewportDrawing?.shownZoom === state.mapZoom });
   };
@@ -353,6 +354,8 @@ def test_one_zoom_in_and_out_never_drops_to_coarser_ground(atlas_page, pixel_rat
         # finest refinement is wider than 6 px (the fixture's 7.5-degree
         # cells get there by 48x), where it is smooth ground magnified.
         if view == "relief":
+            assert rest["reason"] == "native", rest
+        if rest["reason"] == "native":
             assert rest["native"] and rest["density"] >= 1, (view, rest)
         else:
             assert rest["state"] == "sharp" and rest["density"], (view, rest)
