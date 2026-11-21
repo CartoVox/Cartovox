@@ -4,6 +4,9 @@
 
 pytest>=8.0,<10
 
+# Signed update tests exercise the same Ed25519 verifier as the frozen app.
+cryptography==50.0.2
+
 # The release gate runs the suite in parallel worker processes (owner
 # approved 2026-11-19); development only, absent from the desktop runtime.
 pytest-xdist==3.8.0

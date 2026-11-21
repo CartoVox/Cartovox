@@ -13,10 +13,11 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from desktop import updates
+from desktop.build.build import verify_update_licences
 from desktop.build.publish_updates import sign_release
 from desktop.update_install import _unpack_app, windows_handoff
 from desktop.update_manifest import (
-    ASSET_SUFFIXES, MANIFEST_URL, ReleaseSource, UpdateError, download, verify_manifest,
+    ASSET_SUFFIXES, MANIFEST_URL, ReleaseSource, UpdateError, download, verify_frozen_crypto, verify_manifest,
 )
 from desktop.version import APP_BUNDLE_ID
 
@@ -50,6 +51,24 @@ def test_manifest_signature_binds_version_and_every_asset(announcement):
         verify_manifest(json.dumps(altered).encode(), source, key)
     with pytest.raises(UpdateError, match="could not be verified"):
         verify_manifest(b'{"signature":null,' + wire.lstrip()[1:], source, key)
+
+
+def test_frozen_crypto_smoke_verifies_the_public_test_vector():
+    verify_frozen_crypto()
+
+
+def test_installer_payload_requires_both_crypto_licences(tmp_path):
+    internal = tmp_path / "_internal"
+    distribution = internal / "cryptography-50.0.2.dist-info"
+    licences = distribution / "licenses"
+    licences.mkdir(parents=True)
+    (distribution / "METADATA").write_text("Name: cryptography\nVersion: 50.0.2\n")
+    (licences / "LICENSE.APACHE").write_text("Apache licence")
+    executable = tmp_path / "CartoVox"
+    with pytest.raises(RuntimeError, match="missing cryptography's LICENSE.BSD"):
+        verify_update_licences(executable)
+    (licences / "LICENSE.BSD").write_text("BSD licence")
+    assert verify_update_licences(executable) == licences
 
 
 def test_release_transport_checks_the_exact_allowed_hosts_and_scheme(monkeypatch):

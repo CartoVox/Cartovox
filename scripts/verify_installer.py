@@ -88,6 +88,7 @@ from desktop.build.build import (
     verify_frozen_linux_system_libraries,
     verify_frozen_transport_kernel,
     verify_frozen_web_assets,
+    verify_update_licences,
 )
 from desktop.build.build_provenance import (
     BUILD_RECORD_FILENAME,
@@ -495,7 +496,9 @@ def verify_payload(report: Report, output: Path) -> Path:
     """
     with _as_verification_failure():
         internal = verify_frozen_licence_documents(output)
+        verify_update_licences(output)
     report.passed("the licence and third-party notices are installed unchanged")
+    report.passed("cryptography's dist-info contains the Apache and BSD licences")
 
     payload_platform = (
         "darwin" if output.suffix.lower() == ".app"

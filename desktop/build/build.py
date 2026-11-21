@@ -533,6 +533,20 @@ def verify_frozen_licence_documents(
     return bundled_root
 
 
+def verify_update_licences(output: Path) -> Path:
+    """Return the notices for the bundled update signature dependency."""
+    root = _bundle_root(output)
+    candidates = list(root.glob("cryptography-*.dist-info"))
+    if len(candidates) != 1 or not (candidates[0] / "METADATA").is_file():
+        raise RuntimeError("Frozen build must carry one cryptography dist-info directory")
+    licences = candidates[0] / "licenses"
+    for name in ("LICENSE.APACHE", "LICENSE.BSD"):
+        notice = licences / name
+        if not notice.is_file() or not notice.stat().st_size:
+            raise RuntimeError(f"Frozen build is missing cryptography's {name}")
+    return licences
+
+
 def verify_frozen_qt_binding(
     output: Path, platform_name: str | None = None,
 ) -> Path:
@@ -862,6 +876,7 @@ def freeze() -> Path:
     verify_frozen_web_assets(output)
     verify_frozen_source_hidden(output)
     verify_frozen_licence_documents(output)
+    verify_update_licences(output)
     verify_frozen_transport_kernel(output, transport_kernel_record(transport_kernel))
     verify_frozen_qt_binding(output)
     verify_frozen_build_provenance(output)

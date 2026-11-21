@@ -35,7 +35,7 @@ from desktop.downloads import install as install_save_dialogs
 from desktop import app_menu, startup_watch, window_geometry
 from desktop.shell import Handoff, project_paths
 from desktop.update_install import APPLY_FLAG, apply_mac_update, start_handoff
-from desktop.update_manifest import PROOF_RELEASE_ORIGIN, ReleaseSource
+from desktop.update_manifest import PROOF_RELEASE_ORIGIN, ReleaseSource, verify_frozen_crypto
 from desktop.licence_gate import (
     eula_text,
     licence_accepted,
@@ -903,7 +903,9 @@ def main() -> int:
     smoke_seconds = _smoke_test_seconds()
     if smoke_seconds is not None:
         try:
+            verify_frozen_crypto()
             session.start()
+            logging.getLogger(LOGGER_NAME).info("Frozen runtime verified the Ed25519 test signature")
             logging.getLogger(LOGGER_NAME).info(
                 "Frozen runtime smoke test will remain available for %.1f seconds",
                 smoke_seconds,
