@@ -74,6 +74,29 @@ def test_the_disc_plan_says_each_level_and_its_globe_before_there_is_a_world():
     assert set(dw.CLIMATE_SAYS) == {(sun, span) for sun in dw.SUNS for span in dw.SPANS}
 
 
+def test_disc_detail_uses_a_measured_host_and_budgets_the_actual_tile_steps(monkeypatch):
+    from world import transport_kernel
+
+    room = {"cpus": 18, "memory_available_bytes": 40 * 1024 ** 3,
+            "memory_total_bytes": 48 * 1024 ** 3}
+    disc = dw.clean_disc({"size": "3000km"})
+    monkeypatch.setattr(transport_kernel, "available", lambda: True)
+    native = dw.plan(disc, room)
+    levels = [native["levels"][key] for key in rm.LEVEL_ORDER]
+    standard, high, ultra = [level["estimate"] for level in levels]
+    assert native["host"]["seconds"] == 15.02
+    assert [level["total_seconds"] for level in levels] == [48.1, 79.8, 205.1]
+    assert high["peak_bytes"] == ultra["peak_bytes"] < standard["peak_bytes"]
+    assert ultra["steps"][-1]["kind"] == "procedural"
+    assert 1 < ultra["disk_bytes"] / high["disk_bytes"] < 2
+
+    monkeypatch.setattr(transport_kernel, "available", lambda: False)
+    fallback = dw.plan(disc, room)
+    assert fallback["host"]["seconds"] == 17.10
+    for key in rm.LEVEL_ORDER:
+        assert fallback["levels"][key]["estimate"] == native["levels"][key]["estimate"]
+
+
 def test_the_smallest_disc_s_memory_is_what_its_build_held():
     """The smallest disc read 13.1 GB at Standard: every worker at a Quick
     world's full-tile peak at once. Built on the reference Mac on 14 workers

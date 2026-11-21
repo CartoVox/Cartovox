@@ -486,8 +486,9 @@ def plan(disc: Mapping[str, Any], room: Mapping[str, int]) -> Dict[str, Any]:
     """Each detail level's finest cell and estimate on this machine, and the
     globe's tier and build time, before there is a world."""
     from . import region_maps as rm
-    from .region_worlds import HOST_GRIDS, HOST_SECONDS
+    from .region_worlds import HOST_GRIDS, host_seconds
     tier = host_tier(disc)
+    globe_seconds = host_seconds(tier)
     rows, _cols = HOST_GRIDS[tier]
     radius = float(disc["globe_radius_km"])
     world_cell = math.pi * radius / rows
@@ -503,13 +504,13 @@ def plan(disc: Mapping[str, Any], room: Mapping[str, int]) -> Dict[str, Any]:
             "width": steps[-1].frame.w, "height": steps[-1].frame.h,
             "steps": [{"kind": sf.kind, "cell_km": round(sf.frame.cell_km, 4)} for sf in steps],
             "estimate": estimate,
-            "total_seconds": round(HOST_SECONDS[tier] + estimate["seconds"], 1),
+            "total_seconds": round(globe_seconds + estimate["seconds"], 1),
         }
     says, band_says = climate_says(disc)
     return {"disc": dict(disc), "label": size_label(disc),
             "climate_says": says, "climate_band_says": band_says,
             "climate_words": climate_words(disc),
-            "host": {"tier": tier, "seconds": HOST_SECONDS[tier],
+            "host": {"tier": tier, "seconds": globe_seconds,
                      "cell_km": round(world_cell, 2), "radius_km": round(radius, 1)},
             "levels": levels, "estimate_basis": rm.ESTIMATE_BASIS,
             "physics_floor_km": rm.PHYSICS_FLOOR_KM}

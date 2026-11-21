@@ -73,9 +73,10 @@ LATITUDE_BANDS: Dict[str, Tuple[float, float]] = {
 QUICK_FROM_KM = 1000.0
 #: The host grids, rows by columns (world/generation_quality.py).
 HOST_GRIDS = {"sketch": (180, 360), "quick": (360, 720)}
-#: Wall time of a host build on the reference Mac (M5 Pro), atlas off:
-#: generation_quality.py's measured 34 s Sketch and 56 s Quick.
-HOST_SECONDS = {"sketch": 34.0, "quick": 56.0}
+#: World-ready medians with plates deferred on the 1.0 reference Mac,
+#: from docs/scientific-evidence/v1-final-qualification-2026-11-20.
+HOST_SECONDS = {"sketch": 15.02, "quick": 27.06}
+HOST_SECONDS_FALLBACK = {"sketch": 17.10, "quick": 53.16}
 EARTH_RADIUS_KM = 6371.0
 
 #: Candidate regions Create shows.
@@ -624,11 +625,18 @@ def clean_orbit(raw: Any) -> Dict[str, Any]:
 # The plan: every level's cell size and estimate before there is a world
 # ---------------------------------------------------------------------------
 
+def host_seconds(tier: str) -> float:
+    """Reference wall time for building a host with this installation's solver."""
+    from .transport_kernel import available
+    return (HOST_SECONDS if available() else HOST_SECONDS_FALLBACK)[tier]
+
+
 def plan(size: Mapping[str, Any], room: Mapping[str, int]) -> Dict[str, Any]:
     """Each detail level's finest cell and R1's estimate for this machine, on
     the host planet the region will be searched for on; with the host's own
     build time added to the level's."""
     tier = host_tier(size)
+    globe_seconds = host_seconds(tier)
     rows, _cols = HOST_GRIDS[tier]
     world_cell = math.pi * EARTH_RADIUS_KM / rows
     extent = {"kind": "centre", "lat": 45.0, "lon": 0.0, "width": size["width_km"],
@@ -645,10 +653,10 @@ def plan(size: Mapping[str, Any], room: Mapping[str, int]) -> Dict[str, Any]:
             "width": steps[-1].frame.w, "height": steps[-1].frame.h,
             "steps": [{"kind": sf.kind, "cell_km": round(sf.frame.cell_km, 4)} for sf in steps],
             "estimate": estimate,
-            "total_seconds": round(HOST_SECONDS[tier] + estimate["seconds"], 1),
+            "total_seconds": round(globe_seconds + estimate["seconds"], 1),
         }
     return {"size": dict(size), "label": size_label(size),
-            "host": {"tier": tier, "seconds": HOST_SECONDS[tier],
+            "host": {"tier": tier, "seconds": globe_seconds,
                      "cell_km": round(world_cell, 2)},
             "levels": levels, "estimate_basis": rm.ESTIMATE_BASIS,
             "physics_floor_km": rm.PHYSICS_FLOOR_KM}

@@ -14762,6 +14762,7 @@
     "Peak channel discharge": "Szczytowy przepływ w korycie",
     "Peak flow needed for a flash channel.": "Przepływ szczytowy wymagany dla koryta wezbrań błyskawicznych.",
     "Peak heights": "Wysokości szczytów",
+    "Peak memory depends on how many tiles are built together. Fine detail drawn from simulated ground takes less disk space per cell.": "Szczytowe zużycie pamięci zależy od liczby kafli tworzonych jednocześnie. Drobne szczegóły rysowane na podstawie symulowanego terenu zajmują mniej miejsca na dysku na komórkę.",
     "Peak of the {range}": "Szczyt: {range}",
     "Peak of {range}": "Szczyt: {range}",
     "Peak on day {day} at solar longitude {angle}°": "Maksimum w dniu {day} przy długości ekliptycznej Słońca {angle}°",

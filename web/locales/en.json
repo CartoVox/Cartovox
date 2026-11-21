@@ -14762,6 +14762,7 @@
     "Peak channel discharge": "Peak channel discharge",
     "Peak flow needed for a flash channel.": "Peak flow needed for a flash channel.",
     "Peak heights": "Peak heights",
+    "Peak memory depends on how many tiles are built together. Fine detail drawn from simulated ground takes less disk space per cell.": "Peak memory depends on how many tiles are built together. Fine detail drawn from simulated ground takes less disk space per cell.",
     "Peak of the {range}": "Peak of the {range}",
     "Peak of {range}": "Peak of {range}",
     "Peak on day {day} at solar longitude {angle}°": "Peak on day {day} at solar longitude {angle}°",

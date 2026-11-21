@@ -14762,6 +14762,7 @@
     "Peak channel discharge": "Débit de pointe du chenal",
     "Peak flow needed for a flash channel.": "Débit de pointe requis pour un chenal de crue éclair.",
     "Peak heights": "Altitudes des sommets",
+    "Peak memory depends on how many tiles are built together. Fine detail drawn from simulated ground takes less disk space per cell.": "Le pic de mémoire dépend du nombre de tuiles produites en même temps. Les détails fins dessinés à partir du terrain simulé prennent moins de place sur le disque par cellule.",
     "Peak of the {range}": "Pic de {range}",
     "Peak of {range}": "Pic de {range}",
     "Peak on day {day} at solar longitude {angle}°": "Maximum au jour {day}, à la longitude solaire de {angle}°",

@@ -14762,6 +14762,7 @@
     "Peak channel discharge": "Spitzenabfluss im Gerinne",
     "Peak flow needed for a flash channel.": "Nötiger Spitzenabfluss für ein Sturzflutgerinne.",
     "Peak heights": "Gipfelhöhen",
+    "Peak memory depends on how many tiles are built together. Fine detail drawn from simulated ground takes less disk space per cell.": "Der Spitzenbedarf an Arbeitsspeicher hängt davon ab, wie viele Kacheln gleichzeitig entstehen. Feine Details, die aus dem simulierten Gelände gezeichnet werden, belegen pro Zelle weniger Speicherplatz.",
     "Peak of the {range}": "Gipfel: {range}",
     "Peak of {range}": "Gipfel: {range}",
     "Peak on day {day} at solar longitude {angle}°": "Maximum am Tag {day} bei einer Sonnenlänge von {angle}°",

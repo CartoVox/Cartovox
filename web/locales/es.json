@@ -14762,6 +14762,7 @@
     "Peak channel discharge": "Caudal máximo del cauce",
     "Peak flow needed for a flash channel.": "Caudal punta necesario para un cauce de avenida súbita.",
     "Peak heights": "Altitudes de las cumbres",
+    "Peak memory depends on how many tiles are built together. Fine detail drawn from simulated ground takes less disk space per cell.": "El pico de memoria depende de cuántas teselas se generan a la vez. Los detalles finos dibujados a partir del terreno simulado ocupan menos espacio en disco por celda.",
     "Peak of the {range}": "Pico de {range}",
     "Peak of {range}": "Pico de {range}",
     "Peak on day {day} at solar longitude {angle}°": "Máximo el día {day} a una longitud solar de {angle}°",
