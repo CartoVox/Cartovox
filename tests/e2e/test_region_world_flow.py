@@ -12,7 +12,7 @@ Library card says "Region · 50 × 50 mi" with the region's own picture.
 import shutil
 
 import pytest
-from playwright.sync_api import TimeoutError as PlaywrightTimeout
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, expect
 from tests.e2e.map_shell import choose_view
 
 pytestmark = pytest.mark.e2e
@@ -46,6 +46,34 @@ def test_a_region_is_described_chosen_built_and_opened_as_the_home_map(atlas_pag
             if path.is_dir() and path.name not in before:
                 shutil.rmtree(path, ignore_errors=True)
         rebuild_index()
+
+
+@pytest.mark.viewports("desktop", reason="checks the owner’s form and no world needs building")
+def test_region_brief_fills_menus_and_states_unread_words_in_display_units(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_workspace("create", "explorer")
+    page.get_by_role("button", name="A region as its own world").click()
+    label = page.locator('[data-region-preset-mi="300"]')
+    expect(label).to_have_text("483 × 483 km")
+    page.evaluate("document.documentElement.setAttribute('data-unit-system', 'imperial')")
+    expect(label).to_have_text("300 × 300 mi")
+    page.evaluate("document.documentElement.setAttribute('data-unit-system', 'metric')")
+    expect(label).to_have_text("483 × 483 km")
+
+    page.locator("#region-words summary").click()
+    page.locator("#region-brief").fill(
+        "A cold coastal kingdom of fjords and pine forest, with one big river delta in the south")
+    for control, value in CHOICES.items():
+        expect(page.locator(f"#{control}")).to_have_value(value)
+    unread = page.locator("#region-unread")
+    expect(unread).to_contain_text("pine forest")
+    expect(unread).to_contain_text("river delta")
+    expect(unread).to_contain_text("south")
+
+    page.locator("#region-water").select_option("delta")
+    expect(unread).to_contain_text("fjords")
+    expect(unread).not_to_contain_text("river delta")
+    expect(page.locator("#region-water")).to_have_value("delta")
 
 
 def _edges(body, pixels):
