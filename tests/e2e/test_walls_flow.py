@@ -17,6 +17,7 @@ from e2e.browser_helpers import wait_for_saved as _wait_for
 import dataclasses
 import hashlib
 import json
+import math
 import shutil
 from pathlib import Path
 
@@ -137,6 +138,13 @@ def test_a_sea_wall_is_drawn_named_built_and_found_everywhere(atlas_page):
     # finger apart rather than a pixel.
     page.evaluate("([lat, lon]) => focusWorldMapCoordinate(lat, lon, 'relief', false)",
                   [points[1][1], points[1][0]])
+    page.wait_for_function('state.mapZoom > 1')
+    if viewport == "compact":
+        # The fitted plate leaves less screen space on a phone. Zoom past
+        # the existing handle's 13 px hit radius before placing another.
+        zoom_in = page.get_by_role('button', name='Zoom in', exact=True)
+        zoom_in.click()
+        zoom_in.click()
     # The camera glides there: wait until the plate has held still for a few
     # frames before reading where the points fall.
     page.wait_for_function("""() => new Promise(done => {
@@ -150,9 +158,11 @@ def test_a_sea_wall_is_drawn_named_built_and_found_everywhere(atlas_page):
       };
       requestAnimationFrame(tick);
     })""")
-    for count, (lon, lat) in enumerate(points, 1):
-        x, y = _screen(page, lon, lat)
-        assert _on_sheet(page, x, y), (viewport, lon, lat)
+    screen_points = [_screen(page, lon, lat) for lon, lat in points]
+    assert all(math.dist(first, second) > 13 for first, second in zip(
+        screen_points, screen_points[1:])), (viewport, screen_points)
+    for count, (x, y) in enumerate(screen_points, 1):
+        assert _on_sheet(page, x, y), (viewport, x, y)
         page.mouse.click(x, y)
         page.wait_for_function("n => (window.mapEditor.gesture?.points?.length || 0) >= n", arg=count)
     page.keyboard.press("Enter")
