@@ -90,6 +90,38 @@ def test_fit_moves_a_long_continent_name_from_a_narrow_lobe_to_its_own_land(tmp_
         assert not continent_labels.boxes_overlap(*boxes, pad=continent_labels.PAD_PX)
 
 
+def test_fit_names_follow_diagonal_land_and_do_not_cross_an_island_bar():
+    height, width = 180, 360
+    yy, xx = np.mgrid[:height, :width]
+    x = (np.abs(xx - 104) < 45) & ((np.abs(yy - 90 - (xx - 104)) < 8)
+                                    | (np.abs(yy - 90 + (xx - 104)) < 8))
+    bar = (np.abs(xx - 245) < 45) & (np.abs(yy - 95 - (xx - 245)) < 10)
+    land = x | bar
+    features = [
+        world_labels._feature("L1", "continent", "Caeladolen", (90, 104), rank=1,
+                              cells=np.flatnonzero(x)),
+        world_labels._feature("L2", "continent", "Bustangund'Rond", (95, 245), rank=2,
+                              cells=np.flatnonzero(bar)),
+        world_labels._feature("O1", "ocean", "The Gulf of el-Khemuseshen", (61, 343), rank=1,
+                              extent=137.0),
+    ]
+    candidates = continent_labels.candidates(features, [], land.shape)
+    world_labels._rank_sizes(candidates)
+    ordinary = continent_labels.place(candidates, land.shape, land, wrap=True, fit_continents=True)
+    fit = {label["id"]: label for label in continent_labels.fit_world_names(ordinary, candidates, land)[1]}
+    assert set(fit) == {"L1", "L2", "O1"}
+    assert all(fit[key]["placement"] == "line" for key in ("L1", "L2"))
+    assert {label["id"] for label in continent_labels.tile_labels(ordinary, land.shape, 1)} != set(fit)
+    scale = continent_labels.cell_px(*land.shape, 1)
+    kept = continent_labels._Index(width * scale)
+    for key, mask in (("L1", x), ("L2", bar), ("O1", ~land)):
+        label = fit[key]
+        geometry = continent_labels.layout(label, label["variant"], 1, land.shape)
+        assert continent_labels._boxes_on_mask(geometry["boxes"], scale, mask)
+        assert kept.clear(geometry["boxes"])
+        kept.add(geometry["boxes"])
+
+
 def test_a_world_names_its_ocean_continents_and_range_along_its_crest(world):
     features, land = world_labels.world_features(str(world))
     by_kind = {}

@@ -569,6 +569,97 @@ def place(candidates_list: Sequence[Mapping[str, Any]], shape: Tuple[int, int],
     return {"zooms": list(zooms), "labels": placed, "dropped": dropped}
 
 
+def _boxes_on_mask(boxes, ppc, mask):
+    """Check every grid cell touched by the ink, including thin land bars."""
+    height, width = mask.shape
+    for x0, y0, x1, y1 in boxes:
+        left, top = math.floor(x0 / ppc), math.floor(y0 / ppc)
+        right, bottom = math.ceil(x1 / ppc), math.ceil(y1 / ppc)
+        if not (0 <= left < right <= width and 0 <= top < bottom <= height):
+            return False
+        if not mask[top:bottom, left:right].all():
+            return False
+    return True
+
+
+def _fit_continent_line(candidate, zoom, land, index):
+    """Fit compact type along a diagonal arm of an unusually thin continent."""
+    shape = land.shape
+    cells = np.asarray(candidate["cells"], dtype=np.intp)
+    component = np.zeros(shape, dtype=bool)
+    component.flat[cells] = True
+    rows, cols = np.unravel_index(cells, shape)
+    if not len(rows):
+        return None
+    step = max(1, max(np.ptp(rows), np.ptp(cols)) // 24)
+    keep = ((rows - rows.min()) % step == 0) & ((cols - cols.min()) % step == 0)
+    points = np.column_stack((rows[keep], cols[keep]))
+    distance = np.sum((points - candidate["anchor"]) ** 2, axis=1)
+    ppc = cell_px(*shape, zoom)
+    for size in (16.0, 13.0):
+        style = {**candidate, "placement": "line", "tracking": 0.1, "size": size}
+        half = 0.56 * sum(text_advances(style["text"], size, style["tracking"])) / ppc
+        for point in points[np.argsort(distance, kind="stable")]:
+            for angle in (0.0, 45.0, -45.0, 60.0, -60.0, 30.0, -30.0):
+                angle = math.radians(angle)
+                delta = half * np.array([math.sin(angle), math.cos(angle)])
+                samples = np.rint(point + np.linspace(-0.9, 0.9, 7)[:, None] * delta).astype(int)
+                if np.any(samples < 0) or np.any(samples >= shape) or not component[tuple(samples.T)].all():
+                    continue
+                moved = {**style, "anchor": point.tolist(),
+                         "path": [(point - delta).tolist(), (point + delta).tolist()]}
+                drawn = layout(moved, 0.5, zoom, shape)
+                if drawn and _boxes_on_mask(drawn["boxes"], ppc, component) and index.clear(drawn["boxes"]):
+                    return moved, 0.5, drawn
+    return None
+
+
+def _fit_water(candidate, zoom, shape, sea, index):
+    """Give a long open-water name narrower type before it crosses a shore."""
+    ppc = cell_px(*shape, zoom)
+    for size, tracking in ((candidate["size"], candidate["tracking"]), (16.0, 0.09), (13.0, 0.05)):
+        compact = {**candidate, "size": min(candidate["size"], size), "tracking": tracking}
+        variants = _variants(compact)
+        for variant in variants + _inside_seam(compact, variants, zoom, shape):
+            geometry = layout(compact, variant, zoom, shape)
+            if _boxes_on_mask(geometry["boxes"], ppc, sea) and index.clear(geometry["boxes"]):
+                return compact, variant, geometry
+    return None
+
+
+def fit_world_names(placed, candidates_list, land):
+    """Fit bands can use compact lettering while close views keep the standard labels."""
+    shape = land.shape
+    sea = ~land
+    labels = {label["id"]: label for label in placed["labels"]}
+    fit = {}
+    for zoom in range(placed["zooms"][0], min(placed["zooms"][1], 1) + 1):
+        ppc = cell_px(*shape, zoom)
+        index = _Index(shape[1] * ppc)
+        fit[zoom] = []
+        for candidate in candidates_list:
+            ready = labels.get(candidate["id"])
+            active = ready and ready["min_zoom"] <= zoom <= ready["max_zoom"]
+            chosen = None
+            if active:
+                geometry = layout(ready, ready["variant"], zoom, shape)
+                open_water = ready["kind"] in ("ocean", "sea", "bay") and ready["placement"] == "water"
+                if (geometry and index.clear(geometry["boxes"])
+                        and (not open_water or _boxes_on_mask(geometry["boxes"], ppc, sea))):
+                    chosen = ready, ready["variant"], geometry
+                elif open_water:
+                    chosen = _fit_water(candidate, zoom, shape, sea, index)
+            if chosen is None and candidate["kind"] == "continent" and candidate.get("cells") is not None:
+                chosen = _fit_continent_line(candidate, zoom, land, index)
+            if chosen is None:
+                continue
+            label, variant, geometry = chosen
+            index.add(geometry["boxes"])
+            fit[zoom].append(ready if label is ready else {
+                **label, "min_zoom": zoom, "max_zoom": zoom, "variant": variant})
+    return fit
+
+
 # ---------------------------------------------------------------------------
 # One tile
 # ---------------------------------------------------------------------------

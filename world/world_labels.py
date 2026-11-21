@@ -64,7 +64,8 @@ from . import continent_labels
 #: 8: settlements, and more rivers, regions and lakes for the deeper zooms.
 #: 9: names for every saved continent number, including kept numbers beyond eight.
 #: 10: keep continent labels on their own land when the usual anchor will not fit.
-VERSION = 10
+#: 11: compact Fit lettering follows thin continents and clears open-water shores.
+VERSION = 11
 #: Natural regions lettered on the World map: the largest this many, each
 #: at least this large; a smaller one first shows at a deeper zoom, where
 #: its ground holds its name. A mountain or desert region is its range's or
@@ -523,7 +524,8 @@ def placed_names(world_dir: str, heights: Optional[str] = None) -> Dict[str, Any
     # The world is round: names either side of the date line are placed
     # as neighbours, and none is set over the map's seam.
     placed = continent_labels.place(candidates, shape, land, wrap=True, fit_continents=True)
-    placed = {**placed, "revision": stamp, "shape": list(shape)}
+    placed = {**placed, "revision": stamp, "shape": list(shape),
+              "fit_labels": continent_labels.fit_world_names(placed, candidates, land)}
     with _LOCK:
         _PLACED[key] = placed
         while len(_PLACED) > _HELD:
@@ -539,6 +541,8 @@ def labels_at(world_dir: str, zoom: int, heights: Optional[str] = None) -> Dict[
         raise ValueError(f"label zoom must be an integer from 0 to {continent_labels.MAX_ZOOM}")
     placed = placed_names(world_dir, heights)
     shape = tuple(placed["shape"])
-    labels = continent_labels.tile_labels(placed, shape, zoom)
+    fit = placed["fit_labels"].get(zoom)
+    labels = ([continent_labels.drawn(label, zoom, shape) for label in fit] if fit is not None
+              else continent_labels.tile_labels(placed, shape, zoom))
     return {"revision": placed["revision"], "zooms": placed["zooms"], "zoom": zoom,
             "frame": {"width": shape[1], "height": shape[0]}, "labels": labels}
