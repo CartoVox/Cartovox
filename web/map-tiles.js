@@ -501,7 +501,10 @@
         }
       }
       try {
-        await Promise.all(Array.from({ length: Math.min(4, urls.length) }, worker));
+        // Bundles use a single connection. Keep the browser's six HTTP/1
+        // slots busy while the server bounds native drawing independently.
+        const workers = Math.min(cap.bundle ? 6 : 4, urls.length);
+        await Promise.all(Array.from({ length: workers }, worker));
         if (mine !== token || signal.aborted || !eligible(view)) return true;
         ready.append(...nodes.map(tile => tile.node));
         if (nodes.some(tile => tile.flow.length)) ready.appendChild(weatherInk(batch, nodes));

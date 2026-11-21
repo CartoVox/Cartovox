@@ -82,6 +82,8 @@ def test_zooming_deep_stays_sharp_at_the_screens_pixels(atlas_page, pixel_ratio)
     page.locator('#map-projection-select').select_option('equirectangular')
     page.wait_for_function("""() => AtlasMapProjection.activeId() === 'equirectangular'
       && !document.querySelector('#map-projection-select').disabled""", timeout=90_000)
+    # Specify the regional solver whose refinement plates this test measures.
+    page.locator('#map-detail-select').select_option('original')
     page.locator('#map-view-menu > summary').click()
     atlas_page.wait_for_map_ready()
     sharpened = []
@@ -266,7 +268,9 @@ SAMPLER = """() => {
     window.__seamless.push({ zoom: state.mapZoom, density, sheet: sheetDensity,
       plates: document.querySelectorAll('.map-sharpen-layer .map-sharpen-plate').length,
       parts: document.querySelectorAll('.map-sharpen-layer .map-sharpen-plate[data-part]').length,
-      state: window.AtlasMapSharpen?.instance?.status().state || '' });
+      state: window.AtlasMapSharpen?.instance?.status().state || '',
+      native: state.mapViewportDrawing?.view === state.activeLayer
+        && state.mapViewportDrawing?.shownZoom === state.mapZoom });
   };
   window.__seamlessSample = sample;
   window.__seamlessTimer = setInterval(sample, 100);
@@ -348,6 +352,9 @@ def test_one_zoom_in_and_out_never_drops_to_coarser_ground(atlas_page, pixel_rat
         # nearly a pixel for each of the screen's, until a fine cell of the
         # finest refinement is wider than 6 px (the fixture's 7.5-degree
         # cells get there by 48x), where it is smooth ground magnified.
-        assert rest["state"] == "sharp" and rest["density"], (view, rest)
-        if fine <= 6:
-            assert rest["density"] > 0.6, (view, rest, fine)
+        if view == "relief":
+            assert rest["native"] and rest["density"] >= 1, (view, rest)
+        else:
+            assert rest["state"] == "sharp" and rest["density"], (view, rest)
+            if fine <= 6:
+                assert rest["density"] > 0.6, (view, rest, fine)

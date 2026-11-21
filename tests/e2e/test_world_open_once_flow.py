@@ -45,3 +45,17 @@ def test_resume_while_the_app_reopens_the_world_shows_one_notice(atlas_page):
     assert notices.count() == 0
     # One open, one detail read: the panels were not filled twice.
     assert len(heads) == len(details) == 1
+
+
+def test_the_world_map_leaves_the_historical_read_to_chronicle(atlas_page):
+    page = atlas_page.page
+    historical_reads = []
+    page.on('request', lambda req: historical_reads.append(req.url)
+            if req.url.endswith('/historical-map') and req.method == 'GET' else None)
+    atlas_page.open_fixture_world()
+    atlas_page.wait_until_settled()
+    assert historical_reads == []
+    with page.expect_response(lambda response: response.url.endswith('/historical-map')) as read:
+        atlas_page.open_workspace('write', 'chronicle')
+    assert read.value.ok
+    assert len(historical_reads) == 1

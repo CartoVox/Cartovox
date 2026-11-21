@@ -502,7 +502,10 @@
                 await actions.loadCampaigns({ force: true, signal });
               })(),
               actions.loadRegionalProjects({ force: true, signal }),
-              actions.loadHistoricalMap({ force: true, signal }),
+              // The Chronicle owns its server read when it opens. Reconnect it
+              // here only if a restored Write workspace is already showing it.
+              document.getElementById('tab-chronicle')?.classList.contains('active')
+                ? actions.loadHistoricalMap({ force: true, signal }) : null,
             ]);
             if (signal.aborted) return;
             // Startup restores the last world asynchronously; a Manuscript
