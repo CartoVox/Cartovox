@@ -664,7 +664,16 @@
           const worldId = state.activeWorldId;
           wildlifeEditor ||= win.AtlasAuthorSpecies?.create({
             document: doc, worldId: () => state.activeWorldId, request, escapeHtml,
-            onApply: (id, key) => selectSavedSpecies(id, key),
+            onApply: (id, key, saved) => {
+              if (saved?.species) {
+                doc.dispatchEvent(new win.CustomEvent('atlas:wildlife-saved', {
+                  detail: {worldId: id, species: saved.species},
+                }));
+              }
+              if (saved?.lore_changed) context.refreshMarketLore?.();
+              if (saved?.incomplete?.length) context.announce?.('failed', saved.incomplete.join(' '));
+              return selectSavedSpecies(id, key);
+            },
             onBiome: state.activeWorldData?.flat_world ? null : context.openBiomeEditor,
             onSignatureEdit: context.rebuildForSignatureEdit,
           });

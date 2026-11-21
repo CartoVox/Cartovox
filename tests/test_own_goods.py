@@ -134,3 +134,55 @@ def test_the_route_keeps_a_good_and_offers_it_to_kinds(tmp_path):
     assert any(row["id"] == "oak" for row in edits["species"])
     undo = post_deposits("synthetic", str(world), {**response.body["undo"], "revision": 1}, {})
     assert undo.status == 200 and undo.body["deposits"]["edits"]["goods"] == []
+
+
+def test_a_goods_source_uses_the_authored_species_potential_habitat(tmp_path, monkeypatch):
+    import numpy as np
+    from test_species_ranges import _fields
+    from world.manifest import atomic_write_json
+
+    world = _world(tmp_path)
+    fields = _fields()
+    np.savez_compressed(world / "world_data.npz", **fields)
+    land = np.argwhere(fields["land"])
+    row, col = land[len(land) // 2]
+    height, width = fields["land"].shape
+    place = {"lat": 90 - (row + 0.5) * 180 / height, "lon": (col + 0.5) * 360 / width - 180}
+    config = world / "world_config.json"
+    saved = json.loads(config.read_text()) if config.exists() else {}
+    key = "author_well_moss"
+    raw = {**GLASS, "name": "Blue moss pigment", "species": [key]}
+    with pytest.raises(ValueError, match="Choose a species from the list"):
+        _change(world, action="good", good=raw)
+    rows = [{"id": key, "name": "Well moss", "kind": "parasite", "domain": "land", "envelope": {},
+             "links": [{"relation": "host", "target": "author_tree"}]},
+            {"id": "author_tree", "name": "Ember tree", "kind": "plant", "domain": "land",
+             "envelope": {"temp_annual": [145, None]}}]
+    atomic_write_json(config, {**saved, "custom_species": rows, "ecosystem_mode": "balanced"})
+    good = _change(world, action="good", good=raw)["good"]["id"]
+    from studio_routes.wildlife import get_wildlife, patch_wildlife
+
+    def save_wildlife(**changes):
+        revision = get_wildlife("synthetic", str(world), {}, {}).body["revision"]
+        return patch_wildlife("synthetic", str(world), {**changes, "revision": revision}, {})
+
+    refused = save_wildlife(species=rows[1:])
+    assert refused.status == 400 and "Blue moss pigment" in refused.body["error"]
+    monkeypatch.setattr(goods, "_minerals", lambda *args, **kwargs: {})
+    refreshed = []
+    monkeypatch.setattr("world.lore_override.reapply_to_world", lambda root, **kwargs: refreshed.append(root))
+    with markets.world_goods(str(world)):
+        grounds = goods.read(str(world), {"C1": place}, strict=True)["places"]["C1"]
+        assert grounds["species"][key] == 1.0
+        assert good in markets.goods_at(place, grounds)[0]
+        updated = save_wildlife(ecosystem_mode="realistic")
+        assert updated.status == 200 and not refreshed
+        assert goods.read(str(world), {"C1": place})["places"]["C1"] == grounds
+        rows[0]["envelope"] = {"temp_annual": [145, None]}
+        preview = save_wildlife(species=rows, preview=True)
+        assert preview.status == 200 and not refreshed
+        updated = save_wildlife(species=rows)
+        assert updated.status == 200 and updated.body["lore_changed"] and refreshed == [str(world)]
+        grounds = goods.read(str(world), {"C1": place})["places"]["C1"]
+        assert key not in grounds["species"]
+        assert good not in markets.goods_at(place, grounds)[0]

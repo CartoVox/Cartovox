@@ -84,6 +84,18 @@ def patch_wildlife(world_id, world_dir, body, _params):
             validate_signature_species(biomes, rows)
             if body.get("revision") != previous["revision"]:
                 return JsonResponse(error_body(Text("The species rules changed. Open the editor again to see the current rules.")), 409)
+            refresh_markets = False
+            if rows != previous["species"]:
+                from world.deposit_edits import own_goods
+                from world.goods import authored_habitats
+
+                goods = own_goods(world_dir)
+                removed = {row["id"] for row in previous["species"]} - {row["id"] for row in rows}
+                used = [good["name"] for good in goods if removed.intersection(good["species"])]
+                if used:
+                    raise ValueError(Text("Remove the selected species from {names} before deleting them.",
+                                          names=", ".join(used)))
+                refresh_markets = authored_habitats(goods, rows) != authored_habitats(goods, previous["species"])
             if authored_signatures(biomes, rows) != authored_signatures(biomes, previous["species"]):
                 return JsonResponse({**error_body(Text("Changing this habitat also changes a custom biome.")),
                                      "reason": "signature_rebuild"}, 409)
@@ -91,16 +103,31 @@ def patch_wildlife(world_id, world_dir, body, _params):
             if body.get("preview") is True:
                 return JsonResponse({**previous, "species": rows, "ecosystem_mode": mode})
             atomic_write_json(path, updated)
+            incomplete = []
+            if refresh_markets:
+                from world.lore_override import reapply_to_world
+
+                try:
+                    reapply_to_world(world_dir, incomplete=incomplete)
+                except (OSError, RuntimeError, ValueError, KeyError, TypeError):
+                    incomplete.append(str(Text("The species were saved, but the markets could not be refreshed.")))
             try:
                 record_revision(world_dir, kind="wildlife", label=Text("Changed species rules"),
                                 resolved_config=updated)
             except (OSError, ValueError):
-                atomic_write_json(path, current)
-                raise
+                if not refresh_markets:
+                    atomic_write_json(path, current)
+                    raise
+                incomplete.append(str(Text("The species were saved, but their revision could not be recorded.")))
             if rows != previous["species"]:
                 from world.manager import invalidate_search_index
                 invalidate_search_index(str(Path(world_dir).parent))
-            return JsonResponse(_state(updated, path))
+            result = _state(updated, path)
+            if refresh_markets:
+                result["lore_changed"] = True
+            if incomplete:
+                result["incomplete"] = incomplete
+            return JsonResponse(result)
     except DocumentBusy as exc:
         return JsonResponse(error_body(exc), 409)
     except (OSError, TypeError, ValueError) as exc:

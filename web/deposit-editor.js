@@ -193,7 +193,8 @@
       const lists = edits();
       const groups = (lists.market_groups || []).map(row => [row.id, t(row.label)]);
       const kinds = (data()?.minerals || []).map(row => [row.id, row.name]);
-      const species = (lists.species || []).map(row => [row.id, row.name]);
+      const species = (lists.species || []).map(row => [row.id,
+        row.group === 'author_species' ? row.name : t(row.name)]);
       const chosen = (values, held) => values.map(([value, text]) =>
         `<option value="${escapeHtml(value)}"${(held || []).includes(value) ? ' selected' : ''}>${escapeHtml(text)}</option>`).join('');
       card.innerHTML = `<form class="deposit-edit-form" data-deposit-good-form>

@@ -334,6 +334,9 @@
           + (model.ground ? `<details><summary data-i18n="Ground and capacity">Ground and capacity</summary><p>${escapeHtml(model.ground.limits)}</p><p>${escapeHtml(model.ground.capacity_basis)}</p><p>${escapeHtml(model.ground.variability_basis)}</p>`
             + (model.ground.food_capacity ? `<p>${escapeHtml(model.ground.food_capacity.basis)}</p>` : '')
             + (model.ground.wild_food ? `<p>${escapeHtml(t('History adds food beyond the fields.'))} ${escapeHtml(model.ground.wild_food.basis)}</p>` : '')
+            + (model.ground.authored_staples?.length ? `<h4>${escapeHtml(t('Authored staples'))}</h4><p>${escapeHtml(t('Potential habitat within reach of history parcels. This reading does not estimate harvests.'))}</p><ul>`
+              + model.ground.authored_staples.map(row => `<li><strong>${escapeHtml(row.name)}</strong> · ${escapeHtml(row.goods.join(', '))} · ${escapeHtml(row.parcels === null ? t('Habitat data unavailable') : t('Parcels in reach ({count})', {count: foodAmount(row.parcels)}))}</li>`).join('')
+              + '</ul>' : '')
             + (model.ground.suitability_basis ? `<p>${escapeHtml(model.ground.suitability_basis)}</p>` : '')
             + (model.ground.fallback_fields?.length ? `<p>${escapeHtml(t('Default assumptions used for missing information: {fields}.', {fields: model.ground.fallback_fields.map(groundField).join(', ')}))}</p>` : '') + '</details>' : '')
           + (model.food ? `<details><summary data-i18n="Food and granaries">Food and granaries</summary>${['production', 'storage', 'access', 'mortality', 'migration'].map(key => `<p>${escapeHtml(model.food[key])}</p>`).join('')}`

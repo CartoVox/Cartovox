@@ -18,7 +18,7 @@
   ];
   const LAIRS = {'': 'No lair', cave: 'A cave', crag: 'A high crag', forest: 'Deep forest', water: 'Rivers and lakes'};
 
-  function create({document: doc, state, fetch: request, escapeHtml: escape}) {
+  function create({document: doc, state, fetch: request, escapeHtml: escape, openSpecies}) {
     let panel, world = null, data = null, selected = '', busy = false;
     const t = (key, values) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
       ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (values && name in values ? String(values[name]) : match));
@@ -36,9 +36,15 @@
         <div class="btn-row"><label>${escape(t('Creature'))} <select id="bestiary-select"></select></label>
           <button type="button" id="bestiary-new" class="btn btn-ghost btn-sm">${escape(t('New creature'))}</button></div>
         <div id="bestiary-editor"></div>
+        <div id="bestiary-species" hidden></div>
         <p id="bestiary-status" role="status" class="side-note"></p>`;
       parent.before(panel);
       panel.addEventListener('toggle', () => { if (panel.open && !data && !busy) load(); });
+      doc.addEventListener('atlas:wildlife-saved', ({detail}) => {
+        if (!data || detail.worldId !== world) return;
+        data.species = detail.species;
+        renderSpecies();
+      });
       node('select').addEventListener('change', () => { selected = node('select').value; renderEditor(); });
       node('new').addEventListener('click', () => { selected = ''; renderEditor(true); });
       panel.addEventListener('click', event => {
@@ -46,6 +52,7 @@
         if (!button || busy || state.campaignPlayerMode) return;
         if (button.id === 'bestiary-save') save();
         else if (button.id === 'bestiary-delete') remove();
+        else if (button.dataset.bestiarySpecies) openSpecies?.(button.dataset.bestiarySpecies);
       });
       render();
     }
@@ -87,7 +94,16 @@
       if (!selected) selected = data.creatures[0]?.id || '';
       node('select').innerHTML = data.creatures.map(row => `<option value="${escape(row.id)}">${escape(row.name)}</option>`).join('');
       node('select').value = selected;
+      renderSpecies();
       renderEditor();
+    }
+
+    function renderSpecies() {
+      const species = node('species');
+      species.hidden = !data.species?.length || !openSpecies;
+      species.innerHTML = species.hidden ? '' : `<h4>${escape(t('Your species'))}</h4>
+        <div class="btn-row">${data.species.map(row => `<button type="button" class="btn btn-ghost btn-sm"
+          data-bestiary-species="${escape(row.id)}">${escape(row.name)}</button>`).join('')}</div>`;
     }
 
     async function response(path, options) {
@@ -157,6 +173,7 @@
       if (world !== state.activeWorldId) {
         world = state.activeWorldId; data = null; selected = '';
         node('editor').innerHTML = ''; node('select').innerHTML = ''; message('');
+        node('species').innerHTML = ''; node('species').hidden = true;
       }
       if (!panel.hidden && panel.open && !data && !busy) load();
     }

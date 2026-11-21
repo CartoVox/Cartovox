@@ -496,6 +496,14 @@
     function init() {
       if (initialized) return controller;
       initialized = true;
+      listen(doc, 'atlas:wildlife-saved', ({detail}) => {
+        if (!data?.edits || data.worldId !== detail.worldId) return;
+        data.edits.species = [
+          ...(data.edits.species || []).filter(row => row.group !== 'author_species'),
+          ...detail.species.map(row => ({id: row.id, name: row.name, group: 'author_species',
+            sea: row.domain === 'sea'})),
+        ];
+      });
       listen(node('btn-deposits'), 'click', () => {
         const panel = node('deposits-panel');
         const panelOpen = panel && !panel.classList.contains('hidden');

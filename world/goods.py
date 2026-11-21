@@ -76,11 +76,12 @@ def _cell(row: Mapping[str, Any], shape: Tuple[int, int]) -> Optional[Tuple[int,
 
 
 @lru_cache(maxsize=4)
-def _sample(path: str, stamp: tuple, cells: tuple, ports: frozenset, radius_km: float) -> Dict[str, Any]:
+def _sample(path: str, stamp: tuple, cells: tuple, ports: frozenset, radius_km: float, *,
+            additional_species: tuple = (), authored_habitats: str = "") -> Dict[str, Any]:
     """Per cell: land species (>= KEEP), sea species near ports, and the site."""
     del stamp  # a cache key only
-    from .species_ranges import (REQUIRED_FIELDS, SPECIES, Habitat,
-                                 is_sea_species, saved_fields)
+    from .species_ranges import (REQUIRED_FIELDS, SPECIES, MAP_SPECIES_BY_ID,
+                                 Habitat, is_sea_species, saved_fields)
     from .surface import BEDROCKS, SOILS
     with np.load(path, allow_pickle=False) as data:
         if any(name not in data.files for name in REQUIRED_FIELDS):
@@ -91,7 +92,12 @@ def _sample(path: str, stamp: tuple, cells: tuple, ports: frozenset, radius_km: 
     # Wild goods come only from where the wild thing is native: no ivory
     # from a realm of wild life the elephant never reached.
     from .biogeography import read_table
-    habitat = Habitat(fields, radius_km=radius_km, realms=read_table(os.path.dirname(path)))
+    world_dir = os.path.dirname(path)
+    habitat = Habitat(fields, radius_km=radius_km, realms=read_table(world_dir))
+    catalogue = list(SPECIES)
+    if additional_species:
+        source_species = {**MAP_SPECIES_BY_ID, **(json.loads(authored_habitats) if authored_habitats else {})}
+        catalogue.extend(source_species[key] for key in additional_species if key in source_species)
     shape = habitat.shape
     land = habitat.land
     from .measurements import cells_within_km
@@ -99,12 +105,12 @@ def _sample(path: str, stamp: tuple, cells: tuple, ports: frozenset, radius_km: 
     seas = {cell: cells_within_km(shape, *cell, radius_km, SEA_REACH_KM) for cell in cells if cell in ports}
     from .publication_cache import ResultMemo, input_digest
     from .species_ranges import WILD_WALKER_GROUPS
-    memo = ResultMemo(os.path.dirname(path), "settlement-goods")
+    memo = ResultMemo(world_dir, "settlement-goods")
     # The range of a walker is decided on the whole world. A local window
     # therefore depends on today's realm choices as well as its own fields.
     # Reuse the same choices when native suitability is read for misses.
     native_realms = {}
-    for species in SPECIES:
+    for species in catalogue:
         if species.get("group") in WILD_WALKER_GROUPS:
             native_realms[species["id"]] = habitat.native_realms(species)
             habitat._memo.clear()
@@ -115,7 +121,10 @@ def _sample(path: str, stamp: tuple, cells: tuple, ports: frozenset, radius_km: 
     if habitat.bio_realm is not None:
         land_inputs += (habitat.bio_realm,)
     sea_inputs = habitat.sea() if seas else None
-    shared = input_digest((shape, radius_km, native_realms, "ice_fraction" in fields))
+    shared_inputs = (shape, radius_km, native_realms, "ice_fraction" in fields)
+    if additional_species:
+        shared_inputs += (additional_species, authored_habitats)
+    shared = input_digest(shared_inputs)
     keys = {}
     kept_results = {}
     for cell, (rows, cols, _distance) in windows.items():
@@ -156,7 +165,7 @@ def _sample(path: str, stamp: tuple, cells: tuple, ports: frozenset, radius_km: 
                               np.concatenate([window[1] for _cell, window in kept]))
     samples = {marine: habitat.at_cells(values[-2], values[-1])
                for marine, values in joined.items()}
-    for species in SPECIES:
+    for species in catalogue:
         marine = is_sea_species(species)
         key, domain = ("sea", habitat.ocean) if marine else ("species", land)
         if marine not in joined:
@@ -327,6 +336,14 @@ def _minerals(world_dir: str, *, strict: bool = False) -> Optional[Dict[str, lis
     return result
 
 
+def authored_habitats(goods, species):
+    """Only the envelope and domain of an authored species affect its market goods."""
+    used = {key for good in goods for key in good["species"]}
+    return {row["id"]: {"id": row["id"], "group": "author_species",
+                        "domain": row["domain"], **row["envelope"]}
+            for row in species if row["id"] in used}
+
+
 def read(world_dir: str, places: Mapping[str, Mapping[str, Any]], *, strict: bool = False) -> Dict[str, Any]:
     """What the ground offers each settlement (by id: C1, s3, t12 ...).
 
@@ -337,7 +354,12 @@ def read(world_dir: str, places: Mapping[str, Mapping[str, Any]], *, strict: boo
     """
     config = _read_json(os.path.join(world_dir, "world_config.json")) or {}
     missing = []
-    from .species_ranges import saved_radius_km
+    from .deposit_edits import UNREADABLE_NOTE, read_or_note
+    from .species_ranges import SPECIES_BY_ID, saved_radius_km
+    edits, edits_note = read_or_note(world_dir)
+    own_goods = (edits or {}).get("goods", ())
+    extra_species = tuple(sorted({key for good in own_goods for key in good["species"]
+                                  if key not in SPECIES_BY_ID}))
     radius_km = saved_radius_km(world_dir)
     try:
         seed = int(config.get("seed") or 0)
@@ -364,7 +386,15 @@ def read(world_dir: str, places: Mapping[str, Mapping[str, Any]], *, strict: boo
         ports = frozenset(cell_of[key] for key, row in places.items()
                           if key in cell_of and row.get("port"))
         try:
-            sampled = _sample(path, stamp, cells, ports, radius_km)
+            extra = {}
+            if extra_species:
+                from .author_species import configuration
+
+                authors, _mode = configuration(world_dir)
+                habitats = authored_habitats(own_goods, authors)
+                extra = {"additional_species": extra_species,
+                         "authored_habitats": json.dumps(habitats, sort_keys=True)}
+            sampled = _sample(path, stamp, cells, ports, radius_km, **extra)
         except (OSError, ValueError, KeyError, IndexError) as exc:
             if strict:
                 raise ValueError("Market species evidence could not be read") from exc
@@ -376,8 +406,7 @@ def read(world_dir: str, places: Mapping[str, Mapping[str, Any]], *, strict: boo
     minerals = _minerals(world_dir, strict=strict)
     if minerals is None:
         missing.append("worked deposit evidence")
-    from .deposit_edits import UNREADABLE_NOTE, read_or_note
-    if read_or_note(world_dir)[1]:
+    if edits_note:
         # The deposits stand as the rock placed them; the markets say why.
         missing.append(UNREADABLE_NOTE)
     sea_known = bool(sampled) and all(value["sea_known"] for value in sampled.values())

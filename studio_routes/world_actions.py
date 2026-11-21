@@ -1484,6 +1484,16 @@ def post_deposits(world_id: str, world_dir: str, body: Body,
     again, as a lore save does, so the town's market, its Compendium page and
     the exports carry it; and every saved edit takes a canon revision.
     """
+    from world.document_lock import DocumentBusy, document_lock
+
+    try:
+        with document_lock(world_dir):
+            return _save_deposits(world_id, world_dir, body)
+    except DocumentBusy as exc:
+        return JsonResponse(error_body(exc), 409)
+
+
+def _save_deposits(world_id: str, world_dir: str, body: Body) -> JsonResponse:
     from world import deposit_edits, deposits
     from world.jobs import REGISTRY
     from world.manifest import UnreadableProjectFile, record_revision

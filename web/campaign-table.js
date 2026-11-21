@@ -77,7 +77,8 @@
     return rows.map(([value, label, key]) => `<option value="${value}"${value === chosen ? ' selected' : ''} data-i18n-live>${said(label, key)}</option>`).join('');
   }
 
-  function create({document: doc, state, annotations, campaign, escapeHtml, requestConfirmation, fetch: request}) {
+  function create({document: doc, state, annotations, campaign, escapeHtml, requestConfirmation, fetch: request,
+                   openSpecies}) {
     const node = id => doc.getElementById(id);
     /* The overview's plate: a region world's region (web/campaign-region.js)
        or the whole world. Every mark and pointer of the table goes through it. */
@@ -91,7 +92,7 @@
     const toPlace = (x, y) => regionPlate()?.unproject(x, y) || unproject(x, y);
     let tool = null, draft = [], drag = null, mounted = false, militaryPick = null;
     const rolls = globalThis.AtlasRollTables?.create({document:doc, state, fetch:request, escapeHtml, requestConfirmation});
-    const beasts = globalThis.AtlasBestiary?.create({document:doc, state, fetch:request, escapeHtml});
+    const beasts = globalThis.AtlasBestiary?.create({document:doc, state, fetch:request, escapeHtml, openSpecies});
     // The world moving with the clock (web/living-world.js): news, markets, rumours.
     const living = globalThis.AtlasLivingWorld?.create({document: doc, state, fetch: request, escapeHtml, command,
       status: text => status(text)});

@@ -2087,7 +2087,7 @@ def route_payload(world_dir: str, *, minerals: Optional[Sequence[str]] = None,
             # the markets' groups and the species a good may come from.
             "goods": _own_goods(world_dir),
             "market_groups": _market_groups(),
-            "species": _species_options(),
+            "species": _species_options(world_dir),
         },
     }
 
@@ -2116,10 +2116,13 @@ def _market_groups() -> List[Dict[str, str]]:
     return [{"id": key, "label": label} for key, label in CATEGORIES]
 
 
-def _species_options() -> List[Dict[str, Any]]:
-    from .species_ranges import SPECIES, is_sea_species
+def _species_options(world_dir: str) -> List[Dict[str, Any]]:
+    from .author_species import configuration
+    from .species_ranges import MAP_SPECIES, is_sea_species
+
+    authored, _mode = configuration(world_dir)
     return [{"id": row["id"], "name": row["name"], "group": row["group"], "sea": bool(is_sea_species(row))}
-            for row in SPECIES]
+            for row in (*MAP_SPECIES, *({**row, "group": "author_species"} for row in authored))]
 
 
 def geojson_features(world_dir: str) -> List[Dict[str, Any]]:

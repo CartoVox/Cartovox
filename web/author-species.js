@@ -320,7 +320,7 @@
         if (!response.ok) throw new Error(saved.error);
         // Refresh the map options and the drawing from this saved rules revision.
         panel.close();
-        await onApply(id, selected);
+        await onApply(id, selected, saved);
       } catch (error) {
         if (turn === visit) status.textContent = error.message;
       } finally {

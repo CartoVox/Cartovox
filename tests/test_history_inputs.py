@@ -127,6 +127,50 @@ def test_catalogue_lexicon_matters_even_without_custom_tongues(world):
     assert saved_fingerprint(str(world)) != before
 
 
+def test_history_records_habitat_for_explicit_authored_staples(world):
+    from world.deposit_edits import change, read
+    from world.history_wild import measure
+    from world.species_ranges import REQUIRED_FIELDS
+
+    config = world / "world_config.json"
+    settings = json.loads(config.read_text()) if config.exists() else {}
+    archive = world / "world_data.npz"
+    with np.load(archive) as saved:
+        arrays = dict(saved)
+    for key in REQUIRED_FIELDS:
+        arrays.setdefault(key, np.zeros_like(arrays["elevation"]))
+    np.savez_compressed(archive, **arrays)
+    plain = read_world(str(world))
+    ground = build_ground(plain, fixture.SEED)
+    measure(plain, ground)
+
+    key = "author_moon_rye"
+    settings["custom_species"] = [{"id": key, "name": "Moon rye", "kind": "plant", "domain": "land"}]
+    config.write_text(json.dumps(settings))
+    assert saved_fingerprint(str(world)) == ground.fingerprint
+    change(str(world), {"revision": read(str(world))["revision"], "action": "good",
+                        "good": {"name": "Blue rye flour", "group": "staples", "species": [key]}})
+    authored = read_world(str(world))
+    with_staples = build_ground(authored, fixture.SEED)
+    measure(authored, with_staples)
+    assert saved_fingerprint(str(world)) == with_staples.fingerprint != ground.fingerprint
+    assert with_staples.evidence["authored_staples"] == [
+        {"id": key, "name": "Moon rye", "goods": ["Blue rye flour"], "parcels": with_staples.count},
+    ]
+    for field in ("food_capacity", "fish", "herds", "forage"):
+        np.testing.assert_array_equal(getattr(ground, field), getattr(with_staples, field))
+    settings["ecosystem_mode"] = "realistic"
+    config.write_text(json.dumps(settings))
+    assert saved_fingerprint(str(world)) == with_staples.fingerprint
+    settings["custom_species"][0]["envelope"] = {"temp_annual": [145, None]}
+    config.write_text(json.dumps(settings))
+    impossible = read_world(str(world))
+    unavailable = build_ground(impossible, fixture.SEED)
+    measure(impossible, unavailable)
+    assert saved_fingerprint(str(world)) == unavailable.fingerprint != with_staples.fingerprint
+    assert unavailable.evidence["authored_staples"][0]["parcels"] == 0
+
+
 def test_a_rain_change_cannot_resume_an_old_checkpoint_or_accept_its_run(world):
     world = str(world)
     lh.run_history(world, {"span": 100}, write_chronicle=False)

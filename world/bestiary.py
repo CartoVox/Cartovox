@@ -307,6 +307,7 @@ def page(world: World, creature: Mapping[str, Any]) -> Dict[str, Any]:
 
 def describe(world_dir: str) -> Dict[str, Any]:
     """The bestiary with every creature's page."""
+    from .author_species import configuration
     from .biomes import BIOMES
     value = read(world_dir)
     if value["creatures"] and os.path.exists(os.path.join(world_dir, "world_data.npz")):
@@ -316,6 +317,9 @@ def describe(world_dir: str) -> Dict[str, Any]:
     value["biomes"] = [{"id": key, "name": name} for index, (key, name, _rgb) in enumerate(BIOMES)
                        if listed(index)]
     value["lairs"] = list(LAIRS)
+    authored, _mode = configuration(world_dir)
+    if authored:
+        value["species"] = [{"id": row["id"], "name": row["name"]} for row in authored]
     return value
 
 

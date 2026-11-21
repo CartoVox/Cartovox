@@ -60,6 +60,7 @@
           fetch: (...args) => window.fetch(...args),
           escapeHtml: actions.escapeHtml,
           requestConfirmation: actions.requestConfirmation,
+          openSpecies: id => actions.openGazetteerEntry(`species:${id}`),
         });
       }
 

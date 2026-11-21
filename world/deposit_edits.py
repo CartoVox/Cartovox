@@ -128,16 +128,17 @@ def clean_kind(raw: Any, own_goods: Iterable[str] = ()) -> Dict[str, Any]:
     return out
 
 
-def clean_good(raw: Any, kinds: Mapping[str, Any]) -> Dict[str, Any]:
+def clean_good(raw: Any, kinds: Mapping[str, Any], *, authored_species=None) -> Dict[str, Any]:
     """One good of the author's own: ``{id, name, group, unit?, price,
     deposits, species}``. ``group`` is a market group (world/markets.py
     CATEGORIES), ``price`` what one unit fetches where it is made against a
     cartload of grain, ``deposits`` the kinds whose worked deposits yield it
     (listed, or the author's own ``kinds``) and ``species`` those whose range
     near a town yields it (world/species_ranges.py)."""
+    from .author_species import ID_PATTERN
     from .deposits import MINERALS_BY_ID
     from .markets import CATEGORY_LABELS, LISTED_GOODS
-    from .species_ranges import SPECIES_BY_ID
+    from .species_ranges import MAP_SPECIES_BY_ID
     if not isinstance(raw, Mapping):
         raise ValueError(Text("A good needs a name, a group and a price"))
     name = _text(raw.get("name"), 40, "A good's name")
@@ -161,7 +162,13 @@ def clean_good(raw: Any, kinds: Mapping[str, Any]) -> Dict[str, Any]:
         raise ValueError(Text("Choose the kinds and species that yield the good"))
     if any(str(kind) not in MINERALS_BY_ID and str(kind) not in kinds for kind in deposits):
         raise ValueError(Text("Choose a kind from the list, or add your own"))
-    if any(str(row) not in SPECIES_BY_ID for row in species):
+    # A document read keeps authored IDs through restores. A new edit checks
+    # the current world's species, so it cannot create a dangling reference.
+    available = set(MAP_SPECIES_BY_ID)
+    if authored_species is not None:
+        available.update(authored_species)
+    if any(str(key) not in available and (authored_species is not None or not ID_PATTERN.fullmatch(str(key)))
+           for key in species):
         raise ValueError(Text("Choose a species from the list"))
     out["deposits"] = sorted({str(kind) for kind in deposits})
     out["species"] = sorted({str(row) for row in species})
@@ -702,7 +709,10 @@ def _change_good(world_dir: str, doc: Dict[str, Any], body: Mapping[str, Any]) -
         doc["goods"] = [row for row in goods if row["id"] != good_id]
         previous, saved = held, None
     else:
-        saved = clean_good(raw, _kinds(doc))
+        from .author_species import configuration
+
+        authored, _mode = configuration(world_dir)
+        saved = clean_good(raw, _kinds(doc), authored_species={row["id"] for row in authored})
         held = next((row for row in goods if row["id"] == saved["id"]), None)
         if held is None and len(goods) >= MAX_GOODS:
             raise ValueError(Text("This world holds as many goods of its own as it can"))

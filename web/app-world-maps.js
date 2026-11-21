@@ -92,6 +92,12 @@
           escapeHtml: actions.escapeHtml,
           openBiomeEditor: signature => services.climateLabDomain.openBiomeEditor(signature),
           rebuildForSignatureEdit: (...args) => services.climateLabDomain.rebuildForSignatureEdit(...args),
+          refreshMarketLore: () => {
+            state.loreMapData = null;
+            actions.renderLoreOverlay();
+            actions.loadWorldExploration({ force: true });
+          },
+          announce: (kind, text) => actions.announceInteraction(kind, text),
           requestAnimationFrame: callback => window.requestAnimationFrame(callback),
           setTimeout: (callback, delay) => window.setTimeout(callback, delay),
           URL: window.URL,

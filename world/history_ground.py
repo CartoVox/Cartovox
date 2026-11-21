@@ -45,14 +45,16 @@ GROUND_FIELDS = (
 from .history_capacity import FOOD_FIELDS, FOOD_OPTIONAL_FIELDS
 GROUND_FIELDS = tuple(dict.fromkeys((*GROUND_FIELDS, *FOOD_FIELDS, *FOOD_OPTIONAL_FIELDS)))
 from .history_wild import WILD_FIELDS
+from .species_ranges import OPTIONAL_FIELDS as HABITAT_OPTIONAL_FIELDS
 #: Everything a history run reads from the saved arrays: the ground's own
 #: fields (which the shared population reference also reads) and those of
 #: its fisheries, herds and wild food, which only a run reads.
 HISTORY_FIELDS = tuple(dict.fromkeys((*GROUND_FIELDS, *WILD_FIELDS)))
+STAPLE_HABITAT_FIELDS = tuple(key for key in HABITAT_OPTIONAL_FIELDS if key not in HISTORY_FIELDS)
 HISTORY_INPUT_FILES = (
     "world_data.npz", "world_summary.json", "world_lore.json", "world_features.geojson",
     "world.json", "world_config.json", "world_brief.json", "lexicon.json", "transport_source.json",
-    "biogeographic_realms.json", "domestication.json",
+    "biogeographic_realms.json", "domestication.json", "deposit_edits.json",
 )
 #: A parcel is about this big, unless the world's land asks for fewer.
 TARGET_PARCEL_KM2 = 110_000.0
@@ -177,24 +179,25 @@ def _languages(summary: Mapping[str, Any]) -> Dict[str, str]:
 
 #: The last archives' history fields, by path and file stamp: every lore save
 #: read them again (35 ms at Quick) from an archive it does not change.
-_FIELDS: Dict[str, Tuple[tuple, Dict[str, np.ndarray]]] = {}
+_FIELDS: Dict[tuple, Tuple[tuple, Dict[str, np.ndarray]]] = {}
 
 
-def _saved_fields(path: str) -> Dict[str, np.ndarray]:
+def _saved_fields(path: str, *, authored_staples=False) -> Dict[str, np.ndarray]:
     """The archive's :data:`HISTORY_FIELDS`, each a copy of its own."""
     stat = os.stat(path)
     stamp = (stat.st_size, stat.st_mtime_ns, stat.st_ino)
-    real = os.path.realpath(path)
-    held = _FIELDS.get(real)
+    cache_key = (os.path.realpath(path), authored_staples)
+    held = _FIELDS.get(cache_key)
     if held is None or held[0] != stamp:
         arrays: Dict[str, np.ndarray] = {}
         with np.load(path, allow_pickle=False) as data:
             files = set(data.files)
-            for key in HISTORY_FIELDS:
+            fields = HISTORY_FIELDS + STAPLE_HABITAT_FIELDS if authored_staples else HISTORY_FIELDS
+            for key in fields:
                 if key in files:
                     arrays[key] = np.asarray(data[key])
-        _FIELDS.pop(real, None)
-        _FIELDS[real] = held = (stamp, arrays)
+        _FIELDS.pop(cache_key, None)
+        _FIELDS[cache_key] = held = (stamp, arrays)
         while len(_FIELDS) > 2:
             _FIELDS.pop(next(iter(_FIELDS)))
     return {key: value.copy() for key, value in held[1].items()}
@@ -211,7 +214,9 @@ def read_world(world_dir: str, *, fingerprint_only=False,
     summary or lore (a lore save, world/population.saved_reference) passes
     it rather than have 15 MB of JSON read again.
     """
-    arrays = _saved_fields(os.path.join(world_dir, "world_data.npz"))
+    from .history_wild import authored_staples
+    staples = authored_staples(world_dir)
+    arrays = _saved_fields(os.path.join(world_dir, "world_data.npz"), authored_staples=bool(staples))
     if "land" not in arrays or "realm" not in arrays:
         raise ValueError("This world has no saved realms to run history over; rebuild it once first.")
     if summary is None:
@@ -225,7 +230,7 @@ def read_world(world_dir: str, *, fingerprint_only=False,
     seed = saved_world_seed(world_dir)
     if seed is None:
         seed = (summary.get("planet") or {}).get("seed")
-    return {"arrays": arrays, "summary": summary, "lore": lore,
+    return {"arrays": arrays, "summary": summary, "lore": lore, "authored_staples": staples,
             "seed": seed, "routes": history_routes(world_dir, summary=summary,
                 shape=arrays["land"].shape, radius_km=(summary.get("planet") or {}).get("radius_km") or 6371.0),
             "tongue_specs": specs_from_world_dir(world_dir),
@@ -394,7 +399,9 @@ def fingerprint(world: Mapping[str, Any]) -> str:
     digest.update(f"food-capacity-v{food_version}".encode())
     from .history_wild import VERSION as wild_version
     digest.update(f"wild-food-v{wild_version}".encode())
-    for key in HISTORY_FIELDS:
+    staples = world.get("authored_staples")
+    fields = HISTORY_FIELDS + STAPLE_HABITAT_FIELDS if staples else HISTORY_FIELDS
+    for key in fields:
         digest.update(key.encode())
         if key in arrays:
             value = np.ascontiguousarray(arrays[key])
@@ -420,6 +427,8 @@ def fingerprint(world: Mapping[str, Any]) -> str:
                              (world.get("bio_realms") or {}).get("gap_km")],
               "routes": world.get("routes") or [],
               "tongues": dict(specs), "lexicon": getattr(specs, "lexicon", None)}
+    if staples:
+        inputs["authored_staples"] = staples
     digest.update(json.dumps(inputs, sort_keys=True, separators=(",", ":"), default=str).encode())
     return digest.hexdigest()[:24]
 

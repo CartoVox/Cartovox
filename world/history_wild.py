@@ -105,9 +105,37 @@ def _waters(labels: np.ndarray, water: np.ndarray, steps: int) -> np.ndarray:
     return np.where(water, owner, -1)
 
 
+def authored_staples(world_dir):
+    """The world-owned species the author explicitly linked to a staple good."""
+    from .author_species import ID_PATTERN, configuration
+    from .deposit_edits import own_goods
+
+    by_species = {}
+    for good in own_goods(world_dir):
+        if good["group"] == "staples":
+            for key in good["species"]:
+                if ID_PATTERN.fullmatch(key):
+                    by_species.setdefault(key, []).append(good["name"])
+    if not by_species:
+        return []
+    species, _mode = configuration(world_dir)
+    return [{**{key: row[key] for key in ("id", "name", "domain", "envelope")},
+             "goods": sorted(by_species[row["id"]])}
+            for row in sorted(species, key=lambda record: record["id"]) if row["id"] in by_species]
+
+
+def _habitat(arrays, radius_km, realms=None):
+    from .planar_grid import current_sheet, sheet_grid
+    from .species_ranges import Habitat
+
+    sheet = current_sheet()
+    plane = None if sheet is None else sheet_grid(sheet, *np.asarray(arrays["land"]).shape)
+    return Habitat(arrays, radius_km=radius_km, realms=realms, plane=plane)
+
+
 def _grazing(arrays: Mapping[str, Any], radius_km: float, missing: list,
              realms: Mapping[str, Any] = None, cradles=None) -> np.ndarray:
-    from .species_ranges import REQUIRED_FIELDS, Habitat, species_by_id
+    from .species_ranges import REQUIRED_FIELDS, species_by_id
     absent = [name for name in REQUIRED_FIELDS if name not in arrays]
     if absent:
         missing.extend(name for name in absent if name not in missing)
@@ -115,18 +143,14 @@ def _grazing(arrays: Mapping[str, Any], radius_km: float, missing: list,
     # On a flat world's sheet the habitat reads the sheet's own cells: its
     # slopes, water reach, coast and cell areas, the edges joined only on a
     # torus (world/species_ranges.py ``Habitat`` on its world's own plane).
-    from .planar_grid import current_sheet, sheet_grid
-    sheet = current_sheet()
-    plane = None if sheet is None else sheet_grid(sheet, *np.asarray(arrays["land"]).shape)
-    habitat = Habitat({name: arrays[name] for name in arrays}, radius_km=radius_km, realms=realms,
-                      plane=plane)
+    habitat = _habitat(arrays, radius_km, realms)
     return np.max([habitat.native(species_by_id(name), domestic=True, cradles=cradles)
                    for name in GRAZERS], axis=0).astype(np.float64)
 
 
 def measure(world: Mapping[str, Any], ground) -> Dict[str, Any]:
     """Attach ``fish``, ``herds`` and ``forage`` ceilings (person-years a normal year) to ``ground``."""
-    from .history_ground import _cell_area_km2
+    from .history_ground import HISTORY_FIELDS, _cell_area_km2
     from .history_capacity import PEAK_FOOD_DENSITY
     arrays = world["arrays"]
     labels = ground.labels
@@ -186,7 +210,8 @@ def measure(world: Mapping[str, Any], ground) -> Dict[str, Any]:
     crops = getattr(ground, "crop_density", None)
     wild_share = (np.ones((H, W)) if crops is None
                   else 1.0 - np.clip(np.asarray(crops, np.float64) / PEAK_FOOD_DENSITY, 0.0, 1.0))
-    grazing = _grazing(arrays, ground.radius_km, missing, world.get("bio_realms"),
+    grazing_fields = {name: arrays[name] for name in HISTORY_FIELDS if name in arrays}
+    grazing = _grazing(grazing_fields, ground.radius_km, missing, world.get("bio_realms"),
                        world.get("farming_cradles"))
     held = labels >= 0
     idx = labels[held]
@@ -206,4 +231,25 @@ def measure(world: Mapping[str, Any], ground) -> Dict[str, Any]:
         "fallback_fields": sorted(set(missing)),
     }
     ground.evidence["wild_food"] = evidence
+    if staples := world.get("authored_staples"):
+        ground.evidence["authored_staples"] = _staple_evidence(staples, arrays, ground, fished)
     return evidence
+
+
+def _staple_evidence(staples, arrays, ground, fished):
+    """Record overlap with parcels or their fishing reach without assigning yields."""
+    from .species_ranges import LIVES, REQUIRED_FIELDS
+
+    available = all(key in arrays for key in REQUIRED_FIELDS)
+    habitat = _habitat(arrays, ground.radius_km) if available else None
+    by_domain = {"land": ground.labels, "sea": fished}
+    results = []
+    for row in staples:
+        parcels = None
+        if habitat is not None and (row["domain"] == "land" or "ice_fraction" in arrays):
+            labels = by_domain[row["domain"]]
+            # Omit the ID so Habitat keeps shared terrain but no per-species grid.
+            scores = habitat.suitability({"domain": row["domain"], **row["envelope"]})
+            parcels = int(np.unique(labels[(labels >= 0) & (scores >= LIVES)]).size)
+        results.append({"id": row["id"], "name": row["name"], "goods": row["goods"], "parcels": parcels})
+    return results

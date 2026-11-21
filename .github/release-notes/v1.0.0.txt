@@ -1431,6 +1431,9 @@ Invited testers received Delta V16 on 13 November 2026.
 
 ## Campaigns and the tabletop
 
+- Open your own species from the Bestiary to see their habitats and
+  relationships.
+
 - Campaign starters offer different hooks for exploration, intrigue, a quest,
   a voyage or a one-shot. They draw on the towns, stories and landmarks in the
   saved world.
@@ -1633,6 +1636,9 @@ Invited testers received Delta V16 on 13 November 2026.
   villages grow by the region's roads the same way.
 
 ## Writing, lore and history
+
+- Link your own species to goods a settlement can make. Living History shows
+  where the species behind your staple goods could live.
 
 - Manuscript link suggestions put names that start with what you type first and let you link to the world by its name.
 

@@ -62,6 +62,18 @@ def test_creatures_join_the_encounter_tables_where_their_range_reaches(world, mo
     assert not any("griffin" in row["text"] for row in tables["realm:1"])
 
 
+def test_bestiary_lists_world_species_beside_its_own_creatures(world):
+    save(world, {"name": "Frost griffin"})
+    before = bestiary.describe(str(world))
+    assert "species" not in before
+    (world / "world_config.json").write_text(json.dumps({"radius_km": 6371.0, "custom_species": [
+        {"id": "author_badger", "name": "Cloud badger", "kind": "animal", "domain": "land"},
+    ]}))
+    after = bestiary.describe(str(world))
+    assert after.pop("species") == [{"id": "author_badger", "name": "Cloud badger"}]
+    assert after == before
+
+
 @pytest.mark.parametrize("edge,joins", [("sea", False), ("wrap", True)])
 def test_flat_ranges_measure_the_sheet_and_obey_both_edges(world, edge, joins):
     from io import BytesIO
