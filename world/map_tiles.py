@@ -1434,7 +1434,11 @@ def _lit(image, source, grid, continuous, land, water, shallows, *, ice=None,
         lit = np.full(np.shape(land), relief_light.flat_light(), dtype=np.float32)
     ground = np.asarray(land, dtype=bool) & ~np.asarray(water, dtype=bool)
     value = relief_light.relief(lit, ambient, np.where(ground, valley, 0.0))
-    sea = np.where(np.asarray(water, dtype=bool), 0.0, sea_relief_shading(shallows))
+    sea_strength = sea_relief_shading(shallows)
+    if directional and shallows == "soft":
+        from .seafloor_detail import soft_shallows_light
+        sea_strength = soft_shallows_light(sea_strength, getattr(grid, "sea_detail_px", 0.0))
+    sea = np.where(np.asarray(water, dtype=bool), 0.0, sea_strength)
     rgb = relief_light.apply(np.asarray(image.convert("RGB"), dtype=np.float32), value, ground,
                              sea=sea)
     return Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8), "RGB")
@@ -1616,6 +1620,8 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
     # A small Grid with the tile's actual latitude and physical pixel size.
     # Its artificial wrap edges are entirely outside the overdraw halo.
     grid = Grid(size[0], size[1], source.radius_km, drawing=True)
+    if view == "relief" and not satellite_look:
+        grid.sea_detail_px = scale
     grid.lat_deg = 90 - (bounds["y"] - halo + np.arange(size[1]) + 0.5) * 180 / bounds["height"]
     grid.lat2d = np.broadcast_to(np.deg2rad(grid.lat_deg)[:, None], z.shape)
     grid.dlat_km = math.pi * source.radius_km / bounds["height"]

@@ -122,6 +122,25 @@ def _fade(step_px: float) -> float:
     return float(np.clip((float(step_px) - MIN_PX) / FADE_PX, 0.0, 1.0))
 
 
+def soft_shallows_depth(depth, floor: float, cell_px: float):
+    """Compress the shallow range as the shelf resolves into several pixels.
+
+    Keep the soft look's dark coast and deep colours. A hard clamp makes
+    the whole shelf the same colour, regardless of the saved depths.
+    """
+    clipped = np.minimum(depth, -floor)
+    strength = _fade(cell_px)
+    if not strength:
+        return clipped
+    above_floor = np.maximum(depth + floor, 0.0) / floor
+    return clipped + (0.32 * floor * strength) * above_floor**2
+
+
+def soft_shallows_light(strength: float, cell_px: float) -> float:
+    """Keep more of the floor's own directional contrast when it resolves."""
+    return strength * (1.0 + _fade(cell_px))
+
+
 def shows(cell_px: float) -> bool:
     """Whether any feature shows at ``cell_px`` pixels a cell."""
     return float(cell_px) / min(STREAK_OCTAVES) > MIN_PX or _fade(cell_px) > 0.0

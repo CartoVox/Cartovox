@@ -817,12 +817,14 @@ def _relief_pixels(grid, cfg, elev, land, lake, salt_pan, *, map_style, shallows
     # 1 shows the seafloor's relief through the sea colour; a flat sea is flat.
     sea_relief = sea_relief_shading(shallows)
     sea = ~land
+    sea_detail_px = getattr(grid, "sea_detail_px", 0.0)
     rgb = np.empty(np.shape(elev) + (3,))
     for top in range(0, rgb.shape[0], BAND_ROWS):
         rows = slice(top, top + BAND_ROWS)
         band, water = rgb[rows], sea[rows]
         band[...] = land_ramp(elev[rows], land_stops)
-        band[water] = ramp(sea_colour_depth(elev[rows][water], shallows), sea_stops)
+        band[water] = ramp(sea_colour_depth(elev[rows][water], shallows,
+                                           sea_detail_px=sea_detail_px), sea_stops)
     if map_style == "graphical":
         rgb = _graphical_landcover(
             rgb, grid, elev, land, biome_id=biome_id, canopy=canopy)

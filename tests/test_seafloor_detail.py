@@ -165,3 +165,39 @@ def test_a_sharpened_plate_draws_its_sea_floor_finer_and_leaves_its_land(monkeyp
     assert float(detailed["elevation"][~land].min()) >= float(floor[4:16, 2:26].min()) - 1e-3
     # The light reads the finer floor too.
     assert float(np.abs(detailed["gradients"][1] - plain["gradients"][1])[~land].max()) > 0.0
+
+
+def test_soft_shallows_resolve_physical_depth_and_light_without_affecting_land():
+    from types import SimpleNamespace
+
+    from PIL import Image
+
+    from world.map_appearance import sea_colour_depth
+    from world.map_tiles import _lit
+
+    depth = np.array([-4200.0, -2000.0, -900.0, -450.0, -120.0])
+    distant = sea_colour_depth(depth, "soft", sea_detail_px=2.0)
+    near = sea_colour_depth(depth, "soft", sea_detail_px=24.0)
+    np.testing.assert_array_equal(distant, [-4200.0, -2000.0, -2000.0, -2000.0, -2000.0])
+    np.testing.assert_array_equal(near[:2], distant[:2])
+    assert np.all(np.diff(near[1:]) > 0)
+    assert near[-1] < -1300.0
+    for choice in ("flat", "glow", "ripples"):
+        np.testing.assert_array_equal(sea_colour_depth(depth, choice, sea_detail_px=24.0),
+                                      sea_colour_depth(depth, choice))
+
+    pixels = Image.new("RGB", (4, 1), (34, 84, 106))
+    land = np.array([[True, False, False, False]])
+    lake = np.array([[False, False, False, True]])
+    light = (np.ones(land.shape), np.zeros(land.shape))
+    slopes = (np.array([[0.025, 0.025, -0.025, -0.025]]), np.zeros(land.shape))
+    grid = SimpleNamespace(terrain_slopes=slopes, sea_detail_px=2.0)
+    distant = np.asarray(_lit(pixels, None, grid, None, land, lake, "soft",
+                              directional=True, light=light)).astype(int)
+    grid.sea_detail_px = 24.0
+    near = np.asarray(_lit(pixels, None, grid, None, land, lake, "soft",
+                           directional=True, light=light)).astype(int)
+    np.testing.assert_array_equal(distant[:, [0, 3]], near[:, [0, 3]])
+    assert np.abs(near[0, 1] - near[0, 2]).sum() > np.abs(distant[0, 1] - distant[0, 2]).sum()
+    flat = _lit(pixels, None, grid, None, land, lake, "flat", directional=True, light=light)
+    np.testing.assert_array_equal(np.asarray(flat)[0, 1:], np.asarray(pixels)[0, 1:])

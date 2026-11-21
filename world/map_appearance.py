@@ -74,16 +74,20 @@ def shallows_options():
             for key, spec in SHALLOWS.items()]
 
 
-def sea_colour_depth(elevation, shallows=DEFAULT_SHALLOWS):
+def sea_colour_depth(elevation, shallows=DEFAULT_SHALLOWS, *, sea_detail_px=0.0):
     """The depth each sea cell is coloured as, under a shallows choice.
 
     Only the colour moves: the saved bathymetry, the land mask and every
     reading of depth are untouched.
     """
     depth = np.minimum(np.asarray(elevation, dtype=float), 0.0)
-    floor = SHALLOWS[normalise_shallows(shallows)]["floor_m"]
+    choice = normalise_shallows(shallows)
+    floor = SHALLOWS[choice]["floor_m"]
     if floor is None:
         return np.full_like(depth, FLAT_SEA_DEPTH_M)
+    if choice == "soft" and sea_detail_px > 0.0:
+        from .seafloor_detail import soft_shallows_depth
+        return soft_shallows_depth(depth, floor, sea_detail_px)
     return np.minimum(depth, -floor) if floor else shelf_step(depth)
 
 
