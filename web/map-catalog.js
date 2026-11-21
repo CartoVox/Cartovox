@@ -2022,7 +2022,7 @@
         }
       }
 
-      async function loadMapCatalog(openingCatalog = null, signal) {
+      async function loadMapCatalog(openingCatalog = null, signal, { preserveCamera = true } = {}) {
         if (presentationPause && presentationPause.worldId !== state.activeWorldId) {
           releasePresentationDrawing();
         }
@@ -2087,7 +2087,7 @@
             }
             state.activeMapGroup = selected.group;
             renderMapCatalog();
-            selectMapView(selected.id);
+            selectMapView(selected.id, { preserveCamera });
             return true;
           } catch (error) {
             lastError = error;

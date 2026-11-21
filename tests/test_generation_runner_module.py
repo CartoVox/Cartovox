@@ -96,6 +96,29 @@ def test_finished_rebuild_refreshes_without_taking_over_navigation(active, modal
     assert result == ([] if expected is None else [['rebuilt', expected]])
 
 
+@pytest.mark.parametrize('kind,expected_fresh', [('generation', True), ('rebuild', None)])
+def test_completion_fits_generations_and_clears_old_rebuild_recipes(kind, expected_fresh):
+    result = _run("""
+      const kind = KIND;
+      const recipe = {name:'Last generated · Glass Reach', overrides:{radius_km:6000}};
+      const state = {activeWorldId:'built', rememberedRecipe:recipe};
+      const opened = [], notes = [];
+      const controller = generationRunner.create({document,state,elements,
+        setInterval,clearInterval,loadArchive:async()=>{},
+        setGenerationRecipeNote:record=>notes.push(record?.name || null),
+        loadWorldIntoStudio:async(id,options)=>opened.push([id,options.fresh]),
+        fetch:async()=>({ok:true,json:async()=>({status:'completed',world_id:'built', kind,
+          progress:100,logs:[],log_from:0,log_total:0})})});
+      controller.init();controller.poll('built',{kind});
+      timerCallbacks.get(2)().then(()=>{
+        controller.dispose();process.stdout.write(JSON.stringify({opened,notes}));});
+    """.replace('KIND', json.dumps(kind)))
+    assert result['opened'] == [['built', expected_fresh]]
+    assert result['notes'][-1] == ('Last generated · Glass Reach' if kind == 'generation' else None)
+    if kind == 'rebuild':
+        assert result['notes'] and all(note is None for note in result['notes'])
+
+
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 @pytest.mark.parametrize('status,hidden,permission,desktop,expected', [
     ('completed', True, 'granted', False, ['Harbour Reach is ready']),
@@ -1072,6 +1095,24 @@ def test_the_ladder_never_steps_back_and_a_picture_sets_its_floor():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_rebuild_caption_follows_the_ladder_during_an_earlier_frame():
+    result = _presentation("""
+      const frame = {stage:'biomes', file:'rebuild-biomes.png', label:'Biomes and rivers',
+        note:'Towns, realms and names come next.'};
+      const stage = p.buildStage({current_step:'Civilisation — suitability and hearths',
+        live_preview:frame});
+      console.log(JSON.stringify({stage, picture:p.livePicture(frame,stage.index),
+        early:p.livePicture(frame,stage.index-1)}));
+    """)
+    assert result['stage']['key'] == 'peoples'
+    assert result['picture']['label'] == result['stage']['line']
+    assert result['picture']['note'] == ''
+    assert result['picture']['alt'].startswith('Biomes and rivers')
+    assert result['early']['label'] == 'Biomes and rivers'
+    assert result['early']['note']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_reveal_says_the_time_left_honestly():
     result = _presentation("""
       console.log(JSON.stringify([
@@ -1229,8 +1270,8 @@ def test_open_reveal_switches_language_without_a_new_frame_or_status_read():
         "line": "Les rivières trouvent leur chemin vers la mer",
         "rung": "Rivières",
         "tag": "En formation",
-        "label": "Pluie et chaleur",
-        "note": "Le premier climat sur la terre brute. La glace et les rivières vont encore la remodeler.",
+        "label": "Les rivières trouvent leur chemin vers la mer",
+        "note": "",
         "alt": "Pluie et chaleur, dessiné pendant la construction du monde",
     }
     assert result["restored"] == result["original"]

@@ -1508,7 +1508,7 @@ def post_generate(body: Body, context: Context,
         runner=lambda handle: _run_generation(handle, spec, promise, promise_extra),
         kind="generation", cancellable=True, world_dir=out_dir,
         exclusive=True, exclusive_conflict=_generation_conflict,
-        memory_estimate_bytes=memory_bytes,
+        memory_estimate_bytes=memory_bytes, world_name=world_name or None,
         started_response={"seed": seed}))
 
 

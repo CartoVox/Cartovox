@@ -174,7 +174,7 @@
         openingAlt = '';
         // Every frame is provisional (world/live_preview.py): the caption
         // says what it shows, that it is provisional and how far it has come.
-        const picture = presentation.livePicture(frame);
+        const picture = presentation.livePicture(frame, stageFloor);
         /* One template literal, not two joined: the endpoint contract reads
            these literally, and a split path normalises to a route that does
            not exist. */
@@ -263,7 +263,11 @@
 
       function setStage(job) {
         const stage = presentation.buildStage(job, stageFloor);
+        const advanced = stage.index !== stageFloor;
         stageFloor = stage.index;
+        if (advanced && shownFrame && job.status !== 'completed') {
+          renderLivePreviewCopy(presentation.livePicture(shownFrame, stageFloor));
+        }
         const line = node('build-stage-line');
         if (line && line.textContent !== stage.line) line.textContent = stage.line;
         renderLadder(stage.ladder);
@@ -441,7 +445,7 @@
 
       function presentJob(job) {
         const copy = presentation.describe(job);
-        if (copy.sheets) context.setGenerationRecipeNote?.(null);
+        if (job.kind && job.kind !== 'generation') context.setGenerationRecipeNote?.(null);
         const title = node('modal-title');
         if (title) title.textContent = copy.title;
         // A world's build is the full-screen reveal; anything else the
@@ -1201,6 +1205,7 @@
               ...(data.subject ? { subject: data.subject } : {}),
               outputs: data.outputs,
               world_id: reportedId,
+              world_name: data.world_name,
               status: data.status,
               progress: percent,
               current_step: data.current_step,
@@ -1266,7 +1271,7 @@
                 const note = node('generation-preview-note');
                 if (note) note.textContent = t('The world is built. Open the map to see every layer.');
               }
-              context.setGenerationRecipeNote?.(copy.sheets ? null : state.rememberedRecipe);
+              context.setGenerationRecipeNote?.(kind === 'generation' ? state.rememberedRecipe : null);
               keepLogAtEnd(followingLog);
 
               // A regional Sculpt refresh owns the open region's final read.
@@ -1300,6 +1305,7 @@
                       || state.activeWorldId === finishedId)) {
                   await context.loadWorldIntoStudio?.(finishedId, {
                     restoreTab: state.activeWorldId !== finishedId,
+                    ...(kind === 'generation' ? { fresh: true } : {}),
                   });
                   // Not waited for: the map's tiles may take a moment, and
                   // the reveal's next steps need not wait on a picture.
@@ -1342,7 +1348,7 @@
               }
               sayInReveal(elements.generationStepText?.textContent);
               setRevealTime(null, '');
-              context.setGenerationRecipeNote?.(copy.sheets ? null : state.rememberedRecipe);
+              context.setGenerationRecipeNote?.(kind === 'generation' ? state.rememberedRecipe : null);
               notifyBuildEnd(false, worldId, data.error || '');
               if (regionView) finishRegionView(options.onFailure, data);
               else invokeHook(options.onFailure, data, 'failure');
@@ -1367,7 +1373,7 @@
               }
               sayInReveal(t('Stopped safely. Nothing was replaced.'));
               setRevealTime(null, '');
-              context.setGenerationRecipeNote?.(copy.sheets ? null : state.rememberedRecipe);
+              context.setGenerationRecipeNote?.(kind === 'generation' ? state.rememberedRecipe : null);
               if (regionView) finishRegionView(options.onCancel, data);
               await refreshArchive();
               if (!currentRequest()) return;
@@ -1454,7 +1460,7 @@
       function onLanguageChange() {
         if (!state.isGenerating || elements.generationModal?.classList?.contains('is-revealed')) return;
         translateProgress?.();
-        if (shownFrame) renderLivePreviewCopy(presentation.livePicture(shownFrame));
+        if (shownFrame) renderLivePreviewCopy(presentation.livePicture(shownFrame, stageFloor));
         else {
           const image = node('generation-preview-image');
           if (image && openingAlt) image.alt = t(openingAlt);

@@ -68,7 +68,7 @@ def test_build_footer_returns_to_the_same_generation_without_library(
     # Later polls keep the same route back; enlarging text must leave the
     # footer action reachable at desktop, laptop and compact widths.
     job.update(status="running", progress=17, current_step="Solving climate",
-               elapsed=223, eta=190)
+               world_name="The Glass Sea", elapsed=223, eta=190)
     expect(page.locator("#generation-step-text")).to_have_text("Solving climate")
     page.locator("#btn-work-elsewhere").click()
     for theme in ("dark", "light"):
@@ -94,6 +94,7 @@ def test_build_footer_returns_to_the_same_generation_without_library(
     # the footer action. Navigation never starts a second generation request.
     atlas_page.open_workspace("home", "archive")
     expect(page.locator("#btn-dock-details")).to_be_visible()
+    page.wait_for_function("document.title.includes('17% The Glass Sea')")
     page.locator("#btn-dock-details").click()
     expect(modal).to_be_visible()
     page.locator("#btn-work-elsewhere").click()

@@ -1549,14 +1549,16 @@
        bar names its document. The installed app adds its own name. */
     let lastTitle = null;
     function syncTitle() {
-      const id = activeWorld();
+      const mark = buildMark();
+      const job = doc.getElementById('generation-dock')?.dataset;
+      const generation = mark && job?.jobKind === 'generation' && job.jobWorldId;
+      const id = generation ? job.jobWorldId : activeWorld();
       const world = worlds().find(row => row.id === id);
-      const name = world?.name || '';
+      const name = world?.name || (generation ? job.jobWorldName || uiText('New world') : '');
       const space = WORKSPACES[doc.body?.dataset?.activeWorkspace] || '';
       // A build in the dock leads the title, so a tab or a window in the
       // background says how far it has got, and a tick when it is done.
       const base = [name, space ? uiText(space) : ''].filter(Boolean).join(' · ');
-      const mark = buildMark();
       const label = mark && base ? `${mark} ${base}` : (mark || base);
       if (label === lastTitle) return;
       lastTitle = label;

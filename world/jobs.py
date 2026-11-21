@@ -137,6 +137,8 @@ def job_card(world_id: str, job: Mapping[str, Any]) -> dict[str, Any]:
     }
     if job.get("kind"):
         card["kind"] = job["kind"]
+    if job.get("world_name"):
+        card["world_name"] = job["world_name"]
     # A disc world's map build says "Disc map ready", not "Region map", and
     # sends no one to the Tools' closer maps a disc does not have
     # (web/job-presentation.js reads it).
@@ -605,6 +607,7 @@ class JobLaunch:
     #: map build is "disc", so its card names the disc from the moment it is
     #: queued (web/job-presentation.js).
     subject: str | None = None
+    world_name: str | None = None
 
 
 class JobHandle:
@@ -1322,6 +1325,8 @@ class JobRegistry:
             job["memory"] = memory_budget(spec.memory_estimate_bytes)
             if spec.subject:
                 job["subject"] = spec.subject
+            if spec.world_name:
+                job["world_name"] = spec.world_name
             self.jobs[spec.world_id] = job
             checkpoint = Checkpoint(spec.world_id, spec.kind, spec.world_dir)
             self._checkpoints[spec.world_id] = checkpoint

@@ -446,7 +446,7 @@
             const showingPreview = fresh && Boolean(world.opening_picture);
             if (showingPreview) await showMapWorkspace();
             if (signal.aborted) return;
-            await actions.loadMapCatalog(openingCatalog, signal);
+            await actions.loadMapCatalog(openingCatalog, signal, { preserveCamera: !fresh });
             if (signal.aborted) return;
             if (!showingPreview) await showMapWorkspace();
             // The map picture first. Asked for beside the panels' reads it

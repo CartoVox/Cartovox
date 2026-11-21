@@ -236,6 +236,9 @@ Invited testers received Delta V16 on 13 November 2026.
 
 ## Create
 
+- A finished world opens fitted to the map. During a new build, the browser
+  tab shows the world being built.
+
 - Box a candidate strait to compare the shortlist and selected build
   sizes. Trace the coast between cells and see whether water or land
   still crosses the selected box.
@@ -515,6 +518,8 @@ Invited testers received Delta V16 on 13 November 2026.
   them never makes the world take longer.
 
 ## Maps and exports
+
+- Fit keeps place labels visible while it fetches the new set.
 
 - Keep World map labels readable at street zoom, and keep terrain visible while sharp tiles load. Refined relief follows the selected look, and automatic town sketches retain the terrain beneath their streets and buildings.
 - Explore the World map by keyboard. The map cursor reads the terrain,
@@ -974,6 +979,10 @@ Invited testers received Delta V16 on 13 November 2026.
   estimate" and "A reasoned guess".
 
 ## Editing a built world
+
+- The rebuild preview caption follows the current phase while its next
+  illustration draws. The original creation recipe stays with the build
+  that made it.
 
 - Sculpt can move long landmasses that spiral across the date line.
   The map preview and rebuilt terrain carry even the far tips.
@@ -1671,6 +1680,9 @@ Invited testers received Delta V16 on 13 November 2026.
   consequences" is now "Show lasting events from earlier eras".
 
 ## Saving, updating and the Library
+
+- A saved world starts with a small map while its full layers load. The
+  opening message sits above the zoom controls.
 
 - Disc and region worlds show their own saved map as they open. Automatic
   cache cleanup keeps their built terrain and the ground of continent maps.

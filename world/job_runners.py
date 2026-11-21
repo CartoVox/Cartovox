@@ -391,8 +391,9 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
         # (world/world_move.py), before the world is saved as complete; the
         # job reports the new id, so the page that polls it opens it there.
         from .world_move import name_new_world
-        named = name_new_world(handle, os.path.dirname(out_dir), world_id,
-                               spec.world_name or actual_name)
+        display_name = spec.world_name or actual_name
+        handle.update(world_name=display_name)
+        named = name_new_world(handle, os.path.dirname(out_dir), world_id, display_name)
         if named:
             world_id, out_dir = named
             cfg = dataclasses.replace(cfg, out_dir=out_dir)

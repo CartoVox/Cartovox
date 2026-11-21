@@ -227,6 +227,8 @@
       dock.destination = copy.destination;
       dock.file = job.status === 'completed' ? copy.file : null;
       el.root.dataset.jobKind = job.kind || ''; // continent-maps.js
+      el.root.dataset.jobWorldId = job.world_id || '';
+      el.root.dataset.jobWorldName = job.world_name || '';
       el.root.dataset.interactionState = running ? 'loading'
         : job.status === 'failed' ? 'failed'
           : job.status === 'cancelled' ? 'deferred' : 'completed';

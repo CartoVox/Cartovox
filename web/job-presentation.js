@@ -355,14 +355,17 @@
      Create's Build step and the World tab all caption it the same way. How
      far the build has come is the stage ladder's to say, not a "picture 2
      of 4" count. */
-  function livePicture(frame) {
+  function livePicture(frame, stageIndex = 0) {
     if (!frame || typeof frame !== 'object' || !frame.file) return null;
     const label = frame.label ? t(frame.label) : '';
+    // The image can wait for the next rendering checkpoint. Its alt text
+    // describes the picture, while the caption follows the stage ladder.
+    const stage = stageIndex > (FRAME_FLOOR[frame.stage] || 0) ? STAGES[stageIndex] : null;
     return {
       stage: String(frame.stage || ''),
       file: String(frame.file),
-      label,
-      note: frame.note ? t(frame.note) : '',
+      label: stage ? t(stage.line) : label,
+      note: !stage && frame.note ? t(frame.note) : '',
       tag: t('Still taking shape'),
       alt: label ? t('{label}, drawn while the world builds', { label })
         : t('The world as it is being built'),
