@@ -465,7 +465,8 @@ class CaptionStripTests(unittest.TestCase):
         # Travel reads the sheet itself while shown (08c4dacaf), not via <img src>.
         self.assertIn("requestSheet(`/api/worlds/${world}/file/${travelMapFile}.png${query}`)", travel)
         self.assertIn("&caption=0", travel)
-        self.assertIn("AtlasMapProjection?.setActive?.(projection)", travel)
+        self.assertIn("projection=${encodeURIComponent(travelProjection)}", travel)
+        self.assertIn("lens.toFraction(travelProjection, lon, lat)", travel)
         for name in ("campaign.js", "chronicle.js"):
             source = open(os.path.join(ROOT, "web", name), encoding="utf-8").read()
             self.assertIn("presentedSheet(mapViewUrl(view), view)", source, name)
