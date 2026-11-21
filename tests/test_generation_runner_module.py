@@ -1036,16 +1036,25 @@ def test_the_reveal_refines_the_pinned_candidate_but_never_replaces_real_relief(
       (async () => {
         await controller.start(17, 'balanced');
         const image = nodes['generation-preview-image'];
+        const under = nodes['generation-preview-under'];
+        const imageEvents = {};
+        image.getAttribute = key => key === 'src' ? image.src : null;
+        image.addEventListener = (name, handler) => {imageEvents[name] = handler;};
         encodes[0]('projected-card');
         const first = image.src;
         refine('selected-tier');
         await timerCallbacks.get(2)();
+        const underneathWhileLoading = under.hidden ? null : under.src;
+        imageEvents.load({type: 'load'});
         encodes[1]('projected-sharp');
-        process.stdout.write(JSON.stringify({first, last: image.src, draw, stopped, revoked}));
+        process.stdout.write(JSON.stringify({first, last: image.src, draw, stopped, revoked,
+          underneathWhileLoading, hiddenAfterDecode: under.hidden}));
       })();
     """)
     assert result["first"] == "blob:projected-card"
     assert result["last"].startswith("/api/worlds/built/file/previews/live-relief.png?")
+    assert result["underneathWhileLoading"] == "blob:projected-card"
+    assert result["hiddenAfterDecode"] is True
     assert result["draw"] == ["pinned", "selected-tier"]
     assert result["stopped"] == 1
     assert result["revoked"] == []

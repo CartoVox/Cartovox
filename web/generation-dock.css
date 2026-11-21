@@ -397,7 +397,7 @@ body.has-generation-dock[data-active-workspace="create"]:has(.generation-dock.is
   transition: opacity calc(var(--dur-3) * 4) var(--ease);
   animation: reveal-forming calc(var(--dur-3) * 60) var(--ease) infinite alternate;
 }
-#generation-modal.is-reveal.has-picture .build-stage-forming { opacity: .35; }
+#generation-modal.is-reveal.has-picture .build-stage-forming { display: none; }
 @keyframes reveal-forming {
   from { background-position: 0 0, 0% 0%, 100% 100%, 0 0; }
   to { background-position: 0 0, 100% 60%, 0% 30%, 0 0; }

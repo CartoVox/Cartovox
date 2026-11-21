@@ -122,6 +122,7 @@
         if (!figure || !image || !src) return;
         const under = node('generation-preview-under');
         const before = image.getAttribute?.('src') || '';
+        const replaceProjectedCandidate = candidateFrameUrls.includes(before) && !candidateFrameUrls.includes(src);
         if (under) {
           // Rebuild frames can be deleted before the status poll sees completion.
           if (before && !isRebuildFrame(before) && !figure.classList?.contains('hidden')) {
@@ -139,6 +140,12 @@
             image.addEventListener('load', arrived, { once: true });
             image.src = fallback;
             return;
+          }
+          if (under && replaceProjectedCandidate && event?.type !== 'error') {
+            // The curved candidate is a different projection. Once the
+            // flat frame can paint, no part of the candidate should show.
+            under.hidden = true;
+            under.removeAttribute?.('src');
           }
           image.classList?.remove('is-arriving');
           image.classList?.remove('is-settling');
