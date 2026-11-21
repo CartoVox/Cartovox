@@ -1996,6 +1996,10 @@ function starterCard(row, deviceWidth) {
 }
 
 function renderCampaignStarters() {
+  // Opening a world also restores any saved player view, so the hidden
+  // Campaign tab can render here. Starter art only needs map tiles when
+  // its own tab opens. Navigation reloads the panel after it is active.
+  if (!document.getElementById('tab-campaign')?.classList.contains('active')) return;
   const content = document.querySelector?.('#campaign-empty .campaign-empty-content');
   if (!content) return;
   let box = document.getElementById('campaign-starters');

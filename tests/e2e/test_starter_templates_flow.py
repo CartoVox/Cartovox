@@ -12,11 +12,20 @@ pytestmark = pytest.mark.e2e
 def test_a_world_without_a_campaign_starts_one_from_a_template(atlas_page):
     page = atlas_page.page
     (atlas_page.server.data_root / "worlds" / FIXTURE_ID / "campaigns.json").unlink()
+    template_reads = []
+    page.on("request", lambda request: template_reads.append(request.url)
+            if request.url.endswith("/campaigns/starters") else None)
     atlas_page.open_fixture_world()
+    assert not template_reads
     atlas_page.open_tab("campaign")
     starters = page.locator("#campaign-starters")
     card = starters.locator('[data-campaign-starter-card="intrigue"]')
     expect(card).to_contain_text("City intrigue")
+    assert len(template_reads) == 1
+    atlas_page.open_tab("studio")
+    atlas_page.open_tab("campaign")
+    expect(card).to_be_visible()
+    assert len(template_reads) == 1
     expect(card).to_contain_text("Starts at Westhaven")
     card.get_by_role("button", name="Start this campaign", exact=True).click()
     page.locator("#text-input-title").filter(has_text="A campaign from").wait_for(state="visible")
