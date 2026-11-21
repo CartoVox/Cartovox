@@ -166,7 +166,7 @@ def test_edits_change_the_label_fingerprint_only_when_there_are_some(tmp_path):
 # On a drawn plate
 # --------------------------------------------------------------------------
 
-def _plate(tmp_path, *, label_edits=None, capital_limit=None):
+def _plate(tmp_path, *, label_edits=None, capital_limit=None, key_name=None, title="Testland"):
     height, width = 24, 48
     grid = Grid(width, height, 6371.0)
     land = np.zeros((height, width), dtype=bool)
@@ -187,6 +187,14 @@ def _plate(tmp_path, *, label_edits=None, capital_limit=None):
              "cities": {"C1": "Anchorhold", "C2": "Bridgewater", "C3": "Crossmere", "s1": "Dunmore"},
              "ocean_sites": [], "water_sites": [], "lake_sites": [],
              "ranges": {}, "rivers": {}, "powers": {}}
+    fantasy = None
+    if key_name:
+        id_map = np.zeros_like(land, dtype=np.int8)
+        id_map[9:14, 23:29] = 3
+        names["powers"]["P1"] = key_name
+        fantasy = SimpleNamespace(id_map=id_map, intensity=(id_map > 0).astype(np.float32), regions=[
+            {"fantasy_id": 3, "lat": 5.0, "lon": 10.0},
+        ])
     cfg = dataclasses.replace(CONFIG, atlas_supersample=1, atlas_memory_guard=False,
                               atlas_label_profile="balanced", atlas_margin=False)
     contract = atlas_labels.label_budget_contract
@@ -201,9 +209,18 @@ def _plate(tmp_path, *, label_edits=None, capital_limit=None):
     with mock.patch.object(atlas_labels, "label_budget_contract", budget):
         atlas.render_atlas(grid, cfg, elevation, land, hydrology, np.zeros_like(realm),
                            np.zeros_like(elevation), str(output), civ=civilization,
-                           settle=settlement, names=names, width_px=800, title="Testland",
+                           fantasy=fantasy, settle=settlement, names=names, width_px=800, title=title,
                            mode="continent", seed=7, label_edits=label_edits)
     return atlas.PLATE_AUDITS[str(output)]
+
+
+def test_a_name_printed_only_in_the_key_counts_as_drawn(tmp_path):
+    audit = _plate(tmp_path, key_name="Gloamwood", title=None,
+                   label_edits={"plates": {"03-testland": {"labels": {"powers:P1": {"hidden": True}}}}})
+    assert "powers:P1" not in {row["ref"] for row in audit["labels"]}
+    assert {row["ref"] for row in audit["key"]} == {"powers:P1"}
+    assert "powers:P1" in audit["name_refs"]
+    assert audit["title_ref"] == "world"
 
 
 def test_capitals_are_set_even_with_no_share_of_the_sheet_and_crowded_together(tmp_path):

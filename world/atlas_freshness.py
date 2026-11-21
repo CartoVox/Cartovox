@@ -303,9 +303,10 @@ def _stamp_plates(world_dir, records, *, expected=None):
             'title': record.get('title'), 'region': record.get('region'),
             'saved_at': datetime.now(timezone.utc).isoformat(),
         }
-        refs = (record.get('label_audit') or {}).get('name_refs')
+        audit = record.get('label_audit') or {}
+        refs = audit.get('name_refs')
         if isinstance(refs, list):
-            title_ref = record.get('title_ref')
+            title_ref = record.get('title_ref') or audit.get('title_ref')
             proof.update(name_refs=refs, title_ref=title_ref,
                          labels=_plate_labels(lettering, filename, refs, title_ref))
         # The author's edits to this plate (world/atlas_plate_edits.py) it

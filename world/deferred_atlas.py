@@ -532,7 +532,8 @@ def _fresh_plates(inputs: Mapping[str, Any], world_dir: str,
     if subjects is not None:
         return [row for row in fresh if row['kind']!='region']+subjects,None
     return plan(fresh, inputs["grid"], cfg, inputs["land"], world_dir,
-                selection.get("region_plates"), outline=framing["outline"])
+                selection.get("region_plates"), outline=framing["outline"],
+                realm_names=(inputs["names"] or {}).get("realms"))
 
 
 #: The selection keys that decide how the regional plates are framed.

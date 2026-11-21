@@ -2090,6 +2090,9 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
             plate_audit["key"] = [key_record(row, key_px, FANTASY_COLOR.get(row["fid"]),
                                              FANTASY_NAME.get(row["fid"], ""))
                                   for row in all_legend_entries]
+            key_refs = {row["ref"] for row in all_legend_entries if row.get("ref")}
+            if key_refs:
+                plate_audit["name_refs"] = sorted(key_refs.union(plate_audit.get("name_refs", ())))
         if locator_w:
             _locator(img, land, grid, W, sheet_height, band, pad, locator_w,
                      r0, r1, c0, c1, ih=locator_h)
@@ -2100,8 +2103,10 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
             cap = band if band else int(H * 0.10)
             ft = _font(max(16, int(min(W * 0.024, cap * 0.34))), "display")
             fs = _font(max(10, int(min(W * 0.0105, cap * 0.15))), "italic")
-            head = _plate_heading(title, names, mode, civ, r0, r1, c0, c1,
-                                  grid.w)
+            head, title_ref = _plate_heading(title, names, mode, civ, r0, r1, c0, c1,
+                                             grid.w)
+            if title_ref:
+                plate_audit["title_ref"] = title_ref
             # Keep long authored names inside their own footer column.
             title_width = W * (0.35 if all_legend_entries else 0.78)
             size = max(16, int(min(W * 0.024, cap * 0.34)))
@@ -2382,10 +2387,11 @@ def _plate_heading(title, names, mode, civ, r0, r1, c0, c1, grid_w=0):
     "a region of X" under the heading "X" says nothing.
     """
     if title:
-        return title
+        return title, None
     world_name = (names or {}).get("world") if names else None
+    fallback = (world_name, "world") if world_name else ("the world", None)
     if mode == "world" or civ is None or not names:
-        return world_name or "the world"
+        return fallback
     from .atlas_stages import PlateWindow
     window = PlateWindow(r0, r1, c0, c1, int(grid_w))
     best = None
@@ -2396,8 +2402,10 @@ def _plate_heading(title, names, mode, civ, r0, r1, c0, c1, grid_w=0):
         dx = window.col(c["col"]) - (c0 + c1) / 2
         dd = dy * dy + dx * dx
         if best is None or dd < best[0]:
-            best = (dd, names.get("realms", {}).get(f"C{i}"))
-    return (best[1] if best else None) or world_name or "the world"
+            best = (dd, f"C{i}")
+    if best and (name := names.get("realms", {}).get(best[1])):
+        return name, f"realms:{best[1]}"
+    return fallback
 
 
 def projected_sheet(projection, W, H, lat_south, lat_north):

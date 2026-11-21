@@ -4075,7 +4075,8 @@ def _chosen_plates(ctx: SimpleNamespace, sim: SimpleNamespace,
     else:
         plates, note = _follow_regions(plates, grid, cfg, sim.land, ctx.out_dir,
                                        request["selection"].get("region_plates"),
-                                       outline=framing["outline"])
+                                       outline=framing["outline"],
+                                       realm_names=named.get("realms"))
     if note:
         ctx.step(f"  {note}")
     if request["region"]:

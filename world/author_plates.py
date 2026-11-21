@@ -153,7 +153,7 @@ def region_plates(grid, cfg, land, regions: Sequence[Mapping[str, Any]],
 
 
 def plan(plates: Sequence[Mapping[str, Any]], grid, cfg, land, world_dir: str,
-         choice: Any, outline: bool = True
+         choice: Any, outline: bool = True, realm_names: Mapping[str, str] | None = None,
          ) -> tuple[List[Dict[str, Any]], Optional[str]]:
     """The plate list with its regional sheets following the author's choice.
 
@@ -177,6 +177,14 @@ def plan(plates: Sequence[Mapping[str, Any]], grid, cfg, land, world_dir: str,
         return plates, ("plates follow your regions, but this world has no drawn "
                         "borders or working maps yet, so the regional plates follow "
                         "its hearths")
+    # A drawn border reads its roster title. Link it to the canonical realm
+    # where that current title resolves to one realm ID.
+    for plate in mine:
+        if plate["author_region"] == "realm":
+            realms_with_title = [key for key, name in (realm_names or {}).items()
+                                 if name == plate["title"]]
+            if len(realms_with_title) == 1:
+                plate["title_ref"] = f"realms:{realms_with_title[0]}"
     kept = [plate for plate in plates if plate.get("kind") != "region"]
     realms = sum(1 for plate in mine if plate["author_region"] == "realm")
     owned = sum(1 for plate in mine if plate["author_region"] == "own")
