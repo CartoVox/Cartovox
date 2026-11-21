@@ -95,6 +95,10 @@
   // for again at the screen's. A whole plate's widths step by doubling; a
   // part's by PART_STEP, and at 1.6 a part a third short was kept.
   const PIXEL_SLACK = 1.25;
+  // A full native drawing may replace a refinement only when its pixels
+  // are close to device resolution and the refinement cannot match them.
+  const NATIVE_DENSITY = 0.75;
+  const REFINE_DENSITY_FLOOR = 0.65;
   // studio_routes/world_map_reads.py: the widest sheet a curved window is
   // warped for.
   const MAX_SHEET = 1 << 20;
@@ -448,6 +452,8 @@
     let checkbox = null;
     let shownWorld = null;
     let current = null;
+    let nativeCamera = '';
+    let nativeWait = null;
     // When the map last came to rest with tiles to fetch, for the timings.
     let restedAt = 0;
     let clipCount = 0;
@@ -635,6 +641,12 @@
       // ``render_part``, world/sharpen_views.py ``draw``); a style's whole.
       const parted = !lens && VIEWS.includes(sharpenedId(view)) && wanted > MAX_PIXELS;
       const split = parted ? Math.min(MAX_PARTS, Math.ceil(wanted / MAX_PIXELS)) : 1;
+      const detail = doc.getElementById('map-detail-select');
+      if (view.resolution?.tiles && detail?.value === 'auto'
+          && MAX_PIXELS * split < wanted * REFINE_DENSITY_FLOOR) {
+        return { reason: 'native', view: view.id, base: { world: host.worldId(),
+          view: sharpenedId(view), choices: viewChoices(view), revision: revisionOf(view), lens } };
+      }
       const pixels = parted ? Math.min(MAX_PIXELS, Math.ceil(wanted / split / PART_STEP) * PART_STEP)
         : styled ? stylePixels(screen, dpr) : tilePixels(screen, dpr, MAX_PIXELS);
       if (!pixels) return { reason: 'coarse' };
@@ -1039,7 +1051,7 @@
     async function pictureSvg(href, width, height, lines, rivers, places = [], core = null, frame = null, part = null) {
       const decoded = doc.createElement('img');
       decoded.src = href;
-      if (decoded.decode) await decoded.decode().catch(() => {});
+      if (decoded.decode) await decoded.decode();
       const svg = doc.createElementNS(SVG, 'svg');
       // A part of a plate shows its share of the whole plate (`frame`), its
       // lines the whole plate's, cut at the frame.
@@ -1248,13 +1260,11 @@
       if (laid === target && item.box === box) return;
       item.zoom = target;
       item.box = box;
-      const style = { left: `${left}px`, top: `${top}px`,
+      // Layout rounds an absolute offset before the camera magnifies it.
+      // Keep the origins of whole curved plates precise as well as parts.
+      const style = { left: '0px', top: '0px', translate: `${left}px ${top}px`,
         width: `${width * target}px`, height: `${height * target}px`,
         transformOrigin: '0 0', transform: `scale(${1 / target})` };
-      // Parts share a precise raster edge. Layout-positioned origins snap
-      // before the map's zoom, exposing the ordinary map between parts.
-      if (entry.part) Object.assign(style, { left: '0px', top: '0px',
-        translate: `${left}px ${top}px` });
       Object.assign(item.node.style, style);
       if (item.node.sharpenRasterEdges) {
         const [, , w, h] = entry.partBox;
@@ -1288,7 +1298,17 @@
     /* Put a plate on screen, finer ones over coarser, fading in. */
     async function show(entry) {
       const rivers = riversShown(entry);
-      const node = await plateNode(entry, rivers);
+      let node;
+      try {
+        node = await plateNode(entry, rivers);
+      } catch (_error) {
+        const attempt = (failed.get(entry.key)?.count || 0) + 1;
+        failed.set(entry.key, { count: attempt, at: now() });
+        dropEntry(entry.key);
+        stats.failed += 1;
+        if (attempt < TRIES) win.setTimeout(refresh, RETRY_MS + 20);
+        return false;
+      }
       // The view may have moved on meanwhile.
       if (!active || drawn.has(entry.key) || !cache.has(entry.key) || !current?.wanted.has(entry.key)) return false;
       if (!ensureLayer()) return false;
@@ -1373,11 +1393,17 @@
       // screen was swapped for the coarser the moment that came in, a sharp
       // view turning blurry at rest (Delta V16 tester). trim() never lets a
       // plate on screen go, so the budget is over by those plates at most.
-      const keepTo = missing ? p.scale * 4 : p.scale * 2;
+      const uncovered = tiles.some(tile => {
+        const entry = held(p.base, tile);
+        return !entry || !drawn.has(entry.key) || heldPixels(entry, tile) * PIXEL_SLACK < p.pixels;
+      });
       for (const [key, item] of drawn) {
         const entry = item.entry;
-        if (wanted.has(key) || !(entry.tileScale > p.scale) || entry.tileScale > keepTo) continue;
-        if (sameGround(entry, p.base) && overlapsView(entry.core, p.seen)) wanted.set(key, entry);
+        if (wanted.has(key) || !sameGround(entry, p.base) || !overlapsView(entry.core, p.seen)) continue;
+        const finer = entry.tileScale > p.scale && entry.tileScale <= p.scale * 2;
+        // Keep a decoded predecessor until its replacement is drawn. Do
+        // not hold tiles from a former style, projection or revision.
+        if (uncovered || finer) wanted.set(key, entry);
       }
       current = { plan: p, wanted, tiles, missing };
       const fresh = [...wanted.values()].filter(entry => !drawn.has(entry.key));
@@ -1388,7 +1414,7 @@
       const otherView = [...drawn.values()].some(item => item.entry.view !== p.view
         || item.entry.choices !== p.choices);
       if (!fresh.length || otherView || !wanted.size) {
-        for (const key of stale) retire(key);
+        for (const key of stale) retire(key, !otherView && wanted.size > 0);
         // Plates let go may be what held the budget over.
         if (stale.length) trim();
       }
@@ -1398,6 +1424,7 @@
           for (const key of stale) if (!current?.wanted.has(key)) retire(key, true);
           trim();
           report();
+          if (current?.plan === p && uncovered) refresh();
         });
       }
       report();
@@ -1413,8 +1440,8 @@
       for (const tile of tiles) {
         const entry = held(p.base, tile);
         // A part counts once its own plate is shown, unless it cannot come.
-        const own = entry && (!tile.part || entry.part
-          || gaveUp(want(p.base, tile, p.pixels).key));
+        const own = entry && (!tile.part || entry.part)
+          && heldPixels(entry, tile) * PIXEL_SLACK >= p.pixels;
         if (own && drawn.has(entry.key)) {
           ready += 1;
           middle ||= entry;
@@ -1509,11 +1536,62 @@
       return now() - lastMove >= SETTLE_MS - 5 && !app.isPanning && !app.zoomDrag;
     }
 
+    function cameraKey(view) {
+      const app = host.appState();
+      const fit = host.plateRectOnScreen();
+      const lens = curvedLens();
+      return [host.worldId(), view, app.mapZoom, fit?.left, fit?.top, fit?.width, fit?.height,
+        lens?.id, lens?.centre].join('|');
+    }
+
+    function nativeCompleted(event) {
+      const app = host.appState();
+      const { view, zoom } = event.detail || {};
+      if (view !== app.activeLayer || zoom !== app.mapZoom) return;
+      nativeCamera = cameraKey(view);
+      if (enabled && status.reason === 'native') refresh();
+    }
+
+    function holdForNative(p) {
+      cancelAll();
+      current = null;
+      const app = host.appState();
+      const drawing = app.mapViewportDrawing;
+      const plate = host.plateRectOnScreen();
+      const dpr = Math.max(1, win.devicePixelRatio || 1);
+      const camera = cameraKey(p.view);
+      if (nativeWait?.camera !== camera) nativeWait = { camera, since: now() };
+      const sameCamera = nativeCamera === camera && drawing?.view === p.view;
+      const density = plate ? Number(drawing?.width) / (plate.width * dpr) : 0;
+      // Only a fully published native batch owns these screen pixels.
+      if (sameCamera && density >= NATIVE_DENSITY) {
+        hide('unavailable', 'native');
+        return;
+      }
+      const held = [...drawn.values()].find(item => sameGround(item.entry, p.base));
+      for (const [key, item] of drawn) {
+        if (!sameGround(item.entry, p.base)) retire(key);
+      }
+      placeAll(true);
+      if (sameCamera || app.mapTilesLost || now() - nativeWait.since >= GIVE_UP_MS) {
+        // The native batch was too sparse or did not arrive. Keep the held
+        // view without promising another impossible sharp raster.
+        setStatus('unavailable', 'native', held?.entry);
+      } else {
+        setStatus('loading', 'native', held?.entry);
+      }
+    }
+
     /* Choose the tiles again. `resting`: the map has stopped, so fetch
        everything the view wants and the tiles ahead of it; moving, fetch
        only while the zoom is slow, and show what is held. */
     function work(resting) {
       const p = plan();
+      if (p.reason === 'native') {
+        holdForNative(p);
+        return;
+      }
+      nativeWait = null;
       if (!p.scale) {
         cancelAll();
         if (drawn.size || status.state !== (p.reason === 'off' ? 'off' : 'unavailable') || status.reason !== p.reason) {
@@ -1530,7 +1608,8 @@
       const asked = (tile, visible) => {
         const item = want(p.base, tile, p.pixels);
         const entry = held(p.base, tile);
-        const enough = heldPixels(entry, tile) * PIXEL_SLACK >= p.pixels;
+        const enough = (!tile.part || entry?.part)
+          && heldPixels(entry, tile) * PIXEL_SLACK >= p.pixels;
         return enough || failedNow(item.key) ? null : { ...item, visible };
       };
       const placeOf = tile => `${tile.i},${tile.j},${tile.part || ''}`;
@@ -1602,7 +1681,9 @@
       timer = null;
       const still = resting();
       work(still);
-      if (!still) timer = win.setTimeout(tick, SETTLE_MS);
+      if (!still || (status.state === 'loading' && status.reason === 'native')) {
+        timer = win.setTimeout(tick, SETTLE_MS);
+      }
     }
 
     /* Every change of the stage: the plates follow the pan and zoom at
@@ -1633,7 +1714,8 @@
     /* Whether this view is being sharpened (or would be once it settles):
        the real-detail card then has nothing to offer. */
     function handles() {
-      return Boolean(active && plan().scale);
+      const p = active ? plan() : null;
+      return Boolean(p?.scale || p?.reason === 'native');
     }
 
     function reason() {
@@ -1659,12 +1741,14 @@
         checkbox.addEventListener('change', () => setEnabled(checkbox.checked));
       }
       shownWorld = host.worldId();
+      doc.addEventListener?.('cartovox:map-native-tiles-drawn', nativeCompleted);
       sync();
     }
 
     function dispose() {
       if (!active) return;
       active = false;
+      doc.removeEventListener?.('cartovox:map-native-tiles-drawn', nativeCompleted);
       cancelAll();
       if (timer) { win.clearTimeout(timer); timer = null; }
       hide('off');

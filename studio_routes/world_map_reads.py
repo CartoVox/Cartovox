@@ -224,7 +224,7 @@ def get_downscale(_world_id: str, world_dir: str, query: Query,
 
 
 def get_downscale_image(_world_id: str, world_dir: str, query: Query,
-                        _params: Mapping[str, str]) -> RouteResponse:
+                        _params: Mapping[str, str], *, sharpen=False) -> RouteResponse:
     import json
     import tempfile
 
@@ -260,20 +260,32 @@ def get_downscale_image(_world_id: str, world_dir: str, query: Query,
             else:
                 pixels = min(MAX_DRAWN_WIDTH, 2 ** math.ceil(math.log2(pixels)))
         drawn = "" if pixels is None else f"_{pixels}px" + ("p" if parted else "")
+        if sharpen:
+            drawn += "_sharp-v1"
         if geography:
             target = _downscale_cache(world_dir, query, f"{drawn}_geography.json")
             if not target.is_file():
                 _store(target, json.dumps(window_geography(
                     _downscale(world_dir, query), pixels,
-                    MAX_PARTED_WIDTH if parted else MAX_DRAWN_WIDTH)).encode("utf-8"))
+                    MAX_PARTED_WIDTH if parted else MAX_DRAWN_WIDTH,
+                    sharpen=sharpen)).encode("utf-8"))
             body = json.loads(target.read_text(encoding="utf-8"))
-            if style not in ("relief", "drainage", "biomes"):
+            if style not in ("relief", "drainage", "biomes") or not query_flag(query, "rivers", True):
                 # The World map's temperature and rainfall sheets draw no rivers.
                 body["paths"] = [path for path in body["paths"] if path["kind"] != "rivers"]
             return JsonResponse(body)
         # The biome view's choices: the classes shown, its lakes, and the
         # map's look its plain ground is drawn in.
         include, lakes, look = None, True, ("natural", "glow")
+        relief_config = None
+        if sharpen and style == "relief":
+            from world.config import load_saved_config
+            from world.manifest import read_json
+            from world.presentation import load_presentation
+            presented = load_presentation(world_dir)
+            look = (presented["map_style"], presented["shallows"])
+            relief_config, _ = load_saved_config(read_json(os.path.join(world_dir, "world_config.json"), {}) or {})
+            lakes = query_flag(query, "lakes", True)
         suffix = ("" if style == "relief" else f"_{style}") + drawn
         if style == "biomes":
             import hashlib
@@ -287,6 +299,8 @@ def get_downscale_image(_world_id: str, world_dir: str, query: Query,
             look = (presented["map_style"], presented["shallows"])
             choice = json.dumps([include, lakes, look])
             suffix += "_" + hashlib.sha256(choice.encode("utf-8")).hexdigest()[:10]
+        if sharpen and style == "relief" and not lakes:
+            suffix += "_no-lakes"
         if part is not None:
             if pixels is None:
                 raise ValueError("A part of a plate needs px")
@@ -297,11 +311,13 @@ def get_downscale_image(_world_id: str, world_dir: str, query: Query,
                 image = os.path.join(scratch, target.name)
                 if part is not None:
                     render_part(_downscale(world_dir, query), image, part, pixels, style=style,
-                                include=include, lakes=lakes, look=look)
+                                include=include, lakes=lakes, look=look,
+                                vector_water=sharpen, relief_config=relief_config)
                 else:
                     render_window(_downscale(world_dir, query), image,
                                   max_width=2400, style=style, pixels=pixels,
-                                  include=include, lakes=lakes, look=look)
+                                  include=include, lakes=lakes, look=look,
+                                  vector_water=sharpen, relief_config=relief_config)
                 _store(target, Path(image).read_bytes())
         return FileResponse(str(target), content_type="image/png")
     except FileNotFoundError as exc:
@@ -507,7 +523,12 @@ def _flat_plate(world_id: str, world_dir: str, query: Query,
     re-simulated as the HD region re-simulates it, and drawn as that view.
     Plates are kept in the world's tile cache, never beside its saved files.
     """
+    from copy import copy
+    from hashlib import sha256
+
+    from world.continent_catalog import Choices
     from world.downscale import MAP_STYLES
+    from world.map_tiles import revision as map_revision
     from world.sharpen_views import SETTLEMENT, VIEWS as LAND_VIEWS
     from world.sharpen_window import (built_cover, built_geography, built_plate, has_view,
                                       subject_token)
@@ -530,7 +551,20 @@ def _flat_plate(world_id: str, world_dir: str, query: Query,
             return _sharpened_land_view(world_id, world_dir, query, params, view)
         if subject is None or not has_view(subject, view):
             return get_downscale_image(world_id, world_dir,
-                                       {**query, "style": [MAP_STYLES[view]]}, params)
+                                       {**query, "style": [MAP_STYLES[view]]}, params, sharpen=True)
+        raw_include = query_value(query, "include")
+        include = (None if raw_include is None else
+                   tuple(sorted(key for key in set(raw_include.split(",")) if key and key != "_none")))
+        parameters = tuple((key, value) for key in ("palette", "season")
+                           if (value := query_value(query, key)) is not None)
+        overlays = tuple((key, value) for key in ("lakes", "rivers")
+                         if (value := _optional_flag(query, key)) is not None)
+        # The opened subject is shared by requests. Choices belong to this
+        # drawing and cannot affect a concurrent tile in another style.
+        subject = copy(subject)
+        subject.choose(query_value(query, "variant"), Choices(include, parameters, overlays))
+        choice = sha256(repr((map_revision(world_dir), subject.variant, subject.choices,
+                              subject.map_style)).encode()).hexdigest()[:10]
         asked = _integer_query(query, "px", "1024")
         if not 64 <= asked <= 65536:
             raise ValueError("px must be 64 to 65536")
@@ -545,7 +579,7 @@ def _flat_plate(world_id: str, world_dir: str, query: Query,
         # whole width).
         whole = 2 ** math.ceil(math.log2(asked * part[2])) if part else pixels
         target = _downscale_cache(world_dir, query, "").with_name(
-            f"sharpen-{subject_token(subject)}{drawn}-{token}_{whole}px.png")
+            f"sharpen-{subject_token(subject)}{drawn}-{token}_{whole}px-{choice}.png")
         if not target.is_file():
             _store(target, built_plate(subject, bounds, whole, view))
         if part is not None:
@@ -614,7 +648,8 @@ def _sharpened_settlement(world_id: str, world_dir: str, query: Query,
     from world.downscale import resimulate_bounds
 
     if (query_value(query, "kind", "") or "") == "geography":
-        response = get_downscale_image(world_id, world_dir, {**query, "style": ["relief"]}, params)
+        response = get_downscale_image(world_id, world_dir, {**query, "style": ["relief"]},
+                                       params, sharpen=True)
         if not isinstance(response, JsonResponse) or response.status != 200:
             return response
         body = dict(response.body)
@@ -669,7 +704,8 @@ def _sharpened_land_view(world_id: str, world_dir: str, query: Query,
     options = _dynamic_map_options(query, dynamic_map_spec(world_dir, view) or {})
     chosen = sharpen_views.choices(world_dir, view, options)
     if (query_value(query, "kind", "") or "") == "geography":
-        response = get_downscale_image(world_id, world_dir, {**query, "style": ["relief"]}, params)
+        response = get_downscale_image(world_id, world_dir, {**query, "style": ["relief"]},
+                                       params, sharpen=True)
         if not isinstance(response, JsonResponse) or response.status != 200:
             return response
         if chosen["rivers"] and view != "natural_colour":

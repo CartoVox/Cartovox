@@ -213,10 +213,15 @@
       ctx.fill('evenodd');
       ctx.globalAlpha = 1;
     };
-    fill(layers.fields, PALETTE.field, 0.85);
-    fill(layers.woods, PALETTE.wood, 0.8);
-    fill(layers.water, PALETTE.water);
-    fill(layers.outline, PALETTE.ground);
+    // An automatic street sketch has no separately authored terrain.
+    // The World map beneath it already draws water, woodland and fields
+    // at the selected resolution and in the selected style.
+    if (!drawing.sketch) {
+      fill(layers.fields, PALETTE.field, 0.85);
+      fill(layers.woods, PALETTE.wood, 0.8);
+      fill(layers.water, PALETTE.water);
+      fill(layers.outline, PALETTE.ground);
+    }
     for (const block of layers.ground || []) {
       ctx.fillStyle = PALETTE.wards[block.ward] || PALETTE.wards.townhouse;
       ctx.beginPath();
@@ -232,7 +237,7 @@
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
-    for (const river of layers.river || []) {
+    for (const river of drawing.sketch ? [] : layers.river || []) {
       const width = Math.max(pixel, Number(river.width_m) || 20);
       ctx.strokeStyle = PALETTE.waterDeep;
       ctx.lineWidth = width + 3 * pixel;

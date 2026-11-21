@@ -106,7 +106,8 @@ const zooms = [512, 1023, 1024, 1400, 5400, 90000].map(w => api.labelZoom(w, fra
 const whole = { size: 10, glyphs: [{ ch: 'A', x: 0, y: 0, advance: 7 }, { ch: 'B', x: 8, y: 0, advance: 7 }] };
 const split = { size: 10, glyphs: [{ ch: 'A', x: 0, y: 0, advance: 7 }, { ch: 'B', x: 400, y: 0, advance: 7 }] };
 const line = api.namePath(whole, 2);
-process.stdout.write(JSON.stringify({ zooms, whole: api.broken(whole), split: api.broken(split), line }));
+const street = api.namePath(whole, 1 / 14301);
+process.stdout.write(JSON.stringify({ zooms, whole: api.broken(whole), split: api.broken(split), line, street }));
 """
     result = subprocess.run(["node", "-e", script, str(ROOT / "web" / "map-names.js")],
                             check=True, capture_output=True, text=True)
@@ -115,6 +116,9 @@ process.stdout.write(JSON.stringify({ zooms, whole: api.broken(whole), split: ap
     assert out["whole"] is False and out["split"] is True
     # The line runs on past both letters, in the layer's units.
     assert out["line"].startswith("M -40.00 0.00") and out["line"].endswith("L 56.00 0.00")
+    # The deep camera must still have the same 48 screen pixels of path.
+    coords = out["street"].split()
+    assert (float(coords[-2]) - float(coords[1])) * 14301 == pytest.approx(48, abs=0.02)
 
 
 def test_an_ocean_on_the_date_line_is_named_clear_of_the_seam(tmp_path):

@@ -2490,7 +2490,7 @@ def _window_courses(result, chains, flow, width: int, height: int) -> list:
 
 
 def window_geography(result: Mapping[str, Any], pixels=None,
-                     max_width: int = MAX_DRAWN_WIDTH) -> Dict[str, Any]:
+                     max_width: int = MAX_DRAWN_WIDTH, *, sharpen=False) -> Dict[str, Any]:
     """A window's coast and rivers as lines on its plate (render_window with
     the same ``pixels``), in the plate's pixels: drawn by the browser over
     the picture, sharp at any zoom. A river's width grows with its flow."""
@@ -2515,7 +2515,14 @@ def window_geography(result: Mapping[str, Any], pixels=None,
     # its width there (world/river_display.py).
     from .river_display import WINDOW_SPACING_PX, drawn_threshold_km2
     km_per_px = float(result.get("km_per_cell") or 0.0) * width / float(pixels or width)
-    for line in river_lines(result, drawn_threshold_km2(km_per_px, WINDOW_SPACING_PX)):
+    minimum = drawn_threshold_km2(km_per_px, WINDOW_SPACING_PX)
+    if sharpen:
+        # A visible channel drains at least one saved cell, irrespective
+        # of how many finer cells now route it. The solver retains its own
+        # smaller streams for drainage and inspection.
+        scale = int(result.get("scale") or 1)
+        minimum = max(minimum, threshold * scale ** 2 / RIVER_MIN_CATCHMENT_CELLS)
+    for line in river_lines(result, minimum):
         weight = float(np.clip(0.55 + 0.45 * np.log10(1.0 + line["flow_km2"] / threshold),
                                0.55, 3.2))
         paths.append({"d": _path(line["points"] * factor), "kind": "rivers",
@@ -2826,7 +2833,7 @@ def _sea_light(rgb, land, gradient_x, gradient_y, metres_per_cell: float, shallo
 def render_window(result: Mapping[str, Any], out_path: str,
                   max_width: int = 1600, style: str = "relief",
                   pixels=None, include=None, lakes: bool = True,
-                  look=("natural", "glow")) -> str:
+                  look=("natural", "glow"), *, vector_water=False, relief_config=None) -> str:
     """A shaded plate of a re-simulated window, with its own rivers.
 
     `style` picks what the shading carries: the ground's own height,
@@ -2847,6 +2854,31 @@ def render_window(result: Mapping[str, Any], out_path: str,
     drawn = _drawn(result, factor, marine_biomes=style == "biomes")
     land, elevation, kind = drawn["land"], drawn["elevation"], drawn["kind"]
     rivers = drawn["rivers"]
+    if relief_config is not None and style == "relief":
+        from dataclasses import replace
+        from types import SimpleNamespace
+        from .render import render_relief
+        from .sphere import Grid
+
+        height, width = land.shape
+        grid = Grid(width, height, relief_config.radius_km, drawing=True)
+        north, south, west, east = result["extent"]
+        grid.lat_deg = north - (np.arange(height) + 0.5) * (north - south) / height
+        grid.lon_deg = west + (np.arange(width) + 0.5) * (east - west) / width
+        grid.lat, grid.lon = np.deg2rad(grid.lat_deg), np.deg2rad(grid.lon_deg)
+        grid.dlat_km = float(result.get("km_per_cell") or 1.0) / factor
+        x_km = grid.dlat_km * (east - west) * height / ((north - south) * width)
+        widths = x_km * np.maximum(np.cos(grid.lat[:, None]), 0.01)
+        grid.dlon_km = np.broadcast_to(widths, land.shape)
+        lake = drawn["lake"] if lakes and drawn["lake"] is not None else np.zeros_like(land)
+        water = SimpleNamespace(lake=lake, salt_pan=np.zeros_like(land))
+        hydro = SimpleNamespace(displayed_lakes=water, displayed_delta_fan=np.zeros_like(land),
+                                lake=lake, salt_pan=water.salt_pan)
+        cfg = replace(relief_config, draw_graticule=False)
+        render_relief(grid, cfg, elevation, land, hydro, out_path, map_style=look[0],
+                      shallows=look[1], biome_id=drawn["biome_id"], draw_geography=False,
+                      draw_rivers=False)
+        return out_path
 
     # The same lighting as the world's relief sheet (render.hillshade),
     # on the window's own cell size.
@@ -2944,7 +2976,7 @@ def render_window(result: Mapping[str, Any], out_path: str,
             # The world's lakes, still water lit like the sea's shallows.
             rgb = np.where(np.asarray(lake, dtype=bool)[..., None],
                            LAKE_RGB * (0.86 + 0.18 * shade)[..., None], rgb)
-    if rivers is not None and style in ("relief", "drainage", "biomes"):
+    if rivers is not None and not vector_water and style in ("relief", "drainage", "biomes"):
         rgb[np.asarray(rivers, dtype=bool)] = np.array([64.0, 118.0, 176.0])
 
     image = Image.fromarray(np.clip(rgb, 0, 255).astype(np.uint8))
@@ -3028,7 +3060,7 @@ def part_crop(result: Mapping[str, Any], part: Tuple[int, int, int], factor: int
 
 def render_part(result: Mapping[str, Any], out_path: str, part: Tuple[int, int, int],
                 pixels: int, style: str = "relief", include=None, lakes: bool = True,
-                look=("natural", "glow")) -> str:
+                look=("natural", "glow"), *, vector_water=False, relief_config=None) -> str:
     """Part ``(column, row, count)`` of the plate a window is drawn as at
     ``pixels`` wide or wider, up to MAX_PARTED_WIDTH (window_geography with
     the same ``pixels`` and width lays its lines on that whole plate): the
@@ -3048,7 +3080,8 @@ def render_part(result: Mapping[str, Any], out_path: str, part: Tuple[int, int, 
     piece, _cut, box = part_crop(result, part, factor, pad)
     drawn_width = factor * int(np.shape(piece["land"])[1])
     render_window(piece, out_path, max_width=drawn_width, style=style, pixels=drawn_width,
-                  include=include, lakes=lakes, look=look)
+                  include=include, lakes=lakes, look=look,
+                  vector_water=vector_water, relief_config=relief_config)
     with Image.open(out_path) as image:
         cut = image.crop(box)
         cut.load()

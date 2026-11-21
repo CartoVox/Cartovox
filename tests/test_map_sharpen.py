@@ -365,6 +365,26 @@ def test_a_window_carries_the_biomes_of_its_refined_ground():
                                biomes=False)["biome_id"] is None
 
 
+def test_sharpen_river_filter_uses_the_saved_cell_area_across_refinement(monkeypatch):
+    limits = []
+
+    def lines(_result, threshold):
+        limits.append(threshold)
+        return []
+
+    monkeypatch.setattr(ds, "river_lines", lines)
+    native_cell_km2 = 900
+    for scale in (8, 32):
+        result = {
+            "land": np.ones((16, 16), dtype=bool),
+            "scale": scale,
+            "km_per_cell": 30 / scale,
+            "channel_threshold_km2": native_cell_km2 * ds.RIVER_MIN_CATCHMENT_CELLS / scale**2,
+        }
+        ds.window_geography(result, 2048, sharpen=True)
+    assert limits == [native_cell_km2, native_cell_km2]
+
+
 def test_a_window_is_drawn_as_the_world_maps_views(tmp_path):
     from PIL import Image
 
@@ -1081,8 +1101,12 @@ class Element {
   remove() { if (this.parentNode) { const list = this.parentNode.children; list.splice(list.indexOf(this), 1); this.parentNode = null; } }
   querySelectorAll() { return []; }
 }
+const events = {};
+const detail = { value: 'original' };
 const doc = { createElement: tag => new Element(tag), createElementNS: (_ns, tag) => new Element(tag),
-  getElementById: () => null, dispatchEvent: () => true };
+  getElementById: id => id === 'map-detail-select' ? detail : null, dispatchEvent: () => true,
+  addEventListener: (event, listener) => { events[event] = listener; },
+  removeEventListener: event => { delete events[event]; } };
 const stage = new Element('div'); const picture = new Element('img'); stage.appendChild(picture);
 const app = { mapCatalog: [{ id: 'relief', resolution: { tiles: { revision: 'r1' } } }], activeLayer: 'relief',
   mapZoom: 1, mapPresentation: {} };
@@ -1243,6 +1267,39 @@ def test_a_failed_tile_is_asked_for_again_and_the_line_hears_when_it_cannot_come
     assert never["lost"] > 0 and never["state"]["reason"] == "failed", never
     # The 8x ground stayed under the tiles that could not come.
     assert never["plates"] > 0 and never["state"]["state"] == "sharp", never
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required for the map's policy")
+def test_native_handoff_requires_auto_and_waits_for_the_matching_camera():
+    out = _drive("""
+      instance.init();
+      await look(24);
+      const held = plates().length;
+      detail.value = 'auto';
+      cellPixels = 2800;
+      app.mapZoom = 700;
+      instance.sync();
+      await wait(350);
+      const pending = {status: instance.status(), plates: plates().length};
+      app.mapViewportDrawing = {view: 'relief', width: 1500000};
+      events['cartovox:map-native-tiles-drawn']({detail: {view: 'relief', zoom: 699}});
+      const stale = plates().length;
+      events['cartovox:map-native-tiles-drawn']({detail: {view: 'relief', zoom: 700}});
+      const completed = {status: instance.status(), plates: plates().length};
+      detail.value = 'original';
+      instance.sync();
+      await wait(650);
+      const original = instance.status();
+      instance.dispose();
+      process.stdout.write(JSON.stringify({held,pending,stale,completed,original}));
+    """)
+    assert out["held"] > 0
+    assert out["pending"]["status"]["reason"] == "native"
+    assert out["pending"]["status"]["state"] == "loading"
+    assert 0 < out["pending"]["plates"] == out["stale"]
+    assert out["completed"]["status"]["reason"] == "native"
+    assert out["completed"]["plates"] == 0
+    assert out["original"]["reason"] != "native"
 
 
 def test_natural_colour_sharpens_registered_coast_without_replacing_its_path(tmp_path, monkeypatch):

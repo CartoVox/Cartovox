@@ -191,6 +191,7 @@ def built_plate(subject, bounds, pixels: int, view: str = "relief") -> bytes:
     from .large_maps import Layout, raster_block
 
     width, height = plate_size(bounds, pixels)
+    season = dict(subject.choices.parameters).get("season") if getattr(subject, "choices", None) else None
     frame = subject.frame
     fx, fy, on_map = _on_frame(frame, bounds, width, height)
     rgba = np.zeros((height, width, 4), dtype=np.uint8)
@@ -209,7 +210,7 @@ def built_plate(subject, bounds, pixels: int, view: str = "relief") -> bytes:
         x1 = min(layout.width, int(math.ceil(fx1 * layout.width)) + 1)
         y0 = max(0, int(math.floor(fy0 * layout.height)) - 1)
         y1 = min(layout.height, int(math.ceil(fy1 * layout.height)) + 1)
-        picture = raster_block(subject, layout, view, None, x0, y0, x1 - x0, y1 - y0)
+        picture = raster_block(subject, layout, view, season, x0, y0, x1 - x0, y1 - y0)
         drawn = _bilinear(picture, np.nan_to_num(fx) * layout.width - 0.5 - x0,
                           np.nan_to_num(fy) * layout.height - 0.5 - y0)
         rgba[..., :3] = np.clip(drawn + 0.5, 0, 255).astype(np.uint8)
@@ -394,7 +395,8 @@ def built_geography(subject, bounds, pixels: int, view: str = "relief") -> Dict[
     width, height = plate_size(bounds, pixels)
     paths = [{"d": _path(line), "kind": "coastline", "colour": COAST_INK, "width": 0.7}
              for line in built_coast(subject, bounds, width, height)]
-    if view in RIVER_VIEWS:
+    overlays = dict(subject.choices.overlays) if getattr(subject, "choices", None) else {}
+    if view in RIVER_VIEWS and overlays.get("rivers", True):
         paths += [{"d": _path(line), "kind": "rivers", "colour": RIVER_INK,
                    "width": round(float(np.clip(0.8 * weight, 0.55, 3.2)), 2)}
                   for line, weight in built_rivers(subject, bounds, width, height)]

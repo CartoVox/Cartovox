@@ -215,7 +215,12 @@
      the last by half a letter and more, and rounded at each letter so the
      type turns smoothly. `bow` (px) arches a straight name, highest at its
      middle, as an atlas sets an ocean's name across its water. */
+  function coordinatePlaces(scale) {
+    return scale < 0.05 ? Math.min(10, Math.ceil(-Math.log10(scale)) + 2) : 2;
+  }
+
   function namePath(shape, k, bow = 0) {
+    const places = coordinatePlaces(k);
     const points = shape.glyphs.map(glyph => [glyph.x, glyph.y]);
     if (points.length === 1) points.push([points[0][0] + 1, points[0][1]]);
     if (bow && points.length > 2) {
@@ -238,7 +243,7 @@
       return [a[0] + (a[0] - b[0]) / length * reach, a[1] + (a[1] - b[1]) / length * reach];
     };
     const line = [extend(first, second), ...points, extend(last, before)];
-    const at = p => `${(p[0] * k).toFixed(2)} ${(p[1] * k).toFixed(2)}`;
+    const at = p => `${(p[0] * k).toFixed(places)} ${(p[1] * k).toFixed(places)}`;
     let d = `M ${at(line[0])} L ${at([(line[0][0] + line[1][0]) / 2, (line[0][1] + line[1][1]) / 2])}`;
     for (let i = 1; i < line.length - 1; i += 1) {
       const mid = [(line[i][0] + line[i + 1][0]) / 2, (line[i][1] + line[i + 1][1]) / 2];
@@ -383,7 +388,7 @@
     function holdSize(screenWidth) {
       if (!drawnWidth || !(screenWidth > 0) || !svg) return;
       const ratio = drawnWidth / screenWidth;
-      const held = Math.abs(ratio - 1) < 1e-3 ? '' : ratio.toFixed(4);
+      const held = Math.abs(ratio - 1) < 1e-3 ? '' : ratio.toPrecision(7);
       if (svg.dataset.held === held) return;
       svg.dataset.held = held;
       for (const group of svg.querySelectorAll('g.map-name')) {
@@ -461,6 +466,11 @@
       const frame = body.frame;
       const k = plate.width / screenWidth;
       const screenHeight = plate.height / k;
+      // Coordinate serialization must retain a fraction of a screen pixel
+      // even when a 13px letter is less than 0.001 in the fitted sheet.
+      const places = coordinatePlaces(k);
+      const coordinate = value => (value * k).toFixed(places);
+      const dimension = value => (value * k).toFixed(Math.max(places, 3));
       const textScale = Math.max(0.6, Math.min(1.8, Number(state.mapLettering?.textSize) || 1));
       const view = {
         frame,
@@ -530,12 +540,12 @@
         group.dataset.name = label.id;
         group.dataset.kind = label.kind;
         group.setAttribute('font-family', family || 'Georgia, serif');
-        group.setAttribute('font-size', (shape.size * k).toFixed(3));
+        group.setAttribute('font-size', dimension(shape.size));
         group.setAttribute('font-weight', String(face.weight || 500));
         if (face.italic) group.setAttribute('font-style', 'italic');
         group.setAttribute('fill', ink);
         group.setAttribute('stroke', halo);
-        group.setAttribute('stroke-width', (haloPx * 2 * k).toFixed(3));
+        group.setAttribute('stroke-width', dimension(haloPx * 2));
         if (shape.mark) {
           const r = shape.mark.size / 2;
           const { x, y } = shape.mark;
@@ -544,19 +554,19 @@
           mark.setAttribute('class', 'map-name-mark');
           if (town) {
             // A town's mark: a ring in the name's ink, a capital's filled.
-            mark.setAttribute('cx', (x * k).toFixed(2));
-            mark.setAttribute('cy', (y * k).toFixed(2));
-            mark.setAttribute('r', (r * k).toFixed(2));
+            mark.setAttribute('cx', coordinate(x));
+            mark.setAttribute('cy', coordinate(y));
+            mark.setAttribute('r', coordinate(r));
             if (label.class !== 'capital') mark.setAttribute('fill', halo);
             mark.setAttribute('stroke', ink);
           } else {
             // A summit's mark: a small triangle on the peak, in the name's
             // ink on its halo, as the continent maps draw it.
-            mark.setAttribute('d', `M ${(x * k).toFixed(2)} ${((y - r) * k).toFixed(2)} `
-              + `L ${((x + r) * k).toFixed(2)} ${((y + r * 0.8) * k).toFixed(2)} `
-              + `L ${((x - r) * k).toFixed(2)} ${((y + r * 0.8) * k).toFixed(2)} Z`);
+            mark.setAttribute('d', `M ${(x * k).toFixed(2)} ${coordinate(y - r)} `
+              + `L ${coordinate(x + r)} ${coordinate(y + r * 0.8)} `
+              + `L ${coordinate(x - r)} ${((y + r * 0.8) * k).toFixed(2)} Z`);
           }
-          mark.setAttribute('stroke-width', (1.6 * k).toFixed(3));
+          mark.setAttribute('stroke-width', dimension(1.6));
           group.appendChild(mark);
         }
         if (Array.isArray(label.lines) && label.lines.length > 1) {
@@ -571,9 +581,9 @@
             const left = row[0].x - (row[0].advance || 0) / 2;
             const right = row[row.length - 1].x + (row[row.length - 1].advance || 0) / 2;
             const text = doc.createElementNS(SVG, 'text');
-            text.setAttribute('x', ((left + right) / 2 * k).toFixed(2));
-            text.setAttribute('y', (row[0].y * k).toFixed(2));
-            text.setAttribute('textLength', ((right - left) * k).toFixed(2));
+            text.setAttribute('x', coordinate((left + right) / 2));
+            text.setAttribute('y', coordinate(row[0].y));
+            text.setAttribute('textLength', coordinate(right - left));
             text.setAttribute('lengthAdjust', 'spacing');
             text.textContent = String(line);
             group.appendChild(text);
@@ -595,7 +605,7 @@
           const along = doc.createElementNS(SVG, 'textPath');
           along.setAttribute('href', `#${pathId}`);
           along.setAttribute('startOffset', '50%');
-          along.setAttribute('textLength', (shape.width * k).toFixed(2));
+          along.setAttribute('textLength', coordinate(shape.width));
           along.setAttribute('lengthAdjust', 'spacing');
           along.textContent = String(label.text || '');
           text.appendChild(along);
@@ -604,8 +614,8 @@
         // Its middle, about which it is held at its size while the map
         // zooms (holdSize).
         const xs = shape.glyphs.map(glyph => glyph.x), ys = shape.glyphs.map(glyph => glyph.y);
-        group.dataset.cx = ((Math.min(...xs) + Math.max(...xs)) / 2 * k).toFixed(2);
-        group.dataset.cy = ((Math.min(...ys) + Math.max(...ys)) / 2 * k).toFixed(2);
+        group.dataset.cx = coordinate((Math.min(...xs) + Math.max(...xs)) / 2);
+        group.dataset.cy = coordinate((Math.min(...ys) + Math.max(...ys)) / 2);
         drawnCount += 1;
         fragment.appendChild(group);
         kept.push({ id: label.id, kind: label.kind, text: label.text });
@@ -650,7 +660,8 @@
         layer.classList.remove('hidden');
         return true;
       } catch (_error) {
-        if (mine === token) hide();
+        // Old lettering belongs to the same sheet and stays registered while
+        // a zoom band's names are unavailable. reset() handles a new world.
         return false;
       }
     }

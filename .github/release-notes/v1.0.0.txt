@@ -516,6 +516,7 @@ Invited testers received Delta V16 on 13 November 2026.
 
 ## Maps and exports
 
+- Keep World map labels readable at street zoom, and keep terrain visible while sharp tiles load. Refined relief follows the selected look, and automatic town sketches retain the terrain beneath their streets and buildings.
 - Explore the World map by keyboard. The map cursor reads the terrain,
   biome, climate and elevation. Jump between named places, realms or rivers.
 - Tab into the map to show Keyboard map just below the toolbar. Clicking

@@ -151,6 +151,13 @@
       }
     }
 
+    function announceNativeDrawing(view, zoom) {
+      const Event = doc.defaultView?.CustomEvent;
+      if (Event) {
+        doc.dispatchEvent(new Event('cartovox:map-native-tiles-drawn', { detail: { view, zoom } }));
+      }
+    }
+
     function restoreFitPreview() {
       movedCamera += 1;
       showOnlyTiles(false);
@@ -452,7 +459,10 @@
       // stay, and it is asked for again once the wait is over.
       if (key === failedKey && Date.now() < retryAt) return true;
       if (activeKey === key) {
-        if (groupKey === key) showOnlyTiles(canCover());
+        if (groupKey === key) {
+          showOnlyTiles(canCover());
+          announceNativeDrawing(view.id, batch.zoom);
+        }
         // Past the finest level a deeper zoom fetches nothing new, but the
         // cells are larger on screen and the honesty line says by how much.
         if (state.mapViewportDrawing && state.mapViewportDrawing.shownZoom !== state.mapZoom) {
@@ -512,6 +522,7 @@
           zoom: state.mapZoom || 1, shownZoom: state.mapZoom || 1,
           classEdges: urls.map(url => cache.get(url)?.geography?.class_edges).find(Boolean) || null };
         state.mapDetailPending = false;
+        if (camera === movedCamera) announceNativeDrawing(view.id, batch.zoom);
         if (view.id === 'civilization' && doc.defaultView?.CustomEvent) {
           doc.dispatchEvent(new doc.defaultView.CustomEvent('cartovox:map-sharpened'));
         }
@@ -521,9 +532,10 @@
         context.updateDrawingActions(view, { url: context.mapViewUrl(view), original: true,
           scale: context.originalScale(view) });
         trim(new Set(urls));
-        // The same-key refresh can arrive while this group still decodes.
-        // Recheck the fit after publishing it if the image or camera moved.
-        if (fullFit && (camera !== movedCamera || image.currentSrc !== imageSource)) {
+        // The camera can move while this group decodes. Replan against the
+        // published group: the same key reuses its complete coverage and
+        // announces the current camera, while new coverage is fetched.
+        if (camera !== movedCamera || (fullFit && image.currentSrc !== imageSource)) {
           return render(view);
         }
       } catch (error) {

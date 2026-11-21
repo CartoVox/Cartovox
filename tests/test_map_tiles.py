@@ -364,7 +364,14 @@ def test_wide_curved_fit_replaces_preview_only_after_complete_decode():
       let finish;
       const decoded = new Promise(done => { finish = done; });
       let requests = 0, failing = false;
+      const nativeDraws = [];
       const doc = {
+        defaultView: {CustomEvent: class {
+          constructor(type, {detail}) { this.type = type; this.detail = detail; }
+        }},
+        dispatchEvent(event) {
+          if (event.type === 'cartovox:map-native-tiles-drawn') nativeDraws.push(event.detail);
+        },
         getElementById: id => id === 'map-viewport' ? port : stage,
         createElement: tag => Object.assign(element(), tag === 'img' ? {decode: () => decoded} :
           tag === 'canvas' ? {getContext: () => noCanvas ? null : {drawImage(_image, ...args) { draws.push(args); }}} : {}),
@@ -391,6 +398,7 @@ def test_wide_curved_fit_replaces_preview_only_after_complete_decode():
         // decoding. It has the same key and should not restart the requests.
         await painter.render();
         const movedWhileDecoding = cover();
+        const nativeBeforeDecode = nativeDraws.length;
         finish();
         await first;
         const fit = cover();
@@ -408,9 +416,16 @@ def test_wide_curved_fit_replaces_preview_only_after_complete_decode():
         failing = true; view.resolution.tiles.revision = 'new';
         await painter.render();
         const failed = cover();
+        const nativeAfterFailed = nativeDraws.slice();
         failing = false; noCanvas = true; view.resolution.tiles.revision = 'no-canvas';
         await painter.render();
         const fallback = !cover() && canvas.hidden;
+        state.mapZoom = 84;
+        view.resolution.tiles.revision = 'deep';
+        const deep = painter.render();
+        callbacks.get('cartovox:map-moved')();
+        await deep;
+        const nativeDeepDraw = nativeDraws.at(-1);
         painter.dispose();
         const batch = visibleTiles({plate:frame,viewport,zoom:1,dpr:1});
         const small = fullFitCoverage(batch,{...frame,width:1400},viewport,'equal-earth');
@@ -419,7 +434,7 @@ def test_wide_curved_fit_replaces_preview_only_after_complete_decode():
         const flat = fullFitCoverage(batch,frame,viewport,'equirectangular');
         console.log(JSON.stringify({pending,movedWhileDecoding,fit,moved,fittedAgain,repeatedRequests,failed,small,zoomed,partial,flat,
           listeners:callbacks.size,disposed:cover(),fitRequests,fitPixels,fitOffset,drawCount,
-          rasterHiddenOnMove,fallback}));
+          rasterHiddenOnMove,fallback,nativeBeforeDecode,nativeAfterFailed,nativeDeepDraw}));
       })().catch(error=>{console.error(error);process.exit(1)});
     """
     result = subprocess.run(["node", "-e", script, str(module)], capture_output=True, text=True, check=True)
@@ -429,7 +444,11 @@ def test_wide_curved_fit_replaces_preview_only_after_complete_decode():
         "partial": False, "flat": False, "listeners": 0, "disposed": False, "fitRequests": 64,
         "fitPixels": [2441, 1189, "24px", "78px"],
         "fitOffset": [-0.691406, -0.910156, 307.382813, 299.320313],
-        "drawCount": 32, "rasterHiddenOnMove": True, "fallback": True}
+        "drawCount": 32, "rasterHiddenOnMove": True, "fallback": True,
+        "nativeBeforeDecode": 0,
+        "nativeAfterFailed": [{"view": "relief", "zoom": 1}, {"view": "relief", "zoom": 1}],
+        "nativeDeepDraw": {"view": "relief", "zoom": 84},
+    }
 
 
 def test_a_map_not_yet_laid_out_is_unplaced_not_finished():
