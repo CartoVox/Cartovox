@@ -311,3 +311,24 @@ def test_opposite_temperatures_only_clash_within_their_own_scope():
 
     world_scope = read_thesis("A warm world. A cold world.")
     assert [echo["field"] for echo in world_scope["echoes"] if not echo["same"]] == ["climate.temperature"]
+
+
+def test_monsoon_for_a_peninsula_leaves_global_climate_alone():
+    result = read_thesis("Only the western peninsula has a monsoon. Make the world warm.")
+    assert {cue["field"] for cue in result["cues"]} == {"climate.temperature"}
+    assert result["ledger"]["rows"][0]["items"][0]["state"] == "unsupported"
+    assert "cannot set a monsoon for just one area" in result["unsupported"][0]
+    global_fields = {cue["field"] for cue in read_thesis("A monsoon world.")["cues"]}
+    assert "climate.wetness" in global_fields
+    assert any(field.startswith("settings.itcz_") for field in global_fields)
+
+
+@pytest.mark.parametrize("direction", ["northwest", "north-west", "north west"])
+def test_rainforest_at_diagonal_keeps_both_map_directions(direction):
+    result = read_thesis(f"A dry planet. A rainforest covers its {direction} peninsula.")
+    assert {cue["field"] for cue in result["cues"]} == {"climate.wetness"}
+    place, = result["places"]["proposals"]
+    assert (place["feature"], place["where"]) == ("rainforest", "northwest")
+    assert (place["region"]["lat"], place["region"]["lon"]) == (45, -90)
+    cardinal = read_thesis("A rainforest covers the northern half of the continent.")
+    assert any(cue["field"] == "climate_zones.wet.north" for cue in cardinal["cues"])

@@ -1331,7 +1331,8 @@ _ZONE_CLIMATE_WORDS = (
 _ZONE_SIZE = (r"(?:(?P<size>small|little|modest|large|big|great|huge|vast|"
               r"immense|enormous|wide|sprawling|broad)\s+)?")
 _ZONE_WHERE = (r"(?P<where>cent(?:re|er)|middle|heart|interior|core|"
-               r"north(?:ern)?|south(?:ern)?|east(?:ern)?|west(?:ern)?)")
+               r"north(?:ern)?|south(?:ern)?|east(?:ern)?|west(?:ern)?)\b"
+               r"(?![ -](?:east|west)(?:ern)?\b)")
 _ZONE_OF = (r"(?:\s+(?:part|half|third|reaches|lands))?(?:\s+of\s+(?:the\s+|"
             r"this\s+|our\s+|its\s+)?(?:\w+\s+)?(?:continent|land|landmass|"
             r"world|mainland|realm|map))?")
@@ -1742,6 +1743,15 @@ _SCOPED_GEOGRAPHY = re.compile(
     r"|(?:and|with)(?:\s+\w+){0,3}\s+(?:fjords?|rivers?))\b")
 
 
+_MONSOON_AREA = (r"(?:north(?:[ -]?(?:east|west))?|south(?:[ -]?(?:east|west))?|east|west)"
+                 r"(?:ern)?\s+(?:coast|shore|peninsula|island|continent|region)")
+_LOCAL_MONSOON = re.compile(
+    rf"\b(?:(?:only\s+)?(?:the\s+)?{_MONSOON_AREA}\s+"
+    rf"(?:has|gets|experiences)\s+(?:a\s+)?monsoons?|"
+    rf"monsoons?\s+(?:only\s+)?(?:in|on|along)\s+(?:the\s+)?{_MONSOON_AREA})\b"
+)
+
+
 def _relative_shape_limits(text, scoped, counts):
     """Tell the reader which geography was requested but could not be set."""
     limits = []
@@ -1769,6 +1779,9 @@ def _relative_shape_limits(text, scoped, counts):
     if islands:
         note(islands, Text("The brief cannot place groups of islands in the requested direction. "
                            "Check their position on the candidate map."))
+    for monsoon in _LOCAL_MONSOON.finditer(text):
+        note(monsoon, Text("The brief cannot set a monsoon for just one area. "
+                           "This request stays in your description."))
     for scope in scoped:
         if scope.group("feature").split()[1].startswith("desert"):
             note(scope, Text("A placed desert steers rainfall. Its temperature still follows "

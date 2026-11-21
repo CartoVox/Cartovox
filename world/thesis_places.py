@@ -68,7 +68,8 @@ _DIRECTION = rf"(?:{_DIAGONAL})(?:ern)?|north(?:ern)?|south(?:ern)?|east(?:ern)?
 _PATTERN = re.compile(
     rf"\b(?:(?P<size>small|large|vast|medium)\s+)?(?P<feature>{_FEATURE})\b"
     rf"\s+(?:(?:should|must)\s+be\s+|(?:lie|lies|sit|sits)\s+)?"
-    rf"(?:in|to|across|at|on)\s+(?:the\s+)?(?P<where>{_DIRECTION})\b", re.I)
+    rf"(?:(?:in|to|across|at|on)\s+(?:the\s+)?|covers\s+(?:the|its)\s+)"
+    rf"(?P<where>{_DIRECTION})\b", re.I)
 #: "Northern mountains", "vast south-eastern forests".
 _ADJECTIVE_PATTERN = re.compile(
     rf"\b(?:(?P<size>small|large|vast|medium)\s+)?(?P<where>(?:{_DIAGONAL})(?:ern)?|"
