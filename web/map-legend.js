@@ -481,8 +481,8 @@
               escape(count)}</p>
             ${key === 'species' && parameter.ecosystem_mode && !view.continentKey ? `
               <div class="map-wildlife-actions">
-                <button type="button" class="text-btn" data-wildlife-action="rules"
-                  aria-label="${escape(t('Ecosystem realism'))}">${escape(globalThis.AtlasAuthorSpecies?.modeLabel(parameter.ecosystem_mode) || '')}</button>
+                <button type="button" class="text-btn" data-wildlife-action="rules">${
+                  escape(t('Ecosystem: {mode}', { mode: globalThis.AtlasAuthorSpecies?.modeLabel(parameter.ecosystem_mode) || '' }))}</button>
                 <button type="button" class="text-btn" data-wildlife-action="add">${escape(t('Add species'))}</button>
                 ${chosen ? `<button type="button" class="text-btn" data-wildlife-action="${chosen.author ? 'edit' : 'duplicate'}"
                   data-wildlife-species="${escape(chosen.key)}">${escape(chosen.author ? t('Edit species') : t('Duplicate species'))}</button>` : ''}

@@ -545,7 +545,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         # 6: wheat/barley share the calendar's bounded irrigation availability.
         # 7: ...from oases and springs too, and half from flooding rivers;
         #    the date palm grows at an oasis.
-        "recipe_version": 7,
+        # 8: suitable cells retain their full range colour at fit.
+        "recipe_version": 8,
         "variants": (
             {
                 "key": "suitability", "label": "Habitat suitability",
@@ -553,10 +554,10 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
                 # Ground it cannot live on keeps the plain relief, so the range
                 # reads as a shape on the world rather than a cream sheet.
                 "scalar": {"cmap": "YlGn", "vmin": 0.0, "vmax": 1.0,
-                           "blend_start": 0.03, "blend_full": 0.35},
+                           "blend_start": 0.03, "blend_full": 0.15},
                 # What the eye sees: the ramp blended over the plain relief
                 # (species_ranges.key_rows samples the same blend).
-                "gradient": ("#919085", "#c2d29a", "#77c679", "#228343", "#004529"),
+                "gradient": ("#919085", "#d9f0a3", "#77c679", "#228343", "#004529"),
             },
             {
                 "key": "difference", "label": "Suitability difference",
@@ -570,8 +571,8 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
                 "field": "species_overlap", "unit": "minimum of both (0 to 1)",
                 "description": "The weaker of the two habitat envelopes at each cell; not species counts or coexistence evidence.",
                 "scalar": {"cmap": "YlGn", "vmin": 0.0, "vmax": 1.0,
-                           "blend_start": 0.03, "blend_full": 0.35},
-                "gradient": ("#919085", "#c2d29a", "#77c679", "#228343", "#004529"),
+                           "blend_start": 0.03, "blend_full": 0.15},
+                "gradient": ("#919085", "#d9f0a3", "#77c679", "#228343", "#004529"),
             },
         ),
     },

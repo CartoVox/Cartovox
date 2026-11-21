@@ -1103,7 +1103,7 @@ def key_rows() -> Dict[str, Any]:
     for a land species and for a sea one.
 
     Suitability is painted from YlGn over the plain map, blended in from
-    0.03 to full at 0.35 (world/upsample.py), so a low value is a faint tint
+    0.03 to full at the can-live threshold (world/upsample.py), so a low value is a faint tint
     of the ground (or the sea) rather than the colormap's own pale cream.
     The stops are that blend over the natural style's median lowland, and
     over its shelf sea, so the key shows what the eye sees on the map."""
@@ -1113,7 +1113,7 @@ def key_rows() -> Dict[str, Any]:
     grounds = {"land": np.array([145.0, 144.0, 133.0]), "sea": np.array([84.0, 132.0, 146.0])}
 
     def colour(value: float, ground: np.ndarray) -> str:
-        alpha = float(np.clip((value - 0.03) / (0.35 - 0.03), 0.0, 1.0))
+        alpha = float(np.clip((value - 0.03) / (LIVES - 0.03), 0.0, 1.0))
         rgb = ground * (1.0 - alpha) + np.asarray(ramp(float(value))[:3]) * 255.0 * alpha
         return "#%02x%02x%02x" % tuple(int(round(channel)) for channel in rgb)
 

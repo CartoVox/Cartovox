@@ -677,6 +677,19 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
   #wildlife-editor fieldset, #wildlife-editor .wildlife-group[open] { display: grid; gap: var(--space-2); }
   #wildlife-editor label { display: grid; gap: var(--space-1); min-width: 0; }
   #wildlife-editor :is(input:not([type="checkbox"]), select) { width: 100%; min-width: 0; }
+  .wildlife-ecosystem-stops {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+  }
+  .wildlife-ecosystem-stops > :nth-child(2) { text-align: center; }
+  .wildlife-ecosystem-stops > :last-child { text-align: end; }
+  .wildlife-ecosystem-stops [aria-current="true"] { color: var(--ink); font-weight: 650; }
   #wildlife-editor .wildlife-check { display: flex; align-items: center; }
   #wildlife-editor .wildlife-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
   #wildlife-editor .wildlife-bound { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: var(--space-2); align-items: end; }
@@ -686,4 +699,5 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
   #wildlife-editor .wildlife-delete { justify-self: start; }
   #wildlife-editor [role="status"]:empty { display: none; }
   .map-wildlife-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+  #map-viewport.is-species-map :is(#lore-map-overlay, #deposit-map-overlay) { display: none; }
 }

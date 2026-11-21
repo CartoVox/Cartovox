@@ -47,6 +47,7 @@
     const panel = doc.getElementById('wildlife-editor');
     if (!panel) return null;
     const form = panel.querySelector('form');
+    const title = panel.querySelector('#wildlife-title');
     const fields = form.querySelector('[data-wildlife-fields]');
     const status = panel.querySelector('[role="status"]');
     const submit = form.querySelector('[type="submit"]');
@@ -79,9 +80,12 @@
       const slider = `
         <label class="wildlife-ecosystem"><span>${escape(t('Ecosystem realism'))}</span>
           <input type="range" name="mode" min="0" max="2" step="1" value="${MODES.indexOf(mode)}"
-                 aria-valuetext="${escape(modeLabel(mode))}">
-          <output>${escape(modeLabel(mode))}</output>
+                 aria-valuetext="${escape(modeLabel(mode))}" aria-describedby="wildlife-ecosystem-scope">
         </label>
+        <ol class="wildlife-ecosystem-stops">
+          ${MODES.map(stop => `<li data-wildlife-mode-stop="${stop}" aria-current="${stop === mode}">${escape(modeLabel(stop))}</li>`).join('')}
+        </ol>
+        <p id="wildlife-ecosystem-scope" class="side-note">${escape(t('Applies to every species in this world.'))}</p>
         <p class="side-note">${escape(t('Realistic requires overlapping partners. Balanced thins the range. Flexible uses habitat alone. These are static suitability maps.'))}</p>`;
       if (session.needsPreset) {
         fields.innerHTML = slider + choice(t('Habitat'), 'habitat-preset',
@@ -185,6 +189,9 @@
       if (!id || busy) return;
       const turn = ++visit;
       const path = `/api/worlds/${encodeURIComponent(id)}/wildlife`;
+      const heading = action === 'rules' ? 'Ecosystem realism' : action === 'edit' ? 'Edit species' : 'New species';
+      title.dataset.i18n = heading;
+      title.textContent = t(heading);
       draft = null;
       session = null;
       fields.replaceChildren();
@@ -223,9 +230,11 @@
 
     fields.addEventListener('input', event => {
       if (event.target.name !== 'mode') return;
-      const label = modeLabel(MODES[Number(event.target.value)]);
-      event.target.setAttribute('aria-valuetext', label);
-      fields.querySelector('output').textContent = label;
+      const mode = MODES[Number(event.target.value)];
+      event.target.setAttribute('aria-valuetext', modeLabel(mode));
+      for (const stop of fields.querySelectorAll('[data-wildlife-mode-stop]')) {
+        stop.setAttribute('aria-current', String(stop.dataset.wildlifeModeStop === mode));
+      }
     });
     fields.addEventListener('change', event => {
       if (session?.needsPreset && event.target.name === 'habitat-preset') {
