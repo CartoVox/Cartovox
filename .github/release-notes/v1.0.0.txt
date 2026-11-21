@@ -540,6 +540,7 @@ Invited testers received Delta V16 on 13 November 2026.
 - Region maps show their main rivers in blue and reveal smaller streams and short roads as you zoom in.
 - At Fit, names can follow narrow continents and use tighter lettering over water to stay clear of islands.
 - Fit keeps place labels visible while it fetches the new set.
+- Terrain and place names stay sharp when you zoom into the World map in the Mac app.
 - Render Studio gives settings more room on short screens while keeping
   Preview composition and Create render bundle in reach.
 - The completed region map notice clears after a short time or when you

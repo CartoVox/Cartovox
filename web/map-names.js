@@ -376,7 +376,7 @@
       Object.assign(layer.style, { left: '0px', top: '0px', translate: `${plate.left}px ${plate.top}px`,
         width: `${plate.width}px`, height: `${plate.height}px` });
       Object.assign(svg.style, { width: `${plate.width * scale}px`, height: `${plate.height * scale}px`,
-        transform: `scale(${1 / scale})`, transformOrigin: '0 0' });
+        transform: `scale(${1 / scale}) var(--map-raster-depth, scale(1))`, transformOrigin: '0 0' });
       svg.setAttribute('viewBox', `0 0 ${plate.width.toFixed(3)} ${plate.height.toFixed(3)}`);
       holdSize(plate.width * zoom);
       return plate;

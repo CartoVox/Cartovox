@@ -3219,6 +3219,10 @@ input[type=range]::-moz-range-thumb {
    round the plate, and never had the stall. */
 @supports (font: -apple-system-body) {
   #active-map-img { will-change: transform; }
+  /* WKWebView can flatten the inverse-scaled tiles and lettering into the
+     stage's fit-resolution backing. Give those two groups their own backing
+     at close zoom, where the stage's pixels would be visibly magnified. */
+  #map-viewport.is-close-zoom { --map-raster-depth: translateZ(0); }
 }
 /* Zoomed in (map-interactions.js CLOSE_ZOOM), the plate's edges are
    mostly off screen and its shadow, a blur the size of the zoomed plate,

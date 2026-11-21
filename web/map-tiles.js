@@ -387,7 +387,8 @@
         LAYOUT_LIMIT / Math.max(rect.width, rect.height, 1)));
       Object.assign(target.style, { inset: 'auto', left: '0px', top: '0px',
         width: `${rect.width * scale}px`, height: `${rect.height * scale}px`,
-        transformOrigin: '0 0', transform: `scale(${1 / scale}) translateX(${-shift * 100}%)` });
+        transformOrigin: '0 0',
+        transform: `scale(${1 / scale}) translateX(${-shift * 100}%) var(--map-raster-depth, scale(1))` });
       target.dataset.scale = String(scale);
     }
 
