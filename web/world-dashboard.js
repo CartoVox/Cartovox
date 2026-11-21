@@ -323,7 +323,12 @@
         const panel = node('world-dashboard');
         if (!panel) return;
         const sameWorld = shown.id && shown.id === state.activeWorldId;
+        const drawer = sameWorld ? node('world-context-panel') : null;
+        const scrollTop = drawer?.scrollTop || 0;
         const picker = sameWorld ? panel.querySelector?.(':scope > details.revision-picker') : null;
+        const openHealthSections = new Set(sameWorld ? Array.from(
+          panel.querySelectorAll?.('.health-more[open]') || [], section => section.dataset.healthSection,
+        ) : []);
         const buildPanel = sameWorld && shown.world?.active_revision === world.active_revision
           ? panel.querySelector?.(':scope > details.build-record-panel') : null;
         if (!buildPanel) renderedBuildRecord = null;
@@ -555,7 +560,7 @@
           ${state.activeWorldId && !regionWorld ? '<section id="world-meaning" class="world-meaning" aria-labelledby="world-meaning-title" hidden></section>' : ''}
           ${state.activeWorldId && world.realms_setting?.available && !regionWorld ? '<section id="world-realms" class="dashboard-realms" data-realms-host="row" aria-label="Realms and settlements" data-i18n-attrs="aria-label"></section>' : ''}
           ${renderFindings(warnings)}
-          ${renderHealth(simulationHealth, Boolean(state.activeWorldId), warnings, activeRevision)}
+          ${renderHealth(simulationHealth, Boolean(state.activeWorldId), warnings, activeRevision, openHealthSections)}
           <div class="dashboard-meta">
             <span>${escapeHtml(t('Seed {seed}', { seed: value(world.seed) }))}</span>
             <span>${escapeHtml(state.activeWorldId ? t('Saved project') : t('Preview only'))}</span>
@@ -639,6 +644,7 @@
         /* Realms & settlements fills its own row (realms-control.js), so the
            same control answers here, in the Sculptor and in the Lore editor. */
         context.renderRealms?.();
+        if (drawer && drawer.scrollTop !== scrollTop) drawer.scrollTop = scrollTop;
         loadMeaning(world);
       }
 
@@ -1471,7 +1477,7 @@
           </details>`;
       }
 
-      function renderHealth(report, canLoad, reviewFindings = [], activeRevision = null) {
+      function renderHealth(report, canLoad, reviewFindings = [], activeRevision = null, openSections = new Set()) {
         if (!report) {
           return canLoad
             ? `<div class="simulation-health is-loading"><span class="health-kicker">${t('Simulation health')}</span><p>${t('Checking the saved world…')}</p></div>`
@@ -1633,7 +1639,7 @@
 
         const appliedBasin = activeRevision?.kind === 'basin_repair'
           && activeRevision.metadata?.basin_repair_before ? activeRevision : null;
-        return `<details class="simulation-health health-${escapeHtml(report.status || 'healthy')}" ${findings.length ? 'open' : ''}>
+        return `<details class="simulation-health health-${escapeHtml(report.status || 'healthy')}" ${findings.length || openSections.size ? 'open' : ''}>
           <summary>
             <span><span class="health-kicker">${t('Simulation health')}</span><strong>${escapeHtml(statusLabel)}</strong></span>
             <span class="health-score" aria-label="${escapeHtml(t('Check score: {score} out of 100', {score: value(report.score)}))}">${value(report.score)}<small>/100 · ${t('check score')}</small></span>
@@ -1670,9 +1676,9 @@
               ? ` ${independentQuestions === 1 ? t('1 independent plausibility question remains; it does not affect this score.')
                 : escapeHtml(t('{count} independent plausibility questions remain; they do not affect this score.', {count: independentQuestions}))}`
               : ''}</p>`}
-          ${earthRows.length ? `<details class="health-more"><summary>${escapeHtml(t('Compared with Earth ({count})', {count: earthRows.length}))}</summary><div>${earthRows.map(checkButton).join('')}</div></details>` : ''}
-          ${informational.length ? `<details class="health-more"><summary>${escapeHtml(t('Model limits & unavailable checks ({count})', {count: informational.length}))}</summary><div>${informational.map(checkButton).join('')}</div></details>` : ''}
-          ${passed.length ? `<details class="health-more"><summary>${escapeHtml(t('Passed checks ({count})', {count: passed.length}))}</summary><div>${passed.map(checkButton).join('')}</div></details>` : ''}
+          ${earthRows.length ? `<details class="health-more" data-health-section="earth" ${openSections.has('earth') ? 'open' : ''}><summary>${escapeHtml(t('Compared with Earth ({count})', {count: earthRows.length}))}</summary><div>${earthRows.map(checkButton).join('')}</div></details>` : ''}
+          ${informational.length ? `<details class="health-more" data-health-section="limits" ${openSections.has('limits') ? 'open' : ''}><summary>${escapeHtml(t('Model limits & unavailable checks ({count})', {count: informational.length}))}</summary><div>${informational.map(checkButton).join('')}</div></details>` : ''}
+          ${passed.length ? `<details class="health-more" data-health-section="passed" ${openSections.has('passed') ? 'open' : ''}><summary>${escapeHtml(t('Passed checks ({count})', {count: passed.length}))}</summary><div>${passed.map(checkButton).join('')}</div></details>` : ''}
         </details>`;
       }
 

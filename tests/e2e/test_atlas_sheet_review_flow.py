@@ -92,6 +92,7 @@ def test_no_label_refresh_uses_the_saved_source_and_clears_its_warning(atlas_pag
     """, timeout=60_000)
     page.locator('#btn-view-generated-world').click()
     atlas_page.open_workspace('world', 'atlas')
+    expect(notice).to_have_attribute('data-freshness', 'current', timeout=15_000)
     expect(notice).to_contain_text('No labels · Current.')
     expect(page.locator('#atlas-sheet-refresh')).to_be_hidden()
     assert (root / 'world_data.npz').read_bytes() == fields

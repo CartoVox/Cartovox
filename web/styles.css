@@ -7053,6 +7053,7 @@ circle.regional-sculpt-stroke.is-lower { fill: #7fb2e0; }
 .regional-project-list strong { font-size: var(--text-xs); }
 .regional-project-list span { margin-top: var(--space-1); color: var(--ink-3); font-size: var(--text-2xs); }
 .regional-project-list label { display: flex; gap: var(--space-1); color: var(--ink-3); font-size: var(--text-2xs); }
+#region-project-pins > div > label { flex: none; }
 .regional-missing-note { color: var(--danger); font-size: var(--text-2xs); }
 
 /* =========================================================== chronicle == */

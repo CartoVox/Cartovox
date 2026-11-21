@@ -135,7 +135,15 @@
     }
     function init() {
       if (initialized) return; initialized = true;
-      listen(node('map-layer-search'), 'input', event => { query = event.target.value; onChange(); });
+      listen(node('map-layer-search'), 'input', event => {
+        if (query === event.target.value) return;
+        query = event.target.value;
+        onChange();
+        // A new result list starts below the sticky search controls, even
+        // when the drawer was scrolled to the previous map's reading.
+        const drawer = node('generated-map-library');
+        if (drawer) drawer.scrollTop = 0;
+      });
       listen(node('map-discovery'), 'click', event => {
         const mode = event.target.closest?.('[data-map-list]')?.dataset.mapList;
         if (['all', 'favourites', 'recent'].includes(mode)) { list = mode; onChange(); }

@@ -73,6 +73,8 @@ def test_an_earthlike_report_shows_its_comparison_with_earth_apart(atlas_page, t
     checks = fold.locator('.health-check')
     expect(checks).to_have_count(4)
     expect(checks.first).to_be_visible()
+    page.evaluate('worldDashboardDomain.render(state.activeWorldData)')
+    expect(checks.first).to_be_visible()
     expect(fold).to_contain_text("Earth's land covers 29.2%")
     limits = page.locator('.health-more').filter(has_text='Model limits')
     expect(limits).not_to_contain_text('Compared with Earth')
