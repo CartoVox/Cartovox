@@ -225,6 +225,9 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
         ("btn-dl-project-backup", "Complete project backup", "CARTOVOX"),
         ("btn-dl-terrain-kit", "Terrain kit", "ZIP"),
         ("btn-dl-rebuild-map", "Rebuild map", "NPZ"),
+        ("btn-dl-world-bible", "World Bible", "PDF · EPUB"),
+        ("btn-dl-offline-web-map", "Share as a web map", "ZIP"),
+        ("btn-dl-player-web-map", "Web map for players", "ZIP"),
     ):
         row = menu.locator(f"#{control}")
         assert row.locator(".export-item-title").inner_text() == title
@@ -240,8 +243,9 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
     # and the whole-world Large map (9762b048); 38 in Delta V16 with the map
     # pack (4d00d7b9) and {z}/{x}/{y} map tiles (2384cef3); 40 with the
     # Planet picture (3168227b) and the treasure map handout (21ea30c2); 41
-    # with the game engine terrain pack (23907a92).
-    assert menu.locator("#export-all-formats .export-menu-columns").get_by_role("menuitem").count() == 41
+    # with the game engine terrain pack (23907a92), and 44 with World Bible
+    # and the two offline web maps.
+    assert menu.locator("#export-all-formats .export-menu-columns").get_by_role("menuitem").count() == 44
     assert menu.get_by_role("menuitemcheckbox", name="Greyscale").get_attribute(
         "aria-checked") == "false"
     assert not page.locator("#btn-dl-view-svg").is_visible()
