@@ -81,11 +81,37 @@ class _World:
         self.realm_by_name = {str(row.get("name")): row for row in self.lore.get("realms") or []
                               if isinstance(row, Mapping) and row.get("name")}
         self._biomes = None
+        overrides = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
+        self.pins = [
+            {**row, "link_kind": "pin", "link_id": str(row.get("id") or f"author_pin_{index}")}
+            for index, row in enumerate(overrides.get("custom_pois") or [], 1)
+            if isinstance(row, Mapping) and row.get("name")
+            and row.get("lat") is not None and row.get("lon") is not None
+        ]
+        self.powers = self._power_places()
         try:
             from .roll_tables import read as read_tables
             self.tables = read_tables(world_dir)["tables"]
         except (OSError, ValueError):
             self.tables = []
+
+    def _power_places(self) -> List[Dict[str, Any]]:
+        summary = read_json(os.path.join(self.dir, "world_summary.json"), {}) or {}
+        names = (summary.get("names") or {}).get("powers") or {}
+        sources = {
+            str(names.get(f"P{index}") or row.get("name") or "").casefold():
+                (f"powers:P{index}", str(row.get("id") or f"power_{index}"))
+            for index, row in enumerate(summary.get("places_of_power") or [], 1)
+            if isinstance(row, Mapping)
+        }
+        powers = []
+        for row in self.lore.get("places_of_power") or []:
+            if (not isinstance(row, Mapping) or not row.get("name")
+                    or row.get("lat") is None or row.get("lon") is None):
+                continue
+            link, feature_id = sources.get(str(row["name"]).casefold(), ("", ""))
+            powers.append({**row, "id": feature_id, "link_kind": "place", "link_id": link})
+        return powers
 
     def realm_of(self, place: Mapping[str, Any]) -> Optional[Mapping[str, Any]]:
         realm_id = self.facts.realm_of.get(place["id"])
@@ -182,58 +208,164 @@ def _local_date(world: _World, place: Mapping[str, Any], day: float) -> Dict[str
         return {}
 
 
-def _hooks(world: _World, start: Mapping[str, Any], realm: Optional[Mapping[str, Any]],
+# Saved facts fill the slots that suit each premise. A spare slot stays
+# empty when the world has no relevant source for it.
+_HOOK_ORDER = {
+    "hexcrawl": ("creature", "war", "story", "trail", "rumour"),
+    "intrigue": ("story", "rumour", "war"),
+    "quest": ("story", "supplies", "war", "rumour"),
+    "voyage": ("market", "story", "rumour"),
+    "oneshot": ("story", "rumour", "creature"),
+}
+
+
+def _opening_hook(world: _World, starter: str, start: Mapping[str, Any],
+                  destination: Optional[Mapping[str, Any]], power: Optional[Mapping[str, Any]]) -> tuple:
+    town = start["name"]
+    if starter == "hexcrawl":
+        return (_say("Survey from {town}", town=town),
+                _say("Start the survey at {town}, then choose what to explore beyond the known ground.", town=town),
+                _say("The country beyond {town} is waiting to be mapped.", town=town), start)
+    if starter == "intrigue":
+        return (_say("Who speaks for {town}?", town=town),
+                _say("Make {town} the meeting place and decide whose backing the party needs.", town=town),
+                _say("Find an ally in {town}.", town=town), start)
+    if starter == "quest" and destination:
+        return (_say("The task leads to {town}", town=destination["name"]),
+                _say("Take the task from {start} to its destination at {town}, {km} km away.",
+                     start=town, town=destination["name"], km=round(world.km(start, destination))),
+                _say("The task starts in {town}.", town=town), destination)
+    if starter == "quest":
+        return (_say("A task in {town}", town=town),
+                _say("Choose where the task given in {town} will take the party.", town=town),
+                _say("The task starts in {town}.", town=town), start)
+    if starter == "voyage":
+        notes = (_say("Choose the crossing from {start} to the port of {town}.",
+                      start=town, town=destination["name"]) if destination
+                 else _say("The voyage leaves the port of {town}. Choose the destination.", town=town))
+        return (_say("Departure from {town}", town=town), notes,
+                _say("Arrange passage from {town}.", town=town), destination or start)
+    if power:
+        wonder = _plain(power.get("supernatural_phenomenon") or power.get("origin_legend") or power.get("kind"))
+        return (_say("One night near {place}", place=power["name"]),
+                _say("Start in {town}. Use what the world records about {place}: {wonder}.",
+                     town=town, place=power["name"], wonder=wonder),
+                _say("Something unusual is happening outside {town}.", town=town), power)
+    return (_say("One evening in {town}", town=town),
+            _say("Set the whole encounter in {town}. Choose what has brought everyone together.", town=town),
+            _say("What will happen tonight in {town}?", town=town), start)
+
+
+def _hook_link(place: Optional[Mapping[str, Any]]) -> List[Dict[str, str]]:
+    if not place:
+        return []
+    ident = place.get("link_id", f"cities:{place['id']}" if place.get("id") else "")
+    return [{"kind": place.get("link_kind", "place"), "id": ident, "label": place["name"]}] if ident else []
+
+
+def _hooks(world: _World, starter: str, start: Mapping[str, Any], realm: Optional[Mapping[str, Any]],
            destination: Optional[Mapping[str, Any]]) -> List[Dict[str, Any]]:
-    """Quests drawn from the world: its story hooks about the start (or any),
-    its wars, the creatures about the town and its places of power."""
+    """A beginning for this premise, then relevant facts from the saved world."""
     realm_name = str((realm or {}).get("name") or "")
-    names = {start["name"], realm_name} | ({destination["name"]} if destination else set())
-    hooks: List[Dict[str, Any]] = []
+    town = start["name"]
+    power = world.nearest(start, world.powers) if starter == "oneshot" else None
+    anchors = [row for row in (start, destination, power) if row is not None]
+    names = {row["name"].casefold() for row in anchors}
+    options = {"opening": _opening_hook(world, starter, start, destination, power)}
 
-    def add(title: str, notes: str, player_text: str, place: Optional[Mapping[str, Any]] = None) -> None:
-        if len(hooks) < MAX_HOOKS and title not in {row["title"] for row in hooks}:
-            hooks.append({"title": title[:160], "notes": notes[:2000], "player_text": player_text[:600],
-                          "place": place})
+    # A story belongs to the places it names. Use an existing town, power
+    # site or author pin when its saved location resolves unambiguously.
+    stories = []
+    for row in world.lore.get("story_hooks") or []:
+        if not isinstance(row, Mapping) or not row.get("title"):
+            continue
+        location = str(row.get("key_location") or "").casefold()
+        linked = [place for place in [*world.pins, *world.powers, *world.places]
+                  if place["name"].casefold() == location]
+        place = linked[0] if len(linked) == 1 else None
+        at_destination = bool(destination and destination["name"].casefold() == location)
+        if location in names:
+            # Generated capital politics are a better source for intrigue
+            # than for a voyage or for a task whose destination is elsewhere.
+            category = str(row.get("category") or "").casefold()
+            if (starter in ("quest", "voyage") and destination and not at_destination
+                    and category == "hearth and authority"):
+                continue
+            relevant = 0 if at_destination else 1
+        elif starter == "intrigue" and realm_name and location == realm_name.casefold():
+            relevant = 2
+        elif starter in ("hexcrawl", "oneshot") and place and world.km(start, place) <= 180:
+            relevant = 2
+        else:
+            continue
+        stories.append((relevant, row, place))
+    if stories:
+        _, story, place = min(stories, key=lambda row: row[0])
+        # The report, title and link belong to the GM. A player blurb never
+        # repeats details from a pin or an unpublished story record.
+        options["story"] = (_plain(story["title"]), _plain(story.get("synopsis")) + " (From the world's story hooks.)",
+                            _say("There is a story to follow up near {town}.", town=town), place)
 
-    stories = [row for row in world.lore.get("story_hooks") or [] if isinstance(row, Mapping) and row.get("title")]
-    stories.sort(key=lambda row: (row.get("key_location") not in names
-                                  and not any(name and name in str(row.get("synopsis")) for name in names)))
-    for story in stories[:1]:
-        place = next((row for row in world.places if row["name"] == story.get("key_location")), None)
-        add(_plain(story["title"]), _plain(story.get("synopsis")) + " (From the world's story hooks.)",
-            _say("Word is going round about {place}.", place=story.get("key_location") or start["name"]),
-            place)
-    # The author's own rumour tables (world/roll_tables.py) about the start.
+    scope_names = names | {realm_name.casefold()}
     for table in world.tables:
         scope = table.get("scope") or {}
-        if table.get("kind") == "rumours" and names & (set(scope.get("places") or []) | {scope.get("name")}):
+        scopes = {str(name).casefold() for name in [*(scope.get("places") or []), scope.get("name") or ""]}
+        if table.get("kind") == "rumours" and scope_names & scopes and table.get("entries"):
             rumour = max(table["entries"], key=lambda row: row["weight"])
-            add(_say("A rumour from {table}", table=table["title"]), rumour["text"], rumour["text"])
+            options["rumour"] = (_say("A rumour from {table}", table=table["title"]), rumour["text"],
+                                 _say("Listen for rumours in {town}.", town=town), start)
             break
     ours = world.facts.realm_of.get(start["id"])
-    for enemy in world.facts.enemies.get(ours) or []:
-        add(_say("War with {realm}", realm=world.facts.realms.get(enemy, enemy)),
-            _say("{ours} is at war with {theirs}; the living world moves the war on as the clock runs.",
-                 ours=realm_name or start["name"], theirs=world.facts.realms.get(enemy, enemy)),
-            _say("Soldiers on the roads, and talk of a war."))
-        break
+    enemy = next(iter(world.facts.enemies.get(ours) or []), None)
+    if enemy:
+        theirs = world.facts.realms.get(enemy, enemy)
+        options["war"] = (_say("War with {realm}", realm=theirs),
+                          _say("{ours} is at war with {theirs}; the living world moves the war on as the clock runs.",
+                               ours=realm_name or town, theirs=theirs),
+                          _say("Soldiers on the roads, and talk of a war."), start)
     for creature in world.facts.creatures:
-        if start["id"] in creature.get("towns") or []:
-            add(_say("The {creature} about {town}", creature=creature["name"], town=start["name"]),
+        if start["id"] in (creature.get("towns") or []):
+            options["creature"] = (
+                _say("The {creature} about {town}", creature=creature["name"], town=town),
                 _say("A {creature} (danger {danger}) ranges around {town} (from the world's bestiary).",
-                     creature=creature["name"], danger=creature["danger"], town=start["name"]),
-                _say("Herders about {town} are missing beasts.", town=start["name"]))
+                     creature=creature["name"], danger=creature["danger"], town=town),
+                _say("Look for signs of the creatures around {town}.", town=town), start)
             break
-    powers = [row for row in world.lore.get("places_of_power") or [] if isinstance(row, Mapping) and row.get("lat") is not None]
-    power = world.nearest(start, powers)
-    if power is not None:
-        add(_say("The rumour of {place}", place=power["name"]),
-            _say("Folk speak of {place}: {wonder}.", place=power["name"],
-                 wonder=_plain(power.get("supernatural_phenomenon") or power.get("origin_legend") or power.get("kind"))),
-            _say("An old tale about {place}, told in the taverns.", place=power["name"]))
-    # A world with too few of those: the next story hooks.
-    for story in stories[1:]:
-        add(_plain(story["title"]), _plain(story.get("synopsis")) + " (From the world's story hooks.)", "")
+    market = world.facts.markets.get(world.facts.market_of.get(start["id"]) or "")
+    if market and market["port"]:
+        options["market"] = (_say("Cargo from {market}", market=market["name"]),
+                             _say("The saved market at {market} trades by sea. Pick a cargo to take aboard.",
+                                  market=market["name"]),
+                             _say("Ask what cargo is waiting at the harbour."),
+                             world.facts.by_id.get(market["settlement"]))
+
+    if market:
+        options["supplies"] = (
+            _say("Resupply at {market}", market=market["name"]),
+            _say("The market at {market} serves {town}. Decide what to take for the journey.",
+                 market=market["name"], town=town),
+            _say("Check supplies before setting out."), world.facts.by_id.get(market["settlement"]))
+    if starter == "hexcrawl":
+        nearby = world.nearest(start, world.places)
+        if nearby:
+            options["trail"] = (
+                _say("A trail towards {town}", town=nearby["name"]),
+                _say("{town} is {km} km from {start}. Choose where the party looks for a way there.",
+                     town=nearby["name"], km=round(world.km(start, nearby)), start=town),
+                _say("Look for a way through the country around {town}.", town=town), nearby)
+
+    hooks = []
+    seen = set()
+    for key in ("opening", *_HOOK_ORDER[starter]):
+        if key not in options:
+            continue
+        title, notes, player_text, place = options[key]
+        if title not in seen:
+            hooks.append({"title": title[:160], "notes": notes[:2000], "player_text": player_text[:600],
+                          "place": place})
+            seen.add(title)
+        if len(hooks) == MAX_HOOKS:
+            break
     return hooks
 
 
@@ -321,7 +453,7 @@ def plan(world_dir: str, starter_id: Any, world: Optional[_World] = None) -> Dic
     realm = world.realm_of(start)
     realm_name = str((realm or {}).get("name") or start.get("realm") or "")
     destination = _destination(world, starter, start)
-    hooks = _hooks(world, start, realm, destination)
+    hooks = _hooks(world, starter["id"], start, realm, destination)
     secrets = _secrets(world, start, hooks)
     story = _story(starter, start, realm_name, world.biome(start), destination)
     day = _season_day(world, starter["season"], float(start["lat"]))
@@ -348,7 +480,7 @@ def plan(world_dir: str, starter_id: Any, world: Optional[_World] = None) -> Dic
     for hook in hooks:
         place = hook.get("place")
         cards.append({"lane": "lane_ideas", "kind": "quest", "title": str(hook["title"]), "body": str(hook["notes"]),
-                      "links": [{"kind": "place", "id": f"cities:{place['id']}", "label": place["name"]}] if place else []})
+                      "links": _hook_link(place)})
     from .campaign_board import empty as empty_board
     board = empty_board()
     board["cards"] = cards
@@ -378,7 +510,8 @@ def plan(world_dir: str, starter_id: Any, world: Optional[_World] = None) -> Dic
         },
         "tokens": [party],
         "quests": [{"title": str(hook["title"]), "notes": str(hook["notes"]), "player_text": str(hook["player_text"]),
-                    "player_visible": False, "feature_ids": [hook["place"]["id"]] if hook.get("place") else []}
+                    "player_visible": False, "feature_ids": [hook["place"]["id"]]
+                    if hook.get("place") and hook["place"].get("id") else []}
                    for hook in hooks],
         # The town alone: the session list already says "Session 1: ", and
         # the board card's "Session 1 at" read twice there.

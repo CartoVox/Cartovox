@@ -1406,6 +1406,10 @@ Invited testers received Delta V16 on 13 November 2026.
 
 ## Campaigns and the tabletop
 
+- Campaign starters offer different hooks for exploration, intrigue, a quest,
+  a voyage or a one-shot. They draw on the towns, stories and landmarks in the
+  saved world.
+
 - Campaign starters show the party’s starting town to players. A new
   hexcrawl opens the player map on the terrain revealed around that town.
 

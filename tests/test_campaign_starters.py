@@ -190,3 +190,44 @@ def test_every_builtin_starter_shares_its_town_without_sharing_secrets(world, st
     else:
         assert not fog["enabled"]
         assert not player_handout.visible(farther, campaign)
+
+
+def test_each_starter_opens_a_different_hook_from_saved_places(world):
+    plans = {kind: starters.plan(world, kind) for kind in starters.STARTER_IDS}
+    hooks = {kind: plan["preview"]["hooks"] for kind, plan in plans.items()}
+    assert hooks["hexcrawl"][0].startswith("Survey from Town ")
+    assert hooks["intrigue"][:2] == ["Who speaks for Town 1?", "The claim on Town 1"]
+    assert hooks["quest"][0] == "The task leads to Town 4"
+    departure = plans["voyage"]["preview"]["start"]["name"]
+    assert hooks["voyage"][0] == f"Departure from {departure}"
+    assert hooks["oneshot"][0] == "One night near The Weeping Stone"
+    assert len({titles[0] for titles in hooks.values()}) == len(plans)
+    assert all(not quest["player_visible"] for plan in plans.values()
+               for quest in plan["campaign"]["quests"])
+
+
+def test_a_local_hidden_pin_keeps_its_gm_link_and_stays_out_of_player_copy(world):
+    root = Path(world)
+    world_data = starters._World(world)
+    start = world_data.frontier()
+    pin = {"id": "kept-pin", "name": "The Hidden Stair", "lat": start["lat"],
+           "lon": start["lon"] + .001, "show_players": False}
+    (root / "overrides.json").write_text(json.dumps({"custom_pois": [pin]}), encoding="utf-8")
+    lore_path = root / "world_lore.json"
+    lore = json.loads(lore_path.read_text(encoding="utf-8"))
+    lore["story_hooks"] = [
+        {"title": "Find the sealed chamber", "synopsis": "A hidden archive lies below.",
+         "key_location": pin["name"]},
+        {"title": "An unplaced distant rumour", "synopsis": "Left as notes.",
+         "key_location": "Unknown"},
+    ]
+    lore_path.write_text(json.dumps(lore), encoding="utf-8")
+    plan = starters.plan(world, "hexcrawl")
+    campaign = plan["campaign"]
+    card = next(row for row in campaign["board"]["cards"] if row["title"] == "Find the sealed chamber")
+    assert card["links"] == [{"kind": "pin", "id": pin["id"], "label": pin["name"]}]
+    quest = next(row for row in campaign["quests"] if row["title"] == card["title"])
+    assert quest["feature_ids"] == [pin["id"]]
+    assert not quest["player_visible"]
+    assert pin["name"] not in quest["player_text"] and "hidden archive" not in quest["player_text"]
+    assert "An unplaced distant rumour" not in plan["preview"]["hooks"]
