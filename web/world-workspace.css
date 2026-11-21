@@ -2427,15 +2427,12 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 .render-task-commands .btn { height: auto; min-height: var(--control-h-sm); padding-block: 2px; white-space: normal; }
 .render-task-commands #btn-map-document-save { flex: none; white-space: nowrap; }
 .render-task-commands > p:empty { display: none; }
-/* History folds beside Undo, Redo and Save rather than on a row of its
-   own: on a 1180x720 window that row was a third of a layer list's room
-   once the preview stays in sight (fresh-eyes walk, Delta V16). */
-@media (min-width: 900px) {
-  .render-task-commands { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); }
-  .render-task-commands > :not(.btn-row, .render-history-steps) { grid-column: 1 / -1; }
-  .render-task-commands > .render-history-steps { grid-column: 2; grid-row: 1; margin: 0; }
-  .render-task-commands > .render-history-steps[open] { grid-column: 1 / -1; grid-row: auto; }
-}
+/* Closed History shares the command row, leaving the preview and task
+   contents in sight on short screens. Its open list spans the panel. */
+.render-task-commands { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); }
+.render-task-commands > :not(.btn-row, .render-history-steps) { grid-column: 1 / -1; }
+.render-task-commands > .render-history-steps { grid-column: 2; grid-row: 1; margin: 0; }
+.render-task-commands > .render-history-steps[open] { grid-column: 1 / -1; grid-row: auto; }
 /* On a phone the buttons are 40 px touch targets and the sheet can be as
    short as 271 px (390x720): the row keeps no padding of its own above or
    below them, and the task keeps a narrower margin, so Preview and Create
