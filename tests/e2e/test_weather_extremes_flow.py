@@ -75,6 +75,12 @@ def test_extreme_layers_read_at_the_pointer_and_the_year_lists_its_extremes(atla
     page.locator('#weather-year-layer').select_option('heatwave_days')
     expect(page.locator('#weather-year-log')).to_contain_text('Heatwave')
     if os.environ.get("ATLAS_FEATURE_BASELINES") == "1":
+        # The pointer reading and animated winds were exercised above.
+        # Record the named static layers with weather overlays switched off.
+        page.locator("#weather-year-wind").uncheck()
+        page.locator("#weather-year-storms-toggle").uncheck()
+        page.mouse.move(0, 0)
+        expect(page.locator("#weather-year-reading")).to_be_hidden()
         index = page.evaluate("""async () => {
           const steps = document.querySelector('#weather-year-steps').value;
           const response = await fetch('/api/worlds/world_professionalization/weather-year?steps=' + steps);
