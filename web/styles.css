@@ -3223,6 +3223,10 @@ input[type=range]::-moz-range-thumb {
      stage's fit-resolution backing. Give those two groups their own backing
      at close zoom, where the stage's pixels would be visibly magnified. */
   #map-viewport.is-close-zoom { --map-raster-depth: translateZ(0); }
+  /* The close-zoom tiles and ink already have their own backing. Promoting
+     their parent for a drag can cache the whole sheet at a softer scale and
+     leave that backing on screen when the hand is lifted. */
+  #map-viewport.is-close-zoom.is-panning > .map-canvas-container { will-change: auto; }
 }
 /* Zoomed in (map-interactions.js CLOSE_ZOOM), the plate's edges are
    mostly off screen and its shadow, a blur the size of the zoomed plate,

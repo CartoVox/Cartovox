@@ -136,7 +136,12 @@
         listen(surface, 'contextmenu', handleContextMenu);
         listen(win, 'keydown', event => trackSpace(event, true));
         listen(win, 'keyup', event => trackSpace(event, false));
-        listen(win, 'blur', () => { spaceDown = false; });
+        listen(win, 'blur', () => {
+          spaceDown = false;
+          // WebKit can hand the release to another window when this one
+          // loses focus. Flush the last movement and sharpen here too.
+          if (state.isPanning || state.zoomDrag) handleMouseUp();
+        });
         listen(win, 'mouseup', handleMouseUp);
         listen(win, 'mousemove', handleWindowMouseMove);
         listen(surface, 'wheel', handleWheel, { passive: false });

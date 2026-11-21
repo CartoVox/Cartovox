@@ -256,12 +256,15 @@ def test_wheel_ignores_interface_panels_then_zooms_about_the_pointer():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_drag_threshold_clamps_and_updates_one_shared_stage_transform():
+@pytest.mark.parametrize("finish", ["mouseup", "blur"])
+def test_drag_settles_after_release_or_window_blur(finish):
     result = _run("""
       const workspace={clampPan:()=>({x:7,y:9})};
       const geometry={geoRectInLayout:()=>({width:700,height:350})};
+      let settled=0;
       const controller=mapInteractions.create({document,window:windowTarget,state,
-        elements,mapWorkspace:workspace,mapGeometry:geometry});controller.init();
+        elements,mapWorkspace:workspace,mapGeometry:geometry,
+        scheduleAutoMapDetail:()=>{settled++;}});controller.init();
       const down=[...viewport.listeners.get('mousedown')][0];
       down({button:0,target:{closest:()=>({})},preventDefault(){}});
       const ignored=state.isPanning;
@@ -271,10 +274,11 @@ def test_drag_threshold_clamps_and_updates_one_shared_stage_transform():
       [...windowTarget.listeners.get('mousemove')][0]({clientX:108,clientY:106});
       const moved={dragged:state.mapWasDragged,pan:state.mapPan,
         transform:stage.style.transform,classOn:viewport.classes.has('is-panning')};
+      [...windowTarget.listeners.get(FINISH)][0]();
       [...windowTarget.listeners.get('mouseup')][0]();
-      process.stdout.write(JSON.stringify({ignored,prevented,moved,
+      process.stdout.write(JSON.stringify({ignored,prevented,moved,settled,
         stopped:state.isPanning,classOff:!viewport.classes.has('is-panning')}));
-    """)
+    """.replace("FINISH", json.dumps(finish)))
     assert result == {
         "ignored": False,
         "prevented": 1,
@@ -286,6 +290,7 @@ def test_drag_threshold_clamps_and_updates_one_shared_stage_transform():
         },
         "stopped": False,
         "classOff": True,
+        "settled": 1,
     }
 
 
