@@ -1977,7 +1977,7 @@ def _eased(points: np.ndarray, starts, counts) -> np.ndarray:
     return out
 
 
-def own_rivers(path: str, frame) -> Optional[List[Dict[str, Any]]]:
+def own_rivers(path: str, frame, *, region: bool = False) -> Optional[List[Dict[str, Any]]]:
     """A continent's or region's own reach graph (world/continent_hydrology
     ``reach_graph``) as lines in fractions of ``frame``, or None without
     one. Each carries its stroke weight and ``zoom``, the least zoom over
@@ -1986,7 +1986,7 @@ def own_rivers(path: str, frame) -> Optional[List[Dict[str, Any]]]:
     in as it is zoomed, as the World map's do. Each reach is eased along
     its cells (:func:`_eased`), its ends where they were, so a stream is
     drawn as a curve and not a stair of fine cells."""
-    from .river_display import drawn_lines
+    from .river_display import WINDOW_SPACING_PX, drawn_lines
     if not path or not os.path.isfile(path):
         return None
     names = ("points_km", "reach_start", "reach_count", "reach_order",
@@ -1999,8 +1999,10 @@ def own_rivers(path: str, frame) -> Optional[List[Dict[str, Any]]]:
                     arrays["reach_count"])
     whole_km_per_px = max(frame.w, frame.h) * float(frame.cell_km) / OVERLAY_VIEW_PX
     zoom = np.zeros(arrays["reach_start"].size)
-    for level in reversed(OWN_RIVER_ZOOMS):
-        zoom[drawn_lines(arrays, whole_km_per_px / level)] = level
+    levels = (0.25, 0.5, 0.75, *OWN_RIVER_ZOOMS) if region else OWN_RIVER_ZOOMS
+    spacing = WINDOW_SPACING_PX if region else None
+    for level in reversed(levels):
+        zoom[drawn_lines(arrays, whole_km_per_px / level, spacing_px=spacing)] = level
     fx = (points[:, 0] - frame.x_min_km) / (frame.cell_km * frame.w)
     fy = (frame.y_max_km - points[:, 1]) / (frame.cell_km * frame.h)
     rivers = []
@@ -2016,7 +2018,7 @@ def own_rivers(path: str, frame) -> Optional[List[Dict[str, Any]]]:
             "points": [[round(a, 5), round(b, 5)] for a, b in zip(fx[span].tolist(), fy[span].tolist())],
             "weight": round(float(np.clip(0.48 + 0.18 * max(int(order), 1) + 0.16 * np.log10(q + 1),
                                           0.62, 2.8)), 2),
-            "zoom": int(level),
+            "zoom": level if region else int(level),
         })
     return rivers
 

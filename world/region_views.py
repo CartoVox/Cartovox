@@ -1312,5 +1312,5 @@ def _own_rivers(world_dir: str, rid: str, level: str, steps: int, finest) -> Opt
     for step in range(steps - 1, -1, -1):
         path = reaches_path(world_dir, rid, level, step)
         if os.path.isfile(path):
-            return cv.own_rivers(path, finest)
+            return cv.own_rivers(path, finest, region=True)
     return None

@@ -233,7 +233,7 @@ def reaches_at(reaches: Iterable[Dict[str, Any]], km_per_px: float, *,
                          basin_km2=basin_threshold_km2(km_per_px), basins=basins)
 
 
-def drawn_lines(arrays: Dict[str, np.ndarray], km_per_px: float) -> np.ndarray:
+def drawn_lines(arrays: Dict[str, np.ndarray], km_per_px: float, *, spacing_px: Optional[float] = None) -> np.ndarray:
     """Which reaches of a frame's own reach graph (world/continent_hydrology
     ``reach_graph``) a drawing of ``km_per_px`` draws, by both thresholds.
 
@@ -258,7 +258,7 @@ def drawn_lines(arrays: Dict[str, np.ndarray], km_per_px: float) -> np.ndarray:
         for step in walk:
             basin[step] = largest
     least = basin_floor(basin, basin_threshold_km2(km_per_px))
-    return (drainage >= drawn_threshold_km2(km_per_px)) & (basin >= least)
+    return (drainage >= drawn_threshold_km2(km_per_px, spacing_px)) & (basin >= least)
 
 
 def through_hidden_lakes(reaches: Iterable[Dict[str, Any]], *, cell: float,

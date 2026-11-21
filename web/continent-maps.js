@@ -140,6 +140,9 @@
   });
   // A region's roads at its whole zoom: this share of their width and ink.
   const ROAD_FIT_WEIGHT = 0.55;
+  // Matches continent_views.OVERLAY_VIEW_PX, which assigns reach visibility.
+  const RIVER_REFERENCE_PX = 1400;
+  const REGION_ROAD_MIN_PX = 18;
   /* A continent's routes laid on its fine ground (phase C6,
      world/continent_peoples.py): the world's road ranks, its railways and
      sea lanes, all of them from the whole continent's view. */
@@ -4637,9 +4640,11 @@
       if (!lines) return;
       const zoom = Math.max(1, open.camera.scale / open.camera.fit);
       if (open.overlays.rivers) {
+        const framePixels = Math.max(open.info.frame.width, open.info.frame.height) * open.camera.scale;
+        const riverZoom = open.region ? framePixels / RIVER_REFERENCE_PX : zoom;
         ctx.strokeStyle = 'rgba(54, 118, 178, 0.9)';
         for (const river of lines.rivers) {
-          if (river.zoom && zoom < river.zoom) continue;
+          if (river.zoom && riverZoom < river.zoom) continue;
           ctx.lineWidth = Math.min(4, river.weight * (0.7 + 0.25 * Math.log2(zoom)));
           polyline(ctx, river.points, toScreen);
         }
@@ -4678,6 +4683,8 @@
         for (const road of lines.roads) {
           const style = ROAD_STYLES[road.rank] || ROAD_STYLES.track;
           if (zoom < style.zoom) continue;
+          const [left, top, right, bottom] = lineBox(road.points);
+          if (Math.hypot(right - left, bottom - top) * open.camera.scale < REGION_ROAD_MIN_PX) continue;
           ctx.lineWidth = style.width * weight;
           ctx.setLineDash(style.dash);
           polyline(ctx, road.points, toScreen);

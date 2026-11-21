@@ -196,6 +196,22 @@ def test_a_frames_own_reaches_are_drawn_by_both_thresholds():
     assert rd.drawn_lines(arrays, 0.0).all()
 
 
+def test_regional_reach_width_keeps_trunks_at_fit_and_adds_ordered_tributaries(tmp_path):
+    from world.continent_views import own_rivers
+
+    path = tmp_path / "reaches.npz"
+    np.savez(path, points_km=[[0, 400], [200, 200], [200, 200], [400, 0]],
+             reach_start=[0, 2], reach_count=[2, 2], reach_order=[1, 3],
+             reach_discharge_m3s=[3, 180], reach_drainage_km2=[50, 1300],
+             reach_downstream=[1, -1])
+    frame = SimpleNamespace(w=800, h=800, cell_km=0.5, x_min_km=0, y_max_km=400)
+    river, trunk = own_rivers(str(path), frame, region=True)
+    assert river["zoom"] > 0.5 > trunk["zoom"]
+    assert trunk["weight"] > river["weight"]
+    assert river["points"][-1] == trunk["points"][0]
+    assert all(row["zoom"] == 1 for row in own_rivers(str(path), frame))
+
+
 def test_a_tile_reveals_more_rivers_at_each_zoom_level(monkeypatch):
     from world import map_tiles
     # Four systems: the six-system minimum would admit them all.
