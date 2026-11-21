@@ -364,9 +364,28 @@ def test_hard_matches_sort_first_and_misses_show_actual_counts_from_the_search_s
     assert ('Must-have missed: Three continents measured 5 major continents; '
             'wanted exactly 3 major continents') in result['html']
     # A match meter in place of the red "1 check missed" stamp.
-    assert 'candidate-match is-partial' in result['html'] and 'Partial match' in result['html']
+    assert 'candidate-match is-partial' in result['html'] and 'Near miss' in result['html']
     assert 'check missed' not in result['html']
     assert 'from your description not applied' not in result['html']
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_card_uses_search_verdict_even_when_scored_checks_pass_or_are_absent():
+    match, miss, unchecked = (_candidate(seed, 90) for seed in (101, 102, 103))
+    miss["contract"]["passed"] = False
+    unchecked["contract"].update(passed=False, checks=[])
+    result = _run(f"""
+      const state={{candidateWorlds:{json.dumps([match, miss, unchecked])},
+        candidateCuration:{{}},compareSeeds:new Set(),candidateFilter:'all'}};
+      const controller=candidateResults.create({{document,state,elements,escapeHtml,
+        figure:()=>'',value:String,rounded:String,displayUnit:String}});
+      controller.init();
+      controller.render(state.candidateWorlds);
+      process.stdout.write(JSON.stringify(elements.seedGrid.innerHTML));
+    """)
+    assert result.count(">Matches your brief</span>") == 1
+    assert result.count(">Near miss</span>") == 2
+    assert 'aria-label="Near miss: 1 of 1 checks"' in result
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

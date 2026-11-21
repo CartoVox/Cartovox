@@ -952,8 +952,9 @@
         if (!scored.length) return null;
         const passed = scored.filter(check => check.passed).length;
         const share = passed / scored.length;
-        const words = passed === scored.length ? 'Matches your brief'
-          : share >= 0.5 ? 'Close match' : 'Partial match';
+        const nearMiss = contract?.passed === false;
+        const words = nearMiss ? t('Near miss')
+          : t(passed === scored.length ? 'Matches your brief' : share >= 0.5 ? 'Close match' : 'Partial match');
         // What the checks cannot measure is still the author's to judge.
         const judge = reviewCount(contract) || (contract?.fully_evaluated === false ? 1 : 0);
         return {
@@ -962,7 +963,7 @@
           total: scored.length,
           judge,
           words,
-          tone: passed === scored.length ? 'full' : share >= 0.5 ? 'close' : 'partial',
+          tone: nearMiss ? 'partial' : passed === scored.length ? 'full' : share >= 0.5 ? 'close' : 'partial',
           detail: fitSummary(contract).detail,
         };
       }
@@ -971,11 +972,11 @@
         const meter = matchMeter(contract);
         if (!meter) return '';
         const said = t('{words}: {passed} of {total} checks', {
-          words: t(meter.words), passed: meter.passed, total: meter.total });
+          words: meter.words, passed: meter.passed, total: meter.total });
         return `<span class="candidate-match is-${meter.tone}" style="--match:${
           Math.round(meter.share * 100)}%" role="img" aria-label="${escapeHtml(said)}"${
           meter.detail ? ` data-tip="${escapeHtml(meter.detail)}"` : ''}><span class="candidate-match-bar" aria-hidden="true"><i></i></span><span class="candidate-match-words">${
-          escapeHtml(t(meter.words))}</span>${meter.judge ? `<span class="candidate-match-judge">${
+          escapeHtml(meter.words)}</span>${meter.judge ? `<span class="candidate-match-judge">${
           escapeHtml(t('{count} to judge', { count: meter.judge }))}</span>` : ''}</span>`;
       }
 
@@ -989,7 +990,7 @@
           return null;
         }
         return {
-          text: missed.length ? (missed.length === 1 ? t('1 check missed')
+          text: contract.passed === false ? t('Near miss') : missed.length ? (missed.length === 1 ? t('1 check missed')
             : t('{count} checks missed', { count: missed.length }))
             : t('Requirements missed'),
           tone: contract.passed === false || missed.some(check => check.hard) ? 'failed' : 'review',

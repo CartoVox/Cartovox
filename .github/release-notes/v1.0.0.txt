@@ -243,6 +243,8 @@ Invited testers received Delta V16 on 13 November 2026.
   cold forest in the north. It flags requested straits and continent positions
   that the candidate search cannot guarantee.
 
+- Candidate cards identify the near misses counted in the search summary.
+
 - Box a candidate strait to compare the shortlist and selected build
   sizes. Trace the coast between cells and see whether water or land
   still crosses the selected box.
