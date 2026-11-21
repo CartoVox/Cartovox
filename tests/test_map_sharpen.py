@@ -1153,11 +1153,31 @@ def test_sharpen_parts_share_the_same_fractional_edge_at_deep_zoom():
         const scale = parseFloat(left.style.transform.slice('scale('.length));
         gaps.push((position(right)[0] - position(left)[0] - width * scale) * app.mapZoom);
       }
-      process.stdout.write(JSON.stringify({ gaps,
+      const gutter = parts.map(node => {
+        const frame = node.getAttribute('viewBox').split(' ').map(Number);
+        const [x, y, width, height] = frame;
+        const primary = node.children.find(child => child.tag === 'image');
+        const [column, row, count] = node.dataset.part.split(',').map(Number);
+        const actual = (node.sharpenRasterEdges || []).map(({strip, right, bottom}) => ({
+          right, bottom,
+          x: (Number(strip.getAttribute('x')) + Number(strip.getAttribute('width')) - x) / width,
+          y: (Number(strip.getAttribute('y')) + Number(strip.getAttribute('height')) - y) / height,
+        }));
+        return {primary: ['x', 'y', 'width', 'height'].map(name => Number(primary.getAttribute(name))),
+          frame, east: column + 1 < count, south: row + 1 < count, actual};
+      });
+      process.stdout.write(JSON.stringify({ gaps, gutter,
         origins: parts.map(node => [node.style.left, node.style.top, ...position(node)]) }));
     """)
     assert out["origins"] and all(row[:2] == ["0px", "0px"] for row in out["origins"])
     assert out["gaps"] and max(map(abs, out["gaps"])) < 1e-7, out["gaps"]
+    assert any(row["east"] and row["south"] for row in out["gutter"])
+    for row in out["gutter"]:
+        assert row["primary"] == row["frame"]
+        assert len(row["actual"]) == int(row["east"]) + int(row["south"]) + int(row["east"] and row["south"])
+        for strip in row["actual"]:
+            assert (strip["x"] > 1 if strip["right"] else strip["x"] == pytest.approx(1))
+            assert (strip["y"] > 1 if strip["bottom"] else strip["y"] == pytest.approx(1))
 
 
 @pytest.mark.skipif(NODE is None, reason="node is required for the map's policy")

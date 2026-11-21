@@ -1006,7 +1006,37 @@
        height] in the picture's pixels, or on a curved sheet a polygon of
        [x, y] points) keeps the lines to the tile's own ground: the picture
        runs under its neighbours, the lines stop. */
-    async function pictureSvg(href, width, height, lines, rivers, places = [], core = null, frame = null) {
+    function rasterEdgeBleed(svg, image, frame, part) {
+      const [column, row, count] = part;
+      const east = column + 1 < count, south = row + 1 < count;
+      if (!east && !south) return;
+      const [x, y, width, height] = frame;
+      const id = `map-sharpen-image-${++clipCount}`;
+      image.setAttribute('id', id);
+      const strips = [];
+      // Repeat the edge texel under the original raster's antialias fringe.
+      // The strip bites one raster pixel into the part so its edge blends
+      // with the image. Ink still uses the unmodified part frame.
+      for (const [right, bottom] of [[true, false], [false, true], [true, true]]) {
+        if ((right && !east) || (bottom && !south)) continue;
+        const strip = doc.createElementNS(SVG, 'svg');
+        const left = right ? x + width - 1 : x;
+        const top = bottom ? y + height - 1 : y;
+        strip.setAttribute('x', String(left));
+        strip.setAttribute('y', String(top));
+        strip.setAttribute('viewBox', `${left} ${top} ${right ? 1 : width} ${bottom ? 1 : height}`);
+        strip.setAttribute('preserveAspectRatio', 'none');
+        strip.setAttribute('overflow', 'hidden');
+        const copy = doc.createElementNS(SVG, 'use');
+        copy.setAttribute('href', `#${id}`);
+        strip.appendChild(copy);
+        svg.appendChild(strip);
+        strips.push({ strip, right, bottom });
+      }
+      svg.sharpenRasterEdges = strips;
+    }
+
+    async function pictureSvg(href, width, height, lines, rivers, places = [], core = null, frame = null, part = null) {
       const decoded = doc.createElement('img');
       decoded.src = href;
       if (decoded.decode) await decoded.decode().catch(() => {});
@@ -1021,6 +1051,7 @@
         ['width', String(w)], ['height', String(h)], ['preserveAspectRatio', 'none']]) {
         image.setAttribute(name, value);
       }
+      if (part && frame) rasterEdgeBleed(svg, image, frame, part);
       svg.appendChild(image);
       let ink = svg;
       if (Array.isArray(core?.[0])) {
@@ -1171,7 +1202,7 @@
       } else {
         const g = entry.geography;
         node = await pictureSvg(entry.url, Number(g.width) || 1, Number(g.height) || 1, g.paths, rivers,
-          [], coreBox(entry), entry.partBox || null);
+          [], coreBox(entry), entry.partBox || null, entry.part);
       }
       node.setAttribute('class', 'map-sharpen-plate is-entering');
       node.dataset.source = entry.source;
@@ -1211,7 +1242,8 @@
       const limit = LAYOUT_LIMIT / Math.max(width, height);
       const target = Math.min(zoom, limit);
       const laid = item.zoom || 0;
-      const box = `${left},${top},${width},${height}`;
+      const dpr = win.devicePixelRatio || 1;
+      const box = `${left},${top},${width},${height},${dpr}`;
       if (!exact && laid && item.box === box && Math.max(target / laid, laid / target) < RELAYOUT) return;
       if (laid === target && item.box === box) return;
       item.zoom = target;
@@ -1224,6 +1256,15 @@
       if (entry.part) Object.assign(style, { left: '0px', top: '0px',
         translate: `${left}px ${top}px` });
       Object.assign(item.node.style, style);
+      if (item.node.sharpenRasterEdges) {
+        const [, , w, h] = entry.partBox;
+        const bleedX = 2 * w / (width * zoom * dpr);
+        const bleedY = 2 * h / (height * zoom * dpr);
+        for (const { strip, right, bottom } of item.node.sharpenRasterEdges) {
+          strip.setAttribute('width', String(right ? 1 + bleedX : w));
+          strip.setAttribute('height', String(bottom ? 1 + bleedY : h));
+        }
+      }
       if (item.labels) {
         Object.assign(item.labels.style, style);
         fitLabels(item.labels, (Number(entry.geography.width) || 1) / (width * target));
