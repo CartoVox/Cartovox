@@ -61,6 +61,12 @@ def bundled_payload(internal: Path, *, linux_qt: bool = False) -> Path:
     shutil.copytree(ROOT / "assets" / "icc", internal / "assets" / "icc", dirs_exist_ok=True)
     for name in ("EULA.md", "THIRD-PARTY-NOTICES.md"):
         shutil.copy2(ROOT / name, internal / name)
+    crypto = internal / "cryptography-50.0.2.dist-info"
+    licences = crypto / "licenses"
+    licences.mkdir(parents=True)
+    (crypto / "METADATA").write_text("Name: cryptography\nVersion: 50.0.2\n")
+    (licences / "LICENSE.APACHE").write_text("Fixture Apache licence\n")
+    (licences / "LICENSE.BSD").write_text("Fixture BSD licence\n")
     if linux_qt:
         (internal / "PySide6").mkdir()
         shutil.copytree(

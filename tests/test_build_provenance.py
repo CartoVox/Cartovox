@@ -186,8 +186,9 @@ def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
     assert any(line.startswith("pypdf")
                for line in runtime_requirements.splitlines())
     assert ("pypdf", "runtime") in provenance.DEPENDENCIES
+    assert ("cryptography", "runtime") in provenance.DEPENDENCIES
     for dependency in (
-        "matplotlib", "numpy", "Pillow", "pypdf", "pywebview",
+        "matplotlib", "numpy", "Pillow", "pypdf", "pywebview", "cryptography",
         "PyInstaller", "PySide6", "PySide6-Addons",
         "PySide6-Essentials", "PySide6-WebEngine", "PySide6-Pdf", "shiboken6",
     ):
@@ -222,12 +223,9 @@ def test_release_dependencies_and_provenance_are_reviewable_repo_contracts():
     installing = (root / "docs/reference/installing.md").read_text()
     assert "never updated silently" in installing
     assert "urgent security fix" in installing
-    # The user-facing half of the same promise stays in the README. It used to
-    # be that CartoVox reported updates and never applied one itself; retiring
-    # the poll made it stronger rather than weaker, so what is pinned is the
-    # stronger claim -- the application reaches the network for nothing at all.
-    assert "no network request of its own" in readme
-    assert "does not check for" in readme
+    # The README states the one automatic request and the author's control.
+    assert "It only checks for new versions" in readme
+    assert "you can turn that off" in readme
 
 
 @pytest.mark.parametrize("fields,expected", [

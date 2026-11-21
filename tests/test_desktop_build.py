@@ -1131,6 +1131,9 @@ def test_an_artifact_that_dropped_a_bundled_file_is_refused(tmp_path, monkeypatc
     with pytest.raises(VerificationError, match="licence"):
         verification_run("macos", tmp_path / "licence", monkeypatch,
                          damage=drop("EULA.md"))
+    with pytest.raises(VerificationError, match="cryptography's LICENSE.BSD"):
+        verification_run("portable", tmp_path / "update-licence", monkeypatch,
+                         damage=drop("cryptography-50.0.2.dist-info/licenses/LICENSE.BSD"))
     with pytest.raises(VerificationError, match="build-record.json"):
         verification_run("linux", tmp_path / "provenance", monkeypatch,
                          damage=drop("build-provenance/build-record.json"))
