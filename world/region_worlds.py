@@ -302,7 +302,7 @@ def clean_choices(raw: Any) -> Dict[str, str]:
     for key, value in raw.items():
         if key == "planet" or value in (None, "", "any"):
             continue
-        if key not in REGION_CHOICES or value not in REGION_CHOICES[key]:
+        if not isinstance(value, str) or value not in REGION_CHOICES.get(key, {}):
             raise RegionWorldError(f"Choose one of the offered options for {key}")
         out[key] = str(value)
     return out
@@ -573,7 +573,7 @@ def clean_planet(raw: Any) -> Optional[str]:
     choices = raw.get("planet") if isinstance(raw, Mapping) else None
     if choices in (None, "", "any", "earthlike"):
         return None
-    if choices not in {row["id"] for row in planet_choices()}:
+    if not isinstance(choices, str) or choices not in {row["id"] for row in planet_choices()}:
         raise RegionWorldError("Choose one of the offered planets")
     return str(choices)
 
