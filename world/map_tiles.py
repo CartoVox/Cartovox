@@ -70,7 +70,8 @@ BLEED = 2
 #: 23: Natural colour shore ink and traced language-family boundaries.
 #: 24: subpixel coverage of shelf and reef class edges.
 #: 25: local signed contours and circular tile sampling for marine biome classes.
-VERSION = 26
+#: 27: signed elevation shore contours and saved dry hollows tinted in native relief.
+VERSION = 27
 #: Tile pixels per device pixel the map shows a level at. The map takes the
 #: first level with at least the screen's device pixels (web/map-tiles.js),
 #: so a level is shown at one to two of its pixels a device pixel, about 1.5
@@ -293,8 +294,12 @@ def _source(world_dir: str, stamp: str, need_river_courses: bool = True):
     # Crisp coasts and lakes (VERSION 6): a smoothed sign for each edge,
     # each side's own heights, the author's drawn edges.
     from .sea_basins import land_heights
-    coast_cells = land_heights(source) > 0
-    source.coast_sign = _sign_field(coast_cells)
+    shore_heights = land_heights(source)
+    coast_cells = shore_heights > 0
+    source.coast_sign = _coastline.elevation_sign_field(shore_heights)
+    with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+        source.below_datum = ((source.elevation < 0) & data["land"].astype(bool)
+                              if "land" in data.files else np.zeros_like(coast_cells))
     source.shelf_reach = _shelf_reach(coast_cells)
     source.lake_sign = _sign_field(source.displayed.lake)
     source.saved_lake_sign = _sign_field(source.lake)
@@ -771,6 +776,44 @@ def _drawn_edges(shore, source, bounds, halo, scale, sx, sy):
                 signed = -signed
             shore[window] = np.where(use, np.clip(signed, -1.0, 1.0), shore[window])
     return shore
+
+
+def _hollow_coverage(field, sx, sy):
+    """Fade the tint within the actual saved depressions, never outside them."""
+    height, width = field.shape
+    sx, sy = np.broadcast_arrays(sx, sy)
+    col = np.floor(sx + 0.5).astype(np.int64)
+    row = np.floor(sy + 0.5).astype(np.int64)
+    owned = field[np.clip(row, 0, height - 1), col % width]
+    if not np.any(owned):
+        return None
+    x, y, col, row = sx[owned], sy[owned], col[owned], row[owned]
+    dx, dy = x - col, y - row
+    col, row = col % width, np.clip(row, 0, height - 1)
+    edge = np.ones(dx.shape, dtype=np.float32)
+    for ox, oy in ((-1, 0), (0, -1), (1, 0), (0, 1)):
+        neighbour = field[np.clip(row + oy, 0, height - 1), (col + ox) % width]
+        edge = np.minimum(edge, np.where(neighbour, 1.0, (0.5 - dx * ox - dy * oy) * 4.0))
+    # Bicubic coverage rounds the corners. The inner fade also keeps its
+    # transition continuous across an edge where the adjacent cell is dry
+    # ground above the datum.
+    coverage = np.clip(_coastline.sample_cubic(field, x, y), 0.0, 1.0)
+    coverage = np.minimum(np.clip(edge, 0.0, 1.0), coverage)
+    result = np.zeros(sx.shape, dtype=np.float32)
+    result[owned] = coverage * coverage * (3.0 - 2.0 * coverage)
+    return result
+
+
+def _tint_hollow_coverage(image, coverage, style):
+    from .map_appearance import band_ramp_stops, below_sea_land_colour, ramp_stops, tint_steps
+
+    stops = band_ramp_stops(style)[0] if tint_steps(style) else ramp_stops(style)[0]
+    delta = below_sea_land_colour(stops) - np.asarray(stops[0][1], dtype=np.float32)[:3]
+    rgb = np.asarray(image.convert("RGB"), dtype=np.float32)
+    # Keep the relief beneath the tint: the legend's same ochre cast at
+    # one third strength instead of a separate opaque band.
+    rgb += (coverage * (1.0 / 3.0))[..., None] * delta
+    return Image.fromarray(np.clip(np.rint(rgb), 0, 255).astype(np.uint8), "RGB")
 
 
 def _within_cells(values, field, sx, sy):
@@ -1636,6 +1679,18 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
         # map's (world/relief_light.py), on every terrain view alike.
         cfg = source.cfg if satellite_look else replace(source.cfg, hillshade_exaggeration=0.0)
         terrain = z if sea_tone is None else np.where(shown, z, sea_tone)
+        colour_terrain = terrain
+        hollow = None
+        if not satellite_look:
+            colour_terrain = np.where(land, np.maximum(terrain, 0.0), terrain)
+            hollow = _hollow_coverage(source.below_datum, sx, sy)
+            if hollow is not None:
+                dry = land & ~displayed.lake & ~lake & ~displayed.salt_pan & ~hydro.salt_pan
+                if built is not None:
+                    dry &= ~built
+                if ice is not None:
+                    dry &= ice <= 0
+                hollow = np.where(dry, hollow, 0.0)
         classes = classes_of(biome_px)
         canopy = continuous(source.canopy)
         light = None
@@ -1649,16 +1704,18 @@ def _draw(source, view: str, bounds: dict, options: dict, *, reuse_raster=None):
             footprint = fingerprint((VERSION, app_revision(), PIL_VERSION, np.__version__, bounds,
                                      options, source.columns, source.rows,
                                      source.radius_km, replace(cfg, out_dir=''), style, shallows,
-                                     terrain, land, lake, hydro.salt_pan, hydro.displayed_delta_fan,
+                                     colour_terrain, hollow, land, lake, hydro.salt_pan, hydro.displayed_delta_fan,
                                      vars(displayed), classes, canopy,
                                      ground, ice, grid.terrain_slopes, light))
             kept_png = reuse_raster(footprint)
         if kept_png is None:
-            image = render_relief(grid, cfg, terrain, land, hydro, None,
+            image = render_relief(grid, cfg, colour_terrain, land, hydro, None,
                                   map_style=style, shallows=shallows,
                                   biome_id=classes, canopy=canopy, ground_surface=ground,
                                   draw_geography=False, ice_thickness=ice,
                                   satellite=satellite)
+            if hollow is not None:
+                image = _tint_hollow_coverage(image, hollow, style)
             # The Satellite look keeps its own sun and takes the shared light's
             # valleys and basins.
             image = _lit(image, source, grid, continuous, land, shown_lakes > 0, shallows,

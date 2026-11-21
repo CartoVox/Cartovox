@@ -338,6 +338,40 @@ def test_cache_cannot_follow_a_symlink_outside_world(world, tmp_path):
         map_tiles.render_tile(str(world), "relief", 0, 0, 0)
 
 
+def test_negative_land_tint_stays_on_its_saved_cells_at_deep_zoom():
+    field = np.zeros((5, 8), dtype=bool)
+    field[2, 3] = True
+    sx, sy = np.meshgrid(np.linspace(2.4, 3.6, 241), np.linspace(1.4, 2.6, 241))
+    coverage = map_tiles._hollow_coverage(field, sx, sy)
+    owned = (abs(sx - 3.0) < 0.5) & (abs(sy - 2.0) < 0.5)
+    assert np.all(coverage[~owned] == 0.0)
+    assert coverage[120, 120] == 1.0
+    assert coverage[120, 198] > coverage[120, 218] > coverage[120, 220] == 0.0
+    assert coverage[170, 170] < coverage[120, 170]
+    np.testing.assert_allclose(coverage, map_tiles._hollow_coverage(field, sx + 8, sy), atol=1e-6)
+    tint = map_tiles._tint_hollow_coverage(Image.new("RGB", sx.shape[::-1], (127, 159, 128)),
+                                           coverage, "natural")
+    a = np.asarray(tint).astype(int)
+    assert np.all(a[~owned] == (127, 159, 128))
+    assert 0 < np.abs(a[120, 120] - (127, 159, 128)).max() < 24
+
+
+def test_bicubic_native_coast_reads_elevation_without_moving_saved_centres():
+    from world import coastline
+
+    z = np.empty((7, 8), dtype=np.float32)
+    z[:, :4], z[:, 4:] = -300, 300
+    z[:3, 3:5] = (-2000, 20)
+    z[4:, 3:5] = (-20, 2000)
+    sign = coastline.elevation_sign_field(z)
+    assert np.array_equal(sign > 0, z > 0)
+    xs = np.linspace(3.0, 4.0, 601)
+    edges = [xs[np.flatnonzero(coastline.sample_cubic(sign, xs, np.full(xs.shape, row)) > 0)[0]]
+             for row in (1, 3, 5)]
+    assert edges[0] > edges[1] > edges[2]
+    assert max(abs(edge - 3.5) for edge in edges) < 0.2
+
+
 def test_visible_tiles_cover_retina_demand_and_wrap_the_seam():
     module = Path(__file__).parents[1] / "web/map-tiles.js"
     result = subprocess.run(["node", "-e", f"""

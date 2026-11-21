@@ -114,6 +114,21 @@ def sign_field(cells: np.ndarray, wrap: bool = True) -> np.ndarray:
                     np.minimum(sign, -SIGN_MARGIN)).astype(np.float32)
 
 
+def elevation_sign_field(heights: np.ndarray, *, wrap: bool = True) -> np.ndarray:
+    """A bounded signed elevation for an interpolated native shoreline.
+
+    Extreme depth next to a low headland must not pull the shore to its
+    centre. Compress elevations before interpolation, retain some of the
+    original height contrast, and anchor every saved centre to its side.
+    """
+    heights = np.asarray(heights, dtype=np.float32)
+    land = heights > 0
+    magnitude = np.abs(heights)
+    balance = 0.65 + 0.7 * magnitude / (magnitude + 250.0)
+    terrain = np.where(land, balance, -balance)
+    return (0.55 * sign_field(land, wrap=wrap) + 0.45 * terrain).astype(np.float32)
+
+
 def _lattice_hash(ix: np.ndarray, iy: np.ndarray, salt: int) -> np.ndarray:
     """A number in [-1, 1) for each integer lattice point and salt."""
     x = np.asarray(ix, dtype=np.int64).astype(np.uint64)
