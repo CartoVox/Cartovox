@@ -5,6 +5,7 @@ import shutil
 import zipfile
 
 import pytest
+from browser_helpers import search_entry
 from test_standalone_scene_flow import navigating, open_scene_sections, studio_frame
 
 pytestmark = pytest.mark.e2e
@@ -21,7 +22,7 @@ def test_scenes_tab_keeps_the_world_open_behind_it(atlas_page):
     page.evaluate("selectMapView('biomes')")
     world_url = page.url
     assert page.locator('#world-scenes').inner_text().strip() == 'Scene maps'
-    page.get_by_role('button', name='Open search', exact=True).click()
+    search_entry(page).click()
     page.get_by_role('combobox', name='Search commands', exact=True).fill('encounter')
     page.get_by_role('option').filter(has=page.get_by_text('World · Scene maps', exact=True)).click()
     scene = studio_frame(atlas_page)
@@ -59,7 +60,7 @@ def test_scenes_tab_keeps_the_world_open_behind_it(atlas_page):
     page.locator('#tab-archive.active').wait_for()
     assert page.url == world_url
 
-    page.get_by_role('button', name='Open search', exact=True).click()
+    search_entry(page).click()
     page.get_by_role('combobox', name='Search commands', exact=True).fill('narrative scenes')
     page.get_by_role('option').filter(has=page.get_by_text('Write · Manuscript', exact=True)).click()
     page.locator('#tab-manuscript.active').wait_for()
