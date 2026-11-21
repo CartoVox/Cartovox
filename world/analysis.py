@@ -6,6 +6,7 @@ the world dossier reports: continent areas, mountain-range lengths, river
 lengths, desert extents, island inventories and climate-zone budgets.
 """
 
+from collections.abc import Mapping
 import functools
 import hashlib
 import threading
@@ -82,6 +83,14 @@ def cells_by_label(labels):
     cells = np.argsort(flat, kind="stable")
     values, starts = np.unique(flat[cells], return_index=True)
     return values, cells, np.r_[starts, flat.size]
+
+
+def landmasses_by_area(rows):
+    """Saved landmasses, largest first, with their original one-based IDs."""
+    return sorted(((index, row) for index, row in enumerate(rows, 1)
+                   if isinstance(row, Mapping)),
+                  key=lambda item: float(item[1].get("area_km2") or 0.0),
+                  reverse=True)
 
 
 def landmass_counts(areas_km2):

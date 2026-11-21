@@ -154,7 +154,8 @@ def _summary_facts(world_dir: str, shared: bool = False) -> Dict[str, Any]:
     if isinstance(summary.get("landmasses"), list):
         from .analysis import (CONTINENT_MIN_AREA_KM2, ISLAND_MIN_AREA_KM2,
                                LANDMASS_LIST_MIN_AREA_KM2, landmass_counts,
-                               listed_island_count)
+                               landmasses_by_area, listed_island_count)
+        landmasses = [row for _, row in landmasses_by_area(landmasses)]
         continents = [item for item in landmasses
                       if item.get("area_km2", 0) >= CONTINENT_MIN_AREA_KM2]
         # The saved list runs down to 8,000 km² so small islands can be named;

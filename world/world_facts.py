@@ -35,7 +35,8 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 
-from .analysis import CONTINENT_MIN_AREA_KM2, ISLAND_MIN_AREA_KM2, LANDMASS_LIST_MIN_AREA_KM2
+from .analysis import (CONTINENT_MIN_AREA_KM2, ISLAND_MIN_AREA_KM2,
+                       LANDMASS_LIST_MIN_AREA_KM2, landmasses_by_area)
 from .manifest import load_manifest, read_json
 from .ui_text import Figure, Joined, Text
 
@@ -453,9 +454,8 @@ def _land_section(world: _World, timing: Dict[str, float]) -> Dict[str, Any]:
 
     landmasses = []
     continents = world.names.get("continents") or {}
-    for index, row in enumerate(world.summary.get("landmasses") or [], 1):
-        if not isinstance(row, Mapping) or len(landmasses) >= LANDMASS_ROWS:
-            continue
+    ranked_landmasses = landmasses_by_area(world.summary.get("landmasses") or [])
+    for index, row in ranked_landmasses[:LANDMASS_ROWS]:
         found = continents.get(f"L{index}")
         name = str(found) if found else Text("Island {number}", number=index)
         lat, lon = _parse_coord(row.get("centroid"))

@@ -145,3 +145,36 @@ def test_ready_library_cards_and_world_heads_offer_a_saved_opening_picture(libra
     assert manager.list_worlds()[0]["opening_picture"] == picture
     (library / "01_relief.png").unlink()
     assert "opening_picture" not in _detail(library, {"part": ["head"]})
+
+
+def test_saved_landmass_area_agrees_between_library_planet_and_world_facts(library):
+    from world.world_facts import _World, world_facts
+
+    summary_path = library / "world_summary.json"
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    land_area = _World(str(library)).land_km2
+    largest = land_area * 0.22
+    summary.setdefault("planet", {})["land_area_km2"] = land_area
+    # Imported or renumbered worlds may preserve a meaningful list order
+    # independent of the geological components' area ranks.
+    summary["landmasses"] = [
+        {"rank": 1, "label": 8, "area_km2": 1_750_000},
+        {"rank": 2, "label": 1, "area_km2": largest},
+    ]
+    summary["names"]["continents"] = {"L1": "Small Isle", "L2": "Wide Land"}
+    atomic_write_json(str(summary_path), summary)
+    manager.rebuild_index()
+
+    record = manager.get_world(library.name)
+    assert record["stats"]["total_land_mkm2"] == round(land_area / 1e6, 2)
+    assert record["stats"]["largest_continent_mkm2"] == round(largest / 1e6, 2)
+    assert record["stats"]["top_continents_mkm2"] == [round(largest / 1e6, 2)]
+    facts = world_facts(str(library))
+    land = next(section for section in facts["sections"] if section["key"] == "land")
+    rows = next(table["rows"] for table in land["tables"] if table["key"] == "landmasses")
+    assert rows[0]["name"] == "Wide Land"
+    assert rows[0]["share"] == 22.0
+    assert rows[0]["area_km2"] == round(largest)
+    assert any(row["name"] == "Wide Land" and row["value"] == round(largest)
+               for row in land["highlights"])
+    assert [row["label"] for row in record["summary"]["landmasses"]] == [8, 1]

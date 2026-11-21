@@ -400,11 +400,11 @@ def run_generation(handle: JobHandle, spec: GenerationSpec) -> None:
 
         # Archive the FULL run's real measurements, not a low-res preview.
         p = stats.get("planet", {})
-        landmasses = stats.get("landmasses", [])
-        conts = [lm for lm in landmasses if lm.get("area_km2", 0) >= 2.0e6]
+        from .analysis import CONTINENT_MIN_AREA_KM2, landmass_counts, landmasses_by_area
+        landmasses = [row for _, row in landmasses_by_area(stats.get("landmasses", []))]
+        conts = [lm for lm in landmasses if lm.get("area_km2", 0) >= CONTINENT_MIN_AREA_KM2]
         # Counted as the Library counts them (world/manager.py): an island
         # from 40,000 km², not every row of the 8,000 km² landmass list.
-        from .analysis import landmass_counts
         reg_stats = {
             "continent_count": len(conts),
             "island_count": landmass_counts(
