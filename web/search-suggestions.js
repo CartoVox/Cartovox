@@ -135,6 +135,11 @@
       if (bypass) return;
       const button = event.target?.closest?.(TRIGGERS);
       if (!button) return;
+      if (context.openRequiredPurpose?.()) {
+        event.preventDefault?.();
+        event.stopImmediatePropagation?.();
+        return;
+      }
       if (held(button)) {
         // A press on a held search (aria-disabled keeps it pressable) waits
         // for it; a running search is the one already asked for.

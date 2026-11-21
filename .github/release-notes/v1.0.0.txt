@@ -246,6 +246,7 @@ Invited testers received Delta V16 on 13 November 2026.
 - Candidate cards identify the near misses counted in the search summary.
 - The last generated recipe takes the completed world's name. Before it is
   named, the recipe says which world shape it started from.
+- Search candidates opens the purpose chooser if you have not answered it yet.
 
 - Box a candidate strait to compare the shortlist and selected build
   sizes. Trace the coast between cells and see whether water or land

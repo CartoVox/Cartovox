@@ -23,7 +23,7 @@ NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 
 
-def _run(script, waiting=False, scanning=False):
+def _run(script, waiting=False, scanning=False, purpose_missing=False):
     module = (ROOT / "web" / "search-suggestions.js").as_posix()
     source = textwrap.dedent("""
         const api = require(%s);
@@ -56,18 +56,25 @@ def _run(script, waiting=False, scanning=False):
         };
         let waiting = %s;
         let scanning = %s;
+        let purposeMissing = %s;
         const brief = {
           readingPending: () => waiting,
           liveBusy: () => false,
           settled: async () => { log.push('settled'); waiting = false; return true; },
         };
         const controller = api.create({document, brief: () => brief,
-          scanning: () => scanning}).init();
+          scanning: () => scanning,
+          openRequiredPurpose: () => {
+            if (!purposeMissing) return false;
+            log.push('opened purpose');
+            return true;
+          }}).init();
         const settle = () => new Promise(resolve => setTimeout(resolve, 0));
         (async () => {
           %s
         })().catch(error => { console.error(error); process.exit(1); });
-    """) % (json.dumps(module), json.dumps(waiting), json.dumps(scanning), script)
+    """) % (json.dumps(module), json.dumps(waiting), json.dumps(scanning),
+             json.dumps(purpose_missing), script)
     result = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=60)
     if result.returncode != 0:
         raise AssertionError(result.stderr.strip() or "node failed")
@@ -83,6 +90,19 @@ def test_search_candidates_on_describe_starts_the_search_in_one_press():
     # The step opens as it always did, the reading settles, and the
     # Candidates step's own search runs: no idle "Ready to search" grid.
     assert log == ["clicked btn-create-to-candidates", "settled", "clicked btn-roll-batch"]
+
+
+def test_search_opens_purpose_instead_of_navigating_or_queuing_until_answered():
+    log = _run("""
+      nodes['btn-create-to-candidates'].click();
+      await settle();
+      purposeMissing = false;
+      nodes['btn-create-to-candidates'].click();
+      await settle();
+      console.log(JSON.stringify(log));
+    """, purpose_missing=True)
+    assert log == ["opened purpose", "held btn-create-to-candidates",
+                   "clicked btn-create-to-candidates", "settled", "clicked btn-roll-batch"]
 
 
 def test_a_search_started_inside_the_reading_delay_waits_for_it():

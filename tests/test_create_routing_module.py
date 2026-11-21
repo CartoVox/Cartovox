@@ -98,6 +98,25 @@ def _run(script):
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_search_opens_the_generate_purpose_with_focus_and_respects_skip():
+    result = _run("""
+      const controller=routingModule.create(base);
+      controller.route.catalog={};
+      let focused=false;
+      nodes['create-start-choices'].querySelector=()=>({focus:()=>focused=true});
+      const open=controller.openSearchPurpose();
+      const question=nodes['create-start-question'].textContent;
+      const stage=nodes['create-start'].dataset.createQuestion;
+      const chosen=nodes['tab-explorer'].dataset.createAskingPath;
+      controller.skipCreateRoute();
+      const skipped=controller.openSearchPurpose();
+      process.stdout.write(JSON.stringify({open,question,stage,chosen,focused,skipped}));
+    """)
+    assert result == {"open": True, "question": "What for?", "stage": "purpose",
+                      "chosen": "generate", "focused": True, "skipped": False}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_setup_guide_waits_for_the_route_to_make_it_available():
     result = _run("""
       const controller=routingModule.create(base);

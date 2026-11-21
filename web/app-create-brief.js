@@ -313,6 +313,7 @@
             document,
             brief: () => services.worldBriefDomain,
             scanning: () => Boolean(state.isScanning),
+            openRequiredPurpose: () => services.createRoutingDomain.openSearchPurpose(),
             // A search pressed while its button is held starts by itself
             // once it is free; the author is told so, with the reason.
             // (announceInteraction says its words from the catalog.)

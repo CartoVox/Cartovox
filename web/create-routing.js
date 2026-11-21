@@ -345,6 +345,15 @@
         renderCreateRoute();
       }
 
+      function openSearchPurpose() {
+        if (route.purpose || !route.catalog) return false;
+        const transition = workflow.chooseRoute({ ...route, stage: 'path' }, 'generate');
+        Object.assign(route, transition.state);
+        renderCreateRoute();
+        createRouteElements().choices?.querySelector('button')?.focus();
+        return true;
+      }
+
       function skipCreateRoute() {
         Object.assign(route, workflow.skipRoute());
         saveRoute({ path: route.path, purpose: route.purpose });
@@ -436,6 +445,7 @@
         chooseRoute,
         renderSkippedRoute,
         openCreateRouteChooser,
+        openSearchPurpose,
         skipCreateRoute,
         setupCreateRoute,
         dispose,
