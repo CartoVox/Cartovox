@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from world.manifest import load_manifest
 from test_sculpt_protection_flow import open_sculpt, place
+from test_sculpt_straight_polygon_flow import _at, _click, _frame
 
 pytestmark=pytest.mark.e2e
 
@@ -279,31 +280,21 @@ def test_a_polygon_region_is_drawn_corner_by_corner_and_kept_exactly(atlas_page)
     page.get_by_label('Sculpt tool', exact=True).select_option('region')
     page.locator('#editor-region-shape').select_option('polygon')
     assert 'click the first again' in page.locator('#editor-region-hint').inner_text()
-    # The map stands beside the docked Sculpt column (below it on compact
-    # windows), so every corner is drawn with the controls still open.
-    target = page.locator('#active-map-img')
-    target.scroll_into_view_if_needed()
-    box = target.bounding_box()
-    at = lambda fx, fy: (box['x'] + box['width'] * fx, box['y'] + box['height'] * fy)
-
-    def click(point):
-        hit = page.evaluate("""([x, y]) => {
-          const el = document.elementFromPoint(x, y);
-          return el?.closest('#map-container') ? '' : `${el?.tagName}#${el?.id}.${el?.className}`;
-        }""", list(point))
-        assert not hit, f'{hit} covers the map at {point}'
-        page.mouse.click(*point)
-
-    for fx, fy in [(.40, .40), (.60, .38), (.62, .55), (.50, .52)]:
-        click(at(fx, fy))
+    # Compact windows contain-fit the map inside a shallow image box.
+    page.locator('#active-map-img').scroll_into_view_if_needed()
+    frame = _frame(page)
+    first = _at(frame, .25, .28)
+    # Keep each corner outside the first point's 12-pixel closing radius.
+    for corner in (first, _at(frame, .67, .28), _at(frame, .69, .63), _at(frame, .54, .70)):
+        _click(page, corner)
     assert page.evaluate('window.mapEditor.gesture.points.length') == 4
     # Backspace takes back a corner; the outline follows the pointer meanwhile.
     page.keyboard.press('Backspace')
     assert page.evaluate('window.mapEditor.gesture.points.length') == 3
-    click(at(.47, .58))
+    _click(page, _at(frame, .31, .72))
     page.locator('.sculpt-region.is-prospective .sculpt-region-outline').first.wait_for()
     # Clicking the first corner again closes the shape and asks what is there.
-    click(at(.40, .40))
+    _click(page, first)
     page.locator('#text-input-modal:not(.hidden)').wait_for(state='visible')
     assert 'A shape with 4 corners' in page.locator('#text-input-description').inner_text()
     page.locator('#text-input-textarea').fill('keep this ground as it is')
