@@ -125,15 +125,19 @@ def _check_marine_part_seams(ordinary, sharpened):
     plain, sharp = (np.asarray(Image.open(BytesIO(image)).convert("RGB"))
                     for image in (ordinary, sharpened))
     assert plain.shape == sharp.shape == (924, 1340, 3)
-    reef = np.all(sharp == (71, 156, 168), axis=2)
+    delta = np.abs(sharp.astype(np.int16) - (71, 156, 168)).max(axis=2)
+    reef = delta == 0
     exposed = np.all(sharp == plain, axis=2) & ~reef
-    for name, cover, water, span, coordinates in (
-        ("vertical", exposed, reef, slice(330, 640), range(1220, 1240)),
-        ("horizontal", exposed.T, reef.T, slice(1040, 1330), range(448, 467)),
+    for name, cover, contrast, water, span, coordinates in (
+        ("vertical", exposed, delta, reef, slice(330, 640), range(1220, 1240)),
+        ("horizontal", exposed.T, delta.T, reef.T, slice(1040, 1330), range(448, 467)),
     ):
         reef_pairs = np.array([water[span, c - 8] & water[span, c + 8] for c in coordinates])
         assert reef_pairs.any(), f"{name} split must cross a pair of reef samples"
-        leak = reef_pairs & cover[span, coordinates].T
-        longest = max((len(list(run)) for line in leak for present, run in groupby(line)
+        along = contrast[span, coordinates].T
+        loss = reef_pairs & (cover[span, coordinates].T | (along > 2))
+        longest = max((len(list(run)) for line in loss for present, run in groupby(line)
                        if present), default=0)
-        assert longest < 12, f"{name} split exposed {longest} continuous ordinary raster pixels"
+        peak = along[reef_pairs].max()
+        assert longest < 12, (f"{name} split changes {longest} continuous reef pixels, "
+                              f"maximum RGB difference {peak}/255")
