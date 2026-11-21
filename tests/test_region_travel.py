@@ -158,6 +158,29 @@ def test_without_a_crossing_a_broad_river_cannot_be_crossed():
         rt.search(held, "foot", (10, 5), (10, 55))
 
 
+def test_an_unreachable_suggestion_leaves_explicit_region_route_errors_intact(monkeypatch):
+    from studio_routes.world_actions import post_travel_route
+
+    held = _held()
+    held["roads"][:] = 0
+    held["crossing"][:] = 0
+    held["places"] = {
+        "start": {"lat": 0, "work_cell": [10, 5]},
+        "end": {"lat": 0, "work_cell": [10, 55]},
+    }
+    monkeypatch.setattr(rt, "home_region", lambda _world: ("home", "standard"))
+    monkeypatch.setattr(rt, "ground", lambda *_args: held)
+    body = {"scope": "region", "start_id": "start", "end_id": "end", "mode": "foot"}
+    suggested = post_travel_route("world", "unused", {**body, "suggested": True}, {})
+    assert suggested.status == 200 and suggested.body == {"suggestion_unavailable": True}
+    explicit = post_travel_route("world", "unused", body, {})
+    assert explicit.status == 400
+    assert "no road across" in explicit.body["error"]
+    invalid = post_travel_route("world", "unused",
+                                {**body, "suggested": True, "end_id": "missing"}, {})
+    assert invalid.status == 400 and invalid.body["error"] == "Unknown route endpoint"
+
+
 def test_snow_slows_the_open_ground_in_midwinter():
     held = _held("bridge")
     _path, summer = rt.search(held, "foot", (10, 5), (10, 25))

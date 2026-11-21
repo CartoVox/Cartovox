@@ -397,7 +397,8 @@ def post_travel_route(_world_id: str, world_dir: str, body: Body,
     from world.travel import solve_travel_route
 
     if body.get("scope") == "region":
-        return _region_travel(lambda: _region_solve(world_dir, body))
+        return _region_travel(lambda: _region_solve(world_dir, body),
+                              suggestion=body.get("suggested") is True)
     try:
         result = solve_travel_route(
             world_dir,
@@ -476,11 +477,17 @@ def _region_solve(world_dir: str, body: Body) -> dict:
                  profile=str(body.get("profile") or "balanced"))
 
 
-def _region_travel(read) -> JsonResponse:
+def _region_travel(read, *, suggestion: bool = False) -> JsonResponse:
     """A region world's Travel (world/region_travel.py): its answer, or the
     error it gives in plain words."""
+    from world.region_travel import RegionRouteUnavailable
+
     try:
         return JsonResponse(read())
+    except RegionRouteUnavailable as exc:
+        if suggestion:
+            return JsonResponse({"suggestion_unavailable": True})
+        return JsonResponse(error_body(exc, str(exc.args[0])), 400)
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, KeyError, TypeError, ValueError) as exc:

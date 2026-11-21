@@ -140,6 +140,10 @@ class RegionTravelError(ValueError):
     """A journey that cannot be planned, said plainly."""
 
 
+class RegionRouteUnavailable(RegionTravelError):
+    """Valid places and options with no route on the saved ground."""
+
+
 # ---------------------------------------------------------------------------
 # The region and its ground
 # ---------------------------------------------------------------------------
@@ -584,7 +588,7 @@ def search(held: Mapping[str, Any], mode: str, start: Tuple[int, int], goal: Tup
                 taken[other] = taken[cell] + hours
                 parent[other] = cell
                 heapq.heappush(heap, (value + estimate(rr, cc), value, other))
-    raise RegionTravelError(_unreachable(mode))
+    raise RegionRouteUnavailable(_unreachable(mode))
 
 
 def _unreachable(mode: str) -> Text:
@@ -747,7 +751,7 @@ def _by_water(held, mode: str, start, end, season: str, profile: str = "balanced
             raise RegionTravelError(Text("A river boat needs a navigable river or a lake beside both places"))
         parts = held["water_parts"]
         if parts[first[0]] != parts[last[0]]:
-            raise RegionTravelError(_unreachable("boat"))
+            raise RegionRouteUnavailable(_unreachable("boat"))
         pairs = [(first, last)]
     else:
         ports = [p for p in held["record"]["places"] if p.get("port")]
@@ -796,7 +800,7 @@ def _by_water(held, mode: str, start, end, season: str, profile: str = "balanced
         if best is None or total < best[0]:
             best = (total, (walk_a, hours_a), (passage, sail), (walk_b, hours_b), walk_a_from, walk_b_to)
     if best is None:
-        raise RegionTravelError(_unreachable(mode))
+        raise RegionRouteUnavailable(_unreachable(mode))
     _total, (walk_a, hours_a), (passage, sail), (walk_b, hours_b), via_a, via_b = best
     legs = []
     if walk_a and len(walk_a) > 1:

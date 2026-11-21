@@ -2215,7 +2215,9 @@
             : await request(`/api/worlds/${world}/travel/route`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify(regionCatalog() ? { ...single, scope: 'region' } : single),
+              body: JSON.stringify(regionCatalog()
+                ? { ...single, scope: 'region', ...(options.suggested ? { suggested: true } : {}) }
+                : single),
             });
           return { response: answer, result: await answer.json() };
         }, {
@@ -2231,6 +2233,12 @@
           return;
         }
         if (!response.ok) throw new Error(say(result.i18n?.error, result.error) || t('Could not solve that journey'));
+        if (options.suggested && result.suggestion_unavailable) {
+          if (el.note && !wildSuggestion) {
+            el.note.textContent = say(state.travelCatalog?.i18n?.note, state.travelCatalog?.note) || '';
+          }
+          return;
+        }
         if (result.itinerary) renderItinerary(result);
         else renderTravelRoute(result);
         if (el.note && !wildSuggestion) {
