@@ -8,7 +8,6 @@ people, lord and story; a chapter's [[link]] to it opens that dossier in
 the Manuscript's World panel. Export › Large map in the region viewer makes
 a 4K PNG of the region with its own names. Everything made is deleted.
 """
-import shutil
 from pathlib import Path
 
 import pytest
@@ -64,117 +63,114 @@ def _build_region_world():
 @pytest.mark.viewports('desktop', reason='one real region world is the point; one viewport is enough')
 def test_a_region_worlds_atlas_gazetteer_writing_and_large_map(atlas_page, tmp_path):
     page = atlas_page.page
-    world_dir, record = _build_region_world()
+    _, record = _build_region_world()
     village = next(p for p in record["places"] if p["class"] == "village")
-    try:
-        atlas_page.reload()
-        page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
-        page.wait_for_function("() => window.AtlasContinentMaps?.instance.current()?.home === true",
-                               timeout=240_000)
+    atlas_page.reload()
+    page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
+    page.wait_for_function("() => window.AtlasContinentMaps?.instance.current()?.home === true",
+                           timeout=240_000)
 
-        # The Atlas leads with the region's plates, the whole region first.
-        atlas_page.open_workspace("world", "atlas")
-        region_tab = page.locator("#atlas-collection-region")
-        expect(region_tab).to_have_attribute("aria-selected", "true", timeout=60_000)
-        plates = page.locator("#atlas-region-plate-list [data-region-plate]")
-        expect(plates.first).to_have_attribute("data-region-plate", "region")
-        divisions = page.locator('#atlas-region-plate-list [data-region-plate^="division-"]')
-        towns = page.locator('#atlas-region-plate-list [data-region-plate^="town-"]')
-        assert divisions.count() == len(record["divisions"]) and towns.count() >= 1
-        expect(page.locator("#atlas-plate-title")).to_have_text(WORLD_NAME)
-        # A plate is framed on its subject (58e4faeba), so a tall division's
-        # is portrait since its borders settle on the fine ground (57923a03a):
-        # whole-size plates are read by their long side.
-        page.wait_for_function("""() => {
-          const image = document.getElementById('atlas-plate-img');
-          return image?.complete && Math.max(image.naturalWidth, image.naturalHeight) >= 2000;
-        }""", timeout=120_000)
-        divisions.first.click()
-        expect(page.locator("#atlas-plate-title")).to_have_text(record["divisions"][0]["name"])
-        page.wait_for_function("""() => {
-          const image = document.getElementById('atlas-plate-img');
-          return image?.src.includes('id=division-') && image.complete && Math.max(image.naturalWidth, image.naturalHeight) >= 2000;
-        }""", timeout=120_000)
+    # The Atlas leads with the region's plates, the whole region first.
+    atlas_page.open_workspace("world", "atlas")
+    region_tab = page.locator("#atlas-collection-region")
+    expect(region_tab).to_have_attribute("aria-selected", "true", timeout=60_000)
+    plates = page.locator("#atlas-region-plate-list [data-region-plate]")
+    expect(plates.first).to_have_attribute("data-region-plate", "region")
+    divisions = page.locator('#atlas-region-plate-list [data-region-plate^="division-"]')
+    towns = page.locator('#atlas-region-plate-list [data-region-plate^="town-"]')
+    assert divisions.count() == len(record["divisions"]) and towns.count() >= 1
+    expect(page.locator("#atlas-plate-title")).to_have_text(WORLD_NAME)
+    # A plate is framed on its subject (58e4faeba), so a tall division's
+    # is portrait since its borders settle on the fine ground (57923a03a):
+    # whole-size plates are read by their long side.
+    page.wait_for_function("""() => {
+      const image = document.getElementById('atlas-plate-img');
+      return image?.complete && Math.max(image.naturalWidth, image.naturalHeight) >= 2000;
+    }""", timeout=120_000)
+    divisions.first.click()
+    expect(page.locator("#atlas-plate-title")).to_have_text(record["divisions"][0]["name"])
+    page.wait_for_function("""() => {
+      const image = document.getElementById('atlas-plate-img');
+      return image?.src.includes('id=division-') && image.complete && Math.max(image.naturalWidth, image.naturalHeight) >= 2000;
+    }""", timeout=120_000)
 
-        # In German the plates are lettered in German: the list is read again
-        # and its pictures are German ones; the author's names stay as written.
-        page.evaluate("code => { void window.__atlasInterfaceLanguage.set(code); }", "de")
-        page.wait_for_function("""() => {
-          const first = document.querySelector('#atlas-region-plate-list [data-region-plate="region"]');
-          const said = first && (first.getAttribute('aria-description') || first.getAttribute('title') || '');
-          return document.documentElement.lang === 'de' && first?.dataset.url.includes('lang=de')
-            && said.includes('Die ganze Region');
-        }""", timeout=60_000)
-        page.locator('#atlas-region-plate-list [data-region-plate="region"]').click()
-        expect(page.locator("#atlas-plate-title")).to_have_text(WORLD_NAME)
-        page.wait_for_function("""() => {
-          const image = document.getElementById('atlas-plate-img');
-          return image?.src.includes('lang=de') && image.complete && Math.max(image.naturalWidth, image.naturalHeight) >= 2000;
-        }""", timeout=120_000)
-        page.evaluate("code => { void window.__atlasInterfaceLanguage.set(code); }", "en")
-        page.wait_for_function("""() => document.documentElement.lang === 'en'
-          && !document.querySelector('#atlas-region-plate-list [data-region-plate="region"]')?.dataset.url.includes('lang=')""",
-                               timeout=60_000)
+    # In German the plates are lettered in German: the list is read again
+    # and its pictures are German ones; the author's names stay as written.
+    page.evaluate("code => { void window.__atlasInterfaceLanguage.set(code); }", "de")
+    page.wait_for_function("""() => {
+      const first = document.querySelector('#atlas-region-plate-list [data-region-plate="region"]');
+      const said = first && (first.getAttribute('aria-description') || first.getAttribute('title') || '');
+      return document.documentElement.lang === 'de' && first?.dataset.url.includes('lang=de')
+        && said.includes('Die ganze Region');
+    }""", timeout=60_000)
+    page.locator('#atlas-region-plate-list [data-region-plate="region"]').click()
+    expect(page.locator("#atlas-plate-title")).to_have_text(WORLD_NAME)
+    # A cold locale also renders the plate thumbnails, so allow time for
+    # the selected full-resolution plate on a parallel browser gate.
+    page.wait_for_function("""() => {
+      const image = document.getElementById('atlas-plate-img');
+      return image?.src.includes('lang=de') && image.complete && Math.max(image.naturalWidth, image.naturalHeight) >= 2000;
+    }""", timeout=240_000)
+    page.evaluate("code => { void window.__atlasInterfaceLanguage.set(code); }", "en")
+    page.wait_for_function("""() => document.documentElement.lang === 'en'
+      && !document.querySelector('#atlas-region-plate-list [data-region-plate="region"]')?.dataset.url.includes('lang=')""",
+                           timeout=60_000)
 
-        # The Compendium finds the village, with its people and story.
-        atlas_page.open_workspace("write", "dossier")
-        open_compendium_section(page, "gazetteer")
-        page.locator("#gazetteer-search").fill(village["name"])
-        hit = page.locator(f'#gazetteer-results [data-gazetteer-id="regionplaces:{village["id"]}"]')
-        hit.click()
-        article = page.locator(".gazetteer-article")
-        expect(article.locator("header h3")).to_have_text(village["name"])
-        expect(article).to_contain_text("Village")
-        expect(article).to_contain_text("Its story")
-        expect(article.locator('[data-place-action="write-scene"]')).to_have_count(1)
+    # The Compendium finds the village, with its people and story.
+    atlas_page.open_workspace("write", "dossier")
+    open_compendium_section(page, "gazetteer")
+    page.locator("#gazetteer-search").fill(village["name"])
+    hit = page.locator(f'#gazetteer-results [data-gazetteer-id="regionplaces:{village["id"]}"]')
+    hit.click()
+    article = page.locator(".gazetteer-article")
+    expect(article.locator("header h3")).to_have_text(village["name"])
+    expect(article).to_contain_text("Village")
+    expect(article).to_contain_text("Its story")
+    expect(article.locator('[data-place-action="write-scene"]')).to_have_count(1)
 
-        # A chapter's [[link]] opens the village's dossier beside the prose.
-        from world.manuscript import create_book, create_chapter
-        create_book(str(world_dir), BOOK)
-        create_chapter(str(world_dir), BOOK, "Arrival",
-                       markdown=f"The road ran down to [[{village['name']}]] by the water.\n")
-        atlas_page.open_workspace("write", "manuscript")
-        page.locator("#manuscript-book-select").select_option(BOOK)
-        page.locator("#manuscript-title").filter(has_text="Arrival").wait_for()
-        editor = page.locator("#manuscript-editor-pane .manuscript-prose")
-        editor.locator(".manuscript-wikilink").click()
-        expect(page.locator("#manuscript-side-title")).to_have_text(village["name"])
-        expect(page.locator("#manuscript-side-kind")).to_have_text("Village")
+    # A chapter's [[link]] opens the village's dossier beside the prose.
+    from world.manuscript import create_book, create_chapter
+    create_book(str(world_dir), BOOK)
+    create_chapter(str(world_dir), BOOK, "Arrival",
+                   markdown=f"The road ran down to [[{village['name']}]] by the water.\n")
+    atlas_page.open_workspace("write", "manuscript")
+    page.locator("#manuscript-book-select").select_option(BOOK)
+    page.locator("#manuscript-title").filter(has_text="Arrival").wait_for()
+    editor = page.locator("#manuscript-editor-pane .manuscript-prose")
+    editor.locator(".manuscript-wikilink").click()
+    expect(page.locator("#manuscript-side-title")).to_have_text(village["name"])
+    expect(page.locator("#manuscript-side-kind")).to_have_text("Village")
 
-        # Export › Large map in the region viewer: a 4K PNG of the region.
-        atlas_page.open_workspace("world", "studio")
-        page.evaluate("""() => AtlasContinentMaps.instance.current()?.home
-          || AtlasContinentMaps.instance.openHome(state.activeWorldData)""")
-        page.wait_for_function("""() => {
-          const stage = document.getElementById('continent-stage');
-          return stage && !stage.hidden && stage.dataset.subject === 'region'
-            && stage.getAttribute('aria-busy') === 'false';
-        }""", timeout=60_000)
-        press(page, EXPORT)
-        page.get_by_role("menuitem", name="Large map", exact=True).click()
-        panel = page.locator("#continent-export")
-        panel.wait_for(state="visible")
-        page.wait_for_function(
-            "() => document.getElementById('continent-export')?.dataset.plan === 'fits'",
-            timeout=120_000)
-        page.locator("#large-map-start").click()
-        page.wait_for_function(
-            "() => ['completed', 'failed', 'cancelled'].includes("
-            "document.getElementById('continent-export')?.dataset.export)",
-            timeout=600_000)
-        assert panel.get_attribute("data-export") == "completed", page.locator(
-            "#large-map-result").inner_text()
-        with page.expect_download() as caught:
-            page.locator("#large-map-download").click()
-        download = caught.value
-        assert download.suggested_filename.endswith(".png")
-        saved = tmp_path / download.suggested_filename
-        download.save_as(saved)
-        from PIL import Image
-        with Image.open(saved) as image:
-            assert max(image.size) == 4096
-        saved.unlink()
-    finally:
-        from world.manager import rebuild_index
-        shutil.rmtree(world_dir, ignore_errors=True)
-        rebuild_index()
+    # Export › Large map in the region viewer: a 4K PNG of the region.
+    atlas_page.open_workspace("world", "studio")
+    page.evaluate("""() => AtlasContinentMaps.instance.current()?.home
+      || AtlasContinentMaps.instance.openHome(state.activeWorldData)""")
+    page.wait_for_function("""() => {
+      const stage = document.getElementById('continent-stage');
+      return stage && !stage.hidden && stage.dataset.subject === 'region'
+        && stage.getAttribute('aria-busy') === 'false';
+    }""", timeout=60_000)
+    press(page, EXPORT)
+    page.get_by_role("menuitem", name="Large map", exact=True).click()
+    panel = page.locator("#continent-export")
+    panel.wait_for(state="visible")
+    page.wait_for_function(
+        "() => document.getElementById('continent-export')?.dataset.plan === 'fits'",
+        timeout=120_000)
+    page.locator("#large-map-start").click()
+    page.wait_for_function(
+        "() => ['completed', 'failed', 'cancelled'].includes("
+        "document.getElementById('continent-export')?.dataset.export)",
+        timeout=600_000)
+    assert panel.get_attribute("data-export") == "completed", page.locator(
+        "#large-map-result").inner_text()
+    with page.expect_download() as caught:
+        page.locator("#large-map-download").click()
+    download = caught.value
+    assert download.suggested_filename.endswith(".png")
+    saved = tmp_path / download.suggested_filename
+    download.save_as(saved)
+    from PIL import Image
+    with Image.open(saved) as image:
+        assert max(image.size) == 4096
+    saved.unlink()
