@@ -98,6 +98,7 @@
   // A full native drawing may replace a refinement only when its pixels
   // are close to device resolution and the refinement cannot match them.
   const NATIVE_DENSITY = 0.75;
+  const NATIVE_REASON = 'native';
   const REFINE_DENSITY_FLOOR = 0.65;
   // studio_routes/world_map_reads.py: the widest sheet a curved window is
   // warped for.
@@ -644,7 +645,7 @@
       const detail = doc.getElementById('map-detail-select');
       if (view.resolution?.tiles && detail?.value === 'auto'
           && MAX_PIXELS * split < wanted * REFINE_DENSITY_FLOOR) {
-        return { reason: 'native', view: view.id, base: { world: host.worldId(),
+        return { reason: NATIVE_REASON, view: view.id, base: { world: host.worldId(),
           view: sharpenedId(view), choices: viewChoices(view), revision: revisionOf(view), lens } };
       }
       const pixels = parted ? Math.min(MAX_PIXELS, Math.ceil(wanted / split / PART_STEP) * PART_STEP)
@@ -1549,7 +1550,7 @@
       const { view, zoom } = event.detail || {};
       if (view !== app.activeLayer || zoom !== app.mapZoom) return;
       nativeCamera = cameraKey(view);
-      if (enabled && status.reason === 'native') refresh();
+      if (enabled && status.reason === NATIVE_REASON) refresh();
     }
 
     function holdForNative(p) {
@@ -1565,7 +1566,7 @@
       const density = plate ? Number(drawing?.width) / (plate.width * dpr) : 0;
       // Only a fully published native batch owns these screen pixels.
       if (sameCamera && density >= NATIVE_DENSITY) {
-        hide('unavailable', 'native');
+        hide('unavailable', NATIVE_REASON);
         return;
       }
       const held = [...drawn.values()].find(item => sameGround(item.entry, p.base));
@@ -1576,9 +1577,9 @@
       if (sameCamera || app.mapTilesLost || now() - nativeWait.since >= GIVE_UP_MS) {
         // The native batch was too sparse or did not arrive. Keep the held
         // view without promising another impossible sharp raster.
-        setStatus('unavailable', 'native', held?.entry);
+        setStatus('unavailable', NATIVE_REASON, held?.entry);
       } else {
-        setStatus('loading', 'native', held?.entry);
+        setStatus('loading', NATIVE_REASON, held?.entry);
       }
     }
 
@@ -1587,7 +1588,7 @@
        only while the zoom is slow, and show what is held. */
     function work(resting) {
       const p = plan();
-      if (p.reason === 'native') {
+      if (p.reason === NATIVE_REASON) {
         holdForNative(p);
         return;
       }
@@ -1681,7 +1682,7 @@
       timer = null;
       const still = resting();
       work(still);
-      if (!still || (status.state === 'loading' && status.reason === 'native')) {
+      if (!still || (status.state === 'loading' && status.reason === NATIVE_REASON)) {
         timer = win.setTimeout(tick, SETTLE_MS);
       }
     }
@@ -1715,7 +1716,7 @@
        the real-detail card then has nothing to offer. */
     function handles() {
       const p = active ? plan() : null;
-      return Boolean(p?.scale || p?.reason === 'native');
+      return Boolean(p?.scale || p?.reason === NATIVE_REASON);
     }
 
     function reason() {
