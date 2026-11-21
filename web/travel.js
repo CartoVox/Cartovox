@@ -997,6 +997,8 @@
        One transform on the stage. Coordinates are kept in stage pixels at
        scale 1, which is the map's own box, so a fit is a bounding-box sum. */
     const view = { scale: 1, x: 0, y: 0, min: 1, max: 6, drag: null };
+    const ROUTE_MAX_ZOOM = 24;
+    let pendingFit = null;
 
     function applyTravelView(settle) {
       const el = travelElements();
@@ -1035,6 +1037,8 @@
     }
 
     function resetTravelView(settle) {
+      view.max = 6;
+      pendingFit = null;
       view.scale = 1; view.x = 0; view.y = 0;
       applyTravelView(settle);
     }
@@ -1044,15 +1048,26 @@
       const box = el.map?.getBoundingClientRect();
       const points = (coordinates || [])
         .map(point => sheetFraction({ lon: point[0], lat: point[1] })).filter(Boolean);
-      if (!box || !box.width || points.length < 2) { resetTravelView(settle); return; }
-      const xs = points.map(p => p.x); const ys = points.map(p => p.y);
-      const minX = Math.min(...xs) * box.width, maxX = Math.max(...xs) * box.width;
-      const minY = Math.min(...ys) * box.height, maxY = Math.max(...ys) * box.height;
+      if (points.length < 2) { resetTravelView(settle); return; }
+      if (!box?.width || !box.height) {
+        pendingFit = coordinates;
+        return;
+      }
+      pendingFit = null;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const point of points) {
+        const x = point.x * box.width, y = point.y * box.height;
+        minX = Math.min(minX, x);
+        minY = Math.min(minY, y);
+        maxX = Math.max(maxX, x);
+        maxY = Math.max(maxY, y);
+      }
       const pad = 0.18;
-      const spanX = Math.max(maxX - minX, box.width * 0.12);
-      const spanY = Math.max(maxY - minY, box.height * 0.12);
-      const scale = Math.min(view.max, Math.max(view.min,
+      const spanX = Math.max(maxX - minX, 1);
+      const spanY = Math.max(maxY - minY, 1);
+      const scale = Math.min(ROUTE_MAX_ZOOM, Math.max(view.min,
         Math.min(box.width / (spanX * (1 + pad * 2)), box.height / (spanY * (1 + pad * 2)))));
+      view.max = Math.max(6, scale);
       view.scale = scale;
       view.x = box.width / 2 - ((minX + maxX) / 2) * scale;
       view.y = box.height / 2 - ((minY + maxY) / 2) * scale;
@@ -1098,8 +1113,7 @@
       zoomOut() { zoomTravelAt(1 / 1.6, null, null, true); },
       fit() {
         const route = state.travelResult?.route;
-        if (route?.coordinates?.length > 1 && view.scale > 1.01) resetTravelView(true);
-        else if (route?.coordinates?.length > 1) fitTravelRoute(route.coordinates, true);
+        if (route?.coordinates?.length > 1) fitTravelRoute(route.coordinates, true);
         else resetTravelView(true);
       },
       mapView(event) { applyTravelMapView(event.target.value); },
@@ -1239,6 +1253,7 @@
       solving = false;
       solvedInputs = null;
       state.travelResult = null;
+      pendingFit = null;
       const el = travelElements();
       if (el.overview) el.overview.hidden = true;
       if (el.summary) el.summary.innerHTML = '';
@@ -1656,6 +1671,7 @@
         if (el.note) el.note.textContent = t('These two places are not travel endpoints in this world.');
         return false;
       }
+      clearStops();
       el.start.value = from;
       el.end.value = to;
       refreshTravelModes();
@@ -2388,7 +2404,9 @@
       let width = canvas?.getBoundingClientRect?.().width || 0;
       const resized = canvas && win.ResizeObserver ? new win.ResizeObserver(() => {
         const next = canvas.getBoundingClientRect().width;
-        if (width && next && Math.abs(next - width) > 0.5) {
+        if (pendingFit && next && canvas.getBoundingClientRect().height) {
+          fitTravelRoute(pendingFit, false);
+        } else if (width && next && Math.abs(next - width) > 0.5) {
           const ratio = next / width;
           view.x *= ratio;
           view.y *= ratio;

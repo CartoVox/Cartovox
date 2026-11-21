@@ -36,6 +36,42 @@ def test_travel_geometry_splits_at_the_dateline_without_losing_segments():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_fit_reframes_the_short_journey_after_panning_or_zooming():
+    result = _run_travel("""
+        const handlers = {};
+        const style = {setProperty() {}};
+        const button = id => ({addEventListener: (_, fn) => { handlers[id] = fn; }});
+        const nodes = {
+          'travel-map-canvas': {addEventListener() {}, getBoundingClientRect: () => ({width: 800, height: 400})},
+          'travel-map-stage': {addEventListener() {}, classList: {toggle() {}}, style},
+          'travel-route-overlay': {innerHTML: ''},
+          'travel-zoom-fit': button('fit'), 'travel-zoom-out': button('out'),
+        };
+        const route = {coordinates: [[30, 12], [32, 13]]};
+        const state = {travelResult: {route}};
+        const controller = travel.create({document: {getElementById: id => nodes[id]}, state});
+        controller.init();
+        controller.renderGeometry(route);
+        const original = style.transform;
+        handlers.out();
+        const zoomedOut = style.transform;
+        handlers.fit();
+        const refit = style.transform;
+        handlers.fit();
+        const refitAgain = style.transform;
+        state.travelResult = null;
+        handlers.fit();
+        return {original, zoomedOut, refit, refitAgain, noRoute: style.transform,
+                svg: nodes['travel-route-overlay'].innerHTML};
+    """)
+    assert result["original"].endswith("scale(24)")
+    assert result["zoomedOut"] != result["original"]
+    assert result["refit"] == result["refitAgain"] == result["original"]
+    assert result["noRoute"] == "translate(0px, 0px) scale(1)"
+    assert 'class="travel-route-line"' in result["svg"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_a_route_is_drawn_in_the_projection_the_journey_sheet_was_asked_for():
     """The sheet beneath the route is warped into the world's projection, so
     every overlay point goes through the same lens -- not the stretched
