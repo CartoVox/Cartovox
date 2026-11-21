@@ -63,7 +63,8 @@ from . import continent_labels
 #: 7: no name under READABLE_PX; summits set from SUMMIT_PX.
 #: 8: settlements, and more rivers, regions and lakes for the deeper zooms.
 #: 9: names for every saved continent number, including kept numbers beyond eight.
-VERSION = 9
+#: 10: keep continent labels on their own land when the usual anchor will not fit.
+VERSION = 10
 #: Natural regions lettered on the World map: the largest this many, each
 #: at least this large; a smaller one first shows at a deeper zoom, where
 #: its ground holds its name. A mountain or desert region is its range's or
@@ -521,7 +522,7 @@ def placed_names(world_dir: str, heights: Optional[str] = None) -> Dict[str, Any
     candidates.sort(key=lambda c: (-c["priority"], c["id"]))
     # The world is round: names either side of the date line are placed
     # as neighbours, and none is set over the map's seam.
-    placed = continent_labels.place(candidates, shape, land, wrap=True)
+    placed = continent_labels.place(candidates, shape, land, wrap=True, fit_continents=True)
     placed = {**placed, "revision": stamp, "shape": list(shape)}
     with _LOCK:
         _PLACED[key] = placed

@@ -49,6 +49,47 @@ def world(tmp_path):
     return _save_world(tmp_path / "world")
 
 
+def test_fit_moves_a_long_continent_name_from_a_narrow_lobe_to_its_own_land(tmp_path):
+    world = tmp_path / "fit-world"
+    world.mkdir()
+    h, w = 180, 360
+    yy, xx = np.mgrid[:h, :w]
+    lobe = ((xx - 90) / 32) ** 2 + ((yy - 108) / 28) ** 2 < 1
+    belt = (xx >= 20) & (xx <= 153) & (yy >= 43) & (yy < 69)
+    neck = (xx >= 83) & (xx <= 96) & (yy >= 65) & (yy <= 84)
+    west = lobe | belt | neck
+    east = ((xx - 265) / 58) ** 2 + ((yy - 90) / 44) ** 2 < 1
+    land = west | east
+    water = np.zeros_like(land)
+    np.savez_compressed(world / "world_data.npz", elevation=np.where(land, 300, -3500),
+                        land=land, is_river=water, lake=water)
+    (world / "world_config.json").write_text(json.dumps({"width": w, "height": h, "radius_km": 6371}))
+    names = {"continents": {"L1": "Eastmark", "L2": "Vaurskarn'Bar"}}
+    (world / "world_summary.json").write_text(json.dumps({"names": names}))
+
+    features, _ = world_labels.world_features(str(world))
+    candidates = continent_labels.candidates(features, [], land.shape)
+    world_labels._rank_sizes(candidates)
+    old = continent_labels.place(candidates, land.shape, land, wrap=True)
+    old_labels = {row["id"]: row for row in old["labels"]}
+    assert old_labels["L2"]["min_zoom"] > 1
+
+    after = world_labels.placed_names(str(world))
+    labels = {row["id"]: row for row in after["labels"]}
+    assert labels["L1"] == old_labels["L1"]
+    fit = world_labels.labels_at(str(world), 1)["labels"]
+    assert {label["id"] for label in fit if label["kind"] == "continent"} == {"L1", "L2"}
+    assert labels["L2"]["anchor"] != old_labels["L2"]["anchor"]
+    for zoom in range(1, min(labels["L1"]["max_zoom"], labels["L2"]["max_zoom"]) + 1):
+        boxes = []
+        for key, component in (("L1", east), ("L2", west)):
+            label = labels[key]
+            geometry = continent_labels.layout(label, label["variant"], zoom, land.shape)
+            assert continent_labels._fits_ground(label, geometry, zoom, land.shape, component, wrap=True)
+            boxes.extend(geometry["boxes"])
+        assert not continent_labels.boxes_overlap(*boxes, pad=continent_labels.PAD_PX)
+
+
 def test_a_world_names_its_ocean_continents_and_range_along_its_crest(world):
     features, land = world_labels.world_features(str(world))
     by_kind = {}

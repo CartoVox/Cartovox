@@ -468,11 +468,13 @@ def _inside_seam(candidate, variants, start: int, shape) -> List[Any]:
     return out
 
 
-def _choose(candidate, first: int, last: int, shape, land, indexes, wrap: bool, sea):
+def _choose(candidate, first: int, last: int, shape, land, indexes, wrap: bool, sea,
+            *, latest_start: Optional[int] = None):
     """The shallowest zoom from ``first`` and the first variant at which a
     candidate is clear at every zoom to ``last``: (start, variant,
     geometries by zoom), or None."""
-    for start in range(first, last + 1):
+    start_limit = last if latest_start is None else min(last, latest_start)
+    for start in range(first, start_limit + 1):
         variants = _variants(candidate, sea)
         if wrap:
             variants = variants + _inside_seam(candidate, variants, start, shape)
@@ -491,9 +493,38 @@ def _choose(candidate, first: int, last: int, shape, land, indexes, wrap: bool, 
     return None
 
 
+def _continent_fit(candidate, first, last, shape, indexes, wrap):
+    """Find room elsewhere on this continent at its first eligible zoom."""
+    cells = np.asarray(candidate["cells"], dtype=np.intp)
+    if not cells.size:
+        return None
+    rows, cols = np.unravel_index(cells, shape)
+    component = np.zeros(shape, dtype=bool)
+    component.flat[cells] = True
+    # A bounded search over the breadth of the continent. The deepest
+    # inland cell can lie on a compact lobe beside a much wider land belt.
+    row_start, col_start = rows.min(), cols.min()
+    row_step = max(1, (rows.max() - row_start + 1) // 24)
+    col_step = max(1, (cols.max() - col_start + 1) // 24)
+    lattice = ((rows - row_start) % row_step == 0) & ((cols - col_start) % col_step == 0)
+    rows, cols = rows[lattice], cols[lattice]
+    anchor_row, anchor_col = candidate["anchor"]
+    dx = np.abs(cols - anchor_col)
+    if wrap:
+        dx = np.minimum(dx, shape[1] - dx)
+    closest = np.lexsort((cols, rows, (rows - anchor_row) ** 2 + dx ** 2))
+    for i in closest:
+        moved = {**candidate, "anchor": [int(rows[i]), int(cols[i])]}
+        chosen = _choose(moved, first, last, shape, component, indexes, wrap, None,
+                         latest_start=first)
+        if chosen is not None:
+            return moved, chosen
+    return None
+
+
 def place(candidates_list: Sequence[Mapping[str, Any]], shape: Tuple[int, int],
           land: np.ndarray, zooms: Optional[Tuple[int, int]] = None,
-          wrap: bool = False) -> Dict[str, Any]:
+          wrap: bool = False, *, fit_continents: bool = False) -> Dict[str, Any]:
     """Place every candidate, highest priority first, at the shallowest zoom
     from which it is clear at every zoom it shows at. Returns the placed
     labels (each with ``min_zoom``, ``max_zoom`` and its variant) and the
@@ -515,6 +546,11 @@ def place(candidates_list: Sequence[Mapping[str, Any]], shape: Tuple[int, int],
             continue
         sea = _sea_direction(candidate, land) if candidate["placement"] == "cape" else None
         chosen = _choose(candidate, first, last, shape, land, indexes, wrap, sea)
+        if (fit_continents and candidate["kind"] == "continent" and candidate.get("cells") is not None
+                and (chosen is None or chosen[0] > first)):
+            fallback = _continent_fit(candidate, first, last, shape, indexes, wrap)
+            if fallback is not None:
+                candidate, chosen = fallback
         if chosen is None and candidate["kind"] == "place" and candidate["placement"] == "point":
             # A place's long name is broken onto two lines beside its mark
             # before it is left out, as an atlas plate breaks it.
