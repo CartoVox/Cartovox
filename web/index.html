@@ -958,15 +958,15 @@
                   <legend data-i18n="How big is it?">How big is it?</legend>
                   <div class="region-size-options" id="region-size-options">
                     <label class="region-choice"><input type="radio" id="region-size-50mi" name="region-size" value="50mi" checked>
-                      <strong data-i18n="50 × 50 miles">50 × 50 miles</strong><span data-i18n="A county or a valley">A county or a valley</span></label>
+                      <strong data-region-preset-mi="50">80 × 80 km</strong><span data-i18n="A county or a valley">A county or a valley</span></label>
                     <label class="region-choice"><input type="radio" id="region-size-100mi" name="region-size" value="100mi">
-                      <strong data-i18n="100 × 100 miles">100 × 100 miles</strong><span data-i18n="A barony or an island">A barony or an island</span></label>
+                      <strong data-region-preset-mi="100">161 × 161 km</strong><span data-i18n="A barony or an island">A barony or an island</span></label>
                     <label class="region-choice"><input type="radio" id="region-size-300mi" name="region-size" value="300mi">
-                      <strong data-i18n="300 × 300 miles">300 × 300 miles</strong><span data-i18n="A kingdom">A kingdom</span></label>
+                      <strong data-region-preset-mi="300">483 × 483 km</strong><span data-i18n="A kingdom">A kingdom</span></label>
                     <label class="region-choice"><input type="radio" id="region-size-1000mi" name="region-size" value="1000mi">
-                      <strong data-i18n="1,000 × 1,000 miles">1,000 × 1,000 miles</strong><span data-i18n="An empire">An empire</span></label>
+                      <strong data-region-preset-mi="1000">1,609 × 1,609 km</strong><span data-i18n="An empire">An empire</span></label>
                     <label class="region-choice"><input type="radio" id="region-size-continent" name="region-size" value="continent">
-                      <strong data-i18n="A continent">A continent</strong><span data-i18n="About 3,000 km across">About 3,000 km across</span></label>
+                      <strong data-i18n="A continent">A continent</strong><span id="region-continent-size">About 3,000 km across</span></label>
                     <label class="region-choice"><input type="radio" id="region-size-custom" name="region-size" value="custom">
                       <strong data-i18n="Your own size">Your own size</strong><span data-i18n="Width and height">Width and height</span></label>
                   </div>
@@ -1161,6 +1161,7 @@
                        role="status" aria-live="polite"></div>
                 </details>
                 <p class="region-reading" id="region-reading" aria-live="polite"></p>
+                <p class="region-reading" id="region-unread" aria-live="polite" hidden></p>
                 <!-- Two choices that contradict each other: which wins, and why
                      (world/region_worlds.py read_aim conflicts). -->
                 <ul class="region-conflicts" id="region-conflicts" aria-live="polite" hidden></ul>

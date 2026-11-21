@@ -42,6 +42,21 @@
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
     ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
+  const units = () => globalThis.AtlasUnits;
+  const KM_PER_MI = 1.609344;
+
+  function distanceText(km, digits = 0) {
+    return units()?.format('distance-km', km, { digits }) ?? `${grouped(km, digits)} km`;
+  }
+
+  function dimensionsText(widthKm, heightKm) {
+    const imperial = units()?.current() === 'imperial';
+    const factor = imperial ? KM_PER_MI : 1;
+    return t(imperial ? '{width} × {height} mi' : '{width} × {height} km', {
+      width: grouped(widthKm / factor), height: grouped(heightKm / factor),
+    });
+  }
+
   const LEVEL_NAMES = Object.freeze({ standard: 'Standard', high: 'High', ultra: 'Ultra (16K)' });
   const TIER_NAMES = Object.freeze({ sketch: 'Sketch', quick: 'Quick' });
   const POLL_MS = 1000;
@@ -76,6 +91,11 @@
 
   function cellText(metres) {
     const value = Number(metres) || 0;
+    if (units()?.current() === 'imperial') {
+      const size = value >= KM_PER_MI * 1000
+        ? distanceText(value / 1000, 1) : units().format('length-m', value, { digits: 0 });
+      return t('{size} cells', { size });
+    }
     return value >= 1000 ? t('{size} km cells', { size: grouped(value / 1000, value >= 10000 ? 0 : 1) })
       : t('{size} m cells', { size: grouped(value, value < 10 ? 1 : 0) });
   }
@@ -148,9 +168,12 @@
     const facts = [
       latLonText(row.lat, row.lon),
       t('{share}% land', { share: Math.round((Number(row.land_share) || 0) * 100) }),
-      t('{temperature} °C a year', { temperature: grouped(row.temperature_c, 1) }),
-      t('{rain} mm of rain', { rain: grouped(row.precipitation_mm) }),
-      t('up to {height} m', { height: grouped(row.highest_m) }),
+      t('{temperature} a year', {
+        temperature: units()?.format('temperature-c', row.temperature_c) ?? `${grouped(row.temperature_c, 1)} °C` }),
+      t('{rain} of rain', {
+        rain: units()?.format('precipitation-mm', row.precipitation_mm) ?? `${grouped(row.precipitation_mm)} mm` }),
+      t('up to {height}', {
+        height: units()?.format('length-m', row.highest_m) ?? `${grouped(row.highest_m)} m` }),
     ];
     const meets = (asks || []).filter(ask => ask.kind in (row.meets || {}))
       .map(ask => ({ label: askLabel(ask), met: Boolean(row.meets[ask.kind]) }));
@@ -188,6 +211,8 @@
     let planTimer = 0;
     let planVersion = 0;
     let plan = null;
+    const inferredChoices = new Set();
+    const explicitChoices = new Set();
     // The host planet built for this sheet, and the inputs it was built from.
     let host = null;
     let candidates = null;
@@ -276,6 +301,7 @@
       const disc = shape() === 'disc';
       for (const select of section()?.querySelectorAll('[data-region-choice]') || []) {
         if (disc && select.closest('.region-only')) continue;
+        if (inferredChoices.has(select.dataset.regionChoice)) continue;
         if (select.value && select.value !== 'any') out[select.dataset.regionChoice] = select.value;
       }
       return out;
@@ -585,8 +611,32 @@
       }
     }
 
+    function applyRegionChoices() {
+      const options = shape() === 'region' ? plan?.reading?.suggested_choices : null;
+      for (const select of section()?.querySelectorAll('[data-region-choice]') || []) {
+        const key = select.dataset.regionChoice;
+        if (inferredChoices.delete(key)) select.value = 'any';
+        if (!options?.[key] || explicitChoices.has(key) || select.value !== 'any') continue;
+        if ([...select.options].some(option => option.value === options[key])) {
+          select.value = options[key];
+          inferredChoices.add(key);
+        }
+      }
+    }
+
+    function renderSizeLabels() {
+      for (const label of section()?.querySelectorAll('[data-region-preset-mi]') || []) {
+        const km = Number(label.dataset.regionPresetMi) * KM_PER_MI;
+        label.textContent = dimensionsText(km, km);
+      }
+      const continent = el('region-continent-size');
+      if (continent) continent.textContent = t('About {size} across', { size: distanceText(3000) });
+    }
+
     function renderPlan() {
       applyWords();
+      applyRegionChoices();
+      renderSizeLabels();
       for (const card of section()?.querySelectorAll('[data-level]') || []) {
         const model = plan ? levelModel(plan.levels?.[card.dataset.level]) : null;
         card.querySelector('.region-level-cell').textContent = model ? model.cell : '';
@@ -598,9 +648,9 @@
         note.textContent = !plan ? '' : shape() === 'disc'
           ? t('Its globe is built first as a {tier} world ({time}); the disc is its cap round the pole, laid flat and built at the detail you choose.', {
             tier: t(TIER_NAMES[plan.host?.tier] || 'Sketch'), time: timeText(plan.host?.seconds) })
-          : t('Its planet is built first as a {tier} world ({time}, {cell} km cells); the region is then searched for on it and built at the detail you choose.', {
+          : t('Its planet is built first as a {tier} world ({time}, {cells}); the region is then searched for on it and built at the detail you choose.', {
             tier: t(TIER_NAMES[plan.host?.tier] || 'Sketch'), time: timeText(plan.host?.seconds),
-            cell: grouped(plan.host?.cell_km) });
+            cells: cellText(Number(plan.host?.cell_km) * 1000) });
       }
       // What the disc's climate will be, from its sun, its span and where
       // its warm ring falls.
@@ -622,6 +672,12 @@
         reading.innerHTML = !plan ? '' : asks.length
           ? `${escapeHtml(t('Read as:'))} <b>${asks.map(ask => escapeHtml(askLabel(ask))).join(' · ')}</b>`
           : escapeHtml(t('Nothing here says where it lies yet: CartoVox will look for good land anywhere.'));
+      }
+      const unread = el('region-unread');
+      if (unread) {
+        const words = shape() === 'region' ? plan?.reading?.unread_words || [] : [];
+        unread.hidden = words.length === 0;
+        unread.textContent = words.length ? t('Not read from your brief: {words}', { words: words.join(' · ') }) : '';
       }
       const notes = el('region-conflicts');
       if (notes) {
@@ -836,7 +892,7 @@
       const rows = candidates.candidates || [];
       el('region-candidates-note').textContent = rows.length
         ? t('{count} places of {size} on its planet, best first. The square on each is the region; the ground round it is a quick preview refined from the planet.', {
-          count: rows.length, size: candidates.label })
+          count: rows.length, size: dimensionsText(candidates.size.width_km, candidates.size.height_km) })
         : t('No land on this planet fits a region of this size. Try a smaller size or other choices.');
       list.innerHTML = rows.map((row, index) => {
         const model = candidateModel(row, asks);
@@ -856,6 +912,13 @@
       for (const button of el('region-candidates').querySelectorAll('[data-region-candidate]')) {
         button.setAttribute('aria-pressed', String(Number(button.dataset.regionCandidate) === index));
       }
+      renderBuildFacts();
+      status('region-build-step', '');
+      show('build');
+    }
+
+    function renderBuildFacts() {
+      const row = chosen;
       const values = inputs();
       const levelPlan = plan?.levels?.[values.level];
       el('region-build-preview').src = row.preview;
@@ -865,14 +928,12 @@
         [t('Climate'), discModel(row).facts],
         [t('Estimate'), levelPlan ? levelModel(levelPlan).estimate : ''],
       ] : [
-        [t('Size'), candidates.label],
+        [t('Size'), dimensionsText(candidates.size.width_km, candidates.size.height_km)],
         [t('Detail'), `${t(LEVEL_NAMES[values.level])} · ${levelPlan ? cellText(levelPlan.cell_m) : ''}`],
         [t('Where'), latLonText(row.lat, row.lon)],
         [t('Estimate'), levelPlan ? levelModel(levelPlan).estimate : ''],
       ];
       el('region-build-facts').innerHTML = facts.map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join('');
-      status('region-build-step', '');
-      show('build');
     }
 
     // -- Build -------------------------------------------------------------
@@ -1052,6 +1113,11 @@
       initialized = true;
       host_.addEventListener('click', onClick);
       host_.addEventListener('change', event => {
+        if (event.target.dataset?.regionChoice) {
+          const key = event.target.dataset.regionChoice;
+          inferredChoices.delete(key);
+          explicitChoices.add(key);
+        }
         if (event.target.name === 'region-size') onSizeChange();
         // A menu the author moves is theirs: the next roll keeps it.
         if (event.target.dataset?.regionChoice && rolled.includes(event.target.dataset.regionChoice)) {
@@ -1076,10 +1142,18 @@
           remember();
         }
       });
+      const unit = el('region-unit');
+      if (unit) unit.value = units()?.current() === 'imperial' ? 'mi' : 'km';
       restore();
+      renderSizeLabels();
       if (win.MutationObserver) {
         new win.MutationObserver(() => { sync(); syncDraw(); }).observe(view, {
           attributes: true, attributeFilter: ['data-create-path', 'data-create-route-state'] });
+        new win.MutationObserver(() => {
+          renderPlan();
+          renderCandidates();
+          if (chosen) renderBuildFacts();
+        }).observe(doc.documentElement, { attributes: true, attributeFilter: ['data-unit-system', 'lang'] });
       }
       setWay('describe');
       sync();
@@ -1091,7 +1165,7 @@
     });
   }
 
-  const api = { create, levelModel, candidateModel, discModel, askLabel, conflictText, timeText, cellText, rollChoices, STORE_KEY };
+  const api = { create, dimensionsText, levelModel, candidateModel, discModel, askLabel, conflictText, timeText, cellText, rollChoices, STORE_KEY };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = create(document, window);
     api.instance = instance;

@@ -236,6 +236,8 @@ Invited testers received Delta V16 on 13 November 2026.
 
 ## Create
 
+- Region briefs fill matching choices and show which words the search could not use. Region sizes and place descriptions follow your display units.
+
 - A newly built world opens fitted to the map. During a new build, the browser
   tab shows the world being built.
 

@@ -361,6 +361,83 @@ def _read_words(text: str) -> Tuple[Dict[str, str], List[Dict[str, str]], List[D
     return aim, read, cues
 
 
+# Explicit menu words take precedence over broader window-search cues.
+BRIEF_MENU_WORDS = {
+    "water": (("river delta", "delta"), ("delta", "delta"),
+              ("fjords", "fjords"), ("fjord", "fjords"),
+              ("river valley", "rivers"), ("rivers", "rivers"), ("river", "rivers"),
+              ("lake district", "lakes"), ("lakes", "lakes"), ("lake", "lakes")),
+    "polity": tuple((phrase, key) for key, (_label, phrase) in
+                    REGION_CHOICES["polity"].items() if phrase),
+}
+BRIEF_FILLER = frozenset("a an the of and or with in on at for to by from that is it has".split())
+
+
+def _brief_menu_reading(text, aim, chosen, cues):
+    """Read the matching menus and return significant wording left over."""
+    suggestions = {
+        "climate": aim.get("temperature") or aim.get("latitude"),
+        "wetness": {"arid": "dry"}.get(aim.get("wetness"), aim.get("wetness")),
+        "terrain": {"low": "flat", "hilly": "hills", "rugged": "mountains",
+                    "mixed": "mixed"}.get(aim.get("relief")),
+        "coast": {"coast": "coastal", "interior": "inland", "island": "island",
+                  "islands": "archipelago"}.get(aim.get("coast")),
+    }
+    suggestions = {key: value for key, value in suggestions.items()
+                   if value in REGION_CHOICES[key] and key not in chosen}
+    consumed = list(re.finditer(r"[^\W_]+", text))
+    covered = set()
+    reserved = set()
+
+    def words(phrase):
+        return set(index for match in re.finditer(
+            rf"\b{re.escape(phrase)}\b", text, re.IGNORECASE)
+            for index, word in enumerate(consumed)
+            if match.start() <= word.start() < match.end())
+
+    for key, options in BRIEF_MENU_WORDS.items():
+        mentions = [(min(indices), -len(indices), value, indices)
+                    for phrase, value in options if (indices := words(phrase))]
+        if not mentions:
+            continue
+        mentions.sort(key=lambda row: row[:2])
+        preferred = chosen.get(key) or mentions[0][2]
+        if key not in chosen:
+            suggestions[key] = preferred
+        used = set()
+        for _start, _count, value, indices in mentions:
+            if used & indices:
+                continue
+            used.update(indices)
+            if value == preferred:
+                covered.update(indices)
+            else:
+                reserved.update(indices)
+
+    for phrase, kind, value in WINDOW_WORDS:
+        if aim.get(kind) == value:
+            covered.update(words(phrase) - reserved)
+    for cue in cues:
+        if evidence := str(cue.get("evidence") or "").strip():
+            covered.update(words(evidence) - reserved)
+
+    unread = []
+    start = last = None
+    for index, word in enumerate(consumed):
+        ignored = index in covered or word.group().lower() in BRIEF_FILLER
+        if ignored or (last is not None and text[last:word.start()].strip()):
+            if start is not None:
+                unread.append(text[start:last])
+                start = last = None
+        if not ignored:
+            if start is None:
+                start = word.start()
+            last = word.end()
+    if start is not None:
+        unread.append(text[start:last])
+    return suggestions, unread
+
+
 def read_aim(text: Any, latitude_band: Optional[str] = None,
              choices: Any = None) -> Dict[str, Any]:
     """What the brief and the choices ask of a window, read by the thesis
@@ -447,7 +524,9 @@ def read_aim(text: Any, latitude_band: Optional[str] = None,
     if "coast" not in aim:
         asks.append({"kind": "land", "says": "mostly land"})
     says = [row["says"] for row in asks if row["kind"] != "land"]
+    suggested_choices, unread_words = _brief_menu_reading(text, said, chosen, cues)
     return {"aim": aim, "latitude_chosen": picked, "phrases": read, "says": says, "asks": asks,
+            "suggested_choices": suggested_choices, "unread_words": unread_words,
             "conflicts": conflicts, "set_aside": set_aside,
             "choices": chosen, "polity": chosen.get("polity"),
             "words": ", ".join(part for part in (choice_words(chosen), text) if part),

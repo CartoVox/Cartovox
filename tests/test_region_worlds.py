@@ -651,3 +651,24 @@ def test_a_disc_world_card_says_how_far_past_its_rim_its_picture_is_framed():
     assert summary["picture_rim_share"] == pytest.approx(1 / FRAME_PAST_RIM, abs=1e-4)
     plain = rw.library_summary("w", "/nonexistent", {rw.MANIFEST_KEY: {"size": record["size"]}})
     assert "picture_rim_share" not in plain
+
+
+
+def test_owner_region_brief_suggests_matching_options_and_discloses_unread_words():
+    brief = "A cold coastal kingdom of fjords and pine forest, with one big river delta in the south"
+    reading = rw.read_aim(brief)
+    assert reading["suggested_choices"] == {
+        "climate": "cold", "terrain": "mountains", "coast": "coastal",
+        "water": "fjords", "polity": "kingdom",
+    }
+    assert reading["aim"]["river"] == "river"
+    unread = " ".join(reading["unread_words"])
+    assert all(word in unread for word in ("pine forest", "river delta", "south"))
+    assert "fjords" not in unread
+    selected = rw.read_aim(brief, choices={"water": "delta", "polity": "republic"})
+    assert "water" not in selected["suggested_choices"]
+    assert "polity" not in selected["suggested_choices"]
+    assert "fjords" in selected["unread_words"]
+    assert "river delta" not in " ".join(selected["unread_words"])
+    assert rw.read_aim("A river delta")["suggested_choices"]["water"] == "delta"
+    assert not rw.read_aim("A river delta")["unread_words"]
