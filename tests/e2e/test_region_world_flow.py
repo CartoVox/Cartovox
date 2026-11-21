@@ -56,10 +56,10 @@ def test_region_brief_fills_menus_and_states_unread_words_in_display_units(atlas
     label = page.locator('[data-region-preset-mi="300"]')
     continent = page.locator('#region-continent-size')
     expect(label).to_have_text("483 × 483 km")
-    expect(continent).to_have_text("About 3,000 km across")
+    expect(continent).to_have_text("About 3\u00a0000 km across")
     page.evaluate("document.documentElement.setAttribute('data-unit-system', 'imperial')")
     expect(label).to_have_text("300 × 300 mi")
-    expect(continent).to_have_text("About 1,864 mi across")
+    expect(continent).to_have_text("About 1\u00a0864 mi across")
     page.evaluate("document.documentElement.setAttribute('data-unit-system', 'metric')")
     expect(label).to_have_text("483 × 483 km")
 
