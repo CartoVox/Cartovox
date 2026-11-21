@@ -238,17 +238,32 @@
   // For tests: the people the ages are read from.
   const setPeople = list => { people = peopleBy(list); };
 
-  /* ---- Map labels: placed, never cut ----------------------------------
-     The Chronicle map used to write every event's title to the right of
-     its dot, cut at 35 characters with "…": names ran into each other and
-     off the sheet. Each title is now wrapped onto at most a few short lines
-     and placed greedily, in the given order, at the first of eight spots
-     round its dot that stays on the sheet and clear of every dot and of
-     the labels placed before it. A title with no free spot is left off the
-     map rather than drawn over another; its dot keeps the full title as
-     its tooltip, and the list beside the map names it. Sizes are in the
-     sheet's own units (the overlay's 1000 x 500 viewBox). */
-  const LABEL = Object.freeze({font: 10.5, lineHeight: 1.3, charWidth: 0.56, gap: 3, pad: 2});
+  /* Chronicle event titles share one placement pass. Measure the actual
+     SVG lettering when the map is shown so that wide glyphs, larger text
+     and the outline all have room in the sheet's coordinate space. */
+  const LABEL = Object.freeze({font: 10.5, lineHeight: 1.3, charWidth: 0.64, gap: 3, pad: 3});
+
+  function labelMetrics(overlay, layout) {
+    const doc = overlay?.ownerDocument;
+    if (!doc?.createElementNS || !doc.defaultView) return layout({});
+    const probe = doc.createElementNS('http://www.w3.org/2000/svg', 'text');
+    probe.setAttribute('class', 'chronicle-event-label');
+    probe.setAttribute('visibility', 'hidden');
+    overlay.appendChild(probe);
+    try {
+      const style = doc.defaultView.getComputedStyle(probe);
+      return layout({
+        font: parseFloat(style.fontSize) || LABEL.font,
+        pad: Math.max(LABEL.pad, (parseFloat(style.strokeWidth) || 0) / 2 + 2),
+        measure(value) {
+          probe.textContent = value;
+          return Math.max(probe.getComputedTextLength(), probe.getBBox().width);
+        },
+      });
+    } finally {
+      probe.remove();
+    }
+  }
 
   function wrapLabel(text, maxChars = 24, maxLines = 3) {
     const words = String(text ?? '').trim().split(/\s+/).filter(Boolean);
@@ -262,7 +277,8 @@
     return lines.length > maxLines && maxChars < 40 ? wrapLabel(text, maxChars + 8, maxLines) : lines;
   }
 
-  function placeLabels(points, {width = 1000, height = 500, font = LABEL.font} = {}) {
+  function placeLabels(points, {width = 1000, height = 500, font = LABEL.font,
+                                pad = LABEL.pad, measure} = {}) {
     const line = font * LABEL.lineHeight;
     const overlaps = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
     // Every dot is ground no label may cover.
@@ -273,24 +289,34 @@
     return points.map((point, index) => {
       const lines = wrapLabel(point.text);
       if (!lines.length) return null;
-      const w = Math.max(...lines.map(row => row.length)) * font * LABEL.charWidth + LABEL.pad * 2;
-      const h = lines.length * line + LABEL.pad * 2;
-      const r = (Number(point.radius) || 7) + LABEL.gap;
+      const w = Math.max(...lines.map(row => measure?.(row) || row.length * font * LABEL.charWidth)) + pad * 2;
+      const h = lines.length * line + pad * 2;
+      const radius = Number(point.radius) || 7;
       const {x, y} = point;
-      // Right, left, above, below, then the four corners.
-      const spots = [
-        [x + r, y - h / 2, 'start'], [x - r - w, y - h / 2, 'end'],
-        [x - w / 2, y - r - h, 'middle'], [x - w / 2, y + r, 'middle'],
-        [x + r * 0.7, y - r * 0.7 - h, 'start'], [x + r * 0.7, y + r * 0.7, 'start'],
-        [x - r * 0.7 - w, y - r * 0.7 - h, 'end'], [x - r * 0.7 - w, y + r * 0.7, 'end'],
-      ];
-      for (const [left, top, anchor] of spots) {
-        const box = {x0: left, x1: left + w, y0: top, y1: top + h};
-        if (box.x0 < 0 || box.y0 < 0 || box.x1 > width || box.y1 > height) continue;
-        if (taken.some((other, at) => at !== index && overlaps(box, other))) continue;
-        taken.push(box);
-        const textX = anchor === 'start' ? left + LABEL.pad : anchor === 'end' ? left + w - LABEL.pad : left + w / 2;
-        return {index, lines, anchor, x: textX, y: top + LABEL.pad + font * 0.85, lineHeight: line, box};
+      // Try the eight nearby spots first, then step away from a cluster.
+      // Each displaced label points back to its own dot.
+      for (const offset of [0, line * 1.5, line * 3, line * 5]) {
+        const r = radius + LABEL.gap + offset;
+        const spots = [
+          [x + r, y - h / 2, 'start'], [x - r - w, y - h / 2, 'end'],
+          [x - w / 2, y - r - h, 'middle'], [x - w / 2, y + r, 'middle'],
+          [x + r * 0.7, y - r * 0.7 - h, 'start'], [x + r * 0.7, y + r * 0.7, 'start'],
+          [x - r * 0.7 - w, y - r * 0.7 - h, 'end'], [x - r * 0.7 - w, y + r * 0.7, 'end'],
+        ];
+        for (const [left, top, anchor] of spots) {
+          const box = {x0: left, x1: left + w, y0: top, y1: top + h};
+          if (box.x0 < 0 || box.y0 < 0 || box.x1 > width || box.y1 > height) continue;
+          if (taken.some(other => overlaps(box, other))) continue;
+          taken.push(box);
+          const textX = anchor === 'start' ? left + pad : anchor === 'end' ? left + w - pad : left + w / 2;
+          const endX = Math.max(box.x0, Math.min(x, box.x1));
+          const endY = Math.max(box.y0, Math.min(y, box.y1));
+          const distance = Math.hypot(endX - x, endY - y);
+          const leader = offset && distance > radius
+            ? [x + (endX - x) * radius / distance, y + (endY - y) * radius / distance, endX, endY]
+            : null;
+          return {index, lines, anchor, x: textX, y: top + pad + font * 0.85, lineHeight: line, box, leader};
+        }
       }
       return null;
     });
@@ -301,9 +327,11 @@
     const x = placed.x.toFixed(1);
     const spans = placed.lines.map((row, at) =>
       `<tspan x="${x}"${at ? ` dy="${placed.lineHeight.toFixed(1)}"` : ''}>${esc(row)}</tspan>`).join('');
-    return `<text class="${esc(className)}" x="${x}" y="${placed.y.toFixed(1)}" text-anchor="${placed.anchor}">${spans}</text>`;
+    const leader = placed.leader
+      ? `<line class="chronicle-event-leader${className.includes('is-persistent') ? ' is-persistent' : ''}" ${placed.leader.map((value, i) => `${['x1', 'y1', 'x2', 'y2'][i]}="${value.toFixed(1)}"`).join(' ')}></line>` : '';
+    return leader + `<text class="${esc(className)}" x="${x}" y="${placed.y.toFixed(1)}" text-anchor="${placed.anchor}">${spans}</text>`;
   }
 
   return {rows,date,timeline,gantt,lifelinesMarkup,ageIn,setPeople,monthBlocks,calendarMarkup,festivalsOn,create,
-    wrapLabel,placeLabels,labelMarkup};
+    wrapLabel,labelMetrics,placeLabels,labelMarkup};
 }));

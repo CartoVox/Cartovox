@@ -1579,6 +1579,8 @@ Invited testers received Delta V16 on 13 November 2026.
 ## Writing, lore and history
 
 - Restoring a world keeps the Chronicle panel folded if you closed it.
+- Chronicle map labels make room for nearby events and use leader lines
+  when a title needs to sit farther from its marker.
 
 - Download a World Bible as PDF or EPUB with atlas maps, place pages,
   history, peoples and tongues. Calendar tables show month names and

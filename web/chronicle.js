@@ -698,7 +698,7 @@ function chronicleEventGeometry(event, historical = false, change = '', labelled
 /* The point events' titles, wrapped and placed clear of each other and of
    every dot (chronicle-views.js placeLabels); this era's events first, so
    an earlier era's lasting events give way to them. */
-function chronicleLabels(rows) {
+function chronicleLabels(rows, overlay) {
   if (!DateViews?.placeLabels) return '';
   const points = [];
   for (const row of [...rows].sort((a, b) => Number(a.historical) - Number(b.historical))) {
@@ -708,7 +708,10 @@ function chronicleLabels(rows) {
     if (!projected) continue;
     points.push({x: projected.x, y: projected.y, radius: 7, text: shownTitle(row.event), historical: row.historical});
   }
-  const placed = DateViews.placeLabels(points, {width: annotations.PLATE_WIDTH, height: annotations.PLATE_HEIGHT});
+  if (!points.length) return '';
+  const placed = DateViews.labelMetrics(overlay, metrics => DateViews.placeLabels(points, {
+    width: annotations.PLATE_WIDTH, height: annotations.PLATE_HEIGHT, ...metrics,
+  }));
   const markup = placed.map((label, at) => DateViews.labelMarkup(label,
     `chronicle-event-label${points[at].historical ? ' is-persistent' : ''}`)).join('');
   return markup ? `<g class="chronicle-labels" aria-hidden="true">${markup}</g>` : '';
@@ -839,7 +842,7 @@ function renderChronicleMap() {
   // the realms in a year, and the run's is what happened.
   el.overlay.innerHTML = (political || growthMarkup()) + events.map(row =>
     chronicleEventGeometry(row.event, row.historical, row.change, false)).join('')
-    + chronicleLabels(events) + chronicleDraftMarkup();
+    + chronicleLabels(events, el.overlay) + chronicleDraftMarkup();
   el.overlay.classList?.toggle('is-history', Boolean(political));
   renderGrowthNote();
 }

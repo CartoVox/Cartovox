@@ -7108,7 +7108,13 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 .chronicle-migration { stroke-dasharray: 10 5; }
 .chronicle-border { stroke-dasharray: 4 3; }
 .chronicle-event.is-persistent,
-.chronicle-event-label.is-persistent { opacity: .58; }
+.chronicle-event-label.is-persistent,
+.chronicle-event-leader.is-persistent { opacity: .58; }
+.chronicle-event-leader {
+  stroke: var(--dock-ink);
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+}
 .chronicle-labels { pointer-events: none; }
 /* The chronicle read by year: two years compared (web/chronicle.js). */
 .chronicle-years { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }

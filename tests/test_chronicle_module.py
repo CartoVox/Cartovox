@@ -348,6 +348,48 @@ def test_map_labels_wrap_whole_and_never_overlap_or_leave_the_sheet():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_crowded_chronicle_titles_use_rendered_widths_and_leaders():
+    result = _run_views("""
+      const points = [
+        'A hearth becomes an early seat', 'The Widewater corridor opens',
+        'Westerwood becomes a seat', 'A new town grows beside the river',
+        'Work begins at the harbour', 'The northern road reaches its coast',
+      ].map((text, i) => ({x: 499 + i % 3, y: 250 + i % 2, radius: 7, text}));
+      let appended = false;
+      let removed = false;
+      const text = {setAttribute() {}, remove() { removed = true; },
+                    getComputedTextLength() {return this.textContent.length * 12;},
+                    getBBox() {return {width: this.textContent.length * 12 + 2};}};
+      const overlay = {appendChild() { appended = true; }, ownerDocument: {
+        createElementNS() { return text; },
+        defaultView: {getComputedStyle() {return {fontSize: '17px', strokeWidth: '3px'};}},
+      }};
+      const placed = views.labelMetrics(overlay, options => views.placeLabels(points, options));
+      return {appended, removed, points, placed, markup: placed.map(row => views.labelMarkup(row))};
+    """)
+    assert result["appended"] and result["removed"]
+    placed = [row for row in result["placed"] if row]
+    assert len(placed) == len(result["points"])
+    assert any(row["leader"] for row in placed)
+    assert any('class="chronicle-event-leader"' in line for line in result["markup"])
+    for row in placed:
+        box = row["box"]
+        assert box["x1"] - box["x0"] == pytest.approx(
+            max(map(len, row["lines"])) * 12 + 2 + 7)
+        for other in placed:
+            if row is other:
+                continue
+            edge = other["box"]
+            assert (box["x1"] <= edge["x0"] or edge["x1"] <= box["x0"]
+                    or box["y1"] <= edge["y0"] or edge["y1"] <= box["y0"])
+        if row["leader"]:
+            x1, y1, x2, y2 = row["leader"]
+            point = result["points"][row["index"]]
+            assert (x1 - point["x"]) ** 2 + (y1 - point["y"]) ** 2 == pytest.approx(49)
+            assert box["x0"] <= x2 <= box["x1"] and box["y0"] <= y2 <= box["y1"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_delayed_map_catalogue_uses_relief_for_the_run_and_keeps_authored_realms_otherwise():
     result = _run_chronicle("""
       return (async () => {
