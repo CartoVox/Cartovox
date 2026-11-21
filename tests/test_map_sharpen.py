@@ -1135,6 +1135,32 @@ def _drive(script: str):
 
 
 @pytest.mark.skipif(NODE is None, reason="node is required for the map's policy")
+def test_sharpen_parts_share_the_same_fractional_edge_at_deep_zoom():
+    out = _drive("""
+      instance.init();
+      server.width = 1024;
+      await look(176.125);
+      const parts = (layer()?.children || []).filter(node => node.dataset.part && !('leaving' in node.dataset));
+      const position = node => (node.style.translate || '0px 0px').split(' ').map(parseFloat);
+      const tile = node => [node.dataset.scale, node.dataset.column, node.dataset.row].join(':');
+      const gaps = [];
+      for (const left of parts) {
+        const [column, row, count] = left.dataset.part.split(',').map(Number);
+        const right = parts.find(node => tile(node) === tile(left)
+          && node.dataset.part === [column + 1, row, count].join(','));
+        if (!right) continue;
+        const width = parseFloat(left.style.width);
+        const scale = parseFloat(left.style.transform.slice('scale('.length));
+        gaps.push((position(right)[0] - position(left)[0] - width * scale) * app.mapZoom);
+      }
+      process.stdout.write(JSON.stringify({ gaps,
+        origins: parts.map(node => [node.style.left, node.style.top, ...position(node)]) }));
+    """)
+    assert out["origins"] and all(row[:2] == ["0px", "0px"] for row in out["origins"])
+    assert out["gaps"] and max(map(abs, out["gaps"])) < 1e-7, out["gaps"]
+
+
+@pytest.mark.skipif(NODE is None, reason="node is required for the map's policy")
 def test_a_view_at_rest_never_trades_its_finer_ground_for_coarser():
     """Delta V16 tester: "It almost puts the high res then defaults back to
     blurry." Zoomed a little out from a sharpened view, the finer plates on

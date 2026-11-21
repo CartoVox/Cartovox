@@ -1219,6 +1219,10 @@
       const style = { left: `${left}px`, top: `${top}px`,
         width: `${width * target}px`, height: `${height * target}px`,
         transformOrigin: '0 0', transform: `scale(${1 / target})` };
+      // Parts share a precise raster edge. Layout-positioned origins snap
+      // before the map's zoom, exposing the ordinary map between parts.
+      if (entry.part) Object.assign(style, { left: '0px', top: '0px',
+        translate: `${left}px ${top}px` });
       Object.assign(item.node.style, style);
       if (item.labels) {
         Object.assign(item.labels.style, style);
