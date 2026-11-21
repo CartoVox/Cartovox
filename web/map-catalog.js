@@ -640,12 +640,18 @@
       }
 
       function handleLegendClick(event) {
+        if (event.target?.closest?.('[data-make-biome]')) {
+          context.openBiomeEditor?.();
+          return;
+        }
         const speciesAction = event.target?.closest?.('[data-wildlife-action]');
         if (speciesAction) {
           const worldId = state.activeWorldId;
           wildlifeEditor ||= win.AtlasAuthorSpecies?.create({
             document: doc, worldId: () => state.activeWorldId, request, escapeHtml,
             onApply: (id, key) => selectSavedSpecies(id, key),
+            onBiome: state.activeWorldData?.flat_world ? null : context.openBiomeEditor,
+            onSignatureEdit: context.rebuildForSignatureEdit,
           });
           const { wildlifeAction, wildlifeSpecies } = speciesAction.dataset;
           const parameter = legendView()?.dynamic?.parameters?.find(row => row.key === 'species');

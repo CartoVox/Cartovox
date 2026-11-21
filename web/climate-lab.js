@@ -611,6 +611,13 @@
         }
       }
 
+      function openBiomeEditor(signature) {
+        init();
+        doc.getElementById?.('climate-lab-panel')?.classList.remove('hidden');
+        doc.getElementById?.('btn-climate-lab')?.setAttribute('aria-pressed', 'true');
+        return rules?.newBiome(signature);
+      }
+
       const controller = Object.freeze({
         init,
         render: renderSeason,
@@ -621,6 +628,8 @@
         apply: applyComparison,
         writeReview,
         close,
+        openBiomeEditor,
+        rebuildForSignatureEdit: (worldId, wildlife, onComplete) => rules?.rebuild(worldId, { wildlife }, onComplete),
         parameters: () => parameterRows().map(row => [...row]),
         hasFrames: () => Boolean(climate.frames),
         compared: () => (climate.compared ? { ...climate.compared.changes } : null),

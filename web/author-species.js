@@ -43,7 +43,7 @@
   ];
   const broadRangeWarning = () => t('This species lives almost everywhere. Give it a more specific habitat.');
 
-  function create({ document: doc, worldId, request, escapeHtml: escape, onApply }) {
+  function create({ document: doc, worldId, request, escapeHtml: escape, onApply, onBiome, onSignatureEdit }) {
     const panel = doc.getElementById('wildlife-editor');
     if (!panel) return null;
     const form = panel.querySelector('form');
@@ -145,6 +145,8 @@
             ${choice(t('Fruiting season'), 'fruiting', SEASONS(), draft.fruiting, true)}
             ${input(t('Fruit'), 'fruit', draft.fruit, 'maxlength="80"')}
           </details>` : ''}
+        ${onBiome && existing && draft.domain === 'land' ? `<button type="button" class="text-btn"
+          data-wildlife-make-biome>${escape(t('Make your own biome'))}</button>` : ''}
         ${existing ? `<button type="submit" name="remove" class="text-btn wildlife-delete"
             ${dependants.length ? 'disabled' : ''}>${escape(t('Remove species'))}</button>` : ''}
         ${dependants.length ? `<p class="side-note">${escape(t('Used by {names}', { names: dependants.join(', ') }))}</p>` : ''}
@@ -257,6 +259,12 @@
       }
     });
     fields.addEventListener('click', event => {
+      if (event.target.closest('[data-wildlife-make-biome]')) {
+        const signature = draft.id;
+        panel.close();
+        onBiome(signature);
+        return;
+      }
       const action = event.target.closest('[data-wildlife-add-link], [data-wildlife-remove-link]');
       if (!action || !draft) return;
       read();
@@ -298,12 +306,18 @@
       setBusy(true);
       status.textContent = t('Saving species rules…');
       try {
+        const body = { species: rows, ecosystem_mode: session.mode, revision: data.revision };
         const response = await request(path, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ species: rows, ecosystem_mode: session.mode, revision: data.revision }) });
+          body: JSON.stringify(body) });
         const saved = await response.json();
-        if (!response.ok) throw new Error(saved.error);
         if (turn !== visit || worldId() !== id) return;
         const selected = removed ? null : draft?.id;
+        if (saved.reason === 'signature_rebuild' && onSignatureEdit) {
+          if (await onSignatureEdit(id, body, () => onApply(id, selected))) panel.close();
+          else status.textContent = '';
+          return;
+        }
+        if (!response.ok) throw new Error(saved.error);
         // Refresh the map options and the drawing from this saved rules revision.
         panel.close();
         await onApply(id, selected);

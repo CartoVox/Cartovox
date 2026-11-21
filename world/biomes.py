@@ -854,8 +854,17 @@ def follow_wetland_wish(out, mutable, wish, *, aridity, t_hot, moisture):
     return np.where(allowed, chosen, out).astype(np.int16)
 
 
+def _canopy_by_biome(canopy, biome):
+    # Open wetlands thin the canopy after smoothing, so a reed bed does
+    # not bleed into woodland beside it.
+    for key, factor in WETLAND_CANOPY.items():
+        canopy = np.where(biome == BIOME_INDEX[key], canopy * factor, canopy)
+    return np.where(biome == BIOME_INDEX["flooded_grassland"], canopy * 0.15, canopy)
+
+
 def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
-             wetland_wish=None, soil_water=None, wetland_sources=None):
+             wetland_wish=None, soil_water=None, wetland_sources=None, *,
+             signature_ground=None, habitat_plane=None):
     """Returns (biome_id_map, canopy_density, aridity_index).
 
     ``woodland`` is an optional per-cell multiplier on ``cfg.forest_cover``:
@@ -879,6 +888,10 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
 
     ``wetland_sources`` is what keeps the ground wet, routed elsewhere (see
     `wetland_classes`).
+
+    ``signature_ground`` receives the pre-author biome and canopy for range
+    readers when signature rules are active. ``habitat_plane`` supplies the
+    physical spacing of a fine frame or a flat map.
     """
     if soil_water is None:
         from .soil_water import solve as solve_soil_water
@@ -1061,21 +1074,7 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
                            seasonal_flood=seasonal_flood,
                            polar_warmest_c=lines["tundra"])
 
-    # An author's own biomes, where their climate says (world/custom_biomes.py):
-    # after every generated refinement, so an envelope can take any of them,
-    # and before standing water, which no biome takes. Their table becomes
-    # this build's (its context's only), so what it draws next reads them.
-    from .custom_biomes import assign as _assign_custom, from_config as _custom_specs, install as _install_custom
-    custom = _custom_specs(cfg)
-    _install_custom(custom)
-    custom_canopy = None
-    if custom:
-        out, custom_canopy = _assign_custom(out, L & ~hydro.lake & ~hydro.salt_pan, custom, {
-            "temp_mean_c": t_ann, "temp_warmest_c": t_hot, "temp_coldest_c": t_cold,
-            "rain_mm": p_ann, "seasonality": seasonality, "elevation_m": elev,
-            "wetness": soil_water.evaporative_fraction})
-
-    # Standing water last, so it wins over whatever it sits in.
+    # Standing water is immutable during author biome assignment.
     out = np.where(hydro.lake, BIOME_INDEX["lake"], out)
     out = np.where(hydro.salt_pan, BIOME_INDEX["salt_pan"], out)
 
@@ -1092,11 +1091,39 @@ def classify(grid, cfg, elev, land, climate, hydro, woodland=None, painted=None,
     canopy = warmth * water * (0.55 + 0.45 * steep) * above_treeline
     canopy = np.where(L, np.clip(canopy, 0.0, 1.0), 0.0)
     canopy = grid.smooth(canopy, passes=2, weight=0.35) * L
-    # Open wetlands thin the forest the climate would grow over them. After
-    # the smoothing, so a reed bed does not bleed into the wood beside it.
-    for key, factor in WETLAND_CANOPY.items():
-        canopy = np.where(out == BIOME_INDEX[key], canopy * factor, canopy)
-    canopy = np.where(out == BIOME_INDEX["flooded_grassland"], canopy * 0.15, canopy)
+
+    from . import custom_biomes
+    custom = custom_biomes.from_config(cfg)
+    custom_biomes.install(custom)
+    custom_canopy = None
+    if custom:
+        masks = None
+        mutable = L & ~hydro.lake & ~hydro.salt_pan
+        if custom_biomes.signature_ids(custom):
+            from .built_islands import apply_biome
+            from .decision_maps import RELIABLE_WATER_FIELDS
+
+            sealed = getattr(hydro, "sealed", None)
+            base, base_canopy = apply_biome(out, _canopy_by_biome(canopy, out), L, sealed)
+            fields = {"elevation": elev, "land": L, "temp_annual": t_ann,
+                      "temp_warmest": t_hot, "temp_coldest": t_cold, "precip_annual": p_ann,
+                      "biome_id": base, "canopy": base_canopy, "lake": hydro.lake,
+                      **{name: getattr(hydro, name) for name in ("is_river", *RELIABLE_WATER_FIELDS)
+                         if getattr(hydro, name, None) is not None}}
+            if habitat_plane is None and getattr(grid, "plane", False):
+                habitat_plane = grid
+            eligible = mutable_land if sealed is None else mutable_land & ~sealed
+            masks = custom_biomes.signature_masks(custom, cfg, fields, mutable=eligible,
+                                                  radius_km=grid.radius_km, plane=habitat_plane)
+            if signature_ground is not None:
+                signature_ground.update(signature_base_biome=base.astype(np.int16, copy=False),
+                                        signature_base_canopy=base_canopy.astype(np.float32))
+        out, custom_canopy = custom_biomes.assign(out, mutable, custom, {
+            "temp_mean_c": t_ann, "temp_warmest_c": t_hot, "temp_coldest_c": t_cold,
+            "rain_mm": p_ann, "seasonality": seasonality, "elevation_m": elev,
+            "wetness": soil_water.evaporative_fraction}, signature_masks=masks)
+
+    canopy = _canopy_by_biome(canopy, out)
     if custom_canopy is not None:
         canopy = canopy * custom_canopy
 

@@ -39,6 +39,7 @@ from .flat_land import level_height, level_land
 from .hydrology import Hydrology
 from .tides import Tides
 from .biomes import classify
+from .custom_biomes import SIGNATURE_GROUND_FIELDS
 from .surface import SurfaceGeology
 from .resources import GeologicalResources
 from .civilization import Civilization
@@ -2320,11 +2321,13 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
     # on the humid side of the dry line, saved with the climate. It is the
     # balance that fed the rivers, solved by the hydrology on its ground.
     soil_water = hyd.soil_water
+    signature_ground = {}
     biome_id, canopy, aridity = classify(grid, cfg, elev, land, clim, hyd,
                                          woodland=woodland, painted=painted,
                                          wetland_wish=_region_wetland(
                                              grid, region_briefs),
-                                         soil_water=soil_water)
+                                         soil_water=soil_water,
+                                         signature_ground=signature_ground)
     biome_id, feature_edit_report["ecology"] = apply_biome_feature_removals(
         grid, land, biome_id, feature_removals)
     # The climate rides along so an author working while the world builds
@@ -2534,7 +2537,7 @@ def _finish_ground(ctx: SimpleNamespace, ground: SimpleNamespace) -> SimpleNames
         physiography=physiography, aquifers=aquifers,
         ridge_analysis=ridge_analysis, frame_record=frame_record,
         seam_shift=seam_shift, feature_edit_report=feature_edit_report,
-        published=published)
+        published=published, **signature_ground)
 
 
 #: Why a whole rebuild could not seat a previous realm again
@@ -2855,6 +2858,7 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
         feature_edit_report=feature_edit_report, continuing=continuing,
         settlement_order=settlement_order, placed_order=placed_order,
         published=published, health=health,
+        **{name: getattr(terrain, name) for name in SIGNATURE_GROUND_FIELDS if hasattr(terrain, name)},
         terrain_resumed=bool(terrain.resumed),
         terrain_kept=getattr(terrain, "kept", None))
 
@@ -4825,6 +4829,7 @@ def _write_simulation_record(ctx: SimpleNamespace, sim: SimpleNamespace) -> None
             ice_thickness_m=lambda: clim.ice_thickness_m.astype(np.float32),
             biome_id=biome_id,
             canopy=lambda: canopy.astype(np.float32),
+            **{name: getattr(sim, name) for name in SIGNATURE_GROUND_FIELDS if hasattr(sim, name)},
             aridity=lambda: aridity.astype(np.float32),
             **soil_water_export_fields(sim.soil_water),
             # The same fields the build writes. Without these a re-simulated

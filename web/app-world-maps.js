@@ -59,6 +59,7 @@
           dynamicMapFilter,
           mapClassesAreCollapsed,
           mapSeason: view => services.mapCatalogDomain?.mapSeason?.(view),
+          canMakeBiome: () => Boolean(state.activeWorldId && !state.activeWorldData?.flat_world),
         });
       }
 
@@ -89,6 +90,8 @@
           mapWorkspace: window.AtlasMapWorkspace,
           interactionState: InteractionState,
           escapeHtml: actions.escapeHtml,
+          openBiomeEditor: signature => services.climateLabDomain.openBiomeEditor(signature),
+          rebuildForSignatureEdit: (...args) => services.climateLabDomain.rebuildForSignatureEdit(...args),
           requestAnimationFrame: callback => window.requestAnimationFrame(callback),
           setTimeout: (callback, delay) => window.setTimeout(callback, delay),
           URL: window.URL,

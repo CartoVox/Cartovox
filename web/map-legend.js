@@ -570,6 +570,10 @@
         // Keep the existing season parameter as the single picker; only maps
         // without one need a shared control above their ordinary key.
         paint(view);
+        if (view?.id === 'biomes' && !view.continentKey && context.canMakeBiome?.()) {
+          target?.insertAdjacentHTML('afterbegin', `<button type="button" class="text-btn" data-make-biome>${
+            escape(t('Make your own biome'))}</button>`);
+        }
         if (season && target) {
           const hasPicker = season.options.length && (view.dynamic?.parameters || []).some(row => row.key === 'season');
           const picker = !hasPicker && season.options.length ? `

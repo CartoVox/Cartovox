@@ -785,11 +785,18 @@ PUBLISH_ONLY_FIELDS = frozenset({
 #: name (world/world_move.py), and a saved simulation must still answer the
 #: rebuild after the move, so the folder is no part of either key.
 LOCATION_FIELDS = frozenset({"out_dir"})
+WILDLIFE_FIELDS = frozenset({"custom_species", "ecosystem_mode"})
 
 
 def _simulated_config(cfg: Any) -> Dict[str, Any]:
-    return {key: value for key, value in dataclasses.asdict(cfg).items()
-            if key not in PUBLISH_ONLY_FIELDS and key not in LOCATION_FIELDS}
+    from .custom_biomes import signature_envelopes
+
+    result = {key: value for key, value in dataclasses.asdict(cfg).items()
+              if key not in PUBLISH_ONLY_FIELDS and key not in LOCATION_FIELDS and key not in WILDLIFE_FIELDS}
+    signatures = signature_envelopes(cfg)
+    if signatures:
+        result["signature_envelopes"] = signatures
+    return result
 
 
 def head_inputs(ctx: SimpleNamespace, *, cfg: Any = None, overrides: Any = None,
@@ -1127,6 +1134,8 @@ def _digests(arrays: List[np.ndarray]) -> List[str]:
 
 def capture(ctx: SimpleNamespace, sim: SimpleNamespace) -> Capture:
     """Round the fields the second half reads, then hold the simulated world."""
+    from .custom_biomes import SIGNATURE_GROUND_FIELDS
+
     objects = _stage_objects(sim)
     kept_whole = {id(obj) for obj in objects} | {id(ctx.grid), id(ctx.cfg), id(ctx.story_cfg)}
     stages = {}
@@ -1143,6 +1152,7 @@ def capture(ctx: SimpleNamespace, sim: SimpleNamespace) -> Capture:
             _round_to_archive(value)
     world = {name: getattr(sim, name) for name in STAGES}
     world.update({name: getattr(sim, name) for name in WORLD})
+    world.update({name: getattr(sim, name) for name in SIGNATURE_GROUND_FIELDS if hasattr(sim, name)})
     stream = io.BytesIO()
     pickler = _Pickler(stream, ctx, stages)
     pickler.dump(world)
@@ -1957,16 +1967,21 @@ DISC_RING_UNKEYED = frozenset({"disc_cold_ring_deg"})
 def _terrain_config(cfg: Any) -> Dict[str, Any]:
     out = {key: value for key, value in dataclasses.asdict(cfg).items()
            if key not in PUBLISH_ONLY_FIELDS and key not in CIVILISATION_FIELDS
-           and key not in LOCATION_FIELDS and key not in CLIMATE_ONWARD_FIELDS
+           and key not in LOCATION_FIELDS and key not in CLIMATE_ONWARD_FIELDS and key not in WILDLIFE_FIELDS
            and key not in DISC_RING_UNKEYED}
     out.update({key: default for key, default in DISC_RING_FIELDS.items() if key in out})
     return out
 
 
 def _climate_config(cfg: Any) -> Dict[str, Any]:
+    from .custom_biomes import signature_envelopes
+
     out = {key: getattr(cfg, key) for key in sorted(CLIMATE_ONWARD_FIELDS)}
     out.update({key: getattr(cfg, key) for key, default in DISC_RING_FIELDS.items()
                 if getattr(cfg, key, default) != default})
+    signatures = signature_envelopes(cfg)
+    if signatures:
+        out["signature_envelopes"] = signatures
     return out
 
 
@@ -2080,6 +2095,8 @@ def capture_terrain(ctx: SimpleNamespace, terrain: SimpleNamespace) -> Capture:
     rebuild that simulated the ground: from here on the peoples and the
     publishing half read what a rebuild that starts at the peoples reads.
     """
+    from .custom_biomes import SIGNATURE_GROUND_FIELDS
+
     objects = _stage_objects(SimpleNamespace(**{name: getattr(terrain, name)
                                                 for name in TERRAIN_STAGES}))
     kept_whole = {id(obj) for obj in objects} | {id(ctx.grid), id(ctx.cfg), id(ctx.story_cfg)}
@@ -2094,6 +2111,7 @@ def capture_terrain(ctx: SimpleNamespace, terrain: SimpleNamespace) -> Capture:
                                for name, season in seasons.items()}
         stages[id(obj)] = (obj, kept, dropped)
     world = {name: getattr(terrain, name) for name in TERRAIN_STAGES + TERRAIN_WORLD}
+    world.update({name: getattr(terrain, name) for name in SIGNATURE_GROUND_FIELDS if hasattr(terrain, name)})
     stream = io.BytesIO()
     pickler = _Pickler(stream, ctx, stages, round_floats=True)
     pickler.dump(world)
@@ -2368,7 +2386,7 @@ def would_resume_climate(world_dir: str, settings: Mapping[str, Any]) -> Tuple[b
     it, for the estimate shown before a climate change is applied.
     """
     from .override import get_world_overrides
-    if any(key not in CLIMATE_ONWARD_FIELDS and key not in DISC_RING_FIELDS
+    if any(key not in CLIMATE_ONWARD_FIELDS and key not in DISC_RING_FIELDS and key not in WILDLIFE_FIELDS
            for key in settings or {}):
         return False, "a setting the terrain reads would change"
     if not os.path.isfile(os.path.join(cache_dir(world_dir), TERRAIN_DATA_NAME)):

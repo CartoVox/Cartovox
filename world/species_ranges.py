@@ -59,6 +59,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 import numpy as np
 
 from . import author_species
+from .custom_biomes import SIGNATURE_GROUND_FIELDS
 from .ui_text import Figure, Joined, Text, sidecars, signed_figure
 
 #: Bumped when the catalogue or the picker's output changes shape (2: the
@@ -493,7 +494,7 @@ REQUIRED_FIELDS = (
 OPTIONAL_FIELDS = ("ice_fraction", "sst_anomaly", "current_v", "discharge_mean_m3s",
                    "discharge_min_m3s", "channel_regime_id", "lake_regime_id",
                    "aridity", "depth_to_water_m", "aquifer_thickness_m", "salt_pan",
-                   "discharge_peak_m3s", "bio_realm")
+                   "discharge_peak_m3s", "bio_realm", *SIGNATURE_GROUND_FIELDS)
 #: Groups whose members only walk (or drop their seed nearby) across the
 #: land, and so keep to the realms of wild life they could reach. People
 #: carried the crops, livestock, garden herbs and their pests.
@@ -617,7 +618,8 @@ class Habitat:
         self.temp_warmest = np.asarray(f["temp_warmest"], dtype=np.float32)
         self.temp_coldest = np.asarray(f["temp_coldest"], dtype=np.float32)
         self.precip = np.asarray(f["precip_annual"], dtype=np.float32)
-        self.canopy = np.asarray(f.get("canopy", np.zeros(self.shape)), dtype=np.float32)
+        self.canopy = np.asarray(f.get("signature_base_canopy", f.get("canopy", np.zeros(self.shape))),
+                                 dtype=np.float32)
         self.fertility = np.clip(np.asarray(
             f.get("soil_fertility", np.full(self.shape, 0.5)), dtype=np.float32), 0.0, 1.0)
         self.drainage_quality = np.clip(np.asarray(
@@ -670,11 +672,13 @@ class Habitat:
             rugged = float(np.percentile(self.slope[self.land], 95)) if self.land.any() else 0.0
         self.rugged = rugged
         self.ruggedness = (self.slope / max(rugged, 1e-5)).astype(np.float32)
-        biome = np.asarray(f.get("biome_id", np.zeros(self.shape)), dtype=int)
+        biome = np.asarray(f.get("signature_base_biome", f.get("biome_id", np.zeros(self.shape))), dtype=int)
         from .biomes import BIOME_INDEX
         self._biome = biome
         self.barren = self.land & np.isin(biome, [BIOME_INDEX["ice_cap"], BIOME_INDEX["salt_pan"],
                                                   BIOME_INDEX["lake"]])
+        if "signature_base_biome" in f or "signature_base_canopy" in f:
+            self.barren |= self.land & (biome == BIOME_INDEX["built_ground"])
         if plane is None:
             weights = np.cos(lat)[:, None] * np.ones((1, cols), dtype=np.float32)
         else:

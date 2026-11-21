@@ -43,6 +43,7 @@ import numpy as np
 
 MAX_CUSTOM_BIOMES = 12
 SLOT_KEYS = tuple(f"custom_{number}" for number in range(1, MAX_CUSTOM_BIOMES + 1))
+SIGNATURE_GROUND_FIELDS = ("signature_base_biome", "signature_base_canopy")
 NAME_MAX = 40
 DESCRIPTION_MAX = 400
 
@@ -230,6 +231,60 @@ def validate_signature_species(specs: Iterable[Mapping[str, Any]],
     for rule in rules:
         if not available.issuperset(rule["signature_species"]):
             raise ValueError(Text("Choose land species available in this world for {biome}.", biome=rule["name"]))
+
+
+def signature_ids(specs: Iterable[Mapping[str, Any]]) -> Tuple[str, ...]:
+    return tuple(sorted({key for row in specs for key in row.get("signature_species", ())}))
+
+
+def signature_envelopes(cfg: Any) -> Dict[str, Any]:
+    """Only the author settings that can affect a signature-biome build."""
+    return authored_signatures(from_config(cfg), getattr(cfg, "custom_species", ()))
+
+
+def authored_signatures(specs: Iterable[Mapping[str, Any]], authored: Any) -> Dict[str, Any]:
+    keys = signature_ids(specs)
+    if not keys:
+        return {}
+    from .author_species import normalise as species_records
+
+    return {row["id"]: {field: value for field, value in row["envelope"].items()
+                        if field not in ("fertility", "drainage")}
+            for row in species_records(authored) if row["id"] in keys}
+
+
+def signature_masks(specs: Iterable[Mapping[str, Any]], cfg: Any, fields: Mapping[str, np.ndarray], *,
+                    mutable: np.ndarray, radius_km: float, plane=None) -> Dict[str, np.ndarray]:
+    """Read climate and terrain potential on ground before custom biomes.
+
+    Soil, native realms and biological dependencies are resolved later. Do
+    not use them to decide which biome the species' habitat can become.
+    """
+    from .author_species import normalise as species_records
+    from .species_ranges import Habitat, LIVES, species, is_sea_species
+    from .ui_text import Text
+
+    authored = species_records(getattr(cfg, "custom_species", ()))
+    habitat = Habitat(fields, radius_km=radius_km, plane=plane)
+    masks = {}
+    users = {}
+    for rule in specs:
+        keys = rule.get("signature_species")
+        if keys:
+            mask = masks[rule["id"]] = mutable.copy()
+            for key in keys:
+                users.setdefault(key, []).append(mask)
+    for key, targets in users.items():
+        row = species(key, authored=authored)
+        if is_sea_species(row):
+            raise ValueError(Text("Choose land species for a custom biome."))
+        envelope = {name: value for name, value in row.items()
+                    if name not in ("fertility", "drainage", "requires")}
+        suited = habitat.suitability(envelope) >= LIVES
+        for mask in targets:
+            mask &= suited
+        habitat._memo.pop(key, None)
+    return masks
 
 
 # ---- the biome table, one per world being read ---------------------------
@@ -645,9 +700,15 @@ def reading(index: int) -> Optional[Dict[str, Any]]:
     spec = spec_for(index)
     if spec is None:
         return None
-    bounds = envelope_words(spec["envelope"])
+    bounds = envelope_words(spec["envelope"]) if spec.get("match") != "species" else []
     kind = Text(KIND_WORDS[spec["kind"]])
-    if bounds:
+    if spec.get("signature_species") and bounds:
+        why = Text("{name} is a biome of your own, {kind}, drawn where its signature species can all live and the climate has {bounds}.",
+                   name=spec["name"], kind=kind, bounds=Joined(bounds, ", "))
+    elif spec.get("signature_species"):
+        why = Text("{name} is a biome of your own, {kind}, drawn where its signature species can all live.",
+                   name=spec["name"], kind=kind)
+    elif bounds:
         why = Text("{name} is a biome of your own, {kind}, drawn where the climate has {bounds}.",
                    name=spec["name"], kind=kind, bounds=Joined(bounds, ", "))
     else:
@@ -699,9 +760,8 @@ def assign(out: np.ndarray, mutable: np.ndarray, specs: Iterable[Mapping[str, An
     the share of the climate's canopy each cell keeps (1 where nothing
     changed).
 
-    A signature mask is the potential habitat computed from the generated
-    ground before the author's biomes are assigned. Every named species
-    must be suited to the cell. Rules can also require its climate envelope.
+    A biome's signature mask is the intersection of its species' potential
+    habitats on the generated ground. Rules can also require a climate envelope.
     """
     from .biomes import BIOME_INDEX
     base = np.asarray(out, dtype=np.int16)
@@ -719,8 +779,8 @@ def assign(out: np.ndarray, mutable: np.ndarray, specs: Iterable[Mapping[str, An
             cells = mutable.copy()
         else:
             cells = mutable & envelope_mask(row["envelope"], fields, base.shape)
-        for key in row.get("signature_species", ()):
-            cells &= signature_masks[key]
+        if row.get("signature_species"):
+            cells &= signature_masks[row["id"]]
         if row["replaces"]:
             allowed = [BIOME_INDEX[key] for family in row["replaces"]
                        for key in FAMILIES[family] if key in BIOME_INDEX]
@@ -764,6 +824,7 @@ def rules_reading(world_dir: str) -> Dict[str, Any]:
     own biomes with the ground each took, for the rules panel."""
     from .config import CONFIG, LIMITS, RULE_FIELDS, load_saved_config
     from .manifest import read_json
+    from .species_ranges import MAP_SPECIES, is_sea_species
     saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     cfg, _report = load_saved_config(saved)
     covered: List[Dict[str, Any]] = []
@@ -786,10 +847,13 @@ def rules_reading(world_dir: str) -> Dict[str, Any]:
         "custom_biomes": [dict(row) for row in from_config(cfg)],
         "coverage": covered,
         "max_custom_biomes": MAX_CUSTOM_BIOMES,
+        "signature_species": [{"id": row["id"], "name": row["name"], "author": author}
+                              for group, author in ((MAP_SPECIES, False), (cfg.custom_species, True))
+                              for row in group if not is_sea_species(row)],
     }
 
 
-def rules_plan(world_dir: str, rules: Any, custom: Any) -> Dict[str, Any]:
+def rules_plan(world_dir: str, rules: Any, custom: Any, *, wildlife=None) -> Dict[str, Any]:
     """The settings applying these rules and biomes to a saved world writes.
 
     ``rules`` is ``{field: value}`` over RULE_FIELDS (anything else is
@@ -812,11 +876,19 @@ def rules_plan(world_dir: str, rules: Any, custom: Any) -> Dict[str, Any]:
         value, _clamped = clamp_field(name, _coerce_config_value(name, raw, getattr(cfg, name)))
         if value != getattr(cfg, name):
             fields[name] = value
-    if custom is not None:
-        rows = normalise(custom)
-        validate_signature_species(rows, cfg.custom_species)
-        if rows != from_config(cfg):
-            fields["custom_biomes"] = rows
+    previous = from_config(cfg)
+    rows = previous if custom is None else normalise(custom)
+    species = cfg.custom_species
+    if wildlife is not None:
+        from .author_species import mode, normalise as species_records
+
+        species = species_records(wildlife.get("species"))
+        if authored_signatures(rows, species) == authored_signatures(rows, cfg.custom_species):
+            raise ValueError(Text("Save this edit in the species editor."))
+        fields.update(custom_species=species, ecosystem_mode=mode(wildlife.get("ecosystem_mode")))
+    validate_signature_species(rows, species)
+    if rows != previous:
+        fields["custom_biomes"] = rows
     if not fields:
         raise ValueError(Text("These rules and biomes are already the world’s."))
     return {"fields": fields, "changed": sorted(fields)}

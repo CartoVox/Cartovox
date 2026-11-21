@@ -42,6 +42,10 @@
       ['forest', 'Forests'], ['grassland', 'Grass and scrub'], ['desert', 'Deserts'],
       ['cold', 'Cold country'], ['wetland', 'Wetlands'],
     ]);
+    const MATCH = Object.freeze([
+      ['climate', 'Climate'], ['species', 'Signature species'],
+      ['both', 'Climate and signature species'],
+    ]);
     // Each climate bound, its label and its step.
     const ENVELOPE = Object.freeze([
       ['temp_mean_c', 'Mean year (°C)', 1], ['temp_warmest_c', 'Warmest month (°C)', 1],
@@ -87,6 +91,8 @@
         });
         const priority = Math.round(clampNumber(item.priority, 1, 9) ?? 5);
         const colour = HEX.exec(String(item.colour || item.color || ''));
+        const match = MATCH.some(([key]) => key === item.match) ? item.match : 'climate';
+        const signatures = Array.isArray(item.signature_species) ? item.signature_species : [];
         rows.push({
           id,
           name,
@@ -97,6 +103,7 @@
           replaces: families.filter(family => (item.replaces || []).includes(family)),
           envelope,
           description: String(item.description || '').replace(/\s+/g, ' ').trim().slice(0, DESCRIPTION_MAX),
+          ...(match === 'climate' ? {} : { match, signature_species: [...new Set(signatures.map(String))] }),
         });
       });
       const free = Array.from({ length: MAX_BIOMES }, (_, index) => `custom_${index + 1}`)
@@ -165,6 +172,7 @@
       let biomes = normalise(options.biomes || []);
       let coverage = {};
       let open = null;
+      let species = options.species || null;
 
       const choiceList = (rows, chosen) => rows.map(([value, label]) =>
         `<option value="${escapeHtml(value)}"${value === chosen ? ' selected' : ''}>${escapeHtml(t(label))}</option>`).join('');
@@ -188,6 +196,22 @@
         const replaces = FAMILIES.map(([family, label]) => `<label class="custom-biome-check">
             <input type="checkbox" data-replace="${family}"${biome.replaces.includes(family) ? ' checked' : ''}>
             <span>${escapeHtml(t(label))}</span></label>`).join('');
+        const picked = biome.signature_species || [];
+        const available = species && [
+          ...picked.map(id => species.find(row => row.id === id) || { id, name: id, author: true }),
+          ...species.filter(row => !picked.includes(row.id)),
+        ];
+        const signaturePicker = available ? `
+            <label class="brief-field"><span>${escapeHtml(t('Where it grows'))}</span>
+              <select data-field="match">${choiceList(MATCH, biome.match || 'climate')}</select></label>
+            <fieldset class="custom-biome-signatures"${biome.match ? '' : ' hidden'}>
+              <legend>${escapeHtml(t('Signature species'))}</legend>
+              <p class="side-note">${escapeHtml(t('Every selected species must be able to live on the same ground. The rule uses climate and terrain before custom biomes, without soil fertility, drainage, native realms or ecosystem relationships.'))}</p>
+              <label class="brief-field"><span>${escapeHtml(t('Choose one or more land species'))}</span>
+                <select multiple size="5" data-field="signatures">${available.map(row =>
+                  `<option value="${escapeHtml(row.id)}"${picked.includes(row.id) ? ' selected' : ''}>${
+                    escapeHtml(row.author ? row.name : t(row.name))}</option>`).join('')}</select></label>
+            </fieldset>` : '';
         return `<details class="custom-biome" data-biome-index="${index}"${open === biome.id ? ' open' : ''}>
           <summary><span class="custom-biome-swatch" style="background:${escapeHtml(biome.colour)}" aria-hidden="true"></span>
             <strong>${escapeHtml(biome.name)}</strong>
@@ -204,7 +228,8 @@
             <label class="brief-field"><span>${escapeHtml(t('Priority (1–9, higher wins)'))}</span>
               <input type="number" min="1" max="9" step="1" data-field="priority" value="${biome.priority}"></label>
             <fieldset class="custom-biome-replaces"><legend>${escapeHtml(t('May replace (none ticked: any land)'))}</legend>${replaces}</fieldset>
-            <fieldset class="custom-biome-envelope"><legend>${escapeHtml(t('The climate it grows in (leave blank for any)'))}</legend>
+            ${signaturePicker}
+            <fieldset class="custom-biome-envelope"${biome.match === 'species' ? ' hidden' : ''}><legend>${escapeHtml(t('The climate it grows in (leave blank for any)'))}</legend>
               <div class="custom-biome-bound custom-biome-bound-head"><span></span><span>${escapeHtml(t('At least'))}</span><span>${escapeHtml(t('At most'))}</span></div>
               ${bounds}</fieldset>
             <label class="brief-field"><span>${escapeHtml(t('In your words'))}</span>
@@ -227,6 +252,8 @@
       // One card's inputs read back into its record.
       function readCard(node, biome) {
         const value = name => node.querySelector?.(`[data-field="${name}"]`)?.value;
+        const match = value('match') || biome.match || 'climate';
+        const selected = node.querySelector?.('[data-field="signatures"]')?.selectedOptions;
         const envelope = {};
         ENVELOPE.forEach(([key]) => {
           const low = node.querySelector?.(`[data-env="${key}"][data-bound="min"]`)?.value;
@@ -245,6 +272,8 @@
           replaces: FAMILIES.map(row => row[0]).filter(family =>
             node.querySelector?.(`[data-replace="${family}"]`)?.checked),
           envelope,
+          match,
+          signature_species: selected ? Array.from(selected, option => option.value) : biome.signature_species,
           description: value('description') ?? biome.description,
         };
       }
@@ -256,6 +285,10 @@
         if (!biomes[index]) return;
         biomes[index] = readCard(node, biomes[index]);
         biomes = normalise(biomes);
+        if (event.target.dataset.field === 'match') {
+          node.querySelector('.custom-biome-signatures').hidden = !biomes[index].match;
+          node.querySelector('.custom-biome-envelope').hidden = biomes[index].match === 'species';
+        }
         // The summary follows the name and colour without redrawing the
         // card the author is typing in.
         const summary = node.querySelector?.('summary strong');
@@ -265,15 +298,23 @@
         onChange(get());
       }
 
+      function addBiome(signature) {
+        if (biomes.length >= MAX_BIOMES) return false;
+        biomes = normalise([...biomes, { name: t('New biome {number}', { number: biomes.length + 1 }),
+          colour: DEFAULT_COLOURS[biomes.length % DEFAULT_COLOURS.length],
+          ...(signature ? { match: 'species', signature_species: [signature] } : {}) }]);
+        open = biomes[biomes.length - 1].id;
+        render();
+        host?.querySelector?.(`[data-biome-index="${biomes.length - 1}"] input[data-field="name"]`)?.focus();
+        onChange(get());
+        return true;
+      }
+
       function clicked(event) {
         const add = event.target?.closest?.('[data-biome-add]');
         const remove = event.target?.closest?.('[data-biome-remove]');
-        if (add && biomes.length < MAX_BIOMES) {
-          biomes = normalise([...biomes, { name: t('New biome {number}', { number: biomes.length + 1 }),
-            colour: DEFAULT_COLOURS[biomes.length % DEFAULT_COLOURS.length] }]);
-          open = biomes[biomes.length - 1].id;
-          render();
-          onChange(get());
+        if (add) {
+          addBiome();
         } else if (remove) {
           biomes.splice(Number(remove.dataset.biomeRemove), 1);
           biomes = normalise(biomes);
@@ -295,7 +336,8 @@
 
       function get() {
         return biomes.map(biome => ({ ...biome, replaces: [...biome.replaces],
-          envelope: JSON.parse(JSON.stringify(biome.envelope)) }));
+          envelope: JSON.parse(JSON.stringify(biome.envelope)),
+          ...(biome.match ? { signature_species: [...biome.signature_species] } : {}) }));
       }
 
       function set(list, shares = null) {
@@ -305,6 +347,10 @@
         render();
       }
 
+      function setSpecies(rows) {
+        species = rows;
+      }
+
       function dispose() {
         host?.removeEventListener?.('change', changed);
         host?.removeEventListener?.('click', clicked);
@@ -312,7 +358,7 @@
       }
 
       render();
-      return Object.freeze({ get, set, render, dispose });
+      return Object.freeze({ get, set, setSpecies, addBiome, render, dispose });
     }
 
     /* ---- a built world's rules, in the Climate Lab ---------------------- */
@@ -378,6 +424,7 @@
           saved = data;
           renderRules();
           if (!editor) editor = createEditor({ host: el('world-custom-biomes'), escapeHtml });
+          editor.setSpecies(data.signature_species || []);
           editor.set(data.custom_biomes || [], data.coverage || []);
           setStatus('');
         } catch (error) {
@@ -385,44 +432,64 @@
         }
       }
 
+      async function newBiome(signature) {
+        const worldId = state.activeWorldId;
+        if (!saved) await load();
+        if (!saved || worldId !== state.activeWorldId) return;
+        if (!editor?.addBiome(signature)) {
+          setStatus(t('This world already has {max} custom biomes.', { max: MAX_BIOMES }));
+          el('world-rules-status')?.scrollIntoView?.({ block: 'nearest' });
+        }
+      }
+
       async function apply() {
         const worldId = state.activeWorldId;
         if (!saved) await load();
-        if (!worldId || !saved) return;
-        const url = `/api/worlds/${encodeURIComponent(worldId)}/rules-apply`;
-        const post = body => request(url, { method: 'POST',
-          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-        const body = asked();
+        if (!worldId || !saved || worldId !== state.activeWorldId) return;
         try {
-          const answer = await post({ ...body, preview: true });
-          const data = await answer.json();
-          if (!answer.ok) throw new Error(data.error || t('the rebuild could not be planned'));
-          const description = [
-            data.keeps_terrain
-              ? t('The terrain stays exactly as it is. The climate, rivers, biomes, soils and towns are solved again on it, and the world as it is now stays in its history as a restore point.')
-              : t('The whole world is simulated again under these rules. Places keep their names where they are still there, your edits are kept, and the world as it is now stays in its history as a restore point.'),
-            globalThis.AtlasInterfaceLanguage?.say?.(data.estimate?.i18n?.text, data.estimate?.text || '')
-              ?? (data.estimate?.text || ''),
-          ].filter(Boolean).join(' ');
-          if (!await requestConfirmation({
-            eyebrow: t('Rules of the world'),
-            title: t('Rebuild this world under these rules?'),
-            description,
-            confirmLabel: t('Apply and rebuild'),
-          })) return;
-          const started = await post(body);
-          const result = await started.json();
-          if (!started.ok) throw new Error(result.error || t('the rebuild could not start'));
-          setStatus(t('Rebuilding under the new rules.'));
-          startJob(worldId, { kind: 'rules', startText: t('Rules of the world changed'),
-            subtitle: t('Rules · rebuild'),
-            doneText: t('Rebuilt under the new rules. A restore point is in this world’s history.'),
-            onComplete: () => { if (state.activeWorldId === worldId) { setStatus(''); load(); } },
-            onFailure: job => setStatus(job?.error || t('The rebuild failed. Check the build window for details.')),
-            onCancel: () => setStatus(t('The rebuild was cancelled.')) });
+          await rebuild(worldId, asked());
         } catch (error) {
           setStatus(error.message);
         }
+      }
+
+      async function rebuild(worldId, body, onComplete) {
+        const url = `/api/worlds/${encodeURIComponent(worldId)}/rules-apply`;
+        const post = body => request(url, { method: 'POST',
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        const answer = await post({ ...body, preview: true });
+        const data = await answer.json();
+        if (!answer.ok) throw new Error(data.error || t('the rebuild could not be planned'));
+        const description = [
+          body.wildlife && t('Changing this habitat also changes a custom biome.'),
+          data.keeps_terrain
+            ? t('The terrain stays exactly as it is. The climate, rivers, biomes, soils and towns are solved again on it, and the world as it is now stays in its history as a restore point.')
+            : t('The whole world is simulated again under these rules. Places keep their names where they are still there, your edits are kept, and the world as it is now stays in its history as a restore point.'),
+          globalThis.AtlasInterfaceLanguage?.say?.(data.estimate?.i18n?.text, data.estimate?.text || '')
+            ?? (data.estimate?.text || ''),
+        ].filter(Boolean).join(' ');
+        if (worldId !== state.activeWorldId || !await requestConfirmation({
+          eyebrow: t('Rules of the world'),
+          title: t('Rebuild this world under these rules?'),
+          description,
+          confirmLabel: t('Apply and rebuild'),
+        }) || worldId !== state.activeWorldId) return false;
+        const started = await post(body);
+        const result = await started.json();
+        if (!started.ok) throw new Error(result.error || t('the rebuild could not start'));
+        setStatus(t('Rebuilding under the new rules.'));
+        startJob(worldId, { kind: 'rules', startText: t('Rules of the world changed'),
+          subtitle: t('Rules · rebuild'),
+          doneText: t('Rebuilt under the new rules. A restore point is in this world’s history.'),
+          onComplete: () => {
+            if (state.activeWorldId !== worldId) return;
+            setStatus('');
+            if (saved) load();
+            onComplete?.();
+          },
+          onFailure: job => setStatus(job?.error || t('The rebuild failed. Check the build window for details.')),
+          onCancel: () => setStatus(t('The rebuild was cancelled.')) });
+        return true;
       }
 
       /* A refused clipboard leaves the code selected in its field; the
@@ -497,7 +564,7 @@
         initialized = false;
       }
 
-      return Object.freeze({ init, load, apply, share, useCode, worldChanged, dispose });
+      return Object.freeze({ init, load, newBiome, apply, rebuild, share, useCode, worldChanged, dispose });
     }
 
     return { normalise, encodeCode, decodeCode, createEditor, createWorldRules,

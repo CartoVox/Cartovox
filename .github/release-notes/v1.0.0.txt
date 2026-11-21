@@ -1547,6 +1547,7 @@ Invited testers received Delta V16 on 13 November 2026.
 ## The living world
 
 - Create and duplicate species, describe their habitat and relationships, and use the ecosystem slider to see how food, hosts and other partners shape their ranges. The map also includes more built-in wildlife for mountains, deserts, wetlands and the deep sea.
+- Make a biome from the Biomes map or the species editor. Give it a climate, choose signature species that can share the same ground, or use both rules together.
 
 - Weather Year explains how it estimates heatwaves, gusts and the polar
   vortex from the world's saved seasons.

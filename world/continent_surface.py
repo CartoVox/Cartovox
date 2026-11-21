@@ -460,6 +460,14 @@ def tile_surface(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
                             coastal_range_m=tide)
     hydro = SimpleNamespace(max_slope=slope, lake=lake & ~salt, salt_pan=salt, is_river=river,
                             tides=tides)
+    world_biome = nearest("biome_id", -1).astype(np.int16)
+    from .custom_biomes import from_config, signature_ids
+    habitat_plane = None
+    if signature_ids(from_config(cfg)):
+        hydro.sealed = land & (world_biome == BIOME_INDEX["built_ground"])
+        hydro.lake_regime_id = np.asarray(ground["lake_regime_id"])
+        hydro.discharge_min_m3s = smooth("discharge_min_m3s")
+        habitat_plane = SimpleNamespace(plane=True, cell_km=window.cell_km, span=window.factor)
     wet = _wetland_sources(window, ground, land, lake, river, slope, weights)
     release_freed_blocks()
     woodland = None
@@ -468,12 +476,11 @@ def tile_surface(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.nd
         woodland = painted_woodland(painted["classes"], painted["class_ids"])
     biome, canopy, aridity = classify(grid, cfg, z, land, climate, hydro, woodland=woodland,
                                       painted=painted, soil_water=soil_water,
-                                      wetland_sources=wet)
+                                      wetland_sources=wet, habitat_plane=habitat_plane)
     # What the classifier alone read goes, and the blocks freed so far are
     # handed back before the soils make their own (world/allocator.py).
     del soil_water, grid, hydro, wet
     release_freed_blocks()
-    world_biome = nearest("biome_id", -1).astype(np.int16)
     authored = land & np.isin(world_biome, [BIOME_INDEX[key] for key in AUTHORED_BIOMES])
     biome = np.where(authored, world_biome, biome).astype(np.int16)
     biome = _world_folded_deserts(biome, world_biome, nearest("aridity", 1.0), land)

@@ -1852,6 +1852,26 @@ def post_rules_apply(world_id: str, world_dir: str, body: Body,
     and starts at the climate. ``preview`` says what it would do and roughly
     how long it takes, without running anything.
     """
+    if "wildlife" not in body:
+        return _start_rules_rebuild(world_id, world_dir, body, context)
+    from world.document_lock import DocumentBusy, document_lock
+    from world.manifest import content_revision
+
+    wildlife = body["wildlife"]
+    if not isinstance(wildlife, Mapping):
+        return JsonResponse(error_body(Text("Choose a species to edit.")), 400)
+    try:
+        with document_lock(world_dir):
+            revision = content_revision(os.path.join(world_dir, "world_config.json"))
+            if wildlife.get("revision") != revision:
+                return JsonResponse(error_body(Text("The species rules changed. Open the editor again to see the current rules.")), 409)
+            return _start_rules_rebuild(world_id, world_dir, body, context)
+    except DocumentBusy as exc:
+        return JsonResponse(error_body(exc), 409)
+
+
+def _start_rules_rebuild(world_id: str, world_dir: str, body: Body,
+                         context: Context) -> JsonResponse:
     from world.build_estimate import quote
     from world.build_history import load as load_build_history
     from world.build_stamp import world_generator_notice
@@ -1870,7 +1890,7 @@ def post_rules_apply(world_id: str, world_dir: str, body: Body,
             "reason": "no_seed",
         }, 409)
     try:
-        plan = rules_plan(world_dir, body.get("rules"), body.get("custom_biomes"))
+        plan = rules_plan(world_dir, body.get("rules"), body.get("custom_biomes"), wildlife=body.get("wildlife"))
     except (TypeError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)
     label = Text("Rules of the world changed")

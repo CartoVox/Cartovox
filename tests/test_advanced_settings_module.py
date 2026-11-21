@@ -387,3 +387,22 @@ def test_a_drawn_sheet_out_of_sight_is_redrawn_when_advanced_opens():
         now:body.innerHTML.includes('value="8"')}));
     """)
     assert result == {"held": True, "value": 6, "first": True, "drawn": True, "now": True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_signature_biome_entry_keeps_the_preselected_species_in_a_rules_code():
+    module = json.dumps((WEB / "custom-biomes.js").as_posix())
+    result = _run(f"""
+      const biomes=require({module});
+      const host=node('world-custom-biomes');
+      const editor=biomes.createEditor({{host, species:[
+        {{id:'oak',name:'Oaks'}}, {{id:'author_reed',name:'Glow reed',author:true}}
+      ]}});
+      editor.addBiome('author_reed');
+      const restored=biomes.decodeCode(biomes.encodeCode({{biomes:editor.get()}}));
+      process.stdout.write(JSON.stringify({{
+        rule:restored.biomes[0].match, keys:restored.biomes[0].signature_species,
+        selectedFirst:host.innerHTML.includes('value="author_reed" selected>Glow reed</option><option value="oak"'),
+      }}));
+    """)
+    assert result == {"rule": "species", "keys": ["author_reed"], "selectedFirst": True}

@@ -319,6 +319,8 @@ SCALAR_FIELDS = {
     "geologic_foundation_age_myr": ((1,), "Myr", "real"),
 }
 EXTRA_GRID_FIELDS = {
+    "signature_base_biome": ("category", "integer"),
+    "signature_base_canopy": ("fraction", "real"),
     "precip_ocean_source_mm": ("mm/year", "real"),
     "precip_recycled_source_mm": ("mm/year", "real"),
     "precip_unresolved_source_mm": ("mm/year", "real"),

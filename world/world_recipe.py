@@ -379,7 +379,7 @@ def build_recipe(world_dir: str, *, embed_terrain: bool = True, current_terrain:
     if seed is None and isinstance(saved_config, Mapping):
         seed = saved_config.get("seed")
     overrides = dict(metadata.get("overrides") or {})
-    for key in ("custom_species", "ecosystem_mode"):
+    for key in ("custom_biomes", "custom_species", "ecosystem_mode"):
         if key in saved_config:
             overrides[key] = saved_config[key]
     brief = load_world_brief(world_dir)

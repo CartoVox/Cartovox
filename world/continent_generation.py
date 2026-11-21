@@ -293,9 +293,12 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray,
     names = tuple(dict.fromkeys((*TERRAIN_FIELDS, *GEOLOGY_FIELDS, *CLIMATE_FIELDS, *frames,
                                  *WATER_FIELDS, *SURFACE_FIELDS, "terrain_slope_m_m",
                                  "aridity", "igneous_province_intensity")))
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    from .custom_biomes import normalise as biome_records, signature_ids
+    if signature_ids(biome_records(config.get("custom_biomes"))):
+        names += ("discharge_min_m3s",)
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         fields = {name: np.asarray(data[name]) for name in names if name in data.files}
-    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     marked = hold_folds({"fields": fields, "grid": grid, "config": config}, edits)
     if ground_edges is not None:
         halo, edge = ground_edges

@@ -155,10 +155,7 @@ def test_signature_biomes_require_each_species_on_mutable_ground(mode, first_cel
     base = np.full((2, 3), ground, dtype=np.int16)
     mutable = np.array([[True, True, False], [True, True, True]])
     temperature = np.array([[12.0, 1.0, 1.0], [1.0, 1.0, 1.0]])
-    masks = {
-        "oak": np.array([[True, True, True], [True, False, True]]),
-        "mason_bee": np.array([[True, False, True], [True, True, False]]),
-    }
+    masks = {"custom_1": np.array([[True, False, True], [True, False, False]])}
     rows = custom_biomes.normalise([{
         "name": "Oak glade", "kind": "woodland", "match": mode,
         "signature_species": ["oak", "mason_bee", "oak"],
@@ -183,6 +180,55 @@ def test_biome_signatures_cannot_use_missing_or_marine_species():
         custom_biomes.validate_signature_species(rules, [])
     with pytest.raises(ValueError, match="Oak glade"):
         custom_biomes.validate_signature_species(rules, [{"id": "author_reed", "domain": "sea"}])
+
+
+def test_proxy_biome_keeps_its_pre_author_habitat_in_every_ecosystem_mode():
+    from world.species_ranges import Habitat, species
+
+    grid, elev, land, climate, hydro = _world()
+    hydro.lake[23, 30] = True
+    hydro.salt_pan[23, 31] = True
+    hydro.sealed = np.zeros_like(land)
+    hydro.sealed[23, 32] = True
+    rows = [{"id": "author_reed", "name": "Glow reed", "kind": "plant", "domain": "land",
+             "envelope": {"temp_annual": [2, 15], "canopy": [0.25, None]},
+             "links": [{"relation": "depends_on", "target": "mangrove"}]}]
+    custom = [{"name": "Reed barrens", "kind": "bare_rock", "match": "species",
+               "signature_species": ["author_reed"]}]
+    outcomes = []
+    for mode in ("flexible", "balanced", "realistic"):
+        cfg = apply_dict_overrides(CONFIG, {"custom_species": rows, "custom_biomes": custom,
+                                            "ecosystem_mode": mode})
+        baseline = {}
+        biome, canopy, aridity = classify(grid, cfg, elev, land, climate, hydro, signature_ground=baseline)
+        outcomes.append((biome, canopy, aridity))
+        assigned = biome == BIOME_INDEX["custom_1"]
+        assert assigned.any()
+        assert not assigned[23, 30:33].any()
+        habitat = Habitat({"elevation": elev, "land": land, "biome_id": biome, "canopy": canopy,
+                           "temp_annual": climate.temp_annual, "temp_warmest": climate.temp_warmest,
+                           "temp_coldest": climate.temp_coldest, "precip_annual": climate.precip_annual,
+                           **baseline})
+        assert np.all(habitat.suitability(species("author_reed", authored=cfg.custom_species))[assigned] >= 0.15)
+        assert np.any(canopy[assigned] < baseline["signature_base_canopy"][assigned])
+    for baseline, current in zip(outcomes[0], outcomes[1]):
+        assert np.array_equal(baseline, current)
+    for baseline, current in zip(outcomes[0], outcomes[2]):
+        assert np.array_equal(baseline, current)
+
+
+def test_only_inputs_used_by_signature_biomes_key_the_climate():
+    from world.stage_checkpoint import _climate_config, _terrain_config
+
+    records = [{"id": "author_reed", "name": "Reed", "kind": "plant", "domain": "land",
+                "envelope": {"temp_annual": [2, 15], "fertility": 0.4}}]
+    proxy = [{"name": "Reedlands", "match": "species", "signature_species": ["author_reed"]}]
+    cfg = apply_dict_overrides(CONFIG, {"custom_species": records, "custom_biomes": proxy})
+    renamed = [{**records[0], "name": "Golden reed", "envelope": {"temp_annual": [2, 15], "fertility": 0.9}}]
+    unchanged = apply_dict_overrides(cfg, {"custom_species": renamed, "ecosystem_mode": "realistic"})
+    changed = apply_dict_overrides(cfg, {"custom_species": [{**records[0], "envelope": {"temp_annual": [6, 15]}}]})
+    assert _terrain_config(cfg) == _terrain_config(unchanged) == _terrain_config(changed)
+    assert _climate_config(cfg) == _climate_config(unchanged) != _climate_config(changed)
 
 
 def test_the_rules_group_holds_the_lines_at_earths_values():

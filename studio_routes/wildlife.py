@@ -5,7 +5,7 @@ from pathlib import Path
 
 from studio_routes.parsers import JsonResponse
 from world import author_species as ecology
-from world.custom_biomes import normalise as normalise_biomes, validate_signature_species
+from world.custom_biomes import authored_signatures, normalise as normalise_biomes, validate_signature_species
 from world.document_lock import DocumentBusy, document_lock
 from world.manifest import atomic_write_json, content_revision, load_json, record_revision
 from world.ui_text import Text, error_body
@@ -80,9 +80,13 @@ def patch_wildlife(world_id, world_dir, body, _params):
             mode = ecology.mode(body["ecosystem_mode"]) if "ecosystem_mode" in body else previous["ecosystem_mode"]
             if rows == previous["species"] and mode == previous["ecosystem_mode"]:
                 return JsonResponse(previous)
-            validate_signature_species(normalise_biomes(current.get("custom_biomes")), rows)
+            biomes = normalise_biomes(current.get("custom_biomes"))
+            validate_signature_species(biomes, rows)
             if body.get("revision") != previous["revision"]:
                 return JsonResponse(error_body(Text("The species rules changed. Open the editor again to see the current rules.")), 409)
+            if authored_signatures(biomes, rows) != authored_signatures(biomes, previous["species"]):
+                return JsonResponse({**error_body(Text("Changing this habitat also changes a custom biome.")),
+                                     "reason": "signature_rebuild"}, 409)
             updated = {**current, "custom_species": rows, "ecosystem_mode": mode}
             if body.get("preview") is True:
                 return JsonResponse({**previous, "species": rows, "ecosystem_mode": mode})

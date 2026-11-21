@@ -127,6 +127,33 @@ def test_saved_edit_is_versioned_and_only_changes_ecology_and_history(tmp_path):
     assert config.ecosystem_mode == "realistic"
 
 
+def test_signature_habitat_edit_plans_a_rebuild_and_never_saves_half_the_change(tmp_path):
+    from world.custom_biomes import rules_plan
+
+    path = tmp_path / "world_config.json"
+    reed = record("reed", envelope={"temp_annual": [2, 15]})
+    initial = {"seed": 14, "custom_species": [reed], "custom_biomes": [
+        {"name": "Reedlands", "match": "species", "signature_species": [reed["id"]]},
+    ]}
+    atomic_write_json(path, initial)
+    revision = get_wildlife("map", str(tmp_path), {}, {}).body["revision"]
+    edited = {**reed, "envelope": {"temp_annual": [4, 16]}}
+    request = {"species": [edited], "ecosystem_mode": "balanced", "revision": revision}
+    response = patch_wildlife("map", str(tmp_path), request, {})
+    assert response.status == 409
+    assert response.body["reason"] == "signature_rebuild"
+    assert load_json(path) == initial
+    plan = rules_plan(str(tmp_path), None, None, wildlife=request)
+    assert plan["fields"]["custom_species"][0]["envelope"] == edited["envelope"]
+    assert load_json(path) == initial
+    recipe = _normalise_overrides({"custom_biomes": initial["custom_biomes"], **plan["fields"]}, [])
+    restored = apply_dict_overrides(CONFIG, recipe)
+    assert restored.custom_biomes[0]["signature_species"] == [restored.custom_species[0]["id"]]
+    assert patch_wildlife("map", str(tmp_path), {"species": [], "revision": revision}, {}).status == 400
+    toggled = patch_wildlife("map", str(tmp_path), {"ecosystem_mode": "realistic", "revision": revision}, {})
+    assert toggled.status == 200
+
+
 def test_map_catalogue_expands_without_feeding_other_simulation_readers():
     extra = set(ranges.MAP_SPECIES_BY_ID) - set(ranges.SPECIES_BY_ID)
     assert len(extra) == 32
