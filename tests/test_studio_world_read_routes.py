@@ -182,6 +182,36 @@ def test_render_routes_publish_typed_transport_and_preserve_defaults(tmp_path):
     assert response.etag == '"saved-etag"'
 
 
+
+def test_projected_relief_re_resolves_a_vanished_scaled_source(tmp_path):
+    import io
+    import numpy as np
+    from PIL import Image
+    from world.upsample import scaled_view_required_fields
+
+    world = tmp_path / WORLD_ID
+    source = world / "projection_sources" / "01_relief@1x.png"
+    source.parent.mkdir(parents=True)
+    np.savez(world / "world_data.npz",
+             **{key: np.zeros((2, 2)) for key in scaled_view_required_fields("relief")})
+    calls = []
+
+    def source_after_rebuild(*args):
+        calls.append(args)
+        if len(calls) == 2:
+            Image.new("RGB", (72, 36), (40, 80, 120)).save(source)
+        return str(source)
+
+    with patch("world.upsample.render_scaled_source", side_effect=source_after_rebuild):
+        response = _dispatch(tmp_path, "file/01_relief.png",
+                             {"projection": ["equal-earth"], "caption": ["0"]})
+
+    assert calls == [(str(world), "relief", 1)] * 2
+    assert isinstance(response, BinaryResponse)
+    with Image.open(io.BytesIO(response.body)) as image:
+        assert image.getpixel((image.width // 2, image.height // 2))[:3] == (40, 80, 120)
+
+
 def test_fixture_exercises_authoring_and_explanation_reads(tmp_path):
     build_professionalization_world(tmp_path)
 

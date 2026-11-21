@@ -1382,8 +1382,17 @@ def get_world_file(_world_id: str, world_dir: str, query: Query,
                         world_dir, hero, {}, {}, query)
 
                 # The same picture the scaled route serves at 1x, kept once.
-                return _with_satellite_layers(_kept_picture(world_dir, query, hero, ("scaled", 1, None), draw),
-                                    world_dir, query, hero)
+                scaled_path = os.path.join(world_dir, "projection_sources",
+                                           f"{os.path.splitext(relative)[0]}@1x.png")
+                try:
+                    picture = _kept_picture(world_dir, query, hero, ("scaled", 1, None), draw)
+                except FileNotFoundError as exc:
+                    if exc.filename != scaled_path:
+                        raise
+                    # A rebuild can invalidate the derived source after it
+                    # was resolved. Draw again using the current saved inputs.
+                    picture = _kept_picture(world_dir, query, hero, ("scaled", 1, None), draw)
+                return _with_satellite_layers(picture, world_dir, query, hero)
         except (OSError, KeyError, ValueError) as exc:
             return JsonResponse(error_body(Text("The map could not be redrawn: {error}", error=str(exc))), 400)
     # Any file in the folder is served, including ones that arrived inside an
