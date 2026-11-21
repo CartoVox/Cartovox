@@ -77,7 +77,7 @@
         ? t('You set {current} by hand.', { current: say(item.overrides.i18n?.current, item.overrides.current) }) : '';
       const detail = [label, measured, replaces, note].filter(Boolean).map(escape).join(' · ');
       return `<li class="ledger-item is-${escape(state)}"><span class="ledger-state">${
-        escape(t(LABELS[state] || 'Not understood'))}</span>${detail ? ` <span class="ledger-detail">${detail}</span>` : ''}</li>`;
+        escape(t(item.local_detail ? 'Not built — local detail' : LABELS[state] || 'Not understood'))}</span>${detail ? ` <span class="ledger-detail">${detail}</span>` : ''}</li>`;
     }
 
     /* ``options.title`` names the fold; ``options.open`` is its state, and
@@ -121,6 +121,7 @@
       let head = item.label ? say(item.i18n?.label, item.label) : `“${item.clause}”`;
       let why = '';
       let action = '';
+      if (item.local_detail) head = t('Not built — local detail: {detail}', { detail: item.clause });
       if (item.kind === 'brief' || item.kind === 'advanced') {
         // A value on the sheet that beats the land shape's own.
         head = `${item.label}: ${item.value}`;

@@ -1037,3 +1037,54 @@ def test_feature_picker_defers_reading_only_until_the_pointer_or_focus_finishes(
     """)
     assert result == {"heldOnFocusout": 0, "afterCancel": 1, "afterKeyboardFocus": 2,
                       "heldOnRelease": 2, "afterRelease": 3}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("live_apply", [False, True])
+def test_local_geology_world_option_uses_explicit_unchecked_control(live_apply):
+    from world.brief import read_thesis
+    from world.ui_text import sidecars
+
+    reading = sidecars(read_thesis("The western continent has a ragged coastline."))
+    result = _run_verbatim("""
+      const callbacks = {};
+      const host = controls['brief-thesis-reading'] = node('brief-thesis-reading');
+      host.addEventListener = (type, handle) => { callbacks[type] = handle; };
+      controls['create-build-account'] = node('create-build-account');
+      const offer = READING.optional_proxies[0];
+      const select = {checked:false};
+      const apply = {disabled:true, dataset:{thesisProxyApply:worldBrief.cueKey(offer)}};
+      const group = {querySelector:selector => selector === '[data-thesis-proxy-select]' ? select : apply};
+      select.closest = selector => selector === '[data-thesis-proxy]' ? group : select;
+      apply.closest = selector => selector === '[data-thesis-proxy-apply]' ? apply
+        : selector === '[data-thesis-proxy]' ? group : null;
+      const state = {activeBrief:null, activePreset:'balanced'};
+      const controller = worldBrief.create({document, state, liveApply:LIVE,
+        fetch:async () => ({ok:true,json:async () => READING})});
+      controller.init();
+      (async () => {
+        await controller.readThesis();
+        const initial = controls['brief-coasts'].value;
+        const bulk = await controller.applyAllCues();
+        callbacks.click({target:apply});
+        await new Promise(resolve => setImmediate(resolve));
+        const before = controls['brief-coasts'].value;
+        const markup = host.innerHTML;
+        select.checked = true;
+        callbacks.change({target:select});
+        const enabled = !apply.disabled;
+        callbacks.click({target:apply});
+        await new Promise(resolve => setImmediate(resolve));
+        const after = controls['brief-coasts'].value;
+        const account = controls['create-build-account'].innerHTML;
+        controller.dispose();
+        process.stdout.write(JSON.stringify({initial, bulk, before, after, enabled, markup, account}));
+      })();
+    """, READING=reading, LIVE=live_apply)
+    assert result["bulk"] == 0
+    assert result["initial"] == result["before"]
+    assert result["after"] == "broken"
+    assert result["enabled"]
+    assert 'type="checkbox" data-thesis-proxy-select>' in result["markup"]
+    assert "Not built — local detail" in result["markup"]
+    assert "Not built — local detail" in result["account"]

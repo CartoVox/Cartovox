@@ -1509,6 +1509,17 @@
           </details>`;
       }
 
+      function optionalProxyMarkup(data) {
+        const offers = data.optional_proxies || [];
+        if (!offers.length) return '';
+        return `<ul class="thesis-chips">${offers.map(cue => `
+          <li class="thesis-chip is-waiting" data-thesis-proxy>
+            <label><input type="checkbox" data-thesis-proxy-select> ${escapeHtml(sayField(cue, 'label'))}</label>
+            <button type="button" class="thesis-chip-action" data-thesis-proxy-apply="${escapeHtml(cueKey(cue))}"
+              disabled>${escapeHtml(t('Apply'))}</button>
+          </li>`).join('')}</ul>`;
+      }
+
       function renderReading(host, data) {
         if (!host) return;
         const focusedKey=doc.activeElement?.dataset?.thesisSelectKey;
@@ -1637,6 +1648,7 @@
             ${ReviewTools.setupMarkup(data.setup_checks)}
             ${searchContract}
             ${ledger}
+            ${optionalProxyMarkup(data)}
             ${composition}
             ${ambiguities}
             ${echoes}
@@ -1717,6 +1729,7 @@
           ${groups ? `<ul class="thesis-cue-groups">${groups}</ul>` : `<p data-i18n="No suggestions match these filters.">No suggestions match these filters.</p>`}
           ${searchContract}
           ${ledger}
+          ${optionalProxyMarkup(data)}
           ${composition}
           ${ambiguities}
           ${echoes}
@@ -1817,6 +1830,12 @@
 
       function onCueSelection(event) {
         if(onReviewFilter(event))return;
+        const proxy = event.target?.closest?.('[data-thesis-proxy-select]');
+        if (proxy) {
+          const button = proxy.closest('[data-thesis-proxy]')?.querySelector('[data-thesis-proxy-apply]');
+          if (button) button.disabled = !proxy.checked || applyingCues;
+          return;
+        }
         const node=event.target?.closest?.('[data-thesis-select]');
         const cue=lastReading?.cues?.[Number(node?.dataset.thesisSelect)];
         if (!node || !cue || cue.agrees || cue.dismissed || applyingCues) return;
@@ -2624,6 +2643,16 @@
         }
         // Applying a silhouette or planet reloads the settings sheet, so the
         // button says it is working; the re-read then redraws the cues.
+        const proxy = target?.closest?.('[data-thesis-proxy-apply]');
+        if (proxy) {
+          if (!proxy.closest('[data-thesis-proxy]')?.querySelector('[data-thesis-proxy-select]')?.checked) return;
+          trackWork(async () => {
+            if (readingPending() && !await readThesis()) return false;
+            const offer = (lastReading?.optional_proxies || []).find(cue => cueKey(cue) === proxy.dataset.thesisProxyApply);
+            return offer ? (await applyCueBatch([offer])) === 1 : false;
+          }, { control: proxy, notice: false });
+          return;
+        }
         const apply = target?.closest?.('[data-thesis-apply]');
         if (apply) {
           trackWork(() => applyCue(apply.dataset.thesisApply, apply.dataset.thesisValue),

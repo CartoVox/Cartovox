@@ -240,6 +240,9 @@ Invited testers received Delta V16 on 13 November 2026.
 - Create keeps local climate and island requests in the brief when it has no
   suitable local setting. A rainforest described in the northwest keeps that
   direction when CartoVox offers a place for it.
+- Create lists a coastline or volcanic island chain requested for a specific
+  place as a local detail when it cannot build it there. Broader world settings
+  are offered separately for you to choose.
 
 - A newly built world opens fitted to the map. During a new build, the browser
   tab shows the world being built.

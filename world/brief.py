@@ -834,6 +834,8 @@ THESIS_PLANET_CUES = (
 #: enforces both: every field is a real, author-visible setting inside its
 #: own limits, and no field here is one the brief controls already compile
 #: to — a cue must never quietly fight the control beside it.
+_GLOBAL_VOLCANIC_CHAINS = {"n_hotspots": 15, "hotspot_chain_length": 9}
+
 THESIS_SETTING_CUES = (
     # --- the crust --------------------------------------------------------
     (r"\b(many plates|restless crust|shattered crust|plate boundaries "
@@ -846,7 +848,7 @@ THESIS_SETTING_CUES = (
      Text("a quiet crust of few slow plates")),
     (r"\b(island arcs?|volcanic islands?|chains? of volcanoes|hot ?spots?|"
      r"volcanic chains?|smoking islands?|geysers?|hot springs?|fumaroles?)\b",
-     {"n_hotspots": 15, "hotspot_chain_length": 9},
+     _GLOBAL_VOLCANIC_CHAINS,
      Text("hotspot chains and volcanic island arcs")),
     (r"\b(flood basalts?|basalt plateaus?|trap country|lava plateaus?|"
      r"stepped basalt|the traps)\b",
@@ -1768,7 +1770,58 @@ _UNMODELED_LOCAL_CLIMATE = (
 )
 
 
-def _relative_shape_limits(text, scoped, counts):
+_RAGGED_COAST = r"(?:ragged|rugged|jagged|broken|shattered|craggy)\s+(?:coast(?:line)?|shore)s?"
+_DIRECTIONAL_LAND = rf"(?:(?:the|its)\s+)?{_LOCAL_DIRECTION}(?:ern)?\s+(?:continent|island|peninsula|region)"
+# Use the original prose for a capitalized named landmass. A generic location
+# ("the whole world") must never become a false local match.
+_NAMED_LAND = r"(?:[^\W\da-z_]\w*(?:[-’']\w+)*)(?: +[^\W\da-z_]\w*(?:[-’']\w+)*)?"
+_LAND_SCOPE = rf"(?:(?i:{_DIRECTIONAL_LAND})|(?i:(?:the\s+)?continent\s+of\s+)?{_NAMED_LAND})"
+_LOCAL_COAST = re.compile(
+    rf"\b(?:{_LAND_SCOPE}(?i:\s+(?:has|holds)\s+(?:a\s+)?{_RAGGED_COAST})|"
+    rf"(?i:{_RAGGED_COAST}\s+(?:on|of|along)\s+){_LAND_SCOPE})\b"
+)
+
+
+def _local_geology(text):
+    from .story_contract import NUMBER
+    island_count = rf"{NUMBER}\s+volcanic\s+(?:islands|isles)"
+    volcanic = re.compile(
+        rf"\b(?:{_LOCAL_DIRECTION}(?:ern)?\s+chain\s+(?:of|has|holds)\s+{island_count}|"
+        rf"{island_count}\s+(?:in|to)\s+(?:the\s+)?{_LOCAL_DIRECTION})\b", re.I)
+    for pattern, kind, note in (
+        (_LOCAL_COAST, "coast", Text("The brief cannot reshape the coastline of just that landmass.")),
+        (volcanic, "volcanic", Text("A pinned hotspot sets where a track starts and how many links it has. "
+                                    "Land and sea determine which links become islands.")),
+    ):
+        for match in pattern.finditer(text):
+            yield match, kind, note
+
+
+def _optional_geology_proxies(limits, cues, brief, cfg):
+    # These offers live outside normal cues, the build ledger, and bulk apply.
+    fields = {cue["field"] for cue in cues}
+    offered = {}
+    for limit in limits:
+        proxy = limit.get("local_detail")
+        if proxy == "coast" and "geology.coasts" not in fields:
+            if _brief_value(brief, "geology.coasts") != "broken":
+                offered[proxy] = {"kind": "brief", "field": "geology.coasts",
+                                  "control": THESIS_FIELD_CONTROLS["geology.coasts"],
+                                  "value": "broken", "label": Text("Also make coasts ragged worldwide?")}
+        elif proxy == "volcanic":
+            values = _GLOBAL_VOLCANIC_CHAINS
+            field = "settings." + "+".join(sorted(values))
+            setting_overlap = any(set(values) & set(cue["value"]) for cue in cues
+                                  if cue["kind"] == "setting")
+            if not setting_overlap and not all(_same_setting(getattr(cfg, key), value)
+                                                for key, value in values.items()):
+                offered[proxy] = {"kind": "setting", "field": field, "control": "settings-body",
+                                  "value": dict(values),
+                                  "label": Text("Also encourage volcanic island chains worldwide?")}
+    return list(offered.values())
+
+
+def _relative_shape_limits(text, scoped, counts, local_geology):
     """Tell the reader which geography was requested but could not be set."""
     limits = []
 
@@ -1791,8 +1844,10 @@ def _relative_shape_limits(text, scoped, counts):
     if axis:
         note(axis, Text("The brief cannot guarantee which continent lies north or south. "
                         "Review the proposed climate areas on the candidate map."), mask=False)
+    local_geology = list(local_geology)
     islands = _PLACED_ISLANDS.search(text)
-    if islands:
+    if islands and not any(match.start() < islands.end() and islands.start() < match.end()
+                           for match, _, _ in local_geology):
         note(islands, Text("The brief cannot place groups of islands in the requested direction. "
                            "Check their position on the candidate map."))
     for monsoon in _LOCAL_MONSOON.finditer(text):
@@ -1802,6 +1857,9 @@ def _relative_shape_limits(text, scoped, counts):
         for local in pattern.finditer(text):
             note(local, Text("This local request stays in your description. "
                              "The brief has no setting for it at that location."))
+    for match, kind, detail in local_geology:
+        note(match, detail)
+        limits[-1]["local_detail"] = kind
     for scope in scoped:
         if scope.group("feature").split()[1].startswith("desert"):
             note(scope, Text("A placed desert steers rainfall. Its temperature still follows "
@@ -1882,7 +1940,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
     brief_claims: Dict[str, List[tuple]] = {}
     from .thesis_places import affirmative_zones, read_places, scoped_climates
     scoped = scoped_climates(lowered)
-    shape_limits = _relative_shape_limits(lowered, scoped, counts)
+    shape_limits = _relative_shape_limits(lowered, scoped, counts, _local_geology(text))
     limit_spans = [(row["at"], row["at"] + len(row["evidence"]))
                    for row in shape_limits if row.get("mask")]
     zones = [row for row in affirmative_zones(lowered, zone_matches(lowered))
@@ -2376,6 +2434,7 @@ def read_thesis(thesis: Any, raw_brief: Optional[Dict[str, Any]] = None,
         "sentence_count": len(sentences),
         "strength": strength,
         "cues": cues,
+        "optional_proxies": _optional_geology_proxies(shape_limits, cues, brief, cfg),
         "conflict_count": len(conflicts),
         "dismissed_count": sum(1 for cue in cues if cue.get("dismissed")),
         "advice": advice,

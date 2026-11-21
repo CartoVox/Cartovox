@@ -168,7 +168,8 @@ def build(text: str, cues: Sequence[Mapping[str, Any]],
             _label(row.get("label")), note=row.get("note") or "")
     for row in unsupported:
         add("unsupported", _span(text, row.get("at"), row.get("evidence")),
-            _label(row.get("label")), note=row.get("note") or "")
+            _label(row.get("label")), note=row.get("note") or "",
+            **({"local_detail": True} if row.get("local_detail") else {}))
     placed = set(placed_ids)
     for row in places:
         add("approximate" if row.get("id") in placed else "pending",

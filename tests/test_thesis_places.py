@@ -372,3 +372,35 @@ def test_global_coast_and_climate_words_keep_existing_controls():
     result = read_thesis("A Mediterranean. A humid world with a long winter.")
     fields = {cue["field"] for cue in result["cues"]}
     assert fields >= {"topology.archetype", "climate.wetness", "climate.seasonality"}
+
+
+@pytest.mark.parametrize(("thesis", "wire_field"), [
+    ("The western continent has a ragged coastline.", "geology.coasts"),
+    ("A ragged coastline on the western continent.", "geology.coasts"),
+    ("A ragged coastline on Alderreach.", "geology.coasts"),
+    ("Alderreach has a ragged coastline.", "geology.coasts"),
+    ("The northern chain has six volcanic islands.", "settings.hotspot_chain_length+n_hotspots"),
+    ("A northern chain of six volcanic islands.", "settings.hotspot_chain_length+n_hotspots"),
+    ("Six volcanic islands in the north.", "settings.hotspot_chain_length+n_hotspots"),
+])
+def test_local_geology_stays_in_the_report_and_offers_a_separate_world_option(thesis, wire_field):
+    result = read_thesis(thesis)
+    assert result["cues"] == []
+    assert result["places"]["proposals"] == []
+    assert [offer["field"] for offer in result["optional_proxies"]] == [wire_field]
+    row, = result["account"]["unresolved"]
+    assert row["clause"] == thesis.rstrip(".")
+    assert row["state"] == "unsupported"
+    assert row["local_detail"] is True
+    assert result["account"]["used"] == []
+
+
+def test_unscoped_geology_still_uses_ordinary_world_suggestions():
+    result = read_thesis("A world of ragged coasts and volcanic islands.")
+    assert {cue["field"] for cue in result["cues"]} >= {
+        "geology.coasts", "geology.age", "settings.hotspot_chain_length+n_hotspots",
+    }
+    assert result["optional_proxies"] == []
+    with_local = read_thesis("The western continent has a ragged coastline. Smooth coasts worldwide.")
+    assert [cue["value"] for cue in with_local["cues"] if cue["field"] == "geology.coasts"] == ["smooth"]
+    assert with_local["optional_proxies"] == []
