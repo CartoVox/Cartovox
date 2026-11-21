@@ -1,8 +1,7 @@
 CartoVox 1.0 — in development
 
-CartoVox 1.0 follows Delta V16, the last Delta release, which was shared
-with invited testers on 13 November 2026. Everything below is new or fixed
-since Delta V16.
+CartoVox 1.0 follows Delta V16.1, the Windows update to Delta V16.
+Invited testers received Delta V16 on 13 November 2026.
 
 ## Night sky and impacts
 
