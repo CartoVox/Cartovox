@@ -204,6 +204,46 @@ def test_the_sheet_is_read_only_while_travel_is_shown_and_a_closed_world_cancels
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_late_world_open_catalogue_leaves_the_authors_journey_intact():
+    result = _run_travel("""
+        const requests = [];
+        const state = {activeWorldId: 'w', activeWorldData: {active_revision: 'r1'}, travelInclude: ['a', 'b']};
+        const controller = travel.create({
+          document: {getElementById: id => id === 'tab-travel' ? {} : null},
+          state,
+          fetch(url) {
+            return new Promise(resolve => requests.push({url, resolve}));
+          },
+        });
+        const prime = {force: true, signal: new AbortController().signal};
+        const late = controller.load(prime);
+        const route = {route: {coordinates: [[30, 12], [32, 13]]}};
+        state.travelCatalog = {worldId: 'w', includeKey: 'w|planet|a,b||canon|r1'};
+        state.travelResult = route;
+        requests[0].resolve({ok: true, json: async () => ({})});
+        await late;
+        const preserved = state.travelResult === route;
+        await controller.load(prime);
+        const duplicate = requests.length;
+        state.travelInclude = ['a', 'c'];
+        const changedEndpoints = controller.load(prime);
+        requests[1].resolve({ok: false, json: async () => ({error: 'Unlisted endpoint'})});
+        await changedEndpoints;
+        const clearedEndpoints = state.travelResult === null;
+        state.travelCatalog = {worldId: 'w', includeKey: 'w|planet|a,c||canon|r1'};
+        state.travelResult = route;
+        state.activeWorldData.active_revision = 'r2';
+        const rebuilt = controller.load(prime);
+        requests[2].resolve({ok: false, json: async () => ({error: 'Changed world'})});
+        await rebuilt;
+        return {preserved, duplicate, clearedEndpoints, clearedRevision: state.travelResult === null,
+                changed: requests[1].url};
+    """)
+    assert result == {"preserved": True, "duplicate": 1, "clearedEndpoints": True,
+                      "clearedRevision": True, "changed": "/api/worlds/w/travel/places?include=a%2Cc"}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_travel_lifecycle_registers_once_and_disposes_owned_listeners():
     result = _run_travel("""
         const changes = [];

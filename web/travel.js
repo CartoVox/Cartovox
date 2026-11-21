@@ -1458,7 +1458,9 @@
     function catalogKey() {
       const include = [...new Set((state.travelInclude || []).filter(Boolean).map(String))].sort();
       const el = travelElements();
-      return { include, key: `${state.activeWorldId}|${travelScope()}|${include.join(',')}|${el.year?.value || ''}|${el.historyBranch?.value || 'canon'}` };
+      const revision = state.activeWorldData?.active_revision;
+      const subject = `${state.activeWorldId}|${travelScope()}|${include.join(',')}|${el.year?.value || ''}|${el.historyBranch?.value || 'canon'}`;
+      return { include, key: revision ? `${subject}|${revision}` : subject };
     }
 
     /* `suggest`: Travel is being shown (web/workspace-navigation.js), so a
@@ -1467,6 +1469,14 @@
       const worldId = state.activeWorldId;
       await readTravelLab(options);
       if (options.suggest && !options.signal?.aborted && worldId && state.activeWorldId === worldId) await suggestJourney();
+    }
+
+    // Opening a world primes Travel in the background with an abort signal.
+    // Its catalogue for this exact revision and selection cannot supersede
+    // a journey the author has already requested against that catalogue.
+    function ownsJourney(key, signal) {
+      return Boolean(signal && state.travelCatalog?.includeKey === key
+        && (solving || state.travelResult));
     }
 
     async function readTravelLab(options = {}) {
@@ -1478,7 +1488,8 @@
       }
       const { include, key } = catalogKey();
       if (state.travelCatalog?.worldId === state.activeWorldId
-        && (state.travelCatalog.includeKey || `${state.activeWorldId}|`) === key && !options.force) {
+        && (state.travelCatalog.includeKey || `${state.activeWorldId}|`) === key
+        && (!options.force || ownsJourney(key, signal))) {
         // Travel shown again: its sheet, if it was asked for while hidden.
         syncSheet();
         return;
@@ -1511,7 +1522,7 @@
         const catalog = await response.json();
         if (!response.ok) throw new Error(catalog.error || t('Could not load travel places'));
         // A newer load (another world, other places) has the last word.
-        if (signal?.aborted || catalogKey().key !== key) return;
+        if (signal?.aborted || catalogKey().key !== key || ownsJourney(key, signal)) return;
         catalog.worldId = state.activeWorldId;
         catalog.includeKey = key;
         state.travelCatalog = catalog;
@@ -1558,7 +1569,7 @@
         syncScope();
         refreshTravelModes();
       } catch (error) {
-        if (signal?.aborted || catalogKey().key !== key) return;
+        if (signal?.aborted || catalogKey().key !== key || ownsJourney(key, signal)) return;
         resetTravelLab();
         if (el.note) el.note.textContent = error.message;
       }
