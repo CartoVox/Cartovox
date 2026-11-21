@@ -12,8 +12,6 @@ it shows is the topmost thing on screen, and uses it.
 """
 from __future__ import annotations
 
-import shutil
-
 import pytest
 from playwright.sync_api import expect
 
@@ -33,7 +31,7 @@ EXTRA_IDS = tuple(f"world_switch_extra_{index:02d}" for index in range(11))
 
 
 @pytest.fixture
-def switcher_worlds(atlas_server):
+def switcher_worlds(isolated_library):
     """A library fuller than one screen of the menu, with a failed run in it.
 
     Built for each journey: the harness empties the library before every
@@ -43,34 +41,17 @@ def switcher_worlds(atlas_server):
     from world.manager import rebuild_index
     from world.manifest import update_manifest
 
-    root = atlas_server.data_root / "worlds"
-    ids = (SECOND_ID, LONG_ID, FAILED_ID, *EXTRA_IDS)
-
-    def remove():
-        # The browser context is closed at teardown, but a previously
-        # accepted read may still publish a lazy arms image. Drain it before
-        # deleting the worlds and rebuilding the shared fixture index.
-        with atlas_server.request_lifecycle.quiesce():
-            for world_id in ids:
-                if (root / world_id).exists():
-                    shutil.rmtree(root / world_id)
-            rebuild_index()
-
-    remove()
-    try:
-        _build_saved_fixture(SECOND_ID, SECOND_NAME, "Switcher fixture")
-        _build_saved_fixture(LONG_ID, LONG_NAME, "Switcher fixture")
-        for index, world_id in enumerate(EXTRA_IDS):
-            _build_saved_fixture(world_id, f"Shelf World {index}", "Switcher fixture")
-        failed = _build_saved_fixture(FAILED_ID, FAILED_NAME, "Switcher fixture")
-        update_manifest(str(failed), {
-            "project_status": "failed",
-            "last_failure": {"error": "The simulation ran out of memory."},
-        })
-        rebuild_index()
-        yield ids
-    finally:
-        remove()
+    _build_saved_fixture(SECOND_ID, SECOND_NAME, "Switcher fixture")
+    _build_saved_fixture(LONG_ID, LONG_NAME, "Switcher fixture")
+    for index, world_id in enumerate(EXTRA_IDS):
+        _build_saved_fixture(world_id, f"Shelf World {index}", "Switcher fixture")
+    failed = _build_saved_fixture(FAILED_ID, FAILED_NAME, "Switcher fixture")
+    update_manifest(str(failed), {
+        "project_status": "failed",
+        "last_failure": {"error": "The simulation ran out of memory."},
+    })
+    rebuild_index()
+    return (SECOND_ID, LONG_ID, FAILED_ID, *EXTRA_IDS)
 
 
 # Below 821 px the section bar folds away and the chip with it (the command
