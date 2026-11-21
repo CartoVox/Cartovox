@@ -22,6 +22,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from playwright.sync_api import expect
 
 pytestmark = pytest.mark.e2e
 #: Every layout, the 2560 x 1440 screen included: the page grows to fill a
@@ -189,6 +190,12 @@ def _photograph_and_compare(atlas_page, screen, theme="dark"):
         page.get_by_role("button", name="Generate a new world").click()
         page.get_by_role("button", name="Writing and world building").click()
         page.locator("#create-route-title").wait_for(state="visible")
+        if atlas_page.viewport["name"] == "compact":
+            # The preview can defer generation until the picture intersects
+            # the compact viewport. settle() restores the initial scroll.
+            land_picture = page.locator("#brief-reading-land-img")
+            land_picture.scroll_into_view_if_needed()
+            expect(land_picture).to_be_in_viewport()
         # The reading replaces its sample land with a map drawn from seed
         # 60613 after a debounce. Both images can be fully loaded.
         page.wait_for_function("""() => {
