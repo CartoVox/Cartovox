@@ -584,22 +584,35 @@
           : importSettingsRecipe(raw);
       }
 
-      function rememberGenerationRecipe(preset) {
-        const overrides = collectSettingsOverrides();
-        if (!Object.keys(overrides).length) return null;
-        const presetName = (state.presets || [])
-          .find(row => row.id === preset)?.name || preset;
-        const record = {
-          schemaVersion: RECIPE_SCHEMA,
-          id: AUTO_RECIPE_ID,
-          name: cleanRecipeName(`Last generated · ${presetName}`),
-          preset,
-          overrides,
-        };
+      function storeGenerationRecipe(record) {
         writeRecipes([record].concat(authoredRecipes()));
         renderPresetOptions();
         renderRecipeList();
         return record;
+      }
+
+      function rememberGenerationRecipe(preset, worldName) {
+        const overrides = collectSettingsOverrides();
+        if (!Object.keys(overrides).length) return null;
+        const presetName = (state.presets || [])
+          .find(row => row.id === preset)?.name || preset;
+        const named = cleanRecipeName(worldName);
+        const name = named ? t('Last generated · {name}', { name: named })
+          : t('Last generated · from {name}', { name: presetName });
+        return storeGenerationRecipe({
+          schemaVersion: RECIPE_SCHEMA,
+          id: AUTO_RECIPE_ID,
+          name: cleanRecipeName(name),
+          preset,
+          overrides,
+        });
+      }
+
+      function nameGenerationRecipe(record, worldName) {
+        const named = cleanRecipeName(worldName);
+        if (!named || record?.id !== AUTO_RECIPE_ID) return record;
+        const name = cleanRecipeName(t('Last generated · {name}', { name: named }));
+        return name === record.name ? record : storeGenerationRecipe({ ...record, name });
       }
 
       function writeSettingsDraft() {
@@ -836,6 +849,7 @@
         storedWorld,
         describeWorld,
         rememberGenerationRecipe,
+        nameGenerationRecipe,
         writeSettingsDraft,
         queueSettingsDraft,
         flushSettingsDraft,

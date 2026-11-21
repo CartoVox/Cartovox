@@ -817,8 +817,8 @@
         // Switching from Discover to an import, kept era or chosen candidate
         // must not randomize that foundation's seed or leave a rejected build.
         if (discoveryBox && !discovering) discoveryBox.checked = false;
-        state.rememberedRecipe = context.rememberGenerationRecipe?.(preset)
-          || null;
+        const worldName = imported?.world_name || (!imported ? chosenName ?? typedName : '');
+        state.rememberedRecipe = context.rememberGenerationRecipe?.(preset, worldName) || null;
         context.setGenerationRecipeNote?.(null);
         const atlasNode = node('header-atlas');
         const atlas = atlasNode ? Boolean(atlasNode.checked) : true;
@@ -890,9 +890,7 @@
               tectonic_intent: inputs.tectonic_intent ?? null,
               foundation_history_id: options.foundationHistoryId || null,
               terrain_import: terrainGenerationUpload(state.terrainImportUpload),
-              ...(imported?.world_name ? { name: imported.world_name }
-                : !imported && chosenName !== null ? (chosenName ? { name: chosenName } : {})
-                  : !imported && typedName ? { name: typedName } : {}),
+              ...(worldName ? { name: worldName } : {}),
               nation_brief: context.nationBriefPayload?.(),
               ...(candidate ? { candidate } : {}),
             }),
@@ -1289,6 +1287,14 @@
               }
 
               await refreshArchive();
+              if (currentRequest() && kind === 'generation' && state.rememberedRecipe) {
+                const world = (state.savedWorlds || []).find(row => row.id === (data.world_id || worldId));
+                const recipe = context.nameGenerationRecipe?.(state.rememberedRecipe, world?.name);
+                if (recipe && recipe !== state.rememberedRecipe) {
+                  state.rememberedRecipe = recipe;
+                  context.setGenerationRecipeNote?.(recipe);
+                }
+              }
               notifyBuildEnd(true, data.world_id || worldId, elements.generationStepText?.textContent);
               if (!currentRequest()) return;
               landReveal(data.world_id || worldId, copy);

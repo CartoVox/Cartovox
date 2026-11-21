@@ -10932,6 +10932,8 @@
     "Last build: {facts}": "Dernière création : {facts}",
     "Last build: {honoured}% of the marked mountains stand above 1,500 m; {outside}% of the other land does.": "Dernière construction : {honoured} % des montagnes marquées dépassent 1 500 m ; {outside} % des autres terres aussi.",
     "Last era": "Dernière ère",
+    "Last generated · from {name}": "Dernière génération · à partir de {name}",
+    "Last generated · {name}": "Dernière génération · {name}",
     "Last map choice: {name}. No identity decision was made by the map.": "Dernier choix sur la carte : {name}. La carte n’a pris aucune décision d’identité.",
     "Last quarter": "Dernier quartier",
     "Last recorded token move undone.": "Dernier déplacement enregistré du pion annulé.",

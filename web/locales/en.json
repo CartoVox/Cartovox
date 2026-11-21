@@ -10932,6 +10932,8 @@
     "Last build: {facts}": "Last build: {facts}",
     "Last build: {honoured}% of the marked mountains stand above 1,500 m; {outside}% of the other land does.": "Last build: {honoured}% of the marked mountains stand above 1,500 m; {outside}% of the other land does.",
     "Last era": "Last era",
+    "Last generated · from {name}": "Last generated · from {name}",
+    "Last generated · {name}": "Last generated · {name}",
     "Last map choice: {name}. No identity decision was made by the map.": "Last map choice: {name}. No identity decision was made by the map.",
     "Last quarter": "Last quarter",
     "Last recorded token move undone.": "Last recorded token move undone.",

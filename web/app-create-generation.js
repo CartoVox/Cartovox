@@ -147,6 +147,7 @@
           openingCandidateImage: () => services.candidateViewDomain.openingImageFor?.(
             services.candidateResultsDomain.findCandidate(state.candidateSelected)),
           rememberGenerationRecipe: actions.rememberGenerationRecipe,
+          nameGenerationRecipe: actions.nameGenerationRecipe,
           setGenerationRecipeNote: actions.setGenerationRecipeNote,
           collectAtlasOptions,
           nationBriefPayload: actions.nationBriefPayload,

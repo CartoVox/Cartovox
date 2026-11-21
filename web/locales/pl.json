@@ -10932,6 +10932,8 @@
     "Last build: {facts}": "Ostatnie tworzenie: {facts}",
     "Last build: {honoured}% of the marked mountains stand above 1,500 m; {outside}% of the other land does.": "Ostatnia budowa: {honoured}% zaznaczonych gór wznosi się ponad 1500 m; pozostałego lądu – {outside}%.",
     "Last era": "Ostatnia era",
+    "Last generated · from {name}": "Ostatnio wygenerowano · na bazie {name}",
+    "Last generated · {name}": "Ostatnio wygenerowano · {name}",
     "Last map choice: {name}. No identity decision was made by the map.": "Ostatni wybór na mapie: {name}. Mapa nie podjęła decyzji o tożsamości.",
     "Last quarter": "Ostatnia kwadra",
     "Last recorded token move undone.": "Cofnięto ostatni zapisany ruch żetonu.",

@@ -531,6 +531,28 @@ def test_new_simulation_resets_an_old_atlas_title_and_destination():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_recipe_takes_the_new_world_name_after_the_library_refresh():
+    result = _run("""
+      const notes=[];
+      const state={isGenerating:true, activeJobId:'building', rememberedRecipe:{id:'auto', name:'from Islands'},
+                   savedWorlds:[{id:'open',name:'The previously opened world'}]};
+      const controller=generationRunner.create({document,state,elements,setInterval,clearInterval,
+        fetch:async()=>({ok:true,json:async()=>({status:'completed',kind:'generation',
+          world_id:'named',moved_from:'building',progress:100,log_total:0,logs:[]})}),
+        loadArchive:async()=>state.savedWorlds.push({id:'named',name:'Narrows'}),
+        nameGenerationRecipe:(record,name)=>({...record,name}),
+        setGenerationRecipeNote:record=>notes.push(record?.name)});
+      controller.init();
+      controller.poll('building');
+      timerCallbacks.get(2)().then(()=>{
+        controller.dispose();
+        process.stdout.write(JSON.stringify({notes,name:state.rememberedRecipe.name}));
+      });
+    """)
+    assert result == {"notes": ["from Islands", "Narrows"], "name": "Narrows"}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_failed_and_cancelled_terminals_have_distinct_recovery_contracts():
     result = _run("""
       async function exercise(status){

@@ -207,8 +207,12 @@
         return services.generationRecipesDomain.saveCurrentRecipe();
       }
 
-      function rememberGenerationRecipe(preset) {
-        return services.generationRecipesDomain.rememberGenerationRecipe(preset);
+      function rememberGenerationRecipe(preset, worldName) {
+        return services.generationRecipesDomain.rememberGenerationRecipe(preset, worldName);
+      }
+
+      function nameGenerationRecipe(record, worldName) {
+        return services.generationRecipesDomain.nameGenerationRecipe(record, worldName);
       }
 
       function writeSettingsDraft() {
@@ -514,6 +518,7 @@
         setRecipeStatus,
         saveCurrentRecipe,
         rememberGenerationRecipe,
+        nameGenerationRecipe,
         writeSettingsDraft,
         queueSettingsDraft,
         flushSettingsDraft,

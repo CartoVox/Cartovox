@@ -78,6 +78,29 @@ def test_store_sanitizes_records_and_caps_only_authored_slots():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_last_generation_recipe_names_the_world_and_keeps_its_starting_preset():
+    result = _run("""
+      const controller=recipeModule.create(base);
+      overrides={width:120};
+      const provisional=controller.rememberGenerationRecipe('islands');
+      const named=controller.nameGenerationRecipe(provisional, 'Narrows');
+      controller.setGenerationRecipeNote(named);
+      const typed=controller.rememberGenerationRecipe('islands','Tern Coast');
+      process.stdout.write(JSON.stringify({
+        provisional,named,typed,note:nodes.get('generation-recipe-text').textContent,
+        saved:controller.readRecipes()[0],
+      }));
+    """)
+    assert result["provisional"]["name"] == "Last generated · from Islands"
+    assert result["named"]["name"] == "Last generated · Narrows"
+    assert result["named"]["preset"] == "islands"
+    assert result["named"]["overrides"] == {"width": 120}
+    assert "Last generated · Narrows" in result["note"]
+    assert result["typed"] == result["saved"]
+    assert result["typed"]["name"] == "Last generated · Tern Coast"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_import_validation_rejects_hostile_shape_and_reports_preset_fallback():
     result = _run("""
       const controller=recipeModule.create(base);
@@ -181,7 +204,8 @@ def test_app_commands_use_injected_controllers():
         ('writeRecipes', 'writeRecipes', ['sample-recipes']),
         ('validateRecipe', 'validateRecipe', ['sample-raw', 'sample-existing']),
         ('saveCurrentRecipe', 'saveCurrentRecipe', []),
-        ('rememberGenerationRecipe', 'rememberGenerationRecipe', ['sample-preset']),
+        ('rememberGenerationRecipe', 'rememberGenerationRecipe', ['sample-preset', 'sample-name']),
+        ('nameGenerationRecipe', 'nameGenerationRecipe', ['sample-record', 'sample-name']),
         ('queueSettingsDraft', 'queueSettingsDraft', []),
         ('restoreSettingsDraft', 'restoreSettingsDraft', []),
         ('setGenerationRecipeNote', 'setGenerationRecipeNote', ['sample-record']),
