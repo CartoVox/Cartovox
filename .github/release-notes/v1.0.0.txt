@@ -529,6 +529,8 @@ Invited testers received Delta V16 on 13 November 2026.
 ## Maps and exports
 
 - Fit keeps place labels visible while it fetches the new set.
+- Render Studio gives settings more room on short screens while keeping
+  Preview composition and Create render bundle in reach.
 
 - Keep World map labels readable at street zoom, and keep terrain visible while sharp tiles load. Refined relief follows the selected look, and automatic town sketches retain the terrain beneath their streets and buildings.
 
@@ -1001,6 +1003,8 @@ Invited testers received Delta V16 on 13 November 2026.
 - The Sculptor keeps the selected impact crater’s age, condition, and underwater status readable beside Stamp it.
 - In narrow windows, Sculpt keeps the selected tool fully visible after you
   pick it from the catalogue and gives Preview more room at larger text sizes.
+- After a rebuild, the Climate and Coast labs leave room for their controls
+  in narrow windows with the completed build still visible.
 
 - Build a repair comparison for isolated biome cells or an overly round inland sea. Review the measured changes before applying, with the original available to restore.
 - Choose one closed basin in Simulation health, see its proposed outlet and
