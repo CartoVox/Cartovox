@@ -7,6 +7,7 @@ import re
 
 from world.allocator import release_freed_blocks
 from studio_routes.map_views import get_map_views
+from studio_routes.wildlife import get_wildlife
 from studio_routes.map_sketches import get_map_sketches
 from studio_routes.world_tour import get_world_tour, get_world_tour_page
 from studio_routes.cities import get_city_site
@@ -518,6 +519,7 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/classification", "classification",
                  get_classification),
     _world_route("/api/worlds/{world_id}/rules", "rules", get_rules),
+    _world_route("/api/worlds/{world_id}/wildlife", "wildlife", get_wildlife),
     _world_route("/api/worlds/{world_id}/erosion-lab/overlay",
                  "erosion-lab/overlay", get_erosion_overlay),
     _world_route("/api/worlds/{world_id}/erosion-lab/settings",

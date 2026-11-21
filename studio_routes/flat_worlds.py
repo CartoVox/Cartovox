@@ -443,7 +443,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
     "world_read": frozenset({
         "file/{path}", "presentation", "annotations", "lore_overrides", "lore_entry_history",
         "observatory", "observatory/constellations", "observatory/constellations/lore",
-        "observatory/eclipses", "star-chart", "map-symbols", "bestiary", "bestiary/range",
+        "observatory/eclipses", "star-chart", "map-symbols", "bestiary", "bestiary/range", "wildlife",
         "calendar", "calendars", "calendars/sheet", "calendars/dates", "calendars/foundry",
         "calendars/calendarium",
         "place-shortlists", "map-measurements", "edits", "sync-safety", "names", "lexicon",
@@ -458,7 +458,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
                                 "codex/zip"}) | ATLAS_EXPORTS,
     "world_mutations": frozenset({
         "observatory", "observatory/constellations", "observatory/constellations/lore",
-        "", "calendars", "bestiary", "map-measurements", "presentation", "manuscript", "lore_overrides",
+        "", "calendars", "bestiary", "wildlife", "map-measurements", "presentation", "manuscript", "lore_overrides",
         "lore_overrides/merge", "weather-year/sheet",
         # Renaming in the Naming studio, one name or a batch (P5b).
         "names", "names/batch",

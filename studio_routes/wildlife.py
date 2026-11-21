@@ -1,0 +1,98 @@
+"""Read and apply the map's world-local species and ecosystem rules."""
+
+from collections.abc import Mapping
+from pathlib import Path
+
+from studio_routes.parsers import JsonResponse
+from world import author_species as ecology
+from world.document_lock import DocumentBusy, document_lock
+from world.manifest import atomic_write_json, content_revision, load_json, record_revision
+from world.ui_text import Text, error_body
+
+
+def _saved(path):
+    try:
+        current = load_json(path)
+    except (OSError, ValueError, TypeError) as exc:
+        raise ValueError(Text("The world’s saved settings could not be read.")) from exc
+    if not isinstance(current, Mapping):
+        raise ValueError(Text("The world’s saved settings could not be read."))
+    return current
+
+
+def _state(config, path):
+    return {
+        "revision": content_revision(path),
+        "species": ecology.normalise(config.get("custom_species", ())),
+        "ecosystem_mode": ecology.mode(config.get("ecosystem_mode", ecology.DEFAULT_MODE)),
+    }
+
+
+def _template(row, sea):
+    envelope_keys = (ecology.SEA_BANDS.keys() | ecology.SEA_FACTORS.keys() if sea else
+                     ecology.LAND_BANDS.keys() | ecology.LAND_FACTORS.keys() | {"water", "coast", "drainage"})
+    group = row["group"]
+    if sea:
+        kind = "sea"
+    elif group in {"fungi", "parasites"}:
+        kind = "fungus" if group == "fungi" else "parasite"
+    elif group in {"crops", "wild_plants", "medicinal", "toxic"}:
+        kind = "plant"
+    else:
+        kind = "animal"
+    return {
+        "id": row["id"], "name": row["name"], "kind": kind, "domain": "sea" if sea else "land",
+        "envelope": {key: row[key] for key in row if key in envelope_keys},
+        "note": row["note"], "uses": list(row.get("uses", ())),
+    }
+
+
+def get_wildlife(_world_id, world_dir, _query, _params):
+    from world.species_ranges import MAP_SPECIES, is_sea_species
+
+    path = Path(world_dir) / "world_config.json"
+    try:
+        with document_lock(world_dir, shared=True):
+            state = _state(_saved(path), path)
+    except DocumentBusy as exc:
+        return JsonResponse(error_body(exc), 409)
+    except (OSError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    return JsonResponse({**state, "builtins": [_template(row, is_sea_species(row)) for row in MAP_SPECIES],
+                         "species_limit": ecology.MAX_SPECIES, "links_limit": ecology.MAX_LINKS})
+
+
+def patch_wildlife(world_id, world_dir, body, _params):
+    from world.jobs import REGISTRY
+
+    path = Path(world_dir) / "world_config.json"
+    try:
+        # This is also called directly by the flat-world dispatcher.
+        with document_lock(world_dir):
+            with REGISTRY.lock:
+                busy = world_id in REGISTRY.live_world_ids()
+            if busy:
+                return JsonResponse(error_body(Text("Wait for this world’s build to finish before editing its species.")), 409)
+            current = _saved(path)
+            previous = _state(current, path)
+            rows = ecology.normalise(body["species"]) if "species" in body else previous["species"]
+            mode = ecology.mode(body["ecosystem_mode"]) if "ecosystem_mode" in body else previous["ecosystem_mode"]
+            if rows == previous["species"] and mode == previous["ecosystem_mode"]:
+                return JsonResponse(previous)
+            if body.get("revision") != previous["revision"]:
+                return JsonResponse(error_body(Text("The species rules changed. Open the editor again to see the current rules.")), 409)
+            updated = {**current, "custom_species": rows, "ecosystem_mode": mode}
+            if body.get("preview") is True:
+                return JsonResponse({**previous, "species": rows, "ecosystem_mode": mode})
+            atomic_write_json(path, updated)
+            try:
+                record_revision(world_dir, kind="wildlife", label=Text("Changed species rules"),
+                                resolved_config=updated)
+            except (OSError, ValueError):
+                atomic_write_json(path, current)
+                raise
+            return JsonResponse(_state(updated, path))
+    except DocumentBusy as exc:
+        return JsonResponse(error_body(exc), 409)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)

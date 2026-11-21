@@ -190,6 +190,7 @@ def extract_server_routes(
 
 SERVICE_OWNER_RULES = (
     ('/rules', 'world.custom_biomes'),
+    ('/wildlife', 'world.author_species'),
     ('/cave-scene', 'world.cave_scenes'),
     ('/export/vtt-map', 'world.vtt_maps'),
     ('/roll-table', 'world.roll_tables'),

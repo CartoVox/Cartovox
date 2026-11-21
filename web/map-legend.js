@@ -350,11 +350,11 @@
           options: (parameter.options || []).map(row => ({
             ...row,
             english: row.label,
-            label: say(row.label),
+            label: row.author ? row.label : say(row.label),
             group: say(row.group),
-            note: say(row.note),
+            note: row.author ? row.note : say(row.note),
             english_uses: row.uses || [],
-            uses: (row.uses || []).map(say),
+            uses: row.author ? (row.uses || []) : (row.uses || []).map(say),
             needs: (row.needs || []).map(need => ({ ...need, label: say(need.label) })),
             // A habit naming the world's realms comes with its message.
             habits: (row.habits || []).map((habit, index) => (row.i18n?.habits?.[index]
@@ -479,6 +479,14 @@
             </div>
             <p class="map-browse-count" id="${id}-count" role="status" aria-live="polite">${
               escape(count)}</p>
+            ${key === 'species' && parameter.ecosystem_mode && !view.continentKey ? `
+              <div class="map-wildlife-actions">
+                <button type="button" class="text-btn" data-wildlife-action="rules"
+                  aria-label="${escape(t('Ecosystem realism'))}">${escape(globalThis.AtlasAuthorSpecies?.modeLabel(parameter.ecosystem_mode) || '')}</button>
+                <button type="button" class="text-btn" data-wildlife-action="add">${escape(t('Add species'))}</button>
+                ${chosen ? `<button type="button" class="text-btn" data-wildlife-action="${chosen.author ? 'edit' : 'duplicate'}"
+                  data-wildlife-species="${escape(chosen.key)}">${escape(chosen.author ? t('Edit species') : t('Duplicate species'))}</button>` : ''}
+              </div>` : ''}
           </section>
           <section class="map-species-key" aria-label="What the colours mean" data-i18n-attrs="aria-label">
             <div class="map-species-key-head">

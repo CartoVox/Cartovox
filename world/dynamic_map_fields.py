@@ -194,20 +194,22 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
             is_sea_species, saved_fields, species, suitability_fields, comparison_fields, saved_radius_km)
         if not variant:
             raise ValueError("species_ranges requires a property variant")
+        from .biogeography import read_table
+        realms = read_table(world_dir)
         component = str(variant["field"])
         if component != "species_suitability":
             if compare_species_key == "none":
                 raise ValueError("Choose a second species to compare habitat envelopes")
             calculated = comparison_fields(saved_fields(data), species_key or None,
-                                           compare_species_key, radius_km=saved_radius_km(world_dir))
+                                           compare_species_key, radius_km=saved_radius_km(world_dir),
+                                           realms=realms, world_dir=world_dir)
         else:
-            from .biogeography import read_table
             calculated = suitability_fields(saved_fields(data), species_key or None,
                                             radius_km=saved_radius_km(world_dir),
-                                            realms=read_table(world_dir))
+                                            realms=realms, world_dir=world_dir)
         # A land species is painted on land only and a sea species at sea
         # only, so a coast smoothed by the upsampling tints neither side.
-        home = (~native_land if is_sea_species(species(species_key or None)) else native_land)
+        home = (~native_land if is_sea_species(species(species_key or None, world_dir=world_dir)) else native_land)
         fields[component] = scalar_drawing(calculated[component], valid=home)
         return _FieldBundle(fields)
 

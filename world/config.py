@@ -667,6 +667,9 @@ class PlanetConfig:
     # into the biome table's reserved slots. Edited in Advanced's Your
     # biomes rather than as a field.
     custom_biomes: tuple = ()
+    # World-local habitat rules. They feed the Species & varieties reader.
+    custom_species: tuple = ()
+    ecosystem_mode: str = "balanced"
     reef_max_depth_m: float = 70.0
     reef_min_temp_c: float = 21.0
     shelf_sea_depth_m: float = 220.0
@@ -1375,7 +1378,7 @@ _HIDDEN_IN_STUDIO = {
     "width", "height", "moisture_iterations", "current_iterations",
     "use_domestication_hearths", "extensions_enabled", "biome_vocabulary", "generate_city_maps",
     # An author's biomes have their own editor (web/custom-biomes.js).
-    "custom_biomes",
+    "custom_biomes", "custom_species", "ecosystem_mode",
     # Provenance, not a knob: it records which classifier produced a world.
     "biome_model_version",
     "sea_level_m", "terrain_source_sea_level_m", "rift_reach_km", "subduction_reach_km",
@@ -1522,6 +1525,10 @@ def _coerce_config_value(name, raw, current):
     if name == "custom_biomes":
         from .custom_biomes import normalise
         return tuple(normalise(raw))
+    if name in {"custom_species", "ecosystem_mode"}:
+        from . import author_species
+        return (tuple(author_species.normalise(raw)) if name == "custom_species"
+                else author_species.mode(raw))
     if isinstance(current, bool):
         if isinstance(raw, bool):
             return raw
@@ -1718,7 +1725,8 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    flat_mask_path, flat_sun, flat_sun_height_km, flat_sun_reach,
 #:    flat_season_swing, flat_wind_turn_deg and flat_spin_gradient (read
 #:    only by a flat world: every globe and disc as before).
-CONFIG_SCHEMA_VERSION = 49
+#: 50 adds world-local species and the ecosystem setting.
+CONFIG_SCHEMA_VERSION = 50
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

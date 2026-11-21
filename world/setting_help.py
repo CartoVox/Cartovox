@@ -234,6 +234,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "biomes": "biomes",
     "biome_traits": "biomes",
     "custom_biomes": "biomes",
+    "author_species": "biomes",
     "surface": "surface",
     "resources": "resources",
     "domestication": "domestication",

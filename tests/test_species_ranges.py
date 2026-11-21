@@ -96,7 +96,7 @@ def test_the_map_has_a_grouped_species_picker_and_draws_each(tmp_path):
     spec = dynamic_map_spec(str(world), "species_ranges")
     parameter = spec["parameters"][0]
     assert spec["mode"] == "variants" and parameter["key"] == "species"
-    assert len(parameter["options"]) == len(sr.SPECIES)
+    assert len(parameter["options"]) == len(sr.MAP_SPECIES)
     coffee = next(row for row in parameter["options"] if row["key"] == "coffee")
     assert coffee["group"] == "Crops" and coffee["note"]
     assert [metric["label"] for metric in coffee["metrics"]] == ["Thrives on", "Can live on"]
@@ -399,8 +399,8 @@ def test_the_picker_carries_groups_uses_needs_and_a_key_for_both_domains(tmp_pat
     np.savez_compressed(world / "world_data.npz", **_world())
     parameter = sr.species_parameter(str(world))
     assert parameter["browse"] is True
-    assert [row["key"] for row in parameter["groups"]] == [key for key, _ in sr.GROUPS]
-    assert sum(row["count"] for row in parameter["groups"]) == len(sr.SPECIES)
+    assert [row["key"] for row in parameter["groups"]] == [key for key, _ in sr.MAP_GROUPS if key != "author_species"]
+    assert sum(row["count"] for row in parameter["groups"]) == len(sr.MAP_SPECIES)
     options = {row["key"]: row for row in parameter["options"]}
     saffron, coral = options["saffron"], options["coral"]
     assert saffron["group_key"] == "crops" and saffron["domain"] == "land"

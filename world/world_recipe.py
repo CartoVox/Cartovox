@@ -379,6 +379,9 @@ def build_recipe(world_dir: str, *, embed_terrain: bool = True, current_terrain:
     if seed is None and isinstance(saved_config, Mapping):
         seed = saved_config.get("seed")
     overrides = dict(metadata.get("overrides") or {})
+    for key in ("custom_species", "ecosystem_mode"):
+        if key in saved_config:
+            overrides[key] = saved_config[key]
     brief = load_world_brief(world_dir)
     # Initial placement records become durable sculpt edits on creation.
     # Export their current shapes/text, including removals, rather than
@@ -531,6 +534,11 @@ def _normalise_overrides(raw: Any, notes: List[str]) -> Dict[str, Any]:
             # (world/custom_biomes.py), checked whole here.
             from .custom_biomes import normalise as _custom_biomes
             overrides[key] = _custom_biomes(value)
+            continue
+        if key in {"custom_species", "ecosystem_mode"}:
+            from . import author_species
+            overrides[key] = (author_species.normalise(value) if key == "custom_species"
+                              else author_species.mode(value))
             continue
         if _scalar(value):
             overrides[key] = value

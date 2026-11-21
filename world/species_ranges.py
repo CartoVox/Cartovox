@@ -58,6 +58,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
 
+from . import author_species
 from .ui_text import Figure, Joined, Text, sidecars, signed_figure
 
 #: Bumped when the catalogue or the picker's output changes shape (2: the
@@ -101,7 +102,9 @@ GROUPS = (
     ("medicinal", "Medicinal and culinary plants"),
     ("toxic", "Poisonous plants"),
 )
-GROUP_LABELS = dict(GROUPS)
+MAP_GROUPS = (*GROUPS, ("fungi", "Fungi"), ("parasites", "Parasites"),
+              ("pollinators", "Pollinators"), ("author_species", "Your species"))
+GROUP_LABELS = dict(MAP_GROUPS)
 #: Groups that live in the ocean rather than on land.
 SEA_GROUPS = frozenset({"sea"})
 
@@ -469,10 +472,12 @@ SPECIES: tuple = (
      "depth": (150, None), "sst": (-2, 16), "productivity": (0.2, None), "ice_max": 0.7},
 )
 
-from .species_catalog import ADDITIONAL_SPECIES
+from .species_catalog import ADDITIONAL_SPECIES, MAP_WILDLIFE
 
 SPECIES += ADDITIONAL_SPECIES
 SPECIES_BY_ID = {row["id"]: row for row in SPECIES}
+MAP_SPECIES = (*SPECIES, *MAP_WILDLIFE)
+MAP_SPECIES_BY_ID = {row["id"]: row for row in MAP_SPECIES}
 DEFAULT_SPECIES = "cattle"
 #: Fields the envelopes read from world_data.npz.
 REQUIRED_FIELDS = (
@@ -529,7 +534,7 @@ def saved_fields(data: Any) -> Dict[str, np.ndarray]:
 
 
 def is_sea_species(species: Mapping[str, Any]) -> bool:
-    return species.get("group") in SEA_GROUPS
+    return species.get("domain") == "sea" or species.get("group") in SEA_GROUPS
 
 
 def _band(value: np.ndarray, low: Optional[float], high: Optional[float],
@@ -783,7 +788,7 @@ class Habitat:
             return self._world.native_realms(species, domestic=domestic, cradles=cradles)
         if self.realms is None or (not domestic and (
                 species.get("group") not in WILD_WALKER_GROUPS
-                or DISPERSAL.get(str(species.get("id"))))):
+                or species.get("dispersal") or DISPERSAL.get(str(species.get("id"))))):
             return None
         value = self.suitability(species)
         count = len(self.realms["realms"])
@@ -952,39 +957,49 @@ def species_by_id(species_id: str) -> Mapping[str, Any]:
     return SPECIES_BY_ID[str(species_id)]
 
 
-def species(species_id: Optional[str]) -> Mapping[str, Any]:
-    """One species by id; the default for an empty id; ValueError otherwise."""
+def species(species_id: Optional[str], *, world_dir=None, authored=None) -> Mapping[str, Any]:
+    """Resolve a map species in the world that owns the selection."""
     key = str(species_id or DEFAULT_SPECIES)
-    if key not in SPECIES_BY_ID:
-        raise ValueError("species must be one of " + ", ".join(sorted(SPECIES_BY_ID)))
-    return SPECIES_BY_ID[key]
+    if key in MAP_SPECIES_BY_ID:
+        return MAP_SPECIES_BY_ID[key]
+    if authored is None:
+        authored, _mode = author_species.configuration(world_dir)
+    for row in authored:
+        if row["id"] == key:
+            return author_species.habitat_row(row)
+    raise ValueError(Text("That species is unavailable in this world."))
+
+
+def _range_study(habitat, world_dir):
+    rows, ecosystem_mode = author_species.configuration(world_dir)
+    return rows, author_species.Ranges(habitat, rows, ecosystem_mode, MAP_SPECIES_BY_ID, LIVES)
+
+
+def _range_field(habitat, study, row, *, native=False):
+    if row["id"] in study.rows:
+        return study.field(row["id"])
+    return habitat.native(row) if native else habitat.suitability(row)
 
 
 def suitability_fields(fields: Mapping[str, Any], species_id: Optional[str], *, radius_km=DEFAULT_RADIUS_KM,
                        realms: Optional[Mapping[str, Any]] = None, plane=None,
-                       world: Optional[Habitat] = None) -> Dict[str, np.ndarray]:
-    """The derived field the map draws, for one species: a wild walker only
-    in the realms it is native to. On a frame's ``plane`` it reads
-    ``world``, the world's own Habitat."""
+                       world: Optional[Habitat] = None, world_dir=None) -> Dict[str, np.ndarray]:
+    """The resolved habitat drawn by the map for one world-aware selection."""
     habitat = Habitat(fields, radius_km=radius_km, realms=realms, plane=plane, world=world)
-    return {"species_suitability": habitat.native(species(species_id))}
-
-
-# ------------------------------------------------------------ plain words
-
-_SLOPE_WORDS = ((0.06, "Flat ground only"), (0.15, "Level or gently rolling ground"),
-                (0.3, "Up to hill country"), (0.45, "Hills and terraces"),
-                (None, "Steep, rocky ground as well"))
+    authored, study = _range_study(habitat, world_dir)
+    selected = species(species_id, authored=authored)
+    return {"species_suitability": _range_field(habitat, study, selected, native=True)}
 
 
 def comparison_fields(fields: Mapping[str, Any], first_id: Optional[str], second_id: str,
                       *, radius_km=DEFAULT_RADIUS_KM, plane=None,
-                      world: Optional[Habitat] = None) -> Dict[str, np.ndarray]:
-    """Native habitat envelopes, never occurrences. Difference is first minus second;
-    overlap is their minimum. Different domains have no comparable cells."""
-    first, second = species(first_id), species(second_id)
-    habitat = Habitat(fields, radius_km=radius_km, plane=plane, world=world)
-    a, b = habitat.suitability(first), habitat.suitability(second)
+                      world: Optional[Habitat] = None, world_dir=None,
+                      realms=None) -> Dict[str, np.ndarray]:
+    """The resolved habitat of each selection, on comparable cells only."""
+    habitat = Habitat(fields, radius_km=radius_km, plane=plane, world=world, realms=realms)
+    authored, study = _range_study(habitat, world_dir)
+    first, second = species(first_id, authored=authored), species(second_id, authored=authored)
+    a, b = (_range_field(habitat, study, row) for row in (first, second))
     same = is_sea_species(first) == is_sea_species(second)
     home = habitat.ocean if is_sea_species(first) else habitat.land
     known = not is_sea_species(first) or habitat.sea() is not None
@@ -993,6 +1008,13 @@ def comparison_fields(fields: Mapping[str, Any], first_id: Optional[str], second
         "species_difference": np.where(valid, a - b, np.nan).astype(np.float32),
         "species_overlap": np.where(valid, np.minimum(a, b), np.nan).astype(np.float32),
     }
+
+
+# ------------------------------------------------------------ plain words
+
+_SLOPE_WORDS = ((0.06, "Flat ground only"), (0.15, "Level or gently rolling ground"),
+                (0.3, "Up to hill country"), (0.45, "Hills and terraces"),
+                (None, "Steep, rocky ground as well"))
 
 
 def needs(row: Mapping[str, Any]) -> List[Dict[str, Any]]:
@@ -1061,7 +1083,7 @@ def habits(row: Mapping[str, Any]) -> List[str]:
     if "ice_max" in row:
         limit = float(row["ice_max"])
         words.append("Ice-free water" if limit <= 0.05 else "Tolerates some sea ice")
-    way = DISPERSAL.get(str(row.get("id")))
+    way = row.get("dispersal") or DISPERSAL.get(str(row.get("id")))
     if way:
         words.append("Crosses the sea on its own, " + ("on the wind or with birds" if way == "air"
                                                        else "floating or swimming"))
@@ -1119,8 +1141,9 @@ def key_rows() -> Dict[str, Any]:
 # ----------------------------------------------------------- the picker
 
 @lru_cache(maxsize=8)
-def _world_summary(data_path: str, mtime_ns: tuple, schema: int, radius_km: float) -> tuple:
-    del mtime_ns, schema  # cache keys only
+def _world_summary(data_path: str, mtime_ns: tuple, schema: int, radius_km: float,
+                   rules_stamp: tuple) -> tuple:
+    del mtime_ns, schema, rules_stamp  # cache keys only
     from .biogeography import read_table
     with np.load(data_path, allow_pickle=False) as data:
         missing = [name for name in REQUIRED_FIELDS if name not in data.files]
@@ -1128,15 +1151,20 @@ def _world_summary(data_path: str, mtime_ns: tuple, schema: int, radius_km: floa
             return ()
         habitat = Habitat(saved_fields(data), radius_km=radius_km,
                           realms=read_table(os.path.dirname(data_path)))
+    authored, study = _range_study(habitat, os.path.dirname(data_path))
     names = [row.get("name") for row in (habitat.realms or {}).get("realms") or []]
     rows = []
-    for row in SPECIES:
+    for row in (*MAP_SPECIES, *map(author_species.habitat_row, authored)):
         sea = is_sea_species(row)
-        shares = habitat.shares(habitat.native(row), sea=sea)
+        range_values = _range_field(habitat, study, row, native=True)
+        shares = habitat.shares(range_values, sea=sea)
         native = habitat.native_realms(row)
+        potential = None
+        if row["id"] in study.rows and not shares["lives"]:
+            potential = bool(np.any(habitat.suitability(row) >= LIVES))
         rows.append((row["id"], round(shares["thrives"], 4), round(shares["lives"], 4),
-                     None if native is None else tuple(names[k] for k in native)))
-        habitat._memo.clear()  # stream species instead of holding the whole catalogue
+                     None if native is None else tuple(names[k] for k in native), potential))
+        habitat._memo.clear()
     return tuple(rows)
 
 
@@ -1152,9 +1180,11 @@ def world_summary(world_dir: str) -> Dict[str, Dict[str, float]]:
             return {}
     except OSError:
         return {}
-    return {key: {"thrives": thrives, "lives": lives, "native_realms": native}
-            for key, thrives, lives, native in _world_summary(
-                path, stamp, SCHEMA_VERSION, saved_radius_km(world_dir))}
+    return {key: {"thrives": thrives, "lives": lives, "native_realms": native,
+                  **({"potential_lives": potential} if potential is not None else {})}
+            for key, thrives, lives, native, potential in _world_summary(
+                path, stamp, SCHEMA_VERSION, saved_radius_km(world_dir),
+                stat_stamp(os.path.join(world_dir, "world_config.json")))}
 
 
 def species_parameter(world_dir: str) -> Optional[Dict[str, Any]]:
@@ -1166,13 +1196,26 @@ def species_parameter(world_dir: str) -> Optional[Dict[str, Any]]:
         return None
     options: List[Dict[str, Any]] = []
     counts: Dict[str, int] = {}
-    for row in SPECIES:
+    authored, ecosystem_mode = author_species.configuration(world_dir)
+    links = author_species.requirement_groups(authored)
+    names_by_id = {row["id"]: row["name"] for row in (*MAP_SPECIES, *authored)}
+    relationships = author_species.relationship_notes(authored, names_by_id)
+    for row in (*MAP_SPECIES, *map(author_species.habitat_row, authored)):
         shares = summary.get(row["id"], {"thrives": 0.0, "lives": 0.0})
         sea = is_sea_species(row)
         unit = "% of sea" if sea else "% of land"
         counts[row["group"]] = counts.get(row["group"], 0) + 1
         native = shares.get("native_realms")
-        found: List[Any] = habits(row)
+        found: List[Any] = [*habits(row), *relationships.get(row["id"], ())]
+        if shares.get("potential_lives") is False:
+            found.append(Text("No ground meets this species’ habitat requirements."))
+        elif shares.get("potential_lives") is True:
+            partners = sorted({target for group in links[row["id"]] for target in group})
+            if partners:
+                found.append(Text("No suitable range under these relationships: {names}.",
+                                  names=", ".join(names_by_id[target] for target in partners)))
+            else:
+                found.append(Text("No suitable range. Add a host or spreader for this species."))
         if native:
             # The realms' names are the world's own; the sentence round
             # them is said in the reader's language (world/ui_text.py).
@@ -1186,6 +1229,7 @@ def species_parameter(world_dir: str) -> Optional[Dict[str, Any]]:
             "group_key": row["group"],
             "domain": "sea" if sea else "land",
             "note": row["note"],
+            "author": row["id"] in links,
             "uses": list(row.get("uses") or ()),
             "needs": needs(row),
             "habits": found,
@@ -1205,8 +1249,9 @@ def species_parameter(world_dir: str) -> Optional[Dict[str, Any]]:
         # The map's key draws a browser for this picker: a search over names
         # and uses, the groups as filters, and a key for the colours.
         "browse": True,
+        "ecosystem_mode": ecosystem_mode,
         "groups": [{"key": key, "label": label, "count": counts.get(key, 0)}
-                   for key, label in GROUPS],
+                   for key, label in MAP_GROUPS if counts.get(key, 0)],
         "legend": key_rows(),
         "options": options,
     }
@@ -1214,22 +1259,23 @@ def species_parameter(world_dir: str) -> Optional[Dict[str, Any]]:
 
 @lru_cache(maxsize=4)
 def _hover_envelopes(path: str, stamp: tuple, first: str, second: str,
-                     radius_km: float):
-    del stamp
+                     radius_km: float, rules_stamp: tuple):
+    del stamp, rules_stamp
     from .biogeography import read_table
     with np.load(path, allow_pickle=False) as data:
         habitat = Habitat(saved_fields(data), radius_km=radius_km,
                           realms=read_table(os.path.dirname(path)))
-    a = species(first)
-    b = species(second) if second != "none" else None
+    authored, study = _range_study(habitat, os.path.dirname(path))
+    a = species(first, authored=authored)
+    b = species(second, authored=authored) if second != "none" else None
     realms = habitat.native_realms(a)
     absent = None
     if realms is not None:
         # Where it could live but never arrived: the realm's name, by cell.
         names = [row.get("name") for row in habitat.realms["realms"]]
         absent = (habitat.bio_realm, names, frozenset(realms))
-    return (habitat.land, habitat.ocean, habitat.suitability(a),
-            habitat.suitability(b) if b else None, habitat.sea() is not None, absent)
+    return (habitat.land, habitat.ocean, _range_field(habitat, study, a),
+            _range_field(habitat, study, b) if b else None, habitat.sea() is not None, absent)
 
 
 def envelope_reading(world_dir: str, latitude: float, longitude: float,
@@ -1237,13 +1283,15 @@ def envelope_reading(world_dir: str, latitude: float, longitude: float,
                      variant: str = "suitability") -> Dict[str, Any]:
     """Native-cell readings keyed by source stamp and both selections."""
     from .freshness import stat_stamp
-    first = species(first_id)
-    second = species(second_id) if second_id != "none" else None
+    authored, _mode = author_species.configuration(world_dir)
+    first = species(first_id, authored=authored)
+    second = species(second_id, authored=authored) if second_id != "none" else None
     if variant not in {"suitability", "difference", "overlap"}:
         raise ValueError("Unknown species comparison property")
     path = os.path.join(world_dir, "world_data.npz")
     land, ocean, a, b, sea_known, absent = _hover_envelopes(
-        path, stat_stamp(path), first["id"], second_id, saved_radius_km(world_dir))
+        path, stat_stamp(path), first["id"], second_id, saved_radius_km(world_dir),
+        stat_stamp(os.path.join(world_dir, "world_config.json")))
     h, w = land.shape
     row = min(h - 1, max(0, int((90 - max(-90, min(90, latitude))) / 180 * h)))
     col = min(w - 1, int(((longitude + 180) % 360) / 360 * w))

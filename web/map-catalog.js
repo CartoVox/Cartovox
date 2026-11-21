@@ -627,7 +627,29 @@
         else refreshActiveDynamicMap();
       }
 
+      let wildlifeEditor = null;
+
+      async function selectSavedSpecies(worldId, key) {
+        if (!await loadMapCatalog() || state.activeWorldId !== worldId) return;
+        const view = legendView();
+        if (!key || view?.id !== 'species_ranges' || continentMap()) return;
+        const filter = dynamicMapFilter(view);
+        filter.parameters.species = key;
+        filter.browse = {};
+        refreshLegendView();
+      }
+
       function handleLegendClick(event) {
+        const speciesAction = event.target?.closest?.('[data-wildlife-action]');
+        if (speciesAction) {
+          const worldId = state.activeWorldId;
+          wildlifeEditor ||= win.AtlasAuthorSpecies?.create({
+            document: doc, worldId: () => state.activeWorldId, request, escapeHtml,
+            onApply: (id, key) => selectSavedSpecies(id, key),
+          });
+          if (worldId) wildlifeEditor?.open(speciesAction.dataset.wildlifeAction, speciesAction.dataset.wildlifeSpecies);
+          return;
+        }
         const action = event.target?.closest?.('[data-map-filter-action]');
         if (!action) return;
         const view = legendView();

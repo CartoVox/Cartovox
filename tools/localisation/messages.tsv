@@ -30685,3 +30685,137 @@ The brief cannot reshape the coastline of just that landmass.	Der Weltentwurf ka
 A pinned hotspot sets where a track starts and how many links it has. Land and sea determine which links become islands.	Ein gesetzter Hotspot bestimmt den Beginn einer Kette und die Zahl ihrer Glieder. Land und Meer bestimmen, welche Glieder zu Inseln werden.	Un point chaud épinglé fixe le départ de la chaîne et son nombre de maillons. Le relief et la mer déterminent quels maillons forment des îles.	Un punto caliente fijado determina dónde empieza la cadena y cuántos eslabones tiene. El relieve y el mar determinan qué eslabones se convierten en islas.	Um ponto quente fixado define o início da cadeia e o número de elos. O relevo e o mar determinam quais elos se tornam ilhas.	Przypięty punkt gorący określa początek łańcucha i liczbę jego ogniw. Ląd i morze decydują, które ogniwa staną się wyspami.
 Also make coasts ragged worldwide?	Sollen auch die Küsten weltweit zerklüftet werden?	Rendre aussi les côtes plus découpées à l’échelle du monde ?	¿Hacer también que las costas de todo el mundo sean recortadas?	Tornar também recortadas as costas de todo o mundo?	Urozmaicić także linię brzegową na całym świecie?
 Also encourage volcanic island chains worldwide?	Sollen auch weltweit mehr vulkanische Inselketten entstehen?	Favoriser aussi les chaînes d’îles volcaniques à l’échelle du monde ?	¿Favorecer también las cadenas de islas volcánicas en todo el mundo?	Favorecer também cadeias de ilhas vulcânicas em todo o mundo?	Sprzyjać także powstawaniu łańcuchów wysp wulkanicznych na całym świecie?
+Species rules	Artenregeln	Règles des espèces	Reglas de especies	Regras das espécies	Reguły gatunków
+Apply species rules	Artenregeln anwenden	Appliquer les règles des espèces	Aplicar reglas de especies	Aplicar regras das espécies	Zastosuj reguły gatunków
+Close species rules	Artenregeln schließen	Fermer les règles des espèces	Cerrar reglas de especies	Fechar regras das espécies	Zamknij reguły gatunków
+Ecosystem realism	Realismus des Ökosystems	Réalisme de l’écosystème	Realismo del ecosistema	Realismo do ecossistema	Realizm ekosystemu
+Very realistic	Sehr realistisch	Très réaliste	Muy realista	Muito realista	Bardzo realistyczny
+Very flexible	Sehr flexibel	Très souple	Muy flexible	Muito flexível	Bardzo elastyczny
+Realistic requires overlapping partners. Balanced thins the range. Flexible uses habitat alone. These are static suitability maps.	Realistisch verlangt gemeinsame Lebensräume der Partner. Ausgewogen schwächt die Eignung ab. Flexibel berücksichtigt nur den Lebensraum. Die Eignungskarten sind statisch.	Le mode réaliste exige des aires communes aux partenaires. Le mode équilibré réduit l’aptitude. Le mode souple considère seulement l’habitat. Ces cartes d’aptitude sont statiques.	El modo realista exige que coincidan las áreas de las especies relacionadas. El equilibrado reduce la aptitud. El flexible solo considera el hábitat. Son mapas de aptitud estáticos.	No modo realista, os parceiros têm de partilhar a área. O equilibrado reduz a adequação. O flexível considera apenas o habitat. Estes mapas de adequação são estáticos.	Tryb realistyczny wymaga wspólnego zasięgu partnerów. Zrównoważony zmniejsza przydatność. Elastyczny uwzględnia tylko siedlisko. To statyczne mapy przydatności.
+Add species	Art hinzufügen	Ajouter une espèce	Añadir especie	Adicionar espécie	Dodaj gatunek
+Edit species	Art bearbeiten	Modifier l’espèce	Editar especie	Editar espécie	Edytuj gatunek
+Duplicate species	Art duplizieren	Dupliquer l’espèce	Duplicar especie	Duplicar espécie	Duplikuj gatunek
+Remove species	Art entfernen	Supprimer l’espèce	Eliminar especie	Remover espécie	Usuń gatunek
+Your species	Deine Arten	Vos espèces	Tus especies	As suas espécies	Twoje gatunki
+Animal	Tier	Animal	Animal	Animal	Zwierzę
+Plant	Pflanze	Plante	Planta	Planta	Roślina
+Sea creature	Meerestier	Créature marine	Criatura marina	Criatura marinha	Stworzenie morskie
+Fungus	Pilz	Champignon	Hongo	Fungo	Grzyb
+Parasite	Parasit	Parasite	Parásito	Parasita	Pasożyt
+Fungi	Pilze	Champignons	Hongos	Fungos	Grzyby
+Parasites	Parasiten	Parasites	Parásitos	Parasitas	Pasożyty
+Pollinators	Bestäuber	Pollinisateurs	Polinizadores	Polinizadores	Zapylacze
+Eats	Frisst	Mange	Se alimenta de	Alimenta-se de	Zjada
+Eaten by	Wird gefressen von	Mangé par	Es presa de	É presa de	Zjadany przez
+Needs this host	Braucht diesen Wirt	A besoin de cet hôte	Necesita este huésped	Precisa deste hospedeiro	Wymaga tego żywiciela
+Hosts this parasite	Ist Wirt dieses Parasiten	Héberge ce parasite	Hospeda este parásito	Aloja este parasita	Jest żywicielem tego pasożyta
+Pollinated by	Wird bestäubt von	Pollinisé par	Polinizada por	Polinizada por	Zapylana przez
+Spread by	Wird verbreitet durch	Disséminé par	Dispersada por	Dispersa por	Rozsiewana przez
+Depends on	Hängt ab von	Dépend de	Depende de	Depende de	Zależy od
+Add relationship	Beziehung hinzufügen	Ajouter une relation	Añadir relación	Adicionar relação	Dodaj zależność
+Remove relationship	Beziehung entfernen	Supprimer la relation	Eliminar relación	Remover relação	Usuń zależność
+Choose a species for each relationship.	Wähle für jede Beziehung eine Art.	Choisissez une espèce pour chaque relation.	Elige una especie para cada relación.	Escolha uma espécie para cada relação.	Wybierz gatunek dla każdej zależności.
+Used by {names}	Verwendet von {names}	Utilisé par {names}	Usada por {names}	Usada por {names}	Używany przez {names}
+Plant traits	Pflanzenmerkmale	Caractéristiques de la plante	Rasgos de la planta	Características da planta	Cechy rośliny
+Spread	Ausbreitung	Dissémination	Dispersión	Dispersão	Rozsiewanie
+Runners	Ausläufer	Stolons	Estolones	Estolhos	Rozłogi
+Flowering season	Blütezeit	Saison de floraison	Temporada de floración	Época de floração	Pora kwitnienia
+Fruiting season	Fruchtzeit	Saison de fructification	Temporada de fructificación	Época de frutificação	Pora owocowania
+Fruit	Frucht	Fruit	Fruto	Fruto	Owoc
+Habitat requirements	Ansprüche an den Lebensraum	Besoins en matière d’habitat	Requisitos del hábitat	Requisitos do habitat	Wymagania siedliskowe
+Leave bounds blank to allow any value.	Lass Grenzen leer, um alle Werte zu erlauben.	Laissez les limites vides pour accepter toutes les valeurs.	Deja los límites en blanco para admitir cualquier valor.	Deixe os limites em branco para aceitar qualquer valor.	Pozostaw puste granice, aby dopuścić dowolną wartość.
+Canopy share (0–1)	Kronenbedeckung (0–1)	Part du couvert forestier (0–1)	Proporción de dosel (0–1)	Proporção de coberto arbóreo (0–1)	Udział koron drzew (0–1)
+Sea temperature (°C)	Meerestemperatur (°C)	Température de la mer (°C)	Temperatura del mar (°C)	Temperatura do mar (°C)	Temperatura morza (°C)
+Coldest sea temperature (°C)	Niedrigste Meerestemperatur (°C)	Température minimale de la mer (°C)	Temperatura mínima del mar (°C)	Temperatura mínima do mar (°C)	Minimalna temperatura morza (°C)
+Water depth (m)	Wassertiefe (m)	Profondeur de l’eau (m)	Profundidad del agua (m)	Profundidade da água (m)	Głębokość wody (m)
+Sea productivity (0–1)	Meeresproduktivität (0–1)	Productivité marine (0–1)	Productividad marina (0–1)	Produtividade marinha (0–1)	Produktywność morza (0–1)
+Minimum slope (rise/run)	Minimale Neigung (Höhe/Strecke)	Pente minimale (dénivelé/distance)	Pendiente mínima (altura/distancia)	Declive mínimo (altura/distância)	Minimalne nachylenie (wysokość/odległość)
+Maximum slope (rise/run)	Maximale Neigung (Höhe/Strecke)	Pente maximale (dénivelé/distance)	Pendiente máxima (altura/distancia)	Declive máximo (altura/distância)	Maksymalne nachylenie (wysokość/odległość)
+How much fertile soil matters (0–1)	Bedeutung fruchtbarer Böden (0–1)	Importance d’un sol fertile (0–1)	Importancia del suelo fértil (0–1)	Importância de solo fértil (0–1)	Znaczenie żyznej gleby (0–1)
+Maximum sea ice cover (0–1)	Maximale Meereisbedeckung (0–1)	Couverture maximale de glace de mer (0–1)	Cobertura máxima de hielo marino (0–1)	Cobertura máxima de gelo marinho (0–1)	Maksymalna pokrywa lodu morskiego (0–1)
+Only near the coast	Nur in Küstennähe	Seulement près de la côte	Solo cerca de la costa	Só perto da costa	Tylko blisko wybrzeża
+Needs well-drained ground	Braucht gut entwässerten Boden	A besoin d’un sol bien drainé	Necesita un suelo bien drenado	Precisa de solo bem drenado	Wymaga dobrze przepuszczalnej gleby
+Needs nearby water	Braucht Wasser in der Nähe	A besoin d’eau à proximité	Necesita agua cercana	Precisa de água por perto	Wymaga wody w pobliżu
+Rain or nearby water	Regen oder Wasser in der Nähe	Pluie ou eau à proximité	Lluvia o agua cercana	Chuva ou água por perto	Deszcz lub woda w pobliżu
+Prefers nearby water	Bevorzugt Wasser in der Nähe	Préfère l’eau à proximité	Prefiere el agua cercana	Prefere água por perto	Preferuje wodę w pobliżu
+Uses irrigation	Nutzt Bewässerung	Utilise l’irrigation	Usa riego	Usa irrigação	Korzysta z nawadniania
+Needs a river, spring or oasis	Braucht Fluss, Quelle oder Oase	A besoin d’une rivière, d’une source ou d’une oasis	Necesita un río, un manantial o un oasis	Precisa de um rio, nascente ou oásis	Wymaga rzeki, źródła lub oazy
+Uses (separated by commas)	Nutzen (durch Kommas getrennt)	Usages (séparés par des virgules)	Usos (separados por comas)	Usos (separados por vírgulas)	Zastosowania (oddzielone przecinkami)
+Reading species…	Arten werden gelesen…	Lecture des espèces…	Leyendo especies…	A ler espécies…	Odczytywanie gatunków…
+Saving species rules…	Artenregeln werden gespeichert…	Enregistrement des règles des espèces…	Guardando reglas de especies…	A guardar regras das espécies…	Zapisywanie reguł gatunków…
+Changed species rules	Artenregeln geändert	Règles des espèces modifiées	Reglas de especies modificadas	Regras das espécies alteradas	Zmieniono reguły gatunków
+The species rules changed. Open the editor again to see the current rules.	Die Artenregeln wurden geändert. Öffne den Editor erneut, um die aktuellen Regeln zu sehen.	Les règles des espèces ont changé. Rouvrez l’éditeur pour voir les règles actuelles.	Las reglas de especies han cambiado. Vuelve a abrir el editor para ver las reglas actuales.	As regras das espécies mudaram. Reabra o editor para ver as regras atuais.	Reguły gatunków uległy zmianie. Otwórz ponownie edytor, aby zobaczyć aktualne reguły.
+The world’s saved settings could not be read.	Die gespeicherten Welteinstellungen konnten nicht gelesen werden.	Impossible de lire les paramètres enregistrés du monde.	No se pudieron leer los ajustes guardados del mundo.	Não foi possível ler as definições guardadas do mundo.	Nie udało się odczytać zapisanych ustawień świata.
+Wait for this world’s build to finish before editing its species.	Warte, bis die Welt fertig erstellt ist, bevor du ihre Arten bearbeitest.	Attendez la fin de la construction du monde pour modifier ses espèces.	Espera a que termine la generación del mundo antes de editar sus especies.	Aguarde que termine a criação do mundo para editar as espécies.	Poczekaj na zakończenie generowania świata, zanim zmienisz jego gatunki.
+A habitat bound is outside its allowed range.	Eine Lebensraumgrenze liegt außerhalb des erlaubten Bereichs.	Une limite d’habitat est hors de la plage autorisée.	Un límite de hábitat está fuera del intervalo permitido.	Um limite do habitat está fora do intervalo permitido.	Granica siedliska wykracza poza dozwolony zakres.
+A habitat requirement does not apply to this habitat.	Eine Anforderung gilt für diesen Lebensraum nicht.	Un besoin ne s’applique pas à cet habitat.	Un requisito no se aplica a este hábitat.	Um requisito não se aplica a este habitat.	Jedno z wymagań nie dotyczy tego siedliska.
+A species can have at most {count} relationships.	Eine Art kann höchstens {count} Beziehungen haben.	Une espèce peut avoir au plus {count} relations.	Una especie puede tener hasta {count} relaciones.	Uma espécie pode ter no máximo {count} relações.	Gatunek może mieć maksymalnie {count} zależności.
+A world can have at most {count} author species.	Eine Welt kann höchstens {count} eigene Arten haben.	Un monde peut avoir au plus {count} espèces créées par l’auteur.	Un mundo admite hasta {count} especies propias.	Um mundo pode ter no máximo {count} espécies próprias.	Świat może mieć maksymalnie {count} własnych gatunków.
+Choose Very realistic, Balanced or Very flexible.	Wähle Sehr realistisch, Ausgewogen oder Sehr flexibel.	Choisissez Très réaliste, Équilibré ou Très souple.	Elige Muy realista, Equilibrado o Muy flexible.	Escolha Muito realista, Equilibrado ou Muito flexível.	Wybierz Bardzo realistyczny, Zrównoważony lub Bardzo elastyczny.
+Choose a kind and a land or sea habitat.	Wähle einen Typ und einen Land- oder Meereslebensraum.	Choisissez un type et un habitat terrestre ou marin.	Elige un tipo y un hábitat terrestre o marino.	Escolha um tipo e um habitat terrestre ou marinho.	Wybierz rodzaj oraz siedlisko lądowe lub morskie.
+Choose a relationship and another species.	Wähle eine Beziehung und eine andere Art.	Choisissez une relation et une autre espèce.	Elige una relación y otra especie.	Escolha uma relação e outra espécie.	Wybierz zależność i inny gatunek.
+Choose a supported plant trait.	Wähle ein verfügbares Pflanzenmerkmal.	Choisissez une caractéristique de plante prise en charge.	Elige un rasgo vegetal compatible.	Escolha uma característica vegetal compatível.	Wybierz dostępną cechę rośliny.
+Choose a supported water requirement.	Wähle einen verfügbaren Wasserbedarf.	Choisissez un besoin en eau pris en charge.	Elige un requisito de agua compatible.	Escolha um requisito de água compatível.	Wybierz dostępne wymaganie dotyczące wody.
+Each author species needs a name and a unique ID.	Jede eigene Art braucht einen Namen und eine eindeutige ID.	Chaque espèce créée doit avoir un nom et un identifiant unique.	Cada especie propia necesita un nombre y un identificador único.	Cada espécie própria precisa de um nome e um identificador único.	Każdy własny gatunek wymaga nazwy i unikalnego identyfikatora.
+Each author species needs its own record.	Jede eigene Art braucht einen eigenen Eintrag.	Chaque espèce créée doit avoir sa propre fiche.	Cada especie propia necesita su propia ficha.	Cada espécie própria precisa do seu próprio registo.	Każdy własny gatunek wymaga osobnego wpisu.
+Enter the species’ habitat requirements.	Gib die Ansprüche der Art an ihren Lebensraum ein.	Saisissez les besoins de l’espèce en matière d’habitat.	Introduce los requisitos de hábitat de la especie.	Indique os requisitos de habitat da espécie.	Podaj wymagania siedliskowe gatunku.
+Habitat bounds must be numbers or blank.	Lebensraumgrenzen müssen Zahlen oder leer sein.	Les limites d’habitat doivent être des nombres ou rester vides.	Los límites del hábitat deben ser números o quedar en blanco.	Os limites do habitat devem ser números ou ficar em branco.	Granice siedliska muszą być liczbami albo pozostać puste.
+List the species’ uses separately.	Gib die Nutzungen der Art einzeln an.	Indiquez chaque usage de l’espèce séparément.	Enumera por separado los usos de la especie.	Enumere os usos da espécie separadamente.	Wymień osobno zastosowania gatunku.
+Set a minimum and maximum for each habitat range.	Gib für jeden Lebensraumbereich eine Unter- und Obergrenze an.	Indiquez un minimum et un maximum pour chaque plage d’habitat.	Indica un mínimo y un máximo para cada intervalo de hábitat.	Indique um mínimo e um máximo para cada intervalo de habitat.	Podaj minimum i maksimum dla każdego zakresu siedliska.
+The minimum habitat bound must come before the maximum.	Die untere Lebensraumgrenze muss vor der oberen liegen.	La limite minimale de l’habitat doit précéder la limite maximale.	El límite mínimo del hábitat debe ser menor o igual que el máximo.	O limite mínimo do habitat deve ser menor ou igual ao máximo.	Dolna granica siedliska nie może przekraczać górnej.
+{name} refers to a species that is missing.	{name} verweist auf eine fehlende Art.	{name} fait référence à une espèce manquante.	{name} hace referencia a una especie que falta.	{name} faz referência a uma espécie em falta.	{name} odwołuje się do brakującego gatunku.
+That species is unavailable in this world.	Diese Art ist in dieser Welt nicht verfügbar.	Cette espèce est indisponible dans ce monde.	Esa especie no está disponible en este mundo.	Essa espécie não está disponível neste mundo.	Ten gatunek jest niedostępny w tym świecie.
+No ground meets this species’ habitat requirements.	Kein Gebiet erfüllt die Lebensraumansprüche dieser Art.	Aucun terrain ne satisfait les besoins de cette espèce.	Ningún terreno reúne los requisitos de esta especie.	Nenhum terreno satisfaz os requisitos desta espécie.	Żaden teren nie spełnia wymagań siedliskowych tego gatunku.
+No suitable range under these relationships: {names}.	Kein geeigneter Lebensraum mit diesen Beziehungen: {names}.	Aucune aire propice avec ces relations : {names}.	No hay una zona adecuada con estas relaciones: {names}.	Não há uma área adequada com estas relações: {names}.	Brak odpowiedniego zasięgu przy tych zależnościach: {names}.
+No suitable range. Add a host or spreader for this species.	Kein geeigneter Lebensraum. Füge einen Wirt oder Verbreiter für diese Art hinzu.	Aucune aire propice. Ajoutez un hôte ou un agent de dissémination pour cette espèce.	No hay una zona adecuada. Añade un huésped o un dispersor para esta especie.	Não há uma área adequada. Adicione um hospedeiro ou dispersor para esta espécie.	Brak odpowiedniego zasięgu. Dodaj żywiciela lub gatunek roznoszący.
+Cold, open tundra or polar waters.	Kalte, offene Tundra oder Polarwasser.	Toundra froide et ouverte ou eaux polaires.	Tundra fría y abierta o aguas polares.	Tundra fria e aberta ou águas polares.	Zimna, otwarta tundra lub wody polarne.
+Dry country with sparse cover.	Trockenes Land mit spärlicher Vegetation.	Pays sec à végétation clairsemée.	Tierras secas de vegetación rala.	Terreno seco com vegetação escassa.	Suchy teren o skąpej roślinności.
+Cool, exposed ground high in the mountains.	Kühles, exponiertes Gelände im Hochgebirge.	Terrain frais et exposé en haute montagne.	Terreno fresco y expuesto en alta montaña.	Terreno fresco e exposto em alta montanha.	Chłodny, odsłonięty teren wysoko w górach.
+Depth and estimated water temperature describe this deep-sea habitat.	Tiefe und geschätzte Wassertemperatur beschreiben diesen Tiefseelebensraum.	La profondeur et la température estimée de l’eau décrivent cet habitat des grands fonds.	La profundidad y la temperatura estimada del agua describen este hábitat de aguas profundas.	A profundidade e a temperatura estimada da água descrevem este habitat de águas profundas.	Głębokość i szacowana temperatura wody opisują to siedlisko głębinowe.
+Wet ground near reliable water.	Nasser Boden nahe einer verlässlichen Wasserquelle.	Terrain humide près d’une source d’eau fiable.	Terreno húmedo cerca de agua permanente.	Terreno húmido junto de água disponível todo o ano.	Mokry grunt w pobliżu stałego źródła wody.
+Coastal habitat on sheltered shores and islands.	Küstenlebensraum an geschützten Ufern und auf Inseln.	Habitat côtier sur les rivages abrités et les îles.	Hábitat costero en orillas resguardadas e islas.	Habitat costeiro em margens abrigadas e ilhas.	Siedlisko nadmorskie na osłoniętych brzegach i wyspach.
+Suitable surface climate only. Cave chambers and substrates are unmapped.	Nur geeignetes Oberflächenklima. Höhlenräume und Untergrund werden nicht kartiert.	Climat de surface adapté uniquement. Les salles souterraines et les substrats ne sont pas cartographiés.	Solo se considera el clima superficial adecuado. No se cartografían las cámaras de las cuevas ni los sustratos.	Apenas clima superficial adequado. As câmaras das grutas e os substratos não são cartografados.	Tylko odpowiedni klimat powierzchniowy. Mapa nie uwzględnia komór jaskiń ani podłoża.
+Potential climate habitat. Host availability is not simulated for this built-in.	Potenzieller klimatischer Lebensraum. Die Verfügbarkeit von Wirten wird für diese voreingestellte Art nicht simuliert.	Habitat climatique potentiel. La disponibilité des hôtes n’est pas simulée pour cette espèce intégrée.	Hábitat climático potencial. No se simula la disponibilidad de huéspedes para esta especie incluida.	Habitat climático potencial. A disponibilidade de hospedeiros não é simulada para esta espécie predefinida.	Potencjalne siedlisko klimatyczne. Dostępność żywicieli dla tego gatunku wbudowanego nie jest symulowana.
+Potential pollinator habitat. Its food plants are not mapped by this range.	Potenzieller Lebensraum des Bestäubers. Seine Nahrungspflanzen werden hier nicht kartiert.	Habitat potentiel du pollinisateur. Cette aire ne cartographie pas ses plantes nourricières.	Hábitat potencial del polinizador. Esta área no cartografía sus plantas alimenticias.	Habitat potencial do polinizador. Esta área não cartografa as plantas de que se alimenta.	Potencjalne siedlisko zapylacza. Ten zasięg nie pokazuje jego roślin pokarmowych.
+Musk ox	Moschusochse	Bœuf musqué	Buey almizclero	Boi-almiscarado	Piżmowół
+Brown lemming	Brauner Lemming	Lemming brun	Lemming pardo	Lêmingue-castanho	Leming brunatny
+Polar willow	Polarweide	Saule polaire	Sauce polar	Salgueiro-polar	Wierzba polarna
+Snowy owl	Schneeeule	Harfang des neiges	Búho nival	Coruja-das-neves	Sowa śnieżna
+Polar cod	Polardorsch	Morue polaire	Bacalao polar	Bacalhau-polar	Dorsz polarny
+Fennec fox	Fennek	Fennec	Zorro fénec	Raposa-do-deserto	Fenek
+Desert tortoise	Wüstenschildkröte	Tortue du désert	Tortuga del desierto	Tartaruga-do-deserto	Żółw pustynny
+Welwitschia	Welwitschie	Welwitschia	Welwitschia	Welwítsquia	Welwiczja
+Saguaro	Saguaro	Saguaro	Saguaro	Saguaro	Saguaro
+Pika	Pfeifhase	Pika	Pica	Pika	Szczekuszka
+Edelweiss	Edelweiß	Edelweiss	Edelweiss	Edelvais	Szarotka
+Rock ptarmigan	Alpenschneehuhn	Lagopède alpin	Lagópodo alpino	Lagópode-alpino	Pardwa górska
+Lanternfish	Laternenfisch	Poisson-lanterne	Pez linterna	Peixe-lanterna	Latarnik
+Giant isopod	Riesenassel	Isopode géant	Isópodo gigante	Isópode-gigante	Równonóg olbrzymi
+Sea pig	Seeschwein	Cochon de mer	Cerdo de mar	Porco-do-mar	Świnia morska
+Deep-sea glass sponge	Tiefsee-Glasschwamm	Éponge de verre des grands fonds	Esponja vítrea de aguas profundas	Esponja-de-vidro de águas profundas	Gąbka szklista głębinowa
+Shoebill	Schuhschnabel	Bec-en-sabot	Picozapato	Bico-de-sapato	Trzewikodziób
+Swamp cypress	Sumpfzypresse	Cyprès chauve	Ciprés de los pantanos	Cipreste-dos-pântanos	Cypryśnik błotny
+Marsh marigold	Sumpfdotterblume	Populage des marais	Calta palustre	Calta-dos-pântanos	Knieć błotna
+Water shrew	Wasserspitzmaus	Musaraigne aquatique	Musaraña acuática	Musaranho-aquático	Rzęsorek rzeczek
+Coconut crab	Palmendieb	Crabe de cocotier	Cangrejo de los cocoteros	Ladrão-de-cocos	Krab palmowy
+Tuatara	Brückenechse	Tuatara	Tuatara	Tuatara	Hatteria
+Screw pine	Schraubenbaum	Vacoas	Pandano	Pândano	Pandan
+Cave cricket	Höhlengrille	Grillon des cavernes	Grillo de cueva	Grilo-das-grutas	Świerszcz jaskiniowy
+Oyster mushroom	Austernseitling	Pleurote en huître	Seta de ostra	Cogumelo-ostra	Boczniak ostrygowaty
+Glow-cap fungus	Leuchthutpilz	Champignon à chapeau lumineux	Hongo de sombrero luminoso	Fungo de chapéu luminoso	Grzyb o świecącym kapeluszu
+Mistletoe	Mistel	Gui	Muérdago	Visco	Jemioła
+Dodder	Seide	Cuscute	Cuscuta	Cuscuta	Kanianka
+Orchid bee	Prachtbiene	Abeille des orchidées	Abeja de las orquídeas	Abelha-das-orquídeas	Pszczoła storczykowa
+Mason bee	Mauerbiene	Abeille maçonne	Abeja albañil	Abelha-pedreira	Murarka
+Hawk moth	Schwärmer	Sphinx	Esfinge	Esfinge	Zawisak
+Snow leopard	Schneeleopard	Panthère des neiges	Leopardo de las nieves	Leopardo-das-neves	Irbis śnieżny
+Eats {name}	Frisst {name}	Mange {name}	Se alimenta de {name}	Alimenta-se de {name}	Zjada {name}
+Eaten by {name}	Wird von {name} gefressen	Mangé par {name}	Es presa de {name}	É presa de {name}	Zjadany przez {name}
+Needs {name} as a host	Braucht {name} als Wirt	A besoin de {name} comme hôte	Necesita a {name} como huésped	Precisa de {name} como hospedeiro	Wymaga żywiciela {name}
+Hosts {name}	Ist Wirt von {name}	Héberge {name}	Hospeda a {name}	Aloja {name}	Jest żywicielem {name}
+Pollinated by {name}	Wird von {name} bestäubt	Pollinisé par {name}	Polinizada por {name}	Polinizada por {name}	Zapylana przez {name}
+Pollinates {name}	Bestäubt {name}	Pollinise {name}	Poliniza a {name}	Poliniza {name}	Zapyla {name}
+Spread by {name}	Wird durch {name} verbreitet	Disséminé par {name}	Dispersada por {name}	Dispersa por {name}	Rozsiewana przez {name}
+Spreads {name}	Verbreitet {name}	Dissémine {name}	Dispersa a {name}	Dispersa {name}	Rozsiewa {name}
+Depends on {name}	Hängt von {name} ab	Dépend de {name}	Depende de {name}	Depende de {name}	Zależy od {name}
+Supports {name}	Unterstützt {name}	Soutient {name}	Favorece a {name}	Favorece {name}	Wspiera {name}
