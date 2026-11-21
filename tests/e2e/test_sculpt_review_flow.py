@@ -280,9 +280,15 @@ def test_a_polygon_region_is_drawn_corner_by_corner_and_kept_exactly(atlas_page)
     page.get_by_label('Sculpt tool', exact=True).select_option('region')
     page.locator('#editor-region-shape').select_option('polygon')
     assert 'click the first again' in page.locator('#editor-region-hint').inner_text()
-    # Compact windows contain-fit the map inside a shallow image box.
+    # Draw inside the fitted plate. At wide sizes the dock floats over
+    # the left part of that plate, while on phones it sits below it.
     page.locator('#active-map-img').scroll_into_view_if_needed()
     frame = _frame(page)
+    dock = page.locator('#editor-toolbar').bounding_box()
+    if dock['y'] < frame['top'] + frame['height'] and dock['y'] + dock['height'] > frame['top']:
+        uncovered_left = max(frame['left'], dock['x'] + dock['width'])
+        frame['width'] -= uncovered_left - frame['left']
+        frame['left'] = uncovered_left
     first = _at(frame, .25, .28)
     # Keep each corner outside the first point's 12-pixel closing radius.
     for corner in (first, _at(frame, .67, .28), _at(frame, .69, .63), _at(frame, .54, .70)):
