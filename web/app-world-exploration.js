@@ -34,6 +34,7 @@
           currentGeoFrame: actions.currentGeoFrame,
           mapGeometry: window.AtlasMapGeometry,
           syncMapMeasurementOverlay: actions.syncMapMeasurementOverlay,
+          renderPoliticalLayers: () => services.politicalLayersDomain?.render?.(),
           syncEditorOverlay: () => {
             const synced = window.mapEditor?.syncPreviewOverlay();
             services.nationsPanel?.sync?.();

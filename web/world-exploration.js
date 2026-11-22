@@ -1384,6 +1384,7 @@
         state.regionCatalog = regions;
         restoreLoreOverlayChoices(lore);
         renderLoreOverlay();
+        context.renderPoliticalLayers?.();
         renderRegionCatalog();
       } catch (error) {
         if (!signal?.aborted && version === loadVersion && state.activeWorldId === worldId) {

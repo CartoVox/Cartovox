@@ -256,26 +256,34 @@ def test_full_catalogue_keeps_the_first_drawing_and_author_camera():
       const row = {id:'relief', title:'Relief', group:'terrain', available:true, url:'/relief.png',
         layout:'world-map', projection:{id:'equirectangular'}, resolution:{tiles:{revision:'paint-1'}}};
       const groups = [{id:'terrain',title:'Terrain'}];
-      const full = {views:[row,{...row,id:'biomes',url:'/biomes.png'}],groups};
+      const full = {views:[row,{...row,id:'biomes',url:'/biomes.png'}],groups,
+        presentation:{projection:'equirectangular',graticule:{lines:[]}}};
       const response = data => ({ok:true, text:async()=>JSON.stringify(data)});
-      const opened = response({views:[row],groups,record_part:'opening'});
+      const opened = response({...full,views:[row],record_part:'opening'});
+      let finishRead;
+      const fullRead = new Promise(resolve=>{finishRead=resolve;});
       let opening = 0;
       let drawings = 0;
       const controller = mapCatalog.create({document,window:windowTarget,state,elements,
-        mapWorkspace, fetch:async()=>response(full), requestAnimationFrame:()=>{},
+        mapWorkspace, fetch:()=>fullRead, requestAnimationFrame:()=>{},
         requestMapDetail:()=>drawings++});
       controller.init();
       (async () => {
         await controller.loadMapCatalog(Promise.resolve(opened), undefined, {onOpening:()=>opening++});
         state.mapZoom = 3;
         state.mapPan = {x:38,y:10};
-        await controller.loadMapCatalog(null, undefined, {keepCurrentDrawing:true});
+        const reading = controller.loadMapCatalog(null, undefined, {keepCurrentDrawing:true});
+        state.mapPresentation.graticule = {lines:[{name:'Home parallel',axis:'lat',value:50.2}]};
+        finishRead(response(full));
+        await reading;
         process.stdout.write(JSON.stringify({opening, drawings, zoom:state.mapZoom, pan:state.mapPan,
-          source:image.src, views:state.mapCatalog.map(view=>view.id)}));
+          source:image.src, views:state.mapCatalog.map(view=>view.id),
+          graticule:state.mapPresentation.graticule}));
       })();
     """)
     assert result == {"opening": 1, "drawings": 1, "zoom": 3, "pan": {"x": 38, "y": 10},
-                      "source": "/relief.png", "views": ["relief", "biomes"]}
+                      "source": "/relief.png", "views": ["relief", "biomes"],
+                      "graticule": {"lines": [{"name": "Home parallel", "axis": "lat", "value": 50.2}]}}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

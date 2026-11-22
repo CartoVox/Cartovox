@@ -432,6 +432,9 @@
               services.mapCatalogDomain.forgetView?.(world.id);
               state.activeLayer = null;
             }
+            // Reset climate tools before this world's first map can be used.
+            // The slower catalogue must not clear a change already in hand.
+            const climateRead = services.climateLabDomain?.worldChanged?.(world.id);
             // A flat world (experimental) shows its sheet, km scale and card
             // in place of the planet's (flat-world-map.js); any other world
             // puts the planet's back.
@@ -486,7 +489,7 @@
               ? actions.loadMapCatalog(null, signal, { keepCurrentDrawing: true }) : null;
             const whole = wholeRecord(world, signal).finally(mapShown);
             [world] = await Promise.all([
-              whole, actions.loadSettingsSchema({ reset: true, signal }), measurementsRead, fullCatalogue,
+              whole, actions.loadSettingsSchema({ reset: true, signal }), measurementsRead, fullCatalogue, climateRead,
             ]);
             if (signal.aborted) return;
             if (flatWorld) {
@@ -517,7 +520,6 @@
             // Campaigns place their pins on the map lore, so they still follow
             // the exploration read.
             await Promise.all([
-              services.climateLabDomain?.worldChanged?.(world.id),
               actions.loadTravelLab({ force: true, signal }),
               (async () => {
                 await actions.loadWorldExploration({ force: changedWorld || rebuilt, signal });

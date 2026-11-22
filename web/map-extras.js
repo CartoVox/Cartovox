@@ -712,14 +712,16 @@
         const body = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(body.error || t('The server answered {status}.', { status: response.status }));
         if (worldId() !== world) return false;
-        if (held) {
-          if (body.graticule) held.graticule = body.graticule; else delete held.graticule;
+        const current = presentation();
+        if (current) {
+          if (body.graticule) current.graticule = body.graticule; else delete current.graticule;
         }
         n.status.textContent = '';
         return true;
       } catch (error) {
-        if (held) {
-          if (before) held.graticule = before; else delete held.graticule;
+        const current = worldId() === world ? presentation() : null;
+        if (current?.graticule === value) {
+          if (before) current.graticule = before; else delete current.graticule;
         }
         n.status.textContent = t('The lines could not be saved. {error}', { error: error.message });
         return false;

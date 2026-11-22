@@ -2096,6 +2096,7 @@
         }
         const version = ++catalogVersion;
         const worldId = state.activeWorldId;
+        const openingGraticule = state.mapPresentation?.graticule;
         let lastError = null;
         for (let attempt = 0; attempt < 3; attempt += 1) {
           if (signal?.aborted || version !== catalogVersion || state.activeWorldId !== worldId) return false;
@@ -2123,6 +2124,12 @@
                 || state.activeWorldId !== worldId) return false;
             state.mapEvidenceClasses = catalog.evidence_classes || [];
             state.mapCatalogTasks = Array.isArray(catalog.tasks) ? catalog.tasks : [];
+            // A grid line edited during this read is newer than its catalogue.
+            const currentGraticule = state.mapPresentation?.graticule;
+            if (homeViewShownFor === worldId && catalog.presentation && currentGraticule !== openingGraticule) {
+              if (currentGraticule) catalog.presentation.graticule = currentGraticule;
+              else delete catalog.presentation.graticule;
+            }
             state.mapPresentation = catalog.presentation || null;
             syncProjectionControl();
             if (state.mapEvidenceFilter !== 'all'
