@@ -141,3 +141,37 @@ def test_the_ecosystem_explanation_draws_above_its_modal(atlas_page):
     }""")
     page.keyboard.press("Escape")
     expect(tip).to_have_count(0)
+
+
+@pytest.mark.viewports("desktop", reason="the instrument palette is shared across viewports")
+def test_species_actions_have_readable_contrast_in_the_day_themes(atlas_page):
+    page = atlas_page.page
+    _give_the_fixture_its_habitat_fields(atlas_page.server.world_dir)
+    atlas_page.open_fixture_world()
+    atlas_page.open_map_library()
+    atlas_page.select_map_group("life_society")
+    page.locator('[data-layer="species_ranges"]').click()
+    _map_shows(page, "cattle")
+    legend = page.locator("#map-layer-legend")
+    open_species_details(legend)
+    actions = legend.locator("[data-wildlife-action]")
+    expect(actions).to_have_count(3)
+
+    for theme in ("atlas-light", "parchment-light", "sage-observatory"):
+        page.evaluate("theme => atlasAppSettings.set({appearance: {theme}})", theme)
+        expect(page.locator("html")).to_have_attribute("data-app-theme", theme)
+        ratios = actions.evaluate_all(r"""buttons => {
+          const rgba = color => color.match(/[\d.]+/g).map(Number);
+          const luminance = rgb => rgb.map(value => value / 255)
+            .map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+            .reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
+          const legend = buttons[0].closest('#map-layer-legend');
+          const [red, green, blue, alpha = 1] = rgba(getComputedStyle(legend).backgroundColor);
+          // A white map beneath the translucent instrument is the brightest case.
+          const background = luminance([red, green, blue].map(value => value * alpha + 255 * (1 - alpha)));
+          return buttons.map(button => {
+            const foreground = luminance(rgba(getComputedStyle(button).color).slice(0, 3));
+            return (Math.max(foreground, background) + .05) / (Math.min(foreground, background) + .05);
+          });
+        }""")
+        assert min(ratios) >= 4.5, (theme, ratios)

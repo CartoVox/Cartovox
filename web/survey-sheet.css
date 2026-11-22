@@ -3959,6 +3959,17 @@ input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
   box-shadow: var(--shadow-instrument);
   backdrop-filter: blur(6px);
 }
+/* Day palettes use dark ink on paper. Floating map instruments keep their
+   own light link colour because their surfaces stay dark. */
+:where(:root:is([data-app-theme="atlas-light"], [data-app-theme="parchment-light"], [data-app-theme="sage-observatory"]))
+  #app #tab-studio :is(#map-layer-legend, #generated-map-library, #world-context-panel,
+    #world-planet, .map-measure-panel, .map-dock-popover, .sculptor, #render-studio,
+    .cell-inspector, .lore-overlay-panel, .lore-feature-card, .region-explorer,
+    .climate-lab-panel, .weather-year-panel, .director-audit-panel, .erosion-lab-panel, .coast-lab-panel)
+  :is(.text-btn, a[href]:not(.btn, .icon-btn)) {
+  color: var(--dock-info);
+  text-decoration-color: currentColor;
+}
 /* strips: the toolbars. Children are ruled apart; no pills inside. */
 #app #tab-studio .map-head .title-group,
 #app #tab-studio .map-head .btn-row,
