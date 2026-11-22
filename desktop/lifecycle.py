@@ -241,12 +241,33 @@ def _preload_windows_native_runtime(logger: logging.Logger) -> None:
     """Load the native renderer, image codecs and kernels before starting threads."""
     logger.info("Loading the Windows native runtime on the server main thread")
     from numpy import fft, linalg, random  # noqa: F401
-    from PIL import Image, ImageFont, WebPImagePlugin  # noqa: F401
+
+    import _cffi_backend  # noqa: F401
+    import bidi  # noqa: F401
+    import contourpy  # noqa: F401
+    import cv2  # noqa: F401
+    import kiwisolver  # noqa: F401
+    import uharfbuzz  # noqa: F401
+    from cryptography.hazmat.bindings import _rust  # noqa: F401
+    from fontTools.misc import bezierTools  # noqa: F401
+    from matplotlib import _image, _path, ft2font  # noqa: F401
     from matplotlib.backends import backend_agg  # noqa: F401
+    from PIL import Image, ImageCms, ImageFont, ImageMath  # noqa: F401
 
     from world import allocator
 
+    Image.init()
     allocator.status()
+    if sys.platform == "win32":
+        # Font shaping and map editing are used on demand. OCR also needs
+        # its projections loaded before a later request starts a thread.
+        try:
+            from winrt.windows import foundation, globalization  # noqa: F401
+            from world.map_text import WindowsEngine
+
+            WindowsEngine()._modules()
+        except ImportError:
+            logger.debug("Windows OCR is unavailable", exc_info=True)
     _log_native_kernels(logger)
     logger.info("Windows native runtime is ready")
 

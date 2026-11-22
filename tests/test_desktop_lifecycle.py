@@ -349,12 +349,45 @@ def test_map_stack_warmup_imports_what_maps_and_edits_need():
 
 
 def test_windows_preload_imports_the_native_map_dependencies():
+    from importlib import metadata
+    import json
+    import subprocess
     import sys
-    from desktop.lifecycle import _preload_windows_native_runtime
+    from packaging.markers import default_environment
+    from desktop.build.build_provenance import locked_versions
 
-    _preload_windows_native_runtime(logging.getLogger(LOGGER_NAME))
+    raw = subprocess.check_output([sys.executable, "-c", """
+import json, logging, sys
+native_files = set()
+def record_native_import(event, args):
+    if event == 'import' and isinstance(args[1], str) and args[1].endswith(('.pyd', '.so')):
+        native_files.add(args[1])
+sys.addaudithook(record_native_import)
+from desktop.lifecycle import _preload_windows_native_runtime
+_preload_windows_native_runtime(logging.getLogger('cartovox.desktop'))
+print(json.dumps({'modules': list(sys.modules), 'native_files': sorted(native_files)}))
+"""], cwd=Path(__file__).resolve().parents[1], text=True, timeout=45)
+    imports = json.loads(raw.strip().splitlines()[-1])
     assert {"numpy._core._multiarray_umath", "PIL._imaging", "PIL._imagingft", "PIL._webp",
-            "matplotlib.ft2font", "matplotlib.backends._backend_agg"} <= set(sys.modules)
+            "matplotlib.ft2font", "matplotlib._image", "matplotlib._path",
+            "matplotlib.backends._backend_agg"} <= set(imports["modules"])
+
+    windows = dict(default_environment(), sys_platform="win32", os_name="nt",
+                   platform_system="Windows", platform_machine="AMD64")
+    loaded = {Path(file).resolve() for file in imports["native_files"]}
+    missing = []
+    for name in locked_versions(environment=windows):
+        try:
+            wheel = metadata.distribution(name)
+        except metadata.PackageNotFoundError:
+            # A Mac run can inspect the shared wheels. The Windows run also
+            # checks the platform-specific WinRT wheels in its environment.
+            continue
+        extensions = {wheel.locate_file(file).resolve() for file in wheel.files or ()
+                      if file.suffix in {".pyd", ".so"} and not file.parts[0].startswith("..")}
+        if extensions and not extensions & loaded:
+            missing.append(name)
+    assert not missing, f"Locked native wheel missing from Windows preload: {missing}"
 
 
 def _announcing_worker(tmp_path, *, started_marker):
