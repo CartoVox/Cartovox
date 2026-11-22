@@ -111,6 +111,7 @@ def test_a_small_peak_is_reviewed_and_rebuilt_locally(atlas_page):
     page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
     page.wait_for_function(
         "document.getElementById('active-world-title')?.textContent?.includes('Local Rebuild Journey')")
+    atlas_page.wait_for_map_ready()
 
     # Sculpt: one peak, a few hundred kilometres across, on the interior.
     raise_sculptor(page)

@@ -11,6 +11,7 @@ The land views (soils, Köppen climates and the rest) are sharpened too.
 Turned off, the relief map shows its usual drawn detail on the saved grid.
 """
 import hashlib
+import re
 
 import pytest
 from playwright.sync_api import expect
@@ -101,6 +102,11 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
     world_dir = atlas_page.server.world_dir
     atlas_page.open_fixture_world()
     page.wait_for_function(READY, timeout=90_000)
+    # Auto relief uses native tiles. Select Original to exercise the regional solver.
+    _view_menu(page)
+    page.locator('#map-detail-select').select_option('original')
+    _view_menu(page, False)
+    atlas_page.wait_for_map_ready()
     # The fixture opens in Equal Earth: zoomed in, the view is sharpened on
     # the curved map too, the window warped onto the sheet in its pieces.
     page.wait_for_function("() => window.AtlasMapSharpen?.instance", timeout=60_000)
@@ -126,7 +132,7 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
     page.wait_for_function("""() => AtlasMapProjection.activeId() === 'equirectangular'
       && !document.querySelector('#map-projection-select').disabled""", timeout=90_000)
     _view_menu(page, False)
-    page.wait_for_function(READY, timeout=90_000)
+    atlas_page.wait_for_map_ready()
     before = _saved(world_dir)
 
     # The whole world on screen is not a close look.
@@ -145,7 +151,7 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
     page.wait_for_function("() => ['loading', 'unavailable'].includes(AtlasMapSharpen.instance.status().state)"
                            " && AtlasMapSharpen.instance.status().reason !== 'coarse'", timeout=60_000)
     if page.evaluate('AtlasMapSharpen.instance.status().state') == 'loading':
-        expect(page.locator('#map-resolution-summary')).to_contain_text('sharpening')
+        expect(page.locator('#map-resolution-summary')).to_contain_text(re.compile('sharpening', re.I))
     released.append(True)
     for route in held:
         route.continue_()
@@ -155,7 +161,7 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
     zoom = _sharpened(page, 0.42, 0.45, 6)
     assert page.evaluate(COVERS), 'the sharpened tiles cover the whole view'
     expect(offer).to_be_hidden()
-    expect(page.locator('#map-resolution-summary')).to_contain_text('sharpened')
+    expect(page.locator('#map-resolution-summary')).to_contain_text(re.compile('sharpened', re.I))
     # The plate is ground: first in the stage after the map's picture, under
     # every overlay, and laid out at its size on screen so its lines are
     # drawn at the screen's pixels at any zoom.
@@ -205,11 +211,13 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
     assert back['reused'] > moved['reused']
     assert back['cachedBytes'] <= page.evaluate('AtlasMapSharpen.CACHE_BYTES')
 
-    # Turning off Sharpen leaves the relief drawn by the base map tiles.
+    # Turning off the regional solver leaves Auto's native relief drawing.
     _view_menu(page)
     toggle.uncheck()
+    page.locator('#map-detail-select').select_option('auto')
     _view_menu(page, False)
     page.wait_for_function(SETTLED, arg=['off'], timeout=60_000)
+    page.wait_for_function(READY, timeout=90_000)
     assert page.evaluate("document.querySelector('.map-sharpen-layer .map-sharpen-plate')") is None
     resolution = page.locator('#map-resolution-summary')
     expect(resolution).to_contain_text('relief detail added')
@@ -217,6 +225,7 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
     assert page.evaluate("localStorage.getItem('cartovox.mapSharpen')") == 'off'
     # Back on, the view's tiles are found kept.
     _view_menu(page)
+    page.locator('#map-detail-select').select_option('original')
     toggle.check()
     _view_menu(page, False)
     page.wait_for_function(SETTLED, arg=['sharp'], timeout=60_000)
@@ -227,6 +236,9 @@ def test_zooming_in_sharpens_the_view_by_itself_and_keeps_the_world(atlas_page):
     # place, with its coast and rivers as lines.
     page.evaluate("selectMapView('biomes')")
     page.wait_for_function("() => state.activeLayer === 'biomes'", timeout=60_000)
+    _view_menu(page)
+    page.locator('#map-detail-select').select_option('original')
+    _view_menu(page, False)
     page.wait_for_function(SETTLED, arg=['sharp'], timeout=120_000)
     biomes = page.evaluate("""() => {
       const plates = [...document.querySelectorAll('.map-sharpen-layer .map-sharpen-plate')];
