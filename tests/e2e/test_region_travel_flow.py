@@ -25,26 +25,35 @@ pytestmark = pytest.mark.e2e
 BRIEF = "a green county of farms and rivers"
 
 
-@pytest.mark.viewports('desktop', reason='a real region build is the point; one viewport is enough')
-@pytest.mark.merge_on_demand
-def test_a_region_world_travels_and_plays_on_its_region(atlas_page):
-    worlds = atlas_page.server.data_root / "worlds"
-    scenes = atlas_page.server.data_root / "scenes"
+@pytest.fixture(autouse=True)
+def region_journey_outputs(atlas_server, isolated_library):
+    """Remove this journey's generated files after its browser closes."""
+    from conftest import _stop_active_jobs
+    from world.manager import rebuild_index
+
+    worlds = atlas_server.data_root / "worlds"
+    scenes = atlas_server.data_root / "scenes"
     before = {path.name for path in worlds.iterdir()}
     scenes_before = {path.name for path in scenes.iterdir()} if scenes.exists() else set()
-    try:
-        _journey(atlas_page)
-    finally:
-        # The host planet, its region and the table are this journey's own.
-        from world.manager import rebuild_index
+    yield
+    with atlas_server.request_lifecycle.quiesce():
+        leaked = _stop_active_jobs()
         for path in worlds.iterdir():
             if path.is_dir() and path.name not in before:
-                shutil.rmtree(path, ignore_errors=True)
+                shutil.rmtree(path)
         if scenes.exists():
             for path in scenes.iterdir():
                 if path.is_dir() and path.name not in scenes_before:
-                    shutil.rmtree(path, ignore_errors=True)
+                    shutil.rmtree(path)
         rebuild_index()
+    if leaked:
+        pytest.fail(f'This journey left active jobs (cancelled them): {leaked}', pytrace=False)
+
+
+@pytest.mark.viewports('desktop', reason='a real region build is the point; one viewport is enough')
+@pytest.mark.merge_on_demand
+def test_a_region_world_travels_and_plays_on_its_region(atlas_page):
+    _journey(atlas_page)
 
 
 def _region_world(atlas_page, brief=BRIEF, seed=None, *, site_index=0):
@@ -93,7 +102,7 @@ def _journey(atlas_page):
     _region_world(atlas_page)
 
     # Travel opens on the region, its own places in From and To.
-    atlas_page.open_tab("travel")
+    atlas_page.open_fixture_journey_setup()
     expect(page.locator("#travel-scope")).to_be_visible()
     expect(page.locator("#travel-scope-region")).to_have_attribute("aria-pressed", "true")
     page.wait_for_function(
