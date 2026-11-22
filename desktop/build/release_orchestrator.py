@@ -649,7 +649,9 @@ def build_parser() -> argparse.ArgumentParser:
     start.add_argument("--ancestor-source-finish", type=Path, help="passing --finish-source receipt after replaying failed units")
     start.add_argument("--ancestor-browser-report", type=Path, help="the frozen full browser round report")
     start.add_argument("--ancestor-browser-replay", type=Path, help="passing replay of the round's browser failures")
-    start.add_argument("--scoped-gate-report", type=Path, help="passing merge gate for the release-only changes on the tag")
+    start.add_argument("--ancestor-code-receipt", type=Path, action="append", default=[],
+                       help="passing automatic merge receipt for one later code commit (repeat for each)")
+    start.add_argument("--scoped-gate-report", type=Path, help="passing merge gate for the complete diff on the tag")
 
     build = subparsers.add_parser("build", help="build and stage this host platform")
     build.add_argument("--portable", action="store_true")
@@ -696,7 +698,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                       "scoped": args.scoped_gate_report}
             ancestor_reports = None
             replays = {"source_replay": args.ancestor_source_replay, "source_finish": args.ancestor_source_finish,
-                       "browser_replay": args.ancestor_browser_replay}
+                       "browser_replay": args.ancestor_browser_replay,
+                       **{f"code_{index}": path for index, path in enumerate(args.ancestor_code_receipt, 1)}}
             if any(inputs.values()) or any(replays.values()):
                 if not all(inputs.values()):
                     raise ReleaseError("Ancestor mode requires the source, browser and scoped gate reports")

@@ -105,16 +105,25 @@ def _release_data_only(root: Path, path: str, old: str, new: str) -> bool:
         return False
 
 
-def _changed_release_paths(root: Path, ancestor: str, target: str, version: str) -> list[str]:
-    _require_ancestor(root, ancestor, target)
-    raw = _git(root, "diff", "--name-only", "--no-renames", "-z", ancestor, target) or ""
-    changed = sorted(path for path in raw.split("\0") if path)
+def _diff_paths(root: Path, old: str, new: str) -> list[str]:
+    raw = _git(root, "diff", "--name-only", "--no-renames", "-z", old, new) or ""
+    return sorted(path for path in raw.split("\0") if path)
+
+
+def _outside_release_copy(root: Path, old: str, new: str, version: str,
+                          changed: list[str]) -> list[str]:
     allowed = RELEASE_COPY_FILES | {f".github/release-notes/v{version}.txt"}
-    rejected = [
+    return [
         path for path in changed if path not in allowed
         and not re.fullmatch(r"docs/reference/[^/]+\.md", path)
-        and not (path in RELEASE_DECLARATIONS and _release_data_only(root, path, ancestor, target))
+        and not (path in RELEASE_DECLARATIONS and _release_data_only(root, path, old, new))
     ]
+
+
+def _changed_release_paths(root: Path, ancestor: str, target: str, version: str) -> list[str]:
+    _require_ancestor(root, ancestor, target)
+    changed = _diff_paths(root, ancestor, target)
+    rejected = _outside_release_copy(root, ancestor, target, version, changed)
     if not changed or rejected:
         raise EvidenceError(
             "Ancestor mode needs an exclusively release-copy diff. Outside that scope: "
@@ -226,11 +235,65 @@ def _range_commits(root: Path, spec: object) -> list[str | None]:
                  required=False) for part in spec.split("..")]
 
 
+def _merge_receipt(root: Path, report: dict, parent: str, source: dict,
+                   changed: list[str], label: str) -> None:
+    selection = report.get("selection") or {}
+    expected = {kind for kind in ("unit", "browser") if selection.get(kind)}
+    phases = report.get("phases") or ()
+    matches, message = _source_matches(report, source)
+    if not matches:
+        raise EvidenceError(f"{label}: {message}")
+    if (report.get("kind") != "cartovox-local-ci" or report.get("passed") is not True
+            or selection.get("mode") != "merge" or selection.get("scope")
+            or _range_commits(root, selection.get("range")) != [parent, source["commit"]]
+            or sorted(selection.get("changed") or ()) != changed
+            or not expected or len(phases) != len(expected)
+            or {row.get("label") for row in phases} != expected
+            or not all(_passed_command(row) for row in phases)):
+        raise EvidenceError(f"{label} needs its own complete passing merge receipt")
+
+
+def _code_receipts(root: Path, old: str, new: str, version: str, reports: dict) -> list[dict]:
+    supplied = {}
+    for role, report in reports.items():
+        if not role.startswith("code_"):
+            continue
+        source = _revision(root, report)
+        commit = source["commit"]
+        if commit in supplied:
+            raise EvidenceError(f"More than one code receipt was supplied for {commit}")
+        supplied[commit] = (role, source, report)
+
+    qualified = []
+    history = _git(root, "rev-list", "--parents", "--topo-order", "--reverse", f"{old}..{new}") or ""
+    for row in history.splitlines():
+        commit, *parents = row.split()
+        if not parents:
+            raise EvidenceError(f"Code receipt for {commit} has no parent to compare")
+        parent = parents[0]
+        changed = _diff_paths(root, parent, commit)
+        code = _outside_release_copy(root, parent, commit, version, changed)
+        if not code:
+            continue
+        if commit not in supplied:
+            raise EvidenceError(f"Code commit {commit} needs a scoped merge receipt for " + ", ".join(code))
+        role, source, report = supplied.pop(commit)
+        _merge_receipt(root, report, parent, source, changed, f"Code commit {commit}")
+        qualified.append({"commit": commit, "tree": source["tree"], "parent": parent,
+                          "changed_paths": changed, "report_role": role})
+    if supplied:
+        raise EvidenceError("Code receipts were supplied outside the required commits: " + ", ".join(supplied))
+    return qualified
+
+
 def _validate(root: Path, version: str, target: dict, reports: dict,
               test_results: dict[str, list[Path]]) -> dict:
     ancestor, unit_replayed = _qualify_source(root, reports, test_results)
     old, new = ancestor["commit"], target["commit"]
-    changed = _changed_release_paths(root, old, new, version)
+    _require_ancestor(root, old, new)
+    code_receipts = _code_receipts(root, old, new, version, reports)
+    changed = (_diff_paths(root, old, new) if code_receipts
+               else _changed_release_paths(root, old, new, version))
     browser = reports["browser"]
     original = _revision(root, browser)["commit"]
     _require_ancestor(root, original, old)
@@ -256,24 +319,13 @@ def _validate(root: Path, version: str, target: dict, reports: dict,
         if replay_failed or not failed <= replay_passed:
             raise EvidenceError("The ancestor replay did not pass every failed browser case")
 
-    scope = reports["scoped"]
-    scope_selection = scope.get("selection") or {}
-    expected_phases = {kind for kind in ("unit", "browser") if scope_selection.get(kind)}
-    phases = scope.get("phases") or ()
-    matches, message = _source_matches(scope, target)
-    if not matches:
-        raise EvidenceError(f"Release-only scoped receipt: {message}")
-    if (scope.get("kind") != "cartovox-local-ci" or scope.get("passed") is not True
-            or scope_selection.get("mode") != "merge" or scope_selection.get("scope")
-            or _range_commits(root, scope_selection.get("range")) != [old, new]
-            or sorted(scope_selection.get("changed") or ()) != changed
-            or not expected_phases or {row.get("label") for row in phases} != expected_phases
-            or any(row.get("exit_code") != 0 or row.get("status") != "passed" for row in phases)):
-        raise EvidenceError("Release-only diff needs its own complete passing merge receipt")
+    _merge_receipt(root, reports["scoped"], old, target, changed, "Tagged diff")
     summary = {"ancestor": ancestor, "changed_paths": changed, "browser_base_commit": original,
                "browser_failures_replayed": len(failed)}
     if unit_replayed:
         summary["unit_failures_replayed"] = unit_replayed
+    if code_receipts:
+        summary["code_receipts"] = code_receipts
     return summary
 
 
