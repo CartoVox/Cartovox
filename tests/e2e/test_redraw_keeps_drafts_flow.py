@@ -1,6 +1,6 @@
 """A label redraw that finishes while the author is typing.
 
-A saved name redraws the atlas lettering in the background, and when the
+A saved name can redraw the atlas lettering in the background. When the
 redraw lands the page reads the world again and redraws the Lore editor and
 the Compendium (lore-editor.js refreshWorldData). That read used to put the
 saved world name and raw JSON back over the author's unsaved drafts, reset
@@ -56,6 +56,10 @@ def _rename(page, index, name):
         page.locator("#le-apply-rename").click()
     assert saved.value.ok, saved.value.text()
     expect(page.locator("#lore-editor-status")).to_contain_text("saved & reapplied")
+    if not saved.value.json().get("atlas_label_job"):
+        # The small fixture can omit the renamed label. Exercise the same
+        # background refresh explicitly so this still tests the draft at finish.
+        page.evaluate("atlasPlateBrowserDomain.refreshLabels({background: true})")
     page.wait_for_function("() => state.isGenerating && state.activeJobId")
     return held
 
