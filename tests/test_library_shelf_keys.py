@@ -2,6 +2,7 @@
 from pathlib import Path
 
 import pytest
+from playwright.sync_api import expect
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 
@@ -26,6 +27,9 @@ def shelf(playwright_browser):
       });
       controller.init();
       controller.render(worlds);
+      window.refreshLibrary = () => controller.render(worlds.map(world => ({
+        ...world, updated_at: world.updated_at + (world.id === 'w1' ? 10 : 0),
+      })));
     }""")
     try:
         yield page
@@ -52,3 +56,18 @@ def test_the_arrows_walk_the_shelf(shelf):
     # Nothing to the left of the first world: focus stays where it is.
     shelf.keyboard.press("ArrowLeft")
     assert focused(shelf).startswith("A")
+
+
+def test_a_shelf_refresh_keeps_the_open_menu_and_focused_action(shelf):
+    actions = shelf.get_by_role("button", name="More actions for B")
+    actions.click()
+    show_folder = shelf.get_by_role("menuitem", name="Show folder")
+    show_folder.focus()
+    shelf.evaluate("window.refreshLibrary()")
+    expect(shelf.locator(".card-title").first).to_have_text("B")
+    expect(actions).to_have_attribute("aria-expanded", "true")
+    expect(show_folder).to_be_focused()
+    assert focused(shelf).startswith("B")
+    shelf.keyboard.press("Escape")
+    expect(actions).to_be_focused()
+    expect(actions).to_have_attribute("aria-expanded", "false")

@@ -701,6 +701,11 @@
 
     function renderArchiveGrid(worlds) {
       if (!elements.archiveGrid) return;
+      // A background refresh can replace the shelf while its More menu is in use.
+      const menu = elements.archiveGrid.querySelector?.('.card-more-menu:not([hidden])');
+      const menuWorldId = menu?.querySelector('[data-world-id]')?.dataset.worldId;
+      const focused = doc?.activeElement;
+      const restoreFocus = focused && menu?.parentElement?.contains(focused);
       const allWorlds = worlds || [];
       worlds = selectWorlds(allWorlds, shelfView);
       const tools = doc?.getElementById?.('library-shelf-tools');
@@ -860,7 +865,7 @@
                 ${updateOffered ? `<button class="btn btn-ghost" data-ui-action="update-world-version" data-world-id="${worldId}"${!w.version_update.available ? ` disabled data-disabled-reason="${escapeHtml(w.version_update.reason)}"` : updates.current ? ` disabled data-disabled-reason="${escapeHtml(t('Another world is updating.'))}"` : ''}>${escapeHtml(t('Update'))}</button>` : ''}
                 ${w.archived && !pending ? `<button class="btn btn-ghost" data-ui-action="archive-world" data-world-id="${worldId}" data-archived="false"
                         title="${escapeHtml(t('Restore to the shelf'))}">${escapeHtml(t('Restore'))}</button>` : ''}
-                ${pending ? '' : cardMoreMenu(w, worldId, index)}
+                ${pending ? '' : cardMoreMenu(w, worldId, index, w.id === menuWorldId)}
                 ${w.project_status === 'generating'
                   ? `<button class="icon-btn" title="${escapeHtml(t('Cancel generation before removing this project'))}" aria-label="${escapeHtml(t('Delete unavailable while {name} is generating', { name: w.name }))}" disabled>
                       <svg class="icon"><use href="#i-trash"/></svg>
@@ -874,6 +879,13 @@
           </article>
         `;
       }).join('');
+      if (restoreFocus) {
+        const index = worlds.findIndex(world => world.id === menuWorldId);
+        const replacement = index < 0 ? null : doc.getElementById(`card-more-${index}`);
+        const item = replacement && [...replacement.querySelectorAll('[role="menuitem"]')]
+          .find(button => button.dataset.uiAction === focused.dataset.uiAction);
+        (item || replacement?.parentElement?.querySelector('[data-card-more]'))?.focus({ preventScroll: true });
+      }
       wireThumbFallbacks(elements.archiveGrid);
     }
 
@@ -881,20 +893,20 @@
        More and Delete keep to one row at 1280x720 (a card there is about
        250 px wide). The items keep their data-ui-action: app-shell.js runs
        them as it ran the icons they replace. */
-    function cardMoreMenu(w, worldId, index) {
+    function cardMoreMenu(w, worldId, index, open) {
       const item = (action, icon, label, extra = '') => `<button type="button" role="menuitem" tabindex="-1"
                   data-ui-action="${action}" data-world-id="${worldId}"${extra}>
                 <svg class="icon" aria-hidden="true"><use href="#${icon}"/></svg><span>${escapeHtml(label)}</span>
               </button>`;
       const menu = `card-more-${index}`;
       return `<div class="card-more">
-            <button class="icon-btn" type="button" data-card-more aria-haspopup="menu" aria-expanded="false"
+            <button class="icon-btn" type="button" data-card-more aria-haspopup="menu" aria-expanded="${open}"
                     aria-controls="${menu}" title="${escapeHtml(t('More actions'))}"
                     aria-label="${escapeHtml(t('More actions for {name}', { name: w.name }))}">
               <svg class="icon"><use href="#i-more"/></svg>
             </button>
             <div class="dropdown-menu card-more-menu" id="${menu}" role="menu"
-                 aria-label="${escapeHtml(t('More actions for {name}', { name: w.name }))}" hidden>
+                 aria-label="${escapeHtml(t('More actions for {name}', { name: w.name }))}"${open ? '' : ' hidden'}>
               ${item('rename-world', 'i-rename', t('Rename'))}
               ${item('duplicate-world', 'i-copy', t('Duplicate'))}
               ${item('archive-world', w.archived ? 'i-unarchive' : 'i-archive',
