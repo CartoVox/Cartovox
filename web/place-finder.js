@@ -251,11 +251,13 @@
     }
     function filterAsTyped() {
       globalThis.clearTimeout(typingTimer);
+      // A catalogue response can rebuild the controls during the debounce.
+      // Keep the draft criteria before deferring the result list.
+      try { criteria = readCriteria(); }
+      catch (error) { status(error.message); return; }
       typingTimer = globalThis.setTimeout(() => {
         typingTimer = null;
         if (!dialog().open) return;
-        try { criteria = readCriteria(); }
-        catch (error) { status(error.message); return; }
         page = 0; mode = 'results'; render({resetScroll: true});
       }, 250);
     }

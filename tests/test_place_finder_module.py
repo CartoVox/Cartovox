@@ -99,3 +99,26 @@ def test_typing_before_opening_a_shortlist_keeps_the_shortlist_open():
       assert.equal(node('finder-shortlist-tools').hidden,false);
       assert.equal(node('finder-shortlist-tab').getAttribute('aria-pressed'),'true');
     ''')
+
+
+def test_catalogue_arrival_keeps_text_entered_during_the_debounce():
+    run('''
+      const query=node('finder-query');
+      query.dataset.criterion='q';
+      node('finder-filters').querySelectorAll=()=>[query];
+      const place={id:'cities:C1',name:'Burnawold',kind:'cities',kind_label:'Settlement',lat:0,lon:0,facts:{},sources:{}};
+      const other={...place,id:'cities:C2',name:'Eastmere'};
+      let finish;
+      const catalogue=new Promise(resolve=>{finish=resolve;});
+      request=url=>url.endsWith('place-finder') ? catalogue
+        : Promise.resolve(ok({version:1,revision:0,shortlists:[]}));
+      globalThis.setTimeout=()=>1;
+      const opening=controller.open();
+      query.value='Burnawold';
+      node('finder-filters').listeners.get('input')();
+      finish(ok({...empty,entries:[place,other]}));
+      await opening;
+      assert.equal(query.value,'Burnawold');
+      assert.match(node('finder-results').innerHTML,/Burnawold/);
+      assert.doesNotMatch(node('finder-results').innerHTML,/Eastmere/);
+    ''')
