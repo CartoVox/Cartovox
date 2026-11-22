@@ -235,12 +235,18 @@ class DesktopApi:
     def _update_idle(self) -> bool:
         return self._session.running and self._session.active_jobs() == []
 
+    def _record_update_launch(self) -> None:
+        try:
+            mark_launched(self._session.app_data_dir)
+        except OSError:
+            logging.getLogger(LOGGER_NAME).exception("Could not acknowledge the updated app launch")
+
     def _start_updates(self) -> None:
         if self._updates is None or not self._session.running or self._updates_started:
             return
         self._updates_started = True
+        self._record_update_launch()
         try:
-            mark_launched(self._session.app_data_dir)
             self._updates.check()
         except OSError:
             logging.getLogger(LOGGER_NAME).exception("Could not initialise desktop updates")

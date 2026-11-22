@@ -15,6 +15,7 @@ import stat
 import subprocess
 import sys
 from tempfile import mkdtemp
+import threading
 import time
 from uuid import uuid4
 import zipfile
@@ -32,6 +33,7 @@ READY_NAME = "ready.json"
 READY_ENV = "CARTOVOX_UPDATE_READY"
 HELPER_WAIT_SECONDS = 60
 RENAME_SWAP = 0x00000002
+_ready_lock = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -186,22 +188,29 @@ def _parent_exit(pid):
 
 
 def mark_launched(data_dir):
-    nonce = os.environ.pop(READY_ENV, "")
-    if nonce and len(nonce) == 32 and all(char in "0123456789abcdef" for char in nonce):
-        atomic_write_json(Path(data_dir) / "updates" / READY_NAME, {"nonce": nonce, "version": APP_VERSION})
+    with _ready_lock:
+        nonce = os.environ.get(READY_ENV, "")
+        if len(nonce) == 32 and all(char in "0123456789abcdef" for char in nonce):
+            atomic_write_json(Path(data_dir) / "updates" / READY_NAME,
+                              {"nonce": nonce, "version": APP_VERSION})
+            os.environ.pop(READY_ENV, None)
 
 
 def _await_launch(process, ready, nonce, version):
     deadline = time.monotonic() + HELPER_WAIT_SECONDS
-    while time.monotonic() < deadline and process.poll() is None:
+    while True:
+        # The licence page is a completed launch even if the person then
+        # declines it and exits before this helper reads the receipt.
+        exited = process.poll() is not None
         try:
             entered = json.loads(ready.read_bytes())
         except (OSError, ValueError):
             entered = {}
         if entered == {"nonce": nonce, "version": version}:
             return True
+        if exited or time.monotonic() >= deadline:
+            return False
         time.sleep(0.2)
-    return False
 
 
 def apply_mac_update(handoff, data_dir, source, executable=sys.executable):

@@ -417,6 +417,9 @@ class WindowApi(DesktopApi):
         """
         if not self._licence_is_due():
             return {"ok": False, "error": "The licence has already been accepted."}
+        # The author reached the new app and chose to close it. Record the
+        # healthy launch even if the page's loaded event has not run yet.
+        self._record_update_launch()
         logging.getLogger(LOGGER_NAME).info("Licence declined; closing")
         return self.quit_app()
 
@@ -1008,6 +1011,8 @@ def main() -> int:
         licence_due = desktop_api._licence_is_due()
         window_options["html"] = licence_html(eula_text()) if licence_due else _splash_html()
         window = webview.create_window(WINDOW_TITLE, **window_options)
+        if licence_due:
+            window.events.loaded += desktop_api._record_update_launch
         if trail is not None:
             trail.reach("window")
             watching: dict = {}
