@@ -95,6 +95,7 @@ def test_a_rail_line_and_a_causeway_are_drawn_built_and_travelled(atlas_page, tm
     page.locator("#tab-studio.active").wait_for(state="visible")
     page.wait_for_function(
         "document.getElementById('active-world-title')?.textContent?.includes('Railways Journey')")
+    atlas_page.wait_for_map_ready()
 
     # 1. The Road tool's Kind select: every kind of road, two railway lines
     #    and the sea lane, each label whole on one line.
