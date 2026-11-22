@@ -221,6 +221,49 @@ def test_the_sharpen_route_draws_the_window_and_leaves_the_world_as_saved(tmp_pa
     assert {path.name for path in world.iterdir()} - before <= {".map-tiles"}
 
 
+def test_abandoned_sharpen_request_stops_without_caching_partial_ground(tmp_path, monkeypatch):
+    from socket import socketpair
+
+    from studio import StudioHandler
+    from studio_routes.parsers import FileResponse
+    from studio_routes.world_map_reads import get_downscale_sharpen
+    from tests.professionalization_world import build_professionalization_world
+
+    world = build_professionalization_world(tmp_path)
+    saved_archive = (world / "world_data.npz").read_bytes()
+    query = {"north": ["24"], "south": ["0"], "west": ["-36"], "east": ["0"],
+             "scale": ["2"], "px": ["600"], "view": ["natural_colour"]}
+    cache = world / ".map-tiles"
+    before = set(cache.glob("*"))
+    local, browser = socketpair()
+    with local, browser:
+        request = object.__new__(StudioHandler)
+        request.path = "/api/worlds/w/downscale/sharpen"
+        request.connection = local
+        request.close_connection = False
+        request._trusted_host = request._window_allowed = lambda: True
+        request._cross_site_read = lambda: False
+        request._with_world_read = lambda world_id, dispatch: dispatch()
+        request._dispatch_get = lambda: get_downscale_sharpen("w", str(world), query, {})
+        assert request._map_reader_connected()
+        fill = ds.fill_depressions
+
+        def close_during_refinement(*args, **kwargs):
+            browser.close()
+            return fill(*args, **kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(ds, "fill_depressions", close_during_refinement)
+            assert request._read_get() is None
+        assert request.close_connection and not request._map_reader_connected()
+    assert set(cache.glob("*")) == before
+    assert all(key[1] != str(world) for key in ds._RECENT)
+
+    retry = request._dispatch_get()
+    assert isinstance(retry, FileResponse) and Path(retry.path).is_file()
+    assert (world / "world_data.npz").read_bytes() == saved_archive
+
+
 # ---------------------------------------------------------------------------
 # Fewer seams: a window's generated ground is the world's, not the window's
 # ---------------------------------------------------------------------------

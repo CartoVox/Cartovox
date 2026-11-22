@@ -47,10 +47,38 @@ the region an author asked about.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 import math
 from typing import Any, Dict, Mapping, Optional, Tuple
 
 import numpy as np
+
+
+class WindowAbandoned(RuntimeError):
+    """The reader has left a refinement that has no saved output to finish."""
+
+
+_WINDOW_CONSUMER: ContextVar[Callable[[], bool] | None] = ContextVar(
+    "downscale_window_consumer", default=None)
+
+
+@contextmanager
+def watch_window_consumer(connected: Callable[[], bool]) -> Iterator[None]:
+    """Allow a transient map read to stop when its own consumer leaves."""
+    token = _WINDOW_CONSUMER.set(connected)
+    try:
+        yield
+    finally:
+        _WINDOW_CONSUMER.reset(token)
+
+
+def _check_consumer() -> None:
+    connected = _WINDOW_CONSUMER.get()
+    if connected is not None and not connected():
+        raise WindowAbandoned()
+
 
 #: 2 (18 October 2026): a coast guard, and the sub-cell coast the world
 #: saved (world/regional_coasts.py): fjords, drowned valleys, worn shores,
@@ -535,7 +563,9 @@ def fill_depressions(elevation: np.ndarray, drains: np.ndarray,
     # A bounded patch: beyond its edge is nothing to drain to.
     cross = np.array([[0, 1, 0], [1, 0, 1], [0, 1, 0]], dtype=np.uint8)
 
-    for _ in range(int(max_passes)):
+    for step in range(int(max_passes)):
+        if step % 8 == 0:
+            _check_consumer()
         previous = filled
         neighbours = cv2.erode(filled, cross, borderType=cv2.BORDER_CONSTANT,
                                borderValue=float("inf"))
@@ -880,6 +910,7 @@ def erode(elevation: np.ndarray, land: np.ndarray, drains: np.ndarray,
     accumulation = np.zeros(elevation.shape)
     receiver = np.full(elevation.shape, -1, dtype=np.int64)
     for step in range(int(passes)):
+        _check_consumer()
         routed = elevation if hold is None else elevation - hold(elevation, land)
         if floor is not None:
             routed = np.maximum(routed, floor(routed))
@@ -1641,6 +1672,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     ``cos(latitude)``), and the channels' swing reads straight km. None, a
     globe's or a disc's window, is the code it was.
     """
+    _check_consumer()
     if int(scale) not in ALLOWED_SCALES:
         raise ValueError(
             f"scale must be one of {ALLOWED_SCALES}, not {scale!r}")
@@ -1828,6 +1860,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     # its coarse cell carries the mean. Sea the generated coast closed off
     # is opened again or made land, and a coarse sea cell stays mostly sea.
     # The parent's narrow straits stay open and its land bridges whole.
+    _check_consumer()
     links = coasts.block_links(coarse_land, scale)
     if links is not None and crisp is not None:
         links = (links[0] & ~crisp["land"], links[1] & ~crisp["sea"])
@@ -1873,6 +1906,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
     coarse_biome = take("biome_id") if biomes else None
     fine_biome = None
     if coarse_biome is not None:
+        _check_consumer()
         fine_biome = _window_biomes(
             fields, window, cfg, coarse_biome, fine_elevation, fine_land, fine_lake,
             fine_temp, fine_precip, fine_built if platform is not None else None, shaped,
@@ -1898,6 +1932,7 @@ def downscale_window(fields: Mapping[str, np.ndarray], *, bounds,
             routed = np.maximum(held_ground, floor(held_ground))
         routing = fill_depressions(routed, drains, epsilon=flat_rise, settled=True)
     runoff_weight = np.where(fine_land, cell_area * runoff + inflow, 0.0)
+    _check_consumer()
     flow = accumulate_flow(routing, fine_land, runoff_weight,
                            turn=_wandering(window_grid, fine_land, seed), ground=held_ground)
     if fine_built.any():
@@ -2130,6 +2165,7 @@ def _resimulate(world_dir: str, bounds, scale: int, biomes: bool = False) -> Dic
     quarter more work at 8x); a window kept with them serves either."""
     import os
 
+    _check_consumer()
     data_path = os.path.join(world_dir, "world_data.npz")
     stamp = os.stat(data_path).st_mtime_ns if os.path.isfile(data_path) else 0
     key = (SCHEMA_VERSION, os.path.abspath(world_dir), stamp,
@@ -2157,6 +2193,7 @@ def _resimulate(world_dir: str, bounds, scale: int, biomes: bool = False) -> Dic
         sea_level_m=float(getattr(cfg, "sea_level_m", 0.0)), cfg=cfg,
         edges=world_edges(world_dir)[0], biomes=biomes,
         courses=window_courses(world_dir, bounds, height, width, radius_km), sheet=sheet)
+    _check_consumer()
     result["requested_scale"] = int(scale)
     if len(_RECENT) >= _RECENT_LIMIT:
         _RECENT.pop(next(iter(_RECENT)))

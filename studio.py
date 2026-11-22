@@ -912,8 +912,28 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return self._dispatch_get()
             world_id = path.split("/", 4)[3]
             if world_id:
+                if path.endswith("/downscale/sharpen"):
+                    from world.downscale import WindowAbandoned, watch_window_consumer
+
+                    with watch_window_consumer(self._map_reader_connected):
+                        try:
+                            return self._with_world_read(world_id, self._dispatch_get)
+                        except WindowAbandoned:
+                            self.close_connection = True
+                            return None
                 return self._with_world_read(world_id, self._dispatch_get)
         return self._dispatch_get()
+
+    def _map_reader_connected(self) -> bool:
+        """Check for EOF without taking bytes from the local HTTP stream."""
+        from select import select
+        from socket import MSG_PEEK
+
+        try:
+            readable, _, _ = select([self.connection], [], [], 0)
+            return not readable or bool(self.connection.recv(1, MSG_PEEK))
+        except CLIENT_DISCONNECTS:
+            return False
 
     def _with_world_read(self, world_id, callback):
         world_dir = self._resolve_world_dir(world_id, must_exist=False)
