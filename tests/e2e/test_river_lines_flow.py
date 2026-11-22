@@ -188,6 +188,7 @@ def test_a_river_line_is_checked_staged_built_edited_and_deleted(atlas_page):
     page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
     page.wait_for_function(
         "document.getElementById('active-world-title')?.textContent?.includes('River Lines Journey')")
+    atlas_page.wait_for_map_ready()
 
     # The tool sits beside the Road tool, named for what it does.
     raise_sculptor(page)
@@ -526,6 +527,7 @@ def test_a_branch_is_added_and_another_taken_away(atlas_page):
     page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
     page.wait_for_function(
         "document.getElementById('active-world-title')?.textContent?.includes('River Lines Journey')")
+    atlas_page.wait_for_map_ready()
     raise_sculptor(page)
     page.get_by_label("Sculpt tool", exact=True).select_option("river-line")
     page.locator("#editor-river-line-control").wait_for(state="visible")
