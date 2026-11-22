@@ -1194,6 +1194,41 @@ def test_insights_tab_measures_the_open_chapter_and_keeps_lens_choices():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_saving_a_scene_break_adopts_details_already_saved_for_it():
+    result = _run(HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
+        const chapter = { file: 'One', title: 'One', status: 'draft', words: 1, scenes: [{ id: 'open' }] };
+        server.books = [{ id: 'Book', title: 'Book', chapters: [chapter] }];
+        server.chapter = { markdown: 'Opening.', version: 'v1' };
+        controller.init();
+        await controller.load();
+        controller.setSideTab('plan');
+        const scene = controller.newScene();
+        control('manuscript-scene-title').value = 'The Drowned Bell';
+        handlers.get('manuscript-scene-title:input')();
+        let details;
+        beforePatch = async body => {
+          if (body.action === 'set_scene') details = { id: body.scene, ...body.details };
+          if (body.action === 'save_chapter' && body.markdown.includes('id=' + details.id)) {
+            chapter.scenes = [...chapter.scenes, details];
+          }
+        };
+        // The first response only describes breaks in the text on disk.
+        timers.at(-1).callback();
+        await controller.save();
+        return {
+          actions: calls.filter(call => call.method === 'PATCH').map(call => call.body.action),
+          after: controller.scenes().find(row => row.id === scene.id)?.title,
+          listed: control('manuscript-scenes-list').innerHTML.includes('The Drowned Bell'),
+        };
+    """)
+    assert result == {
+        "actions": ["set_scene", "save_chapter"],
+        "after": "The Drowned Bell",
+        "listed": True,
+    }
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_scene_details_save_by_id_and_moves_adopt_the_rewritten_text():
     result = _run(HARNESS.replace("const controller", "let confirmAnswer = false; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
         server.books = [{ id: 'Book', title: 'Book', words: 0, target_words: 0,

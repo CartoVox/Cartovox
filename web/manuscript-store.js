@@ -661,6 +661,14 @@
           slot.chapter.updated_at = saved.updated_at || slot.chapter.updated_at;
           if (Array.isArray(saved.history)) slot.chapter.history = saved.history;
           applyManuscript(result.body.manuscript);
+          // Scene details can be saved before their new break reaches disk.
+          // The text save's summary now includes their persisted metadata.
+          const summary = currentBook()?.chapters?.find(row => row.file === chapterId);
+          if (Array.isArray(summary?.scenes)) {
+            slot.chapter.scenes = summary.scenes;
+            const pane = ctx.activePane().slot === slot ? ctx.activePane() : ctx.otherPane();
+            pane.surface?.refreshScenes?.();
+          }
           writeDraft(slot);
           setStatus(isDirty(slot) ? 'unsaved' : 'saved', '', slot);
           render();
