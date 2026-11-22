@@ -101,6 +101,10 @@ def test_saved_growing_evidence_is_visible_in_history_conditions(history_page, t
         fields[f'season_{season}_precip_raw'] = np.ones(shape, np.float32)
     np.savez_compressed(path, **fields)
     page = _open_chronicle(history_page)
+    # Finish loading the initial map before checking what the run requests.
+    page.wait_for_function("id => state.historicalMapData?.worldId === id", arg=WORLD_ID)
+    image = page.locator('#chronicle-map-image')
+    image.evaluate('(image) => image.decode()')
     page.locator('#chronicle-history-span').fill('100')
     realms_requests = []
     run_requested = False
@@ -116,7 +120,6 @@ def test_saved_growing_evidence_is_visible_in_history_conditions(history_page, t
     page.locator('#chronicle-history-run').click()
     _wait_for_the_run(page)
     expect(page.locator('#chronicle-map-overlay .history-political')).to_have_count(1)
-    image = page.locator('#chronicle-map-image')
     image.evaluate('(image) => image.decode()')
     assert '/file/01_relief.png?' in image.get_attribute('src')
     assert run_requested
