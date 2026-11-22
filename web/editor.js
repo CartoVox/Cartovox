@@ -5296,9 +5296,10 @@ class MapEditor {
 
   liveChanged(state) {
     if (state === 'loaded') {
-      this.syncLive();
-      // Painted woodland areas are measured on the loaded ground.
-      this.renderPendingList();
+      // A restored draft can be waiting for the field with no further
+      // interaction to update its preview status or measured area.
+      this.scheduleCumulativePreview(0);
+      return;
     }
     this.renderPreviewSummary();
     this.updateWorkflow();
