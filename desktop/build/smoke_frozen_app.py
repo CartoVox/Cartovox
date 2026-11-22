@@ -32,10 +32,13 @@ import time
 import zipfile
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import ProxyHandler, Request, build_opener
 
 
 ROOT = Path(__file__).resolve().parents[2]
+# The native startup budget is 45 seconds. Allow process launch overhead too.
+SMOKE_STARTUP_TIMEOUT_SECONDS = 50.0
+urlopen = build_opener(ProxyHandler({})).open
 STARTED_RE = re.compile(r"CartoVox started at (http://127\.0\.0\.1:\d+)")
 SESSION_TOKEN_RE = re.compile(
     br'<meta name="atlas-session-token" content="([^"]+)">'
@@ -430,7 +433,7 @@ def run_verifications(base_url: str, source_web: Path, data_root: Path,
 def smoke_frozen_app(
     executable: Path,
     source_web: Path = ROOT / "web",
-    timeout: float = 20.0,
+    timeout: float = SMOKE_STARTUP_TIMEOUT_SECONDS,
     *,
     keep_data: Path | None = None,
     long_path: bool = False,
@@ -513,7 +516,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--executable", required=True, type=Path)
     parser.add_argument("--source-web", type=Path, default=ROOT / "web")
-    parser.add_argument("--timeout", type=float, default=20.0)
+    parser.add_argument("--timeout", type=float, default=SMOKE_STARTUP_TIMEOUT_SECONDS)
     parser.add_argument("--keep-data", type=Path, default=None,
                         help="place the smoke data root here and keep it, so "
                              "an uninstall/update step can prove the library "

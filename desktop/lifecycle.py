@@ -44,6 +44,9 @@ WORKER_LOG_DIR_ENV = "CARTOVOX_SERVER_WORKER_LOG_DIR"
 #: probes. Only the native window receives it (see ``_window_allowed``).
 WINDOW_KEY_ENV = "CARTOVOX_WINDOW_KEY"
 WORKER_STOP_GRACE_SECONDS = 4.0
+STARTUP_TIMEOUT_SECONDS = 45.0
+# Both native probes address the app's own local child process.
+LOOPBACK_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 class AlreadyRunningError(RuntimeError):
@@ -195,6 +198,11 @@ def configure_logging(log_dir: Optional[Path] = None,
 MAP_STACK_WARMUP_DELAY_SECONDS = 2.5
 
 
+def _allow_speculative_startup_imports() -> bool:
+    """Keep the frozen Windows worker's startup imports on one thread."""
+    return sys.platform != "win32"
+
+
 def _default_server_factory(port: int, host: str) -> tuple[StudioServer, int]:
     # Import lazily so headless lifecycle tests do not load the full simulator.
     from studio import create_server, start_idle_release, warm_map_stack
@@ -203,16 +211,18 @@ def _default_server_factory(port: int, host: str) -> tuple[StudioServer, int]:
     # A first launch has no Matplotlib font cache: build it while the title
     # screen shows, not inside the first world's /maps and /edits -- but
     # after the Library has painted, which it slowed by a fifth.
-    warm_map_stack(delay=MAP_STACK_WARMUP_DELAY_SECONDS)
+    server.startup_read_ahead = _allow_speculative_startup_imports()
+    if server.startup_read_ahead:
+        warm_map_stack(delay=MAP_STACK_WARMUP_DELAY_SECONDS)
     start_idle_release()
     return server, actual_port
 
 
 def _log_native_kernels(logger: logging.Logger) -> None:
-    """Say which compiled kernels this worker found, once it is serving.
+    """Say which compiled kernels this worker can use.
 
-    Loading them used to sit between the worker's start and its port
-    announcement, so every launch waited for a diagnostic line.
+    Windows reports them before serving. The other desktop platforms can
+    finish this diagnostic while the window starts.
     """
     try:
         from world import transport_kernel
@@ -225,6 +235,20 @@ def _log_native_kernels(logger: logging.Logger) -> None:
         logger.info("Ground readings: %s", ground_kernel.summary())
     except Exception:
         logger.exception("Could not describe the compiled kernels")
+
+
+def _preload_windows_native_runtime(logger: logging.Logger) -> None:
+    """Load the native renderer, image codecs and kernels before starting threads."""
+    logger.info("Loading the Windows native runtime on the server main thread")
+    from numpy import fft, linalg, random  # noqa: F401
+    from PIL import Image, ImageFont, WebPImagePlugin  # noqa: F401
+    from matplotlib.backends import backend_agg  # noqa: F401
+
+    from world import allocator
+
+    allocator.status()
+    _log_native_kernels(logger)
+    logger.info("Windows native runtime is ready")
 
 
 class LoggerStream(io.TextIOBase):
@@ -280,10 +304,8 @@ class LoggerStream(io.TextIOBase):
 def detach_worker_stdout(logger: logging.Logger) -> None:
     """Stop the worker writing to the window process's pipe.
 
-    Called once the port has been announced, which is the only line the
-    window process ever reads.  Python-level output is forwarded to the
-    server log; the file descriptor itself is pointed at the null device so
-    that nothing written below Python can block on the pipe either.
+    The port announcement uses a separate copy of the descriptor. Python
+    output goes to the server log and native output goes to the null device.
     """
     try:
         sys.stdout.flush()
@@ -358,20 +380,30 @@ def run_server_worker(port: Optional[int] = None, host: str = "127.0.0.1",
     from desktop.startup_watch import enable_fault_log
     enable_fault_log(server_log.parent, SERVER_FAULT_LOG_FILENAME)
     logger.info("NumPy buffer cache is configured in each simulation/render worker")
+    start_import_threads = _allow_speculative_startup_imports()
     factory = server_factory or _default_server_factory
-    server, actual_port = factory(int(port), host)
-    announced = json.dumps({"port": int(actual_port), "pid": os.getpid()}) + "\n"
+    # Keep output from startup imports separate from the one-line protocol.
+    announcement_fd = os.dup(1)
     try:
-        os.write(1, announced.encode("utf-8"))
-    except OSError:
-        logger.exception("Could not announce the worker port")
-        server.server_close()
-        return 2
-    # From here on the window process never reads stdout again.
-    detach_worker_stdout(logger)
+        detach_worker_stdout(logger)
+        if not start_import_threads:
+            # The Windows DLL loader can stall if a background extension
+            # import overlaps creation of an HTTP request thread.
+            _preload_windows_native_runtime(logger)
+        server, actual_port = factory(int(port), host)
+        announced = json.dumps({"port": int(actual_port), "pid": os.getpid()}) + "\n"
+        try:
+            os.write(announcement_fd, announced.encode("utf-8"))
+        except OSError:
+            logger.exception("Could not announce the worker port")
+            server.server_close()
+            return 2
+    finally:
+        os.close(announcement_fd)
     logger.info("Server worker %s serving on port %s", os.getpid(), actual_port)
-    threading.Thread(target=_log_native_kernels, args=(logger,),
-                     name="cartovox-kernel-summary", daemon=True).start()
+    if start_import_threads:
+        threading.Thread(target=_log_native_kernels, args=(logger,),
+                         name="cartovox-kernel-summary", daemon=True).start()
 
     stopped = threading.Event()
 
@@ -427,7 +459,7 @@ def default_desktop_state_root() -> Path:
 
 def _default_readiness_probe(url: str) -> bool:
     try:
-        with urllib.request.urlopen(f"{url}/api/health", timeout=0.5) as response:
+        with LOOPBACK_OPENER.open(f"{url}/api/health", timeout=0.5) as response:
             return response.status == 200
     except (OSError, TimeoutError):
         return False
@@ -442,7 +474,7 @@ ACTIVE_WORK_PROBE_TIMEOUT_SECONDS = 4.0
 def _default_active_work_probe(url: str) -> Optional[list[dict]]:
     """Running world work, or None when the worker could not say."""
     try:
-        with urllib.request.urlopen(
+        with LOOPBACK_OPENER.open(
                 f"{url}/api/app-state",
                 timeout=ACTIVE_WORK_PROBE_TIMEOUT_SECONDS) as response:
             payload = json.load(response)
@@ -465,7 +497,7 @@ class DesktopSession:
         server_factory: Optional[ServerFactory] = None,
         readiness_probe: Optional[ReadinessProbe] = None,
         active_work_probe: Optional[ActiveWorkProbe] = None,
-        startup_timeout: float = 8.0,
+        startup_timeout: float = STARTUP_TIMEOUT_SECONDS,
         server_mode: Optional[str] = None,
         worker_command_override: Optional[list[str]] = None,
     ):
@@ -589,8 +621,9 @@ class DesktopSession:
         logger = logging.getLogger(LOGGER_NAME)
         try:
             self.webview_storage_dir.mkdir(parents=True, exist_ok=True)
+            deadline = time.monotonic() + self._startup_timeout
             if self.server_mode == "process":
-                self._start_worker_process()
+                self._start_worker_process(deadline)
             else:
                 # A stable origin lets localStorage survive app restarts. The
                 # server falls forward one port if another program owns it.
@@ -603,7 +636,7 @@ class DesktopSession:
                     daemon=True,
                 )
                 self._thread.start()
-            self._wait_until_ready()
+            self._wait_until_ready(deadline)
         except BaseException:
             logger.exception("Desktop startup failed")
             self.stop()
@@ -613,11 +646,11 @@ class DesktopSession:
                     self.server_mode)
         return self
 
-    def _start_worker_process(self) -> None:
+    def _start_worker_process(self, deadline: float) -> None:
         """The worker prestart spawned, or a new one, once it has said its port."""
         if self._process is None or self._process.poll() is not None:
             self._spawn_worker()
-        self._await_announcement()
+        self._await_announcement(deadline)
 
     def _spawn_worker(self) -> None:
         env = dict(os.environ)
@@ -645,7 +678,7 @@ class DesktopSession:
         finally:
             stderr_log.close()
 
-    def _await_announcement(self) -> None:
+    def _await_announcement(self, deadline: float) -> None:
         assert self._process is not None
         announced: dict = {}
         failure: list[BaseException] = []
@@ -661,7 +694,7 @@ class DesktopSession:
 
         reader = threading.Thread(target=read_announcement, daemon=True)
         reader.start()
-        reader.join(timeout=self._startup_timeout)
+        reader.join(timeout=max(0.0, deadline - time.monotonic()))
         if failure:
             raise RuntimeError(
                 f"The server worker's port announcement was unreadable: "
@@ -687,8 +720,7 @@ class DesktopSession:
         except BaseException:
             logging.getLogger(LOGGER_NAME).exception("Local server stopped unexpectedly")
 
-    def _wait_until_ready(self) -> None:
-        deadline = time.monotonic() + self._startup_timeout
+    def _wait_until_ready(self, deadline: float) -> None:
         while time.monotonic() < deadline:
             if self._thread is not None and not self._thread.is_alive():
                 raise RuntimeError("The local CartoVox server stopped during startup")

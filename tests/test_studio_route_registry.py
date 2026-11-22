@@ -133,7 +133,7 @@ def test_every_family_route_lies_under_the_prefixes_that_load_it():
     assert all(callable(route.adapter) for route in EXACT_ROUTES)
 
 
-def test_the_server_imports_no_route_module_until_a_request_needs_it():
+def test_the_server_imports_only_the_readiness_adapter_before_the_first_request():
     import subprocess
     import sys
     script = (
@@ -149,5 +149,5 @@ def test_the_server_imports_no_route_module_until_a_request_needs_it():
                             cwd=Path(__file__).resolve().parents[1], timeout=120)
     assert result.returncode == 0, result.stderr
     loaded, after = result.stdout.strip().splitlines()
-    assert loaded == "[]"
-    assert after == "True False"
+    assert loaded == "['studio_routes.probe']"
+    assert after == "False False"

@@ -41,9 +41,40 @@ def test_the_health_probe_a_launch_waits_on_imports_no_render_stack(tmp_path):
         response = dispatch_exact_route("GET", "/api/health", query={}, context={})
         assert response.status == 200, response
     """, tmp_path)
+    assert "studio_routes.read" not in modules
     assert "world.render_studio" not in modules
     assert "world.erosion_lab" not in modules
     assert "matplotlib" not in modules
+
+
+def test_http_health_skips_lazy_routes_and_the_native_probe_bypasses_proxies(monkeypatch):
+    from http.client import HTTPConnection
+    import urllib.request
+    from desktop.lifecycle import _default_readiness_probe
+    import studio
+
+    def dispatch(*args, **kwargs):
+        raise AssertionError("the health probe entered the lazy registry")
+
+    monkeypatch.setattr(studio, "dispatch_exact_route", dispatch)
+    server, port = studio.create_server(0)
+    worker = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05})
+    worker.start()
+    connection = HTTPConnection("127.0.0.1", port, timeout=2)
+    try:
+        connection.request("GET", "/api/health?probe=desktop")
+        response = connection.getresponse()
+        assert response.status == 200
+        assert json.load(response) == {"status": "ok", "app": "CartoVox"}
+        monkeypatch.setattr(urllib.request, "getproxies", lambda: {"http": "http://127.0.0.1:0"})
+        monkeypatch.setattr(urllib.request, "proxy_bypass", lambda host: False)
+        monkeypatch.setattr(urllib.request, "_opener", None)
+        assert _default_readiness_probe(f"http://127.0.0.1:{port}")
+    finally:
+        connection.close()
+        server.shutdown()
+        worker.join(timeout=3)
+        server.server_close()
 
 
 def test_a_tile_revision_reads_overrides_without_the_rebuild_engine(tmp_path):

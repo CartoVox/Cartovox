@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from studio_routes.parsers import JsonResponse
+from studio_routes.probe import HEALTH_PATH
 
 
 def _resolve(target: str) -> Callable[..., Any]:
@@ -58,7 +59,7 @@ EXACT_ROUTES = (
     ExactRoute("GET", "/api/structure-library/preview", "structures:get_structure_preview", "query"),
     ExactRoute("GET", "/api/style-library", "styles:get_styles", "query"),
     ExactRoute("POST", "/api/style-library", "styles:post_styles", "body"),
-    ExactRoute("GET", "/api/health", "read:get_health"),
+    ExactRoute("GET", HEALTH_PATH, "probe:get_health"),
     ExactRoute("GET", "/api/app-state", "read:get_app_state",
                "context", "active_jobs"),
     ExactRoute("GET", "/api/app-info", "read:get_app_info"),

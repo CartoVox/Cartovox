@@ -18,10 +18,7 @@ from studio_routes.parsers import JsonResponse, QueryParams
 from world.ui_text import Text, error_body
 
 
-# The Render Studio and Erosion Lab catalogues and the showcase cohort are
-# imported when they are asked for: this module answers /api/health, the
-# probe a launch waits on before the window loads the app, and importing
-# them with it held that first answer for 0.2 s (the render stack, NumPy).
+# Each tool catalogue loads when its route is requested.
 def render_catalog() -> dict:
     from world.render_studio import catalog
     return catalog()
@@ -35,12 +32,6 @@ def erosion_catalog() -> dict:
 def showcase_cohort_summary(**kwargs: Any) -> dict:
     from world.showcase_cohort import summary
     return summary(**kwargs)
-
-
-def get_health() -> JsonResponse:
-    """Return the minimal local-server liveness contract."""
-
-    return JsonResponse({"status": "ok", "app": "CartoVox"})
 
 
 def get_app_state(active_jobs: Iterable[Mapping[str, Any]]) -> JsonResponse:

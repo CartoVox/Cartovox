@@ -38,6 +38,7 @@ from studio_routes.transport import (
 from studio_routes.parsers import (
     BinaryResponse, FileResponse, JsonResponse,
 )
+from studio_routes.probe import HEALTH_PATH, get_health
 # Route modules load on their first request (studio_routes/registry.py).
 from studio_routes.registry import (
     dispatch_action_route, dispatch_city_route, dispatch_collection_route,
@@ -95,7 +96,7 @@ WINDOW_COOKIE = "cvx_window"
 WINDOW_HEADER = "X-CartoVox-Window"
 WINDOW_LAUNCH_QUERY = "cvx-launch"
 # Native lifecycle probes run before the window cookie exists and during close.
-WINDOW_PUBLIC_GET_PATHS = frozenset({"/api/health", "/api/app-state"})
+WINDOW_PUBLIC_GET_PATHS = frozenset({HEALTH_PATH, "/api/app-state"})
 # Python supplements its built-in MIME table from the Windows registry. A
 # machine-level .js association can therefore make the same frozen build serve
 # scripts as text/plain. WebView2 correctly refuses that response because CartoVox
@@ -778,7 +779,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         sent = self._send_bytes(
             body, "text/html; charset=utf-8", cache_control="no-store",
             extra_headers={"Referrer-Policy": "no-referrer"})
-        if filename == "index.html":
+        if filename == "index.html" and getattr(self.server, "startup_read_ahead", True):
             warm_start_reads()
         return sent
 
@@ -961,7 +962,6 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._send_json({"error": "Untrusted local request host"}, 403)
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
-        query = urllib.parse.parse_qs(parsed.query)
         if path.startswith("/api/") and self._cross_site_read():
             return self._send_json(
                 {"error": "Cross-site requests are not supported"}, 403)
@@ -970,6 +970,10 @@ class StudioHandler(BaseHTTPRequestHandler):
             return self._send_json(
                 {"error": "This API requires the application window"}, 403)
 
+        if path == HEALTH_PATH:
+            return self._send_registered_response(get_health())
+
+        query = urllib.parse.parse_qs(parsed.query)
         # -------------------------------------------------------------
         # API Routes
         # -------------------------------------------------------------
@@ -1296,6 +1300,7 @@ class StudioHandler(BaseHTTPRequestHandler):
 
 class ThreadingHTTPServer(socketserver.ThreadingMixIn, HTTPServer):
     daemon_threads = True
+    startup_read_ahead = True
     # The dashboard opens a burst of connections at load (fonts, sheets,
     # scripts, the first plates); Chromium alone keeps six per host. Python's
     # default backlog of five pending connections turned that burst into

@@ -242,7 +242,7 @@ def test_worker_keeps_serving_after_printing_more_than_a_pipe_holds(tmp_path):
     from desktop.lifecycle import DATA_DIR_ENV
 
     script = """
-import sys, threading
+import os, sys
 sys.path.insert(0, %r)
 from desktop.lifecycle import run_server_worker
 
@@ -257,9 +257,12 @@ class Server:
     def server_close(self):
         pass
 
-raise SystemExit(run_server_worker(
-    port=43125, log_dir=%r,
-    server_factory=lambda port, host: (Server(), port)))
+def create_server(port, host):
+    print("STARTUP-IMPORT-PRINTED", flush=True)
+    os.write(1, b"native startup output\\n")
+    return Server(), port
+
+raise SystemExit(run_server_worker(port=43125, log_dir=%r, server_factory=create_server))
 """ % (str(Path(__file__).resolve().parents[1]), str(tmp_path / "logs"))
     process = subprocess.Popen(
         [sys.executable, "-c", script],
@@ -276,6 +279,7 @@ raise SystemExit(run_server_worker(
             process.kill()
     log_text = (tmp_path / "logs" / "cartovox-server.log").read_text(
         encoding="utf-8")
+    assert "STARTUP-IMPORT-PRINTED" in log_text
     assert "generation step 3999" in log_text
     assert "LAST-LINE-PRINTED" in log_text
 
@@ -313,7 +317,8 @@ while os.read(0, 4096):
         session.stop()
 
 
-def test_default_server_factory_warms_the_map_stack_while_the_title_screen_shows(monkeypatch):
+@pytest.mark.parametrize("startup_read_ahead", [True, False])
+def test_default_server_factory_respects_the_desktop_startup_warming_policy(monkeypatch, startup_read_ahead):
     # A first launch has no Matplotlib font cache. Built inside a request it
     # held the import lock that /maps and /edits wait on, and a freshly
     # imported world's map never opened; the server starts that import itself.
@@ -321,13 +326,14 @@ def test_default_server_factory_warms_the_map_stack_while_the_title_screen_shows
     from desktop import lifecycle
 
     calls = []
+    monkeypatch.setattr(lifecycle, "_allow_speculative_startup_imports", lambda: startup_read_ahead)
     monkeypatch.setattr(studio, "create_server", lambda port, host: (FakeServer(), port))
     monkeypatch.setattr(studio, "warm_map_stack",
                         lambda delay=0.0: calls.append(("warm", delay)))
     server, port = lifecycle._default_server_factory(43125, "127.0.0.1")
     assert isinstance(server, FakeServer) and port == 43125
-    # Held back until the Library has painted, which it slowed when it ran at once.
-    assert calls == [("warm", lifecycle.MAP_STACK_WARMUP_DELAY_SECONDS)]
+    assert server.startup_read_ahead is startup_read_ahead
+    assert calls == ([("warm", lifecycle.MAP_STACK_WARMUP_DELAY_SECONDS)] if startup_read_ahead else [])
     assert 0 < lifecycle.MAP_STACK_WARMUP_DELAY_SECONDS <= 5
 
 
@@ -340,6 +346,15 @@ def test_map_stack_warmup_imports_what_maps_and_edits_need():
     thread.join(timeout=120)
     assert not thread.is_alive()
     assert {"world.map_catalog", "world.override", "world.render", "matplotlib"} <= set(sys.modules)
+
+
+def test_windows_preload_imports_the_native_map_dependencies():
+    import sys
+    from desktop.lifecycle import _preload_windows_native_runtime
+
+    _preload_windows_native_runtime(logging.getLogger(LOGGER_NAME))
+    assert {"numpy._core._multiarray_umath", "PIL._imaging", "PIL._imagingft", "PIL._webp",
+            "matplotlib.ft2font", "matplotlib.backends._backend_agg"} <= set(sys.modules)
 
 
 def _announcing_worker(tmp_path, *, started_marker):
