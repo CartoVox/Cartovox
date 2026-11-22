@@ -474,9 +474,12 @@ body {
 
 .ui-tip {
   position: fixed;
+  inset: auto;
   z-index: 1000;
   max-width: 300px;
+  margin: 0;
   padding: var(--space-2) var(--space-3);
+  border: 0;
   border-radius: var(--r);
   background: var(--tip-bg);
   color: var(--tip-ink);

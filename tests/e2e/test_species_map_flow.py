@@ -10,6 +10,7 @@ one group, searches "saffron", shows it with Enter, and reads the key.
 import numpy as np
 import pytest
 from e2e.browser_helpers import open_species_details
+from playwright.sync_api import expect
 
 
 pytestmark = pytest.mark.e2e
@@ -97,3 +98,46 @@ def test_species_map_filters_by_group_finds_saffron_and_explains_its_colours(atl
     assert box["x"] + box["width"] <= viewport["x"] + viewport["width"] + 1
     # Nothing about choosing a species writes to the saved world.
     assert (atlas_page.server.world_dir / "world_data.npz").read_bytes() == before
+
+
+@pytest.mark.viewports("desktop", reason="native modal stacking is independent of the viewport")
+def test_the_ecosystem_explanation_draws_above_its_modal(atlas_page):
+    page = atlas_page.page
+    _give_the_fixture_its_habitat_fields(atlas_page.server.world_dir)
+    atlas_page.open_fixture_world()
+    atlas_page.open_map_library()
+    atlas_page.select_map_group("life_society")
+    page.locator('[data-layer="species_ranges"]').click()
+    _map_shows(page, "cattle")
+    legend = page.locator("#map-layer-legend")
+    open_species_details(legend)
+    legend.locator('[data-wildlife-action="rules"]').click()
+
+    modal = page.locator("#wildlife-editor:modal")
+    slider = modal.locator('[name="mode"]')
+    expect(slider).to_be_enabled()
+    page.evaluate("""() => {
+      document.documentElement.setAttribute('data-explanations', 'folded');
+      AtlasUiHints.instance.refresh();
+    }""")
+    mark = modal.locator(".wildlife-ecosystem .hint-mark")
+    expect(mark).to_be_visible()
+    slider.focus()
+    page.keyboard.press("Shift+Tab")
+    expect(mark).to_be_focused()
+    tip = page.locator("#ui-tip.is-visible")
+    expect(tip).to_contain_text("Applies to every species in this world.")
+    assert tip.evaluate("""node => {
+      const box = node.getBoundingClientRect();
+      // The shared tip lets pointer input through. Give it hit testing
+      // briefly to determine whether the modal is painted over it.
+      node.style.pointerEvents = 'auto';
+      try {
+        return node.contains(document.elementFromPoint(
+          box.left + box.width / 2, box.top + box.height / 2));
+      } finally {
+        node.style.removeProperty('pointer-events');
+      }
+    }""")
+    page.keyboard.press("Escape")
+    expect(tip).to_have_count(0)

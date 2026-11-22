@@ -185,14 +185,26 @@
 
     function onPreferences() { scan(); }
 
-    function ensureTip() {
-      if (tip) return tip;
-      tip = doc.createElement('div');
-      tip.className = 'ui-tip';
-      tip.setAttribute('role', 'tooltip');
-      tip.id = 'ui-tip';
-      doc.body.appendChild(tip);
-      return tip;
+    function mountTip(owner) {
+      if (!tip) {
+        tip = doc.createElement('div');
+        tip.className = 'ui-tip';
+        tip.setAttribute('role', 'tooltip');
+        tip.id = 'ui-tip';
+      }
+      // A native modal makes the rest of the document inert. Its tooltip
+      // belongs inside the dialog, above its content and scroll clipping.
+      const modal = owner.closest('dialog:modal');
+      const host = modal || doc.body;
+      if (tip.parentElement !== host) host.appendChild(tip);
+      if (modal) tip.setAttribute('popover', 'manual');
+      else tip.removeAttribute('popover');
+    }
+
+    function dismissTip() {
+      if (!tip) return;
+      tip.classList.remove('is-visible');
+      if (tip.matches(':popover-open')) tip.hidePopover();
     }
 
     function noteText(note) {
@@ -283,7 +295,7 @@
       pendingTipOwner = element;
       if (tipOwner !== element) {
         tipOwner = null;
-        tip?.classList.remove('is-visible');
+        dismissTip();
       }
       const reveal = () => {
         if (pendingTipOwner !== element) return;
@@ -296,9 +308,10 @@
           return;
         }
         pendingTipOwner = null;
-        ensureTip();
+        mountTip(element);
         fillTip(element, tipTextFor(element));
         tipOwner = element;
+        if (tip.hasAttribute('popover') && !tip.matches(':popover-open')) tip.showPopover();
         tip.classList.add('is-visible');
         place(element);
       };
@@ -311,7 +324,7 @@
       win.clearTimeout(tipTimer);
       pendingTipOwner = null;
       tipOwner = null;
-      if (tip) tip.classList.remove('is-visible');
+      dismissTip();
     }
 
     /* A tooltip's words can change while it is on screen: a count that
@@ -732,7 +745,7 @@
           subtree: true,
           characterData: true,
           attributes: true,
-          attributeFilter: ['title', 'class', 'hidden', 'data-disabled-reason'],
+          attributeFilter: ['title', 'class', 'hidden', 'open', 'data-disabled-reason'],
         });
       }
     }
