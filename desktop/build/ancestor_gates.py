@@ -122,16 +122,64 @@ def _changed_release_paths(root: Path, ancestor: str, target: str, version: str)
     return changed
 
 
-def _source_report(root: Path, report: dict) -> dict:
+def _passed_command(row: dict) -> bool:
+    return row.get("status") == "passed" and row.get("exit_code") == 0
+
+
+def _source_report(root: Path, report: dict, mode: str, required: set[str]) -> dict:
     commands = report.get("commands") or ()
-    passed = {row.get("label") for row in commands
-              if row.get("status") == "passed" and row.get("exit_code") == 0}
     if (report.get("kind") != "atlas-professionalization-source-gate"
-            or report.get("mode") != "full" or report.get("passed") is not True
-            or not FULL_SOURCE_CHECKS <= passed
-            or any(row.get("exit_code") != 0 for row in commands)):
+            or report.get("mode") != mode or report.get("passed") is not True
+            or not required <= {row.get("label") for row in commands}
+            or not all(_passed_command(row) for row in commands)):
         raise EvidenceError("Ancestor source matrix has no complete passing report")
     return _revision(root, report)
+
+
+def _unit_phase(report: dict) -> dict:
+    phases = report.get("phases") or ()
+    if (report.get("kind") != "cartovox-local-ci" or report.get("passed") is not True
+            or len(phases) != 1 or phases[0].get("label") != "unit"
+            or not _passed_command(phases[0]) or len(phases[0].get("junit", ())) != 1):
+        raise EvidenceError("The failed source suite needs a passing unit replay receipt")
+    return phases[0]
+
+
+def _qualify_source(root: Path, reports: dict, results: dict[str, list[Path]]) -> tuple[dict, int]:
+    original = reports["source"]
+    replay = reports.get("source_replay")
+    finish = reports.get("source_finish")
+    if replay is None and finish is None:
+        return _source_report(root, original, "full", FULL_SOURCE_CHECKS), 0
+    if replay is None or finish is None:
+        raise EvidenceError("A failed source suite requires both its replay and the final source checks")
+
+    commands = original.get("commands") or ()
+    blocked = [row for row in commands if not _passed_command(row)]
+    finished = {row.get("label") for row in commands if _passed_command(row)}
+    if (original.get("kind") != "atlas-professionalization-source-gate"
+            or original.get("mode") != "full" or original.get("passed") is not False
+            or original.get("browser_journeys_enabled") is not False
+            or not {"python_compile", "code_quality"} <= finished
+            or len(blocked) != 1 or blocked[0].get("label") != "pytest_full"
+            or blocked[0].get("status") != "failed" or blocked[0].get("exit_code") != 1):
+        raise EvidenceError("Source continuation requires a complete unit result with recorded failures")
+    javascript = {label for label in finished if label.startswith("javascript:")}
+    ancestor = _source_report(root, finish, "continuation",
+                              (FULL_SOURCE_CHECKS - {"pytest_full"}) | javascript)
+    if finish.get("browser_journeys_enabled") is not False or finish.get("junitxml"):
+        raise EvidenceError("The source continuation must record the remaining checks separately")
+    _require_ancestor(root, _revision(root, original)["commit"], ancestor["commit"])
+    _unit_phase(replay)
+    selection = replay.get("selection") or {}
+    if (_revision(root, replay) != ancestor or selection.get("mode") != "rerun-failed"
+            or selection.get("browser") or selection.get("no_longer_collected")):
+        raise EvidenceError("The unit replay must select recorded failures on the tested ancestor")
+    failed, passed = _outcomes([1], results["source"])
+    replay_failed, replay_passed = _outcomes([0], results["source_replay"])
+    if not failed or not passed or replay_failed or failed != replay_passed:
+        raise EvidenceError("The unit replay must pass every originally failed unit case")
+    return ancestor, len(failed)
 
 
 def _browser_phase(report: dict) -> dict:
@@ -147,11 +195,11 @@ def _browser_phase(report: dict) -> dict:
     return phase
 
 
-def _outcomes(phase: dict, files: list[Path]) -> tuple[set, set]:
-    if len(files) != len(phase["shards"]):
-        raise EvidenceError("The browser receipt is missing a shard result")
+def _outcomes(exit_codes: list[int], files: list[Path]) -> tuple[set, set]:
+    if len(files) != len(exit_codes):
+        raise EvidenceError("The gate receipt is missing a test result")
     failed, passed = set(), set()
-    for shard, path in zip(phase["shards"], files, strict=True):
+    for exit_code, path in zip(exit_codes, files, strict=True):
         try:
             rows = list(ElementTree.parse(path).getroot().iter("testcase"))
         except (OSError, ElementTree.ParseError) as exc:
@@ -166,9 +214,8 @@ def _outcomes(phase: dict, files: list[Path]) -> tuple[set, set]:
                 failed.add(key)
             elif row.find("skipped") is None:
                 passed.add(key)
-        if (bool(failures) != (shard["exit_code"] == 1)
-                or (shard["exit_code"] == 0 and not rows)):
-            raise EvidenceError(f"JUnit report {path} disagrees with its shard outcome")
+        if (bool(failures) != (exit_code == 1) or (exit_code == 0 and not rows)):
+            raise EvidenceError(f"JUnit report {path} disagrees with its recorded outcome")
     return failed, passed - failed
 
 
@@ -180,8 +227,8 @@ def _range_commits(root: Path, spec: object) -> list[str | None]:
 
 
 def _validate(root: Path, version: str, target: dict, reports: dict,
-              browser_files: dict[str, list[Path]]) -> dict:
-    ancestor = _source_report(root, reports["source"])
+              test_results: dict[str, list[Path]]) -> dict:
+    ancestor, unit_replayed = _qualify_source(root, reports, test_results)
     old, new = ancestor["commit"], target["commit"]
     changed = _changed_release_paths(root, old, new, version)
     browser = reports["browser"]
@@ -192,7 +239,7 @@ def _validate(root: Path, version: str, target: dict, reports: dict,
             or selection.get("feature_baselines") is not True):
         raise EvidenceError("The original browser report must cover the full round and visual baselines")
     phase = _browser_phase(browser)
-    failed, passed = _outcomes(phase, browser_files["browser"])
+    failed, passed = _outcomes([row["exit_code"] for row in phase["shards"]], test_results["browser"])
     if not passed or not any(row["shard"] == "solo" for row in phase["shards"]):
         raise EvidenceError("The original browser report lacks passing cases or the timing group")
     if failed:
@@ -203,7 +250,9 @@ def _validate(root: Path, version: str, target: dict, reports: dict,
                 or replay_selection.get("feature_baselines") is not True
                 or replay_selection.get("no_longer_collected")):
             raise EvidenceError("Failed browser tests need a strict passing replay on the ancestor")
-        replay_failed, replay_passed = _outcomes(_browser_phase(replay), browser_files["browser_replay"])
+        replay_shards = _browser_phase(replay)["shards"]
+        replay_failed, replay_passed = _outcomes([row["exit_code"] for row in replay_shards],
+                                                 test_results["browser_replay"])
         if replay_failed or not failed <= replay_passed:
             raise EvidenceError("The ancestor replay did not pass every failed browser case")
 
@@ -221,17 +270,21 @@ def _validate(root: Path, version: str, target: dict, reports: dict,
             or not expected_phases or {row.get("label") for row in phases} != expected_phases
             or any(row.get("exit_code") != 0 or row.get("status") != "passed" for row in phases)):
         raise EvidenceError("Release-only diff needs its own complete passing merge receipt")
-    return {"ancestor": ancestor, "changed_paths": changed, "browser_base_commit": original,
-            "browser_failures_replayed": len(failed)}
+    summary = {"ancestor": ancestor, "changed_paths": changed, "browser_base_commit": original,
+               "browser_failures_replayed": len(failed)}
+    if unit_replayed:
+        summary["unit_failures_replayed"] = unit_replayed
+    return summary
 
 
 def _check_replay_origin(paths: dict[str, Path], reports: dict) -> None:
-    replay = reports.get("browser_replay")
-    if replay is None:
-        return
-    origin = (replay.get("selection") or {}).get("from")
-    if not isinstance(origin, str) or Path(origin).resolve() != paths["browser"].resolve():
-        raise EvidenceError("The browser replay did not select failures from the supplied round")
+    for label in ("browser", "source"):
+        replay = reports.get(label + "_replay")
+        if replay is None:
+            continue
+        origin = (replay.get("selection") or {}).get("from")
+        if not isinstance(origin, str) or Path(origin).resolve() != paths[label].resolve():
+            raise EvidenceError(f"The {label} replay did not select failures from the supplied report")
 
 
 def attach_reports(root: Path, version: str, target: dict, paths: dict[str, Path],
@@ -242,7 +295,11 @@ def attach_reports(root: Path, version: str, target: dict, paths: dict[str, Path
         _check_replay_origin(paths, reports)
         browser_files = {role: [Path(path) for path in _browser_phase(report)["junit"]]
                          for role, report in reports.items() if role.startswith("browser")}
-        summary = _validate(root, version, target, reports, browser_files)
+        unit_files = {}
+        if "source_replay" in reports:
+            unit_files = {"source": [Path(reports["source"]["junitxml"])],
+                          "source_replay": [Path(_unit_phase(reports["source_replay"])["junit"][0])]}
+        summary = _validate(root, version, target, reports, {**browser_files, **unit_files})
     except (AttributeError, KeyError, TypeError, ValueError) as exc:
         raise EvidenceError(f"Invalid ancestor gate report: {exc}") from exc
     record = {"schema_version": 1, "kind": KIND, "source": target, **summary,
@@ -274,6 +331,9 @@ def attach_reports(root: Path, version: str, target: dict, paths: dict[str, Path
             role: [retain(path, f"{role}-{index}.xml") for index, path in enumerate(files)]
             for role, files in browser_files.items()
         }
+        if unit_files:
+            record["unit_junit"] = {role: [retain(path, f"{role}.xml") for path in files]
+                                    for role, files in unit_files.items()}
         write_candidate_manifest(root / relative, record)
     return record
 
@@ -295,9 +355,10 @@ def retained_qualification(root: Path, version: str, target: dict) -> dict | Non
             return root / artifact["path"]
 
         reports = {role: _read(retained(artifact)) for role, artifact in record["reports"].items()}
-        browser_files = {role: [retained(artifact) for artifact in artifacts]
-                         for role, artifacts in record["browser_junit"].items()}
-        summary = _validate(root, version, target, reports, browser_files)
+        artifacts = {**record["browser_junit"], **record.get("unit_junit", {})}
+        test_results = {role: [retained(artifact) for artifact in files]
+                        for role, files in artifacts.items()}
+        summary = _validate(root, version, target, reports, test_results)
         if any(record.get(key) != value for key, value in summary.items()):
             raise EvidenceError("The retained ancestor record disagrees with the gate reports")
         return {"status": "passed", "report": relative.as_posix(), **summary,

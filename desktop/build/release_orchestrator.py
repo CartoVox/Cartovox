@@ -644,7 +644,9 @@ def build_parser() -> argparse.ArgumentParser:
     start.add_argument("--waiver-owner", help="owner explicitly authorizing this source-gate waiver")
     start.add_argument("--waiver-reason", help="reason for waiving this full source gate")
     start.add_argument("--waiver-reference", help="reference to the owner's explicit authorization")
-    start.add_argument("--ancestor-source-report", type=Path, help="passing full source report on the frozen ancestor")
+    start.add_argument("--ancestor-source-report", type=Path, help="original full source report for the frozen ancestor")
+    start.add_argument("--ancestor-source-replay", type=Path, help="passing replay if the full source suite reported failed units")
+    start.add_argument("--ancestor-source-finish", type=Path, help="passing --finish-source receipt after replaying failed units")
     start.add_argument("--ancestor-browser-report", type=Path, help="the frozen full browser round report")
     start.add_argument("--ancestor-browser-replay", type=Path, help="passing replay of the round's browser failures")
     start.add_argument("--scoped-gate-report", type=Path, help="passing merge gate for the release-only changes on the tag")
@@ -693,12 +695,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             inputs = {"source": args.ancestor_source_report, "browser": args.ancestor_browser_report,
                       "scoped": args.scoped_gate_report}
             ancestor_reports = None
-            if any(inputs.values()) or args.ancestor_browser_replay:
+            replays = {"source_replay": args.ancestor_source_replay, "source_finish": args.ancestor_source_finish,
+                       "browser_replay": args.ancestor_browser_replay}
+            if any(inputs.values()) or any(replays.values()):
                 if not all(inputs.values()):
                     raise ReleaseError("Ancestor mode requires the source, browser and scoped gate reports")
-                ancestor_reports = inputs
-                if args.ancestor_browser_replay:
-                    ancestor_reports["browser_replay"] = args.ancestor_browser_replay
+                ancestor_reports = {**inputs, **{role: path for role, path in replays.items() if path}}
             state = start_release(
                 context,
                 runner,
