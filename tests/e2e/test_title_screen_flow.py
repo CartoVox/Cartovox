@@ -88,6 +88,7 @@ def test_the_menu_is_driven_from_the_keyboard_and_esc_goes_to_the_library(atlas_
     atlas_page.reload()
     assert page.evaluate("document.documentElement.dataset.titleScreen") is None
     expect(page.locator("#title-screen")).to_be_hidden()
+    atlas_page.open_fixture_world()
 
 
 def test_continue_opens_the_last_world(atlas_page):

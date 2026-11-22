@@ -650,7 +650,7 @@ def build_parser() -> argparse.ArgumentParser:
     start.add_argument("--ancestor-browser-report", type=Path, help="the frozen full browser round report")
     start.add_argument("--ancestor-browser-replay", type=Path, help="passing replay of the round's browser failures")
     start.add_argument("--ancestor-code-receipt", type=Path, action="append", default=[],
-                       help="passing automatic merge receipt for one later code commit (repeat for each)")
+                       help="passing scoped merge receipt for one later code commit (repeat for each)")
     start.add_argument("--scoped-gate-report", type=Path, help="passing merge gate for the complete diff on the tag")
 
     build = subparsers.add_parser("build", help="build and stage this host platform")

@@ -16,6 +16,7 @@ from desktop.build.release_evidence import (
 
 
 KIND = "cartovox-ancestor-release-gates"
+SCOPE_REVIEW_PREFIX = "# release-scope "
 RELEASE_COPY_FILES = frozenset({
     "README.md", "docs/PERFORMANCE.md",
     "docs/scientific-evidence/v1-final-qualification-2026-11-20/README.md",
@@ -235,8 +236,36 @@ def _range_commits(root: Path, spec: object) -> list[str | None]:
                  required=False) for part in spec.split("..")]
 
 
+def _reviewed_scope(path: Path | None, selection: dict, changed: list[str]) -> dict:
+    if path is None or not path.is_file() or path.is_symlink():
+        raise EvidenceError("The explicit merge receipt needs its reviewed scope file")
+    try:
+        lines = [line.strip() for line in path.read_text(encoding="utf-8").splitlines()]
+    except OSError as exc:
+        raise EvidenceError(f"Could not read the reviewed scope: {path}") from exc
+    headers = [line.removeprefix(SCOPE_REVIEW_PREFIX) for line in lines
+               if line.startswith(SCOPE_REVIEW_PREFIX)]
+    if len(headers) != 1:
+        raise EvidenceError("The reviewed scope needs one reason and changed-path coverage map")
+    review = json.loads(headers[0])
+    reason, coverage = review.get("reason"), review.get("coverage")
+    selected = {*selection.get("unit", ()), *selection.get("browser", ())}
+    listed = {line for line in lines if line and not line.startswith("#")}
+    if listed != selected:
+        raise EvidenceError("The reviewed test list differs from the scope the gate ran")
+    if not isinstance(reason, str) or not reason.strip() or not isinstance(coverage, dict):
+        raise EvidenceError("The reviewed scope needs a reason and changed-path coverage")
+    if set(coverage) != set(changed):
+        raise EvidenceError("The reviewed scope must map every changed path")
+    selected_files = {entry.partition("::")[0] for entry in selected}
+    for name, tests in coverage.items():
+        if not isinstance(tests, list) or not tests or not set(tests) <= selected_files:
+            raise EvidenceError(f"The reviewed scope needs a selected test file for {name}")
+    return {"reason": reason, "coverage": coverage}
+
+
 def _merge_receipt(root: Path, report: dict, parent: str, source: dict,
-                   changed: list[str], label: str) -> None:
+                   changed: list[str], label: str, scope_file: Path | None) -> dict | None:
     selection = report.get("selection") or {}
     expected = {kind for kind in ("unit", "browser") if selection.get(kind)}
     phases = report.get("phases") or ()
@@ -244,16 +273,18 @@ def _merge_receipt(root: Path, report: dict, parent: str, source: dict,
     if not matches:
         raise EvidenceError(f"{label}: {message}")
     if (report.get("kind") != "cartovox-local-ci" or report.get("passed") is not True
-            or selection.get("mode") != "merge" or selection.get("scope")
+            or selection.get("mode") != "merge"
             or _range_commits(root, selection.get("range")) != [parent, source["commit"]]
             or sorted(selection.get("changed") or ()) != changed
             or not expected or len(phases) != len(expected)
             or {row.get("label") for row in phases} != expected
             or not all(_passed_command(row) for row in phases)):
         raise EvidenceError(f"{label} needs its own complete passing merge receipt")
+    return _reviewed_scope(scope_file, selection, changed) if selection.get("scope") else None
 
 
-def _code_receipts(root: Path, old: str, new: str, version: str, reports: dict) -> list[dict]:
+def _code_receipts(root: Path, old: str, new: str, version: str, reports: dict,
+                   scopes: dict[str, Path]) -> list[dict]:
     supplied = {}
     for role, report in reports.items():
         if not role.startswith("code_"):
@@ -278,20 +309,24 @@ def _code_receipts(root: Path, old: str, new: str, version: str, reports: dict) 
         if commit not in supplied:
             raise EvidenceError(f"Code commit {commit} needs a scoped merge receipt for " + ", ".join(code))
         role, source, report = supplied.pop(commit)
-        _merge_receipt(root, report, parent, source, changed, f"Code commit {commit}")
-        qualified.append({"commit": commit, "tree": source["tree"], "parent": parent,
-                          "changed_paths": changed, "report_role": role})
+        review = _merge_receipt(root, report, parent, source, changed,
+                                f"Code commit {commit}", scopes.get(role))
+        step = {"commit": commit, "tree": source["tree"], "parent": parent,
+                "changed_paths": changed, "report_role": role}
+        if review is not None:
+            step["scope_review"] = review
+        qualified.append(step)
     if supplied:
         raise EvidenceError("Code receipts were supplied outside the required commits: " + ", ".join(supplied))
     return qualified
 
 
 def _validate(root: Path, version: str, target: dict, reports: dict,
-              test_results: dict[str, list[Path]]) -> dict:
+              test_results: dict[str, list[Path]], scopes: dict[str, Path]) -> dict:
     ancestor, unit_replayed = _qualify_source(root, reports, test_results)
     old, new = ancestor["commit"], target["commit"]
     _require_ancestor(root, old, new)
-    code_receipts = _code_receipts(root, old, new, version, reports)
+    code_receipts = _code_receipts(root, old, new, version, reports, scopes)
     changed = (_diff_paths(root, old, new) if code_receipts
                else _changed_release_paths(root, old, new, version))
     browser = reports["browser"]
@@ -319,13 +354,16 @@ def _validate(root: Path, version: str, target: dict, reports: dict,
         if replay_failed or not failed <= replay_passed:
             raise EvidenceError("The ancestor replay did not pass every failed browser case")
 
-    _merge_receipt(root, reports["scoped"], old, target, changed, "Tagged diff")
+    tag_review = _merge_receipt(root, reports["scoped"], old, target, changed, "Tagged diff",
+                                scopes.get("scoped"))
     summary = {"ancestor": ancestor, "changed_paths": changed, "browser_base_commit": original,
                "browser_failures_replayed": len(failed)}
     if unit_replayed:
         summary["unit_failures_replayed"] = unit_replayed
     if code_receipts:
         summary["code_receipts"] = code_receipts
+    if tag_review is not None:
+        summary["tag_scope_review"] = tag_review
     return summary
 
 
@@ -351,7 +389,10 @@ def attach_reports(root: Path, version: str, target: dict, paths: dict[str, Path
         if "source_replay" in reports:
             unit_files = {"source": [Path(reports["source"]["junitxml"])],
                           "source_replay": [Path(_unit_phase(reports["source_replay"])["junit"][0])]}
-        summary = _validate(root, version, target, reports, {**browser_files, **unit_files})
+        scopes = {role: Path(scope) for role, report in reports.items()
+                  if (role == "scoped" or role.startswith("code_"))
+                  and (scope := (report.get("selection") or {}).get("scope"))}
+        summary = _validate(root, version, target, reports, {**browser_files, **unit_files}, scopes)
     except (AttributeError, KeyError, TypeError, ValueError) as exc:
         raise EvidenceError(f"Invalid ancestor gate report: {exc}") from exc
     record = {"schema_version": 1, "kind": KIND, "source": target, **summary,
@@ -386,6 +427,9 @@ def attach_reports(root: Path, version: str, target: dict, paths: dict[str, Path
         if unit_files:
             record["unit_junit"] = {role: [retain(path, f"{role}.xml") for path in files]
                                     for role, files in unit_files.items()}
+        if scopes:
+            record["scope_files"] = {role: retain(path, f"{role}-scope.txt")
+                                     for role, path in scopes.items()}
         write_candidate_manifest(root / relative, record)
     return record
 
@@ -410,7 +454,8 @@ def retained_qualification(root: Path, version: str, target: dict) -> dict | Non
         artifacts = {**record["browser_junit"], **record.get("unit_junit", {})}
         test_results = {role: [retained(artifact) for artifact in files]
                         for role, files in artifacts.items()}
-        summary = _validate(root, version, target, reports, test_results)
+        scopes = {role: retained(artifact) for role, artifact in record.get("scope_files", {}).items()}
+        summary = _validate(root, version, target, reports, test_results, scopes)
         if any(record.get(key) != value for key, value in summary.items()):
             raise EvidenceError("The retained ancestor record disagrees with the gate reports")
         return {"status": "passed", "report": relative.as_posix(), **summary,
