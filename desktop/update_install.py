@@ -73,7 +73,7 @@ def windows_handoff(installer, executable, digest, wait_pid):
 
     command = (
         f"$parent = Get-Process -Id {int(wait_pid)} -ErrorAction SilentlyContinue; "
-        "if ($parent) { Wait-Process -InputObject $parent -Timeout 60 -ErrorAction Stop }; "
+        "if ($parent) { Wait-Process -InputObject $parent -ErrorAction Stop }; "
         f"$installer = {quoted(installer)}; "
         f"if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ine {quoted(digest)}) {{ exit 1 }}; "
         "$exitCode = (Start-Process -FilePath $installer -ArgumentList '/S' -PassThru -Wait).ExitCode; "

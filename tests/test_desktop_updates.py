@@ -215,6 +215,7 @@ def test_windows_handoff_waits_checks_sha_and_uses_nsis_silent_flag():
     assert argv[-2] == "-EncodedCommand"
     assert script.index("Wait-Process") < script.index("Get-FileHash") < script.index("Start-Process")
     assert "Get-Process -Id 4321" in script
+    assert "-Timeout" not in script
     assert "O''Neil\\Update.exe" in script
     assert digest in script
     assert "-ArgumentList '/S' -PassThru -Wait" in script
