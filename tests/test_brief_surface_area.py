@@ -143,3 +143,16 @@ def test_relative_surface_area_identity_remains_stable_after_anchor_and_planet_c
     first=read_places(phrase,anchors=ANCHORS)['proposals'][0]['region']
     second=read_places(phrase,anchors=[dict(ANCHORS[0],lat=60)],radius_km=9000)['proposals'][0]['region']
     assert first['id']==second['id'] and first['lon_span_deg']!=second['lon_span_deg']
+
+
+@pytest.mark.parametrize(("size", "dimension"), [
+    ("with area 500000 km²", "radius_km"),
+    ("with rectangular area 500000 km² at ratio 2:1", "lon_span_deg"),
+    ("size 500 km by 1000 km", "lon_span_deg"),
+])
+def test_explicit_area_identity_follows_the_written_size_across_planet_changes(size, dimension):
+    phrase = f"hills at 25 N, 60 W {size}"
+    first = read_places(phrase, radius_km=6100)["proposals"][0]["region"]
+    second = read_places(phrase, radius_km=7000)["proposals"][0]["region"]
+    assert first["id"] == second["id"]
+    assert first[dimension] != second[dimension]

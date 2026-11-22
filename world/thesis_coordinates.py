@@ -57,32 +57,33 @@ def read_coordinates(text, feature_pattern, radii, planet_radius_km=6100.):
             if not 10 <= radius <= 2500:
                 reason = "Use an area radius from 10 to 2,500 km, after unit conversion."
             geometry = {"shape": "circle", "radius_km": radius}
+            size_key = f"{radius:g}"
             if words.get("height"):
                 from .brief_sizing import resolve
                 try:
+                    height = convert(value(words["height"]), words["hunit"] or words["wunit"], "km")
+                    width = convert(value(words["width"]), words["wunit"], "km")
                     sized = resolve({"region": {"shape": "rect", "lat": lat}, "mode": "set", "unit": "km",
-                                     "height": convert(value(words["height"]), words["hunit"] or words["wunit"], "km"),
-                                     "width": convert(value(words["width"]), words["wunit"], "km")},
+                                     "height": height, "width": width},
                                     planet_radius_km)
                     geometry = {"shape": "rect", **sized["sizes"]}
+                    size_key = f"size:{height:g}x{width:g}"
                 except (TypeError, ValueError, OverflowError) as error:
                     reason = str(error)
             if words.get("surface"):
                 from .thesis_dimensions import geometry as size_geometry
                 try:
                     geometry = size_geometry("with " + words["surface"], lat, planet_radius_km, radius)
+                    size_key = " ".join(words["surface"].casefold().split())
                 except (TypeError, ValueError, OverflowError) as error:
                     reason = str(error)
             if reason:
                 leftovers.append({"text": match[0], "reason": reason})
                 continue
             feature = words["feature"].lower()
-            if words.get("surface") and geometry["shape"] == "circle":
-                radius = geometry["radius_km"]
-            if geometry["shape"] == "circle":
-                key = f"{feature}|{lat:g}|{lon:g}|{radius:g}"
-            else:
-                key = f"{feature}|{lat:g}|{lon:g}|{geometry}"
+            # A changed planet radius changes the geometry, but the same
+            # written area must not be offered again after it was applied.
+            key = f"{feature}|{lat:g}|{lon:g}|{size_key}"
             identity = hashlib.sha256(key.encode()).hexdigest()[:12]
             region = normalise_region(dict(id=f"edit_thesis_coordinate_{identity}",
                                            name=f"{feature.capitalize()} · {lat:g}°, {lon:g}°",
