@@ -129,11 +129,16 @@ def _choose_third_and_build(atlas_page, tmp_path, label):
         page.route("**/api/generate/status?*", lambda route: route.fulfill(json={
             "kind": "generation", "world_id": f"{label}-browser", "status": "queued",
             "progress": 0, "logs": [], "log_from": 0, "log_total": 0}))
+    world_name = f"Card three {label}"
+    if label == "draw":
+        page.get_by_label("Name this world").fill(world_name)
     with page.expect_request("**/api/generate") as started:
         page.locator("#btn-generate-full").click()
-        page.locator("#text-input-value").fill(f"Card three {label}")
-        page.get_by_role("button", name="Build world", exact=True).click()
+        if label != "draw":
+            page.locator("#text-input-value").fill(world_name)
+            page.get_by_role("button", name="Build world", exact=True).click()
     body = started.value.post_data_json
+    assert body["name"] == world_name
     assert body["seed"] == seed
     candidate = body["candidate"]
     assert candidate["seed"] == seed and candidate["variation_kind"] == "import"

@@ -65,7 +65,8 @@ def test_detected_drawing_can_generate_directly_from_visible_review_actions(atla
         }""")
     assert scaled.value.json()["placement"]["imported_land_fraction"] < 0.01
     page.wait_for_function("state.terrainImportUpload.interpretation?.coverage_fraction === 0.15")
-    assert "% of the planet" in page.locator("[data-import-world-share]").inner_text()
+    share = page.locator("[data-import-world-share]").inner_text()
+    assert "% of the picture" in share and "% of the globe" in share
     # Placing it left the coastline alone, but the relief changed it, so it
     # waits for a fresh confirmation -- on its own page.
     assert build.get_attribute("aria-disabled") == "true"
@@ -123,10 +124,9 @@ def test_detected_drawing_can_generate_directly_from_visible_review_actions(atla
         "logs": [], "log_from": 0, "log_total": 0, "progress": 0}))
     page.locator("[data-import-continue]").click()
     page.locator("#create-stage-build").wait_for(state="visible")
+    page.get_by_label("Name this world").fill("The Glass Sea")
     with page.expect_request("**/api/generate") as request:
         page.locator("#btn-generate-full").click()
-        page.locator("#text-input-value").fill("The Glass Sea")
-        page.get_by_role("button", name="Build world", exact=True).click()
     payload = request.value.post_data_json
     assert payload["name"] == "The Glass Sea"
     assert payload["terrain_import"]["data_url"] == original
