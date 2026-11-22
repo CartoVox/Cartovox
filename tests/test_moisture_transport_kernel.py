@@ -6,6 +6,9 @@ cases hold it to that promise: same fields, same diagnostics, every source
 tracer, and the reference path unchanged when the library is absent.
 """
 from dataclasses import replace
+import json
+import subprocess
+import sys
 
 import numpy as np
 import pytest
@@ -239,8 +242,14 @@ def test_a_library_without_the_kernels_entry_points_is_not_used(monkeypatch):
 
 
 def test_the_compiled_kernel_passes_its_self_check_and_reports_it(kernel):
-    assert kernel.self_check() == {'ok': True, 'path': kernel.status()['path'],
-                                   'reason': 'loaded', 'threads': kernel.CHECK_THREADS}
+    # Earlier tests can already have resolved other native modules' libraries.
+    # Verify the full set in a fresh process with this fixture's library.
+    check = subprocess.run([sys.executable, '-c',
+                            'import json; from world import transport_kernel; '
+                            'print(json.dumps(transport_kernel.self_check()))'],
+                           check=True, capture_output=True, text=True, timeout=30)
+    assert json.loads(check.stdout) == {'ok': True, 'path': kernel.status()['path'],
+                                      'reason': 'loaded', 'threads': kernel.CHECK_THREADS}
     assert kernel.summary().startswith('loaded from ')
     assert '(threaded, up to ' in kernel.summary()
     assert kernel.build_line(True).startswith('climate transport: compiled kernel')

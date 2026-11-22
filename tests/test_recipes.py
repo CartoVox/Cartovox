@@ -388,13 +388,13 @@ class GenerationMemoryTests(unittest.TestCase):
 
     def test_every_run_keeps_its_settings(self):
         block = _generation_start()
-        self.assertIn("rememberGenerationRecipe?.(preset)", block)
+        self.assertIn("rememberGenerationRecipe?.(preset, worldName)", block)
 
     def test_it_is_kept_before_the_request_not_after_it(self):
         # A cancelled or failed run cost exactly the same tuning as one that
         # finished, so waiting for success would miss the worst cases.
         block = _generation_start()
-        self.assertLess(block.index("rememberGenerationRecipe?.(preset)"),
+        self.assertLess(block.index("rememberGenerationRecipe?.(preset, worldName)"),
                         block.index("request('/api/generate'"))
 
     def test_a_run_on_preset_defaults_is_not_remembered(self):

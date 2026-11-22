@@ -379,13 +379,16 @@ def test_a_quote_from_this_machine_adds_the_time_spent_outside_phases():
     reference = build_estimate.reference_seconds("local_rebuild", "quick")
     phases = [{"key": key, "seconds": round(value * 0.6, 1)} for key, value in reference.items()]
     timed = sum(phase["seconds"] for phase in phases)
-    wall = timed + 8.0
+    # Keep the extra work large enough to distinguish the displayed bands
+    # when the timing priors change and the bounds are rounded.
+    overhead = 30.0
+    wall = timed + overhead
     row = {"seconds": wall, "width": 720, "height": 360, "phases": phases,
            "workload": {"build_kind": "local_rebuild", "machine": machine}}
     prior = build_estimate.prior("local_rebuild", cfg, history=[row], atlas_request={"draw": False})
     assert prior.basis == "history"
     assert sum(prior.seconds.values()) == pytest.approx(timed, abs=0.5)
-    # The band is drawn around the wall clock: the phases and the 8 s before them.
+    # Quote both the recorded phases and the work before the first phase.
     expected = build_estimate._band(wall, True)
     assert list(prior.band) == [float(value) for value in expected]
     assert expected != build_estimate._band(timed, True)

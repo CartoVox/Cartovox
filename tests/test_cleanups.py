@@ -208,7 +208,7 @@ class PlayerModePersistenceTests(unittest.TestCase):
         result = run_world_open_probe("""
           await openWorld();const exits=calls.filter(call=>call[0]==='setCampaignPlayerMode');
           const nodes=new Map(),node=()=>({innerHTML:'',textContent:'',dataset:{},value:'',options:[],
-            classList:{toggle(){},add(){},remove(){}},setAttribute(){},removeAttribute(){},querySelectorAll:()=>[]});
+            classList:{toggle(){},add(){},remove(){},contains:()=>false},setAttribute(){},removeAttribute(){},querySelectorAll:()=>[]});
           const doc={body:node(),dispatchEvent(){},querySelectorAll:()=>[],getElementById:id=>{
             if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);}};
           global.CustomEvent=class{constructor(type){this.type=type;}};

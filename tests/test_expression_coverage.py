@@ -20,6 +20,7 @@ import numpy as np
 from world.climate import MOISTURE_STATE_TRACERS, SEASONAL_FRAME_FIELDS
 from world.climate_lab import SEASONAL_LAYERS
 from world.config import CONFIG
+from world.custom_biomes import SIGNATURE_GROUND_FIELDS
 from world.orbit import saved_illumination, write_orbital_provenance
 from world.moisture import SOURCE_FIELD_NAMES
 from world.ridge_skeleton import RIDGE_FIELD_NAMES
@@ -199,6 +200,9 @@ def _seasonal_climate_fields() -> set[str]:
     }
 
 
+SIGNATURE_GROUND_EXPANSION = "{name: getattr(sim, name) for name in SIGNATURE_GROUND_FIELDS if hasattr(sim, name)}"
+
+
 EXPECTED_EXPANSIONS = {
     "hyd.export_fields()",
     "_seasonal_climate_frames(clim)",
@@ -210,6 +214,7 @@ EXPECTED_EXPANSIONS = {
     "sand_arrays",
     # Saved only when coastal erosion wore the coasts.
     "coastal_arrays",
+    SIGNATURE_GROUND_EXPANSION,
     # Only a fixed-light build saves its illumination; the label pins both the
     # condition and the field list, so a field added there is seen by name.
     "dict(illumination_model_version, illumination_fixed, substellar_lat_deg, "
@@ -268,6 +273,8 @@ def _saved_fields(relative_path: str) -> tuple[frozenset[str], frozenset[str]]:
         fields.update(RIDGE_FIELD_NAMES)
     if "soil_water_export_fields(sim.soil_water)" in expansions:
         fields.update(SOIL_WATER_FIELDS)
+    if SIGNATURE_GROUND_EXPANSION in expansions:
+        fields.update(SIGNATURE_GROUND_FIELDS)
     return frozenset(fields), frozenset(expansions)
 
 
@@ -441,6 +448,12 @@ PRODUCT_SURFACES = {
 COMMON_FIELD_TOKENS = frozenset({"orbital", "annual", "geologic", "field"})
 
 INTERNAL = {
+    "signature_base_biome": (
+        "Pre-signature biome classes let custom habitat rules and native species ranges read "
+        "the underlying ecosystem when a signature biome replaces its map class."),
+    "signature_base_canopy": (
+        "Pre-signature canopy cover is retained for species habitat matching and can be "
+        "restored when the custom biome stops replacing the original vegetation."),
     **{f"season_{season}_moisture_{tracer}": (
         f"Half-resolution end state of the {season} moisture solve's {tracer} "
         "tracer, kept so a local rebuild's climate window starts from the saved "
@@ -737,6 +750,7 @@ def test_orbital_scalars_resolve_to_exported_non_raster_provenance(tmp_path):
             "geologic_foundation_age_myr", "moisture_provenance_schema",
             "ridge_skeleton_schema", "lithology_model_version",
             "sealed_runoff_schema", "illumination_model_version",
+                *SIGNATURE_GROUND_FIELDS,
             *(f"season_{season}_moisture_{tracer}"
               for season in ("midwinter", "spring", "midsummer", "autumn")
               for tracer in MOISTURE_STATE_TRACERS)})

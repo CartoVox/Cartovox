@@ -316,8 +316,8 @@ class SideEffectProtectionTests(unittest.TestCase):
         generate = strip_comments(GENERATION_RUNNER[
             GENERATION_RUNNER.index("async function start"):
             GENERATION_RUNNER.index("function poll")])
-        self.assertIn("rememberGenerationRecipe?.(preset)", generate)
-        self.assertLess(generate.index("rememberGenerationRecipe?.(preset)"),
+        self.assertIn("rememberGenerationRecipe?.(preset, worldName)", generate)
+        self.assertLess(generate.index("rememberGenerationRecipe?.(preset, worldName)"),
                         generate.index("request('/api/generate'"))
 
     def test_regional_route_drafts_are_scoped_restored_and_only_cancelled_out_loud(self):

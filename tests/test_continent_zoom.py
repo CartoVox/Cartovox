@@ -414,4 +414,4 @@ def test_a_map_opened_from_another_keeps_the_view_open_on_it():
     body = source[source.index("async function openSubject("):]
     body = body[:body.index("open = {")]
     assert "const kept = open && !subject.handoff && body.views?.some(row => row.id === open.view)" in body
-    assert "const catalogue = kept || continentViewFor(appState().activeLayer, body);" in body
+    assert "const catalogue = kept || continentViewFor(subject.view || appState().activeLayer, body);" in body

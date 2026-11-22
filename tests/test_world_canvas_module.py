@@ -602,7 +602,7 @@ def test_the_controller_paints_undoes_persists_and_hands_a_heightfield_to_the_wo
     assert stroke["strokes"] == 1 and stroke["tools"] == ["land"]
     assert 0.02 < stroke["land"] < 0.3
     assert stroke["undo"] is False and stroke["redo"] is True
-    assert stroke["status"].startswith(f"{stroke['land'] * 100:.1f}% land · 1 stroke")
+    assert stroke["status"].startswith(f"{stroke['land'] * 100:.1f}% of the picture is land · 1 stroke")
     assert stroke["apply"].startswith("Use this drawing (")
     # A brush says only its keys; the tool's own tooltip names it.
     assert stroke["hint"] == "[ ] brush size"

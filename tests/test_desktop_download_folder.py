@@ -230,10 +230,10 @@ def test_settings_choose_a_folder_and_each_save_says_where_it_went():
         addEventListener: (type, fn) => { boxListeners[type] = fn; } };
       const nodes = { 'settings-downloads': box, 'settings-downloads-folder-row': node(),
         'settings-downloads-folder': node(), 'settings-downloads-status': node() };
-      const win = { setInterval: () => 0, clearInterval() {}, setTimeout: fn => fn(),
+      const win = { setInterval: () => 0, clearInterval() {}, setTimeout: fn => fn(), clearTimeout() {},
         addEventListener: (type, fn) => { listeners[type] = fn; }, removeEventListener() {},
         AtlasInteractionState: { notify: (doc, notice) => notices.push(notice) } };
-      const doc = { getElementById: id => nodes[id] || null, body: null };
+      const doc = { getElementById: id => nodes[id] || null, body: null, addEventListener() {} };
       let saved = { mode: 'ask', folder: '' };
       const answers = {
         download_settings: () => ({ ok: true, ...saved, folder_exists: Boolean(saved.folder) }),
