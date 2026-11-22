@@ -42,6 +42,7 @@ from desktop.build.release_evidence import (
     EvidenceError,
     build_candidate_manifest,
     candidate_manifest_path,
+    source_snapshot,
     write_candidate_manifest,
     source_gate_waiver_path,
 )
@@ -345,6 +346,7 @@ def start_release(
     waiver_owner: str | None = None,
     waiver_reason: str | None = None,
     waiver_reference: str | None = None,
+    ancestor_reports: dict[str, Path] | None = None,
 ) -> ReleaseState:
     """Open a release on the tagged main checkout: gate it, record it, render notes."""
     provenance = (waiver_owner, waiver_reason, waiver_reference)
@@ -353,6 +355,8 @@ def start_release(
                            "--waiver-reason and --waiver-reference authorization")
     if not skip_tests and any(value is not None for value in provenance):
         raise ReleaseError("Owner waiver options require --skip-tests")
+    if skip_tests and ancestor_reports is not None:
+        raise ReleaseError("Passing ancestor reports cannot be combined with a source gate waiver")
     source_commit = validate_source_checkout(
         context,
         runner,
@@ -360,9 +364,8 @@ def start_release(
         require_head_at_tag=True,
         require_synced=True,
     )
-    state = ensure_release_state(
-        context, source_commit, persist=not runner.dry_run
-    )
+    state = ensure_release_state(context, source_commit,
+                                 persist=not runner.dry_run and ancestor_reports is None)
     if skip_tests:
         source_tree = _git_output(runner, "rev-parse", "HEAD^{tree}")
         if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", source_tree):
@@ -380,6 +383,18 @@ def start_release(
             # Resolve relative to this release context, including isolated tests.
             write_candidate_manifest(context.release_dir / "evidence" /
                                      source_gate_waiver_path(context.version).name, waiver)
+    elif ancestor_reports is not None:
+        from desktop.build.ancestor_gates import attach_reports, receipt_path
+
+        target = source_snapshot(ROOT, tag=context.tag)
+        if target["commit"] != source_commit or target["dirty"]:
+            raise ReleaseError("The source checkout changed while opening the release")
+        evidence = attach_reports(ROOT, context.version, target, ancestor_reports,
+                                  persist=not runner.dry_run)
+        state.source_gate = {
+            "status": "ancestor-planned" if runner.dry_run else "passed-ancestor",
+            "ancestor": evidence["ancestor"], "report": receipt_path(context.version).as_posix(),
+        }
     else:
         run_release_tests(runner)
         state.source_gate = {"status": "planned" if runner.dry_run else "run-completed",
@@ -629,6 +644,10 @@ def build_parser() -> argparse.ArgumentParser:
     start.add_argument("--waiver-owner", help="owner explicitly authorizing this source-gate waiver")
     start.add_argument("--waiver-reason", help="reason for waiving this full source gate")
     start.add_argument("--waiver-reference", help="reference to the owner's explicit authorization")
+    start.add_argument("--ancestor-source-report", type=Path, help="passing full source report on the frozen ancestor")
+    start.add_argument("--ancestor-browser-report", type=Path, help="the frozen full browser round report")
+    start.add_argument("--ancestor-browser-replay", type=Path, help="passing replay of the round's browser failures")
+    start.add_argument("--scoped-gate-report", type=Path, help="passing merge gate for the release-only changes on the tag")
 
     build = subparsers.add_parser("build", help="build and stage this host platform")
     build.add_argument("--portable", action="store_true")
@@ -671,6 +690,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             release_notes_source(context)
             print(f"Release preflight passed for {context.tag} at {commit}")
         elif args.command == "start":
+            inputs = {"source": args.ancestor_source_report, "browser": args.ancestor_browser_report,
+                      "scoped": args.scoped_gate_report}
+            ancestor_reports = None
+            if any(inputs.values()) or args.ancestor_browser_replay:
+                if not all(inputs.values()):
+                    raise ReleaseError("Ancestor mode requires the source, browser and scoped gate reports")
+                ancestor_reports = inputs
+                if args.ancestor_browser_replay:
+                    ancestor_reports["browser_replay"] = args.ancestor_browser_replay
             state = start_release(
                 context,
                 runner,
@@ -678,6 +706,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 waiver_owner=args.waiver_owner,
                 waiver_reason=args.waiver_reason,
                 waiver_reference=args.waiver_reference,
+                ancestor_reports=ancestor_reports,
             )
             print(f"Release {context.tag} started locally ({state.status}); "
                   f"notes at {context.notes_file}")

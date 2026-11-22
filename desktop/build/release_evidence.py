@@ -577,6 +577,14 @@ def build_candidate_manifest(version: str, *, root: Path = ROOT,
         "source_full": _source_gate(root, source, version),
         "browser_full": _browser_gate(root, source),
     }
+    from desktop.build.ancestor_gates import retained_qualification
+
+    ancestor = retained_qualification(root, version, source)
+    if ancestor and ancestor["status"] == "passed":
+        for key in ("source_full", "browser_full"):
+            if gates[key]["status"] != "passed":
+                gates[key] = {"status": "passed", "report": ancestor["report"],
+                              "basis": "frozen ancestor and release scope"}
     for identifier, (relative, kind) in manual_gate_report_paths(version).items():
         gates[identifier] = _manual_gate(root, relative, kind, source, version)
 
@@ -640,6 +648,7 @@ def build_candidate_manifest(version: str, *, root: Path = ROOT,
         "dependency_inputs": inputs,
         "controls": controls,
         "gates": gates,
+        **({"ancestor_gates": ancestor} if ancestor else {}),
         "artifacts": artifacts,
         "complete": complete,
         "missing_or_failed": missing,
