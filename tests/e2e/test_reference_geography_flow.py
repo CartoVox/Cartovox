@@ -94,6 +94,9 @@ def test_coordinate_validation_date_line_cancel_and_map_switch(atlas_page,tmp_pa
     begin(page);coordinate(page,0,-45);coordinate(page,0,45)
     name=page.locator('#map-document-name').input_value();reveal(page,'#btn-map-document-copy');page.locator('#btn-map-document-copy').click();expect(page.locator('#map-document-name')).to_have_value(name+' (copy)')
     expect(page.locator('[data-reference-alignment-guide]')).to_have_count(0)
+    reveal(page, '#btn-render-export-recipe')
+    page.locator('#btn-render-export-recipe').scroll_into_view_if_needed()
+    page.screenshot(path=str(tmp_path / 'copy-recipe-export.png'))
     assert read_recipe(page,tmp_path,'copy.json')['reference']==original
 
 

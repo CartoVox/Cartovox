@@ -2479,13 +2479,11 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   #app #tab-studio .render-task-scroll .render-task-view { overflow:visible; }
   .render-task-scroll .render-task-tabs { position:sticky; top:0; z-index:1; background:var(--dock-bg); }
 }
-/* The preview dock (render-studio.js previewDock): it stays at the top of
-   its task while the controls under it scroll, and folds to one line. The
-   picture stands beside its buttons and takes a share of the panel's height
-   (the task column is the size container), so on a 1180x720 window the
-   layer list keeps most of the task; Larger preview shows it at map size. */
+/* Size the preview against the visible task, after document controls and
+   history have taken their space. In short tasks let it scroll so it
+   cannot cover the controls beneath it. */
 @media (min-width: 900px) {
-  #app #tab-studio .render-task-scroll { container: render-task / size; }
+  #app #tab-studio .render-task-view { container: render-task / size; }
 }
 #app #tab-studio .render-preview-dock {
   position: sticky; top: calc(-1 * var(--space-3)); z-index: 2;
@@ -2506,6 +2504,9 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 #app #tab-studio .render-preview-dock.is-folded > .render-preview-dock-head { grid-column: 1 / -1; max-width: none; }
 .render-preview-dock.is-folded > .render-preview-dock-head > span { flex: 1 0 auto; text-align: left; }
 #app #tab-studio #render-art-direction-preview .render-preview-dock { position: static; width: auto; margin: 0 0 var(--space-3); }
+@container render-task (max-height: 11rem) {
+  #app #tab-studio .render-preview-dock { position: static; }
+}
 /* A bottom sheet scrolls as one, under its sticky tabs: the dock rides with it. */
 @media (max-width: 899px) {
   #app #tab-studio .render-preview-dock {
