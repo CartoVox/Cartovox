@@ -93,6 +93,12 @@ def test_lexicon_respelling_refreshes_atlas_from_current_names(atlas_page):
     summary = json.loads((root / 'world_summary.json').read_text())
     assert summary['names']['cities']['C1'] == 'Steinhaf'
     assert summary['names']['cities']['s1'] == 'Varghaf'
-    from world.atlas_freshness import sources
+    from world.atlas_freshness import freshness, label_refresh_plates
+
+    filename = '00-world.webp'
     provenance = json.loads((root / 'atlas-provenance.json').read_text())
-    assert provenance['plates']['00-world.webp']['labels'] == sources(str(root))['labels']
+    assert isinstance(provenance['plates'][filename]['name_refs'], list)
+    plate = {'file': filename, 'path': root / 'plates' / filename,
+             'title': summary['atlas_plates'][0]['title']}
+    assert freshness(str(root), [plate])['plates'][0]['status'] == 'current'
+    assert label_refresh_plates(str(root)) == ()
