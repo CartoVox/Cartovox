@@ -1475,6 +1475,14 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 :where(body.world-workspace-ready) #tab-studio .map-dock-readout > #map-layer-legend.is-browse {
   max-height: min(64vh, 560px);
 }
+
+/* The Maps drawer reclaims its floor from the key's measured height.
+   Leave enough room below the sticky search to read the chosen result. */
+:where(body.world-workspace-ready) #tab-studio
+  .studio-layout:has(#generated-map-library:not(.is-panel-collapsed))
+  #map-viewport.is-species-map #map-dock-readout > #map-layer-legend.is-browse {
+  max-height: min(34dvh, 320px);
+}
 }
 
 @media (max-width: 899px) {
@@ -1482,6 +1490,11 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 
   :where(body.world-workspace-ready) #tab-studio .map-dock-readout > #map-layer-legend.is-browse {
     max-height: min(46vh, 420px);
+  }
+  :where(body.world-workspace-ready) #tab-studio
+    .studio-layout:has(#generated-map-library:not(.is-panel-collapsed))
+    #map-viewport.is-species-map #map-dock-readout > #map-layer-legend.is-browse {
+    max-height: min(22dvh, 160px);
   }
 }
 

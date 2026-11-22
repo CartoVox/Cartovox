@@ -39,12 +39,12 @@ def run(script):
 def test_search_spans_names_descriptions_and_categories_without_selecting():
     result = run("""
       const matches=[];
-      for(const query of ['alpine','climate','etoile','nothing matches']) {
+      for(const query of ['alpine','climate','Climate & seasons','etoile','nothing matches']) {
         search(query); matches.push(app.filter(state.mapCatalog).map(row=>row.id));
       }
       process.stdout.write(JSON.stringify({matches,active:state.activeLayer,catalog:state.mapCatalog.length}));
     """)
-    assert result == {'matches': [['snow'], ['snow'], ['atlas'], []], 'active': 'relief', 'catalog': 3}
+    assert result == {'matches': [['snow'], ['snow'], ['snow'], ['atlas'], []], 'active': 'relief', 'catalog': 3}
 
 
 def test_favourites_survive_recreation_and_are_world_specific():

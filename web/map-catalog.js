@@ -1292,6 +1292,11 @@
         if (elements.mapCategoryBar) elements.mapCategoryBar.hidden = searching;
         // A search is already a narrower way in; the shortlist waits for it.
         mapTasks()?.render({hidden: searching});
+        // Put results immediately after their search controls. Context and
+        // related maps can still be read below the results in a short drawer.
+        const strip = elements.layerBar?.closest?.('.layer-strip');
+        const after = searching ? node('map-discovery') : elements.mapCategoryBar;
+        if (strip && after && after.nextElementSibling !== strip) after.after(strip);
         if (elements.layerBar) {
           elements.layerBar.innerHTML = groupEntries.map(
             entry => renderMapLibraryEntry(entry)).join('');

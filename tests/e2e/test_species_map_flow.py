@@ -190,7 +190,8 @@ def test_a_new_species_keeps_its_preset_and_saves_the_changed_habitat(atlas_page
     expect(preset).to_have_value("wetland")
     expect(submit).to_be_enabled()
     modal.get_by_label("Name", exact=True).fill("Dusk egret")
-    modal.get_by_label("Kind", exact=True).select_option("animal")
+    kind = modal.locator('select[name="kind"]')
+    kind.select_option("animal")
 
     modal.get_by_text("Relationships", exact=True).click()
     modal.get_by_role("button", name="Add relationship").click()
@@ -210,7 +211,7 @@ def test_a_new_species_keeps_its_preset_and_saves_the_changed_habitat(atlas_page
     preset.select_option("forest")
     expect(preset).to_have_value("forest")
     expect(modal.get_by_label("Name", exact=True)).to_have_value("Dusk egret")
-    expect(modal.get_by_label("Kind", exact=True)).to_have_value("animal")
+    expect(kind).to_have_value("animal")
     with page.expect_response(lambda reply: reply.url.endswith("/wildlife")
                               and reply.request.method == "PATCH") as save:
         submit.click()
@@ -226,3 +227,41 @@ def test_a_new_species_keeps_its_preset_and_saves_the_changed_habitat(atlas_page
     legend.locator('[data-wildlife-action="rules"]').click()
     modal = page.get_by_role("dialog", name="Ecosystem realism")
     expect(modal.get_by_role("button", name="Apply", exact=True)).to_be_enabled()
+
+
+@pytest.mark.viewports("desktop", reason="exercise a desktop and a compact drawer in one journey")
+def test_species_search_keeps_the_active_result_readable_alongside_the_key(atlas_page):
+    page = atlas_page.page
+    _give_the_fixture_its_habitat_fields(atlas_page.server.world_dir)
+    atlas_page.open_fixture_world()
+    atlas_page.set_theme("light")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    drawer = atlas_page.open_map_library()
+    search = drawer.get_by_role("searchbox", name="Search map layers")
+    expect(search).to_be_enabled()
+    page.wait_for_function("() => state.mapCatalog.some(row => row.id === 'species_ranges' && row.available)")
+    search.fill("Species & varieties")
+    expect(drawer.locator('[data-layer="species_ranges"]')).to_be_visible()
+    search.press("Enter")
+    _map_shows(page, "cattle")
+
+    row = drawer.locator('[data-layer="species_ranges"].active')
+    description = row.locator(".layer-line")
+    expect(description).to_contain_text("creature would thrive")
+    for width, height in ((1440, 900), (1024, 768)):
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_function("""() => {
+          const drawer = document.getElementById('generated-map-library');
+          const legend = document.getElementById('map-layer-legend');
+          const row = drawer.querySelector('[data-layer="species_ranges"].active');
+          if (!row || !drawer.getClientRects().length || !legend.getClientRects().length) return false;
+          const drawerBox = drawer.getBoundingClientRect();
+          const keyBox = legend.getBoundingClientRect();
+          const separate = drawerBox.bottom <= keyBox.top || drawerBox.right <= keyBox.left
+            || keyBox.right <= drawerBox.left || keyBox.bottom <= drawerBox.top;
+          const line = row.querySelector('.layer-line');
+          const range = document.createRange();
+          range.selectNodeContents(line);
+          return separate && [...range.getClientRects()].every(rect => row.contains(
+            document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)));
+        }""", timeout=10_000)
