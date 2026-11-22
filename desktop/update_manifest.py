@@ -14,6 +14,7 @@ from urllib.parse import quote, urlsplit
 from urllib.request import HTTPSHandler, HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from world.ui_text import Text
+from world.windows_safe import replace_file
 
 
 REPOSITORY = "harsit14/cartovox-releases"
@@ -257,5 +258,5 @@ def download(source, asset, folder, *, progress):
     except UpdateError:
         partial.unlink(missing_ok=True)
         raise
-    partial.replace(target)
+    replace_file(partial, target)
     return target

@@ -26,6 +26,7 @@ from desktop.update_manifest import (
 from desktop.version import APP_BUNDLE_ID, APP_VERSION
 from world.manifest import atomic_write_json
 from world.ui_text import Text
+from world.windows_safe import process_alive
 
 
 APPLY_FLAG = "--apply-cartovox-update"
@@ -179,9 +180,7 @@ def _swap_bundles(current: Path, staged: Path):
 def _parent_exit(pid):
     deadline = time.monotonic() + HELPER_WAIT_SECONDS
     while time.monotonic() < deadline:
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
+        if not process_alive(pid):
             return
         time.sleep(0.1)
     raise TimeoutError("The previous application did not exit")

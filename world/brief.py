@@ -1738,7 +1738,8 @@ _RELATIVE_STRAIT = re.compile(
     r"(?:[\w-]+\s+){0,3}(?:straits?|sea channels?|narrows)\b")
 _NORTH_SOUTH = re.compile(r"\b(?:north\s*[-–/]\s*south|south\s*[-–/]\s*north)\b")
 _PLACED_ISLANDS = re.compile(
-    r"\b(?:volcanic\s+)?(?:islands|isles|archipelagos?)\s+(?:in|to) the "
+    # Floating isles are placed as authored places of power by thesis_places.
+    r"(?<!\bfloating )\b(?:volcanic\s+)?(?:islands|isles|archipelagos?)\s+(?:in|to) the "
     r"(?:north|south|east|west)\b")
 _SCOPED_GEOGRAPHY = re.compile(
     r"\s+(?P<detail>empire(?:\s+with(?:\s+\w+){0,3}\s+rivers?)?"
