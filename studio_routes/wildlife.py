@@ -1,9 +1,13 @@
 """Read and apply the map's world-local species and ecosystem rules."""
 
+from __future__ import annotations
+
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 from studio_routes.parsers import JsonResponse
+from studio_routes.world_read_common import Query
 from world import author_species as ecology
 from world.custom_biomes import authored_signatures, normalise as normalise_biomes, validate_signature_species
 from world.document_lock import DocumentBusy, document_lock
@@ -48,7 +52,8 @@ def _template(row, sea):
     }
 
 
-def get_wildlife(_world_id, world_dir, _query, _params):
+def get_wildlife(_world_id: str, world_dir: str, _query: Query,
+                 _params: Mapping[str, str]) -> JsonResponse:
     from world.species_ranges import MAP_SPECIES, is_sea_species
 
     path = Path(world_dir) / "world_config.json"
@@ -63,7 +68,8 @@ def get_wildlife(_world_id, world_dir, _query, _params):
                          "species_limit": ecology.MAX_SPECIES, "links_limit": ecology.MAX_LINKS})
 
 
-def patch_wildlife(world_id, world_dir, body, _params):
+def patch_wildlife(world_id: str, world_dir: str, body: Mapping[str, Any],
+                   _params: Mapping[str, str]) -> JsonResponse:
     from world.jobs import REGISTRY
 
     path = Path(world_dir) / "world_config.json"

@@ -224,7 +224,7 @@ def get_downscale(_world_id: str, world_dir: str, query: Query,
 
 
 def get_downscale_image(_world_id: str, world_dir: str, query: Query,
-                        _params: Mapping[str, str], *, sharpen=False) -> RouteResponse:
+                        _params: Mapping[str, str], *, sharpen: bool = False) -> RouteResponse:
     import json
     import tempfile
 
