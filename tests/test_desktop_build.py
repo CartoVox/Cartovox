@@ -57,7 +57,7 @@ from desktop.build.release_checksums import (
     write_manifest,
 )
 from desktop.version import (APP_BUNDLE_ID, APP_DISPLAY_NAME, APP_VERSION, RELEASE_NAME,
-                             installer_stem)
+                             installer_stem, release_name)
 
 
 def test_icon_renderer_produces_scalable_rgba_artwork():
@@ -68,6 +68,14 @@ def test_icon_renderer_produces_scalable_rgba_artwork():
     # The rounded icon plate leaves clear corners and a painted centre.
     assert icon.getpixel((2, 2))[3] == 0
     assert icon.getpixel((64, 64))[3] == 255
+
+
+def test_stable_release_and_patch_use_their_expected_display_and_installer_names():
+    assert release_name("1.0.0") == "CartoVox 1.0"
+    assert installer_stem("1.0.0") == "CartoVox-1.0"
+    assert release_name("1.0.1") == "CartoVox 1.0.1"
+    assert installer_stem("1.0.1") == "CartoVox-1.0.1"
+    assert RELEASE_NAME == release_name(APP_VERSION)
 
 
 def test_desktop_icons_come_from_the_same_artwork_as_the_web_shell():
