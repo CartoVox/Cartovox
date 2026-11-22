@@ -694,6 +694,8 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
   #wildlife-editor .wildlife-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
   #wildlife-editor .wildlife-bound { display: grid; grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)); gap: var(--space-2); align-items: end; }
   #wildlife-editor .wildlife-link { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; gap: var(--space-2); align-items: end; }
+  #wildlife-editor .wildlife-link > label { margin-block: 0; }
+  #wildlife-editor .wildlife-link .icon-btn { width: var(--control-h); height: var(--control-h); }
   #wildlife-editor .wildlife-group { border-block-start: 1px solid var(--line); padding-block: var(--space-2); }
   #wildlife-editor .wildlife-group summary { cursor: pointer; }
   #wildlife-editor .wildlife-delete { justify-self: start; }

@@ -68,15 +68,24 @@
       <label class="wildlife-check"><input type="checkbox" name="${name}"${checked ? ' checked' : ''}>
         <span>${escape(label)}</span></label>`;
 
+    const needsPreset = () => session?.action === 'add' && !session.preset;
+
     function setBusy(value) {
       busy = value;
-      submit.disabled = value || !session || session.needsPreset;
+      submit.disabled = value || !session || needsPreset();
       fields.disabled = value;
       close.disabled = value && Boolean(session);
     }
 
     function render() {
       const mode = session.mode;
+      const preset = session.action === 'add' ? `
+        <label><span>${escape(t('Habitat preset'))}</span>
+          <select name="habitat-preset">
+            <option value="" disabled${session.preset ? '' : ' selected'}>${escape(t('Choose a habitat preset'))}</option>
+            ${options(HABITAT_PRESETS(), session.preset)}
+          </select>
+        </label>` : '';
       const slider = `
         <label class="wildlife-ecosystem"><span>${escape(t('Ecosystem realism'))}</span>
           <input type="range" name="mode" min="0" max="2" step="1" value="${MODES.indexOf(mode)}"
@@ -87,9 +96,8 @@
         </ol>
         <p id="wildlife-ecosystem-scope" class="side-note">${escape(t('Applies to every species in this world.'))}</p>
         <p class="side-note">${escape(t('Realistic requires overlapping partners. Balanced thins the range. Flexible uses habitat alone. These are static suitability maps.'))}</p>`;
-      if (session.needsPreset) {
-        fields.innerHTML = slider + choice(t('Habitat'), 'habitat-preset',
-          [['', t('Choose a habitat preset')], ...HABITAT_PRESETS()], '');
+      if (needsPreset()) {
+        fields.innerHTML = slider + preset;
         return;
       }
       if (!draft) {
@@ -100,12 +108,14 @@
       const bands = sea ? SEA_BANDS() : LAND_BANDS();
       const factors = sea ? SEA_FACTORS() : LAND_FACTORS();
       const peers = [...session.data.species, ...session.data.builtins].filter(row => row.id !== draft.id)
-        .map(row => [row.id, row.id.startsWith('author_') ? row.name : t(row.name)]);
+        .map(row => [row.id, row.id.startsWith('author_') ? row.name : t(row.name)])
+        .sort((a, b) => a[1].localeCompare(b[1], doc.documentElement.lang || undefined));
       const existing = session.data.species.some(row => row.id === draft.id);
       const dependants = session.data.species
         .filter(row => row.links.some(link => link.target === draft.id)).map(row => row.name);
       fields.innerHTML = `
         ${slider}
+        ${preset}
         ${session.broadRange ? `<p class="side-note">${escape(broadRangeWarning())}</p>` : ''}
         ${input(t('Name'), 'name', draft.name, 'required maxlength="80"')}
         <div class="wildlife-pair">
@@ -132,7 +142,7 @@
             <div class="wildlife-link">
               ${choice(t('Relationship'), `relation-${index}`, RELATIONS(), link.relation)}
               ${choice(t('Species'), `target-${index}`, peers, link.target, true)}
-              <button type="button" class="text-btn" data-wildlife-remove-link="${index}"
+              <button type="button" class="icon-btn" data-wildlife-remove-link="${index}"
                 aria-label="${escape(t('Remove relationship'))}">×</button>
             </div>`).join('')}
           <button type="button" class="text-btn" data-wildlife-add-link
@@ -156,7 +166,7 @@
     function read() {
       const values = new FormData(form);
       session.mode = MODES[Number(values.get('mode'))];
-      if (!draft || session.needsPreset) return;
+      if (!draft || needsPreset()) return;
       const sea = draft.domain === 'sea';
       const envelope = {};
       const number = key => values.get(key) === '' ? null : Number(values.get(key));
@@ -192,8 +202,11 @@
       const turn = ++visit;
       const path = `/api/worlds/${encodeURIComponent(id)}/wildlife`;
       const heading = action === 'rules' ? 'Ecosystem realism' : action === 'edit' ? 'Edit species' : 'New species';
+      const submitLabel = action === 'rules' ? 'Apply' : action === 'edit' ? 'Save species' : 'Add species';
       title.dataset.i18n = heading;
       title.textContent = t(heading);
+      submit.dataset.i18n = submitLabel;
+      submit.textContent = t(submitLabel);
       draft = null;
       session = null;
       fields.replaceChildren();
@@ -205,7 +218,7 @@
         const data = await response.json();
         if (turn !== visit || id !== worldId()) return;
         if (!response.ok) throw new Error(data.error);
-        session = { id, path, data, mode: data.ecosystem_mode, needsPreset: action === 'add', broadRange };
+        session = { id, path, data, action, mode: data.ecosystem_mode, broadRange };
         const original = data.species.find(row => row.id === key);
         if (action === 'edit' && original) draft = structuredClone(original);
         if (action === 'add' || action === 'duplicate') {
@@ -222,11 +235,13 @@
         }
         render();
         status.textContent = '';
-        fields.querySelector(session.needsPreset ? '[name="habitat-preset"]' : '[name="name"]')?.focus();
       } catch (error) {
         if (turn === visit) status.textContent = error.message;
       } finally {
-        if (turn === visit) setBusy(false);
+        if (turn === visit) {
+          setBusy(false);
+          fields.querySelector(needsPreset() ? '[name="habitat-preset"]' : '[name="name"]')?.focus();
+        }
       }
     }
 
@@ -239,16 +254,18 @@
       }
     });
     fields.addEventListener('change', event => {
-      if (session?.needsPreset && event.target.name === 'habitat-preset') {
+      if (session?.action === 'add' && event.target.name === 'habitat-preset') {
         const preset = HABITAT_PRESETS().find(([id]) => id === event.target.value);
         if (!preset) return;
         read();
-        const [, , envelope, domain = 'land'] = preset;
-        Object.assign(draft, { envelope, domain, kind: domain === 'sea' ? 'sea' : 'plant' });
-        session.needsPreset = false;
+        const [id, , envelope, domain = 'land'] = preset;
+        const focus = needsPreset() ? 'name' : 'habitat-preset';
+        if (draft.domain !== domain) draft.kind = domain === 'sea' ? 'sea' : 'plant';
+        Object.assign(draft, { envelope, domain });
+        session.preset = id;
         render();
         setBusy(false);
-        fields.querySelector('[name="name"]')?.focus();
+        fields.querySelector(`[name="${focus}"]`)?.focus();
         return;
       }
       if (draft && ['domain', 'kind'].includes(event.target.name)) {
@@ -287,7 +304,7 @@
     });
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      if (!session || session.needsPreset || busy || session.id !== worldId()) return;
+      if (!session || needsPreset() || busy || session.id !== worldId()) return;
       const { id, path, data } = session;
       const removed = event.submitter?.name === 'remove';
       read();

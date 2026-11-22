@@ -42,6 +42,19 @@ def _map_shows(page, species):
     }""", arg=species)
 
 
+def _open_species_map(atlas_page):
+    page = atlas_page.page
+    _give_the_fixture_its_habitat_fields(atlas_page.server.world_dir)
+    atlas_page.open_fixture_world()
+    atlas_page.open_map_library()
+    atlas_page.select_map_group("life_society")
+    page.locator('[data-layer="species_ranges"]').click()
+    _map_shows(page, "cattle")
+    legend = page.locator("#map-layer-legend")
+    open_species_details(legend)
+    return legend
+
+
 def test_species_map_filters_by_group_finds_saffron_and_explains_its_colours(atlas_page):
     page = atlas_page.page
     before = _give_the_fixture_its_habitat_fields(atlas_page.server.world_dir)
@@ -103,14 +116,7 @@ def test_species_map_filters_by_group_finds_saffron_and_explains_its_colours(atl
 @pytest.mark.viewports("desktop", reason="native modal stacking is independent of the viewport")
 def test_the_ecosystem_explanation_draws_above_its_modal(atlas_page):
     page = atlas_page.page
-    _give_the_fixture_its_habitat_fields(atlas_page.server.world_dir)
-    atlas_page.open_fixture_world()
-    atlas_page.open_map_library()
-    atlas_page.select_map_group("life_society")
-    page.locator('[data-layer="species_ranges"]').click()
-    _map_shows(page, "cattle")
-    legend = page.locator("#map-layer-legend")
-    open_species_details(legend)
+    legend = _open_species_map(atlas_page)
     legend.locator('[data-wildlife-action="rules"]').click()
 
     modal = page.locator("#wildlife-editor:modal")
@@ -146,14 +152,7 @@ def test_the_ecosystem_explanation_draws_above_its_modal(atlas_page):
 @pytest.mark.viewports("desktop", reason="the instrument palette is shared across viewports")
 def test_species_actions_have_readable_contrast_in_the_day_themes(atlas_page):
     page = atlas_page.page
-    _give_the_fixture_its_habitat_fields(atlas_page.server.world_dir)
-    atlas_page.open_fixture_world()
-    atlas_page.open_map_library()
-    atlas_page.select_map_group("life_society")
-    page.locator('[data-layer="species_ranges"]').click()
-    _map_shows(page, "cattle")
-    legend = page.locator("#map-layer-legend")
-    open_species_details(legend)
+    legend = _open_species_map(atlas_page)
     actions = legend.locator("[data-wildlife-action]")
     expect(actions).to_have_count(3)
 
@@ -175,3 +174,55 @@ def test_species_actions_have_readable_contrast_in_the_day_themes(atlas_page):
           });
         }""")
         assert min(ratios) >= 4.5, (theme, ratios)
+
+
+@pytest.mark.viewports("desktop", reason="authoring and saving one real species is enough")
+def test_a_new_species_keeps_its_preset_and_saves_the_changed_habitat(atlas_page):
+    page = atlas_page.page
+    legend = _open_species_map(atlas_page)
+    legend.get_by_role("button", name="Add species", exact=True).click()
+    modal = page.get_by_role("dialog", name="New species")
+    preset = modal.get_by_label("Habitat preset")
+    submit = modal.get_by_role("button", name="Add species", exact=True)
+    expect(preset).to_be_focused()
+    expect(submit).to_be_disabled()
+    preset.select_option("wetland")
+    expect(preset).to_have_value("wetland")
+    expect(submit).to_be_enabled()
+    modal.get_by_label("Name", exact=True).fill("Dusk egret")
+    modal.get_by_label("Kind", exact=True).select_option("animal")
+
+    modal.get_by_text("Relationships", exact=True).click()
+    modal.get_by_role("button", name="Add relationship").click()
+    target = modal.locator('[name="target-0"]')
+    assert target.evaluate("""node => {
+      const labels = [...node.options].slice(1).map(option => option.text);
+      const collator = new Intl.Collator(document.documentElement.lang || undefined);
+      return labels.length > 100 && labels.slice(1).every((label, i) => collator.compare(labels[i], label) <= 0);
+    }""")
+    target.select_option("cattle")
+    remove = modal.get_by_role("button", name="Remove relationship")
+    field_box, remove_box = target.bounding_box(), remove.bounding_box()
+    assert abs(field_box["y"] + field_box["height"] - remove_box["y"] - remove_box["height"]) <= 2
+    remove.click()
+    expect(target).to_have_count(0)
+
+    preset.select_option("forest")
+    expect(preset).to_have_value("forest")
+    expect(modal.get_by_label("Name", exact=True)).to_have_value("Dusk egret")
+    expect(modal.get_by_label("Kind", exact=True)).to_have_value("animal")
+    with page.expect_response(lambda reply: reply.url.endswith("/wildlife")
+                              and reply.request.method == "PATCH") as save:
+        submit.click()
+    assert save.value.ok
+    species = next(row for row in save.value.json()["species"] if row["name"] == "Dusk egret")
+    assert species["envelope"] == {"canopy": [0.55, None]}
+    _map_shows(page, species["id"])
+    legend.get_by_role("button", name="Edit species", exact=True).click()
+    modal = page.get_by_role("dialog", name="Edit species")
+    expect(modal.get_by_role("button", name="Save species", exact=True)).to_be_enabled()
+    expect(modal.get_by_role("button", name="Close", exact=True)).to_be_enabled()
+    modal.get_by_role("button", name="Close", exact=True).click()
+    legend.locator('[data-wildlife-action="rules"]').click()
+    modal = page.get_by_role("dialog", name="Ecosystem realism")
+    expect(modal.get_by_role("button", name="Apply", exact=True)).to_be_enabled()
