@@ -82,8 +82,10 @@ def test_bog_marsh_and_swamp_are_mapped_inspected_and_written(atlas_page):
         "document.getElementById('active-world-title')?.textContent?.includes('Wetland Journey')")
 
     # The Biomes legend names each kind.
+    page.wait_for_function("state.mapCatalog.some(view => view.id === 'biomes' && view.available)")
     page.evaluate("selectMapView('biomes')")
     page.wait_for_function("state.activeLayer === 'biomes'")
+    atlas_page.wait_for_map_ready()
     legend = page.locator("#map-layer-legend")
     for label in ("Bog and fen", "Marsh", "Swamp forest", "Salt marsh"):
         legend.get_by_text(label, exact=True).first.wait_for(state="attached")
