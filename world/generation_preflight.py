@@ -51,11 +51,11 @@ STORAGE_WARNING_BYTES = 500 * MIB
 # beside the figures, because a time without its hardware is not a reference.
 REFERENCE_MACHINE = Text("Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, "
                          "macOS 27.0.1)")
-REFERENCE_MEASURED = Text("20 November 2026")
-# The CartoVox 1.0 source reference uses clean main 1f24ce7be (epoch 212).
+REFERENCE_MEASURED = Text("22 November 2026")
+# The CartoVox 1.0 source reference uses clean main 1f22cc0d6 (epoch 212).
 # Each tier ran three fresh processes with a warm Matplotlib font cache,
 # Studio's starter brief and seed 20260914. The compiled medians were
-# 15.02 s for Sketch, 27.06 s for Quick and 79.95 s for Full. See
+# 14.87 s for Sketch, 27.45 s for Quick and 81.55 s for Full. See
 # docs/PERFORMANCE.md for the fallback, scope and complete publication run.
 REFERENCE_RUNTIME = Text("running from source with Python 3.14; the packaged app "
                          "has not been timed itself")
@@ -116,8 +116,7 @@ BASE_DURATION_SECONDS_WITHOUT_KERNEL = {
     "full": (255, 495),
 }
 
-# The Full starter with all publication plates finished in 835.8 s on
-# 20 November. Eleven of twelve plates used supersample 3, and one used 2.
+# The Full starter with all publication plates finished in 814.3 s on 22 November.
 # Fewer sheets or a Draft finish scale only the plate stage above the Full band.
 PUBLICATION_REFERENCE_SECONDS = (660, 1260)
 

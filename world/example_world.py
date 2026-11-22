@@ -65,7 +65,7 @@ RECIPE: Dict[str, Any] = {
 
 #: The unbundled Library recipe was measured in a private source Studio with
 #: Python 3.14.8, epoch 212 and the compiled transport kernel. Its job took
-#: 81.4 seconds and saved 309,065,294 bytes with the complete Draft atlas.
+#: 78.6 seconds and saved 309,087,492 bytes with the complete Draft atlas.
 #: The broad upper time and size estimates allow for other machines.
 COST: Dict[str, Any] = {
     "seconds": [80, 300],
@@ -74,7 +74,7 @@ COST: Dict[str, Any] = {
     "text": ("about 80 seconds on an M5 Pro Mac, up to 5 minutes on slower machines, "
              "and about 310 MB of disk"),
     "measured_on": ("Apple M5 Pro MacBook Pro (18-core CPU, 48 GB memory, "
-                    "macOS 27.0.1), 20 November 2026"),
+                    "macOS 27.0.1), 22 November 2026"),
 }
 
 #: What the fixed recipe actually names the world. Generation is deterministic,

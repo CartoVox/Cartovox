@@ -72,26 +72,21 @@ what it costs you in time and disk, which most pages bury.
 
 ## Getting CartoVox
 
-Published builds are shared on the
-[CartoVox Discord](https://discord.gg/Y5aRPkk8g2), where each release is
-announced with its supported operating systems and processor architecture.
+Download the installer for your computer from [CartoVox releases](https://github.com/harsit14/cartovox-releases/releases/latest).
+Release announcements and support are on
+[CartoVox Discord](https://discord.gg/Y5aRPkk8g2).
 From CartoVox 1.0 a build opens for anyone who installs it: there is no access
 code to enter. The invite-only Delta programme, and its codes, ended with
 Delta V16.1.
 
-The latest distributed version is **Delta V16.1** (0.9.18), shared on the CartoVox
-Discord for Apple Silicon macOS, Windows x64 and Linux x64. It is Delta V16
-with a fix for a Windows launch that stopped responding on some computers,
-and the last Delta. These are the planned names for the CartoVox 1.0
-installers; they are not downloads yet. From 1.0 on, installers are named
-for the release rather than its number.
+The latest distributed version is **CartoVox 1.0** (1.0.0).
 
 | Platform | Installer |
 | --- | --- |
-| macOS (Apple Silicon) | `CartoVox-1.0-macOS-arm64.dmg` (upcoming) |
-| Windows x64 | `CartoVox-1.0-Windows-Setup.exe` (upcoming) |
-| Debian 12+ / Ubuntu 22.04+ x64 | `CartoVox-1.0-Linux-x64.deb` (upcoming) |
-| Other glibc 2.34+ x86-64 | `CartoVox-1.0-Linux-x64-glibc2.34-portable.tar.gz` (upcoming) |
+| macOS (Apple Silicon) | `CartoVox-1.0-macOS-arm64.dmg` |
+| Windows x64 | `CartoVox-1.0-Windows-Setup.exe` |
+| Debian 12+ / Ubuntu 22.04+ x64 | `CartoVox-1.0-Linux-x64.deb` |
+| Other glibc 2.34+ x86-64 | `CartoVox-1.0-Linux-x64-glibc2.34-portable.tar.gz` |
 
 For scale, the **Delta V15 (0.9.16)** installers measure: macOS disk image
 **115.1 MB**, Windows setup **86.8 MB**, Debian package **281.6 MB** and
@@ -143,7 +138,7 @@ workflow.
 ## What to expect
 
 - **Fast previews, deliberate full builds.** Candidate previews are lightweight.
-  Measured on 20 November 2026 on an Apple M5 Pro MacBook Pro (18-core CPU,
+  Measured on 22 November 2026 on an Apple M5 Pro MacBook Pro (18-core CPU,
   48 GB memory, macOS 27.0.1) from the starter brief, running from source with
   Python 3.14.8. Without plates, a Sketch world took about 15 seconds, Quick
   about 30 seconds and Full about 80 seconds. Full with all 12 publication

@@ -113,7 +113,7 @@ PHASE_SHARES: Dict[str, Dict[str, Dict[str, float]]] = {
 }
 
 #: A whole build on the reference machine, wall clock in seconds. The new
-#: world figures are the 20 November 2026 median times to world ready at
+#: world figures are the 22 November 2026 median times to world ready at
 #: epoch 212. See the matching bands in world/generation_preflight.py.
 #: The rebuild figures were measured on 10 November 2026 (epoch 126) on the
 #: same machine, busy with other work: Studio's starter brief, seed 20260914,
@@ -130,24 +130,24 @@ PHASE_SHARES: Dict[str, Dict[str, Dict[str, float]]] = {
 #: Full 145.6 -> 95.8 s), the rebuilds moved by the same ratio, as the scaling
 #: above says; the rebuilds themselves were not timed again.
 REFERENCE_SECONDS: Dict[str, Dict[str, float]] = {
-    "generation": {"sketch": 15.0, "quick": 27.1, "full": 80.0},
+    "generation": {"sketch": 14.9, "quick": 27.4, "full": 81.5},
     "rebuild": {"sketch": 13.0, "quick": 34.7, "full": 111.9},
     "local_rebuild": {"sketch": 13.5, "quick": 30.0, "full": 63.2},
 }
 
 #: Ratio of fallback to compiled time across the two climate phases. The
-#: 20 November reference measured 4.5 / 2.2 s at Sketch, 34.2 / 8.1 s at Quick
-#: and 278.1 / 36.9 s at Full (sum of the two phase medians for each recipe).
-CLIMATE_WITHOUT_KERNEL = {"sketch": 2.0, "quick": 4.2, "full": 7.5}
+#: 22 November reference measured 4.5 / 2.1 s at Sketch, 33.8 / 8.4 s at Quick
+#: and 277.7 / 37.5 s at Full (sum of the two phase medians for each recipe).
+CLIMATE_WITHOUT_KERNEL = {"sketch": 2.1, "quick": 4.0, "full": 7.4}
 CLIMATE_PHASES = ("climate", "climate_final")
 #: The phases a new world and a rebuild run alike, so a new world's timing of
 #: them says how fast this machine rebuilds.
 SIMULATION_PHASES = ("tectonics", "climate", "glaciation", "hydrology", "climate_final",
                      "biomes", "resources")
 
-#: The plate stage of the twelve-plate set timed on 20 November 2026.
+#: The plate stage of the twelve-plate set timed on 22 November 2026.
 #: Selected plates scale by delivered pixels and supersampling.
-PLATE_STAGE_SECONDS = 749.1
+PLATE_STAGE_SECONDS = 731.9
 
 #: The band around a reference figure, as the preflight draws its own, and
 #: around one read from this machine's builds (the preflight's single-build
