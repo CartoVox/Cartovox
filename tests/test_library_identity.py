@@ -176,8 +176,12 @@ class WorldCardTests(unittest.TestCase):
         self.block = self.block.split("\n}\n")[0]
 
     def test_status_never_reports_a_revision_identifier(self):
-        # One status helper serves the cards and Continue.
-        self.assertIn("const statusLabel = statusLabelFor(w);", self.block)
+        # One status helper serves the cards and Continue; a disc or region
+        # map being built now says so in words (abbe22ee3), never an id.
+        status = self.block.split("const statusLabel = ")[1].split(";\n")[0]
+        self.assertTrue(status.rstrip().endswith(": statusLabelFor(w)"), status)
+        self.assertIn("t('Building the disc map')", status)
+        self.assertNotIn("revision", status)
         helper = self.source.split("function statusLabelFor")[1].split("\n    }\n")[0]
         self.assertIn(": t('Saved');", helper)
         self.assertNotIn("legacy", helper)
