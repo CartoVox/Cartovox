@@ -15,6 +15,11 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   joining and checking after them, and settling its peoples. A 2,000 km disc
   at Ultra said about 3 minutes on a fast Mac and now says about 17.
 
+- The memory a disc or region world says it needs before you build it no
+  longer drops when you choose more detail: a 3,000 km disc said 10.4 GB at
+  Standard but 9.6 GB at High and Ultra. A finer level now never says less
+  than a coarser one, and a larger disc never less than a smaller one.
+
 ## Editing a built world
 
 - The Sculptor's Stamp has seventeen more landforms: a cenote, a sinkhole

@@ -86,7 +86,9 @@ def test_disc_detail_uses_a_measured_host_and_budgets_the_actual_tile_steps(monk
     standard, high, ultra = [level["estimate"] for level in levels]
     assert native["host"]["seconds"] == 15.02
     assert [level["total_seconds"] for level in levels] == [101.4, 186.5, 1035.3]
-    assert high["peak_bytes"] == ultra["peak_bytes"] < standard["peak_bytes"]
+    # A finer level is never said to need less memory than a coarser one
+    # (its High was 9.6 GB beside Standard's 10.4: region_maps.level_estimates).
+    assert standard["peak_bytes"] <= high["peak_bytes"] <= ultra["peak_bytes"]
     assert ultra["steps"][-1]["kind"] == "procedural"
     assert 1 < ultra["disk_bytes"] / high["disk_bytes"] < 2
 
@@ -765,3 +767,22 @@ def test_a_disc_is_told_of_as_a_disc_not_its_hidden_globe():
     titles = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True,
                                        check=True).stdout)
     assert titles == ["Disc map ready", "Building the disc map", "Region map ready"]
+
+
+def test_a_discs_memory_never_falls_with_more_detail_or_a_larger_disc():
+    """Audit (2026-11-25): a 3,000 km disc said 10.4 GB at Standard and 9.6 GB
+    at High and Ultra. Measured the same day, a 2,000 km Standard build held
+    9.85 GB as a whole process tree (16 workers) against 11.2 GB estimated;
+    the 1.2 GB a system monitor showed was the app's own process alone."""
+    room = {"cpus": 18, "memory_available_bytes": 40 * 1024 ** 3,
+            "memory_total_bytes": 48 * 1024 ** 3}
+    previous = None
+    for size in ("2000km", "3000km", "5000km", "7500km"):
+        levels = dw.plan(dw.clean_disc({"size": size}), room)["levels"]
+        peaks = [levels[key]["estimate"]["peak_bytes"] for key in rm.LEVEL_ORDER]
+        assert peaks == sorted(peaks), (size, peaks)
+        if previous is not None:
+            assert all(now >= before for now, before in zip(peaks, previous)), (size, peaks, previous)
+        previous = peaks
+    standard = dw.plan(dw.clean_disc({"size": "2000km"}), room)["levels"]["standard"]["estimate"]
+    assert 0.85 < 9.85e9 / standard["peak_bytes"] < 1.0

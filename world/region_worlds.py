@@ -647,10 +647,11 @@ def plan(size: Mapping[str, Any], room: Mapping[str, int]) -> Dict[str, Any]:
               "height": size["height_km"], "unit": "km"}
     shape = rm.region_shape(rm.clean_extent(extent), EARTH_RADIUS_KM)
     levels = {}
-    for level in rm.LEVEL_ORDER:
-        chain = rm.level_chain(world_cell, shape.side_km, level)
-        steps = rm.frame_steps(shape, chain)
-        estimate = rm.estimate(steps, room)
+    level_steps = {level: rm.frame_steps(shape, rm.level_chain(world_cell, shape.side_km, level))
+                   for level in rm.LEVEL_ORDER}
+    estimates = rm.level_estimates(level_steps, room)
+    for level, steps in level_steps.items():
+        estimate = estimates[level]
         levels[level] = {
             "cells_across": rm.DETAIL_LEVELS[level],
             "cell_m": round(float(steps[-1].frame.cell_km) * 1000.0, 1),

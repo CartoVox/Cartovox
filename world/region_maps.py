@@ -844,6 +844,36 @@ def estimate(steps: Sequence[StepFrame], room: Mapping[str, int]) -> Dict[str, A
             "fits": refusal is None, "refusal": refusal, "estimated": True}
 
 
+#: The build's memory, measured again on 2026-11-25 against these figures:
+#: a 2,000 km disc at Standard on its Sketch globe, 16 tile workers on the
+#: reference Mac, held 9.85 GB as the whole process tree at its busiest
+#: (8.7 GB as the build window said it; its tiles' workers 0.47-0.79 GB
+#: each) against 11.2 GB (10.4 GiB) estimated, 13% over. The app's own
+#: process alone held 1.26 GB once the workers had gone, which is the
+#: figure a system monitor shows for it and not the build's.
+#: A finer level is never said to need less memory than a coarser one of the
+#: same extent: its busiest step is a different tiling (a 3,000 km disc's
+#: High has four first-step tiles where its Standard has sixteen, then
+#: sixty finer ones), and the gap the figures showed (9.6 against 10.4 GB)
+#: is inside the model's error, not a saving to plan for.
+
+
+def level_estimates(steps_by_level: Mapping[str, Sequence[StepFrame]],
+                    room: Mapping[str, int]) -> Dict[str, Dict[str, Any]]:
+    """:func:`estimate` for each level in :data:`LEVEL_ORDER`, its memory at
+    least the coarser levels' (``peak_bytes``)."""
+    out: Dict[str, Dict[str, Any]] = {}
+    floor = 0
+    for level in LEVEL_ORDER:
+        if level not in steps_by_level:
+            continue
+        found = estimate(steps_by_level[level], room)
+        floor = max(floor, int(found["peak_bytes"]))
+        found["peak_bytes"] = floor
+        out[level] = found
+    return out
+
+
 def _gb(value: float) -> str:
     gb = float(value) / 1024 ** 3
     return f"{gb:.1f} GB" if gb >= 0.95 else f"{float(value) / 1024 ** 2:.0f} MB"
@@ -1038,12 +1068,13 @@ def _finer_detail(world_dir: str, spec: Mapping[str, Any]) -> Dict[str, Any]:
 def _levels(world_dir: str, spec: Mapping[str, Any], room) -> Dict[str, Any]:
     from .region_generation import level_status
     grid = world_grid(world_dir)
+    plans = {level: plan_level(world_dir, spec, level, grid) for level in LEVEL_ORDER}
+    estimates = level_estimates({level: plan["steps"] for level, plan in plans.items()}, room)
     out = {}
-    for level in LEVEL_ORDER:
-        plan = plan_level(world_dir, spec, level, grid)
+    for level, plan in plans.items():
         status = level_status(world_dir, spec, level, plan)
         out[level] = {"steps": [sf.describe() for sf in plan["steps"]],
-                      "estimate": estimate(plan["steps"], room), **status}
+                      "estimate": estimates[level], **status}
     return out
 
 
