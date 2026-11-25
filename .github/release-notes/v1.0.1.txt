@@ -205,7 +205,8 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   Map gallery.
 - The "Continue your world" panel is recomposed so the world's map fills the
   full height of the right side with the world's title, figures, actions and
-  details stacked beside it.
+  details stacked beside it. In a short window, such as a laptop's, the details
+  stand beside the title so your other worlds still begin in the first view.
 
 - CartoVox still gets your last world ready in the background as it starts,
   but no longer shows its name, "Still opening" or the progress bar while you are in

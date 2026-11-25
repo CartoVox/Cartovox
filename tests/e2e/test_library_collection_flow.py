@@ -132,9 +132,16 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     assert name_box['y'] + name_box['height'] <= figures['y']
     assert figures['y'] + figures['height'] <= resume_button['y']
     assert abs(figures['x'] - resume_button['x']) <= 1
-    assert details['y'] >= resume_button['y'] + resume_button['height']
-    if atlas_page.viewport['width'] >= 900:
-        # Recomposed Continue panel: details stack in the left dossier column
+    wide = atlas_page.viewport['width'] >= 900
+    if wide and atlas_page.viewport['height'] <= 820:
+        # A short window keeps the band short enough for the shelf to start
+        # in the first view (test_library_returning_flow.py): the details
+        # stand beside the name and Resume, still left of the picture.
+        assert details['x'] >= resume_button['x'] + resume_button['width']
+    else:
+        assert details['y'] >= resume_button['y'] + resume_button['height']
+    if wide:
+        # Recomposed Continue panel: details stay in the left dossier
         # beside the full-height right-side world picture.
         body = page.locator('.library-continue-body').bounding_box()
         assert details['x'] + details['width'] <= media['x'] + 1

@@ -233,20 +233,55 @@
     align-self: stretch;
     width: 100%;
     height: 100%;
-    min-height: clamp(300px, 38vh, 460px);
+    min-height: clamp(260px, 30vh, 340px);
     min-width: 0;
     max-width: 100%;
   }
   #app .library-continue-media.has-book-cover {
     height: 100%;
-    min-height: clamp(300px, 38vh, 460px);
+    min-height: clamp(260px, 30vh, 340px);
     width: 100%;
+  }
+}
+/* The band stays short enough that the shelf of other worlds begins in the
+   first view (hands-on U03, test_library_returning_flow.py). In a short
+   window -- a laptop's 720 px -- the stacked dossier alone outgrew that,
+   so the record goes beside the name as the dossier's second column and
+   the picture keeps a band sized to the window's height, its column as
+   wide as a 2:1 map of that height. */
+@media (min-width: 900px) and (max-height: 820px) {
+  #app .library-continue {
+    --continue-band: clamp(150px, 26vh, 300px);
+    grid-template-columns: minmax(min(560px, 100%), 1fr) minmax(0, calc(var(--continue-band) * 2));
+    row-gap: var(--space-3);
+  }
+  #app .library-continue-media,
+  #app .library-continue-media.has-book-cover { min-height: var(--continue-band); }
+  @container library-continue (min-width: 781px) {
+    #app .library-continue-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, .9fr);
+      grid-template-areas: "lead details" "figures details" "actions details";
+      grid-template-rows: auto 1fr auto;
+      align-items: start;
+      gap: var(--space-3) var(--space-5);
+    }
+    #app .library-continue-lead { grid-area: lead; }
+    #app .library-continue-figures { grid-area: figures; align-self: end; }
+    #app .library-continue-actions { grid-area: actions; align-self: end; }
+    #app .library-continue-details {
+      grid-area: details;
+      align-self: stretch;
+      border-top: 0;
+      border-left: 1px solid var(--rule);
+      padding: 0 0 0 var(--space-4);
+    }
   }
 }
 @media (min-width: 1521px) {
   #app .library-continue { grid-template-columns: minmax(340px, 460px) minmax(0, 1fr); }
   #app .library-continue-media,
-  #app .library-continue-media.has-book-cover { min-height: clamp(360px, 44vh, 620px); }
+  #app .library-continue-media.has-book-cover { min-height: clamp(360px, 36vh, 560px); }
   #app .library-continue-body h2 { font-size: clamp(var(--text-5xl), 2.4vw, var(--text-6xl)); }
 }
 @container library-continue (max-width: 780px) {
