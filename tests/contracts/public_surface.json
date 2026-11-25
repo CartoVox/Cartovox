@@ -2805,6 +2805,7 @@
     "quit_app",
     "set_download_mode",
     "sync_shell",
+    "take_display_notice",
     "take_opened_files",
     "take_recovery",
     "update_action",

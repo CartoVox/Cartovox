@@ -27,7 +27,15 @@ the window: for computers whose graphics driver, or a GPU process that cannot
 start in its sandbox, takes the whole window down. It is on only when asked
 for (``--safe-graphics``, ``CARTOVOX_SAFE_GRAPHICS=1``) or after the author
 said yes to it when the previous launch never opened; ``--normal-graphics``
-turns it off again.
+turns it off again. On Linux the window is Qt WebEngine, which reads its
+Chromium switches from ``QTWEBENGINE_CHROMIUM_FLAGS`` when it starts; the
+same choice adds its switches there (Linux has no question box before Qt
+starts, so it is never asked, only told).
+
+Linux also gets a watch on the page's render process: Qt WebEngine leaves
+the window an empty dark page when that process dies (a crash, or the
+system stopping it for memory). ``RenderCrashWatch`` logs why, reopens the
+page and keeps a notice for the page to show once it is back.
 """
 
 from __future__ import annotations
@@ -66,6 +74,10 @@ WEBVIEW2_ARGUMENTS_ENV = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
 #: process crashes in a loop until WebView2 gives up). The window only ever
 #: shows CartoVox's own pages from this computer.
 SAFE_GRAPHICS_ARGUMENTS = ("--disable-gpu", "--disable-gpu-sandbox")
+QTWEBENGINE_FLAGS_ENV = "QTWEBENGINE_CHROMIUM_FLAGS"
+#: Qt WebEngine (Linux): no GPU, and no GPU compositing, which otherwise
+#: still hands the window GPU textures.
+LINUX_SAFE_GRAPHICS_ARGUMENTS = ("--disable-gpu", "--disable-gpu-compositing")
 
 _TRUE = {"1", "true", "yes", "on"}
 _FALSE = {"0", "false", "no", "off"}
@@ -314,6 +326,147 @@ def watch_webview2_processes(window, logger: logging.Logger, *,
         return False
 
 
+# -- the page's render process (Linux, Qt WebEngine) ----------------------
+
+#: A second stop within this long suggests the graphics, not one bad moment.
+RENDER_REPEAT_SECONDS = 300.0
+#: The page is not reopened once it has stopped this often within that time:
+#: a page that dies as it loads would otherwise reload for ever. Closing
+#: still works.
+RENDER_MAX_REOPENS = 3
+#: QWebEnginePage.RenderProcessTerminationStatus, by value.
+RENDER_STATUS_NAMES = {0: "normal", 1: "abnormal", 2: "crashed", 3: "killed"}
+
+
+def render_status_name(status) -> str:
+    """'normal', 'abnormal', 'crashed' or 'killed' for a termination status
+    (a Qt enum member, or its plain number)."""
+    value = getattr(status, "value", status)
+    try:
+        return RENDER_STATUS_NAMES.get(int(value), "abnormal")
+    except (TypeError, ValueError):
+        name = str(getattr(status, "name", status)).lower()
+        for word in ("normal", "crashed", "killed"):
+            if word in name:
+                return word
+        return "abnormal"
+
+
+def _qt_view(window):
+    """The window's QWebEngineView, found through pywebview's Qt window."""
+    native = getattr(window, "native", None)
+    if native is None:
+        from webview.platforms.qt import BrowserView  # type: ignore[import-not-found]
+        native = BrowserView.instances.get(getattr(window, "uid", None))
+    return getattr(native, "webview", None)
+
+
+def _qt_soon(callback: Callable[[], None]) -> None:
+    """Run ``callback`` from the Qt event loop, after the signal that asked."""
+    try:
+        from qtpy import QtCore  # type: ignore[import-not-found]
+    except ImportError:
+        callback()
+        return
+    QtCore.QTimer.singleShot(0, callback)
+
+
+class RenderCrashWatch:
+    """Reopen the window's page when its render process dies (Linux).
+
+    Qt WebEngine leaves an empty dark page in the window when the page's
+    render process stops: a crash, or the system stopping it for memory. A
+    tester's window went dark like that in the city builder, and its close
+    button then did nothing, because closing asked the dead page to save.
+
+    ``terminated`` runs on the Qt GUI thread: it logs, marks the page dead
+    (the close path then does not ask it anything), and reloads the page
+    from the event loop. The page asks for the notice once it is back
+    (``take_notice``, through the desktop bridge). Never raises.
+    """
+
+    def __init__(self, logger: logging.Logger, *, trail: Optional[StartupTrail] = None,
+                 clock: Callable[[], float] = time.monotonic,
+                 soon: Callable[[Callable[[], None]], None] = _qt_soon,
+                 safe_graphics: bool = False):
+        self.logger = logger
+        self.trail = trail
+        self.safe_graphics = safe_graphics
+        self._clock = clock
+        self._soon = soon
+        self._lock = threading.Lock()
+        self._stops: list[float] = []
+        self._notice: Optional[dict] = None
+        self._view = None
+        self._window = None
+        self.dead = False
+
+    def attach(self, window, *, platform: Optional[str] = None) -> bool:
+        """Listen to ``window``'s page. False (and a log line) where there is none."""
+        if not (platform or sys.platform).startswith("linux"):
+            return False
+        try:
+            view = _qt_view(window)
+            page = view.page() if view is not None else None
+            signal = getattr(page, "renderProcessTerminated", None)
+            if signal is None:
+                self.logger.info("The window's page has no render-process signal; not watched")
+                return False
+            self._view, self._window = view, window
+            signal.connect(self.terminated)
+            return True
+        except Exception:  # noqa: BLE001 - diagnostics never stop a launch
+            self.logger.exception("Could not watch the window's render process")
+            return False
+
+    def terminated(self, status, exit_code=None) -> None:
+        try:
+            name = render_status_name(status)
+            if name == "normal" or getattr(self._window, "_atlas_close_ready", False):
+                # The page closed with its window: nothing to reopen.
+                self.logger.info("The window's page process ended (%s, exit code %s)",
+                                 name, exit_code)
+                return
+            now = self._clock()
+            with self._lock:
+                self._stops = [when for when in self._stops
+                               if now - when <= RENDER_REPEAT_SECONDS] + [now]
+                repeated = len(self._stops) >= 2
+                reopen = len(self._stops) <= RENDER_MAX_REOPENS
+                self.dead = True
+                self._notice = {"reason": name, "repeated": repeated,
+                                "safe_graphics": bool(self.safe_graphics)}
+            line = (f"The window's page process stopped: status={name}, exit code={exit_code}"
+                    + (" (again, within five minutes)" if repeated else ""))
+            if self.trail is not None:
+                self.trail.note(line)
+            if not reopen:
+                self.logger.error("%s; it stopped %d times in five minutes, so it is not "
+                                  "reopened again", line, RENDER_MAX_REOPENS + 1)
+                return
+            self.logger.error("%s; reopening the page", line)
+            self._soon(self._reload)
+        except Exception:  # noqa: BLE001 - runs inside a Qt signal
+            self.logger.exception("Could not handle the stopped page process")
+
+    def _reload(self) -> None:
+        try:
+            self._view.reload()
+        except Exception:  # noqa: BLE001 - the window stays dark, closing still works
+            self.logger.exception("Could not reopen the window's page")
+
+    def page_loaded(self) -> None:
+        """A page finished loading in the window: it answers again."""
+        with self._lock:
+            self.dead = False
+
+    def take_notice(self) -> Optional[dict]:
+        """What the page should say about the last stop, once."""
+        with self._lock:
+            notice, self._notice = self._notice, None
+        return notice
+
+
 # -- safe graphics ---------------------------------------------------------
 
 def read_graphics(app_data_dir: Path) -> dict:
@@ -357,13 +510,25 @@ def safe_graphics_choice(argv: Iterable[str], environ: Mapping[str, str],
     return False, ""
 
 
+def add_browser_arguments(environ: MutableMapping[str, str], key: str,
+                          arguments: Iterable[str]) -> str:
+    """Append browser switches to the variable ``key``, keeping any already set."""
+    present = str(environ.get(key, "")).split()
+    merged = present + [argument for argument in arguments if argument not in present]
+    environ[key] = " ".join(merged)
+    return environ[key]
+
+
 def add_webview2_arguments(environ: MutableMapping[str, str],
                            arguments: Iterable[str] = SAFE_GRAPHICS_ARGUMENTS) -> str:
     """Append browser arguments for WebView2, keeping any already set."""
-    present = str(environ.get(WEBVIEW2_ARGUMENTS_ENV, "")).split()
-    merged = present + [argument for argument in arguments if argument not in present]
-    environ[WEBVIEW2_ARGUMENTS_ENV] = " ".join(merged)
-    return environ[WEBVIEW2_ARGUMENTS_ENV]
+    return add_browser_arguments(environ, WEBVIEW2_ARGUMENTS_ENV, arguments)
+
+
+def add_qtwebengine_flags(environ: MutableMapping[str, str],
+                          arguments: Iterable[str] = LINUX_SAFE_GRAPHICS_ARGUMENTS) -> str:
+    """Append Chromium switches for Qt WebEngine, keeping any already set."""
+    return add_browser_arguments(environ, QTWEBENGINE_FLAGS_ENV, arguments)
 
 
 SAFE_GRAPHICS_TITLE = "CartoVox did not open last time"
@@ -391,22 +556,27 @@ def choose_graphics(trail: StartupTrail, app_data_dir: Path, logger: logging.Log
                     environ: Optional[MutableMapping[str, str]] = None,
                     platform: Optional[str] = None,
                     ask: Optional[Callable[[str, str], bool]] = None) -> bool:
-    """Decide safe graphics for this launch and set WebView2 up for it.
+    """Decide safe graphics for this launch and set the window's browser up for it.
 
-    Windows only: WebView2 is the window there. The author is asked only
-    when the previous launch made its window and never opened, and nothing
-    has been said either way; a working computer is never asked.
+    Windows (WebView2) and Linux (Qt WebEngine); a Mac's WebKit window has
+    no such switch. On Windows the author is asked only when the previous
+    launch made its window and never opened, and nothing has been said
+    either way; a working computer is never asked. Linux is never asked:
+    there is no question box before Qt starts. Called before the window
+    toolkit is imported, so the switches are there when its browser starts.
     """
     argv = list(sys.argv[1:] if argv is None else argv)
     environ = os.environ if environ is None else environ
     platform = platform or sys.platform
-    if platform != "win32":
+    linux = platform.startswith("linux")
+    if platform != "win32" and not linux:
         return False
     if NORMAL_GRAPHICS_FLAG in argv:
         write_graphics(app_data_dir, None)
     saved = read_graphics(app_data_dir)
     safe, reason = safe_graphics_choice(argv, environ, saved)
-    if not safe and not reason and trail.previous_failed() and trail.previous_reached("window"):
+    if not linux and not safe and not reason and trail.previous_failed() \
+            and trail.previous_reached("window"):
         try:
             agreed = (ask or _windows_yes_no)(SAFE_GRAPHICS_TITLE, SAFE_GRAPHICS_QUESTION)
         except Exception:  # noqa: BLE001 - no question box, no change
@@ -419,8 +589,11 @@ def choose_graphics(trail: StartupTrail, app_data_dir: Path, logger: logging.Log
                                           "after": trail.describe_previous()})
             safe, reason = True, "chosen after a launch that did not open"
     if safe:
-        value = add_webview2_arguments(environ)
-        logger.warning("Safe graphics is on (%s): WebView2 starts with '%s'. "
-                       "Start CartoVox with %s to turn it off.", reason, value,
+        if linux:
+            value, browser = add_qtwebengine_flags(environ), "Qt WebEngine"
+        else:
+            value, browser = add_webview2_arguments(environ), "WebView2"
+        logger.warning("Safe graphics is on (%s): %s starts with '%s'. "
+                       "Start CartoVox with %s to turn it off.", reason, browser, value,
                        NORMAL_GRAPHICS_FLAG)
     return safe

@@ -14,6 +14,11 @@ from types import SimpleNamespace
 from desktop import startup_watch
 from desktop.startup_watch import (
     GRAPHICS_FILENAME,
+    LINUX_SAFE_GRAPHICS_ARGUMENTS,
+    QTWEBENGINE_FLAGS_ENV,
+    RENDER_REPEAT_SECONDS,
+    RenderCrashWatch,
+    add_qtwebengine_flags,
     NORMAL_GRAPHICS_FLAG,
     SAFE_GRAPHICS_ARGUMENTS,
     SAFE_GRAPHICS_ENV,
@@ -190,6 +195,135 @@ def test_safe_graphics_is_a_windows_switch(tmp_path):
     assert choose_graphics(StartupTrail(tmp_path), tmp_path, logging.getLogger("test.graphics"),
                            argv=[SAFE_GRAPHICS_FLAG], environ=environ, platform="darwin") is False
     assert environ == {}
+
+
+def test_qtwebengine_flags_are_appended_to_what_is_already_set():
+    environ = {QTWEBENGINE_FLAGS_ENV: "--no-sandbox --disable-gpu"}
+    assert add_qtwebengine_flags(environ) == "--no-sandbox --disable-gpu --disable-gpu-compositing"
+    assert add_qtwebengine_flags({}) == " ".join(LINUX_SAFE_GRAPHICS_ARGUMENTS)
+    assert LINUX_SAFE_GRAPHICS_ARGUMENTS == ("--disable-gpu", "--disable-gpu-compositing")
+
+
+def test_safe_graphics_on_linux_sets_qt_webengine_and_never_asks(tmp_path):
+    logs = tmp_path / "logs"
+    log = logging.getLogger("test.graphics")
+    environ = {QTWEBENGINE_FLAGS_ENV: "--lang=de"}
+    assert choose_graphics(StartupTrail(logs), tmp_path, log, argv=[SAFE_GRAPHICS_FLAG],
+                           environ=environ, platform="linux") is True
+    assert environ == {QTWEBENGINE_FLAGS_ENV: "--lang=de --disable-gpu --disable-gpu-compositing"}
+    # The variable and the saved choice count on Linux too.
+    environ = {SAFE_GRAPHICS_ENV: "1"}
+    assert choose_graphics(StartupTrail(logs), tmp_path, log, argv=[], environ=environ,
+                           platform="linux") is True
+    assert QTWEBENGINE_FLAGS_ENV in environ and WEBVIEW2_ARGUMENTS_ENV not in environ
+    (tmp_path / GRAPHICS_FILENAME).write_text(json.dumps({"safe": True}), encoding="utf-8")
+    environ = {}
+    assert choose_graphics(StartupTrail(logs), tmp_path, log, argv=[], environ=environ,
+                           platform="linux") is True
+    assert environ[QTWEBENGINE_FLAGS_ENV] == " ".join(LINUX_SAFE_GRAPHICS_ARGUMENTS)
+    # A launch that never opened is never a question on Linux.
+    (tmp_path / GRAPHICS_FILENAME).unlink()
+    _launch(logs, "window", "gui")
+    asked, environ = [], {}
+    assert choose_graphics(StartupTrail(logs), tmp_path, log, argv=[], environ=environ,
+                           platform="linux", ask=lambda *a: asked.append(a) or True) is False
+    assert asked == [] and environ == {}
+
+
+class FakeSignal:
+    def __init__(self):
+        self.slots = []
+
+    def connect(self, slot):
+        self.slots.append(slot)
+
+    def emit(self, *args):
+        for slot in self.slots:
+            slot(*args)
+
+
+class FakeView:
+    def __init__(self, page):
+        self._page = page
+        self.reloads = 0
+
+    def page(self):
+        return self._page
+
+    def reload(self):
+        self.reloads += 1
+
+
+def _qt_window(page=None):
+    page = page if page is not None else SimpleNamespace(renderProcessTerminated=FakeSignal())
+    view = FakeView(page)
+    return SimpleNamespace(native=SimpleNamespace(webview=view), uid="master"), view, page
+
+
+def test_a_stopped_render_process_is_logged_reopened_and_told_once(caplog):
+    now = [1000.0]
+    queued = []
+    watch = RenderCrashWatch(logging.getLogger("test.render"), clock=lambda: now[0],
+                             soon=queued.append)
+    window, view, page = _qt_window()
+    assert watch.attach(window, platform="linux") is True
+    assert len(page.renderProcessTerminated.slots) == 1
+    with caplog.at_level(logging.ERROR, logger="test.render"):
+        page.renderProcessTerminated.emit(2, 11)
+    assert "status=crashed, exit code=11" in caplog.text
+    # Marked dead at once; the reload waits for the event loop, after the signal.
+    assert watch.dead is True and view.reloads == 0
+    queued.pop()()
+    assert view.reloads == 1
+    watch.page_loaded()
+    assert watch.dead is False
+    assert watch.take_notice() == {"reason": "crashed", "repeated": False, "safe_graphics": False}
+    assert watch.take_notice() is None
+    # A second stop within a few minutes is a repeat (an enum member, as Qt sends it) ...
+    now[0] += 60
+    page.renderProcessTerminated.emit(SimpleNamespace(value=3, name="KilledTerminationStatus"), 9)
+    assert watch.take_notice()["repeated"] is True and watch.dead is True
+    # ... one long after is not.
+    now[0] += RENDER_REPEAT_SECONDS + 1
+    page.renderProcessTerminated.emit(1, 1)
+    assert watch.take_notice() == {"reason": "abnormal", "repeated": False, "safe_graphics": False}
+
+
+def test_a_page_that_keeps_dying_is_not_reopened_for_ever():
+    from desktop.startup_watch import RENDER_MAX_REOPENS
+    queued = []
+    watch = RenderCrashWatch(logging.getLogger("test.render"), clock=lambda: 50.0,
+                             soon=queued.append)
+    window, view, page = _qt_window()
+    assert watch.attach(window, platform="linux")
+    for _ in range(RENDER_MAX_REOPENS + 2):
+        page.renderProcessTerminated.emit(2, 11)
+    assert len(queued) == RENDER_MAX_REOPENS and watch.dead is True
+
+
+def test_a_normal_end_or_a_closing_window_is_not_reopened():
+    queued = []
+    watch = RenderCrashWatch(logging.getLogger("test.render"), soon=queued.append)
+    window, view, page = _qt_window()
+    assert watch.attach(window, platform="linux")
+    page.renderProcessTerminated.emit(0, 0)
+    window._atlas_close_ready = True
+    page.renderProcessTerminated.emit(2, 11)
+    assert queued == [] and watch.dead is False and watch.take_notice() is None
+
+
+def test_the_render_watch_is_linux_only_and_a_missing_signal_only_logs(caplog):
+    watch = RenderCrashWatch(logging.getLogger("test.render"))
+    window, _view, page = _qt_window()
+    assert watch.attach(window, platform="darwin") is False
+    assert watch.attach(window, platform="win32") is False
+    assert page.renderProcessTerminated.slots == []
+    window, _view, _page = _qt_window(page=SimpleNamespace())
+    with caplog.at_level(logging.INFO, logger="test.render"):
+        assert watch.attach(window, platform="linux") is False
+    assert "no render-process signal" in caplog.text
+    # A window with no Qt view at all (pywebview without Qt) is a logged miss.
+    assert watch.attach(SimpleNamespace(native=None, uid="x"), platform="linux") is False
 
 
 def test_pywebview_messages_reach_the_desktop_log(tmp_path):

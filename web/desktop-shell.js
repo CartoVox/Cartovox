@@ -12,6 +12,8 @@
      * imports project files the system opened (double-click, the Dock);
      * after CartoVox closed without being quit, offers to reopen the world
        that was open and says what was still running;
+     * says so when the window's page had to be reopened because its
+       render process stopped (Linux);
      * takes files dropped anywhere on the window: a map picture, .psd,
        .svg, GeoJSON or shapefile starts an import, a .cartovox project
        opens. Without this, WebKit showed a dropped picture in place of
@@ -176,6 +178,27 @@
         await mapExportsDomain.ensure();
         await mapExportsDomain.importProjectBackup({ token: file.token, name: file.name });
       }
+    }
+
+    /* --- after the window's page process stopped (Linux) ------------------ */
+    /* The shell reopened the page after its render process crashed or was
+       stopped (desktop/startup_watch.py RenderCrashWatch); say so once, and
+       after a second stop in a few minutes suggest safe graphics. */
+    function displayStopReason(reason) {
+      if (reason === 'crashed') return t('it crashed');
+      if (reason === 'killed') return t('the system stopped it, often for lack of memory');
+      return t('it stopped unexpectedly');
+    }
+    async function offerDisplayNotice() {
+      const answer = await call('take_display_notice');
+      const notice = answer?.ok ? answer.notice : null;
+      if (!notice) return;
+      const title = fill(t("The window's display stopped ({reason}). Your work is saved; the view was reopened."),
+        { reason: displayStopReason(notice.reason) });
+      const recovery = notice.repeated && !notice.safe_graphics
+        ? t('It stopped twice in a few minutes. If it keeps happening, start CartoVox with --safe-graphics, which draws without the graphics processor.')
+        : '';
+      win.AtlasInteractionState?.notify?.(doc, { kind: 'unavailable', title, recovery }, { duration: 0 });
     }
 
     /* --- after an unclean exit -------------------------------------------- */
@@ -531,6 +554,7 @@
       sync();
       syncTimer = win.setInterval(sync, SYNC_MS);
       await importOpened();
+      await offerDisplayNotice();
       await offerRecovery();
     }
     function dispose() {

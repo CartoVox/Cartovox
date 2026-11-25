@@ -521,7 +521,13 @@ def _close_when_confirmed(window, session: DesktopSession, *, updater=None) -> N
         if updater is None and not table_window and not _confirm_close_if_busy(window, session):
             return
         loaded = getattr(getattr(window, 'events', None), 'loaded', None)
-        saved = loaded is None or not loaded.is_set() or _author_documents_saved(window)
+        if _page_is_dead(window):
+            # Its render process stopped (Linux): nothing in it can be asked
+            # or saved any more, and what the server holds is saved already.
+            log.warning('Closing while the window page is not running; not asking it to save')
+            saved = True
+        else:
+            saved = loaded is None or not loaded.is_set() or _author_documents_saved(window)
         if not table_window:
             saved = _open_tables_saved(window) and saved
         if updater is not None:
@@ -561,8 +567,22 @@ def _close_when_confirmed(window, session: DesktopSession, *, updater=None) -> N
         window._atlas_close_pending = False
 
 
+def _page_is_dead(window) -> bool:
+    """True while the window's page process has stopped and not come back."""
+    watch = getattr(window, '_cartovox_render_watch', None)
+    return bool(getattr(watch, 'dead', False))
+
+
 def _author_documents_saved(window, timeout: Optional[float] = None) -> bool:
-    """Ask the page to save pending author documents; False if it cannot say."""
+    """Ask the page to save pending author documents; False if it cannot say.
+
+    The question goes from a thread of its own, so the close waits at most
+    ``timeout`` however the window toolkit answers: pywebview's Qt backend
+    holds the caller of ``evaluate_js`` until the page replies, and a page
+    whose render process died never does. That held the close thread
+    forever, and every later press of the close button was ignored as a
+    close already under way.
+    """
     timeout = CLOSE_SAVE_WAIT_SECONDS if timeout is None else timeout
     done = threading.Event()
     outcome = {'saved': False}
@@ -572,11 +592,14 @@ def _author_documents_saved(window, timeout: Optional[float] = None) -> bool:
         outcome['saved'] = saved is True
         done.set()
 
-    try:
-        window.evaluate_js(_AUTHOR_DOCUMENT_FLUSH, callback=finished)
-    except Exception:
-        logging.getLogger(LOGGER_NAME).exception('Could not flush author documents before close')
-        return False
+    def ask():
+        try:
+            window.evaluate_js(_AUTHOR_DOCUMENT_FLUSH, callback=finished)
+        except Exception:
+            logging.getLogger(LOGGER_NAME).exception('Could not flush author documents before close')
+            done.set()
+
+    threading.Thread(target=ask, name='cartovox-close-save', daemon=True).start()
     if not done.wait(timeout):
         logging.getLogger(LOGGER_NAME).warning(
             'Author documents did not confirm their save within %.0f s of close', timeout)
@@ -784,19 +807,27 @@ def _after_window_opens(shell: DesktopShell, api, start_service: bool,
         _start_behind_splash(shell.window, shell.session, api, trail)
 
 
-def _note_page_loaded(window, trail: startup_watch.StartupTrail, watching: dict) -> None:
+def _note_page_loaded(window, trail: Optional[startup_watch.StartupTrail],
+                      watching: dict) -> None:
     """Each page the window loads: the first one starts the WebView2 process
-    watch, and the one after the service answered is the app, opened.
+    watch (Windows) or the render-process watch (Linux), each one tells
+    that watch the page answers again, and the one after the service
+    answered is the app, opened.
 
     Runs on a pywebview event thread. On Windows the window's address is a
     plain attribute (None for the splash and other pages given as HTML);
     elsewhere asking may wait for the UI thread, so the step decides.
     """
     log = logging.getLogger(LOGGER_NAME)
+    render_watch = getattr(window, "_cartovox_render_watch", None)
     if not watching.get("started"):
         watching["started"] = True
         startup_watch.watch_webview2_processes(window, log, trail=trail)
-    if trail.last_step != "service":
+        if render_watch is not None:
+            render_watch.attach(window)
+    if render_watch is not None:
+        render_watch.page_loaded()
+    if trail is None or trail.last_step != "service":
         return
     if sys.platform == "win32":
         try:
@@ -941,6 +972,7 @@ def main() -> int:
     log_dir = session.app_data_dir / "logs"
     log = logging.getLogger(LOGGER_NAME)
     trail = None
+    safe_graphics = False
     try:
         session.log_path = configure_logging(log_dir)
         startup_watch.enable_fault_log(log_dir)
@@ -1013,10 +1045,15 @@ def main() -> int:
         window = webview.create_window(WINDOW_TITLE, **window_options)
         if licence_due:
             window.events.loaded += desktop_api._record_update_launch
+        # Linux: a page whose render process died is reopened, and closing
+        # stops asking it anything meanwhile (startup_watch.RenderCrashWatch).
+        render_watch = startup_watch.RenderCrashWatch(log, trail=trail, safe_graphics=safe_graphics)
+        window._cartovox_render_watch = render_watch
+        desktop_api._render_watch = render_watch
         if trail is not None:
             trail.reach("window")
-            watching: dict = {}
-            window.events.loaded += lambda: _note_page_loaded(window, trail, watching)
+        watching: dict = {}
+        window.events.loaded += lambda: _note_page_loaded(window, trail, watching)
         geometry_tracker = window_geometry.GeometryTracker(
             session.app_data_dir, geometry, zoom=saved_zoom)
         geometry_tracker.attach(window)

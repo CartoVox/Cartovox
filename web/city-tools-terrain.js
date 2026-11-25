@@ -12,6 +12,19 @@ import {Pen,ui} from './city-tools-overlay.js';
 
 /* A heightmap is kept small in the plan: the engine resamples it to the city grid. */
 const HEIGHTMAP_SIDE=256;
+/* A picture is decoded straight to that size, never at its own: a full-size decode of
+ * a large heightmap (16,384 pixels a side is a gigabyte) could take the window's page
+ * down. Its size is read first without decoding it, and a picture past this many
+ * pixels is turned away, since even a scaled decode may pass through full size. */
+const HEIGHTMAP_MAX_PIXELS=100e6;
+async function pictureSize(file){
+ const url=URL.createObjectURL(file);
+ try{
+  const img=new Image();
+  await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=url;});
+  return {width:img.naturalWidth,height:img.naturalHeight};
+ }finally{URL.revokeObjectURL(url);}
+}
 const at=p=>[Math.round(p[0]*10)/10,Math.round(p[1]*10)/10];
 
 export function createTerrainTool(ctx){
@@ -44,10 +57,18 @@ export function createTerrainTool(ctx){
  }
  async function importHeightmap(file){
   if(!file)return;
+  const unreadable=()=>ctx.say(t('That file is not an image CartoVox can read.'));
+  let size;
+  try{size=await pictureSize(file);}catch{unreadable();return;}
+  if(!(size.width>0&&size.height>0)){unreadable();return;}
+  if(size.width*size.height>HEIGHTMAP_MAX_PIXELS){
+   ctx.say(t('That picture is too large to read here ({width} × {height} pixels). Use a heightmap of at most 10,000 pixels a side.').replace('{width}',size.width).replace('{height}',size.height));
+   return;
+  }
+  const scale=Math.min(1,HEIGHTMAP_SIDE/Math.max(size.width,size.height));
+  const cols=Math.max(1,Math.round(size.width*scale)),rows=Math.max(1,Math.round(size.height*scale));
   let bitmap;
-  try{bitmap=await createImageBitmap(file);}catch{ctx.say(t('That file is not an image CartoVox can read.'));return;}
-  const scale=Math.min(1,HEIGHTMAP_SIDE/Math.max(bitmap.width,bitmap.height));
-  const cols=Math.max(1,Math.round(bitmap.width*scale)),rows=Math.max(1,Math.round(bitmap.height*scale));
+  try{bitmap=await createImageBitmap(file,{resizeWidth:cols,resizeHeight:rows,resizeQuality:'medium'});}catch{unreadable();return;}
   const canvas=new OffscreenCanvas(cols,rows),g=canvas.getContext('2d');
   g.drawImage(bitmap,0,0,cols,rows);
   bitmap.close();

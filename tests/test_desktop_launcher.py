@@ -220,6 +220,77 @@ def test_a_page_that_never_answers_the_save_can_stay_open_or_close_without_its_e
     assert window.close(launcher._close_with_saved_tracing, FakeSession([])) is True
 
 
+class QtLikeWindow(CocoaLikeWindow):
+    """evaluate_js the way pywebview's Qt backend has it: the caller is held
+    until the page replies, and a page whose render process died never does."""
+
+    def __init__(self, **kwargs):
+        import threading
+        super().__init__(saved=None, **kwargs)
+        self.never = threading.Event()
+
+    def evaluate_js(self, script, callback):
+        self.flushes += 1
+        self.never.wait()
+
+
+def test_a_page_that_holds_the_save_question_forever_never_holds_the_close(monkeypatch):
+    """A Linux tester's window went dark and its close button then did nothing:
+    the close thread waited inside evaluate_js for a page that had died, and
+    each later press was ignored as a close already under way."""
+    import desktop.launcher as launcher
+    monkeypatch.setattr(launcher, 'CLOSE_SAVE_WAIT_SECONDS', 0.2)
+    window = QtLikeWindow(answers=[False, True])
+    assert window.close(launcher._close_with_saved_tracing, FakeSession([])) is False
+    _settle(window)
+    assert window.dialogs[0][0] == 'Authoring changes have not been saved'
+    assert not window.destroyed.is_set()
+    # The next press is a fresh close, not one still waiting on the page.
+    assert window.close(launcher._close_with_saved_tracing, FakeSession([])) is False
+    assert window.destroyed.wait(3.0) and window.flushes == 2 and not window.deadlocked
+
+
+def test_a_page_whose_render_process_died_is_not_asked_and_the_window_closes():
+    from types import SimpleNamespace
+    from desktop.launcher import _close_with_saved_tracing
+    window = QtLikeWindow()
+    window._cartovox_render_watch = SimpleNamespace(dead=True)
+    assert window.close(_close_with_saved_tracing, FakeSession([])) is False
+    assert window.destroyed.wait(3.0)
+    assert window.flushes == 0 and window.dialogs == [] and not window.deadlocked
+
+
+def test_a_dead_page_still_asks_the_server_about_a_running_build():
+    from types import SimpleNamespace
+    from desktop.launcher import _close_with_saved_tracing
+    window = QtLikeWindow(answers=[False])
+    window._cartovox_render_watch = SimpleNamespace(dead=True)
+    session = FakeSession([{"world_id": "w", "kind": "generation"}])
+    assert window.close(_close_with_saved_tracing, session) is False
+    _settle(window)
+    assert window.dialogs[0][0] == 'A world is being built'
+    assert not window.destroyed.is_set() and window.flushes == 0
+
+
+def test_the_close_asks_the_local_server_with_a_bounded_wait(monkeypatch):
+    import io
+    import json
+    from desktop import lifecycle
+    asked = []
+
+    class Opener:
+        def open(self, url, timeout=None):
+            asked.append((url, timeout))
+            return io.BytesIO(json.dumps({"active_jobs": [{"world_id": "w"}]}).encode())
+
+    monkeypatch.setattr(lifecycle, "LOOPBACK_OPENER", Opener())
+    jobs = lifecycle._default_active_work_probe("http://127.0.0.1:47138")
+    assert jobs == [{"world_id": "w"}]
+    assert asked == [("http://127.0.0.1:47138/api/app-state",
+                      lifecycle.ACTIVE_WORK_PROBE_TIMEOUT_SECONDS)]
+    assert 0 < lifecycle.ACTIVE_WORK_PROBE_TIMEOUT_SECONDS <= 5
+
+
 def test_a_failed_save_closes_only_when_the_author_chooses_to_discard_it():
     from desktop.launcher import _close_with_saved_tracing
     session = FakeSession([])
@@ -488,6 +559,29 @@ def test_the_launch_trail_follows_the_splash_to_the_app(tmp_path, monkeypatch):
     assert trail.last_step == "service"
     _note_page_loaded(window, trail, watching)   # the app
     assert trail.outcome == "opened" and trail.finished.is_set()
+
+
+def test_each_page_load_reaches_the_render_watch_and_the_first_attaches_it(tmp_path):
+    from desktop.launcher import _note_page_loaded
+
+    class Watch:
+        dead = True
+        attached = 0
+
+        def attach(self, window):
+            self.attached += 1
+
+        def page_loaded(self):
+            self.dead = False
+
+    window = SplashWindow()
+    window._cartovox_render_watch = watch = Watch()
+    watching = {}
+    _note_page_loaded(window, None, watching)
+    assert watch.attached == 1 and watch.dead is False
+    watch.dead = True
+    _note_page_loaded(window, None, watching)   # the page reopened after a stop
+    assert watch.attached == 1 and watch.dead is False
 
 
 def test_on_windows_only_the_apps_address_counts_as_opened(tmp_path, monkeypatch):

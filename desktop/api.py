@@ -110,6 +110,8 @@ class DesktopApi:
         # The window's page zoom (DesktopShell.zoom_page), if any.
         self._zoom: Optional[Callable[[str], Optional[float]]] = None
         self._recovery_taken = False
+        # The window page's render-process watch (Linux), handed over with the window.
+        self._render_watch = None
 
     @property
     def _opened_files(self) -> OpenedFiles:
@@ -349,6 +351,14 @@ class DesktopApi:
             "started": str(previous.get("started") or "")[:40],
             "noted": str(previous.get("noted") or previous.get("started") or "")[:40],
         }}
+
+    def take_display_notice(self) -> dict:
+        """Once, after the window's page was reopened because its render
+        process stopped: why it stopped, and whether it was the second time
+        in a few minutes (then the page also suggests safe graphics)."""
+        watch = self._render_watch
+        notice = watch.take_notice() if watch is not None else None
+        return {"ok": True, "notice": notice}
 
     def open_players_view(self, scene_id: str, document: str = "composition") -> dict:
         """Open a scene's players' view (its fog of war) in a second window.

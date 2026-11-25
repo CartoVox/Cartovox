@@ -324,3 +324,19 @@ def test_the_window_title_stays_plain_cartovox(tmp_path):
     api = DesktopApi(make_session(tmp_path))
     assert launcher.WINDOW_TITLE == "CartoVox"
     assert not hasattr(api, "set_window_title")
+
+
+def test_the_display_notice_is_given_once_after_the_page_was_reopened(tmp_path):
+    import logging
+    from desktop.startup_watch import RenderCrashWatch
+
+    api = DesktopApi(make_session(tmp_path), path_opener=lambda _path: None)
+    assert api.take_display_notice() == {"ok": True, "notice": None}
+    watch = RenderCrashWatch(logging.getLogger("test.render"), soon=lambda _callback: None,
+                             safe_graphics=True)
+    watch._window = None
+    watch.terminated(3, 9)
+    api._render_watch = watch
+    assert api.take_display_notice()["notice"] == {
+        "reason": "killed", "repeated": False, "safe_graphics": True}
+    assert api.take_display_notice()["notice"] is None
