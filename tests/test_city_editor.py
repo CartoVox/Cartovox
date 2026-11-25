@@ -221,7 +221,7 @@ const self=editor.snapPoint([397,4],h,10,{skip:'a1'});
 out({gate,end,line,free:free.kind,self:self.kind,
  lo:editor.populationFromSlider(0),hi:editor.populationFromSlider(1000),
  mid:editor.populationFromSlider(editor.sliderFromPopulation(1000000)),
- keys:[editor.shortcutFor({key:'z',ctrlKey:true}),editor.shortcutFor({key:'Z',metaKey:true,shiftKey:true}),editor.shortcutFor({key:'a'}),editor.shortcutFor({key:'a',ctrlKey:true})]});
+ keys:[editor.shortcutFor({key:'z',ctrlKey:true}),editor.shortcutFor({key:'Z',metaKey:true,shiftKey:true}),editor.shortcutFor({key:'a'}),editor.shortcutFor({key:'a',ctrlKey:true}),editor.shortcutFor({key:'i'})]});
 """)
     assert result['gate'] == {'point': [100, 100], 'kind': 'gate'}
     assert result['end'] == {'point': [400, 0], 'kind': 'end'}
@@ -229,7 +229,7 @@ out({gate,end,line,free:free.kind,self:self.kind,
     assert result['free'] is None and result['self'] is None
     assert (result['lo'], result['hi']) == (100, 2000000)
     assert abs(result['mid'] - 1000000) <= 50000
-    assert result['keys'] == [{'kind': 'undo'}, {'kind': 'redo'}, {'kind': 'tool', 'tool': 'arterial'}, None]
+    assert result['keys'] == [{'kind': 'undo'}, {'kind': 'redo'}, {'kind': 'tool', 'tool': 'arterial'}, None, {'kind': 'inspector'}]
 
 
 def test_a_town_planned_whole_asks_its_tongue_to_name_its_quarters():

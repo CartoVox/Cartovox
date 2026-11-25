@@ -102,6 +102,8 @@ export class CityView extends EventTarget{
   this.names=null;this.namesAsked=0;
   // The ground the furniture covers on screen, in frame metres, as last drawn.
   this.furnitureAvoid=[];
+  // Width reserved along the right edge by floating panels (e.g. City builder Inspector).
+  this.rightClearance=0;
   // The numbered places on screen, in frame metres (cartovox-city-places.js).
   this.places=[];
   this.metrics={frameMs:[],tileMs:[],tilesDrawn:0,fallbackDraws:0};
@@ -383,6 +385,13 @@ export class CityView extends EventTarget{
    inset:inset?{...inset,heading:t('Plan of {name}',{name:inset.name})}:null,
    units:document.documentElement.dataset.unitSystem==='imperial'?'imperial':'metric',northRad:header?.frame?.site?.north_rad||0,north:t('N'),unit};
  }
+ /** Reserve pixels along the right edge so the map key and compass stay clear of floating panels. */
+ setRightClearance(px){
+  const next=Math.max(0,Number(px)||0);
+  if(Math.abs(next-this.rightClearance)<0.5)return;
+  this.rightClearance=next;
+  this.requestFrame();
+ }
  _drawFurniture(W,H){
   const o=this.overlay;
   if(o.width!==W||o.height!==H){o.width=W;o.height=H;}
@@ -394,8 +403,9 @@ export class CityView extends EventTarget{
   // A strip of tools over the map sits in its top right; the compass stays clear of it.
   const bar=this.toolbar,over=bar&&bar.parentNode===this.host&&bar.offsetWidth;
   const clear=over?{x:bar.offsetLeft*dpr,bottom:(bar.offsetTop+bar.offsetHeight)*dpr}:null;
-  const ops=furnitureOps({...this.furnitureSpec({unit:dpr,show:{...f,compass:false}}),clear},this.style,W,H,this.mpp/dpr);
-  if(f.compass)ops.push(...furnitureOps({...this.furnitureSpec({unit:dpr}),show:{compass:true,border:false}},this.style,W,H+0,this.mpp/dpr).map(op=>shiftOp(op,0,over?bar.offsetHeight*dpr:0)));
+  const clearRight=Math.round((this.rightClearance||0)*dpr);
+  const ops=furnitureOps({...this.furnitureSpec({unit:dpr,show:{...f,compass:false}}),clear,clearRight},this.style,W,H,this.mpp/dpr);
+  if(f.compass)ops.push(...furnitureOps({...this.furnitureSpec({unit:dpr}),show:{compass:true,border:false},clearRight},this.style,W,H+0,this.mpp/dpr).map(op=>shiftOp(op,0,over?bar.offsetHeight*dpr:0)));
   // The tools strip is furniture too: no name runs under it.
   const boxes=furnitureBoxes(ops);
   if(clear)boxes.push([clear.x,0,W,clear.bottom]);

@@ -663,6 +663,7 @@
       'cartovox.sculptChangeHeat',
       'cartovox.mapToolbar',
       'cartovox.mapPanels',
+      'cartovox.cityInspectorOpen',
       'cartovox.desktopWelcomeVersion',
       'cartovox.localDiagnosticsEnabled.v1',
       'cartovox.localDiagnostics.v1',

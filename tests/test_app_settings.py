@@ -163,6 +163,10 @@ STATE_OWNERSHIP = {
         "map-panel-move.js", CLEAR,
         "where the World map's tool panels and HD region card were dragged "
         "and which are folded; a reset puts every panel back, unfolded"),
+    "cartovox.cityInspectorOpen": (
+        "city-builder.js", CLEAR,
+        "whether the City builder's right-hand Inspector panel is shown; "
+        "a reset restores the default"),
     "cartovox.desktopWelcomeVersion": (
         "workspace-navigation.js", CLEAR, ""),
     "cartovox.localDiagnosticsEnabled.v1": (

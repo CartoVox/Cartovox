@@ -381,8 +381,11 @@ export function furnitureOps(spec,styleId,width,height,mpp){
   const size=Math.min(180*unit,key.width);
   if(spec.inset&&below+key.height+10*unit+size<height-60*unit&&size>=110*unit)ops.push(...insetPlan({x:m,y:below+key.height+10*unit,size,inset:spec.inset,style,family,unit}));
  }
- if(show.compass){const size=34*unit;ops.push(...compassRose({cx:width-m-size*1.2,cy:m+size*1.4,size,northRad:spec.northRad||0,style,family,north:spec.north||'N'}));}
+ // Right-hand chrome (the city builder's Inspector panel) reserves `clearRight`
+ // pixels on screen so the map key and compass stay visible beside it.
+ const rightEdge=Math.max(m+120*unit,width-m-(spec.clearRight||0));
+ if(show.compass){const size=34*unit;ops.push(...compassRose({cx:rightEdge-size*1.2,cy:m+size*1.4,size,northRad:spec.northRad||0,style,family,north:spec.north||'N'}));}
  if(show.scale)ops.push(...scaleBar({x:m+8*unit,y:height-m-14*unit,mpp,unit,units:spec.units,style,family}).ops);
- if(show.legend&&spec.legend?.length)ops.push(...legend({x:width-m,y:height-m,entries:spec.legend,heading:spec.legendHeading,style,family,unit}).ops);
+ if(show.legend&&spec.legend?.length)ops.push(...legend({x:rightEdge,y:height-m,entries:spec.legend,heading:spec.legendHeading,style,family,unit}).ops);
  return ops;
 }

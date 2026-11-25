@@ -18,6 +18,11 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
 
 ## Cities
 
+- The City builder's right-hand Inspector panel now has a close button in its
+  header, a reopen handle on the map's right edge, and the I keyboard
+  shortcut; whether it is hidden or open is remembered between sessions, and
+  the map key shifts clear of the panel so it stays visible. The redundant
+  "City builder" tooltip over the page title is gone.
 - Ground you draw in the city builder is now what Generate city plans, even
   when you opened the builder from a world's settlement. Before, it planned
   the settlement's own ground and set your drawing aside, so the map seemed to

@@ -82,14 +82,14 @@
 <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="design-system.css"><link rel="stylesheet" href="studio-page.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="city-builder.css"></head><body class="settlement-page city-builder-page">
 <main class="city-builder" data-city-builder data-surface="everything">
 <nav class="city-app-rail" aria-label="CartoVox">
-<a href="/" class="city-rail-library" title="Library" data-i18n-attrs="title"><span data-i18n="Library">Library</span></a>
-<a href="/city-builder.html" aria-current="page" class="city-rail-hierarchy" title="City builder" data-i18n-attrs="title"><span data-i18n="City builder">City builder</span></a>
-<a href="/scene-studio.html" class="city-rail-layers" title="Scene Studio" data-i18n-attrs="title"><span data-i18n="Scene Studio">Scene Studio</span></a>
-<a href="/tabletop.html" class="city-rail-grid" title="Tabletop" data-i18n-attrs="title"><span data-i18n="Tabletop">Tabletop</span></a>
+<a href="/" class="city-rail-library"><span data-i18n="Library">Library</span></a>
+<a href="/city-builder.html" aria-current="page" class="city-rail-hierarchy"><span data-i18n="City builder">City builder</span></a>
+<a href="/scene-studio.html" class="city-rail-layers"><span data-i18n="Scene Studio">Scene Studio</span></a>
+<a href="/tabletop.html" class="city-rail-grid"><span data-i18n="Tabletop">Tabletop</span></a>
 </nav>
 <header class="studio-head"><div><h1 data-i18n="City builder">City builder</h1></div>
 <div class="city-actions"><button id="city-settings-toggle" class="btn btn-ghost" type="button" aria-controls="city-settings-panel" aria-expanded="true" data-i18n="City settings">City settings</button>
-<button id="city-inspection-toggle" class="btn btn-ghost" type="button" aria-controls="city-inspection-panel" aria-expanded="true" data-i18n="Inspector">Inspector</button>
+<button id="city-inspection-toggle" class="btn btn-ghost" type="button" aria-controls="city-inspection-panel" aria-expanded="true" title="Show or hide Inspector (I)" data-i18n="Inspector" data-i18n-attrs="title">Inspector</button>
 <button id="city-shortcuts-open" class="btn btn-ghost" type="button" aria-haspopup="dialog" data-i18n="Keyboard shortcuts">Keyboard shortcuts</button><a id="city-back" href="/" class="btn btn-ghost" hidden data-i18n="Back to the world">Back to the world</a></div></header>
 <div class="city-builder-layout">
 <aside id="city-settings-panel" class="city-builder-side" aria-label="City settings" data-i18n-attrs="aria-label">
@@ -185,6 +185,7 @@
 <p id="city-view-help" class="sr-only" data-i18n="Drag to move the map, scroll or pinch to zoom; arrow keys move, plus and minus zoom, 0 shows the whole city.">Drag to move the map, scroll or pinch to zoom; arrow keys move, plus and minus zoom, 0 shows the whole city.</p>
 </section>
 <aside id="city-inspection-panel" class="city-builder-inspect" aria-label="Inspector" data-i18n-attrs="aria-label">
+<div class="city-panel-head"><strong data-i18n="Inspector">Inspector</strong><button id="city-inspection-close" class="icon-btn" type="button" data-panel-close aria-label="Close Inspector" title="Hide Inspector (I)" data-i18n-attrs="aria-label title">&times;</button></div>
 <section id="city-welcome" class="city-welcome" aria-labelledby="city-welcome-title"><h2 id="city-welcome-title" data-i18n="What you can do here">What you can do here</h2>
 <p class="city-note" data-i18n="Plan a town or city of up to two million people: pick a size to begin at once, or set one up on the left.">Plan a town or city of up to two million people: pick a size to begin at once, or set one up on the left.</p>
 <div id="city-welcome-sizes" class="city-choices" role="group" aria-label="Plan a city of this size" data-i18n-attrs="aria-label"></div>
@@ -203,6 +204,7 @@
 </section>
 <section id="city-history-section" aria-labelledby="city-history-title"><h2 id="city-history-title" data-i18n="History">History</h2><ol id="city-history" class="city-history"></ol></section>
 </aside>
+<button id="city-inspection-reopen" class="city-inspect-reopen" type="button" aria-controls="city-inspection-panel" aria-expanded="false" hidden title="Show Inspector (I)" data-i18n-attrs="title"><span data-i18n="Inspector">Inspector</span></button>
 </div>
 <dialog id="city-shortcuts" class="city-dialog" aria-labelledby="city-shortcuts-title">
 <div class="city-dialog-head"><h2 id="city-shortcuts-title" data-i18n="Keyboard shortcuts">Keyboard shortcuts</h2><button type="button" class="btn btn-ghost" data-panel-close aria-label="Close keyboard shortcuts" data-i18n="Close" data-i18n-attrs="aria-label">Close</button></div>
@@ -220,6 +222,7 @@
 <dt><kbd>Ctrl</kbd> <kbd>Z</kbd></dt><dd data-i18n="Undo">Undo</dd>
 <dt><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Z</kbd></dt><dd data-i18n="Redo">Redo</dd>
 <dt><kbd>←</kbd> <kbd>→</kbd> <kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></dt><dd data-i18n="Move, zoom and fit the map (when it has focus)">Move, zoom and fit the map (when it has focus)</dd>
+<dt><kbd>I</kbd></dt><dd data-i18n="Show or hide the Inspector panel">Show or hide the Inspector panel</dd>
 <dt><kbd>?</kbd></dt><dd data-i18n="Show these shortcuts">Show these shortcuts</dd>
 </dl>
 </dialog>

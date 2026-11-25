@@ -185,3 +185,84 @@ def test_the_water_menus_island_builds_a_town_on_an_island_with_its_causeway(atl
     page.locator('#city-season').select_option('summer')
     page.wait_for_function(f"{BUILDER}.view.style==='{style}'")
     assert scan(page) == [], format_rows(scan(page))
+
+
+def test_city_builder_inspector_panel_hides_reopens_and_persists(atlas_page):
+    """Right-hand Inspector panel hides via header ×, reopens via map-edge handle or I, survives reload, and keeps map key clear."""
+    page = atlas_page.page
+    base = atlas_page.server.url.rstrip('/')
+    with navigating(atlas_page):
+        page.goto(base + '/city-builder.html')
+    page.wait_for_function(f'!!{BUILDER}')
+
+    # No redundant "City builder" tooltip over top-left title or current rail link.
+    assert not page.locator('.studio-head h1').get_attribute('title')
+    assert not page.locator('.city-rail-hierarchy').get_attribute('title')
+
+    panel = page.locator('#city-inspection-panel')
+    reopen = page.locator('#city-inspection-reopen')
+    close_btn = page.locator('#city-inspection-close')
+
+    # Ensure panel starts open on desktop/laptop (on compact, open it first so the hide flow runs everywhere).
+    if panel.is_hidden():
+        reopen.click()
+    assert panel.is_visible()
+    assert reopen.is_hidden()
+
+    # Hide via the panel's own close button; reopen handle appears on the map edge.
+    close_btn.click()
+    assert panel.is_hidden()
+    assert reopen.is_visible()
+    assert page.locator('#city-inspection-toggle').get_attribute('aria-expanded') == 'false'
+
+    # Hidden choice survives a reload.
+    with navigating(atlas_page):
+        page.reload()
+    page.wait_for_function(f'!!{BUILDER}')
+    assert panel.is_hidden()
+    assert reopen.is_visible()
+
+    # Reopen via the map-edge handle and confirm open state survives a reload.
+    reopen.click()
+    assert panel.is_visible()
+    assert reopen.is_hidden()
+    assert page.locator('#city-inspection-toggle').get_attribute('aria-expanded') == 'true'
+    with navigating(atlas_page):
+        page.reload()
+    page.wait_for_function(f'!!{BUILDER}')
+    assert panel.is_visible()
+    assert reopen.is_hidden()
+
+    # Keyboard shortcut I toggles the panel and appears in the shortcuts dialog.
+    page.locator('#city-view').focus()
+    page.keyboard.press('i')
+    assert panel.is_hidden()
+    assert reopen.is_visible()
+    page.keyboard.press('i')
+    assert panel.is_visible()
+    assert reopen.is_hidden()
+    page.locator('#city-shortcuts-open').click()
+    assert 'Show or hide the Inspector panel' in page.locator('#city-shortcuts').inner_text()
+    page.locator('#city-shortcuts [data-panel-close]').click()
+
+    # Generate a quick city and check that the map key stays clear of the open Inspector panel.
+    if page.locator('#city-settings-panel').is_hidden():
+        page.locator('#city-settings-toggle').click()
+    page.locator('#city-name').fill('Clearport')
+    page.locator('#city-population').fill('1500')
+    page.get_by_role('button', name='Generate city', exact=True).click()
+    status(page, 'Planned ')
+    tiles_settled(page)
+    if panel.is_hidden():
+        reopen.click()
+    page.locator('#city-key-toggle').click()
+    page.wait_for_function(f"{BUILDER}.view.legendKeys.length > 0", timeout=30000)
+    clearance = page.evaluate(f"""(() => {{
+      const v = {BUILDER}.view;
+      const p = document.getElementById('city-inspection-panel').getBoundingClientRect();
+      const h = document.getElementById('city-view').getBoundingClientRect();
+      return {{ rightClearance: v.rightClearance, panelLeft: p.left, viewRight: h.right, panelWidth: p.width }};
+    }})()""")
+    assert clearance['panelWidth'] > 0
+    assert clearance['rightClearance'] >= (clearance['viewRight'] - clearance['panelLeft']), clearance
+    assert scan(page) == [], format_rows(scan(page))

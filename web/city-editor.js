@@ -854,7 +854,7 @@ export const TOOL_KEYS={v:'select',d:'district',f:'fill',a:'arterial',w:'walls',
 /**
  * What a key press asks the builder for, or null. {kind: 'tool', tool} | {kind: 'undo'} |
  * {kind: 'redo'} | {kind: 'delete'} | {kind: 'cancel'} | {kind: 'finish'} | {kind: 'help'} |
- * {kind: 'back'} (remove the last point drawn).
+ * {kind: 'inspector'} | {kind: 'back'} (remove the last point drawn).
  */
 export function shortcutFor(event){
  const key=String(event.key||'');
@@ -867,6 +867,7 @@ export function shortcutFor(event){
  if(key==='Delete')return {kind:'delete'};
  if(key==='Backspace')return {kind:'back'};
  if(key==='?')return {kind:'help'};
+ if(key.toLowerCase()==='i'&&!event.shiftKey)return {kind:'inspector'};
  const tool=TOOL_KEYS[key.toLowerCase()];
  if(tool&&!event.shiftKey)return {kind:'tool',tool};
  return null;

@@ -75,25 +75,69 @@ const state={doc:null,worldId:params.get('world_id')||null,placeId:params.get('s
  dirty:new Set(),wholeDirty:false,
  // The tongue the city's names are in ({id, label, source}); a blank city's families to choose from.
  tongue:null,families:[]};
+const INSPECTOR_KEY='cartovox.cityInspectorOpen';
+function savedInspectorOpen(){
+ try{
+  const raw=localStorage.getItem(INSPECTOR_KEY);
+  if(raw==='true')return true;
+  if(raw==='false')return false;
+ }catch(_error){}
+ return null;
+}
+function rememberInspectorOpen(open){
+ try{localStorage.setItem(INSPECTOR_KEY,String(Boolean(open)));}catch(_error){}
+}
+// The top-left title and current rail link carry no redundant "City builder" tooltip.
+const headingEl=document.querySelector('.studio-head h1');
+if(headingEl)headingEl.title='';
+const currentRail=document.querySelector('.city-rail-hierarchy');
+if(currentRail)currentRail.title='';
+
 const compactPanels=matchMedia('(max-width: 899px)');
 const panelToggles=[node('city-settings-toggle'),node('city-inspection-toggle')];
-function showPanel(toggle,open){
+const inspectReopen=node('city-inspection-reopen');
+const inspectClose=node('city-inspection-close');
+let syncViewClearance=()=>{};
+function showPanel(toggle,open,{remember=false}={}){
  const panel=node(toggle.getAttribute('aria-controls'));
  panel.hidden=!open;
  toggle.setAttribute('aria-expanded',String(open));
+ if(toggle===panelToggles[1]){
+  if(inspectReopen){
+   inspectReopen.hidden=open;
+   inspectReopen.setAttribute('aria-expanded',String(open));
+  }
+  if(remember)rememberInspectorOpen(open);
+  syncViewClearance();
+ }
+}
+function setInspectorOpen(open,{remember=true,moveFocus=false}={}){
+ const toggle=panelToggles[1];
+ if(open&&compactPanels.matches)showPanel(panelToggles[0],false);
+ showPanel(toggle,open,{remember});
+ if(moveFocus)(open?inspectClose:inspectReopen)?.focus?.();
+}
+function toggleInspector(){
+ setInspectorOpen(panelToggles[1].getAttribute('aria-expanded')!=='true',{remember:true});
 }
 for(const toggle of panelToggles){
  toggle.addEventListener('click',()=>{
   const open=toggle.getAttribute('aria-expanded')!=='true';
+  if(toggle===panelToggles[1]){setInspectorOpen(open,{remember:true});return;}
   if(open&&compactPanels.matches){
    for(const other of panelToggles)if(other!==toggle)showPanel(other,false);
   }
   showPanel(toggle,open);
  });
 }
+inspectClose?.addEventListener('click',()=>setInspectorOpen(false,{remember:true,moveFocus:true}));
+inspectReopen?.addEventListener('click',()=>setInspectorOpen(true,{remember:true,moveFocus:true}));
 function fitPanels(){
- showPanel(panelToggles[0],!compactPanels.matches||!state.doc);
- showPanel(panelToggles[1],!compactPanels.matches);
+ const saved=savedInspectorOpen();
+ const inspectOpen=saved!==null?saved:!compactPanels.matches;
+ const settingsOpen=compactPanels.matches?(!state.doc&&!inspectOpen):true;
+ showPanel(panelToggles[0],settingsOpen);
+ showPanel(panelToggles[1],inspectOpen);
 }
 compactPanels.addEventListener('change',fitPanels);
 fitPanels();
@@ -105,6 +149,19 @@ if(state.worldId){
 let engine=new WorkerPool(new URL('./city-worker.js',import.meta.url),{name:'city-engine'});
 const tiles=new WorkerPool(new URL('./city-tile-worker.js',import.meta.url),{name:'city-tiles',size:Math.max(1,Math.min(defaultPoolSize(),4))});
 const view=new CityView(node('city-view'),{pool:tiles,toolsHost:node('city-map-bar')});
+syncViewClearance=()=>{
+ const panel=node('city-inspection-panel'),host=node('city-view');
+ if(!panel||!host||panel.hidden){view.setRightClearance(0);return;}
+ const p=panel.getBoundingClientRect(),h=host.getBoundingClientRect();
+ const overlap=p.width>0&&p.height>0?Math.max(0,h.right-p.left):0;
+ view.setRightClearance(overlap>0?overlap+8:0);
+};
+if(typeof ResizeObserver==='function'){
+ const clearObserver=new ResizeObserver(syncViewClearance);
+ clearObserver.observe(node('city-inspection-panel'));
+ clearObserver.observe(node('city-view'));
+}
+syncViewClearance();
 const history=new CityHistory({onChange:()=>{renderHistory();controls();}});
 const editor=new CityEditor({history,runner:poolRunner(engine),generate:generateCity});
 editor.onProgress=({stage,done,total})=>{if(stage==='fill')status(t('Filling districts: {done} of {total}',{done,total}));};
@@ -1024,6 +1081,7 @@ document.addEventListener('keydown',event=>{
  if(!shortcut)return;
  const tool=tools[editor.tool];
  if(shortcut.kind==='help'){event.preventDefault();node('city-shortcuts').showModal();return;}
+ if(shortcut.kind==='inspector'){event.preventDefault();toggleInspector();return;}
  if(!editor.doc)return;
  if(shortcut.kind==='undo'){event.preventDefault();undo();return;}
  if(shortcut.kind==='redo'){event.preventDefault();redo();return;}
