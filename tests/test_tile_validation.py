@@ -109,8 +109,10 @@ def test_places_in_the_sea_roads_over_water_and_shared_names_warn():
 
 
 def _handle():
+    # The job handle's surface the runners use (world/jobs.py JobHandle).
     seen = {}
     return seen, SimpleNamespace(progress=lambda *a: None, log=lambda *a: None,
+                                 update=lambda **fields: seen.update(fields),
                                  stop_requested=lambda: False,
                                  complete=lambda message, outputs: seen.update(outputs),
                                  fail=lambda exc, message: seen.update(failed=message),
@@ -142,6 +144,8 @@ def test_the_region_job_reports_its_tiles_and_peoples_warnings(monkeypatch):
     seen, handle = _handle()
     rg.run_job(handle, "/nowhere", "r0123456789", "standard", peoples=True)
     assert seen["warnings"] == ["a tile warning", "1 places stand in the sea or a lake"]
+    # The build's pictures go with it.
+    assert seen["live_preview"] is None
 
 
 def test_a_check_that_cannot_run_never_fails_the_build(monkeypatch):
