@@ -112,6 +112,15 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   at the middle of the map's edge, and the map key, compass and city name
   keep clear of it.
 
+- Water and ground you drew in the city builder can be selected again. With
+  the Select tool, click inside a lake, sea, pond, salt flat or filled water,
+  on a river or canal, or on land and hills you added, and the Inspector shows
+  it: make a lake a pond, widen a river, drag it somewhere else, reshape it by
+  its points, or delete it (Delete or Backspace), each change undoable. The
+  Inspector also lists everything you drew under "Ground you drew", so a small
+  pond or land under a district can be picked from there. Works before and
+  after the city is generated.
+
 ## Speed and memory
 
 - A build's Details say where its memory is: the helper processes a big

@@ -98,6 +98,8 @@ LAYOUT = frozenset({
     "test_city_builder_integration_flow.py",
     "test_city_builder_phone_furniture.py",
     "test_city_builder_tools.py",
+    "test_city_builder_water_fill.py",
+    "test_city_builder_water_select.py",
     "test_city_export_flow.py",
     "test_city_oblique_flow.py",
     "test_city_parity_flow.py",

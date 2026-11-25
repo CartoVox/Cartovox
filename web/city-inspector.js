@@ -5,7 +5,7 @@
  * it can be undone.
  */
 import {DISTRICT_TYPES,DISTRICT_TYPE,districtTypeLabel,PATTERNS,ROAD_CLASSES,CROSSINGS,LANDMARK_KINDS,PLAZA_SIZES,TERRAIN_OP,WATER_KINDS,
- fullIntent,featureLocks,authoredDistrictStats,plannedDistrictStats,wallStats,lineLength,ringArea} from './city-editor.js';
+ fullIntent,featureLocks,authoredDistrictStats,plannedDistrictStats,wallStats,lineLength,ringArea,movedTerrainEdit} from './city-editor.js';
 import {ui} from './city-tools-overlay.js';
 // A figure from toFixed in the reader's decimal mark (web/formatting.js).
 const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
@@ -137,27 +137,67 @@ export function createInspector(container,ctx){
   actions(ui.button(t('Delete'),()=>remove('landmarks',item.id,t('Delete a landmark')),{kind:'btn-ghost city-danger'}));
  }
 
+ /* What a terrain edit is called: drawn or filled water by its kind, else its tool. */
+ const waterKind=item=>t(WATER_KINDS.find(k=>k.id===item.kind)?.label||'Lake');
+ const isStanding=item=>item.op==='water'||item.op==='fill';
+ const editName=item=>nameOf(item.id)||(isStanding(item)?waterKind(item):t(TERRAIN_OP[item.op]?.label||'Terrain'));
+
  function terrain(item){
   const op=TERRAIN_OP[item.op];
-  heading(t(op?.label||'Terrain'),t('A change to the ground'));
+  heading(editName(item),isStanding(item)?t(op.label):t('A change to the ground'));
   const rows=[];
   if(item.polygon)rows.push([t('Area'),km2(ringArea(item.polygon))]);
   if(item.line)rows.push([t('Length'),metres(lineLength(item.line))]);
-  if(item.width_m)rows.push([t('Width'),metres(item.width_m)]);
+  if(item.width_m&&item.op!=='river'&&item.op!=='canal')rows.push([t('Width'),metres(item.width_m)]);
   if(item.radius)rows.push([t('Radius'),metres(item.radius)]);
   if(item.amount_m!==undefined)rows.push([item.op==='lower'?t('Depth'):t('Height'),metres(item.amount_m)]);
   if(item.drop_m!==undefined)rows.push([t('Height'),metres(item.drop_m)]);
-  if(item.op==='fill'){
-   rows.push([t('Fill'),item.mode==='flood'?t('Flood from a point'):t('Sea level')]);
-   rows.push([t('Water'),t(WATER_KINDS.find(k=>k.id===item.kind)?.label||'Lake')]);
-  }
+  if(item.op==='fill')rows.push([t('Fill'),item.mode==='flood'?t('Flood from a point'):t('Sea level')]);
   if(item.level_m!==undefined&&item.op!=='fill')rows.push([t('Level'),metres(item.level_m)]);
   if(item.cols)rows.push([t('Image'),t('{cols} × {rows} pixels',{cols:item.cols,rows:item.rows})]);
   figures(rows);
+  // Drawn or filled water can be another kind: a lake becomes a pond, a sea a salt flat.
+  if(isStanding(item))container.append(ui.field(t('Water'),ui.select(WATER_KINDS.map(k=>({id:k.id,label:t(k.label)})),item.kind||'lake',
+   v=>set('terrainEdits',item.id,{kind:v},t('Change the water')))));
   // A fill rises or falls again on the same ground.
   if(item.op==='fill')container.append(ui.field(t('Water height'),ui.number({min:-1000,max:3000,step:.1,value:item.level_m,label:t('Water height'),
    onChange:v=>set('terrainEdits',item.id,{level_m:Math.round(v*10)/10},t('Change the water height'))}),{hint:t('metres')}));
+  if(item.op==='river'||item.op==='canal')container.append(ui.field(t('Width'),ui.number({min:1,max:2000,step:1,value:item.width_m,label:t('Width'),
+   onChange:v=>set('terrainEdits',item.id,{width_m:Math.round(v*10)/10},item.op==='river'?t('Change a river’s width'):t('Change a canal’s width'))}),{hint:t('metres')}));
+  if(movedTerrainEdit(item,0,0))container.append(ui.note(item.polygon||item.line
+   ?t('Drag it on the map to move it, or drag a point to reshape it.')
+   :t('Drag it on the map to move it.')));
   actions(ui.button(t('Delete'),()=>remove('terrainEdits',item.id,t('Delete a terrain change')),{kind:'btn-ghost city-danger'}));
+ }
+
+ /* Every terrain edit the author made, in the order drawn: water too small to click, or
+    under a district, is picked here. Open until the author folds it. */
+ let groundOpen=true;
+ function groundList(intent,sel){
+  const edits=intent.terrainEdits;
+  if(!edits.length)return;
+  const box=document.createElement('details');
+  box.className='city-districts city-ground';box.open=groundOpen;
+  box.addEventListener('toggle',()=>{groundOpen=box.open;});
+  const summary=document.createElement('summary');summary.textContent=t('Ground you drew');
+  const list=document.createElement('ul');list.className='city-district-list';
+  edits.forEach((edit,index)=>{
+   const li=document.createElement('li'),button=document.createElement('button');
+   button.type='button';button.className='city-district-pick';button.dataset.groundEdit=edit.id;
+   button.setAttribute('aria-pressed',String(sel?.kind==='terrainEdits'&&sel.id===edit.id));
+   const name=document.createElement('span');name.textContent=t('{number}. {edit}',{number:index+1,edit:editName(edit)});
+   const meta=document.createElement('small');
+   meta.textContent=isStanding(edit)?t(TERRAIN_OP[edit.op].label):edit.polygon?km2(ringArea(edit.polygon)):edit.line?metres(lineLength(edit.line)):edit.radius?metres(edit.radius):'';
+   button.append(name,meta);
+   button.addEventListener('click',()=>{
+    editor.select({kind:'terrainEdits',id:edit.id});
+    // The Inspector is drawn again for the selection: the keyboard stays on the entry.
+    container.querySelector(`[data-ground-edit="${CSS.escape(edit.id)}"]`)?.focus();
+   });
+   li.append(button);list.append(li);
+  });
+  box.append(summary,list);
+  container.append(box);
  }
 
  function feature(sel,intent){
@@ -184,6 +224,7 @@ export function createInspector(container,ctx){
   if(!doc){container.append(ui.note(t('Open or generate a city to edit it.')));return;}
   if(!sel){
    container.append(ui.note(t('Click anything on the map to see it here: a district, a road, a building, a wall. Pick a tool above to add to the plan.')));
+   groundList(fullIntent(doc.header.intent),null);
    return;
   }
   const header=doc.header,intent=fullIntent(header.intent);
@@ -200,6 +241,7 @@ export function createInspector(container,ctx){
    const ground=ctx.groundAt(sel.point);
    if(ground)figures([[t('Ground'),t('{height} m above the sea',{height:Math.round(ground.height)})],[t('Slope'),t('{grade}%',{grade:decimalText((ground.slope*100).toFixed(1))})],[t('Buildable'),ground.buildable?t('Yes'):t('No')]]);
   }
+  if(sel.kind==='terrainEdits')groundList(intent,sel);
  }
  editor.addEventListener('select',render);
  editor.addEventListener('change',render);

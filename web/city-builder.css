@@ -189,6 +189,11 @@
 .city-ov-terrain-line.is-cliff { stroke-width: 4; stroke-dasharray: 1 4; stroke-linecap: square; }
 .city-ov-locked { stroke-width: 3; stroke-dasharray: 4 3; }
 .city-ov-selected { fill: none; stroke-width: 3; }
+/* A selected terrain edit's ground: clear, held by the pointer; drag it to move it. */
+.city-ov-body { fill: transparent; stroke: none; }
+.city-overlay .city-ov-body { pointer-events: all; }
+.city-overlay path.city-ov-body-line { fill: none; stroke: transparent; stroke-linecap: round; stroke-linejoin: round; vector-effect: none; pointer-events: stroke; }
+.city-overlay .is-movable { cursor: move; }
 .city-ov-handle circle { fill: var(--bg); stroke: var(--focus-ring); stroke-width: 2; }
 .city-ov-handle .city-ov-ring { fill: none; }
 .city-ov-draft { stroke-width: 2; stroke-dasharray: 6 4; }
@@ -210,6 +215,7 @@
 .city-district-list { display: grid; gap: 2px; margin: var(--space-2) 0 0; padding: 0; list-style: none; max-height: 320px; overflow-y: auto; }
 .city-district-pick { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-2); width: 100%; padding: var(--space-1) var(--space-2); border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; color: var(--ink); font: inherit; font-size: var(--text-sm); text-align: left; }
 .city-district-pick:hover { background: var(--bg-hover); }
+.city-district-pick[aria-pressed="true"] { border-color: var(--line); background: var(--bg-hover); }
 .city-district-pick small { color: var(--ink-3); font-family: var(--mono); }
 
 .city-dialog { max-width: min(560px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-panel); color: var(--ink); padding: var(--space-4); }

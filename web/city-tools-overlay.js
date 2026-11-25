@@ -14,7 +14,7 @@
  * be dragged. With a drawing tool the SVG takes the pointer: a tap is the tool's, a drag
  * pans the view (unless the tool draws by dragging, as the lasso does), the wheel zooms.
  */
-import {DISTRICT_TYPE,ROAD_CLASS,LANDMARK_KIND,TERRAIN_OP,fullIntent,featureLocks,districtRing,insideRing,nearestOnLine} from './city-editor.js';
+import {DISTRICT_TYPE,ROAD_CLASS,LANDMARK_KIND,TERRAIN_OP,fullIntent,featureLocks,districtRing,insideRing,nearestOnLine,movedTerrainEdit} from './city-editor.js';
 import {wallOverWater} from './cartovox-city-art-works.js';
 import {openKeyholes} from './cartovox-city-terrain-edit.js';
 
@@ -79,6 +79,7 @@ export class CityOverlay extends EventTarget{
   // The engine's district outlines show while districts are being edited or picked.
   this.svg.classList.toggle('is-districts',this.tool?.id==='district'||this.editor.selection?.kind==='districts');
   for(const layer of Object.values(this.layers))if(layer!==this.layers.draft)layer.replaceChildren();
+  this.layers.selection.removeAttribute('transform');
   this.markers=[];
   if(!header){this.place();return;}
   const intent=fullIntent(header.intent);
@@ -214,6 +215,7 @@ export class CityOverlay extends EventTarget{
   }
   const item=(intent[sel.kind]||[]).find(x=>x.id===sel.id);
   if(!item)return;
+  if(sel.kind==='terrainEdits')this._editBody(item,`terrainEdits:${item.id}`);
   if(sel.kind==='terrainEdits'&&item.op==='fill'){
    for(const ring of this._fillRings(item))outline(ring,true);
    if(item.point)el('circle',{r:16,class:'city-ov-ring'},this._marker(item.point,'city-ov-handle',layer));
@@ -235,9 +237,26 @@ export class CityOverlay extends EventTarget{
     el('circle',{r:6},g);
    });
   }else if(item.point||item.centre){
+   if(item.centre&&item.radius)outline(circleRing(item.centre,item.radius),true);
    const g=this._marker(item.point||item.centre,'city-ov-handle',layer);
    el('circle',{r:16,class:'city-ov-ring'},g);
   }
+ }
+
+ /* A selected terrain edit's ground, under its outline and handles: a click on it keeps
+    it selected and a drag moves it (where it moves), however small the line or wide the
+    water. A river is held across its own width, and a few pixels either side. */
+ _editBody(item,pick){
+  const layer=this.layers.selection,moves=movedTerrainEdit(item,0,0)?' is-movable':'';
+  if(item.op==='fill'){
+   const rings=this._fillRings(item);
+   if(rings.length)el('path',{d:rings.map(ring=>pathOf(ring,true)).join(''),class:'city-ov-body'+moves,'fill-rule':'evenodd','data-pick':pick},layer);
+  }else if(item.polygon)el('path',{d:pathOf(item.polygon,true),class:'city-ov-body'+moves,'data-pick':pick},layer);
+  else if(item.line){
+   const d=pathOf(item.line,false);
+   if(item.width_m)el('path',{d,class:'city-ov-body-line'+moves,'stroke-width':item.width_m,'data-pick':pick},layer);
+   el('path',{d,class:'city-ov-hit'+moves,'data-pick':pick},layer);
+  }else if(item.centre)el('circle',{cx:item.centre[0],cy:item.centre[1],r:item.radius||0,class:'city-ov-body'+moves,'data-pick':pick},layer);
  }
 
  _marker(point,cls,parent){
@@ -346,10 +365,20 @@ export class CityOverlay extends EventTarget{
    this.view.zoomAt(Math.exp(-event.deltaY*unit*k),sx,sy);
   },{passive:false});
  }
- _movable(pick){return /^(plazas|landmarks):/.test(pick);}
+ _movable(pick){
+  if(/^(plazas|landmarks):/.test(pick))return true;
+  // A terrain edit moves once it is selected: a drag across unselected water pans.
+  const sel=this.editor.selection;
+  return sel?.kind==='terrainEdits'&&pick===`terrainEdits:${sel.id}`&&!!movedTerrainEdit(this.editor.selected(),0,0);
+ }
 
  /** Move a dragged marker on screen before the move is kept (no command yet). */
- showMove(target,to){
+ showMove(target,to,from=null){
+  // A selected terrain edit moves whole: its outline, its handles and its ground.
+  if(target.pick?.startsWith('terrainEdits:')&&from){
+   this.layers.selection.setAttribute('transform',`translate(${to[0]-from[0]} ${to[1]-from[1]})`);
+   return;
+  }
   if(target.handle){
    const node=this.svg.querySelector(`[data-handle="${CSS.escape(target.handle)}"]`);
    if(node)node.setAttribute('transform',`translate(${to[0]} ${to[1]}) scale(${this.view.mpp})`);
@@ -399,6 +428,11 @@ export class CityOverlay extends EventTarget{
   const near=nearestOnLine(p,wall.circuit,true);
   return near.distance<=reach?near.point:null;
  }
+}
+
+/* A circle as a ring of 48 points, for a hill's outline. */
+function circleRing(centre,radius){
+ return Array.from({length:48},(_,i)=>[centre[0]+radius*Math.cos(i*Math.PI/24),centre[1]+radius*Math.sin(i*Math.PI/24)]);
 }
 
 function centroid(ring){

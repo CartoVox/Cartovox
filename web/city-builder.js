@@ -30,7 +30,8 @@ import {decodeChunk,parseFeatureId,ringOf} from './cartovox-city-doc.js';
 import {CityView} from './city-view.js';
 import {CityHistory} from './city-history.js';
 import {CityEditor,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,populationFromSlider,sliderFromPopulation,
- fullIntent,cityStats,plannedDistrictStats,districtTypeLabel,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,sketchInput,namesTable,widerGround} from './city-editor.js';
+ fullIntent,cityStats,plannedDistrictStats,districtTypeLabel,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,sketchInput,namesTable,widerGround,
+ terrainEditAt,movedTerrainEdit,WATER_OPS} from './city-editor.js';
 import {CityOverlay} from './city-tools-overlay.js';
 import {createDistrictTool} from './city-tools-district.js';
 import {createArterialTool} from './city-tools-arterial.js';
@@ -285,7 +286,7 @@ const tools={
 };
 const TOOL_NAMES={select:()=>t('Select'),district:()=>t('Districts'),arterial:()=>t('Arterials'),walls:()=>t('Walls'),plaza:()=>t('Squares'),landmark:()=>t('Landmarks'),terrain:()=>t('Terrain')};
 const TOOL_HINTS={
- select:()=>t('Click anything to inspect it. Drag a square, a landmark or a selected point to move it.'),
+ select:()=>t('Click anything to inspect it, drawn water and ground too. Drag a square, a landmark, a selected point or selected ground to move it.'),
 };
 
 function setTool(id){
@@ -420,20 +421,33 @@ function renderHistory(){
 
 view.addEventListener('pick',({detail:{point,feature}})=>{
  if(editor.tool!=='select'||!editor.doc)return;
+ // A street or a building first; then water the author drew (a lake under a block or a
+ // district is still theirs to pick); then the plan's districts; then the land, hills
+ // and other ground they drew. Water the place came with is no edit.
+ const edit=terrainEditAt(point,editor.doc.header.intent,{field:groundField(),reach:8*view.mpp});
+ const ground=edit?{kind:'terrainEdits',id:edit.id,point}:null;
+ if(feature&&(feature.cls==='streets'||feature.cls==='buildings')){editor.select({kind:'feature',id:feature.id,point});return;}
+ if(ground&&WATER_OPS.has(edit.op)){editor.select(ground);return;}
  if(feature){editor.select({kind:'feature',id:feature.id,point});return;}
  const district=overlay.districtAt(point);
- editor.select(district?{...district,point}:null);
+ editor.select(district?{...district,point}:ground);
 });
 overlay.addEventListener('choose',({detail:{pick,point}})=>{
  const at=pick.indexOf(':');
  editor.select({kind:pick.slice(0,at),id:pick.slice(at+1),point});
 });
-overlay.addEventListener('moving',({detail:{target,to}})=>overlay.showMove(target,to));
-overlay.addEventListener('moved',({detail:{target,to}})=>{
+overlay.addEventListener('moving',({detail:{target,from,to}})=>overlay.showMove(target,to,from));
+overlay.addEventListener('moved',({detail:{target,from,to}})=>{
  const rounded=[Math.round(to[0]*10)/10,Math.round(to[1]*10)/10];
  if(target.pick){
   const at=target.pick.indexOf(':'),collection=target.pick.slice(0,at),id=target.pick.slice(at+1);
-  if(collection==='terrainEdits'){runCommand({type:'intent.set',collection,id,changes:{centre:rounded}},t('Move a point'));return;}
+  if(collection==='terrainEdits'){
+   // The whole edit moves by the drag: a shape, a line, a hill, a flood's point.
+   const changes=movedTerrainEdit(fullIntent(editor.doc.header.intent).terrainEdits.find(x=>x.id===id),to[0]-from[0],to[1]-from[1]);
+   if(changes)runCommand({type:'intent.set',collection,id,changes},t('Move a terrain change'));
+   else overlay.draw();
+   return;
+  }
   runCommand({type:'intent.set',collection,id,changes:{point:rounded}},collection==='plazas'?t('Move a square'):t('Move a landmark'));
   return;
  }
@@ -1108,6 +1122,8 @@ document.addEventListener('keydown',event=>{
  }
  if(shortcut.kind==='finish'&&tool?.finish){event.preventDefault();tool.finish();overlay.drawDraft();return;}
  if(shortcut.kind==='back'&&tool?.back){event.preventDefault();tool.back();overlay.drawDraft();return;}
+ // With nothing being drawn, Backspace deletes what is selected, as Delete does.
+ if(shortcut.kind==='back'&&editor.tool==='select'){event.preventDefault();deleteSelection();return;}
  if(shortcut.kind==='cancel'){
   if(tool?.cancel?.()){overlay.drawDraft();return;}
   if(editor.tool!=='select'){setTool('select');return;}

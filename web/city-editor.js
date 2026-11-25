@@ -255,6 +255,54 @@ export function snapPoint(p,header,reachM,{skip=null}={}){
  return {point:p,kind:null};
 }
 
+/* ---- the author's ground, picked on the map ------------------------------ */
+
+/** Terrain edits that put water on the map. The Select tool picks them before a district
+    over them; drawn land, hills and the rest only where no district is. */
+export const WATER_OPS=new Set(['water','fill','river','canal']);
+
+/* Whether a terrain edit covers p. A fill covers the bodies it made on `field` (by its
+   id); a line covers `reach` metres either side, or its own half width when wider. A
+   heightmap covers its whole sheet, so it is picked from the Inspector's list only. */
+function editCovers(edit,p,field,reach){
+ if(edit.op==='fill'){
+  if(!field)return false;
+  const own=b=>b.polygon&&(b.id===edit.id||String(b.id).startsWith(edit.id+'.'));
+  return [...(field.water||[]),...(field.salt||[])].some(b=>own(b)&&insideRing(p,b.polygon));
+ }
+ if(Array.isArray(edit.polygon)&&edit.polygon.length>=3)return insideRing(p,edit.polygon);
+ if(Array.isArray(edit.line)&&edit.line.length>=2){
+  const half=edit.width_m?edit.width_m/2:(edit.op==='ridge'||edit.op==='valley')?edit.radius||0:0;
+  return nearestOnLine(p,edit.line).distance<=Math.max(reach,half);
+ }
+ if(Array.isArray(edit.centre))return Math.hypot(p[0]-edit.centre[0],p[1]-edit.centre[1])<=(edit.radius||0);
+ return false;
+}
+
+/**
+ * The author's terrain edit under a frame point, or null: the latest drawn wins where
+ * edits overlap, as it lies on top of the ground. Water the world gave the place or the
+ * engine made is no edit and is never returned. field: the ground (a fill's water is
+ * where its ground put it); reach: metres a line is picked within.
+ */
+export function terrainEditAt(p,intent,{field=null,reach=0}={}){
+ const edits=fullIntent(intent).terrainEdits;
+ for(let i=edits.length-1;i>=0;i--)if(editCovers(edits[i],p,field,reach))return edits[i];
+ return null;
+}
+
+/** The changes that move a terrain edit by (dx, dy) metres, or null for one that does not
+    move (a fill to a sea level, a heightmap). A flood fill moves the point it rises from. */
+export function movedTerrainEdit(item,dx,dy){
+ if(!item)return null;
+ const shift=p=>round1([p[0]+dx,p[1]+dy]);
+ if(Array.isArray(item.polygon))return {polygon:item.polygon.map(shift)};
+ if(Array.isArray(item.line))return {line:item.line.map(shift)};
+ if(Array.isArray(item.centre))return {centre:shift(item.centre)};
+ if(item.op==='fill'&&item.mode==='flood'&&Array.isArray(item.point))return {point:shift(item.point)};
+ return null;
+}
+
 /* ---- the intent and its commands ---------------------------------------- */
 
 export const COLLECTIONS=['districts','arterials','walls','plazas','landmarks','eras','terrainEdits'];

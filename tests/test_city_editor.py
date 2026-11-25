@@ -299,3 +299,70 @@ out({patch:filled.patch.terrain,sea:sea.length,kind:sea[0]?.kind,island:filled.d
     assert result['patch'] and result['sea'] == 1 and result['kind'] == 'sea' and not result['island']
     assert result['changed'] and result['undone'] and result['water'] and result['edits'] == 1
     assert result['placed'] > 1500 and result['builtSea'] >= 1
+
+
+# Drawn ground on a sketch: a lake with an island in it, a river, a hill, a valley
+# flooded from a point.
+GROUND = EDITOR + """
+const recipe={version:1,engine:'auto',seed:5,settlement:{name:'Holm',population:3000}};
+let sheet=editor.sketchCity(recipe);
+const sq=(cx,cy,r)=>[[cx-r,cy-r],[cx+r,cy-r],[cx+r,cy+r],[cx-r,cy+r]];
+const add=async item=>{sheet=(await editor.applyCommand(sheet,{type:'intent.add',collection:'terrainEdits',item})).doc;};
+await add({id:'t1',op:'water',kind:'lake',polygon:sq(0,0,400)});
+await add({id:'t2',op:'land',polygon:sq(0,0,100)});
+await add({id:'t3',op:'river',width_m:40,line:[[-900,600],[900,600]]});
+await add({id:'t4',op:'raise',centre:[700,-700],radius:150,amount_m:20});
+await add({id:'t5',op:'lower',centre:[-600,-600],radius:200,amount_m:20});
+await add({id:'t6',op:'fill',mode:'flood',point:[-600,-600],level_m:-5,kind:'pond'});
+const at=(d,p,reach=5)=>editor.terrainEditAt(p,d.header.intent,{field:d.terrain,reach})?.id??null;
+"""
+
+
+def test_drawn_ground_is_picked_where_it_lies_latest_first():
+    result = run(GROUND + """
+// Water the place came with, or the engine made, is no edit: a fill only owns its own bodies.
+const world={water:[{id:'lake-of-the-world',kind:'lake',polygon:sq(600,600,150)}],salt:[]};
+const fillOnly={terrainEdits:[{id:'t9',op:'fill',mode:'sea',level_m:5}]};
+out({lake:at(sheet,[300,300]),island:at(sheet,[0,0]),river:at(sheet,[0,615]),riverEdge:at(sheet,[0,618]),off:at(sheet,[0,630]),
+ reach:at(sheet,[0,628],30),hill:at(sheet,[700,-600]),fill:at(sheet,[-600,-600]),valleyRim:at(sheet,[-600,-420]),
+ nothing:at(sheet,[900,-200]),world:editor.terrainEditAt([600,600],fillOnly,{field:world}),
+ noField:editor.terrainEditAt([-600,-600],sheet.header.intent,{field:null})?.id,
+ water:editor.WATER_OPS.has('water')&&editor.WATER_OPS.has('fill')&&editor.WATER_OPS.has('river')&&!editor.WATER_OPS.has('land')});
+""")
+    # The island drawn after the lake lies on it; the flood in the valley over the valley.
+    assert result == {'lake': 't1', 'island': 't2', 'river': 't3', 'riverEdge': 't3', 'off': None, 'reach': 't3',
+                      'hill': 't4', 'fill': 't6', 'valleyRim': 't5', 'nothing': None, 'world': None,
+                      'noField': 't5', 'water': True}, result
+
+
+def test_drawn_water_moves_changes_kind_and_deletes_with_exact_undo():
+    result = run(GROUND + """
+const intentOf=d=>editor.fullIntent(d.header.intent).terrainEdits;
+const lake=intentOf(sheet).find(e=>e.id==='t1');
+const state=d=>canon(d.header)+canon([...d.terrain.height])+canon(d.terrainFiles.water);
+const start=state(sheet);
+const steps={};
+// Moved 50 m east and 20 m north: one terrain edit, its ground replanned.
+const moved=await editor.applyCommand(sheet,{type:'intent.set',collection:'terrainEdits',id:'t1',changes:editor.movedTerrainEdit(lake,50,-20)});
+steps.move={patch:moved.patch.terrain,there:at(moved.doc,[430,0]),before:at(sheet,[430,0]),
+ wet:moved.doc.terrain.isWet([430,0]),undone:state((await editor.applyCommand(moved.doc,moved.inverse)).doc)===start};
+const pond=await editor.applyCommand(sheet,{type:'intent.set',collection:'terrainEdits',id:'t1',changes:{kind:'pond'}});
+steps.kind={kind:pond.doc.terrainFiles.water.bodies.find(b=>b.id==='t1')?.kind,
+ undone:state((await editor.applyCommand(pond.doc,pond.inverse)).doc)===start};
+const river=await editor.applyCommand(sheet,{type:'intent.set',collection:'terrainEdits',id:'t3',changes:{width_m:80}});
+steps.width={wide:at(river.doc,[0,635]),narrow:at(sheet,[0,635]),undone:state((await editor.applyCommand(river.doc,river.inverse)).doc)===start};
+const gone=await editor.applyCommand(sheet,{type:'intent.remove',collection:'terrainEdits',id:'t1'});
+steps.remove={left:intentOf(gone.doc).length,there:at(gone.doc,[300,300]),dry:!gone.doc.terrain.isWet([300,300]),
+ undone:state((await editor.applyCommand(gone.doc,gone.inverse)).doc)===start};
+const of=id=>intentOf(sheet).find(e=>e.id===id);
+steps.moves={hill:editor.movedTerrainEdit(of('t4'),10,5),flood:editor.movedTerrainEdit(of('t6'),10,5),
+ sea:editor.movedTerrainEdit({id:'t9',op:'fill',mode:'sea',level_m:5},10,5),river:editor.movedTerrainEdit(of('t3'),1,1).line};
+out(steps);
+""")
+    assert result['move'] == {'patch': True, 'there': 't1', 'before': None, 'wet': True, 'undone': True}, result['move']
+    assert result['kind'] == {'kind': 'pond', 'undone': True}, result['kind']
+    assert result['width'] == {'wide': 't3', 'narrow': None, 'undone': True}, result['width']
+    assert result['remove'] == {'left': 5, 'there': None, 'dry': True, 'undone': True}, result['remove']
+    moves = result['moves']
+    assert moves['hill'] == {'centre': [710, -695]} and moves['flood'] == {'point': [-590, -595]}
+    assert moves['sea'] is None and moves['river'] == [[-899, 601], [901, 601]]
