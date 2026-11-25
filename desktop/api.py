@@ -274,6 +274,8 @@ class DesktopApi:
                 return updater.set_automatic(automatic)
             if action in {"later", "skip"}:
                 return updater.dismiss(skip=action == "skip")
+            if action == "unskip":
+                return updater.unskip()
             if action == "download":
                 return updater.begin_download()
             if action == "cancel":

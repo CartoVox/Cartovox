@@ -49,6 +49,9 @@ class DesktopUpdates:
         loaded = read_json(self.folder / "preferences.json", {}) or {}
         self.prefs = loaded if isinstance(loaded, dict) else {}
         self.release = None
+        # The release the author skipped this session, so Install it anyway
+        # needs no second check.
+        self.skipped_release = None
         self.archive = None
         self.phase = "idle"
         self.download_blocked = False
@@ -72,6 +75,15 @@ class DesktopUpdates:
         return (self.release is not None and self.asset_key in {"macos-arm64-update", "windows-x64"}
                 and version_parts(self.version) >= version_parts(self.release.minimum_version))
 
+    @property
+    def skipped(self):
+        """The version the author skipped, while it is still newer than this one."""
+        version = self.prefs.get("skipped")
+        try:
+            return version if version_parts(version) > version_parts(self.version) else None
+        except UpdateError:
+            return None
+
     def snapshot(self):
         with self.lock:
             release = self.release
@@ -82,18 +94,23 @@ class DesktopUpdates:
                 "version": release.version if release else None,
                 "received": self.received, "size": asset.size if asset else 0,
                 "can_restart": self.can_restart, "message": self.message.message() if self.message else None,
-                "downloaded": self.archive is not None,
+                "downloaded": self.archive is not None, "skipped": self.skipped,
                 "can_download": not self.download_blocked and (
                     self.asset_key not in {"macos-arm64-update", "windows-x64"} or self.can_restart),
             }
 
-    def _save(self, **changes):
+    def _save(self, drop=(), **changes):
         self.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         if self.folder.is_symlink():
             raise OSError("The updates directory is a symbolic link")
-        updated = {**self.prefs, **changes}
+        updated = {key: value for key, value in {**self.prefs, **changes}.items() if key not in drop}
         atomic_write_json(self.folder / "preferences.json", updated)
         self.prefs = updated
+
+    def _forget_skip(self):
+        self.skipped_release = None
+        if "skipped" in self.prefs:
+            self._save(drop={"skipped"})
 
     def set_automatic(self, enabled):
         with self.lock:
@@ -109,6 +126,10 @@ class DesktopUpdates:
             recent = (type(last) in {int, float} and math.isfinite(last) and 0 <= now - last < CHECK_INTERVAL)
             if not manual and (not self.automatic or recent):
                 return self.snapshot()
+            # A check the author asks for is them asking for the skipped
+            # version again too.
+            if manual:
+                self._forget_skip()
             self._save(checked_at=now)
             self.release = self.archive = None
             self.download_blocked = False
@@ -136,6 +157,9 @@ class DesktopUpdates:
         with self.lock:
             if manual or self.automatic:
                 self.phase, self.release, self.message = phase, release, message
+                # A newer release than the skipped one comes with no skip.
+                if release is not None and self.prefs.get("skipped") not in (None, release.version):
+                    self._forget_skip()
             else:
                 self.phase = "idle"
 
@@ -144,10 +168,27 @@ class DesktopUpdates:
             if self.release and self.phase in {"offer", "error", "ready"}:
                 if skip:
                     self._save(skipped=self.release.version)
+                    self.skipped_release = self.release
                 self.phase = "idle"
                 self.release = self.archive = None
                 self.message = None
             return self.snapshot()
+
+    def unskip(self):
+        """Stop skipping: offer the skipped version again, from this
+        session's copy when there is one, otherwise from a fresh check."""
+        with self.lock:
+            if self.skipped is None:
+                return self.snapshot()
+            held = self.skipped_release
+            if self.phase in {"checking", "waiting", "downloading", "saving", "closing"}:
+                return self.snapshot()
+            if held is not None and held.version == self.prefs.get("skipped"):
+                self._forget_skip()
+                self.release, self.archive, self.message = held, None, None
+                self.phase, self.manual = "offer", True
+                return self.snapshot()
+        return self.check(manual=True)
 
     def cancel_waiting(self):
         with self.lock:

@@ -232,7 +232,7 @@ def test_dashboard_support_is_native_only_and_first_run_aware():
 def test_source_bridge_does_not_check_or_install_updates(tmp_path):
     api = DesktopApi(make_session(tmp_path), path_opener=lambda _path: None)
     assert api.update_status() == {"available": False}
-    for action in ("check", "download", "restart", "notes", "reveal"):
+    for action in ("check", "download", "restart", "notes", "reveal", "skip", "unskip"):
         assert api.update_action(action) == {"available": False}
     assert not (tmp_path / "updates").exists()
 

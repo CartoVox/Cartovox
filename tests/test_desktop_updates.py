@@ -184,6 +184,62 @@ def test_auto_preference_daily_limit_skip_and_missing_connection(tmp_path, monke
     assert len(reads) == 3
 
 
+def test_a_skipped_version_can_be_found_and_installed_again(tmp_path, monkeypatch, announcement):
+    """A Skip pressed by accident is never final: Settings keeps saying which
+    version was skipped, Stop skipping offers it again (with or without a
+    fresh check), a manual check clears the skip, and a newer release
+    arrives with no skip carried over."""
+    source, wire, key, files = announcement
+    release = verify_manifest(wire, source, key)
+    reads = []
+    monkeypatch.setattr(updates, "read_release", lambda _: reads.append(1) or release)
+    updater = updates.DesktopUpdates(tmp_path, idle=lambda: True, asset_key="windows-x64")
+    updater.check()
+    wait_for_phase(updater, "offer")
+    skipped = updater.dismiss(skip=True)
+    assert skipped["phase"] == "idle" and skipped["version"] is None
+    assert skipped["skipped"] == NEXT_VERSION
+
+    # This session still holds the release: Stop skipping offers it at once.
+    again = updater.unskip()
+    assert again["phase"] == "offer" and again["version"] == NEXT_VERSION
+    assert again["skipped"] is None and len(reads) == 1
+    assert "skipped" not in json.loads((tmp_path / "updates" / "preferences.json").read_text())
+
+    # After a restart the skip is read from the preferences, and Stop
+    # skipping checks again for the release.
+    updater.dismiss(skip=True)
+    updater = updates.DesktopUpdates(tmp_path, idle=lambda: True, asset_key="windows-x64")
+    assert updater.snapshot()["skipped"] == NEXT_VERSION
+    updater.unskip()
+    assert wait_for_phase(updater, "offer")["version"] == NEXT_VERSION
+    assert updater.snapshot()["skipped"] is None and len(reads) == 2
+
+    # Check for updates is the author asking: the skip goes.
+    updater.dismiss(skip=True)
+    updater.check(manual=True)
+    assert wait_for_phase(updater, "offer")["skipped"] is None
+    assert "skipped" not in updater.prefs
+
+    # A newer release than the skipped one carries no skip.
+    updater.dismiss(skip=True)
+    signer = Ed25519PrivateKey.generate()
+    later = f"{_major}.{_minor}.{_patch + 2}"
+    newer = verify_manifest(sign_release(later, APP_VERSION, "2026-11-22", files, signer, source),
+                            source, signer.public_key().public_bytes_raw())
+    monkeypatch.setattr(updates, "read_release", lambda _: newer)
+    updater.prefs["checked_at"] = 0
+    updater.check()
+    assert wait_for_phase(updater, "offer")["version"] == later
+    assert updater.snapshot()["skipped"] is None and "skipped" not in updater.prefs
+
+    # A skip of a version this app already runs, or garbage, says nothing.
+    updater.prefs["skipped"] = APP_VERSION
+    assert updater.snapshot()["skipped"] is None
+    updater.prefs["skipped"] = "soon"
+    assert updater.snapshot()["skipped"] is None
+
+
 def test_verified_download_waits_until_work_finishes_and_rechecks_before_restart(tmp_path, monkeypatch, announcement):
     source, wire, key, files = announcement
     release = verify_manifest(wire, source, key)
