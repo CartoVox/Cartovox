@@ -10,6 +10,8 @@ straight stroke over the sky. Every drawn step must now stay on the world.
 from __future__ import annotations
 
 import json
+import math
+import re
 import shutil
 import subprocess
 import textwrap
@@ -170,9 +172,9 @@ def test_a_turned_icosahedron_is_parted_at_its_own_cuts():
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_the_browser_lens_parts_lines_at_the_same_cuts():
-    # Nudged off the faces' edges, where the two lenses break a tie between
-    # faces each its own way (both draw such a point where they say it is).
-    lines = [(line[::4] + (0.0007, 0.0003)).tolist() for line in _lines()]
+    # Not nudged off the faces' edges: the meridians on the folds and the
+    # date line are on them, and both lenses break those ties alike.
+    lines = [line[::4].tolist() for line in _lines()]
     script = textwrap.dedent(f"""
       const projection = require({json.dumps((ROOT / 'web' / 'map-projection.js').as_posix())});
       const lines = {json.dumps(lines)};
@@ -199,3 +201,126 @@ def test_the_browser_lens_parts_lines_at_the_same_cuts():
     assert before["lon"] == pytest.approx(72.0, abs=1e-5)
     assert after["lon"] == pytest.approx(72.0, abs=1e-5)
     assert found["plain"] is False
+
+
+def _turned_id():
+    from world.icosahedral import turn_id, _rotation
+    pole = np.array([0.3, 0.4, 0.866])
+    return turn_id(_rotation(pole / np.linalg.norm(pole), 0.7))
+
+
+def _arc(a, b, count=17):
+    """Points (unit vectors) along the great-circle arc from a to b."""
+    t = np.linspace(0.0, 1.0, count)[:, None]
+    angle = math.acos(float(np.clip(a @ b, -1.0, 1.0)))
+    return (np.sin((1.0 - t) * angle) * a + np.sin(t * angle) * b) / math.sin(angle)
+
+
+def _edge_points(projection):
+    """Points in degrees exactly on the faces' edges and corners: along every
+    edge of every face, the date line from both sides, the fold and notch
+    meridians, the equator, the icosahedron's ring latitudes and the poles."""
+    from world.icosahedral import RING_LAT, degrees
+    solid = polyhedral_shape(projection)
+    arcs = []
+    for face in solid.faces:
+        if hasattr(face, "corners"):
+            corners = solid.unturn(face.corners)
+        else:
+            corners = np.asarray(face.vertices)
+        for k in range(len(corners)):
+            arcs.append(_arc(corners[k], corners[(k + 1) % len(corners)]))
+    lon, lat = degrees(np.concatenate(arcs))
+    points = list(zip(lon.tolist(), lat.tolist()))
+    latitudes = np.linspace(-90.0, 90.0, 61).tolist()
+    # The date line (both of its names), the butterflies' folds and notches
+    # on the octants' meridians and their middles, and the icosahedron's
+    # folds: the top row's at -144° + 72°k, the bottom row's at -180° + 72°k.
+    meridians = {-180.0, 180.0, *(45.0 * k for k in range(-4, 4)),
+                 *(-144.0 + 72.0 * k for k in range(5)), *(-180.0 + 72.0 * k for k in range(5))}
+    for meridian in sorted(meridians):
+        points += [(meridian, value) for value in latitudes]
+    longitudes = np.linspace(-180.0, 180.0, 121).tolist()
+    for parallel in (0.0, RING_LAT, -RING_LAT, 90.0, -90.0):
+        points += [(value, parallel) for value in longitudes]
+    # The middle band's edges cross the equator every 36°.
+    points += [(-162.0 + 36.0 * k, 0.0) for k in range(10)]
+    return points
+
+
+def _browser_faces(points_by_id):
+    script = textwrap.dedent(f"""
+      const projection = require({json.dumps((ROOT / 'web' / 'map-projection.js').as_posix())});
+      const data = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+      const out = {{}};
+      for (const id of Object.keys(data)) {{
+        out[id] = data[id].map(([lon, lat]) => {{
+          const at = projection.toFraction(id, lon, lat);
+          return [projection.faceOf(id, lon, lat), at.x, at.y];
+        }});
+      }}
+      process.stdout.write(JSON.stringify(out));
+    """)
+    result = subprocess.run([NODE, "-e", script], input=json.dumps(points_by_id),
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_point_on_an_edge_lands_on_the_same_face_in_both_lenses():
+    ids = list(INTERRUPTED) + [_turned_id()]
+    points = {projection: _edge_points(projection) for projection in ids}
+    browser = _browser_faces(points)
+    for projection in ids:
+        degrees = np.asarray(points[projection])
+        found = np.asarray(browser[projection], dtype=float)
+        solid = polyhedral_shape(projection)
+        faces = solid.face_index((degrees[:, 0] + 180.0) % 360.0 - 180.0, degrees[:, 1])
+        assert (faces >= 0).all(), projection
+        assert (faces == found[:, 0]).all(), (projection, degrees[faces != found[:, 0]][:5])
+        fx, fy = forward_fraction(projection, degrees[:, 0], degrees[:, 1])
+        assert np.abs(fx - found[:, 1]).max() < 1e-9, projection
+        assert np.abs(fy - found[:, 2]).max() < 1e-9, projection
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_tie_between_faces_goes_to_the_lowest_numbered_face():
+    from world.icosahedral import RING_LAT
+    cases = {
+        # The date line on the icosahedron's bottom row: faces 15 and 19,
+        # which sit at the two ends of the sheet.
+        "icosahedron": [(-180.0, -60.0), (180.0, -60.0), (0.0, 90.0), (0.0, -90.0),
+                        (-144.0, RING_LAT), (-144.0, 60.0)],
+        # The date line on Cahill's northern lobes, and the North Pole where
+        # four faces meet.
+        "cahill": [(180.0, 30.0), (-180.0, 30.0), (0.0, 90.0), (90.0, 0.0)],
+        "waterman": [(180.0, 30.0), (-180.0, -30.0), (0.0, 90.0), (0.0, -90.0)],
+    }
+    browser = _browser_faces(cases)
+    for projection, points in cases.items():
+        solid = polyhedral_shape(projection)
+        degrees = np.asarray(points)
+        faces = solid.face_index((degrees[:, 0] + 180.0) % 360.0 - 180.0, degrees[:, 1])
+        assert faces.tolist() == [int(row[0]) for row in browser[projection]], projection
+        # Each point is on every face that claims it within the tie, and the
+        # lowest of those is the one chosen.
+        unit = np.stack([np.cos(np.radians(degrees[:, 1])) * np.cos(np.radians(degrees[:, 0])),
+                         np.cos(np.radians(degrees[:, 1])) * np.sin(np.radians(degrees[:, 0])),
+                         np.sin(np.radians(degrees[:, 1]))], axis=1)
+        if projection == "icosahedron":
+            closeness = unit @ solid.centres.T
+            claims = closeness >= closeness.max(axis=1, keepdims=True) - 1e-9
+        else:
+            claims = np.stack([face.contains(unit) for face in solid.faces], axis=1)
+        assert (claims.sum(axis=1) >= 2).all(), projection
+        assert faces.tolist() == np.argmax(claims, axis=1).tolist(), projection
+    assert browser["icosahedron"][0][0] == browser["icosahedron"][1][0] == 15
+    assert browser["icosahedron"][2][0] == 0
+
+
+def test_both_lenses_name_the_same_tie():
+    from world.polyhedral import FACE_TIE
+    source = (ROOT / "web" / "map-projection.js").read_text(encoding="utf-8")
+    found = re.search(r"const FACE_TIE = ([0-9.e+-]+);", source)
+    assert found and float(found.group(1)) == FACE_TIE

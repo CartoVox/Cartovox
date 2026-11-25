@@ -68,6 +68,11 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   itself. Keyboard focus on the map's buttons has its own ring, so it no
   longer looks like an open panel.
 
+- On the Polyhedral World map, pole up or turned for fewest cuts, a pin,
+  label, town or note lying exactly on an edge between two triangles (the
+  date line, a fold meridian, a pole) now sits on the same triangle in the
+  live map as in the map tiles and exports.
+
 ## Saving, updating and the Library
 
 - Disc, flat and region worlds now show their whole map, centred and uncropped,

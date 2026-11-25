@@ -127,6 +127,13 @@
   const BUTTERFLY_PARENTS = [-1, 0, 0, 1, 0, 1, 4, 5];
   const WATERMAN_NEAR = 3 / Math.sqrt(10);
   const WATERMAN_FAR = 1 / Math.sqrt(10);
+  /* The tie rule every polyhedral sheet chooses a face by, here and in
+     world/polyhedral.py (FACE_TIE): a point within this much of a face (its
+     edge planes, or for the icosahedron its centre's lead over the nearest
+     centre) is on it, and of the faces a point is on -- along an edge, at a
+     corner, at a pole -- the lowest-numbered one draws it. On a cut edge the
+     two faces sit apart on the sheet, so both lenses must break the tie alike. */
+  const FACE_TIE = 1e-9;
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const unit = v => { const n = Math.hypot(v[0], v[1], v[2]); return [v[0] / n, v[1] / n, v[2] / n]; };
@@ -158,7 +165,7 @@
     face.plane = p => { const depth = dot(p, centre); return [dot(p, e1) / depth, dot(p, e2) / depth]; };
     face.place = uv => cadd(cmul(face.scale, uv), face.shift);
     face.unplace = xy => cdiv(csub(xy, face.shift), face.scale);
-    face.contains = p => dot(p, centre) > 0 && normals.every(n => dot(n, p) >= -1e-9);
+    face.contains = p => dot(p, centre) > 0 && normals.every(n => dot(n, p) >= -FACE_TIE);
     return face;
   }
 
@@ -256,10 +263,14 @@
     return positive || negative;
   }
 
+  /* The butterfly face a unit vector is drawn on (FACE_TIE): the
+     lowest-numbered that holds it, -1 for none. */
+  const butterflyFace = (shape, p) => shape.faces.findIndex(f => f.contains(p));
+
   function butterflyForward(id, lonDeg, latDeg) {
     const shape = butterfly(id);
     const p = cartesianOf(lonDeg, latDeg);
-    const face = shape.faces.find(f => f.contains(p)) || shape.faces[0];
+    const face = shape.faces[Math.max(0, butterflyFace(shape, p))];
     const [x, y] = face.place(face.plane(p));
     return { x: (x - shape.xMin) / (shape.xMax - shape.xMin), y: (shape.yMax - y) / (shape.yMax - shape.yMin) };
   }
@@ -369,15 +380,19 @@
     return add(scaled(face.centre, Math.cos(z)), scaled(direction, Math.sin(z)));
   }
 
+  /* The icosahedron face a (turned) unit vector is drawn on: the nearest
+     centre, ties within FACE_TIE of it to the lowest number
+     (world/icosahedral.py face_of). */
+  function icoFace(p) {
+    const closeness = icosahedron().faces.map(face => dot(p, face.centre));
+    const best = Math.max(...closeness);
+    return closeness.findIndex(d => d >= best - FACE_TIE);
+  }
+
   function icoForward(lonDeg, latDeg, rotation = null) {
     const { faces } = icosahedron();
     const p = rotation ? turnPoint(rotation, cartesianOf(lonDeg, latDeg)) : cartesianOf(lonDeg, latDeg);
-    let face = faces[0];
-    let best = -Infinity;
-    for (const candidate of faces) {
-      const d = dot(p, candidate.centre);
-      if (d > best + 1e-15) { best = d; face = candidate; }
-    }
+    const face = faces[icoFace(p)];
     const [x, y] = cadd(cmul(face.scale, icoFlat(face, p)), face.shift);
     return { x: (x - ICO_LEFT) / (ICO_RIGHT - ICO_LEFT), y: (ICO_TOP - y) / ICO_TOP };
   }
@@ -401,19 +416,10 @@
     // line itself) is given the face it is drawn on.
     const lon = ((Number(lonDeg) + 180) % 360 + 360) % 360 - 180;
     const p = cartesianOf(lon, Math.max(-90, Math.min(90, Number(latDeg))));
-    if (projection === 'cahill' || projection === 'waterman') {
-      return butterfly(projection).faces.findIndex(f => f.contains(p));
-    }
+    if (projection === 'cahill' || projection === 'waterman') return butterflyFace(butterfly(projection), p);
     if (projection !== 'icosahedron') return -1;
     const rotation = isTurned(id) ? rotationOf(id) : null;
-    const q = rotation ? turnPoint(rotation, p) : p;
-    let index = 0;
-    let best = -Infinity;
-    icosahedron().faces.forEach((face, k) => {
-      const d = dot(q, face.centre);
-      if (d > best + 1e-15) { best = d; index = k; }
-    });
-    return index;
+    return icoFace(rotation ? turnPoint(rotation, p) : p);
   }
 
   /* Which faces meet along an edge on the sheet: two faces whose outlines

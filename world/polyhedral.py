@@ -38,7 +38,14 @@ OCTAHEDRON_FACES = ((0, 2, 1), (0, 3, 2), (5, 1, 2), (5, 2, 3), (0, 1, 4), (0, 4
 BUTTERFLY_PARENTS = (-1, 0, 0, 1, 0, 1, 4, 5)
 #: Where Waterman cuts each edge: 3/sqrt(10) of one end, 1/sqrt(10) of the other.
 WATERMAN_NEAR, WATERMAN_FAR = 3.0 / math.sqrt(10.0), 1.0 / math.sqrt(10.0)
-EPSILON = 1e-9
+#: The tie rule every polyhedral sheet chooses a face by, here and in
+#: web/map-projection.js (FACE_TIE): a point within this much of a face (its
+#: edge planes, or for the icosahedron its centre's lead over the nearest
+#: centre) is on it, and of the faces a point is on -- along an edge, at a
+#: corner, at a pole -- the lowest-numbered one draws it. On a cut edge the
+#: two faces sit apart on the sheet, so both lenses must break the tie alike.
+FACE_TIE = 1e-9
+EPSILON = FACE_TIE
 
 
 def cartesian(lon_deg: float, lat_deg: float) -> np.ndarray:
@@ -178,28 +185,31 @@ class Butterfly:
         lat = np.radians(np.asarray(lat_deg, dtype=np.float64)).ravel()
         return np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=1)
 
-    def face_index(self, lon_deg, lat_deg) -> np.ndarray:
-        """The face each point is drawn on: the first that holds it, as in
-        :meth:`forward` (-1 for none, which the edge tolerance never leaves)."""
-        points = self._points(lon_deg, lat_deg)
+    def face_of(self, points: np.ndarray) -> np.ndarray:
+        """The face each unit vector is drawn on, by :data:`FACE_TIE`: the
+        lowest-numbered face that holds it (-1 for none, which the edge
+        tolerance never leaves)."""
         index = np.full(points.shape[0], -1, dtype=np.int64)
         for number, face in enumerate(self.faces):
             hit = (index < 0) & face.contains(points)
             index[hit] = number
         return index
 
+    def face_index(self, lon_deg, lat_deg) -> np.ndarray:
+        """The face each point is drawn on, as :meth:`forward` chooses it."""
+        return self.face_of(self._points(lon_deg, lat_deg))
+
     def forward(self, lon_deg: np.ndarray, lat_deg: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         """Sheet fractions of longitudes and latitudes in degrees."""
         points = self._points(lon_deg, lat_deg)
         x = np.full(points.shape[0], np.nan)
         y = np.full(points.shape[0], np.nan)
-        todo = np.ones(points.shape[0], dtype=bool)
-        for face in self.faces:
-            hit = todo & face.contains(points)
+        faces = self.face_of(points)
+        for number, face in enumerate(self.faces):
+            hit = faces == number
             if hit.any():
                 fx, fy = face.place(*face.plane(points[hit]))
                 x[hit], y[hit] = fx, fy
-                todo &= ~hit
         return ((x - self.x_min) / (self.x_max - self.x_min),
                 (self.y_max - y) / (self.y_max - self.y_min))
 

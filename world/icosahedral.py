@@ -36,6 +36,8 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from .polyhedral import FACE_TIE
+
 SQRT3 = math.sqrt(3.0)
 #: A face edge is one unit; a row of triangles is this tall.
 ROW = SQRT3 / 2.0
@@ -288,10 +290,15 @@ class Icosahedron:
         """The face holding each point (already turned): the nearest centre.
 
         A regular polyhedron's faces are exactly the regions nearest each
-        face's centre, so every point has one face (ties on an edge go to
-        the lower number) and no point has none.
+        face's centre, so every point has a face and no point has none. A
+        point on an edge or corner is near two or more centres at once;
+        by the shared tie rule (world/polyhedral.py ``FACE_TIE``, and
+        web/map-projection.js) every centre within ``FACE_TIE`` of the
+        nearest counts, and the lowest-numbered of them draws the point.
         """
-        return np.argmax(np.asarray(turned) @ self.centres.T, axis=1)
+        closeness = np.asarray(turned) @ self.centres.T
+        near = closeness >= closeness.max(axis=1, keepdims=True) - FACE_TIE
+        return np.argmax(near, axis=1)
 
     # -- forward and inverse ---------------------------------------------
 
