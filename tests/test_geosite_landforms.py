@@ -410,3 +410,11 @@ def test_a_continent_map_puts_the_landforms_on_its_own_finer_ground(kind, cell):
                          frame, data, (400, 800))
     fx, fy = frame.fractions(placed[0]["lat"], placed[0]["lon"])
     assert (int(fy * 40), int(fx * 40)) == cell
+
+
+def test_every_sculptor_stamp_landform_names_a_geosite_kind_or_is_plain_relief():
+    from world.sculpt_stamp import SHAPES
+    plain = {"volcano", "crater", "rift", "meteor_scar", "ridge_spur", "dune_field"}
+    for shape in SHAPES:
+        kind = forms.STAMP_KINDS.get(shape, shape)
+        assert kind in geosite_specs.KIND_IDS or shape in plain, shape
