@@ -23,14 +23,19 @@ STATE = """() => ({
 })"""
 
 
-def _open_from_library(atlas_page, home):
+def _open_from_library(atlas_page, home, *, reads=True):
     page = atlas_page.page
     page.locator('.workspace-btn[data-workspace="home"]').click()
     button = page.locator('#archive-grid [data-ui-action="open-world"]').first
     world = button.get_attribute('data-world-id')
-    with page.expect_response(f'**/api/worlds/{world}') as response:
+    if reads:
+        with page.expect_response(f'**/api/worlds/{world}') as response:
+            button.click()
+        assert response.value.ok
+    else:
+        # The launch already reopened this world fresh and out of sight
+        # (app-startup.js, quiet): the author's open only shows it.
         button.click()
-    assert response.value.ok
     page.locator("#tab-studio.active").wait_for(state="visible")
     page.locator('#active-world-badge').wait_for(state='hidden')
     page.wait_for_function("name => document.getElementById('map-view-name')?.textContent === name", arg=home)
@@ -55,7 +60,9 @@ def test_a_world_opened_from_the_library_shows_its_home_map_and_no_tools(atlas_p
 
     # And after a restart nothing is waiting to reopen either.
     atlas_page.reload()
-    # The reload reopens the world by itself; this open is the author's own.
+    # The reload reopens the world by itself, quietly and fresh; this open
+    # is the author's own and shows that reopen.
     atlas_page.wait_until_settled()
-    _open_from_library(atlas_page, home)
-    assert page.evaluate(STATE)["sculptor"] is False
+    _open_from_library(atlas_page, home, reads=False)
+    reopened = page.evaluate(STATE)
+    assert reopened["sculptor"] is False and reopened["markers"] == 0
