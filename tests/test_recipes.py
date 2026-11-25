@@ -510,7 +510,9 @@ class SettingsDraftTests(unittest.TestCase):
         self.assertLess(names.index('opened'), names.index('restoreSettingsDraft'))
         self.assertLess(names.index('restoreSettingsDraft'), names.index('event'))
         self.assertEqual(names.count('restoreSettingsDraft'), 1)
-        self.assertIn(['open', 'saved', {'restoreTab': False, 'fresh': True}], calls['calls'])
+        # The launch reopen is quiet until the author chooses it (bff8586a7).
+        self.assertIn(['open', 'saved', {'restoreTab': False, 'fresh': True, 'quiet': True}],
+                      calls['calls'])
 
     def test_without_a_prior_world_the_sheet_restores_the_draft_as_it_loads(self):
         # Create's sheet loads after the Library has painted; the draft is
