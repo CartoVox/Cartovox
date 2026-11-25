@@ -668,6 +668,24 @@
                       data-update-action="skip" data-i18n="Skip this version" hidden>Skip this version</button>
             </div>
           </fieldset>
+          <!-- Safe graphics (desktop/startup_watch.py): the window starts
+               without the graphics processor. Windows and Linux only; a
+               Mac's window has no such switch, so it stays hidden there.
+               desktop-shell.js fills it from graphics_settings. -->
+          <fieldset id="settings-safe-graphics" class="settings-field" hidden>
+            <legend data-i18n="Safe graphics">Safe graphics</legend>
+            <div class="settings-options">
+              <label class="settings-option">
+                <input type="checkbox" id="settings-safe-graphics-on"
+                       aria-describedby="settings-safe-graphics-hint settings-safe-graphics-status">
+                <span data-i18n="Safe graphics">Safe graphics</span>
+              </label>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-settings-safe-graphics-restart"
+                      data-i18n="Restart now" hidden>Restart now</button>
+            </div>
+            <p class="settings-hint" id="settings-safe-graphics-hint" data-keep-note data-i18n="Draws without the graphics processor. Slower, but steadier on some graphics drivers. Takes effect the next time CartoVox starts.">Draws without the graphics processor. Slower, but steadier on some graphics drivers. Takes effect the next time CartoVox starts.</p>
+            <p class="settings-hint" id="settings-safe-graphics-status" role="status" aria-live="polite"></p>
+          </fieldset>
           <div class="desktop-update-row" id="desktop-updates-discord">
             <div>
               <span class="eyebrow" data-i18n="Application updates">Application updates</span>

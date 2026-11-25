@@ -100,6 +100,11 @@ class DesktopApi:
         # the window exists. Private, so pywebview does not expose it.
         self._close_window: Optional[Callable[[], object]] = None
         self._request_update_close: Optional[Callable[[], object]] = None
+        # The same close, then this program again (Settings' Restart now).
+        self._restart_window: Optional[Callable[[], object]] = None
+        # Whether this launch started its window without the GPU
+        # (startup_watch.choose_graphics), handed over by the launcher.
+        self._safe_graphics = False
         self._updates = (DesktopUpdates(session.app_data_dir, idle=self._update_idle)
                          if getattr(sys, "frozen", False) and platform_asset() else None)
         self._updates_started = False
@@ -296,6 +301,47 @@ class DesktopApi:
             return {"ok": False, "error": "This window cannot be closed from here."}
         self._close_window()
         return {"ok": True}
+
+    def restart_app(self) -> dict:
+        """Close CartoVox as its close button does, asking about running
+        builds and unsaved work first, then start it again. Returns at once."""
+        if self._restart_window is None:
+            return {"ok": False, "error": "CartoVox cannot restart itself from here."}
+        self._restart_window()
+        return {"ok": True}
+
+    def graphics_settings(self) -> dict:
+        """Safe graphics (desktop/startup_watch.py), for Settings: whether
+        this system has the switch, whether this launch has it on, the
+        choice saved for the next launch, and whether a launch flag or the
+        environment variable decides it instead (``forced_by``)."""
+        from desktop import startup_watch
+        if not startup_watch.graphics_switch_supported():
+            return {"ok": True, "supported": False}
+        saved = startup_watch.read_graphics(self._session.app_data_dir).get("safe") is True
+        forced = startup_watch.forced_graphics(sys.argv[1:], os.environ)
+        return {"ok": True, "supported": True, "safe": bool(self._safe_graphics),
+                "saved": saved, "next": forced[0] if forced else saved,
+                "forced_by": forced[1] if forced else None,
+                "can_restart": self._restart_window is not None}
+
+    def set_safe_graphics(self, on: bool) -> dict:
+        """Save safe graphics on or off for the next time CartoVox starts.
+        A choice the launch flags or the environment make is left alone."""
+        from desktop import startup_watch
+        settings = self.graphics_settings()
+        if not settings["supported"]:
+            return {**settings, "ok": False,
+                    "error": "Safe graphics is not available on this system."}
+        if settings["forced_by"]:
+            return {**settings, "ok": False,
+                    "error": "How CartoVox was started decides Safe graphics."}
+        if not startup_watch.save_safe_graphics(self._session.app_data_dir, on is True):
+            return {**settings, "ok": False,
+                    "error": "CartoVox could not save this choice on this computer."}
+        logging.getLogger(LOGGER_NAME).info(
+            "Safe graphics turned %s in Settings for the next launch", "on" if on is True else "off")
+        return self.graphics_settings()
 
     def menu_labels(self) -> dict:
         """The menu bar's English labels, for the page to translate."""

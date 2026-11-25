@@ -26,8 +26,9 @@ pywebview passes, so setting it before the window starts takes the GPU out of
 the window: for computers whose graphics driver, or a GPU process that cannot
 start in its sandbox, takes the whole window down. It is on only when asked
 for (``--safe-graphics``, ``CARTOVOX_SAFE_GRAPHICS=1``) or after the author
-said yes to it when the previous launch never opened; ``--normal-graphics``
-turns it off again. On Linux the window is Qt WebEngine, which reads its
+said yes to it when the previous launch never opened, or turned it on in
+Settings (DesktopApi.set_safe_graphics, the same graphics.json);
+``--normal-graphics`` or Settings turns it off again. On Linux the window is Qt WebEngine, which reads its
 Chromium switches from ``QTWEBENGINE_CHROMIUM_FLAGS`` when it starts; the
 same choice adds its switches there (Linux has no question box before Qt
 starts, so it is never asked, only told).
@@ -506,8 +507,46 @@ def safe_graphics_choice(argv: Iterable[str], environ: Mapping[str, str],
     if value in _TRUE:
         return True, f"{SAFE_GRAPHICS_ENV}={value}"
     if saved.get("safe") is True:
+        if saved.get("chosen_in") == "settings":
+            return True, "chosen in Settings"
         return True, "chosen after a launch that did not open"
     return False, ""
+
+
+def graphics_switch_supported(platform: Optional[str] = None) -> bool:
+    """Windows (WebView2) and Linux (Qt WebEngine) can start their window
+    without the GPU; a Mac's WebKit window has no such switch."""
+    platform = platform or sys.platform
+    return platform == "win32" or platform.startswith("linux")
+
+
+def forced_graphics(argv: Iterable[str], environ: Mapping[str, str]) -> Optional[tuple[bool, str]]:
+    """``(safe, "flag" | "env")`` when a launch flag or the environment
+    variable decides safe graphics, so the saved choice does not; else None."""
+    argv = list(argv)
+    safe, reason = safe_graphics_choice(argv, environ, {})
+    if not reason:
+        return None
+    return safe, "flag" if reason in (SAFE_GRAPHICS_FLAG, NORMAL_GRAPHICS_FLAG) else "env"
+
+
+def save_safe_graphics(app_data_dir: Path, on: bool) -> bool:
+    """Save the author's choice from Settings for the next launch; True when
+    graphics.json now says what was asked. Off forgets the choice, as
+    ``--normal-graphics`` does."""
+    if on:
+        write_graphics(app_data_dir, {"safe": True, "chosen_utc": _now_text(),
+                                      "chosen_in": "settings"})
+    else:
+        write_graphics(app_data_dir, None)
+    return (read_graphics(app_data_dir).get("safe") is True) == bool(on)
+
+
+def browser_environment_before(environ: Mapping[str, str]) -> dict:
+    """The window browser's switch variables as they were before safe
+    graphics added to them, kept so a relaunch starts from the same place
+    and decides again (a launch that turned it off must not inherit them)."""
+    return {key: environ.get(key) for key in (WEBVIEW2_ARGUMENTS_ENV, QTWEBENGINE_FLAGS_ENV)}
 
 
 def add_browser_arguments(environ: MutableMapping[str, str], key: str,
@@ -538,7 +577,7 @@ SAFE_GRAPHICS_QUESTION = (
     "open without using the graphics processor: everything still works, but "
     "the turning globe is not drawn and large maps may scroll less smoothly.\n\n"
     "Open CartoVox without the graphics processor from now on?\n\n"
-    "(To go back later, start CartoVox with --normal-graphics.)"
+    "(To go back later, turn off Safe graphics in Settings, under Updates & support.)"
 )
 
 
@@ -594,6 +633,6 @@ def choose_graphics(trail: StartupTrail, app_data_dir: Path, logger: logging.Log
         else:
             value, browser = add_webview2_arguments(environ), "WebView2"
         logger.warning("Safe graphics is on (%s): %s starts with '%s'. "
-                       "Start CartoVox with %s to turn it off.", reason, browser, value,
-                       NORMAL_GRAPHICS_FLAG)
+                       "Turn it off in Settings or start CartoVox with %s.", reason, browser,
+                       value, NORMAL_GRAPHICS_FLAG)
     return safe

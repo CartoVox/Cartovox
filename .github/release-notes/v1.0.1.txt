@@ -23,8 +23,16 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
 
 - On Linux, when the window's display stops (it went dark, most often while
   importing a heightmap in the city builder), CartoVox reopens the view by
-  itself and says so. If it happens twice in a few minutes, it suggests
-  starting with --safe-graphics, which now works on Linux too.
+  itself and says so. If it happens twice in a few minutes, it offers a
+  Turn on Safe graphics button.
+
+- Safe graphics is now a switch in Settings, under Updates & support, on
+  Windows and Linux. It draws the window without the graphics processor:
+  slower, but steadier on some graphics drivers. It takes effect the next
+  time CartoVox starts, and a Restart now button starts it again for you.
+  Before, it meant starting CartoVox with --safe-graphics. On Windows, the
+  question CartoVox asks after a start whose window did not open now says
+  where to turn it off again.
 
 - The window's close button always closes CartoVox, even when the window's
   display has stopped. It still asks first when a world is being built.

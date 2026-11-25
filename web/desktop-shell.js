@@ -21,6 +21,8 @@
        still takes its drop first;
      * runs Settings' Where downloads go and says where each download
        was saved;
+     * runs Settings' Safe graphics (Windows and Linux), offered too by the
+       display notice and the palette;
      * shows who signed the licence, and when, in Settings' Licence. */
 (function attachDesktopShell(root, factory) {
   'use strict';
@@ -162,11 +164,19 @@
        palette says the labels in the reader's language. */
     function commands() {
       const mod = /Mac/i.test(win.navigator?.platform || '') ? '⌘' : 'Ctrl+';
-      return ZOOM_COMMANDS.map(([step, label, key]) => ({
+      const zoom = ZOOM_COMMANDS.map(([step, label, key]) => ({
         id: `zoom:${step}`, group: 'View', label, hint: `${mod}${key}`,
         keywords: 'zoom page bigger smaller interface scale',
         run: () => call('zoom_page', step),
       }));
+      // Only where the switch exists (graphics_settings said so).
+      if (!graphics?.supported) return zoom;
+      return zoom.concat({
+        id: 'set:safe-graphics', group: 'Settings', label: 'Safe graphics',
+        hint: graphics.next ? t('On') : t('Off'),
+        keywords: 'safe graphics gpu graphics processor driver display blank black window crash troubleshooting',
+        run: () => openUpdates(),
+      });
     }
 
     /* --- project files the system opened ---------------------------------- */
@@ -195,10 +205,31 @@
       if (!notice) return;
       const title = fill(t("The window's display stopped ({reason}) and was reopened. What you saved is safe; changes you had not saved yet may be lost."),
         { reason: displayStopReason(notice.reason) });
-      const recovery = notice.repeated && !notice.safe_graphics
-        ? t('It stopped twice in a few minutes. If it keeps happening, start CartoVox with --safe-graphics, which draws without the graphics processor.')
+      const settings = notice.repeated && !notice.safe_graphics ? graphics || await readGraphics() : null;
+      // Offered only when Safe graphics can still be turned on from here.
+      const offer = settings?.supported && !settings.next && !settings.forced_by;
+      const recovery = offer
+        ? t('It stopped twice in a few minutes. If it keeps happening, turn on Safe graphics, which draws without the graphics processor.')
         : '';
-      win.AtlasInteractionState?.notify?.(doc, { kind: 'unavailable', title, recovery }, { duration: 0 });
+      const row = win.AtlasInteractionState?.notify?.(doc, { kind: 'unavailable', title, recovery }, { duration: 0 });
+      if (!row || !offer) return;
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.dataset.i18n = 'Turn on Safe graphics';
+      button.textContent = t('Turn on Safe graphics');
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        const answer = await setSafeGraphics(true);
+        row.remove();
+        if (!answer?.ok) {
+          notify({ kind: 'failed', title: t(answer?.error || 'CartoVox could not save this choice on this computer.') });
+          return;
+        }
+        const done = win.AtlasInteractionState?.notify?.(doc, { kind: 'completed',
+          title: 'Safe graphics is on from the next time CartoVox starts.' }, { duration: 0 });
+        if (done && answer.can_restart) done.append(restartButton());
+      });
+      row.append(button);
     }
 
     /* --- after an unclean exit -------------------------------------------- */
@@ -380,6 +411,80 @@
       showDownloads(answer);
     }
 
+    /* --- safe graphics -------------------------------------------------- */
+    /* Settings › Updates & support › Safe graphics (desktop/startup_watch.py):
+       the window starts without the graphics processor, from the next
+       launch on. Windows and Linux only: a Mac's window has no such switch,
+       so the field stays hidden there. A launch option or the environment
+       variable that decides it shows it as it is, and fixed. */
+    let graphics = null;
+    async function readGraphics() {
+      const answer = await call('graphics_settings');
+      if (answer?.ok) graphics = answer;
+      return answer?.ok ? answer : null;
+    }
+    async function setSafeGraphics(on) {
+      const answer = await call('set_safe_graphics', on);
+      if (answer && 'supported' in answer) graphics = answer;
+      showGraphics();
+      return answer;
+    }
+    function restartButton() {
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.dataset.i18n = 'Restart now';
+      button.textContent = t('Restart now');
+      // The close asks about running builds and unsaved work first, and a
+      // second press while it asks changes nothing.
+      button.addEventListener('click', () => call('restart_app'));
+      return button;
+    }
+    function graphicsStatus(state) {
+      if (state.forced_by === 'flag') {
+        return state.next
+          ? fill(t('On because CartoVox was started with {option}.'), { option: '--safe-graphics' })
+          : fill(t('Off because CartoVox was started with {option}.'), { option: '--normal-graphics' });
+      }
+      if (state.forced_by === 'env') {
+        return fill(t('Set by {name} on this computer.'), { name: 'CARTOVOX_SAFE_GRAPHICS' });
+      }
+      if (state.next === state.safe) return state.safe ? t('On now.') : '';
+      return state.next ? t('Turns on the next time CartoVox starts.')
+        : t('Turns off the next time CartoVox starts.');
+    }
+    function showGraphics(message = '') {
+      const box = doc.getElementById('settings-safe-graphics');
+      const state = graphics;
+      if (!box || !state?.supported) return;
+      box.hidden = false;
+      const toggle = doc.getElementById('settings-safe-graphics-on');
+      if (toggle) {
+        toggle.checked = !!state.next;
+        toggle.disabled = !!state.forced_by;
+      }
+      const restart = doc.getElementById('btn-settings-safe-graphics-restart');
+      if (restart) restart.hidden = !(state.can_restart && !state.forced_by && state.next !== state.safe);
+      const status = doc.getElementById('settings-safe-graphics-status');
+      if (status) status.textContent = message || graphicsStatus(state);
+    }
+    async function onGraphicsInput(event) {
+      if (event.target?.id !== 'settings-safe-graphics-on') return;
+      const answer = await setSafeGraphics(event.target.checked);
+      if (!answer?.ok) showGraphics(t(answer?.error || 'CartoVox could not save this choice on this computer.'));
+    }
+    function onGraphicsClick(event) {
+      if (event.target?.closest?.('#btn-settings-safe-graphics-restart')) call('restart_app');
+    }
+    async function mountGraphics() {
+      const box = doc.getElementById('settings-safe-graphics');
+      if (!box || box.dataset.bound) return;
+      if (!(graphics || await readGraphics())) return;
+      box.dataset.bound = 'true';
+      box.addEventListener('change', onGraphicsInput);
+      box.addEventListener('click', onGraphicsClick);
+      showGraphics();
+    }
+
     /* --- signed application updates ------------------------------------- */
     const updateBox = () => doc.getElementById('desktop-updates');
     const updateTitle = version => fill(t('CartoVox {version} is available.'), { version });
@@ -532,6 +637,7 @@
     }
     function mountSettings() {
       mountDownloads();
+      mountGraphics();
       mountLicenceSignature();
       mountUpdates();
     }
@@ -541,6 +647,8 @@
       win.addEventListener('atlas:settings-mounted', mountSettings);
       win.addEventListener('atlas:interface-language-changed', renderUpdates);
       doc.addEventListener('click', onHelpUpdate);
+      // Before Settings first opens, for the palette's Safe graphics.
+      await readGraphics();
       mountSettings();
       readUpdates();
       const answer = await call('menu_labels');

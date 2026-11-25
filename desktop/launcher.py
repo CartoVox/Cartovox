@@ -356,8 +356,18 @@ def _relaunch_command() -> list[str]:
     return worker_command()
 
 
+#: The window browser's switch variables before this launch's safe graphics
+#: added to them (main), so a relaunch decides safe graphics afresh.
+_BROWSER_ENV_AT_START: dict = {}
+
+
 def _relaunch() -> None:
     env = {key: value for key, value in os.environ.items() if key != WORKER_ENV}
+    for key, value in _BROWSER_ENV_AT_START.items():
+        if value is None:
+            env.pop(key, None)
+        else:
+            env[key] = value
     kwargs: dict = {"env": env, "close_fds": True}
     if getattr(sys, "frozen", False):
         kwargs["cwd"] = None
@@ -492,7 +502,8 @@ _AUTHOR_DOCUMENT_FLUSH = (
 )
 
 
-def _close_with_saved_tracing(window, session: DesktopSession, *, updater=None) -> bool:
+def _close_with_saved_tracing(window, session: DesktopSession, *, updater=None,
+                              relaunch: bool = False) -> bool:
     """The window's closing handler: hold the close, then decide off the UI thread.
 
     Nothing here may block or open a dialog. Cocoa waits for this handler on
@@ -510,14 +521,19 @@ def _close_with_saved_tracing(window, session: DesktopSession, *, updater=None) 
     if updater is not None and not updater.request_restart():
         return False
     window._atlas_close_pending = True
+    kwargs = {"updater": updater} if updater is not None else {"relaunch": relaunch}
     threading.Thread(target=_close_when_confirmed, args=(window, session),
-                     kwargs={"updater": updater} if updater is not None else {},
-                     name='cartovox-close', daemon=True).start()
+                     kwargs=kwargs, name='cartovox-close', daemon=True).start()
     return False
 
 
-def _close_when_confirmed(window, session: DesktopSession, *, updater=None) -> None:
-    """Ask about running builds first, then save author documents, then close."""
+def _close_when_confirmed(window, session: DesktopSession, *, updater=None,
+                          relaunch: bool = False) -> None:
+    """Ask about running builds first, then save author documents, then close.
+
+    ``relaunch`` (Settings' Restart now) marks the window so main hands back
+    the relaunch code, only once the close has gone ahead: a close the
+    author cancelled leaves nothing behind for the next one."""
     log = logging.getLogger(LOGGER_NAME)
     try:
         table_window = getattr(window, '_cartovox_tabletop', False)
@@ -548,6 +564,8 @@ def _close_when_confirmed(window, session: DesktopSession, *, updater=None) -> N
                 'for a drawing export to finish, resolve any save errors shown in the app, and '
                 'try closing again. OK closes CartoVox without these edits.'):
             return
+        if relaunch:
+            window._cartovox_relaunch = True
         window._atlas_close_ready = True
         window.destroy()
     except Exception:
@@ -1010,6 +1028,7 @@ def main() -> int:
                      os.environ[startup_watch.WEBVIEW2_ARGUMENTS_ENV])
         if trail.previous_failed():
             log.warning("%s", trail.describe_previous())
+        _BROWSER_ENV_AT_START.update(startup_watch.browser_environment_before(os.environ))
         safe_graphics = startup_watch.choose_graphics(trail, session.app_data_dir, log)
         trail.begin(safe_graphics=safe_graphics)
         startup_watch.StartupWatchdog(trail, log).start()
@@ -1041,6 +1060,7 @@ def main() -> int:
         install_save_dialogs(webview, session.app_data_dir)
         session.webview_storage_dir.mkdir(parents=True, exist_ok=True)
         desktop_api = WindowApi(session)
+        desktop_api._safe_graphics = safe_graphics
         desktop_api._trail = trail
         # It opens as large and where it was last closed, within the screens
         # there are now (desktop/window_geometry.py). Linux is not asked: the
@@ -1088,6 +1108,9 @@ def main() -> int:
         window.events.closing += lambda: _close_with_saved_tracing(window, session)
         # The title screen's Quit takes the same road as the close button.
         desktop_api._close_window = lambda: _close_with_saved_tracing(window, session)
+        # Settings' Restart now (safe graphics): the same road, then main relaunches.
+        desktop_api._restart_window = lambda: _close_with_saved_tracing(
+            window, session, relaunch=True)
         if desktop_api._updates is not None:
             desktop_api._request_update_close = lambda: _close_with_saved_tracing(
                 window, session, updater=desktop_api._updates)
@@ -1122,7 +1145,8 @@ def main() -> int:
         if plan is not None:
             session.stop()
             start_handoff(plan)
-        return 0
+            return 0
+        return RELAUNCH_EXIT_CODE if getattr(window, "_cartovox_relaunch", False) else 0
     except BaseException as exc:
         logging.getLogger(LOGGER_NAME).exception("Native window failed")
         return _show_error(
