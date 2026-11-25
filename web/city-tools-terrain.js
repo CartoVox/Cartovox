@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT
  * CartoVox city builder: terrain tools (Delta V15). Add land or cut water, draw a river
- * or canal, raise a hill or sink a valley, draw a cliff or a contour, flatten ground, or
- * import a heightmap. Each is one intent.terrainEdits item in workstream B's own form
+ * or canal, raise a hill or sink a valley, draw a cliff or a contour, flatten ground,
+ * import a heightmap, or fill water to a height (a sea level, or a flood from a point). Each is one intent.terrainEdits item in workstream B's own form
  * (cartovox-city-terrain-edit.js): {id, op, polygon | line | centre, kind?, width_m?,
  * radius?, amount_m?, drop_m?, side?, level_m?}. What an edit does to the ground is B's;
  * the engine plans again the districts it reaches. On a blank sheet before the first
@@ -9,6 +9,7 @@
  */
 import {TERRAIN_OPS,TERRAIN_OP,WATER_KINDS,nextId} from './city-editor.js';
 import {Pen,ui} from './city-tools-overlay.js';
+import {fillPreview,FILL_MIN_AREA_M2} from './cartovox-city-terrain-edit.js';
 
 /* A heightmap is kept small in the plan: the engine resamples it to the city grid. */
 const HEIGHTMAP_SIDE=256;
@@ -29,6 +30,20 @@ async function pictureSize(file){
  }finally{URL.revokeObjectURL(url);}
 }
 const at=p=>[Math.round(p[0]*10)/10,Math.round(p[1]*10)/10];
+const tenth=v=>Math.round(v*10)/10;
+
+/* The lowest and highest ground of a field, metres, read once a field. */
+const ranges=new WeakMap();
+function heightRange(field){
+ let found=ranges.get(field);
+ if(!found){
+  let lo=Infinity,hi=-Infinity;
+  for(const v of field.height){if(v<lo)lo=v;if(v>hi)hi=v;}
+  found={low:lo/10,high:hi/10};
+  ranges.set(field,found);
+ }
+ return found;
+}
 
 export function createTerrainTool(ctx){
  const {t,settings}=ctx;
@@ -51,7 +66,79 @@ export function createTerrainTool(ctx){
    out.side=settings.terrainHeight>=0?'right':'left';
   }
   if(o.id==='contour')out.level_m=settings.contourLevel;
+  if(o.id==='fill')Object.assign(out,{mode:settings.fillMode,level_m:fillLevel(),kind:settings.fillKind[settings.fillMode]});
   return out;
+ }
+
+ /* Fill water: the height it rises to (the author's, else a little over the lowest
+  * ground, so an imported heightmap's black sea fills at once), the point a flood
+  * rises from, and the outline it would fill, kept while nothing it reads changes. */
+ let floodPoint=null,fillShown=null,fillNote=null,fillButton=null,fillFrame=0;
+ function fillLevel(){
+  if(Number.isFinite(settings.fillLevel))return settings.fillLevel;
+  const field=ctx.ground?.();
+  if(!field)return 0;
+  const {low,high}=heightRange(field);
+  return tenth(low+(high-low)*.05);
+ }
+ function fillSpec(){
+  const mode=settings.fillMode;
+  return mode==='flood'?(floodPoint?{mode,level_m:fillLevel(),point:floodPoint}:null):{mode,level_m:fillLevel()};
+ }
+ function fillOutline(){
+  const field=ctx.ground?.(),spec=fillSpec();
+  if(!field||!spec)return null;
+  const key=JSON.stringify(spec);
+  if(fillShown?.field!==field||fillShown.key!==key)fillShown={field,key,...fillPreview(field,spec)};
+  return fillShown;
+ }
+ /* What the fill would do, said under its controls, and the Fill button ready or not. */
+ function fillSays(){
+  const shown=fillOutline();
+  if(fillButton)fillButton.disabled=!shown?.rings.length;
+  if(!fillNote)return;
+  if(settings.fillMode==='flood'&&!floodPoint)fillNote.textContent=t('Click where the water goes.');
+  else if(!shown?.rings.length)fillNote.textContent=t('Nothing fills at this height.');
+  else fillNote.textContent=t('About {share}% of the sheet fills.',{share:ctx.number(Math.max(1,Math.round(shown.share*100)))});
+ }
+ /* A slider is followed once a frame, however fast it moves. */
+ function fillMoved(){
+  if(fillFrame)return;
+  fillFrame=requestAnimationFrame(()=>{fillFrame=0;ctx.overlay.drawDraft();fillSays();});
+ }
+ async function commitFill(){
+  const spec=fillSpec();
+  if(!spec||!fillOutline()?.rings.length)return;
+  await add(spec.point?{point:at(spec.point)}:{});
+  floodPoint=null;
+  fillMoved();
+ }
+ function fillOptions(box){
+  const mode=settings.fillMode,field=ctx.ground?.();
+  box.append(ui.choices([{id:'sea',label:t('Sea level')},{id:'flood',label:t('Flood from a point')}],mode,value=>{
+   settings.fillMode=value;floodPoint=null;ctx.refreshOptions();ctx.overlay.drawDraft();
+  },{label:t('Fill water')}));
+  box.append(ui.choices(WATER_KINDS.map(k=>({id:k.id,label:t(k.label)})),settings.fillKind[mode],value=>{settings.fillKind[mode]=value;},{label:t('Water')}));
+  const {low,high}=field?heightRange(field):{low:0,high:100};
+  const lo=Math.floor(low),hi=Math.max(lo+1,Math.ceil(high)),span=hi-lo;
+  const set=v=>{settings.fillLevel=tenth(v);number.value=String(settings.fillLevel);slider.value=String(settings.fillLevel);fillMoved();};
+  const number=ui.number({min:-1000,max:3000,step:.1,value:fillLevel(),label:t('Water height'),onChange:set});
+  const slider=ui.range({min:lo,max:hi,step:span<=50?.1:span<=500?.5:1,value:fillLevel(),label:t('Water height'),onInput:set});
+  const controls=document.createElement('span');
+  controls.className='city-fill-height';
+  controls.append(number,slider);
+  box.append(ui.field(t('Water height'),controls,{hint:t('metres; the ground here runs {low} to {high} m',{low:ctx.number(tenth(low)),high:ctx.number(tenth(high))})}));
+  box.append(ui.note(mode==='sea'
+   ?t('Everything at or below this height that reaches the edge of the sheet becomes water; higher ground stays land, islands too.')
+   :t('Click a hollow: the ground round it below this height fills, stopping at higher ground.')));
+  box.append(ui.note(t('Pools and islands under {area} m² are left out.',{area:ctx.number(FILL_MIN_AREA_M2)})));
+  fillNote=ui.note('','city-note city-fill-note');
+  fillNote.setAttribute('role','status');
+  box.append(fillNote);
+  fillButton=ui.button(t('Fill'),()=>commitFill(),{kind:'btn-primary'});
+  box.append(fillButton);
+  fillSays();
+  ctx.overlay.drawDraft();
  }
  async function add(geometry){
   const o=op(),id=nextId(ctx.editor.doc.header,'terrainEdits');
@@ -95,22 +182,37 @@ export function createTerrainTool(ctx){
   id:'terrain',
   draft(){
    const o=op();
+   if(o.id==='fill'){
+    const shown=fillOutline();
+    return shown?.rings.length||floodPoint?{points:[],hover:null,rings:shown?.rings||[],mark:floodPoint}:null;
+   }
    if(o.shape==='point')return {points:[],hover:null,radius:settings.terrainRadius,...(this._hover?{hover:this._hover}:{})};
    const p=penFor();
    return p?p.draft():null;
   },
   async tap(p){
    const o=op();
+   if(o.id==='fill'){
+    if(settings.fillMode!=='flood')return;
+    floodPoint=at(p);
+    // A height under the ground clicked fills nothing: it comes up to just over it.
+    const field=ctx.ground?.();
+    if(field&&fillLevel()<field.heightAt(floodPoint))settings.fillLevel=tenth(field.heightAt(floodPoint)+1);
+    ctx.refreshOptions();
+    return;
+   }
    if(o.shape==='point'){await add({centre:at(p)});return;}
    const pen=penFor();
    if(!pen)return;
    if(pen.tap(p,10*ctx.view.mpp))await this.finish();
   },
   hover(p){
+   if(op().id==='fill')return;
    if(op().shape==='point'){this._hover=p;return;}
    penFor()?.move(p);
   },
   async finish(){
+   if(op().id==='fill'){await commitFill();return;}
    const pen=penFor();
    if(!pen?.ready)return;
    const points=pen.points.map(at);
@@ -118,10 +220,15 @@ export function createTerrainTool(ctx){
    await add(op().shape==='polygon'?{polygon:points}:{line:points});
   },
   back(){penFor()?.back();},
-  cancel(){const p=penFor(),had=!!p?.points.length;p?.clear();return had;},
+  cancel(){
+   if(op().id==='fill'){const had=!!floodPoint;floodPoint=null;if(had)fillMoved();return had;}
+   const p=penFor(),had=!!p?.points.length;p?.clear();return had;
+  },
   options(){
    const box=document.createDocumentFragment(),o=op();
-   box.append(ui.choices(TERRAIN_OPS.map(x=>({id:x.id,label:t(x.label),advanced:x.advanced})),o.id,value=>{settings.terrainOp=value;pen=null;ctx.refreshOptions();},{label:t('Terrain tool'),cls:'city-choices city-palette'}));
+   box.append(ui.choices(TERRAIN_OPS.map(x=>({id:x.id,label:t(x.label),advanced:x.advanced})),o.id,value=>{settings.terrainOp=value;pen=null;ctx.refreshOptions();ctx.overlay.drawDraft();},{label:t('Terrain tool'),cls:'city-choices city-palette'}));
+   fillNote=null;fillButton=null;
+   if(o.id==='fill'){fillOptions(box);return box;}
    if(o.id==='water')box.append(ui.choices(WATER_KINDS.map(k=>({id:k.id,label:t(k.label)})),settings.waterKind,value=>{settings.waterKind=value;},{label:t('Water')}));
    if(o.id==='river'||o.id==='canal')box.append(ui.field(t('Width'),ui.number({min:2,max:600,step:1,value:settings.terrainWidth[o.id],label:t('Width'),onChange:v=>{settings.terrainWidth[o.id]=v;}}),{hint:t('metres')}));
    if(o.shape==='point'){

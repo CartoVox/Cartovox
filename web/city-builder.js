@@ -265,12 +265,13 @@ const nameOf=id=>editor.doc?.names?.names?.[id]||'';
 const overlay=new CityOverlay(node('city-view'),{view,editor,featureShape,nameOf,ground:groundField});
 const settings={districtType:'docks',pattern:null,density:null,era:'',districtMode:'lasso',roadClass:'high',crossing:'none',roadLocked:true,
  towers:60,plazaSize:'medium',plazaShape:'square',landmarkKind:'cathedral',terrainOp:'raise',waterKind:'sea',terrainWidth:{river:40,canal:14},terrainRadius:400,terrainHeight:40,
- contourLevel:20,heightmapLow:0,heightmapHigh:200};
+ contourLevel:20,heightmapLow:0,heightmapHigh:200,fillMode:'sea',fillLevel:null,fillKind:{sea:'sea',flood:'lake'}};
 const toolContext={t,editor,overlay,view,settings,number,
  say:status,
  run:(command,label)=>runCommand(command,label),
  refreshOptions:()=>renderOptions(),
  redraw:()=>overlay.draw(),
+ ground:groundField,
  showEra:k=>panels.showEra(k),
  lockedName:id=>(editor.doc?.names?.locked||[]).includes(id),
 };

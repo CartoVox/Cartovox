@@ -90,6 +90,18 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
 - In Polish, the city builder's notes about planning on your drawing now
   speak of what was drawn, not of what you will draw.
 
+- The city builder's Terrain tool has Fill water. Choose a sea level and
+  everything at or below it that reaches the edge of the sheet becomes sea,
+  with every island above it left standing; or click a hollow and choose a
+  height to flood that basin as a lake, pond, salt flat or sea, stopping at
+  higher ground. An outline shows what will fill as you move the height
+  slider, and it follows an imported heightmap and any hills you drew first,
+  so islands no longer need tracing by hand. Specks under 1,000 m² are left
+  out, and the Inspector can raise or lower a fill afterwards.
+
+- Islands in drawn or filled water no longer show a pale streak of shore
+  running from the island out to the open water.
+
 ## Speed and memory
 
 - A build's Details say where its memory is: the helper processes a big

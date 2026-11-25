@@ -10,6 +10,7 @@
 import {LAYERS,styleFor,rgba,mix,lightOf} from './cartovox-city-art-styles.js';
 import {countryside,fieldRoads,farmingFor,forestFor,villageFor,FADED,fadeEase} from './cartovox-city-art-vegetation.js';
 import {mineWorkings,mineOps,fairField,fairOps} from './cartovox-city-upland.js';
+import {openKeyholes} from './cartovox-city-terrain-edit.js';
 
 /* Styles, by family or id, that draw slopes with hachures as well as shading. */
 const HACHURED=new Set(['engraved','wash','ink','bw','ancient','parchment','classic']);
@@ -393,17 +394,19 @@ export function paintGround(field,footprint,styleId,lod,box,extra={}){
  }
 
  // Water: banks, the body, its depth towards the middle, ripples and its edge.
+ // An island is a keyhole in its water's one ring; drawn as rings of their own, its
+ // slit gets no bank, light or edge, while the water fills the same.
  // In winter a pond or small lake is frozen over (style.ice): drawn as ice, not open
  // water. A great lake or a coast drawn as one stays open.
  const iced=body=>!!style.ice&&body.kind==='lake'&&ringArea(body.polygon)<=FROZEN_MAX_M2;
- const frozen=style.ice?field.water.filter(body=>body.polygon&&iced(body)&&meets(boxOf(body.polygon),box)).map(body=>body.polygon):[];
+ const frozen=style.ice?field.water.filter(body=>body.polygon&&iced(body)&&meets(boxOf(body.polygon),box)).flatMap(body=>openKeyholes(body.polygon)):[];
  if(frozen.length){
   const source={rings:frozen};
   ops.push({layer:LAYERS.banks,kind:'polygons',stroke:style.bank,width:5,minPx:1,source});
   ops.push({layer:LAYERS.water,kind:'polygons',fill:style.ice,legend:'water',source});
   ops.push({layer:LAYERS.waterDetail,kind:'polygons',stroke:style.iceEdge,width:1,minPx:.75,source});
  }
- const polygons=field.water.filter(body=>body.polygon&&!iced(body)&&meets(boxOf(body.polygon),box)).map(body=>body.polygon);
+ const polygons=field.water.filter(body=>body.polygon&&!iced(body)&&meets(boxOf(body.polygon),box)).flatMap(body=>openKeyholes(body.polygon));
  const lines=field.water.filter(body=>body.centreline&&meets(boxOf(body.centreline),box));
  // Rivers drawn as lines go under the sea and the lakes, so a river's mouth closes on
  // the shore and the round end of its line is hidden under the open water. Before, a

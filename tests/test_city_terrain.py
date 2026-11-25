@@ -320,3 +320,120 @@ out({extent:g.header.frame.extent,town:[x0,y0,x1,y1],placed:g.header.population.
     for lo, hi, a, b in ((ex, ex + ew, x0, x1), (ey, ey + eh, y0, y1)):
         assert a - lo > 100 and hi - b > 100, result
     assert result['placed'] == 3500, result
+
+
+# Fill water (1.0.1): standing water to a height on the ground the edits before it made.
+FILL = WATER + """
+// A bowl 40 m deep in ground at 50 m, with a hill standing 20 m over the rim in its middle.
+const base=terrain.flatField({extent:[-1000,-1000,2000,2000],cellM:10,heightM:50});
+const bowl=[{op:'lower',centre:[0,0],radius:700,amount_m:40},{op:'raise',centre:[0,0],radius:150,amount_m:60}];
+const hash=f=>{let h=0x811c9dc5;for(const v of f.height){h^=v&0xffff;h=Math.imul(h,0x01000193)>>>0;}return h;};
+"""
+
+
+def test_a_flood_fills_the_bowl_round_its_island_and_stops_at_the_rim():
+    result = run(FILL + """
+const field=edit.applyTerrainEdits(base,[...bowl,{id:'t3',op:'fill',mode:'flood',point:[300,0],level_m:30,kind:'lake',name:'Mere'}]);
+const lake=field.water.filter(b=>b.id==='t3'||b.id.startsWith('t3.'));
+out({bodies:lake.length,kind:lake[0]?.kind,level:lake[0]?.level_m,name:lake[0]?.name,
+ wet:field.isWet([300,0]),island:field.isWet([0,0]),rim:field.isWet([800,0]),corner:field.isWet([950,950]),
+ bed:field.heightAt([300,0]),islandHeight:field.heightAt([0,0]),provenance:field.provenance.at(-1)});
+""")
+    assert result['bodies'] == 1 and result['kind'] == 'lake' and result['level'] == 30 and result['name'] == 'Mere'
+    assert result['wet'] and not result['island'] and not result['rim'] and not result['corner']
+    assert result['bed'] <= 29 and result['islandHeight'] > 60
+    assert result['provenance']['op'] == 'fill' and result['provenance']['layer'] == 'water'
+
+
+def test_a_sea_level_fills_only_low_ground_that_reaches_the_edge():
+    result = run(FILL + """
+// The bowl's floor is inland: at 30 m a sea fills nothing; at 55 m the whole sheet goes
+// under but the hill, which stays an island, with the bowl's ring of water joined to it.
+const low=edit.applyTerrainEdits(base,[...bowl,{op:'fill',mode:'sea',level_m:30}]);
+const high=edit.applyTerrainEdits(base,[...bowl,{id:'t3',op:'fill',mode:'sea',level_m:55}]);
+// A shelf down the west edge at 5 m and a hollow inland at 5 m: only the shelf fills.
+const shelf=edit.applyTerrainEdits(base,[{op:'flatten',polygon:[[-1000,-1000],[-700,-1000],[-700,1000],[-1000,1000]],level_m:5},
+ {op:'lower',centre:[400,0],radius:200,amount_m:60,falloff:'flat'},{op:'fill',mode:'sea',level_m:10}]);
+const sea=high.water.find(b=>b.id==='t3');
+out({low:low.water.length,kind:sea?.kind,level:'level_m' in (sea||{}),island:high.isWet([0,0]),ring:high.isWet([300,0]),corner:high.isWet([950,950]),
+ shelf:shelf.isWet([-850,0]),hollow:shelf.isWet([400,0]),seaFloor:high.heightAt([950,950])});
+""")
+    assert result['low'] == 0
+    assert result['kind'] == 'sea' and not result['level']
+    assert not result['island'] and result['ring'] and result['corner']
+    assert result['shelf'] and not result['hollow']
+    assert result['seaFloor'] <= 53
+
+
+def test_a_flood_stops_at_a_ridge_and_drops_specks():
+    result = run(FILL + """
+// Low ground at 10 m split by a ridge rising to 40 m: a flood to 20 m stays on its side.
+const flat=terrain.flatField({extent:[-1000,-1000,2000,2000],cellM:10,heightM:10});
+const ridge={op:'ridge',line:[[0,-1100],[0,1100]],radius:150,amount_m:30};
+const west=edit.applyTerrainEdits(flat,[ridge,{op:'fill',mode:'flood',point:[-500,0],level_m:20}]);
+// A knoll 20 m across in a sea is a speck: it goes under; one 300 m across stays.
+const knolls=edit.applyTerrainEdits(flat,[{op:'raise',centre:[-500,0],radius:10,amount_m:30,falloff:'flat'},
+ {op:'raise',centre:[500,0],radius:150,amount_m:30,falloff:'flat'},{op:'fill',mode:'sea',level_m:20}]);
+// A flood from ground above its height fills nothing.
+const dry=edit.applyTerrainEdits(flat,[ridge,{op:'fill',mode:'flood',point:[0,0],level_m:20}]);
+out({west:west.isWet([-500,0]),east:west.isWet([500,0]),ridge:west.isWet([0,0]),bodies:west.water.length,
+ speck:knolls.isWet([-500,0]),knoll:knolls.isWet([500,0]),dry:dry.water.length,
+ bounds:edit.editBounds({op:'fill',mode:'sea',level_m:1})});
+""")
+    assert result['west'] and not result['east'] and not result['ridge'] and result['bodies'] == 1
+    assert result['speck'] and not result['knoll']
+    assert result['dry'] == 0
+    assert result['bounds'] == [-1e9, -1e9, 1e9, 1e9]
+
+
+def test_a_fill_is_the_same_on_the_page_and_in_the_worker():
+    result = run(FILL + """
+// A heightmap with an island in it, filled to its sea: the page lays every edit on the
+// base; the worker's ground may already carry the heightmap, rounded to decimetres.
+const values=[];
+for(let r=0;r<32;r++)for(let c=0;c<32;c++)values.push(Math.max(0,255-Math.round(Math.hypot(c-15.5,r-15.5)*22)));
+const edits=[{id:'t1',op:'heightmap',extent:[-1000,-1000,2000,2000],cols:32,rows:32,values,low_m:0,high_m:120},
+ {id:'t2',op:'fill',mode:'sea',level_m:20}];
+const page=edit.applyTerrainEdits(base,edits);
+const baked=terrain.fieldToDocument(edit.applyTerrainEdits(base,edits.slice(0,1)));
+const worker=plan.cityGround({terrain:{meta:{...baked.meta,base:'terrain/base.i16.gz'},height:baked.height,water:baked.water}},edits,null).field;
+const fresh=plan.cityGround({terrain:(()=>{const d=terrain.fieldToDocument(base);return {meta:d.meta,height:d.height,water:d.water};})()},edits,null).field;
+const preview=edit.fillPreview(edit.applyTerrainEdits(base,edits.slice(0,1)),{mode:'sea',level_m:20});
+out({same:hash(page)===hash(worker)&&JSON.stringify(page.water)===JSON.stringify(worker.water),
+ fresh:hash(page)===hash(fresh)&&JSON.stringify(page.water)===JSON.stringify(fresh.water),
+ island:page.isWet([0,0]),sea:page.isWet([-950,-950]),bodies:page.water.length,rings:preview.rings.length,share:preview.share});
+""")
+    assert result['same'] and result['fresh']
+    assert not result['island'] and result['sea'] and result['bodies'] == 1
+    assert result['rings'] == 1 and .3 < result['share'] < .95
+
+
+def test_a_bad_fill_is_refused_with_a_reason():
+    result = run(WATER + """
+const errors=[];
+for(const e of [{op:'fill',mode:'tide',level_m:1},{op:'fill',mode:'sea'},{op:'fill',mode:'flood',level_m:3},
+ {op:'fill',mode:'sea',level_m:2,kind:'river'},{op:'fill',mode:'sea',level_m:9000}]){
+ try{edit.cleanTerrainEdit(e);errors.push(null);}catch(error){errors.push(error.message);}
+}
+const ok=edit.cleanTerrainEdit({op:'fill',mode:'flood',level_m:3,point:[1,2]});
+out({errors,kind:ok.kind,sea:edit.cleanTerrainEdit({op:'fill',level_m:0}).kind});
+""")
+    assert all(result['errors']), result
+    assert 'sea, lake, pond or salt flat' in result['errors'][3]
+    assert result['kind'] == 'lake' and result['sea'] == 'sea'
+
+
+def test_an_islands_keyhole_is_drawn_as_rings_of_its_own():
+    result = run(FILL + """
+// The bowl filled to 55 m: one sea round one island, its keyhole opened for the map, so
+// its slit gets no shore of its own; the rings still cover the water's area.
+const field=edit.applyTerrainEdits(base,[...bowl,{op:'fill',mode:'sea',level_m:55}]);
+const area=r=>{let s=0;for(let i=0;i<r.length;i++){const a=r[i],b=r[(i+1)%r.length];s+=a[0]*b[1]-a[1]*b[0];}return s/2;};
+const ring=field.water[0].polygon,parts=edit.openKeyholes(ring);
+const plain=[[0,0],[10,0],[10,10],[0,10]];
+out({parts:parts.length,signs:parts.map(p=>Math.sign(area(p))),sum:parts.reduce((s,p)=>s+area(p),0),whole:area(ring),
+ plain:edit.openKeyholes(plain)[0]===plain,cached:edit.openKeyholes(ring)===parts});
+""")
+    assert result['parts'] == 2 and result['signs'][0] == -result['signs'][1]
+    assert abs(result['sum'] - result['whole']) < 1
+    assert result['plain'] and result['cached']

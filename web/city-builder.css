@@ -96,6 +96,10 @@
 .city-field { display: grid; gap: var(--space-1); min-width: 0; font-size: var(--text-sm); }
 .city-field > span { color: var(--ink-2); }
 .city-field small { color: var(--ink-3); font-size: var(--text-xs); }
+/* Fill water's height: its figure and a slider over the ground's own range. */
+.city-fill-height { display: flex; gap: var(--space-2); align-items: center; min-width: 0; }
+.city-fill-height input[type="number"] { flex: 0 0 6rem; width: 6rem; min-width: 0; }
+.city-fill-height input[type="range"] { flex: 1 1 auto; min-width: 0; }
 .city-check { display: flex !important; align-items: flex-start; gap: var(--space-2); font-size: var(--text-sm); line-height: 1.4; }
 .city-check input { flex: none; margin-top: 2px; }
 .city-range { display: flex; align-items: center; gap: var(--space-2); }

@@ -276,3 +276,26 @@ out({missing,types,asked,tally,labels:asked.map(type=>editor.districtTypeLabel({
     assert result['labels'] == ['Old town', 'Slums', 'Craft quarter']
     tally = result['tally']
     assert tally.get('craft', 0) > sum(tally.values()) / 2, tally
+
+
+def test_a_water_fill_on_a_sketch_undoes_exactly_and_plans_a_coast():
+    result = run(EDITOR + """
+const recipe={version:1,engine:'auto',seed:5,settlement:{name:'Holm',population:3000}};
+const sk=editor.sketchCity(recipe);
+const [x,y,w,h]=sk.header.frame.extent;
+// A heightmap rising to an island in the middle of the sheet, then the sea filled to 20 m.
+const values=[];
+for(let r=0;r<32;r++)for(let c=0;c<32;c++)values.push(Math.max(0,255-Math.round(Math.hypot(c-15.5,r-15.5)*24)));
+const hm=await editor.applyCommand(sk,{type:'intent.add',collection:'terrainEdits',item:{id:'t1',op:'heightmap',extent:[x,y,w,h],cols:32,rows:32,values,low_m:0,high_m:120}});
+const filled=await editor.applyCommand(hm.doc,{type:'intent.add',collection:'terrainEdits',item:{id:'t2',op:'fill',mode:'sea',level_m:20,kind:'sea'}});
+const sea=filled.doc.terrainFiles.water.bodies.filter(b=>b.id==='t2');
+const back=await editor.applyCommand(filled.doc,filled.inverse);
+const built=await city.generateCity(editor.sketchInput(filled.doc,recipe));
+out({patch:filled.patch.terrain,sea:sea.length,kind:sea[0]?.kind,island:filled.doc.terrain.isWet([x+w/2,y+h/2]),
+ undone:canon([...back.doc.terrain.height])===canon([...hm.doc.terrain.height]),changed:canon([...filled.doc.terrain.height])!==canon([...hm.doc.terrain.height]),
+ water:canon(back.doc.terrainFiles.water)===canon(hm.doc.terrainFiles.water),edits:editor.fullIntent(back.doc.header.intent).terrainEdits.length,
+ placed:built.header.population.placed,builtSea:built.terrain.water.filter(b=>b.kind==='sea').length});
+""")
+    assert result['patch'] and result['sea'] == 1 and result['kind'] == 'sea' and not result['island']
+    assert result['changed'] and result['undone'] and result['water'] and result['edits'] == 1
+    assert result['placed'] > 1500 and result['builtSea'] >= 1

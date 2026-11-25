@@ -4,7 +4,7 @@
  * city), its figures, and the controls that change it. Every change is a command, so
  * it can be undone.
  */
-import {DISTRICT_TYPES,DISTRICT_TYPE,districtTypeLabel,PATTERNS,ROAD_CLASSES,CROSSINGS,LANDMARK_KINDS,PLAZA_SIZES,TERRAIN_OP,
+import {DISTRICT_TYPES,DISTRICT_TYPE,districtTypeLabel,PATTERNS,ROAD_CLASSES,CROSSINGS,LANDMARK_KINDS,PLAZA_SIZES,TERRAIN_OP,WATER_KINDS,
  fullIntent,featureLocks,authoredDistrictStats,plannedDistrictStats,wallStats,lineLength,ringArea} from './city-editor.js';
 import {ui} from './city-tools-overlay.js';
 // A figure from toFixed in the reader's decimal mark (web/formatting.js).
@@ -147,9 +147,16 @@ export function createInspector(container,ctx){
   if(item.radius)rows.push([t('Radius'),metres(item.radius)]);
   if(item.amount_m!==undefined)rows.push([item.op==='lower'?t('Depth'):t('Height'),metres(item.amount_m)]);
   if(item.drop_m!==undefined)rows.push([t('Height'),metres(item.drop_m)]);
-  if(item.level_m!==undefined)rows.push([t('Level'),metres(item.level_m)]);
+  if(item.op==='fill'){
+   rows.push([t('Fill'),item.mode==='flood'?t('Flood from a point'):t('Sea level')]);
+   rows.push([t('Water'),t(WATER_KINDS.find(k=>k.id===item.kind)?.label||'Lake')]);
+  }
+  if(item.level_m!==undefined&&item.op!=='fill')rows.push([t('Level'),metres(item.level_m)]);
   if(item.cols)rows.push([t('Image'),t('{cols} × {rows} pixels',{cols:item.cols,rows:item.rows})]);
   figures(rows);
+  // A fill rises or falls again on the same ground.
+  if(item.op==='fill')container.append(ui.field(t('Water height'),ui.number({min:-1000,max:3000,step:.1,value:item.level_m,label:t('Water height'),
+   onChange:v=>set('terrainEdits',item.id,{level_m:Math.round(v*10)/10},t('Change the water height'))}),{hint:t('metres')}));
   actions(ui.button(t('Delete'),()=>remove('terrainEdits',item.id,t('Delete a terrain change')),{kind:'btn-ghost city-danger'}));
  }
 

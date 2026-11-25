@@ -19,7 +19,7 @@ import {emptyIntent,cityReach} from './cartovox-city-plan.js';
 import {apply as cityApply} from './cartovox-city-commands.js';
 import {generateCity} from './cartovox-city.js';
 import {flatField,fieldToDocument,fieldFromDocument,fieldFromSite} from './cartovox-city-terrain.js';
-import {applyTerrainEdits} from './cartovox-city-terrain-edit.js';
+import {applyTerrainEdits,editBounds} from './cartovox-city-terrain-edit.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 /* ---- what an author can choose ----------------------------------------- */
@@ -116,11 +116,13 @@ export const PLAZA_SIZES=[
 /**
  * Terrain operations: workstream B's terrain edits (cartovox-city-terrain-edit.js),
  * written in its own form, so the engine reads exactly what the tool drew. `shape` says
- * what the author draws: a polygon, a line or a point with a radius.
+ * what the author draws: a polygon, a line or a point with a radius (a fill is a height,
+ * and for a flood the point it rises from).
  */
 export const TERRAIN_OPS=[
  {id:'land',label:'Add land',shape:'polygon'},
  {id:'water',label:'Cut water',shape:'polygon'},
+ {id:'fill',label:'Fill water',shape:'fill'},
  {id:'river',label:'River',shape:'line',width:40},
  {id:'canal',label:'Canal',shape:'line',width:14},
  {id:'raise',label:'Hill',shape:'point',radius:400,height:40},
@@ -307,6 +309,7 @@ export function itemBox(collection,item){
  if(collection==='plazas'&&item.point){const half=(item.size||70)/2;return [item.point[0]-half,item.point[1]-half,item.point[0]+half,item.point[1]+half];}
  if(collection==='landmarks'&&item.point)return boxOf([item.point],60);
  if(collection==='terrainEdits'){
+  if(item.op==='fill')return editBounds(item);
   if(item.polygon?.length)return boxOf(item.polygon);
   if(item.line?.length)return boxOf(item.line,item.width_m||40);
   if(item.centre)return boxOf([item.centre],item.radius||400);

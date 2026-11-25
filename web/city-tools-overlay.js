@@ -16,6 +16,7 @@
  */
 import {DISTRICT_TYPE,ROAD_CLASS,LANDMARK_KIND,TERRAIN_OP,fullIntent,featureLocks,districtRing,insideRing,nearestOnLine} from './city-editor.js';
 import {wallOverWater} from './cartovox-city-art-works.js';
+import {openKeyholes} from './cartovox-city-terrain-edit.js';
 
 const SVG='http://www.w3.org/2000/svg';
 const TAP_PX=4;
@@ -180,10 +181,21 @@ export class CityOverlay extends EventTarget{
    el('circle',{cx:edit.centre[0],cy:edit.centre[1],r:edit.radius||op.radius,class:`city-ov-terrain is-${edit.op}`,fill:INK.hill,stroke:INK.hill,'data-pick':pick},layer);
    const g=this._marker(edit.centre,'city-ov-landmark',layer);
    const glyph=el('text',{y:5,'text-anchor':'middle'},g);glyph.textContent=edit.op==='lower'?'−':'+';
+  }else if(edit.op==='fill'){
+   // A fill's water is where its ground put it: the bodies it made, by its id.
+   const rings=this._fillRings(edit);
+   if(rings.length)el('path',{d:rings.map(ring=>pathOf(ring,true)).join(''),class:'city-ov-terrain is-fill',fill:INK.water,stroke:INK.water,'fill-rule':'evenodd'},layer);
   }else if(edit.op==='heightmap'&&edit.extent){
    const [x,y,w,h]=edit.extent;
    el('rect',{x,y,width:w,height:h,class:'city-ov-terrain is-heightmap',fill:'none',stroke:INK.hill,'data-pick':pick},layer);
   }
+ }
+
+ _fillRings(edit){
+  const field=this.ground?.();
+  if(!field)return [];
+  const own=b=>b.polygon&&(b.id===edit.id||b.id.startsWith(edit.id+'.'));
+  return [...field.water,...(field.salt||[])].filter(own).flatMap(b=>openKeyholes(b.polygon));
  }
 
  _selection(header,intent,sel){
@@ -202,6 +214,11 @@ export class CityOverlay extends EventTarget{
   }
   const item=(intent[sel.kind]||[]).find(x=>x.id===sel.id);
   if(!item)return;
+  if(sel.kind==='terrainEdits'&&item.op==='fill'){
+   for(const ring of this._fillRings(item))outline(ring,true);
+   if(item.point)el('circle',{r:16,class:'city-ov-ring'},this._marker(item.point,'city-ov-handle',layer));
+   return;
+  }
   const ring=item.polygon||item.points||item.line||(Array.isArray(item.circuit)?item.circuit:null);
   if(sel.kind==='districts'&&!item.polygon){
    const d=header.plan.districts.find(x=>x.id===item.id);
@@ -241,6 +258,13 @@ export class CityOverlay extends EventTarget{
   layer.replaceChildren();
   const draft=this.tool?.draft?.();
   if(!draft)return;
+  // A fill's preview: the water it would make, and the point a flood rises from.
+  if(draft.rings?.length)el('path',{d:draft.rings.flatMap(openKeyholes).map(ring=>pathOf(ring,true)).join(''),class:'city-ov-draft city-ov-fill',stroke:INK.draft,fill:INK.draft,'fill-opacity':.18,'fill-rule':'evenodd'},layer);
+  if(draft.mark){
+   const g=el('g',{class:'city-ov-snap'},layer);
+   g.setAttribute('transform',`translate(${draft.mark[0]} ${draft.mark[1]}) scale(${this.view.mpp})`);
+   el('circle',{r:9},g);
+  }
   const pts=draft.hover?[...draft.points,draft.hover]:draft.points;
   if(pts.length>1)el('path',{d:pathOf(pts,draft.closed&&pts.length>2),class:'city-ov-draft',stroke:INK.draft,fill:draft.closed?INK.draft:'none','fill-opacity':draft.closed?.12:0,'stroke-width':draft.width||null},layer);
   for(const p of draft.points){

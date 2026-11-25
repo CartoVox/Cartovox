@@ -20,6 +20,8 @@
  *  - contour  {line, level_m, width_m?, falloff_m?}: set the ground to a level along a line
  *  - cliff    {line, drop_m, side: left|right}: a step down on one side of a line
  *  - heightmap {extent: [x, y, w, h], cols, rows, values, low_m, high_m, mode?: replace|add}
+ *  - fill     {mode: sea|flood, level_m, kind?, point? (flood)}: standing water up to a
+ *             height on the ground as the edits before it left it (fillCells)
  *
  * Presets build the polygons the coast tools offer: islandRing, peninsulaRing.
  */
@@ -27,7 +29,8 @@ import {TerrainField,cleanWaterBody,scanRing} from './cartovox-city-terrain.js';
 import * as Det from './cartovox-settlement-math.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
-export const EDIT_OPS=['land','water','river','canal','raise','lower','ridge','valley','flatten','contour','cliff','heightmap'];
+export const EDIT_OPS=['land','water','river','canal','raise','lower','ridge','valley','flatten','contour','cliff','heightmap','fill'];
+const STANDING=['sea','lake','pond','salt'];
 const DM=10;
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 
@@ -49,7 +52,7 @@ export function cleanTerrainEdit(edit){
   case 'land':out.polygon=pointList(edit.polygon,3,t('Land'));break;
   case 'water':
    out.polygon=pointList(edit.polygon,3,t('Water'));
-   out.kind=edit.kind??'lake';if(!['sea','lake','pond','salt'].includes(out.kind))throw Error(t('Drawn standing water is sea, lake, pond or salt flat.'));
+   out.kind=edit.kind??'lake';if(!STANDING.includes(out.kind))throw Error(t('Drawn standing water is sea, lake, pond or salt flat.'));
    if(edit.level_m!==undefined)out.level_m=finite(edit.level_m,-1000,3000,t('A water level'));
    break;
   case 'river':case 'canal':
@@ -98,6 +101,16 @@ export function cleanTerrainEdit(edit){
    out.mode=edit.mode??'replace';if(!['replace','add'].includes(out.mode))throw Error(t('A heightmap replaces or adds.'));
    break;
   }
+  case 'fill':
+   out.mode=edit.mode??'sea';if(!['sea','flood'].includes(out.mode))throw Error(t('Water fills to a sea level or floods from a point.'));
+   out.level_m=finite(edit.level_m,-1000,3000,t('A water height'));
+   out.kind=edit.kind??(out.mode==='sea'?'sea':'lake');if(!STANDING.includes(out.kind))throw Error(t('Drawn standing water is sea, lake, pond or salt flat.'));
+   if(out.mode==='flood'){
+    const p=edit.point;
+    if(!Array.isArray(p)||p.length!==2||!p.every(Number.isFinite))throw Error(t('Water floods from a point: two numbers.'));
+    out.point=[p[0],p[1]];
+   }
+   break;
  }
  if(edit.name!==undefined&&edit.name!==null){if(typeof edit.name!=='string'||edit.name.length>80)throw Error(t('A name is short text.'));out.name=edit.name;}
  return out;
@@ -105,8 +118,12 @@ export function cleanTerrainEdit(edit){
 
 function cliffReach(edit,cellM=10){return Math.max(cellM*4,edit.drop_m*3);}
 
+/* Where a fill can reach: anywhere on the sheet, so every district is planned again. */
+export const EVERYWHERE=[-1e9,-1e9,1e9,1e9];
+
 /** The frame box [x0, y0, x1, y1] an edit can change: the districts to replan. */
 export function editBounds(edit,cellM=10){
+ if(edit.op==='fill')return [...EVERYWHERE];
  const contourWidth=edit.width_m??cellM*3;
  const pad=edit.op==='cliff'?2*cliffReach(edit,cellM):
   edit.op==='river'||edit.op==='canal'?edit.width_m/2+Math.max((edit.depth_m??6)*4,cellM*2):
@@ -212,6 +229,38 @@ export function traceWater(values,cols,rows,origin,cellM,{tolerance=.25,minCells
  }).filter(ring=>Math.abs(area(ring))>=minCells*cellM*cellM);
 }
 
+/* A water ring with its islands' keyholes (traceWater: in
+   along a slit, round the island, back along it) opened into an outer ring and one ring
+   per island, oppositely wound, so a non-zero fill is the same; read once a ring. */
+const keyholes=new WeakMap();
+export function openKeyholes(ring){
+ let parts=keyholes.get(ring);
+ if(parts)return parts;
+ const key=p=>p[0]+','+p[1],n=ring.length,edges=new Set();
+ for(let i=0;i<n;i++)edges.add(key(ring[i])+'>'+key(ring[(i+1)%n]));
+ // A slit is an edge the ring runs both ways; the rest close into loops at its ends.
+ const kept=[],out=new Map();
+ for(let i=0;i<n;i++){
+  const a=key(ring[i]),b=key(ring[(i+1)%n]);
+  if(a===b||edges.has(b+'>'+a))continue;
+  const edge={i,a,b,used:false};
+  kept.push(edge);
+  (out.get(a)??out.set(a,[]).get(a)).push(edge);
+ }
+ if(kept.length===n)parts=[ring];
+ else{
+  parts=[];
+  for(const start of kept){
+   if(start.used)continue;
+   const loop=[];
+   for(let edge=start;edge&&!edge.used;edge=out.get(edge.b)?.find(e=>!e.used)){edge.used=true;loop.push(ring[edge.i]);}
+   if(loop.length>=3)parts.push(loop);
+  }
+ }
+ keyholes.set(ring,parts);
+ return parts;
+}
+
 /** Douglas-Peucker on a closed ring, tolerance in the ring's units. */
 function simplify(ring,tolerance){
  if(ring.length<=8)return ring;
@@ -232,6 +281,105 @@ function simplify(ring,tolerance){
  }
  const out=ring.filter((_,i)=>keep[i]);
  return out.length>=3?out:ring;
+}
+
+/* ---- filling water to a height --------------------------------------------------- */
+
+/* The smallest pool or island a fill keeps, m²: anything smaller is the grain of the
+   ground, not a shore, and goes with what surrounds it (dry, or under the water). */
+export const FILL_MIN_AREA_M2=1000;
+/* At most this many bodies and islands in one fill; the smallest past them go too. */
+const FILL_MAX_BODIES=64,FILL_MAX_ISLANDS=400;
+
+/* The 4-connected regions of cells where mask equals `want`: a label per cell (-1
+   elsewhere), each region's size, and whether it touches the sheet's edge. */
+function regions(mask,want,cols,rows){
+ const label=new Int32Array(mask.length).fill(-1),sizes=[],edge=[],stack=[];
+ for(let s=0;s<mask.length;s++){
+  if(mask[s]!==want||label[s]>=0)continue;
+  const k=sizes.length;
+  let n=0,border=false;
+  label[s]=k;stack.push(s);
+  while(stack.length){
+   const i=stack.pop(),c=i%cols,r=(i-c)/cols;
+   n++;
+   if(c===0||r===0||c===cols-1||r===rows-1)border=true;
+   for(const j of [c>0?i-1:-1,c<cols-1?i+1:-1,r>0?i-cols:-1,r<rows-1?i+cols:-1]){
+    if(j>=0&&mask[j]===want&&label[j]<0){label[j]=k;stack.push(j);}
+   }
+  }
+  sizes.push(n);edge.push(border);
+ }
+ return {label,sizes,edge};
+}
+/* The ids of the regions to keep: the largest `most` of those with `min` cells or more. */
+function largest(sizes,ids,min,most){
+ return new Set(ids.filter(k=>sizes[k]>=min).sort((a,b)=>sizes[b]-sizes[a]||a-b).slice(0,most));
+}
+
+/**
+ * The cells a fill puts under water, on heights `h` (metres, one per cell of the grid
+ * {cols, rows, origin, cellM}): with mode 'sea' all ground at or below `level_m` that
+ * joins the sheet's edge, so higher ground is land, an island too, and a hollow inland
+ * stays dry; with 'flood' the basin at or below it that holds `point`, stopping at
+ * higher ground. Heights compare in whole decimetres, as the field keeps them, so
+ * ground read back from its document fills the same. Pools and islands under
+ * FILL_MIN_AREA_M2 go. Returns a Uint8Array, 1 where it fills.
+ */
+export function fillCells(h,{cols,rows,origin,cellM},spec){
+ const level=Math.round(spec.level_m*DM),mask=new Uint8Array(cols*rows),stack=[];
+ const seed=i=>{if(!mask[i]&&Math.round(h[i]*DM)<=level){mask[i]=1;stack.push(i);}};
+ if(spec.mode==='flood'){
+  const c=Math.floor((spec.point[0]-origin[0])/cellM),r=Math.floor((spec.point[1]-origin[1])/cellM);
+  if(c>=0&&r>=0&&c<cols&&r<rows)seed(r*cols+c);
+ }else{
+  for(let c=0;c<cols;c++){seed(c);seed((rows-1)*cols+c);}
+  for(let r=0;r<rows;r++){seed(r*cols);seed(r*cols+cols-1);}
+ }
+ while(stack.length){
+  const i=stack.pop(),c=i%cols,r=(i-c)/cols;
+  if(c>0)seed(i-1);
+  if(c<cols-1)seed(i+1);
+  if(r>0)seed(i-cols);
+  if(r<rows-1)seed(i+cols);
+ }
+ const min=Math.max(1,Math.ceil(FILL_MIN_AREA_M2/(cellM*cellM)));
+ const wet=regions(mask,1,cols,rows),bodies=largest(wet.sizes,wet.sizes.map((_,k)=>k),min,FILL_MAX_BODIES);
+ for(let i=0;i<mask.length;i++)if(mask[i]&&!bodies.has(wet.label[i]))mask[i]=0;
+ // Dry ground the water closes round on every side is an island.
+ const dry=regions(mask,0,cols,rows),islands=dry.sizes.map((_,k)=>k).filter(k=>!dry.edge[k]);
+ const kept=largest(dry.sizes,islands,min,FILL_MAX_ISLANDS);
+ for(let i=0;i<mask.length;i++)if(!mask[i]&&!dry.edge[dry.label[i]]&&!kept.has(dry.label[i]))mask[i]=1;
+ return mask;
+}
+
+/* The outlines of a fill's cells (traceWater), on its shore where the ground crosses
+   the water's height: in frame metres, each body one ring, islands keyholed. */
+function fillRings(h,mask,{cols,rows,origin,cellM},level){
+ const values=new Float32Array(mask.length);
+ for(let i=0;i<mask.length;i++){
+  const above=level-Math.round(h[i]*DM)/DM;
+  values[i]=mask[i]?clamp(above,.05,1):clamp(above,-1,-.05);
+ }
+ return traceWater(values,cols,rows,origin,cellM,{tolerance:.35});
+}
+
+/**
+ * What a fill would put under water on `field` as it stands, for a preview: its
+ * outlines and the share of the sheet. Read on a coarser grid when the field is larger
+ * than `maxCells`, so it can follow a slider.
+ */
+export function fillPreview(field,spec,{maxCells=200000}={}){
+ const step=Math.max(1,Math.ceil(Math.sqrt(field.cols*field.rows/maxCells)));
+ const cols=Math.ceil(field.cols/step),rows=Math.ceil(field.rows/step),half=Math.floor(step/2),h=new Float64Array(cols*rows);
+ for(let r=0;r<rows;r++){
+  const fr=Math.min(field.rows-1,r*step+half);
+  for(let c=0;c<cols;c++)h[r*cols+c]=field.height[fr*field.cols+Math.min(field.cols-1,c*step+half)]/DM;
+ }
+ const grid={cols,rows,origin:field.origin,cellM:field.cellM*step},mask=fillCells(h,grid,spec);
+ let wet=0;
+ for(const v of mask)wet+=v;
+ return {rings:wet?fillRings(h,mask,grid,spec.level_m):[],share:wet/mask.length};
 }
 
 /* ---- applying edits ------------------------------------------------------------ */
@@ -296,6 +444,16 @@ export function applyTerrainEdits(field,edits){
     const under=edit.kind==='salt'?0:edit.kind==='sea'?2:1;
     for(let i=0;i<inside.length;i++)if(inside[i])h[i]=edit.kind==='salt'?level:Math.min(h[i],level-under);
     water.push({id,kind:edit.kind,source:'authored',polygon:edit.polygon,...(edit.kind==='sea'?{}:{level_m:level}),...(edit.name?{name:edit.name}:{})});
+    break;
+   }
+   case 'fill':{
+    const mask=fillCells(h,ctx,edit),rings=fillRings(h,mask,ctx,edit.level_m),level=edit.level_m;
+    // The ground under it as drawn water lies (the 'water' op): a sea's two metres
+    // down, a lake's or a pond's one, a salt flat's dead level at the height.
+    const under=edit.kind==='sea'?2:1;
+    for(let i=0;i<mask.length;i++)if(mask[i])h[i]=edit.kind==='salt'?level:Math.min(h[i],level-under);
+    rings.forEach((ring,k)=>water.push({id:rings.length>1?`${id}.${k+1}`:id,kind:edit.kind,source:'authored',polygon:ring,
+     ...(edit.kind==='sea'?{}:{level_m:level}),...(edit.name?{name:edit.name}:{})}));
     break;
    }
    case 'river':case 'canal':{
@@ -365,7 +523,7 @@ export function applyTerrainEdits(field,edits){
     break;
    }
   }
-  provenance.push({layer:edit.op==='land'||edit.op==='water'||edit.op==='river'||edit.op==='canal'?'water':'height',source:'authored',op:edit.op,id});
+  provenance.push({layer:['land','water','fill','river','canal'].includes(edit.op)?'water':'height',source:'authored',op:edit.op,id});
  }
  const height=new Int16Array(h.length);
  for(let i=0;i<h.length;i++)height[i]=clamp(Math.round(h[i]*DM),-32768,32767);

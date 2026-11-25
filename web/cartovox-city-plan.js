@@ -273,6 +273,8 @@ const bakedEdits=field=>field.provenance.filter(row=>row.source==='authored'&&ro
 function blankGround(extent,edits,{cellM,heightM}){
  let [x0,y0,x1,y1]=[extent[0],extent[1],extent[0]+extent[2],extent[1]+extent[3]];
  for(const edit of edits){
+  // A fill reaches as far as its ground: it widens nothing.
+  if(edit.op==='fill')continue;
   const b=editBounds(edit,cellM);
   x0=Math.min(x0,b[0]-200);y0=Math.min(y0,b[1]-200);x1=Math.max(x1,b[2]+200);y1=Math.max(y1,b[3]+200);
  }
