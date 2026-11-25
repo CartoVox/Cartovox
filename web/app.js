@@ -21,12 +21,14 @@ const InteractionState = window.AtlasInteractionState;
 const atlasNativeFetch = window.fetch.bind(window);
 // A request that outlasts a blink raises the activity bar along the top of
 // the window, so no wait looks like a click that did nothing. Background
-// reporting stays quiet.
+// reporting stays quiet, and so does the app's own reopen of the last world
+// until the author asks for it (interaction-state.js quietWork).
 const QUIET_REQUEST_PATHS = /^\/api\/usage(\/|$)/;
-function withActivity(requestUrl, request) {
+function withActivity(requestUrl, request, init) {
   if (requestUrl.origin !== window.location.origin
       || QUIET_REQUEST_PATHS.test(requestUrl.pathname)) return request;
-  const end = InteractionState?.activity?.(document);
+  const quiet = InteractionState?.quietRequest?.(requestUrl, init) || null;
+  const end = InteractionState?.activity?.(document, { quiet });
   if (end) request.then(end, end);
   return request;
 }
@@ -94,9 +96,9 @@ window.fetch = (input, init = {}) => {
     );
     headers.set('X-Atlas-Session', ATLAS_SESSION_TOKEN);
     return withActivity(requestUrl, atlasNativeFetch(input, { ...init, headers })
-      .then(reportIncompleteSave).then(reportWorldFolder));
+      .then(reportIncompleteSave).then(reportWorldFolder), init);
   }
-  return withActivity(requestUrl, atlasNativeFetch(input, init));
+  return withActivity(requestUrl, atlasNativeFetch(input, init), init);
 };
 
 // Anything an old id of a moved world still holds in this browser (a draft

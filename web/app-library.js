@@ -145,13 +145,40 @@
          Resume on the Library behind a spinner for over 5 s while the app's
          own reopen filled panels nobody could see yet (re-audit 2). A region
          world shows its map only once its region is open, so it still waits
-         for the home map to be chosen. */
+         for the home map to be chosen.
+
+         That reopen is quiet (options.quiet, app-startup.js): an author
+         who went straight to Create, Write or the title screen saw "Still
+         opening" and the bar flash for a world they had not asked for.
+         It shows nothing until the author chooses that world -- by an
+         open of its id or by going to the World workspace -- and then
+         shows as any open would. One that finished meanwhile opens at
+         once; one that failed says so only then. */
       let pendingOpen = null;
       let cancelOpeningPicture = null;
+      // A quiet reopen that finished out of sight, or failed out of sight.
+      let quietReady = null;
+      let quietFailure = null;
+
+      /* The World workspace is showing: the author chose the world it
+         holds. A quiet open shows from now on, a quiet failure is said, and
+         a later open of that world reads it again as any open does (the
+         map may have been moved since). */
+      function revealQuietOpen() {
+        quietReady = null;
+        if (pendingOpen?.quiet) pendingOpen.quiet.reveal();
+        const failure = quietFailure;
+        quietFailure = null;
+        // A different world is open now: that failure is old news.
+        if (!failure || (state.activeWorldId && state.activeWorldId !== failure.worldId)) return false;
+        failure.say();
+        return true;
+      }
 
       function loadWorldIntoStudio(worldId, options = {}) {
         if (pendingOpen && pendingOpen.worldId === worldId) {
           const joined = pendingOpen;
+          joined.quiet?.reveal();
           const navigation = state.primaryNavigationRevision || 0;
           const control = options.control || null;
           return actions.trackWork(Promise.race([joined.mapReady, joined.promise]).then(() => {
@@ -166,23 +193,53 @@
             notice: false,
           });
         }
+        // The quiet reopen already opened it fresh, out of sight: an author
+        // open of it now only shows it. A reload (no fresh) reads it again.
+        const ready = quietReady;
+        quietReady = null;
+        if (ready && ready.worldId === worldId && options.fresh === true && !options.quiet
+            && state.activeWorldId === worldId) {
+          quietFailure = null;
+          return options.restoreTab === false ? Promise.resolve() : Promise.resolve(actions.switchTab('studio'));
+        }
+        if (!options.quiet) {
+          // The open asked for now says what happens to it; an earlier
+          // quiet failure (this world's or another's) is not news any more.
+          quietFailure = null;
+        }
         let mapReached = () => {};
         if (pendingOpen) {
           pendingOpen.controller.abort(new DOMException('World open superseded', 'AbortError'));
         }
+        const controller = new AbortController();
         const open = {
           worldId,
-          controller: new AbortController(),
+          controller,
           promise: null,
           mapReady: new Promise(resolve => { mapReached = resolve; }),
+          // Its notice, bar and failure wait for the author to choose it;
+          // with the World workspace already showing, it was chosen.
+          quiet: null,
         };
+        if (options.quiet && !document.getElementById('tab-studio')?.classList.contains('active')) {
+          open.quiet = globalThis.AtlasInteractionState?.quietWork?.({
+            signal: controller.signal,
+            paths: [`/api/worlds/${encodeURIComponent(worldId)}`],
+          }) || null;
+        }
         // The world chip names the world while it opens (atlas-command.js).
         state.openingWorldId = worldId;
-        open.promise = openWorldNow(worldId, options, mapReached, open.controller.signal).then(() => {
+        open.promise = openWorldNow(worldId, options, mapReached, open.controller.signal, open.quiet).then(failure => {
+          // Still out of sight when it settled: nothing is said now.
+          if (open.quiet?.quiet && !open.controller.signal.aborted) {
+            if (failure) quietFailure = { worldId, ...failure };
+            else quietReady = { worldId };
+          }
           // Startup restores the pending Create draft after the open settles.
           // If a card took over, let its schema reset finish first.
           if (open.controller.signal.aborted && pendingOpen !== open) return pendingOpen?.promise;
         }).finally(() => {
+          open.quiet?.end();
           if (pendingOpen === open) {
             pendingOpen = null;
             state.openingWorldId = null;
@@ -274,7 +331,9 @@
         image.src = picture;
       }
 
-      async function openWorldNow(worldId, options, mapReached, signal) {
+      /* Resolves with nothing, or -- for a quiet open that failed while
+         still out of sight -- with { opened, say } for revealQuietOpen. */
+      async function openWorldNow(worldId, options, mapReached, signal, quiet = null) {
         // Opening a world is the detail request plus every panel that follows it,
         // and a big world's panels take a while: the Open button that started it
         // says so until the whole of it lands. A thumbnail button has no text,
@@ -304,7 +363,7 @@
           let dashboardReady = () => {};
           if (elements.worldDashboard) {
             const dashboard = new Promise(resolve => { dashboardReady = resolve; });
-            actions.trackWork(() => dashboard, { region: elements.worldDashboard, notice: false });
+            actions.trackWork(() => dashboard, { region: elements.worldDashboard, notice: false, quiet });
             signal.addEventListener('abort', dashboardReady, { once: true });
           }
           try {
@@ -572,11 +631,14 @@
             // command palette close as they call this, so a refusal ("still
             // generating") used to leave the author where they were with no word.
             const label = name || (opened && state.activeWorldData?.name) || worldId;
-            actions.announceInteraction('failed',
+            const say = () => actions.announceInteraction('failed',
               opened ? `${label} opened, but not all of it loaded` : `Could not open ${label}`,
               err?.message || String(err),
               opened ? 'Open it again from the Library; if it keeps failing, report it from Help.'
                 : 'The Library shows its state; nothing was changed.');
+            // The quiet reopen keeps it for when the author chooses this world.
+            if (quiet?.quiet) return { opened, say };
+            say();
           } finally {
             signal.removeEventListener('abort', dashboardReady);
             dashboardReady();
@@ -584,6 +646,7 @@
           }
         }, {
           control,
+          quiet,
           working: control?.textContent?.trim() ? t('Opening…') : undefined,
           notice: {
             title: name ? t('Still opening {name}', { name }) : t('Still opening this world'),
@@ -691,6 +754,7 @@
         setupTrash,
         renderArchiveGrid,
         loadWorldIntoStudio,
+        revealQuietOpen,
         updateActiveWorldBadge,
         toggleFavorite,
         deleteArchivedWorld,

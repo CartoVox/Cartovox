@@ -654,9 +654,75 @@
     return bar;
   }
 
+  /* ---- Quiet work ------------------------------------------------------
+     Work the author did not ask for yet (the app reopening the last world
+     as it starts) runs out of sight: no bar, no busy control, no notice.
+     quietWork() hands back a handle that track() and activity() honour
+     until reveal() is called, when the author asks for that work after
+     all; from then on it shows as any other wait would. A request is
+     quiet when it carries the handle's signal or reads one of its paths
+     (quietRequest), so the fetch wrapper can leave its bar down too. */
+  const quietHandles = new Set();
+
+  function quietWork(options = {}) {
+    const paths = (options.paths || []).map(String).filter(Boolean);
+    let quiet = true;
+    let waiting = [];
+    const handle = {
+      get quiet() { return quiet; },
+      // Show the work from now on; anything waiting starts showing at once.
+      reveal() {
+        if (!quiet) return;
+        quiet = false;
+        quietHandles.delete(handle);
+        const ready = waiting;
+        waiting = [];
+        ready.forEach(show => show());
+      },
+      whenRevealed(show) {
+        if (quiet) waiting.push(show);
+        else show();
+      },
+      // The work is over: its requests are no longer its, and a later
+      // reveal has nothing to show.
+      end() {
+        quietHandles.delete(handle);
+        waiting = [];
+      },
+      covers(url, init) {
+        if (options.signal && init?.signal === options.signal) return true;
+        const path = String(url?.pathname ?? url ?? '');
+        return paths.some(prefix => path === prefix || path.startsWith(`${prefix}/`));
+      },
+    };
+    quietHandles.add(handle);
+    return handle;
+  }
+
+  /** The quiet handle a request belongs to, if any (see quietWork). */
+  function quietRequest(url, init) {
+    for (const handle of quietHandles) {
+      if (handle.quiet && handle.covers(url, init)) return handle;
+    }
+    return null;
+  }
+
   /** Count one piece of work in progress; call the returned function once
-      when it ends. The bar shows only for work that outlasts a blink. */
-  function activity(doc) {
+      when it ends. The bar shows only for work that outlasts a blink.
+      options.quiet (a quietWork handle) holds it back until revealed. */
+  function activity(doc, options = {}) {
+    const quiet = options.quiet;
+    if (quiet?.quiet) {
+      let end = null;
+      let ended = false;
+      quiet.whenRevealed(() => {
+        if (!ended) end = activity(doc);
+      });
+      return () => {
+        ended = true;
+        end?.();
+      };
+    }
     const entry = activityFor(doc);
     if (!entry) return () => {};
     entry.count += 1;
@@ -845,13 +911,17 @@
    *                  the wait outlasts ``after`` ms (default 6 s); false for
    *                  none
    * options.onTick   called each second with the elapsed milliseconds
+   * options.quiet    a quietWork handle: nothing shows until it is revealed,
+   *                  and the notice's wait counts from the reveal
    */
   async function track(doc, task, options = {}) {
     const list = value => (Array.isArray(value) ? value : [value]).filter(Boolean);
-    const started = Date.now();
-    const endActivity = activity(doc);
-    const controls = list(options.control).map(control => busyControl(doc, control, options.working || ''));
-    const regions = list(options.region).map(busyRegion);
+    let started = Date.now();
+    let shown = false;
+    let settled = false;
+    let endActivity = () => {};
+    let controls = [];
+    let regions = [];
     const noticeOptions = options.notice === false ? null : (options.notice || {});
     let notice = null;
     // One held notice at a time: a wait inside another (the example's open
@@ -860,8 +930,19 @@
     // opening this world".
     const holder = {};
     const holders = noticeOptions ? noticeHolders(doc) : null;
-    holders?.push(holder);
+    const show = () => {
+      if (shown || settled) return;
+      shown = true;
+      started = Date.now();
+      endActivity = activity(doc);
+      controls = list(options.control).map(control => busyControl(doc, control, options.working || ''));
+      regions = list(options.region).map(busyRegion);
+      holders?.push(holder);
+    };
+    if (options.quiet?.quiet) options.quiet.whenRevealed(show);
+    else show();
     const tick = () => {
+      if (!shown) return;
       const elapsed = Date.now() - started;
       controls.forEach(control => control.tick(elapsed));
       options.onTick?.(elapsed);
@@ -879,6 +960,7 @@
     try {
       return await (typeof task === 'function' ? task() : task);
     } finally {
+      settled = true;
       clearInterval(ticker);
       notice?.remove();
       if (holders?.includes(holder)) holders.splice(holders.indexOf(holder), 1);
@@ -893,6 +975,8 @@
     DEFAULT_DISABLED_REASONS,
     track,
     activity,
+    quietWork,
+    quietRequest,
     formatElapsed,
     normalize,
     markup,

@@ -68,6 +68,9 @@
           },
           onLoadError: error => announceInteraction('failed', 'Workspace could not open', error.message, 'Open it again to retry.'),
           onTabShown: tabId => {
+            // The World workspace is a choice of the world it holds: the
+            // app's quiet reopen of the last one shows from here on.
+            if (tabId === 'studio') actions.revealQuietOpen?.();
             services.embeddedPagesDomain.tabShown(tabId);
             services.makeGuidesDomain?.tabShown(tabId);
             services.generationJobsDomain?.tabShown?.(tabId);

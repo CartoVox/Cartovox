@@ -186,7 +186,9 @@
         const priorWorldId = remembered && folders ? folders.current(remembered) : remembered;
         if (priorWorldId && state.savedWorlds.some(world =>
           world.id === priorWorldId && world.ready)) {
-          await actions.loadWorldIntoStudio(priorWorldId, { restoreTab: false, fresh: true });
+          // Quietly: it is opened for speed, and says nothing (no notice, no
+          // bar, no failure) until the author chooses it (app-library.js).
+          await actions.loadWorldIntoStudio(priorWorldId, { restoreTab: false, fresh: true, quiet: !sceneWorld });
         }
         // Last, deliberately: opening a prior world resets the sheet, so anything
         // restored before this point would be silently thrown away again. A
