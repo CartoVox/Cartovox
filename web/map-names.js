@@ -213,6 +213,50 @@
     return false;
   }
 
+  /* Whether two letters (screen points) stand on pieces of a butterfly's
+     or the icosahedron's sheet that are parted: each read back to the
+     ground it shows (`ground(x, y)`, null off the world), then asked of the
+     projection. A letter in the gap between two lobes reads as no ground,
+     and the name is parted there as surely as across two parted faces.
+     Null on every other sheet. */
+  function partedOn(lens, ground) {
+    const faceted = Boolean(lens?.activeTears && lens.isActive?.())
+      && ['cahill', 'waterman', 'icosahedron'].includes(lens.base?.(lens.activeId?.()));
+    if (!faceted) return null;
+    return (a, b) => {
+      const from = ground(a.x, a.y);
+      const to = ground(b.x, b.y);
+      if (!from || !to) return true;
+      return Boolean(lens.activeTears(from.lon, from.lat, to.lon, to.lat));
+    };
+  }
+
+  /* A straight name over a cut of the sheet, stepped onto one piece of it
+     nearby: down or up a line, or along by a quarter or a half of its
+     width, the first place where it stands whole. Null when none does, or
+     when the name belongs to a mark it must stay beside. */
+  const CUT_STEPS = [[0, 1], [0, -1], [-0.25, 0], [0.25, 0], [-0.5, 0], [0.5, 0],
+    [0, 2], [0, -2], [-0.25, 1], [0.25, 1], [-0.25, -1], [0.25, -1]];
+  function stepClear(shape, parted) {
+    if (shape.mark) return null;
+    const width = shape.glyphs.reduce((sum, glyph) => sum + (glyph.advance || 0), 0);
+    const height = shape.size * 1.25;
+    for (const [across, down] of CUT_STEPS) {
+      const dx = across * width;
+      const dy = down * height;
+      const moved = {
+        ...shape,
+        glyphs: shape.glyphs.map(glyph => ({ ...glyph, x: glyph.x + dx, y: glyph.y + dy })),
+        boxes: (shape.boxes || []).map(([x0, y0, x1, y1]) => [x0 + dx, y0 + dy, x1 + dx, y1 + dy]),
+        textBox: shape.textBox && [shape.textBox[0] + dx, shape.textBox[1] + dy,
+          shape.textBox[2] + dx, shape.textBox[3] + dy],
+        anchor: shape.anchor && [shape.anchor[0] + dx, shape.anchor[1] + dy],
+      };
+      if (!broken(moved, parted)) return moved;
+    }
+    return null;
+  }
+
   /* The line a name is set along, in the layer's units (`k` per screen
      pixel): through its letters' centres, carried on past the first and
      the last by half a letter and more, and rounded at each letter so the
@@ -225,6 +269,12 @@
   function namePath(shape, k, bow = 0) {
     const places = coordinatePlaces(k);
     const points = shape.glyphs.map(glyph => [glyph.x, glyph.y]);
+    // Read upright: a line that runs leftward (or straight up), as one on a
+    // butterfly's or the icosahedron's turned lobe can, is set from its
+    // other end, its angle brought into (-90°, 90°].
+    const head = points[0];
+    const tail = points[points.length - 1];
+    if (tail[0] < head[0] || (tail[0] === head[0] && tail[1] < head[1])) points.reverse();
     if (points.length === 1) points.push([points[0][0] + 1, points[0][1]]);
     if (bow && points.length > 2) {
       const x0 = points[0][0];
@@ -506,17 +556,8 @@
       const onMap = (x, y) => (geometry.pointToLatLon
         ? Boolean(geometry.pointToLatLon(plateRect, x, y))
         : x >= 0 && y >= 0 && x <= screenWidth && y <= screenHeight);
-      // Two letters on faces the sheet has parted: each read back to the
-      // ground it shows, then asked of the projection.
-      const lens = globalThis.AtlasMapProjection;
-      const faceted = Boolean(lens?.activeTears && geometry.pointToLatLon)
-        && ['cahill', 'waterman', 'icosahedron'].includes(lens.base?.(lens.activeId?.()));
-      const parted = faceted
-        ? (a, b) => {
-          const from = geometry.pointToLatLon(plateRect, a.x, a.y);
-          const to = geometry.pointToLatLon(plateRect, b.x, b.y);
-          return Boolean(from && to && lens.activeTears(from.lon, from.lat, to.lon, to.lat));
-        }
+      const parted = geometry.pointToLatLon
+        ? partedOn(globalThis.AtlasMapProjection, (x, y) => geometry.pointToLatLon(plateRect, x, y))
         : null;
       // Lowest priority first, so the most important names are drawn on top.
       const labels = [...(body.labels || [])]
@@ -530,10 +571,15 @@
         const size = Number(raw.style?.size_px || 10);
         const label = { ...raw, set_zoom: setZoom,
           style: { ...(raw.style || {}), size_px: (close ? Math.max(13, size) : size) * textScale } };
-        const shape = lettering.geometry?.(label, view);
+        let shape = lettering.geometry?.(label, view);
         if (!shape || !shape.glyphs.length) continue;
         const lines = Array.isArray(label.lines) && label.lines.length > 1;
-        if (!lines && broken(shape, parted)) continue;
+        if (!lines && broken(shape, parted)) {
+          // Over a cut of the sheet: a straight name steps onto one piece of
+          // it nearby; a name along its river or range is left out.
+          shape = parted && !Array.isArray(label.glyphs) ? stepClear(shape, parted) : null;
+          if (!shape) continue;
+        }
         const bow = ARCHED.has(label.kind) ? shape.size * 0.6 : 0;
         if (!insideCloseView(shape, screen, visible, sheet ? SHEET_HALO_PX[1] : HALO_PX[1], bow)) continue;
         entries.push({ label, shape, boxes: shape.boxes || [] });
@@ -850,5 +896,5 @@
     return controller.init();
   }
 
-  return { create, start, labelZoom, nameZoom, declutter, insideCloseView, CHROME_SELECTOR, fractionToLatLon, broken, namePath, STORE_KEY, HEIGHTS_KEY, REGIONS_KEY };
+  return { create, start, labelZoom, nameZoom, declutter, insideCloseView, CHROME_SELECTOR, fractionToLatLon, broken, partedOn, stepClear, namePath, STORE_KEY, HEIGHTS_KEY, REGIONS_KEY };
 }));

@@ -42,8 +42,8 @@ from .route_kinds import (RAIL_INK, RAIL_KIND_LABELS, RAIL_KINDS, RAIL_SYMBOL, R
                           wall_ticks)
 from .sea_basins import land_heights
 from .presentation import (BUTTERFLY_IDS, POLYHEDRAL_IDS, PROJECTIONS, forward_fraction,
-                           projection_base, load_presentation, normalise_projection,
-                           seam_breaks, sheet_aspect)
+                           inverse_fraction, projection_base, load_presentation,
+                           normalise_projection, seam_breaks, sheet_aspect)
 from .windows_safe import replace_file
 
 FORMATS = ("svg", "pdf")
@@ -583,6 +583,24 @@ class Lens:
 
     def visible(self, lat: float) -> bool:
         return abs(float(lat)) <= self.lat_limit + 1e-9
+
+    def whole(self, box: Tuple[float, float, float, float]) -> bool:
+        """Whether a name's box stands on one piece of a butterfly's or the
+        icosahedron's sheet: read along its top, middle and bottom, no point
+        lies in the gap between two lobes and no two neighbours lie on faces
+        the sheet has parted, however narrow the gap. Always on other sheets."""
+        if projection_base(self.projection) not in POLYHEDRAL_IDS:
+            return True
+        left, top, width, height = self.box
+        x0, y0, x1, y1 = box
+        xs = np.linspace(x0, x1, max(3, int(math.ceil((x1 - x0) / width * 600.0)) + 1))
+        for y in (y0, (y0 + y1) / 2.0, y1):
+            fx = (xs - left) / width
+            fy = np.full_like(fx, (y - top) / height)
+            lon, lat, valid = inverse_fraction(self.projection, fx, fy)
+            if not np.all(valid) or seam_breaks(self.projection, lon, lat).any():
+                return False
+        return True
 
     def rings(self, rings: Iterable[np.ndarray], *, min_area: float = 0.0,
               orient: Optional[bool] = None) -> List[np.ndarray]:
@@ -1766,8 +1784,10 @@ class _Builder:
         left, top, width, height = self.box
         if box[0] < left or box[2] > left + width or box[1] < top or box[3] > top + height:
             return False
-        return not any(box[0] < other[2] and box[2] > other[0] and box[1] < other[3]
-                       and box[3] > other[1] for other in self.occupied)
+        if any(box[0] < other[2] and box[2] > other[0] and box[1] < other[3]
+               and box[3] > other[1] for other in self.occupied):
+            return False
+        return self.lens.whole(box)
 
     @staticmethod
     def _text_width(text: str, size: float, spacing: float = 0.0, caps: bool = False) -> float:

@@ -324,3 +324,296 @@ def test_both_lenses_name_the_same_tie():
     source = (ROOT / "web" / "map-projection.js").read_text(encoding="utf-8")
     found = re.search(r"const FACE_TIE = ([0-9.e+-]+);", source)
     assert found and float(found.group(1)) == FACE_TIE
+
+
+def _rings():
+    """Filled areas in degrees (lon, lat) over every kind of cut: a band
+    round each hemisphere's middle latitudes, boxes over the folds and the
+    date line, and a cap round the North Pole."""
+    def box(west, east, south, north):
+        # Corners every 40° along the parallels, so a wide box is read the
+        # way it is drawn and not the short way round.
+        along = np.linspace(west, east, max(2, int(math.ceil((east - west) / 40.0)) + 1)).tolist()
+        return ([[lon, south] for lon in along] + [[lon, north] for lon in reversed(along)])
+    rings = [box(-170.0, 170.0, 20.0, 50.0), box(-170.0, 170.0, -55.0, -25.0)]
+    for west in (-200.0, -110.0, -60.0, -20.0, 30.0, 60.0, 120.0, 160.0):
+        rings.append(box(west, west + 50.0, -40.0, 75.0))
+    rings.append([[lon, 78.0] for lon in range(-180, 180, 10)])
+    return rings
+
+
+def _run_overlay_builders(projection, lines, rings):
+    """The Landmarks overlay's own path builders (web/world-exploration.js)
+    run in node on a sheet one unit square, the lens set to ``projection``."""
+    script = textwrap.dedent(f"""
+      const lens = require({json.dumps((ROOT / 'web' / 'map-projection.js').as_posix())});
+      const overlay = require({json.dumps((ROOT / 'web' / 'world-exploration.js').as_posix())});
+      lens.setActive({json.dumps(projection)});
+      const toFraction = (lat, lon) => lens.activeToFraction(lon, lat);
+      const data = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+      const runs = data.lines.flatMap(line => overlay.linePlateRuns(line, 1, 1, toFraction)
+        .map(run => run.map(point => [point.x, point.y])));
+      const pieces = data.rings.map(ring => overlay.ringPlatePieces(ring, 1, 1, toFraction));
+      process.stdout.write(JSON.stringify({{ runs, pieces, active: lens.activeId() }}));
+    """)
+    result = subprocess.run([NODE, "-e", script], input=json.dumps({"lines": lines, "rings": rings}),
+                            capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+def _in_polygon(points, polygon):
+    """Even-odd test of each point against one polygon (both sheet xy)."""
+    x, y = points[:, 0][:, None], points[:, 1][:, None]
+    ax, ay = polygon[:, 0][None, :], polygon[:, 1][None, :]
+    bx, by = np.roll(polygon[:, 0], -1)[None, :], np.roll(polygon[:, 1], -1)[None, :]
+    crosses = ((ay > y) != (by > y)) & (x < (bx - ax) * (y - ay) / np.where(by == ay, 1e-30, by - ay) + ax)
+    return crosses.sum(axis=1) % 2 == 1
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+@pytest.mark.parametrize("projection", [*INTERRUPTED, "turned"])
+def test_overlay_lines_and_areas_stay_on_the_lobes(projection):
+    """Roads, sea lanes, walls and borders of the Landmarks overlay are
+    parted at every cut; its filled areas are clipped to each face, never one
+    ring spanning the gap between two lobes, and still cover their ground."""
+    projection = _turned_id() if projection == "turned" else projection
+    lines = [line[::2].tolist() for line in _lines()]
+    # Sparse lines too: a step of many degrees across a cut, as a saved
+    # route's corners are.
+    lines += [[[-170.0, lat], [-60.0, lat], [50.0, lat], [170.0, lat]] for lat in (-70.0, 0.0, 40.0, 75.0)]
+    rings = _rings()
+    found = _run_overlay_builders(projection, lines, rings)
+    assert found["active"] == projection
+    _assert_on_the_world(projection, found["runs"])
+    solid = polyhedral_shape(projection)
+    for ring, pieces in zip(rings, found["pieces"]):
+        assert pieces, (projection, ring)
+        for piece in pieces:
+            piece = np.asarray(piece, dtype=float)
+            # Each piece is one face's: shrunk a hair toward its middle, every
+            # corner reads back to the same face.
+            middle = piece.mean(axis=0)
+            inner = middle + (piece - middle) * 0.98
+            lon, lat, valid = inverse_fraction(projection, inner[:, 0], inner[:, 1])
+            assert valid.all(), projection
+            assert len(set(solid.face_index(lon, lat).tolist())) == 1, projection
+        # The pieces still cover the area: ground inside the ring lands in one.
+        west, east = min(p[0] for p in ring), max(p[0] for p in ring)
+        south, north = min(p[1] for p in ring), max(p[1] for p in ring)
+        if ring[0][1] == ring[1][1] == 78.0:
+            continue
+        # Off the fold meridians, where two pieces share an edge.
+        grid_lon, grid_lat = np.meshgrid(np.linspace(west + 1.37, east - 1.0, 23),
+                                         np.linspace(south + 1.0, north - 1.0, 11))
+        fx, fy = forward_fraction(projection, grid_lon.ravel(), grid_lat.ravel())
+        inside = np.zeros(fx.size, dtype=bool)
+        for piece in pieces:
+            inside |= _in_polygon(np.column_stack([fx, fy]), np.asarray(piece, dtype=float))
+        assert inside.mean() > 0.99, (projection, ring, inside.mean())
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_annotation_and_measurement_shapes_are_clipped_at_the_cuts():
+    """Shared builders other overlays draw through: an annotation area
+    (map-annotations.js ringRuns) and geographic segments drawn through
+    latLonToPoint (map-geometry.js splitAtAntimeridian) part at the cuts."""
+    script = textwrap.dedent(f"""
+      const lens = require({json.dumps((ROOT / 'web' / 'map-projection.js').as_posix())});
+      const marks = require({json.dumps((ROOT / 'web' / 'map-annotations.js').as_posix())});
+      const geometry = require({json.dumps((ROOT / 'web' / 'map-geometry.js').as_posix())});
+      const out = {{}};
+      for (const id of {json.dumps(list(INTERRUPTED))}) {{
+        lens.setActive(id);
+        const area = marks.ringRuns([[-120, 10], [100, 10], [100, 60], [-120, 60]])
+          .map(run => run.map(p => [p.x / marks.PLATE_WIDTH, p.y / marks.PLATE_HEIGHT]));
+        const line = geometry.greatCircleSegments([{{lat: 50, lon: -150}}, {{lat: 55, lon: 150}}], 2)
+          .map(run => run.map(p => {{ const f = lens.activeToFraction(p.lon, p.lat); return [f.x, f.y]; }}));
+        out[id] = {{ area, line }};
+      }}
+      lens.setActive('equirectangular');
+      out.plain = geometry.splitAtAntimeridian([{{lat: 0, lon: 10}}, {{lat: 0, lon: 20}}]).length;
+      process.stdout.write(JSON.stringify(out));
+    """)
+    result = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    found = json.loads(result.stdout)
+    for projection in INTERRUPTED:
+        solid = polyhedral_shape(projection)
+        assert len(found[projection]["area"]) > 1, projection
+        for piece in found[projection]["area"]:
+            piece = np.asarray(piece, dtype=float)
+            middle = piece.mean(axis=0)
+            inner = middle + (piece - middle) * 0.98
+            lon, lat, valid = inverse_fraction(projection, inner[:, 0], inner[:, 1])
+            assert valid.all() and len(set(solid.face_index(lon, lat).tolist())) == 1, projection
+        _assert_on_the_world(projection, found[projection]["line"] * 200)
+    assert found["plain"] == 1
+
+
+def _name_script(body):
+    return textwrap.dedent(f"""
+      const lens = require({json.dumps((ROOT / 'web' / 'map-projection.js').as_posix())});
+      const names = require({json.dumps((ROOT / 'web' / 'map-names.js').as_posix())});
+      const W = 2000, H = 1000;
+      const out = {{}};
+    """) + textwrap.dedent(body) + "\nprocess.stdout.write(JSON.stringify(out));"
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_name_over_a_gap_is_parted_and_stepped_onto_one_lobe():
+    """A straight name whose letters straddle the V between two of the
+    icosahedron's top triangles, or a Waterman notch, is parted even where a
+    letter falls in the gap itself (it reads no ground there); it steps onto
+    one lobe nearby or is left out, never drawn across."""
+    script = _name_script("""
+      for (const id of ['icosahedron', 'waterman', 'cahill']) {
+        lens.setActive(id);
+        const ground = (x, y) => lens.activeFromFraction(x / W, y / H);
+        const parted = names.partedOn(lens, ground);
+        // Letters 12 px apart along a row, centred on each sheet's gaps.
+        const rows = [];
+        for (let gy = 0.05; gy < 0.95; gy += 0.01) {
+          for (let gx = 0.05; gx < 0.95; gx += 0.01) {
+            const glyphs = Array.from({ length: 9 }, (_, i) => ({ ch: 'N', x: (gx * W) + (i - 4) * 12, y: gy * H, advance: 12 }));
+            const shape = { size: 12, glyphs, boxes: [] };
+            const onEnds = ground(glyphs[0].x, glyphs[0].y) && ground(glyphs[8].x, glyphs[8].y);
+            if (!onEnds || !names.broken(shape, parted)) continue;
+            const stepped = names.stepClear(shape, parted);
+            rows.push({ glyphs: glyphs.map(g => [g.x / W, g.y / H]),
+              stepped: stepped ? stepped.glyphs.map(g => [g.x / W, g.y / H]) : null,
+              steppedBroken: stepped ? names.broken(stepped, parted) : null });
+          }
+        }
+        out[id] = rows;
+      }
+      lens.setActive('robinson');
+      out.plain = names.partedOn(lens, () => null);
+    """)
+    result = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=120)
+    assert result.returncode == 0, result.stderr
+    found = json.loads(result.stdout)
+    assert found["plain"] is None
+    for projection in ("icosahedron", "waterman", "cahill"):
+        rows = found[projection]
+        # The gaps exist on every sheet, and names with both ends on the
+        # world are caught across them.
+        assert rows, projection
+        gap_letters = 0
+        stepped = 0
+        for row in rows:
+            letters = np.asarray(row["glyphs"], dtype=float)
+            _lon, _lat, valid = inverse_fraction(projection, letters[:, 0], letters[:, 1])
+            gap_letters += int((~valid).any())
+            if row["stepped"] is not None:
+                stepped += 1
+                assert row["steppedBroken"] is False
+                moved = np.asarray(row["stepped"], dtype=float)
+                lon, lat, valid = inverse_fraction(projection, moved[:, 0], moved[:, 1])
+                assert valid.all(), projection
+                assert not seam_breaks(projection, lon, lat).any(), projection
+        # The old rule passed a name whose letters fell in the gap itself.
+        assert gap_letters > 0, projection
+        assert stepped > 0, projection
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_name_set_along_a_line_reads_upright_on_every_lobe():
+    """A name whose letters run leftward on a turned lobe (Michinushi on
+    the butterflies and the icosahedron) is set along its line from the
+    other end, so its baseline runs within (-90°, 90°]."""
+    script = _name_script("""
+      const ids = ['cahill', 'waterman', 'icosahedron'];
+      for (const id of ids) {
+        lens.setActive(id);
+        const rows = [];
+        for (let lon = -175; lon < 175; lon += 25) {
+          for (const lat of [-60, -35, -10, 10, 35, 60]) {
+            const glyphs = Array.from({ length: 8 }, (_, i) => {
+              const f = lens.activeToFraction(lon + i * 1.2, lat);
+              return { ch: 'M', x: f.x * W, y: f.y * H, advance: 10 };
+            });
+            const d = names.namePath({ size: 10, glyphs }, 1, 0);
+            // The letters' own points, in the order the line runs through them.
+            const xy = [...d.matchAll(/Q (-?[0-9.]+) (-?[0-9.]+)/g)].map(m => [Number(m[1]), Number(m[2])]);
+            rows.push({ first: glyphs[0].x, last: glyphs[7].x, from: xy[0], to: xy[xy.length - 1] });
+          }
+        }
+        out[id] = rows;
+      }
+    """)
+    result = subprocess.run([NODE, "-e", script], capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    found = json.loads(result.stdout)
+    for projection, rows in found.items():
+        leftward = [row for row in rows if row["last"] < row["first"]]
+        # Turned lobes run some names leftward on every one of these sheets.
+        assert leftward, projection
+        for row in rows:
+            dx = row["to"][0] - row["from"][0]
+            dy = row["to"][1] - row["from"][1]
+            angle = math.degrees(math.atan2(dy, dx))
+            assert -90.0 < angle <= 90.0, (projection, row)
+
+
+@pytest.mark.parametrize("projection", [*INTERRUPTED, "turned"])
+def test_server_projected_names_read_upright(projection):
+    """A large-map export carries each letter through the projection
+    (world/large_maps._projected_glyphs): a name on a turned lobe is set
+    again from its other end, its run within (-90°, 90°] and its letters
+    in reading order."""
+    from world.large_maps import _projected_glyphs
+    projection = _turned_id() if projection == "turned" else projection
+    frame = SimpleNamespace(projection=projection,
+                            forward_km=lambda lat, lon: forward_fraction(projection, lon, lat))
+    layout = SimpleNamespace(frame=frame, px=lambda plane: plane * np.array([2000.0, 1000.0]))
+    shape = (360, 720)
+    cell = 4.0
+    flipped = 0
+    for lon in range(-175, 175, 25):
+        for lat in (-60, -35, -10, 10, 35, 60):
+            col = (lon + 180.0) / 360.0 * shape[1]
+            row = (90.0 - lat) / 180.0 * shape[0]
+            glyphs = [(ch, (col + i * 1.2) * cell, row * cell, 0.0, 10.0) for i, ch in enumerate("MICHINU")]
+            fx, _fy = forward_fraction(projection, lon + np.arange(7) * 0.6, np.full(7, float(lat)))
+            placed = _projected_glyphs(glyphs, cell, shape, layout, 10.0)
+            if placed is None:
+                continue
+            flipped += int(fx[-1] < fx[0])
+            assert [g[0] for g in placed] == list("MICHINU")
+            # The run is upright end to end; a letter on a near-upright run
+            # may lean a hair past it with the line's own curve.
+            chord = math.degrees(math.atan2(-(placed[-1][2] - placed[0][2]), placed[-1][1] - placed[0][1]))
+            assert -90.0 < chord <= 90.0, (projection, lon, lat, chord)
+            for _ch, _x, _y, angle, _advance in placed:
+                assert -95.0 < angle <= 95.0, (projection, lon, lat, angle)
+    # The butterflies' lobes are turned; the pole-up icosahedron's faces
+    # all keep east rightward.
+    if projection in ("cahill", "waterman"):
+        assert flipped, projection
+
+
+@pytest.mark.parametrize("projection", INTERRUPTED)
+def test_vector_export_names_stand_on_one_lobe(projection):
+    """The SVG/PDF export's names are only set where their box stands on one
+    piece of the sheet (world/vector_map Lens.whole)."""
+    from world.vector_map import Lens
+    lens = Lens(projection, 0.0, (0.0, 0.0, 1000.0, 500.0), 1e-4)
+    whole = parted = 0
+    for y in np.linspace(20.0, 480.0, 47):
+        for x in np.linspace(20.0, 940.0, 93):
+            box = (x, y - 6.0, x + 60.0, y + 3.0)
+            # Read finer than the export reads it, along the name's middle.
+            xs = np.linspace(box[0], box[2], 121)
+            lon, lat, valid = inverse_fraction(projection, xs / 1000.0, np.full_like(xs, (y - 1.5) / 500.0))
+            if lens.whole(box):
+                whole += 1
+                assert valid.all(), (projection, box)
+                assert not seam_breaks(projection, lon, lat).any(), (projection, box)
+            elif valid[0] and valid[-1] and not valid.all():
+                parted += 1
+    # Names are set across most of each sheet, and refused where both ends
+    # stand on the world with a gap between.
+    assert whole > 500 and parted, (projection, whole, parted)
+    plain = Lens("robinson", 0.0, (0.0, 0.0, 1000.0, 500.0), 1e-4)
+    assert plain.whole((0.0, 0.0, 1000.0, 500.0))

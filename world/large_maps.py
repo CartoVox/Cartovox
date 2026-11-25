@@ -1596,15 +1596,43 @@ def _projected_glyphs(glyphs, cell_px: float, shape: Tuple[int, int], layout: "L
         from .presentation import seam_breaks
         if seam_breaks(projection, lon, lat).any():
             return None
+    for index in range(1, len(glyphs)):
+        if np.hypot(*(xy[index] - xy[index - 1])) > size * 3.0 + glyphs[index][4] * 2.0:
+            return None
+    # Read upright: a name whose letters run leftward (or straight up) on the
+    # sheet, as on a butterfly's or the icosahedron's turned lobe, is set
+    # again along its line from the other end, its angle in (-90°, 90°].
+    head, tail = xy[0], xy[-1]
+    if len(glyphs) > 1 and (tail[0] < head[0] or (tail[0] == head[0] and tail[1] < head[1])):
+        xy = _relaid(xy[::-1], [g[4] for g in glyphs])
     out = []
     for index, (ch, _x, _y, _angle, advance) in enumerate(glyphs):
-        if index and np.hypot(*(xy[index] - xy[index - 1])) > size * 3.0 + advance * 2.0:
-            return None
         before = xy[max(index - 1, 0)]
         after = xy[min(index + 1, len(glyphs) - 1)]
         angle = math.degrees(math.atan2(-(after[1] - before[1]), after[0] - before[0])) if len(glyphs) > 1 else 0.0
         out.append((ch, float(xy[index][0]), float(xy[index][1]), angle, advance))
     return out
+
+
+def _relaid(points: np.ndarray, advances: Sequence[float]) -> np.ndarray:
+    """Letter centres set in order along a polyline, the run centred on it
+    and spaced by the letters' own advances (web/continent-labels.js
+    relay)."""
+    points = np.asarray(points, dtype=float)
+    steps = np.hypot(*np.diff(points, axis=0).T)
+    lengths = np.concatenate([[0.0], np.cumsum(steps)])
+    total = float(lengths[-1])
+    span = sum(advances) - advances[0] / 2.0 - advances[-1] / 2.0
+    at = total / 2.0 - span / 2.0
+    out = []
+    for index, advance in enumerate(advances):
+        if index:
+            at += (advances[index - 1] + advance) / 2.0
+        reach = min(max(at, 0.0), total)
+        x = np.interp(reach, lengths, points[:, 0]) if total > 0 else points[0, 0]
+        y = np.interp(reach, lengths, points[:, 1]) if total > 0 else points[0, 1]
+        out.append((x, y))
+    return np.asarray(out, dtype=float)
 
 
 def _overlaps(a, b, pad: float = 2.0) -> bool:
