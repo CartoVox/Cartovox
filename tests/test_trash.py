@@ -263,7 +263,8 @@ class LibraryThumbnailTests(unittest.TestCase):
         self.assertEqual(
             [line.strip() for line in code if 'onerror="this.src=' in line], [])
         self.assertIn("data-thumb-fallback", app)
-        block = app.split("img[data-thumb-fallback]")[1][:1000]
+        # The whole handler: the picture's own load handler sits before it.
+        block = app.split("img[data-thumb-fallback]")[1].split("\n        });\n")[0]
         self.assertIn("removeAttribute('data-thumb-fallback')", block)
         self.assertIn("card-media-missing", block)
 
