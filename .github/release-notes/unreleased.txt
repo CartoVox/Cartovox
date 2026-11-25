@@ -1,5 +1,5 @@
 CartoVox — in development
 
-The next release is CartoVox 1.0, which follows Delta V16.1, the last Delta.
-Work toward CartoVox 1.0 is collected in v1.0.0.txt until every included installer passes
+The next release is CartoVox 1.0.1, which follows CartoVox 1.0.
+Work toward CartoVox 1.0.1 is collected in v1.0.1.txt until every included installer passes
 exact-candidate checks and the release is actually shared.

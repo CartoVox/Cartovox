@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from studio_routes import read
+from studio_routes import probe, read
 from studio_routes.parsers import JsonResponse
 
 
@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_health_and_browser_identity_are_minimal_and_versioned():
-    assert read.get_health() == JsonResponse({
+    # Health answers from the import-free probe, before any route module loads.
+    assert probe.get_health() == JsonResponse({
         "status": "ok", "app": "CartoVox",
     })
     assert read.get_app_info() == JsonResponse({
@@ -90,7 +91,7 @@ def test_compatibility_dispatchers_only_delegate_and_serialize_read_routes():
     from studio_routes.registry import EXACT_ROUTES
     routes = {(route.method, route.path): route for route in EXACT_ROUTES}
     expected = {
-        "/api/health": read.get_health,
+        "/api/health": probe.get_health,
         "/api/app-state": read.get_app_state,
         "/api/app-info": read.get_app_info,
         "/api/render-studio": read.get_render_studio_catalog,

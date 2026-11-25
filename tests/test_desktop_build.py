@@ -842,13 +842,15 @@ def test_release_checksum_manifest_is_complete_sorted_and_verified(tmp_path):
 
 
 def test_installers_are_named_for_the_release_not_its_number():
-    """People see the release name (CartoVox-1.0-…); the number stays inside
-    the packages. Files from any other release keep the numbered form."""
+    """People see the release name: CartoVox-1.0-… for the first stable
+    release, CartoVox-1.0.1-… for its patches. Delta-era numbers keep the
+    numbered form."""
     stem = "-".join(RELEASE_NAME.split())
     assert stem.startswith("CartoVox-") and installer_stem() == stem
     names = desktop_matrix_names() | {portable_linux_name()}
     assert all(name.startswith(stem + "-") for name in names), names
-    assert not any(APP_VERSION in name for name in names), names
+    assert installer_stem("1.0.0") == "CartoVox-1.0"
+    assert installer_stem("1.0.1") == "CartoVox-1.0.1"
     assert installer_stem("0.9.2") == "CartoVox-0.9.2"
 
 
