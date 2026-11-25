@@ -244,6 +244,8 @@ FINGERPRINT_FILES = (
     "world_data.npz", "world_config.json", "world_summary.json",
     "world_brief.json", "lexicon.json", "world_features.geojson",
     "hydrology_graph.json",
+    # A Sculptor stamp shaped like a geosite kind is the author's own site.
+    "overrides.json",
 )
 
 

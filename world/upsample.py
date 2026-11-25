@@ -103,10 +103,11 @@ SCALED_CACHE_MAX_BYTES = 512 * 1024 * 1024
 SCALED_CACHE_MIN_EVICTION_AGE_SECONDS = 60
 
 # The saved files a geosite view's named sites are read from beside the
-# fields (world/geosite_specs.py FINGERPRINT_FILES): names, features, and
-# the river graph that names a drowned valley for the river that cut it.
+# fields (world/geosite_specs.py FINGERPRINT_FILES): names, features, the
+# river graph that names a drowned valley for the river that cut it, and
+# the saved edits whose Sculptor stamps are the author's own sites.
 GEOSITE_DEPENDENCIES = ("world_brief.json", "lexicon.json", "world_features.geojson",
-                        "hydrology_graph.json")
+                        "hydrology_graph.json", "overrides.json")
 
 # One registry owns every dashboard view that may be rebuilt from numerical
 # fields.  Static captioned sheets are deliberately absent: scaling those PNGs
