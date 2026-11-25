@@ -131,7 +131,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
     "landmark_sites": {
         "output": "__scaled_landmark_sites.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land"), "primary_field": "landmark_ground",
-        "dynamic_filter": True, "computed": "landmark_sites", "recipe_version": 2,
+        "dynamic_filter": True, "computed": "landmark_sites", "recipe_version": 3,
         "cache_dependencies": GEOSITE_DEPENDENCIES,
     },
     "relief": {
@@ -947,14 +947,14 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "__scaled_volcanoes.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land", "boundary_type"),
         "primary_field": "volcanic_ground", "dynamic_filter": True,
-        "computed": "volcanoes", "recipe_version": 3,
+        "computed": "volcanoes", "recipe_version": 4,
         "cache_dependencies": GEOSITE_DEPENDENCIES,
     },
     "karst": {
         "output": "__scaled_karst.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land", "bedrock_id", "precip_annual"),
         "primary_field": "cave_potential", "dynamic_filter": True,
-        "dynamic_mode": "variants", "computed": "karst", "recipe_version": 1,
+        "dynamic_mode": "variants", "computed": "karst", "recipe_version": 2,
         "cache_dependencies": GEOSITE_DEPENDENCIES,
         "variants": (
             {
@@ -981,7 +981,7 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "output": "__scaled_coastal_landforms.png", "renderer": "dynamic",
         "required_fields": ("elevation", "land"),
         "primary_field": "coastal_class", "dynamic_filter": True,
-        "computed": "coastal_landforms", "recipe_version": 1,
+        "computed": "coastal_landforms", "recipe_version": 2,
         "cache_dependencies": GEOSITE_DEPENDENCIES,
     },
     "seasonal_range": {

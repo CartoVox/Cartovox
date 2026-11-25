@@ -26,7 +26,7 @@ _GENERICS = {
     "seamount": ("{s} Seamount",),
     "guyot": ("{s} Guyot", "{s} Tablemount"),
     "karst_cave": ("The {s} Caves", "{s} Cavern", "The Halls of {s}"),
-    "sinkholes": ("The {s} Sinks", "The {s} Cenotes", "{s} Sinkholes"),
+    "sinkholes": ("The {s} Sinks", "{s} Sinkholes", "The {s} Dolines"),
     "lava_tube": ("The {s} Lava Tube", "{s} Tunnel"),
     "fjord": ("{s} Fjord", "{s} Fjord", "The {s} Fjord"),
     "sound": ("{s} Sound", "The {s} Sound"),
@@ -60,17 +60,42 @@ _GENERICS.update({"fjord_system": ("The {s} Fjords", "{s} Fjords"),
                   "fringing_reef": ("The {s} Reefs", "The {s} Reef Coast")})
 
 
+# The landforms read from the rock, water, climate and ice
+# (world/geosite_landforms.py), and the cenotes of the karst.
+_GENERICS.update({"cenote": ("The {s} Cenote", "{s} Cenote", "The Well of {s}"),
+                  "karst_towers": ("The {s} Towers", "The {s} Pinnacles", "The {s} Stone Forest"),
+                  "blue_hole": ("The {s} Blue Hole", "{s} Blue Hole", "The Great {s} Hole"),
+                  "sea_stacks": ("The {s} Stacks", "The {s} Needles", "The Old Men of {s}"),
+                  "natural_arch": ("The {s} Arch", "{s} Arch", "The {s} Door"),
+                  "tombolo": ("The {s} Tombolo", "{s} Bar", "The {s} Causeway"),
+                  "tepui": ("Mount {s}", "{s} Tepui", "The {s} Table"),
+                  "inselberg": ("{s} Rock", "The {s} Dome", "Mount {s}"),
+                  "mesa_country": ("The {s} Mesas", "{s} Mesa Country", "The {s} Buttes"),
+                  "badlands": ("The {s} Badlands", "The {s} Breaks", "{s} Badlands"),
+                  "canyon": ("The {s} Canyon", "{s} Gorge", "The {s} Gorge"),
+                  "salt_flat": ("The {s} Salt Flat", "{s} Salt Pan", "The {s} Flats"),
+                  "moraine": ("The {s} Moraine", "{s} Ridge", "The {s} Moraines"),
+                  "drumlins": ("The {s} Drumlins", "{s} Drumlin Field"),
+                  "esker": ("The {s} Esker", "{s} Esker", "The {s} Ridge"),
+                  "cirque": ("The {s} Cirque", "{s} Cirque", "The {s} Corrie"),
+                  "crater_lake": ("{s} Crater Lake", "Lake {s}", "The {s} Crater Lake"),
+                  "maar": ("The {s} Maar", "{s} Maar"),
+                  "mud_volcano": ("The {s} Mud Volcano", "The {s} Mud Pots", "The {s} Mud Hills")})
+
+
 #: Where a tongue has its own words for a landform (as its map generics in
 #: world/names.py do): the northern tongue's firths, waters and nesses, the
 #: desert tongue's ras, the old tongue's maws and horns.
 _FAMILY_GENERICS = {
     "vahlen": {"estuary": ("The Firth of {s}", "{s} Firth", "{s} Water"),
                "ria": ("{s} Water", "{s} Inlet"),
+               "cirque": ("{s} Corrie", "The {s} Corrie", "The {s} Cirque"),
                "headland": ("{s} Ness", "{s} Head"),
                "isthmus": ("The {s} Neck", "The Isthmus of {s}")},
     "aeloria": {"ria": ("The {s} Reach", "{s} Inlet"),
                 "headland": ("Cape {s}", "{s} Point")},
     "qadir": {"estuary": ("The Mouth of {s}", "{s} Estuary"),
+              "salt_flat": ("Chott {s}", "The {s} Salt Flat"),
               "headland": ("Ras {s}", "Cape {s}")},
     "shen": {"estuary": ("The {s} Estuary", "{s} Mouth"),
              "headland": ("{s} Point", "Cape {s}")},
@@ -115,7 +140,7 @@ def river_stem(name: str) -> str:
 
 _COMPOSE_KIND = {
     "volcano": "range", "cave": "range", "coast": "bay", "spring": "river", "vent": "sea",
-    "landmark": "range",
+    "landmark": "range", "glacial": "range",
 }
 
 

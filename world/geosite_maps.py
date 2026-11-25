@@ -18,7 +18,16 @@ isthmus two bodies and their neck, island arc a curve of islands, spit a
 hooked ridge, reefs a broken line (fringing reefs under a stroke of shore); hot spring
 a steaming pool (paler warm, darker boiling), vent field a smoking chimney (a
 dark plume for black smokers, a pale one for white), cold seep a string of
-bubbles. State: active filled and inked, dormant filled pale, extinct in
+bubbles. The landforms read from rock, water, climate and ice
+(world/geosite_landforms.py) are each a small drawing of their own shape: a
+cenote a dark-rimmed pool, tower karst three steep towers, a blue hole a dark
+hole in a pale bank, sea stacks pillars off a cliff, a sea arch a bridge of
+rock, a tombolo an island tied by its bar, a tepui a sheer-walled block, an
+inselberg a lone dome, mesa country tables and a butte, badlands a saw of
+gullies, a canyon two walls and the river between, a salt flat a cracked
+white pan, a moraine a ridge of boulders, drumlins a swarm of ovals, an esker
+a winding ridge, a cirque a hollow with its tarn, a crater lake a rimmed
+lake, a maar a wide low ring, a mud volcano a mound with its bubble. State: active filled and inked, dormant filled pale, extinct in
 outline only. Headlands and sea cliffs are named only on a closer map
 (:data:`CLOSE_KINDS`).
 """
@@ -40,7 +49,7 @@ VIEW_FAMILIES = {
     "volcanoes": ("volcano",),
     "karst": ("cave",),
     "coastal_landforms": ("coast",),
-    "landmark_sites": ("landmark",),
+    "landmark_sites": ("landmark", "glacial"),
 }
 #: The kinds each categorical view offers as classes. Atolls are coastal
 #: landforms but sit on a hotspot track, so the volcano view draws them too.
@@ -50,7 +59,8 @@ VIEW_KINDS = {
     "karst": geosite_specs.CAVE_KINDS,
     # The marine zones view marks the sea-floor vents as habitats.
     "marine_zones": geosite_specs.VENT_KINDS,
-    "landmark_sites": geosite_specs.LANDMARK_KINDS,
+    # The ice-carved land is drawn with the landmarks it stands among.
+    "landmark_sites": geosite_specs.LANDMARK_KINDS + geosite_specs.GLACIAL_KINDS,
 }
 STATE_NOTE = "Filled: active · pale: dormant · outline: extinct."
 #: Landforms a few cells across, whose names stand only on a closer map (a
@@ -287,8 +297,166 @@ def _symbol(draw: ImageDraw.ImageDraw, kind: str, status: Optional[str], x: floa
                       fill=_INK, width=line + 2)
             draw.line([(x + dx * r, y + 0.1 * r), (x + (dx + 0.4) * r, y + 0.1 * r)],
                       fill=colour, width=line)
+    elif kind in _LANDFORM_SYMBOLS:
+        _LANDFORM_SYMBOLS[kind](draw, x, y, r, line, colour)
     else:  # pragma: no cover - every kind has a symbol
         draw.ellipse((x - r, y - r, x + r, y + r), fill=fill, outline=outline)
+
+
+# The landforms read from the rock, water, climate and ice
+# (world/geosite_landforms.py): each a small drawing of its own shape.
+
+def _cenote(draw, x, y, r, line, colour):
+    # A pit holding water: a dark rim round a pool.
+    draw.ellipse((x - r, y - r, x + r, y + r), fill=_INK)
+    draw.ellipse((x - 0.65 * r, y - 0.65 * r, x + 0.65 * r, y + 0.65 * r), fill=colour)
+
+
+def _karst_towers(draw, x, y, r, line, colour):
+    # Three steep, rounded towers.
+    for dx, h in ((-0.65, 0.8), (0.0, 1.2), (0.65, 0.9)):
+        cx = x + dx * r
+        draw.rounded_rectangle((cx - 0.3 * r, y + r - 2 * h * r, cx + 0.3 * r, y + r),
+                               radius=max(1, int(0.25 * r)), fill=colour, outline=_INK, width=1)
+
+
+def _blue_hole(draw, x, y, r, line, colour):
+    # A dark round hole in a pale bank.
+    draw.ellipse((x - r, y - r, x + r, y + r), fill=_mix(colour, _PAPER, 0.7), outline=_INK, width=1)
+    draw.ellipse((x - 0.55 * r, y - 0.55 * r, x + 0.55 * r, y + 0.55 * r), fill=colour)
+
+
+def _sea_stacks(draw, x, y, r, line, colour):
+    # Pillars standing off a stroke of cliff.
+    draw.line([(x - r, y - 0.8 * r), (x + r, y - 0.8 * r)], fill=_INK, width=line + 1)
+    for dx, h in ((-0.6, 0.9), (0.05, 1.3), (0.65, 0.7)):
+        cx = x + dx * r
+        draw.rectangle((cx - 0.17 * r, y + r - h * r, cx + 0.17 * r, y + r), fill=colour,
+                       outline=_INK, width=1)
+
+
+def _natural_arch(draw, x, y, r, line, colour):
+    # A bridge of rock over the water.
+    draw.chord((x - r, y - r, x + r, y + r), 180, 360, fill=colour, outline=_INK, width=1)
+    draw.chord((x - 0.5 * r, y - 0.5 * r, x + 0.5 * r, y + 0.5 * r), 180, 360, fill=_PAPER)
+    draw.line([(x - r, y), (x + r, y)], fill=_INK, width=1)
+
+
+def _tombolo(draw, x, y, r, line, colour):
+    # An island tied to the shore by a bar.
+    draw.line([(x - r, y + r), (x + r, y + r)], fill=_INK, width=line + 1)
+    draw.line([(x, y + r), (x, y - 0.2 * r)], fill=colour, width=line + 2)
+    s = 0.45 * r
+    draw.ellipse((x - s, y - 0.2 * r - 2 * s, x + s, y - 0.2 * r), fill=colour, outline=_INK, width=1)
+
+
+def _tepui(draw, x, y, r, line, colour):
+    # A flat-topped block with sheer walls.
+    draw.rectangle((x - 0.85 * r, y - 0.5 * r, x + 0.85 * r, y + 0.8 * r), fill=colour,
+                   outline=_INK, width=line)
+    draw.line([(x - 0.85 * r, y - 0.5 * r), (x + 0.85 * r, y - 0.5 * r)], fill=_PAPER, width=line)
+
+
+def _inselberg(draw, x, y, r, line, colour):
+    # A lone dome on a level line.
+    draw.chord((x - 0.8 * r, y - 0.7 * r, x + 0.8 * r, y + 0.9 * r), 180, 360, fill=colour,
+               outline=_INK, width=line)
+    draw.line([(x - r, y + 0.1 * r), (x + r, y + 0.1 * r)], fill=_INK, width=line)
+
+
+def _mesa_country(draw, x, y, r, line, colour):
+    # Two tables of rock, a butte beside them.
+    draw.polygon([(x - r, y + 0.7 * r), (x - 0.8 * r, y - 0.3 * r), (x - 0.1 * r, y - 0.3 * r),
+                  (x + 0.1 * r, y + 0.7 * r)], fill=colour, outline=_INK, width=1)
+    draw.polygon([(x + 0.25 * r, y + 0.7 * r), (x + 0.4 * r, y - 0.7 * r), (x + 0.75 * r, y - 0.7 * r),
+                  (x + 0.95 * r, y + 0.7 * r)], fill=colour, outline=_INK, width=1)
+
+
+def _badlands(draw, x, y, r, line, colour):
+    # A saw of gullied ridges.
+    pts = [(x - r, y + 0.6 * r), (x - 0.6 * r, y - 0.5 * r), (x - 0.25 * r, y + 0.3 * r),
+           (x + 0.1 * r, y - 0.7 * r), (x + 0.45 * r, y + 0.3 * r), (x + 0.75 * r, y - 0.4 * r),
+           (x + r, y + 0.6 * r)]
+    draw.polygon(pts, fill=colour, outline=_INK, width=1)
+
+
+def _canyon(draw, x, y, r, line, colour):
+    # Two walls and the river deep between them.
+    draw.polygon([(x - r, y - 0.7 * r), (x - 0.25 * r, y - 0.7 * r), (x - 0.1 * r, y + 0.8 * r),
+                  (x - r, y + 0.8 * r)], fill=colour, outline=_INK, width=1)
+    draw.polygon([(x + r, y - 0.7 * r), (x + 0.25 * r, y - 0.7 * r), (x + 0.1 * r, y + 0.8 * r),
+                  (x + r, y + 0.8 * r)], fill=colour, outline=_INK, width=1)
+    draw.line([(x, y - 0.6 * r), (x, y + 0.8 * r)], fill="#3f8fd0", width=line)
+
+
+def _salt_flat(draw, x, y, r, line, colour):
+    # A white pan with its crust's cracks.
+    draw.ellipse((x - r, y - 0.6 * r, x + r, y + 0.6 * r), fill=colour, outline=_INK, width=1)
+    for dx in (-0.45, 0.1, 0.55):
+        draw.line([(x + dx * r, y - 0.35 * r), (x + (dx - 0.15) * r, y + 0.35 * r)], fill=_INK, width=1)
+
+
+def _moraine(draw, x, y, r, line, colour):
+    # A curved ridge of rubble, its boulders dotted on it.
+    draw.arc((x - r, y - 0.6 * r, x + r, y + 1.4 * r), 200, 340, fill=_INK, width=line + 2)
+    draw.arc((x - r, y - 0.6 * r, x + r, y + 1.4 * r), 200, 340, fill=colour, width=line + 1)
+    for dx in (-0.5, 0.0, 0.5):
+        s = 0.16 * r
+        draw.ellipse((x + dx * r - s, y + 0.5 * r - s, x + dx * r + s, y + 0.5 * r + s), fill=_INK)
+
+
+def _drumlins(draw, x, y, r, line, colour):
+    # A swarm of streamlined hills, all one way.
+    for dx, dy in ((-0.55, -0.4), (0.35, -0.5), (-0.2, 0.35), (0.65, 0.4)):
+        cx, cy = x + dx * r, y + dy * r
+        draw.ellipse((cx - 0.42 * r, cy - 0.2 * r, cx + 0.42 * r, cy + 0.2 * r), fill=colour,
+                     outline=_INK, width=1)
+
+
+def _esker(draw, x, y, r, line, colour):
+    # A winding ridge.
+    pts = [(x - r, y + 0.6 * r), (x - 0.5 * r, y - 0.2 * r), (x, y + 0.3 * r),
+           (x + 0.5 * r, y - 0.4 * r), (x + r, y + 0.1 * r)]
+    draw.line(pts, fill=_INK, width=line + 3)
+    draw.line(pts, fill=colour, width=line + 1)
+
+
+def _cirque(draw, x, y, r, line, colour):
+    # An armchair hollow under a crest, a tarn in it.
+    draw.arc((x - r, y - r, x + r, y + r), 160, 380, fill=_INK, width=line + 2)
+    s = 0.35 * r
+    draw.ellipse((x - s, y - s * 0.6, x + s, y + s * 0.6), fill=colour, outline=_INK, width=1)
+
+
+def _crater_lake(draw, x, y, r, line, colour):
+    # A ring of crater rim round a lake.
+    draw.ellipse((x - 0.85 * r, y - 0.85 * r, x + 0.85 * r, y + 0.85 * r), fill=colour,
+                 outline=_INK, width=max(2, line + 1))
+
+
+def _maar(draw, x, y, r, line, colour):
+    # A wide, low ring of ejecta round a flat floor.
+    draw.ellipse((x - r, y - 0.6 * r, x + r, y + 0.6 * r), fill=_PAPER, outline=colour,
+                 width=max(2, int(round(r * 0.35))))
+    draw.ellipse((x - r, y - 0.6 * r, x + r, y + 0.6 * r), outline=_INK, width=1)
+
+
+def _mud_volcano(draw, x, y, r, line, colour):
+    # A low mound with a bubble of mud at its vent.
+    draw.chord((x - r, y - 0.3 * r, x + r, y + 1.1 * r), 180, 360, fill=colour, outline=_INK, width=1)
+    s = 0.28 * r
+    draw.ellipse((x - s, y - 0.3 * r - 1.6 * s, x + s, y - 0.3 * r + 0.4 * s), fill=_mix(colour, _INK, 0.3),
+                 outline=_INK, width=1)
+
+
+_LANDFORM_SYMBOLS = {
+    "cenote": _cenote, "karst_towers": _karst_towers, "blue_hole": _blue_hole,
+    "sea_stacks": _sea_stacks, "natural_arch": _natural_arch, "tombolo": _tombolo,
+    "tepui": _tepui, "inselberg": _inselberg, "mesa_country": _mesa_country,
+    "badlands": _badlands, "canyon": _canyon, "salt_flat": _salt_flat, "moraine": _moraine,
+    "drumlins": _drumlins, "esker": _esker, "cirque": _cirque, "crater_lake": _crater_lake,
+    "maar": _maar, "mud_volcano": _mud_volcano,
+}
 
 
 def _font(size: int):

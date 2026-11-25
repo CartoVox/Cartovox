@@ -1587,10 +1587,11 @@ def _class_rows(view: str) -> Dict[int, Tuple[str, str]]:
         from .vegetation_types import VEGETATION_CLASSES
         return {row[3]: (_hex_of(row[2]), row[1]) for row in VEGETATION_CLASSES}
     if view == "volcanoes":
-        from .geosite_specs import KIND_LABELS, VOLCANO_VIEW_KINDS
+        from .geosite_specs import KIND_LABELS, LANDFORM_KINDS, VOLCANO_VIEW_KINDS
         table = volcanic_table()
+        # Crater lakes, maars and mud volcanoes are sites, never ground.
         return {value: (_hex_of(table[value]), KIND_LABELS.get(kind, kind))
-                for value, kind in enumerate(VOLCANO_VIEW_KINDS, 1)}
+                for value, kind in enumerate(VOLCANO_VIEW_KINDS, 1) if kind not in LANDFORM_KINDS}
     if view in ("seismic_hazard", "tsunami_exposure"):
         from .hazard_maps import SEISMIC_CLASSES, TSUNAMI_CLASSES
         rows = SEISMIC_CLASSES if view == "seismic_hazard" else TSUNAMI_CLASSES

@@ -93,6 +93,9 @@ KINDS: Tuple[Tuple[str, str, str], ...] = (
     ("springs", "Hot spring", "lands"),
     ("vents", "Sea-floor vent", "waters"),
     ("landmarks", "Peak, waterfall, oasis or depression", "lands"),
+    # Moraines, drumlins, eskers and cirques the ice age left
+    # (world/geosite_landforms.py).
+    ("glacial", "Ice-carved landform", "lands"),
     # A wall the author drew with the Wall tool (world/walls.py).
     ("walls", "Wall", "places"),
     # A region world's own towns, villages, hamlets and castles, and its
@@ -118,7 +121,7 @@ KIND_RANK = {
     "characters": 0, "cities": 0, "world": 1, "extremes": 1, "realms": 1, "continents": 2, "ranges": 2, "rivers": 2,
     "powers": 2, "built": 2, "divisions": 3, "cultures": 3, "religions": 3, "tongues": 3, "deserts": 3, "lakes": 3, "oceans": 3,
     "waters": 3, "biomes": 4, "lands": 5, "volcanoes": 3, "coasts": 3, "caves": 4,
-    "springs": 4, "vents": 4, "walls": 3, "regionplaces": 1, "regiondivisions": 2,
+    "springs": 4, "vents": 4, "glacial": 4, "walls": 3, "regionplaces": 1, "regiondivisions": 2,
     "cityplaces": 3, "sky": 3,
 }
 KIND_GROUPS = {kind: group for kind, _label, group in KINDS}
@@ -5090,7 +5093,8 @@ def _built_dossier(world: _World, fid: str) -> Dict[str, Any]:
 
 #: gazetteer kind -> geosite family (world/geosites.py)
 GEOSITE_KINDS = {"volcanoes": "volcano", "caves": "cave", "coasts": "coast",
-                 "springs": "spring", "vents": "vent", "landmarks": "landmark"}
+                 "springs": "spring", "vents": "vent", "landmarks": "landmark",
+                 "glacial": "glacial"}
 #: Words an author may search by that a site's own name and kind do not say.
 _GEOSITE_SEARCH_WORDS = {
     "geyser": ("hot springs", "geysers", "fumaroles"),
@@ -5111,6 +5115,26 @@ _GEOSITE_SEARCH_WORDS = {
     "atoll": ("atoll", "coral", "reef"),
     "barrier_reef": ("barrier reef", "coral reef", "reef"),
     "fringing_reef": ("fringing reef", "coral reef", "reef"),
+    "sinkholes": ("sinkholes", "dolines", "karst"),
+    "cenote": ("cenote", "sinkhole", "sacred well", "karst"),
+    "karst_towers": ("tower karst", "karst towers", "stone forest", "fenglin"),
+    "blue_hole": ("blue hole", "sinkhole", "sea cave"),
+    "sea_stacks": ("sea stacks", "stacks", "needles"),
+    "natural_arch": ("sea arch", "natural arch", "arch"),
+    "tombolo": ("tombolo", "sandbar", "causeway", "tied island"),
+    "tepui": ("tepui", "table mountain", "plateau"),
+    "inselberg": ("inselberg", "monolith", "bornhardt", "rock dome"),
+    "mesa_country": ("mesa", "mesas", "butte", "buttes"),
+    "badlands": ("badlands", "breaks", "hoodoos"),
+    "canyon": ("canyon", "gorge", "ravine"),
+    "salt_flat": ("salt flat", "salt pan", "playa", "chott"),
+    "moraine": ("moraine", "glacial ridge"),
+    "drumlins": ("drumlins", "drumlin field"),
+    "esker": ("esker", "gravel ridge"),
+    "cirque": ("cirque", "corrie", "cwm", "tarn"),
+    "crater_lake": ("crater lake", "caldera lake"),
+    "maar": ("maar", "explosion crater", "crater"),
+    "mud_volcano": ("mud volcano", "mud pots", "mud volcanoes"),
 }
 _GEOSITE_KIND_OF = {family: kind for kind, family in GEOSITE_KINDS.items()}
 
@@ -5186,8 +5210,11 @@ def _geosite_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
             label = Text("Depth") if elevation < 0 else Text("Height")
         elif site["family"] == "cave":
             label = Text("Entrance at") if site["kind"] != "sinkholes" else Text("Ground level")
-        elif site["family"] == "landmark" and site["kind"] != "peak":
+        elif site["family"] in ("landmark", "glacial") and site["kind"] not in ("peak", "tepui", "inselberg",
+                                                                                   "cirque"):
             label = Text("Below sea level") if elevation < 0 else Text("Ground level")
+        elif site["kind"] in ("crater_lake", "maar", "mud_volcano"):
+            label = Text("Ground level")
         else:
             label = Text("Summit") if elevation > 0 else Text("Summit below the sea")
         facts.append(_fact(label, _m(abs(elevation))))
@@ -5227,6 +5254,10 @@ def _geosite_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
     if site.get("depth_m"):
         word = Text("Deepest point") if site["family"] == "cave" else Text("Greatest depth")
         facts.append(_fact(word, _m(site["depth_m"]), SUGGESTION if site["family"] == "cave" else DERIVED))
+    if site.get("relief_m"):
+        facts.append(_fact(Text("Local relief"), _m(site["relief_m"]), DERIVED))
+    if site.get("extent_km2"):
+        facts.append(_fact(Text("Extent"), _km2(site["extent_km2"]), DERIVED))
     if site.get("wall_m"):
         facts.append(_fact(Text("Walls rise to"), _m(site["wall_m"]), DERIVED))
     if site.get("area_km2"):
@@ -5263,10 +5294,13 @@ def _geosite_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
     if town.get("name"):
         facts.append(_fact(Text("Nearest settlement"), f"{town['name']}, {_km(town.get('distance_km'))}", DERIVED))
     title = {"volcano": Text("The volcano"), "cave": Text("The cave"), "coast": Text("The landform"),
-             "spring": Text("The spring"), "vent": Text("The vents"), "landmark": Text("The landmark")}[site["family"]]
+             "spring": Text("The spring"), "vent": Text("The vents"), "landmark": Text("The landmark"),
+             "glacial": Text("The landform")}[site["family"]]
     dossier["sections"].append(_section("geosite", title, facts))
     _landmark_common(world, dossier, lat, lon, name=name, radius_km=200.0)
-    if site["kind"] in SHAPED_COAST_KINDS or (site["kind"] == "fjord" and site.get("fjords") is not None):
+    if site.get("authored"):
+        dossier["caveats"].append(Text("The author set this landform down with the Sculptor."))
+    elif site["kind"] in SHAPED_COAST_KINDS or (site["kind"] == "fjord" and site.get("fjords") is not None):
         dossier["caveats"].append(Text(
             "Read from the saved ground and what the build's plates, waves, glaciers and rising sea "
             "did to it; a site is one cell of many kilometres, and its finer shape is not drawn."))

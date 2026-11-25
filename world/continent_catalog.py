@@ -684,8 +684,10 @@ def place_sites(rows, frame, data, world_shape) -> List[Dict[str, Any]]:
     puts it: a coastal landform on the map's own shore (on its own coast
     form when the map built one of that kind), a peak on the highest
     ground, a waterfall where a river drops most, an oasis on the nearest
-    water, a depression on the lowest ground. A site the map's ground does
-    not hold there keeps the world's place."""
+    water, a depression on the lowest ground; a tepui, inselberg, mesa,
+    cirque or tower karst on the highest ground, a canyon on its river's
+    lowest reach, a salt flat on the lowest dry ground. A site the map's
+    ground does not hold there keeps the world's place."""
     from .geosite_specs import KIND_FAMILY
     from .measurements import world_cell_span
     land = np.asarray(data["land"], dtype=bool)
@@ -734,17 +736,26 @@ def place_sites(rows, frame, data, world_shape) -> List[Dict[str, Any]]:
             own = np.isin(kind_of[window], codes)
             mask = own if own.any() else shore[window]
             score = np.where(mask, 0.0, -np.inf)
-        elif kind == "peak":
+        elif kind in ("peak", "tepui", "inselberg", "mesa_country", "cirque", "karst_towers"):
+            # A summit, a table, a dome or a crest: the highest ground.
             score = np.where(land[window], z[window], -np.inf)
         elif kind == "waterfall":
             score = drop[window]
+        elif kind == "canyon":
+            # The river at the bottom of the gorge: its lowest reach here.
+            score = np.where(river[window], -z[window], -np.inf)
+        elif kind in ("salt_flat", "cenote", "maar"):
+            # A pan, a pit or a crater floor: the lowest dry ground.
+            score = np.where(land[window] & ~lake[window], -z[window], -np.inf)
+        elif kind == "crater_lake":
+            score = np.where(lake[window], 0.0, -np.inf)
         elif kind == "oasis":
             score = np.where((lake | river | wet)[window] & land[window], 0.0, -np.inf)
         elif kind == "depression":
             score = np.where(land[window] & ~lake[window], -z[window], -np.inf)
         if score is None or not np.isfinite(score).any():
             continue
-        if family == "coast" or kind == "oasis":
+        if family == "coast" or kind in ("oasis", "crater_lake"):
             # The nearest such cell to where the world puts the site.
             rr, cc = np.indices(score.shape)
             near = np.hypot(rr + r0 + 0.5 - float(fy[k]) * h, cc + c0 + 0.5 - float(fx[k]) * w)

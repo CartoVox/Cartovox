@@ -18,7 +18,13 @@ SCHEMA_VERSION = 1
 #:    report says cut it.
 #: 10: an oasis landmark is one of the oases towns and fields use
 #:     (decision_maps.groundwater_sources), when the world saved its aquifers.
-RULES_VERSION = 10
+#: 11: cenotes split from the sinkhole fields; blue holes, tower karst,
+#:     tepuis, inselbergs, mesa country, badlands, canyons, salt flats, sea
+#:     stacks, sea arches, tombolos, crater lakes, maars, mud volcanoes and
+#:     the ice-carved land (moraines, drumlins, eskers, cirques) are read
+#:     from the saved ground (world/geosite_landforms.py); a landform the
+#:     author stamped with the Sculptor is a site where they set it down.
+RULES_VERSION = 11
 
 
 CACHE_DIR = ".geosites-cache"
@@ -34,6 +40,7 @@ FAMILIES = (
     ("spring", "Hot springs"),
     ("vent", "Sea-floor vents"),
     ("landmark", "Peaks, waterfalls, oases and depressions"),
+    ("glacial", "Ice-carved land"),
 )
 
 
@@ -61,7 +68,7 @@ KINDS = (
     ("karst_cave", "cave", "Cave system", "#6d5f8f",
      "Passages dissolved in limestone by water sinking underground."),
     ("sinkholes", "cave", "Sinkhole field", "#3f8f6e",
-     "Collapse pits and water-filled cenotes in flat limestone country."),
+     "Dry collapse pits in flat limestone country above a deep water table."),
     ("lava_tube", "cave", "Lava tube", "#8a4f3a",
      "Tunnel left by a drained lava river on a volcano's flank."),
     ("fjord", "coast", "Fjord", "#2f6f8f",
@@ -110,7 +117,55 @@ KINDS = (
      "Coral along a shelf's edge, a lagoon of calm water behind it."),
     ("fringing_reef", "coast", "Fringing reefs", "#f2a48c",
      "Coral growing right along a warm, clear coast."),
+    # Read from the saved rock, water, climate and ice (world/geosite_landforms.py).
+    ("cenote", "cave", "Cenote", "#2a9db5",
+     "Water-filled collapse pit where limestone meets a shallow water table."),
+    ("karst_towers", "cave", "Tower karst", "#9c7fb8",
+     "Steep limestone towers left standing by hot, wet weathering."),
+    ("blue_hole", "coast", "Blue hole", "#1d4fa0",
+     "A drowned sinkhole, deep and dark, on a shallow carbonate bank."),
+    ("sea_stacks", "coast", "Sea stacks", "#6b6f78",
+     "Pillars of rock the waves cut off a cliffed coast."),
+    ("natural_arch", "coast", "Sea arch", "#a8764a",
+     "A bridge of rock the waves bored through a headland."),
+    ("tombolo", "coast", "Tombolo", "#e8d49a",
+     "A bar of sand tying a near-shore island to the mainland."),
+    ("tepui", "landmark", "Tepui", "#2e627c",
+     "Sheer-walled table mountain of ancient hard rock above tropical forest."),
+    ("inselberg", "landmark", "Inselberg", "#b06214",
+     "A lone rock dome rising from an old, flat plain."),
+    ("mesa_country", "landmark", "Mesa country", "#e4b02e",
+     "Flat-topped mesas and buttes left as rivers cut a dry plateau."),
+    ("badlands", "landmark", "Badlands", "#7c48b0",
+     "Soft bare rock gullied by rare, violent rain into a maze."),
+    ("canyon", "landmark", "Canyon", "#622e14",
+     "A deep gorge a river cut down through a rising plateau."),
+    ("salt_flat", "landmark", "Salt flat", "#e4e4e4",
+     "Dry floor of a desert basin with no outlet, crusted with salt."),
+    ("moraine", "glacial", "Moraine", "#629696",
+     "Ridges of rubble the glaciers dropped at their farthest reach."),
+    ("drumlins", "glacial", "Drumlin field", "#b0e47c",
+     "Swarms of streamlined till hills moulded under a moving ice sheet."),
+    ("esker", "glacial", "Esker", "#4896fe",
+     "A winding gravel ridge laid by a river flowing under the ice."),
+    ("cirque", "glacial", "Cirque", "#fefeca",
+     "Armchair-shaped hollow a mountain glacier carved below a peak."),
+    ("crater_lake", "volcano", "Crater lake", "#2e7ce4",
+     "A lake filling a caldera or volcanic crater."),
+    ("maar", "volcano", "Maar", "#481448",
+     "A low, wide explosion crater where magma met groundwater."),
+    ("mud_volcano", "volcano", "Mud volcano", "#7c9696",
+     "Mound oozing mud and gas squeezed from deep, buried sediment."),
 )
+
+
+#: The kinds read from the saved rock, water, climate and ice
+#: (world/geosite_landforms.py), in catalogue order. A Sculptor stamp whose
+#: shape is one of these is the author's site of that kind.
+LANDFORM_KINDS = ("cenote", "karst_towers", "blue_hole", "sea_stacks", "natural_arch",
+                  "tombolo", "tepui", "inselberg", "mesa_country", "badlands", "canyon",
+                  "salt_flat", "moraine", "drumlins", "esker", "cirque", "crater_lake",
+                  "maar", "mud_volcano")
 
 
 KIND_IDS = tuple(row[0] for row in KINDS)
@@ -146,11 +201,16 @@ VENT_KINDS = tuple(k for k in KIND_IDS if KIND_FAMILY[k] == "vent")
 LANDMARK_KINDS = tuple(k for k in KIND_IDS if KIND_FAMILY[k] == "landmark")
 
 
+GLACIAL_KINDS = tuple(k for k in KIND_IDS if KIND_FAMILY[k] == "glacial")
+
+
 #: The classes of the Volcanoes view: atolls are coastal landforms but sit
 #: on a hotspot track, so the volcano view draws them too; hot springs and
 #: sea-floor vents are the same heat reaching water. New kinds go on the
 #: end, so the class values of the old ones never move.
-VOLCANO_VIEW_KINDS = VOLCANO_KINDS + ("atoll",) + SPRING_KINDS + VENT_KINDS
+VOLCANO_VIEW_KINDS = (tuple(k for k in VOLCANO_KINDS if k not in LANDFORM_KINDS) + ("atoll",)
+                      + SPRING_KINDS + VENT_KINDS
+                      + tuple(k for k in VOLCANO_KINDS if k in LANDFORM_KINDS))
 
 
 STATUSES = ("active", "dormant", "extinct")
@@ -175,6 +235,7 @@ FIELDS = (
     "is_river", "channel_receiver", "discharge_mean_m3s", "aridity", "salt_pan",
     "reef_kind", "coastal_wear_m", "coastal_form_m", "fjord_density",
     "coastal_deposit_kind", "barrier_density", "spit_density", "reef_density", "cay_density",
+    "lithology_id", "glacial_deposition_m", "glacial_ice_flux", "lake_regime_id",
 )
 
 
@@ -202,8 +263,10 @@ def catalogue(counts: Optional[Mapping[str, int]] = None) -> List[Dict[str, Any]
 
 #: gazetteer kind of each family: the id a site opens in the World panel
 GAZETTEER_KIND = {"volcano": "volcanoes", "cave": "caves", "coast": "coasts",
-                  "spring": "springs", "vent": "vents", "landmark": "landmarks"}
+                  "spring": "springs", "vent": "vents", "landmark": "landmarks",
+                  "glacial": "glacial"}
 
 
 _GEOJSON_TYPES = {"volcano": "Volcano", "cave": "Cave", "coast": "Coastal landform",
-                  "spring": "Hot spring", "vent": "Sea-floor vent", "landmark": "Landmark"}
+                  "spring": "Hot spring", "vent": "Sea-floor vent", "landmark": "Landmark",
+                  "glacial": "Glacial landform"}

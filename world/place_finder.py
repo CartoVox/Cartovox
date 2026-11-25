@@ -14,7 +14,7 @@ from .manifest import read_json
 
 KINDS = frozenset(('cities', 'realms', 'divisions', 'continents', 'lands', 'ranges',
                    'deserts', 'rivers', 'lakes', 'oceans', 'waters', 'powers',
-                   'extremes', 'volcanoes', 'caves', 'coasts', 'springs', 'vents', 'landmarks',
+                   'extremes', 'volcanoes', 'caves', 'coasts', 'springs', 'vents', 'landmarks', 'glacial',
                    'regionplaces', 'regiondivisions'))
 #: A region world's own towns and divisions: listed first, and read from the
 #: region's fine ground, not from the planet cell (a hundred km wide) under them.

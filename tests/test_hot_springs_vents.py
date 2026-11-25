@@ -122,8 +122,9 @@ def test_the_new_kinds_are_their_own_families():
     assert geosite_specs.SPRING_KINDS == ("hot_spring",)
     assert geosite_specs.VENT_KINDS == ("vent_field", "cold_seep")
     # The volcano view's old classes keep their values; the new ones follow.
-    assert geosite_specs.VOLCANO_VIEW_KINDS[:9] == geosite_specs.VOLCANO_KINDS + ("atoll",)
-    assert geosite_specs.VOLCANO_VIEW_KINDS[9:] == ("hot_spring", "vent_field", "cold_seep")
+    assert geosite_specs.VOLCANO_VIEW_KINDS[:9] == geosite_specs.VOLCANO_KINDS[:8] + ("atoll",)
+    assert geosite_specs.VOLCANO_VIEW_KINDS[9:12] == ("hot_spring", "vent_field", "cold_seep")
+    assert geosite_specs.VOLCANO_VIEW_KINDS[12:] == ("crater_lake", "maar", "mud_volcano")
 
 
 def test_hot_springs_come_from_every_setting_not_only_volcanoes():
@@ -271,7 +272,7 @@ def test_the_volcano_view_offers_active_only_and_draws_the_new_kinds(tmp_path):
     world = str(_world(tmp_path))
     spec = dynamic_map_spec(world, "volcanoes")
     keys = [row["key"] for row in spec["categories"]]
-    assert keys[-3:] == ["hot_spring", "vent_field", "cold_seep"]
+    assert keys[-6:-3] == ["hot_spring", "vent_field", "cold_seep"]
     overlays = {row["key"]: row for row in spec["overlays"]}
     assert overlays["active_only"]["default"] is False
     every = render_dynamic_map(world, "volcanoes", labels=False)

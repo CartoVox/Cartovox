@@ -95,6 +95,18 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   date line, a fold meridian, a pole) now sits on the same triangle in the
   live map as in the map tiles and exports.
 
+- Worlds now find and name many more landforms: cenotes (water-filled
+  sinkholes, now apart from the dry sinkhole fields), tower karst, blue holes,
+  tepuis, inselbergs, mesa country, badlands, canyons, salt flats, sea stacks,
+  sea arches, tombolos, crater lakes, maars and mud volcanoes, and the land
+  the ice age carved: moraines, drumlins, eskers and cirques. Each appears
+  where its rock, climate, water and ice put it, a handful per world, on the
+  Volcanoes, Karst, Coastal landforms and Peaks, waterfalls & oases maps with
+  their own symbols and key entries, in the World panel, Find places and the
+  GeoJSON export, and on continent and region maps. Canyons take their
+  river's name. A landform of one of these kinds you set down with a Sculpt
+  stamp is listed and named as yours. Saved worlds show them when opened.
+
 ## Saving, updating and the Library
 
 - Disc, flat and region worlds now show their whole map, centred and uncropped,

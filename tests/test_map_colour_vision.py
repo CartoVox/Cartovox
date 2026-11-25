@@ -70,7 +70,7 @@ def _palettes():
         "geological survey": ([style[1] for style in UNIT_STYLES.values()]
                               + [row[2] for row in STRUCTURES]),
         "volcanoes": [row[3] for row in KINDS if row[1] in {"volcano", "spring", "vent"}],
-        "landmark sites": [row[3] for row in KINDS if row[1] == "landmark"],
+        "landmark sites": [row[3] for row in KINDS if row[1] in {"landmark", "glacial"}],
         "seafloor": [row[2] for row in SEAFLOOR_CLASSES],
         "marine zones": [row[2] for row in MARINE_CLASSES],
         "biogeographic realms": list(REALM_COLOURS[:8]),

@@ -280,6 +280,17 @@ class _Ground:
         self.wear = get("coastal_wear_m")
         self.form = get("coastal_form_m")
         self.fjord_density = get("fjord_density")
+        # The named rock (world/lithology.py), the ice age's till and ice
+        # flow (world/glaciation.py), and the water the landforms read
+        # (world/geosite_landforms.py).
+        self.lithology = get("lithology_id", -1, np.int16)
+        self.till = get("glacial_deposition_m")
+        self.ice_flux = get("glacial_ice_flux")
+        self.aridity = get("aridity", 1.0)
+        self.salt_pan = get("salt_pan", 0, bool) & self.land
+        self.river = get("is_river", 0, bool) & self.land
+        self.discharge = get("discharge_mean_m3s")
+        self.lake_regime = get("lake_regime_id", 0, np.int8)
 
         from .surface import BEDROCK_INDEX
         self.rock = {key: self.land & (self.bedrock == index) for key, index in BEDROCK_INDEX.items()}

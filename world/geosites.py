@@ -122,6 +122,15 @@ Fjord", "The Ossa Cays"), or a tongue's own where it has one ("Varn Ness").
 A drowned valley or an estuary takes its river's name where the river has
 one ("The Firth of Varn", "Varn Water").
 
+Cenotes, tower karst, blue holes, tepuis, inselbergs, mesa country,
+badlands, canyons, salt flats, sea stacks, sea arches, tombolos, the ice
+age's moraines, drumlins, eskers and cirques (a family of their own,
+``glacial``), crater lakes, maars and mud volcanoes are read from the saved
+rock, water, climate and ice (world/geosite_landforms.py), each family's
+after its older kinds so their ids and names hold. A Sculptor stamp whose
+shape is a geosite kind is the author's own site of that kind, at the
+stamp's centre (``authored``).
+
 Ground, candidate selection, family rules and naming have separate owners;
 this module assembles records and owns the persisted cache and API payloads.
 """
@@ -138,6 +147,7 @@ import numpy as np
 from world.geosite_candidates import _unitv
 from world.geosite_caves import caves
 from world.geosite_coastal import coastal_landforms, landmarks
+from world import geosite_landforms as forms
 from world.geosite_ground import _Ground
 from world.geosite_inputs import _read_json, _river_cells, _settlements, fingerprint
 from world.geosite_naming import _Namer
@@ -160,20 +170,24 @@ from world.geosite_volcanic import hot_springs, sea_vents, volcanic_ground, volc
 from .windows_safe import replacing
 
 
-_PREFIX = {"volcano": "V", "cave": "K", "coast": "F", "spring": "H", "vent": "D", "landmark": "L"}
+_PREFIX = {"volcano": "V", "cave": "K", "coast": "F", "spring": "H", "vent": "D", "landmark": "L",
+           "glacial": "G"}
 
 
 def place(fields: Mapping[str, Any], *, seed: int, radius_km: float = 6100.0,
           plumes: Sequence[Mapping[str, Any]] = (),
           named_waters: Sequence[Tuple[int, int]] = (), authored: bool = False,
           coastal_forms: Optional[Mapping[str, Any]] = None,
-          river_cells: Optional[Mapping[int, str]] = None
+          river_cells: Optional[Mapping[int, str]] = None,
+          stamps: Sequence[Mapping[str, Any]] = ()
           ) -> Tuple[List[Dict[str, Any]], _Ground]:
     """Every site of one world before names and settlements. Pure: the same
     fields, seed and plumes give the same list. ``authored`` marks an
     imported or drawn map's coast, ``coastal_forms`` is the build's report of
-    its drowned valleys and estuaries, and ``river_cells`` maps a channel
-    cell (flat index) to the id of the named river it runs in."""
+    its drowned valleys and estuaries, ``river_cells`` maps a channel
+    cell (flat index) to the id of the named river it runs in, and
+    ``stamps`` are the Sculptor stamps whose shape is a geosite kind
+    (world/geosite_landforms.py ``stamps_from_overrides``)."""
     g = _Ground(fields, radius_km=radius_km)
     volcano_rows = volcanoes(g, seed, plumes)
     atolls = [row for row in volcano_rows if row["kind"] == "atoll"]
@@ -191,11 +205,26 @@ def place(fields: Mapping[str, Any], *, seed: int, radius_km: float = 6100.0,
     vent_rows = sea_vents(g, seed, volcano_rows + atolls, taken + [
         _unitv(row["lat"], row["lon"]) for row in spring_rows])
     landmark_rows = landmarks(g, fields, seed)
-    for family, rows in (("cave", cave_rows), ("coast", coast_rows),
-                         ("spring", spring_rows), ("vent", vent_rows), ("landmark", landmark_rows)):
+    # The landforms read from the rock, water, climate and ice: each family's
+    # after its older kinds, so their ids and names hold, and clear of every
+    # site above.
+    taken += [_unitv(row["lat"], row["lon"]) for row in spring_rows + vent_rows + landmark_rows]
+    volcano_rows = volcano_rows + forms.volcanic_landforms(g, seed, volcano_rows, taken)
+    cave_rows = cave_rows + forms.karst_landforms(g, seed, taken)
+    coast_rows = coast_rows + forms.blue_holes(g, seed, taken) + forms.coast_landforms(g, seed, taken)
+    landmark_rows = landmark_rows + forms.dryland_landforms(g, seed, taken, river_cells)
+    glacial_rows = forms.glacial_landforms(g, seed, taken)
+    by_family = {"volcano": volcano_rows, "cave": cave_rows, "coast": coast_rows,
+                 "spring": spring_rows, "vent": vent_rows, "landmark": landmark_rows,
+                 "glacial": glacial_rows}
+    # The author's own, stamped with the Sculptor, last of all.
+    for row in forms.stamped(g, stamps):
+        by_family[row["family"]].append(row)
+    for family, rows in by_family.items():
+        # The older volcanoes keep the ids the caves and lakes name as hosts.
         for k, row in enumerate(rows, 1):
             row["id"] = f"{_PREFIX[family]}{k}"
-    return volcano_rows + cave_rows + coast_rows + spring_rows + vent_rows + landmark_rows, g
+    return [row for rows in by_family.values() for row in rows], g
 
 
 def build(world_dir: str) -> Dict[str, Any]:
@@ -229,13 +258,18 @@ def build_from_source(source) -> Dict[str, Any]:
     records, g = place(fields, seed=seed, radius_km=radius_km, plumes=plumes, named_waters=named,
                        authored=bool(config.get("terrain_heightmap_path")),
                        coastal_forms=summary.get("coastal_forms"),
-                       river_cells=_river_cells(world_dir, summary))
+                       river_cells=_river_cells(world_dir, summary),
+                       stamps=forms.stamps_from_overrides(_read_json(os.path.join(world_dir, "overrides.json"))))
     settlements = _settlements(world_dir)
     s_lat = np.array([s["lat"] for s in settlements], dtype=float)
     s_lon = np.array([s["lon"] for s in settlements], dtype=float)
     namer = _Namer(world_dir, seed, g)
     from .deposits import great_circle_km
-    for record in records:
+    from .geosite_specs import LANDFORM_KINDS
+    # The older kinds are named first, so a newer kind never takes the
+    # name one of them had.
+    order = sorted(records, key=lambda row: row["kind"] in LANDFORM_KINDS or bool(row.get("authored")))
+    for record in order:
         nearest = None
         if settlements:
             d = great_circle_km(record["lat"], record["lon"], s_lat, s_lon, radius_km)
@@ -491,7 +525,8 @@ def geojson_features(world_dir: str) -> List[Dict[str, Any]]:
                  "kind_label": site.get("kind_label")}
         for key in ("status", "elevation_m", "age_myr", "length_km", "depth_m", "temperature_c",
                     "temperature_class", "vent_type", "reason", "drop_across_cell_m", "depth_to_water_m",
-                    "river", "tidal_range_m", "width_km", "islands"):
+                    "river", "tidal_range_m", "width_km", "islands", "relief_m", "extent_km2",
+                    "authored"):
             if site.get(key) is not None:
                 props[key] = site[key]
         town = site.get("nearest_settlement") or {}
