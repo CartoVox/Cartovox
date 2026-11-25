@@ -202,6 +202,42 @@
     return { values, rolled: names };
   }
 
+  /* The planet a sheet searched, kept between visits: a disc's globe, or a
+     region's host planet, by shape, with the step and card on screen. The
+     server keeps an unchosen planet this long (region_worlds.py
+     ABANDONED_HOST_SECONDS), so an older one is not looked for. */
+  const HOST_KEPT_MS = 6 * 3600 * 1000;
+  const KEPT_STEPS = Object.freeze(['candidates', 'build']);
+
+  /* The kept planet for `shape`, or null when none is kept or it is too old. */
+  function keptSheet(sheets, shape, now = Date.now()) {
+    const row = sheets && typeof sheets === 'object' ? sheets[shape] : null;
+    if (!row || typeof row !== 'object' || typeof row.worldId !== 'string' || !row.worldId
+        || typeof row.key !== 'string') return null;
+    const at = Number(row.at);
+    if (!(at > 0) || now - at > HOST_KEPT_MS) return null;
+    return {
+      worldId: row.worldId, key: row.key, at,
+      step: KEPT_STEPS.includes(row.step) ? row.step : 'candidates',
+      chosen: Number.isInteger(row.chosen) && row.chosen >= 0 ? row.chosen : null,
+    };
+  }
+
+  /* `sheets` with `shape`'s planet kept as `row`, or forgotten when `row` is
+     null (built into a world, cancelled, or replaced). */
+  function keepSheet(sheets, shape, row) {
+    const out = { ...(sheets && typeof sheets === 'object' && !Array.isArray(sheets) ? sheets : {}) };
+    if (!row?.worldId) delete out[shape];
+    else {
+      out[shape] = {
+        worldId: String(row.worldId), key: String(row.key || ''), at: Number(row.at) || Date.now(),
+        step: KEPT_STEPS.includes(row.step) ? row.step : 'candidates',
+        chosen: Number.isInteger(row.chosen) ? row.chosen : null,
+      };
+    }
+    return out;
+  }
+
   function create(doc, win) {
     const el = id => doc.getElementById(id);
     const bridge = () => win.AtlasEditorBridge || {};
@@ -217,6 +253,9 @@
     let host = null;
     let candidates = null;
     let chosen = null;
+    let chosenIndex = null;
+    // The planet each shape last searched, kept between visits (keptSheet).
+    let sheets = {};
     let busy = false;
     let pollTimer = 0;
     // The host planet being built now (its current id), so Cancel can stop it.
@@ -428,10 +467,43 @@
         brief: String(el('region-brief')?.value || ''),
         width: el('region-width')?.value, height: el('region-height')?.value,
         unit: el('region-unit')?.value, orbit: orbitChanges(), disc: discBody(),
-        rolled,
+        rolled, sheets: keepShown(),
       };
       const store = storage();
       try { store?.setItem(STORE_KEY, JSON.stringify(kept)); } catch (_error) { /* not kept */ }
+    }
+
+    /* The kept planets, with this shape's as it is on screen now. */
+    function keepShown() {
+      const step = section()?.dataset.regionStep;
+      sheets = keepSheet(sheets, shape(), host && !busy ? {
+        ...host, step, chosen: step === 'build' ? chosenIndex : null } : (busy ? sheets[shape()] : null));
+      return sheets;
+    }
+
+    /* The planet this shape searched on an earlier visit, searched again
+       rather than built again: a reload or a trip to the other shape kept
+       its disc (or its places) and its globe. One the server no longer
+       has is forgotten, and the sheet starts at Describe. */
+    async function revive() {
+      const kept = keptSheet(sheets, shape());
+      if (!kept || host || busy) return;
+      host = { worldId: kept.worldId, key: kept.key, at: kept.at };
+      busy = true;
+      try {
+        show('candidates');
+        await search(inputs(), { quiet: true });
+      } finally {
+        busy = false;
+      }
+      if (!candidates) {
+        host = null;
+        el('region-candidates-note').textContent = '';
+        show('describe');
+        remember();
+        return;
+      }
+      if (kept.step === 'build' && kept.chosen !== null) choose(kept.chosen);
     }
 
     /* The last visit's size, detail and choices, put back on the sheet. A
@@ -476,6 +548,7 @@
         set(select, (kept.choices || {})[select.dataset.regionChoice]);
       }
       rolled = Array.isArray(kept.rolled) ? kept.rolled.filter(name => typeof name === 'string') : [];
+      sheets = keepSheet(kept.sheets, '', null);
       const words = el('region-brief');
       if (words && typeof kept.brief === 'string') words.value = kept.brief;
       if (words?.value.trim() && el('region-words')) el('region-words').open = true;
@@ -543,10 +616,14 @@
       if (host_.hidden === !on && !reshaped) return;
       host_.hidden = !on;
       if (reshaped && !busy) {
+        // The shape left keeps its planet for the next visit to it (with
+        // none on screen, what it kept stays as it was).
+        if (host) remember();
         host_.dataset.regionShape = wanted;
         host = null;
         candidates = null;
         chosen = null;
+        chosenIndex = null;
         plan = null;
         appliedWords = '';
         host_.dataset.regionStep = 'describe';
@@ -556,6 +633,7 @@
       if (on) {
         show(host_.dataset.regionStep || 'describe');
         schedulePlan();
+        revive();
       }
     }
 
@@ -815,7 +893,7 @@
             el('region-candidates-note').textContent = ended.error || t('The planet could not be built.');
             return;
           }
-          host = { worldId: ended.world_id, key: hostKey(values) };
+          host = { worldId: ended.world_id, key: hostKey(values), at: Date.now() };
         }
         show('candidates');
         await search(values);
@@ -823,6 +901,7 @@
         busy = false;
         holdWhileBuilding(false);
         el('btn-region-find')?.removeAttribute('aria-busy');
+        remember();
         const line = el('region-describe-status');
         if (line && line.dataset.tone !== 'error' && line.textContent !== t('The planet was cancelled.')) {
           status('region-describe-status', '');
@@ -866,11 +945,12 @@
       }
     }
 
-    async function search(values) {
+    async function search(values, { quiet = false } = {}) {
       el('region-candidates-note').textContent = t('Looking for places that fit…');
-      const { ok, body } = await postJson(`/api/worlds/${encodeURIComponent(host.worldId)}/region-world/candidates`, values);
+      const { ok, body } = await postJson(`/api/worlds/${encodeURIComponent(host.worldId)}/region-world/candidates`, values)
+        .catch(() => ({ ok: false, body: {} }));
       if (!ok) {
-        el('region-candidates-note').textContent = body.error || t('The planet could not be searched.');
+        el('region-candidates-note').textContent = quiet ? '' : body.error || t('The planet could not be searched.');
         return;
       }
       candidates = body;
@@ -914,12 +994,14 @@
       const row = candidates?.candidates?.[index];
       if (!row) return;
       chosen = row;
+      chosenIndex = index;
       for (const button of el('region-candidates').querySelectorAll('[data-region-candidate]')) {
         button.setAttribute('aria-pressed', String(Number(button.dataset.regionCandidate) === index));
       }
       renderBuildFacts();
       status('region-build-step', '');
       show('build');
+      remember();
     }
 
     function renderBuildFacts() {
@@ -976,6 +1058,8 @@
         host = null;
         candidates = null;
         chosen = null;
+        chosenIndex = null;
+        remember();
         await bridge().reloadWorld?.(worldId);
       } finally {
         busy = false;
@@ -1099,7 +1183,7 @@
         choose(0);
         return;
       }
-      if (go && !go.disabled) { show(go.dataset.regionGo); return; }
+      if (go && !go.disabled) { show(go.dataset.regionGo); remember(); return; }
       const card = event.target.closest?.('[data-region-candidate]');
       if (card) { choose(Number(card.dataset.regionCandidate)); return; }
       if (event.target.closest?.('#btn-region-way-describe')) { setWay('describe'); return; }
@@ -1172,7 +1256,7 @@
     });
   }
 
-  const api = { create, dimensionsText, levelModel, candidateModel, discModel, askLabel, conflictText, timeText, cellText, rollChoices, STORE_KEY };
+  const api = { create, dimensionsText, levelModel, candidateModel, discModel, askLabel, conflictText, timeText, cellText, rollChoices, keptSheet, keepSheet, STORE_KEY, HOST_KEPT_MS };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     const instance = create(document, window);
     api.instance = instance;

@@ -20,6 +20,10 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   Standard but 9.6 GB at High and Ultra. A finer level now never says less
   than a coarser one, and a larger disc never less than a smaller one.
 
+- A disc or region you made in Create is kept when you leave Create or
+  reload the app. Coming back shows the same disc, or the same places, and
+  the one you had chosen, instead of building a new hidden planet for it.
+
 ## Editing a built world
 
 - The Sculptor's Stamp has seventeen more landforms: a cenote, a sinkhole
