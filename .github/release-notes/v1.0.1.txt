@@ -137,6 +137,19 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
 
 ## Saving, updating and the Library
 
+- When a new CartoVox is out, the title screen says so beside the version,
+  with a button to update (or to download it, or to restart once it is
+  ready) and a link to what's new. A dot on every Settings button and on
+  Updates & support points to it, Settings opens straight on the update,
+  the command palette offers "Update CartoVox to …", and a notice asks you
+  to restart once the download is ready. Later quiets the notices but keeps
+  the dot.
+- Skipping a version is never final: Settings › Updates & support keeps
+  saying which version you skipped, with Install it anyway and Stop
+  skipping, the notice after Skip has Undo, the palette offers the skipped
+  update, and Check for updates offers it again. A newer release shows as
+  usual.
+
 - Disc, flat and region worlds now show their whole map, centred and uncropped,
   in the Library's "Continue your world" panel, on Library cards and in the
   Map gallery.

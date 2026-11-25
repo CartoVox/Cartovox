@@ -360,6 +360,7 @@ LOGIC = frozenset({
     "test_described_built_island_flow.py",
     "test_desert_sand_flow.py",
     "test_desktop_shell_flow.py",
+    "test_desktop_update_visible_flow.py",
     "test_diplomacy_flow.py",
     "test_disabled_reasons.py",
     "test_disc_world_flow.py",

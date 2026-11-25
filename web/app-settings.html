@@ -667,6 +667,15 @@
               <button type="button" class="btn btn-ghost btn-sm" id="btn-desktop-update-skip"
                       data-update-action="skip" data-i18n="Skip this version" hidden>Skip this version</button>
             </div>
+            <!-- A skipped version stays findable (desktop-shell.js): Install it
+                 anyway runs the usual download, Stop skipping offers it again. -->
+            <div class="settings-options" id="desktop-updates-skipped" hidden>
+              <p class="settings-hint" id="desktop-updates-skipped-line"></p>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-desktop-update-install-skipped"
+                      data-update-action="install-skipped" data-i18n="Install it anyway" hidden>Install it anyway</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-desktop-update-unskip"
+                      data-update-action="unskip" data-i18n="Stop skipping" hidden>Stop skipping</button>
+            </div>
           </fieldset>
           <!-- Safe graphics (desktop/startup_watch.py): the window starts
                without the graphics processor. Windows and Linux only; a

@@ -23,7 +23,11 @@
        was saved;
      * runs Settings' Safe graphics (Windows and Linux), offered too by the
        display notice and the palette;
-     * shows who signed the licence, and when, in Settings' Licence. */
+     * shows who signed the licence, and when, in Settings' Licence;
+     * says when a newer CartoVox is on offer or ready: Settings › Updates
+       & support, a line on the title screen, a dot on every way into
+       Settings, a palette command and a notice or two, all from one
+       update state. A skipped version stays findable there. */
 (function attachDesktopShell(root, factory) {
   'use strict';
   const api = Object.freeze(factory());
@@ -46,6 +50,25 @@
   const ZOOM_COMMANDS = Object.freeze([
     ['in', 'Zoom In', '+'], ['out', 'Zoom Out', '−'], ['reset', 'Actual Size', '0'],
   ]);
+
+  /* An update on offer: a newer version CartoVox can fetch, is fetching or
+     has ready, until it is installed, skipped or found up to date. */
+  const UPDATE_PENDING = new Set(['offer', 'error', 'waiting', 'downloading', 'ready', 'saving', 'closing']);
+  function updatePending(state) {
+    return !!(state?.available && state.version && UPDATE_PENDING.has(state.phase));
+  }
+  /* The one next step for it, in Settings' words, or null while it runs. */
+  function updateStep(state) {
+    if (!updatePending(state)) return null;
+    if (state.phase === 'ready') {
+      return state.can_restart ? { action: 'restart', key: 'Restart to update' }
+        : { action: 'reveal', key: 'Open download folder' };
+    }
+    if (!['offer', 'error'].includes(state.phase)) return null;
+    if (!state.can_download) return { action: 'notes', key: 'Get it from the release page' };
+    if (state.phase === 'error') return { action: 'download', key: 'Try again' };
+    return { action: 'download', key: state.can_restart ? 'Update and restart' : 'Download' };
+  }
 
   /* 'project', 'map' or null for what was dropped. */
   function classify(files) {
@@ -169,6 +192,8 @@
         keywords: 'zoom page bigger smaller interface scale',
         run: () => call('zoom_page', step),
       }));
+      const update = updateCommand();
+      if (update) zoom.push(update);
       // Only where the switch exists (graphics_settings said so).
       if (!graphics?.supported) return zoom;
       return zoom.concat({
@@ -486,8 +511,40 @@
     }
 
     /* --- signed application updates ------------------------------------- */
+    /* One update state, read from the bridge and given to every surface as
+       a `cartovox:update-state` event on the document: Settings › Updates &
+       support, the title screen's update line, the dots on every way into
+       Settings and the palette's command. A browser, or an app that cannot
+       update itself (a source checkout), never has one, so none of them
+       shows. */
     const updateBox = () => doc.getElementById('desktop-updates');
     const updateTitle = version => fill(t('CartoVox {version} is available.'), { version });
+    const titleShown = () => doc.documentElement?.getAttribute?.('data-title-screen') === 'shown';
+    // Versions the author said Later to: no more notices about them this
+    // session, though the dots stay.
+    const quiet = new Set();
+    let readyVersion = null;
+    let readyNotice = null;
+    let skipNotice = null;
+    let installSkipped = false;
+    let titleLine = null;
+    const dots = new Map();
+
+    function updateWords(state) {
+      const message = state.message;
+      if (message) return fill(t(message.key), message.values || {});
+      const percent = state.size ? Math.floor(100 * state.received / state.size) : 0;
+      return ({
+        checking: t('Checking for updates…'),
+        current: t('CartoVox is up to date.'),
+        waiting: t('CartoVox will wait for your current work to finish.'),
+        downloading: fill(t('Downloading update… {percent}%'), { percent }),
+        ready: t('The verified update is ready.'),
+        saving: t('Saving your work before restarting…'),
+        closing: t('Restarting CartoVox…'),
+        offer: state.can_download ? '' : t('Install this update from the release page.'),
+      })[state.phase] || '';
+    }
 
     function renderUpdates() {
       const state = updateState;
@@ -504,28 +561,27 @@
       const ready = state.phase === 'ready';
       const offer = state.version && ['offer', 'error'].includes(state.phase);
       const busy = ['waiting', 'checking', 'downloading', 'saving', 'closing'].includes(state.phase);
-      const percent = state.size ? Math.floor(100 * state.received / state.size) : 0;
-      const message = state.message;
-      const text = message ? fill(t(message.key), message.values || {}) : ({
-        checking: t('Checking for updates…'),
-        current: t('CartoVox is up to date.'),
-        waiting: t('CartoVox will wait for your current work to finish.'),
-        downloading: fill(t('Downloading update… {percent}%'), { percent }),
-        ready: t('The verified update is ready.'),
-        saving: t('Saving your work before restarting…'),
-        closing: t('Restarting CartoVox…'),
-        offer: state.can_download ? '' : t('Install this update from the release page.'),
-      })[state.phase] || '';
-      const words = [state.version ? updateTitle(state.version) : '', text].filter(Boolean).join(' ');
+      const words = [state.version ? updateTitle(state.version) : '', updateWords(state)].filter(Boolean).join(' ');
       if (status.textContent !== words) status.textContent = words;
       box.querySelector('#desktop-updates-automatic').checked = state.automatic;
       const progress = box.querySelector('#desktop-updates-progress');
       progress.hidden = !downloading;
       progress.max = state.size || 1;
       progress.value = state.received;
+      // A skipped version stays findable: said here, with Install it
+      // anyway and Stop skipping, until something newer comes.
+      const skipped = !!state.skipped && !updatePending(state);
+      const skippedRow = box.querySelector('#desktop-updates-skipped');
+      if (skippedRow) skippedRow.hidden = !skipped;
+      const skippedLine = box.querySelector('#desktop-updates-skipped-line');
+      if (skippedLine) {
+        skippedLine.textContent = skipped ? fill(t('You skipped CartoVox {version}.'), { version: state.skipped }) : '';
+      }
+      const later = (offer || ready) && !quiet.has(state.version);
       const visible = { check: true, download: offer && state.can_download,
         restart: ready && state.can_restart, reveal: ready && !state.can_restart,
-        notes: offer || ready, cancel: waiting, later: offer || ready, skip: offer || ready };
+        notes: offer || ready, cancel: waiting, later, skip: offer || ready,
+        'install-skipped': skipped && !busy, unskip: skipped && !busy };
       box.querySelectorAll('[data-update-action]').forEach(control => {
         control.hidden = !visible[control.dataset.updateAction];
         if (control.dataset.updateAction === 'check') control.disabled = busy;
@@ -540,9 +596,120 @@
       });
     }
 
+    /* The title screen's line, by the What's new chip: which version, the
+       one thing to do about it, and its notes. It is the notice while the
+       title screen shows, so no toast is stacked on it. */
+    function titleUpdate() {
+      if (titleLine) return titleLine;
+      const foot = doc.querySelector('#title-screen .title-foot');
+      if (!foot) return null;
+      const box = doc.createElement('div');
+      box.className = 'title-update';
+      box.id = 'title-update';
+      box.hidden = true;
+      const mark = doc.createElement('span');
+      mark.className = 'title-update-mark';
+      mark.setAttribute('aria-hidden', 'true');
+      const line = doc.createElement('p');
+      line.className = 'title-update-line';
+      line.setAttribute('role', 'status');
+      const detail = doc.createElement('span');
+      detail.className = 'title-update-detail';
+      const primary = doc.createElement('button');
+      primary.type = 'button';
+      primary.className = 'title-chip title-update-go';
+      primary.addEventListener('click', () => act(primary.dataset.updateAction));
+      const notes = doc.createElement('button');
+      notes.type = 'button';
+      notes.className = 'title-chip title-update-notes';
+      notes.addEventListener('click', () => act('notes'));
+      box.append(mark, line, detail, primary, notes);
+      foot.prepend(box);
+      titleLine = { box, line, detail, primary, notes };
+      return titleLine;
+    }
+    function paintTitle() {
+      const state = updateState;
+      const pending = updatePending(state);
+      const pill = pending ? titleUpdate() : titleLine;
+      if (!pill) return;
+      pill.box.hidden = !pending;
+      if (!pending) return;
+      const line = updateTitle(state.version);
+      if (pill.line.textContent !== line) pill.line.textContent = line;
+      // An offer says itself in the line and its button.
+      const words = state.phase === 'offer' && !state.message ? '' : updateWords(state);
+      if (pill.detail.textContent !== words) pill.detail.textContent = words;
+      pill.detail.hidden = !words;
+      // The download's percentage is shown, not read out at every step.
+      pill.detail.setAttribute('aria-live', state.phase === 'downloading' ? 'off' : 'polite');
+      const step = updateStep(state);
+      pill.primary.hidden = !step;
+      if (step) {
+        pill.primary.dataset.updateAction = step.action;
+        pill.primary.textContent = t(step.key);
+      }
+      // Without a download the release page is the button already.
+      pill.notes.hidden = step?.action === 'notes';
+      pill.notes.textContent = fill(t('What’s new in {version}'), { version: state.version });
+    }
+
+    /* A dot on every way into Settings, and on its Updates & support
+       section, while an update is on offer or ready. */
+    const DOT_PLACES = Object.freeze([
+      { selector: '#app-settings-launcher', label: ['App settings', 'App settings — update available'] },
+      { selector: '#title-screen [data-title-action="settings"] .title-item-label' },
+      { selector: '#app-settings [data-settings-section="updates"]' },
+    ]);
+    const DOT_ENTRIES = '#app-settings-launcher, #title-screen [data-title-action="settings"]';
+    function paintDots() {
+      const on = updatePending(updateState);
+      for (const place of DOT_PLACES) {
+        const entry = doc.querySelector(place.selector);
+        let dot = entry ? dots.get(entry) : null;
+        if (!entry || (!on && !dot)) continue;
+        if (!dot) {
+          // An <i>, not a span: the rail hides a narrow launcher's spans.
+          dot = doc.createElement('i');
+          dot.className = 'update-dot';
+          const words = doc.createElement('span');
+          words.className = 'sr-only';
+          dot.append(words);
+          dots.set(entry, dot);
+          entry.append(dot);
+        }
+        dot.hidden = !on;
+        dot.firstChild.textContent = t('Update available');
+        entry.classList.toggle('has-update-dot', on);
+        if (place.label) entry.setAttribute('aria-label', t(place.label[on ? 1 : 0]));
+      }
+    }
+    /* Opened from a dotted way in, Settings opens on the update itself. */
+    function onSettingsEntry(event) {
+      if (!updatePending(updateState)) return;
+      const entry = event.target?.closest?.(DOT_ENTRIES);
+      const surface = doc.getElementById('app-settings-host')?.settingsSurface;
+      // A click that closes Settings stays a close.
+      if (!entry || !surface || surface.isOpen?.()) return;
+      win.setTimeout(() => showUpdates(entry), 0);
+    }
+
+    function publish() {
+      const state = updateState;
+      const detail = { ...state, pending: updatePending(state), later: quiet.has(state?.version) };
+      if (win.CustomEvent) doc.dispatchEvent?.(new win.CustomEvent('cartovox:update-state', { detail }));
+    }
+    function onUpdateState() {
+      renderUpdates();
+      paintTitle();
+      paintDots();
+    }
+
     function showUpdateNotice(state) {
       if (state.phase !== 'offer' || state.manual || state.version === announcedVersion) return;
       announcedVersion = state.version;
+      // The title screen's own line says it there.
+      if (quiet.has(state.version) || titleShown()) return;
       updateNotice = win.AtlasInteractionState?.notify?.(doc, {
         kind: 'completed', title: updateTitle(state.version),
       }, { duration: 0 });
@@ -552,10 +719,50 @@
       button.dataset.i18n = 'View update';
       button.textContent = t('View update');
       button.addEventListener('click', () => {
-        openUpdates(button);
+        showUpdates(button);
         updateNotice?.remove();
       });
       updateNotice.append(button);
+    }
+
+    /* Once per version, when a download is ready and nothing is about to
+       restart for it. */
+    function showReadyNotice(state) {
+      if (state.phase !== 'ready' || !state.can_restart || state.version === readyVersion) return;
+      readyVersion = state.version;
+      if (quiet.has(state.version) || titleShown()) return;
+      readyNotice = win.AtlasInteractionState?.notify?.(doc, {
+        kind: 'completed', title: fill(t('CartoVox {version} is downloaded and ready.'), { version: state.version }),
+      }, { duration: 0 });
+      if (!readyNotice) return;
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.dataset.i18n = 'Restart to update';
+      button.textContent = t('Restart to update');
+      button.addEventListener('click', () => {
+        readyNotice?.remove();
+        act('restart');
+      });
+      readyNotice.append(button);
+    }
+
+    /* Skip is never final: say where the version still is, with Undo. */
+    function showSkipNotice(version) {
+      skipNotice?.remove();
+      skipNotice = win.AtlasInteractionState?.notify?.(doc, {
+        kind: 'completed',
+        title: fill(t('Skipped CartoVox {version}. You can still install it from Settings › Updates.'), { version }),
+      });
+      if (!skipNotice) return;
+      const button = doc.createElement('button');
+      button.type = 'button';
+      button.dataset.i18n = 'Undo';
+      button.textContent = t('Undo');
+      button.addEventListener('click', () => {
+        skipNotice?.remove();
+        act('unskip');
+      });
+      skipNotice.append(button);
     }
 
     async function readUpdates(action, value) {
@@ -564,28 +771,108 @@
       const state = action ? await call('update_action', action, value) : await call('update_status');
       if (sequence !== updateSequence || !state?.available) return;
       updateState = state;
-      renderUpdates();
+      publish();
       if (state.phase !== 'offer') updateNotice?.remove();
+      if (state.phase !== 'ready') readyNotice?.remove();
       showUpdateNotice(state);
       if (restartAfterDownload && state.phase === 'ready') {
         restartAfterDownload = false;
         await readUpdates('restart');
         return;
       }
+      showReadyNotice(state);
       if (['idle', 'offer', 'error'].includes(state.phase)) restartAfterDownload = false;
+      // Install it anyway: the skipped version is on offer again, so take
+      // its one next step (the release page where there is no download).
+      if (installSkipped && !['checking', 'waiting', 'downloading', 'saving', 'closing'].includes(state.phase)) {
+        installSkipped = false;
+        const step = state.phase === 'offer' ? updateStep(state) : null;
+        if (step) await act(step.action);
+        return;
+      }
       if (['checking', 'waiting', 'downloading', 'saving', 'closing'].includes(state.phase)) {
         updateTimer = win.setTimeout(readUpdates, 650);
       }
+    }
+
+    /* Every update button runs through here: Settings', the title line's,
+       the notices' and the palette's. */
+    async function act(action) {
+      const version = updateState?.version;
+      if (action === 'later') {
+        // Kept on offer, and dotted, only quieter.
+        quiet.add(version);
+        updateNotice?.remove();
+        readyNotice?.remove();
+        publish();
+        return;
+      }
+      if (action === 'install-skipped') {
+        installSkipped = true;
+        await readUpdates('unskip');
+        return;
+      }
+      if (action === 'download') restartAfterDownload = !!updateState?.can_restart;
+      if (action !== 'notes') {
+        updateNotice?.remove();
+        readyNotice?.remove();
+      }
+      if (action === 'unskip') skipNotice?.remove();
+      await readUpdates(action);
+      if (action === 'skip' && version && updateState?.skipped === version) showSkipNotice(version);
     }
 
     function openUpdates(source) {
       return doc.getElementById('app-settings-host')?.settingsSurface?.open('updates', source);
     }
 
+    /* Settings on Updates & support, with the update's own next step (or
+       Check for updates) focused and in view. */
+    async function showUpdates(source) {
+      await openUpdates(source);
+      const box = updateBox();
+      if (!box || box.hidden) return;
+      box.scrollIntoView?.({ block: 'nearest' });
+      const controls = Array.from(box.querySelectorAll('[data-update-action]'))
+        .filter(control => !control.hidden && !control.disabled);
+      const next = controls.find(control => control.dataset.updateAction !== 'check') || controls[0];
+      next?.focus?.({ preventScroll: true });
+    }
+
     async function checkUpdates(source) {
       if (doc.body?.classList.contains('campaign-player-presenting')) return;
       await openUpdates(source);
       if (updateState?.available) await readUpdates('check');
+    }
+
+    /* The palette's update command, while there is one to install: the
+       offered version, or a skipped one. */
+    const UPDATE_WORDS = 'update upgrade new version release download install restart';
+    function updateCommand() {
+      const state = updateState;
+      if (updatePending(state)) {
+        const step = updateStep(state);
+        const restart = step?.action === 'restart';
+        const key = restart ? 'Restart to update' : 'Update CartoVox to {version}';
+        return {
+          id: 'update:install', group: 'Settings', label: fill(t(key), { version: state.version }),
+          aliases: [fill(key, { version: state.version })], hint: 'Update available', keywords: UPDATE_WORDS,
+          run: async () => {
+            if (step) await act(step.action);
+            if (!restart) await showUpdates();
+          },
+        };
+      }
+      if (!state?.available || !state.skipped) return null;
+      const key = 'Install skipped update {version}';
+      return {
+        id: 'update:install-skipped', group: 'Settings', label: fill(t(key), { version: state.skipped }),
+        aliases: [fill(key, { version: state.skipped })], hint: 'Updates & support', keywords: UPDATE_WORDS,
+        run: async () => {
+          await act('install-skipped');
+          await showUpdates();
+        },
+      };
     }
 
     function mountUpdates() {
@@ -597,11 +884,9 @@
       });
       box.addEventListener('click', event => {
         const action = event.target.closest('[data-update-action]')?.dataset.updateAction;
-        if (!action) return;
-        if (action === 'download') restartAfterDownload = !!updateState?.can_restart;
-        readUpdates(action);
+        if (action) act(action);
       });
-      renderUpdates();
+      onUpdateState();
     }
 
     function onHelpUpdate(event) {
@@ -645,8 +930,10 @@
     async function start() {
       win.addEventListener('cartovox:download-saved', onSaved);
       win.addEventListener('atlas:settings-mounted', mountSettings);
-      win.addEventListener('atlas:interface-language-changed', renderUpdates);
+      win.addEventListener('atlas:interface-language-changed', onUpdateState);
       doc.addEventListener('click', onHelpUpdate);
+      doc.addEventListener('click', onSettingsEntry, true);
+      doc.addEventListener('cartovox:update-state', onUpdateState);
       // Before Settings first opens, for the palette's Safe graphics.
       await readGraphics();
       mountSettings();
@@ -668,11 +955,15 @@
     function dispose() {
       win.removeEventListener('cartovox:download-saved', onSaved);
       win.removeEventListener('atlas:settings-mounted', mountSettings);
-      win.removeEventListener('atlas:interface-language-changed', renderUpdates);
+      win.removeEventListener('atlas:interface-language-changed', onUpdateState);
       doc.removeEventListener('click', onHelpUpdate);
+      doc.removeEventListener('click', onSettingsEntry, true);
+      doc.removeEventListener('cartovox:update-state', onUpdateState);
       win.clearTimeout(updateTimer);
       ++updateSequence;
       updateNotice?.remove();
+      readyNotice?.remove();
+      skipNotice?.remove();
       win.clearInterval(syncTimer);
       win.removeEventListener('dragover', onDragOver);
       win.removeEventListener('drop', onDrop);
@@ -695,5 +986,5 @@
   const run = action => instance?.run(action);
   const commands = () => instance?.commands() || [];
 
-  return { create, start, run, commands, classify, recentWorlds, MENU_KEY };
+  return { create, start, run, commands, classify, recentWorlds, updatePending, updateStep, MENU_KEY };
 }));

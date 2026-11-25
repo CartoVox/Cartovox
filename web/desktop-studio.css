@@ -29,6 +29,19 @@
   font-size: var(--text-md); box-shadow: var(--shadow-3);
 }
 
+/* An update on offer or ready (desktop-shell.js): a brass dot on every
+   way into Settings and on its Updates & support section. */
+.has-update-dot { position: relative; }
+.update-dot {
+  display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 2px var(--bg-panel);
+  vertical-align: middle;
+}
+.update-dot[hidden] { display: none; }
+#app-settings-launcher .update-dot { position: absolute; top: var(--space-1); right: var(--space-1); }
+.title-item-label .update-dot { margin: 0 0 var(--space-1) var(--space-2); box-shadow: none; }
+.app-settings-tab .update-dot { margin-left: auto; box-shadow: none; }
+
 /* The offer after CartoVox closed without being quit. */
 .desktop-recovery {
   width: min(520px, calc(100vw - 24px)); box-sizing: border-box;
