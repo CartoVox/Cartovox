@@ -17,6 +17,7 @@ import os
 import re
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
+from urllib.parse import quote
 
 from .manifest import load_manifest
 from .ui_text import Text
@@ -92,6 +93,55 @@ def _style_title(style: Mapping[str, Any]) -> str:
     return str(style.get("key") or "").replace("_", " ").strip().capitalize() + " style"
 
 
+def _own_map(world: Mapping[str, Any], world_dir: str, world_shape: str,
+             base: Mapping[str, Any]) -> dict[str, Any] | None:
+    """A disc, region or flat world's own map, whole, as its first sheet.
+
+    Such a world's atlas, if any, is its hidden host planet's; the map the
+    author made is the disc, region or sheet itself (the Library card's
+    picture, world/region_worlds.py ``save_card``, and the title picture,
+    world/title_picture.py). A region world shows it once its region has a
+    picture; None for a globe."""
+    world_id = str(world.get("id") or "")
+    quoted = quote(world_id, safe="")
+    sharp = f"/api/worlds/{quoted}/title-picture?size=1600"
+    if world_shape in ("disc", "region"):
+        region = world.get("region_world")
+        if not isinstance(region, Mapping) or not region.get("picture"):
+            return None
+        preview = str(region["picture"])
+        drawn = 0
+        try:
+            from .region_worlds import card_paths
+            drawn = int(os.path.getmtime(card_paths(world_dir, str(region.get("region")))[0]))
+        except (KeyError, OSError, TypeError, ValueError):
+            drawn = 0
+    elif world_shape == "flat":
+        relative = "maps/relief.png" if os.path.isfile(
+            os.path.join(world_dir, "maps", "relief.png")) else "01_relief.png"
+        drawn = _drawn_at(world_dir, relative)
+        if not drawn:
+            return None
+        preview = f"/api/worlds/{quoted}/file/{relative}"
+    else:
+        return None
+    title = Text("Whole map")
+    return {
+        **base,
+        "kind": "world",
+        "own_map": True,
+        "title": str(title),
+        "variant": "named",
+        "file": "whole-map",
+        "sheet": f"{world_id}:map:whole",
+        "url": sharp,
+        "preview_url": preview,
+        "drawn_at": drawn,
+        "stale": None,
+        "i18n": {"title": title.message()},
+    }
+
+
 def world_gallery_items(world: Mapping[str, Any], world_dir: str,
                         records: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Flatten one world's records into gallery items."""
@@ -117,6 +167,9 @@ def world_gallery_items(world: Mapping[str, Any], world_dir: str,
         "revision": world.get("active_revision") or manifest.get("active_revision"),
     }
     items: list[dict[str, Any]] = []
+    own = _own_map(world, world_dir, world_shape, base)
+    if own is not None:
+        items.append(own)
     for plate in records.get("plates") or ():
         if not isinstance(plate, Mapping):
             continue

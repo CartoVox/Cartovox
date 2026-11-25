@@ -47,6 +47,9 @@
   width: min(100cqw, calc(100cqh * var(--picture-aspect)));
   height: min(100cqh, calc(100cqw / var(--picture-aspect)));
 }
+/* A disc is round: past its edge the picture is clear, and the card's own
+   surface shows there, not a well behind a square. */
+.gallery-card[data-world-shape="disc"] .gallery-card-open { background: transparent; }
 .gallery-card-body {
   display: grid; gap: 2px; padding: var(--space-3);
 }

@@ -293,3 +293,29 @@ def test_the_atlas_tab_honours_a_requested_sheet_once():
                       'again': {'src': '/first', 'sketch': 'first.png'},
                       'wrong': {'src': '/first', 'pending': {'worldId': 'other', 'url': '/second'}},
                       'last': {'src': '/second', 'pending': None}, 'state': True}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_disc_worlds_own_map_leads_its_shelf_and_opens_as_the_world():
+    """A disc, region or flat world's own map (world/gallery.py) speaks for
+    its world over any plate, is titled in the reader's language, says no
+    lettering, and its lightbox offers the world rather than an Atlas plate."""
+    result = _run(FAKE_DOM + """
+      payload.items.unshift({ world_id: 'w3', world_name: 'Disc', seed: 1, revision: 'r1', kind: 'world',
+        own_map: true, title: 'Whole map', i18n: { title: { key: 'Whole map' } }, variant: 'named',
+        file: 'whole-map', sheet: 'w3:map:whole', world_shape: 'disc', drawn_at: 50,
+        url: '/api/worlds/w3/title-picture?size=1600', preview_url: '/api/worlds/w3/region-world/picture' });
+      payload.items.push(item('w3', 'Disc', 'city', 'Harbour', 'named', 'harbour.png', 900));
+      return domain.load().then(() => {
+        const disc = gallery.shelves(payload.items).find(row => row.world_id === 'w3');
+        const html = nodes.get('gallery-grid').innerHTML;
+        const index = domain.visible().findIndex(row => row.own_map);
+        domain.openLightbox(index);
+        return { best: disc.best.file, html, atlasHidden: nodes.get('btn-gallery-open-atlas').hidden,
+                 meta: nodes.get('gallery-lightbox-meta').textContent };
+      });
+    """)
+    assert result["best"] == "whole-map"
+    assert 'data-world-shape="disc"' in result["html"] and "Whole map" in result["html"]
+    assert result["atlasHidden"] is True
+    assert "named" not in result["meta"]

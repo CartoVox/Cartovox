@@ -291,3 +291,44 @@ def test_gallery_items_carry_world_shape_for_disc_flat_region_and_globe(tmp_path
         _png(wdir / "plates" / "00-world.png", size=(64, 64))
         items = world_gallery_items({"id": world_id, "name": world_id, "seed": 7, **extra}, str(wdir), records)
         assert items and items[0]["world_shape"] == expected, (world_id, items)
+
+
+def test_a_disc_region_or_flat_world_shows_its_own_whole_map_first(tmp_path):
+    """Audit (2026-11-25): a disc world's shelf listed only its city plans.
+    A disc, region or flat world's own map is its first sheet, shown whole;
+    a region world whose region has no picture yet, and a globe, add none."""
+    from world.region_worlds import card_paths
+    city = {"plates": [{"kind": "city", "file": "harbour.png", "title": "Harbour"}]}
+    disc_dir = _world(tmp_path, "w_disc", name="Disc", seed=7, revisions=[])
+    _png(disc_dir / "city_plans" / "harbour.png")
+    _png(Path(card_paths(str(disc_dir), "r0123456789")[0]), size=(64, 64))
+    disc = world_gallery_items({"id": "w_disc", "name": "Disc", "region_world": {
+        "shape": "disc", "disc": {"diameter_km": 2000}, "region": "r0123456789",
+        "picture": "/api/worlds/w_disc/region-world/picture"}}, str(disc_dir), city)
+    own = disc[0]
+    assert own["own_map"] and own["kind"] == "world" and own["world_shape"] == "disc"
+    assert own["preview_url"] == "/api/worlds/w_disc/region-world/picture"
+    assert own["url"] == "/api/worlds/w_disc/title-picture?size=1600"
+    assert own["drawn_at"] > 0 and own["stale"] is None
+    assert own["title"] == "Whole map" and own["i18n"]["title"]
+    assert [row["kind"] for row in disc] == ["world", "city"]
+
+    region_dir = _world(tmp_path, "w_region", name="Region", seed=8, revisions=[])
+    unbuilt = world_gallery_items({"id": "w_region", "name": "Region",
+                                   "region_world": {"region": "r0123456780"}}, str(region_dir), city)
+    assert not any(row.get("own_map") for row in unbuilt)
+
+    flat_dir = _world(tmp_path, "w_flat", name="Flat", seed=9, revisions=[])
+    _png(flat_dir / "maps" / "relief.png", size=(96, 64))
+    flat = world_gallery_items({"id": "w_flat", "name": "Flat", "flat_world": {"sheet_km": [6000, 4000]}},
+                               str(flat_dir), {"plates": []})
+    assert len(flat) == 1 and flat[0]["own_map"] and flat[0]["world_shape"] == "flat"
+    assert flat[0]["preview_url"] == "/api/worlds/w_flat/file/maps/relief.png"
+
+    globe_dir = _world(tmp_path, "w_globe", name="Globe", seed=10, revisions=[])
+    assert world_gallery_items({"id": "w_globe", "name": "Globe"}, str(globe_dir), city)[0]["kind"] == "city"
+    # The whole map leads its world's shelf over any plate.
+    body = build_gallery([{"id": "w_disc", "name": "Disc", "ready": True, "region_world": {
+        "shape": "disc", "region": "r0123456789", "picture": "/api/worlds/w_disc/region-world/picture"}}],
+        str(tmp_path), lambda _id, _dir: city)
+    assert body["counts"]["by_kind"] == {"world": 1, "city": 1}

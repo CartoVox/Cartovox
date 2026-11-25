@@ -50,7 +50,8 @@
 
   function sheetRank(item) {
     return [
-      KIND_RANK[item.kind] ?? 9,
+      // A disc, region or flat world's own map speaks for it first.
+      item.own_map ? -1 : KIND_RANK[item.kind] ?? 9,
       item.variant === 'unlabelled' ? 1 : 0,
       item.stale ? 1 : 0,
       -(Number(item.drawn_at) || 0),
@@ -150,8 +151,13 @@
     return item.stale?.reason ? say(item.stale.i18n?.reason, item.stale.reason) : t('a later edit');
   }
 
+  /* A world's own map is titled by the server in the reader's language. */
+  function titleOf(item) {
+    return item.i18n?.title ? say(item.i18n.title, item.title) : String(item.title ?? '');
+  }
+
   function letteringLabel(item) {
-    if (item.kind === 'style' || item.kind === 'city') return '';
+    if (item.kind === 'style' || item.kind === 'city' || item.own_map) return '';
     return item.variant === 'unlabelled' ? t('no labels') : t('named');
   }
 
@@ -245,12 +251,12 @@
       return `
         <article class="gallery-card${shelf?.hero ? ' gallery-hero' : ''}" data-gallery-item="${index}" data-kind="${escapeHtml(item.kind)}" data-world-shape="${escapeHtml(item.world_shape || 'globe')}">
           <button type="button" class="gallery-card-open" data-gallery-open="${index}"
-                  aria-label="${escapeHtml(t('View {title} from {world}', { title: item.title, world: item.world_name }))}">
+                  aria-label="${escapeHtml(t('View {title} from {world}', { title: titleOf(item), world: item.world_name }))}">
             <img src="${escapeHtml(source)}"${sharp} alt="" loading="lazy" decoding="async">
           </button>
           <div class="gallery-card-body">
             ${kindLine}
-            <strong>${escapeHtml(item.title)}</strong>
+            <strong>${escapeHtml(titleOf(item))}</strong>
             ${shelf ? '' : `<span>${meta}</span>`}
             <small>${drawn}${drawn && stale ? ' · ' : ''}${stale}</small>
             ${seeAll}
@@ -393,9 +399,12 @@
           ? `${item.preview_url}${item.preview_url.includes('?') ? '&' : '?'}w=720`
           : item.url;
         image.src = preview;
-        image.alt = item.title;
+        image.alt = titleOf(item);
       }
-      if (title) title.textContent = item.title;
+      if (title) title.textContent = titleOf(item);
+      // A world's own map is no Atlas plate: it opens as the world.
+      const atlas = el('btn-gallery-open-atlas');
+      if (atlas) atlas.hidden = Boolean(item.own_map);
       if (meta) {
         const parts = [item.world_name, kindNoun(item), letteringLabel(item)]
           .filter(Boolean);
@@ -486,5 +495,5 @@
     return controller;
   }
 
-  return { create, filterItems, sortItems, shelves, withoutTwins, KIND_LABELS };
+  return { create, filterItems, sortItems, shelves, withoutTwins, titleOf, KIND_LABELS };
 }));

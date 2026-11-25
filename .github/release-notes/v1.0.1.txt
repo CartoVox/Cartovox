@@ -178,3 +178,6 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
 
 - At phone width, the Map gallery's filters each take the room their choices
   need, so the Lettering filter shows "Named and no labels" whole.
+
+- The Map gallery now shows a disc, region or flat world's own whole map
+  first on that world's shelf, not only its city plans.
