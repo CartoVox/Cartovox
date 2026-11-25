@@ -626,7 +626,14 @@
         listenToRegionList(list, worldId, language);
         if (lead) {
           selectCollection('region');
-          showAtlasPlate(listed.dataset.url, listed.dataset.title, 'region', listed);
+          // A plate of this list the author chose stays: the world's open
+          // finishing behind the Atlas reads it again, and that read put
+          // the whole region back over a division being drawn.
+          const image = doc.getElementById('atlas-plate-img');
+          const shown = image?.getAttribute('src') || '';
+          const chosen = [...list.querySelectorAll('[data-region-plate]')]
+            .some(button => button.dataset.url === shown);
+          if (!chosen) showAtlasPlate(listed.dataset.url, listed.dataset.title, 'region', listed);
         }
         return Boolean(lead);
       }

@@ -140,6 +140,10 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
 
 ## Maps and exports
 
+- In a region world's Atlas, a division or town plate you pick while the world
+  is still opening stays on screen. It used to jump back to the whole region
+  when the world finished opening, leaving the plate you chose half drawn.
+
 - On the Polyhedral (icosahedron) and the Cahill and Waterman butterfly World
   maps, rivers, roads, sea lanes, walls, borders, coasts, currents and winds,
   the map grid, journeys, storm tracks, trade routes, measurements, sketches
