@@ -88,7 +88,7 @@ def get_region_world(world_id: str, world_dir: str, query: Query) -> RouteRespon
 
 @_guarded
 def get_region_world_picture(_world_id: str, world_dir: str, query: Query) -> RouteResponse:
-    """The region in relief, whole, for the Library card: the card its last
+    """The region whole in natural colour, for the Library card: the card its last
     build kept (so a copy whose region is not built yet still shows it),
     else drawn from its tiles."""
     from world.region_views import render_tile

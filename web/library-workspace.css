@@ -53,6 +53,12 @@
 #app .card-media-open[data-world-shape="disc"] {
   --picture-aspect: 1;
 }
+/* A disc's picture is clear past its Edge: the panel's own surface shows
+   round it, not a well or a dark square. */
+#app #tab-archive .library-continue-media[data-world-shape="disc"],
+#app #tab-archive .card-media[data-world-shape="disc"] {
+  background: transparent;
+}
 #app .library-continue-media {
   grid-column: 1; grid-row: 2;
   position: relative;

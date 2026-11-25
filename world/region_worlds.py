@@ -1393,10 +1393,15 @@ CARD_FACTS = "card.json"
 #: 2: the picture is drawn smooth at the card's size (it was the region's
 #: first map tile, sampled a point a pixel). 3: in relief, the view the
 #: region opens on, from its finest ground (natural colour's classes come
-#: from its simulated cells and showed as blocks at the card's size).
-CARD_SCHEMA = 3
-#: The view the card is drawn in.
-CARD_VIEW = "relief"
+#: from its simulated cells and showed as blocks at the card's size). 4: in
+#: natural colour again, as the build window's last picture of it showed it
+#: (its ice and forests; the relief card read as a different world from the
+#: one just watched being built), and a disc clear past its Edge
+#: (region_views.render_picture).
+CARD_SCHEMA = 4
+#: The view the card is drawn in: the build window's last (region_generation
+#: LIVE_VIEWS).
+CARD_VIEW = "natural_colour"
 #: The picture's pixels: the Library shows it at most 300 CSS pixels tall
 #: and 600 wide (the Continue band), drawn for a device pixel ratio of 2.
 CARD_SHORT_PX = 600
@@ -1471,8 +1476,8 @@ def region_facts(world_dir: str, rid: str, level: str) -> Dict[str, Any]:
 def save_card(world_dir: str, rid: Optional[str] = None, level: Optional[str] = None, *,
               picture: bool = True) -> Optional[Dict[str, Any]]:
     """Write a region world's card for its home region: its facts and, with
-    ``picture``, the region whole in natural colour. ``None`` when ``rid``
-    is not the world's home region."""
+    ``picture``, the region whole in natural colour (a disc clear past its
+    Edge). ``None`` when ``rid`` is not the world's home region."""
     from .manifest import atomic_write_json, load_manifest
     from .windows_safe import replace_file
     record = (load_manifest(world_dir) or {}).get(MANIFEST_KEY)

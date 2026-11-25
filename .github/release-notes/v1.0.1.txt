@@ -179,6 +179,12 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
 - At phone width, the Map gallery's filters each take the room their choices
   need, so the Lettering filter shows "Named and no labels" whole.
 
+- A finished disc or region world's picture on its Library card, in the
+  "Continue your world" panel and on the title screen is now in the same
+  natural colours as the last picture you saw while it built, with its ice
+  and forests, rather than in brown relief. A disc is round on the panel's
+  own background, without the dark square and pale frame behind it.
+
 - The Map gallery now shows a disc, region or flat world's own whole map
   first on that world's shelf, not only its city plans.
 

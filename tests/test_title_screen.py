@@ -689,3 +689,50 @@ def test_cold_title_yields_only_with_a_safe_saved_relief(tmp_path, monkeypatch, 
         assert sharp.cache_control == "private, no-cache" and sharp.body_etag is True
         assert title_picture.picture(world, 1600) == sharp.body
         assert requests == after_render
+
+
+def test_a_discs_pictures_are_natural_colour_and_clear_past_its_edge(tmp_path, monkeypatch):
+    """Audit (2026-11-25): the build window's last picture of a disc was in
+    natural colour (its icy hub) and round; the finished card and title
+    picture were brown relief on a dark square. They are drawn as that
+    last picture now: natural colour, clear past the Edge."""
+    import io
+    from types import SimpleNamespace
+    from PIL import Image
+    from world import region_generation as rg
+    from world import region_views as rv
+    from world import title_picture
+    from world.region_worlds import CARD_VIEW, card_paths
+
+    assert CARD_VIEW == rg.LIVE_VIEWS["biomes"] == "natural_colour"
+    # The card: an RGBA picture, whole inside the rim, clear in its corners.
+    frame = SimpleNamespace(x_min_km=-1060.0, y_max_km=1060.0, w=212, h=212, cell_km=10.0)
+    sf = SimpleNamespace(frame=frame)
+    drawn = {}
+    monkeypatch.setattr(rv, "_plan", lambda *_args: ({"steps": [sf]}, {}))
+    monkeypatch.setattr(rv, "picture_step", lambda *_args: sf)
+
+    def picture(_world, _rid, _level, _plan, _sf, width, height, view):
+        drawn["view"] = view
+        return Image.new("RGB", (width, height), (40, 90, 50))
+
+    monkeypatch.setattr(rv, "_picture", picture)
+    monkeypatch.setattr(rv, "_disc", lambda *_args: {"rim_km": 1000.0})
+    body = rv.render_picture(str(tmp_path), "r1234567890", "standard", 200, 200, view=CARD_VIEW)
+    with Image.open(io.BytesIO(body)) as card:
+        assert card.mode == "RGBA" and drawn["view"] == "natural_colour"
+        assert card.getpixel((100, 100))[3] == 255
+        assert card.getpixel((0, 0))[3] == 0 and card.getpixel((199, 199))[3] == 0
+
+    # The title picture keeps the card's clear corners: no dark square.
+    rid = "r1234567890"
+    (tmp_path / "world.json").write_text(json.dumps({"region_world": {
+        "region": rid, "level": "standard",
+        "disc": {"rim_deg": 40.0, "rim_km": 1000.0, "diameter_km": 2000.0}}}))
+    saved = Path(card_paths(str(tmp_path), rid)[0])
+    saved.parent.mkdir(parents=True)
+    saved.write_bytes(body)
+    with Image.open(io.BytesIO(title_picture.picture(str(tmp_path), 1600))) as shown:
+        assert shown.mode == "RGBA" and shown.size == (1600, 1600)
+        assert shown.getpixel((800, 800))[3] == 255
+        assert shown.getpixel((2, 2))[3] == 0

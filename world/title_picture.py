@@ -8,7 +8,7 @@ screen's height, so on a large or high-density screen the sheet looked
 soft. This draws the world's own map again at one of :data:`SIZES`, the
 one the screen asks for:
 
-* a region world: the region whole in relief, the card's view, its longer
+* a region world: the region whole in natural colour, the card's view, its longer
   side the size asked for;
 * a disc world: the same, cropped to the rim (its card is framed a little
   past it, world/disc_worlds.py ``FRAME_PAST_RIM``), the rim's diameter the
@@ -51,7 +51,9 @@ SIZES = (1600, 2048, 2560)
 #: its equator. At 2,048 the coasts on the turning planet were soft steps.
 GLOBE_SIZES = SIZES + (4096,)
 #: Bumped when the drawing changes, so kept pictures are drawn again.
-VERSION = 4
+#: 5: a disc or region in natural colour, as its card (region_worlds
+#: CARD_VIEW), and a disc clear past its Edge.
+VERSION = 5
 #: The widest globe texture: the World map's relief at tile level 2
 #: (thirty-two tiles); up to 2,048 wide it is drawn from level 1 (eight).
 GLOBE_MAX_PX = 4096
@@ -314,7 +316,8 @@ def rim_share(disc) -> float:
 
 
 def _region(world_dir: str, size: int, disc: bool):
-    """The region whole in the card's view; a disc cropped to its rim."""
+    """The region whole in the card's view; a disc cropped to its rim, and
+    clear past its Edge (region_views.render_picture)."""
     from PIL import Image
     from . import region_maps as rm
     from .region_generation import shown_record
@@ -324,17 +327,18 @@ def _region(world_dir: str, size: int, disc: bool):
     rid, level = str(record["region"]), str(record.get("level") or "standard")
     side = int(math.ceil(size / rim_share(record["disc"]))) if disc else size
     card, _ = card_paths(world_dir, rid)
+    mode = "RGBA" if disc else "RGB"
     if os.path.isfile(card) and shown_record(world_dir, rid, level) is None:
         # Backups carry this map with them while their region tiles rebuild.
         with Image.open(card) as saved:
             dimensions = picture_size(*saved.size, side, side)
-            whole = saved.convert("RGB").resize(dimensions, Image.Resampling.LANCZOS)
+            whole = saved.convert(mode).resize(dimensions, Image.Resampling.LANCZOS)
     else:
         frame = rm.plan_level(world_dir, rm.read_spec(world_dir, rid), level)["steps"][-1].frame
         dimensions = picture_size(frame.w, frame.h, side, side)
         body = render_picture(world_dir, rid, level, *dimensions, view=CARD_VIEW)
         with Image.open(io.BytesIO(body)) as rendered:
-            whole = rendered.convert("RGB")
+            whole = rendered.convert(mode)
     if not disc:
         return whole
     left = (whole.width - size) // 2

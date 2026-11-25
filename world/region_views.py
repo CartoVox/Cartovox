@@ -986,17 +986,41 @@ def picture_step(steps: Sequence[rm.StepFrame], width_px: int, height_px: int) -
     return finest
 
 
+def disc_alpha(disc: Mapping[str, Any], frame, width_px: int, height_px: int) -> tuple:
+    """How opaque each pixel of a whole-frame picture of a disc is, 0 to 1:
+    whole up to its rim, and past it fading to clear over two of the Edge's
+    bands, so the Edge drawn there stands and the frame's corners are
+    clear. Also which pixels lie past the rim."""
+    from .disc_worlds import EDGE_BAND_MIN_PX, EDGE_BAND_SHARE
+    x = frame.x_min_km + (np.arange(width_px) + 0.5) * frame.w / width_px * frame.cell_km
+    y = frame.y_max_km - (np.arange(height_px) + 0.5) * frame.h / height_px * frame.cell_km
+    r = np.hypot(x[None, :], y[:, None])
+    rim = float(disc["rim_km"])
+    band = max(rim * EDGE_BAND_SHARE, EDGE_BAND_MIN_PX * frame.w * frame.cell_km / width_px)
+    past = r > rim
+    return np.where(past, np.clip((rim + 2.0 * band - r) / band, 0.0, 1.0), 1.0), past
+
+
 def render_picture(world_dir: str, rid: str, level: str, width_px: int, height_px: int,
                    view: str = "natural_colour") -> bytes:
     """The whole region (the finest step's frame) in ``view`` as PNG bytes,
     ``width_px`` by ``height_px``: every cell of its step
     (:func:`picture_step`) coloured as the map draws it, and each pixel the
     mean of the cells it covers, so its rivers, coasts and shading come out
-    smooth. Drawn a strip of rows at a time (:data:`PICTURE_STRIP_CELLS`)."""
+    smooth. Drawn a strip of rows at a time (:data:`PICTURE_STRIP_CELLS`).
+    A disc is round, as the build window's last picture of it is
+    (:func:`live_picture`): clear past its Edge, so the Library shows it on
+    its own panel rather than on a dark square."""
+    from PIL import Image
     plan, _record = _plan(world_dir, rid, level)
     width_px, height_px = max(1, int(width_px)), max(1, int(height_px))
     sf = picture_step(plan["steps"], width_px, height_px)
     picture = _picture(world_dir, rid, level, plan, sf, width_px, height_px, view)
+    disc = _disc(world_dir, rid)
+    if disc is not None:
+        alpha, _past = disc_alpha(disc, plan["steps"][-1].frame, width_px, height_px)
+        picture = Image.fromarray(np.dstack([np.asarray(picture),
+                                             np.round(alpha * 255.0).astype(np.uint8)]), "RGBA")
     buffer = io.BytesIO()
     picture.save(buffer, format="PNG", optimize=False, compress_level=6)
     return buffer.getvalue()
@@ -1083,7 +1107,6 @@ def live_picture(world_dir: str, rid: str, level: str, plan, reached: int,
     in ``view`` as the map draws it, an RGBA picture clear where no tile of
     that step is built yet, so the region fills in tile by tile over the
     window's dark stage. A disc is round: clear past its Edge too."""
-    from .disc_worlds import EDGE_BAND_MIN_PX, EDGE_BAND_SHARE
     from .region_generation import tile_path
     steps = plan["steps"]
     finest = steps[-1]
@@ -1108,13 +1131,8 @@ def live_picture(world_dir: str, rid: str, level: str, plan, reached: int,
     if disc is not None:
         # Round on the stage: the Edge stands whether or not the ground
         # inside it is built, and past it the dark fades to nothing.
-        frame = finest.frame
-        x = frame.x_min_km + (np.arange(width_px) + 0.5) * frame.w / width_px * frame.cell_km
-        y = frame.y_max_km - (np.arange(height_px) + 0.5) * frame.h / height_px * frame.cell_km
-        r = np.hypot(x[None, :], y[:, None])
-        rim = float(disc["rim_km"])
-        band = max(rim * EDGE_BAND_SHARE, EDGE_BAND_MIN_PX * frame.w * frame.cell_km / width_px)
-        alpha = np.where(r > rim, np.clip((rim + 2.0 * band - r) / band, 0.0, 1.0), alpha)
+        fade, past = disc_alpha(disc, finest.frame, width_px, height_px)
+        alpha = np.where(past, fade, alpha)
     from PIL import Image
     return Image.fromarray(np.dstack([rgb, np.round(alpha * 255.0).astype(np.uint8)]), "RGBA")
 

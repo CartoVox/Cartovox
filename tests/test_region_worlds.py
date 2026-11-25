@@ -441,11 +441,12 @@ def test_a_region_world_is_chosen_built_and_opened(small_world, monkeypatch):
     with Image.open(picture_path) as card:
         assert min(card.size) == rw.CARD_SHORT_PX or max(card.size) == rw.CARD_LONG_PX
         assert card.mode == "RGB"
-        # In relief, the view the region opens on.
+        # In natural colour, as the build window's last picture showed it.
         from world.region_views import render_picture
-        assert rw.CARD_VIEW == "relief"
+        assert rw.CARD_VIEW == "natural_colour"
         with open(picture_path, "rb") as handle:
-            assert handle.read() == render_picture(str(world), rid, level, *card.size, view="relief")
+            assert handle.read() == render_picture(str(world), rid, level, *card.size,
+                                                   view="natural_colour")
     from world.storage import classify_path
     assert classify_path(os.path.relpath(picture_path, world)) == "canonical"
 
