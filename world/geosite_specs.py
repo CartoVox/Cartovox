@@ -39,7 +39,7 @@ FAMILIES = (
     ("coast", "Coastal landforms"),
     ("spring", "Hot springs"),
     ("vent", "Sea-floor vents"),
-    ("landmark", "Peaks, waterfalls, oases and depressions"),
+    ("landmark", "Peaks, waterfalls, oases and other landforms"),
     ("glacial", "Ice-carved land"),
 )
 

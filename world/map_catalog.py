@@ -1149,10 +1149,10 @@ STATIC_MAP_VIEWS += ENVIRONMENT_VIEWS + (
      "filename": "__sailing_chart.png", "layout": "seasonal-panel",
      "description": "One sailing chart combines the four saved seasonal winds, annual relative currents, saved sea lanes and named straits. Read arrows in your direction of travel; this is a worldbuilding guide, not verified navigation.",
      "tasks": {"travel": "Winds, currents and sea lanes on one sailing chart"}},
-    {"id": "landmark_sites", "title": "Peaks, waterfalls & oases", "group": "terrain",
+    {"id": "landmark_sites", "title": "Landmarks and landforms", "group": "terrain",
      "filename": "__dynamic_landmark_sites.png", "inspectable": True,
-     "description": "Named prominent peaks, steep river reaches that may contain waterfalls, and dry ground over shallow groundwater.",
-     "tasks": {"story": "Named peaks, waterfalls and oases"}},
+     "description": "Named peaks, waterfalls and oases, with canyons, mesas, tepuis, salt flats and the land ice carved: moraines, drumlins, eskers and cirques.",
+     "tasks": {"story": "Named peaks, canyons, oases and ice-carved land"}},
 )
 
 
