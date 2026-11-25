@@ -62,6 +62,11 @@ def test_build_helpers_count_as_the_build_not_the_window(monkeypatch):
         monkeypatch.setenv(app_memory.WORKER_ENV, "1")
         sizes = {worker: 400_000_000, helper.pid: 5_000_000_000, host: 21_000_000}
         monkeypatch.setattr(app_memory, "process_bytes", lambda pid: sizes.get(pid, 0))
+        # The real tree was read above; from here the worker's children are
+        # only the helper, whatever else the test runner has started (an
+        # xdist worker keeps its own pools and earlier tests' children).
+        monkeypatch.setattr(app_memory, "_darwin_children",
+                            lambda parent: [helper.pid] if parent == worker else [])
         # Every platform lists the helper among the host's processes too
         # (descendants on Windows and Linux, responsibility on macOS).
         monkeypatch.setattr(app_memory, "_darwin_responsible", lambda root: [helper.pid])
