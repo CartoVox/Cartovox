@@ -44,3 +44,8 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   as straight strokes across the empty paper between them. Names that would sit
   across such a gap are left out. Large map exports and sharpened views follow
   the same rule.
+
+- The Find places and Saved views buttons on the map stay lit only while
+  their panel is open, and go out when you close it with ×, Esc or the button
+  itself. Keyboard focus on the map's buttons has its own ring, so it no
+  longer looks like an open panel.

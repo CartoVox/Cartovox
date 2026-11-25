@@ -202,12 +202,20 @@
       } catch (error) { if (current(token)) { catalog = null; status(error.message); } }
       finally { if (current(token)) { loading = false; node('reload').disabled = false; render(); } }
     }
+    function syncButton() {
+      const button = doc.getElementById('btn-place-finder');
+      if (!button) return;
+      const isOpen = Boolean(dialog()?.open);
+      button.classList?.toggle?.('is-active', isOpen);
+      button.setAttribute?.('aria-expanded', String(isOpen));
+    }
     async function open() {
+      if (dialog()?.open) { close(); return; }
       if (world !== state.activeWorldId) {
         world = state.activeWorldId; catalog = null; saved = null; criteria = {}; selection = new Map(); selectedList = ''; page = 0; mode = 'results'; node('name').value = '';
         kindRows = []; kindsShown = null;
       }
-      dialog().showModal(); node('confirm-delete').hidden = true;
+      dialog().showModal(); syncButton(); node('confirm-delete').hidden = true;
       // Finding a place starts with typing it. The dialog's own first stop is
       // its close button; compact layouts fold the fields away, so only a
       // field on screen takes the focus.
@@ -223,7 +231,7 @@
     function close() {
       globalThis.clearTimeout(typingTimer);
       generation += 1; saveGeneration += 1; loading = false; saving = false;
-      dialog().close(); doc.getElementById('btn-place-finder').focus();
+      dialog().close(); syncButton(); doc.getElementById('btn-place-finder')?.focus();
     }
     async function mutate(action) {
       if (saving || !saved || world !== state.activeWorldId) return;
@@ -270,6 +278,8 @@
       listen(doc.getElementById('btn-place-finder'), 'click', open);
       listen(node('close'), 'click', close);
       listen(dialog(), 'cancel', event => { event.preventDefault(); close(); });
+      listen(dialog(), 'close', syncButton);
+      syncButton();
       listen(node('reload'), 'click', reload);
       listen(node('reload-lists'), 'click', reloadLists);
       listen(node('clear-selection'), 'click', () => {

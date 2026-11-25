@@ -224,14 +224,17 @@ body.world-workspace-ready[data-world-state="empty"] #app #tab-studio :is(
   height: 15px;
 }
 
-:where(body.world-workspace-ready) #tab-studio .world-task-button:hover,
-:where(body.world-workspace-ready) #tab-studio .world-task-button:focus-visible {
+:where(body.world-workspace-ready) #tab-studio .world-task-button:hover {
   color: var(--dock-ink);
   background: var(--dock-bg-hover);
+}
+
+:where(body.world-workspace-ready) #tab-studio .world-task-button:focus-visible {
+  color: var(--dock-ink);
   outline-offset: -2px;
 }
 
-:where(body.world-workspace-ready) #tab-studio .world-task-button.is-active {
+:where(body.world-workspace-ready) #tab-studio .world-task-button:is(.is-active, [aria-expanded="true"]) {
   border-bottom-color: var(--dock-accent-hi);
   background: var(--dock-accent-dim);
   color: var(--dock-accent-hi);
@@ -2378,7 +2381,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 }
 #app #tab-studio .world-task-button { color: var(--dock-ink-2); }
 #app #tab-studio .world-task-button:is(:hover, :focus-visible) { color: var(--dock-ink); }
-#app #tab-studio .world-task-button.is-active {
+#app #tab-studio .world-task-button:is(.is-active, [aria-expanded="true"]) {
   color: var(--dock-accent-hi);
 }
 #app #tab-studio #map-viewport > .world-tool-drawer > :is(.explorer-panel-head, .cell-inspector-head),
@@ -2416,10 +2419,13 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   box-shadow: inset 0 -2px 0 var(--dock-accent-hi);
 }
 /* An inset focus ring stays visible at a clipped map edge and never
-   changes a viewing button's size or its neighbours' positions. */
+   changes a viewing button's size or its neighbours' positions. It uses
+   the dock's cool info ink rather than brass so keyboard focus never
+   reads like an open panel's active highlight. */
 #app #tab-studio :is(.map-dock-corner button, .map-dock-trigger,
-  .world-task-button, .world-task-action, .map-tool-tab > button):focus-visible {
-  outline: var(--focus-width) solid var(--dock-accent-hi);
+  .world-task-button, .world-task-action, .map-tool-tab > button,
+  #btn-export-dropdown):focus-visible {
+  outline: var(--focus-width) solid var(--dock-info);
   outline-offset: -2px;
 }
 #app #tab-studio .world-drawer-body .cell-reading:nth-child(even) {

@@ -5084,7 +5084,9 @@
       const search = el('continent-find');
       if (search && !search.hidden) {
         search.hidden = true;
-        el('btn-place-finder')?.removeAttribute('aria-expanded');
+        const finder = el('btn-place-finder');
+        finder?.setAttribute('aria-expanded', 'false');
+        finder?.classList.remove('is-active');
         if (stage && !stage.hidden) placePanels();
       }
     }
@@ -5125,7 +5127,9 @@
         return;
       }
       search.hidden = false;
-      el('btn-place-finder')?.setAttribute('aria-expanded', 'true');
+      const finder = el('btn-place-finder');
+      finder?.setAttribute('aria-expanded', 'true');
+      finder?.classList.add('is-active');
       placeShell();
       el('continent-find-input')?.focus({ preventScroll: true });
     }

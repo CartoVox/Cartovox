@@ -167,3 +167,84 @@ def test_pagination_starts_at_top_and_missing_saved_places_stay_reviewable(atlas
     expect(page.locator('#finder-results')).to_contain_text('no current map pin')
     assert page.locator('#finder-results [data-place-action]').count() == 0
     assert page.locator('#finder-results h3').inner_text() == '<Old town>'
+
+
+def test_dock_highlights_follow_panel_state_and_differ_from_focus(atlas_page):
+    """Find places, Saved views, World overview and Map layers drop active highlight on ×, Esc and toggle."""
+    page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
+    atlas_page.open_fixture_world()
+
+    finder_btn = page.locator('#btn-place-finder')
+    expect(finder_btn).to_have_attribute('aria-expanded', 'false')
+    assert not finder_btn.evaluate("el => el.classList.contains('is-active')")
+
+    # Open Find places -> active; close by × -> inactive.
+    finder_btn.click()
+    expect(page.locator('#place-finder')).to_have_attribute('open', '')
+    expect(finder_btn).to_have_attribute('aria-expanded', 'true')
+    assert finder_btn.evaluate("el => el.classList.contains('is-active')")
+    active_accent = finder_btn.evaluate("el => getComputedStyle(el).borderBottomColor")
+    active_bg = finder_btn.evaluate("el => getComputedStyle(el).backgroundColor")
+    page.locator('#finder-close').click()
+    expect(page.locator('#place-finder')).not_to_be_visible()
+    expect(finder_btn).to_have_attribute('aria-expanded', 'false')
+    assert not finder_btn.evaluate("el => el.classList.contains('is-active')")
+    assert finder_btn.evaluate("el => getComputedStyle(el).backgroundColor") != active_bg
+
+    # Open Find places -> close by Esc -> inactive; focus ring is distinct from active brass.
+    finder_btn.click()
+    expect(page.locator('#place-finder')).to_have_attribute('open', '')
+    page.keyboard.press('Escape')
+    expect(page.locator('#place-finder')).not_to_be_visible()
+    expect(finder_btn).to_be_focused()
+    expect(finder_btn).to_have_attribute('aria-expanded', 'false')
+    assert not finder_btn.evaluate("el => el.classList.contains('is-active')")
+    focus_outline = finder_btn.evaluate("el => getComputedStyle(el).outlineColor")
+    assert focus_outline != active_accent, (focus_outline, active_accent)
+
+    # Open Find places -> close by toggle -> inactive.
+    finder_btn.click()
+    expect(page.locator('#place-finder')).to_have_attribute('open', '')
+    page.evaluate("document.getElementById('btn-place-finder').click()")
+    expect(page.locator('#place-finder')).not_to_be_visible()
+    expect(finder_btn).to_have_attribute('aria-expanded', 'false')
+    assert not finder_btn.evaluate("el => el.classList.contains('is-active')")
+
+    # Saved views follows the same open/close contract.
+    views_btn = page.locator('#btn-map-views')
+    views_btn.click()
+    expect(page.locator('#saved-map-views')).to_have_attribute('open', '')
+    expect(views_btn).to_have_attribute('aria-expanded', 'true')
+    assert views_btn.evaluate("el => el.classList.contains('is-active')")
+    page.locator('#saved-map-close').click()
+    expect(page.locator('#saved-map-views')).not_to_be_visible()
+    expect(views_btn).to_have_attribute('aria-expanded', 'false')
+    assert not views_btn.evaluate("el => el.classList.contains('is-active')")
+    views_btn.click()
+    expect(page.locator('#saved-map-views')).to_have_attribute('open', '')
+    page.keyboard.press('Escape')
+    expect(page.locator('#saved-map-views')).not_to_be_visible()
+    expect(views_btn).to_have_attribute('aria-expanded', 'false')
+    assert not views_btn.evaluate("el => el.classList.contains('is-active')")
+
+    # World overview and Map layers drop active highlight on ×, Esc and toggle.
+    for task, close_sel in (('world', '#btn-close-world-overview'), ('maps', '#btn-close-map-library')):
+        btn = page.locator(f'.world-task-button[data-world-task="{task}"]')
+        btn.click()
+        expect(btn).to_have_attribute('aria-pressed', 'true')
+        page.locator(close_sel).click()
+        expect(btn).to_have_attribute('aria-pressed', 'false')
+        assert not btn.evaluate("el => el.classList.contains('is-active')")
+
+        btn.click()
+        expect(btn).to_have_attribute('aria-pressed', 'true')
+        page.keyboard.press('Escape')
+        expect(btn).to_have_attribute('aria-pressed', 'false')
+        assert not btn.evaluate("el => el.classList.contains('is-active')")
+
+        btn.click()
+        expect(btn).to_have_attribute('aria-pressed', 'true')
+        btn.click()
+        expect(btn).to_have_attribute('aria-pressed', 'false')
+        assert not btn.evaluate("el => el.classList.contains('is-active')")

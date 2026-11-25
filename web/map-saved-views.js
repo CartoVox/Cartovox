@@ -64,10 +64,18 @@
       } catch (error) { if (current(token)) status(error.message); }
       finally { if (current(token)) { busy = false; render(); } }
     }
+    function syncButton() {
+      const button = node('btn-map-views');
+      if (!button) return;
+      const isOpen = Boolean(dialog()?.open);
+      button.classList?.toggle?.('is-active', isOpen);
+      button.setAttribute?.('aria-expanded', String(isOpen));
+    }
     async function open() {
+      if (dialog()?.open) { close(); return; }
       world = state.activeWorldId; data = null; renaming = null; deleting = null;
       node('saved-map-name').value = '';
-      dialog().showModal();
+      dialog().showModal(); syncButton();
       const image = node('active-map-img');
       const preview = node('saved-map-preview');
       // A continent or region map open over the World map is what is saved.
@@ -84,7 +92,7 @@
       await reload();
       if (dialog().open) node('saved-map-name').focus();
     }
-    function close() { generation += 1; dialog().close(); node('btn-map-views').focus(); }
+    function close() { generation += 1; dialog().close(); syncButton(); node('btn-map-views')?.focus(); }
     /* The world tour (web/world-tour.js): these views played in order. */
     function openTour() {
       const tours = globalThis.AtlasWorldTour;
@@ -153,6 +161,8 @@
       listen(node('btn-map-views'), 'click', open);
       listen(node('saved-map-close'), 'click', close);
       listen(dialog(), 'cancel', event => { event.preventDefault(); close(); });
+      listen(dialog(), 'close', syncButton);
+      syncButton();
       listen(node('saved-map-reload'), 'click', reload);
       if (node('saved-map-tour')) listen(node('saved-map-tour'), 'click', openTour);
       listen(node('saved-map-form'), 'submit', save);

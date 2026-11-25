@@ -99,7 +99,8 @@
   border: 1px solid var(--dock-line-strong); background: transparent; color: var(--dock-ink-3); font-size: 0; position: relative; pointer-events: auto;
 }
 #app #tab-studio #map-viewport > .map-dock-resolution #map-resolution-toggle::after { content: '?'; font: 650 var(--text-2xs)/1 var(--sans); position: absolute; inset: 0; display: grid; place-items: center; }
-#app #tab-studio #map-viewport > .map-dock-resolution #map-resolution-toggle:is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--dock-accent-hi); border-color: var(--dock-accent-line); }
+#app #tab-studio #map-viewport > .map-dock-resolution #map-resolution-toggle:is(:hover, [aria-expanded="true"]) { color: var(--dock-accent-hi); border-color: var(--dock-accent-line); }
+#app #tab-studio #map-viewport > .map-dock-resolution #map-resolution-toggle:focus-visible { color: var(--dock-ink); outline: var(--focus-width) solid var(--dock-info); outline-offset: 1px; }
 #app #tab-studio #map-viewport > .map-dock-resolution #map-resolution-summary { font: 500 var(--text-xs)/1.4 var(--mono); color: var(--dock-ink-2); white-space: normal; text-wrap: balance; text-align: right; }
 #app #tab-studio #map-viewport > .map-dock-resolution #map-resolution-explanation:not([hidden]) {
   position: absolute; inset: calc(100% + 6px) 0 auto auto; transform: none; z-index: 2;
@@ -127,7 +128,7 @@
 #app #tab-studio .map-dock-trigger::after { content: '⌃'; font-size: var(--text-sm); opacity: .6; }
 #app #tab-studio .map-dock-menu[open] > summary,
 #app #tab-studio .map-dock-trigger:hover { color: var(--dock-accent-hi); background: var(--dock-accent-dim); }
-#app #tab-studio .map-dock-trigger:focus-visible { outline: 2px solid var(--dock-accent-hi); outline-offset: 2px; }
+#app #tab-studio .map-dock-trigger:focus-visible { outline: var(--focus-width) solid var(--dock-info); outline-offset: -2px; }
 #app #tab-studio .map-dock-popover {
   position: absolute; bottom: calc(100% + 8px); right: 0; z-index: 20;
   width: 300px; max-height: min(58vh, 460px); overflow: auto; box-sizing: border-box;
@@ -535,7 +536,7 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
   border-top: 1px solid currentColor; border-bottom: 1px solid currentColor; box-sizing: border-box;
 }
 #tab-studio #map-viewport .map-dock-grip:hover { color: var(--dock-ink); }
-#tab-studio #map-viewport .map-dock-grip:focus-visible { outline: 2px solid var(--dock-accent-hi); outline-offset: 1px; color: var(--dock-ink); }
+#tab-studio #map-viewport .map-dock-grip:focus-visible { outline: var(--focus-width) solid var(--dock-info); outline-offset: 1px; color: var(--dock-ink); }
 #tab-studio #map-viewport .map-dock-layout.is-dragging .map-dock-grip { cursor: grabbing; color: var(--dock-accent-hi); }
 #tab-studio #map-viewport .map-dock-layout.is-dragging .map-dock { box-shadow: var(--shadow-sheet); }
 #tab-studio #map-viewport .map-dock-layout:not(.is-floating) .map-dock-grip { display: none; }

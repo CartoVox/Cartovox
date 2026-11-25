@@ -46,6 +46,9 @@
     height: var(--control-h-sm); padding: 0 var(--space-3);
     border: 1px solid var(--dock-line-strong); background: var(--dock-surface);
   }
+  :where(body.world-workspace-ready) #tab-studio .world-task-saved-tools .world-task-button:is(.is-active, [aria-expanded="true"]) {
+    border-color: var(--dock-accent-hi); background: var(--dock-accent-dim); color: var(--dock-accent-hi);
+  }
   /* While the Sculptor is open the plate shares the height with its sheet,
      and this second row took 44 px of a band that was 94 px tall: the whole
      world drew 104x50 px at 390x844. Saved views and Find places step aside
