@@ -131,6 +131,14 @@
   /* A ring projected onto the 1000 x 500 plate, split where it would jump
      across the whole plate at the date line (drawn once each side). */
   function projectedPolygons(ring, project) {
+    // On a whole-world butterfly or icosahedron sheet the ring is clipped to
+    // each face it reaches (map-annotations.js ringRuns), so fog and its
+    // clearings stop at the lobes' edges instead of spanning the gaps.
+    const marks = globalThis.AtlasMapAnnotations;
+    if (marks?.ringRuns && project === marks.projectWorld && globalThis.AtlasMapProjection?.activeOutlines?.()
+        && globalThis.AtlasMapProjection.isActive?.()) {
+      return marks.ringRuns(ring, project).filter(points => points.length >= 3);
+    }
     const points = ring.map(([lon, lat]) => project(lon, lat)).filter(Boolean);
     if (points.length < 3) return [];
     const jumps = points.some((point, index) => Math.abs(point.x - points[(index + 1) % points.length].x) > 500);

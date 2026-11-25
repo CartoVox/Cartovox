@@ -334,7 +334,7 @@
       const local = [-Math.PI / 3, Math.PI / 3].map(t => [2 * r * Math.cos(t), 2 * r * Math.sin(t)]);
       const scale = cdiv(csub(places[1], places[0]), csub(local[1], local[0]));
       const shift = csub(places[0], cmul(scale, local[0]));
-      return { centre, e1, e2, net: places, scale, shift };
+      return { centre, e1, e2, net: places, scale, shift, corners };
     });
     ICOSAHEDRON = { faces, h, r, subArea };
     return ICOSAHEDRON;
@@ -480,9 +480,170 @@
         if (tears(id, start.lon, start.lat, point.lon, point.lat)) high = middle;
         else low = middle;
       }
+      // Within FACE_TIE of a pole the tie rule can give the points either
+      // side of the cut to a third face; carry each back onto the face its
+      // side of the step is on, or a line would run from that face's tip.
+      const faceAt = t => faceOf(id, at(t).lon, at(t).lat);
+      const from = faceOf(id, start.lon, start.lat);
+      const onward = faceOf(id, end.lon, end.lat);
+      for (let reach = high - low; low > (k - 1) / STEPS && faceAt(low) !== from; reach *= 2) {
+        low = Math.max((k - 1) / STEPS, high - reach * 2);
+      }
+      for (let reach = high - low; high < k / STEPS && faceAt(high) !== onward; reach *= 2) {
+        high = Math.min(k / STEPS, low + reach * 2);
+      }
       out.push([at(low), at(high)]);
     }
     return out;
+  }
+
+  /* A line in degrees as the runs it is drawn in on a sheet: walked in
+     steps of at most `step` degrees (the short way round), and on a
+     butterfly or the icosahedron parted at every cut, each part carried to
+     its lobe's edge (splitStep), so no run steps over the sky between two
+     lobes however narrow the gap. Points are [lon, lat]; runs are lists of
+     {lon, lat}, longitudes wrapped. Other sheets give one run per unbroken
+     stretch; their callers still break at the date line and on jumps. */
+  function lineRuns(id, points, step = 2) {
+    const faceted = POLYHEDRAL.has(base(normalise(id)));
+    const wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180;
+    const runs = [];
+    let run = [];
+    let last = null;
+    const close = () => {
+      if (run.length > 1) runs.push(run);
+      run = [];
+    };
+    for (const point of points || []) {
+      const lon = Number(point?.[0]);
+      const lat = Number(point?.[1]);
+      if (!Number.isFinite(lon) || !Number.isFinite(lat)) {
+        close();
+        last = null;
+        continue;
+      }
+      const walked = [];
+      if (last) {
+        const span = ((lon - last.lon + 540) % 360) - 180;
+        const count = Math.min(180, Math.ceil(Math.max(Math.abs(span), Math.abs(lat - last.lat)) / step));
+        for (let k = 1; k < count; k += 1) {
+          walked.push({ lon: wrap(last.lon + span * k / count), lat: last.lat + (lat - last.lat) * k / count });
+        }
+      }
+      walked.push({ lon: wrap(lon), lat });
+      for (const next of walked) {
+        if (faceted && last && faceOf(id, last.lon, last.lat) !== faceOf(id, next.lon, next.lat)) {
+          for (const [before, after] of splitStep(id, last.lon, last.lat, next.lon, next.lat)) {
+            run.push({ lon: wrap(before.lon), lat: before.lat });
+            close();
+            run = [{ lon: wrap(after.lon), lat: after.lat }];
+          }
+        }
+        run.push(next);
+        last = next;
+      }
+    }
+    close();
+    if (!faceted) return runs;
+    // Where the tie rule gives a point on an edge or at a pole to a face
+    // other than its neighbour's (a crossing found within FACE_TIE of a
+    // pole), part the run there too: no run keeps a step that tears.
+    return runs.flatMap(whole => {
+      const parts = [[whole[0]]];
+      for (let i = 1; i < whole.length; i += 1) {
+        const a = whole[i - 1];
+        const b = whole[i];
+        if (tears(id, a.lon, a.lat, b.lon, b.lat)) parts.push([]);
+        parts[parts.length - 1].push(b);
+      }
+      return parts.filter(part => part.length > 1);
+    });
+  }
+
+  /* Each face of a butterfly or the icosahedron as the sphere sees it:
+     the planes through the centre that bound it (inside where the dot is
+     not negative) and how a point of the solid's frame on it is drawn, in
+     sheet fractions. Null on every other sheet. */
+  const SOLID_FACES = {};
+  function solidFaces(projection) {
+    if (SOLID_FACES[projection]) return SOLID_FACES[projection];
+    let faces = null;
+    if (projection === 'icosahedron') {
+      faces = icosahedron().faces.map(face => {
+        const normals = face.corners.map((a, i) => {
+          let n = cross(a, face.corners[(i + 1) % face.corners.length]);
+          if (dot(n, face.centre) < 0) n = scaled(n, -1);
+          return unit(n);
+        });
+        const draw = p => {
+          const [x, y] = cadd(cmul(face.scale, icoFlat(face, p)), face.shift);
+          return [(x - ICO_LEFT) / (ICO_RIGHT - ICO_LEFT), (ICO_TOP - y) / ICO_TOP];
+        };
+        return { planes: [face.centre, ...normals], draw };
+      });
+    } else if (projection === 'cahill' || projection === 'waterman') {
+      const shape = butterfly(projection);
+      faces = shape.faces.map(face => ({
+        planes: [face.centre, ...face.normals],
+        draw: p => {
+          const [x, y] = face.place(face.plane(p));
+          return [(x - shape.xMin) / (shape.xMax - shape.xMin), (shape.yMax - y) / (shape.yMax - shape.yMin)];
+        },
+      }));
+    }
+    SOLID_FACES[projection] = faces;
+    return faces;
+  }
+
+  /* A filled area's ring in degrees as the pieces it is drawn in on a
+     butterfly or the icosahedron: the ring walked in short steps, then
+     clipped on the sphere to each face it reaches and drawn through that
+     face alone, so an area over a cut is filled up to each lobe's edge and
+     never as one ring spanning the gap. Each piece is a closed list of
+     [x, y] sheet fractions. Null on every other sheet, whose callers draw
+     the ring as it is. */
+  function ringPieces(id, ring, step = 1) {
+    const projection = base(normalise(id));
+    const faces = solidFaces(projection);
+    if (!faces) return null;
+    const rotation = isTurned(id) ? rotationOf(id) : null;
+    const points = [];
+    const corners = (ring || []).map(point => [Number(point?.[0]), Number(point?.[1])])
+      .filter(([lon, lat]) => Number.isFinite(lon) && Number.isFinite(lat));
+    corners.forEach(([lon, lat], index) => {
+      const [nextLon, nextLat] = corners[(index + 1) % corners.length];
+      const span = ((nextLon - lon + 540) % 360) - 180;
+      const count = Math.max(1, Math.min(360, Math.ceil(Math.max(Math.abs(span), Math.abs(nextLat - lat)) / step)));
+      for (let k = 0; k < count; k += 1) {
+        const p = cartesianOf(lon + span * k / count, Math.max(-90, Math.min(90, lat + (nextLat - lat) * k / count)));
+        points.push(rotation ? turnPoint(rotation, p) : p);
+      }
+    });
+    if (points.length < 3) return [];
+    const pieces = [];
+    for (const face of faces) {
+      // Wholly beyond one of its planes: nowhere on this face.
+      if (face.planes.some(n => points.every(p => dot(n, p) < 0))) continue;
+      let kept = points;
+      for (const n of face.planes) {
+        const input = kept;
+        kept = [];
+        for (let i = 0; i < input.length; i += 1) {
+          const a = input[i];
+          const b = input[(i + 1) % input.length];
+          const da = dot(n, a);
+          const db = dot(n, b);
+          if (da >= 0) kept.push(a);
+          if ((da >= 0) !== (db >= 0)) {
+            const t = da / (da - db);
+            kept.push(unit(add(a, scaled(add(b, scaled(a, -1)), t))));
+          }
+        }
+        if (kept.length < 3) break;
+      }
+      if (kept.length >= 3) pieces.push(kept.map(face.draw));
+    }
+    return pieces;
   }
 
   /* A polyhedral sheet's faces, in sheet fractions, for clipping. */
@@ -691,6 +852,14 @@
     return splitStep(active, Number(lonA) - centre, latA, Number(lonB) - centre, latB)
       .map(pair => pair.map(point => ({ lon: wrapLongitude(point.lon + centre), lat: point.lat })));
   }
+  function activeLineRuns(points, step) {
+    const shifted = (points || []).map(point => [Number(point?.[0]) - centre, Number(point?.[1])]);
+    return lineRuns(active, shifted, step)
+      .map(run => run.map(point => ({ lon: wrapLongitude(point.lon + centre), lat: point.lat })));
+  }
+  function activeRingPieces(ring, step) {
+    return ringPieces(active, (ring || []).map(point => [Number(point?.[0]) - centre, Number(point?.[1])]), step);
+  }
   function activeFromFraction(fx, fy) {
     const point = fromFraction(active, fx, fy);
     return point ? { lon: wrapLongitude(point.lon + centre), lat: point.lat } : point;
@@ -729,5 +898,6 @@
     setCentre, centreLongitude, canTurn, wrapLongitude, turnHint,
     outlines, activeOutlines, paintEqualEarthPreview,
     faceOf, tears, splitStep, activeTears, activeSplitStep,
+    lineRuns, ringPieces, activeLineRuns, activeRingPieces,
   };
 }));

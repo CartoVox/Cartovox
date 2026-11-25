@@ -562,7 +562,19 @@
       previous = next;
     }
     if (current.length) segments.push(current);
-    return segments;
+    return partAtSheetCuts(segments);
+  }
+
+  /* Geographic segments ({lat, lon} lists) parted again wherever they step
+     between faces the active butterfly or icosahedron sheet has parted,
+     each part carried to its lobe's edge (map-projection.js lineRuns), so a
+     line drawn through latLonToPoint never runs over the sky between two
+     lobes; unchanged on every other sheet. */
+  function partAtSheetCuts(segments) {
+    const projection = activeProjection();
+    if (!projection?.activeLineRuns || !projection.activeOutlines?.()) return segments;
+    return segments.flatMap(segment => (segment.length < 2 ? [segment] : projection.activeLineRuns(
+      segment.map(point => [Number(point.lon), Number(point.lat)]))));
   }
 
   /** Great-circle display segments ready for an equirectangular SVG plate. */

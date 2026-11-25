@@ -89,7 +89,9 @@
 
   /* Path strings for every parcel ring and shared edge, in one projection. */
   function geometryPaths(eras, annotations) {
-    const ring = points => annotations.segments(points.concat([points[0]]), annotations.projectWorld)
+    // A parcel over a butterfly's or the icosahedron's cut is filled on
+    // each lobe up to its edge (map-annotations.js ringRuns).
+    const ring = points => (annotations.ringRuns || annotations.segments)(points.concat([points[0]]), annotations.projectWorld)
       .map(run => `M${run.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('L')}Z`).join('');
     const line = points => annotations.segments(points, annotations.projectWorld)
       .map(run => `M${run.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join('L')}`).join('');

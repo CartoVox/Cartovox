@@ -916,7 +916,7 @@ function currentGrowth() {
 }
 
 function ringsPath(rings) {
-  return (rings || []).map(ring => annotations.segments(densify(ring), annotations.projectWorld)
+  return (rings || []).map(ring => (annotations.ringRuns || annotations.segments)(densify(ring), annotations.projectWorld)
     .map(points => `M${annotations.pointsAttribute(points).split(' ').join(' L')}Z`).join('')).join('');
 }
 

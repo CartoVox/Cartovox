@@ -46,6 +46,25 @@
       const fraction = geometry.latLonToFraction?.(lat, lon);
       return fraction ? `${(fraction.x * plate.width).toFixed(2)} ${(fraction.y * plate.height).toFixed(2)}` : null;
     };
+    // On a butterfly or the icosahedron a cell over a cut is filled on each
+    // face up to its edge, and its edges parted there, never drawn over the
+    // gap between two lobes (map-projection.js ringPieces, lineRuns).
+    const lens = globalThis.AtlasMapProjection;
+    const faceted = Boolean(lens?.isActive?.() && lens.activeOutlines?.());
+    const torn = corners => faceted && corners.some((corner, index) => {
+      const next = corners[(index + 1) % corners.length];
+      return lens.activeTears(corner[1], corner[0], next[1], next[0]);
+    });
+    const piecesPath = pieces => pieces.filter(piece => piece.length >= 2).map(piece =>
+      `M${piece.map(([x, y]) => `${(x * plate.width).toFixed(2)} ${(y * plate.height).toFixed(2)}`).join('L')}`);
+    const edge = (a, b, drawn) => {
+      if (!torn([a, b])) return drawn;
+      return piecesPath(lens.activeLineRuns([[a[1], a[0]], [b[1], b[0]]], 0.25)
+        .map(run => run.map(point => {
+          const fraction = geometry.latLonToFraction?.(point.lat, point.lon);
+          return fraction ? [fraction.x, fraction.y] : [NaN, NaN];
+        }))).join('');
+    };
     const fill = [];
     const edges = [];
     for (const cell of cells) {
@@ -58,11 +77,17 @@
       const corners = [at(north, west), at(north, east), at(south, east), at(south, west)];
       if (corners.some(corner => !corner)) continue;
       const [nw, ne, se, sw] = corners;
-      fill.push(`M${nw}L${ne}L${se}L${sw}Z`);
-      if (row === 0 || !cells.has(cell - columns)) edges.push(`M${nw}L${ne}`);
-      if (row === rows - 1 || !cells.has(cell + columns)) edges.push(`M${sw}L${se}`);
-      if (!cells.has(row * columns + (column + columns - 1) % columns)) edges.push(`M${nw}L${sw}`);
-      if (!cells.has(row * columns + (column + 1) % columns)) edges.push(`M${ne}L${se}`);
+      const ground = [[north, west], [north, east], [south, east], [south, west]];
+      if (torn(ground)) {
+        fill.push(piecesPath(lens.activeRingPieces(ground.map(([lat, lon]) => [lon, lat]), 0.25) || [])
+          .map(piece => `${piece}Z`).join(''));
+      } else {
+        fill.push(`M${nw}L${ne}L${se}L${sw}Z`);
+      }
+      if (row === 0 || !cells.has(cell - columns)) edges.push(edge(ground[0], ground[1], `M${nw}L${ne}`));
+      if (row === rows - 1 || !cells.has(cell + columns)) edges.push(edge(ground[3], ground[2], `M${sw}L${se}`));
+      if (!cells.has(row * columns + (column + columns - 1) % columns)) edges.push(edge(ground[0], ground[3], `M${nw}L${sw}`));
+      if (!cells.has(row * columns + (column + 1) % columns)) edges.push(edge(ground[1], ground[2], `M${ne}L${se}`));
     }
     return `<g class="map-focus-area" aria-hidden="true">
       <path class="map-focus-area-fill" d="${fill.join('')}"></path>

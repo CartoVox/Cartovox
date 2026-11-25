@@ -16,9 +16,16 @@
   }
 
   function projectedMarks(marks, geographic) {
+    // Where a freehand stroke steps between faces a butterfly or the
+    // icosahedron has parted, it is lifted there rather than drawn over the
+    // gap; a two-point line or arrow is the straight mark the author drew.
+    const lens = globalThis.AtlasMapProjection;
+    const faceted = geographic && Boolean(lens?.isActive?.() && lens.activeTears);
     return marks.map(mark => ({
       ...mark, geographic,
       points: mark.points.map(point => projectPoint(point, geographic)),
+      parted: faceted && mark.points.length > 2 ? mark.points.map((point, index) => index > 0
+        && lens.activeTears(mark.points[index - 1][0], mark.points[index - 1][1], point[0], point[1])) : null,
     }));
   }
 
@@ -58,13 +65,14 @@
         ctx.rect(a.x, a.y, b.x - a.x, b.y - a.y);
       } else {
         let previous = null;
-        for (const point of points) {
+        points.forEach((point, index) => {
           if (point) {
-            if (previous && (!mark.geographic || Math.abs(previous.x - point.x) < width / 2)) ctx.lineTo(point.x, point.y);
+            if (previous && !mark.parted?.[index]
+              && (!mark.geographic || Math.abs(previous.x - point.x) < width / 2)) ctx.lineTo(point.x, point.y);
             else ctx.moveTo(point.x, point.y);
           }
           previous = point;
-        }
+        });
         if (mark.kind === 'arrow' && b && (!mark.geographic || Math.abs(a.x - b.x) < width / 2)) {
           const angle = Math.atan2(b.y - a.y, b.x - a.x);
           for (const side of [-1, 1]) {

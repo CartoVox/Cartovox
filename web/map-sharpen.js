@@ -1178,9 +1178,12 @@
         if (!Number.isFinite(at?.x) || !Number.isFinite(at?.y)) return null;
         points.push([(at.x - a) / (c - a) * width, (at.y - b) / (d - b) * height]);
       }
-      // A ring that jumps across the sheet crosses its cut.
+      // A ring that jumps across the sheet crosses its cut, as does one that
+      // steps between faces a butterfly or the icosahedron has parted,
+      // however narrow the gap between them.
       for (let k = 1; k < points.length; k += 1) {
         if (Math.abs(points[k][0] - points[k - 1][0]) > width * 0.5) return null;
+        if (projection.activeTears?.(ring[k - 1][0], ring[k - 1][1], ring[k][0], ring[k][1])) return null;
       }
       return points;
     }

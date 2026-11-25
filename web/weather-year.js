@@ -1716,7 +1716,10 @@
           if (mapCtx) {
             const from = map.project(90 - particle.py * 180 / field.rows, particle.px * 360 / field.cols - 180);
             const to = map.project(90 - particle.y * 180 / field.rows, particle.x * 360 / field.cols - 180);
-            if (Math.abs(to[0] - from[0]) < fullWidth(map) / 8) {
+            // Not over a butterfly's or the icosahedron's cut, however narrow.
+            const torn = win?.AtlasMapProjection?.activeTears?.(particle.px * 360 / field.cols - 180,
+              90 - particle.py * 180 / field.rows, particle.x * 360 / field.cols - 180, 90 - particle.y * 180 / field.rows);
+            if (Math.abs(to[0] - from[0]) < fullWidth(map) / 8 && !torn) {
               mapCtx.moveTo(from[0], from[1]);
               mapCtx.lineTo(to[0], to[1]);
             }

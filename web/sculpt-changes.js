@@ -356,6 +356,10 @@
       }
       const toPoint = (u, v) => geometry.latLonToPoint(local,
         90 - (v + 0.5) * 180 / h, -180 + (u + 0.5) * 360 / w);
+      const lens = globalThis.AtlasMapProjection;
+      const torn = (u0, v0, u1, v1) => Boolean(lens?.isActive?.() && lens.activeTears?.(
+        -180 + (u0 + 0.5) * 360 / w, 90 - (v0 + 0.5) * 180 / h,
+        -180 + (u1 + 0.5) * 360 / w, 90 - (v1 + 0.5) * 180 / h));
       const parts = [];
       const bounds = [];
       for (const [sign, largest, ink, kind] of [[1, raised, RAISED_INK, 'raised'], [-1, lowered, LOWERED_INK, 'lowered']]) {
@@ -366,8 +370,10 @@
         for (let k = 0; k < segments.length; k += 4) {
           const a = toPoint(segments[k], segments[k + 1]);
           const b = toPoint(segments[k + 2], segments[k + 3]);
-          // A piece across a turned sheet's seam is not on the ground.
+          // A piece across a turned sheet's seam is not on the ground, nor
+          // one over a butterfly's or the icosahedron's cut.
           if (Math.abs(a.x - b.x) > plate.width / 2) continue;
+          if (torn(segments[k], segments[k + 1], segments[k + 2], segments[k + 3])) continue;
           d += `M${a.x.toFixed(2)} ${a.y.toFixed(2)}L${b.x.toFixed(2)} ${b.y.toFixed(2)}`;
           bounds.push(a, b);
         }

@@ -851,9 +851,19 @@
       const degrees = ui.radiusKm / (Math.PI * (ui.field?.radiusKm || 6371) / 180);
       const brushPx = Math.max(2, degrees * plate.height / 180 * 2);
       const closed = stroke.tool !== 'brush';
-      svg.innerHTML = closed
-        ? `<polygon points="${points.join(' ')}" class="regions-draw-shape"></polygon>`
-        : `<polyline points="${points.join(' ')}" class="regions-draw-brush" style="stroke-width:${brushPx.toFixed(1)}px"></polyline>`;
+      // On a butterfly or the icosahedron a shape is filled on each face it
+      // reaches and a brush line parted at each cut, never drawn over the
+      // gap between two lobes (map-projection.js ringPieces, lineRuns).
+      const lens = globalThis.AtlasMapProjection;
+      const faceted = Boolean(lens?.isActive?.() && lens.activeOutlines?.());
+      const drawn = [...stroke.points, ...(stroke.hover ? [stroke.hover] : [])].map(point => [point.lon, point.lat]);
+      const pieces = !faceted ? [points]
+        : closed ? (lens.activeRingPieces(drawn) || []).map(piece => piece.map(([x, y]) =>
+          `${(x * plate.width).toFixed(1)},${(y * plate.height).toFixed(1)}`))
+          : lens.activeLineRuns(drawn).map(run => run.map(at).filter(Boolean));
+      svg.innerHTML = pieces.map(piece => (closed
+        ? `<polygon points="${piece.join(' ')}" class="regions-draw-shape"></polygon>`
+        : `<polyline points="${piece.join(' ')}" class="regions-draw-brush" style="stroke-width:${brushPx.toFixed(1)}px"></polyline>`)).join('');
       svg.classList.remove('hidden');
     }
 

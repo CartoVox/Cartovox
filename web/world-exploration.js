@@ -48,6 +48,77 @@
     return glyphs[icon] || globalThis.AtlasPinIcons?.glyph?.(icon) || glyphs.landmark;
   }
 
+  /* The sheet's projection module, when the page has loaded it. */
+  const lens = () => globalThis.AtlasMapProjection || null;
+
+  /* A saved line in degrees ([lon, lat] points) as the runs it is drawn in
+     on a plate `width` x `height`: walked in short steps and parted at every
+     cut of a butterfly or the icosahedron (map-projection.js lineRuns), then
+     broken where a step still jumps a quarter of the sheet (the seam of a
+     turned sheet, the double disk's rim). Each run is a list of {x, y}. */
+  function linePlateRuns(points, width, height, toFraction) {
+    const projection = lens();
+    const walked = projection?.activeLineRuns
+      ? projection.activeLineRuns(points || [])
+      : [(points || []).map(point => ({ lon: Number(point?.[0]), lat: Number(point?.[1]) }))];
+    const runs = [];
+    for (const stretch of walked) {
+      let run = [];
+      let previous = null;
+      for (const point of stretch) {
+        const fraction = toFraction?.(point.lat, ((point.lon + 540) % 360) - 180);
+        if (!fraction || !Number.isFinite(fraction.x) || !Number.isFinite(fraction.y)) {
+          if (run.length > 1) runs.push(run);
+          run = [];
+          previous = null;
+          continue;
+        }
+        if (previous && (Math.abs(fraction.x - previous.x) > 0.25 || Math.abs(fraction.y - previous.y) > 0.25)) {
+          if (run.length > 1) runs.push(run);
+          run = [];
+        }
+        run.push({ x: fraction.x * width, y: fraction.y * height });
+        previous = fraction;
+      }
+      if (run.length > 1) runs.push(run);
+    }
+    return runs;
+  }
+
+  /* A filled area's ring in degrees as its pieces on the plate, each a list
+     of [x, y]: on a butterfly or the icosahedron clipped to each face it
+     reaches (map-projection.js ringPieces), so it is filled up to the lobes'
+     edges and never as one ring spanning the gap; on other sheets the ring
+     as it is. */
+  function ringPlatePieces(ring, width, height, toFraction) {
+    const projection = lens();
+    const pieces = projection?.isActive?.() ? projection.activeRingPieces?.(ring || []) : null;
+    if (pieces) return pieces.map(piece => piece.map(([x, y]) => [x * width, y * height]));
+    const points = (ring || []).map(point => toFraction?.(Number(point?.[1]), Number(point?.[0])))
+      .filter(fraction => fraction && Number.isFinite(fraction.x) && Number.isFinite(fraction.y))
+      .map(fraction => [fraction.x * width, fraction.y * height]);
+    return [points];
+  }
+
+  /* Rings in degrees as one path's data, each piece closed. */
+  function ringsPlatePath(rings, width, height, toFraction) {
+    return (rings || []).flatMap(ring => ringPlatePieces(ring, width, height, toFraction))
+      .filter(piece => piece.length >= 3)
+      .map(piece => `M${piece.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join('L')}Z`).join('');
+  }
+
+  /* A ring (or, open, a line) in degrees as one points attribute: the
+     largest piece where a cut parts it. */
+  function ringPlatePoints(ring, width, height, toFraction, closed = true) {
+    const pieces = closed
+      ? ringPlatePieces(ring, width, height, toFraction)
+      : linePlateRuns(ring, width, height, toFraction).map(run => run.map(point => [point.x, point.y]));
+    const span = piece => piece.reduce((total, point, index) => (index
+      ? total + Math.hypot(point[0] - piece[index - 1][0], point[1] - piece[index - 1][1]) : 0), 0);
+    const largest = pieces.reduce((best, piece) => (!best || span(piece) > span(best) ? piece : best), null) || [];
+    return largest.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(' ');
+  }
+
   function create(context = {}) {
     const doc = context.document || {};
     const state = context.state || {};
@@ -377,10 +448,31 @@
       const plate = mapGeometry.geoRectForImage?.(elements.activeMapImg, currentGeoFrame());
       const onWorld = (x, y) => !plate || !mapGeometry.pointToLatLon
         || Boolean(mapGeometry.pointToLatLon(plate, x, y));
+      // On a butterfly or the icosahedron a name must also stand on one
+      // piece of the sheet: read along its middle and edges, no point may
+      // fall in the gap between two lobes, and no two neighbours may lie on
+      // faces the sheet has parted, however narrow the gap.
+      const projection = globalThis.AtlasMapProjection;
+      const faceted = Boolean(plate && mapGeometry.pointToLatLon && projection?.isActive?.()
+        && projection.activeOutlines?.() && projection.activeTears);
+      const whole = box => {
+        if (!faceted) return true;
+        const across = Math.max(2, Math.ceil((box.right - box.left) / 6));
+        for (const y of [box.top, (box.top + box.bottom) / 2, box.bottom]) {
+          let previous = null;
+          for (let k = 0; k <= across; k += 1) {
+            const at = mapGeometry.pointToLatLon(plate, box.left + (box.right - box.left) * k / across, y);
+            if (!at) return false;
+            if (previous && projection.activeTears(previous.lon, previous.lat, at.lon, at.lat)) return false;
+            previous = at;
+          }
+        }
+        return true;
+      };
       const inside = box => (!frame || (box.left >= frame.left && box.right <= frame.right
         && box.top >= frame.top && box.bottom <= frame.bottom))
         && onWorld(box.left, box.top) && onWorld(box.right, box.top)
-        && onWorld(box.left, box.bottom) && onWorld(box.right, box.bottom);
+        && onWorld(box.left, box.bottom) && onWorld(box.right, box.bottom) && whole(box);
       const political = isPoliticalMap();
       // On a whole-world Realms sheet, leave visible land between names and
       // capital symbols. Ease the extra spacing away as provinces come into view.
@@ -491,6 +583,19 @@
         let placed = box;
         let cover = covered(box);
         const realm = label.classList.contains('is-realm');
+        // A name over a cut of the sheet first steps onto one piece of it,
+        // the nearest step that stands whole.
+        if (faceted && !whole(box)) {
+          const step = (realm ? REALM_STEPS : NAME_STEPS).find(([across, down]) => inside(moved(box,
+            across * (box.right - box.left), down * (box.bottom - box.top))));
+          if (step) {
+            const dx = step[0] * (box.right - box.left);
+            const dy = step[1] * (box.bottom - box.top);
+            placed = moved(box, dx, dy);
+            cover = covered(placed);
+            steps.set(label, [dx, dy]);
+          }
+        }
         // Where the towns are too thick for any clear line, the name takes
         // the line that covers the fewest of them, a capital above all.
         for (const [across, down] of cover ? (realm ? REALM_STEPS : NAME_STEPS) : []) {
@@ -765,10 +870,10 @@
       // A hotspot drawn as an area is its outline under its pin, and the
       // outline being drawn is shown as it grows.
       const areaMarkup = visible.filter(feature => Array.isArray(feature.area)).map(feature =>
-        `<polygon class="lore-hotspot-area" data-lore-feature="${escapeHtml(feature.id)}"
+        `<path class="lore-hotspot-area" data-lore-feature="${escapeHtml(feature.id)}"
                   data-area-points="${escapeHtml(JSON.stringify(feature.area))}"
                   style="--marker-colour:${escapeHtml(colour.get(feature.category) || '#f2c14e')}">
-           <title>${escapeHtml(feature.name)}</title></polygon>`).join('');
+           <title>${escapeHtml(feature.name)}</title></path>`).join('');
       const draft = state.hotspotAreaDraft && !state.hotspotAreaDraft.map ? state.hotspotAreaDraft.points : [];
       const draftMarkup = draft.length ? `<g class="lore-hotspot-draft">
           <${draft.length > 2 ? 'polygon' : 'polyline'} data-area-points="${escapeHtml(JSON.stringify(draft))}"></${draft.length > 2 ? 'polygon' : 'polyline'}>
@@ -932,36 +1037,11 @@
         if (!segment) return;
         // Drawn through the sheet's projection and turn, and broken where
         // the line leaves one edge for the other (the seam of a turned
-        // sheet, the gap between a butterfly's lobes) instead of crossing
-        // the whole map to get there.
-        // A long straight step is walked in short geographic steps first, so
-        // only a real seam or lobe gap makes the line jump and break.
-        const walked = [];
-        for (const point of segment) {
-          const last = walked[walked.length - 1];
-          const lon = Number(point[0]), lat = Number(point[1]);
-          if (last && Number.isFinite(lon) && Number.isFinite(lat)) {
-            let dLon = lon - last[0];
-            if (dLon > 180) dLon -= 360; else if (dLon < -180) dLon += 360;
-            const steps = Math.min(64, Math.ceil(Math.max(Math.abs(dLon), Math.abs(lat - last[1])) / 2));
-            for (let k = 1; k < steps; k += 1) walked.push([last[0] + dLon * k / steps, last[1] + (lat - last[1]) * k / steps]);
-          }
-          walked.push([lon, lat]);
-        }
-        let d = '';
-        let previous = null;
-        const runs = [];
-        for (const point of walked) {
-          const fraction = mapGeometry.latLonToFraction?.(Number(point[1]), ((Number(point[0]) + 540) % 360) - 180);
-          if (!fraction || !Number.isFinite(fraction.x) || !Number.isFinite(fraction.y)) { previous = null; continue; }
-          const broken = !previous || Math.abs(fraction.x - previous.x) > 0.25 || Math.abs(fraction.y - previous.y) > 0.25;
-          const x = fraction.x * plate.width;
-          const y = fraction.y * plate.height;
-          d += `${broken ? 'M' : 'L'}${x.toFixed(2)},${y.toFixed(2)}`;
-          if (broken) runs.push([]);
-          runs[runs.length - 1].push({ x, y });
-          previous = fraction;
-        }
+        // sheet) or crosses a cut between a butterfly's or the
+        // icosahedron's lobes, however narrow the gap there.
+        const runs = linePlateRuns(segment, plate.width, plate.height, mapGeometry.latLonToFraction);
+        let d = runs.map(run => run.map((point, index) =>
+          `${index ? 'L' : 'M'}${point.x.toFixed(2)},${point.y.toFixed(2)}`).join('')).join('');
         // A wall's teeth stand on the side to the left of the way it was
         // drawn, as on every other map (world/route_kinds.py).
         if (line.classList.contains('is-teeth')) {
@@ -988,26 +1068,24 @@
       svg.querySelectorAll('.lore-area').forEach(path => {
         const area = areas.get(path.dataset.loreArea);
         if (!area) return;
-        path.setAttribute('d', (area.rings || []).map(ring => {
-          const points = ring.map(point => mapGeometry.latLonToFraction?.(Number(point[1]), Number(point[0])))
-            .filter(Boolean).map(f => `${(f.x * plate.width).toFixed(2)},${(f.y * plate.height).toFixed(2)}`);
-          return points.length >= 3 ? `M${points.join('L')}Z` : '';
-        }).join(''));
+        path.setAttribute('d', ringsPlatePath(area.rings, plate.width, plate.height, mapGeometry.latLonToFraction));
       });
       svg.querySelectorAll('.lore-realm-tint').forEach(path => {
         const shape = state.realmShapes?.realms?.[Number(path.dataset.realmShape)];
         if (!shape) return;
-        path.setAttribute('d', shape.rings.map(ring => {
-          const points = ring.map(point => mapGeometry.latLonToFraction?.(Number(point[1]), Number(point[0])))
-            .filter(Boolean).map(f => `${(f.x * plate.width).toFixed(2)},${(f.y * plate.height).toFixed(2)}`);
-          return points.length >= 3 ? `M${points.join('L')}Z` : '';
-        }).join(''));
+        path.setAttribute('d', ringsPlatePath(shape.rings, plate.width, plate.height, mapGeometry.latLonToFraction));
       });
       svg.querySelectorAll('[data-area-points]').forEach(shape => {
         let area = [];
         try { area = JSON.parse(shape.dataset.areaPoints || '[]'); } catch (_) { area = []; }
-        shape.setAttribute('points', area.map(([lon, lat]) => mapGeometry.latLonToFraction?.(Number(lat), Number(lon)))
-          .filter(Boolean).map(f => `${(f.x * plate.width).toFixed(2)},${(f.y * plate.height).toFixed(2)}`).join(' '));
+        if (shape.tagName?.toLowerCase() === 'path') {
+          shape.setAttribute('d', ringsPlatePath([area], plate.width, plate.height, mapGeometry.latLonToFraction));
+          return;
+        }
+        // A draft is one polygon or polyline: on a butterfly or the
+        // icosahedron, the largest of its pieces over a cut.
+        shape.setAttribute('points', ringPlatePoints(area, plate.width, plate.height, mapGeometry.latLonToFraction,
+          shape.tagName?.toLowerCase() === 'polygon'));
       });
       svg.querySelectorAll('.lore-marker, .lore-draft-point').forEach(marker => {
         const fraction = mapGeometry.latLonToFraction?.(
@@ -1602,5 +1680,5 @@
     return controller;
   }
 
-  return { create, markerGlyph };
+  return { create, markerGlyph, linePlateRuns, ringPlatePieces, ringsPlatePath };
 }));

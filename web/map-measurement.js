@@ -518,6 +518,15 @@
           const samples = geometry.sampleGreatCircle?.(from, to, 2) || [from];
           samples.forEach(sample => ring.push(sample));
         }
+        // On a butterfly or the icosahedron the fill is clipped to each face
+        // it reaches, up to the lobes' edges, never one ring over a gap.
+        const lens = globalThis.AtlasMapProjection;
+        const pieces = lens?.isActive?.() ? lens.activeRingPieces?.(ring.map(sample => [sample.lon, sample.lat])) : null;
+        if (pieces) {
+          return pieces.filter(piece => piece.length >= 3).map(piece => '<polygon class="measure-area-fill" points="'
+            + piece.map(([x, y]) => `${(x * local.width).toFixed(3)},${(y * local.height).toFixed(3)}`).join(' ')
+            + '"></polygon>').join('');
+        }
         for (let index = 1; index < ring.length; index += 1) {
           if (Math.abs(Number(ring[index].lon) - Number(ring[index - 1].lon)) > 180) return '';
         }

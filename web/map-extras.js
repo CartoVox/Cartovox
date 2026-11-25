@@ -1372,13 +1372,22 @@
             ring.style.opacity = String(opacity);
             time.overlay.appendChild(ring);
           } else {
-            const points = coords.map(pair => lonLatToPlate(pair[0], pair[1]));
-            const shape = doc.createElementNS(svgNS, type === 'area' ? 'polygon' : 'polyline');
-            shape.setAttribute('points', points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' '));
-            shape.setAttribute('class', `map-timeline-${type === 'area' ? 'area' : 'line'}${current ? ' is-current' : ''}`);
-            shape.style.setProperty('--event-colour', colour);
-            shape.style.opacity = String(opacity);
-            time.overlay.appendChild(shape);
+            // On a butterfly or the icosahedron a line is parted at each cut
+            // and an area filled on each face it reaches, never drawn over
+            // the gap between two lobes (map-annotations.js).
+            const marks = globalThis.AtlasMapAnnotations;
+            const faceted = Boolean(marks?.ringRuns && globalThis.AtlasMapProjection?.isActive?.()
+              && globalThis.AtlasMapProjection.activeOutlines?.());
+            const pieces = !faceted ? [coords.map(pair => lonLatToPlate(pair[0], pair[1]))]
+              : type === 'area' ? marks.ringRuns(coords) : marks.segments(coords);
+            for (const points of pieces) {
+              const shape = doc.createElementNS(svgNS, type === 'area' ? 'polygon' : 'polyline');
+              shape.setAttribute('points', points.map(p => `${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' '));
+              shape.setAttribute('class', `map-timeline-${type === 'area' ? 'area' : 'line'}${current ? ' is-current' : ''}`);
+              shape.style.setProperty('--event-colour', colour);
+              shape.style.opacity = String(opacity);
+              time.overlay.appendChild(shape);
+            }
           }
           shown.push({ event, current });
         });

@@ -123,6 +123,21 @@
     return out;
   }
 
+  /* A filled area's ring as the pieces it is drawn in, each a list of
+     {x, y}: on a whole-world butterfly or icosahedron sheet clipped to each
+     face it reaches (map-projection.js ringPieces), so an area over a cut
+     is filled up to the lobes' edges and never as one ring spanning the
+     gap; elsewhere the points as they are, split at the seam as a line is. */
+  function ringRuns(coordinates, project = projectWorld) {
+    const lens = typeof globalThis !== 'undefined' ? globalThis.AtlasMapProjection : null;
+    const pieces = project === projectWorld && lens?.isActive?.() ? lens.activeRingPieces?.(coordinates || []) : null;
+    if (pieces) {
+      return pieces.filter(piece => piece.length >= 3)
+        .map(piece => piece.map(([x, y]) => ({ x: x * PLATE_WIDTH, y: y * PLATE_HEIGHT })));
+    }
+    return segments(coordinates, project);
+  }
+
   function pointsAttribute(points) {
     return points.map(point => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(' ');
   }
@@ -149,7 +164,8 @@
     const colour = escapeText(style.colour || DEFAULT_COLOUR);
     const colourVar = colourStyle(style.colourVar, colour);
     const title = style.title ? `<title>${escapeText(style.title)}</title>` : '';
-    return segments(coordinates, project).map(points => {
+    const runs = style.closed ? ringRuns(coordinates, project) : segments(coordinates, project);
+    return runs.map(points => {
       const value = pointsAttribute(points);
       if (style.closed && points.length >= 3) {
         return `<polygon class="${escapeText(style.line || '')}"${colourVar} points="${value}">${title}</polygon>`;
@@ -289,7 +305,7 @@
 
   return {
     PLATE_WIDTH, PLATE_HEIGHT, DEFAULT_COLOUR, COLOUR_VARIABLES,
-    projectWorld, windowProjector, segments, pointsAttribute, handleIndexes,
+    projectWorld, windowProjector, segments, ringRuns, pointsAttribute, handleIndexes,
     pathMarkup, handleMarkup, pointMarkup, shapeMarkup,
     lengthKm, areaKm2, measure,
   };
