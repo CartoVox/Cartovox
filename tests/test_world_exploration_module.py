@@ -300,7 +300,7 @@ def test_world_exploration_owns_routes_escaping_and_stale_load_guard():
     for route in ("/lore-map", "/regions", "/region?", "/region/image?"):
         assert route in source
     for value in (
-        "category.id", "category.label", "feature.name", "feature.id",
+        "category.id", "layerName(category)", "feature.name", "feature.id",
         "row.title", "error.message",
     ):
         assert f"escapeHtml({value})" in source

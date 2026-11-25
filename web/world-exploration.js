@@ -48,6 +48,14 @@
     return glyphs[icon] || globalThis.AtlasPinIcons?.glyph?.(icon) || glyphs.landmark;
   }
 
+  /* A layer's name in the reader's language: a division level's from the
+     message the server sent beside it (world/divisions.py level_label), the
+     rest from the catalogue (web/map-political-layers.js layerName). */
+  function layerName(row) {
+    const said = globalThis.AtlasInterfaceLanguage?.say;
+    return row.i18n?.label && said ? said(row.i18n.label, row.label) : t(row.label);
+  }
+
   /* The sheet's projection module, when the page has loaded it. */
   const lens = () => globalThis.AtlasMapProjection || null;
 
@@ -759,11 +767,11 @@
         <label>
           <input type="checkbox" data-lore-category="${escapeHtml(category.id)}"
                  ${selected.has(category.id) ? 'checked' : ''}
-                 ${!category.count ? `disabled data-disabled-reason="No ${escapeHtml(category.label).toLowerCase()} are available in this world."`
+                 ${!category.count ? `disabled data-disabled-reason="No ${escapeHtml(layerName(category)).toLowerCase()} are available in this world."`
                    : ownMap() && ownMapDraws(category.id) ? `disabled data-disabled-reason="${escapeHtml(t('This map draws its own towns, roads and borders: use the switches on the map.'))}"` : ''}>
           <i class="${category.geometry === 'line' ? 'is-route' : ''}"
              style="--marker-colour:${escapeHtml(category.colour)}"></i>
-          <span>${escapeHtml(category.label)}</span>
+          <span>${escapeHtml(layerName(category))}</span>
           <em>${deviceNumber(Number(category.count || 0))}</em>
         </label>`).join('');
       // Hotspots are the author's navigation and show with or without the

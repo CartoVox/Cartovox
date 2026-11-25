@@ -135,9 +135,9 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   its search box asks for "A name on this disc" or "A name in this world"
   instead of a name in this region.
 
-- The View menu's Borders and places list names its layers in your interface
-  language, the levels of a world's divisions included: German reads
-  "Ebene 2: …" rather than "Level 2: … and the like".
+- The View menu's Borders and places list and the Landmarks panel name their
+  layers in your interface language, the levels of a world's divisions
+  included: German reads "Ebene 2: …" rather than "Level 2: … and the like".
 
 ## Saving, updating and the Library
 
