@@ -77,6 +77,10 @@ HOST_GRIDS = {"sketch": (180, 360), "quick": (360, 720)}
 #: from docs/scientific-evidence/v1-final-qualification-2026-11-20.
 HOST_SECONDS = {"sketch": 15.02, "quick": 27.06}
 HOST_SECONDS_FALLBACK = {"sketch": 17.10, "quick": 53.16}
+#: Settling the region's peoples after its tiles (world/region_peoples.py),
+#: on a pooled grid of at most its own cells whatever the level: 10.6 s on
+#: a 2,000 km disc at High on the reference Mac (2026-11-25).
+PEOPLES_SECONDS = 11.0
 EARTH_RADIUS_KM = 6371.0
 
 #: Candidate regions Create shows.
@@ -653,7 +657,7 @@ def plan(size: Mapping[str, Any], room: Mapping[str, int]) -> Dict[str, Any]:
             "width": steps[-1].frame.w, "height": steps[-1].frame.h,
             "steps": [{"kind": sf.kind, "cell_km": round(sf.frame.cell_km, 4)} for sf in steps],
             "estimate": estimate,
-            "total_seconds": round(globe_seconds + estimate["seconds"], 1),
+            "total_seconds": round(globe_seconds + estimate["seconds"] + PEOPLES_SECONDS, 1),
         }
     return {"size": dict(size), "label": size_label(size),
             "host": {"tier": tier, "seconds": globe_seconds,

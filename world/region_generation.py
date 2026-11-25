@@ -1426,7 +1426,9 @@ def _generate(world_dir: str, rid: str, level: str, *, progress, stop, log, work
     if shown is not None:
         _show(world_dir, rid, level, shown)
     weights = [rm.solved_cells(sf) * rm.SECONDS_PER_CELL[rm.cost_kind(sf)] for sf in steps]
-    total_weight = max(sum(weights), 1e-9)
+    # The seams, reach graph and checks after the tiles keep their share of
+    # the bar, so the time left read from it is not spent before them.
+    total_weight = max(sum(weights) + steps[-1].cells * rm.FINISH_SECONDS_PER_CELL, 1e-9)
     inputs: Optional[Dict[str, Any]] = None
     # What every step's tiles share whatever the world holds: the framing,
     # the rules, the seed and the extent. Each tile is then kept or built

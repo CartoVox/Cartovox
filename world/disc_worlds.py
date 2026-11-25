@@ -486,7 +486,7 @@ def plan(disc: Mapping[str, Any], room: Mapping[str, int]) -> Dict[str, Any]:
     """Each detail level's finest cell and estimate on this machine, and the
     globe's tier and build time, before there is a world."""
     from . import region_maps as rm
-    from .region_worlds import HOST_GRIDS, host_seconds
+    from .region_worlds import HOST_GRIDS, PEOPLES_SECONDS, host_seconds
     tier = host_tier(disc)
     globe_seconds = host_seconds(tier)
     rows, _cols = HOST_GRIDS[tier]
@@ -504,7 +504,7 @@ def plan(disc: Mapping[str, Any], room: Mapping[str, int]) -> Dict[str, Any]:
             "width": steps[-1].frame.w, "height": steps[-1].frame.h,
             "steps": [{"kind": sf.kind, "cell_km": round(sf.frame.cell_km, 4)} for sf in steps],
             "estimate": estimate,
-            "total_seconds": round(globe_seconds + estimate["seconds"], 1),
+            "total_seconds": round(globe_seconds + estimate["seconds"] + PEOPLES_SECONDS, 1),
         }
     says, band_says = climate_says(disc)
     return {"disc": dict(disc), "label": size_label(disc),

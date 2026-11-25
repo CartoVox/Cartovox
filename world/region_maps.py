@@ -102,7 +102,19 @@ OUTLINE_SAMPLES = 1024
 #: 966 m step, against 4.0 s and 16.1 MB; the first step as a continent's,
 #: docs/scientific-evidence/regions-r3-2026-10-29). A procedural step's
 #: surface is derived when read and adds nothing.
-SECONDS_PER_CELL = {"first": 5.1e-5, "simulated": 2.45e-5, "procedural": 7.2e-6}
+#: Measured again on 2026-11-25 on a 2,000 km disc at High (its first step's
+#: 16 tiles on 16 workers, its 527 m procedural step's 60 tiles on 17): the
+#: tiles had grown 2.6 times (the first step, with its water and surface)
+#: and 6.3 times (a procedural step) dearer than the October figures, so the
+#: Ultra disc's 852 procedural tiles were estimated at about a fifth of
+#: their time (docs/scientific-evidence/region-estimate-2026-11-25). A finer
+#: simulated step was not measured and takes the first step's growth.
+SECONDS_PER_CELL = {"first": 1.31e-4, "simulated": 6.3e-5, "procedural": 4.5e-5}
+#: After the tiles, the finest step's rivers are joined across its seams,
+#: its reach graph is traced and the level is checked, each once over the
+#: whole level in the build's own process: seconds per finest cell (1.7,
+#: 0.95 and 2.4 s on that disc's 15 million cells).
+FINISH_SECONDS_PER_CELL = 3.3e-7
 DISK_BYTES_PER_CELL = {"first": 78.0, "simulated": 76.0, "procedural": 2.2}
 PEAK_BYTES_PER_WORKER = {"first": 900 * 1024 ** 2, "simulated": 800 * 1024 ** 2}
 
@@ -817,9 +829,14 @@ def estimate(steps: Sequence[StepFrame], room: Mapping[str, int]) -> Dict[str, A
                    "message": (f"One tile worker needs about {_gb(peak)} of memory and "
                                f"{_gb(available)} is free now. Close other apps and try again.")}
     finest = steps[-1]
+    finish = finest.cells * FINISH_SECONDS_PER_CELL
+    seconds += finish
+    unlimited += finish
+    one_worker += finish
     return {"cells": finest.cells, "width": finest.frame.w, "height": finest.frame.h,
             "cell_km": round(finest.frame.cell_km, 6), "steps": rows,
             "workers": workers_used, "seconds": round(seconds, 1),
+            "finish_seconds": round(finish, 1),
             "seconds_unlimited": round(unlimited, 1), "memory_limited": limited is not None,
             "limited_workers": limited,
             "seconds_one_worker": round(one_worker, 1), "disk_bytes": int(disk),

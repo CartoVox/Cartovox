@@ -85,7 +85,7 @@ def test_disc_detail_uses_a_measured_host_and_budgets_the_actual_tile_steps(monk
     levels = [native["levels"][key] for key in rm.LEVEL_ORDER]
     standard, high, ultra = [level["estimate"] for level in levels]
     assert native["host"]["seconds"] == 15.02
-    assert [level["total_seconds"] for level in levels] == [48.1, 79.8, 205.1]
+    assert [level["total_seconds"] for level in levels] == [101.4, 186.5, 1035.3]
     assert high["peak_bytes"] == ultra["peak_bytes"] < standard["peak_bytes"]
     assert ultra["steps"][-1]["kind"] == "procedural"
     assert 1 < ultra["disk_bytes"] / high["disk_bytes"] < 2
@@ -95,6 +95,36 @@ def test_disc_detail_uses_a_measured_host_and_budgets_the_actual_tile_steps(monk
     assert fallback["host"]["seconds"] == 17.10
     for key in rm.LEVEL_ORDER:
         assert fallback["levels"][key]["estimate"] == native["levels"][key]["estimate"]
+
+
+def test_a_disc_estimate_counts_its_tiled_step_its_finish_and_its_peoples():
+    """A 2,000 km disc at Ultra said about 3 minutes on the reference Mac and
+    took far longer (about 23 on a tester's Windows machine): its 852-tile
+    procedural step was counted, but at tile costs measured a month and many
+    features before. Built at High on 2026-11-25 (16 workers, then 17): the
+    globe 20 s, the tiles 158 s, the peoples 10.6 s, 194 s in all
+    (docs/scientific-evidence/region-estimate-2026-11-25)."""
+    from world import transport_kernel
+    from world.region_worlds import PEOPLES_SECONDS
+    room = {"cpus": 18, "memory_available_bytes": 40 * 1024 ** 3,
+            "memory_total_bytes": 48 * 1024 ** 3}
+    original = transport_kernel.available
+    transport_kernel.available = lambda: True
+    try:
+        planned = dw.plan(dw.clean_disc({"size": "2000km"}), room)
+    finally:
+        transport_kernel.available = original
+    high, ultra = planned["levels"]["high"], planned["levels"]["ultra"]
+    assert abs(high["total_seconds"] - 194.0) / 194.0 < 0.2
+    # Every tile of the second step is in the time: the step's share grows
+    # with its tile count, and the finish and the peoples are counted.
+    tiled = ultra["estimate"]["steps"][-1]
+    assert tiled["kind"] == "procedural" and tiled["tiles"] == 852
+    assert tiled["seconds"] > 10 * high["estimate"]["steps"][-1]["seconds"]
+    assert ultra["estimate"]["finish_seconds"] > 0
+    assert ultra["total_seconds"] == round(planned["host"]["seconds"] + PEOPLES_SECONDS
+                                           + ultra["estimate"]["seconds"], 1)
+    assert 10 * 60 < ultra["total_seconds"] < 25 * 60
 
 
 def test_the_smallest_disc_s_memory_is_what_its_build_held():

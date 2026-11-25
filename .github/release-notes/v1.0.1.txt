@@ -10,6 +10,11 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   to its natural colours; a disc is shown whole and round. A flat world shows
   its relief, rain and biomes on its own rectangle.
 
+- The time a disc or region world says it will take before you build it is
+  closer to what it takes. It now counts what its tiles cost today, the
+  joining and checking after them, and settling its peoples. A 2,000 km disc
+  at Ultra said about 3 minutes on a fast Mac and now says about 17.
+
 ## Settings and the app
 
 - The window's title bar reads just "CartoVox" and its version, such as
