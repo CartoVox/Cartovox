@@ -151,7 +151,15 @@ const tiles=new WorkerPool(new URL('./city-tile-worker.js',import.meta.url),{nam
 const view=new CityView(node('city-view'),{pool:tiles,toolsHost:node('city-map-bar')});
 syncViewClearance=()=>{
  const panel=node('city-inspection-panel'),host=node('city-view');
- if(!panel||!host||panel.hidden){view.setRightClearance(0);return;}
+ if(!panel||!host)return view.setRightClearance(0);
+ if(panel.hidden){
+  // Put away, the panel leaves its handle on the map's right edge: the key, compass
+  // and title keep clear of it (on a phone it sat on the key or a long city name).
+  const tab=inspectReopen&&!inspectReopen.hidden?inspectReopen.getBoundingClientRect():null;
+  const h=host.getBoundingClientRect();
+  view.setRightClearance(tab&&tab.width>0?Math.max(0,h.right-tab.left)+8:0);
+  return;
+ }
  const p=panel.getBoundingClientRect(),h=host.getBoundingClientRect();
  const overlap=p.width>0&&p.height>0?Math.max(0,h.right-p.left):0;
  // A panel covering most of a narrow view lies over the map: the furniture keeps its own

@@ -49,8 +49,11 @@
  padding-bottom: var(--space-2); border-bottom: 1px solid var(--line);
 }
 .city-panel-head strong { font-size: var(--text-sm); font-weight: 600; color: var(--ink); }
+/* A drawer handle at the middle of the map's right edge: at the top it sat
+   on the title cartouche's long city names on a phone, and the key and
+   scale bar hold the bottom corners. */
 .city-inspect-reopen {
- grid-area: 2 / 1; z-index: 2; align-self: start; justify-self: end;
+ grid-area: 2 / 1; z-index: 2; align-self: center; justify-self: end;
  display: inline-flex; align-items: center; gap: var(--space-1);
  min-height: var(--control-h-sm); margin: var(--space-3) 0 var(--space-3) var(--space-3);
  padding: var(--space-1) var(--space-3); border: 1px solid var(--line); border-right: 0;
