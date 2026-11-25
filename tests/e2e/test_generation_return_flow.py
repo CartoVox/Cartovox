@@ -94,7 +94,7 @@ def test_build_footer_returns_to_the_same_generation_without_library(
     # the footer action. Navigation never starts a second generation request.
     atlas_page.open_workspace("home", "archive")
     expect(page.locator("#btn-dock-details")).to_be_visible()
-    page.wait_for_function("document.title.includes('17% The Glass Sea')")
+    assert page.title() == "CartoVox"
     page.locator("#btn-dock-details").click()
     expect(modal).to_be_visible()
     page.locator("#btn-work-elsewhere").click()

@@ -1552,39 +1552,7 @@
       metaCell.hidden = !text;
     }
 
-    /* The page's title, and in the desktop app the window's, name the open
-       world and the workspace ("Aldermere · World"), as an editor's title
-       bar names its document. The installed app adds its own name. */
-    let lastTitle = null;
-    function syncTitle() {
-      const mark = buildMark();
-      const job = doc.getElementById('generation-dock')?.dataset;
-      const generation = mark && job?.jobKind === 'generation' && job.jobWorldId;
-      const id = generation ? job.jobWorldId : activeWorld();
-      const world = worlds().find(row => row.id === id);
-      const name = world?.name || (generation ? job.jobWorldName || uiText('New world') : '');
-      const space = WORKSPACES[doc.body?.dataset?.activeWorkspace] || '';
-      // A build in the dock leads the title, so a tab or a window in the
-      // background says how far it has got, and a tick when it is done.
-      const base = [name, space ? uiText(space) : ''].filter(Boolean).join(' · ');
-      const label = mark && base ? `${mark} ${base}` : (mark || base);
-      if (label === lastTitle) return;
-      lastTitle = label;
-      doc.title = label ? `${label} — CartoVox` : 'CartoVox';
-      win.pywebview?.api?.set_window_title?.(label)?.catch?.(() => {});
-    }
-    function buildMark() {
-      if (!doc.body?.classList.contains('has-generation-dock')) return '';
-      const dock = doc.getElementById('generation-dock');
-      if (!dock || dock.hidden) return '';
-      if (dock.classList.contains('is-done')) return '✓';
-      if (doc.getElementById('dock-spinner')?.classList.contains('hidden')) return '';
-      const percent = Number(doc.getElementById('dock-progress-bar')?.parentElement?.getAttribute('aria-valuenow'));
-      return Number.isFinite(percent) ? `${Math.round(percent)}%` : '';
-    }
-
     function tick() {
-      syncTitle();
       syncChip();
       ensureAskBar();
       syncUnderline();
@@ -1602,7 +1570,7 @@
       tick();
       pollTimer = win.setInterval(tick, 1200);
       doc.addEventListener('click', event => {
-        if (event.target?.closest?.('.tab-btn, .workspace-btn')) win.requestAnimationFrame(() => { syncUnderline(); syncMeta(); syncTitle(); });
+        if (event.target?.closest?.('.tab-btn, .workspace-btn')) win.requestAnimationFrame(() => { syncUnderline(); syncMeta(); });
       });
       win.addEventListener('resize', () => syncUnderline());
       // The chip was named before the reader's language loaded: say it again

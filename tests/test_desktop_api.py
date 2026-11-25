@@ -318,12 +318,9 @@ def test_notes_inbox_native_picker_grants_only_selected_folder(tmp_path,monkeypa
     assert cancelled=={'ok':False,'cancelled':True}
 
 
-def test_the_window_title_takes_one_bounded_line_of_text(tmp_path):
+def test_the_window_title_stays_plain_cartovox(tmp_path):
+    from desktop import launcher
+
     api = DesktopApi(make_session(tmp_path))
-    assert api.set_window_title("Aldermere")["ok"] is False  # before the window exists
-    titles = []
-    api._set_title = titles.append
-    assert api.set_window_title("Aldermere\n · World")["ok"] is True
-    api.set_window_title("x" * 500)
-    api.set_window_title(None)
-    assert titles == ["Aldermere · World", "x" * 160, ""]
+    assert launcher.WINDOW_TITLE == "CartoVox"
+    assert not hasattr(api, "set_window_title")

@@ -132,6 +132,8 @@ def test_release_metadata_is_installer_safe():
 def test_windows_resource_uses_central_version(tmp_path, monkeypatch):
     monkeypatch.setattr("desktop.build.build.BUILD_ROOT", tmp_path)
     resource = write_windows_version_info().read_text(encoding="utf-8")
+    assert f"StringStruct('FileDescription', '{APP_DISPLAY_NAME}')" in resource
+    assert "CartoVox fantasy world generator" not in resource
     assert f"StringStruct('ProductVersion', '{APP_VERSION}')" in resource
     expected_file_version = ", ".join(APP_VERSION.split("."))
     assert f"filevers=({expected_file_version}, 0)" in resource

@@ -43,14 +43,14 @@ from desktop.licence_gate import (
     licence_html,
     record_acceptance,
 )
-from desktop.version import APP_VERSION, RELEASE_NAME
+from desktop.version import APP_DISPLAY_NAME, APP_VERSION, RELEASE_NAME
 from world import windows_safe
 
 
-APP_TITLE = "CartoVox"
-# The release name carries the product's own ("CartoVox 1.0"); the About
-# panel puts the name beside it, so it takes the number alone.
-WINDOW_TITLE = RELEASE_NAME
+APP_TITLE = APP_DISPLAY_NAME
+# The window title bar always reads "CartoVox"; the version stays in About,
+# Settings › Updates and the title-screen footer.
+WINDOW_TITLE = APP_DISPLAY_NAME
 RELEASE_NUMBER = RELEASE_NAME.removeprefix(APP_TITLE).strip() or RELEASE_NAME
 #: What ``main`` returns when the author pressed Try again on the startup
 #: problem page. The process relaunches itself only after ``main`` has
@@ -1028,9 +1028,6 @@ def main() -> int:
         if desktop_api._updates is not None:
             desktop_api._request_update_close = lambda: _close_with_saved_tracing(
                 window, session, updater=desktop_api._updates)
-        # The page names the open world in the title bar (atlas-command.js).
-        desktop_api._set_title = lambda text: window.set_title(
-            f"{text} — {WINDOW_TITLE}" if text else WINDOW_TITLE)
         def app_closed():
             if trail is not None:
                 trail.closed()

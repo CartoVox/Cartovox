@@ -764,6 +764,7 @@ RENAMED: dict[str, tuple[str, str]] = {
 #: scripts/build_feature_surface.py instead (the release gate counts them);
 #: both are honoured everywhere.
 RETIRED: dict[str, str] = {
+    'set_window_title': "1.0.1: the window title bar always reads 'CartoVox' with no world name, section, build progress or version appended; build progress stays inside the app.",
     'POST /api/usage': "1.0 keeps work and diagnostics on the computer. The anonymous reporting route was removed.",
     'id:settings-usage-report-on': "1.0 removed the anonymous reporting preference.",
     'id:btn-settings-usage-report-reset': "1.0 removed the anonymous reporting identifier and its reset control.",

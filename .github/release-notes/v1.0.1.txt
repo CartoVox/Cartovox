@@ -2,6 +2,12 @@ CartoVox 1.0.1 — in development
 
 CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
 
+## Settings and the app
+
+- The window's title bar, the Task Manager entry and the app's name read
+  just "CartoVox", with no world name, workspace, build progress or version.
+  The version is in About, Settings › Updates and the title-screen footer.
+
 ## Cities
 
 - Ground you draw in the city builder is now what Generate city plans, even

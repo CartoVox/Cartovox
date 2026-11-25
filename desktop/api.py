@@ -103,8 +103,6 @@ class DesktopApi:
         self._updates = (DesktopUpdates(session.app_data_dir, idle=self._update_idle)
                          if getattr(sys, "frozen", False) and platform_asset() else None)
         self._updates_started = False
-        # The window's set_title, handed over with it; private for the same reason.
-        self._set_title: Optional[Callable[[str], object]] = None
         # Project files the system asked the app to open, waiting for the page.
         self._opened: Optional[OpenedFiles] = None
         # The menu bar's own update (desktop/launcher.py DesktopShell), if any.
@@ -295,18 +293,6 @@ class DesktopApi:
         if self._close_window is None:
             return {"ok": False, "error": "This window cannot be closed from here."}
         self._close_window()
-        return {"ok": True}
-
-    def set_window_title(self, title: str) -> dict:
-        """Name the open world and workspace in the title bar, as the page's
-        own title does in a browser tab ("Aldermere · World — CartoVox").
-
-        Only text crosses, one line and at most 160 characters; the window
-        draws it on its own thread, so the bridge never waits.
-        """
-        if self._set_title is None:
-            return {"ok": False, "error": "This window has no title to set."}
-        self._set_title(" ".join(str(title or "").split())[:160])
         return {"ok": True}
 
     def menu_labels(self) -> dict:

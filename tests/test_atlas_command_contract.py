@@ -280,28 +280,34 @@ def test_typed_words_can_be_looked_for_in_app_settings(palette):
     palette.wait_for_function("window.__found === 'gpu acceleration'")
 
 
-def test_the_title_names_the_open_world_and_workspace(palette):
+def test_the_title_stays_plain_cartovox_across_worlds_and_workspaces(palette):
     palette.evaluate("""() => {
+      document.title = 'CartoVox';
       document.body.dataset.activeWorkspace = 'write';
       window.__titles = [];
       window.pywebview = {api: {set_window_title: text => { window.__titles.push(text); return Promise.resolve(); }}};
       state.activeWorldId = 'two';
+      document.querySelector('.workspace-btn')?.click();
     }""")
-    palette.wait_for_function("document.title === 'Relief · Write — CartoVox'", timeout=5000)
-    assert palette.evaluate('window.__titles.at(-1)') == 'Relief · Write'
+    palette.wait_for_timeout(1400)
+    assert palette.title() == 'CartoVox'
+    assert palette.evaluate('window.__titles') == []
 
 
-def test_a_running_build_leads_the_title(palette):
+def test_a_running_build_keeps_the_title_plain_cartovox(palette):
     palette.evaluate("""() => {
+      document.title = 'CartoVox';
       document.body.dataset.activeWorkspace = 'world';
       state.activeWorldId = 'two';
       document.body.classList.add('has-generation-dock');
       document.body.insertAdjacentHTML('beforeend', '<div id="generation-dock"><span id="dock-spinner"></span>'
         + '<div aria-valuenow="62"><span id="dock-progress-bar"></span></div></div>');
     }""")
-    palette.wait_for_function("document.title === '62% Relief · World — CartoVox'", timeout=5000)
+    palette.wait_for_timeout(1400)
+    assert palette.title() == 'CartoVox'
     palette.evaluate("document.getElementById('generation-dock').classList.add('is-done')")
-    palette.wait_for_function("document.title === '✓ Relief · World — CartoVox'", timeout=5000)
+    palette.wait_for_timeout(1400)
+    assert palette.title() == 'CartoVox'
 
 
 def _ask_page(browser, width=1440):

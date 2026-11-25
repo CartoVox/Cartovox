@@ -238,7 +238,7 @@ VSVersionInfo(
   kids=[
     StringFileInfo([StringTable('040904B0', [
       StringStruct('CompanyName', 'CartoVox Project'),
-      StringStruct('FileDescription', 'CartoVox fantasy world generator'),
+      StringStruct('FileDescription', '{APP_DISPLAY_NAME}'),
       StringStruct('FileVersion', '{APP_VERSION}'),
       StringStruct('InternalName', '{APP_DISPLAY_NAME}'),
       StringStruct('OriginalFilename', '{APP_DISPLAY_NAME}.exe'),
