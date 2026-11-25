@@ -19,7 +19,13 @@ from desktop.update_install import _unpack_app, windows_handoff
 from desktop.update_manifest import (
     ASSET_SUFFIXES, MANIFEST_URL, ReleaseSource, UpdateError, download, verify_frozen_crypto, verify_manifest,
 )
-from desktop.version import APP_BUNDLE_ID
+from desktop.version import APP_BUNDLE_ID, APP_VERSION, version_tuple
+
+# The announced release is always the one after the running app's, so the
+# tests keep offering an update whatever version main carries; the version
+# bump to 1.0.1 left them announcing the running version, which is no update.
+_major, _minor, _patch = version_tuple(APP_VERSION)
+NEXT_VERSION = f"{_major}.{_minor}.{_patch + 1}"
 
 
 @pytest.fixture
@@ -31,19 +37,19 @@ def announcement(tmp_path):
         files[platform] = file
     key = Ed25519PrivateKey.generate()
     source = ReleaseSource()
-    wire = sign_release("1.0.1", "1.0.0", "2026-11-21", files, key, source)
+    wire = sign_release(NEXT_VERSION, APP_VERSION, "2026-11-21", files, key, source)
     return source, wire, key.public_key().public_bytes_raw(), files
 
 
 def test_manifest_signature_binds_version_and_every_asset(announcement):
     source, wire, key, files = announcement
     release = verify_manifest(wire, source, key)
-    assert release.version == "1.0.1"
-    assert release.minimum_version == "1.0.0"
+    assert release.version == NEXT_VERSION
+    assert release.minimum_version == APP_VERSION
     for platform, file in files.items():
         asset = release.assets[platform]
         assert asset.name == file.name
-        assert asset.url.endswith(f"/download/v1.0.1/{file.name}")
+        assert asset.url.endswith(f"/download/v{NEXT_VERSION}/{file.name}")
         assert asset.size == file.stat().st_size
     altered = json.loads(wire)
     altered["release"]["assets"]["windows-x64"]["size"] += 1
@@ -165,7 +171,7 @@ def test_auto_preference_daily_limit_skip_and_missing_connection(tmp_path, monke
     assert reads == []
     updater.set_automatic(True)
     updater.check()
-    assert wait_for_phase(updater, "offer")["version"] == "1.0.1"
+    assert wait_for_phase(updater, "offer")["version"] == NEXT_VERSION
     updater.dismiss(skip=True)
     updater = updates.DesktopUpdates(tmp_path, idle=lambda: True, asset_key="windows-x64")
     assert updater.check()["phase"] == "idle"
