@@ -102,6 +102,12 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
 - Islands in drawn or filled water no longer show a pale streak of shore
   running from the island out to the open water.
 
+- A town generated on a small island you drew or filled now fills the land it
+  has. Before, a small island often got no town at all: 1,000 people on an
+  island 1 km across, or 3,000 on one 800 m across, came out as an empty map.
+  When an island truly is too small for the people asked for, the builder
+  places as many as fit and says how many; if no one fits, it says so.
+
 ## Speed and memory
 
 - A build's Details say where its memory is: the helper processes a big

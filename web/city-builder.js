@@ -682,7 +682,9 @@ async function generate(recipe,{site=null,terrain=null,sketch=null,notice=null}=
    // A town planned whole stops near its number rather than stretching its plan to hit
    // it exactly; when it stops well short, say so, so the author knows to ask again.
    const {placed,target}=doc.header.population,seconds=decimalText((doc.report.timings_ms.total/1000).toFixed(2));
-   status(notice||(placed<target*.97
+   // A plan with no one in it says why rather than reading as a finished town.
+   status(notice||(placed<1?t('There was no room for houses on this ground, so no one was placed. Draw more land or ask for fewer people.')
+    :placed<target*.97
     ?t('Planned {people} of the {asked} people asked for in {seconds} s. Save the city to keep it.',{people:number(placed),asked:number(target),seconds})
     :t('Planned {people} people in {seconds} s. Save the city to keep it.',{people:number(placed),seconds})));
   }finally{clearTimeout(timer);}

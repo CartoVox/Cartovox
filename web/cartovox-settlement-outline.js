@@ -168,7 +168,46 @@ export function grownRing(ring,{grow,cell=2,window=Infinity}){
  let grid=new Uint8Array(cols*rows);
  fillRing(grid,cols,rows,x0,y0,cell,ring);
  grid=morph(grid,cols,rows,Math.max(1,Math.round(grow/cell)),true);
- return traceAll(grid,cols,rows,x0,y0,cell,cell*.6)[0]||null;
+ const outer=traceAll(grid,cols,rows,x0,y0,cell,cell*.6)[0]||null;
+ return outer&&keyholed(outer,grid,cols,rows,x0,y0,cell);
+}
+
+/* Dry ground the grown water closes round and does not cover (an island, its shore
+   grown in by the quay's margin): pockets of at least this many square metres. */
+const GROWN_ISLAND_MIN_M2=2000;
+
+/* `outer` (a grown ring's traced outline) with each island the grown grid closes round
+   cut back out of it as a keyhole: in along a zero-width slit, round the island, and
+   back, so the point-in-ring test leaves it dry. The outline alone covered its islands:
+   a town on a small drawn island stood wholly in its sea's quay margin and placed no one. */
+function keyholed(outer,grid,cols,rows,x0,y0,cell){
+ // Empty cells the sheet's edge cannot reach without crossing water are islands.
+ const open=new Uint8Array(grid.length),stack=[];
+ const reach=i=>{if(!grid[i]&&!open[i]){open[i]=1;stack.push(i);}};
+ for(let x=0;x<cols;x++){reach(x);reach((rows-1)*cols+x);}
+ for(let y=0;y<rows;y++){reach(y*cols);reach(y*cols+cols-1);}
+ while(stack.length){
+  const i=stack.pop(),x=i%cols,y=(i-x)/cols;
+  if(x>0)reach(i-1);
+  if(x<cols-1)reach(i+1);
+  if(y>0)reach(i-cols);
+  if(y<rows-1)reach(i+cols);
+ }
+ const island=new Uint8Array(grid.length);
+ let any=false;
+ for(let i=0;i<grid.length;i++)if(!grid[i]&&!open[i]){island[i]=1;any=true;}
+ if(!any)return outer;
+ const holes=traceAll(island,cols,rows,x0,y0,cell,cell*.6).filter(ring=>Math.abs(ringArea(ring))>=GROWN_ISLAND_MIN_M2);
+ let ring=outer;
+ for(const hole of holes){
+  let best=Infinity,bi=0,bj=0;
+  for(let a=0;a<ring.length;a++)for(let b=0;b<hole.length;b++){
+   const d=(ring[a][0]-hole[b][0])**2+(ring[a][1]-hole[b][1])**2;
+   if(d<best){best=d;bi=a;bj=b;}
+  }
+  ring=[...ring.slice(0,bi+1),...hole.slice(bj),...hole.slice(0,bj+1),...ring.slice(bi)];
+ }
+ return ring;
 }
 
 /**
