@@ -318,7 +318,7 @@
     // author's own grayscale image, set down on a square round one centre.
     stamp: {
       name: 'Stamp', kind: 'shape', controls: ['radius', 'intensity', 'strength', 'hardness', 'stamp'],
-      description: 'Sets down a whole landform at once: a volcano, a caldera, a crater, a mesa, a butte, a fjord, a rift valley, an atoll, a meteor scar, a ridge spur, a dune field or a cirque, or your own grayscale image, where white is the full height and black none. Blend says how it meets the ground: added to it, raised or lowered to its surface, replacing it, or only its raising or cutting part.',
+      description: 'Sets down a whole landform at once, from volcanoes, tepuis and canyons to cenotes, sea stacks, drumlins and salt flats, or your own grayscale image, where white is the full height and black none. A cenote, a maar or a crater lake holds water when the rain allows. Blend says how it meets the ground: added to it, raised or lowered to its surface, replacing it, or only its raising or cutting part.',
       instruction: 'Click to set it down, or hold and drag out its size and turn, then move up or down for its height. It shows on the map at once.',
       intensityLabel: 'Height',
       defaults: { intensity: 1500, strength: 1, hardness: 0.8 },
@@ -602,8 +602,106 @@
   /* Heightmap stamps (world/sculpt_stamp.py): the built-in shapes and the
      blends, in the order the Sculptor lists them. */
   const STAMP_SHAPES = Object.freeze(['volcano', 'caldera', 'crater', 'mesa', 'butte', 'fjord',
-    'rift', 'atoll', 'meteor_scar', 'ridge_spur', 'dune_field', 'cirque']);
+    'rift', 'atoll', 'meteor_scar', 'ridge_spur', 'dune_field', 'cirque',
+    'cenote', 'sinkhole_field', 'blue_hole', 'karst_towers', 'tepui', 'inselberg', 'canyon',
+    'badlands', 'sea_stacks', 'tombolo', 'maar', 'cinder_cone', 'drumlins', 'esker',
+    'moraine', 'salt_flat', 'crater_lake']);
   const STAMP_BLENDS = Object.freeze(['add', 'raise', 'lower', 'replace', 'max', 'min']);
+
+  /* Each shape's name and one-line note in the Sculptor's list, and the
+     size (radius, km) and height (m) such a landform usually has: choosing
+     a shape brings the Height into its range, and on a continent or region
+     map, whose cells are fine enough to show it true, the Size too. */
+  const STAMP_SHAPE_INFO = Object.freeze({
+    volcano: { label: 'Volcano', note: 'A cone of lava and ash rising to a summit crater.',
+      sizeKm: [3, 40], heightM: [500, 4500] },
+    caldera: { label: 'Caldera', note: 'A broad volcano whose summit collapsed into a wide, flat-floored bowl.',
+      sizeKm: [5, 50], heightM: [500, 3000] },
+    crater_lake: { label: 'Crater lake', note: 'A volcano whose summit fell in; its deep bowl holds a lake.',
+      sizeKm: [2, 15], heightM: [500, 2500] },
+    cinder_cone: { label: 'Cinder cone', note: 'A small, steep cone of loose cinders with a crater on top.',
+      sizeKm: [0.3, 2], heightM: [100, 400] },
+    maar: { label: 'Maar', note: 'A broad, shallow explosion crater sunk below the plain, usually holding a lake.',
+      sizeKm: [0.3, 2], heightM: [50, 300] },
+    crater: { label: 'Crater', note: 'An impact bowl with a raised rim.',
+      sizeKm: [1, 100], heightM: [200, 4000] },
+    meteor_scar: { label: 'Meteor scar', note: 'A long, rimmed gouge left by a grazing strike.',
+      sizeKm: [5, 200], heightM: [200, 3000] },
+    mesa: { label: 'Mesa', note: 'A broad, flat-topped hill with steep sides.',
+      sizeKm: [2, 30], heightM: [150, 800] },
+    tepui: { label: 'Tepui', note: 'A sheer-walled table mountain, far taller and steeper than a mesa.',
+      sizeKm: [3, 30], heightM: [800, 2500] },
+    butte: { label: 'Butte', note: 'A narrow rock tower over an apron of fallen stone.',
+      sizeKm: [0.3, 3], heightM: [100, 500] },
+    inselberg: { label: 'Inselberg', note: 'A lone, smooth rock dome rising abruptly from a plain.',
+      sizeKm: [0.5, 5], heightM: [100, 600] },
+    ridge_spur: { label: 'Ridge spur', note: 'A ridge narrowing and falling away from its foot to its tip.',
+      sizeKm: [5, 60], heightM: [300, 2500] },
+    rift: { label: 'Rift valley', note: 'A sunken valley floor between raised shoulders.',
+      sizeKm: [30, 400], heightM: [500, 3000] },
+    canyon: { label: 'Canyon', note: 'A deep, narrow, steep-walled gorge along the stamp; turn it to aim it.',
+      sizeKm: [10, 200], heightM: [300, 1800] },
+    cenote: { label: 'Cenote', note: 'A round, sheer-walled sinkhole open to the water table: a natural well.',
+      sizeKm: [0.03, 0.5], heightM: [20, 120] },
+    sinkhole_field: { label: 'Sinkhole field', note: 'Small collapse pits scattered over a flat limestone plain.',
+      sizeKm: [1, 20], heightM: [20, 150] },
+    karst_towers: { label: 'Karst towers', note: 'A field of steep, lone limestone towers, as in Guilin or Ha Long Bay.',
+      sizeKm: [2, 30], heightM: [100, 400] },
+    fjord: { label: 'Fjord trough', note: 'A deep, U-shaped glacial trough along the stamp, for the sea to fill.',
+      sizeKm: [10, 120], heightM: [300, 1500] },
+    atoll: { label: 'Atoll ring', note: 'A ring of reef round a shallow lagoon.',
+      sizeKm: [3, 40], heightM: [100, 2000] },
+    blue_hole: { label: 'Blue hole', note: 'A deep, round shaft in a shallow sea bank, ringed by reef.',
+      sizeKm: [0.1, 1], heightM: [80, 300] },
+    sea_stacks: { label: 'Sea stacks', note: 'Steep rock pillars off the shore; turn the stamp so its top faces the sea.',
+      sizeKm: [0.2, 3], heightM: [60, 300] },
+    tombolo: { label: 'Tombolo', note: 'A small island (top) joined to the shore (bottom) by a narrow sand bar.',
+      sizeKm: [0.5, 10], heightM: [30, 300] },
+    cirque: { label: 'Glacial cirque', note: 'An armchair-shaped hollow a glacier carved, open downhill.',
+      sizeKm: [0.5, 3], heightM: [200, 800] },
+    drumlins: { label: 'Drumlins', note: 'Streamlined oval hills, all aligned the way the ice flowed.',
+      sizeKm: [3, 40], heightM: [15, 60] },
+    esker: { label: 'Esker', note: 'A long, low, winding ridge of gravel left by a river under the ice.',
+      sizeKm: [5, 100], heightM: [10, 50] },
+    moraine: { label: 'Moraine', note: 'A curved ridge of glacial debris round the hollow the ice left.',
+      sizeKm: [2, 30], heightM: [30, 200] },
+    dune_field: { label: 'Dune field', note: 'Rows of sand dunes, gentle upwind and steep in the lee.',
+      sizeKm: [10, 300], heightM: [20, 300] },
+    badlands: { label: 'Badlands', note: 'Soft ground cut into tight, sharp ridges and gullies.',
+      sizeKm: [2, 40], heightM: [30, 200] },
+    salt_flat: { label: 'Salt flat', note: 'A dead-flat, slightly lowered pan; Lower to keeps its floor perfectly level.',
+      sizeKm: [10, 150], heightM: [10, 40] },
+  });
+  /* The Sculptor's list, grouped as a map-maker looks for a landform. */
+  const STAMP_GROUPS = Object.freeze([
+    { label: 'Volcanic', shapes: ['volcano', 'caldera', 'crater_lake', 'cinder_cone', 'maar'] },
+    { label: 'Impacts', shapes: ['crater', 'meteor_scar'] },
+    { label: 'Mountains and valleys',
+      shapes: ['mesa', 'tepui', 'butte', 'inselberg', 'ridge_spur', 'rift', 'canyon'] },
+    { label: 'Karst and caves', shapes: ['cenote', 'sinkhole_field', 'karst_towers'] },
+    { label: 'Coast and sea', shapes: ['fjord', 'atoll', 'blue_hole', 'sea_stacks', 'tombolo'] },
+    { label: 'Ice', shapes: ['cirque', 'drumlins', 'esker', 'moraine'] },
+    { label: 'Desert and dry land', shapes: ['dune_field', 'badlands', 'salt_flat'] },
+  ]);
+
+  /** The Sculptor's stamp list as <optgroup>s of <option>s, in the reader's
+      language (`say`), each option's note its hover text. */
+  function stampOptionsMarkup(say, escape) {
+    return STAMP_GROUPS.map(group => `<optgroup label="${escape(say(group.label))}">${
+      group.shapes.map(id => `<option value="${id}" title="${escape(say(STAMP_SHAPE_INFO[id].note))}">${
+        escape(say(STAMP_SHAPE_INFO[id].label))}</option>`).join('')}</optgroup>`).join('');
+  }
+
+  /** A height (m) and a size (radius, km) brought into the shape's usual
+      range; `fitSize` false keeps the size (the World map's cells are too
+      coarse to show most landforms at their true size). */
+  function stampUsualSettings(shape, heightM, sizeKm, fitSize = true) {
+    const info = STAMP_SHAPE_INFO[shape];
+    if (!info) return { heightM, sizeKm };
+    const within = (value, [low, high]) => Math.max(low, Math.min(high, Number(value)));
+    return { heightM: within(Math.abs(Number(heightM)) || info.heightM[0], info.heightM),
+      sizeKm: fitSize ? within(Number(sizeKm) || info.sizeKm[0], info.sizeKm) : sizeKm };
+  }
 
   function isStamp(operation) {
     return operation?.mode === 'stroke' && operation?.tool === 'stamp';
@@ -1264,6 +1362,10 @@
     isCrater,
     craterRimKm,
     STAMP_SHAPES,
+    STAMP_SHAPE_INFO,
+    STAMP_GROUPS,
+    stampOptionsMarkup,
+    stampUsualSettings,
     STAMP_BLENDS,
     STAMP_IMAGE_SIDE,
     isStamp,

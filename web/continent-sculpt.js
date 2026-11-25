@@ -84,14 +84,9 @@
      are shapes of the ground; a wall, a river and a built island are one
      named thing each. */
   const MIRRORED_DRAWINGS = Object.freeze(['range', 'island']);
-  /* The stamp's shapes and blends (world/sculpt_stamp.py), as the World
-     map's Sculptor names them. */
-  const STAMP_SHAPES = Object.freeze([
-    ['volcano', 'Volcano'], ['caldera', 'Caldera'], ['crater', 'Crater'], ['mesa', 'Mesa'],
-    ['butte', 'Butte'], ['fjord', 'Fjord trough'], ['rift', 'Rift valley'],
-    ['atoll', 'Atoll ring'], ['meteor_scar', 'Meteor scar'], ['ridge_spur', 'Ridge spur'],
-    ['dune_field', 'Dune field'], ['cirque', 'Glacial cirque'], ['image', 'Your image'],
-  ]);
+  /* The stamp's blends (world/sculpt_stamp.py), as the World map's
+     Sculptor names them; its landforms are the World map's list
+     (web/sculpt-preview.js STAMP_GROUPS). */
   const STAMP_BLENDS = Object.freeze([
     ['add', 'Add'], ['raise', 'Raise to'], ['lower', 'Lower to'], ['replace', 'Replace'],
     ['max', 'Max (raise only)'], ['min', 'Min (cut only)'],
@@ -638,8 +633,11 @@
           <label class="sculpt-inline-check" id="continent-sculpt-lake-field" hidden>
             <input type="checkbox" id="continent-sculpt-keep-lake" checked> <span>${escapeHtml(t('Keep a lake'))}</span></label>
           <label class="continent-field" id="continent-sculpt-stamp-field" hidden><span>${escapeHtml(t('Shape'))}</span>
-            <select id="continent-sculpt-stamp-shape">${STAMP_SHAPES.map(([id, label]) =>
-              `<option value="${id}">${escapeHtml(t(label))}</option>`).join('')}</select></label>
+            <select id="continent-sculpt-stamp-shape">${
+              globalThis.AtlasSculptPreview?.stampOptionsMarkup?.(t, escapeHtml) || ''}<option value="image">${
+              escapeHtml(t('Your image'))}</option></select></label>
+          <output class="continent-sculpt-note" id="continent-sculpt-stamp-note"
+                  for="continent-sculpt-stamp-shape" aria-live="polite" hidden></output>
           <div class="continent-field" id="continent-sculpt-stamp-image-field" hidden>
             <button type="button" class="btn btn-ghost btn-sm" data-sculpt-action="stamp-image"
                     title="${escapeHtml(t('A grayscale PNG or other image: white is the full height, black none. A large image is reduced to 128 pixels a side.'))}">${escapeHtml(t('Choose an image'))}</button>
@@ -847,6 +845,12 @@
       for (const id of ['stamp', 'stamp-image', 'stamp-blend', 'stamp-turn', 'stamp-hardness', 'stamp-dig']) {
         el(`continent-sculpt-${id}-field`).hidden = !spec?.stamp;
       }
+      // The chosen landform's note and the size it usually has.
+      const stampInfo = globalThis.AtlasSculptPreview?.STAMP_SHAPE_INFO?.[settings.stampShape];
+      const stampNote = el('continent-sculpt-stamp-note');
+      stampNote.hidden = !spec?.stamp || !stampInfo;
+      stampNote.textContent = stampInfo ? `${t(stampInfo.note)} ${t('Usually {low} to {high} across.', {
+        low: cellText(2 * stampInfo.sizeKm[0]), high: cellText(2 * stampInfo.sizeKm[1]) })}` : '';
       el('continent-sculpt-stamp-shape').querySelector('option[value="image"]').disabled = !settings.stampImage;
       el('continent-sculpt-stamp-shape').value = settings.stampShape;
       el('continent-sculpt-stamp-blend').value = settings.stampBlend;
@@ -971,7 +975,19 @@
         return;
       }
       if (id === 'continent-sculpt-keep-lake') { settings.keepLake = event.target.checked; return; }
-      if (id === 'continent-sculpt-stamp-shape') { settings.stampShape = event.target.value; return; }
+      if (id === 'continent-sculpt-stamp-shape') {
+        // A landform chosen brings the Height and Size into its usual
+        // range; this map's cells are fine enough to show it true.
+        settings.stampShape = event.target.value;
+        const usual = globalThis.AtlasSculptPreview?.stampUsualSettings?.(
+          settings.stampShape, settings.height, settings.size);
+        if (usual) {
+          settings.height = clamp(usual.heightM, 1, 6000);
+          settings.size = clamp(usual.sizeKm, minRadius(current()), MAX_RADIUS_KM);
+        }
+        sync();
+        return;
+      }
       if (id === 'continent-sculpt-stamp-blend') { settings.stampBlend = event.target.value; return; }
       if (id === 'continent-sculpt-stamp-dig') { settings.stampDig = event.target.checked; return; }
       if (id === 'continent-sculpt-stamp-file') {

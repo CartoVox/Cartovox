@@ -3714,21 +3714,12 @@
                       <label class="slider" data-sculpt-control="stamp" hidden>
                         <span title="The landform the stamp sets down, or your own image" data-i18n="Shape" data-i18n-attrs="title">Shape</span>
                         <select id="editor-stamp-shape">
-                          <option value="volcano" data-i18n="Volcano">Volcano</option>
-                          <option value="caldera" data-i18n="Caldera">Caldera</option>
-                          <option value="crater" data-i18n="Crater">Crater</option>
-                          <option value="mesa" data-i18n="Mesa">Mesa</option>
-                          <option value="butte" data-i18n="Butte">Butte</option>
-                          <option value="fjord" data-i18n="Fjord trough">Fjord trough</option>
-                          <option value="rift" data-i18n="Rift valley">Rift valley</option>
-                          <option value="atoll" data-i18n="Atoll ring">Atoll ring</option>
-                          <option value="meteor_scar" data-i18n="Meteor scar">Meteor scar</option>
-                          <option value="ridge_spur" data-i18n="Ridge spur">Ridge spur</option>
-                          <option value="dune_field" data-i18n="Dune field">Dune field</option>
-                          <option value="cirque" data-i18n="Glacial cirque">Glacial cirque</option>
+                          <!-- The landforms, grouped, are written in by editor.js
+                               (web/sculpt-preview.js STAMP_GROUPS). -->
                           <option value="image" id="editor-stamp-shape-image" disabled data-i18n="Your image">Your image</option>
                         </select>
                       </label>
+                      <output class="sculpt-stamp-note" id="editor-stamp-shape-note" for="editor-stamp-shape" data-sculpt-control="stamp" aria-live="polite" hidden></output>
                       <div class="slider sculpt-stamp-image" data-sculpt-control="stamp" hidden>
                         <button type="button" class="btn btn-ghost btn-sm" id="editor-stamp-image-choose" title="A grayscale PNG or other image: white is the full height, black none. A large image is reduced to 128 pixels a side." data-i18n="Choose an image" data-i18n-attrs="title">Choose an image</button>
                         <input type="file" id="editor-stamp-image-file" accept="image/png,image/*" hidden>

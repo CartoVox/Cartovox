@@ -15,6 +15,20 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   joining and checking after them, and settling its peoples. A 2,000 km disc
   at Ultra said about 3 minutes on a fast Mac and now says about 17.
 
+## Editing a built world
+
+- The Sculptor's Stamp has seventeen more landforms: a cenote, a sinkhole
+  field, a blue hole, karst towers, a tepui, an inselberg, a canyon,
+  badlands, sea stacks, a tombolo, a maar, a cinder cone, drumlins, an
+  esker, a moraine, a salt flat and a crater lake. The list is grouped
+  (Volcanic, Impacts, Mountains and valleys, Karst and caves, Coast and sea,
+  Ice, Desert and dry land), and the landform you choose is described under
+  it with the size it usually has. Choosing one sets the Height to suit it,
+  and on a continent or region map the Size too. A stamped cenote, maar or
+  crater lake keeps its bowl through the rebuild, so the rain can fill it.
+  Every new landform works on the World map, continent maps and region
+  maps alike.
+
 ## Settings and the app
 
 - The window's title bar reads just "CartoVox" and its version, such as

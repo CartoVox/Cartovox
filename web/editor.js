@@ -19,12 +19,8 @@ function keepButtonText(feature) {
     : feature?.type === 'lake' ? editorText('Keep its basin') : editorText('Keep in place');
 }
 
-/* The stamp's shapes and blends in the Edits list (world/sculpt_stamp.py). */
-const STAMP_SHAPE_NAMES = Object.freeze({
-  volcano: 'Volcano', caldera: 'Caldera', crater: 'Crater', mesa: 'Mesa', butte: 'Butte',
-  fjord: 'Fjord trough', rift: 'Rift valley', atoll: 'Atoll ring', meteor_scar: 'Meteor scar',
-  ridge_spur: 'Ridge spur', dune_field: 'Dune field', cirque: 'Glacial cirque',
-});
+/* The stamp's blends in the Edits list (world/sculpt_stamp.py); its shapes'
+   names are web/sculpt-preview.js STAMP_SHAPE_INFO's. */
 const STAMP_BLEND_NAMES = Object.freeze({
   add: 'Add', raise: 'Raise to', lower: 'Lower to', replace: 'Replace',
   max: 'Max (raise only)', min: 'Min (cut only)',
@@ -623,13 +619,24 @@ class MapEditor {
     this.listen(document.getElementById('editor-crater-history-stamp'), 'click',
       () => this.stampHistoryCrater());
     // A heightmap stamp's shape, blend, turn and image (world/sculpt_stamp.py).
+    this.renderStampShapes();
+    this.listen(window, 'atlas:interface-language-changed', () => this.renderStampShapes());
     const stampTurn = document.getElementById('editor-stamp-turn');
     const stampChanged = () => {
       this.setStampTurnDeg(stampTurn?.value);
       this.updateToolControls();
       this.refreshImmediatePreview();
     };
-    ['editor-stamp-shape', 'editor-stamp-blend', 'editor-stamp-invert'].forEach(id =>
+    // A landform chosen brings the Height into its usual range; the World
+    // map's Size stays the author's, its cells being too coarse for most
+    // landforms' true size.
+    this.listen(document.getElementById('editor-stamp-shape'), 'change', event => {
+      const usual = window.AtlasSculptPreview?.stampUsualSettings?.(
+        event.target.value, this.brushIntensityM, this.brushRadiusKm, false);
+      if (usual) this.setBrushIntensityM(usual.heightM, { quiet: true });
+      stampChanged();
+    });
+    ['editor-stamp-blend', 'editor-stamp-invert'].forEach(id =>
       this.listen(document.getElementById(id), 'change', stampChanged));
     this.listen(stampTurn, 'input', stampChanged);
     this.listen(document.getElementById('editor-stamp-image-choose'), 'click', () => {
@@ -1444,6 +1451,7 @@ class MapEditor {
     if (controls.has('crater')) this.loadCraterHistory();
     const imageOption = document.querySelector('#editor-stamp-shape option[value="image"]');
     if (imageOption) imageOption.disabled = !this.stampImage;
+    if (controls.has('stamp')) this.renderStampNote();
     const autoTarget = document.getElementById('editor-target-auto')
       ?.closest('.sculpt-inline-check');
     if (autoTarget) autoTarget.hidden = this.activeTool !== 'flatten';
@@ -1637,6 +1645,39 @@ class MapEditor {
       depthShare: Number.isFinite(share) ? share / 100 : 0.3,
       keepLake: document.getElementById('editor-crater-keep-lake')?.checked !== false,
     };
+  }
+
+  /** The stamp's landforms, grouped, written into its list in the reader's
+      language before the author's own image (web/sculpt-preview.js
+      STAMP_GROUPS); the choice is kept. */
+  renderStampShapes() {
+    const select = document.getElementById('editor-stamp-shape');
+    const preview = window.AtlasSculptPreview;
+    if (!select || !preview?.stampOptionsMarkup) return;
+    const chosen = select.value || 'volcano';
+    select.querySelectorAll('optgroup').forEach(group => group.remove());
+    const markup = preview.stampOptionsMarkup(key => editorText(key), editorEscapeHtml);
+    const image = document.getElementById('editor-stamp-shape-image');
+    if (image) image.insertAdjacentHTML('beforebegin', markup);
+    else select.insertAdjacentHTML('beforeend', markup);
+    select.value = chosen;
+    if (!select.value) select.value = 'volcano';
+    this.renderStampNote();
+  }
+
+  /** The chosen landform's note and the size it usually has, under the list. */
+  renderStampNote() {
+    const note = document.getElementById('editor-stamp-shape-note');
+    const shape = document.getElementById('editor-stamp-shape')?.value;
+    const info = window.AtlasSculptPreview?.STAMP_SHAPE_INFO?.[shape];
+    if (!note) return;
+    if (!info) {
+      note.textContent = '';
+      return;
+    }
+    const across = km => editorDisplayUnit('distance-km', 2 * km, 2 * km < 1 ? 2 : 2 * km < 10 ? 1 : 0);
+    note.textContent = `${editorText(info.note)} ${editorText('Usually {low} to {high} across.', {
+      low: across(info.sizeKm[0]), high: across(info.sizeKm[1]) })}`;
   }
 
   /** The Stamp tool's shape, blend, turn, whether it digs, its image and
@@ -8441,7 +8482,8 @@ class MapEditor {
   stampLabel(operation) {
     const shape = operation.stamp_shape === 'image'
       ? (operation.stamp_image?.name || editorText('Your image'))
-      : editorText(STAMP_SHAPE_NAMES[operation.stamp_shape] || 'Volcano');
+      : editorText(window.AtlasSculptPreview?.STAMP_SHAPE_INFO?.[operation.stamp_shape]?.label
+        || 'Volcano');
     const across = editorDisplayUnit('distance-km', 2 * Number(operation.radius_km || 0), 0);
     return [editorText('Stamp'), shape, editorText('{size} across', { size: across }),
       editorText(STAMP_BLEND_NAMES[operation.stamp_blend] || 'Add'),
