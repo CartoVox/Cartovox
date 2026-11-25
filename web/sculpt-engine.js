@@ -940,6 +940,9 @@
   const STAMP_SHAPES = Object.freeze([
     'volcano', 'caldera', 'crater', 'mesa', 'butte', 'fjord', 'rift',
     'atoll', 'meteor_scar', 'ridge_spur', 'dune_field', 'cirque',
+    'cenote', 'sinkhole_field', 'blue_hole', 'karst_towers', 'tepui',
+    'inselberg', 'canyon', 'badlands', 'sea_stacks', 'tombolo', 'maar',
+    'cinder_cone', 'drumlins', 'esker', 'moraine', 'salt_flat', 'crater_lake',
   ]);
   const STAMP_BLENDS = Object.freeze(['add', 'raise', 'lower', 'replace', 'max', 'min']);
   /* The blends whose surface stands on a level (the others only add). */
@@ -951,6 +954,35 @@
   function stampTaper(t, start, width) {
     return 1.0 - smoothstep((t - start) / width);
   }
+
+  /** A number in [0, 1) for lattice cell i, j (integers) and channel k:
+      32-bit integer arithmetic, bit for bit world/sculpt_stamp._hash. */
+  function stampHash(i, j, k) {
+    let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263)
+      + Math.imul(k, 2246822519)) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+    h = (h ^ (h >>> 16)) >>> 0;
+    return h / 4294967296;
+  }
+
+  /** The lattice cell of side `spacing` (u, v) lies in, its feature's
+      centre (0.2 to 0.8 of the way across) and the offset to it
+      (world/sculpt_stamp._scatter). */
+  function stampScatter(u, v, spacing, k) {
+    const cu = Math.floor(clip(u, -2, 2) / spacing);
+    const cv = Math.floor(clip(v, -2, 2) / spacing);
+    const x = (cu + 0.2 + 0.6 * stampHash(cu, cv, k)) * spacing;
+    const y = (cv + 0.2 + 0.6 * stampHash(cu, cv, k + 1)) * spacing;
+    return { i: cu, j: cv, x, y, du: u - x, dv: v - y };
+  }
+
+  /* Five sea stacks off the shore, in the stamp's top half: across, out,
+     radius and height (world/sculpt_stamp._SEA_STACKS). */
+  const STAMP_SEA_STACKS = Object.freeze([0, 1, 2, 3, 4].map(k => {
+    const h = [0, 1, 2, 3].map(n => stampHash(k, 0, 41 + n));
+    return [-0.6 + 0.3 * k + 0.12 * (h[0] - 0.5), 0.2 + 0.5 * h[1],
+      0.06 + 0.05 * h[2], 0.6 + 0.4 * h[3]];
+  }));
 
   const STAMP_FUNCTIONS = Object.freeze({
     volcano: (u, v, r) => Math.max(0, 1 - r) ** 1.6 - 0.28 * Math.exp(-((r / 0.09) ** 2)),
@@ -986,6 +1018,90 @@
       const opening = v > -0.2 ? 1 : stampTaper(-v, 0.2, 0.4);
       return -stampTaper(d, 0.35, 0.25) * opening
         + 0.35 * Math.exp(-(((d - 0.62) / 0.1) ** 2)) * smoothstep((v + 0.1) / 0.3);
+    },
+    cenote: (u, v, r) => -stampTaper(r, 0.3, 0.06),
+    sinkhole_field: (u, v) => {
+      const c = stampScatter(u, v, 0.25, 11);
+      const size = 0.25 * (0.08 + 0.12 * stampHash(c.i, c.j, 13));
+      const depth = 0.45 + 0.55 * stampHash(c.i, c.j, 14);
+      if (!(stampHash(c.i, c.j, 15) < 0.7 && c.x * c.x + c.y * c.y < 0.72)) return 0;
+      const d = Math.sqrt(c.du * c.du + c.dv * c.dv) / size;
+      return -depth * stampTaper(d, 0.55, 0.45);
+    },
+    blue_hole: (u, v, r) => -stampTaper(r, 0.24, 0.05)
+      + 0.15 * Math.exp(-(((r - 0.36) / 0.07) ** 2)),
+    karst_towers: (u, v) => {
+      const c = stampScatter(u, v, 0.2, 21);
+      const size = 0.2 * (0.12 + 0.08 * stampHash(c.i, c.j, 23));
+      const height = 0.45 + 0.55 * stampHash(c.i, c.j, 24);
+      if (!(stampHash(c.i, c.j, 25) < 0.75 && c.x * c.x + c.y * c.y < 0.81)) return 0;
+      const d = Math.sqrt(c.du * c.du + c.dv * c.dv) / size;
+      return height * (1 - 0.3 * d * d) * stampTaper(d, 0.7, 0.3);
+    },
+    tepui: (u, v, r) => Math.max(stampTaper(r, 0.5, 0.05), 0.2 * stampTaper(r, 0.5, 0.3)),
+    inselberg: (u, v, r) => Math.max(0, 1 - (r / 0.55) ** 2) ** 0.6,
+    canyon: (u, v) => {
+      const x = Math.abs(u - 0.06 * Math.sin(v * 5));
+      const cut = 0.55 * stampTaper(x, 0.11, 0.03) + 0.45 * stampTaper(x, 0.045, 0.02);
+      return -cut * stampTaper(Math.abs(v), 0.8, 0.2);
+    },
+    badlands: (u, v, r) => {
+      const ridges = 1 - Math.abs(Math.cos(u * 13 + 1.1 * Math.sin(v * 3.7 + 0.6 * Math.sin(u * 5.3))));
+      const spurs = 1 - Math.abs(Math.cos((u + v) * 8.3 + 0.8 * Math.sin((u - v) * 6.7)));
+      const gullies = Math.abs(Math.sin(v * 10 + 0.9 * Math.sin(u * 4.9)));
+      const rills = Math.abs(Math.sin(u * 31 + 2 * Math.sin(v * 7)));
+      const relief = 0.45 * ridges + 0.2 * spurs + 0.2 * gullies + 0.15 * rills;
+      return -(1 - relief) * stampTaper(r, 0.7, 0.3);
+    },
+    sea_stacks: (u, v) => {
+      let out = 0;
+      for (const [x, y, size, height] of STAMP_SEA_STACKS) {
+        const d = Math.sqrt((u - x) ** 2 + (v - y) ** 2) / size;
+        out = Math.max(out, height * stampTaper(d, 0.6, 0.4));
+      }
+      return out;
+    },
+    tombolo: (u, v) => {
+      const d = Math.sqrt(u * u + (v - 0.5) ** 2);
+      const island = Math.max(0, 1 - (d / 0.32) ** 2) ** 0.7;
+      const x = u - 0.07 * Math.sin((v + 1) * 2.1);
+      const bar = 0.22 * Math.exp(-((x / 0.07) ** 2)) * stampTaper(v, 0.5, 0.1);
+      return Math.max(island, bar);
+    },
+    maar: (u, v, r) => -0.6 * stampTaper(r, 0.42, 0.25)
+      + 0.18 * Math.exp(-(((r - 0.74) / 0.1) ** 2)),
+    cinder_cone: (u, v, r) => clip((0.72 - r) / 0.52, 0, 1) - 0.3 * stampTaper(r, 0.08, 0.1),
+    drumlins: (u, v) => {
+      const across = 0.22;
+      const along = 0.34;
+      const cv = Math.floor(clip(v, -2, 2) / along);
+      const shift = 0.5 * (((cv % 2) + 2) % 2);
+      const cu = Math.floor(clip(u, -2, 2) / across + shift);
+      const x = (cu - shift + 0.4 + 0.2 * stampHash(cu, cv, 31)) * across;
+      const y = (cv + 0.5) * along;
+      const a = across * (0.26 + 0.1 * stampHash(cu, cv, 32));
+      const b = along * (0.28 + 0.1 * stampHash(cu, cv, 33));
+      const dv = v - y;
+      const lengthwise = dv > 0 ? dv / b : dv / (1.25 * b);
+      const e2 = ((u - x) / a) ** 2 + lengthwise ** 2;
+      const height = 0.55 + 0.45 * stampHash(cu, cv, 34);
+      if (!(stampHash(cu, cv, 35) < 0.85 && x * x + y * y < 0.72)) return 0;
+      return height * Math.max(0, 1 - e2) ** 0.75;
+    },
+    esker: (u, v) => {
+      const c = 0.22 * Math.sin(v * 3.3) + 0.07 * Math.sin(v * 8.1 + 1);
+      return stampTaper(Math.abs(u - c), 0.015, 0.05) * stampTaper(Math.abs(v), 0.8, 0.2);
+    },
+    moraine: (u, v) => {
+      const d = Math.sqrt(u * u + (v - 0.3) ** 2);
+      const ridge = Math.exp(-(((d - 0.6) / 0.09) ** 2)) * smoothstep((0.45 - v) / 0.5);
+      return ridge - 0.3 * stampTaper(d, 0.35, 0.2);
+    },
+    salt_flat: (u, v, r) => -stampTaper(r, 0.62, 0.22),
+    crater_lake: (u, v, r) => {
+      const shield = 0.75 * Math.max(0, 1 - r) ** 1.3;
+      const inside = stampTaper(r, 0.3, 0.07);
+      return shield * (1 - inside) - 0.3 * inside;
     },
   });
 

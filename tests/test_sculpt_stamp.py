@@ -203,3 +203,123 @@ def test_a_continent_stamp_keeps_the_level_it_was_placed_on():
     assert "base_m" not in pin_stamp_level(adding, stroke_params({**adding, "mode": "stroke"},
                                                                  PLANET_KM), z, lat, lon,
                                            reached)[0]
+
+
+# -- the landforms' list, and the ones that hold water ------------------------
+
+def _browser_catalogue():
+    import json
+    import subprocess
+    from pathlib import Path
+    web = Path(__file__).resolve().parents[1] / "web"
+    source = f"""
+      const preview = require({json.dumps((web / 'sculpt-preview.js').as_posix())});
+      const engine = require({json.dumps((web / 'sculpt-engine.js').as_posix())});
+      process.stdout.write(JSON.stringify({{
+        preview: preview.STAMP_SHAPES, engine: engine.STAMP_SHAPES,
+        info: preview.STAMP_SHAPE_INFO, groups: preview.STAMP_GROUPS,
+        markup: preview.stampOptionsMarkup(key => key, text => text),
+        usual: preview.stampUsualSettings('cenote', 1500, 300),
+        world: preview.stampUsualSettings('cenote', 1500, 300, false),
+      }}));
+    """
+    done = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+@needs_node
+def test_every_landform_is_listed_once_named_and_noted_in_every_language():
+    import csv
+    from pathlib import Path
+    found = _browser_catalogue()
+    assert tuple(found["preview"]) == sculpt_stamp.SHAPES == tuple(found["engine"])
+    listed = [shape for group in found["groups"] for shape in group["shapes"]]
+    assert sorted(listed) == sorted(sculpt_stamp.SHAPES) and len(listed) == len(set(listed))
+    assert found["markup"].count("<option") == len(sculpt_stamp.SHAPES)
+    assert found["markup"].count("<optgroup") == len(found["groups"])
+    tsv = Path(__file__).resolve().parents[1] / "tools/localisation/messages.tsv"
+    with tsv.open(encoding="utf-8", newline="") as handle:
+        said = {row["English"]: row for row in csv.DictReader(
+            handle, delimiter="\t", quoting=csv.QUOTE_NONE)}
+    words = [group["label"] for group in found["groups"]]
+    for shape in sculpt_stamp.SHAPES:
+        info = found["info"][shape]
+        assert len(info["note"].split()) <= 15, shape
+        low, high = info["sizeKm"]
+        assert 0 < low < high and 0 < info["heightM"][0] < info["heightM"][1], shape
+        words += [info["label"], info["note"]]
+    for word in words + ["Usually {low} to {high} across."]:
+        assert word in said and all(said[word][lang] for lang in ("de", "fr", "es", "pt", "pl")), word
+    # A cenote chosen is a cenote's depth, and its size on a fine map only.
+    assert found["usual"] == {"heightM": 120, "sizeKm": 0.5}
+    assert found["world"] == {"heightM": 120, "sizeKm": 300}
+
+
+def test_the_new_landforms_have_their_shapes():
+    def at(shape, u, v):
+        params = {"stamp_shape": shape, "stamp_pixels": None}
+        return float(sculpt_stamp.value(params, np.array([u]), np.array([v]))[0])
+
+    # Pits and bowls sink below the ground round them, mounds rise.
+    for shape in ("cenote", "blue_hole", "maar", "salt_flat", "canyon"):
+        assert at(shape, 0.0, 0.0) <= -0.6 and abs(at(shape, 0.95, 0.95)) < 0.05, shape
+    for shape in ("tepui", "inselberg", "cinder_cone", "volcano"):
+        assert at(shape, 0.0, 0.3) > 0.5 and abs(at(shape, 0.95, 0.95)) < 0.05, shape
+    # A cinder cone and a crater lake have a crater in their summit.
+    assert at("cinder_cone", 0.0, 0.0) < at("cinder_cone", 0.0, 0.2)
+    assert at("crater_lake", 0.0, 0.0) < 0.0 < at("crater_lake", 0.0, 0.38)
+    # A tepui's wall is sheerer than a mesa's.
+    assert at("tepui", 0.0, 0.5) - at("tepui", 0.0, 0.56) > at("mesa", 0.0, 0.55) - at("mesa", 0.0, 0.61)
+    # A tombolo's bar is low between the shore and its island.
+    assert 0.1 < at("tombolo", 0.0, -0.6) < 0.3 < 0.9 < at("tombolo", 0.0, 0.5)
+    # The fields: many separate features, the same every time.
+    u, v = np.meshgrid(np.linspace(-1, 1, 401), np.linspace(-1, 1, 401))
+    params = {"stamp_pixels": None}
+    for shape, sign in (("sinkhole_field", -1), ("karst_towers", 1), ("drumlins", 1)):
+        field = sculpt_stamp.value({**params, "stamp_shape": shape}, u, v)
+        assert np.array_equal(field, sculpt_stamp.value({**params, "stamp_shape": shape}, u, v))
+        # Count the features by their peaks (or the pits' deepest points).
+        f = sign * field
+        inner = f[1:-1, 1:-1]
+        peak = inner > 0.3
+        for dr in (-1, 0, 1):
+            for dc in (-1, 0, 1):
+                if dr or dc:
+                    peak &= inner >= f[1 + dr:f.shape[0] - 1 + dr, 1 + dc:f.shape[1] - 1 + dc]
+        assert peak.sum() >= 8, shape
+    stacks = sculpt_stamp.value({**params, "stamp_shape": "sea_stacks"}, u, v)
+    assert (stacks[v < 0.0] < 1e-9).all() and stacks.max() > 0.5
+
+
+def test_a_stamped_cenote_maar_or_crater_lake_holds_its_bowl_through_the_rebuild():
+    from world.craters import kept_ground
+    from world.sphere import Grid
+    grid = Grid(360, 180, 6371.0)
+
+    def held(**extra):
+        op = _stamp(lat=10.0, lon=20.0, radius_km=600.0, **extra)
+        return kept_ground(grid, [op])
+
+    cenote = held(stamp_shape="cenote")
+    assert cenote is not None and cenote.any()
+    maar = held(stamp_shape="maar")
+    assert maar.sum() > cenote.sum()
+    assert held(stamp_shape="crater_lake") is not None
+    # A dry landform, a lake dug in as a dome, a lake's rim alone: nothing held.
+    assert held(stamp_shape="volcano") is None
+    assert held(stamp_shape="cenote", delta_m=-300.0) is None
+    assert held(stamp_shape="maar", stamp_blend="max") is None
+    assert held(stamp_shape="maar", enabled=False) is None
+    # Held out to its share of the stamp's half-width round the centre.
+    row, col = np.nonzero(cenote)
+    distance = np.arccos(np.clip(grid.xyz[row, col] @ np.array([
+        np.cos(np.radians(10.0)) * np.cos(np.radians(20.0)),
+        np.cos(np.radians(10.0)) * np.sin(np.radians(20.0)), np.sin(np.radians(10.0))]),
+        -1.0, 1.0)) * grid.radius_km
+    assert distance.max() <= 600.0 * sculpt_stamp.LAKE_SHAPES["cenote"] + 1e-6
+
+
+def test_the_edit_list_names_a_new_landform():
+    assert describe_stroke(_stamp("sinkhole_field"), 6371.0).startswith(
+        "stamp · sinkhole field · 1,800 km across")

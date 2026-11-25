@@ -27,7 +27,16 @@ distance (the larger of its two axes), and ``strength`` scales the whole.
 
 Every number here is arithmetic the browser repeats exactly
 (``stampFrame``, ``stampValue`` and ``stampHeights`` in
-web/sculpt-engine.js): no lookup table, no seeded noise.
+web/sculpt-engine.js): no lookup table, no seeded noise. The fields of
+small landforms (sinkholes, karst towers, drumlins, sea stacks) are
+scattered by a 32-bit integer hash of their lattice cell
+(:func:`_hash`), which the browser repeats bit for bit with
+``Math.imul``.
+
+Three shapes hold water: a cenote, a maar and a crater lake are closed
+bowls the rain fills, and :data:`LAKE_SHAPES` says how much of their
+square the rebuild holds as placed, as a crater that keeps its lake is
+held (world/craters.py ``kept_ground``).
 ``tests/test_sculpt_stamp.py`` holds the two to the same metres.
 
 Nothing here reads or writes a world directory.
@@ -43,11 +52,19 @@ from typing import Any, Dict, Mapping, Tuple
 
 import numpy as np
 
-#: The built-in landforms, in the order the Sculptor lists them.
+#: The built-in landforms. The Sculptor lists them in groups
+#: (web/sculpt-preview.js STAMP_GROUPS); the ids are the records' own.
 SHAPES = (
     "volcano", "caldera", "crater", "mesa", "butte", "fjord", "rift",
     "atoll", "meteor_scar", "ridge_spur", "dune_field", "cirque",
+    "cenote", "sinkhole_field", "blue_hole", "karst_towers", "tepui",
+    "inselberg", "canyon", "badlands", "sea_stacks", "tombolo", "maar",
+    "cinder_cone", "drumlins", "esker", "moraine", "salt_flat", "crater_lake",
 )
+#: The shapes that are lakes when the rain allows, and the share of the
+#: stamp's half-width round its centre the rebuild holds as placed: the
+#: bowl and its rim.
+LAKE_SHAPES = {"cenote": 0.45, "maar": 0.9, "crater_lake": 0.5}
 #: The author's own grayscale image.
 IMAGE = "image"
 BLENDS = ("add", "raise", "lower", "replace", "max", "min")
@@ -151,11 +168,188 @@ def _cirque(u, v, r):
     return bowl + headwall
 
 
+# -- The fields of small landforms: one feature in each cell of a lattice ---
+
+def _hash(i, j, k):
+    """A number in [0, 1) for lattice cell ``i``, ``j`` (integers) and
+    channel ``k``: 32-bit integer arithmetic, so the browser's
+    ``Math.imul`` gives the same bits."""
+    h = (np.asarray(i, dtype=np.int64) * 374761393 + np.asarray(j, dtype=np.int64) * 668265263
+         + k * 2246822519) & 0xFFFFFFFF
+    h = ((h ^ (h >> 13)) * 1274126177) & 0xFFFFFFFF
+    h = h ^ (h >> 16)
+    return h / 4294967296.0
+
+
+def _scatter(u, v, spacing, k):
+    """The lattice cell of side ``spacing`` each point lies in, its feature's
+    centre (kept 0.2 to 0.8 of the way across the cell, so a feature no wider
+    than a fifth of the cell never leaves it) and the offset to it."""
+    cu = np.floor(np.clip(u, -2.0, 2.0) / spacing)
+    cv = np.floor(np.clip(v, -2.0, 2.0) / spacing)
+    i = cu.astype(np.int64)
+    j = cv.astype(np.int64)
+    x = (cu + 0.2 + 0.6 * _hash(i, j, k)) * spacing
+    y = (cv + 0.2 + 0.6 * _hash(i, j, k + 1)) * spacing
+    return i, j, x, y, u - x, v - y
+
+
+def _cenote(u, v, r):
+    # A collapse pit open to the water table: sheer walls, a drowned floor.
+    return -_taper(r, 0.3, 0.06)
+
+
+def _sinkhole_field(u, v, r):
+    # Collapse pits scattered over a plain, each steep-sided, of mixed sizes.
+    i, j, x, y, du, dv = _scatter(u, v, 0.25, 11)
+    size = 0.25 * (0.08 + 0.12 * _hash(i, j, 13))
+    depth = 0.45 + 0.55 * _hash(i, j, 14)
+    here = (_hash(i, j, 15) < 0.7) & (x * x + y * y < 0.72)
+    d = np.sqrt(du * du + dv * dv) / size
+    return np.where(here, -depth * _taper(d, 0.55, 0.45), 0.0)
+
+
+def _blue_hole(u, v, r):
+    # A sheer round shaft in a shallow bank, inside a low reef rim.
+    return -_taper(r, 0.24, 0.05) + 0.15 * np.exp(-((r - 0.36) / 0.07) ** 2)
+
+
+def _karst_towers(u, v, r):
+    # Tower karst: steep, round-topped limestone towers standing apart.
+    i, j, x, y, du, dv = _scatter(u, v, 0.2, 21)
+    size = 0.2 * (0.12 + 0.08 * _hash(i, j, 23))
+    height = 0.45 + 0.55 * _hash(i, j, 24)
+    here = (_hash(i, j, 25) < 0.75) & (x * x + y * y < 0.81)
+    d = np.sqrt(du * du + dv * dv) / size
+    return np.where(here, height * (1.0 - 0.3 * d * d) * _taper(d, 0.7, 0.3), 0.0)
+
+
+def _tepui(u, v, r):
+    # Sheer cliffs round a flat summit, a scree apron at their feet.
+    return np.maximum(_taper(r, 0.5, 0.05), 0.2 * _taper(r, 0.5, 0.3))
+
+
+def _inselberg(u, v, r):
+    # A bare dome rising abruptly from the plain, steepest at its foot.
+    return np.maximum(0.0, 1.0 - (r / 0.55) ** 2) ** 0.6
+
+
+def _canyon(u, v, r):
+    # A winding gorge along the stamp: a bench below the rim, then a slot.
+    x = np.abs(u - 0.06 * np.sin(v * 5.0))
+    cut = 0.55 * _taper(x, 0.11, 0.03) + 0.45 * _taper(x, 0.045, 0.02)
+    return -cut * _taper(np.abs(v), 0.8, 0.2)
+
+
+def _badlands(u, v, r):
+    # Knife-edged ridges crossing at odd angles, finer rills cut into them.
+    ridges = 1.0 - np.abs(np.cos(u * 13.0 + 1.1 * np.sin(v * 3.7 + 0.6 * np.sin(u * 5.3))))
+    spurs = 1.0 - np.abs(np.cos((u + v) * 8.3 + 0.8 * np.sin((u - v) * 6.7)))
+    gullies = np.abs(np.sin(v * 10.0 + 0.9 * np.sin(u * 4.9)))
+    rills = np.abs(np.sin(u * 31.0 + 2.0 * np.sin(v * 7.0)))
+    relief = 0.45 * ridges + 0.2 * spurs + 0.2 * gullies + 0.15 * rills
+    return -(1.0 - relief) * _taper(r, 0.7, 0.3)
+
+
+def _sea_stack_rows():
+    rows = []
+    for k in range(5):
+        h = [float(_hash(k, 0, 41 + n)) for n in range(4)]
+        rows.append((-0.6 + 0.3 * k + 0.12 * (h[0] - 0.5), 0.2 + 0.5 * h[1],
+                     0.06 + 0.05 * h[2], 0.6 + 0.4 * h[3]))
+    return tuple(rows)
+
+
+#: Five pillars off the shore, in the stamp's top half (its seaward side):
+#: across, out, radius and height.
+_SEA_STACKS = _sea_stack_rows()
+
+
+def _sea_stacks(u, v, r):
+    # Steep pillars of rock standing off the shore, in the stamp's top half.
+    out = np.zeros(np.broadcast(u, v).shape)
+    for x, y, size, height in _SEA_STACKS:
+        d = np.sqrt((u - x) ** 2 + (v - y) ** 2) / size
+        out = np.maximum(out, height * _taper(d, 0.6, 0.4))
+    return out
+
+
+def _tombolo(u, v, r):
+    # An island (top) tied to the shore (bottom) by a low, bowed sand bar.
+    d = np.sqrt(u * u + (v - 0.5) ** 2)
+    island = np.maximum(0.0, 1.0 - (d / 0.32) ** 2) ** 0.7
+    x = u - 0.07 * np.sin((v + 1.0) * 2.1)
+    bar = 0.22 * np.exp(-(x / 0.07) ** 2) * _taper(v, 0.5, 0.1)
+    return np.maximum(island, bar)
+
+
+def _maar(u, v, r):
+    # A broad, shallow explosion crater sunk below the plain, a low ring round it.
+    return -0.6 * _taper(r, 0.42, 0.25) + 0.18 * np.exp(-((r - 0.74) / 0.1) ** 2)
+
+
+def _cinder_cone(u, v, r):
+    # Straight slopes of loose cinders to a summit crater.
+    cone = np.clip((0.72 - r) / 0.52, 0.0, 1.0)
+    return cone - 0.3 * _taper(r, 0.08, 0.1)
+
+
+def _drumlins(u, v, r):
+    # Streamlined oval hills in staggered rows, blunt end up the ice (top).
+    across, along = 0.22, 0.34
+    cv = np.floor(np.clip(v, -2.0, 2.0) / along)
+    shift = 0.5 * np.mod(cv, 2.0)
+    cu = np.floor(np.clip(u, -2.0, 2.0) / across + shift)
+    i = cu.astype(np.int64)
+    j = cv.astype(np.int64)
+    x = (cu - shift + 0.4 + 0.2 * _hash(i, j, 31)) * across
+    y = (cv + 0.5) * along
+    a = across * (0.26 + 0.1 * _hash(i, j, 32))
+    b = along * (0.28 + 0.1 * _hash(i, j, 33))
+    dv = v - y
+    lengthwise = np.where(dv > 0.0, dv / b, dv / (1.25 * b))
+    e2 = ((u - x) / a) ** 2 + lengthwise ** 2
+    height = 0.55 + 0.45 * _hash(i, j, 34)
+    here = (_hash(i, j, 35) < 0.85) & (x * x + y * y < 0.72)
+    return np.where(here, height * np.maximum(0.0, 1.0 - e2) ** 0.75, 0.0)
+
+
+def _esker(u, v, r):
+    # A long, low, winding ridge of gravel a river under the ice laid down.
+    c = 0.22 * np.sin(v * 3.3) + 0.07 * np.sin(v * 8.1 + 1.0)
+    return _taper(np.abs(u - c), 0.015, 0.05) * _taper(np.abs(v), 0.8, 0.2)
+
+
+def _moraine(u, v, r):
+    # An arc of dumped debris (bottom) round the hollow the glacier left.
+    d = np.sqrt(u * u + (v - 0.3) ** 2)
+    ridge = np.exp(-((d - 0.6) / 0.09) ** 2) * _smoothstep((0.45 - v) / 0.5)
+    return ridge - 0.3 * _taper(d, 0.35, 0.2)
+
+
+def _salt_flat(u, v, r):
+    # A dead-flat pan, a little below the land round it.
+    return -_taper(r, 0.62, 0.22)
+
+
+def _crater_lake(u, v, r):
+    # A volcano whose summit fell in: steep inner walls round a deep, flat bowl.
+    shield = 0.75 * np.maximum(0.0, 1.0 - r) ** 1.3
+    inside = _taper(r, 0.3, 0.07)
+    return shield * (1.0 - inside) - 0.3 * inside
+
+
 _SHAPE_FUNCTIONS = {
     "volcano": _volcano, "caldera": _caldera, "crater": _crater, "mesa": _mesa,
     "butte": _butte, "fjord": _fjord, "rift": _rift, "atoll": _atoll,
     "meteor_scar": _meteor_scar, "ridge_spur": _ridge_spur,
     "dune_field": _dune_field, "cirque": _cirque,
+    "cenote": _cenote, "sinkhole_field": _sinkhole_field, "blue_hole": _blue_hole,
+    "karst_towers": _karst_towers, "tepui": _tepui, "inselberg": _inselberg,
+    "canyon": _canyon, "badlands": _badlands, "sea_stacks": _sea_stacks,
+    "tombolo": _tombolo, "maar": _maar, "cinder_cone": _cinder_cone,
+    "drumlins": _drumlins, "esker": _esker, "moraine": _moraine,
+    "salt_flat": _salt_flat, "crater_lake": _crater_lake,
 }
 
 

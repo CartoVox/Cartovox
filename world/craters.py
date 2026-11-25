@@ -245,18 +245,38 @@ def is_crater(operation: Any) -> bool:
             and str(operation.get("mode") or "") in ("stroke", "fold"))
 
 
+def _held_radius_km(operation: Mapping[str, Any]) -> Optional[float]:
+    """How far round its centre a lake-keeping edit holds the ground: a
+    crater that keeps its lake out to ``KEPT_RADIUS`` rim radii, a stamped
+    cenote, maar or crater lake its bowl and rim (world/sculpt_stamp.py
+    LAKE_SHAPES) unless it is dug in as a dome or only its rim is laid."""
+    if is_crater(operation):
+        if not operation.get("keep_lake"):
+            return None
+        return float(operation["radius_km"]) / REACH * KEPT_RADIUS
+    if str(operation.get("tool") or "") != "stamp":
+        return None
+    from .sculpt_stamp import LAKE_SHAPES
+    share = LAKE_SHAPES.get(str(operation.get("stamp_shape") or ""))
+    if (share is None or float(operation.get("delta_m") or 0.0) <= 0.0
+            or str(operation.get("stamp_blend") or "add") in ("max", "raise")):
+        return None
+    return float(operation["radius_km"]) * share
+
+
 def kept_ground(grid, operations: Sequence[Mapping[str, Any]]) -> Optional[np.ndarray]:
-    """The world cells the craters that keep their lake hold: the bowl and
-    its rim out to ``KEPT_RADIUS`` rim radii; None when there are none."""
+    """The world cells the edits that keep a lake hold: a crater's bowl and
+    its rim out to ``KEPT_RADIUS`` rim radii, a stamped lake's bowl and rim;
+    None when there are none."""
     from .edit_schema import enabled_operations
     mask = None
     for operation in enabled_operations(operations):
-        if not is_crater(operation) or not operation.get("keep_lake"):
-            continue
         point = (operation.get("path") or [{}])[0]
         try:
+            radius = _held_radius_km(operation)
+            if radius is None:
+                continue
             lat, lon = float(point["lat"]), float(point["lon"])
-            radius = float(operation["radius_km"]) / REACH * KEPT_RADIUS
         except (KeyError, TypeError, ValueError):
             continue
         a, b = math.radians(lat), math.radians(lon)
@@ -264,7 +284,7 @@ def kept_ground(grid, operations: Sequence[Mapping[str, Any]]) -> Optional[np.nd
         distance = np.arccos(np.clip(np.einsum("ijk,k->ij", grid.xyz, centre), -1.0, 1.0))
         held = distance * float(grid.radius_km) <= radius
         if not held.any():
-            # A crater finer than a world cell keeps the cell it lies in.
+            # A lake finer than a world cell keeps the cell it lies in.
             row = min(grid.h - 1, max(0, int((90.0 - lat) / 180.0 * grid.h)))
             col = int((lon + 180.0) / 360.0 * grid.w) % grid.w
             held[row, col] = True
