@@ -108,6 +108,10 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   When an island truly is too small for the people asked for, the builder
   places as many as fit and says how many; if no one fits, it says so.
 
+- On a phone, the handle that brings back the city builder's Inspector sits
+  at the middle of the map's edge, and the map key, compass and city name
+  keep clear of it.
+
 ## Speed and memory
 
 - A build's Details say where its memory is: the helper processes a big
@@ -223,7 +227,3 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
 - The world switcher at the top of the window names the open world as soon
   as it opens, and says "Choose a world" from the first moment when you have
   worlds, instead of "No world open" for a second or two.
-
-- On a phone, the handle that brings back the city builder's Inspector sits
-  at the middle of the map's edge, and the map key, compass and city name
-  keep clear of it.
