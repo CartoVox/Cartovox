@@ -269,6 +269,48 @@ def _write(world_dir: str, name: str, image) -> Optional[str]:
     return f"{PREVIEW_DIRNAME}/{name}"
 
 
+def numbered_picture(world_dir: str, stem: str, image) -> str:
+    """Write ``image`` as ``previews/<stem>-<n>.png``, ``n`` one past the
+    last of that stem, and remove all of them but the one before it.
+
+    For a build that redraws its picture as it goes (a region's tiles
+    landing): the page loads a picture again only when its name changes,
+    and the one before stays on screen under it until it has loaded."""
+    import re
+    directory = os.path.join(world_dir, PREVIEW_DIRNAME)
+    os.makedirs(directory, exist_ok=True)
+    pattern = re.compile(rf"^{re.escape(stem)}-(\d+)\.png$")
+    numbers = [int(found.group(1)) for found in map(pattern.match, os.listdir(directory))
+               if found]
+    number = max(numbers, default=0) + 1
+    path = _write(world_dir, f"{stem}-{number}.png", image)
+    for old in numbers:
+        if old < number - 1:
+            try:
+                os.remove(os.path.join(directory, f"{stem}-{old}.png"))
+            except OSError:
+                pass
+    return path
+
+
+def discard_numbered(world_dir: str, stem: str) -> None:
+    """Remove every ``previews/<stem>-<n>.png`` (:func:`numbered_picture`)."""
+    import re
+    directory = os.path.join(world_dir, PREVIEW_DIRNAME)
+    try:
+        present = os.listdir(directory)
+    except OSError:
+        return
+    # A write cut short leaves its temporary file (temporary_beside).
+    pattern = re.compile(rf"^(?:\.tmp-)?{re.escape(stem)}-\d+(?:\.png$|-)")
+    for name in present:
+        if pattern.match(name):
+            try:
+                os.remove(os.path.join(directory, name))
+            except OSError:
+                pass
+
+
 def relief_frame(world_dir: str, grid, elevation, land,
                  name: Optional[str] = None) -> Optional[str]:
     """Draw the world as tectonics left it, as the World map draws relief."""
@@ -624,11 +666,13 @@ class _Emitter:
     """``emit(stage, **values)``: see :func:`emitter`."""
 
     def __init__(self, world_dir: str, callback: Callable[[Dict[str, Any]], None],
-                 fields: bool, prefix: str, background: bool):
+                 fields: bool, prefix: str, background: bool,
+                 draw: Optional[Callable[..., Optional[str]]] = None):
         self.world_dir = world_dir
         self.callback = callback
         self.fields = fields
         self.prefix = prefix
+        self.draw = draw
         self.written: Dict[str, str] = {}
         # The last picture drawn, and the heights it stood on: a stage that
         # does not hand its heights on is drawn over the last ones seen.
@@ -667,6 +711,12 @@ class _Emitter:
             except RuntimeError:
                 return
 
+    def idle(self) -> bool:
+        """Whether every stage handed over so far is drawn: a build that
+        offers pictures as often as it likes offers the next only then."""
+        with self.lock:
+            return all(future.done() for future in self.pending)
+
     def flush(self) -> None:
         """Wait until every stage handed over so far is drawn and reported."""
         from concurrent.futures import wait
@@ -691,6 +741,10 @@ class _Emitter:
     def _draw(self, stage: str, values: Mapping[str, Any]) -> Optional[str]:
         name = picture_name(stage, self.prefix)
         world_dir, drawn = self.world_dir, self.drawn
+        if self.draw is not None and FRAMES[stage]["file"]:
+            # A world not drawn on the globe's sheet (a region's or a disc's
+            # tiles, a flat world's plane) draws its own picture.
+            return self.draw(stage, values)
         if values.get("elevation") is not None:
             drawn["elevation"] = np.array(values["elevation"], dtype=np.float32)
         if stage == "relief":
@@ -754,6 +808,7 @@ def emitter(world_dir: str,
             fields: bool = True,
             prefix: str = "live",
             background: bool = True,
+            draw: Optional[Callable[..., Optional[str]]] = None,
             ) -> Callable[..., None]:
     """Return ``emit(stage, **values)``, or a no-op when nobody is watching.
 
@@ -781,13 +836,22 @@ def emitter(world_dir: str,
     Each report also says it is ``provisional`` and where it falls in the
     run (``index`` of ``count``), so the page can say how far the picture
     has come without knowing the pipeline.
+
+    ``draw(stage, values)`` draws a world that is not on the globe's sheet:
+    it writes the stage's picture under the world folder and returns its
+    path there (or None for no picture), on the same thread and with the
+    same reports and the same silence on failure. A region's or a disc's
+    tiled build (world/region_generation.py) and a flat world's plane
+    (world/flat_world.py) draw theirs this way; the map stage keeps the
+    last picture up, as a globe's does.
     """
     if callback is None:
         def quiet(*_args, **_kwargs) -> None:
             return None
         quiet.flush = quiet.finish = quiet
+        quiet.idle = lambda: True
         return quiet
-    emit = _Emitter(world_dir, callback, fields, prefix, background)
+    emit = _Emitter(world_dir, callback, fields, prefix, background, draw)
     if background:
         with _ACTIVE_LOCK:
             earlier = _ACTIVE.pop(_key(world_dir), None)

@@ -726,7 +726,7 @@
        ready" for it). Resolves with its last status (and the world's new
        id, if its folder took its name). The region's own build is the
        full-screen reveal too (generation-runner.js), like any world's. */
-    function follow(worldId, kind, barId, stepId, { dock = true } = {}) {
+    function follow(worldId, kind, barId, stepId, { dock = true, picture = '' } = {}) {
       return new Promise(resolve => {
         let id = worldId;
         let done = false;
@@ -739,7 +739,8 @@
         };
         if (dock) {
           bridge().pollGenerationLogs?.(worldId, {
-            kind, reveal: true, onComplete: finish, onFailure: finish, onCancel: finish,
+            kind, reveal: true, openingPicture: picture,
+            onComplete: finish, onFailure: finish, onCancel: finish,
           });
         }
         const tick = async () => {
@@ -960,7 +961,9 @@
         el('region-build-progress').hidden = false;
         if (body.status !== 'ready') {
           status('region-build-step', t('Building the region…'));
-          const ended = await follow(host.worldId, 'region_map', 'region-build-bar', 'region-build-step');
+          // The reveal opens on the chosen card until the first tiles land.
+          const ended = await follow(host.worldId, 'region_map', 'region-build-bar', 'region-build-step',
+            { picture: chosen.preview });
           if (ended.status !== 'completed') {
             status('region-build-step', ended.status === 'cancelled' ? t('The region was stopped; its finished tiles are kept.')
               : (ended.error || t('The region could not be built.')), 'error');

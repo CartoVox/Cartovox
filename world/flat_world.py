@@ -88,9 +88,60 @@ def is_flat(cfg) -> bool:
 
 
 def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
-          progress_callback: Optional[Callable[[float, str], None]] = None) -> Dict[str, Any]:
-    """Build a flat world into ``cfg.out_dir`` and return its summary."""
+          progress_callback: Optional[Callable[[float, str], None]] = None,
+          preview_callback: Optional[Callable[[Dict[str, Any]], None]] = None
+          ) -> Dict[str, Any]:
+    """Build a flat world into ``cfg.out_dir`` and return its summary.
+
+    ``preview_callback`` receives the pictures of the plane as it is built
+    (:func:`live_picture`), as a globe's build hands on its stages
+    (world/live_preview.py); they are settled before this returns."""
+    from . import live_preview as lp
+    finished = False
+    try:
+        summary = _build(cfg, log_callback, progress_callback, preview_callback)
+        finished = True
+        return summary
+    finally:
+        if preview_callback is not None:
+            lp.settle(cfg.out_dir, cancel=not finished)
+
+
+def live_picture(grid, stage: str, values: Dict[str, Any]):
+    """A stage of a flat world's build as its own maps draw it
+    (:func:`draw_maps`), on the plane's rectangle: its relief as the plates
+    left it, the rain once the climate is solved, the biomes and rivers
+    after. RGBA, clear past the sheet's outline, so the plane's shape shows
+    on the build window's dark stage."""
+    from PIL import Image
+    from .biomes import BIOME_INDEX, GENERATED_BIOMES
+    elev = np.asarray(values["elevation"], dtype=float)
+    land = np.asarray(values["land"], dtype=bool)
+    shade = np.where(land, hillshade(grid, elev), 0.36)
+    if stage == "relief":
+        rgb = np.where(land[..., None], _ramp(elev, LAND_RAMP), _ramp(elev, SEA_RAMP))
+        image = _finish(grid, rgb, shade=shade)
+    elif stage == "climate":
+        rgb = np.where(land[..., None], _ramp(values["precipitation"], RAIN_RAMP),
+                       _ramp(elev, SEA_RAMP))
+        image = _finish(grid, rgb, shade=shade)
+    else:
+        colours = np.array([row[2] for row in GENERATED_BIOMES], dtype=float)
+        biome = np.asarray(values["biome"])
+        rgb = colours[np.where(biome >= 0, biome, BIOME_INDEX["ocean"])]
+        image = _finish(grid, rgb, shade=shade, rivers=np.asarray(values["rivers"], dtype=bool),
+                        smooth=False)
+    if grid.edge == "walled":
+        # The wall is the sheet's frame: all of it is drawn.
+        return image.convert("RGBA")
+    inside = Image.fromarray(np.asarray(grid.inside, dtype=np.uint8) * 255, "L")
+    image.putalpha(inside.resize(image.size, Image.Resampling.BILINEAR))
+    return image
+
+
+def _build(cfg, log_callback, progress_callback, preview_callback) -> Dict[str, Any]:
     from . import flat_climate, flat_sun, flat_tectonics
+    from . import live_preview as lp
     from .config import write_world_config
     from .manifest import atomic_write_json
 
@@ -120,6 +171,11 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
     from .manifest import read_json
     previous_summary = read_json(os.path.join(out_dir, "world_summary.json"), {}) or {}
     grid = planar_grid_for(cfg)
+    # Pictures of the plane as it takes shape, drawn beside the build.
+    emit_preview = lp.emitter(
+        out_dir, preview_callback, fields=False,
+        draw=lambda stage, values: lp.numbered_picture(out_dir, "flat",
+                                                       live_picture(grid, stage, values)))
     say(f"flat world (experimental): {grid.w}x{grid.h} cells of {grid.cell_km:.1f} km, "
         f"{grid.edge} edge, {flat_sun.clean_sun(cfg.flat_sun)} sun")
     progress(0.05, "plates")
@@ -132,6 +188,7 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
         tec.land = (tec.elevation > 0.0) & grid.inside
         say(f"  {len(marks)} sculpt mark{'' if len(marks) == 1 else 's'} pressed into the ground")
     t = lap("tectonics", t)
+    emit_preview("relief", elevation=tec.elevation, land=tec.land)
     say(f"  {len(tec.plates)} plates; land {tec.land[grid.inside].mean():.1%}, "
         f"relief {tec.elevation[grid.inside].min():.0f} m to {tec.elevation.max():.0f} m")
     progress(0.35, "sunlight")
@@ -144,6 +201,10 @@ def build(cfg, log_callback: Optional[Callable[[str], None]] = None,
     # The hollows the rivers fill are plains in the saved ground too.
     tec.elevation = clim.ground_m.astype(tec.elevation.dtype)
     t = lap("climate", t)
+    emit_preview("climate", elevation=tec.elevation, land=tec.land,
+                 precipitation=clim.precipitation_mm)
+    emit_preview("biomes", elevation=tec.elevation, land=tec.land, biome=clim.biome,
+                 rivers=clim.river | clim.lake)
     say(f"  climate: land {clim.measures['temperature_land_c']['mean']:.1f} °C, "
         f"rain on land {clim.measures['rain_land_mm']['mean']:.0f} mm, "
         f"winds {clim.measures['wind_ms']['mean']:.1f} m/s")

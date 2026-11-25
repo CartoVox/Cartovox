@@ -203,8 +203,10 @@
 
       /* The picture a reveal opens on before the build has drawn its own:
          the candidate card the author chose, or the world being rebuilt as
-         the Library shows it (a region world's region). A new world with
-         neither opens on the moving sea (build-stage-forming). */
+         the Library shows it (a region world's region), or the picture its
+         caller hands over (`given`: a new region's or disc's card, drawn
+         from its planet). A new world with none opens on the moving sea
+         (build-stage-forming). */
       function openingCandidatePicture(version) {
         const source = context.openingCandidateImage?.();
         if (!source || !doc.createElement || !win.URL?.createObjectURL) return;
@@ -235,16 +237,19 @@
         });
       }
 
-      function openingPicture(worldId, kind) {
+      function openingPicture(worldId, kind, given = '') {
         if (!presentation.describe({ kind }).reveal) return;
         const world = worldId ? (state.savedWorlds || []).find(row => row?.id === worldId) : null;
-        if (!world || world.project_status === 'generating') return;
-        const id = encodeURIComponent(world.id);
-        const picture = world.region_world ? world.region_world.picture
+        const saved = world && world.project_status !== 'generating';
+        const id = encodeURIComponent(world?.id || '');
+        const picture = !saved ? '' : world.region_world ? world.region_world.picture
           : `/api/worlds/${id}/file/02_biomes.png?caption=0`;
         if (picture) {
           openingAlt = 'The world before this rebuild';
           stagePicture(String(picture), t(openingAlt));
+        } else if (given) {
+          openingAlt = 'The candidate you chose';
+          stagePicture(String(given), t(openingAlt));
         }
       }
 
@@ -1018,7 +1023,7 @@
         if (options.reveal) {
           hideLivePreview();
           elements.generationModal?.classList?.remove('hidden');
-          openingPicture(worldId, options.kind || 'generation');
+          openingPicture(worldId, options.kind || 'generation', options.openingPicture);
         } else {
           // Keep a saved picture until replaced, but reset live frame identity
           // even when the next job is rebuilding the same world.

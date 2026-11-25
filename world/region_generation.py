@@ -1265,7 +1265,8 @@ def generate(world_dir: str, rid: str, level: str, *,
              stop: Optional[Callable[[], bool]] = None, log: Optional[Callable[[str], None]] = None,
              workers: Optional[int] = None, room: Optional[Mapping[str, int]] = None,
              window: Optional[Sequence[float]] = None,
-             budget_bytes: Optional[int] = None) -> Dict[str, Any]:
+             budget_bytes: Optional[int] = None,
+             preview: Optional[Callable[[Dict[str, Any]], None]] = None) -> Dict[str, Any]:
     """Build (or finish building, or bring up to date) a region's detail
     ``level``. Raises :class:`RegionRefused` when the level will not fit
     this machine. Returns the build record.
@@ -1286,7 +1287,81 @@ def generate(world_dir: str, rid: str, level: str, *,
     the finest step's tiles there are built, nearest its middle first and
     within the region's finer-detail disk budget (:func:`plan_window`), and
     on every step above the tiles they read; the level's other tiles are
-    kept as they were. Its record then says it is not ``whole``."""
+    kept as they were. Its record then says it is not ``whole``.
+
+    ``preview`` receives the pictures of the region as it is built
+    (:func:`_live_frames`), as a globe's build hands on its stages
+    (world/live_preview.py); they are drawn beside the build and settled
+    before this returns, however it ends."""
+    from . import live_preview as lp
+    finished = False
+    try:
+        record = _generate(world_dir, rid, level, progress=progress, stop=stop, log=log,
+                           workers=workers, room=room, window=window,
+                           budget_bytes=budget_bytes, preview=preview)
+        finished = True
+        return record
+    finally:
+        if preview is not None:
+            lp.settle(world_dir, cancel=not finished)
+
+
+#: A picture of the tiles landing is drawn at most this often (seconds),
+#: and only once the one before is on disk.
+LIVE_EVERY_SECONDS = 8.0
+#: The view each picture of a region's build is drawn in: its ground as
+#: the tiles leave it, and its natural colour once its surface and life are
+#: classified (the stages of world/live_preview.py FRAMES). Its rain is a
+#: chart's colours, not a picture of the place, so it is not shown.
+LIVE_VIEWS = {"relief": "relief", "biomes": "natural_colour"}
+
+
+def _live_frames(world_dir: str, rid: str, level: str, plan: Mapping[str, Any],
+                 preview: Optional[Callable[[Dict[str, Any]], None]]):
+    """``offer(stage, reached, force=False)``: hand the build window a
+    picture of the region drawn from its steps up to ``reached``
+    (region_views.live_picture), at most every :data:`LIVE_EVERY_SECONDS`
+    unless ``force``; a no-op without ``preview``. The pictures are drawn
+    on one thread beside the build, from the tiles on disk, and a picture
+    that cannot be drawn is skipped: it never fails the build."""
+    from . import live_preview as lp
+    from .region_views import LIVE_LONG_PX, LIVE_SHORT_PX, live_picture, live_step, picture_size
+    if preview is None:
+        return lambda *_args, **_kwargs: None
+    finest = plan["steps"][-1].frame
+    sides = picture_size(finest.w, finest.h, LIVE_SHORT_PX, LIVE_LONG_PX)
+    # (stage, step drawn from) of the pictures of finer steps: one that would
+    # be drawn from the same step again shows nothing new.
+    seen = set()
+
+    def draw(stage, values):
+        image = live_picture(world_dir, rid, level, plan, values["reached"], LIVE_VIEWS[stage])
+        # A new name for each: the window loads a picture again only when
+        # its name changes (live_preview.numbered_picture).
+        return lp.numbered_picture(world_dir, "region", image)
+
+    emit = lp.emitter(world_dir, preview, fields=False, draw=draw)
+    last = {"at": None}
+
+    def offer(stage: str, reached: int, force: bool = False) -> None:
+        if reached > 0:
+            key = (stage, live_step(plan["steps"], *sides, reached).step)
+            if key in seen or key[1] == 0:
+                return
+            seen.add(key)
+        now = time.monotonic()
+        if not force and (not emit.idle() or (last["at"] is not None
+                                              and now - last["at"] < LIVE_EVERY_SECONDS)):
+            return
+        last["at"] = now
+        emit(stage, reached=int(reached))
+
+    return offer
+
+
+def _generate(world_dir: str, rid: str, level: str, *, progress, stop, log, workers, room,
+              window, budget_bytes, preview) -> Dict[str, Any]:
+    """:func:`generate`'s build."""
     from . import region_surface as rsf
     from .continent_sculpt import digest as edits_digest
     from .continent_sculpt import fold_records
@@ -1324,6 +1399,9 @@ def generate(world_dir: str, rid: str, level: str, *,
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
     seed = region_seed(int(config.get("seed") or 0), rid)
     algorithm = tile_algorithm(world_dir)
+    # Pictures of a whole level as it builds; Finer detail here, built
+    # under a window of a level already open, shows that level instead.
+    offer = _live_frames(world_dir, rid, level, plan, preview if asked is None else None)
     stored_steps = (stored.get("steps") or []) if isinstance(stored, Mapping) else []
     if (isinstance(stored, Mapping) and stored.get("status") == "generated"
             and (stored.get("world") or {}).get("generation_digest") == digest
@@ -1621,6 +1699,9 @@ def generate(world_dir: str, rid: str, level: str, *,
                 shutil.copyfile(tile_path(world_dir, rid, level, sf.step, result["id"]), unjoined)
             built.append(result)
             publish()
+            if k == 0:
+                # The first step's ground, tile by tile as it lands.
+                offer("relief", 0)
             done = len(kept) + len(built)
             progress(before + share * (0.1 + ground_share * done / max(1, len(sf.tiles))),
                      Text("Building step {step} of {steps}: tile {done} of {tiles}", step=sf.step + 1,
@@ -1670,6 +1751,8 @@ def generate(world_dir: str, rid: str, level: str, *,
                               reads=inputs_path(world_dir, rid, level, sf.step, "build",
                                                 tile_id))
             publish()
+        if k == 0:
+            offer("relief", 0, force=True)
         built_all.extend(built)
         done_here = {"built": len(built), "kept": len(kept), "water": 0, "surface": 0}
 
@@ -1777,6 +1860,9 @@ def generate(world_dir: str, rid: str, level: str, *,
                 _confine_pass(world_dir, rid, level, sf, result["id"], "surface",
                               tiles_by_id[result["id"]], plan["grid"])
             publish()
+            # Its natural colour: the first step's, and a finer step's once
+            # it is whole, where the picture is drawn from it.
+            offer("biomes", k, force=True)
             built_all.extend(classified)
             done_here["surface"] = len(classified)
 
@@ -1906,10 +1992,14 @@ def run_job(handle, world_dir: str, rid: str, level: str, peoples: Optional[bool
     def said(label):
         return "The disc map is ready" if disc and label == "The region map is ready" else label
 
+    from .live_preview import discard_numbered
     try:
         record = generate(world_dir, rid, level, log=handle.log, stop=handle.stop_requested,
                           progress=lambda f, label: handle.progress(f * share, said(label)),
-                          window=window)
+                          window=window,
+                          # Pictures of the region as its tiles land, carried
+                          # on the job the build window already polls.
+                          preview=lambda frame: handle.update(live_preview=frame))
         settled = None
         if peoples:
             settled = rp.build(world_dir, rid, level, log=handle.log, progress=lambda f, label:
@@ -1922,6 +2012,12 @@ def run_job(handle, world_dir: str, rid: str, level: str, peoples: Optional[bool
         handle.fail(exc, Text("The disc map failed: {error}", error=str(exc)) if disc
                     else Text("The region map failed: {error}", error=str(exc)))
         return
+    finally:
+        # The pictures of the build go with it: a finished region opens on
+        # its own card (region_worlds.save_card), and a stopped one on the
+        # tiles it kept.
+        handle.update(live_preview=None)
+        discard_numbered(world_dir, "region")
     outputs = {"region": rid, "level": level, "status": record["status"],
                "steps": len(record["steps"]), "measured": record.get("measured")}
     warnings = list((record.get("validation") or {}).get("warnings") or [])

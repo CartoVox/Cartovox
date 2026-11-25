@@ -123,6 +123,28 @@ def test_a_flat_world_is_the_same_world_twice(tmp_path):
     assert first == second
 
 
+def test_a_flat_build_shows_its_plane_as_it_takes_shape_and_builds_the_same(tmp_path):
+    """A flat world's build window showed nothing while it built: the build
+    now hands on its relief, rain and biomes as the globe's does, drawn on
+    the plane's own rectangle (clear past its outline). Watching it changes
+    nothing it builds."""
+    import generate
+    from PIL import Image
+    frames = []
+    generate.build_world(_cfg(tmp_path / "a", flat_edge="sea"), preview_callback=frames.append)
+    generate.build_world(_cfg(tmp_path / "b", flat_edge="sea"))
+    assert [frame["stage"] for frame in frames] == ["relief", "climate", "biomes"]
+    out = tmp_path / "a" / "flat"
+    for frame in frames:
+        assert frame["provisional"] and frame["file"].startswith("previews/flat-")
+    with Image.open(out / frames[-1]["file"]) as image:
+        assert image.mode == "RGBA"
+    a = np.load(os.path.join(str(out), "flat_world.npz"))
+    b = np.load(os.path.join(str(tmp_path / "b" / "flat"), "flat_world.npz"))
+    for name in a.files:
+        assert np.array_equal(a[name], b[name]), name
+
+
 def test_build_world_takes_the_flat_path_only_for_a_flat_world(tmp_path, monkeypatch):
     import generate
     from world import override

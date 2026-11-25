@@ -114,7 +114,8 @@ def build_world(cfg, atlas_enabled=False, atlas_region=None, log_callback=None,
         # A flat world (experimental) is simulated on its own plane, with
         # no globe behind it (docs/design/flat-worlds.md).
         from world.flat_world import build
-        return build(cfg, log_callback=log_callback, progress_callback=progress_callback)
+        return build(cfg, log_callback=log_callback, progress_callback=progress_callback,
+                     preview_callback=preview_callback)
     from world.names import installed_tongues
     from world.override import generate_world
     from world.progress import cancel_scope

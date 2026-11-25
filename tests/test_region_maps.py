@@ -376,6 +376,62 @@ def _stored(world, rid, level, sf, names):
     return fields, known
 
 
+def test_a_region_build_shows_its_tiles_as_they_land_and_builds_the_same(tmp_path,
+                                                                         small_levels):
+    """A region's or disc's build window showed nothing until the region
+    was saved: the build now hands on pictures of its tiles (relief as they
+    land, then natural colour), drawn from the tiles on disk, clear where
+    no tile is built yet. Watching it changes nothing it builds."""
+    from PIL import Image
+    from world.live_preview import PREVIEW_DIRNAME
+    watched, unwatched = _world(tmp_path / "a"), _world(tmp_path / "b")
+    frames = []
+    records = []
+    for world, preview in ((watched, frames.append), (unwatched, None)):
+        rid = rm.create_region(str(world), EXTENT, "Kerrow Fells", room=_room())["id"]
+        records.append(rg.generate(str(world), rid, "standard", workers=1, room=_room(),
+                                   preview=preview))
+    digests = [[[(t["id"], t.get("digest"), t.get("water_digest"), t.get("surface_digest"))
+                 for t in step["tiles"]] for step in record["steps"]] for record in records]
+    assert digests[0] == digests[1]
+    stages = [frame["stage"] for frame in frames]
+    assert stages[0] == "relief" and stages[-1] == "biomes", stages
+    for frame in frames:
+        assert frame["provisional"] and frame["file"].startswith(f"{PREVIEW_DIRNAME}/region-")
+    # The last two pictures are kept: the newest, and the one under it.
+    kept = sorted(os.listdir(watched / PREVIEW_DIRNAME))
+    assert kept == sorted(os.path.basename(frame["file"]) for frame in frames[-2:])
+    with Image.open(watched / frames[-1]["file"]) as image:
+        assert image.mode == "RGBA" and min(image.size) >= 1
+
+
+def test_a_region_picture_is_clear_where_no_tile_is_built_and_a_disc_is_round(
+        tmp_path, small_levels, monkeypatch):
+    from world import region_views as rv
+    world = _world(tmp_path)
+    rid = rm.create_region(str(world), EXTENT, room=_room())["id"]
+    rg.generate(str(world), rid, "standard", workers=1, room=_room())
+    plan = rm.plan_level(str(world), rm.read_spec(str(world), rid), "standard")
+    whole = np.asarray(rv.live_picture(str(world), rid, "standard", plan, 0))
+    assert whole[..., 3].min() == 255, "every tile built: all of it drawn"
+    # A disc is drawn round: clear past its Edge, the Edge drawn round it.
+    frame = plan["steps"][-1].frame
+    rim = 0.4 * min(frame.w, frame.h) * frame.cell_km
+    with monkeypatch.context() as patched:
+        patched.setattr(rv, "_disc", lambda *_args: {"rim_km": rim, "edge": "falls"})
+        patched.setattr(frame, "x_min_km", -frame.w * frame.cell_km / 2)
+        patched.setattr(frame, "y_max_km", frame.h * frame.cell_km / 2)
+        disc = np.asarray(rv.live_picture(str(world), rid, "standard", plan, 0))
+    h, w = disc.shape[:2]
+    assert disc[0, 0, 3] == 0 and disc[h // 2, w // 2, 3] == 255
+    first = plan["steps"][0]
+    os.remove(rg.tile_path(str(world), rid, "standard", 0, first.listed[0]["id"]))
+    part = np.asarray(rv.live_picture(str(world), rid, "standard", plan, 0))
+    clear = (part[..., 3] == 0).mean()
+    assert clear > 0.0, "a tile not built yet is left clear"
+    assert clear == 1.0 or len(first.listed) > 1
+
+
 def test_each_nested_step_keeps_the_step_above_and_says_what_it_simulated(
         tmp_path, small_levels):
     world = _world(tmp_path)

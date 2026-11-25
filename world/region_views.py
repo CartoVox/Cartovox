@@ -993,14 +993,25 @@ def render_picture(world_dir: str, rid: str, level: str, width_px: int, height_p
     (:func:`picture_step`) coloured as the map draws it, and each pixel the
     mean of the cells it covers, so its rivers, coasts and shading come out
     smooth. Drawn a strip of rows at a time (:data:`PICTURE_STRIP_CELLS`)."""
+    plan, _record = _plan(world_dir, rid, level)
+    width_px, height_px = max(1, int(width_px)), max(1, int(height_px))
+    sf = picture_step(plan["steps"], width_px, height_px)
+    picture = _picture(world_dir, rid, level, plan, sf, width_px, height_px, view)
+    buffer = io.BytesIO()
+    picture.save(buffer, format="PNG", optimize=False, compress_level=6)
+    return buffer.getvalue()
+
+
+def _picture(world_dir: str, rid: str, level: str, plan, sf: rm.StepFrame, width_px: int,
+             height_px: int, view: str):
+    """The whole region drawn from step ``sf`` in ``view``, as an RGB
+    picture (:func:`render_picture`), the Edge drawn on a disc. Cells no
+    tile stores yet read as sea at sea level."""
     from PIL import Image
     from .presentation import look
     from .region_generation import level_fields
-    plan, _record = _plan(world_dir, rid, level)
     steps = plan["steps"]
     finest = steps[-1]
-    width_px, height_px = max(1, int(width_px)), max(1, int(height_px))
-    sf = picture_step(steps, width_px, height_px)
     style, shallows, _rivers = look(world_dir)
     names = _view_names(view, None)
     drawn = [name for name in names if name != "_satellite"]
@@ -1042,9 +1053,70 @@ def render_picture(world_dir: str, rid: str, level: str, width_px: int, height_p
         rgb = disc_edge(disc, finest.frame, rows, cols, width_px / finest.frame.w,
                         np.asarray(picture, dtype=float))
         picture = Image.fromarray(np.clip(np.round(rgb), 0, 255).astype(np.uint8), "RGB")
-    buffer = io.BytesIO()
-    picture.save(buffer, format="PNG", optimize=False, compress_level=6)
-    return buffer.getvalue()
+    return picture
+
+
+#: A live picture's sides (``picture_size``): the build window's own stage,
+#: as a globe's frames are drawn (world/live_preview.py FRAME_WIDTH).
+LIVE_SHORT_PX = 1440
+LIVE_LONG_PX = 2048
+
+
+def live_step(steps: Sequence[rm.StepFrame], width_px: int, height_px: int,
+              reached: int) -> rm.StepFrame:
+    """The step a picture of the region drawn while it builds is read
+    from: the coarsest with a cell for every pixel, and never one the build
+    has not reached (``reached``, a step's index), so a picture costs a
+    read of one coarse step however fine the level."""
+    finest = steps[-1]
+    needed = max(width_px / finest.frame.w, height_px / finest.frame.h)
+    for sf in steps[:int(reached) + 1]:
+        if 1.0 / sf.units >= needed:
+            return sf
+    return steps[min(int(reached), len(steps) - 1)]
+
+
+def live_picture(world_dir: str, rid: str, level: str, plan, reached: int,
+                 view: str = "relief"):
+    """The region as far as it is built, for the build window
+    (world/region_generation.py ``generate``): drawn from :func:`live_step`
+    in ``view`` as the map draws it, an RGBA picture clear where no tile of
+    that step is built yet, so the region fills in tile by tile over the
+    window's dark stage. A disc is round: clear past its Edge too."""
+    from .disc_worlds import EDGE_BAND_MIN_PX, EDGE_BAND_SHARE
+    from .region_generation import tile_path
+    steps = plan["steps"]
+    finest = steps[-1]
+    width_px, height_px = picture_size(finest.frame.w, finest.frame.h, LIVE_SHORT_PX,
+                                       LIVE_LONG_PX)
+    sf = live_step(steps, width_px, height_px, reached)
+    rgb = np.asarray(_picture(world_dir, rid, level, plan, sf, width_px, height_px, view))
+    # Which of the step's cells some built tile holds, read at the pixels.
+    built = np.zeros((sf.frame.h, sf.frame.w), dtype=bool)
+    for tile in sf.listed:
+        if os.path.isfile(tile_path(world_dir, rid, level, sf.step, tile["id"])):
+            r0, r1, c0, c1 = (int(v) for v in tile["core"])
+            built[max(r0, 0):r1, max(c0, 0):c1] = True
+    x0 = (finest.x_units - sf.x_units) / sf.units
+    y0 = (sf.y_units - finest.y_units) / sf.units
+    rows = np.clip(np.floor(y0 + (np.arange(height_px) + 0.5) * finest.frame.h / sf.units
+                            / height_px).astype(int), 0, sf.frame.h - 1)
+    cols = np.clip(np.floor(x0 + (np.arange(width_px) + 0.5) * finest.frame.w / sf.units
+                            / width_px).astype(int), 0, sf.frame.w - 1)
+    alpha = built[rows[:, None], cols[None, :]].astype(np.float32)
+    disc = _disc(world_dir, rid)
+    if disc is not None:
+        # Round on the stage: the Edge stands whether or not the ground
+        # inside it is built, and past it the dark fades to nothing.
+        frame = finest.frame
+        x = frame.x_min_km + (np.arange(width_px) + 0.5) * frame.w / width_px * frame.cell_km
+        y = frame.y_max_km - (np.arange(height_px) + 0.5) * frame.h / height_px * frame.cell_km
+        r = np.hypot(x[None, :], y[:, None])
+        rim = float(disc["rim_km"])
+        band = max(rim * EDGE_BAND_SHARE, EDGE_BAND_MIN_PX * frame.w * frame.cell_km / width_px)
+        alpha = np.where(r > rim, np.clip((rim + 2.0 * band - r) / band, 0.0, 1.0), alpha)
+    from PIL import Image
+    return Image.fromarray(np.dstack([rgb, np.round(alpha * 255.0).astype(np.uint8)]), "RGBA")
 
 
 def _catalogue_tile(world_dir: str, rid: str, level: str, plan, view: str, z: int, x: int,

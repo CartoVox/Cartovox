@@ -2,6 +2,14 @@ CartoVox 1.0.1 — in development
 
 CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
 
+## Create
+
+- A disc world, a region world and a flat world now show the world taking
+  shape while it builds, as a globe does. A disc or region opens on the card
+  you chose, then fills in tile by tile as its ground is built, then turns
+  to its natural colours; a disc is shown whole and round. A flat world shows
+  its relief, rain and biomes on its own rectangle.
+
 ## Settings and the app
 
 - The window's title bar reads just "CartoVox" and its version, such as
