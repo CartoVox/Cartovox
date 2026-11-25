@@ -418,7 +418,9 @@ function controls(){
  node('city-castle-plan').hidden=!castle;
  node('city-castle-replan').disabled=busy;
  node('city-castle-options').hidden=node('city-kind').value!=='castle';
- node('city-sketch-note').hidden=!sketch;
+ // The note says Generate city plans what was drawn, so it shows only while it will.
+ node('city-sketch-note').hidden=!sketch||startsFromWorld();
+ node('city-sketch-aside').hidden=!sketch||!startsFromWorld();
  node('city-back').hidden=!state.worldId;
  node('city-tongue-row').hidden=!!state.worldId||!state.families.length;
  // A world's place is farmed as its own climate farms it.
@@ -637,8 +639,21 @@ async function generateCastle(recipe,{site=null,terrain=null}={}){
 
 /* ---- blank ground first --------------------------------------------------- */
 
+/** Whether Generate city plans a world's settlement rather than Blank ground. */
+function startsFromWorld(){return node('city-start-world').checked&&!node('city-start-world').disabled;}
+function startBlank(){
+ const blank=document.querySelector('input[name="city-start"][value="blank"]');
+ if(blank.checked)return;
+ blank.checked=true;
+ placeAboutShown();
+}
+
 /** Open a blank sheet to draw coasts, rivers, hills and roads on before the first plan. */
 async function startSketch(){
+ // Drawn ground is planned as Blank ground. Opened on a world's settlement, the form
+ // still said "A settlement in a world", and Generate city planned that place's own
+ // ground, setting the drawing aside: the map seemed to go back to how it was.
+ startBlank();
  const recipe=recipeFromForm();
  if(!Number.isInteger(recipe.settlement.population)||recipe.settlement.population<1||recipe.settlement.population>POPULATION_MAX){status(t('Choose a population from 1 to 2,000,000.'));return;}
  await work(async()=>{
@@ -1033,7 +1048,7 @@ document.addEventListener('keydown',event=>{
 
 node('city-new').addEventListener('submit',event=>{
  event.preventDefault();
- const fromWorld=node('city-start-world').checked&&!node('city-start-world').disabled;
+ const fromWorld=startsFromWorld();
  // A blank sheet the author drew on is planned with what they drew.
  if(!fromWorld){
   if(node('city-kind').value==='castle'){generateCastle(recipeFromForm());return;}
@@ -1057,7 +1072,7 @@ node('city-start-world').addEventListener('change',followPlace);
    while that settlement is what will be planned; beside Blank ground's
    Westmarch of 3,000 it read as if both would be. */
 function placeAboutShown(){node('city-place-about').hidden=!node('city-start-world').checked;}
-for(const radio of document.querySelectorAll('input[name="city-start"]'))radio.addEventListener('change',placeAboutShown);
+for(const radio of document.querySelectorAll('input[name="city-start"]'))radio.addEventListener('change',()=>{placeAboutShown();controls();});
 node('city-place').addEventListener('change',placeAboutShown);
 node('city-cancel').addEventListener('click',()=>cancel());
 node('city-save').addEventListener('click',save);

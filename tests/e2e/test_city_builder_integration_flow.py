@@ -319,3 +319,42 @@ def test_generating_a_world_city_plans_the_people_the_author_set(atlas_page):
                            ' && /^Planned /.test(document.getElementById("city-status").textContent)', timeout=180000)
     assert page.locator('#city-population').input_value() == '2400'
     assert page.evaluate(f'{BUILDER}.state.doc.header.population.target') == 2400
+
+
+@pytest.mark.viewports('desktop', reason='drawing on the map')
+def test_ground_drawn_after_opening_a_world_place_is_what_generate_plans(atlas_page):
+    """Opened on a world's settlement, Draw the ground first used to leave "A settlement
+    in a world" chosen, so Generate city planned that place and set the drawing aside."""
+    from conftest import FIXTURE_ID
+    from test_standalone_scene_flow import navigating
+    page = atlas_page.page
+    with navigating(atlas_page):
+        page.goto(atlas_page.server.url.rstrip('/') + f'/city-builder.html?world_id={FIXTURE_ID}&place=C1')
+    page.wait_for_function(f'!!{BUILDER}')
+    page.wait_for_function('/^(Planned|Opened) /.test(document.getElementById("city-status").textContent)', timeout=180000)
+    assert page.locator('#city-start-world').is_checked()
+    page.locator('#city-population').fill('3000')
+    page.get_by_role('button', name='Draw the ground first', exact=True).click()
+    status(page, 'Draw the ground first')
+    # Drawing is planned as Blank ground, and the form says so.
+    assert page.locator('input[name="city-start"][value="blank"]').is_checked()
+    assert page.locator('#city-sketch-note').is_visible()
+    assert page.locator('#city-sketch-aside').is_hidden()
+    _box, cx, cy = view_box(page)
+    options = page.locator('#city-tool-options')
+    options.get_by_role('button', name='Cut water', exact=True).click()
+    options.get_by_role('button', name='Sea', exact=True).click()
+    for dx, dy in ((-200, -200), (200, -200), (200, -60), (-200, -60)):
+        page.mouse.click(cx + dx, cy + dy)
+    page.keyboard.press('Enter')
+    page.wait_for_function(f'{INTENT}.terrainEdits.length===1')
+    # Choosing the world again says what Generate city would do with the drawing.
+    page.locator('#city-start-world').check()
+    assert page.locator('#city-sketch-aside').is_visible()
+    assert page.locator('#city-sketch-note').is_hidden()
+    page.locator('input[name="city-start"][value="blank"]').check()
+    page.get_by_role('button', name='Generate city', exact=True).click()
+    status(page, 'Planned ', timeout=180000)
+    header = page.evaluate(f'{BUILDER}.state.doc.header')
+    assert [e['op'] for e in header['intent']['terrainEdits']] == ['water']
+    assert page.evaluate(f"{BUILDER}.state.doc.terrainFiles.water.bodies.some(b=>b.source==='authored')")

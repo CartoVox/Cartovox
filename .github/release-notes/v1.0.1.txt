@@ -1,3 +1,11 @@
 CartoVox 1.0.1 — in development
 
 CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
+
+## Cities
+
+- Ground you draw in the city builder is now what Generate city plans, even
+  when you opened the builder from a world's settlement. Before, it planned
+  the settlement's own ground and set your drawing aside, so the map seemed to
+  go back to how it was. If you choose "A settlement in a world" again while
+  drawing, the panel says your drawing will be set aside.
