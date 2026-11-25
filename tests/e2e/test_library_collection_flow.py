@@ -132,14 +132,15 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     assert name_box['y'] + name_box['height'] <= figures['y']
     assert figures['y'] + figures['height'] <= resume_button['y']
     assert abs(figures['x'] - resume_button['x']) <= 1
+    assert details['y'] >= resume_button['y'] + resume_button['height']
     if atlas_page.viewport['width'] >= 900:
-        # A shorter band since Delta V12: the details stand in a column of
-        # their own between the name and Resume and the world's map.
-        assert details['x'] >= resume_button['x'] + resume_button['width']
-        assert details['x'] + details['width'] <= media['x']
+        # Recomposed Continue panel: details stack in the left dossier column
+        # beside the full-height right-side world picture.
+        body = page.locator('.library-continue-body').bounding_box()
+        assert details['x'] + details['width'] <= media['x'] + 1
+        assert media['x'] >= body['x'] + body['width'] - 1
+        assert media['height'] >= body['height'] - 2
         assert details['y'] < media['y'] + media['height']
-    else:
-        assert details['y'] >= resume_button['y'] + resume_button['height']
 
     page.locator('#library-filter').select_option('favourites')
     expect(cards).to_have_count((count + 1) // 2)
@@ -217,3 +218,146 @@ def test_the_brief_is_read_in_the_world_overview_not_on_the_library_band(atlas_p
     dashboard = atlas_page.open_world_panel()
     expect(dashboard.locator('.design-brief-title')).to_have_text('Design brief')
     expect(dashboard.locator('.design-brief-text')).to_have_text(thesis)
+
+
+def test_disc_world_shows_whole_picture_and_full_height_continue_panel(atlas_page):
+    """Disc worlds show their whole 1:1 disc (contain, centred) in the Continue
+    panel, Library cards and Map gallery; at desktop width the picture fills
+    the panel's right side at full height, and nothing is clipped at desktop
+    or narrow widths."""
+    import io
+    from PIL import Image
+    from clipped_text import format_rows, scan
+
+    page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
+    buf = io.BytesIO()
+    Image.new("RGB", (600, 600), (42, 92, 132)).save(buf, "PNG")
+    disc_png = buf.getvalue()
+
+    disc_world = {
+        "id": "world_tesla_disc",
+        "name": "Tesla",
+        "seed": 42,
+        "ready": True,
+        "project_status": "completed",
+        "updated_at": 1800000000,
+        "created_at": 1799990000,
+        "stats": {},
+        "region_world": {
+            "shape": "disc",
+            "disc": {"diameter_km": 2000},
+            "picture": "/api/worlds/world_tesla_disc/region-world/picture",
+            "picture_rim_share": 0.9434,
+            "facts": {"shape": "disc", "diameter_km": 2000},
+        },
+    }
+
+    page.route("**/api/worlds", lambda route: route.fulfill(json={"worlds": [disc_world]}))
+    page.route(
+        "**/api/worlds/world_tesla_disc/title-picture*",
+        lambda route: route.fulfill(body=disc_png, content_type="image/png"),
+    )
+    page.route(
+        "**/api/worlds/world_tesla_disc/region-world/picture*",
+        lambda route: route.fulfill(body=disc_png, content_type="image/png"),
+    )
+    page.route(
+        "**/api/gallery",
+        lambda route: route.fulfill(json={
+            "schema_version": 1,
+            "counts": {"sheets": 1, "worlds": 1},
+            "items": [{
+                "world_id": "world_tesla_disc",
+                "world_name": "Tesla",
+                "world_shape": "disc",
+                "seed": 42,
+                "revision": "r0001",
+                "kind": "world",
+                "title": "Tesla Relief",
+                "variant": "named",
+                "file": "00-world.png",
+                "drawn_at": 1800000000,
+                "url": "/api/worlds/world_tesla_disc/region-world/picture",
+                "preview_url": "/api/worlds/world_tesla_disc/region-world/picture",
+            }],
+        }),
+    )
+
+    atlas_page.set_theme("dark")
+    atlas_page.reload()
+    expect(page.locator("#library-continue-name")).to_have_text("Tesla")
+
+    def check_disc_geometry(wide):
+        page.wait_for_function("""() => {
+          const a = document.querySelector('#library-continue .library-continue-media img');
+          const b = document.querySelector('#archive-grid .card-media img');
+          return a && a.complete && a.naturalWidth === 600 && a.dataset.pictureSized === 'true'
+            && b && b.complete && b.naturalWidth === 600 && b.dataset.pictureSized === 'true';
+        }""")
+        geom = page.evaluate("""() => {
+          const panel = document.querySelector('#library-continue').getBoundingClientRect();
+          const body = document.querySelector('#library-continue .library-continue-body').getBoundingClientRect();
+          const media = document.querySelector('#library-continue .library-continue-media').getBoundingClientRect();
+          const img = document.querySelector('#library-continue .library-continue-media img');
+          const imgRect = img.getBoundingClientRect();
+          const cardMedia = document.querySelector('#archive-grid .card-media').getBoundingClientRect();
+          const cardImg = document.querySelector('#archive-grid .card-media img');
+          const cardRect = cardImg.getBoundingClientRect();
+          return {
+            panel, body, media, imgRect,
+            imgNat: img.naturalWidth / img.naturalHeight,
+            imgFit: getComputedStyle(img).objectFit,
+            cardMedia, cardRect,
+            cardNat: cardImg.naturalWidth / cardImg.naturalHeight,
+            cardFit: getComputedStyle(cardImg).objectFit,
+            overflowX: document.documentElement.scrollWidth > innerWidth + 1,
+          };
+        }""")
+        assert not geom["overflowX"], geom
+        assert geom["imgFit"] == "contain"
+        assert geom["cardFit"] == "contain"
+        # Image box aspect equals the picture's 1:1 aspect in both Continue panel and Library card.
+        assert abs((geom["imgRect"]["width"] / geom["imgRect"]["height"]) - geom["imgNat"]) < 0.03, geom
+        assert abs((geom["cardRect"]["width"] / geom["cardRect"]["height"]) - geom["cardNat"]) < 0.03, geom
+        # Whole disc stays inside its frame, centred.
+        assert geom["imgRect"]["left"] >= geom["media"]["left"] - 1
+        assert geom["imgRect"]["right"] <= geom["media"]["right"] + 1
+        assert geom["imgRect"]["top"] >= geom["media"]["top"] - 1
+        assert geom["imgRect"]["bottom"] <= geom["media"]["bottom"] + 1
+        if wide:
+            # Right side at full height beside details.
+            assert geom["media"]["left"] >= geom["body"]["right"] - 1, geom
+            assert geom["media"]["height"] >= geom["body"]["height"] - 2, geom
+            assert geom["imgRect"]["height"] >= geom["media"]["height"] - 2, geom
+        else:
+            # Stacked cleanly without overlap on narrow widths (picture above details).
+            assert geom["media"]["bottom"] <= geom["body"]["top"] + 1, geom
+        assert scan(page) == [], format_rows(scan(page))
+
+    # Verify desktop width (1440x1000) and narrow width (390x844).
+    page.set_viewport_size({"width": 1440, "height": 1000})
+    check_disc_geometry(wide=True)
+    page.set_viewport_size({"width": 390, "height": 844})
+    check_disc_geometry(wide=False)
+
+    # Also verify Map gallery shelf shows the whole 1:1 disc (contain, centred).
+    page.set_viewport_size({"width": 1440, "height": 1000})
+    page.locator("#btn-open-gallery").click()
+    page.wait_for_function("""() => {
+      const img = document.querySelector('#gallery-grid .gallery-card img');
+      return img && img.complete && img.naturalWidth === 600 && img.dataset.pictureSized === 'true';
+    }""")
+    gal = page.evaluate("""() => {
+      const card = document.querySelector('#gallery-grid .gallery-card');
+      const img = card.querySelector('img');
+      const r = img.getBoundingClientRect();
+      return {
+        shape: card.dataset.worldShape,
+        fit: getComputedStyle(img).objectFit,
+        aspect: r.width / r.height,
+        nat: img.naturalWidth / img.naturalHeight,
+      };
+    }""")
+    assert gal["shape"] == "disc" and gal["fit"] == "contain", gal
+    assert abs(gal["aspect"] - gal["nat"]) < 0.03, gal

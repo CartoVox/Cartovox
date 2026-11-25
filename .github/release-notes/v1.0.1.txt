@@ -54,3 +54,12 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   their panel is open, and go out when you close it with ×, Esc or the button
   itself. Keyboard focus on the map's buttons has its own ring, so it no
   longer looks like an open panel.
+
+## Saving, updating and the Library
+
+- Disc, flat and region worlds now show their whole map, centred and uncropped,
+  in the Library's "Continue your world" panel, on Library cards and in the
+  Map gallery.
+- The "Continue your world" panel is recomposed so the world's map fills the
+  full height of the right side with the world's title, figures, actions and
+  details stacked beside it.

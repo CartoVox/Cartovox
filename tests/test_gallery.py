@@ -276,3 +276,18 @@ def test_the_dashboard_reaches_the_gallery_from_the_library():
     assert "tabId === 'gallery' ? 'home'" in shell
     navigation = (ROOT / "web" / "workspace-navigation.js").read_text(encoding="utf-8")
     assert "if (tabId === 'gallery')" in navigation
+
+
+def test_gallery_items_carry_world_shape_for_disc_flat_region_and_globe(tmp_path):
+    records = {"plates": [{"kind": "world", "file": "00-world.png", "title": "World"}]}
+    cases = [
+        ("w_globe", {}, "globe"),
+        ("w_disc", {"region_world": {"shape": "disc", "disc": {"diameter_km": 2000}}}, "disc"),
+        ("w_region", {"region_world": {"region": "r1"}}, "region"),
+        ("w_flat", {"flat_world": {"sheet_km": [6000, 4000]}}, "flat"),
+    ]
+    for world_id, extra, expected in cases:
+        wdir = _world(tmp_path, world_id, name=world_id, seed=7, revisions=[])
+        _png(wdir / "plates" / "00-world.png", size=(64, 64))
+        items = world_gallery_items({"id": world_id, "name": world_id, "seed": 7, **extra}, str(wdir), records)
+        assert items and items[0]["world_shape"] == expected, (world_id, items)

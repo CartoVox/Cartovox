@@ -243,7 +243,7 @@
       const sharp = !shelf?.hero && wide
         ? ` srcset="${escapeHtml(item.preview_url)} 1x, ${escapeHtml(wide)} 2x"` : '';
       return `
-        <article class="gallery-card${shelf?.hero ? ' gallery-hero' : ''}" data-gallery-item="${index}" data-kind="${escapeHtml(item.kind)}">
+        <article class="gallery-card${shelf?.hero ? ' gallery-hero' : ''}" data-gallery-item="${index}" data-kind="${escapeHtml(item.kind)}" data-world-shape="${escapeHtml(item.world_shape || 'globe')}">
           <button type="button" class="gallery-card-open" data-gallery-open="${index}"
                   aria-label="${escapeHtml(t('View {title} from {world}', { title: item.title, world: item.world_name }))}">
             <img src="${escapeHtml(source)}"${sharp} alt="" loading="lazy" decoding="async">
@@ -328,9 +328,26 @@
       }
       if (grouped()) {
         grid.innerHTML = shelvesHtml();
+        wireWholePictures(grid);
         return;
       }
       grid.innerHTML = visible.map((item, index) => cardHtml(item, index)).join('');
+      wireWholePictures(grid);
+    }
+
+    function wireWholePictures(grid) {
+      const fit = img => {
+        if (img?.naturalWidth > 0 && img?.naturalHeight > 0) {
+          img.style?.setProperty?.('--picture-aspect', String(img.naturalWidth / img.naturalHeight));
+          if (img.dataset) img.dataset.pictureSized = 'true';
+        }
+      };
+      grid?.querySelectorAll?.(
+        '.gallery-card:is([data-kind="city"], [data-world-shape="disc"], [data-world-shape="flat"], [data-world-shape="region"]) .gallery-card-open img',
+      )?.forEach?.(img => {
+        img.addEventListener?.('load', () => fit(img));
+        if (img.complete && img.naturalWidth > 0) fit(img);
+      });
     }
 
     /* --- loading --------------------------------------------------------- */

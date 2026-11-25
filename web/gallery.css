@@ -29,16 +29,24 @@
 /* A fixed frame per card, whatever the sheet's own proportions: the image is
    absolutely placed so no global image rule can let it set the card height. */
 .gallery-card-open {
-  position: relative; display: block; width: 100%; height: auto; margin: 0; padding: 0;
+  --picture-aspect: 1;
+  position: relative; display: grid; place-items: center; width: 100%; height: auto; margin: 0; padding: 0;
   border: 0; overflow: hidden; background: var(--bg-sunken); cursor: zoom-in;
-  aspect-ratio: 16 / 10;
+  aspect-ratio: 16 / 10; container-type: size;
 }
 .gallery-card-open:focus-visible { outline: var(--focus-ring); outline-offset: -3px; }
 .gallery-card-open img {
   position: absolute; inset: 0; display: block; width: 100%; height: 100%;
   object-fit: cover; object-position: center;
 }
-.gallery-card[data-kind="city"] .gallery-card-open img { object-fit: contain; }
+.gallery-card:is([data-kind="city"], [data-world-shape="disc"], [data-world-shape="flat"], [data-world-shape="region"]) .gallery-card-open img {
+  position: static; width: auto; height: auto; max-width: 100%; max-height: 100%;
+  object-fit: contain; object-position: center;
+}
+.gallery-card:is([data-kind="city"], [data-world-shape="disc"], [data-world-shape="flat"], [data-world-shape="region"]) .gallery-card-open img[data-picture-sized="true"] {
+  width: min(100cqw, calc(100cqh * var(--picture-aspect)));
+  height: min(100cqh, calc(100cqw / var(--picture-aspect)));
+}
 .gallery-card-body {
   display: grid; gap: 2px; padding: var(--space-3);
 }

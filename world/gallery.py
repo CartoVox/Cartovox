@@ -98,9 +98,21 @@ def world_gallery_items(world: Mapping[str, Any], world_dir: str,
     manifest = load_manifest(world_dir) or {}
     revisions = manifest.get("revisions") or []
     world_id = str(world.get("id") or "")
+    region = world.get("region_world")
+    if not isinstance(region, Mapping):
+        region = manifest.get("region_world")
+    if isinstance(region, Mapping):
+        world_shape = "disc" if (
+            region.get("shape") == "disc" or isinstance(region.get("disc"), Mapping)
+        ) else "region"
+    elif world.get("flat_world") or manifest.get("flat_world"):
+        world_shape = "flat"
+    else:
+        world_shape = "globe"
     base = {
         "world_id": world_id,
         "world_name": str(world.get("name") or world_id),
+        "world_shape": world_shape,
         "seed": world.get("seed"),
         "revision": world.get("active_revision") or manifest.get("active_revision"),
     }

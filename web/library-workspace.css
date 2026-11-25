@@ -35,38 +35,63 @@
 #app .library-continue {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(240px, .75fr) minmax(0, 1.25fr);
-  gap: var(--space-3) var(--space-5);
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4) var(--space-5);
+  align-items: stretch;
   margin: 0 auto var(--space-5);
-  padding: var(--space-5) var(--space-5) var(--space-3);
+  padding: var(--space-4) var(--space-5) var(--space-3);
   border: 1px solid var(--rule-2);
   border-radius: 18px 18px 4px 4px;
   background: var(--sheet-2);
   overflow: hidden;
 }
+#app .library-continue-media,
+#app .card-media-open {
+  --picture-aspect: 2;
+}
+#app .library-continue-media[data-world-shape="disc"],
+#app .card-media-open[data-world-shape="disc"] {
+  --picture-aspect: 1;
+}
 #app .library-continue-media {
-  grid-column: 2; grid-row: 1;
+  grid-column: 1; grid-row: 2;
   position: relative;
-  display: block;
+  display: grid;
+  place-items: center;
   width: 100%;
-  min-height: 250px;
-  aspect-ratio: 2 / 1;
+  height: clamp(220px, 56vw, 340px);
+  min-height: 220px;
   padding: 0;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--r-md);
   overflow: hidden;
-  background: transparent;
+  background: var(--bg-sunken);
+  container-type: size;
   cursor: pointer;
 }
-/* Every world's picture fills the band as a globe's 2:1 sheet does: a flat
-   sheet or a region of another shape is cropped, not letterboxed. */
-#app .library-continue-media img { display: block; width: 100%; height: 100%; object-fit: cover; }
-/* A disc's card is framed a little past its rim: enlarged until the rim
-   meets the frame's sides, centred (library.js coverImage). `scale` leaves
-   the card's own hover transform alone. */
-#app .card-media img.card-picture-rim,
-#app .library-continue-media img.card-picture-rim { object-fit: cover; scale: var(--card-picture-zoom, 1); }
+/* Every world's whole map fits inside its frame (contain, centred) without
+   cropping discs, flat sheets or regions. Once loaded, `--picture-aspect`
+   sizes the image box to the picture's own aspect ratio at full fit. */
+#app .library-continue-media img,
+#app .card-media-open > img.card-picture-whole {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+#app .library-continue-media img[data-picture-sized="true"],
+#app .card-media-open > img.card-picture-whole[data-picture-sized="true"] {
+  width: min(100cqw, calc(100cqh * var(--picture-aspect)));
+  height: min(100cqh, calc(100cqw / var(--picture-aspect)));
+}
+#app .card-media-open {
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
 #app .library-continue-media.has-book-cover {
   display: grid; place-items: center; height: 280px; aspect-ratio: auto;
   container-type: size;
@@ -78,9 +103,9 @@
   grid-column: 1; grid-row: 1;
   position: relative;
   display: flex; flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-5);
-  padding: var(--space-4) 0;
+  align-items: stretch;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
   min-width: 0;
 }
 #app .library-continue-lead { display: grid; gap: var(--space-3); min-width: 0; }
@@ -163,95 +188,66 @@
 #app .library-continue-more:empty { display: none; }
 #app .library-continue-more { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--rule); padding-top: var(--space-2); }
 
-/* A returning author's Library opened on one world filling the window, so
-   the other worlds started below it (hands-on report, 2026-10-24). On a
-   laptop or wider the world is a band: its name, figures and Resume, its
-   record beside them, then a map sized to the window's height rather than
-   its width, so the shelf of other worlds begins in the first view. The
-   figures sit on Resume, so the name heads the band and the column has no
-   hole in it; the brief is the world overview's to say, not the band's. */
+/* Recompose the Continue panel as an editorial spread: a compact left
+   dossier (name, figures, Resume and World details stacked without empty
+   voids) beside a full-height right-side artwork stage where the whole map
+   (globe, disc, flat or region) fills the panel's right side. */
+#app .library-continue { container: library-continue / inline-size; }
 @media (min-width: 900px) {
   #app .library-continue {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-3) var(--space-5);
+    grid-template-columns: minmax(300px, 420px) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    align-items: stretch;
+    gap: var(--space-4) var(--space-5);
     padding: var(--space-4) var(--space-5) var(--space-3);
     margin-bottom: var(--space-4);
   }
-  #app .library-continue-media {
-    min-height: 0;
-    height: clamp(150px, 26vh, 300px);
-    width: auto;
-  }
-  #app .library-continue-media.has-book-cover { height: clamp(150px, 26vh, 300px); width: calc(clamp(150px, 26vh, 300px) * 2); }
   #app .library-continue-body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, .9fr);
-    grid-template-areas: "lead details" "figures details" "actions details";
-    grid-template-rows: auto 1fr auto;
-    align-items: start;
-    align-self: stretch;
-    gap: var(--space-3) var(--space-5);
-    padding: var(--space-2) 0;
+    grid-column: 1;
+    grid-row: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: stretch;
+    gap: var(--space-3);
+    padding: var(--space-1) 0;
   }
-  #app .library-continue-lead { grid-area: lead; gap: var(--space-2); }
-  #app .library-continue-figures { grid-area: figures; align-self: end; }
-  #app .library-continue-actions { grid-area: actions; align-self: end; }
+  #app .library-continue-lead { gap: var(--space-2); }
   #app .library-continue-body h2 { font-size: clamp(var(--text-4xl), 2.6vw, var(--text-5xl)); }
-  #app .library-continue-details {
-    grid-area: details;
-    align-self: stretch;
-    border-top: 0;
-    border-left: 1px solid var(--rule);
-    padding: 0 0 0 var(--space-4);
-  }
-}
-/* The band is laid out by its own width, not the window's: a narrower
-   Library column (a docked panel, a smaller window, larger text) squeezed
-   the name, figures and record into a sliver beside a full-size map, and
-   the record's words ran down the page a letter at a time (owner report,
-   2026-10-31). Below the width that holds both, the map goes under the
-   words; below the width that holds the record beside the name, the record
-   goes under them too. */
-#app .library-continue { container: library-continue / inline-size; }
-@media (min-width: 900px) {
-  /* The words keep at least the width that holds the name beside its
-     record; the map gives way first, then goes under them. */
-  #app .library-continue { grid-template-columns: minmax(min(540px, 100%), 1fr) minmax(0, auto); }
-  #app .library-continue-media { min-width: 0; max-width: 100%; }
-}
-/* On a large screen the art leads: the band's picture grows with the
-   window's height to 720px tall (1,440 across), where a 300px strip sat in
-   a band two thousand pixels wide (1.0 polish audit). The shelf still
-   begins in the first view. */
-@media (min-width: 1521px) {
-  #app .library-continue-media { height: clamp(150px, 34vh, 840px); }
-  #app .library-continue-media.has-book-cover { height: clamp(150px, 34vh, 840px); width: calc(clamp(150px, 34vh, 840px) * 2); }
-  #app .library-continue-body h2 { font-size: clamp(var(--text-5xl), 2.4vw, var(--text-6xl)); }
-  /* The figures follow the name, and Resume keeps the foot of the band:
-     a taller band left a hole between the name and its figures. */
-  #app .library-continue-body { grid-template-rows: auto auto 1fr; }
-  #app .library-continue-figures { align-self: start; }
-}
-@container library-continue (max-width: 860px) {
-  #app .library-continue-body { grid-column: 1 / -1; }
   #app .library-continue-media {
-    grid-column: 1 / -1; grid-row: 2;
-    width: 100%; height: auto; min-height: 0;
-    aspect-ratio: 2 / 1; max-height: clamp(150px, 26vh, 300px);
+    grid-column: 2;
+    grid-row: 1;
+    align-self: stretch;
+    width: 100%;
+    height: 100%;
+    min-height: clamp(300px, 38vh, 460px);
+    min-width: 0;
+    max-width: 100%;
+  }
+  #app .library-continue-media.has-book-cover {
+    height: 100%;
+    min-height: clamp(300px, 38vh, 460px);
+    width: 100%;
   }
 }
-@container library-continue (max-width: 620px) {
-  #app .library-continue-body {
+@media (min-width: 1521px) {
+  #app .library-continue { grid-template-columns: minmax(340px, 460px) minmax(0, 1fr); }
+  #app .library-continue-media,
+  #app .library-continue-media.has-book-cover { min-height: clamp(360px, 44vh, 620px); }
+  #app .library-continue-body h2 { font-size: clamp(var(--text-5xl), 2.4vw, var(--text-6xl)); }
+}
+@container library-continue (max-width: 780px) {
+  #app .library-continue {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "lead" "figures" "actions" "details";
-    grid-template-rows: auto;
+    grid-template-rows: auto auto auto;
   }
-  #app .library-continue-figures,
-  #app .library-continue-actions { align-self: start; }
-  #app .library-continue-details {
-    border-left: 0;
-    padding: var(--space-3) 0 0;
-    border-top: 1px solid var(--rule);
+  #app .library-continue-body { grid-column: 1 / -1; grid-row: 1; }
+  #app .library-continue-media,
+  #app .library-continue-media.has-book-cover {
+    grid-column: 1 / -1; grid-row: 2;
+    width: 100%;
+    height: clamp(220px, 56vw, 340px);
+    min-height: 220px;
   }
 }
 /* One row at every width. Narrow windows scroll within this bar; keyboard
@@ -717,7 +713,7 @@
   #app .library-continue { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-3); }
   #app .library-continue-body { grid-column: 1; grid-row: 2; gap: var(--space-3); padding: var(--space-1) 0; }
   #app .library-continue-body h2 { font-size: var(--heading-page); }
-  #app .library-continue-media { grid-column: 1; grid-row: 1; min-height: 0; aspect-ratio: 2 / 1; }
+  #app .library-continue-media { grid-column: 1; grid-row: 1; height: clamp(220px, 56vw, 340px); min-height: 220px; aspect-ratio: auto; }
   #app .library-shelf-tools label:not(.library-search) { flex: 1 1 130px; min-width: 0; }
   #app .library-shelf-status { margin-left: auto; }
   #app .home-hero.is-compact .home-start-card { grid-template-columns: 20px minmax(0, 1fr); padding: var(--space-2); }

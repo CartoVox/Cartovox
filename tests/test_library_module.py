@@ -1264,12 +1264,16 @@ def test_a_disc_card_is_enlarged_to_its_rim_and_other_shapes_are_not():
         };
     """)
     disc = result["disc"]
-    assert 'class="card-picture-rim" style="--card-picture-zoom: 1.0600"' in disc["card"]
+    assert 'class="card-picture-whole"' in disc["card"]
+    assert 'data-world-shape="disc"' in disc["card"]
+    assert "card-picture-rim" not in disc["card"] + disc["band"]
+    assert "--card-picture-zoom" not in disc["card"] + disc["band"]
     assert 'src="/api/worlds/d/region-world/picture"' in disc["card"]
     assert 'src="/api/worlds/d/title-picture?size=1600"' in disc["band"]
-    assert "card-picture-rim" not in disc["band"]
-    assert 'data-fallback-zoom="1.0600" data-thumb-fallback="/api/worlds/d/region-world/picture"' in disc["band"]
+    assert 'data-thumb-fallback="/api/worlds/d/region-world/picture"' in disc["band"]
     for shape in ("region", "flat"):
+        assert 'class="card-picture-whole"' in result[shape]["card"]
+        assert f'data-world-shape="{shape}"' in result[shape]["card"]
         assert "card-picture-rim" not in result[shape]["card"] + result[shape]["band"]
     assert 'src="/api/worlds/f/file/02_biomes.png?caption=0"' in result["flat"]["card"]
     assert 'src="/api/worlds/f/title-picture?size=1600"' in result["flat"]["band"]
@@ -1300,6 +1304,7 @@ def test_a_world_with_an_atlas_plate_leads_with_it_on_its_card_and_band():
     """)
     art, plain = result["art"], result["plain"]
     assert ('src="/api/worlds/a/cover?size=720&amp;v=17" alt="" class="card-picture-art"'
+            ' data-world-shape="globe"'
             ' data-thumb-fallback="/api/worlds/a/file/02_biomes.png?caption=0"') in art["card"]
     assert 'src="/api/worlds/a/cover?size=1600&amp;v=17"' in art["band"]
     assert 'src="/api/worlds/g/file/02_biomes.png?caption=0"' in plain["card"]
@@ -1307,13 +1312,13 @@ def test_a_world_with_an_atlas_plate_leads_with_it_on_its_card_and_band():
     assert 'data-thumb-fallback="/api/worlds/g/file/02_biomes.png?caption=0"' in plain["band"]
 
 
-def test_every_card_picture_fills_its_frame():
-    """The continue band covers its 2:1 frame as the shelf's cards do (it
-    letterboxed a flat sheet or a disc), a disc is enlarged with ``scale``
-    so the card's hover transform is untouched, and a list row's height is
-    its words', never its picture's shape."""
+def test_every_card_picture_fits_the_whole_map():
+    """Library cards and the Continue band fit the whole map (contain, centred)
+    without cropping discs, flat sheets or regions, while a list row's height
+    stays driven by its words."""
     css = (WEB / "library-workspace.css").read_text(encoding="utf-8")
-    assert "#app .library-continue-media img { display: block; width: 100%; height: 100%; object-fit: cover; }" in css
-    assert "object-fit: contain" not in css.split("/* --- continue")[1].split("#app .library-continue-body")[0]
-    assert "scale: var(--card-picture-zoom, 1)" in css
+    continue_block = css.split("/* --- continue")[1].split("#app .library-continue-body")[0]
+    assert "object-fit: contain;" in continue_block
+    assert "object-position: center;" in continue_block
+    assert "card-picture-rim" not in css
     assert "#app #archive-grid.is-list .card-media-open { position: absolute; inset: 0; }" in css

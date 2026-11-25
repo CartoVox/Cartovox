@@ -356,12 +356,19 @@
     function when(stamp) {
       return formatting.dateText(stamp, { dateStyle: 'medium', timeStyle: 'short' });
     }
+    /* Which kind of map a world has, so its card and Continue picture show
+       the whole map without cropping discs, flat sheets or regions. */
+    function worldShape(w) {
+      if (w?.region_world?.shape === 'disc' || w?.region_world?.disc) return 'disc';
+      if (w?.region_world) return 'region';
+      if (w?.flat_world) return 'flat';
+      return 'globe';
+    }
+
     /* A card shows its world's biomes sheet without its title band, never
-       the lens last tried in the viewer; a region world, its region, and
-       never the planet it sits on: until its region is drawn the card has
-       no picture. Every picture fills its frame as a globe's does; a disc's
-       card is framed a little past its rim, so it is enlarged until the rim
-       meets the frame's sides (world/region_worlds.py picture_rim_share). */
+       the lens last tried in the viewer; a region or disc world shows its
+       own map, never its host planet. Library cards always show a world's
+       whole map (contain, centred), never cropped to a middle band. */
     /* A world's drawn art leads its card when it has some (1.0): its
        illustrated atlas plate (studio_routes/library.py ``cover``), with
        the biomes sheet behind it should the plate not load. */
@@ -370,15 +377,16 @@
       const showcase = w.showcase;
       const coverUrl = showcase && design?.imageUrl(w.id, showcase.style?.cover_image);
       const region = w.region_world;
+      const shape = worldShape(w);
       const art = !coverUrl && w.cover ? artUrl(w, 720) : '';
       const sheet = `/api/worlds/${encodedWorldId}/file/02_biomes.png?caption=0`;
-      const rim = !coverUrl && !art && Number(region?.picture_rim_share);
       return {
         showcase,
+        shape,
+        whole: shape !== 'globe',
         book: showcase?.kind === 'book' && design ? design.coverHtml(w.id, showcase, showcase.style) : '',
         thumb: coverUrl || art || (region ? region.picture || '' : sheet),
         fallback: art ? sheet : region ? '' : `/api/worlds/${encodedWorldId}/file/01_relief.png?caption=0`,
-        zoom: rim > 0 && rim < 1 ? 1 / rim : 0,
         art: Boolean(art),
         chosen: Boolean(coverUrl),
       };
@@ -391,8 +399,7 @@
     /* The Continue band's picture: the card's art drawn for the band's size,
        else the world's own map drawn sharp (the title screen's picture,
        world/title_picture.py) rather than the simulation-sized biomes sheet
-       a card makes do with. A disc's title picture is cut at its rim already,
-       so it is not enlarged again. The card's picture stands behind both. */
+       a card makes do with. The card's picture stands behind both. */
     function heroCover(w) {
       const cover = coverFor(w);
       if (cover.book || cover.chosen) return cover;
@@ -405,34 +412,35 @@
         thumb: w.cover ? artUrl(w, size)
           : `/api/worlds/${encodeURIComponent(w.id)}/title-picture?size=${size}`,
         fallback: cover.thumb,
-        fallbackZoom: cover.zoom,
-        zoom: 0,
       };
     }
 
     function coverImage(cover) {
-      const classes = [cover.zoom ? 'card-picture-rim' : '', cover.art ? 'card-picture-art' : ''].filter(Boolean);
-      const zoom = cover.zoom ? ` style="--card-picture-zoom: ${cover.zoom.toFixed(4)}"` : '';
-      // A disc's card picture is framed past its rim: should the band's
-      // sharp picture fail, the card's comes enlarged as it is on the card.
-      const fallbackZoom = cover.fallbackZoom ? ` data-fallback-zoom="${cover.fallbackZoom.toFixed(4)}"` : '';
-      return `<img src="${escapeHtml(cover.thumb)}" alt=""${classes.length ? ` class="${classes.join(' ')}"` : ''}${zoom}${fallbackZoom} data-thumb-fallback="${escapeHtml(cover.fallback)}">`;
+      const classes = [cover.whole ? 'card-picture-whole' : '', cover.art ? 'card-picture-art' : ''].filter(Boolean);
+      const shape = cover.shape ? ` data-world-shape="${escapeHtml(cover.shape)}"` : '';
+      return `<img src="${escapeHtml(cover.thumb)}" alt=""${classes.length ? ` class="${classes.join(' ')}"` : ''}${shape} data-thumb-fallback="${escapeHtml(cover.fallback)}">`;
+    }
+
+    function fitPictureAspect(img) {
+      if (img?.naturalWidth > 0 && img?.naturalHeight > 0) {
+        img.style?.setProperty?.('--picture-aspect', String(img.naturalWidth / img.naturalHeight));
+        if (img.dataset) img.dataset.pictureSized = 'true';
+      }
     }
 
     function wireThumbFallbacks(rootNode) {
-      // One fallback, then stop. A partial project with neither image must
-      // not turn its card into an unbounded request loop.
+      // Size whole-map pictures to their exact natural aspect ratio inside
+      // their container, and stop after one fallback on missing thumbnails.
       rootNode?.querySelectorAll?.('img[data-thumb-fallback]')
         .forEach(img => {
+          img.addEventListener?.('load', () => fitPictureAspect(img));
+          if (img.complete && img.naturalWidth > 0) fitPictureAspect(img);
           img.addEventListener('error', () => {
             const fallback = img.getAttribute('data-thumb-fallback');
             img.removeAttribute('data-thumb-fallback');
             if (fallback && img.getAttribute('src') !== fallback) {
-              const zoom = img.getAttribute('data-fallback-zoom');
-              if (zoom) {
-                img.classList.add('card-picture-rim');
-                img.style.setProperty('--card-picture-zoom', zoom);
-              }
+              img.style?.removeProperty?.('--picture-aspect');
+              if (img.dataset) delete img.dataset.pictureSized;
               img.src = fallback;
               return;
             }
@@ -649,6 +657,7 @@
       const facts = continueFacts(world);
       section.innerHTML = `
         <button type="button" class="library-continue-media${cover.book ? ' has-book-cover' : ''}"
+                data-world-shape="${escapeHtml(cover.shape || 'globe')}"
                 aria-label="${escapeHtml(t('Resume {name}', { name: world.name || '' }))}" tabindex="-1"
                 data-ui-action="open-world" data-world-id="${worldId}">
           ${cover.book || coverImage(cover)}
@@ -833,9 +842,10 @@
           ? `<h3 class="library-when">${escapeHtml(t(bands[index]))}</h3>` : '';
         return `${heading}
           <article class="world-card${pending ? ' world-card-pending' : ''}">
-            <div class="card-media${showcase?.kind === 'book' ? ' has-book-cover' : ''}">
+            <div class="card-media${showcase?.kind === 'book' ? ' has-book-cover' : ''}" data-world-shape="${escapeHtml(cover.shape || 'globe')}">
               ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' || w.project_status === 'editing' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? '' : w.project_status === 'editing' ? escapeHtml(t('Its maps update when the rebuild finishes.')) : escapeHtml(unfinishedMessage)}</span></div>`
                 : `<button class="card-media-open" type="button"
+                           data-world-shape="${escapeHtml(cover.shape || 'globe')}"
                            aria-label="${escapeHtml(t('Open {name}', { name: w.name }))}"
                            data-ui-action="open-world" data-world-id="${worldId}">
                      ${cover.book || coverImage(cover)}
