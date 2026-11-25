@@ -1051,6 +1051,58 @@
       chipMenu.appendChild(foot);
     }
 
+    /* With nothing open: a choice to make when the Library has worlds. Before
+       the list has arrived, the last world opened (kept as the Library
+       keeps it) says there are some, so the first paint is already right
+       rather than "No world open" for a second. */
+    function emptyChipLabel() {
+      let remembered = null;
+      if (!worlds().length) {
+        try { remembered = win.localStorage?.getItem?.('fantasymap.activeWorldId') || null; } catch (_error) { remembered = null; }
+      }
+      return worlds().length || (remembered && !worldsListed) ? uiText('Choose a world') : uiText('No world open');
+    }
+
+    /* The chip follows the open world as it changes rather than at the next
+       poll: the fields it reads are watched on the app's state, where every
+       open, quiet reopen and Library listing writes them, and a change
+       there names the world at once (one sync per task). */
+    const CHIP_FIELDS = Object.freeze(['activeWorldId', 'openingWorldId', 'quietWorldId', 'savedWorlds']);
+    let chipQueued = false;
+    let chipWatched = null;
+    // Whether the Library's list has been written since the watch began.
+    let worldsListed = false;
+    function queueChipSync() {
+      if (chipQueued || !active) return;
+      chipQueued = true;
+      Promise.resolve().then(() => {
+        chipQueued = false;
+        if (active) syncChip();
+      });
+    }
+    function watchChipFields() {
+      const target = appState();
+      // Before app.js has made its state there is nothing to watch yet.
+      if (!target || target === chipWatched || !('savedWorlds' in target)) return;
+      chipWatched = target;
+      for (const name of CHIP_FIELDS) {
+        const own = Object.getOwnPropertyDescriptor(target, name);
+        if (own && (own.get || own.set || own.configurable === false)) continue;
+        let value = own ? own.value : undefined;
+        Object.defineProperty(target, name, {
+          configurable: true,
+          enumerable: true,
+          get: () => value,
+          set: (next) => {
+            const changed = next !== value;
+            value = next;
+            if (name === 'savedWorlds') worldsListed = true;
+            if (changed) queueChipSync();
+          },
+        });
+      }
+    }
+
     /* The chip names the open world, or the one opening (app-library.js
        openingWorldId): it said "No world open" while the app was reopening
        the last world, and beside a Library offering to continue one (1.0
@@ -1067,7 +1119,7 @@
       const id = open || (opening && opening !== quiet ? opening : null);
       const world = worlds().find(row => row.id === id);
       const title = open ? doc.getElementById('active-world-title')?.textContent?.trim() : '';
-      const empty = worlds().length ? uiText('Choose a world') : uiText('No world open');
+      const empty = emptyChipLabel();
       const label = world?.name || (title && title !== 'World map' ? title : null) || id || empty;
       const key = `${id || ''}|${label}`;
       if (key === lastWorldKey) return;
@@ -1558,6 +1610,7 @@
     }
 
     function tick() {
+      watchChipFields();
       syncChip();
       ensureAskBar();
       syncUnderline();
