@@ -412,13 +412,19 @@
         thumb: w.cover ? artUrl(w, size)
           : `/api/worlds/${encodeURIComponent(w.id)}/title-picture?size=${size}`,
         fallback: cover.thumb,
+        // The card's smaller picture shows while the sharp one is drawn: the
+        // first time a world's title picture was asked for, the band stood
+        // black for several seconds (a disc's takes longest).
+        placeholder: cover.thumb,
       };
     }
 
     function coverImage(cover) {
       const classes = [cover.whole ? 'card-picture-whole' : '', cover.art ? 'card-picture-art' : ''].filter(Boolean);
       const shape = cover.shape ? ` data-world-shape="${escapeHtml(cover.shape)}"` : '';
-      return `<img src="${escapeHtml(cover.thumb)}" alt=""${classes.length ? ` class="${classes.join(' ')}"` : ''}${shape} data-thumb-fallback="${escapeHtml(cover.fallback)}">`;
+      const placeholder = cover.placeholder && cover.placeholder !== cover.thumb
+        ? ` data-placeholder="true" style="background-image: url('${escapeHtml(encodeURI(cover.placeholder))}')"` : '';
+      return `<img src="${escapeHtml(cover.thumb)}" alt=""${classes.length ? ` class="${classes.join(' ')}"` : ''}${shape}${placeholder} data-thumb-fallback="${escapeHtml(cover.fallback)}">`;
     }
 
     function fitPictureAspect(img) {
@@ -433,8 +439,17 @@
       // their container, and stop after one fallback on missing thumbnails.
       rootNode?.querySelectorAll?.('img[data-thumb-fallback]')
         .forEach(img => {
-          img.addEventListener?.('load', () => fitPictureAspect(img));
-          if (img.complete && img.naturalWidth > 0) fitPictureAspect(img);
+          // Drawn: the placeholder behind it goes (a disc's transparent
+          // corners would show the card's picture through them).
+          const drawn = () => {
+            fitPictureAspect(img);
+            if (img.dataset?.placeholder) {
+              img.style?.removeProperty?.('background-image');
+              delete img.dataset.placeholder;
+            }
+          };
+          img.addEventListener?.('load', drawn);
+          if (img.complete && img.naturalWidth > 0) drawn();
           img.addEventListener('error', () => {
             const fallback = img.getAttribute('data-thumb-fallback');
             img.removeAttribute('data-thumb-fallback');

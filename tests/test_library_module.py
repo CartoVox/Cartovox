@@ -1271,6 +1271,10 @@ def test_a_disc_card_is_enlarged_to_its_rim_and_other_shapes_are_not():
     assert 'src="/api/worlds/d/region-world/picture"' in disc["card"]
     assert 'src="/api/worlds/d/title-picture?size=1600"' in disc["band"]
     assert 'data-thumb-fallback="/api/worlds/d/region-world/picture"' in disc["band"]
+    # The card's picture stands in while the sharp one is drawn; a card has none.
+    assert 'data-placeholder="true"' in disc["band"]
+    assert "background-image: url('/api/worlds/d/region-world/picture')" in disc["band"]
+    assert "data-placeholder" not in disc["card"]
     for shape in ("region", "flat"):
         assert 'class="card-picture-whole"' in result[shape]["card"]
         assert f'data-world-shape="{shape}"' in result[shape]["card"]

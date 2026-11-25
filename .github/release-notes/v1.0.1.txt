@@ -29,7 +29,6 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
 - The window's close button always closes CartoVox, even when the window's
   display has stopped. It still asks first when a world is being built.
 
-
 ## Cities
 
 - The City builder's right-hand Inspector panel now has a close button in its
@@ -84,3 +83,7 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   world while it is still getting ready and you see its progress there; if
   it is ready already, it opens at once. If it could not open, you hear about
   it only when you choose it.
+
+- The Library's Continue picture shows the world's card picture while its
+  large picture is drawn, instead of a black frame for a few seconds the
+  first time a world is shown.
