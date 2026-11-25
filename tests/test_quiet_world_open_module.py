@@ -160,11 +160,12 @@ await wait(20);
 answer('/api/worlds/w1', true, head('w1', 'World One'));
 answer('/api/worlds/w1/maps', true, {});
 await open;
+const quietWhileHidden = state.quietWorldId;
 const asked = requests.length;
 const tabsBefore = tabs.slice();
 await app.loadWorldIntoStudio('w1', {fresh: true});
 return {active: state.activeWorldId, asked, after: requests.length, tabsBefore, tabs,
-        announced, notices: notices(), bar: barUp()};
+        announced, notices: notices(), bar: barUp(), quietWhileHidden, quietAfter: state.quietWorldId};
 """,
     # The fetch wrapper's bar: a quiet request raises it only once revealed.
     "requests": """
@@ -240,6 +241,9 @@ def test_a_background_open_that_finished_opens_at_once():
     # No second read of the world.
     assert found["after"] == found["asked"]
     assert found["announced"] == [] and found["notices"] == [] and found["bar"] is False
+    # The world chip leaves the world unnamed until it is chosen (atlas-command.js).
+    assert found["quietWhileHidden"] == "w1"
+    assert found["quietAfter"] is None
 
 
 def test_quiet_requests_raise_the_bar_only_once_revealed():

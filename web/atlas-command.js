@@ -1058,8 +1058,13 @@
        Library has worlds to choose from. */
     function syncChip() {
       if (!ensureChip()) return;
-      const open = activeWorld();
-      const id = open || appState().openingWorldId || null;
+      // The launch reopen of the last world is silent until the author
+      // chooses it (app-library.js): the chip does not name it meanwhile.
+      const quiet = appState().quietWorldId || null;
+      const shown = activeWorld();
+      const open = shown && shown !== quiet ? shown : null;
+      const opening = appState().openingWorldId;
+      const id = open || (opening && opening !== quiet ? opening : null);
       const world = worlds().find(row => row.id === id);
       const title = open ? doc.getElementById('active-world-title')?.textContent?.trim() : '';
       const empty = worlds().length ? uiText('Choose a world') : uiText('No world open');

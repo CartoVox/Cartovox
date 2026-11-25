@@ -48,9 +48,12 @@ from world import windows_safe
 
 
 APP_TITLE = APP_DISPLAY_NAME
-# The window title bar always reads "CartoVox"; the version stays in About,
-# Settings › Updates and the title-screen footer.
-WINDOW_TITLE = APP_DISPLAY_NAME
+# The window title bar reads the app and its version ("CartoVox 1.0.1") and
+# nothing else: no world, workspace or build progress (owner, 1.0.1).
+WINDOW_TITLE = RELEASE_NAME
+#: Held while the app runs, so the Windows installer can tell it is open
+#: whatever its window is called (cartovox.nsi checks for it).
+RUNNING_MUTEX = "Local\\CartoVoxRunning"
 RELEASE_NUMBER = RELEASE_NAME.removeprefix(APP_TITLE).strip() or RELEASE_NAME
 #: What ``main`` returns when the author pressed Try again on the startup
 #: problem page. The process relaunches itself only after ``main`` has
@@ -567,6 +570,27 @@ def _close_when_confirmed(window, session: DesktopSession, *, updater=None) -> N
         window._atlas_close_pending = False
 
 
+_running_mutex = None
+
+
+def _hold_running_mutex() -> None:
+    """Windows: hold a named mutex for the life of the process, so the
+    installer can tell CartoVox is open whatever its window title says (it
+    looked for a window titled exactly "CartoVox", which a versioned title
+    never matched). Elsewhere, and if Windows refuses, nothing happens."""
+    global _running_mutex
+    if sys.platform != "win32" or _running_mutex is not None:
+        return
+    try:
+        import ctypes
+        kernel = ctypes.WinDLL("kernel32.dll", use_last_error=True)
+        kernel.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+        kernel.CreateMutexW.restype = ctypes.c_void_p
+        _running_mutex = kernel.CreateMutexW(None, 0, RUNNING_MUTEX) or None
+    except (OSError, AttributeError):
+        logging.getLogger(LOGGER_NAME).warning("Could not hold the running-app mutex", exc_info=True)
+
+
 def _page_is_dead(window) -> bool:
     """True while the window's page process has stopped and not come back."""
     watch = getattr(window, '_cartovox_render_watch', None)
@@ -965,6 +989,8 @@ def main() -> int:
         if _hand_over(session, launch_files):
             return 0
         return _show_error(str(exc))
+
+    _hold_running_mutex()
 
     # This is the one window process for the data folder from here, so its
     # log starts now rather than when the local service starts: a launch that

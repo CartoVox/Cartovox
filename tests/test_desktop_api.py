@@ -322,7 +322,7 @@ def test_the_window_title_stays_plain_cartovox(tmp_path):
     from desktop import launcher
 
     api = DesktopApi(make_session(tmp_path))
-    assert launcher.WINDOW_TITLE == "CartoVox"
+    assert launcher.WINDOW_TITLE == launcher.RELEASE_NAME == f"CartoVox {launcher.RELEASE_NUMBER}"
     assert not hasattr(api, "set_window_title")
 
 

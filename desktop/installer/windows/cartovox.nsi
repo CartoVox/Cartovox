@@ -51,11 +51,15 @@ Function .onInit
     ; Updating files beneath a live one-folder application can leave the old
     ; Python service paired with new dashboard assets. Require a clean process
     ; boundary instead of allowing a subtly mixed installation.
-    FindWindow $0 "" "CartoVox"
+    ; The app holds this mutex while it runs (desktop/launcher.py
+    ; RUNNING_MUTEX); its window title carries the version, so a title
+    ; match cannot find it.
+    System::Call 'kernel32::OpenMutexW(i 0x00100000, i 0, w "Local\CartoVoxRunning") p .r0'
     StrCmp $0 0 atlas_ready
+    System::Call 'kernel32::CloseHandle(p r0)'
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION \
       "CartoVox is still running.$\r$\n$\r$\nFinish or cancel any world generation, fully close CartoVox, then choose Retry." \
-      IDRETRY atlas_running IDCANCEL atlas_cancel
+      /SD IDCANCEL IDRETRY atlas_running IDCANCEL atlas_cancel
   atlas_cancel:
     Abort
   atlas_ready:

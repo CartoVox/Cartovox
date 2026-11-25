@@ -166,6 +166,7 @@
          map may have been moved since). */
       function revealQuietOpen() {
         quietReady = null;
+        state.quietWorldId = null;
         if (pendingOpen?.quiet) pendingOpen.quiet.reveal();
         const failure = quietFailure;
         quietFailure = null;
@@ -179,6 +180,7 @@
         if (pendingOpen && pendingOpen.worldId === worldId) {
           const joined = pendingOpen;
           joined.quiet?.reveal();
+          state.quietWorldId = null;
           const navigation = state.primaryNavigationRevision || 0;
           const control = options.control || null;
           return actions.trackWork(Promise.race([joined.mapReady, joined.promise]).then(() => {
@@ -197,6 +199,8 @@
         // open of it now only shows it. A reload (no fresh) reads it again.
         const ready = quietReady;
         quietReady = null;
+        // Any open asked for now is the author's: the world chip names it.
+        if (!options.quiet) state.quietWorldId = null;
         if (ready && ready.worldId === worldId && options.fresh === true && !options.quiet
             && state.activeWorldId === worldId) {
           quietFailure = null;
@@ -226,6 +230,9 @@
             signal: controller.signal,
             paths: [`/api/worlds/${encodeURIComponent(worldId)}`],
           }) || null;
+          // Nothing names it either: the world chip stays empty until the
+          // author chooses this world (owner, 1.0.1).
+          if (open.quiet) state.quietWorldId = worldId;
         }
         // The world chip names the world while it opens (atlas-command.js).
         state.openingWorldId = worldId;

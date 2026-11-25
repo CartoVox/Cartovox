@@ -4,9 +4,9 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
 
 ## Settings and the app
 
-- The window's title bar, the Task Manager entry and the app's name read
-  just "CartoVox", with no world name, workspace, build progress or version.
-  The version is in About, Settings › Updates and the title-screen footer.
+- The window's title bar reads just "CartoVox" and its version, such as
+  "CartoVox 1.0.1", with no world name, workspace or build progress. The
+  Task Manager entry and the app's name read "CartoVox".
 
 - On Linux, when the window's display stops (it went dark, most often while
   importing a heightmap in the city builder), CartoVox reopens the view by
@@ -66,7 +66,7 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   details stacked beside it.
 
 - CartoVox still gets your last world ready in the background as it starts,
-  but no longer flashes "Still opening" or the progress bar while you are in
+  but no longer shows its name, "Still opening" or the progress bar while you are in
   Create, Write, Make, Settings, the title screen or the Library. Choose that
   world while it is still getting ready and you see its progress there; if
   it is ready already, it opens at once. If it could not open, you hear about

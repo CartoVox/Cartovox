@@ -150,7 +150,13 @@ def test_windows_installer_fallback_matches_central_version():
     assert '"DisplayVersion" "${RELEASE_NAME}"' in script
     assert 'Icon "${ICON_FILE}"' in script
     assert 'UninstallIcon "${ICON_FILE}"' in script
-    assert 'FindWindow $0 "" "CartoVox"' in script
+    # A running CartoVox is found by the mutex it holds (desktop/launcher.py),
+    # not its window title, which carries the version; a silent update
+    # never waits on the question.
+    from desktop.launcher import RUNNING_MUTEX
+    assert f'OpenMutexW(i 0x00100000, i 0, w "{RUNNING_MUTEX}")' in script
+    assert "FindWindow" not in script
+    assert "/SD IDCANCEL IDRETRY atlas_running" in script
     assert "fully close CartoVox" in script
 
 
