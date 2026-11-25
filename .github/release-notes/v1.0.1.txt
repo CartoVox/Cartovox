@@ -8,6 +8,14 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   just "CartoVox", with no world name, workspace, build progress or version.
   The version is in About, Settings › Updates and the title-screen footer.
 
+- On Linux, when the window's display stops (it went dark, most often while
+  importing a heightmap in the city builder), CartoVox reopens the view by
+  itself and says so. If it happens twice in a few minutes, it suggests
+  starting with --safe-graphics, which now works on Linux too.
+
+- The window's close button always closes CartoVox, even when the window's
+  display has stopped. It still asks first when a world is being built.
+
 ## Cities
 
 - Ground you draw in the city builder is now what Generate city plans, even
@@ -20,12 +28,9 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   size it keeps, and turns away pictures over 10,000 pixels a side with a
   clear message instead of risking the window's display.
 
-## Settings and the app
+## Speed and memory
 
-- On Linux, when the window's display stops (it went dark, most often while
-  importing a heightmap in the city builder), CartoVox reopens the view by
-  itself and says so. If it happens twice in a few minutes, it suggests
-  starting with --safe-graphics, which now works on Linux too.
-
-- The window's close button always closes CartoVox, even when the window's
-  display has stopped. It still asks first when a world is being built.
+- A build's Details say where its memory is: the helper processes a big
+  build starts are counted as the build's, not the window's, and a small
+  window reads in megabytes. An Ultra disc on Windows used to read "window
+  6.0 GB" while the window itself used 21 MB.

@@ -579,6 +579,12 @@
         return `${value >= 10 ? value.toFixed(0) : decimalText(value.toFixed(1))} GB`;
       }
 
+      // A window of 21 MB read "0.0 GB" beside a 5 GB build.
+      function formatMemory(bytes) {
+        const value = Number(bytes || 0);
+        return value < 0.95e9 ? `${Math.max(1, Math.round(value / 1e6))} MB` : formatGigabytes(value);
+      }
+
       function describeHealth(worker) {
         if (!worker || typeof worker !== 'object') return null;
         const idle = Math.max(0, Number(worker.idle_seconds || 0));
@@ -599,10 +605,14 @@
         // it is handed back when the machine runs short.
         const parked = Number(worker.parked_bytes || 0);
         const kept = parked >= 0.5e9 ? `, ${formatGigabytes(parked)} of it kept for reuse` : '';
+        // The build's helper processes are the build's: they were counted
+        // as the window's, which then read 6 GB beside Task Manager's 21 MB.
+        const helpers = Math.max(0, Math.round(Number(worker.helper_count || 0)));
+        const across = helpers > 1 ? ` across ${helpers + 1} processes` : '';
         if (app > 0 && windowBytes !== null) {
-          parts.push(`CartoVox using ${formatGigabytes(app)} (build ${formatGigabytes(build)}${kept}, `
-            + `window ${formatGigabytes(windowBytes)})`);
-        } else if (build > 0) parts.push(`using ${formatGigabytes(build)}${kept}`);
+          parts.push(`CartoVox using ${formatGigabytes(app)} (build ${formatMemory(build)}${across}${kept}, `
+            + `window ${formatMemory(windowBytes)})`);
+        } else if (build > 0) parts.push(`using ${formatMemory(build)}${across}${kept}`);
         else if (rss > 0) parts.push(`using ${formatGigabytes(rss)}`);
         if (total > 0) {
           parts.push(`${formatGigabytes(available)} free of ${formatGigabytes(total)}`);

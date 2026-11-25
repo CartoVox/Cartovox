@@ -70,6 +70,8 @@ def _darwin() -> Any:
         lib.proc_listallpids.restype = ctypes.c_int
         lib.responsibility_get_pid_responsible_for_pid.argtypes = [ctypes.c_int]
         lib.responsibility_get_pid_responsible_for_pid.restype = ctypes.c_int
+        lib.proc_listchildpids.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_int]
+        lib.proc_listchildpids.restype = ctypes.c_int
         _libsystem = lib
     return _libsystem
 
@@ -230,8 +232,42 @@ def _darwin_responsible(host: int) -> List[int]:
             and lib.responsibility_get_pid_responsible_for_pid(int(pid)) == host]
 
 
-def window_processes(host: int, worker: int) -> List[int]:
-    """The window host's other processes: its web view's, never the worker's."""
+def _darwin_children(parent: int) -> List[int]:
+    lib = _darwin()
+    count = lib.proc_listchildpids(int(parent), None, 0)
+    if count <= 0:
+        return []
+    pids = (ctypes.c_int * (count + 64))()
+    count = lib.proc_listchildpids(int(parent), pids, ctypes.sizeof(pids))
+    return [int(pid) for pid in pids[:max(0, count)] if pid > 0]
+
+
+def helper_processes(worker: int) -> List[int]:
+    """The processes the worker started for a build: its tile and region
+    helpers. They belong to the build, not the window, although on Windows
+    and Linux they descend from the window host, and on macOS the app is
+    responsible for them. A Windows Ultra disc had 24 of them, about 5 GB,
+    and the dialog called that the window's while the window used 21 MB."""
+    try:
+        if sys.platform == "darwin":
+            found, stack = [], _darwin_children(worker)
+            while stack:
+                pid = stack.pop()
+                if pid in found or pid == worker:
+                    continue
+                found.append(pid)
+                stack.extend(_darwin_children(pid))
+            return found
+        parents = _windows_parents() if sys.platform == "win32" else _linux_parents()
+        return _descendants(worker, parents)
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+def window_processes(host: int, worker: int,
+                     helpers: Iterable[int] = ()) -> List[int]:
+    """The window host's other processes: its web view's, never the worker's
+    or the build helpers the worker started."""
     try:
         if sys.platform == "darwin":
             found = _darwin_responsible(host)
@@ -241,7 +277,8 @@ def window_processes(host: int, worker: int) -> List[int]:
             found = _descendants(host, _linux_parents())
     except (OSError, ValueError, AttributeError):
         return []
-    return [pid for pid in found if pid not in (host, worker)]
+    skip = {host, worker, *helpers}
+    return [pid for pid in found if pid not in skip]
 
 
 # ---------------------------------------------------------------------------
@@ -259,20 +296,25 @@ def _total(pids: Iterable[int]) -> Tuple[int, int]:
 
 
 def measure() -> Dict[str, Any]:
-    """The app's footprint now: the worker's (this process), the window's
-    (its host and the web view's processes) and their sum.
+    """The app's footprint now: the build's (this process and the helpers it
+    started), the window's (its host and the web view's processes) and their
+    sum.
 
     Outside the desktop app (a server run from source, a test) there is no
     window to count, and ``window_bytes`` is None.
     """
     worker = os.getpid()
     worker_bytes = process_bytes(worker)
+    helpers = helper_processes(worker)
+    helper_bytes, helper_count = _total(helpers)
+    if worker_bytes is not None:
+        worker_bytes += helper_bytes
     window_bytes: Optional[int] = None
-    processes = 1
+    processes = 1 + helper_count
     if os.environ.get(WORKER_ENV) == "1":
         host = os.getppid()
         if host > 1:
-            web, counted = _total(window_processes(host, worker))
+            web, counted = _total(window_processes(host, worker, helpers))
             host_bytes = process_bytes(host)
             if host_bytes is not None:
                 window_bytes = host_bytes + web
@@ -282,6 +324,7 @@ def measure() -> Dict[str, Any]:
         "app_bytes": app,
         "worker_bytes": worker_bytes,
         "window_bytes": window_bytes,
+        "helper_count": helper_count,
         "processes": processes,
         "measure": MEASURE.get(sys.platform, MEASURE["linux"]),
     }
@@ -300,6 +343,6 @@ def measure_cached() -> Dict[str, Any]:
         reading = measure()
     except Exception:  # noqa: BLE001 - a memory reading never fails a status poll
         reading = {"app_bytes": None, "worker_bytes": None, "window_bytes": None,
-                   "processes": 0, "measure": MEASURE.get(sys.platform, "")}
+                   "helper_count": 0, "processes": 0, "measure": MEASURE.get(sys.platform, "")}
     _CACHE = (now, reading)
     return reading

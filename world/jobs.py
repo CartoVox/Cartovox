@@ -529,6 +529,7 @@ def worker_health(job: Mapping[str, Any]) -> dict[str, Any]:
         "worker_bytes": int(app.get("worker_bytes") or 0),
         "window_bytes": (None if app.get("window_bytes") is None
                          else int(app["window_bytes"])),
+        "helper_count": int(app.get("helper_count") or 0),
         "memory_measure": app.get("measure") or "",
         # Freed blocks the Windows buffer cache keeps for reuse: part of the
         # build's figure, handed back when the machine runs short.

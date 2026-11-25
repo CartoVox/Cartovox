@@ -40,7 +40,8 @@ def test_the_desktop_worker_adds_its_window_and_the_web_view(monkeypatch):
         host = os.getppid()
         monkeypatch.setenv(app_memory.WORKER_ENV, "1")
         monkeypatch.setattr(app_memory, "window_processes",
-                            lambda parent, worker: [child.pid] if parent == host else [])
+                            lambda parent, worker, helpers=(): [child.pid] if parent == host else [])
+        monkeypatch.setattr(app_memory, "helper_processes", lambda worker: [])
         reading = app_memory.measure()
         host_bytes = app_memory.process_bytes(host)
         assert reading["processes"] == 3
@@ -49,6 +50,33 @@ def test_the_desktop_worker_adds_its_window_and_the_web_view(monkeypatch):
     finally:
         child.kill()
         child.wait()
+
+
+def test_build_helpers_count_as_the_build_not_the_window(monkeypatch):
+    """The worker's own children (tile and region helpers) are the build's.
+    On a Windows Ultra disc they were 5 GB counted as a 21 MB window's."""
+    helper = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        worker, host = os.getpid(), os.getppid()
+        assert helper.pid in app_memory.helper_processes(worker)
+        monkeypatch.setenv(app_memory.WORKER_ENV, "1")
+        sizes = {worker: 400_000_000, helper.pid: 5_000_000_000, host: 21_000_000}
+        monkeypatch.setattr(app_memory, "process_bytes", lambda pid: sizes.get(pid, 0))
+        # Every platform lists the helper among the host's processes too
+        # (descendants on Windows and Linux, responsibility on macOS).
+        monkeypatch.setattr(app_memory, "_darwin_responsible", lambda root: [helper.pid])
+        monkeypatch.setattr(app_memory, "_windows_parents",
+                            lambda: {worker: host, helper.pid: worker})
+        monkeypatch.setattr(app_memory, "_linux_parents",
+                            lambda: {worker: host, helper.pid: worker})
+        reading = app_memory.measure()
+        assert reading["helper_count"] == 1
+        assert reading["worker_bytes"] == 5_400_000_000
+        assert reading["window_bytes"] == 21_000_000
+        assert reading["app_bytes"] == 5_421_000_000
+    finally:
+        helper.kill()
+        helper.wait()
 
 
 def test_descendants_follow_the_tree_and_leave_the_rest():

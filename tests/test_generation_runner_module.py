@@ -697,8 +697,16 @@ def test_the_health_line_reports_the_whole_app_with_the_builds_share():
       const parked=controller.describeHealth({idle_seconds:1,rss_bytes:11e9,
         app_bytes:12e9,worker_bytes:11e9,window_bytes:1e9,parked_bytes:4e9,
         available_bytes:6e9,total_bytes:32e9});
-      console.log(JSON.stringify({desktop,browser,parked}));
+      const helpers=controller.describeHealth({idle_seconds:1,rss_bytes:0.4e9,
+        app_bytes:5.42e9,worker_bytes:5.4e9,window_bytes:21e6,helper_count:24,
+        available_bytes:11e9,total_bytes:34e9});
+      console.log(JSON.stringify({desktop,browser,parked,helpers}));
     """)
+    # The Windows Ultra disc: 24 tile helpers are the build's, and a 21 MB
+    # window is said in megabytes, not as "0.0 GB".
+    assert result["helpers"]["text"] == (
+        "Worker active now · CartoVox using 5.4 GB (build 5.4 GB across 25"
+        " processes, window 21 MB) · 11 GB free of 34 GB")
     assert result["desktop"]["text"] == (
         "Worker active now · CartoVox using 24 GB (build 11 GB, window 13 GB)"
         " · 6.0 GB free of 32 GB")
