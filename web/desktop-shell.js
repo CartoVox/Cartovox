@@ -193,7 +193,7 @@
       const answer = await call('take_display_notice');
       const notice = answer?.ok ? answer.notice : null;
       if (!notice) return;
-      const title = fill(t("The window's display stopped ({reason}). Your work is saved; the view was reopened."),
+      const title = fill(t("The window's display stopped ({reason}) and was reopened. What you saved is safe; changes you had not saved yet may be lost."),
         { reason: displayStopReason(notice.reason) });
       const recovery = notice.repeated && !notice.safe_graphics
         ? t('It stopped twice in a few minutes. If it keeps happening, start CartoVox with --safe-graphics, which draws without the graphics processor.')

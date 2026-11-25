@@ -22335,7 +22335,7 @@
     "The wind crosses {value}% more sea on its way here than is usual at this latitude.": "El viento cruza un {value} % más de mar para llegar aquí de lo habitual en esta latitud.",
     "The wind here is calm, so there is no upwind direction to follow.": "Aquí el viento está en calma, así que no hay dirección a barlovento que seguir.",
     "The wind-driven circulation stopped after {sweeps} sweeps with a residual of {residual}% of its forcing; the last sweep still moved the solution by {change}%.": "La circulación impulsada por el viento se detuvo tras {sweeps} barridos con un residuo del {residual}% de su forzamiento; el último barrido aún movió la solución un {change}%.",
-    "The window's display stopped ({reason}). Your work is saved; the view was reopened.": "La pantalla de la ventana se detuvo ({reason}). Tu trabajo está guardado; la vista se ha vuelto a abrir.",
+    "The window's display stopped ({reason}) and was reopened. What you saved is safe; changes you had not saved yet may be lost.": "La pantalla de la ventana se detuvo ({reason}) y se volvió a abrir. Lo que guardaste está a salvo; los cambios que aún no habías guardado pueden haberse perdido.",
     "The workspace could not be opened. Try again.": "No se pudo abrir el espacio de trabajo. Vuelve a intentarlo.",
     "The world": "El mundo",
     "The world as it is being built": "El mundo mientras se construye",

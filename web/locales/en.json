@@ -22335,7 +22335,7 @@
     "The wind crosses {value}% more sea on its way here than is usual at this latitude.": "The wind crosses {value}% more sea on its way here than is usual at this latitude.",
     "The wind here is calm, so there is no upwind direction to follow.": "The wind here is calm, so there is no upwind direction to follow.",
     "The wind-driven circulation stopped after {sweeps} sweeps with a residual of {residual}% of its forcing; the last sweep still moved the solution by {change}%.": "The wind-driven circulation stopped after {sweeps} sweeps with a residual of {residual}% of its forcing; the last sweep still moved the solution by {change}%.",
-    "The window's display stopped ({reason}). Your work is saved; the view was reopened.": "The window's display stopped ({reason}). Your work is saved; the view was reopened.",
+    "The window's display stopped ({reason}) and was reopened. What you saved is safe; changes you had not saved yet may be lost.": "The window's display stopped ({reason}) and was reopened. What you saved is safe; changes you had not saved yet may be lost.",
     "The workspace could not be opened. Try again.": "The workspace could not be opened. Try again.",
     "The world": "The world",
     "The world as it is being built": "The world as it is being built",
