@@ -841,8 +841,10 @@ def _side_slopes(z_land, z_sea, land, grid):
 
 
 def _project_run(points, projection, bounds, source):
-    """Densify saved courses before projection; split cuts in the sheet."""
-    from .presentation import forward_fraction
+    """Densify saved courses before projection; split cuts in the sheet:
+    a jump across it, or a step between faces the sheet has parted (a
+    butterfly's or the icosahedron's cut, however narrow the gap)."""
+    from .presentation import forward_fraction, seam_breaks
     pieces = []
     for a, b in zip(points[:-1], points[1:]):
         count = max(1, int(np.ceil(np.max(np.abs(b - a)) * 4)))
@@ -850,9 +852,11 @@ def _project_run(points, projection, bounds, source):
     if not pieces:
         return []
     p = np.concatenate([*pieces, points[-1:]])
-    fx, fy = forward_fraction(projection, p[:, 0] / source.columns * 360 - 180,
-                             90 - p[:, 1] / source.rows * 180)
-    cuts = np.flatnonzero((np.abs(np.diff(fx)) > .1) | (np.abs(np.diff(fy)) > .1)) + 1
+    lon = p[:, 0] / source.columns * 360 - 180
+    lat = 90 - p[:, 1] / source.rows * 180
+    fx, fy = forward_fraction(projection, lon, lat)
+    cuts = np.flatnonzero((np.abs(np.diff(fx)) > .1) | (np.abs(np.diff(fy)) > .1)
+                          | seam_breaks(projection, lon, lat)) + 1
     result = []
     for segment in np.split(np.column_stack((fx, fy)), cuts):
         segment = segment * (bounds['width'], bounds['height']) - (bounds['x'], bounds['y'])

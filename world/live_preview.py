@@ -415,7 +415,7 @@ def _river_lines(image, grid, elevation, land, rivers, sheet, projection, colour
     cell below it, at twice the sheet's pixels and read down so the lines
     are smooth."""
     from PIL import Image, ImageDraw
-    from .presentation import forward_fraction
+    from .presentation import crosses_cut, forward_fraction
 
     rivers = np.asarray(rivers, dtype=bool) & np.asarray(land, dtype=bool)
     rows, columns = rivers.shape
@@ -454,11 +454,17 @@ def _river_lines(image, grid, elevation, land, rivers, sheet, projection, colour
     kept = size >= RIVER_MIN_CELLS
     sy, sx, ty, tx, size = sy[kept], sx[kept], ty[kept], tx[kept], size[kept]
 
+    def degrees(row, column):
+        return (column + 0.5) / columns * 360.0 - 180.0, 90.0 - (row + 0.5) / rows * 180.0
+
     def place(row, column):
-        fx, fy = forward_fraction(projection, (column + 0.5) / columns * 360.0 - 180.0,
-                                  90.0 - (row + 0.5) / rows * 180.0)
+        fx, fy = forward_fraction(projection, *degrees(row, column))
         return np.asarray(fx) * sheet.width * 2.0, np.asarray(fy) * sheet.height * 2.0
 
+    # A step from one face of a butterfly or the icosahedron to a face the
+    # sheet has parted would be drawn over the sky between them.
+    joined = ~crosses_cut(projection, *degrees(sy, sx), *degrees(ty, tx))
+    sy, sx, ty, tx, size = sy[joined], sx[joined], ty[joined], tx[joined], size[joined]
     x0, y0 = place(sy, sx)
     x1, y1 = place(ty, tx)
     ink = Image.new("RGBA", (sheet.width * 2, sheet.height * 2), (0, 0, 0, 0))

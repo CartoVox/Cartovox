@@ -1582,6 +1582,9 @@
     function travelStepTears(a, b) {
       // A region's sheet is one plane: nothing tears.
       if (regionCatalog()) return false;
+      // A butterfly's or the icosahedron's cut, however narrow the gap.
+      const lens = win?.AtlasMapProjection || globalThis.AtlasMapProjection;
+      if (lens?.tears?.(travelProjection, a.lon, a.lat, b.lon, b.lat)) return true;
       const rad = Math.PI / 180;
       const h = Math.sin((b.lat - a.lat) * rad / 2) ** 2
         + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin((b.lon - a.lon) * rad / 2) ** 2;

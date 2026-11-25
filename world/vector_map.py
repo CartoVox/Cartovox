@@ -41,8 +41,9 @@ from .route_kinds import (RAIL_INK, RAIL_KIND_LABELS, RAIL_KINDS, RAIL_SYMBOL, R
                           WALL_KIND_LABELS, WALL_KINDS, rail_kind, wall_kind, wall_symbol,
                           wall_ticks)
 from .sea_basins import land_heights
-from .presentation import (BUTTERFLY_IDS, PROJECTIONS, forward_fraction, projection_base,
-                           load_presentation, normalise_projection, sheet_aspect)
+from .presentation import (BUTTERFLY_IDS, POLYHEDRAL_IDS, PROJECTIONS, forward_fraction,
+                           projection_base, load_presentation, normalise_projection,
+                           seam_breaks, sheet_aspect)
 from .windows_safe import replace_file
 
 FORMATS = ("svg", "pdf")
@@ -551,7 +552,18 @@ class Lens:
         """A line in degrees as the unsimplified sheet paths it is drawn as."""
         if self.solid is not None:
             return self._faceted(line, closed=False)
-        return [self.to_sheet(piece) for piece in self.cut_line(line)]
+        return [self.to_sheet(part) for piece in self.cut_line(line)
+                for part in self._parted(piece)]
+
+    def _parted(self, piece: np.ndarray) -> List[np.ndarray]:
+        """A cut piece (turned degrees) broken where it steps between faces
+        a butterfly's sheet has parted, dense first so each step is short;
+        one piece on every other sheet."""
+        if projection_base(self.projection) not in POLYHEDRAL_IDS:
+            return [piece]
+        dense = densify(piece, 1.0)
+        breaks = seam_breaks(self.projection, dense[:, 0], dense[:, 1])
+        return [part for part in np.split(dense, np.flatnonzero(breaks) + 1) if len(part) >= 2]
 
     def sheet_rings(self, ring: np.ndarray) -> List[np.ndarray]:
         if self.solid is not None:

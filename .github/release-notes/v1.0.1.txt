@@ -34,3 +34,13 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   build starts are counted as the build's, not the window's, and a small
   window reads in megabytes. An Ultra disc on Windows used to read "window
   6.0 GB" while the window itself used 21 MB.
+
+## Maps and exports
+
+- On the Polyhedral (icosahedron) and the Cahill and Waterman butterfly World
+  maps, rivers, roads, borders, coasts, currents and winds, the map grid,
+  journeys, storm tracks, trade routes and your own drawn lines now stop at the
+  edge of each triangle or wing and carry on from the next, instead of running
+  as straight strokes across the empty paper between them. Names that would sit
+  across such a gap are left out. Large map exports and sharpened views follow
+  the same rule.

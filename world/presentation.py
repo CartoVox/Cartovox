@@ -609,6 +609,45 @@ def forward_fraction(projection: str, lon_deg: Any, lat_deg: Any) -> Tuple[np.nd
     return (x / x_max + 1.0) / 2.0, (1.0 - y / y_max) / 2.0
 
 
+def crosses_cut(projection: str, lon_a: Any, lat_a: Any, lon_b: Any, lat_b: Any) -> np.ndarray:
+    """Whether a step from each point a to its point b crosses a cut of the
+    sheet, so a line drawn between them would run over the sky between the
+    lobes.
+
+    The butterflies and the icosahedron are cut into faces; a step from one
+    face to a face it does not meet along an edge on the sheet is parted
+    there, however short the jump looks (the V between two of the
+    icosahedron's top triangles is narrow near the pole). Other projections
+    are one piece apart from the date line and the double disk's rim, which
+    their callers already cut; they report no crossing here.
+    """
+    projection = normalise_projection(projection)
+    shape = np.broadcast(np.asarray(lon_a), np.asarray(lat_a),
+                         np.asarray(lon_b), np.asarray(lat_b)).shape
+    if projection_base(projection) not in POLYHEDRAL_IDS:
+        return np.zeros(shape, dtype=bool)
+    solid = polyhedral_shape(projection)
+    lon_a, lat_a, lon_b, lat_b = (np.broadcast_to(np.asarray(v, dtype=np.float64), shape).ravel()
+                                  for v in (lon_a, lat_a, lon_b, lat_b))
+    # Read as forward_fraction reads them, so a point on a face's edge (the
+    # date line itself) is given the face it is drawn on.
+    start = solid.face_index((lon_a + 180.0) % 360.0 - 180.0, np.clip(lat_a, -90.0, 90.0))
+    end = solid.face_index((lon_b + 180.0) % 360.0 - 180.0, np.clip(lat_b, -90.0, 90.0))
+    lost = (start < 0) | (end < 0)
+    parted = (start != end) & ~solid.joined[np.maximum(start, 0), np.maximum(end, 0)]
+    return (parted | lost).reshape(shape)
+
+
+def seam_breaks(projection: str, lon_deg: Any, lat_deg: Any) -> np.ndarray:
+    """:func:`crosses_cut` for each step of one line: ``n - 1`` flags for
+    ``n`` points, True where the line must be broken."""
+    lon = np.asarray(lon_deg, dtype=np.float64).ravel()
+    lat = np.asarray(lat_deg, dtype=np.float64).ravel()
+    if len(lon) < 2:
+        return np.zeros(0, dtype=bool)
+    return crosses_cut(projection, lon[:-1], lat[:-1], lon[1:], lat[1:])
+
+
 def inverse_fraction(projection: str, fx: Any, fy: Any
                      ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Degrees at the given sheet fractions, and whether each lies on the world."""

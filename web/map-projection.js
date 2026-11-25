@@ -393,6 +393,92 @@
     return { lon: Math.atan2(p[1], p[0]) * 180 / Math.PI, lat: Math.asin(Math.max(-1, Math.min(1, p[2]))) * 180 / Math.PI };
   }
 
+  /* Which face of a butterfly or the icosahedron a point is drawn on, as
+     the forward formulas choose it; -1 on every other sheet. */
+  function faceOf(id, lonDeg, latDeg) {
+    const projection = base(normalise(id));
+    // Read as toFraction reads them, so a point on a face's edge (the date
+    // line itself) is given the face it is drawn on.
+    const lon = ((Number(lonDeg) + 180) % 360 + 360) % 360 - 180;
+    const p = cartesianOf(lon, Math.max(-90, Math.min(90, Number(latDeg))));
+    if (projection === 'cahill' || projection === 'waterman') {
+      return butterfly(projection).faces.findIndex(f => f.contains(p));
+    }
+    if (projection !== 'icosahedron') return -1;
+    const rotation = isTurned(id) ? rotationOf(id) : null;
+    const q = rotation ? turnPoint(rotation, p) : p;
+    let index = 0;
+    let best = -Infinity;
+    icosahedron().faces.forEach((face, k) => {
+      const d = dot(q, face.centre);
+      if (d > best + 1e-15) { best = d; index = k; }
+    });
+    return index;
+  }
+
+  /* Which faces meet along an edge on the sheet: two faces whose outlines
+     share two corners (world/polyhedral.py joined_faces). */
+  const JOINED = {};
+  function joinedFaces(projection) {
+    if (JOINED[projection]) return JOINED[projection];
+    const shapes = projection === 'icosahedron'
+      ? icosahedron().faces.map(face => face.net)
+      : butterfly(projection).faces.map(face => face.outline);
+    const joined = shapes.map((_a, i) => shapes.map((_b, j) => i === j));
+    for (let i = 0; i < shapes.length; i += 1) {
+      for (let j = i + 1; j < shapes.length; j += 1) {
+        const shared = shapes[i].filter(([ax, ay]) => shapes[j].some(([bx, by]) => Math.hypot(ax - bx, ay - by) < 1e-9));
+        if (shared.length >= 2) { joined[i][j] = true; joined[j][i] = true; }
+      }
+    }
+    JOINED[projection] = joined;
+    return joined;
+  }
+
+  /* Whether a step between two points crosses a cut of the sheet, so a
+     line drawn between them would run over the sky between the lobes:
+     from one face of a butterfly or the icosahedron to a face it does not
+     meet there, however narrow the gap (world/presentation.py
+     crosses_cut). Other sheets report none; their callers cut the date
+     line and the double disk's rim themselves. */
+  const POLYHEDRAL = new Set(['cahill', 'waterman', 'icosahedron']);
+  function tears(id, lonA, latA, lonB, latB) {
+    const projection = base(normalise(id));
+    if (!POLYHEDRAL.has(projection)) return false;
+    const a = faceOf(id, lonA, latA);
+    const b = faceOf(id, lonB, latB);
+    if (a === b) return false;
+    return a < 0 || b < 0 || !joinedFaces(projection)[a][b];
+  }
+
+  /* Where a step parts at the sheet's cuts: for each cut it crosses, the
+     last point before it and the first after (degrees, along the step's
+     straight run in longitude and latitude, the short way round), so a
+     sparse line is drawn up to each lobe's edge rather than stopping a
+     whole step short. Empty when the step stays in one piece. */
+  function splitStep(id, lonA, latA, lonB, latB) {
+    const out = [];
+    if (!POLYHEDRAL.has(base(normalise(id)))) return out;
+    const span = ((Number(lonB) - Number(lonA) + 540) % 360) - 180;
+    const at = t => ({ lon: Number(lonA) + span * t, lat: Number(latA) + (Number(latB) - Number(latA)) * t });
+    const STEPS = 16;
+    for (let k = 1; k <= STEPS; k += 1) {
+      let low = (k - 1) / STEPS;
+      let high = k / STEPS;
+      const start = at(low);
+      const end = at(high);
+      if (!tears(id, start.lon, start.lat, end.lon, end.lat)) continue;
+      for (let i = 0; i < 24; i += 1) {
+        const middle = (low + high) / 2;
+        const point = at(middle);
+        if (tears(id, start.lon, start.lat, point.lon, point.lat)) high = middle;
+        else low = middle;
+      }
+      out.push([at(low), at(high)]);
+    }
+    return out;
+  }
+
   /* A polyhedral sheet's faces, in sheet fractions, for clipping. */
   function outlines(id) {
     const projection = base(id);
@@ -592,6 +678,13 @@
     return toFraction(active, Number(lon) - centre, lat);
   }
   function activeOutlines() { return outlines(active); }
+  function activeTears(lonA, latA, lonB, latB) {
+    return tears(active, Number(lonA) - centre, latA, Number(lonB) - centre, latB);
+  }
+  function activeSplitStep(lonA, latA, lonB, latB) {
+    return splitStep(active, Number(lonA) - centre, latA, Number(lonB) - centre, latB)
+      .map(pair => pair.map(point => ({ lon: wrapLongitude(point.lon + centre), lat: point.lat })));
+  }
   function activeFromFraction(fx, fy) {
     const point = fromFraction(active, fx, fy);
     return point ? { lon: wrapLongitude(point.lon + centre), lat: point.lat } : point;
@@ -629,5 +722,6 @@
     setActive, activeId, isActive, activeToFraction, activeFromFraction,
     setCentre, centreLongitude, canTurn, wrapLongitude, turnHint,
     outlines, activeOutlines, paintEqualEarthPreview,
+    faceOf, tears, splitStep, activeTears, activeSplitStep,
   };
 }));

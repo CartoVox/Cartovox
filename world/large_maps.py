@@ -1589,6 +1589,13 @@ def _projected_glyphs(glyphs, cell_px: float, shape: Tuple[int, int], layout: "L
     xy = layout.px(_plane(layout.frame, lat, lon))
     if not np.all(np.isfinite(xy)):
         return None
+    projection = getattr(layout.frame, "projection", None)
+    if isinstance(projection, str):
+        # Neighbours on two faces the sheet has parted, however close the
+        # gap between them brings their letters.
+        from .presentation import seam_breaks
+        if seam_breaks(projection, lon, lat).any():
+            return None
     out = []
     for index, (ch, _x, _y, _angle, advance) in enumerate(glyphs):
         if index and np.hypot(*(xy[index] - xy[index - 1])) > size * 3.0 + advance * 2.0:

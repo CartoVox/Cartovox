@@ -704,7 +704,10 @@
          projected map tears it apart. */
       function seam(canvas, previous, point, from, to) {
         if (!previous || Math.abs(point.lon - previous.lon) > 180) return true;
-        return Boolean(canvas.project) && Math.abs(to[0] - from[0]) > (canvas.fullWidth || canvas.width) / 3;
+        if (!canvas.project) return false;
+        // A butterfly's or the icosahedron's cut, however narrow the gap.
+        if (win?.AtlasMapProjection?.activeTears?.(previous.lon, previous.lat, point.lon, point.lat)) return true;
+        return Math.abs(to[0] - from[0]) > (canvas.fullWidth || canvas.width) / 3;
       }
 
       /* The storms of the step shown: each one's path so far, where it is

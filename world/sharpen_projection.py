@@ -174,6 +174,7 @@ def warp_paths(paths: Sequence[Mapping[str, Any]], flat_size: Tuple[float, float
     piece: each point to the latitude and longitude it stands for, then onto
     the sheet; a line is broken where it crosses a cut or leaves the piece."""
     from .map_tiles import _path
+    from .presentation import seam_breaks
 
     north, south, west, east = (float(value) for value in extent)
     flat_w, flat_h = float(flat_size[0]), float(flat_size[1])
@@ -190,7 +191,9 @@ def warp_paths(paths: Sequence[Mapping[str, Any]], flat_size: Tuple[float, float
                   & (fy >= box[1]) & (fy <= box[3]))
             steps = np.hypot(np.diff(fx), np.diff(fy))
             usual = np.nanmedian(steps) if np.isfinite(steps).any() else 0.0
-            jump = ~(steps <= LINE_JUMP * max(float(usual), 1e-7))
+            # A long step, or one between faces the sheet has parted.
+            jump = (~(steps <= LINE_JUMP * max(float(usual), 1e-7))
+                    | seam_breaks(projection, _turned(lon, centre_lon), lat))
             start = 0
             for k in range(1, len(run) + 1):
                 broken = k == len(run) or not ok[k] or not ok[k - 1] or jump[k - 1]

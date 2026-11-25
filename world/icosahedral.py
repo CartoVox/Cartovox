@@ -295,6 +295,21 @@ class Icosahedron:
 
     # -- forward and inverse ---------------------------------------------
 
+    def face_index(self, lon_deg, lat_deg) -> np.ndarray:
+        """The face each longitude and latitude in degrees is drawn on."""
+        return self.face_of(self.turn(cartesian(lon_deg, lat_deg)))
+
+    @functools.cached_property
+    def joined(self) -> np.ndarray:
+        """Which faces meet along an edge on the sheet (square, boolean; a
+        face meets itself): the nineteen joined edges of :meth:`edges`."""
+        joined = np.eye(len(self.faces), dtype=bool)
+        for row in self.edges():
+            if row["joined"]:
+                (a, _p, _q), (b, _r, _s) = row["sides"]
+                joined[a, b] = joined[b, a] = True
+        return joined
+
     def forward_net(self, lon_deg, lat_deg) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Net x, y and the face of each longitude and latitude in degrees."""
         points = self.turn(cartesian(lon_deg, lat_deg))

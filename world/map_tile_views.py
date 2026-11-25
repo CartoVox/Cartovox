@@ -845,7 +845,7 @@ def _projected_lines(source, view: str, made: dict, projection: str) -> list:
     ``projection``, cut where the projection cuts the world: ``(points,
     ink, width, lowest, highest)`` for each part."""
     from . import render
-    from .presentation import forward_fraction
+    from .presentation import forward_fraction, seam_breaks
     from .render import WIND_WIDTH_PT
     from .sheet_style import (CURRENT_COLD_INK, CURRENT_PLAIN_INK, CURRENT_WARM_INK,
                               WIND_INK)
@@ -885,7 +885,8 @@ def _projected_lines(source, view: str, made: dict, projection: str) -> list:
         lon = (line[:, 0] + 0.5) * 360.0 / columns - 180.0
         lat = 90.0 - (line[:, 1] + 0.5) * 180.0 / rows
         fx, fy = forward_fraction(projection, lon, lat)
-        cuts = np.flatnonzero((np.abs(np.diff(fx)) > .1) | (np.abs(np.diff(fy)) > .1)) + 1
+        cuts = np.flatnonzero((np.abs(np.diff(fx)) > .1) | (np.abs(np.diff(fy)) > .1)
+                              | seam_breaks(projection, lon, lat)) + 1
         colour = "#%02x%02x%02x" % tuple(int(round(c)) for c in ink)
         for part in np.split(np.column_stack((fx, fy)), cuts):
             if len(part) > 1:

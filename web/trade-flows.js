@@ -44,15 +44,22 @@
     const out = [];
     let run = [];
     let last = null;
+    let previous = null;
+    // A step between faces a butterfly's or the icosahedron's sheet has
+    // parted is broken however short it looks on the sheet.
+    const lens = typeof globalThis !== 'undefined' ? globalThis.AtlasMapProjection : null;
+    const tears = (a, b) => Boolean(lens?.isActive?.() && lens.activeTears?.(a[1], a[0], b[1], b[0]));
     for (const [lat, lon] of points) {
       const at = toFraction(lat, lon);
       if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y)) { if (run.length > 1) out.push(run); run = []; last = null; continue; }
-      if (last && (Math.abs(at.x - last.x) > 0.5 || Math.abs(at.y - last.y) > 0.5)) {
+      if (last && (Math.abs(at.x - last.x) > 0.5 || Math.abs(at.y - last.y) > 0.5
+        || tears(previous, [lat, lon]))) {
         if (run.length > 1) out.push(run);
         run = [];
       }
       run.push(at);
       last = at;
+      previous = [lat, lon];
     }
     if (run.length > 1) out.push(run);
     return out;

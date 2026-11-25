@@ -233,6 +233,9 @@
         const [x, y, lon, lat] = sample;
         if (!Number.isFinite(x) || !Number.isFinite(y)) { previous = null; continue; }
         let broken = previous && Math.hypot(x - previous[0], y - previous[1]) > 60;
+        if (previous && !broken && active && Number.isFinite(lon)) {
+          broken = Boolean(projection.activeTears?.(previous[2], previous[3], lon, lat));
+        }
         if (previous && !broken && Number.isFinite(lon)) {
           const [mx, my] = point((lon + previous[2]) / 2, (lat + previous[3]) / 2);
           broken = Math.hypot(mx - (x + previous[0]) / 2, my - (y + previous[1]) / 2) > 4;

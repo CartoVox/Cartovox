@@ -163,6 +163,7 @@ class Butterfly:
         self.x_min, self.y_min = points.min(axis=0)
         self.x_max, self.y_max = points.max(axis=0)
         self.aspect = float((self.x_max - self.x_min) / (self.y_max - self.y_min))
+        self.joined = joined_faces([face.outline for face in faces])
 
     def _sheet_point(self, point: np.ndarray) -> Tuple[float, float]:
         for face in self.faces:
@@ -171,11 +172,25 @@ class Butterfly:
                 return float(x[0]), float(y[0])
         raise ValueError("a point lies on no face")
 
-    def forward(self, lon_deg: np.ndarray, lat_deg: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
-        """Sheet fractions of longitudes and latitudes in degrees."""
+    @staticmethod
+    def _points(lon_deg, lat_deg) -> np.ndarray:
         lon = np.radians(np.asarray(lon_deg, dtype=np.float64)).ravel()
         lat = np.radians(np.asarray(lat_deg, dtype=np.float64)).ravel()
-        points = np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=1)
+        return np.stack([np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)], axis=1)
+
+    def face_index(self, lon_deg, lat_deg) -> np.ndarray:
+        """The face each point is drawn on: the first that holds it, as in
+        :meth:`forward` (-1 for none, which the edge tolerance never leaves)."""
+        points = self._points(lon_deg, lat_deg)
+        index = np.full(points.shape[0], -1, dtype=np.int64)
+        for number, face in enumerate(self.faces):
+            hit = (index < 0) & face.contains(points)
+            index[hit] = number
+        return index
+
+    def forward(self, lon_deg: np.ndarray, lat_deg: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        """Sheet fractions of longitudes and latitudes in degrees."""
+        points = self._points(lon_deg, lat_deg)
         x = np.full(points.shape[0], np.nan)
         y = np.full(points.shape[0], np.nan)
         todo = np.ones(points.shape[0], dtype=bool)
@@ -210,6 +225,24 @@ class Butterfly:
             lat[inside] = np.degrees(np.arcsin(np.clip(points[:, 2], -1.0, 1.0)))
             valid |= inside
         return lon.reshape(shape), lat.reshape(shape), valid.reshape(shape)
+
+
+def joined_faces(outlines: Sequence[np.ndarray], tolerance: float = 1e-9) -> np.ndarray:
+    """Which faces meet along an edge on the sheet, as a square boolean
+    matrix (a face meets itself): two faces whose outlines share two
+    corners. A line that steps between faces that do not meet there has
+    crossed a cut, and the sheet parts it (world/presentation.py
+    ``crosses_cut``)."""
+    count = len(outlines)
+    joined = np.eye(count, dtype=bool)
+    for i in range(count):
+        for j in range(i + 1, count):
+            a = np.asarray(outlines[i], dtype=np.float64)
+            b = np.asarray(outlines[j], dtype=np.float64)
+            gaps = np.hypot(a[:, None, 0] - b[None, :, 0], a[:, None, 1] - b[None, :, 1])
+            if int((gaps.min(axis=1) < tolerance).sum()) >= 2:
+                joined[i, j] = joined[j, i] = True
+    return joined
 
 
 def _in_polygon(x: np.ndarray, y: np.ndarray, outline: np.ndarray) -> np.ndarray:

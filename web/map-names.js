@@ -200,12 +200,15 @@
 
   /* True where neighbouring letters of one name lie further apart than any
      setting would put them: the name crosses a cut of the projection or the
-     map's seam. */
-  function broken(shape) {
+     map's seam. `parted(a, b)`, when given, says whether two letters lie
+     on faces a butterfly's or the icosahedron's sheet has parted, which a
+     narrow gap between lobes can bring close enough to pass the first test. */
+  function broken(shape, parted = null) {
     const glyphs = shape.glyphs.filter(glyph => String(glyph.ch).trim());
     for (let i = 1; i < glyphs.length; i += 1) {
       const gap = Math.hypot(glyphs[i].x - glyphs[i - 1].x, glyphs[i].y - glyphs[i - 1].y);
       if (gap > shape.size * 3 + (glyphs[i].advance || 0) * 2) return true;
+      if (parted && parted(glyphs[i - 1], glyphs[i])) return true;
     }
     return false;
   }
@@ -503,6 +506,18 @@
       const onMap = (x, y) => (geometry.pointToLatLon
         ? Boolean(geometry.pointToLatLon(plateRect, x, y))
         : x >= 0 && y >= 0 && x <= screenWidth && y <= screenHeight);
+      // Two letters on faces the sheet has parted: each read back to the
+      // ground it shows, then asked of the projection.
+      const lens = globalThis.AtlasMapProjection;
+      const faceted = Boolean(lens?.activeTears && geometry.pointToLatLon)
+        && ['cahill', 'waterman', 'icosahedron'].includes(lens.base?.(lens.activeId?.()));
+      const parted = faceted
+        ? (a, b) => {
+          const from = geometry.pointToLatLon(plateRect, a.x, a.y);
+          const to = geometry.pointToLatLon(plateRect, b.x, b.y);
+          return Boolean(from && to && lens.activeTears(from.lon, from.lat, to.lon, to.lat));
+        }
+        : null;
       // Lowest priority first, so the most important names are drawn on top.
       const labels = [...(body.labels || [])]
         .filter(label => (regions || !REGION_KINDS.has(label.kind)) && (towns || label.kind !== 'place'))
@@ -518,7 +533,7 @@
         const shape = lettering.geometry?.(label, view);
         if (!shape || !shape.glyphs.length) continue;
         const lines = Array.isArray(label.lines) && label.lines.length > 1;
-        if (!lines && broken(shape)) continue;
+        if (!lines && broken(shape, parted)) continue;
         const bow = ARCHED.has(label.kind) ? shape.size * 0.6 : 0;
         if (!insideCloseView(shape, screen, visible, sheet ? SHEET_HALO_PX[1] : HALO_PX[1], bow)) continue;
         entries.push({ label, shape, boxes: shape.boxes || [] });
