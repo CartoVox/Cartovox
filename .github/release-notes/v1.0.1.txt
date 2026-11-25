@@ -181,3 +181,8 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
 
 - The Map gallery now shows a disc, region or flat world's own whole map
   first on that world's shelf, not only its city plans.
+
+- A disc or region world whose map is still building no longer becomes the
+  Library's "Continue your world" with no figures and an empty picture.
+  Continue offers the last world you can open, and the one still building
+  waits on its card, which says it is building.

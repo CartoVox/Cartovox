@@ -469,11 +469,25 @@
         });
     }
 
+    /* A region or disc world whose own map is being built now: its globe
+       is saved, so it reads as ready, but there is no map to show yet. */
+    function mapBuilding(w) {
+      return Boolean(w?.region_world) && Boolean(state.activeJobId) && state.activeJobId === w.id;
+    }
+
+    /* A region or disc world with no map of its own yet: building now, or
+       never built (a build stopped before its first picture). */
+    function mapUnbuilt(w) {
+      const region = w?.region_world;
+      return Boolean(region) && (mapBuilding(w) || (!region.built && !region.picture));
+    }
+
     /* The world a returning author most likely wants back: the one they last
        had open, else the one most recently saved. A run still generating has
-       nothing to resume yet. */
+       nothing to resume yet, nor has a disc or region whose map is still
+       being built: it waits on its card, saying so. */
     function continueWorld(worlds) {
-      const usable = (worlds || []).filter(w => !isPending(w) && w.ready && !w.archived);
+      const usable = (worlds || []).filter(w => !isPending(w) && w.ready && !w.archived && !mapUnbuilt(w));
       if (!usable.length) return null;
       let stored = null;
       try { stored = globalThis.localStorage?.getItem?.('fantasymap.activeWorldId') || null; } catch (_error) { stored = null; }
@@ -804,8 +818,11 @@
         const worldId = escapeHtml(w.id);
         const cover = coverFor(w);
         const showcase = cover.showcase;
-        const pending = isPending(w);
-        const statusLabel = statusLabelFor(w);
+        const building = !isPending(w) && mapBuilding(w);
+        const pending = isPending(w) || building;
+        const statusLabel = building
+          ? (w.region_world.disc ? t('Building the disc map') : t('Building the region map'))
+          : statusLabelFor(w);
         const saved = when(lastActivity(w));
         const continents = Number(stats.continent_count);
         // A region world's card describes its region, never its hidden host
@@ -862,7 +879,7 @@
         return `${heading}
           <article class="world-card${pending ? ' world-card-pending' : ''}">
             <div class="card-media${showcase?.kind === 'book' ? ' has-book-cover' : ''}" data-world-shape="${escapeHtml(cover.shape || 'globe')}">
-              ${pending ? `<div class="world-card-progress">${w.project_status === 'generating' || w.project_status === 'editing' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${w.project_status === 'generating' ? '' : w.project_status === 'editing' ? escapeHtml(t('Its maps update when the rebuild finishes.')) : escapeHtml(unfinishedMessage)}</span></div>`
+              ${pending ? `<div class="world-card-progress">${building || w.project_status === 'generating' || w.project_status === 'editing' ? '<span class="spinner"></span>' : ''}<strong>${escapeHtml(statusLabel)}</strong><span>${building || w.project_status === 'generating' ? '' : w.project_status === 'editing' ? escapeHtml(t('Its maps update when the rebuild finishes.')) : escapeHtml(unfinishedMessage)}</span></div>`
                 : `<button class="card-media-open" type="button"
                            data-world-shape="${escapeHtml(cover.shape || 'globe')}"
                            aria-label="${escapeHtml(t('Open {name}', { name: w.name }))}"
@@ -887,7 +904,8 @@
                 ${diskDetails.length ? `<p class="card-details">${diskDetails.join('<span aria-hidden="true"> · </span>')}</p>` : ''}
               </details>` : ''}
               <div class="card-actions">
-                ${pending ? recovery?.available
+                ${building ? `<button class="btn btn-ghost" disabled>${escapeHtml(t('Open'))}</button>`
+                  : pending ? recovery?.available
                   ? `<button class="btn btn-primary btn-sm" data-ui-action="rebuild-world" data-world-id="${worldId}"${updates.current ? ` disabled data-disabled-reason="${escapeHtml(t('Another world is being rebuilt.'))}"` : ''}>${escapeHtml(t('Rebuild saved world'))}</button>`
                   : `<button class="btn btn-primary" disabled>${escapeHtml(t('Unavailable until committed'))}</button>`
                   : `<button class="btn btn-ghost" data-ui-action="open-world" data-world-id="${worldId}" data-i18n="Open">Open</button>`}
@@ -895,7 +913,7 @@
                 ${w.archived && !pending ? `<button class="btn btn-ghost" data-ui-action="archive-world" data-world-id="${worldId}" data-archived="false"
                         title="${escapeHtml(t('Restore to the shelf'))}">${escapeHtml(t('Restore'))}</button>` : ''}
                 ${pending ? '' : cardMoreMenu(w, worldId, index, w.id === menuWorldId)}
-                ${w.project_status === 'generating'
+                ${w.project_status === 'generating' || building
                   ? `<button class="icon-btn" title="${escapeHtml(t('Cancel generation before removing this project'))}" aria-label="${escapeHtml(t('Delete unavailable while {name} is generating', { name: w.name }))}" disabled>
                       <svg class="icon"><use href="#i-trash"/></svg>
                     </button>`

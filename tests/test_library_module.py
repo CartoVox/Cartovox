@@ -1347,3 +1347,43 @@ def test_library_counts_are_grouped_like_the_area_beside_them():
     html = result["html"]
     assert "2 642 villages" in html and "1 200 towns" in html, html
     assert "2642" not in html
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_disc_still_building_waits_on_its_card_and_never_leads_continue():
+    """Audit (2026-11-25): a disc whose map was still building became
+    "Continue your world", with no figures and a big "No preview rendered".
+    Its globe is saved, so it reads as ready; Continue takes the last world
+    that has its own map, and the building disc's card says it is building."""
+    result = _run_library("""
+        const node = () => ({innerHTML: '', hidden: true, classList: {add() {}, remove() {}, toggle() {}},
+                             style: {setProperty() {}, removeProperty() {}}, querySelectorAll() { return []; },
+                             setAttribute() {}});
+        const worlds = [
+          {id: 'old', name: 'Old', ready: true, updated_at: 100, stats: {}},
+          {id: 'disc', name: 'Disc', ready: true, updated_at: 900, stats: {},
+           region_world: {shape: 'disc', disc: {diameter_km: 2000}, built: false, status: 'rebuild_needed'}},
+          {id: 'again', name: 'Again', ready: true, updated_at: 800, stats: {},
+           region_world: {shape: 'disc', disc: {diameter_km: 3000}, built: true, status: 'ready',
+                          picture: '/api/worlds/again/region-world/picture'}},
+        ];
+        const shown = state => {
+          const band = node();
+          const grid = node();
+          const controller = library.create({
+            document: {getElementById: id => id === 'library-continue' ? band : null},
+            state, elements: {archiveGrid: grid}, value: String, displayUnit: () => '',
+          });
+          controller.render(worlds);
+          return {band: band.innerHTML, card: grid.innerHTML, summary: controller.continueSummary()};
+        };
+        return {idle: shown({}), busy: shown({activeJobId: 'again'}), opened: shown({activeWorldId: 'disc'})};
+    """)
+    # Never built: not resumed, even when it was the world last opened.
+    assert 'data-world-id="again">Resume' in result["idle"]["band"]
+    assert 'data-world-id="disc">Resume' not in result["opened"]["band"]
+    # Building now: the world before it leads, and its card says so.
+    assert 'data-world-id="old">Resume' in result["busy"]["band"]
+    assert result["busy"]["summary"]["id"] == "old"
+    assert "Building the disc map" in result["busy"]["card"]
+    assert "Building the disc map" not in result["idle"]["card"]
