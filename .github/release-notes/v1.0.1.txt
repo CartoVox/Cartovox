@@ -65,8 +65,21 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   drawing, the panel says your drawing will be set aside.
 
 - The city builder's heightmap import reads a picture straight at the small
-  size it keeps, and turns away pictures over 10,000 pixels a side with a
-  clear message instead of risking the window's display.
+  size it keeps, and turns away a picture over 10,000 pixels on either side
+  instead of risking the window's display. Its messages appear right under
+  the picture picker, with the picture's size written the way your language
+  writes numbers, and a picture it turns away is cleared from the picker.
+
+- On a phone-sized window with the Inspector open, the city builder's map key
+  stays whole on the map instead of running off its left edge, and the
+  compass no longer sits on the city's name.
+
+- The city builder's left-hand rail no longer splits words such as
+  "Stadtplaner" or "Szenenstudio" across two lines: it widens to fit the
+  longest word, in every language.
+
+- In Polish, the city builder's notes about planning on your drawing now
+  speak of what was drawn, not of what you will draw.
 
 ## Speed and memory
 
@@ -74,6 +87,10 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   build starts are counted as the build's, not the window's, and a small
   window reads in megabytes. An Ultra disc on Windows used to read "window
   6.0 GB" while the window itself used 21 MB.
+
+- The memory line in a build's Details, how much is in use, by how many
+  processes, how much is kept for reuse and how much is free, reads in your
+  interface language.
 
 ## Maps and exports
 
@@ -107,6 +124,17 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   river's name. A landform of one of these kinds you set down with a Sculpt
   stamp is listed and named as yours. Saved worlds show them when opened.
 
+- Clicking Find places or Saved views again while its panel is open closes
+  the panel, as × and Esc do.
+
+- On a disc or region world's own map, Find places has a × to close it, and
+  its search box asks for "A name on this disc" or "A name in this world"
+  instead of a name in this region.
+
+- The View menu's Borders and places list names its layers in your interface
+  language, the levels of a world's divisions included: German reads
+  "Ebene 2: …" rather than "Level 2: … and the like".
+
 ## Saving, updating and the Library
 
 - Disc, flat and region worlds now show their whole map, centred and uncropped,
@@ -126,3 +154,10 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
 - The Library's Continue picture shows the world's card picture while its
   large picture is drawn, instead of a black frame for a few seconds the
   first time a world is shown.
+
+- Counts on Library cards and in "Continue your world", such as villages,
+  towns, rivers and continents, are grouped the way the areas beside them
+  are: "2 642 villages", not "2642 villages".
+
+- At phone width, the Map gallery's filters each take the room their choices
+  need, so the Lettering filter shows "Named and no labels" whole.

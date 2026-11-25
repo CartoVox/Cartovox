@@ -261,8 +261,14 @@ def test_city_builder_inspector_panel_hides_reopens_and_persists(atlas_page):
       const v = {BUILDER}.view;
       const p = document.getElementById('city-inspection-panel').getBoundingClientRect();
       const h = document.getElementById('city-view').getBoundingClientRect();
-      return {{ rightClearance: v.rightClearance, panelLeft: p.left, viewRight: h.right, panelWidth: p.width }};
+      return {{ rightClearance: v.rightClearance, panelLeft: p.left, viewRight: h.right, panelWidth: p.width, viewWidth: h.width }};
     }})()""")
     assert clearance['panelWidth'] > 0
-    assert clearance['rightClearance'] >= (clearance['viewRight'] - clearance['panelLeft']), clearance
+    overlap = clearance['viewRight'] - clearance['panelLeft']
+    if overlap > clearance['viewWidth'] / 2:
+        # A panel over most of a phone's map lies over the furniture, which keeps its
+        # own places (tests/e2e/test_city_builder_phone_furniture.py).
+        assert clearance['rightClearance'] == 0, clearance
+    else:
+        assert clearance['rightClearance'] >= overlap, clearance
     assert scan(page) == [], format_rows(scan(page))

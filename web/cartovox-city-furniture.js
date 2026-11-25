@@ -364,13 +364,19 @@ export function furnitureOps(spec,styleId,width,height,mpp){
  const framed=style.border&&show.border!==false?mapBorder({width,height,style,unit}):null;
  if(framed)ops.push(...framed.ops);
  const m=18*unit+(framed?framed.inset:0);
- let below=m;
+ let below=m,titleBox=null;
  if(show.title&&spec.title){
   // Below whatever stands in the top corner (`clear`: the view's tool strip) when the
   // cartouche would reach under it, so the city's name is never hidden.
-  let c=cartouche({x:m,y:m,title:spec.title,subtitle:spec.subtitle,style,family,unit});
-  if(spec.clear&&m+c.width>spec.clear.x)c=cartouche({x:m,y:spec.clear.bottom+m/2,title:spec.title,subtitle:spec.subtitle,style,family,unit});
+  // A long name on a narrow view is lettered smaller, so the cartouche fits across it
+  // (every measure of the cartouche grows with its unit).
+  const at=(y,size=unit)=>cartouche({x:m,y,title:spec.title,subtitle:spec.subtitle,style,family,unit:size});
+  let c=at(m);
+  const fit=c.width>width-2*m?unit*(width-2*m)/c.width:unit;
+  if(fit!==unit)c=at(m,fit);
+  if(spec.clear&&m+c.width>spec.clear.x)c=at(spec.clear.bottom+m/2,fit);
   ops.push(...c.ops);below=c.y+c.height+10*unit;
+  titleBox=[m,c.y,m+c.width,c.y+c.height];
  }
  // The numbered places: their figures on the map, and their key down the left side.
  if(show.places&&spec.places?.length){
@@ -384,8 +390,26 @@ export function furnitureOps(spec,styleId,width,height,mpp){
  // Right-hand chrome (the city builder's Inspector panel) reserves `clearRight`
  // pixels on screen so the map key and compass stay visible beside it.
  const rightEdge=Math.max(m+120*unit,width-m-(spec.clearRight||0));
- if(show.compass){const size=34*unit;ops.push(...compassRose({cx:rightEdge-size*1.2,cy:m+size*1.4,size,northRad:spec.northRad||0,style,family,north:spec.north||'N'}));}
- if(show.scale)ops.push(...scaleBar({x:m+8*unit,y:height-m-14*unit,mpp,unit,units:spec.units,style,family}).ops);
- if(show.legend&&spec.legend?.length)ops.push(...legend({x:rightEdge,y:height-m,entries:spec.legend,heading:spec.legendHeading,style,family,unit}).ops);
+ if(show.compass){
+  // `compassDrop` lowers the rose under a strip of tools along the view's top. Beside a
+  // long name on a narrow view the rose would sit on the cartouche: it goes under it.
+  const size=34*unit,cx=rightEdge-size*1.2;
+  let cy=m+size*1.4+(spec.compassDrop||0);
+  if(titleBox&&cx-size*1.12<titleBox[2]+8*unit&&cy-size*1.22<titleBox[3]+8*unit)cy=titleBox[3]+8*unit+size*1.22;
+  ops.push(...compassRose({cx,cy,size,northRad:spec.northRad||0,style,family,north:spec.north||'N'}));
+ }
+ const bar=show.scale?scaleBar({x:m+8*unit,y:height-m-14*unit,mpp,unit,units:spec.units,style,family}):null;
+ if(bar)ops.push(...bar.ops);
+ if(show.legend&&spec.legend?.length){
+  const keyAt=(x,y)=>legend({x,y,entries:spec.legend,heading:spec.legendHeading,style,family,unit});
+  // The key keeps its whole width on the page: where the reserved edge leaves too little
+  // room, it stands as far right as it must (under a panel's edge, never off the left),
+  // and lifts above the scale bar when the two would meet.
+  let key=keyAt(rightEdge,height-m);
+  const right=Math.min(width-m,Math.max(rightEdge,m+key.width));
+  const barRight=bar?m+16*unit+bar.width:-Infinity,lift=bar&&right-key.width<barRight?bar.height+22*unit:0;
+  if(right!==rightEdge||lift)key=keyAt(right,height-m-lift);
+  ops.push(...key.ops);
+ }
  return ops;
 }

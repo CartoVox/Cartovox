@@ -17,6 +17,9 @@ const HEIGHTMAP_SIDE=256;
  * down. Its size is read first without decoding it, and a picture past this many
  * pixels is turned away, since even a scaled decode may pass through full size. */
 const HEIGHTMAP_MAX_PIXELS=100e6;
+/* And no side past this, as the message says: a 16,000 × 5,000 picture is under the
+ * pixel cap but not a heightmap of at most 10,000 pixels a side. */
+const HEIGHTMAP_MAX_EDGE=10000;
 async function pictureSize(file){
  const url=URL.createObjectURL(file);
  try{
@@ -55,14 +58,24 @@ export function createTerrainTool(ctx){
   await ctx.run({type:'intent.add',collection:'terrainEdits',item:{id,op:o.id,...geometry,...params()}},t(o.label));
   ctx.editor.select({kind:'terrainEdits',id});
  }
+ /* What became of a heightmap: said under its own picker, where the author chose the
+  * file (the city settings' status line is off screen on a phone, and on a desktop far
+  * from the Inspector). A file turned away is cleared from the picker. */
+ let heightmapNote=null,heightmapInput=null;
+ function heightmapSays(text,{rejected=false}={}){
+  if(heightmapNote)heightmapNote.textContent=text;
+  if(rejected&&heightmapInput)heightmapInput.value='';
+ }
  async function importHeightmap(file){
   if(!file)return;
-  const unreadable=()=>ctx.say(t('That file is not an image CartoVox can read.'));
+  heightmapSays('');
+  const unreadable=()=>heightmapSays(t('That file is not an image CartoVox can read.'),{rejected:true});
   let size;
   try{size=await pictureSize(file);}catch{unreadable();return;}
   if(!(size.width>0&&size.height>0)){unreadable();return;}
-  if(size.width*size.height>HEIGHTMAP_MAX_PIXELS){
-   ctx.say(t('That picture is too large to read here ({width} × {height} pixels). Use a heightmap of at most 10,000 pixels a side.').replace('{width}',size.width).replace('{height}',size.height));
+  if(size.width>HEIGHTMAP_MAX_EDGE||size.height>HEIGHTMAP_MAX_EDGE||size.width*size.height>HEIGHTMAP_MAX_PIXELS){
+   heightmapSays(t('That picture is too large to read here ({width} × {height} pixels). Use a heightmap of at most 10,000 pixels a side.',
+    {width:ctx.number(size.width),height:ctx.number(size.height)}),{rejected:true});
    return;
   }
   const scale=Math.min(1,HEIGHTMAP_SIDE/Math.max(size.width,size.height));
@@ -72,7 +85,7 @@ export function createTerrainTool(ctx){
   const canvas=new OffscreenCanvas(cols,rows),g=canvas.getContext('2d');
   g.drawImage(bitmap,0,0,cols,rows);
   bitmap.close();
-  if(cols<2||rows<2){ctx.say(t('That file is not an image CartoVox can read.'));return;}
+  if(cols<2||rows<2){unreadable();return;}
   const rgba=g.getImageData(0,0,cols,rows).data,values=new Array(cols*rows);
   for(let i=0;i<values.length;i++)values[i]=Math.round(.299*rgba[4*i]+.587*rgba[4*i+1]+.114*rgba[4*i+2]);
   const extent=ctx.editor.doc.header.frame.extent;
@@ -124,6 +137,10 @@ export function createTerrainTool(ctx){
     box.append(ui.field(t('Lowest'),ui.number({min:-500,max:5000,step:1,value:settings.heightmapLow,label:t('Lowest'),onChange:v=>{settings.heightmapLow=v;}}),{hint:t('metres, for black')}));
     box.append(ui.field(t('Highest'),ui.number({min:-500,max:9000,step:1,value:settings.heightmapHigh,label:t('Highest'),onChange:v=>{settings.heightmapHigh=v;}}),{hint:t('metres, for white')}));
     box.append(ui.field(t('Image'),file,{hint:t('It covers the whole sheet.')}));
+    heightmapInput=file;
+    heightmapNote=ui.note('','city-note city-heightmap-note');
+    heightmapNote.setAttribute('role','status');
+    box.append(heightmapNote);
    }else if(o.shape==='point')box.append(ui.note(t('Click where it goes.')));
    else box.append(ui.note(o.shape==='polygon'?t('Click the corners; click the first corner or press Enter to close it.'):t('Click points along it; double-click or press Enter to finish.')));
    return box;

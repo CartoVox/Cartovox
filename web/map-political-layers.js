@@ -32,6 +32,18 @@
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
+  // A layer's name in the reader's language: a division level's from the
+  // message the server sent beside it (world/divisions.py level_label), a
+  // fixed layer's from the catalogue. Inside a sentence it is lower case,
+  // but German keeps its nouns' capitals.
+  function layerName(row) {
+    const said = globalThis.AtlasInterfaceLanguage?.say;
+    return row.i18n?.label && said ? said(row.i18n.label, row.label) : t(row.label);
+  }
+  function inSentence(name) {
+    return globalThis.__atlasInterfaceLanguage?.language?.() === 'de' ? name : name.toLocaleLowerCase();
+  }
+
   function create({ document: doc, state, escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])),
     load = async () => {}, setLayer = () => {}, openHierarchy = null,
     enabled = () => state.loreOverlayEnabled, categories = () => state.loreOverlayCategories }) {
@@ -55,10 +67,10 @@
       host.innerHTML = `<details class="map-political-fold"${foldOpen ? ' open' : ''}>
         <summary><strong class="map-political-title" data-i18n="Borders and places">Borders and places</strong>${shown ? `<span class="map-political-count">${escapeHtml(t('{count} shown', { count: shown }))}</span>` : ''}</summary>
         ${rows.length ? `<div class="map-political-list">${rows.map(row => `
-          <label title="${escapeHtml(row.count ? t('Draw {layer} over this map', { layer: row.label.toLowerCase() }) : t('No {layer} in this world', { layer: row.label.toLowerCase() }))}">
+          <label title="${escapeHtml(row.count ? t('Draw {layer} over this map', { layer: inSentence(layerName(row)) }) : t('No {layer} in this world', { layer: inSentence(layerName(row)) }))}">
             <input type="checkbox" data-political-layer="${escapeHtml(row.id)}"${on(row.id) ? ' checked' : ''}${row.count ? '' : ' disabled'}>
             <i class="${row.geometry === 'line' ? 'is-route' : row.geometry === 'area' ? 'is-area' : ''}" style="--marker-colour:${escapeHtml(row.colour)}"></i>
-            <span>${escapeHtml(row.label)}</span>
+            <span>${escapeHtml(layerName(row))}</span>
           </label>`).join('')}</div>`
           : `<p class="side-note">${escapeHtml(state.activeWorldId ? t('Reading the world’s borders…') : t('Open a world to lay its borders and settlements over the map.'))}</p>`}
         </details>`;

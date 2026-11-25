@@ -404,8 +404,8 @@ export class CityView extends EventTarget{
   const bar=this.toolbar,over=bar&&bar.parentNode===this.host&&bar.offsetWidth;
   const clear=over?{x:bar.offsetLeft*dpr,bottom:(bar.offsetTop+bar.offsetHeight)*dpr}:null;
   const clearRight=Math.round((this.rightClearance||0)*dpr);
-  const ops=furnitureOps({...this.furnitureSpec({unit:dpr,show:{...f,compass:false}}),clear,clearRight},this.style,W,H,this.mpp/dpr);
-  if(f.compass)ops.push(...furnitureOps({...this.furnitureSpec({unit:dpr}),show:{compass:true,border:false},clearRight},this.style,W,H+0,this.mpp/dpr).map(op=>shiftOp(op,0,over?bar.offsetHeight*dpr:0)));
+  const compassDrop=over?bar.offsetHeight*dpr:0;
+  const ops=furnitureOps({...this.furnitureSpec({unit:dpr,show:f}),clear,clearRight,compassDrop},this.style,W,H,this.mpp/dpr);
   // The tools strip is furniture too: no name runs under it.
   const boxes=furnitureBoxes(ops);
   if(clear)boxes.push([clear.x,0,W,clear.bottom]);
@@ -656,13 +656,4 @@ export class CityView extends EventTarget{
   this.overlay.remove();
   this.toolbar?.remove();
  }
-}
-
-/* An operation moved down the page by dy pixels (furniture placed below the tools). */
-function shiftOp(op,dx,dy){
- const s=op.source,move=([x,y])=>[x+dx,y+dy];
- if(op.kind==='text')return {...op,items:op.items.map(i=>({...i,x:i.x+dx,y:i.y+dy}))};
- if(s.points){const p=Float32Array.from(s.points);const step=op.kind==='symbols'?2:3;for(let k=0;k<p.length;k+=step){p[k]+=dx;p[k+1]+=dy;}return {...op,source:{...s,points:p}};}
- if(s.segments){const p=Float32Array.from(s.segments);for(let k=0;k<p.length;k+=2){p[k]+=dx;p[k+1]+=dy;}return {...op,source:{...s,segments:p}};}
- return {...op,source:{...s,rings:s.rings.map(r=>r.map(move))}};
 }

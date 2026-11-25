@@ -250,3 +250,23 @@ out({stored:lake?.name??null,shown,asked,pond:labels.waterClass({kind:'lake',pol
     assert result['shown'] and all(text[0].isupper() and text.lower() != 'lake' for text in result['shown']), result
     assert any(row['class'] in ('lake', 'pond') for row in result['asked']), result
     assert result['pond'] == 'pond' and result['lakeClass'] == 'lake' and result['pondName'].endswith(' Pond'), result
+
+
+def test_a_narrow_view_keeps_the_key_whole_and_the_compass_off_the_title():
+    result = run("""
+const furn=await import('./web/cartovox-city-furniture.js');
+const legend=[{key:'arterials',label:'High roads'},{key:'streets',label:'Streets'},{key:'ward:manor',label:'Manors'},{key:'ward:slum',label:'Poor quarter'},{key:'ward:guild',label:'Guild halls'}];
+// A phone-width view with most of it reserved for a panel: before, the key ran off the
+// left edge and the rose sat on the cartouche.
+const spec={show:{title:true,legend:true,compass:true,scale:true},title:'Longburgh-upon-Mere',subtitle:'A market town',legend,legendHeading:'Map key',clearRight:300,unit:1};
+const ops=furn.furnitureOps(spec,'plan',390,700,2);
+const frame=ops.find(o=>o.kind==='polygons'&&o.alpha===.94).source.rings[0];
+const words=ops.filter(o=>o.kind==='text').flatMap(o=>o.items).filter(i=>i.align==='left');
+const rose=ops.find(o=>o.kind==='circles'&&o.alpha===.82).source.points;
+const title=ops.filter(o=>o.kind==='polygons'&&o.alpha===.96)[0].source.rings[0];
+out({key:[[Math.min(...frame.map(p=>p[0])),0,Math.max(...frame.map(p=>p[0]))],...words.map(i=>[i.x,i.y,i.x+i.width])],rose:[...rose],titleBottom:Math.max(...title.map(p=>p[1])),titleRight:Math.max(...title.map(p=>p[0]))});
+""")
+    assert all(x0 >= 0 and x1 <= 390 for x0, _, x1 in result['key']), result
+    cx, cy, r = result['rose']
+    # The rose stands clear of the cartouche: beside it or under it.
+    assert cx - r >= result['titleRight'] or cy - r >= result['titleBottom'], result

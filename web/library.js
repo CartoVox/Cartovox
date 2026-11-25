@@ -23,6 +23,10 @@
     ?? ((number, given) => number.toLocaleString('en-US', given)))(value, options);
   const Helpers = typeof module !== 'undefined' && module.exports
     ? require('./shared-helpers.js') : globalThis.AtlasHelpers;
+  // A count grouped the way the units write their figures (web/formatting.js
+  // number): "2 642 villages" beside "3 141 593 km²", not "2642 villages".
+  const countText = value => (formatting?.number
+    ? formatting.number(Number(value) || 0, { maximumFractionDigits: 0 }) : String(value));
 
   // The Library's words in the reader's language (web/interface-language.js).
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t(key, values)
@@ -541,7 +545,7 @@
     function regionSaid(facts) {
       return Helpers.regionFacts(facts, {
         say: t,
-        number: value => (typeof context.value === 'function' ? context.value(value) : String(value)),
+        number: countText,
         unit: (kind, value, digits) => (typeof context.displayUnit === 'function'
           ? context.displayUnit(kind, value, digits) : String(value)),
       });
@@ -549,7 +553,7 @@
 
     function continueFacts(world) {
       const stats = world.stats || {};
-      const number = value => (typeof context.value === 'function' ? context.value(value) : String(value));
+      const number = countText;
       const unit = (kind, value, digits) => (typeof context.displayUnit === 'function'
         ? context.displayUnit(kind, value, digits) : '');
       const finite = value => value !== null && value !== undefined && Number.isFinite(Number(value));
@@ -833,8 +837,8 @@
           w.seed === null || w.seed === undefined ? ''
             : `<span title="${escapeHtml(t('Seed'))}">#${escapeHtml(w.seed)}</span>`,
           planetFigures && stats.continent_count != null && Number.isFinite(continents)
-            ? `<span>${escapeHtml(continents === 1 ? t('{count} continent', { count: context.value(stats.continent_count) })
-              : t('{count} continents', { count: context.value(stats.continent_count) }))}</span>` : '',
+            ? `<span>${escapeHtml(continents === 1 ? t('{count} continent', { count: countText(stats.continent_count) })
+              : t('{count} continents', { count: countText(stats.continent_count) }))}</span>` : '',
           planetFigures && stats.total_land_mkm2 != null
             ? `<span title="${escapeHtml(t('Land area'))}">${escapeHtml(context.displayUnit('million-area-km2', stats.total_land_mkm2, 2))}</span>` : '',
           // A world still being built says so, not "0 continents · 0 M km²".

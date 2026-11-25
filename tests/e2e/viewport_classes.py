@@ -96,6 +96,7 @@ LAYOUT = frozenset({
     "test_chronicle_connections_flow.py",
     "test_city_builder_flow.py",
     "test_city_builder_integration_flow.py",
+    "test_city_builder_phone_furniture.py",
     "test_city_builder_tools.py",
     "test_city_export_flow.py",
     "test_city_oblique_flow.py",

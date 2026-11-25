@@ -154,7 +154,11 @@ syncViewClearance=()=>{
  if(!panel||!host||panel.hidden){view.setRightClearance(0);return;}
  const p=panel.getBoundingClientRect(),h=host.getBoundingClientRect();
  const overlap=p.width>0&&p.height>0?Math.max(0,h.right-p.left):0;
- view.setRightClearance(overlap>0?overlap+8:0);
+ // A panel covering most of a narrow view lies over the map: the furniture keeps its own
+ // places under it (whole, and back in sight when the panel closes) rather than being
+ // crowded into the sliver beside it, over the key's left edge and onto the title.
+ const overlays=overlap>h.width/2;
+ view.setRightClearance(overlap>0&&!overlays?overlap+8:0);
 };
 if(typeof ResizeObserver==='function'){
  const clearObserver=new ResizeObserver(syncViewClearance);

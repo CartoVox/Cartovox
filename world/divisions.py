@@ -1183,17 +1183,52 @@ LEVEL_COLOURS = {2: "#d8c7a0", 3: "#c8b894", 4: "#b8a987"}
 LABEL_CAP = 800
 
 
-def _level_words(rows: Sequence[Mapping[str, Any]]) -> str:
-    """What a level's divisions are called, for its layer's name: the word
-    most realms use, and "and the like" where they differ."""
+def _level_word(rows: Sequence[Mapping[str, Any]]) -> Tuple[Optional[str], bool]:
+    """The word most realms on a level call their divisions (None for no
+    rows), and whether some call theirs something else."""
     counts: Dict[str, int] = {}
     for row in rows:
         word = term_word(str(row.get("term") or ""))
         counts[word] = counts.get(word, 0) + 1
     if not counts:
+        return None, False
+    return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[0][0], len(counts) > 1
+
+
+def _level_words(rows: Sequence[Mapping[str, Any]]) -> str:
+    """What a level's divisions are called, for its layer's name: the word
+    most realms use, and "and the like" where they differ."""
+    word, mixed = _level_word(rows)
+    if word is None:
         return "Divisions"
-    word = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
-    return plural(word) + ("" if len(counts) == 1 else " and the like")
+    return plural(word) + (" and the like" if mixed else "")
+
+
+def level_label(level: int, rows: Sequence[Mapping[str, Any]], named: Optional[int] = None):
+    """A division level's layer name, "Level 2: counties and the like", as
+    interface text (world/ui_text.py): the German View menu read it in
+    English. The division word is the world's own term and stays as it is;
+    ``named`` below the level's count adds how many are named on the map."""
+    from .ui_text import Figure, Joined, Text
+
+    word, mixed = _level_word(rows)
+    kinds: Any = plural(word).lower() if word is not None else "divisions"
+    if mixed:
+        kinds = Text("{divisions} and the like", divisions=kinds)
+    label = Text("Level {level}: {divisions}", level=int(level), divisions=kinds)
+    if named is not None and named < len(rows):
+        return Joined([label, Text("(the {count} largest named)", count=Figure(int(named), ",d"))])
+    return label
+
+
+def said_label(category: Dict[str, Any], label: Any) -> Dict[str, Any]:
+    """``category`` with ``label`` and the message the client says it from."""
+    from .ui_text import message
+
+    category["label"] = label
+    if not isinstance(message(label), str):
+        category["i18n"] = {**(category.get("i18n") or {}), "label": message(label)}
+    return category
 
 
 def overlay_layers(world_dir: str, lore: Mapping[str, Any], segments_of, feature) -> Dict[str, Any]:
@@ -1296,9 +1331,9 @@ def overlay_layers(world_dir: str, lore: Mapping[str, Any], segments_of, feature
             label["region_id"] = f"division:{row['id']}"
             label["gazetteer_id"] = f"divisions:{row['id']}"
             features.append(label)
-        categories.append({"id": category, "label": f"Level {level}: {_level_words(rows).lower()}"
-                           + ("" if len(labelled) == len(rows) else f" (the {len(labelled):,} largest named)"),
-                           "colour": LEVEL_COLOURS.get(level, "#b8a987"), "default": False,
-                           "geometry": "line", "count": len(rows), "level": level,
-                           "named": len(labelled)})
+        categories.append(said_label({"id": category,
+                                      "colour": LEVEL_COLOURS.get(level, "#b8a987"), "default": False,
+                                      "geometry": "line", "count": len(rows), "level": level,
+                                      "named": len(labelled)},
+                                     level_label(level, rows, len(labelled))))
     return {"routes": routes, "features": features, "categories": categories}

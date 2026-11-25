@@ -1326,3 +1326,24 @@ def test_every_card_picture_fits_the_whole_map():
     assert "object-position: center;" in continue_block
     assert "card-picture-rim" not in css
     assert "#app #archive-grid.is-list .card-media-open { position: absolute; inset: 0; }" in css
+
+
+def test_library_counts_are_grouped_like_the_area_beside_them():
+    """A region card said "2642 villages" beside "3 141 593 km²": its counts now
+    take the same grouping as the units' figures."""
+    result = _run_library("""
+        const archiveGrid = {innerHTML: '', querySelectorAll() { return []; },
+                             parentElement: {insertBefore() {}}};
+        const controller = library.create({
+          document: {getElementById: () => null},
+          state: {}, elements: {archiveGrid, archiveCount: {textContent: ''}},
+          value: String, displayUnit: (_kind, value) => `${value} km²`,
+        });
+        controller.render([{project_status: 'completed', active_revision: 'r0001', stats: {},
+          id: 'region', name: 'Region',
+          region_world: {size: 'large', facts: {area_km2: 3141593, places: {town: 1200, village: 2642}}}}]);
+        return {html: archiveGrid.innerHTML};
+    """)
+    html = result["html"]
+    assert "2 642 villages" in html and "1 200 towns" in html, html
+    assert "2642" not in html

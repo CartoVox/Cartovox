@@ -608,3 +608,17 @@ def test_a_provinces_counties_follow_its_seat_when_a_rebuild_moves_it():
     # The moved seat's own county and barony carry its new number.
     ids = {row["id"] for row in divisions.rows_of(followed[2])}
     assert {"d2_t14", "d3_t14"} <= ids
+
+
+def test_a_level_label_is_said_in_the_interface_language():
+    """The German View menu read "Level 2: kin-lands and the like" in English:
+    the label carries the message the client says it from."""
+    from world.ui_text import say
+    rows = [{"term": "{} Kin-lands"}, {"term": "{} Kin-lands"}, {"term": "County of {}"}]
+    category = divisions.said_label({"id": "divisions_2"}, divisions.level_label(2, rows, 2))
+    assert category["label"] == "Level 2: kin-lands and the like (the 2 largest named)"
+    joined = category["i18n"]["label"]["join"]
+    assert joined[0]["key"] == "Level {level}: {divisions}"
+    assert joined[0]["values"]["divisions"]["key"] == "{divisions} and the like"
+    assert say(category["label"], "de") == "Ebene 2: kin-lands und Ähnliches (die 2 größten benannt)"
+    assert divisions.level_label(3, rows[:1]) == "Level 3: kin-lands"

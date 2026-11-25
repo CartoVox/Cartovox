@@ -1120,10 +1120,14 @@
         </p>
         <p class="continent-drawing" id="continent-drawing" role="status" hidden>${escapeHtml(t('Drawing the map…'))}</p>
         <div class="continent-find-pop" id="continent-find" role="search" hidden>
-          <label class="continent-field"><span class="sr-only">${escapeHtml(t('Find'))}</span>
-            <input type="search" id="continent-find-input" autocomplete="off" spellcheck="false"
-                   placeholder="${escapeHtml(t('A name on this continent'))}"
-                   aria-controls="continent-find-results"></label>
+          <div class="continent-find-row">
+            <label class="continent-field"><span class="sr-only">${escapeHtml(t('Find'))}</span>
+              <input type="search" id="continent-find-input" autocomplete="off" spellcheck="false"
+                     placeholder="${escapeHtml(t('A name on this continent'))}"
+                     aria-controls="continent-find-results"></label>
+            <button type="button" class="continent-panel-close" id="continent-find-close" data-panel-close
+                    aria-label="${escapeHtml(t('Close Find places'))}">×</button>
+          </div>
           <button type="button" class="text-btn continent-find-world" id="continent-find-world">${escapeHtml(t('Search every place of the world'))}</button>
           <div class="continent-find-results" id="continent-find-results" hidden
                aria-label="${escapeHtml(t('Places found'))}"></div>
@@ -1805,12 +1809,14 @@
       if (!open) return;
       el('continent-scope-here').textContent = open.region ? regionTitle(open.info)
         : open.info.name || t('Continent {number}', { number: open.number });
-      el('continent-find-input')?.setAttribute('placeholder',
-        open.region ? t('A name in this region') : t('A name on this continent'));
+      // A region or disc world's own map is the whole world, not a region of it.
+      const disc = Boolean(open.home && open.info.disc);
+      el('continent-find-input')?.setAttribute('placeholder', disc ? t('A name on this disc')
+        : open.home ? t('A name in this world')
+          : open.region ? t('A name in this region') : t('A name on this continent'));
       const back = el('continent-scope-world');
       // A region world's planet is shown only when asked for, by name; a
       // disc world's globe never: the disc is the world.
-      const disc = Boolean(open.home && open.info.disc);
       back.hidden = disc;
       el('continent-scope')?.querySelector('.continent-scope-dot')?.toggleAttribute('hidden', disc);
       back.textContent = open.home ? t('Show the planet') : t('World');
@@ -5679,6 +5685,10 @@
       });
       stage.addEventListener('click', onStageClick);
       el('continent-export-items').addEventListener('click', onStageClick);
+      el('continent-find-close').addEventListener('click', () => {
+        closeFind(true);
+        el('btn-place-finder')?.focus?.({ preventScroll: true });
+      });
       el('continent-find-world').addEventListener('click', () => {
         closeFind(true);
         win.AtlasMapShell?.instance?.worldClick('btn-place-finder');

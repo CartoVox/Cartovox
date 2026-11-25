@@ -209,6 +209,16 @@
       button.classList?.toggle?.('is-active', isOpen);
       button.setAttribute?.('aria-expanded', String(isOpen));
     }
+    /* The page behind a modal dialog is inert, so its dock button could not
+       put the dialog away again: a click on the backdrop over that button
+       does, as a click on the button itself would. */
+    function backdropOverButton(event, button) {
+      const panel = dialog();
+      if (event.target !== panel || !button?.getBoundingClientRect) return false;
+      const inside = (box, x, y) => box.width > 0 && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+      return !inside(panel.getBoundingClientRect(), event.clientX, event.clientY)
+        && inside(button.getBoundingClientRect(), event.clientX, event.clientY);
+    }
     async function open() {
       if (dialog()?.open) { close(); return; }
       if (world !== state.activeWorldId) {
@@ -279,6 +289,7 @@
       listen(node('close'), 'click', close);
       listen(dialog(), 'cancel', event => { event.preventDefault(); close(); });
       listen(dialog(), 'close', syncButton);
+      listen(dialog(), 'click', event => { if (backdropOverButton(event, doc.getElementById('btn-place-finder'))) close(); });
       syncButton();
       listen(node('reload'), 'click', reload);
       listen(node('reload-lists'), 'click', reloadLists);

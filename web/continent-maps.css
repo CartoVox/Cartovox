@@ -263,7 +263,8 @@ body:not(.continent-map-open) #app .continent-note { display: none; }
   border: 1px solid var(--dock-line); background: var(--dock-bg-sunken); color: var(--dock-ink);
   font: 400 var(--text-xs)/1.3 var(--sans);
 }
-#app .continent-find-pop .continent-field { display: grid; }
+#app .continent-find-pop .continent-field { display: grid; min-width: 0; }
+#app .continent-find-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-1); }
 #app .continent-find-world { justify-self: start; white-space: normal; text-align: left; }
 #app .continent-find-results {
   max-height: min(50vh, 26rem); overflow-y: auto;

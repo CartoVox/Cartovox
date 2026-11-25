@@ -906,15 +906,16 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
     categories = [{**row, "count": counts.get(row["id"], 0)} for row in CATEGORIES
                   if row["id"] not in ("railways", "built_islands", "walls", "script_names") or counts.get(row["id"])]
     from .provinces import hierarchy_names
-    from .divisions import _level_words
+    from .divisions import level_label, said_label
+    from .ui_text import Text
     lore_overrides = _json(os.path.join(world_dir, "lore_overrides.json"), {})
     hierarchy = hierarchy_names((lore_overrides or {}).get("provinces"))
     if hierarchy:
         for category in categories:
             if category["id"] == "provinces" and province_rows:
-                category["label"] = f"Level 1: {_level_words(list(province_rows.values())).lower()}"
+                said_label(category, level_label(1, list(province_rows.values())))
             elif category["id"] == "realm_borders":
-                category["label"] = "Country / realm borders"
+                said_label(category, Text("Country / realm borders"))
     # Filled areas are offered only by a world that has them: an imported
     # map's religions and cultures.
     for row in AREA_CATEGORIES:

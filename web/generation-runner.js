@@ -601,26 +601,28 @@
         const available = Number(worker.available_bytes || 0);
         const total = Number(worker.total_bytes || 0);
         const parts = [
-          idle < 5 ? 'Worker active now'
-            : `Worker last reported ${formatDuration(Math.round(idle))} ago`,
+          idle < 5 ? t('Worker active now')
+            : t('Worker last reported {time} ago', { time: formatDuration(Math.round(idle)) }),
         ];
         // The whole app as the system's monitor counts it, the build's share
         // beside it; the worker alone was half of what Task Manager showed.
         // Freed memory the build keeps for reuse (Windows) is said as such:
         // it is handed back when the machine runs short.
         const parked = Number(worker.parked_bytes || 0);
-        const kept = parked >= 0.5e9 ? `, ${formatGigabytes(parked)} of it kept for reuse` : '';
+        const kept = parked >= 0.5e9 ? t('{size} of it kept for reuse', { size: formatGigabytes(parked) }) : '';
         // The build's helper processes are the build's: they were counted
         // as the window's, which then read 6 GB beside Task Manager's 21 MB.
         const helpers = Math.max(0, Math.round(Number(worker.helper_count || 0)));
-        const across = helpers > 1 ? ` across ${helpers + 1} processes` : '';
+        const buildSaid = memory => [helpers > 1
+          ? t('{memory} across {count} processes', { memory, count: helpers + 1 }) : memory, kept]
+          .filter(Boolean).join(', ');
         if (app > 0 && windowBytes !== null) {
-          parts.push(`CartoVox using ${formatGigabytes(app)} (build ${formatMemory(build)}${across}${kept}, `
-            + `window ${formatMemory(windowBytes)})`);
-        } else if (build > 0) parts.push(`using ${formatMemory(build)}${across}${kept}`);
-        else if (rss > 0) parts.push(`using ${formatGigabytes(rss)}`);
+          parts.push(t('CartoVox using {total} (build {build}, window {window})', {
+            total: formatGigabytes(app), build: buildSaid(formatMemory(build)), window: formatMemory(windowBytes) }));
+        } else if (build > 0) parts.push(t('using {memory}', { memory: buildSaid(formatMemory(build)) }));
+        else if (rss > 0) parts.push(t('using {memory}', { memory: formatGigabytes(rss) }));
         if (total > 0) {
-          parts.push(`${formatGigabytes(available)} free of ${formatGigabytes(total)}`);
+          parts.push(t('{free} free of {total}', { free: formatGigabytes(available), total: formatGigabytes(total) }));
         }
         const warning = presentation.workerWarning(worker);
         return { text: parts.join(' · ') + (warning ? `. ${warning}` : ''), warning: Boolean(warning) };

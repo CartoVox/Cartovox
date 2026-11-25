@@ -116,8 +116,10 @@
   .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
   .gallery-shelf-body { grid-template-columns: minmax(0, 1fr); }
   .gallery-shelf-kinds { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  /* Each filter as wide as its longest choice ("Named and no labels" whole), two to a
+     row where they fit and one where they don't. */
   .gallery-toolbar select { min-width: 0; width: 100%; }
-  .gallery-toolbar label { flex: 1 1 45%; }
+  .gallery-toolbar label { flex: 1 1 max-content; }
   .gallery-count { margin-left: 0; flex-basis: 100%; }
 }
 

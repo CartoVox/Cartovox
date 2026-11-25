@@ -91,3 +91,21 @@ def test_caption_names_the_open_continent_or_region_map_not_the_world_layer():
       await controller.open();
       assert.equal(node('saved-map-caption').textContent,'Skjoldoy · Biomes');
     ''')
+
+
+def test_a_click_on_the_backdrop_over_the_dock_button_puts_the_dialog_away():
+    run('''
+      request=async()=>({ok:true,json:async()=>({revision:1,views:[]})});
+      await controller.open();
+      const panel=node('saved-map-views');
+      panel.getBoundingClientRect=()=>({left:600,right:1000,top:20,bottom:700,width:400});
+      node('btn-map-views').getBoundingClientRect=()=>({left:10,right:50,top:300,bottom:340,width:40});
+      const click=(x,y,target=panel)=>panel.listeners.get('click')({target,clientX:x,clientY:y});
+      // The backdrop elsewhere, and the dialog's own content, leave it open.
+      click(300,300);click(700,300);click(20,320,{});
+      assert.equal(panel.open,true);
+      // Over the button that opened it: closed, the button focused again.
+      click(20,320);
+      assert.equal(panel.open,false);
+      assert.equal(node('btn-map-views').focused,true);
+    ''')
