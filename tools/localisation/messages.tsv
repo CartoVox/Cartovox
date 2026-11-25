@@ -30980,7 +30980,7 @@ Worker last reported {time} ago	Hintergrundprozess zuletzt vor {time} gemeldet	D
 {memory} across {count} processes	{memory} auf {count} Prozesse verteilt	{memory} sur {count} processus	{memory} en {count} procesos	{memory} em {count} processos	{memory} w {count} procesach
 CartoVox using {total} (build {build}, window {window})	CartoVox belegt {total} (Erstellung {build}, Fenster {window})	CartoVox utilise {total} (génération {build}, fenêtre {window})	CartoVox usa {total} (generación {build}, ventana {window})	O CartoVox usa {total} (geração {build}, janela {window})	CartoVox zajmuje {total} (budowanie {build}, okno {window})
 using {memory}	belegt {memory}	utilise {memory}	usa {memory}	usa {memory}	zajmuje {memory}
-Level {level}: {divisions}	Ebene {level}: {divisions}	Niveau {level} : {divisions}	Nivel {level}: {divisions}	Nível {level}: {divisions}	Poziom {level}: {divisions}
+Level {level}: {divisions}	Ebene {level}: {divisions}	Niveau {level} : {divisions}	Nivel {level}: {divisions}	Nível {level}: {divisions}	Poziom {level}: {divisions}
 {divisions} and the like	{divisions} und Ähnliches	{divisions} et autres	{divisions} y similares	{divisions} e afins	{divisions} i podobne
 (the {count} largest named)	(die {count} größten benannt)	(les {count} plus grandes nommées)	(las {count} más grandes con nombre)	(as {count} maiores com nome)	(nazwane {count} największe)
 Country / realm borders	Landes- und Reichsgrenzen	Frontières des pays et royaumes	Fronteras de países y reinos	Fronteiras de países e reinos	Granice krajów i państw
