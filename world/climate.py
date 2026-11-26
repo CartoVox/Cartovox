@@ -1149,9 +1149,13 @@ class Climate:
     def insolation(self, decl, phase=0.0):
         """Daily-mean top-of-atmosphere flux, W/m^2. Handles polar day/night."""
         if self.cfg.illumination_mode == "fixed":
-            return fixed_stellar_insolation(
+            q = fixed_stellar_insolation(
                 self.sun_lat2d, self.g.lon2d, self.cfg.substellar_lat_deg,
                 self.cfg.substellar_lon_deg, float(stellar_flux_wm2(self.orbit, phase)))
+            if self.locked is not None and self.ring_shadow is not None:
+                # A locked world's rings cast one shadow that never moves.
+                q = q * self.locked.ring_transmission(self.ring_shadow.spec)
+            return q
         flux = float(stellar_flux_wm2(self.orbit, phase))
         q = daily_mean_insolation(self.sun_lat2d, decl, flux)
         if self.ring_shadow is not None:

@@ -255,6 +255,22 @@ class LockedClimate:
         self.reach_km = None
         self.contrast_c = None
 
+    def ring_transmission(self, spec):
+        """The share of the star's light each cell keeps under the rings
+        (world/planetary_system.py ``rings``): the star never moves, so
+        their shadow is one band that never moves either. Rings in the
+        plane of an equator the star stands over are edge-on to it and
+        cast none. Made once."""
+        found = getattr(self, "_ring_transmission", None)
+        if found is None:
+            from .planetary_system import ring_crossing, ring_normal, transmission
+            slat, slon = np.deg2rad(self.substellar)
+            star = np.array([math.cos(slat) * math.cos(slon),
+                             math.cos(slat) * math.sin(slon), math.sin(slat)])
+            radius, mu = ring_crossing(self.g.xyz, star, ring_normal(spec["tilt_deg"]))
+            found = self._ring_transmission = transmission(radius, mu, spec)
+        return found
+
     # ------------------------------------------------------------------
     # Heat transport
     # ------------------------------------------------------------------

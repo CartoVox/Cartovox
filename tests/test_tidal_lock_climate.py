@@ -171,3 +171,33 @@ def test_the_reading_says_how_a_locked_world_is_modelled():
     text = " ".join(limits)
     assert "approximate" not in text
     assert "reduced-order" in text
+
+
+def test_a_ringed_locked_world_has_one_still_shadow():
+    # Rings over the equator are edge-on to a star standing over it.
+    flat = annual(locked_config(rings_enabled=True))
+    np.testing.assert_array_equal(flat.q_annual, annual(locked_config()).q_annual)
+    # Tilted, and with the star off the ring's node, they shade a band.
+    tilted = annual(locked_config(rings_enabled=True, ring_tilt_deg=30.0,
+                                  substellar_lon_deg=90.0))
+    plain = annual(locked_config(substellar_lon_deg=90.0))
+    shaded = tilted.q_annual < plain.q_annual - 1e-9
+    assert shaded.any() and (tilted.q_annual <= plain.q_annual + 1e-9).all()
+    # The shadow holds still: every phase of the orbit reads the same.
+    np.testing.assert_array_equal(tilted.insolation(0.0, 0.0), tilted.insolation(0.0, 0.5))
+    assert tilted.locked.contrast_c > 0.0
+
+
+def test_a_locked_world_round_a_close_pair_turns_with_the_pair():
+    from world.orbit import kepler_year_earth_days, spin_orbit_fields
+    pair = dict(star_system="circumbinary", companion_mass_solar=0.3,
+                companion_luminosity_solar=0.0095, binary_separation_au=0.02)
+    cfg = locked_config(**pair)
+    single = locked_config()
+    assert cfg.day_length_hours < single.day_length_hours
+    assert spin_orbit_fields(cfg)["day_length_hours"] == pytest.approx(
+        24.0 * kepler_year_earth_days(0.1, 0.6), abs=1e-4)
+    c = annual(cfg)
+    # The pair's light: a warmer planet than its first star alone gives.
+    assert c.q_annual.mean() > annual(single).q_annual.mean() * 1.5
+    assert c._annual_mean_raw.mean() > annual(single)._annual_mean_raw.mean()

@@ -347,8 +347,11 @@ def spin_orbit_fields(source) -> Dict[str, object]:
     mode = str(getattr(source, "spin_orbit_resonance", "none") or "none")
     if mode not in SPIN_ORBIT_RESONANCES[1:] or _exomoon(source):
         return {}
+    # A close pair is circled as one mass (world/planetary_system.py).
+    from .planetary_system import system_mass
     orbit_hours = 24.0 * kepler_year_earth_days(
-        getattr(source, "orbital_distance_au", 1.0), getattr(source, "star_mass_solar", 1.0))
+        getattr(source, "orbital_distance_au", 1.0),
+        system_mass(source, getattr(source, "star_mass_solar", 1.0)))
     spin = orbit_hours * (2.0 / 3.0 if mode == "3:2" else 1.0)
     day_low, day_high = LIMITS["day_length_hours"]
     year_low, year_high = LIMITS["year_length_days"]
