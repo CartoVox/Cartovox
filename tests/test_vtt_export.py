@@ -302,7 +302,8 @@ def test_the_route_offers_all_tabletop_formats_and_a_plan():
     source = (Path(__file__).resolve().parents[1] / "studio_routes"
               / "actions.py").read_text(encoding="utf-8")
     assert '"/api/vtt-export", post_vtt_export' in source
-    assert '{"dd2vtt", "foundry", "atlas", "plan"}' in source
+    # 1.0.2 adds Fantasy Grounds Unity, Owlbear Rodeo and Roll20 (e9934035a).
+    assert '{"dd2vtt", "foundry", "atlas", "plan", "fgu", "owlbear", "roll20"}' in source
 
 
 def _scene_appearance(objects, lights=(), lighting=False, **scene):
