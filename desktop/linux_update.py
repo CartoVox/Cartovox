@@ -30,6 +30,7 @@ from desktop.update_manifest import MAX_ASSET_BYTES, UpdateError, verify_asset, 
 from desktop.version import APP_DISPLAY_NAME, APP_VERSION
 from world.manifest import atomic_write_json, read_json
 from world.ui_text import Text
+from world.windows_safe import rename_path
 
 
 DEB_ROOT = Path("/opt/cartovox")
@@ -258,7 +259,7 @@ def start_linux_handoff(plan, executable=sys.executable):
     if install.kind == "deb":
         script = folder / DEB_HELPER_NAME
         script.unlink(missing_ok=True)
-        with os.fdopen(os.open(script, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o700), "w") as stream:
+        with os.fdopen(os.open(script, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o700), "w", encoding="utf-8") as stream:
             stream.write(DEB_HELPER)
         return subprocess.Popen(
             ["/bin/sh", str(script), str(os.getpid()), str(plan.archive), asset.sha256,
@@ -335,17 +336,17 @@ def _clear_stale_staging(parent):
 
 
 def _swap_in(root, staged, previous):
-    os.rename(root, previous)
+    rename_path(root, previous)
     try:
-        os.rename(staged, root)
+        rename_path(staged, root)
     except OSError:
-        os.rename(previous, root)
+        rename_path(previous, root)
         raise
 
 
 def _swap_back(root, staged, previous):
-    os.rename(root, staged)
-    os.rename(previous, root)
+    rename_path(root, staged)
+    rename_path(previous, root)
 
 
 def apply_portable_update(handoff, data_dir, source, executable=sys.executable):
