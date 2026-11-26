@@ -114,6 +114,7 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
 .app-settings-tab[data-settings-section="accessibility"] { --settings-tab-icon: var(--icn-focus); }
 .app-settings-tab[data-settings-section="workspace"] { --settings-tab-icon: var(--icn-panel); }
 .app-settings-tab[data-settings-section="creation"] { --settings-tab-icon: var(--icn-planet); }
+.app-settings-tab[data-settings-section="performance"] { --settings-tab-icon: var(--icn-gauge); }
 .app-settings-tab[data-settings-section="data"] { --settings-tab-icon: var(--icn-library); }
 .app-settings-tab[data-settings-section="updates"] { --settings-tab-icon: var(--icn-export); }
 .app-settings-tab[data-settings-section="releases"] { --settings-tab-icon: var(--icn-report); }
