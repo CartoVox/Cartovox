@@ -234,16 +234,19 @@ def test_original_actions_fill_the_dock_tools_menu_and_open_the_shared_slot(page
     # screen, so Tab walks the bar in the order it is drawn.
     assert page.locator("#map-view-menu + #btn-open-sculptor + .dropdown-container").count() == 1
     assert page.locator("[data-world-edit-map]").count() == 1
-    # The groups read as two columns: Inspect, Viewing and Closer maps,
-    # then the four short groups (Peoples is the Nations panel, nations.js).
-    # Inspect had grown to eleven by Delta V16 and is split three ways.
+    # The groups read as three columns at this width (UI audit 3.2):
+    # Inspect and Viewing, Closer maps and Geography, then the three short
+    # groups (Peoples is the Nations panel, nations.js).
     columns = page.evaluate("""() => [...document.querySelectorAll(
         '#map-tools-menu .world-tool-group')].map(group => [
           group.textContent.trim(), Math.round(group.getBoundingClientRect().x)])""")
     assert [name for name, _ in columns] == [
         "Inspect", "Viewing", "Closer maps", "Geography", "Peoples", "Simulation", "Artwork"]
-    assert columns[0][1] == columns[1][1] == columns[2][1]
-    assert columns[2][1] < columns[3][1] == columns[4][1] == columns[5][1] == columns[6][1]
+    assert columns[0][1] == columns[1][1]
+    assert columns[1][1] < columns[2][1] == columns[3][1]
+    assert columns[3][1] < columns[4][1] == columns[5][1] == columns[6][1]
+    # Report is help, in the foot under every group (UI audit 2.4).
+    assert page.locator("#map-tools-menu .world-tool-footer > #btn-report-map").count() == 1
     assert page.locator("#map-tools-menu > .map-dock-popover #btn-nations").count() == 1
     # Sized to its grid, not to the viewport (the second column's twelve
     # tiles since Climate joined Simulation, Delta V15, and fourteen since
@@ -278,7 +281,7 @@ def test_a_put_away_tool_takes_its_line_and_an_empty_heading_with_it(page, mode)
     lines and their heading went with them only in CSS that knew one way of
     hiding, so a disc's Tools showed four lines under a heading over nothing.
     However a tile is put away, its line and an emptied heading follow, and
-    the two columns share what is left."""
+    the columns share what is left."""
     page.locator("#map-tools-menu > summary").click()
     before = page.evaluate(TOOL_SECTIONS)
     closer = next(row for row in before if row["title"] == "Closer maps")
@@ -304,14 +307,18 @@ def test_a_put_away_tool_takes_its_line_and_an_empty_heading_with_it(page, mode)
         assert all(row["notes"]), row
         assert row["shown"] == bool(row["tiles"]), row
     shown = [row for row in after if row["shown"]]
-    # Reading order holds across the columns, and neither is left short.
+    # Reading order holds across the columns (three at this width, UI audit
+    # 3.2), and none is left short.
     assert [row["column"] for row in shown] == sorted(row["column"] for row in shown)
-    heights = [sum(row["tiles"] for row in shown if row["column"] == column) for column in (0, 1)]
-    assert abs(heights[0] - heights[1]) <= 4, (heights, shown)
+    columns = sorted({row["column"] for row in shown})
+    assert len(columns) == 3, shown
+    heights = [sum(row["tiles"] for row in shown if row["column"] == column) for column in columns]
+    assert max(heights) - min(heights) <= 4, (heights, shown)
     tops = page.evaluate("""() => [...document.querySelectorAll('#map-tools-menu .world-tool-column')]
+      .filter(column => column.checkVisibility())
       .map(column => [...column.querySelectorAll('.world-tool-group')].find(head => head.checkVisibility())
         ?.getBoundingClientRect().top)""")
-    assert abs(tops[0] - tops[1]) <= 1, tops
+    assert max(tops) - min(tops) <= 1, tops
     # Back on the globe, the closer maps return in their place.
     if mode == "disc":
         page.evaluate("document.body.classList.remove('disc-world-open')")
@@ -371,14 +378,14 @@ def test_map_aids_join_the_view_menu_so_tools_is_one_word(page):
     assert page.locator("#btn-map-grid").is_visible()
     aids = _rect(page, "#world-view-aids")
     assert aids["x"] >= 0 and aids["y"] >= 0
-    # Render Studio's way in moved out of the Export menu into the aids row,
-    # third in line, and it is the same control.
-    render = page.locator('#world-view-aids [data-capability-task="render_studio"]')
-    assert render.count() == 1 and render.is_visible()
-    # Fourth in the grid: the Planet switch leads the aids since Delta V5.
-    assert render.evaluate("el => [...el.parentElement.children].indexOf(el)") == 3
+    # Render Studio is a workbench with one door, Tools › Artwork; Deposits
+    # reads the map beside Landmarks (UI audit 1.2, 2.3). Neither is an aid.
+    assert page.locator('#world-view-aids [data-capability-task="render_studio"]').count() == 0
+    assert page.locator("#world-view-aids #btn-deposits").count() == 0
+    assert page.locator("#map-tools-menu #btn-deposits").count() == 1
+    # The Planet switch leads the aids since Delta V5.
     assert page.locator("#world-view-aids #btn-toggle-planet").count() == 1
-    # Map aids fill the menu in five columns, with text/symbol options
+    # Map aids fill the menu in four columns, with text/symbol options
     # behind their own icon. No words on the cells; the name stays available
     # for assistive technology and is said
     # by the app's own tip, the pressed state kept for the toggles.
@@ -392,9 +399,9 @@ def test_map_aids_join_the_view_menu_so_tools_is_one_word(page):
     # their names under their icons; otherwise they are square icons whose
     # names are in the tips.
     labelled = page.evaluate("() => matchMedia('(min-width: 1281px) and (min-height: 860px)').matches")
-    # Ten in the app; this page has no world, so Rivers is not drawn.
-    assert len(cells) >= 9
-    assert len({cell["x"] for cell in cells}) == 5 and len({cell["y"] for cell in cells}) == 2
+    # Eight in the app; this page has no world, so Rivers is not drawn.
+    assert len(cells) >= 7
+    assert len({cell["x"] for cell in cells}) == 4 and len({cell["y"] for cell in cells}) == 2
     for cell in cells:
         if labelled:
             assert cell["h"] >= 60 and cell["font"] > 0 and not cell["clipped"], cell

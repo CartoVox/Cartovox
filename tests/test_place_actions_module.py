@@ -153,7 +153,7 @@ def test_every_tool_says_what_it_operates_on():
         ].map(shell.drawingScopeState),
         unknown: shell.scopeState('generated-map-library', ''),
         tools: shell.ACTIONS.tools.length,
-        grouped: shell.TOOL_GROUPS.flatMap(group => group.ids),
+        grouped: [...shell.TOOL_GROUPS.flatMap(group => group.ids), ...shell.TOOL_FOOTER],
         toolIds: shell.ACTIONS.tools,
         groups: shell.TOOL_GROUPS.map(group => group.title),
       };
@@ -195,16 +195,19 @@ def test_every_tool_says_what_it_operates_on():
     # Climate, in Simulation since the Climate panel (Delta V15); and the
     # Name forge and Trade flows, in Peoples (Delta V16). Inspect had grown
     # to eleven, so the tools that open a closer map and the ones that turn
-    # or light the sheet have headings of their own (Delta V16).
+    # or light the sheet have headings of their own (Delta V16). Report
+    # stands in the menu's foot, under every group (UI audit 2.4).
     assert result["grouped"] == result["toolIds"]
     # 1.0 adds the Regions panel and the personal map sketch tool.
     assert "world-sketch-toggle" in result["grouped"]
-    # 1.0.2 adds Edit vectors to Artwork; it opens its own dialog, which
-    # says what it saves, so it has no panel scope.
+    # 1.0.2 adds Edit vectors (in Geography since UI audit 2.4); it opens its
+    # own dialog, which says what it saves, so it has no panel scope.
     assert "btn-vector-editor" in result["grouped"]
     # 1.0.2 adds the Cataclysm Lab to Simulation; it plays an event and
     # writes nothing until it is kept.
     assert "btn-cataclysm-lab" in result["grouped"]
-    assert len(set(result["grouped"])) == result["tools"] == 29
+    # Deposits left Map aids for Inspect (UI audit 2.3).
+    assert "btn-deposits" in result["grouped"]
+    assert len(set(result["grouped"])) == result["tools"] == 30
     assert result["groups"] == ["Inspect", "Viewing", "Closer maps", "Geography",
                                 "Peoples", "Simulation", "Artwork"]

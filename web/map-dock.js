@@ -385,7 +385,19 @@
       delete panel.dataset.open;
       for (const name of ['left', 'right', 'top', 'bottom', 'max-height']) panel.style.removeProperty(name);
     }
+    /* A popover that scrolls says so: a fade at its foot while there is
+       more below it (map-dock.css), as the Export menu's "More formats
+       below" does. */
+    function shadePopover(panel) {
+      if (!panel?.classList || panel === exportMenu()) return;
+      const below = panel.scrollHeight - panel.clientHeight - panel.scrollTop;
+      panel.classList.toggle('can-scroll-down', below > 2);
+    }
     function placePopovers() {
+      placePopoversNow();
+      for (const [panel] of popovers()) shadePopover(panel);
+    }
+    function placePopoversNow() {
       for (const panel of [viewMenu?.querySelector('.map-dock-popover'), toolList, exportMenu()]) {
         if (panel && !popovers().some(([open]) => open === panel)) clearPlacement(panel);
       }
@@ -701,6 +713,9 @@
       for (const details of [viewMenu, toolMenu]) details.addEventListener('toggle', () => {
         if (details.open) closeMenus(details);
       });
+      for (const panel of [viewPanel, toolList]) {
+        panel.addEventListener('scroll', () => shadePopover(panel), { passive: true });
+      }
       el('btn-export-dropdown')?.addEventListener('click', () => closeMenus('export'));
       el('map-resolution-toggle')?.addEventListener('click', () => closeMenus('resolution'));
       barSwitch.addEventListener('click', () => setBarShown(dock.hidden));

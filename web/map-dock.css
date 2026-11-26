@@ -136,6 +136,15 @@
   border-radius: 0; background: var(--dock-surface); color: var(--dock-ink);
   box-shadow: 0 12px 32px rgba(0,0,0,.3); backdrop-filter: blur(16px);
 }
+/* While a popover has more below its foot, the foot fades into the panel
+   (map-dock.js shadePopover), so a cut-off last row reads as "scroll", not
+   as the end; scrolled to the bottom, the last row shows whole. */
+#app #tab-studio .map-dock-popover.can-scroll-down::after {
+  content: ''; position: sticky; bottom: calc(-1 * var(--space-4)); z-index: 3;
+  grid-column: 1 / -1; height: 40px; margin-top: -40px;
+  background: linear-gradient(to bottom, transparent, var(--dock-bg) 80%);
+  pointer-events: none;
+}
 #app #tab-studio #map-view-menu > .map-dock-popover {
   left: 0; right: auto;
   width: min(max(300px, calc(var(--text-sm) * 22)), calc(100vw - 32px));

@@ -34,26 +34,37 @@
         title: 'Choose which generated map is shown' }),
     ]);
     /* The Tools menu grouped by task (design audit, 2026-10-02; Viewing
-       and Closer maps split from Inspect, Delta V16). The first three fill
-       one column, the rest the second. Sculpt terrain, the one tool that
-       changes the saved world, is its own dock button (a tester asked). */
+       and Closer maps split from Inspect, Delta V16). The sections share
+       the menu's columns evenly, in this order (syncToolSections). Sculpt
+       terrain, the one tool that changes the saved world, is its own dock
+       button (a tester asked). Deposits and Hotspot read places off the map
+       beside Landmarks; Edit vectors reshapes borders, coasts and rivers, so
+       it is Geography, not Artwork (UI audit 2.3, 2.4). */
     const TOOL_GROUPS = Object.freeze([
       { title: 'Inspect', ids: [
-        'btn-map-measure', 'btn-lore-overlay', 'btn-climate-explain', 'btn-world-facts', 'btn-report-map',
+        'btn-map-measure', 'btn-lore-overlay', 'btn-add-hotspot', 'btn-deposits',
+        'btn-climate-explain', 'btn-world-facts',
       ] },
       { title: 'Viewing', ids: ['btn-day-night', 'btn-turn-world', 'btn-open-voxels'] },
       { title: 'Closer maps', ids: ['btn-continents', 'btn-region-lens', 'btn-atlas-rectangle',
         'btn-saved-child-maps'] },
-      { title: 'Geography', ids: ['btn-regions', 'btn-director-audit', 'btn-erosion-lab', 'btn-coast-lab'] },
+      { title: 'Geography', ids: ['btn-regions', 'btn-vector-editor', 'btn-director-audit',
+        'btn-erosion-lab', 'btn-coast-lab'] },
       { title: 'Peoples', ids: ['btn-nations', 'btn-political-hierarchy', 'btn-name-forge', 'btn-trade-flows'] },
       { title: 'Simulation', ids: ['btn-climate-adjust', 'btn-climate-lab', 'btn-weather-year',
         'btn-planet-advisor', 'btn-cataclysm-lab'] },
-      { title: 'Artwork', ids: ['btn-open-render', 'btn-add-hotspot', 'world-sketch-toggle', 'btn-vector-editor'] },
+      { title: 'Artwork', ids: ['btn-open-render', 'world-sketch-toggle'] },
     ].map(group => Object.freeze({ ...group, ids: Object.freeze(group.ids) })));
+    /* Reporting a fault with the map is help, not a way of inspecting it:
+       it stands in the menu's foot, under every group. */
+    const TOOL_FOOTER = Object.freeze(['btn-report-map']);
     /* The closer maps read alike by name, so each says in a line under its
        tile what sets it apart (fresh-eyes walkthrough, Delta V16); the tip
-       says it at length. Detail preview, the fifth, is a map aid. */
+       says it at length. Detail preview, the fifth, is a map aid. Turn view
+       says it is a look, not Map appearance's saved Central meridian (UI
+       audit 1.3). */
     const TOOL_NOTES = Object.freeze({
+      'btn-turn-world': 'Drag for a look; Fit turns it back',
       'btn-continents': 'Finer maps, kept with the world',
       'btn-region-lens': 'A quick look; nothing is kept',
       'btn-atlas-rectangle': 'Illustrated plates; no new terrain',
@@ -62,7 +73,7 @@
     // Membership is explicit: inserting a command cannot shift later tools
     // under another task's heading. The flat adoption list has the same owner.
     const ACTIONS = Object.freeze({
-      tools: Object.freeze(TOOL_GROUPS.flatMap(group => group.ids)),
+      tools: Object.freeze([...TOOL_GROUPS.flatMap(group => group.ids), ...TOOL_FOOTER]),
     });
     /* Visible names the shell gives the two workbench buttons it adopts,
        keyed by the panel each opens. The markup keeps its ids and its own
@@ -555,11 +566,12 @@
         const tools = new Set(ACTIONS.tools);
         const aids = [...toolList.querySelectorAll(':scope > button')]
           .filter(button => !tools.has(button.id) && button.id !== 'btn-map-lettering');
-        // Render Studio's way in was a sentence inside the Export menu. The
-        // same control becomes a map aid beside Split view; the sentence goes.
-        const renderJump = node('export-dropdown-menu')
-          ?.querySelector('[data-capability-task="render_studio"]') || null;
-        if (viewPanel && (aids.length || renderJump)) {
+        // Render Studio's way in was a sentence inside the Export menu, and
+        // then a map aid as well. It is a workbench, not an aid: Tools ›
+        // Artwork is its one door (UI audit 1.2), and the sentence goes.
+        node('export-dropdown-menu')?.querySelector('[data-capability-task="render_studio"]')
+          ?.closest('.capability-crosslink')?.remove();
+        if (viewPanel && aids.length) {
           const group = element('div', 'world-view-aids');
           group.id = 'world-view-aids';
           const heading = element('strong', 'world-view-aids-title', t('Map aids'));
@@ -571,17 +583,6 @@
           const planet = node('btn-toggle-planet');
           if (planet) row.appendChild(planet);
           for (const button of aids) row.appendChild(button);
-          if (renderJump) {
-            const sentence = renderJump.closest('.capability-crosslink');
-            renderJump.className = 'hud-action world-view-aid';
-            renderJump.id = 'btn-view-render-studio';
-            renderJump.textContent = t(TOOL_LABELS['render-studio']);
-            renderJump.dataset.i18n = TOOL_LABELS['render-studio'];
-            renderJump.title = t('Edit artwork, colours and oblique terrain views in Render Studio');
-            renderJump.setAttribute('aria-label', t('Render Studio'));
-            row.insertBefore(renderJump, row.children[planet ? 3 : 2] || null);
-            sentence?.remove();
-          }
           const lettering = node('map-lettering-controls');
           const toggle = node('btn-map-lettering');
           if (lettering && toggle) {
@@ -658,7 +659,9 @@
           if (text) text.textContent = label;
           else if (control) control.textContent = label;
         }
-        toolColumns = [element('div', 'world-tool-column'), element('div', 'world-tool-column')];
+        // Three columns where the window is wide (world-workspace.css says
+        // how many through --world-tool-columns), two otherwise.
+        toolColumns = [0, 1, 2].map(() => element('div', 'world-tool-column'));
         toolList.append(...toolColumns);
         TOOL_GROUPS.forEach((group, index) => {
           const controls = group.ids.map(node).filter(Boolean);
@@ -672,7 +675,7 @@
           section.setAttribute('role', 'group');
           section.setAttribute('aria-labelledby', heading.id);
           section.appendChild(heading);
-          toolColumns[index < 3 ? 0 : 1].appendChild(section);
+          toolColumns[0].appendChild(section);
           for (const control of controls) {
             control.classList.add('world-task-action');
             section.appendChild(control);
@@ -688,12 +691,27 @@
             }
           }
         });
+        const footed = TOOL_FOOTER.map(node).filter(Boolean);
+        if (footed.length) {
+          const foot = element('div', 'world-tool-footer');
+          for (const control of footed) {
+            control.classList.add('world-task-action');
+            foot.appendChild(control);
+            restoreFocusToTools(control);
+          }
+          toolList.appendChild(foot);
+        }
         listen(toolList, 'click', handleActionChoice, true);
         listen(toolList, 'click', handleActionClick);
         listen(toolMenu, 'toggle', () => {
           if (!toolMenu.open) return;
           userActionRevision += 1;
           syncToolSections();
+        });
+        // A window resized across the three-column width deals the sections
+        // out again the next time the menu is looked at, or now if it is open.
+        listen(win, 'resize', () => {
+          if (toolMenu.open) syncToolSections();
         });
         watchToolVisibility();
         syncToolSections();
@@ -711,6 +729,37 @@
         return win.getComputedStyle?.(control)?.display !== 'none';
       }
 
+      /* How many of the three columns the menu shows (world-workspace.css). */
+      function toolColumnCount() {
+        const declared = Number.parseInt(
+          win.getComputedStyle?.(toolList)?.getPropertyValue?.('--world-tool-columns') || '', 10);
+        return declared >= 1 && declared <= toolColumns.length ? declared : 2;
+      }
+
+      /* The split of `weights` into at most `count` runs in reading order
+         that leaves the tallest run shortest, each run holding something
+         shown: the index each run after the first starts at. */
+      function balancedSplits(weights, count) {
+        let best = { tallest: Infinity, starts: [] };
+        const place = (from, left, starts, tallest) => {
+          const rest = weights.slice(from).reduce((sum, weight) => sum + weight, 0);
+          if (left === 1 || !rest) {
+            const worst = Math.max(tallest, rest);
+            if (worst < best.tallest) best = { tallest: worst, starts };
+            return;
+          }
+          let run = 0;
+          for (let end = from + 1; end < weights.length; end += 1) {
+            run += weights[end - 1];
+            if (run) place(end, left - 1, [...starts, end], Math.max(tallest, run));
+          }
+          // Fewer runs than columns when there is too little to share.
+          place(weights.length, 1, starts, Math.max(tallest, rest));
+        };
+        place(0, count, [], 0);
+        return best.starts;
+      }
+
       function syncToolSections() {
         if (!toolList || !toolColumns) return;
         const sections = [...toolList.querySelectorAll('.world-tool-section')];
@@ -726,23 +775,15 @@
           section.hidden = weight === 0;
           return weight ? weight + 0.6 : 0;
         });
-        // The split in reading order that leaves the taller column shortest.
-        const total = weights.reduce((sum, weight) => sum + weight, 0);
-        let split = sections.length;
-        let best = Infinity;
-        let left = 0;
-        weights.forEach((weight, index) => {
-          left += weight;
-          const taller = Math.max(left, total - left);
-          if (weight && taller < best) {
-            best = taller;
-            split = index + 1;
-          }
-        });
+        const starts = balancedSplits(weights, toolColumnCount());
+        const column = index => starts.filter(start => start <= index).length;
         const moved = sections.some((section, index) =>
-          section.parentElement !== toolColumns[index < split ? 0 : 1]);
-        if (!moved) return;
-        sections.forEach((section, index) => toolColumns[index < split ? 0 : 1].appendChild(section));
+          section.parentElement !== toolColumns[column(index)]);
+        if (moved) sections.forEach((section, index) => toolColumns[column(index)].appendChild(section));
+        // A column with nothing shown in it takes no room.
+        for (const holder of toolColumns) {
+          holder.hidden = ![...holder.children].some(section => !section.hidden);
+        }
       }
 
       // What puts a tool away: a class or attribute on the body or the app
@@ -1249,7 +1290,7 @@
     }
 
     return {
-      create, TASKS, ACTIONS, PANEL_TASK, PRIMARY_PANELS, TOOL_GROUPS, TOOL_NOTES,
+      create, TASKS, ACTIONS, PANEL_TASK, PRIMARY_PANELS, TOOL_GROUPS, TOOL_FOOTER, TOOL_NOTES,
       TOOL_SCOPES, SCOPE_NAMES, scopeState, sculptScopeState, drawingScopeState,
     };
   }));

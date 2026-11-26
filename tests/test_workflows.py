@@ -618,6 +618,9 @@ class DockToolTests(unittest.TestCase):
         block = shell[shell.index("const TOOL_GROUPS = Object.freeze(["):]
         block = block[:block.index("].map(")]
         groups = re.findall(r"ids:\s*\[([^]]*)]", block)
+        # Report stands in the menu's foot, outside the groups.
+        foot = shell[shell.index("const TOOL_FOOTER = Object.freeze(["):]
+        groups.append(foot[:foot.index("]")])
         owned = tuple(control for group in groups
                       for control in re.findall(r"'([a-z0-9-]+)'", group))
         self.assertTrue(owned, "the shell no longer declares its tools")

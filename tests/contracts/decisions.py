@@ -1188,10 +1188,6 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "Delta V7 tester feedback: restore the discoverable Render Studio "
         "name on its entrance. Edit artwork remains a search alias and "
         "the tooltip explains colours and oblique terrain views."),
-    "btn-view-render-studio": (
-        "Render", "Render Studio",
-        "Delta V7: the Map aids door to Render Studio takes the "
-        "Tools tile's name, so one workbench has one name."),
     "world-tool-group:1": (
         "Change the world", "Inspect",
         "Delta V5 (design audit): the Tools menu is grouped by task -- "
@@ -1430,6 +1426,11 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "Regions", "Region names",
         "UI audit 1.9 (26 November 2026): the lettering switch shows the regions' "
         "names, and no longer shares its word with the Geography tool."),
+    "btn-turn-world": (
+        "Turn world", "Turn view",
+        "UI audit 1.3 (26 November 2026): the drag turns the view for a look and "
+        "Fit puts it back; Map appearance's Central meridian is the saved cut "
+        "that pictures and exports use. Two different things, now named so."),
 }
 
 # D-06: the saved-world GET registry delegates to map, climate, manuscript and

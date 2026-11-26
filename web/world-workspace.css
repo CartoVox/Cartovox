@@ -440,7 +440,6 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   white-space: nowrap;
 }
 
-:where(body.world-workspace-ready) #tab-studio #btn-view-render-studio { --icn: var(--icn-render); }
 :where(body.world-workspace-ready) #tab-studio #btn-atlas-rectangle { --icn: var(--icn-atlas-rectangle); }
 :where(body.world-workspace-ready) #tab-studio #map-viewport.is-selecting-atlas #active-map-img {
   cursor: crosshair;
@@ -534,14 +533,15 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
     box-sizing: border-box;
   }
 }
-/* Ten aids form two full rows. A cell shows no
+/* Eight aids form two full rows (Render Studio and Deposits went to
+   Tools, UI audit 1.2 and 2.3). A cell shows no
    words; its name is its aria-label and the app's own tip, which leads with
    it on hover and keyboard focus (ui-hints.js data-tip-name). An aid that
    is on keeps the gold of the dock's pressed controls. */
 :where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-aids-row {
   display: grid;
   min-width: 0;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-2);
 }
 :where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-aids-row > .hud-action {
@@ -667,17 +667,39 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   background: var(--dock-bg-hover);
 }
 
-/* The Tools menu keeps two real columns even when its height is bounded.
+/* The Tools menu keeps real columns even when its height is bounded.
    Fragmented CSS columns can spill later groups off-screen at enlarged text.
-   Inspect fills the first column; the shorter groups stack in the second. */
+   world-workspace.js deals the groups out in order, as evenly as they go,
+   over as many columns as --world-tool-columns says: two, or three where
+   the window is wide enough that two columns would run off a laptop's
+   height (UI audit 3.2). Report stands in the foot across them. */
 :where(body.world-workspace-ready) #tab-studio #map-tools-menu > .map-dock-tool-list {
+  --world-tool-columns: 2;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--world-tool-columns), minmax(0, 1fr));
   align-items: start;
   column-gap: var(--space-2);
 }
 :where(body.world-workspace-ready) #tab-studio .world-tool-column {
   min-width: 0;
+}
+:where(body.world-workspace-ready) #tab-studio .world-tool-column[hidden] {
+  display: none;
+}
+:where(body.world-workspace-ready) #tab-studio .world-tool-footer {
+  grid-column: 1 / -1;
+  display: flex;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--dock-line);
+}
+:where(body.world-workspace-ready) #tab-studio .world-tool-footer > .world-task-action {
+  width: auto;
+}
+@media (min-width: 1100px) {
+  :where(body.world-workspace-ready) #tab-studio #map-tools-menu > .map-dock-tool-list {
+    --world-tool-columns: 3;
+    width: min(600px, calc(100vw - 32px));
+  }
 }
 :where(body.world-workspace-ready) #tab-studio .world-tool-section > .world-task-action {
   display: flex;

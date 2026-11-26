@@ -264,7 +264,7 @@ class AtlasBrowserPage:
     #: Kept beside `world-workspace.js`'s own list, which a test compares
     #: this against so the two cannot drift apart unnoticed.
     DOCK_TOOLS = (
-        "btn-map-measure", "btn-lore-overlay", "btn-climate-explain",
+        "btn-map-measure", "btn-lore-overlay", "btn-deposits", "btn-climate-explain",
         "btn-region-lens", "btn-atlas-rectangle", "btn-saved-child-maps", "btn-add-hotspot",
         "btn-report-map", "btn-turn-world",
         "btn-open-voxels", "btn-open-render",
