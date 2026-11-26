@@ -287,7 +287,7 @@
       return {x0: point.x - r, x1: point.x + r, y0: point.y - r, y1: point.y + r};
     });
     return points.map((point, index) => {
-      const lines = wrapLabel(point.text);
+      const lines = wrapLabel(point.text, point.maxChars, point.maxLines);
       if (!lines.length) return null;
       const w = Math.max(...lines.map(row => measure?.(row) || row.length * font * LABEL.charWidth)) + pad * 2;
       const h = lines.length * line + pad * 2;

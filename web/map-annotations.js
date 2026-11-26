@@ -218,7 +218,10 @@
     const label = style.label
       ? `<text x="${offset}" y="4">${escapeText(style.label)}</text>` : '';
     const title = style.title ? `<title>${escapeText(style.title)}</title>` : '';
-    return `<g class="${escapeText(style.className || '')}"${attributes}${colourVar} transform="translate(${projected.x.toFixed(2)} ${projected.y.toFixed(2)})"><circle r="${radius}"></circle>${iconGlyph(style.icon)}${label}${title}</g>`;
+    // A short mark inside the dot (a Chronicle event's number).
+    const badge = style.badge != null && style.badge !== ''
+      ? `<text class="point-badge" text-anchor="middle" dominant-baseline="central">${escapeText(style.badge)}</text>` : '';
+    return `<g class="${escapeText(style.className || '')}"${attributes}${colourVar} transform="translate(${projected.x.toFixed(2)} ${projected.y.toFixed(2)})"><circle r="${radius}"></circle>${iconGlyph(style.icon)}${badge}${label}${title}</g>`;
   }
 
   /* Any shape in the server's common form: {kind, points, radius_km}. */

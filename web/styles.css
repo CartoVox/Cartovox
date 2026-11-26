@@ -7135,6 +7135,10 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
   vector-effect: non-scaling-stroke;
 }
 .chronicle-labels { pointer-events: none; }
+/* Each point event's number in its dot, lettered as the titles are, and
+   the selected event's whole title a step larger (chronicle.js). */
+.chronicle-event .point-badge { stroke-width: 2px; pointer-events: none; }
+.chronicle-event-label.is-selected { font-size: var(--text-xs); }
 /* The chronicle read by year: two years compared (web/chronicle.js). */
 .chronicle-years { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 .chronicle-scale select { width: auto; min-height: 0; }

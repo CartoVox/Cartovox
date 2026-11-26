@@ -430,3 +430,25 @@ def test_delayed_map_catalogue_uses_relief_for_the_run_and_keeps_authored_realms
       })();
     """)
     assert result == ["/relief?caption=0", "/realms?caption=0"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_short_tag_takes_one_line_and_a_number_only_dot_still_keeps_its_ground():
+    """UI audit 3.8: the map's dots carry numbers, and only a short title is
+    lettered beside one, on a single line; a dot with no text is still
+    ground no other label may cover."""
+    result = _run_views("""
+      const points = [
+        {x: 500, y: 250, text: '', radius: 7},
+        {x: 516, y: 250, text: 'Market charter', maxChars: 28, maxLines: 1, radius: 7},
+        {x: 300, y: 250, text: 'The great fire of the harbour quarter that burned for nine days'},
+      ];
+      return views.placeLabels(points, {width: 1000, height: 500});
+    """)
+    empty, short, whole = result
+    assert empty is None
+    assert short["lines"] == ["Market charter"]
+    assert len(whole["lines"]) > 1
+    box = short["box"]
+    # The unlabelled dot at x=500 (radius 7, plus one) stays uncovered.
+    assert box["x1"] <= 492 or box["x0"] >= 508 or box["y1"] <= 242 or box["y0"] >= 258

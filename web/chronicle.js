@@ -673,17 +673,20 @@ function shownTitle(event) {
 /* `labelled` false leaves a point's title off its mark: the map's labels
    are placed together (chronicleLabels) so they never overlap or run off
    the sheet. A draft's short "Draft event" stays on its mark. */
-function chronicleEventGeometry(event, historical = false, change = '', labelled = true) {
+function chronicleEventGeometry(event, historical = false, change = '', labelled = true, number = null) {
   const geometry = event.geometry || {};
   const classes = `chronicle-event chronicle-${escapeHtml(event.type || 'other')}${historical ? ' is-persistent' : ''}${change ? ` is-${change}` : ''}${event.id && event.id === highlightedEvent?.id && state.activeWorldId === highlightedEvent.world && state.historicalMapData?.branch_id === highlightedEvent.branch ? ' is-linked' : ''}`;
   // One renderer for every mark on a map: the same projection and seam
   // handling as a campaign track or a regional route.
   if (geometry.type === 'point' && geometry.coordinates?.length >= 2) {
     const [lon, lat] = geometry.coordinates;
+    // Hovering a dot reads its whole title, then what it says.
+    const said = [number ? `${number}. ${shownTitle(event)}` : shownTitle(event), event.description]
+      .filter(Boolean).join(' — ');
     return annotations.pointMarkup(lon, lat, {
       className: classes, colourVar: annotations.COLOUR_VARIABLES.event, colour: event.colour,
-      radius: 7, labelOffset: 11, label: labelled ? shownTitle(event) : '',
-      title: event.description || event.title,
+      radius: 7, labelOffset: 11, label: labelled ? shownTitle(event) : '', badge: number ?? '',
+      title: said, attributes: event.id ? {'data-chronicle-marker': event.id} : {},
     });
   }
   if ((geometry.type === 'line' || geometry.type === 'area') && geometry.coordinates?.length >= 2) {
@@ -695,25 +698,49 @@ function chronicleEventGeometry(event, historical = false, change = '', labelled
   return '';
 }
 
-/* The point events' titles, wrapped and placed clear of each other and of
-   every dot (chronicle-views.js placeLabels); this era's events first, so
-   an earlier era's lasting events give way to them. */
-function chronicleLabels(rows, overlay) {
+/* Every point event on the map carries a number, the same one its row in
+   the Read list shows, so a crowded continent reads as numbered dots
+   rather than sentences on top of each other (UI audit 3.8). This era's
+   events are numbered first, then the lasting events of earlier eras. */
+const SHORT_LABEL_CHARS = 28;
+function chronicleMarkerNumbers(rows = visibleChronicleEvents()) {
+  const numbers = new Map();
+  for (const row of [...rows].sort((a, b) => Number(a.historical) - Number(b.historical))) {
+    const geometry = row.event.geometry || {};
+    if (geometry.type !== 'point' || !(geometry.coordinates?.length >= 2) || !row.event.id) continue;
+    if (!numbers.has(row.event.id)) numbers.set(row.event.id, numbers.size + 1);
+  }
+  return numbers;
+}
+
+/* The selected event's whole title, and a short title on one line where
+   it fits clear of the others (chronicle-views.js placeLabels); a longer
+   title is the dot's number alone, read in full on hover, in the Read
+   list, or by selecting it. The selected event is placed first, then
+   this era's events, so an earlier era's lasting events give way. */
+function chronicleLabels(rows, overlay, numbers = chronicleMarkerNumbers(rows)) {
   if (!DateViews?.placeLabels) return '';
   const points = [];
-  for (const row of [...rows].sort((a, b) => Number(a.historical) - Number(b.historical))) {
+  const chosen = row => row.event.id && row.event.id === state.historicalEditingEventId;
+  const order = (a, b) => Number(chosen(b)) - Number(chosen(a)) || Number(a.historical) - Number(b.historical);
+  for (const row of [...rows].sort(order)) {
     const geometry = row.event.geometry || {};
     if (geometry.type !== 'point' || !(geometry.coordinates?.length >= 2)) continue;
     const projected = annotations.projectWorld(Number(geometry.coordinates[0]), Number(geometry.coordinates[1]));
     if (!projected) continue;
-    points.push({x: projected.x, y: projected.y, radius: 7, text: shownTitle(row.event), historical: row.historical});
+    const title = shownTitle(row.event);
+    const point = {x: projected.x, y: projected.y, radius: 7, historical: row.historical};
+    if (chosen(row)) Object.assign(point, {text: title, selected: true});
+    else if (title.length <= SHORT_LABEL_CHARS) Object.assign(point, {text: title, maxChars: SHORT_LABEL_CHARS, maxLines: 1});
+    else point.text = '';
+    points.push(point);
   }
   if (!points.length) return '';
   const placed = DateViews.labelMetrics(overlay, metrics => DateViews.placeLabels(points, {
     width: annotations.PLATE_WIDTH, height: annotations.PLATE_HEIGHT, ...metrics,
   }));
   const markup = placed.map((label, at) => DateViews.labelMarkup(label,
-    `chronicle-event-label${points[at].historical ? ' is-persistent' : ''}`)).join('');
+    `chronicle-event-label${points[at].historical ? ' is-persistent' : ''}${points[at].selected ? ' is-selected' : ''}`)).join('');
   return markup ? `<g class="chronicle-labels" aria-hidden="true">${markup}</g>` : '';
 }
 
@@ -840,9 +867,12 @@ function renderChronicleMap() {
   const political = historyShown(year) ? history.markup(year) : '';
   // The run's political map replaces the realms-growing shading: both are
   // the realms in a year, and the run's is what happened.
-  el.overlay.innerHTML = (political || growthMarkup()) + events.map(row =>
-    chronicleEventGeometry(row.event, row.historical, row.change, false)).join('')
-    + chronicleLabels(events, el.overlay) + chronicleDraftMarkup();
+  const numbers = chronicleMarkerNumbers(events);
+  // The labels go under the marks: a label never covers a dot, and a
+  // leader line from a label to its dot passes under the dots between.
+  el.overlay.innerHTML = (political || growthMarkup()) + chronicleLabels(events, el.overlay, numbers)
+    + events.map(row => chronicleEventGeometry(row.event, row.historical, row.change, false,
+      numbers.get(row.event.id))).join('') + chronicleDraftMarkup();
   el.overlay.classList?.toggle('is-history', Boolean(political));
   renderGrowthNote();
 }
@@ -1143,13 +1173,17 @@ function renderChronicle() {
   el.events.classList.toggle('is-orderable', orderable);
   if (orderable) el.events.title = t('Drag an event into its place, or select it and press Alt+Up or Alt+Down');
   else el.events.removeAttribute?.('title');
+  const numbers = chronicleMarkerNumbers();
   el.events.innerHTML = listed.length ? listed.map(event => {
     const from = provenance(event);
+    // The number its dot carries on the map.
+    const number = numbers.get(event.id);
+    const marker = number ? `<b class="chronicle-marker-number" aria-hidden="true">${number}</b>` : '';
     const selected = event.id === state.historicalEditingEventId;
     const drag = orderable ? ` draggable="true" data-chronicle-order="${escapeHtml(event.id)}"` : '';
     const keys = orderable ? ' aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : '';
     return `
-    <article role="listitem"${selected ? ' class="is-selected"' : ''}${drag}><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}${keys}><i style="--event-colour:${escapeHtml(event.colour)}"></i><span><strong>${escapeHtml(shownTitle(event))}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(event.type)}${escapeHtml(yearText(event))} · ${escapeHtml(event.geometry?.coordinates?.length ? t('on the map') : t('not on the map'))}${eventMeasure(event)}${event.persistent ? ` · ${escapeHtml(t('lasts into later eras'))}` : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="${escapeHtml(t('Places and writing for {title}', {title: event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></article>`;
+    <article role="listitem"${selected ? ' class="is-selected"' : ''}${drag}><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}${keys}><i style="--event-colour:${escapeHtml(event.colour)}"></i>${marker}<span><strong>${escapeHtml(shownTitle(event))}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(event.type)}${escapeHtml(yearText(event))} · ${escapeHtml(event.geometry?.coordinates?.length ? t('on the map') : t('not on the map'))}${eventMeasure(event)}${event.persistent ? ` · ${escapeHtml(t('lasts into later eras'))}` : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="${escapeHtml(t('Places and writing for {title}', {title: event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></article>`;
   }).join('')
     : `<p class="side-note" data-keep-note>${escapeHtml(byYear() ? t('Nothing recorded in this year.') : t('No events in this era.'))}</p>`;
   renderReadLine(era);
