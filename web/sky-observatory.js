@@ -374,7 +374,7 @@
    // The second star of a pair or a far companion (world/planetary_system.py).
    const other=data.second_suns?.[0];
    const binary=other?reading('second-sun',t('Second sun'),other.altitude_deg>=0?t('{altitude}° up',{altitude:other.altitude_deg}):t('Below the horizon'),
-    [['Apparent magnitude',other.apparent_magnitude],['Share of the light',`${decimalText((other.share_of_light*100).toFixed(1))}%`],['Angular diameter',`${other.angular_diameter_deg}°`]]):'';
+    [['Apparent magnitude',other.apparent_magnitude],['Share of the light',`${decimalText(unsignedZero((other.share_of_light*100).toFixed(1)))}%`],['Angular diameter',`${other.angular_diameter_deg}°`]]):'';
    report.innerHTML=metrics([['Daylight',`${decimalText(Number(data.local_daylight_hours).toFixed(1))} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+twin+binary+poleReading+history+showers+hostReading+
     data.moons.map((moon,index)=>moon.geometry_available===false?`<article class="sky-body-reading"><strong>${escape(moon.name)}</strong><p>${escape(moon.note)}</p></article>`:
      reading(`moon-${index}`,moon.name,`${Math.round(moon.illuminated_fraction*100)}% ${t('illuminated')}`,[['Altitude',`${moon.altitude_deg}°`],['Angular diameter',`${moon.angular_diameter_deg}°`],['Orbital period',`${moon.period_local_days} ${t('local days')}`],['Apparent magnitude',moon.apparent_magnitude],['Solar eclipse',moon.local_solar_eclipse],['Lunar eclipse',moon.lunar_eclipse]])).join('')+
