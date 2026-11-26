@@ -36,3 +36,19 @@ def test_the_recipe_key_is_kept_in_the_manifest_for_naming_to_read(tmp_path):
     key = recipe_key(PlanetConfig(seed=42))
     update_manifest(str(tmp_path), {'creation_name_key': key})
     assert load_manifest(str(tmp_path))['creation_name_key'] == key
+
+
+def test_a_new_setting_left_at_its_default_does_not_rename_every_world():
+    # The key of an untouched world, as it was when Discover's worlds were
+    # named (Motuira, Ranguiratai). Rings and a second star renamed 22 of
+    # 23 of them by joining the key at their defaults; a new PlanetConfig
+    # field that changes this belongs in creation_names.LATER_DEFAULTS.
+    assert recipe_key(PlanetConfig(seed=42)) == '7b22e706f390d5d90bdfd85f'
+
+
+def test_rings_and_a_second_star_still_name_their_world_apart():
+    cfg = PlanetConfig(seed=42)
+    key = recipe_key(cfg)
+    assert key != recipe_key(replace(cfg, rings_enabled=True))
+    assert key != recipe_key(replace(cfg, star_system='circumbinary'))
+    assert key != recipe_key(replace(cfg, ring_colour='#ffffff'))
