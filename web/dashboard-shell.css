@@ -1128,6 +1128,12 @@ body.has-map-surface-fallback { overflow: hidden; }
     font-size: var(--text-2xs);
   }
   .workspace-btn.active::after { right: 22%; bottom: 1px; left: 22%; }
+  /* A bottom-bar label stays on one line inside its button. A long word in
+     another language ("Bibliothèque") is set narrower by fitRailLabels
+     (dashboard-shell.js), as on the side rail, instead of spilling out. */
+  #app .workspace-nav > :is(button, a) > span { max-width: 100%; white-space: nowrap; text-align: center; }
+  #app .workspace-nav > :is(button, a) > span[data-rail-fit] { letter-spacing: 0; font-stretch: 72%; }
+  #app .workspace-nav > :is(button, a) > span[data-rail-fit="wrap"] { white-space: normal; overflow-wrap: anywhere; }
   .header-actions { grid-column: 2; }
   .context-nav-row { grid-template-columns: auto minmax(0, 1fr); padding-inline: 10px; }
   .context-nav-row .nav-tabs {
