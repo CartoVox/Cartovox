@@ -1549,3 +1549,12 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # and GET /export/schematic-map/plan answers its station, interchange and
 # line counts and the landmasses the Area list offers. Nothing is renamed or
 # removed.
+
+# Canals and dams (1.0.2): the Sculptor's Road tool Kind list gains a
+# Waterworks group (Canal, Dam), kept as drawn routes are (domain settlement,
+# action draw, feature_type canal or dam). One read-only route is added:
+# GET /api/worlds/{id}/waterworks answers what the last build made of each
+# canal (the sea lanes through it, the distance it saves) and each dam (its
+# reservoir, the places under the water, the river's monthly flow below it)
+# from canals.json and dams.json (world/canals.py, world/dams.py). Nothing is
+# renamed or removed.

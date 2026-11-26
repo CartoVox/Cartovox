@@ -120,6 +120,7 @@ COAST_INK = "#3a332b"
 BORDER_INK = "#a84a3e"
 ROAD_INK = "#7a4a2a"
 LANE_INK = "#3d5f7a"
+CANAL_INK = "#4fb3d9"
 POWER_INK = "#6d28d9"
 RANGE_INK = "#5a4632"
 WATER_TEXT = "#2f5f80"
@@ -1041,6 +1042,25 @@ class _Builder:
             rings = self.polygon_rings(self.mask_polygons(pans))
             if rings:
                 layer.items.append(Area(self.ids("salt-pans"), "Salt pans", rings, SALT_PAN))
+        # The reservoirs behind the author's dams, as lakes, and each dam a
+        # heavy pale bar across its valley (world/dams.py).
+        from .dams import saved_dams, saved_reservoir_mask
+        from .walls import wall_segments
+        flooded = saved_reservoir_mask(self.world_dir, lake.shape)
+        if flooded is not None:
+            rings = self.polygon_rings(self.mask_polygons(flooded & ~lake))
+            if rings:
+                layer.items.append(Area(self.ids("reservoirs"), "Reservoirs", rings, self.inks["lake"],
+                                        stroke=self.inks["river"], stroke_width=self.width_of(0.35)))
+        for row in saved_dams(self.world_dir):
+            sheet = self.lens.lines([np.asarray(run, dtype=np.float64)
+                                     for run in wall_segments(row["points"])])
+            if not sheet:
+                continue
+            name = f"Dam: {row.get('name') or 'Dam'}"
+            layer.items.append(Lines(self.ids(f"{name} casing"), f"{name} casing", sheet, COAST_INK,
+                                     self.width_of(1.8), cap="butt"))
+            layer.items.append(Lines(self.ids(name), name, sheet, WALL_HALO, self.width_of(1.0), cap="butt"))
         return layer
 
     def realm_rows(self) -> List[Dict[str, Any]]:
@@ -1201,6 +1221,19 @@ class _Builder:
                 layer.items.append(Lines(self.ids(name), name, sheet, ink,
                                          self.width_of(0.55 if kind == "road" else 0.45),
                                          opacity=0.9, dash=scaled))
+        # The author's canals (world/canals.py): the waterway as drawn, a
+        # water-blue line on a dark casing, with the sea lanes that sail it.
+        from .canals import saved_canals
+        from .walls import wall_segments
+        for row in saved_canals(self.world_dir):
+            runs = [np.asarray(run, dtype=np.float64) for run in wall_segments(row["points"])]
+            sheet = self.lens.lines(runs)
+            if not sheet:
+                continue
+            name = f"Canal: {row.get('name') or 'Canal'}"
+            layer.items.append(Lines(self.ids(f"{name} casing"), f"{name} casing", sheet,
+                                     COAST_INK, self.width_of(1.3), opacity=0.85))
+            layer.items.append(Lines(self.ids(name), name, sheet, CANAL_INK, self.width_of(0.75)))
         # The map key (key) shows a plain road when this layer drew one.
         self._roads_drawn = "road" in keyed
         if keyed & set(VECTOR_STYLE):

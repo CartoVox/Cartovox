@@ -35,7 +35,7 @@ RECORD_FILES = frozenset({
     "divisions.json", "divisions.npz",
     "atlas_source.json", "atlas_fields.npz", "transport_source.json", "WORLDBOOK.md",
     "terrain_import.json", "nation_brief_report.json", "realm_handbooks.zip", "vectors_bundle.zip",
-    "terrain_datum_migration.json", "walls.json",
+    "terrain_datum_migration.json", "walls.json", "canals.json",
 })
 GENERATED_FOLDERS = ("projection_sources", "plates", "arms", "handbooks", "city_plans", "vectors")
 _MAP = re.compile(r"\d{2}_.+\.(?:png|svg)\Z", re.IGNORECASE)

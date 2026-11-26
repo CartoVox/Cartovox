@@ -110,6 +110,12 @@ def write_transport_source(world_dir, settlement, grid, names):
         payload["route_places"] = {
             role: [int(row), int(col)] for role, row, col, _record in settlement._author_road_places()}
         payload["sea_lane_access"] = list(getattr(settlement, "sea_lane_access", []) or [])
+    canal = getattr(settlement, "canal_mask", None)
+    if canal is not None:
+        # The land the author's canals open to ships (world/canals.py): the
+        # lanes sail it, so the ground check counts it as sea. Only a world
+        # with a canal writes it.
+        payload["canal_cells"] = np.argwhere(np.asarray(canal, dtype=bool)).tolist()
     saved_grid = {"width": int(grid.w), "height": int(grid.h), "radius_km": float(grid.radius_km)}
     if getattr(grid, "plane", False):
         # A flat world's sheet: its routes are measured in straight steps.

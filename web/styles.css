@@ -3412,6 +3412,11 @@ input[type=range]::-moz-range-thumb {
 .sculpt-road.is-sea-lane .sculpt-road-line { stroke: #7fc4dc; stroke-dasharray: 3 4; }
 .sculpt-road.is-sea-lane.is-prospective .sculpt-road-line { stroke: #a9dcec; stroke-dasharray: none; }
 .sculpt-road.is-sea-lane .sculpt-road-node { stroke: #7fc4dc; }
+.sculpt-road.is-canal .sculpt-road-line { stroke-dasharray: none; }
+.sculpt-road.is-canal .sculpt-road-casing,
+.sculpt-road.is-dam .sculpt-road-casing { stroke: var(--map-scrim); }
+.sculpt-road.is-dam .sculpt-road-line,
+.sculpt-road.is-dam .sculpt-road-casing { stroke-linecap: butt; }
 /* Each kind of road and a railway in the symbol the maps give it
    (world/route_kinds.py): a railway is its line and the ties across it. */
 .sculpt-road.is-railway .sculpt-road-line { stroke-dasharray: none; stroke-width: 1.6; }
@@ -11031,6 +11036,10 @@ body.world-map-focused #tab-studio #map-layer-legend { display: none; }
 .lore-route.is-walls.is-kind-sea_wall.is-teeth { stroke-width: calc(1px * var(--lore-route-scale)); }
 .lore-route.is-walls.is-kind-earthwork { stroke-width: calc(1.4px * var(--lore-route-scale)); }
 .lore-route.is-walls.is-kind-earthwork.is-teeth { stroke-width: calc(1.3px * var(--lore-route-scale)); }
+.lore-route.is-canals { stroke-width: calc(2.4px * var(--lore-route-scale)); opacity: 1; }
+.lore-route.is-canals.is-casing { stroke: var(--map-scrim); stroke-width: calc(4.6px * var(--lore-route-scale)); opacity: .7; }
+.lore-route.is-dams { stroke-width: calc(3.4px * var(--lore-route-scale)); stroke-linecap: butt; opacity: 1; }
+.lore-route.is-dams.is-casing { stroke: var(--map-scrim); stroke-width: calc(6px * var(--lore-route-scale)); opacity: .8; }
 .lore-wall-name {
   fill: var(--marker-colour); font: italic 500 var(--text-2xs) 'Newsreader', Georgia, serif;
   paint-order: stroke fill; stroke: var(--map-scrim); stroke-width: 3px; stroke-linejoin: round;

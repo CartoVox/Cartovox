@@ -2648,8 +2648,23 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     # really changed: the places name continuity keeps the names of.
     standing = (_continuity.previous_cells(names_before, grid)
                 if _continuity.applies(names_before, story_seed) else None)
+    # The author's dams and the reservoirs they hold back on this ground
+    # (world/dams.py): no town is sited under the water and no road crosses it.
+    from .dams import lay_dams, report_author_dams, submerged as _submerged
+    dam_works = lay_dams(grid, elev, land, hyd, feature_removals, clim)
+    if dam_works.dams:
+        _submerged(dam_works, out_dir)
+        for number, dam in enumerate(dam_works.dams, 1):
+            if dam.get("status") == "applied":
+                drowned = dam.get("submerged") or []
+                step(f"  dam {number}: a reservoir of {dam['area_km2']:,.0f} km² behind a crest at "
+                     f"{dam['crest_m']:,.0f} m" + (f"; {len(drowned)} place{'s' if len(drowned) != 1 else ''} "
+                                                   f"under the water move away" if drowned else ""))
+            else:
+                step(f"  dam {number} holds back no reservoir ({str(dam.get('status')).replace('_', ' ')})")
     civ = Civilization(
         grid, cfg, elev, land, clim, hyd, biome_id, canopy, aridity,
+        flooded=dam_works.mask,
         surface=surface, resources=resources, groundwater=terrain.aquifers,
         # Passed unconditionally, exactly as the build does. Civilization
         # itself checks `use_domestication_hearths` before letting it decide
@@ -2752,12 +2767,16 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
             int(new[1:]) - 1: old for new, old in (settlement_order or {}).get("pairs", {}).items()
             if new[:1] == "C" and old[:1] == "C"}
     configure_route_feature_changes(grid, settle, feature_removals)
+    settle.reservoir_mask = dam_works.mask
     # The roads the author drew with the Sculptor's Road tool: author canon,
     # built as drawn on every rebuild, with generated roads or without.
     configure_author_roads(settle, feature_removals)
     # The walls the author drew with the Wall tool, laid as drawn.
     from .walls import configure_author_walls, report_author_walls
     configure_author_walls(settle, feature_removals)
+    # The canals the author cut with the Road tool: sea to the lanes.
+    from .canals import configure_author_canals, report_author_canals
+    configure_author_canals(settle, feature_removals)
     if continuing:
         settle.previous_seats = ((names_before or {}).get("sites") or {}).get("realm_seats") or {}
         # The grid they were placed on: an upgrade matches on the coarser one.
@@ -2788,6 +2807,8 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
         report_route_feature_changes(settle, feature_removals)
         + report_author_roads(settle, feature_removals)
         + report_author_walls(settle, feature_removals)
+        + report_author_canals(settle, feature_removals)
+        + report_author_dams(dam_works, feature_removals)
         + realm_removals
         + apply_realm_feature_changes(
             grid, land, settle, feature_removals))
@@ -2804,6 +2825,10 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
     walls = len(getattr(settle, "walls", []) or [])
     if walls:
         step(f"  {walls} wall{'s' if walls != 1 else ''} you drew")
+    for index, through in enumerate(getattr(settle, "canal_lanes", None) or []):
+        saved = [row["km_without"] - row["km"] for row in through if row["km_without"] is not None]
+        step(f"  canal {index + 1}: {len(through)} sea lane{'s' if len(through) != 1 else ''} "
+             f"sail through it" + (f", the longest saving {max(saved):,.0f} km" if saved else ""))
     for kept, switch, setting, noun in (
             (settle.author_roads, "drawn_roads", "Roads is set to no roads", "road"),
             (getattr(settle, "author_sea_lanes", []), "drawn_sea_lanes",
@@ -2855,7 +2880,7 @@ def _simulate_peoples(ctx: SimpleNamespace, terrain: SimpleNamespace) -> SimpleN
         nation_brief=nation_brief, physiography=terrain.physiography,
         aquifers=terrain.aquifers, ridge_analysis=terrain.ridge_analysis,
         frame_record=terrain.frame_record, seam_shift=terrain.seam_shift,
-        feature_edit_report=feature_edit_report, continuing=continuing,
+        feature_edit_report=feature_edit_report, continuing=continuing, dam_works=dam_works,
         settlement_order=settlement_order, placed_order=placed_order,
         published=published, health=health,
         **{name: getattr(terrain, name) for name in SIGNATURE_GROUND_FIELDS if hasattr(terrain, name)},
@@ -3245,6 +3270,21 @@ def _publish(ctx: SimpleNamespace, sim: SimpleNamespace) -> Dict[str, Any]:
     from .walls import name_walls, write_saved_walls
     name_walls(settle, named, story_seed, out_dir)
     write_saved_walls(out_dir, settle, grid)
+    # The canals the author cut and the lanes that sail them (world/canals.py);
+    # a world with no canal writes nothing.
+    from .canals import name_canals, write_saved_canals
+    name_canals(settle, named.get("cities") or {})
+    write_saved_canals(out_dir, settle, grid)
+    # The dams and their reservoirs (world/dams.py). A rebuild that resumed
+    # after the simulation did not lay them again and keeps the saved file.
+    if hasattr(sim, "dam_works"):
+        from .dams import name_dams, write_saved_dams
+        name_dams(sim.dam_works, named.get("cities") or {}, named)
+        write_saved_dams(out_dir, sim.dam_works)
+        # For the maps drawn from the settlements below: each dam's line and
+        # its reservoir's shore.
+        settle.dam_points = [dam["points"] for dam in sim.dam_works.dams]
+        settle.reservoir_masks = [dam["mask"] for dam in sim.dam_works.dams if dam.get("mask") is not None]
     if published["terrain_import"] is not None:
         # Drawn borders seeded realms; say how much of each the realm holds,
         # by the names the locks above put on the map.

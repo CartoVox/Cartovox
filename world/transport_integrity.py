@@ -30,6 +30,13 @@ def native_route_issues(source, land=None, lake=None):
         if land.shape != (height, width) or lake.shape != land.shape:
             return ["Route ground differs from its saved grid"], counts
         ground, marine = land & ~lake, ~land & ~lake
+        canal = np.asarray(settlement.get("canal_cells") or [], dtype=np.int64).reshape(-1, 2)
+        if len(canal):
+            # A canal the author cut is sea to a ship (world/canals.py).
+            canal = canal[(canal[:, 0] >= 0) & (canal[:, 0] < height)
+                          & (canal[:, 1] >= 0) & (canal[:, 1] < width)]
+            marine = marine.copy()
+            marine[canal[:, 0], canal[:, 1]] = True
     places = settlement.get("route_places") or {}
     if not isinstance(places, dict):
         return ["Native route places must be a mapping"], counts

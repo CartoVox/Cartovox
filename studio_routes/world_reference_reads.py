@@ -762,6 +762,20 @@ def get_river_lines(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
+def get_waterworks(_world_id: str, world_dir: str, _query: Query,
+                   _params: Mapping[str, str]) -> JsonResponse:
+    """What the last build made of each canal and dam the author drew: the
+    sea lanes through a canal and what it saved, a dam's reservoir, the
+    places under its water and the river's monthly flow below it
+    (world/canals.py, world/dams.py)."""
+    from world.dams import waterworks
+
+    try:
+        return JsonResponse(waterworks(world_dir))
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def get_maps(world_id: str, world_dir: str, query: Query,
              _params: Mapping[str, str]) -> JsonResponse:
     from world.kept_answers import map_catalog

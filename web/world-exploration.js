@@ -187,7 +187,8 @@
     const isPoliticalMap = () => Boolean(politicalKey());
     const politicalDefaults = view => new Set(['realm_borders', 'provinces',
       ...(view === 'states' ? [] : ['divisions_2']),
-      'capitals', 'settlements', 'ports', 'roads', 'sea_lanes', 'railways', 'walls', 'drawn_realms', 'drawn_cities']);
+      'capitals', 'settlements', 'ports', 'roads', 'sea_lanes', 'railways', 'walls', 'canals', 'dams', 'reservoirs',
+      'drawn_realms', 'drawn_cities']);
     const overlayEnabled = () => isPoliticalMap()
       ? state[`${politicalKey()}OverlayEnabled`] !== false : state.loreOverlayEnabled;
     const overlayCategories = () => isPoliticalMap()
@@ -792,7 +793,9 @@
       // (world/route_kinds.py); a railway is its line and a path of ties,
       // a wall a dark casing, its stone line and the teeth on one side.
       const routeParts = route => (route.category === 'railways' ? ['', ' is-ties']
-        : route.category === 'walls' ? [' is-casing', '', ' is-teeth'] : ['']);
+        : route.category === 'walls' ? [' is-casing', '', ' is-teeth']
+          // A canal or a dam the author built: a dark casing under its line.
+          : ['canals', 'dams'].includes(route.category) ? [' is-casing', ''] : ['']);
       const routeMarkup = visibleRoutes.flatMap(route =>
         (route.segments || []).flatMap((_segment, index) =>
           routeParts(route).map(extra =>

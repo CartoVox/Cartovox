@@ -107,24 +107,29 @@ const ROAD_MAX_POINTS = 500;
 // a sea lane, the rest roads (world/route_kinds.py).
 // A wall (the Wall tool, world/walls.py) is drawn and kept as a route is,
 // but it is not one: it joins no town and nothing travels it.
-const ROUTE_TYPES = Object.freeze(['road', 'sea_lane', 'railway', 'wall']);
+// A canal (world/canals.py) and a dam (world/dams.py) are drawn with the Road
+// tool's Waterworks kinds and kept as a drawn road is: a canal is sea to the
+// lanes, a dam holds back a reservoir behind it.
+const ROUTE_TYPES = Object.freeze(['road', 'sea_lane', 'railway', 'wall', 'canal', 'dam']);
+const WATERWORKS = Object.freeze(['canal', 'dam']);
 const ROUTE_KIND_LABELS = Object.freeze({
   royal: 'Royal road', trunk: 'Trunk road', spur: 'Road', cart: 'Cart road',
   pass: 'Pass road', causeway: 'Causeway', track: 'Track', footpath: 'Footpath',
   old: 'Old road', mainline: 'Main line', branch: 'Branch line', sea_lane: 'Sea lane',
   great_wall: 'Great wall', sea_wall: 'Sea wall', earthwork: 'Earthwork',
+  canal: 'Canal', dam: 'Dam',
 });
 const RAIL_KINDS = Object.freeze(['mainline', 'branch']);
 const WALL_KINDS = Object.freeze(['great_wall', 'sea_wall', 'earthwork']);
 /** The feature type a Kind select value draws. */
 function routeTypeOf(kind) {
   return kind === 'sea_lane' ? 'sea_lane' : RAIL_KINDS.includes(kind) ? 'railway'
-    : WALL_KINDS.includes(kind) ? 'wall' : 'road';
+    : WALL_KINDS.includes(kind) ? 'wall' : WATERWORKS.includes(kind) ? kind : 'road';
 }
 /** What a route is called in the editor's words: "sea lane", "railway", "road", "wall". */
 function routeNoun(type) {
   return type === 'sea_lane' ? 'sea lane' : type === 'railway' ? 'railway'
-    : type === 'wall' ? 'wall' : 'road';
+    : type === 'wall' ? 'wall' : WATERWORKS.includes(type) ? type : 'road';
 }
 const ROAD_SNAP_CATEGORIES = Object.freeze(['capitals', 'settlements', 'ports', 'drawn_cities']);
 
@@ -217,6 +222,9 @@ class MapEditor {
     this.selectedRiverLineId = null;
     this.riverLineOutcomes = new Map();
     this._riverLineOutcomeRevision = null;
+    // What the last build made of each canal and dam (studio_routes waterworks).
+    this.waterworks = new Map();
+    this._waterworksRevision = null;
     this._riverLineCheckSequence = 0;
     this._riverLineCheckTimer = null;
     this.altHeld = false;
@@ -7533,6 +7541,7 @@ class MapEditor {
     this.renderAppliedEdits();
     this.updateEditsBadge();
     this.loadRiverLineOutcomes();
+    this.loadWaterworks();
   }
 
   appliedEditsChanged() {
@@ -7702,6 +7711,8 @@ class MapEditor {
         description.textContent += ` · ${({ river: editorText('kept as a river'), partial: editorText('partly dry'),
           dry: editorText('dry'), sea: editorText('no land under it') })[this.riverLineApi().outcome(result)] || ''}`;
       }
+      const works = this.waterworksOutcome(operation);
+      if (works) description.textContent += ` · ${works}`;
       // Saved with the author's words; in the maps after the next rebuild.
       if (operation.bucket === 'custom_pois' && this.unbuiltStoryPins.has(String(operation.id))) {
         description.textContent += ` · ${editorText('saved, not in the maps yet')}`;
@@ -8363,7 +8374,8 @@ class MapEditor {
           ? editorText('{count} cells of ground · from the Nations panel · the peoples rebuild', { count: operation.feature_changed_cells || 0 })
         : operation.action === 'draw' && ROUTE_TYPES.includes(operation.feature_type)
           ? `${editorText('{count} points', { count: operation.points?.length || 0 })} · ${routeKind(operation.feature_type === 'sea_lane'
-            ? 'Sea lane' : ROUTE_KIND_LABELS[operation.road_class]
+            ? 'Sea lane' : WATERWORKS.includes(operation.feature_type) ? ROUTE_KIND_LABELS[operation.feature_type]
+              : ROUTE_KIND_LABELS[operation.road_class]
               || (operation.feature_type === 'railway' ? 'Railway' : 'Road'))}`
             + (origin ? ` · ${editorText(origin)}` : '')
             + ` · ${editorText('author canon, the peoples rebuild')}`
@@ -9706,7 +9718,10 @@ class MapEditor {
       this.flashFeedback(editorText('Open a saved world to draw its roads.'));
       return;
     }
-    const town = this.roadTown(event, point);
+    // A canal or a dam is drawn where it is clicked: its ends are the water
+    // and the valley sides, never a town.
+    const waterworks = WATERWORKS.includes(document.getElementById('editor-road-class')?.value);
+    const town = waterworks ? null : this.roadTown(event, point);
     const node = town
       ? { lat: Number(town.lat.toFixed(4)), lon: Number(town.lon.toFixed(4)), town: town.name }
       : { lat: Number(point.lat.toFixed(4)), lon: Number(point.lon.toFixed(4)) };
@@ -9777,7 +9792,7 @@ class MapEditor {
       feature_name: label, feature_action_label: `Draw ${label}`,
       ...(name ? { name } : {}),
       // A road's kind or a railway's line (world/route_kinds.py).
-      ...(kind !== 'sea_lane'
+      ...(['road', 'railway'].includes(kind)
         ? { road_class: ROUTE_KIND_LABELS[roadClass] ? roadClass : 'spur' } : {}),
       points: gesture.points.map(point => [point.lon, point.lat]),
       ends: [gesture.points[0].town || '', gesture.points[gesture.points.length - 1].town || ''],
@@ -9792,6 +9807,12 @@ class MapEditor {
     // A railway is laid whatever the Roads setting says.
     const off = kind === 'sea_lane' ? roads?.sea_lanes === 'none'
       : kind === 'road' && roads?.roads === 'none';
+    if (WATERWORKS.includes(kind)) {
+      this.flashFeedback(kind === 'canal'
+        ? editorText('Staged {label}. Apply rebuilds only the peoples: the sea lanes and the trade on them find their way through it.', { label })
+        : editorText('Staged {label}. Apply rebuilds only the peoples: the valley behind it floods to the dam\'s crest and the towns under the water move away.', { label }));
+      return;
+    }
     this.flashFeedback(off
       ? (kind === 'sea_lane'
         ? editorText('Staged {label}. This world is set to No sea lanes: switch Sea lanes to Only my sea lanes, or it will not be laid.', { label })
@@ -9929,6 +9950,9 @@ class MapEditor {
     const wall = WALL_KINDS.includes(options.kind);
     if (rail) classes.push('is-railway');
     if (wall) classes.push('is-wall');
+    // A canal is drawn in the sea lanes' blue, as a solid waterway.
+    if (WATERWORKS.includes(options.kind)) classes.push(`is-${options.kind}`);
+    if (options.kind === 'canal') classes.push('is-sea-lane');
     if (options.kind && ROUTE_KIND_LABELS[options.kind]) classes.push(`is-kind-${options.kind}`);
     return `<g class="${classes.join(' ')}">`
       + this.pathMarkup(segments, plate, 'sculpt-road-casing')
@@ -9987,7 +10011,7 @@ class MapEditor {
       .filter(operation => operation.action === 'draw' && ROUTE_TYPES.includes(operation.feature_type))
       .map(operation => this.roadMarkup(operation.points, plate, {
         label: operation.feature_name, disabled: operation.enabled === false,
-        sea: operation.feature_type === 'sea_lane', kind: operation.road_class }))
+        sea: operation.feature_type === 'sea_lane', kind: this.drawnRouteKind(operation) }))
       .join('');
     // A road you drew, selected in Applied edits, shows where you drew it.
     const selected = this.appliedEdits.find(operation =>
@@ -9995,7 +10019,7 @@ class MapEditor {
       && operation.action === 'draw' && ROUTE_TYPES.includes(operation.feature_type));
     const applied = selected
       ? this.roadMarkup(selected.points, plate, { label: selected.feature_name,
-        sea: selected.feature_type === 'sea_lane', kind: selected.road_class }) : '';
+        sea: selected.feature_type === 'sea_lane', kind: this.drawnRouteKind(selected) }) : '';
     const gesture = this.gesture?.phase === 'road' && this.gesture.tool !== 'river-line'
       ? this.gesture : null;
     const drawingKind = gesture?.tool === 'wall'
@@ -10007,6 +10031,12 @@ class MapEditor {
         + this.gestureReadoutMarkup(plate)
       : '';
     return pending + applied + drawing + this.riverLinesMarkup(plate);
+  }
+
+  /** The kind a drawn route is drawn by on the sheet: a canal or a dam is
+      its own; a road's or a railway's is its class. */
+  drawnRouteKind(operation) {
+    return WATERWORKS.includes(operation?.feature_type) ? operation.feature_type : operation?.road_class;
   }
 
   /** Reshape a road you drew: it is drawn again with the Road tool, under
@@ -10040,7 +10070,7 @@ class MapEditor {
     if (nameInput) nameInput.value = applied.name || '';
     const rank = document.getElementById('editor-road-class');
     if (rank) {
-      rank.value = applied.feature_type === 'sea_lane' ? 'sea_lane'
+      rank.value = ['sea_lane', ...WATERWORKS].includes(applied.feature_type) ? applied.feature_type
         : (applied.road_class || (applied.feature_type === 'railway' ? 'mainline' : 'spur'));
     }
     const roadName = applied.name || feature.name;
@@ -10551,6 +10581,83 @@ class MapEditor {
     } catch (_) {
       // The outcomes are a reading; the lines themselves are unaffected.
     }
+  }
+
+  /** What the last build made of each canal and dam the author drew
+      (world/canals.py, world/dams.py), read once per saved revision. After a
+      rebuild that laid them, their outcomes are said once. */
+  async loadWaterworks() {
+    const lifecycle = this._lifecycleEpoch;
+    const worldId = this.currentWorldId;
+    const revision = `${worldId}:${String(this.appliedRevision || 'legacy')}`;
+    if (!worldId || this._waterworksRevision === revision) return;
+    if (!this.appliedBaseline.some(operation => operation.action === 'draw'
+        && WATERWORKS.includes(operation.feature_type))) {
+      this.waterworks = new Map();
+      this._waterworksRevision = revision;
+      return;
+    }
+    try {
+      const response = await this.request(`/api/worlds/${encodeURIComponent(worldId)}/waterworks`);
+      const data = await response.json();
+      if (!this.isCurrent(lifecycle) || worldId !== this.currentWorldId || !response.ok) return;
+      const before = this._waterworksRevision;
+      this.waterworks = new Map([...(data.canals || []).map(row => [String(row.id), { ...row, kind: 'canal' }]),
+        ...(data.dams || []).map(row => [String(row.id), { ...row, kind: 'dam' }])]);
+      this._waterworksRevision = revision;
+      this.renderAppliedEdits();
+      if (before && before.startsWith(`${worldId}:`) && this.waterworks.size) {
+        const said = [...this.waterworks.values()].map(row => this.waterworksText(row)).filter(Boolean);
+        if (said.length) this.flashFeedback(said.join(' '));
+      }
+    } catch (_) {
+      // The outcomes are a reading; the canals and dams themselves are unaffected.
+    }
+  }
+
+  /** The Applied edits line for a canal or a dam the last build laid, when
+      the edit is the one it laid. */
+  waterworksOutcome(operation) {
+    if (operation?.action !== 'draw' || !WATERWORKS.includes(operation.feature_type)) return '';
+    const row = this.waterworks?.get(String(operation.id));
+    const saved = this.appliedBaseline.find(item => String(item.id) === String(operation.id));
+    const stable = window.AtlasSculptPreview?.stableStringify || JSON.stringify;
+    if (!row || !saved || stable(saved.points) !== stable(operation.points) || saved.enabled === false) return '';
+    return this.waterworksText(row, { short: true });
+  }
+
+  /** A canal's or a dam's outcome in the author's words. */
+  waterworksText(row, { short = false } = {}) {
+    const number = value => editorDisplayUnit('distance-km', Number(value) || 0, 0);
+    if (row.kind === 'canal') {
+      if (row.status === 'dry') return editorText('{name} does not reach the sea at both ends, so no ship can use it', { name: row.name });
+      if (!row.lanes) return editorText('{name}: no sea lane sails through it yet', { name: row.name });
+      const lanes = row.lanes === 1 ? editorText('1 sea lane') : editorText('{count} sea lanes', { count: row.lanes });
+      return row.km_saved > 0
+        ? editorText('{name}: {lanes} sail through it, the longest saving {distance} ({days} days under sail)', {
+          name: row.name, lanes, distance: number(row.km_saved), days: row.days_saved })
+        : editorText('{name}: {lanes} sail through it, between harbours that had no way by sea before', { name: row.name, lanes });
+    }
+    if (row.status !== 'applied') {
+      return ({
+        leaks: editorText('{name} does not close its valley: the water runs round an end, so nothing floods. Draw it wider, side to side.', { name: row.name }),
+        low: editorText('{name} stands too low over its river to hold a reservoir', { name: row.name }),
+        too_large: editorText('{name} would flood more land than a dam can: draw it across a narrower valley', { name: row.name }),
+        no_river: editorText('{name} crosses no river', { name: row.name }),
+      })[row.status] || '';
+    }
+    const area = editorDisplayUnit('area-km2', Number(row.area_km2) || 0, 0);
+    const drowned = (row.submerged || []).length
+      ? editorText('{places} lie under the water and moved away', { places: row.submerged.join(', ') }) : '';
+    const change = value => (value >= 0
+      ? editorText('rises {percent}%', { percent: Math.round(value * 100) })
+      : editorText('falls {percent}%', { percent: Math.round(-value * 100) }));
+    const flow = row.flow && Number.isFinite(row.flow.low_change) && Number.isFinite(row.flow.high_change)
+      ? editorText('below it the dry season\'s flow {low} and the wet season\'s {high}', {
+        low: change(row.flow.low_change), high: change(row.flow.high_change) })
+      : '';
+    const parts = [editorText('{reservoir}, {area}', { reservoir: row.reservoir || row.name, area }), drowned, flow].filter(Boolean);
+    return short ? parts.join(' · ') : `${parts.join('; ')}.`;
   }
 
   /** The line's report row, when the last build applied this very line. */

@@ -280,8 +280,11 @@ class Civilization:
     def __init__(self, grid, cfg, elev, land, climate, hydro, biome_id, canopy,
                  aridity, surface=None, resources=None, farming=None,
                  anchors=None, adopt=None, groundwater=None, held=None,
-                 previous=None):
+                 previous=None, flooded=None):
         self.g = grid
+        # Ground under the author's reservoirs (world/dams.py): no town stands
+        # there, so the villages a dam drowns move away. None for most worlds.
+        self.flooded = flooded
         self.cfg = cfg
         self.elev = elev
         self.land = land
@@ -467,6 +470,8 @@ class Civilization:
         raw = np.where(L, raw, 0.0)
         raw = np.where(self.hydro.water, raw * 0.15, raw)      # not on the lake itself
         raw = g.smooth(raw, passes=2, weight=0.3) * L
+        if getattr(self, "flooded", None) is not None:
+            raw = np.where(self.flooded, 0.0, raw)
 
         self.components = {
             "agriculture": agriculture * L,

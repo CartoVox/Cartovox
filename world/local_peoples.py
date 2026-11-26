@@ -249,8 +249,20 @@ class HeldPeoples:
                 return False
             return all(cell(end) is not None and not region[cell(end)] for end in ends)
 
+        # A lane laid now through one of the author's canals (world/canals.py)
+        # takes the place of the saved lane between the same harbours, however
+        # far round that one sailed from the edit: it is the way ships go now.
+        canal = getattr(settle, "canal_mask", None)
+        through = set()
+        if canal is not None:
+            for path, ends in zip(settle.sea_lanes, settle.sea_lane_roles):
+                cells = np.asarray(path, dtype=int).reshape(-1, 2)
+                if len(cells) and canal[cells[:, 0], cells[:, 1]].any():
+                    through.add(tuple(sorted(ends)))
         kept, kept_keys = [], set()
         for ends, path, access in self.sea_lanes:
+            if tuple(sorted(ends)) in through:
+                continue
             if not away(ends, path) or any(
                     tuple(self.places.get(str(end)) or ()) != cell(end) for end in ends):
                 continue
@@ -263,7 +275,8 @@ class HeldPeoples:
         laid = [(path, access, list(ends), record) for path, access, ends, record in
                 zip(settle.sea_lanes, settle.sea_lane_access, settle.sea_lane_roles,
                     settle.sea_lane_ends)
-                if tuple(sorted(ends)) not in kept_keys and not away(ends, path)]
+                if tuple(sorted(ends)) not in kept_keys
+                and (not away(ends, path) or tuple(sorted(ends)) in through)]
         lanes = kept + laid
         order = slots([tuple(sorted(ends)) for ends, _path, _access in self.sea_lanes],
                       [tuple(sorted(lane[2])) for lane in lanes])

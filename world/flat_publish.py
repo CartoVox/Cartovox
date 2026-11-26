@@ -140,6 +140,9 @@ def publish(out_dir: str, grid, cfg, result, world_summary: Dict[str, Any], *,
     from .walls import name_walls, write_saved_walls
     name_walls(settle, named, story_seed, out_dir)
     write_saved_walls(out_dir, settle, grid)
+    from .canals import name_canals, write_saved_canals
+    name_canals(settle, named.get("cities") or {})
+    write_saved_canals(out_dir, settle, grid)
     write_transport_source(out_dir, settle, grid, named)
     fant = result.fant
     export_geojson(out_dir, grid, result.views.land, result.views.hyd, civ, fant, settle, named)

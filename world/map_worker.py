@@ -108,7 +108,9 @@ SHEET_FIELDS = {
               "river_reaches", "rivers", "salt_pan"),
     "civ": ("cradles", "secondary", "suitability", "towns"),
     "settlement": ("forts", "railway_class", "railways", "road_class", "road_kind", "roads",
-                   "sea_lanes", "wall_class", "wall_names", "wall_points"),
+                   "sea_lanes", "wall_class", "wall_names", "wall_points",
+                   # The author's canals and dams (world/canals.py, world/dams.py).
+                   "canal_points", "dam_points", "reservoir_masks"),
     "fantasy": ("regions",),
     "surface": ("rockiness", "soil_depth_m", "soil_id"),
     "resources": ("primary_id", "prospectivity"),

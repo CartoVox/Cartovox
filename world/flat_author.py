@@ -131,6 +131,8 @@ def configure(settle, author: SimpleNamespace, grid) -> None:
     configure_route_feature_changes(grid, settle, author.operations)
     configure_author_roads(settle, author.operations)
     configure_author_walls(settle, author.operations)
+    from .canals import configure_author_canals
+    configure_author_canals(settle, author.operations)
 
 
 def finish(grid, land, settle, author: SimpleNamespace, report: Dict[str, Any],
@@ -139,11 +141,13 @@ def finish(grid, land, settle, author: SimpleNamespace, report: Dict[str, Any],
     globe's build saves it (``feature_edits``)."""
     from .feature_edits import (apply_realm_feature_changes, report_author_roads,
                                 report_route_feature_changes)
+    from .canals import report_author_canals
     from .walls import report_author_walls
     operations = author.operations
     settlement = (report_route_feature_changes(settle, operations)
                   + report_author_roads(settle, operations)
                   + report_author_walls(settle, operations)
+                  + report_author_canals(settle, operations)
                   + report.pop("realm_removals", [])
                   + apply_realm_feature_changes(grid, land, settle, operations))
     drawn = sum(1 for key in getattr(settle, "road_drawn", []) or [] if key)

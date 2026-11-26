@@ -34,6 +34,11 @@ CATEGORIES = (
     # The author's walls (world/walls.py): not routes, over sea and land.
     {"id": "walls", "label": "Walls", "colour": "#d8c7ad",
      "default": True, "geometry": "line"},
+    # The author's canals (world/canals.py) and dams (world/dams.py).
+    {"id": "canals", "label": "Canals", "colour": "#4fb3d9",
+     "default": True, "geometry": "line"},
+    {"id": "dams", "label": "Dams", "colour": "#e8e2d4",
+     "default": True, "geometry": "line"},
     # Where one realm ends and the next begins (world/divisions.py), and
     # each realm's name on its land.
     {"id": "realm_borders", "label": "Realm borders", "colour": "#f2d488",
@@ -164,6 +169,8 @@ AREA_CATEGORIES = (
      "default": False, "geometry": "area"},
     {"id": "languages", "label": "Languages", "colour": "#7fa6cf",
      "default": False, "geometry": "area"},
+    {"id": "reservoirs", "label": "Reservoirs", "colour": "#7eb2d6",
+     "default": True, "geometry": "area"},
 )
 
 
@@ -426,6 +433,27 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
             "endpoints": [], "source": "author",
         })
 
+    # The author's canals, as drawn, with the lanes that sail them (world/canals.py).
+    from .canals import saved_canals
+    for row in saved_canals(world_dir):
+        routes.append({
+            "id": str(row["id"]), "name": str(row.get("name") or "Canal"),
+            "category": "canals", "kind": "canal",
+            "segments": wall_segments(row["points"]), "length_km": row.get("length_km"),
+            "endpoints": [], "source": "author",
+        })
+
+    # The author's dams (world/dams.py); their reservoirs are filled areas below.
+    from .dams import saved_dams
+    dams = saved_dams(world_dir)
+    for row in dams:
+        routes.append({
+            "id": str(row["id"]), "name": str(row.get("name") or "Dam"),
+            "category": "dams", "kind": "dam",
+            "segments": wall_segments(row["points"]), "length_km": None,
+            "endpoints": [], "source": "author",
+        })
+
     # These summaries let old worlds participate even when their GeoJSON was
     # created before passes and supernatural sites were exported.
     for index, item in enumerate(_summary_rows(summary, "places_of_power"), 1):
@@ -671,6 +699,16 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
                 if order is not None:
                     label["gazetteer_id"] = f"{category}:{prefix}_imported_{order}"
                 features.append(label)
+
+    # The reservoirs behind the author's dams, filled as lakes (world/dams.py).
+    for row in dams:
+        if row.get("shore"):
+            drowned = ", ".join(row.get("submerged") or [])
+            areas.append({"id": f"reservoir_{row['number']}", "name": str(row.get("reservoir_name") or "Reservoir"),
+                          "category": "reservoirs", "colour": "#7eb2d6", "rings": row["shore"],
+                          "source": "author",
+                          "summary": f"Held back by {row.get('name') or 'a dam'}"
+                                     + (f"; under its water stood {drowned}" if drowned else "") + "."})
 
     # Each realm's tongue family and, where the lore records one, its faith,
     # filled the way an imported map's faiths are (world/culture_maps.py).
@@ -936,7 +974,8 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
             counts[row["category"]] = counts.get(row["category"], 0) + 1
     # Railways, built islands, walls and scripts are offered only by a world that has one.
     categories = [{**row, "count": counts.get(row["id"], 0)} for row in CATEGORIES
-                  if row["id"] not in ("railways", "built_islands", "walls", "script_names") or counts.get(row["id"])]
+                  if row["id"] not in ("railways", "built_islands", "walls", "canals", "dams",
+                                       "script_names") or counts.get(row["id"])]
     from .provinces import hierarchy_names
     from .divisions import level_label, said_label
     from .ui_text import Text

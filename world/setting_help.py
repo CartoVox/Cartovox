@@ -204,6 +204,9 @@ MODULE_SYSTEM: Dict[str, str] = {
     "hydrology": "hydrology",
     # Settled lakes and their per-cell loss laws (lake routing model 2).
     "settled_water": "hydrology",
+    # A dam's reservoir and the river's year below it, read from the
+    # simulation's seasons (the year's length) on the peoples' rebuild.
+    "dams": "settlement",
     "lake_facts": "hydrology",
     "lake_forcing": "hydrology",
     # Bounded drainage cuts on the finished terrain, inside the water stage.

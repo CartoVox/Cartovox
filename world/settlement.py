@@ -574,6 +574,19 @@ class Settlements:
         self.wall_class = []
         self.wall_drawn = []
         self.wall_names = []
+        # Canals the author cut (the Road tool's Canal kind, world/canals.py):
+        # lines of navigable water over the land that the sea lanes may sail.
+        # Parallel lists: the cells under each, the line as drawn, the edit it
+        # came from and its name; `canal_mask` is the land they open, or None.
+        self.author_canals = []
+        self.canals = []
+        self.canal_points = []
+        self.canal_drawn = []
+        self.canal_names = []
+        self.canal_mask = None
+        # Ground under the author's reservoirs (world/dams.py): no generated
+        # road crosses it. None for a world with no dam.
+        self.reservoir_mask = None
         # Per road, parallel to `roads`: what it is on the ground
         # (world/route_kinds.py); a generated road's kind is its rank.
         self.road_kind = []
@@ -922,12 +935,20 @@ class Settlements:
             built.append(path)
         return built
 
+    def _road_ground(self):
+        """The ground a generated road may cross: land, not a lake, and not
+        under one of the author's reservoirs (world/dams.py)."""
+        ground = self.land & ~np.asarray(getattr(self.hyd, "lake", False), dtype=bool)
+        if getattr(self, "reservoir_mask", None) is not None:
+            ground = ground & ~self.reservoir_mask
+        return ground
+
     def _build_generated_routes(self):
         """Nearby settlements joined by valid paths on the native ground."""
         from .transport_routing import router_for
         cfg, g = self.cfg, self.g
         cost = self._cost_field()
-        ground = self.land & ~np.asarray(getattr(self.hyd, "lake", False), dtype=bool)
+        ground = self._road_ground()
         router = router_for(g, ground)
         towns = list(getattr(self.civ, "towns", None) or [])
         nodes = self.civ.cradles + self.civ.secondary + towns
@@ -1805,6 +1826,12 @@ class Settlements:
         self.sea_lane_drawn = [None] * len(self.sea_lanes)
         self.sea_lane_names = [None] * len(self.sea_lanes)
         self.build_author_sea_lanes()
+        measured = self.__dict__.pop("_canal_measure", None)
+        if self.canals and measured is not None:
+            # What each canal changed: the lanes through it, and how far they
+            # would sail with it shut (world/canals.py).
+            from .canals import measure_canals
+            measure_canals(self, *measured)
         return self.sea_lanes
 
     def _build_generated_sea_lanes(self):
@@ -1814,10 +1841,19 @@ class Settlements:
         lake = np.asarray(getattr(self.hyd, "lake", False), dtype=bool)
         ground = self.land & ~lake
         water = ~self.land & ~lake
+        canal = getattr(self, "canal_mask", None)
+        sea_alone = None
+        if canal is not None:
+            # The author's canals are sea to a ship (world/canals.py); the
+            # sea without them is kept to measure what each one saves.
+            sea_alone = water
+            water = water | canal
         marine = router_for(g, water)
         shore = router_for(g, ground)
         # Shallow water is preferred, but land and lakes are hard barriers.
         cost = 1.0 + 2.2 * np.clip(-self.elev / 4000.0, 0, 1)
+        if sea_alone is not None:
+            self._canal_measure = (router_for(g, sea_alone), cost, 1.0)
         if self.lane_memo_path and water.any():
             # The lanes the last build laid answer every search the ground it
             # changed does not reach (transport_routing.SolveMemo).
@@ -2302,7 +2338,7 @@ class Settlements:
         """
         from .held_passes import strictest
         from .transport_routing import router_for
-        ground = self.land & ~np.asarray(getattr(self.hyd, "lake", False), dtype=bool)
+        ground = self._road_ground()
         router = router_for(self.g, ground)
         cost = router.prepare(self._cost_field())
         height, width = self.land.shape
@@ -2448,6 +2484,8 @@ class Settlements:
         self.build_author_railways()
         from .walls import lay_walls
         lay_walls(self)
+        from .canals import lay_canals
+        lay_canals(self)
         self.build_realms()
         self.build_sea_lanes()
         self.find_passes()

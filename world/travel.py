@@ -247,6 +247,14 @@ def load_ground(world_dir: str, season: str = "annual", *, temporal=None) -> Sim
         ground.realm, _known_realms = temporal.realm_grid(h, w)
         ground.road_code, ground.rail_code = _route_layers(world_dir, h, w, features=temporal.routes)
     ground.roads, ground.rails = ground.road_code >= 0, ground.rail_code >= 0
+    # The author's canals are sea to a ship, and the reservoirs behind the
+    # author's dams are lakes to everyone else (world/canals.py, world/dams.py).
+    from .canals import saved_canal_mask
+    from .dams import saved_reservoir_mask
+    ground.canals = saved_canal_mask(world_dir, land.shape)
+    flooded = saved_reservoir_mask(world_dir, land.shape)
+    if flooded is not None:
+        ground.lakes = ground.lakes | (flooded & land)
     return ground
 
 
@@ -302,6 +310,8 @@ def mode_surface(ground: SimpleNamespace, mode: str) -> Dict[str, Any]:
     result = {"edge_factor": None, "min_factor": 1., "planes": None, "scale": None}
     if mode == "ship":
         passable = ~land & ~lakes
+        if getattr(ground, "canals", None) is not None:
+            passable = passable | ground.canals
         cell_cost = np.ones_like(ground.elevation, dtype=float)
         # Sea ice and violent magical waters are navigable but costly.
         cell_cost += np.clip((-ground.temperature - 2.0) / 25.0, 0.0, 1.5)

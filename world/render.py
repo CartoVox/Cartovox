@@ -1879,6 +1879,33 @@ class _SheetInk:
         from .route_kinds import pil_wall
         pil_wall(self.draw, self._points(run), kind, 9.0 * self.unit * self.ss)
 
+    def reservoir(self, grid, mask):
+        """A reservoir behind the author's dam (world/dams.py), filled as a
+        lake: each flooded cell's square, in the lakes' blue."""
+        rows, cols = np.nonzero(mask)
+        half_lat, half_lon = 90.0 / grid.h, 180.0 / grid.w
+        for row, col in zip(rows.tolist(), cols.tolist()):
+            lat = 90.0 - (row + 0.5) * 180.0 / grid.h
+            lon = -180.0 + (col + 0.5) * 360.0 / grid.w
+            corners = [self.xy(lon - half_lon, lat + half_lat), self.xy(lon + half_lon, lat + half_lat),
+                       self.xy(lon + half_lon, lat - half_lat), self.xy(lon - half_lon, lat - half_lat)]
+            self.draw.polygon([(x * self.ss, y * self.ss) for x, y in corners], fill=(126, 178, 214, 235))
+
+    def dam(self, run):
+        """A dam: a short, heavy pale bar on a dark casing."""
+        points = self._points(run)
+        self.draw.line(points, fill=(28, 34, 40, 240), width=max(3, int(round(4.2 * self.unit * self.ss))))
+        self.draw.line(points, fill=(236, 230, 214, 255), width=max(2, int(round(2.4 * self.unit * self.ss))))
+
+    def canal(self, run):
+        """A canal the author cut (world/canals.py): a water-blue line on a
+        dark casing, so it reads as a waterway over the land."""
+        points = self._points(run)
+        casing = max(2, int(round(2.6 * self.unit * self.ss)))
+        line = max(1, int(round(1.5 * self.unit * self.ss)))
+        self.draw.line(points, fill=(28, 46, 58, 230), width=casing, joint="curve")
+        self.draw.line(points, fill=(79, 179, 217, 255), width=line, joint="curve")
+
     def mark(self, lon, lat, shape, radius_pt, fill, ring, ring_pt=1.0):
         x, y = self.xy(lon, lat)
         x, y = x * self.ss, y * self.ss
@@ -1942,6 +1969,14 @@ def _sheet_routes(ink, grid, settlement, road_styles, lane_style):
         kind = wall_kind(walls[index] if index < len(walls) else None)
         for run in wall_segments(points):
             ink.wall(run, kind)
+    for points in getattr(settlement, "canal_points", []) or []:
+        for run in wall_segments(points):
+            ink.canal(run)
+    for mask in getattr(settlement, "reservoir_masks", []) or []:
+        ink.reservoir(grid, mask)
+    for points in getattr(settlement, "dam_points", []) or []:
+        for run in wall_segments(points):
+            ink.dam(run)
 
 
 def _sheet_wall_names(placer, ink, settlement, font):

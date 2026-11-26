@@ -171,6 +171,11 @@ def export_geojson(out_dir: str, grid: Grid, land: np.ndarray, hydro: Any,
     # The author's walls: not routes, so not transport (world/walls.py).
     from .walls import wall_features
     features.extend(wall_features(settle, grid))
+    # The author's canals (world/canals.py), as saved by this rebuild.
+    from .canals import canal_features
+    features.extend(canal_features(out_dir))
+    from .dams import dam_features
+    features.extend(dam_features(out_dir))
 
     # 5. Canonical river reaches. These are the same directed graph and
     # sub-cell geometry used by the dashboard and illustrated atlas. Each
