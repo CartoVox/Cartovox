@@ -17,7 +17,8 @@ GET = {'map-documents': world_tools.get_map_documents,
        'render-studio/renders': world_tools.get_render_list,
        'render-studio/job': world_tools.get_render_job,
        'render-studio/view': world_tools.get_render_view,
-       'render-studio/download': world_tools.get_render_download}
+       'render-studio/download': world_tools.get_render_download,
+       'render-studio/psd': world_tools.get_render_psd}
 POST = {'map-documents': world_actions.post_map_document,
         'render-studio/plan': world_actions.post_render_studio_plan,
         'render-studio/preview': world_actions.post_render_studio_preview,

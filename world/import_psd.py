@@ -221,8 +221,8 @@ def _records(data: bytes) -> List[Dict[str, Any]]:
         channels = [reader.unpack("hI") for _ in range(channel_count)]
         if reader.take(4) != b"8BIM":
             raise PsdError("damaged", "This Photoshop file's layers could not be read.")
-        reader.take(4)                       # blend mode
-        _opacity, _clipping, flags, _filler = reader.unpack("BBBB")
+        blend = reader.take(4)
+        opacity, _clipping, flags, _filler = reader.unpack("BBBB")
         extra_length = reader.unpack("I")
         extra_end = reader.position + extra_length
         reader.take(reader.unpack("I"))      # layer mask data
@@ -249,6 +249,8 @@ def _records(data: bytes) -> List[Dict[str, Any]]:
             "name": name, "box": (left, top, right, bottom), "channels": channels,
             # Bit 1 set is a hidden layer.
             "visible": not (flags & 0x02), "section": section,
+            # Kept for reading a file back; the import itself paints as painted.
+            "blend": blend.decode("latin-1"), "opacity": opacity,
             "adjustment": bool(keys & _ADJUSTMENT_KEYS),
         })
     # The channels' bytes follow every record, layer by layer, each channel

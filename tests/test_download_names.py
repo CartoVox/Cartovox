@@ -253,6 +253,7 @@ ROUTE_NAMES = {
     ("world_map_reads.py", "_projected"): ["response.download_name"],
     ("world_map_reads.py", "get_world_file"): ["os.path.basename(file_path) if page else None"],
     ("world_tools.py", "get_render_download"): ["f'{export_stem(world_dir)}_{name}.zip'"],
+    ("world_tools.py", "get_render_psd"): ["f'{export_stem(world_dir)}_{name}.{suffix}'"],
     ("world_tools.py", "get_tester_download"): ["f'{name}.zip'"],
 }
 

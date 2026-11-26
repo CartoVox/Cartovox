@@ -417,6 +417,8 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
             "/export/mercator", "/export/projection",
             "/render-studio/view")):
         media_type, shape = "image/png", "binary"
+    elif pattern.endswith("/render-studio/psd"):
+        media_type, shape = "image/vnd.adobe.photoshop", "binary"
     elif pattern.endswith(("/render-studio/preview", "/structure-library/preview", "/artwork-library/preview",
                            "/tabletop/render", "/large-map/preview")):
         media_type, shape = "image/png", "binary"
@@ -511,7 +513,7 @@ def _side_effect(method: str, pattern: str) -> str:
                 "/export/mercator", "/export/projection",
                 "/export/vector-map/svg", "/export/vector-map/pdf",
                 "/export/offline-web-map", "/export/world-bible", "/manuscript/export", "/manuscript/ebook-check",
-                "/render-studio/download",
+                "/render-studio/download", "/render-studio/psd",
                 "/render-studio/view", "/tester-report/download")):
             return "derived-artifact-write"
         if any(marker in pattern for marker in (

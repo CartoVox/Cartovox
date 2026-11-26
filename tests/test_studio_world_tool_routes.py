@@ -30,8 +30,8 @@ def _dispatch(root: Path, suffix: str, query=None, context=None):
 
 def test_world_tool_registry_is_unique_governed_and_matches_examples():
     patterns = [route.pattern for route in WORLD_TOOL_ROUTES]
-    # 9 before the oblique view was served back.
-    assert len(patterns) == len(set(patterns)) == 10
+    # 9 before the oblique view was served back, 10 before the layered .psd.
+    assert len(patterns) == len(set(patterns)) == 11
     inventory = {
         row["pattern"] for row in route_inventory() if row["method"] == "GET"
     }
@@ -95,6 +95,40 @@ def test_render_routes_list_view_and_archive_saved_outputs(tmp_path):
             tmp_path, "render-studio/download", {"name": ["publication"]})
     archive.assert_called_once_with(str(bundle), str(bundle) + ".zip")
     assert response.download_name == f"{WORLD_ID}_publication.zip"
+
+
+def test_the_layered_photoshop_route_writes_a_one_off_file(tmp_path):
+    from world.render_psd import PsdWriteError
+    world = _world(tmp_path)
+    bundle = world / "renders" / "publication"
+    bundle.mkdir(parents=True)
+
+    def write(source, target):
+        Path(target).write_bytes(b"8BPS")
+        return {"version": 1, "layers": 2, "bytes": 4}
+
+    with (
+        patch("world.render_studio.resolve_render", return_value=str(bundle)),
+        patch("world.render_psd.bundle_psd", side_effect=write) as written,
+    ):
+        response = _dispatch(tmp_path, "render-studio/psd", {"name": ["publication"]})
+    assert written.call_args.args[0] == str(bundle)
+    assert isinstance(response, FileResponse)
+    assert response.remove_after and response.path.endswith(".psd")
+    assert response.download_name == f"{WORLD_ID}_publication.psd"
+    assert response.content_type == "image/vnd.adobe.photoshop"
+    Path(response.path).unlink()
+
+    refusal = Text("This render is drawn in tiles, so it has no whole layers to put in a "
+                   "Photoshop file. Render at 8K or smaller for a layered .psd.")
+    with (
+        patch("world.render_studio.resolve_render", return_value=str(bundle)),
+        patch("world.render_psd.bundle_psd", side_effect=PsdWriteError(refusal)),
+    ):
+        response = _dispatch(tmp_path, "render-studio/psd", {"name": ["publication"]})
+    assert response.status == 409 and response.body == error_body(PsdWriteError(refusal))
+    # The one-off file is gone when the write is refused.
+    assert not list((world / "renders").glob(".layers-*"))
 
 
 def test_render_previews_remain_readable_during_a_project_write(tmp_path, monkeypatch):

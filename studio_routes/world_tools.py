@@ -129,6 +129,38 @@ def get_render_download(world_id: str, world_dir: str, query: Query,
     return FileResponse(target, download_name=f"{export_stem(world_dir)}_{name}.zip")
 
 
+def get_render_psd(_world_id: str, world_dir: str, query: Query,
+                   _params: Mapping[str, str],
+                   _context: Context) -> RouteResponse:
+    """A finished render as one layered Photoshop file, written for this
+    download and removed once it is sent: an 8K stack is hundreds of
+    megabytes that the bundle already holds as PNGs."""
+    import tempfile
+    from world import render_psd, render_studio
+    name = _query_value(query, "name")
+    try:
+        bundle = render_studio.resolve_render(world_dir, name)
+    except ValueError as exc:
+        return JsonResponse(error_body(exc), 400)
+    if not os.path.isdir(bundle):
+        return JsonResponse(error_body(Text("No such render")), 404)
+    descriptor, target = tempfile.mkstemp(
+        prefix=".layers-", suffix=".psd", dir=os.path.dirname(bundle))
+    os.close(descriptor)
+    try:
+        written = render_psd.bundle_psd(bundle, target)
+    except FileNotFoundError as exc:
+        os.unlink(target)
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, TypeError, ValueError) as exc:
+        os.unlink(target)
+        return JsonResponse(error_body(exc), 409)
+    from world.world_ids import export_stem
+    suffix = "psb" if written["version"] == 2 else "psd"
+    return FileResponse(target, download_name=f"{export_stem(world_dir)}_{name}.{suffix}",
+                        content_type="image/vnd.adobe.photoshop", remove_after=True)
+
+
 def get_tester_reports(_world_id: str, world_dir: str, _query: Query,
                        _params: Mapping[str, str],
                        _context: Context) -> JsonResponse:
@@ -173,6 +205,8 @@ WORLD_TOOL_ROUTES = (
                  "render-studio/oblique", get_render_oblique),
     _world_route("/api/worlds/{world_id}/render-studio/download",
                  "render-studio/download", get_render_download),
+    _world_route("/api/worlds/{world_id}/render-studio/psd",
+                 "render-studio/psd", get_render_psd),
     _world_route("/api/worlds/{world_id}/tester-report/reports",
                  "tester-report/reports", get_tester_reports),
     _world_route("/api/worlds/{world_id}/tester-report/download",

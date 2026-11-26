@@ -344,7 +344,7 @@ HISTORY_READS = frozenset({"history", "history/eras", "history/why"})
 #: place their marks on the sheet's own fractions.
 RENDER_TOOLS = frozenset({"render-studio/view", "render-studio/job", "render-studio/renders",
                           "render-studio/download", "render-studio/{path}",
-                          "render-studio/oblique"})
+                          "render-studio/oblique", "render-studio/psd"})
 RENDER_ACTIONS = frozenset({"render-studio/plan", "render-studio/preview",
                             "render-studio/preview-layers", "render-studio/oblique",
                             "render-studio/decorate-seas", "render-studio/editable-terrain", "render-studio/flyover"})

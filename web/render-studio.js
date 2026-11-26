@@ -1059,6 +1059,20 @@
               actions.appendChild(tilt);
             }
             actions.appendChild(download);
+            if (entry.viewable) {
+              // Every layer of the sheet in one Photoshop document, written
+              // when asked for: a tiled 16K render has no whole layers.
+              const layered = doc.createElement('a');
+              layered.className = 'btn btn-ghost btn-sm';
+              layered.textContent = t('Download .psd');
+              layered.title = t('Layered Photoshop file (.psd): every layer of this render with its name, opacity and blend mode, and the finished sheet.');
+              layered.href = `/api/worlds/${encodeURIComponent(worldId)}`
+                + `/render-studio/psd?name=${encodeURIComponent(entry.name)}`;
+              if (context.url) layered.href = context.url(layered.getAttribute('href') || layered.href);
+              layered.download = '';
+              layered.dataset.renderPsd = entry.name;
+              actions.appendChild(layered);
+            }
             row.append(label, actions);
             host.appendChild(row);
           });
