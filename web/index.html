@@ -6638,6 +6638,8 @@
                 <div class="map-hud-tools" id="map-hud-tools">
                   <button id="world-sketch-toggle" class="hud-action" type="button" aria-expanded="false" aria-controls="world-sketch-tools" hidden
                           title="Sketch tool" data-i18n="Sketches" data-i18n-attrs="title">Sketches</button>
+                  <button id="btn-vector-editor" class="hud-action" type="button"
+                          title="Click borders, coasts, rivers, roads or sea lanes to drag Bezier nodes" data-i18n="Edit vectors" data-i18n-attrs="title">Edit vectors</button>
                   <button id="btn-map-lettering" class="hud-action" type="button"
                           aria-expanded="false" aria-controls="map-lettering-controls"
                           aria-label="Text and symbols" data-tip-name="Text and symbols" data-i18n="Text and symbols" data-i18n-attrs="aria-label">Text and symbols</button>
@@ -11788,6 +11790,42 @@
       </div>
     </div>
   </dialog>
+  <dialog id="vector-editor-dialog" class="vec-dialog" aria-labelledby="vec-title">
+    <header class="panel-title-row">
+      <h3 id="vec-title" data-i18n="Direct vector editor">Direct vector editor</h3>
+      <button type="button" class="icon-btn" id="vec-close" data-panel-close aria-label="Close direct vector editor" data-i18n-attrs="aria-label">&times;</button>
+    </header>
+    <div class="vec-toolbar">
+      <label><span data-i18n="Layer">Layer</span>
+        <select id="vec-kind-filter">
+          <option value="all" data-i18n="All vectors">All vectors</option>
+          <option value="realm_border" data-i18n="Realm borders">Realm borders</option>
+          <option value="province_border" data-i18n="Province borders">Province borders</option>
+          <option value="coast" data-i18n="Coasts">Coasts</option>
+          <option value="river" data-i18n="Rivers">Rivers</option>
+          <option value="road" data-i18n="Roads">Roads</option>
+          <option value="sea_lane" data-i18n="Sea lanes">Sea lanes</option>
+        </select>
+      </label>
+      <label><span data-i18n="Feature">Feature</span><select id="vec-feature-select"></select></label>
+      <label class="vec-snap-check"><input type="checkbox" id="vec-snap" checked> <span data-i18n="Snap borders to rivers &amp; crests">Snap borders to rivers &amp; crests</span></label>
+      <button type="button" class="btn btn-ghost btn-sm" id="vec-add-node" data-i18n="Insert node">Insert node</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="vec-del-node" data-i18n="Delete node">Delete node</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="vec-undo" data-i18n="Undo">Undo</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="vec-redo" data-i18n="Redo">Redo</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="vec-reset" data-i18n="Reset shape">Reset shape</button>
+      <button type="button" class="btn btn-primary btn-sm" id="vec-save" data-i18n="Save edits">Save edits</button>
+    </div>
+    <div class="vec-canvas-wrap">
+      <svg id="vec-svg" class="vec-svg" role="img" aria-label="Interactive vector node editor" data-i18n-attrs="aria-label"></svg>
+    </div>
+    <div class="vec-footer">
+      <p id="vec-metrics" class="side-note" role="status" aria-live="polite"></p>
+      <p id="vec-snap-status" class="side-note" role="status" aria-live="polite"></p>
+      <p id="vec-rebuild-notice" class="side-note vec-rebuild-notice" data-keep-note role="status" aria-live="polite"></p>
+      <p id="vec-status" class="side-note" role="status" aria-live="polite"></p>
+    </div>
+  </dialog>
   <dialog id="project-review" aria-labelledby="review-title">
     <header class="review-head"><div><span class="eyebrow" id="review-world" data-i18n="Your world">Your world</span><h2 id="review-title" data-i18n="The unfinished threads">The unfinished threads</h2></div>
       <button type="button" id="review-close" class="icon-btn" data-panel-close aria-label="Close project review" data-i18n-attrs="aria-label">×</button></header>
@@ -12188,6 +12226,7 @@
   <script src="multitrack-timeline.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="world-website.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="vtt-exporters.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="vector-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="dynasty-studio.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lore-catalog.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lore-import.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

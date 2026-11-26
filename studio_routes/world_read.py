@@ -297,6 +297,17 @@ def get_manuscript_cover_spec(_world_id: str, world_dir: str,
         return JsonResponse(error_body(exc), 400)
 
 
+def get_vector_edits(_world_id: str, world_dir: str,
+                     _params: Mapping[str, str],
+                     _query: Mapping[str, str]) -> JsonResponse:
+    """Editable borders, coasts, rivers, roads, sea lanes, snap guides and rebuild notice."""
+    from world.vector_edits import read_vectors
+    try:
+        return JsonResponse(read_vectors(world_dir))
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/rebuild-drafts", "rebuild-drafts", get_rebuild_drafts),
     _world_route('/api/worlds/{world_id}/campaigns/invite', 'campaigns/invite', get_campaign_invite),
@@ -536,6 +547,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/edits", "edits", get_edits),
     _world_route("/api/worlds/{world_id}/river-lines", "river-lines",
                  get_river_lines),
+    _world_route("/api/worlds/{world_id}/vector-edits", "vector-edits",
+                 get_vector_edits),
     _world_route("/api/worlds/{world_id}/maps", "maps", get_maps),
     _world_route("/api/worlds/{world_id}/presentation", "presentation",
                  get_presentation),

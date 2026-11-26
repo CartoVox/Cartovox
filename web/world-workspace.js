@@ -48,7 +48,7 @@
       { title: 'Peoples', ids: ['btn-nations', 'btn-political-hierarchy', 'btn-name-forge', 'btn-trade-flows'] },
       { title: 'Simulation', ids: ['btn-climate-adjust', 'btn-climate-lab', 'btn-weather-year',
         'btn-planet-advisor'] },
-      { title: 'Artwork', ids: ['btn-open-render', 'btn-add-hotspot', 'world-sketch-toggle'] },
+      { title: 'Artwork', ids: ['btn-open-render', 'btn-add-hotspot', 'world-sketch-toggle', 'btn-vector-editor'] },
     ].map(group => Object.freeze({ ...group, ids: Object.freeze(group.ids) })));
     /* The closer maps read alike by name, so each says in a line under its
        tile what sets it apart (fresh-eyes walkthrough, Delta V16); the tip

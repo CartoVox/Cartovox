@@ -371,6 +371,7 @@
     "btn-turn-world": "MODE:tools",
     "btn-undo-edit": "MODE:sculpt",
     "btn-unfold-planet": "NESTED:globe-panel",
+    "btn-vector-editor": "MODE:tools",
     "btn-weather-year": "MODE:tools",
     "btn-weather-year-enlarge": "NESTED:btn-weather-year",
     "btn-weather-year-forget": "NESTED:btn-weather-year",

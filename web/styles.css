@@ -12988,6 +12988,40 @@ body.flat-sculpt-placing #app #map-viewport { cursor: crosshair; }
 @media (max-width: 760px) {
   .pub-cover-layout, .pub-pair { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Direct vector editor (web/vector-editor.js). */
+.vec-dialog {
+  width: min(1080px, 94vw); max-height: 92vh; padding: var(--space-4);
+  border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  background: var(--bg-panel); color: var(--ink);
+}
+.vec-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
+.vec-toolbar label { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+.vec-snap-check { display: inline-flex; align-items: center; gap: var(--space-1); padding-bottom: var(--space-1); }
+.vec-canvas-wrap {
+  margin-top: var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--bg); overflow: hidden;
+}
+.vec-svg { display: block; width: 100%; height: auto; touch-action: none; cursor: crosshair; }
+.vec-ocean-bg { fill: var(--bg); }
+.vec-guide { fill: none; stroke-width: 1.5; opacity: 0.55; pointer-events: none; }
+.vec-guide.is-river { stroke: var(--info); }
+.vec-guide.is-mountain_crest { stroke: var(--warning); stroke-dasharray: 4 3; }
+.vec-feature { fill: none; stroke-width: 2; cursor: pointer; }
+.vec-feature.is-realm_border { stroke: var(--accent); fill: color-mix(in srgb, var(--accent) 14%, transparent); }
+.vec-feature.is-province_border { stroke: var(--accent-hi); stroke-dasharray: 5 3; fill: color-mix(in srgb, var(--accent) 8%, transparent); }
+.vec-feature.is-coast { stroke: var(--ink-2); fill: color-mix(in srgb, var(--ink) 8%, transparent); }
+.vec-feature.is-river { stroke: var(--info); }
+.vec-feature.is-road { stroke: var(--warning); }
+.vec-feature.is-sea_lane { stroke: var(--ok); stroke-dasharray: 6 4; }
+.vec-feature.is-selected { stroke-width: 3; }
+.vec-handle-arm { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 2 2; pointer-events: none; }
+.vec-handle-dot { fill: var(--bg-panel); stroke: var(--accent); stroke-width: 1.5; pointer-events: none; }
+.vec-node { fill: var(--bg-panel); stroke: var(--accent); stroke-width: 2; cursor: grab; }
+.vec-node.is-active { fill: var(--accent); stroke: var(--bg); }
+.vec-footer { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
+.vec-rebuild-notice { padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.vec-rebuild-notice.is-rebuild-needed { border-color: var(--warning); }
 }
 
 @layer workspaces {

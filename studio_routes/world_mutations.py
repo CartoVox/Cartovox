@@ -950,9 +950,20 @@ def patch_manuscript_beta_docx(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc), 400)
 
 
+def patch_vector_edits(_world_id: str, world_dir: str, body: Body,
+                       _params: Mapping[str, str]) -> JsonResponse:
+    """Save, undo, redo, or reset direct vector edits with snapping and live area/pop."""
+    from world.vector_edits import update_vectors
+    try:
+        return JsonResponse(update_vectors(world_dir, body))
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 WORLD_MUTATION_ROUTES = (
     _world_route("/api/worlds/{world_id}/wildlife", "wildlife", patch_wildlife),
     _world_route('/api/worlds/{world_id}/map-measurements', 'map-measurements', patch_map_measurements),
+    _world_route('/api/worlds/{world_id}/vector-edits', 'vector-edits', patch_vector_edits),
     _world_route('/api/worlds/{world_id}/roll-tables', 'roll-tables', patch_roll_tables),
     _world_route('/api/worlds/{world_id}/drawn-relations', 'drawn-relations', patch_relations),
     _world_route('/api/worlds/{world_id}/family-tree/gedcom', 'family-tree/gedcom', patch_family_gedcom),

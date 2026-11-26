@@ -89,6 +89,7 @@ AUTHORITATIVE_FILES = (
     "hex_keys.json",
     "dynasties.json",
     "timeline_links.json",
+    "vector_edits.json",
     "bestiary.json",
     "world_hotspots.json",
     "map_measurements.json",
