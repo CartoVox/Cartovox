@@ -26,7 +26,7 @@ from .ui_text import Text
 
 MAX_FRAMES = 96
 WIDTHS = (640, 960, 1280)
-KINDS = ("deep-time", "realm-growth", "weather-year", "chronicle-borders", "contagion")
+KINDS = ("deep-time", "realm-growth", "weather-year", "chronicle-borders", "contagion", "cataclysm")
 FORMATS = ("gif", "webp", "mp4", "webm")
 #: The longest event line a Chronicle frame prints beneath its year.
 MAX_SUBTITLE = 140
@@ -153,7 +153,14 @@ def prepare(source_dir, output_root, animation_id, body) -> AnimationSpec:
         if not os.path.isfile(os.path.join(source_dir, "world_data.npz")):
             raise ValueError("This world has no saved numerical fields. Rebuild it before exporting.")
         inputs = ("world_data.npz", "world_config.json")
-        if kind == "weather-year":
+        if kind == "cataclysm":
+            # A Cataclysm Lab event played over the saved ground: its own
+            # frames, as the panel's scrubber shows them (world/cataclysm.py).
+            from .cataclysm import FRAMES, clean_event
+            frames = min(frames, FRAMES)
+            options = {"event": clean_event(body.get("event") or {}),
+                       "indices": np.linspace(0, FRAMES - 1, frames).round().astype(int).tolist()}
+        elif kind == "weather-year":
             from .weather_year import LAYERS
             layer = str(body.get("layer") or "rain")
             if layer not in LAYERS:
@@ -587,6 +594,18 @@ def source_frames(spec, check=lambda: None):
         for picture, text in animation_frames(spec.source_dir, spec.options, spec.frames, spec.width):
             check()
             yield caption(picture, spec.width, text)
+        return
+    if spec.kind == "cataclysm":
+        from .cataclysm import caption as event_caption, frame_image, relief_base, simulate
+        event = spec.options["event"]
+        result = simulate(spec.source_dir, event)
+        base = relief_base(spec.source_dir, spec.width).convert("RGBA")
+        for index in spec.options["indices"]:
+            check()
+            frame = base.copy()
+            frame.alpha_composite(frame_image(spec.source_dir, event, index, width=spec.width)
+                                  .resize(base.size))
+            yield caption(frame, spec.width, event_caption(result, index))
         return
     from .settlement import fit_reach
     from .history_eras import realm_colour

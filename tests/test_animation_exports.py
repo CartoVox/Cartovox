@@ -64,7 +64,9 @@ def spec(sources, kind="weather-year", fmt="gif", number=1, **options):
 @pytest.mark.parametrize("kind", [kind for kind in animations.KINDS if kind != "contagion"])
 @pytest.mark.parametrize("fmt", ["gif", "webp", "mp4", "webm"])
 def test_real_saved_animation_decodes_and_keeps_every_numerical_field(sources, kind, fmt):
-    current = spec(sources, kind, fmt)
+    # A Cataclysm Lab export names its event (world/cataclysm.py).
+    event = {"event": {"kind": "flood", "rise_m": 300}} if kind == "cataclysm" else {}
+    current = spec(sources, kind, fmt, **event)
     archives = [sources[1] / "world_data.npz", sources[2] / "history_data.npz"]
     before = [path.read_bytes() for path in archives]
     progress = []

@@ -1055,6 +1055,22 @@ def post_coast_lab_try(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc), 400)
 
 
+def post_cataclysm_chronicle(_world_id: str, world_dir: str, body: Body,
+                             _context: Context) -> JsonResponse:
+    """Keep a played cataclysm in the Chronicle as a dated disaster, through
+    the Chronicle's own edit and Undo (world/cataclysm.py keep_in_chronicle)."""
+    from world.cataclysm import keep_in_chronicle
+    from world.historical_maps import ChronicleConflict
+    try:
+        return JsonResponse(keep_in_chronicle(world_dir, body))
+    except ChronicleConflict as exc:
+        return JsonResponse(error_body(exc), 409)
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def _feature_operation(build: Callable[..., Any]) -> JsonResponse:
     try:
         return JsonResponse(build())
@@ -1739,6 +1755,8 @@ WORLD_ACTION_ROUTES = (
                  "erosion-lab/preview", post_erosion_preview),
     _world_route("/api/worlds/{world_id}/coast-lab/try",
                  "coast-lab/try", post_coast_lab_try),
+    _world_route("/api/worlds/{world_id}/cataclysm/chronicle",
+                 "cataclysm/chronicle", post_cataclysm_chronicle),
     _world_route("/api/worlds/{world_id}/feature-civilization-operation",
                  "feature-civilization-operation",
                  post_feature_civilization_operation),

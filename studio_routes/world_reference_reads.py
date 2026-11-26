@@ -941,6 +941,59 @@ def get_erosion_overlay(_world_id: str, world_dir: str, query: Query,
     return BinaryResponse(output.getvalue(), content_type="image/png")
 
 
+def _cataclysm_event(query: Query) -> dict:
+    """The Cataclysm Lab event a query names (world/cataclysm.py clean_event
+    checks it)."""
+    from world.cataclysm import CONTROLS
+
+    event = {"kind": query_value(query, "kind", "") or ""}
+    names = {"lat", "lon", "season", "collapse", "impactor"}
+    for controls in CONTROLS.values():
+        names.update(controls)
+    for name in sorted(names):
+        raw = query_value(query, name)
+        if raw is not None:
+            event[name] = raw
+    if "collapse" in event:
+        event["collapse"] = event["collapse"] not in ("0", "false", "no")
+    return event
+
+
+def get_cataclysm(_world_id: str, world_dir: str, query: Query,
+                  _params: Mapping[str, str]) -> JsonResponse:
+    """A cataclysm played over the saved world: its numbers, its frames'
+    times and the places it reaches (world/cataclysm.py). Nothing is written."""
+    from world.cataclysm import reading
+    try:
+        return JsonResponse(reading(world_dir, _cataclysm_event(query)))
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+def get_cataclysm_frame(_world_id: str, world_dir: str, query: Query,
+                        _params: Mapping[str, str]) -> RouteResponse:
+    """One frame of a played cataclysm as a PNG in the map's projection,
+    drawn in memory."""
+    from world.cataclysm import frame_image
+    from world.presentation import normalise_projection, project_image, turn_source
+    try:
+        projection = normalise_projection(query_value(query, "projection", "equirectangular"))
+        centre = _finite_query(query, "centre_lon", "0")
+        index = _integer_query(query, "frame", "0")
+        layer = query_value(query, "layer", "event") or "event"
+        image = frame_image(world_dir, _cataclysm_event(query), index, layer)
+        image = project_image(turn_source(image, centre), projection)
+        output = io.BytesIO()
+        image.save(output, format="PNG")
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    return BinaryResponse(output.getvalue(), content_type="image/png")
+
+
 def _coast_lab_view(query: Query) -> dict:
     """The Coast Lab view a query asks for: saved or tried, at a sea level."""
     from world import coast_lab as coast_lab_mod

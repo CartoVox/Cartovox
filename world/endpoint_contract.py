@@ -224,6 +224,7 @@ SERVICE_OWNER_RULES = (
     ("/import-workshop/psd", "world.import_psd"),
     ("/erosion-lab", "world.erosion_lab"),
     ("/coast-lab", "world.coast_lab"),
+    ("/cataclysm", "world.cataclysm"),
     ("/generated-lore", "world.lore"),
     ("/civilisation", "world.civilization"),
     ("/naming-families", "world.names"),
@@ -400,7 +401,7 @@ def _response_contract(method: str, pattern: str) -> dict[str, Any]:
             "/dynamic-map", "/scaled-map", "/downscale/image",
             "/region/image", "/region-world/picture", "/region-atlas/plate", "/styles/",
             "/erosion-lab/overlay",
-            "/coast-lab/image")):
+            "/coast-lab/image", "/cataclysm/frame")):
         media_type, shape = "image/png", "binary"
     elif pattern.startswith("/api/cities/") and pattern.endswith(("/terrain", "/chunks/{district_id}")):
         media_type, shape = "application/gzip", "binary"
@@ -532,6 +533,7 @@ def _side_effect(method: str, pattern: str) -> str:
             return "local-cache-write"
         if pattern.endswith(("/downscale", "/meaning", "/facts", "/coast-lab",
                              "/coast-lab/image", "/coast-lab/section",
+                             "/cataclysm", "/cataclysm/frame",
                              "/plate-zoom", "/plate-zoom/block", "/plate-zoom/labels")):
             return "read-only-computation"
         return "read-only"
