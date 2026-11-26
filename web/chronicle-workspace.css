@@ -1,5 +1,9 @@
 @layer workspaces {
 #app .chronicle-undo-controls { display: inline-flex; gap: var(--space-1); }
+#app .chronicle-view-tools { display: inline-flex; gap: var(--space-1); }
+/* Reading, Undo and Redo stand aside until there is an edit to take back;
+   in Edit and Run history they stay, ready. */
+#app #chronicle-panel[data-chronicle-context="read"] ~ .chronicle-stage .chronicle-undo-controls:not(:has(button:not(:disabled))) { display: none; }
 #app .chronicle-add-participant { width: 100%; min-width: 0; }
 #app .chronicle-playback-controls [hidden], #app #chronicle-edit-era[hidden] { display: none; }
 #app #chronicle-date-views > summary {
@@ -75,6 +79,9 @@
 #app .chronicle-stage { padding-top: var(--space-5); }
 #app .chronicle-head { flex-wrap: wrap; row-gap: var(--space-3); margin-bottom: var(--space-4); }
 #app .chronicle-head > div:first-child { flex: 1 1 28rem; min-width: 0; }
+/* Under 760 px the head stacks (styles.css .page-head.compact), where a
+   28rem basis became 28rem of empty height above the bar. */
+@media (max-width: 760px) { #app .chronicle-head > div:first-child { flex-basis: auto; } }
 #app .chronicle-head .chronicle-playback-controls { flex-wrap: wrap; }
 #app .chronicle-playback-controls label { white-space: nowrap; }
 #app .chronicle-head h1 { font-family: var(--serif); font-weight: 500; letter-spacing: 0; }

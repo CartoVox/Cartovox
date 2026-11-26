@@ -7944,6 +7944,13 @@
             <header class="page-head compact chronicle-head">
               <div><span class="eyebrow" data-i18n="Chronicle · people and realms">Chronicle · people and realms</span><h1 id="chronicle-heading" data-i18n="No historical eras yet">No historical eras yet</h1><p id="chronicle-summary"></p></div>
               <div class="chronicle-playback-controls">
+                <!-- The Chronicle's own views, on its bar rather than folded under the map. -->
+                <span class="chronicle-view-tools" role="group" aria-label="Chronicle views" data-i18n-attrs="aria-label">
+                  <button type="button" id="btn-open-multitrack-timeline" class="btn btn-ghost btn-sm"
+                          title="Realms, wars, people, faiths and chapters on one timeline, each on its own track" data-i18n="Multi-track timeline" data-i18n-attrs="title">Multi-track timeline</button>
+                  <button type="button" id="chronicle-calendars" class="btn btn-ghost btn-sm"
+                          title="Rename each culture's months, weekdays, era and festivals" data-i18n="Design calendars" data-i18n-attrs="title">Design calendars</button>
+                </span>
                 <span class="chronicle-undo-controls" role="group" aria-label="Chronicle edits" data-i18n-attrs="aria-label">
                   <button type="button" id="chronicle-undo" class="btn btn-ghost btn-sm" disabled data-i18n="Undo">Undo</button>
                   <button type="button" id="chronicle-redo" class="btn btn-ghost btn-sm" disabled data-i18n="Redo">Redo</button>
@@ -7991,15 +7998,11 @@
               </div>
             </div>
             <details id="chronicle-date-views" class="world-data-views" aria-label="Event views" data-i18n-attrs="aria-label">
-              <summary data-i18n="Event views · timeline, Gantt &amp; calendar">Event views · timeline, Gantt &amp; calendar</summary>
+              <summary data-i18n="Event views · timeline, Gantt, calendar &amp; lifelines">Event views · timeline, Gantt, calendar &amp; lifelines</summary>
               <div class="data-view-controls">
                 <label data-i18n="Event view">Event view <select id="chronicle-date-view"><option value="timeline" data-i18n="Timeline">Timeline</option><option value="gantt" data-i18n="Gantt">Gantt</option><option value="calendar" data-i18n="Calendar">Calendar</option><option value="lifelines" data-i18n="Lifelines">Lifelines</option></select></label>
                 <label data-i18n="Find events">Find events <input id="chronicle-date-search" type="search" placeholder="Title, era, participant" data-i18n-attrs="placeholder"></label>
                 <label id="chronicle-calendar-year-field" hidden data-i18n="Calendar year">Calendar year <input id="chronicle-calendar-year" type="number" step="1" value="0"></label>
-                <button type="button" id="chronicle-calendars" class="btn btn-ghost btn-sm"
-                        title="Rename each culture's months, weekdays, era and festivals" data-i18n="Design calendars" data-i18n-attrs="title">Design calendars</button>
-                <button type="button" id="btn-open-multitrack-timeline" class="btn btn-ghost btn-sm"
-                        data-i18n="Multi-track timeline">Multi-track timeline</button>
               </div>
               <div id="chronicle-date-content"></div>
             </details>

@@ -589,6 +589,10 @@ RENAMED: dict[str, tuple[str, str]] = {
         "label:a:Scene maps and settlements",
         "The same Scene Studio links distinguish visual maps from Manuscript chapter scenes; destinations and saved scene formats are unchanged.",
     ),
+    "label:summary:Event views · timeline, Gantt & calendar": (
+        "label:summary:Event views · timeline, Gantt, calendar & lifelines",
+        "UI audit 2.8 (26 November 2026): the fold names the Lifelines view it holds; Multi-track timeline and Design calendars moved up to the Chronicle's bar.",
+    ),
     "label:a:Scene maps and settlements": (
         "label:a:Scene Studio",
         "UI audit 4.2 (26 November 2026): one name for the studio on its tab, the Library link, its heading and the studio rail; the intro still points narrative scenes to Manuscript's Chapter scenes.",
