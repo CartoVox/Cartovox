@@ -934,6 +934,13 @@ def atlas_page(
             # exaggeration and layer choice (cutaway-block.js showImage),
             # which cancels the drawing still loading for the last choice.
             return
+        if (request_.resource_type == "image" and "ERR_ABORTED" in detail
+                and re.fullmatch(r"/api/worlds/[^/]+/file/[^/]+\.png", urlsplit(request_.url).path)
+                and "rev=" in urlsplit(request_.url).query):
+            # A world map's picture names what it is drawn from (rev=); a
+            # rename, recolour or new nation gives the open map a new one,
+            # and the <img> drops the picture it was still loading for it.
+            return
         if "/file/city_plans/" in request_.url and "ERR_ABORTED" in detail:
             # The Atlas's plate list shows a city plan's thumbnail with
             # loading="lazy" (atlas-browser.js); one still waiting when the
