@@ -192,4 +192,25 @@
 .travel-distance-chart td > * { display: block; }
 .travel-distance-chart td > span { color: var(--ink-2); font-size: var(--text-xs); }
 .travel-reach-swatch { width: var(--space-4); height: var(--space-3); border: 1px solid var(--line-strong); flex: none; }
+/* The contagion map (travel-contagion.js): the towns it has reached on the
+   map, each tinted by its share carrying it, with the link that brought it;
+   the panel's scrubber, curve and closed borders. */
+#app .travel-map-stage > svg.travel-contagion-overlay { pointer-events: none; }
+.travel-contagion-overlay .travel-contagion-quiet { fill: var(--ink-3); opacity: .55; }
+.travel-contagion-overlay .travel-contagion-town { stroke: var(--sheet); stroke-width: .8; }
+.travel-contagion-overlay .travel-contagion-link { stroke: var(--ink-2); stroke-width: .9; opacity: .7; }
+.travel-contagion-overlay .travel-contagion-link.is-sea { stroke-dasharray: 4 3; }
+.travel-contagion-overlay .travel-contagion-origin { fill: none; stroke: var(--sheet); stroke-width: 2; }
+.travel-contagion-run { padding: var(--space-2) 0; }
+.travel-contagion-timeline { display: flex; align-items: center; gap: var(--space-2); }
+.travel-contagion-timeline > input[type="range"] { flex: 1; min-width: 0; }
+.travel-contagion-when { margin: var(--space-1) 0; font-variant-numeric: tabular-nums; }
+.travel-contagion-curve { display: block; width: 100%; height: 64px; border: 1px solid var(--line); }
+.travel-contagion-curve polyline { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.travel-contagion-curve .travel-contagion-curve-towns, .travel-contagion-key-towns { stroke: var(--info); background: var(--info); }
+.travel-contagion-curve .travel-contagion-curve-toll, .travel-contagion-key-toll { stroke: var(--danger); background: var(--danger); }
+.travel-contagion-curve .travel-contagion-now { stroke: var(--ink); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.travel-contagion-key > span { display: inline-block; width: var(--space-3); height: var(--space-1); margin: 0 var(--space-1) 0 var(--space-2); vertical-align: middle; }
+.travel-contagion-realms { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin: var(--space-2) 0; }
+.travel-contagion-realm { display: inline-flex; align-items: center; gap: var(--space-1); }
 }

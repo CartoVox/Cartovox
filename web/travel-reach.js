@@ -122,6 +122,10 @@
       if (tab) choose(tab.dataset.travelSheetTab);
       const file = event.target.closest?.('[data-travel-sheet-file]');
       if (file) download(file.dataset.travelSheetFile);
+      // The news table's spread, played out (travel-contagion.js).
+      if (event.target.closest?.('[data-travel-contagion-open]')) {
+        globalThis.AtlasTravelContagion?.open?.({ document: doc, worldId: view?.worldId, origin: inputs().origin, kind: 'plague' });
+      }
     });
     return panel;
   }
@@ -302,6 +306,7 @@
       `<td class="society-num" title="${escape((row.arrivals[carrier.id] || {}).date || '')}">${cell(row.arrivals[carrier.id])}</td>`).join('')}</tr>`).join('');
     return `<p class="side-note">${escape(t('From {town} on {date}. A plague moves at a caravan’s pace and stops to take hold in every town it reaches.', {
       town: data.origin.name, date: data.start_date }))}</p>
+      <p><button type="button" class="btn btn-ghost btn-sm" data-travel-contagion-open data-i18n="Play it town by town on the contagion map">${escape(t('Play it town by town on the contagion map'))}</button></p>
       <div class="society-table"><table><thead><tr><th data-i18n="Town">${escape(t('Town'))}</th>${carriers.map(carrier =>
         `<th>${escape(carrierWord(carrier.id))}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
   }
@@ -410,6 +415,8 @@
     const worldId = options.worldId || appState().activeWorldId;
     if (!doc || !worldId) return null;
     buildPanel();
+    // The contagion map (travel-contagion.js) sits in the same place.
+    globalThis.AtlasTravelContagion?.close?.();
     const fetcher = options.fetch || ((...args) => globalThis.fetch(...args));
     if (!view || view.worldId !== worldId) {
       view = { worldId, fetch: fetcher, sheet: 'reach', data: null, catalog: null };
