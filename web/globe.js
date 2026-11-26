@@ -29,6 +29,13 @@ const SPIN_FPS = 30;
 const PLACE_TURN_MS = 450;
 /* A planet picture's height in pixels: 4K, sharp enough to print at A4. */
 const POSTCARD_SIZE = 3840;
+/* A spinning globe's sun when its night side shows: off to the left and a
+   little behind, so a third of the face is night, and still while the
+   ground turns through it. */
+const TURNTABLE_SUN = Object.freeze([-1, 0.35, 0.3]);
+/* A spinning globe's camera distance: the planet and its air fill about
+   four fifths of the frame's height, clear of a title strap. */
+const TURNTABLE_DISTANCE = 3.05;
 
 /* The surface: the map's own colours, lit one of two ways.
    An analytic map (biomes, rain, realms) keeps the soft studio light it
@@ -951,6 +958,150 @@ class PlanetGlobe {
     return blob;
   }
 
+  /* Export › Spinning globe (globe-turntable.js): the planet drawn as the
+     planet picture draws it, once for every frame of one whole turn about
+     its own axis. Frame i is turned i/frames of the way round from the
+     place on the card, at the same step every frame, so the frame after
+     the last is the first again and the loop has no seam.
+
+     Resolves to { frame(turn) -> Promise<Blob>, finish() }, or null when
+     there is no renderer or the device cannot draw a frame this big;
+     `turn` is the angle in radians from the first frame, eastward positive
+     (globe-turntable.js angle). The card is held still while the frames
+     are drawn and put back as it was by finish(). Choices: width and
+     height; `tilt` degrees (0 upright); `clouds`; `night` (the Satellite look's
+     night side with its town lights, under a sun that stands still while
+     the ground turns through it); `clear` (no starfield); `title`, a strap
+     along the foot of every frame. */
+  async turntable({ width, height, tilt = 0, clouds = true, night = false, clear = false, title = '' } = {}) {
+    if (!this.renderer || !this.camera || !this.sphere) return null;
+    if (this.deferredTexture) {
+      const [url, source, frame] = this.deferredTexture;
+      this.deferredTexture = null;
+      await this.updateTexture(url, source, frame, true);
+    }
+    const limit = Math.max(512, Math.min(this.renderer.capabilities?.maxTextureSize || 4096, 8192));
+    if (Math.max(width, height) > limit) return null;
+    const uniforms = this.material.uniforms;
+    const atmosphere = this.atmosphere?.material?.uniforms?.strength;
+    const kept = {
+      quaternion: this.sphere.quaternion.clone(), camera: this.camera.position.clone(),
+      sunLocal: this.sunLocal, hasNight: uniforms.hasNight.value, cityLights: uniforms.cityLights.value,
+      clouds: this.cloudShell?.visible, strength: atmosphere?.value, ratio: this.renderer.getPixelRatio(),
+      shown: this.renderer.getSize(new THREE.Vector2()), rotating: this.isRotating,
+    };
+    // The card keeps still: no spin, throw, turn or zoom while frames draw.
+    this.turntableActive = true;
+    this.isRotating = false;
+    this.fling = null;
+    this.placeTarget = null;
+    this.zoomTarget = null;
+    this.parallax = null;
+    const worn = this.material.map;
+    const sharp = Math.max(width, height) > 1024 ? await this._sharpTexture(limit) : null;
+    if (sharp) uniforms.map.value = sharp;
+    // The turn starts on the longitude the card faces.
+    const facing = new THREE.Vector3(0, 0, 1).applyQuaternion(this.sphere.quaternion.clone().invert());
+    const start = Math.atan2(-facing.x, facing.z);
+    const axis = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1),
+      THREE.MathUtils.degToRad(Number(tilt) || 0));
+    const yAxis = new THREE.Vector3(0, 1, 0);
+    // The map's night picture is one hour's: a planet turning under a still
+    // sun shows its town lights drawn on the night side instead.
+    const realistic = Boolean(this.sky?.realistic);
+    this.sunLocal = null;
+    uniforms.hasNight.value = 0;
+    uniforms.cityLights.value = realistic && night ? 1 : 0;
+    uniforms.sunDirection.value.set(...(realistic && night ? TURNTABLE_SUN : VIEWER_SUN)).normalize();
+    if (this.cloudShell) {
+      this.cloudShell.visible = Boolean(clouds && this.cloudShell.material.uniforms.clouds.value);
+    }
+    if (atmosphere) atmosphere.value = 0.75;
+    // Far enough back that the air's rim and a title strap clear the edge.
+    this.camera.position.set(0, 0, TURNTABLE_DISTANCE);
+    this.camera.lookAt(0, 0, 0);
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    const out = document.createElement('canvas');
+    out.width = width;
+    out.height = height;
+    const context = out.getContext('2d');
+    // The starfield is the same every frame: painted once, laid under each.
+    let sky = null;
+    if (!clear) {
+      sky = document.createElement('canvas');
+      sky.width = width;
+      sky.height = height;
+      const painted = sky.getContext('2d');
+      const light = this.lightBackground;
+      this.lightBackground = false;
+      if (painted) this._paintSky(painted, width, height);
+      this.lightBackground = light;
+    }
+    const strap = String(title || '').trim();
+    const finish = () => {
+      if (!this.turntableActive) return;
+      this.turntableActive = false;
+      this.sphere.quaternion.copy(kept.quaternion);
+      this.camera.position.copy(kept.camera);
+      this.camera.lookAt(0, 0, 0);
+      this.sunLocal = kept.sunLocal;
+      uniforms.hasNight.value = kept.hasNight;
+      uniforms.cityLights.value = kept.cityLights;
+      if (this.cloudShell) this.cloudShell.visible = kept.clouds;
+      if (atmosphere) atmosphere.value = kept.strength;
+      this._syncSun();
+      if (sharp) {
+        uniforms.map.value = this.material.map || worn;
+        sharp.dispose();
+      }
+      this.isRotating = kept.rotating;
+      this.renderer.setPixelRatio(kept.ratio);
+      this.renderer.setSize(kept.shown.x, kept.shown.y, false);
+      this.onResize();
+      this._drawnKey = '';
+      this._updateHud();
+    };
+    if (!context) {
+      finish();
+      return null;
+    }
+    const frame = (turn) => {
+      if (!this.turntableActive) return Promise.resolve(null);
+      this.sphere.quaternion.copy(axis).multiply(
+        new THREE.Quaternion().setFromAxisAngle(yAxis, start + turn));
+      context.clearRect(0, 0, width, height);
+      if (sky) context.drawImage(sky, 0, 0);
+      this.renderer.render(this.scene, this.camera);
+      // In the same task as the draw: the drawing buffer is not kept.
+      context.drawImage(this.renderer.domElement, 0, 0, width, height);
+      if (strap) this._paintStrap(context, width, height, strap);
+      return new Promise((resolve) => (clear
+        ? out.toBlob(resolve, 'image/png')
+        : out.toBlob(resolve, 'image/jpeg', 0.95)));
+    };
+    return { width, height, frame, finish };
+  }
+
+  /* A title along the foot of a turntable frame: a dark band the width of
+     the frame, the words centred in the interface's own type. */
+  _paintStrap(context, width, height, text) {
+    const band = Math.round(height * 0.09);
+    const size = Math.round(band * 0.46);
+    const family = getComputedStyle(document.documentElement).getPropertyValue('--sans').trim() || 'sans-serif';
+    context.save();
+    context.fillStyle = 'rgba(6, 10, 18, 0.72)';
+    context.fillRect(0, height - band, width, band);
+    context.font = `600 ${size}px ${family}`;
+    context.fillStyle = '#f2efe4';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.fillText(text, width / 2, height - band / 2, width - band);
+    context.restore();
+  }
+
   /* Sphere or two disks. The stage is square for the sphere and 2:1 for
      the disks, so switching changes the viewport's own shape. */
   setMode(mode) {
@@ -1133,6 +1284,8 @@ class PlanetGlobe {
 
   onResize() {
     if (!this.renderer || !this.camera || !this.container) return;
+    // The frames of a spinning globe keep their own size until finished.
+    if (this.turntableActive) return;
     const width = this.container.clientWidth;
     const height = this.container.clientHeight;
     if (width < 8 || height < 8) return;
@@ -1387,6 +1540,8 @@ class PlanetGlobe {
       this._drawnKey = '';
       return;
     }
+    // A spinning globe's frames are being drawn (turntable): hold still.
+    if (this.turntableActive) return;
     const now = performance.now();
     // Only turning by itself (the spin, or turning to the open map's place):
     // drawn at most SPIN_FPS times a second, so the map beside it keeps the

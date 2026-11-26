@@ -137,6 +137,7 @@
     "btn-dl-offline-web-map": "MODE:export",
     "btn-dl-orbit": "MODE:export",
     "btn-dl-planet-picture": "MODE:export",
+    "btn-dl-planet-turntable": "MODE:export",
     "btn-dl-player-web-map": "MODE:export",
     "btn-dl-polyhedral-map": "MODE:export",
     "btn-dl-print-stl": "MODE:export",

@@ -536,7 +536,7 @@ def _side_effect(method: str, pattern: str) -> str:
         return "read-only-computation"
     if pattern in {"/api/generate/cancel", "/api/geologic-history/{history_id}/cancel"}:
         return "job-control"
-    if pattern == "/api/animations":
+    if pattern in ("/api/animations", "/api/animations/frame"):
         return "derived-artifact-write"
     if pattern == "/api/storage/cleanup":
         return "local-cache-eviction"

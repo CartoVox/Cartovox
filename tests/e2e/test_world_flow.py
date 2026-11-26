@@ -244,8 +244,9 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
     # pack (4d00d7b9) and {z}/{x}/{y} map tiles (2384cef3); 40 with the
     # Planet picture (3168227b) and the treasure map handout (21ea30c2); 41
     # with the game engine terrain pack (23907a92), and 44 with World Bible
-    # and the two offline web maps.
-    assert menu.locator("#export-all-formats .export-menu-columns").get_by_role("menuitem").count() == 44
+    # and the two offline web maps; 46 with Paper globe gores and the
+    # Spinning globe.
+    assert menu.locator("#export-all-formats .export-menu-columns").get_by_role("menuitem").count() == 46
     assert menu.get_by_role("menuitemcheckbox", name="Greyscale").get_attribute(
         "aria-checked") == "false"
     assert not page.locator("#btn-dl-view-svg").is_visible()

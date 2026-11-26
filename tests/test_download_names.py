@@ -312,6 +312,7 @@ COMPUTED_PAGE_NAMES = {
     ("campaign.js", "playerAtlasName(campaign)"): "ends ' — player atlas.pdf'",
     ("library.js", "filename"): "card.id + '.png' or '.cartovox'",
     ("lineage-editor.js", "filename"): "`${kind}-tree.svg`",
+    ("globe-turntable.js", "name"): "`<world>-spinning-globe.<format>`: gif, webp, mp4 or webm",
     ("map-catalog.js", "downloadName"): "the map catalogue's file names (map-detail.js downloadName)",
     ("map-exports.js", "served"):
         "attachmentName(): the server's Content-Disposition name, else one ending .zip or .pdf",

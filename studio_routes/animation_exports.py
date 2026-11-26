@@ -17,7 +17,7 @@ Context = Mapping[str, Callable[..., Any]]
 
 def post_animation(body: Mapping[str, Any], context: Context) -> JsonResponse:
     from studio_routes.geologic_history import history_dir
-    from world.animation_exports import prepare, run_animation
+    from world.animation_exports import TURNTABLE, axial_tilt, close_frames, open_frames, prepare, run_animation
     from world.jobs import JobLaunch
     root = str(context["worlds_root"]())
     animation_id = "animation_" + uuid4().hex
@@ -35,14 +35,43 @@ def post_animation(body: Mapping[str, Any], context: Context) -> JsonResponse:
         spec = prepare(source, str(Path(root) / ".animations"), animation_id, body)
     except (OSError, ValueError, TypeError, KeyError) as error:
         return JsonResponse(error_body(error), 400)
+    turntable = spec.kind == TURNTABLE
+    started = {}
+    if turntable:
+        # The globe draws the frames in the page and sends them one by one
+        # (post_animation_frame); the job encodes them as they come, so a
+        # few frames are held, never the whole turn.
+        open_frames(spec)
+        started = {"frames": spec.frames, "axial_tilt_deg": axial_tilt(source)}
+        held = 256 * 1024**2 + 8 * spec.width * spec.options["height"] * 4
+    else:
+        held = 256 * 1024**2 + (spec.frames * spec.width**2 * 4 if spec.format == "webp" else 0)
     payload, status = context["launch"](JobLaunch(
         world_id=animation_id, seed=None, preset="saved animation",
         first_line=f"Exporting {spec.kind} as {spec.format.upper()}",
-        first_step=Text("Reading saved frames"), kind="animation_export", cancellable=True,
-        memory_estimate_bytes=256 * 1024**2 + (spec.frames * spec.width**2 * 4
-                                               if spec.format == "webp" else 0),
-        runner=lambda handle: run_animation(handle, spec)))
+        first_step=Text("Waiting for the globe's frames") if turntable else Text("Reading saved frames"),
+        kind="animation_export", cancellable=True, memory_estimate_bytes=held,
+        started_response=started, runner=lambda handle: run_animation(handle, spec)))
+    if turntable and status >= 400:
+        close_frames(animation_id)
     return JsonResponse(payload, status)
+
+
+def post_animation_frame(body: Mapping[str, Any]) -> JsonResponse:
+    """One frame of a spinning-globe export, drawn by the page's globe."""
+    from world.animation_exports import offer_frame
+    animation_id = str(body.get("id") or "")
+    if not re.fullmatch(r"animation_[a-f0-9]{32}", animation_id):
+        return JsonResponse(error_body(Text("Choose a valid saved animation download.")), 400)
+    try:
+        received = offer_frame(animation_id, body.get("index"), body.get("image"))
+    except LookupError as error:
+        return JsonResponse(error_body(error), 410)
+    except TimeoutError as error:
+        return JsonResponse(error_body(error), 503)
+    except ValueError as error:
+        return JsonResponse(error_body(error), 400)
+    return JsonResponse({"received": received})
 
 
 def get_animation(_world_id: str | None, _world_dir: str | None,

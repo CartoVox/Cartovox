@@ -771,6 +771,7 @@
     "PATCH /api/worlds/{world_id}/weather-year/sheet": {"service": "world.weather_sheet", "side_effect": "local-project-mutation"},
     "PATCH /api/worlds/{world_id}/wildlife": {"service": "world.author_species", "side_effect": "local-project-mutation"},
     "POST /api/animations": {"service": "world.animation_exports", "side_effect": "derived-artifact-write"},
+    "POST /api/animations/frame": {"service": "world.animation_exports", "side_effect": "derived-artifact-write"},
     "POST /api/artwork-library": {"service": "world.artwork_library", "side_effect": "local-project-mutation"},
     "POST /api/brief/keyword-preview": {"service": "world.brief", "side_effect": "local-project-mutation"},
     "POST /api/brief/placement": {"service": "world.brief", "side_effect": "read-only-computation"},

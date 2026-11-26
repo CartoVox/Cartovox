@@ -401,6 +401,7 @@
           exportProjection(event, 'icosahedron'));
         listen(node('btn-dl-polyhedral-map'), 'click', showPolyhedralSetup);
         listen(node('btn-dl-large-map'), 'click', openWorldLargeMap);
+        listen(node('btn-dl-planet-turntable'), 'click', openTurntable);
         for (const id of ['polyhedral-map-format', 'polyhedral-map-land', 'polyhedral-map-hexes',
           'polyhedral-map-orientation', 'polyhedral-map-bands']) {
           listen(node(id), 'change', renderPolyhedralSetup);
@@ -1434,6 +1435,29 @@
           seasons: body.seasons || [], view: 'relief', projections, layers: body.layers,
         });
         return largeMap;
+      }
+
+      /* Export › Spinning globe (globe-turntable.js): the Planet card's
+         globe turned once round, its panel over the map as Large map's. */
+      let turntable = null;
+      function openTurntable(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(t('A spinning globe needs a saved world'),
+          t('Open or generate a committed world before exporting a spinning globe.'));
+        const host = node('map-viewport');
+        const maker = globalThis.AtlasGlobeTurntable;
+        if (!worldId || !host || !maker) return null;
+        closeMenu();
+        context.closeMapLibrary?.();
+        if (!turntable) {
+          turntable = maker.createPanel({
+            doc, win: globalThis, host, globe: () => globalThis.planetGlobe,
+            worldId: () => state.activeWorldId, request,
+          });
+        }
+        const panel = turntable.open();
+        Object.assign(panel.style, { top: '56px', maxHeight: 'calc(100% - 72px)' });
+        return turntable;
       }
 
       function showPolyhedralSetup(event) {

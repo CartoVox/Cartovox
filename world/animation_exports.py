@@ -2,11 +2,17 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import base64
+import binascii
+from io import BytesIO
 import math
 import os
 from pathlib import Path
+import queue
 import shutil
 import tempfile
+import threading
+import time
 from typing import Any, Mapping
 
 import numpy as np
@@ -24,6 +30,26 @@ KINDS = ("deep-time", "realm-growth", "weather-year", "chronicle-borders")
 FORMATS = ("gif", "webp", "mp4", "webm")
 #: The longest event line a Chronicle frame prints beneath its year.
 MAX_SUBTITLE = 140
+
+#: Export › Spinning globe: the planet card's globe turned once round, each
+#: frame drawn in the browser by the renderer the planet picture uses
+#: (web/globe.js turntable) and handed here one at a time to be encoded.
+TURNTABLE = "turntable"
+#: The frame sizes offered, as (width, height).
+TURNTABLE_SIZES = {"720p": (1280, 720), "1080p": (1920, 1080), "square": (1080, 1080), "4k": (3840, 2160)}
+TURNTABLE_FPS = (24, 30)
+TURNTABLE_SECONDS = (4, 20)
+#: The formats that keep a see-through sky; the video writers here have no
+#: alpha channel.
+TURNTABLE_CLEAR = ("gif", "webp")
+#: How long the encoder waits for the globe's next frame before it decides
+#: the page has gone; and how long a frame waits for room in the queue.
+FRAME_WAIT_S = 90.0
+#: Frames waiting to be encoded: the globe draws ahead by at most this many,
+#: so a 4K turn holds a handful of frames, never all of them.
+FRAME_QUEUE = 3
+#: Formats a frame may arrive in: PNG (a clear sky) or JPEG (an opaque one).
+FRAME_FORMATS = ("PNG", "JPEG")
 
 
 def integer(value, default, low, high, label):
@@ -59,6 +85,8 @@ def fingerprint(directory, inputs):
 def prepare(source_dir, output_root, animation_id, body) -> AnimationSpec:
     kind = str(body.get("kind") or "")
     fmt = str(body.get("format") or "gif")
+    if kind == TURNTABLE:
+        return prepare_turntable(source_dir, output_root, animation_id, body)
     if kind not in KINDS or fmt not in FORMATS:
         raise ValueError("Choose Deep Time, realm growth, Chronicle borders or weather year, and GIF, WebP, MP4 or WebM.")
     width = integer(body.get("width"), 960, 640, 1280, "Width")
@@ -139,6 +167,241 @@ def prepare(source_dir, output_root, animation_id, body) -> AnimationSpec:
                          fps, frames, options, inputs, fingerprint(source_dir, inputs))
 
 
+def _choice(body, name, default, allowed, message):
+    value = body.get(name, default)
+    if value not in allowed:
+        raise ValueError(message)
+    return value
+
+
+def prepare_turntable(source_dir, output_root, animation_id, body) -> AnimationSpec:
+    """A seamless turn of the globe: its size, length and rate, checked
+    before the globe draws a frame.
+
+    The frame count is the length times the rate; frame i shows the planet
+    turned i/N of a full turn, so the frame after the last is the first
+    again and the loop has no seam (web/globe.js turntable)."""
+    fmt = _choice(body, "format", "mp4", FORMATS, "Choose GIF, WebP, MP4 or WebM.")
+    size = _choice(body, "size", "1080p", tuple(TURNTABLE_SIZES), "Choose 720p, 1080p, square 1080 or 4K.")
+    fps = integer(body.get("fps"), 30, 1, 60, "Frames per second")
+    if fps not in TURNTABLE_FPS:
+        raise ValueError("Choose 24 or 30 frames per second.")
+    seconds = integer(body.get("seconds"), 8, *TURNTABLE_SECONDS, "Length in seconds")
+    background = _choice(body, "background", "space", ("space", "transparent"), "Choose a starfield or a clear sky.")
+    clear = background == "transparent"
+    if clear and fmt not in TURNTABLE_CLEAR:
+        raise ValueError("Only GIF and WebP keep a clear sky; choose one of them or the starfield.")
+    # GIF and WebP pictures are decoded whole by every viewer: 4K stays a video.
+    if size == "4k" and fmt not in ("mp4", "webm"):
+        raise ValueError("4K turns are written as MP4 or WebM video; choose a smaller size for GIF or WebP.")
+    direction = _choice(body, "direction", "east", ("east", "west"), "Choose the turn eastward or westward.")
+    flags = {}
+    for name, default in (("tilt", True), ("clouds", True), ("night", False)):
+        flags[name] = body.get(name, default)
+        if not isinstance(flags[name], bool):
+            raise ValueError("Tilt, clouds and night side must each be on or off.")
+    title = body.get("title") or ""
+    if not isinstance(title, str) or len(title) > 120:
+        raise ValueError("Keep the title strap to 120 characters.")
+    if not os.path.isdir(source_dir):
+        raise ValueError("Open a saved world before exporting its spinning globe.")
+    width, height = TURNTABLE_SIZES[size]
+    options = {"size": size, "height": height, "seconds": seconds, "background": background,
+               "direction": direction, **flags, "title": title.strip()}
+    return AnimationSpec(str(source_dir), str(output_root), animation_id, TURNTABLE, fmt, width,
+                         fps, seconds * fps, options, (), fingerprint(source_dir, ()))
+
+
+def axial_tilt(source_dir):
+    """The planet's saved axial tilt in degrees, which the turn shows when
+    its tilt is on (the default build's when the world saved none)."""
+    from .config import PlanetConfig
+    saved = read_json(os.path.join(source_dir, "world_config.json"), {}) or {}
+    value = saved.get("axial_tilt_deg", PlanetConfig.axial_tilt_deg)
+    return float(value) if isinstance(value, (int, float)) and math.isfinite(value) else PlanetConfig.axial_tilt_deg
+
+
+class FrameQueue:
+    """The frames of one spinning-globe export between the page that draws
+    them and the job that encodes them. The page sends frame after frame in
+    order; it waits while FRAME_QUEUE frames are already waiting, so only a
+    few are ever held."""
+
+    def __init__(self, frames):
+        self.frames = frames
+        self.expected = 0
+        self.sending = False
+        self.closed = False
+        self.opened = time.monotonic()
+        self.waiting = queue.Queue(maxsize=FRAME_QUEUE)
+        self.lock = threading.Lock()
+
+    def offer(self, index, data):
+        with self.lock:
+            if self.closed:
+                raise LookupError(Text("This export has stopped. Start a fresh export."))
+            if self.sending:
+                raise ValueError("Send one frame at a time.")
+            if index != self.expected:
+                raise ValueError(f"Frames arrive in order: frame {self.expected + 1} comes next.")
+            self.sending = True
+        try:
+            deadline = time.monotonic() + FRAME_WAIT_S
+            while True:
+                try:
+                    self.waiting.put(data, timeout=0.25)
+                    break
+                except queue.Full:
+                    if self.closed:
+                        raise LookupError(Text("This export has stopped. Start a fresh export.")) from None
+                    if time.monotonic() > deadline:
+                        raise TimeoutError("The encoder fell behind; retry the export.") from None
+            with self.lock:
+                self.expected += 1
+        finally:
+            with self.lock:
+                self.sending = False
+
+    def take(self, check):
+        deadline = time.monotonic() + FRAME_WAIT_S
+        while True:
+            check()
+            try:
+                return self.waiting.get(timeout=0.25)
+            except queue.Empty:
+                if time.monotonic() > deadline:
+                    raise ValueError(Text("The globe stopped sending frames. Keep CartoVox open while it exports.")) from None
+
+    def close(self):
+        self.closed = True
+        # Whatever was waiting goes with the export.
+        while True:
+            try:
+                self.waiting.get_nowait()
+            except queue.Empty:
+                break
+
+
+_FRAME_QUEUES: dict[str, FrameQueue] = {}
+_FRAME_QUEUES_LOCK = threading.Lock()
+
+
+def open_frames(spec):
+    """Make the queue a spinning-globe export reads its frames from. One a
+    page left behind (it never started) goes after a day."""
+    with _FRAME_QUEUES_LOCK:
+        for key, stale in list(_FRAME_QUEUES.items()):
+            if time.monotonic() - stale.opened > 86400:
+                stale.close()
+                del _FRAME_QUEUES[key]
+        frames = _FRAME_QUEUES[spec.animation_id] = FrameQueue(spec.frames)
+    return frames
+
+
+def close_frames(animation_id):
+    with _FRAME_QUEUES_LOCK:
+        frames = _FRAME_QUEUES.pop(animation_id, None)
+    if frames is not None:
+        frames.close()
+
+
+def offer_frame(animation_id, index, encoded):
+    """One frame from the page, as base64 PNG or JPEG, for the export's
+    queue. Refused when the export has gone (LookupError), out of order or
+    unreadable (ValueError), or the encoder is stuck (TimeoutError)."""
+    with _FRAME_QUEUES_LOCK:
+        frames = _FRAME_QUEUES.get(str(animation_id))
+    if frames is None:
+        raise LookupError(Text("This export has stopped. Start a fresh export."))
+    if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < frames.frames:
+        raise ValueError("Send a frame number within the turn.")
+    if not isinstance(encoded, str) or not encoded:
+        raise ValueError("Send the frame as a PNG or JPEG picture.")
+    try:
+        data = base64.b64decode(encoded.split(",", 1)[-1], validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError("Send the frame as a PNG or JPEG picture.") from None
+    frames.offer(index, data)
+    return frames.expected
+
+
+def _turntable_frames(spec, check):
+    """The globe's frames as the page sends them, checked against the size
+    asked for and opened one at a time."""
+    with _FRAME_QUEUES_LOCK:
+        frames = _FRAME_QUEUES.get(spec.animation_id)
+    if frames is None:
+        raise ValueError(Text("This export has stopped. Start a fresh export."))
+    size = (spec.width, spec.options["height"])
+    mode = "RGBA" if spec.options["background"] == "transparent" else "RGB"
+    for _index in range(spec.frames):
+        data = frames.take(check)
+        try:
+            with Image.open(BytesIO(data)) as image:
+                if image.format not in FRAME_FORMATS or image.size != size:
+                    raise ValueError("A frame arrived at the wrong size or in an unknown format.")
+                frame = image.convert(mode)
+        except (OSError, Image.DecompressionBombError):
+            raise ValueError("A frame arrived that is not a readable picture.") from None
+        yield frame
+
+
+def encode_gif_stream(path, frames, fps, check, clear=False):
+    """A looping GIF written frame by frame, each with its own palette, so
+    only the frame being written is held. A clear sky keeps palette entry
+    255 for the see-through pixels."""
+    from PIL import GifImagePlugin
+    delay = round(100 / fps) * 10
+    count = 0
+    with open(path, "wb") as handle:
+        for image in frames:
+            check()
+            picture = image.convert("RGB").quantize(colors=255 if clear else 256)
+            params = {"duration": delay, "disposal": 2 if clear else 1, "include_color_table": True}
+            if clear:
+                palette = (picture.getpalette() or [])[:255 * 3]
+                indices = np.asarray(picture).copy()
+                indices[np.asarray(image.getchannel("A")) < 128] = 255
+                picture = Image.fromarray(indices, "P")
+                picture.putpalette(palette + [0] * (768 - len(palette)))
+                params["transparency"] = 255
+            if count == 0:
+                info = {"loop": 0, **({"transparency": 255} if clear else {})}
+                header, _used = GifImagePlugin.getheader(picture, info=info)
+                handle.write(b"".join(header))
+            for chunk in GifImagePlugin.getdata(picture, **params):
+                handle.write(chunk)
+            count += 1
+        handle.write(b";")
+    return count
+
+
+def encode_webp_stream(path, frames, fps, check, clear=False):
+    """An animated WebP fed to the encoder one frame at a time, the way
+    Pillow's own writer does, without first holding every frame."""
+    from PIL import _webp
+    encoder = None
+    count = 0
+    step = 1000 / fps
+    for image in frames:
+        check()
+        frame = image.convert("RGBA" if clear else "RGB")
+        if encoder is None:
+            # Transparent black behind every frame; loop forever; lossy key
+            # frames every few frames, as Pillow's defaults.
+            encoder = _webp.WebPAnimEncoder(frame.size, 0, 0, False, 3, 5, False, False)
+        encoder.add(frame.getim(), round(count * step), False, 90, 100, 4)
+        count += 1
+    if encoder is None or count < 2:
+        raise ValueError("The animation needs at least two frames.")
+    encoder.add(None, round(count * step), False, 90, 100, 0)
+    data = encoder.assemble("", "", "")
+    if data is None:
+        raise ValueError("The WebP encoder could not write this animation. Choose GIF or a video.")
+    Path(path).write_bytes(data)
+    return count
+
+
 def _event_year(event, era):
     year = event.get("year") if event.get("year") is not None else era.get("start_year")
     return year if isinstance(year, (int, float)) and math.isfinite(year) else None
@@ -216,8 +479,11 @@ def caption(image, width, text, subtitle=None):
     return canvas
 
 
-def source_frames(spec):
+def source_frames(spec, check=lambda: None):
     """Yield captured numerical reads or real saved frames, one frame at a time."""
+    if spec.kind == TURNTABLE:
+        yield from _turntable_frames(spec, check)
+        return
     if spec.kind == "deep-time":
         view = spec.options.get("view") or "climate"
         label = {"rock-age": " | rock age", "elevation": " | height",
@@ -421,7 +687,7 @@ def export_animation(spec, *, progress=None, stop=None, protect=None):
     palette_frames = []
     try:
         def frames():
-            for index, image in enumerate(source_frames(spec)):
+            for index, image in enumerate(source_frames(spec, check)):
                 check()
                 progress((index + 1) / spec.frames * .8, Text("Drawing frame {number} of {total}", number=index + 1,
                                                                    total=spec.frames))
@@ -431,6 +697,13 @@ def export_animation(spec, *, progress=None, stop=None, protect=None):
             codec = encode_mp4(temporary / filename, frames(), spec.fps, check)
         elif spec.format == "webm":
             codec = encode_mp4(temporary / filename, frames(), spec.fps, check, codecs=("VP80", "VP90"))
+        elif spec.kind == TURNTABLE:
+            # The globe's turn is long and may be large: written as it arrives.
+            clear = spec.options["background"] == "transparent"
+            encode = encode_webp_stream if spec.format == "webp" else encode_gif_stream
+            codec = spec.format
+            encode(temporary / filename, frames(), spec.fps, check, clear=clear)
+            _verify_frames(temporary / filename, spec.frames, check)
         elif spec.format == "webp":
             codec = "webp"
             palette_frames.extend(frames())
@@ -482,12 +755,33 @@ def export_animation(spec, *, progress=None, stop=None, protect=None):
         shutil.rmtree(temporary, ignore_errors=True)
 
 
+def _verify_frames(path, expected, check):
+    """Every frame of a written GIF or WebP opens, and there are as many as
+    were sent."""
+    with Image.open(path) as saved:
+        if saved.n_frames != expected:
+            raise ValueError("The animation could not be verified. Retry the export.")
+        for index in range(saved.n_frames):
+            check()
+            saved.seek(index)
+            saved.load()
+
+
 def run_animation(handle, spec):
+    # A spinning globe's queue closes before the job says it has ended, so
+    # the page's next frame is refused rather than taken by a finished job.
+    def settle():
+        if spec.kind == TURNTABLE:
+            close_frames(spec.animation_id)
+
     try:
         result = export_animation(spec, progress=handle.progress, stop=handle.stop_requested,
                                   protect=handle.protect)
+        settle()
         handle.complete(Text("Animation ready to download"), outputs=result)
     except GenerationCancelled as error:
+        settle()
         handle.cancelled(error, Text("Animation export stopped"), str(error))
     except Exception as error:
+        settle()
         handle.fail(error, Text("Animation export failed: {error}", error=str(error)))

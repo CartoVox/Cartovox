@@ -47,6 +47,8 @@ class ExactRoute:
 EXACT_ROUTES = (
     ExactRoute('POST', '/api/recipe/code/encode', "create:post_recipe_code_encode", 'body'),
     ExactRoute('POST', '/api/recipe/code/decode', "create:post_recipe_code_decode", 'body'),
+    # A frame of Export › Spinning globe, for the job encoding it.
+    ExactRoute("POST", "/api/animations/frame", "animation_exports:post_animation_frame", "body"),
     ExactRoute("GET", "/api/artwork-library", "artwork:get_artwork", "query"),
     ExactRoute("POST", "/api/artwork-library", "artwork:post_artwork", "body"),
     ExactRoute("GET", "/api/artwork-library/preview", "artwork:get_artwork_preview", "query"),
