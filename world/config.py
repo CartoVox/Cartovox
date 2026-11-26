@@ -13,6 +13,7 @@ Fields are grouped in the order the simulation uses them.
 
 import math
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, fields, replace
 
@@ -1497,11 +1498,18 @@ def source_notes_and_groups():
             name = stripped.split(":", 1)[0].strip()
             if name.isidentifier():
                 groups_by_field[name] = current_group
-                if "#" in stripped:
-                    notes[name] = stripped.split("#", 1)[1].strip()
+                # The comment starts at the first "#" after a space: a
+                # colour default ("#d9c9a3") holds one of its own.
+                comment = re.search(r"\s#", stripped)
+                if comment:
+                    notes[name] = stripped[comment.end():].strip()
         i += 1
 
     return notes, groups_by_field
+
+
+#: A string setting whose value is a colour, as ``#rrggbb``.
+_HEX_COLOUR = re.compile(r"#[0-9a-fA-F]{6}")
 
 
 def config_schema(cfg: PlanetConfig = None):
@@ -1528,8 +1536,9 @@ def config_schema(cfg: PlanetConfig = None):
             typ = "tuple"
             val = ",".join(str(x) for x in val)
         else:
-            typ = "str"
             val = str(val)
+            # A colour is picked, not spelled (Advanced draws a colour well).
+            typ = "colour" if _HEX_COLOUR.fullmatch(val) else "str"
         gid = (RULES_GROUP if f.name in RULE_FIELDS
                else groups_by_field.get(f.name, "Other"))
         if gid not in by_id:

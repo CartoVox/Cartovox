@@ -9,6 +9,7 @@ and that a runtime estimate with no history behind it admits as much.
 """
 
 import os
+import re
 import sys
 
 import pytest
@@ -115,6 +116,20 @@ def test_every_exposed_string_setting_is_a_bounded_choice():
         assert len(values) == len(set(values)), f"{field['name']} repeats a choice"
         assert field["value"] in values, f"{field['name']} default is not selectable"
         assert all(choice["label"].strip() for choice in choices)
+
+
+def test_a_colour_setting_is_picked_from_a_colour_well():
+    """A colour string (the rings' colour) is a bounded choice of its own:
+    the schema types it as a colour and Advanced draws a colour well."""
+    colours = [field for field in EXPOSED if field["type"] == "colour"]
+    assert "ring_colour" in {field["name"] for field in colours}
+    for field in colours:
+        assert re.fullmatch(r"#[0-9a-fA-F]{6}", field["value"]), field["name"]
+        assert "#" not in field["note"], field["name"]
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "web", "advanced-settings.js"), encoding="utf-8") as handle:
+        source = handle.read()
+    assert "field.type === 'colour'" in source and 'type="color"' in source
 
 
 def test_both_setup_surfaces_render_choice_settings_as_selects():

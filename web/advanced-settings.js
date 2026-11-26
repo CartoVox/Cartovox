@@ -1136,6 +1136,10 @@
         } else if (field.type === 'str' && field.choices?.length) {
           control = `<select id="${id}" data-setting="${field.name}" data-type="str">${
             renderSettingChoiceOptions(field.choices, value)}</select>`;
+        } else if (field.type === 'colour') {
+          // A colour is picked from a well, not typed (the rings' colour).
+          control = `<input type="color" id="${id}" data-setting="${
+            field.name}" data-type="colour" value="${escapeHtml(value ?? '')}">`;
         } else {
           control = `<input type="text" id="${id}" data-setting="${
             field.name}" data-type="${field.type}" value="${
