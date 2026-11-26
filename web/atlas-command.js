@@ -38,7 +38,7 @@
 
   const RECENT_KEY = 'cartovox.commandRecent.v1';
   const WORKSPACES = Object.freeze({
-    create: 'Create', world: 'World', write: 'Write', home: 'Library', make: 'Make',
+    create: 'Create', world: 'World', write: 'Write', home: 'Library', discover: 'Discover', make: 'Make',
   });
   const TAB_LABELS = Object.freeze({
     explorer: 'Brief', history: 'Deep Time', studio: 'Map',
@@ -1151,7 +1151,7 @@
         togglePalette();
         return;
       }
-      // Ctrl/⌘ 1-5: the workspaces in the rail's order, as a creative
+      // Ctrl/⌘ 1-9: the workspaces in the rail's order, as a creative
       // app's numbered workspaces. Read by position on the keyboard, so a
       // layout whose digits need Shift still has them.
       const digit = /^Digit([1-9])$/.exec(event.code || '');
@@ -1240,12 +1240,15 @@
     const mapRow = id => [(keyOf.get(id) || '').toUpperCase(),
       (MAP_TOOLS.find(row => row[0] === id) || [])[1] || id, id];
     function cheatGroups() {
-      const workspaces = workspaceButtons().map(button => uiText(WORKSPACES[button.dataset.workspace]
+      // The digit range follows the rail, so a sixth workspace (Make, after
+      // Discover joined) is listed as the ⌘6 it already answers to.
+      const rail = workspaceButtons();
+      const workspaces = rail.map(button => uiText(WORKSPACES[button.dataset.workspace]
         || button.textContent.trim())).join(' · ') || 'Workspaces';
       return [
         ['Most used', [
           [mod('K'), 'Command palette'],
-          [mod('1–5'), workspaces],
+          [mod(`1–${Math.min(9, Math.max(1, rail.length))}`), workspaces],
           ['?', 'Keyboard shortcuts'],
           ['Esc', 'Close panels and tips'],
           ...TOP_MAP_TOOLS.map(mapRow),
