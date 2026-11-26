@@ -406,6 +406,14 @@
           listen(node(id), 'change', renderPolyhedralSetup);
         }
         listen(node('btn-polyhedral-map-export'), 'click', startPolyhedralDownload);
+        listen(node('btn-dl-globe-gores'), 'click', showGoreSetup);
+        for (const id of ['globe-gores-format', 'globe-gores-count', 'globe-gores-paper', 'globe-gores-orientation',
+          'globe-gores-fit', 'globe-gores-source', 'globe-gores-caps']) {
+          listen(node(id), 'change', renderGoreSetup);
+        }
+        listen(node('btn-globe-gores-export'), 'click', startGoreDownload);
+        listen(node('btn-globe-gores-close'), 'click', closeGoreSetup);
+        listen(node('btn-globe-gores-cancel'), 'click', closeGoreSetup);
         listen(node('btn-polyhedral-map-close'), 'click', closePolyhedralSetup);
         listen(node('btn-polyhedral-map-cancel'), 'click', closePolyhedralSetup);
         listen(node('btn-dl-greyscale'), 'click', toggleGreyscale);
@@ -1457,6 +1465,106 @@
         exportWork('the polyhedral map', () => openExternal(
           `/api/worlds/${worldId}/export/polyhedral?${polyhedralQuery(choices)}`, '_blank'));
         closePolyhedralSetup();
+        return true;
+      }
+
+      /* Paper globe gores (world/globe_gores.py): 12 or 24 orange-peel
+         strips with glue tabs, laid out on the paper chosen. The server says
+         how large the globe comes out before anything is drawn. */
+      const GORE_PAPERS = Object.freeze({ a4: 'A4', a3: 'A3', letter: 'US Letter', tabloid: 'US Tabloid' });
+      let gorePlanAsked = 0;
+
+      function goreChoices() {
+        const value = id => node(id)?.value;
+        const paper = value('globe-gores-paper');
+        const orientation = value('globe-gores-orientation');
+        const picked = value('globe-gores-source') || 'screen';
+        return {
+          format: value('globe-gores-format') === 'svg' ? 'svg' : 'pdf',
+          gores: value('globe-gores-count') === '24' ? '24' : '12',
+          caps: Boolean(node('globe-gores-caps')?.checked),
+          paper: Object.hasOwn(GORE_PAPERS, paper) ? paper : 'a4',
+          orientation: ['portrait', 'landscape'].includes(orientation) ? orientation : 'auto',
+          fit: value('globe-gores-fit') === 'one-page' ? 'one-page' : 'largest',
+          source: picked === 'screen' ? exportSource() : { selected: picked, choices: '' },
+        };
+      }
+
+      function goreQuery(choices) {
+        let query = `format=${choices.format}&gores=${choices.gores}&caps=${choices.caps ? '1' : '0'}`
+          + `&paper=${choices.paper}&orientation=${choices.orientation}&fit=${choices.fit}`;
+        if (choices.source) {
+          query += `&source=${encodeURIComponent(choices.source.selected)}${choices.source.choices}`;
+        }
+        return query;
+      }
+
+      function goreNote(plan, choices) {
+        if (!choices.source) return t('This map view cannot be drawn on the gores; choose another map.');
+        if (!plan) return '';
+        const values = {
+          diameter: localeNumber(plan.diameter_mm),
+          inches: decimalText(Number(plan.diameter_in).toFixed(1)),
+          sheets: localeNumber(plan.sheets),
+          paper: t(GORE_PAPERS[plan.paper] || 'A4'),
+          turn: plan.orientation === 'landscape' ? t('in landscape') : t('in portrait'),
+        };
+        return plan.sheets === 1
+          ? t('A globe {diameter} mm across ({inches} in), on one sheet of {paper} {turn}.', values)
+          : t('A globe {diameter} mm across ({inches} in), on {sheets} sheets of {paper} {turn}.', values);
+      }
+
+      async function renderGoreSetup() {
+        const choices = goreChoices();
+        const button = node('btn-globe-gores-export');
+        if (button) {
+          button.textContent = t('Download {format}', { format: choices.format.toUpperCase() });
+          button.disabled = !choices.source;
+        }
+        const note = node('globe-gores-note');
+        if (note) note.textContent = goreNote(null, choices);
+        const worldId = node('globe-gores-modal')?.dataset?.worldId || state.activeWorldId;
+        if (!worldId || !choices.source || typeof request !== 'function') return choices;
+        const asked = ++gorePlanAsked;
+        try {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(worldId)}/export/globe-gores/plan?${goreQuery(choices)}`);
+          const plan = response.ok ? await response.json() : null;
+          // A later change asked again; its answer is the one to show.
+          if (asked !== gorePlanAsked) return choices;
+          if (note) note.textContent = goreNote(plan, choices);
+          return { ...choices, plan };
+        } catch (_error) {
+          return choices;
+        }
+      }
+
+      function showGoreSetup(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(t('Paper globe gores need a saved world'),
+          t('Open or generate a committed world before exporting paper globe gores.'));
+        if (!worldId) return null;
+        const modal = node('globe-gores-modal');
+        if (!modal) return null;
+        modal.dataset.worldId = worldId;
+        modal.classList.remove('hidden');
+        closeMenu();
+        node('globe-gores-format')?.focus?.();
+        return renderGoreSetup();
+      }
+
+      function closeGoreSetup() {
+        node('globe-gores-modal')?.classList?.add('hidden');
+      }
+
+      function startGoreDownload(event) {
+        event?.preventDefault?.();
+        const worldId = node('globe-gores-modal')?.dataset?.worldId || state.activeWorldId;
+        const choices = goreChoices();
+        if (!worldId || !choices.source) return false;
+        exportWork('the paper globe gores', () => openExternal(
+          `/api/worlds/${worldId}/export/globe-gores?${goreQuery(choices)}`, '_blank'));
+        closeGoreSetup();
         return true;
       }
 
@@ -2787,6 +2895,8 @@
         renderVectorSetup,
         startVectorDownload,
         showPolyhedralSetup,
+        showGoreSetup,
+        startGoreDownload,
         renderPolyhedralSetup,
         startPolyhedralDownload,
         exportGeoJson,

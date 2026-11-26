@@ -6235,6 +6235,13 @@
                                 </span>
                                 <span class="export-badge">PNG · SVG · PDF</span>
                               </a>
+                              <a href="#" id="btn-dl-globe-gores" class="export-item" role="menuitem"
+                                 data-tip="The world as 12 or 24 orange-peel strips with glue tabs, to print, cut out and glue into a globe">
+                                <span class="export-item-text">
+                                  <span class="export-item-title" data-i18n="Paper globe gores">Paper globe gores</span>
+                                </span>
+                                <span class="export-badge">PDF · SVG</span>
+                              </a>
                               <a href="#" id="btn-dl-svg" class="export-item" role="menuitem"
                                  data-tip="One SVG of the world sheet at A3, land in height bands, at once: no layers to choose">
                                 <span class="export-item-text">
@@ -9557,6 +9564,74 @@
         <div class="modal-foot">
           <button type="button" id="btn-polyhedral-map-cancel" class="btn btn-ghost" data-i18n="Close">Close</button>
           <button type="button" id="btn-polyhedral-map-export" class="btn btn-primary" data-i18n="Download PNG">Download PNG</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="globe-gores-modal" class="modal hidden" role="dialog" aria-modal="true"
+         aria-labelledby="globe-gores-title">
+      <div class="modal-content atlas-pdf-content vector-map-content">
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow" data-i18n="Map deliverable">Map deliverable</span>
+            <h2 id="globe-gores-title" data-i18n="Paper globe gores">Paper globe gores</h2>
+          </div>
+          <button type="button" id="btn-globe-gores-close" class="close-modal" data-panel-close
+                  aria-label="Close paper globe setup" data-i18n-attrs="aria-label">&times;</button>
+        </div>
+        <div class="modal-body atlas-pdf-body">
+          <div class="atlas-pdf-fields">
+            <label><span data-i18n="Format">Format</span>
+              <select id="globe-gores-format">
+                <option value="pdf" selected data-i18n="PDF, a page per sheet">PDF, a page per sheet</option>
+                <option value="svg" data-i18n="SVG, sheets one under another">SVG, sheets one under another</option>
+              </select>
+            </label>
+            <label><span data-i18n="Gores">Gores</span>
+              <select id="globe-gores-count">
+                <option value="12" selected data-i18n="12 gores">12 gores</option>
+                <option value="24" data-i18n="24 gores">24 gores</option>
+              </select>
+            </label>
+            <label><span data-i18n="Paper">Paper</span>
+              <select id="globe-gores-paper">
+                <option value="a4" selected>A4</option>
+                <option value="a3">A3</option>
+                <option value="letter" data-i18n="US Letter">US Letter</option>
+                <option value="tabloid" data-i18n="US Tabloid">US Tabloid</option>
+              </select>
+            </label>
+            <label><span data-i18n="Orientation">Orientation</span>
+              <select id="globe-gores-orientation">
+                <option value="auto" selected data-i18n="Whichever makes the larger globe">Whichever makes the larger globe</option>
+                <option value="portrait" data-i18n="Portrait sheets">Portrait sheets</option>
+                <option value="landscape" data-i18n="Landscape sheets">Landscape sheets</option>
+              </select>
+            </label>
+            <label><span data-i18n="Globe size">Globe size</span>
+              <select id="globe-gores-fit">
+                <option value="largest" selected data-i18n="The largest the paper allows">The largest the paper allows</option>
+                <option value="one-page" data-i18n="Everything on one sheet">Everything on one sheet</option>
+              </select>
+            </label>
+            <label><span data-i18n="Map">Map</span>
+              <select id="globe-gores-source">
+                <option value="screen" selected data-i18n="The map on screen">The map on screen</option>
+                <option value="relief" data-i18n="Relief">Relief</option>
+                <option value="biomes" data-i18n="Biomes">Biomes</option>
+                <option value="style_political" data-i18n="Political map">Political map</option>
+              </select>
+            </label>
+          </div>
+          <fieldset class="vector-map-layers">
+            <legend data-i18n="On the sheet">On the sheet</legend>
+              <label data-i18n="Polar caps, with the gores stopping at 70°"><input type="checkbox" id="globe-gores-caps"> Polar caps, with the gores stopping at 70°</label>
+          </fieldset>
+          <p id="globe-gores-note" class="side-note" data-keep-note></p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" id="btn-globe-gores-cancel" class="btn btn-ghost" data-i18n="Close">Close</button>
+          <button type="button" id="btn-globe-gores-export" class="btn btn-primary" data-i18n="Download PDF">Download PDF</button>
         </div>
       </div>
     </div>

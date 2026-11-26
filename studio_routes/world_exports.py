@@ -293,6 +293,47 @@ def get_polyhedral_map(world_id: str, world_dir: str, query: Query,
         content_type=result["content_type"])
 
 
+def _globe_gore_options(query: Query) -> dict:
+    return {"fmt": _query_value(query, "format") or "pdf",
+            "gores": _query_value(query, "gores", "12"),
+            "caps": _query_value(query, "caps", "0"),
+            "paper": _query_value(query, "paper") or "a4",
+            "orientation": _query_value(query, "orientation") or "auto",
+            "fit": _query_value(query, "fit") or "largest"}
+
+
+def get_globe_gores_plan(world_id: str, world_dir: str, query: Query,
+                         params: Mapping[str, str]) -> RouteResponse:
+    """How large the paper globe comes out on the paper chosen, and on how
+    many sheets (world/globe_gores.py), before anything is drawn."""
+    try:
+        from world.globe_gores import plan_layout, plan_summary
+        return JsonResponse(plan_summary(plan_layout(**_globe_gore_options(query))))
+    except ValueError as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+def get_globe_gores(world_id: str, world_dir: str, query: Query,
+                    params: Mapping[str, str]) -> RouteResponse:
+    """Paper globe gores (world/globe_gores.py): 12 or 24 polyconic gores,
+    optionally with polar caps, with glue tabs, cut and fold lines, laid out
+    on A4, A3, Letter or Tabloid sheets as PDF or SVG. The land is the look
+    on screen (``source`` and its choices, as the polyhedral map)."""
+    source = _projection_source(world_dir, query, "Globe gores")
+    if isinstance(source, JsonResponse):
+        return source
+    try:
+        from world.globe_gores import export_globe_gores
+        result = export_globe_gores(world_dir, picture=source[0], **_globe_gore_options(query))
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    return FileResponse(
+        result["path"], download_name=f"{_stem(world_dir)}_globe_gores.{result['format']}",
+        content_type=result["content_type"])
+
+
 def get_vector_map(world_id: str, world_dir: str, query: Query,
                    params: Mapping[str, str]) -> RouteResponse:
     """The layered vector map, as SVG or PDF, in the projection on screen.
@@ -1334,6 +1375,10 @@ WORLD_EXPORT_ROUTES = (
                  r"export/vector-map/(?P<format>pdf)", get_vector_map),
     _world_route("/api/worlds/{world_id}/export/polyhedral",
                  "export/polyhedral", get_polyhedral_map),
+    _world_route("/api/worlds/{world_id}/export/globe-gores",
+                 "export/globe-gores", get_globe_gores),
+    _world_route("/api/worlds/{world_id}/export/globe-gores/plan",
+                 "export/globe-gores/plan", get_globe_gores_plan),
     _world_route("/api/worlds/{world_id}/export/heightmap",
                  "export/heightmap", get_heightmap),
     _world_route("/api/worlds/{world_id}/export/engine-pack",

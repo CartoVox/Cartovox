@@ -109,6 +109,7 @@
     "btn-dl-foundry-module": "MODE:export",
     "btn-dl-geojson": "MODE:export",
     "btn-dl-glb": "MODE:export",
+    "btn-dl-globe-gores": "MODE:export",
     "btn-dl-gott": "MODE:export",
     "btn-dl-gpkg": "MODE:export",
     "btn-dl-greyscale": "MODE:export",

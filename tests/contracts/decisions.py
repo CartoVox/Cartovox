@@ -1528,3 +1528,11 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # a PNG and writes nothing. The export's body may name a map look (style) for
 # the picture alone and a disc's round sheet (round); its other payloads are
 # unchanged.
+
+# Paper globe gores (1.0.2): Export › Vector and print gains #btn-dl-globe-gores,
+# which opens #globe-gores-modal (a modal like the polyhedral map's: its
+# controls take the export mode's home). Two read-only routes are added:
+# GET /export/globe-gores writes 12 or 24 polyconic gores with glue tabs, cut
+# and fold lines as a PDF or SVG (world/globe_gores.py), and GET
+# /export/globe-gores/plan answers the finished globe's diameter and sheet
+# count for the paper chosen. Nothing is renamed or removed.

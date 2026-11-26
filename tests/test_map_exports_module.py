@@ -944,3 +944,43 @@ def test_species_provenance_names_both_envelopes_and_comparison():
     assert result['selected_parameters']['species'] == {'value': 'coffee', 'label': 'Coffee', 'domain': 'land'}
     assert result['selected_parameters']['compare_species']['domain'] == 'sea'
     assert result['mixed_domains'] == 'no comparable cells'
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_globe_gores_setup_says_the_globe_size_and_downloads_the_choices():
+    result = _run("""
+      function select(id,values){const node=control(id);node.options=values.map(value=>({value}));
+        node.value=values[0];nodes.set(id,node);return node;}
+      for (const id of ['btn-dl-globe-gores','globe-gores-modal','globe-gores-note','btn-globe-gores-export',
+        'btn-globe-gores-close','btn-globe-gores-cancel']) nodes.set(id, control(id));
+      select('globe-gores-format',['pdf','svg']);select('globe-gores-count',['12','24']);
+      select('globe-gores-paper',['a4','a3','letter','tabloid']);select('globe-gores-orientation',['auto','portrait','landscape']);
+      select('globe-gores-fit',['largest','one-page']);select('globe-gores-source',['screen','relief','biomes','style_political']);
+      const caps=control('globe-gores-caps');caps.type='checkbox';caps.checked=false;nodes.set('globe-gores-caps',caps);
+      const asked=[];
+      const fetch=async url=>{asked.push(url);const sheets=url.includes('fit=one-page')?1:3;
+        return {ok:true,json:async()=>({diameter_mm:sheets===1?71:149,diameter_in:sheets===1?2.8:5.9,sheets,
+          paper:'a4',orientation:'portrait'})};};
+      const controller=exportsModule.create({...base,fetch});controller.init();
+      await controller.showGoreSetup({preventDefault(){}});
+      const shown=!nodes.get('globe-gores-modal').classes.has('hidden');
+      const first=nodes.get('globe-gores-note').textContent;
+      nodes.get('globe-gores-fit').value='one-page';nodes.get('globe-gores-count').value='24';
+      nodes.get('globe-gores-source').value='biomes';nodes.get('globe-gores-format').value='svg';caps.checked=true;
+      const one=await controller.showGoreSetup({preventDefault(){}});
+      const second=nodes.get('globe-gores-note').textContent;
+      const button=nodes.get('btn-globe-gores-export').textContent;
+      const started=controller.startGoreDownload({preventDefault(){}});
+      process.stdout.write(JSON.stringify({shown,first,second,button,started,plan:asked[0],
+        opened:calls.filter(call=>call[0]==='open').map(call=>call[1]),
+        hidden:nodes.get('globe-gores-modal').classes.has('hidden')}));
+    """)
+    assert result["shown"] is True
+    assert result["plan"] == ("/api/worlds/world-a/export/globe-gores/plan?format=pdf&gores=12&caps=0"
+                              "&paper=a4&orientation=auto&fit=largest&source=relief")
+    assert result["first"] == "A globe 149 mm across (5.9 in), on 3 sheets of A4 in portrait."
+    assert result["second"] == "A globe 71 mm across (2.8 in), on one sheet of A4 in portrait."
+    assert result["button"] == "Download SVG"
+    assert result["started"] is True and result["hidden"] is True
+    assert result["opened"] == ["/api/worlds/world-a/export/globe-gores?format=svg&gores=24&caps=1"
+                                "&paper=a4&orientation=auto&fit=one-page&source=biomes"]
