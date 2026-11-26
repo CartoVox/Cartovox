@@ -59,6 +59,11 @@
 #app #tab-archive .card-media[data-world-shape="disc"] {
   background: transparent;
 }
+/* A card's drawn picture of another shape (a flat sheet, a region) stands
+   on the card's own surface too, not between dark bars. */
+#app #tab-archive .card-media:not(.card-media-missing):has(img[data-picture-sized="true"]) {
+  background: transparent;
+}
 #app .library-continue-media {
   grid-column: 1; grid-row: 2;
   position: relative;
@@ -105,6 +110,11 @@
   display: grid;
   place-items: center;
   container-type: size;
+}
+/* A drawn picture (or a book's cover) stands on the panel's own surface;
+   while a picture is read, or when it is missing, the frame is the well. */
+#app .library-continue-media:not(.card-media-missing):is(.has-book-cover, :has(img[data-picture-sized="true"])) {
+  background: transparent;
 }
 #app .library-continue-media.has-book-cover {
   display: grid; place-items: center; height: 280px; aspect-ratio: auto;
@@ -234,7 +244,23 @@
   }
   #app .library-continue-lead { gap: var(--space-2); }
   #app .library-continue-body h2 { font-size: clamp(var(--text-4xl), 2.6vw, var(--text-5xl)); }
-  #app .library-continue-media,
+  /* The map's frame is the picture's own shape, standing at the top of its
+     column level with the dossier's first line. A dossier taller than the
+     band (a long name, every figure) leaves the panel's own surface under
+     the map, never a frame stretched round it with bars above and below
+     (1.0.1 owner report; Chromium stretched the frame and WebKit did not). */
+  #app .library-continue-media {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    min-width: 0;
+    max-width: 100%;
+    aspect-ratio: var(--continue-aspect);
+  }
   #app .library-continue-media.has-book-cover {
     grid-column: 2;
     grid-row: 1;
@@ -245,11 +271,8 @@
     max-height: none;
     min-width: 0;
     max-width: 100%;
+    aspect-ratio: auto;
   }
-  /* A dossier taller than the band (a long name, every figure) stretches the
-     map's frame past the picture's own shape: the frame takes the panel's
-     surface, so the whole map stands centred in it rather than between bars. */
-  #app .library-continue-media:not(.card-media-missing) { background: transparent; }
   /* With the room the map leaves it, the record goes beside the name as the
      dossier's second column: a stacked dossier at that width was a few
      short lines with empty height between them. */
@@ -285,7 +308,12 @@
 }
 @media (min-width: 1521px) {
   #app .library-continue { --continue-band: clamp(320px, 30vh, 460px); }
-  #app .library-continue-body h2 { font-size: clamp(var(--text-5xl), 2.4vw, var(--text-6xl)); }
+  /* At this size the engraved capitals stand a few pixels past their line
+     box (design-system.css): the heading gives them that room. */
+  #app .library-continue-body h2 {
+    font-size: clamp(var(--text-5xl), 2.4vw, var(--text-6xl));
+    padding-block: .06em;
+  }
 }
 @media (min-width: 1521px) and (max-height: 820px) {
   #app .library-continue { --continue-band: clamp(150px, 26vh, 300px); }

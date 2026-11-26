@@ -144,11 +144,13 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
         assert details['y'] >= resume_button['y'] + resume_button['height']
     if wide:
         # Recomposed Continue panel: details stay in the left dossier
-        # beside the full-height right-side world picture.
+        # beside the world's picture on the right.
         body = page.locator('.library-continue-body').bounding_box()
         assert details['x'] + details['width'] <= media['x'] + 1
         assert media['x'] >= body['x'] + body['width'] - 1
-        assert media['height'] >= body['height'] - 2
+        # The map is its own shape, level with the dossier's first line, on
+        # the panel's surface however tall the dossier is.
+        assert abs(media['y'] - body['y']) <= 1
         assert details['y'] < media['y'] + media['height']
 
     page.locator('#library-filter').select_option('favourites')
@@ -229,14 +231,85 @@ def test_the_brief_is_read_in_the_world_overview_not_on_the_library_band(atlas_p
     expect(dashboard.locator('.design-brief-text')).to_have_text(thesis)
 
 
+#: The Continue band's picture, its frame, the dossier beside it and a
+#: Library card's picture, read for _check_whole_pictures.
+_PICTURE_GEOMETRY = """() => {
+  const rect = el => { const b = el.getBoundingClientRect(); return {left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height}; };
+  const panel = document.querySelector('#library-continue');
+  const media = panel.querySelector('.library-continue-media');
+  const img = media.querySelector('img');
+  const cardMedia = document.querySelector('#archive-grid .card-media');
+  const cardImg = cardMedia.querySelector('img');
+  return {
+    panelBg: getComputedStyle(panel).backgroundColor,
+    body: rect(panel.querySelector('.library-continue-body')),
+    media: rect(media), mediaBg: getComputedStyle(media).backgroundColor,
+    img: rect(img), nat: img.naturalWidth / img.naturalHeight, fit: getComputedStyle(img).objectFit,
+    cardMedia: rect(cardMedia), cardBg: getComputedStyle(cardMedia).backgroundColor,
+    card: rect(cardImg), cardNat: cardImg.naturalWidth / cardImg.naturalHeight,
+    cardFit: getComputedStyle(cardImg).objectFit,
+    overflowX: document.documentElement.scrollWidth > innerWidth + 1,
+  };
+}"""
+
+
+def _check_whole_pictures(page, natural_width, wide):
+    """The Continue band's picture and the card's are whole and stand on
+    their panel's own surface: no frame stretched round them with dark bars
+    above and below (1.0.1 owner report), no crop."""
+    from clipped_text import format_rows, scan
+
+    page.wait_for_function("""(natural) => {
+      const a = document.querySelector('#library-continue .library-continue-media img');
+      const b = document.querySelector('#archive-grid .card-media img');
+      return a && a.complete && a.naturalWidth === natural && a.dataset.pictureSized === 'true'
+        && b && b.complete && b.naturalWidth > 0 && b.dataset.pictureSized === 'true';
+    }""", arg=natural_width)
+    geom = page.evaluate(_PICTURE_GEOMETRY)
+    assert not geom['overflowX'], geom
+    assert geom['fit'] == 'contain', geom
+    # The picture is drawn at its own shape (never cropped) and its frame is
+    # that shape too, so no band stands above, below or beside it.
+    img, media = geom['img'], geom['media']
+    assert abs(img['width'] / img['height'] - geom['nat']) < 0.03, geom
+    assert abs(media['width'] / media['height'] - geom['nat']) < 0.03, geom
+    for side in ('left', 'top'):
+        assert abs(img[side] - media[side]) <= 1, (side, geom)
+    for side in ('right', 'bottom'):
+        assert abs(img[side] - media[side]) <= 1, (side, geom)
+    # Whatever room is left round a picture is the panel's (or the card's)
+    # own surface: the frames themselves are clear.
+    assert geom['mediaBg'] == 'rgba(0, 0, 0, 0)', geom
+    assert geom['cardBg'] == 'rgba(0, 0, 0, 0)', geom
+    card = geom['card']
+    if geom['cardFit'] == 'cover':
+        # A globe's card picture fills its 2:1 card: it is that shape, so
+        # the fill crops nothing.
+        frame = geom['cardMedia']
+        assert abs(frame['width'] / frame['height'] - geom['cardNat']) < 0.03, geom
+    else:
+        assert geom['cardFit'] == 'contain', geom
+        assert abs(card['width'] / card['height'] - geom['cardNat']) < 0.03, geom
+    assert card['top'] >= geom['cardMedia']['top'] - 1, geom
+    assert card['bottom'] <= geom['cardMedia']['bottom'] + 1, geom
+    if wide:
+        # Beside the dossier, level with its first line, however tall it is.
+        assert media['left'] >= geom['body']['right'] - 1, geom
+        assert abs(media['top'] - geom['body']['top']) <= 1, geom
+    else:
+        # Stacked cleanly without overlap on narrow widths (picture above details).
+        assert media['bottom'] <= geom['body']['top'] + 1, geom
+    rows = scan(page)
+    assert rows == [], (page.viewport_size, format_rows(rows))
+
+
 def test_disc_world_shows_whole_picture_and_full_height_continue_panel(atlas_page):
     """Disc worlds show their whole 1:1 disc (contain, centred) in the Continue
-    panel, Library cards and Map gallery; at desktop width the picture fills
-    the panel's right side at full height, and nothing is clipped at desktop
-    or narrow widths."""
+    panel, Library cards and Map gallery; beside the dossier on a wide screen
+    and above it on a narrow one, on the panel's own surface, with nothing
+    clipped."""
     import io
     from PIL import Image
-    from clipped_text import format_rows, scan
 
     page = atlas_page.page
     atlas_page.failures.ignore_navigation_aborts = True
@@ -297,58 +370,13 @@ def test_disc_world_shows_whole_picture_and_full_height_continue_panel(atlas_pag
     atlas_page.reload()
     expect(page.locator("#library-continue-name")).to_have_text("Tesla")
 
-    def check_disc_geometry(wide):
-        page.wait_for_function("""() => {
-          const a = document.querySelector('#library-continue .library-continue-media img');
-          const b = document.querySelector('#archive-grid .card-media img');
-          return a && a.complete && a.naturalWidth === 600 && a.dataset.pictureSized === 'true'
-            && b && b.complete && b.naturalWidth === 600 && b.dataset.pictureSized === 'true';
-        }""")
-        geom = page.evaluate("""() => {
-          const panel = document.querySelector('#library-continue').getBoundingClientRect();
-          const body = document.querySelector('#library-continue .library-continue-body').getBoundingClientRect();
-          const media = document.querySelector('#library-continue .library-continue-media').getBoundingClientRect();
-          const img = document.querySelector('#library-continue .library-continue-media img');
-          const imgRect = img.getBoundingClientRect();
-          const cardMedia = document.querySelector('#archive-grid .card-media').getBoundingClientRect();
-          const cardImg = document.querySelector('#archive-grid .card-media img');
-          const cardRect = cardImg.getBoundingClientRect();
-          return {
-            panel, body, media, imgRect,
-            imgNat: img.naturalWidth / img.naturalHeight,
-            imgFit: getComputedStyle(img).objectFit,
-            cardMedia, cardRect,
-            cardNat: cardImg.naturalWidth / cardImg.naturalHeight,
-            cardFit: getComputedStyle(cardImg).objectFit,
-            overflowX: document.documentElement.scrollWidth > innerWidth + 1,
-          };
-        }""")
-        assert not geom["overflowX"], geom
-        assert geom["imgFit"] == "contain"
-        assert geom["cardFit"] == "contain"
-        # Image box aspect equals the picture's 1:1 aspect in both Continue panel and Library card.
-        assert abs((geom["imgRect"]["width"] / geom["imgRect"]["height"]) - geom["imgNat"]) < 0.03, geom
-        assert abs((geom["cardRect"]["width"] / geom["cardRect"]["height"]) - geom["cardNat"]) < 0.03, geom
-        # Whole disc stays inside its frame, centred.
-        assert geom["imgRect"]["left"] >= geom["media"]["left"] - 1
-        assert geom["imgRect"]["right"] <= geom["media"]["right"] + 1
-        assert geom["imgRect"]["top"] >= geom["media"]["top"] - 1
-        assert geom["imgRect"]["bottom"] <= geom["media"]["bottom"] + 1
-        if wide:
-            # Right side at full height beside details.
-            assert geom["media"]["left"] >= geom["body"]["right"] - 1, geom
-            assert geom["media"]["height"] >= geom["body"]["height"] - 2, geom
-            assert geom["imgRect"]["height"] >= geom["media"]["height"] - 2, geom
-        else:
-            # Stacked cleanly without overlap on narrow widths (picture above details).
-            assert geom["media"]["bottom"] <= geom["body"]["top"] + 1, geom
-        assert scan(page) == [], format_rows(scan(page))
-
-    # Verify desktop width (1440x1000) and narrow width (390x844).
+    # Desktop, a laptop window whose dossier is taller than the band, and narrow.
     page.set_viewport_size({"width": 1440, "height": 1000})
-    check_disc_geometry(wide=True)
+    _check_whole_pictures(page, 600, wide=True)
+    page.set_viewport_size({"width": 1000, "height": 630})
+    _check_whole_pictures(page, 600, wide=True)
     page.set_viewport_size({"width": 390, "height": 844})
-    check_disc_geometry(wide=False)
+    _check_whole_pictures(page, 600, wide=False)
 
     # Also verify Map gallery shelf shows the whole 1:1 disc (contain, centred).
     page.set_viewport_size({"width": 1440, "height": 1000})
@@ -370,3 +398,62 @@ def test_disc_world_shows_whole_picture_and_full_height_continue_panel(atlas_pag
     }""")
     assert gal["shape"] == "disc" and gal["fit"] == "contain", gal
     assert abs(gal["aspect"] - gal["nat"]) < 0.03, gal
+
+
+def test_globe_world_picture_stands_whole_on_the_panel_at_every_width(atlas_page):
+    """A globe world's 2:1 picture in the Continue band is its own shape at
+    every width, level with the dossier and on the panel's surface (in 1.0.1
+    it stood in a taller frame with dark bars above and below), and the Map
+    gallery shows a framed sheet whole rather than cropped to its card."""
+    import io
+    from PIL import Image
+
+    page = atlas_page.page
+    atlas_page.failures.ignore_navigation_aborts = True
+
+    def png(width, height):
+        buf = io.BytesIO()
+        Image.new("RGB", (width, height), (42, 92, 132)).save(buf, "PNG")
+        return buf.getvalue()
+
+    picture, sheet = png(800, 400), png(720, 400)
+    for pattern in ("**/api/worlds/*/title-picture*", "**/api/worlds/*/cover*"):
+        page.route(pattern, lambda route: route.fulfill(body=picture, content_type="image/png"))
+    page.route("**/gallery-sheet.png*", lambda route: route.fulfill(body=sheet, content_type="image/png"))
+    page.route("**/api/gallery", lambda route: route.fulfill(json={
+        "schema_version": 1,
+        "counts": {"sheets": 1, "worlds": 1},
+        "items": [{
+            "world_id": FIXTURE_ID, "world_name": "Meridian", "world_shape": "globe",
+            "seed": 42, "revision": "r0001", "kind": "world", "title": "Meridian plate",
+            "variant": "named", "file": "00-world.png", "drawn_at": 1800000000,
+            "url": "/gallery-sheet.png", "preview_url": "/gallery-sheet.png",
+        }],
+    }))
+    atlas_page.set_theme("dark")
+    atlas_page.reload()
+    page.locator("#library-continue .library-continue-media img").wait_for(state="attached")
+
+    for width, height, wide in ((1000, 630, True), (1280, 720, True), (2560, 1440, True),
+                                (390, 844, False)):
+        page.set_viewport_size({"width": width, "height": height})
+        _check_whole_pictures(page, 800, wide=wide)
+
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.locator("#btn-open-gallery").click()
+    page.wait_for_function("""() => {
+      const img = document.querySelector('#gallery-grid .gallery-card img');
+      return img && img.complete && img.naturalWidth === 720 && img.dataset.pictureSized === 'true';
+    }""")
+    gal = page.evaluate("""() => {
+      const open = document.querySelector('#gallery-grid .gallery-card-open');
+      const img = open.querySelector('img');
+      const a = open.getBoundingClientRect(), b = img.getBoundingClientRect();
+      return {fit: getComputedStyle(img).objectFit, aspect: b.width / b.height,
+              nat: img.naturalWidth / img.naturalHeight, bg: getComputedStyle(open).backgroundColor,
+              inside: b.left >= a.left - 1 && b.right <= a.right + 1
+                && b.top >= a.top - 1 && b.bottom <= a.bottom + 1};
+    }""")
+    assert gal["fit"] == "contain" and gal["inside"], gal
+    assert abs(gal["aspect"] - gal["nat"]) < 0.03, gal
+    assert gal["bg"] == "rgba(0, 0, 0, 0)", gal

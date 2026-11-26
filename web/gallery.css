@@ -35,21 +35,20 @@
   aspect-ratio: 16 / 10; container-type: size;
 }
 .gallery-card-open:focus-visible { outline: var(--focus-ring); outline-offset: -3px; }
+/* Every sheet is shown whole (contain, centred), never cropped to the
+   card: cropped, a plate's frame stood on two or three sides only and a
+   world map lost its east and west. */
 .gallery-card-open img {
-  position: absolute; inset: 0; display: block; width: 100%; height: 100%;
-  object-fit: cover; object-position: center;
-}
-.gallery-card:is([data-kind="city"], [data-world-shape="disc"], [data-world-shape="flat"], [data-world-shape="region"]) .gallery-card-open img {
-  position: static; width: auto; height: auto; max-width: 100%; max-height: 100%;
+  position: static; display: block; width: auto; height: auto; max-width: 100%; max-height: 100%;
   object-fit: contain; object-position: center;
 }
-.gallery-card:is([data-kind="city"], [data-world-shape="disc"], [data-world-shape="flat"], [data-world-shape="region"]) .gallery-card-open img[data-picture-sized="true"] {
+.gallery-card-open img[data-picture-sized="true"] {
   width: min(100cqw, calc(100cqh * var(--picture-aspect)));
   height: min(100cqh, calc(100cqw / var(--picture-aspect)));
 }
-/* A disc is round: past its edge the picture is clear, and the card's own
-   surface shows there, not a well behind a square. */
-.gallery-card[data-world-shape="disc"] .gallery-card-open { background: transparent; }
+/* A drawn sheet stands on the card's own surface (a disc's clear corners
+   too), not in a well with dark bars beside it. */
+.gallery-card-open:has(img[data-picture-sized="true"]) { background: transparent; }
 .gallery-card-body {
   display: grid; gap: 2px; padding: var(--space-3);
 }

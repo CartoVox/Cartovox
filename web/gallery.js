@@ -348,9 +348,7 @@
           if (img.dataset) img.dataset.pictureSized = 'true';
         }
       };
-      grid?.querySelectorAll?.(
-        '.gallery-card:is([data-kind="city"], [data-world-shape="disc"], [data-world-shape="flat"], [data-world-shape="region"]) .gallery-card-open img',
-      )?.forEach?.(img => {
+      grid?.querySelectorAll?.('.gallery-card-open img')?.forEach?.(img => {
         img.addEventListener?.('load', () => fit(img));
         if (img.complete && img.naturalWidth > 0) fit(img);
       });
