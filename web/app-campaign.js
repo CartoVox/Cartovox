@@ -126,6 +126,18 @@
         });
       }
 
+      // The war animator: a campaign's war played on its map and exported.
+      function composeCampaignWarDomain() {
+        return window.AtlasCampaignWar.create({
+          document,
+          state,
+          campaign: services.campaignDomain,
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          requestConfirmation: actions.requestConfirmation,
+        });
+      }
+
       function composeRegionalProjectsDomain() {
         return window.AtlasRegionalProjects.create({
           document,
@@ -251,6 +263,7 @@
         composeCampaignBoardDomain,
         composeCampaignRegionDomain,
         composeCampaignBattleDomain,
+        composeCampaignWarDomain,
         composeRegionalProjectsDomain,
         travelElements,
         resetTravelLab,

@@ -51,6 +51,16 @@ FRAME_QUEUE = 3
 #: Formats a frame may arrive in: PNG (a clear sky) or JPEG (an opaque one).
 FRAME_FORMATS = ("PNG", "JPEG")
 
+#: Campaign › War animator: a campaign's war played on its map, each frame
+#: drawn in the page (web/war-timeline.js) and sent like the globe's. Video
+#: is 1080p; a GIF, decoded whole by every viewer, is 720p at a lower rate.
+WAR = "war"
+WAR_SIZES = {"mp4": (1920, 1080), "webm": (1920, 1080), "gif": (1280, 720)}
+WAR_FPS = {"mp4": (24, 30), "webm": (24, 30), "gif": (10, 12, 15)}
+WAR_SECONDS = (3, 180)
+#: The kinds whose frames the page draws and streams here.
+STREAMED = (TURNTABLE, WAR)
+
 
 def integer(value, default, low, high, label):
     value = default if value is None else value
@@ -87,6 +97,8 @@ def prepare(source_dir, output_root, animation_id, body) -> AnimationSpec:
     fmt = str(body.get("format") or "gif")
     if kind == TURNTABLE:
         return prepare_turntable(source_dir, output_root, animation_id, body)
+    if kind == WAR:
+        return prepare_war(source_dir, output_root, animation_id, body)
     if kind not in KINDS or fmt not in FORMATS:
         raise ValueError("Choose Deep Time, realm growth, Chronicle borders or weather year, and GIF, WebP, MP4 or WebM.")
     width = integer(body.get("width"), 960, 640, 1280, "Width")
@@ -209,6 +221,27 @@ def prepare_turntable(source_dir, output_root, animation_id, body) -> AnimationS
     options = {"size": size, "height": height, "seconds": seconds, "background": background,
                "direction": direction, **flags, "title": title.strip()}
     return AnimationSpec(str(source_dir), str(output_root), animation_id, TURNTABLE, fmt, width,
+                         fps, seconds * fps, options, (), fingerprint(source_dir, ()))
+
+
+def prepare_war(source_dir, output_root, animation_id, body) -> AnimationSpec:
+    """A campaign's war played from its first day to its last: the format,
+    rate and length, checked before the page draws a frame. Frame i shows
+    the war i/(N-1) of the way through, so the last frame is its last day."""
+    fmt = _choice(body, "format", "mp4", tuple(WAR_SIZES), "Choose MP4, WebM or GIF.")
+    fps = integer(body.get("fps"), WAR_FPS[fmt][-1 if fmt != "gif" else 1], 1, 60, "Frames per second")
+    if fps not in WAR_FPS[fmt]:
+        raise ValueError(Text("Choose {rates} frames per second.", rates=" / ".join(str(rate) for rate in WAR_FPS[fmt])))
+    seconds = integer(body.get("seconds"), 20, *WAR_SECONDS, "Length in seconds")
+    title = body.get("title") or ""
+    if not isinstance(title, str) or len(title) > 120:
+        raise ValueError("Keep the title to 120 characters.")
+    if not os.path.isdir(source_dir):
+        raise ValueError("Open a saved world before exporting its war.")
+    width, height = WAR_SIZES[fmt]
+    options = {"size": f"{height}p", "height": height, "seconds": seconds, "background": "space",
+               "title": title.strip(), "war_id": str(body.get("war_id") or "")[:80]}
+    return AnimationSpec(str(source_dir), str(output_root), animation_id, WAR, fmt, width,
                          fps, seconds * fps, options, (), fingerprint(source_dir, ()))
 
 
@@ -481,7 +514,7 @@ def caption(image, width, text, subtitle=None):
 
 def source_frames(spec, check=lambda: None):
     """Yield captured numerical reads or real saved frames, one frame at a time."""
-    if spec.kind == TURNTABLE:
+    if spec.kind in STREAMED:
         yield from _turntable_frames(spec, check)
         return
     if spec.kind == "deep-time":
@@ -697,8 +730,8 @@ def export_animation(spec, *, progress=None, stop=None, protect=None):
             codec = encode_mp4(temporary / filename, frames(), spec.fps, check)
         elif spec.format == "webm":
             codec = encode_mp4(temporary / filename, frames(), spec.fps, check, codecs=("VP80", "VP90"))
-        elif spec.kind == TURNTABLE:
-            # The globe's turn is long and may be large: written as it arrives.
+        elif spec.kind in STREAMED:
+            # The globe's turn and a war are long and may be large: written as they arrive.
             clear = spec.options["background"] == "transparent"
             encode = encode_webp_stream if spec.format == "webp" else encode_gif_stream
             codec = spec.format
@@ -771,7 +804,7 @@ def run_animation(handle, spec):
     # A spinning globe's queue closes before the job says it has ended, so
     # the page's next frame is refused rather than taken by a finished job.
     def settle():
-        if spec.kind == TURNTABLE:
+        if spec.kind in STREAMED:
             close_frames(spec.animation_id)
 
     try:

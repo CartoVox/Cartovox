@@ -306,6 +306,7 @@ LOGIC = frozenset({
     "test_campaign_table_flow.py",
     "test_campaign_templates_flow.py",
     "test_campaign_territory_flow.py",
+    "test_campaign_war_flow.py",
     "test_candidate_choice_flow.py",
     "test_candidate_interaction_flow.py",
     "test_candidate_native_comparison.py",

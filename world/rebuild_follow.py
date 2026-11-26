@@ -231,7 +231,7 @@ def _follow_chronicle(data: Dict[str, Any], anchors: Anchors) -> _Tally:
 
 
 def _follow_campaigns(data: Dict[str, Any], anchors: Anchors) -> _Tally:
-    """Journeys, circled regions, tokens and their trails, quests, arrows.
+    """Journeys, circled regions, tokens and their trails, quests, arrows, wars.
 
     Drawn territory is an outline, left as drawn (see :func:`_follow_chronicle`).
     """
@@ -256,7 +256,30 @@ def _follow_campaigns(data: Dict[str, Any], anchors: Anchors) -> _Tally:
         for operation in campaign.get("operations") or []:
             if isinstance(operation, dict):
                 _follow_vertices(operation.get("coordinates"), anchors, tally)
+        for war in campaign.get("wars") or []:
+            if isinstance(war, dict):
+                _follow_war(war, anchors, tally)
     return tally
+
+
+def _follow_war(war: Dict[str, Any], anchors: Anchors, tally: _Tally) -> None:
+    """A war's dated places, sieges, supply ends, frontlines and blockades
+    (world/campaign_war.py). Its territory is an outline, left as drawn."""
+    for unit in war.get("units") or []:
+        for frame in (unit.get("keyframes") or []) if isinstance(unit, dict) else []:
+            if isinstance(frame, dict):
+                _follow_latlon(frame, anchors, tally)
+    for shape in war.get("shapes") or []:
+        if not isinstance(shape, dict):
+            continue
+        for key in ("place", "from", "to"):
+            if isinstance(shape.get(key), dict):
+                _follow_latlon(shape[key], anchors, tally)
+        if shape.get("kind") == "blockade":
+            _follow_vertices(shape.get("points"), anchors, tally)
+        for version in shape.get("versions") or []:
+            if isinstance(version, dict):
+                _follow_vertices(version.get("points"), anchors, tally)
 
 
 def _follow_hotspots(data: Dict[str, Any], anchors: Anchors) -> _Tally:

@@ -234,6 +234,7 @@ SERVICE_OWNER_RULES = (
     ("/geologic-histor", "world.geologic_history"),
     ("/travel/", "world.travel"),
     ("/campaign-battle", "world.battle_sim"),
+    ("/campaign-war", "world.campaign_war"),
     ("/campaigns/invite", "world.campaign_invite"),
     ("/campaigns", "world.campaign"),
     ("/hotspots", "world.world_hotspots"),
@@ -473,7 +474,7 @@ RENDER_PREVIEW_READ_SUFFIXES = ("/render-studio/preview", "/render-studio/previe
 
 READ_COMPUTE_SUFFIXES = (
     *RENDER_PREVIEW_READ_SUFFIXES,
-    "/campaign-battle", "/climate-compare", "/coast-lab/try", "/erosion-lab/preview", "/city-names",
+    "/campaign-battle", "/campaign-war", "/climate-compare", "/coast-lab/try", "/erosion-lab/preview", "/city-names",
     "/feature-civilization-operation", "/feature-class-operation",
     "/feature-fantasy-operation", "/feature-realm-operation",
     "/feature-route-operation", "/feature-terrain-operation",

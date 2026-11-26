@@ -574,6 +574,32 @@ def post_campaign_battle(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc, str(exc)), 400)
 
 
+def post_campaign_war(_world_id: str, world_dir: str, body: Body,
+                      _context: Context) -> JsonResponse:
+    """A campaign's war read for playing (world/campaign_war.py plan): its
+    units' routed legs, warnings, battles, ticker and dates. The war is the
+    one sent (a draft being edited) or a saved one by ``war_id``."""
+    from world.campaign import _find, load_campaigns
+    from world.campaign_war import plan
+    from world.ui_text import error_body
+
+    try:
+        data = load_campaigns(world_dir)
+        campaign = _find(data, str(body.get("campaign_id") or data.get("active_id") or ""))
+        war = body.get("war")
+        if not isinstance(war, dict):
+            war = next((row for row in campaign.get("wars") or [] if row["id"] == str(body.get("war_id") or "")), None)
+            if war is None:
+                raise KeyError(Text("War not found"))
+        return JsonResponse(plan(world_dir, campaign, war))
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc, str(exc)), 404)
+    except KeyError as exc:
+        return JsonResponse(error_body(exc, error_text(exc)), 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc, str(exc)), 400)
+
+
 def post_nation_brief_check(_world_id: str, world_dir: str, body: Body,
                             _context: Context) -> JsonResponse:
     from world.names import installed_tongues
@@ -1670,6 +1696,8 @@ WORLD_ACTION_ROUTES = (
                  "weather-year/route", post_weather_route),
     _world_route("/api/worlds/{world_id}/campaign-battle",
                  "campaign-battle", post_campaign_battle),
+    _world_route("/api/worlds/{world_id}/campaign-war",
+                 "campaign-war", post_campaign_war),
     _world_route("/api/worlds/{world_id}/campaigns/region-table",
                  "campaigns/region-table", post_campaign_region_table),
     _world_route("/api/worlds/{world_id}/nation-brief/check",

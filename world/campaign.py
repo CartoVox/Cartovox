@@ -18,6 +18,7 @@ from . import annotations as anno
 from . import campaign_battles
 from . import campaign_board
 from . import campaign_fog
+from . import campaign_war
 from . import discovery
 from .manifest import atomic_write_json, read_json
 from .ui_text import messages
@@ -96,6 +97,8 @@ def _new_campaign(name: str = "First campaign") -> Dict[str, Any]:
         "board": campaign_board.empty(),
         # Battles fought with the simulator and kept (world/campaign_battles.py).
         "battles": [],
+        # Wars told on the map by the war animator (world/campaign_war.py).
+        "wars": [],
         # The living world's news the game master has told the players
         # (world/living_world.py); everything else it reads is never saved.
         "living": {"revealed": []},
@@ -161,6 +164,8 @@ def _normalise_campaign(value: Mapping[str, Any]) -> Dict[str, Any]:
         value.get("territory"), _normalise_territory, MAX_TERRITORY)
     campaign["board"] = campaign_board.clean(value.get("board"))
     campaign["battles"] = campaign_battles.clean(value.get("battles"))
+    # The war animator's wars (world/campaign_war.py).
+    campaign["wars"] = campaign_war.clean(value.get("wars"))
     from .living_world import clean_living
     campaign["living"] = clean_living(value.get("living"))
     campaign["player_notes"] = anno.normalise_children(
@@ -1077,6 +1082,7 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
             # the battle commands, which check their revisions.
             updates.pop("board", None)
             updates.pop("battles", None)
+            updates.pop("wars", None)
             if 'tokens' in updates:
                 old_tokens = {row['id']: row for row in campaign['tokens']}
                 rows = updates['tokens'] if isinstance(updates['tokens'], list) else []
@@ -1347,6 +1353,10 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
                                    command.get("revision"))
         elif action == "delete_battle":
             campaign_battles.delete(campaign, command.get("battle_id"), command.get("revision"))
+        elif action == "save_war":
+            report = {"war_id": campaign_war.save(campaign, command.get("war"))["id"]}
+        elif action == "delete_war":
+            campaign_war.delete(campaign, command.get("war_id"))
         elif action == "capture_snapshot":
             snapshot = discovery.capture(campaign,
                                          command.get("label") or "",
@@ -1395,6 +1405,8 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
         result["template"] = report["template"]
     elif report is not None and "battle_id" in report:
         result["battle_id"] = report["battle_id"]
+    elif report is not None and "war_id" in report:
+        result["war_id"] = report["war_id"]
     elif report is not None and ("ticked" in report or "since" in report):
         if "ticked" in report:
             result["clocks_ticked"] = report["ticked"]

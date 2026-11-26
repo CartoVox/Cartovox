@@ -402,7 +402,7 @@ CAMPAIGN_READS = frozenset({
     "campaigns/since", "campaigns/snapshot-diff", "campaigns/starters", "campaigns/today",
 })
 CAMPAIGN_MUTATIONS = frozenset({"campaigns", "campaigns/invite"})
-CAMPAIGN_ACTIONS = frozenset({"campaign-battle", "campaigns/region-table"})
+CAMPAIGN_ACTIONS = frozenset({"campaign-battle", "campaign-war", "campaigns/region-table"})
 CAMPAIGN_EXPORTS = frozenset({"export/campaign-board", "export/session-sheet",
                               "export/player-handout", "export/player-vault",
                               "export/player-atlas", "export/interactive"})

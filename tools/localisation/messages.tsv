@@ -31386,3 +31386,89 @@ Dynasty poster exported.	Dynastie-Poster exportiert.	Affiche dynastique exporté
 New member	Neues Mitglied	Nouveau membre	Nuevo miembro	Novo membro	Nowy członek
 Choose SVG or PDF.	Wähle SVG oder PDF.	Choisissez SVG ou PDF.	Elige SVG o PDF.	Escolha SVG ou PDF.	Wybierz SVG lub PDF.
 Dynasty succession in prose	Dynastie-Erbfolge im Text	Succession dynastique dans le texte	Sucesión dinástica en la prosa	Sucessão dinástica na prosa	Sukcesja dynastyczna w tekście
+The war could not be read.	Der Krieg konnte nicht gelesen werden.	La guerre n’a pas pu être lue.	No se pudo leer la guerra.	Não foi possível ler a guerra.	Nie udało się odczytać wojny.
+Unnamed side	Unbenannte Seite	Camp sans nom	Bando sin nombre	Lado sem nome	Strona bez nazwy
+Untitled war	Krieg ohne Titel	Guerre sans titre	Guerra sin título	Guerra sem título	Wojna bez tytułu
+No wars yet	Noch keine Kriege	Aucune guerre pour l’instant	Aún no hay guerras	Ainda não há guerras	Brak wojen
+Realm of side {number}	Reich von Seite {number}	Royaume du camp {number}	Reino del bando {number}	Reino do lado {number}	Królestwo strony {number}
+Colour of side {number}	Farbe von Seite {number}	Couleur du camp {number}	Color del bando {number}	Cor do lado {number}	Kolor strony {number}
+drawn straight	gerade gezogen	tracé en ligne droite	trazado en línea recta	traçado em linha reta	narysowane prosto
+Too late: arrives on {date}	Zu spät: kommt am {date} an	Trop tard : arrive le {date}	Demasiado tarde: llega el {date}	Tarde demais: chega a {date}	Za późno: dociera {date}
+Arrives on {date}	Kommt am {date} an	Arrive le {date}	Llega el {date}	Chega a {date}	Dociera {date}
+Remove this dated place	Diesen datierten Ort entfernen	Retirer ce lieu daté	Quitar este lugar fechado	Remover este local datado	Usuń to datowane miejsce
+Unit name	Name der Einheit	Nom de l’unité	Nombre de la unidad	Nome da unidade	Nazwa jednostki
+Side of {name}	Seite von {name}	Camp de {name}	Bando de {name}	Lado de {name}	Strona: {name}
+Crew and marines	Besatzung und Seesoldaten	Équipage et fusiliers marins	Tripulación e infantería de marina	Tripulação e fuzileiros	Załoga i piechota morska
+Troops	Truppen	Troupes	Tropas	Tropas	Wojska
+No dated places yet.	Noch keine datierten Orte.	Aucun lieu daté pour l’instant.	Aún no hay lugares fechados.	Ainda não há locais datados.	Brak datowanych miejsc.
+Add a dated place on the map	Datierten Ort auf der Karte hinzufügen	Ajouter un lieu daté sur la carte	Añadir un lugar fechado en el mapa	Adicionar um local datado no mapa	Dodaj datowane miejsce na mapie
+No units yet. Add a saved regiment or fleet, or a new force.	Noch keine Einheiten. Füge ein gespeichertes Regiment oder eine Flotte hinzu, oder eine neue Streitmacht.	Aucune unité pour l’instant. Ajoutez un régiment ou une flotte enregistrés, ou une nouvelle force.	Aún no hay unidades. Añade un regimiento o una flota guardados, o una fuerza nueva.	Ainda não há unidades. Adicione um regimento ou uma frota guardados, ou uma força nova.	Brak jednostek. Dodaj zapisany pułk lub flotę albo nowe siły.
+No one	Niemand	Personne	Nadie	Ninguém	Nikt
+Redraw	Neu zeichnen	Redessiner	Volver a dibujar	Redesenhar	Narysuj ponownie
+Remove this dated line	Diese datierte Linie entfernen	Retirer cette ligne datée	Quitar esta línea fechada	Remover esta linha datada	Usuń tę datowaną linię
+Draw the line on another day	Linie an einem anderen Tag zeichnen	Tracer la ligne un autre jour	Dibujar la línea otro día	Desenhar a linha noutro dia	Narysuj linię innego dnia
+Until day	Bis Tag	Jusqu’au jour	Hasta el día	Até ao dia	Do dnia
+Way of travel	Art der Reise	Moyen de transport	Forma de viajar	Meio de viagem	Sposób podróży
+By road	Über Land	Par la route	Por camino	Por estrada	Drogą lądową
+By sea	Über See	Par la mer	Por mar	Por mar	Drogą morską
+Remove this shape	Diese Form entfernen	Retirer cette forme	Quitar esta forma	Remover esta forma	Usuń ten kształt
+No shapes yet.	Noch keine Formen.	Aucune forme pour l’instant.	Aún no hay formas.	Ainda não há formas.	Brak kształtów.
+No battles kept yet. Fight one in the Battle simulator and keep it in the log.	Noch keine Schlachten aufbewahrt. Schlage eine im Schlachtsimulator und bewahre sie im Protokoll auf.	Aucune bataille conservée. Livrez-en une dans le simulateur de bataille et gardez-la dans le journal.	Aún no hay batallas guardadas. Libra una en el simulador de batallas y guárdala en el registro.	Ainda não há batalhas guardadas. Trave uma no simulador de batalhas e guarde-a no registo.	Brak zachowanych bitew. Stocz jedną w symulatorze bitew i zachowaj ją w dzienniku.
+Export the war	Krieg exportieren	Exporter la guerre	Exportar la guerra	Exportar a guerra	Eksportuj wojnę
+Start a war, give it its sides, then place its units on the map on the days they stand there.	Beginne einen Krieg, gib ihm seine Seiten und setze dann seine Einheiten an den Tagen auf die Karte, an denen sie dort stehen.	Commencez une guerre, donnez-lui ses camps, puis placez ses unités sur la carte aux jours où elles s’y trouvent.	Empieza una guerra, dale sus bandos y luego coloca sus unidades en el mapa los días en que están allí.	Comece uma guerra, dê-lhe os seus lados e depois coloque as suas unidades no mapa nos dias em que lá estão.	Rozpocznij wojnę, nadaj jej strony, a potem umieść jej jednostki na mapie w dniach, w których tam stoją.
+Open the export with a title card	Export mit einer Titelkarte beginnen	Ouvrir l’export par un carton de titre	Abrir la exportación con un rótulo de título	Abrir a exportação com um cartão de título	Zacznij eksport od planszy tytułowej
+Units	Einheiten	Unités	Unidades	Unidades	Jednostki
+New army	Neue Armee	Nouvelle armée	Nuevo ejército	Novo exército	Nowa armia
+New fleet	Neue Flotte	Nouvelle flotte	Nueva flota	Nova frota	Nowa flota
+Shapes over time	Formen im Lauf der Zeit	Formes au fil du temps	Formas a lo largo del tiempo	Formas ao longo do tempo	Kształty w czasie
+Warnings	Warnungen	Avertissements	Avisos	Avisos	Ostrzeżenia
+A frontline needs at least two points.	Eine Frontlinie braucht mindestens zwei Punkte.	Une ligne de front a besoin d’au moins deux points.	Una línea del frente necesita al menos dos puntos.	Uma linha da frente precisa de pelo menos dois pontos.	Linia frontu potrzebuje co najmniej dwóch punktów.
+Territory needs at least three points.	Ein Gebiet braucht mindestens drei Punkte.	Un territoire a besoin d’au moins trois points.	Un territorio necesita al menos tres puntos.	Um território precisa de pelo menos três pontos.	Terytorium potrzebuje co najmniej trzech punktów.
+Drawn.	Gezeichnet.	Tracé.	Dibujado.	Desenhado.	Narysowano.
+{unit} stands at {place}.	{unit} steht in {place}.	{unit} se tient à {place}.	{unit} está en {place}.	{unit} está em {place}.	{unit} stoi w {place}.
+{unit} stands in open country.	{unit} steht im offenen Land.	{unit} se tient en rase campagne.	{unit} está en campo abierto.	{unit} está em campo aberto.	{unit} stoi w otwartym terenie.
+Click a settlement to besiege it.	Klicke auf eine Siedlung, um sie zu belagern.	Cliquez sur un établissement pour l’assiéger.	Haz clic en un asentamiento para sitiarlo.	Clique num povoado para o cercar.	Kliknij osadę, aby ją oblegać.
+Siege of {place} drawn.	Belagerung von {place} gezeichnet.	Siège de {place} tracé.	Asedio de {place} dibujado.	Cerco de {place} desenhado.	Narysowano oblężenie {place}.
+The war map could not draw this frame.	Die Kriegskarte konnte dieses Bild nicht zeichnen.	La carte de guerre n’a pas pu dessiner cette image.	El mapa de la guerra no pudo dibujar este fotograma.	O mapa da guerra não conseguiu desenhar este fotograma.	Mapa wojny nie mogła narysować tej klatki.
+War animator	Kriegsanimator	Animateur de guerre	Animador de guerras	Animador de guerras	Animator wojen
+Delete “{war}”?	„{war}“ löschen?	Supprimer « {war} » ?	¿Eliminar «{war}»?	Eliminar «{war}»?	Usunąć „{war}”?
+The war leaves this campaign. Its battles stay in the battle log.	Der Krieg verlässt diese Kampagne. Seine Schlachten bleiben im Schlachtprotokoll.	La guerre quitte cette campagne. Ses batailles restent dans le journal des batailles.	La guerra sale de esta campaña. Sus batallas siguen en el registro de batallas.	A guerra sai desta campanha. As suas batalhas ficam no registo de batalhas.	Wojna znika z tej kampanii. Jej bitwy zostają w dzienniku bitew.
+War deleted.	Krieg gelöscht.	Guerre supprimée.	Guerra eliminada.	Guerra eliminada.	Wojna usunięta.
+Drawing cancelled.	Zeichnen abgebrochen.	Tracé annulé.	Dibujo cancelado.	Desenho cancelado.	Rysowanie anulowane.
+{count} days a second	{count} Tage pro Sekunde	{count} jours par seconde	{count} días por segundo	{count} dias por segundo	{count} dni na sekundę
+Frontline	Frontlinie	Ligne de front	Línea del frente	Linha da frente	Linia frontu
+Siege	Belagerung	Siège	Asedio	Cerco	Oblężenie
+Blockade	Blockade	Blocus	Bloqueo	Bloqueio	Blokada
+MP4 video, 1080p	MP4-Video, 1080p	Vidéo MP4, 1080p	Vídeo MP4, 1080p	Vídeo MP4, 1080p	Wideo MP4, 1080p
+WebM video, 1080p	WebM-Video, 1080p	Vidéo WebM, 1080p	Vídeo WebM, 1080p	Vídeo WebM, 1080p	Wideo WebM, 1080p
+GIF, 720p	GIF, 720p	GIF, 720p	GIF, 720p	GIF, 720p	GIF, 720p
+Click the map where the unit stands on that day. A click near a town stands it there.	Klicke auf die Karte, wo die Einheit an diesem Tag steht. Ein Klick nahe einer Stadt stellt sie dort auf.	Cliquez sur la carte là où l’unité se trouve ce jour-là. Un clic près d’une ville l’y place.	Haz clic en el mapa donde está la unidad ese día. Un clic cerca de una ciudad la coloca allí.	Clique no mapa onde a unidade está nesse dia. Um clique perto de uma cidade coloca-a lá.	Kliknij mapę tam, gdzie jednostka stoi tego dnia. Kliknięcie obok miasta stawia ją w nim.
+Click the besieged settlement.	Klicke auf die belagerte Siedlung.	Cliquez sur l’établissement assiégé.	Haz clic en el asentamiento sitiado.	Clique no povoado cercado.	Kliknij oblężoną osadę.
+Click where the supply line starts, then where it ends.	Klicke, wo die Nachschublinie beginnt, dann, wo sie endet.	Cliquez là où la ligne de ravitaillement commence, puis là où elle finit.	Haz clic donde empieza la línea de suministro y luego donde termina.	Clique onde a linha de abastecimento começa e depois onde acaba.	Kliknij, gdzie linia zaopatrzenia się zaczyna, a potem gdzie się kończy.
+Click one shore of the strait or port, then the other.	Klicke auf ein Ufer der Meerenge oder des Hafens, dann auf das andere.	Cliquez sur une rive du détroit ou du port, puis sur l’autre.	Haz clic en una orilla del estrecho o del puerto y luego en la otra.	Clique numa margem do estreito ou do porto e depois na outra.	Kliknij jeden brzeg cieśniny lub portu, a potem drugi.
+Click along the front, then Finish.	Klicke entlang der Front, dann auf Fertig.	Cliquez le long du front, puis sur Terminer.	Haz clic a lo largo del frente y luego en Terminar.	Clique ao longo da frente e depois em Concluir.	Klikaj wzdłuż frontu, a potem Zakończ.
+Click round the land that changes hands, then Finish.	Klicke rund um das Land, das den Besitzer wechselt, dann auf Fertig.	Cliquez autour des terres qui changent de mains, puis sur Terminer.	Haz clic alrededor de la tierra que cambia de manos y luego en Terminar.	Clique à volta da terra que muda de mãos e depois em Concluir.	Klikaj wokół ziemi, która zmienia właściciela, a potem Zakończ.
+{count}M	{count} Mio.	{count} M	{count} M	{count} mi	{count} mln
+{count}k	{count} Tsd.	{count} k	{count} mil	{count} mil	{count} tys.
+Siege of {place}	Belagerung von {place}	Siège de {place}	Asedio de {place}	Cerco de {place}	Oblężenie {place}
+Day {day} of the siege	Tag {day} der Belagerung	Jour {day} du siège	Día {day} del asedio	Dia {day} do cerco	Dzień {day} oblężenia
+Troop strength	Truppenstärke	Effectifs	Efectivos	Efetivos	Liczebność wojsk
+Tell a war on the map	Erzähle einen Krieg auf der Karte	Raconter une guerre sur la carte	Contar una guerra en el mapa	Contar uma guerra no mapa	Opowiedz wojnę na mapie
+New war	Neuer Krieg	Nouvelle guerre	Nueva guerra	Nova guerra	Nowa wojna
+Delete war	Krieg löschen	Supprimer la guerre	Eliminar la guerra	Eliminar a guerra	Usuń wojnę
+Close War animator	Kriegsanimator schließen	Fermer l’animateur de guerre	Cerrar el animador de guerras	Fechar o animador de guerras	Zamknij animator wojen
+The war on the map	Der Krieg auf der Karte	La guerre sur la carte	La guerra en el mapa	A guerra no mapa	Wojna na mapie
+Day of the war	Tag des Krieges	Jour de la guerre	Día de la guerra	Dia da guerra	Dzień wojny
+Playing speed	Wiedergabetempo	Vitesse de lecture	Velocidad de reproducción	Velocidade de reprodução	Prędkość odtwarzania
+Tell a war on the map, play it and export it as a video	Erzähle einen Krieg auf der Karte, spiele ihn ab und exportiere ihn als Video	Racontez une guerre sur la carte, lisez-la et exportez-la en vidéo	Cuenta una guerra en el mapa, reprodúcela y expórtala como vídeo	Conte uma guerra no mapa, reproduza-a e exporte-a como vídeo	Opowiedz wojnę na mapie, odtwórz ją i wyeksportuj jako wideo
+A campaign holds up to {count} wars; remove one first.	Eine Kampagne fasst bis zu {count} Kriege; entferne zuerst einen.	Une campagne contient jusqu’à {count} guerres ; retirez-en une d’abord.	Una campaña admite hasta {count} guerras; quita una primero.	Uma campanha admite até {count} guerras; remova uma primeiro.	Kampania mieści do {count} wojen; najpierw usuń jedną.
+its next place	seinen nächsten Ort	son lieu suivant	su siguiente lugar	o seu local seguinte	swojego następnego miejsca
+No road or sea lane joins {from_place} and {to_place} for {unit}; it is drawn straight across.	Keine Straße und kein Seeweg verbindet {from_place} und {to_place} für {unit}; der Weg wird gerade gezogen.	Aucune route ni voie maritime ne relie {from_place} et {to_place} pour {unit} ; le trajet est tracé en ligne droite.	Ningún camino ni ruta marítima une {from_place} y {to_place} para {unit}; se traza en línea recta.	Nenhuma estrada nem rota marítima liga {from_place} e {to_place} para {unit}; é traçado em linha reta.	Żadna droga ani szlak morski nie łączy {from_place} i {to_place} dla {unit}; trasa jest narysowana prosto.
+its last place	seinem letzten Ort	son dernier lieu	su último lugar	o seu último local	swojego ostatniego miejsca
+{unit} cannot reach {place} by {due}: the way takes {days} days, so it arrives on {arrival}.	{unit} kann {place} nicht bis {due} erreichen: Der Weg dauert {days} Tage, also kommt die Einheit am {arrival} an.	{unit} ne peut pas atteindre {place} d’ici le {due} : le trajet prend {days} jours, l’unité arrive donc le {arrival}.	{unit} no puede llegar a {place} para el {due}: el camino lleva {days} días, así que llega el {arrival}.	{unit} não consegue chegar a {place} até {due}: o caminho leva {days} dias, por isso chega a {arrival}.	{unit} nie dotrze do {place} do {due}: droga zajmuje {days} dni, więc dociera {arrival}.
+A battle in this war is no longer in the battle log.	Eine Schlacht dieses Krieges steht nicht mehr im Schlachtprotokoll.	Une bataille de cette guerre n’est plus dans le journal des batailles.	Una batalla de esta guerra ya no está en el registro de batallas.	Uma batalha desta guerra já não está no registo de batalhas.	Jednej z bitew tej wojny nie ma już w dzienniku bitew.
+{unit} fights for no side of this war.	{unit} kämpft für keine Seite dieses Krieges.	{unit} ne combat pour aucun camp de cette guerre.	{unit} no lucha por ningún bando de esta guerra.	{unit} não combate por nenhum lado desta guerra.	{unit} nie walczy po żadnej stronie tej wojny.
+{unit} has no dated place yet, so it is not on the map.	{unit} hat noch keinen datierten Ort und steht deshalb nicht auf der Karte.	{unit} n’a pas encore de lieu daté et n’est donc pas sur la carte.	{unit} aún no tiene lugar fechado, así que no está en el mapa.	{unit} ainda não tem local datado, por isso não está no mapa.	{unit} nie ma jeszcze datowanego miejsca, więc nie ma jej na mapie.
+Choose {rates} frames per second.	Wähle {rates} Bilder pro Sekunde.	Choisissez {rates} images par seconde.	Elige {rates} fotogramas por segundo.	Escolha {rates} fotogramas por segundo.	Wybierz {rates} klatek na sekundę.
+Waiting for the war map's frames	Warte auf die Bilder der Kriegskarte	En attente des images de la carte de guerre	Esperando los fotogramas del mapa de la guerra	À espera dos fotogramas do mapa da guerra	Oczekiwanie na klatki mapy wojny
+War not found	Krieg nicht gefunden	Guerre introuvable	Guerra no encontrada	Guerra não encontrada	Nie znaleziono wojny
