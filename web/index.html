@@ -9884,12 +9884,53 @@
           </div>
           <details id="hexcrawl-key" class="atlas-pdf-fields">
             <summary data-i18n="Hex key: your notes on a hex">Hex key: your notes on a hex</summary>
-            <p class="side-note" data-i18n="The sheet's key.md lists every hex with your notes and what the world puts there; key-players.md leaves out the keys marked GM only. Notes also go with the Foundry and Atlas hex notes.">The sheet's key.md lists every hex with your notes and what the world puts there; key-players.md leaves out the keys marked GM only. Notes also go with the Foundry and Atlas hex notes.</p>
+            <p class="side-note" data-i18n="Click a hex on the preview above (or type its number) to stamp a point-of-interest icon, override its terrain or colour, or write GM notes. Saved with the world without rebuilding, and included in exports and the printable hex key.">Click a hex on the preview above (or type its number) to stamp a point-of-interest icon, override its terrain or colour, or write GM notes. Saved with the world without rebuilding, and included in exports and the printable hex key.</p>
+            <label class="check-row"><input id="hexcrawl-click-stamp" type="checkbox"> <span data-i18n="Click preview hex to apply stamp and overrides">Click preview hex to apply stamp and overrides</span></label>
             <label><span data-i18n="Hex number">Hex number</span><input id="hexcrawl-key-hex" maxlength="12" placeholder="0712" autocomplete="off"></label>
+            <label><span data-i18n="POI icon">POI icon</span>
+              <select id="hexcrawl-key-poi">
+                <option value="" data-i18n="None">None</option>
+                <option value="ruin" data-i18n="Ruin">Ruin</option>
+                <option value="tower" data-i18n="Tower">Tower</option>
+                <option value="lair" data-i18n="Lair">Lair</option>
+                <option value="camp" data-i18n="Camp">Camp</option>
+                <option value="shrine" data-i18n="Shrine">Shrine</option>
+                <option value="hazard" data-i18n="Hazard">Hazard</option>
+              </select>
+            </label>
+            <label><span data-i18n="Terrain override">Terrain override</span>
+              <select id="hexcrawl-key-terrain">
+                <option value="" data-i18n="World terrain">World terrain</option>
+                <option value="grassland" data-i18n="Grassland">Grassland</option>
+                <option value="steppe" data-i18n="Steppe">Steppe</option>
+                <option value="farmland" data-i18n="Farmland">Farmland</option>
+                <option value="forest" data-i18n="Forest">Forest</option>
+                <option value="taiga" data-i18n="Taiga">Taiga</option>
+                <option value="jungle" data-i18n="Jungle">Jungle</option>
+                <option value="hills" data-i18n="Hills">Hills</option>
+                <option value="mountains" data-i18n="Mountains">Mountains</option>
+                <option value="snow" data-i18n="Snow">Snow</option>
+                <option value="tundra" data-i18n="Tundra">Tundra</option>
+                <option value="desert" data-i18n="Desert">Desert</option>
+                <option value="badlands" data-i18n="Badlands">Badlands</option>
+                <option value="swamp" data-i18n="Swamp">Swamp</option>
+                <option value="marsh" data-i18n="Marsh">Marsh</option>
+                <option value="lake" data-i18n="Lake">Lake</option>
+                <option value="sea" data-i18n="Sea">Sea</option>
+              </select>
+            </label>
+            <div class="hexmap-colour-row">
+              <label class="check-row"><input id="hexcrawl-key-colour-on" type="checkbox"> <span data-i18n="Override hex colour">Override hex colour</span></label>
+              <input id="hexcrawl-key-colour" type="color" value="#8fa858" disabled aria-label="Hex colour override" data-i18n-attrs="aria-label">
+            </div>
             <label><span data-i18n="Title">Title</span><input id="hexcrawl-key-title" maxlength="120"></label>
             <label><span data-i18n="Notes">Notes</span><textarea id="hexcrawl-key-notes" rows="3" maxlength="8000"></textarea></label>
             <label class="check-row"><input id="hexcrawl-key-gm" type="checkbox"> <span data-i18n="GM only">GM only</span></label>
-            <button type="button" id="btn-hexcrawl-key-save" class="btn btn-secondary btn-sm" data-i18n="Save the hex's key">Save the hex's key</button>
+            <div class="hexmap-toggles">
+              <button type="button" id="btn-hexcrawl-key-save" class="btn btn-secondary btn-sm" data-i18n="Save the hex's key">Save the hex's key</button>
+              <button type="button" id="btn-hexcrawl-key-undo" class="btn btn-ghost btn-sm" disabled data-i18n="Undo">Undo</button>
+              <button type="button" id="btn-hexcrawl-key-clear" class="text-btn" data-i18n="Clear hex">Clear hex</button>
+            </div>
             <div class="hexmap-toggles">
               <button type="button" id="btn-hexcrawl-key-pdf" class="btn btn-ghost btn-sm" data-i18n="Print the key booklet (PDF)">Print the key booklet (PDF)</button>
               <button type="button" id="btn-hexcrawl-key-players-pdf" class="btn btn-ghost btn-sm" data-i18n="Print the players' booklet (PDF)">Print the players' booklet (PDF)</button>

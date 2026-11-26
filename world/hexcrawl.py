@@ -352,7 +352,8 @@ def build(world_dir: str, size_km: float, bounds: Any = None, *, refined: Option
         frame_lon = lon if plane and not plane.wraps else (lon + 180) % 360 - 180
         hexes.append({"hex": label(column, row, digits, numbering), "column": column + 1, "row": row + 1,
                       "latitude": round(lat, 4), "longitude": round(frame_lon, 4),
-                      **sample(rr, cc), "settlements": places.get((column, row), [])})
+                      **sample(rr, cc), "settlements": places.get((column, row), []),
+                      "poi": "", "colour": ""})
     return {"size_km": float(size_km), "radius_km": radius, "region": shape["region"], "grid": grid,
             "numbering": numbering,
             **({"sheet_km": sheet_km, "wraps": plane.wraps} if plane else {}),
@@ -403,8 +404,40 @@ def _outline(column: int, row: int, grid: str, radius: float) -> Tuple[float, fl
                             f"{cy + radius * math.sin(math.radians(60 * k + angle)):.1f}" for k in range(6))
 
 
+def _svg_poi(kind: str, cx: float, cy: float) -> str:
+    """Crisp SVG symbol for a stamped hex POI."""
+    ink = "#2a231b"
+    if kind == "ruin":
+        return (f'<g data-poi="ruin" stroke="{ink}" stroke-width="1.2" fill="#e8dec6">'
+                f'<rect x="{cx - 6:.1f}" y="{cy - 4:.1f}" width="3" height="9"/>'
+                f'<rect x="{cx + 3:.1f}" y="{cy - 1:.1f}" width="3" height="6"/>'
+                f'<path d="M{cx - 6:.1f},{cy - 4:.1f} L{cx + 2:.1f},{cy - 6:.1f} L{cx + 2:.1f},{cy - 3:.1f} L{cx - 6:.1f},{cy - 1:.1f} Z"/></g>')
+    if kind == "tower":
+        return (f'<g data-poi="tower" stroke="{ink}" stroke-width="1.2">'
+                f'<rect x="{cx - 3.5:.1f}" y="{cy - 4:.1f}" width="7" height="10" fill="#e8dec6"/>'
+                f'<polygon points="{cx - 5:.1f},{cy - 4:.1f} {cx:.1f},{cy - 10:.1f} {cx + 5:.1f},{cy - 4:.1f}" fill="#a84836"/></g>')
+    if kind == "lair":
+        return (f'<g data-poi="lair" stroke="{ink}" stroke-width="1.2">'
+                f'<path d="M{cx - 8:.1f},{cy + 5:.1f} Q{cx:.1f},{cy - 9:.1f} {cx + 8:.1f},{cy + 5:.1f} Z" fill="#8d8272"/>'
+                f'<path d="M{cx - 4:.1f},{cy + 5:.1f} Q{cx:.1f},{cy - 3:.1f} {cx + 4:.1f},{cy + 5:.1f} Z" fill="#221c16"/></g>')
+    if kind == "camp":
+        return (f'<g data-poi="camp" stroke="{ink}" stroke-width="1.2">'
+                f'<polygon points="{cx - 7:.1f},{cy + 5:.1f} {cx:.1f},{cy - 6:.1f} {cx + 7:.1f},{cy + 5:.1f}" fill="#e6cfa0"/>'
+                f'<line x1="{cx:.1f}" y1="{cy - 6:.1f}" x2="{cx:.1f}" y2="{cy + 5:.1f}"/></g>')
+    if kind == "shrine":
+        return (f'<g data-poi="shrine" stroke="{ink}" stroke-width="1.2">'
+                f'<polygon points="{cx - 3:.1f},{cy + 6:.1f} {cx - 2:.1f},{cy - 6:.1f} {cx:.1f},{cy - 9:.1f} {cx + 2:.1f},{cy - 6:.1f} {cx + 3:.1f},{cy + 6:.1f}" fill="#efe6cf"/>'
+                f'<circle cx="{cx:.1f}" cy="{cy - 2:.1f}" r="1.8" fill="#d49b38" stroke="none"/></g>')
+    if kind == "hazard":
+        return (f'<g data-poi="hazard" stroke="{ink}" stroke-width="1.2">'
+                f'<polygon points="{cx:.1f},{cy - 8:.1f} {cx + 7.5:.1f},{cy + 5.5:.1f} {cx - 7.5:.1f},{cy + 5.5:.1f}" fill="#d64933"/>'
+                f'<line x1="{cx:.1f}" y1="{cy - 3.5:.1f}" x2="{cx:.1f}" y2="{cy + 1.5:.1f}" stroke="#fff" stroke-width="1.6"/>'
+                f'<circle cx="{cx:.1f}" cy="{cy + 3.5:.1f}" r="1" fill="#fff" stroke="none"/></g>')
+    return ""
+
+
 def svg(sheet: Dict[str, Any]) -> str:
-    """The hex sheet: coloured by terrain, numbered, with settlements marked."""
+    """The hex sheet: coloured by terrain (or author override), numbered, with settlements and POIs marked."""
     radius = 30.0
     width_unit = SQRT3 * radius
     grid = sheet.get("grid", "pointy")
@@ -412,9 +445,15 @@ def svg(sheet: Dict[str, Any]) -> str:
     for cell in sheet["hexes"]:
         column, row = cell["column"] - 1, cell["row"] - 1
         cx, cy, points = _outline(column, row, grid, radius)
-        parts.append(f'<polygon points="{points}" fill="{_colour(cell["terrain"], cell["land_share"])}" '
-                     f'stroke="#3d372c" stroke-width="0.8"><title>{_escape(cell["hex"])} · {_escape(cell["terrain"])}'
-                     f'{" · " + _escape(", ".join(cell["settlements"])) if cell["settlements"] else ""}</title></polygon>')
+        fill = cell.get("colour") or _colour(cell["terrain"], cell["land_share"])
+        poi = cell.get("poi") or ""
+        title_bits = [cell["hex"], cell["terrain"]]
+        if poi:
+            title_bits.append(poi)
+        if cell["settlements"]:
+            title_bits.append(", ".join(cell["settlements"]))
+        parts.append(f'<polygon points="{points}" fill="{_escape(fill)}" '
+                     f'stroke="#3d372c" stroke-width="0.8"><title>{" · ".join(_escape(b) for b in title_bits if b)}</title></polygon>')
         parts.append(f'<text x="{cx:.1f}" y="{cy - radius * 0.55:.1f}" font-size="7" text-anchor="middle" '
                      f'fill="#2a251c">{cell["hex"]}</text>')
         if cell["river"]:
@@ -422,6 +461,8 @@ def svg(sheet: Dict[str, Any]) -> str:
                          f'stroke-width="1.6" fill="none"/>')
         if cell["settlements"]:
             parts.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="3.2" fill="#7a2620" stroke="#fff" stroke-width="1"/>')
+        if poi:
+            parts.append(_svg_poi(poi, cx + (7.0 if cell["settlements"] else 0.0), cy + 2.0))
     if grid == "square":
         total_w, total_h = width_unit * (sheet["columns"] + 1), width_unit * (sheet["rows"] + 1)
     elif grid == "flat":
@@ -439,7 +480,31 @@ def _escape(text: Any) -> str:
 
 #: Each hex's columns in the table, in order.
 COLUMNS = ("hex", "column", "row", "latitude", "longitude", "terrain", "land_share", "elevation_m",
-           "highest_m", "river", "lake", "coast", "realm", "settlements")
+           "highest_m", "river", "lake", "coast", "realm", "settlements", "poi", "colour")
+
+
+def apply_overrides(world_dir: str, sheet: Dict[str, Any], *, players: bool = False) -> Dict[str, Any]:
+    """Overlay saved per-hex POI stamps and terrain/colour overrides onto a sheet."""
+    from . import hex_key
+    try:
+        keys = hex_key.keys_for(world_dir, sheet)
+    except (OSError, ValueError):
+        keys = {}
+    for cell in sheet.get("hexes") or ():
+        cell.setdefault("poi", "")
+        cell.setdefault("colour", "")
+        row = keys.get(cell["hex"])
+        if not row or (players and row.get("gm_only")):
+            continue
+        if row.get("poi"):
+            cell["poi"] = row["poi"]
+        if row.get("terrain"):
+            terrain_key = row["terrain"]
+            cell["terrain"] = hex_key.TERRAIN_LABELS.get(terrain_key, terrain_key.capitalize())
+            cell["land_share"] = 0.0 if terrain_key in ("sea", "lake") else max(float(cell.get("land_share", 0.0)), 1.0)
+        if row.get("colour"):
+            cell["colour"] = row["colour"]
+    return sheet
 
 
 def child_sheet(world_dir: str, size_km: float, bounds: Any, project_id: str = "", *,
@@ -453,7 +518,8 @@ def child_sheet(world_dir: str, size_km: float, bounds: Any, project_id: str = "
     from .hex_map import Reading
 
     reading = Reading(world_dir, size_km, bounds, project_id=project_id, grid=grid, numbering=numbering)
-    sheet = {**reading.sheet, "hexes": [{key: cell[key] for key in COLUMNS} for cell in reading.sheet["hexes"]]}
+    sheet = {**reading.sheet, "hexes": [{key: cell.get(key, "") for key in COLUMNS} for cell in reading.sheet["hexes"]]}
+    apply_overrides(world_dir, sheet)
     if project_id:
         sheet.update(child_map=str(reading.project.get("title") or ""),
                      read_from="refined child map" if reading.refined is not None else "world")
@@ -473,7 +539,8 @@ def _direct_sheet(world_dir: str, size_km: float, bounds: Any, project_id: str, 
         title = str(project.get("title") or "")
         sites = ((project.get("refinement") or {}).get("settlements") or {}) if refined is not None else None
     sheet = build(world_dir, size_km, bounds, refined=refined, sites=sites, grid=grid, numbering=numbering)
-    sheet["hexes"] = [{key: cell[key] for key in COLUMNS} for cell in sheet["hexes"]]
+    apply_overrides(world_dir, sheet)
+    sheet["hexes"] = [{key: cell.get(key, "") for key in COLUMNS} for cell in sheet["hexes"]]
     sheet["rivers_from"] = "cells"
     if project_id:
         sheet.update(child_map=title, read_from="refined child map" if refined is not None else "world")

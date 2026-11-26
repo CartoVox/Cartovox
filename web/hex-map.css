@@ -36,6 +36,13 @@
   max-height: 42vh;
   object-fit: contain;
   border: 1px solid var(--line);
+  cursor: crosshair;
+}
+.hexmap-colour-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 .hexmap-preview img[hidden] { display: none; }
 .hexmap-preview figcaption {

@@ -531,6 +531,11 @@ class Reading:
         self.land = np.zeros((self.rows, self.columns), dtype=bool)
         self.terrain = np.full((self.rows, self.columns), "", dtype=object)
         self.index = {}
+        from . import hex_key
+        try:
+            saved_keys = hex_key.keys_for(world_dir, sheet)
+        except (OSError, ValueError):
+            saved_keys = {}
         for i, cell in enumerate(cells):
             column, row = self.key(cell)
             present[row, column] = True
@@ -544,6 +549,18 @@ class Reading:
             key = by_name.get(cell["terrain"], "")
             cell["biome_key"] = key
             cell["kind"] = terrain_of(key, cell["land_share"], cell["highest_m"], cell["relief_m"])
+            override = saved_keys.get(cell["hex"])
+            if override and not (self.players and override.get("gm_only")):
+                if override.get("terrain"):
+                    cell["kind"] = override["terrain"]
+                    cell["terrain_override"] = override["terrain"]
+                    cell["terrain"] = hex_key.TERRAIN_LABELS.get(override["terrain"], override["terrain"].capitalize())
+                    cell["land_share"] = 0.0 if override["terrain"] in WATER else max(float(cell.get("land_share", 0.0)), 1.0)
+                cell["poi"] = override.get("poi", "")
+                cell["colour"] = override.get("colour", "")
+            else:
+                cell["poi"] = ""
+                cell["colour"] = ""
             # A lake is water on the hex map, whatever the land mask says.
             self.land[row, column] = cell["kind"] not in WATER
         self.present = present
@@ -677,7 +694,7 @@ class Reading:
             reach = FARM_REACH + (1 if place["kind"] in ("capital", "city") else 0)
             for key, i in self._within(column, row, reach):
                 cell = cells[i]
-                if cell["kind"] in FARMABLE and cell["farming"] >= FARM_POTENTIAL and key not in self.places:
+                if not cell.get("terrain_override") and cell["kind"] in FARMABLE and cell["farming"] >= FARM_POTENTIAL and key not in self.places:
                     cell["kind"] = "farmland"
 
     def _within(self, column: int, row: int, reach: int):
@@ -1580,6 +1597,69 @@ def _icon(kind: str, size: int, paint: Dict[str, Any]) -> Tuple[Image.Image, int
     return image, size // 2, int(round(foot / ss))
 
 
+def _poi_icon(kind: str, size: int, paint: Dict[str, Any]) -> Tuple[Image.Image, int, int]:
+    """An inked GM point-of-interest stamp (ruin, tower, lair, camp, shrine, hazard)."""
+    if kind == "tower":
+        return _icon("tower", size, paint)
+    ss = 4
+    s = size * ss
+    image = Image.new("RGBA", (s, int(s * 1.25)), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    ink = OUTLINE_INK + (255,)
+    stone = (232, 222, 198, 255)
+    shade = (164, 152, 132, 255)
+    accent = (182, 68, 48, 255)
+    gold = (224, 176, 68, 255)
+    line = max(1, int(s * 0.045))
+    foot = int(s * 1.16)
+    if kind == "ruin":
+        # Broken stone arch and two weathered columns.
+        draw.rectangle([s * 0.16, foot - s * 0.68, s * 0.34, foot], fill=stone, outline=ink, width=line)
+        draw.rectangle([s * 0.64, foot - s * 0.44, s * 0.82, foot], fill=stone, outline=ink, width=line)
+        draw.polygon([(s * 0.12, foot - s * 0.68), (s * 0.56, foot - s * 0.82),
+                      (s * 0.58, foot - s * 0.66), (s * 0.14, foot - s * 0.54)], fill=shade, outline=ink)
+        draw.line([(s * 0.12, foot - s * 0.68), (s * 0.56, foot - s * 0.82),
+                   (s * 0.58, foot - s * 0.66), (s * 0.14, foot - s * 0.54), (s * 0.12, foot - s * 0.68)],
+                  fill=ink, width=line)
+        draw.rectangle([s * 0.44, foot - s * 0.16, s * 0.58, foot], fill=shade, outline=ink, width=line)
+    elif kind == "lair":
+        # Jagged rocky mound with a dark cave mouth.
+        draw.polygon([(s * 0.08, foot), (s * 0.24, foot - s * 0.56), (s * 0.5, foot - s * 0.78),
+                      (s * 0.76, foot - s * 0.54), (s * 0.92, foot)], fill=shade, outline=ink)
+        draw.line([(s * 0.08, foot), (s * 0.24, foot - s * 0.56), (s * 0.5, foot - s * 0.78),
+                   (s * 0.76, foot - s * 0.54), (s * 0.92, foot), (s * 0.08, foot)], fill=ink, width=line)
+        draw.pieslice([s * 0.26, foot - s * 0.48, s * 0.74, foot + s * 0.38], 180, 360,
+                      fill=(28, 22, 18, 255), outline=ink, width=line)
+    elif kind == "camp":
+        # Pitched pavilion tent with ridge pennant.
+        draw.polygon([(s * 0.1, foot), (s * 0.5, foot - s * 0.72), (s * 0.9, foot)], fill=stone, outline=ink)
+        draw.polygon([(s * 0.5, foot - s * 0.72), (s * 0.9, foot), (s * 0.58, foot)], fill=shade)
+        draw.line([(s * 0.1, foot), (s * 0.5, foot - s * 0.72), (s * 0.9, foot), (s * 0.1, foot)],
+                  fill=ink, width=line)
+        draw.polygon([(s * 0.42, foot), (s * 0.5, foot - s * 0.34), (s * 0.58, foot)], fill=(44, 34, 24, 255))
+        draw.line([(s * 0.5, foot - s * 0.72), (s * 0.5, foot - s * 0.96)], fill=ink, width=line)
+        draw.polygon([(s * 0.5, foot - s * 0.96), (s * 0.74, foot - s * 0.88), (s * 0.5, foot - s * 0.80)],
+                     fill=accent, outline=ink)
+    elif kind == "shrine":
+        # Standing stone obelisk with golden sun emblem.
+        draw.rectangle([s * 0.22, foot - s * 0.14, s * 0.78, foot], fill=shade, outline=ink, width=line)
+        draw.polygon([(s * 0.34, foot - s * 0.14), (s * 0.40, foot - s * 0.76), (s * 0.50, foot - s * 0.94),
+                      (s * 0.60, foot - s * 0.76), (s * 0.66, foot - s * 0.14)], fill=stone, outline=ink)
+        draw.line([(s * 0.34, foot - s * 0.14), (s * 0.40, foot - s * 0.76), (s * 0.50, foot - s * 0.94),
+                   (s * 0.60, foot - s * 0.76), (s * 0.66, foot - s * 0.14)], fill=ink, width=line)
+        draw.ellipse([s * 0.41, foot - s * 0.64, s * 0.59, foot - s * 0.46], fill=gold, outline=ink, width=line)
+    else:  # hazard
+        # Warning triangle with exclamation sigil.
+        draw.polygon([(s * 0.5, foot - s * 0.88), (s * 0.90, foot - s * 0.06), (s * 0.10, foot - s * 0.06)],
+                     fill=accent, outline=ink)
+        draw.line([(s * 0.5, foot - s * 0.88), (s * 0.90, foot - s * 0.06), (s * 0.10, foot - s * 0.06),
+                   (s * 0.5, foot - s * 0.88)], fill=ink, width=line)
+        draw.line([(s * 0.5, foot - s * 0.60), (s * 0.5, foot - s * 0.32)], fill=(252, 248, 238, 255), width=max(2, line * 2))
+        draw.ellipse([s * 0.45, foot - s * 0.24, s * 0.55, foot - s * 0.14], fill=(252, 248, 238, 255))
+    image = image.resize((size, int(size * 1.25)), Image.Resampling.LANCZOS)
+    return image, size // 2, int(round(foot / ss))
+
+
 # ---------------------------------------------------------------------------
 # Painting
 # ---------------------------------------------------------------------------
@@ -1773,12 +1853,31 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
                                             ring=key[1]), mw, mh)
         return textures[key]
 
+    def custom_texture(kind: str, colour_hex: str) -> Image.Image:
+        key = ("custom", kind, colour_hex)
+        if key not in textures:
+            rgb = (int(colour_hex[1:3], 16), int(colour_hex[3:5], 16), int(colour_hex[5:7], 16))
+            dark = tuple(max(0, int(round(c * 0.72))) for c in rgb)
+            light = tuple(min(255, int(round(c + (255 - c) * 0.24))) for c in rgb)
+            custom_paint = dict(paint)
+            if kind == "sea":
+                custom_paint["rings"] = [(rgb, dark, light)]
+            else:
+                custom_paint[kind] = (rgb, dark, light)
+            index = TERRAINS.index(kind)
+            textures[key] = _cover(_texture(kind, tex_size, _rng(seed, TEXTURE_STREAM, index, 99), custom_paint,
+                                            ring=0), mw, mh)
+        return textures[key]
+
     rings = len(paint["rings"])
     for cell in cells:
         column, row = read.key(cell)
         kind = cell["kind"]
-        ring = min(int(read.sea_ring[row, column]), rings) - 1 if kind == "sea" else 0
-        sheet = texture(kind, max(ring, 0))
+        if cell.get("colour"):
+            sheet = custom_texture(kind, cell["colour"])
+        else:
+            ring = min(int(read.sea_ring[row, column]), rings) - 1 if kind == "sea" else 0
+            sheet = texture(kind, max(ring, 0))
         rng = _rng(seed, TEXTURE_STREAM, column, row)
         ox = int(rng.integers(0, max(1, sheet.width - mw)))
         oy = int(rng.integers(0, max(1, sheet.height - mh)))
@@ -1987,6 +2086,15 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
             _paste(image, sprite, round(cx) - ax, round(cy + radius * 0.3) - ay)
             if names:
                 label_rows.append((place, cx, cy + radius * 0.34))
+        poi = cell.get("poi")
+        if poi:
+            poi_size = max(8, int(round(hex_w * 0.62)))
+            poi_key = ("poi", poi, poi_size)
+            if poi_key not in icons:
+                icons[poi_key] = _poi_icon(poi, poi_size, paint)
+            sprite, ax, ay = icons[poi_key]
+            shift_x = radius * 0.28 if place else 0.0
+            _paste(image, sprite, round(cx + shift_x) - ax, round(cy + radius * 0.28) - ay)
 
     # -- pins ---------------------------------------------------------------
     # Each at its own place in its hex, as the map puts it, over the stamps.
@@ -2063,6 +2171,13 @@ def render(world_dir: str, size_km: float, bounds: Any = None, *, long_side: int
                          "hex": cells[read.index[(pin["column"], pin["row"])]]["hex"]} for pin in marked]
     if read.players:
         meta["players_copy"] = PLAYERS_COPY
+    stamped = [
+        {k: cell[k] for k in ("hex", "poi", "terrain_override", "colour") if cell.get(k)}
+        for cell in cells
+        if cell.get("poi") or cell.get("terrain_override") or cell.get("colour")
+    ]
+    if stamped:
+        meta["stamped_hexes"] = stamped
     return image, meta
 
 

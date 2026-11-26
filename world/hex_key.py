@@ -29,6 +29,21 @@ MAX_KEYS = 5000
 MAX_BYTES = 8 * 1024 * 1024
 LOCK = threading.RLock()
 KEY = re.compile(r"(pointy|flat|square):\d+(\.\d+)?:\d{1,5}:\d{1,5}")
+#: Point-of-interest icon stamps a GM may place on any hex without a rebuild.
+POI_ICONS = ("ruin", "tower", "lair", "camp", "shrine", "hazard")
+POI_LABELS = {
+    "ruin": "Ruin", "tower": "Tower", "lair": "Lair",
+    "camp": "Camp", "shrine": "Shrine", "hazard": "Hazard",
+}
+#: Terrain keys a GM may override a hex to (matches world/hex_map.TERRAINS).
+TERRAIN_OVERRIDES = (
+    "sea", "lake", "grassland", "steppe", "farmland", "forest", "taiga",
+    "jungle", "hills", "mountains", "snow", "tundra", "desert", "badlands",
+    "swamp", "marsh",
+)
+TERRAIN_LABELS = {name: name.capitalize() for name in TERRAIN_OVERRIDES}
+_COLOUR_RE = re.compile(r"^#[0-9a-f]{6}$")
+_ROW_KEYS = frozenset({"title", "notes", "gm_only", "poi", "terrain", "colour"})
 #: Point features a hex lists, by gazetteer kind.
 FEATURES = {"caves": "cave", "springs": "spring", "volcanoes": "volcano", "landmarks": "landmark",
             "powers": "place of power", "vents": "sea vent"}
@@ -54,6 +69,27 @@ def _text(value: Any, limit: int, what: str) -> str:
     return value.strip()
 
 
+def _clean_poi(value: Any) -> str:
+    text = str(value or "").strip().lower()
+    if text and text not in POI_ICONS:
+        raise ValueError("Choose a valid point-of-interest icon")
+    return text
+
+
+def _clean_terrain(value: Any) -> str:
+    text = str(value or "").strip().lower()
+    if text and text not in TERRAIN_OVERRIDES:
+        raise ValueError("Choose a valid hex terrain")
+    return text
+
+
+def _clean_colour(value: Any) -> str:
+    text = str(value or "").strip().lower()
+    if text and not _COLOUR_RE.fullmatch(text):
+        raise ValueError("A hex colour must be a six-digit hex colour like #8aa450")
+    return text
+
+
 def read(world_dir: str) -> Dict[str, Any]:
     path = os.path.join(world_dir, FILE)
     if os.path.islink(path):
@@ -67,17 +103,25 @@ def read(world_dir: str) -> Dict[str, Any]:
     if not isinstance(value, dict) or value.get("schema") != 1 or type(value.get("revision")) is not int \
             or not isinstance(value.get("keys"), dict) or len(value["keys"]) > MAX_KEYS:
         raise ValueError("Hex key storage needs schema 1, a revision and its keys")
+    normalised: Dict[str, Dict[str, Any]] = {}
     for key, row in value["keys"].items():
-        if not KEY.fullmatch(str(key)) or not isinstance(row, dict) or set(row) != {"title", "notes", "gm_only"} \
-                or type(row["gm_only"]) is not bool:
+        if not KEY.fullmatch(str(key)) or not isinstance(row, dict) or not set(row).issubset(_ROW_KEYS) \
+                or not {"title", "notes", "gm_only"}.issubset(row) or type(row["gm_only"]) is not bool:
             raise ValueError("Invalid hex key")
-        _text(row["title"], 120, "A hex's title")
-        _text(row["notes"], 8000, "A hex's notes")
+        normalised[str(key)] = {
+            "title": _text(row["title"], 120, "A hex's title"),
+            "notes": _text(row["notes"], 8000, "A hex's notes"),
+            "gm_only": row["gm_only"],
+            "poi": _clean_poi(row.get("poi", "")),
+            "terrain": _clean_terrain(row.get("terrain", "")),
+            "colour": _clean_colour(row.get("colour", "")),
+        }
+    value["keys"] = normalised
     return value
 
 
 def update(world_dir: str, command: Mapping[str, Any]) -> Dict[str, Any]:
-    """Write one hex's key (an empty title and notes removes it)."""
+    """Write one hex's key, POI stamp and terrain/colour overrides (all empty removes it)."""
     with LOCK:
         value = read(world_dir)
         if type(command.get("revision")) is not int or command["revision"] != value["revision"]:
@@ -85,12 +129,18 @@ def update(world_dir: str, command: Mapping[str, Any]) -> Dict[str, Any]:
         key = str(command.get("key") or "")
         if not KEY.fullmatch(key):
             raise ValueError("Choose a hex on a hexcrawl sheet")
-        row = {"title": _text(command.get("title", ""), 120, "A hex's title"),
-               "notes": _text(command.get("notes", ""), 8000, "A hex's notes"),
-               "gm_only": command.get("gm_only", False)}
+        existing = value["keys"].get(key) or {"title": "", "notes": "", "gm_only": False, "poi": "", "terrain": "", "colour": ""}
+        row = {
+            "title": _text(command["title"], 120, "A hex's title") if "title" in command else existing["title"],
+            "notes": _text(command["notes"], 8000, "A hex's notes") if "notes" in command else existing["notes"],
+            "gm_only": command["gm_only"] if "gm_only" in command else existing["gm_only"],
+            "poi": _clean_poi(command["poi"]) if "poi" in command else existing["poi"],
+            "terrain": _clean_terrain(command["terrain"]) if "terrain" in command else existing["terrain"],
+            "colour": _clean_colour(command["colour"]) if "colour" in command else existing["colour"],
+        }
         if type(row["gm_only"]) is not bool:
             raise ValueError("Say whether the hex's key is for the GM only")
-        if row["title"] or row["notes"]:
+        if any((row["title"], row["notes"], row["poi"], row["terrain"], row["colour"])):
             if key not in value["keys"] and len(value["keys"]) >= MAX_KEYS:
                 raise ValueError(f"A world keeps notes for up to {MAX_KEYS:,} hexes")
             value["keys"][key] = row
@@ -244,12 +294,23 @@ def booklet(world_dir: str, sheet: Mapping[str, Any], players: bool = False,
         key = keys.get(cell["hex"])
         if key and players and key["gm_only"]:
             key = None
-        facts = here.get(cell["hex"]) or []
+        facts = list(here.get(cell["hex"]) or [])
         if players:
             facts = [line for line in facts if line.startswith(("Towns:", "Crossing:", "A river", "A lake"))]
+        stamp_facts = []
+        if key:
+            if key.get("poi"):
+                stamp_facts.append(f"Point of interest: {POI_LABELS.get(key['poi'], key['poi'].capitalize())}")
+            if key.get("terrain"):
+                stamp_facts.append(f"Terrain override: {TERRAIN_LABELS.get(key['terrain'], key['terrain'].capitalize())}")
+            if key.get("colour"):
+                stamp_facts.append(f"Colour override: {key['colour']}")
+        facts = stamp_facts + facts
         if not (key or (cell["settlements"] if players else facts)):
             continue
-        heading = f"## {cell['hex']} · {cell['terrain'] or 'Water'}"
+        terrain_name = (TERRAIN_LABELS.get(key["terrain"], key["terrain"].capitalize())
+                        if key and key.get("terrain") else (cell["terrain"] or "Water"))
+        heading = f"## {cell['hex']} · {terrain_name}"
         if key and key["title"]:
             heading += f" · {key['title']}"
         lines.extend([heading, ""])

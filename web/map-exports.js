@@ -456,10 +456,14 @@
         }
         listen(node('btn-hexcrawl-export'), 'click', startHexDownload);
         listen(node('btn-hexcrawl-key-save'), 'click', saveHexKey);
+        listen(node('btn-hexcrawl-key-undo'), 'click', undoHexKey);
+        listen(node('btn-hexcrawl-key-clear'), 'click', clearHexKey);
         listen(node('btn-hexcrawl-key-pdf'), 'click', event => printHexKey(event, false));
         listen(node('btn-hexcrawl-key-players-pdf'), 'click', event => printHexKey(event, true));
         listen(node('hexcrawl-key-hex'), 'change', loadHexKey);
         listen(node('hexcrawl-key'), 'toggle', loadHexKey);
+        listen(node('hexcrawl-key-colour-on'), 'change', syncHexColourControl);
+        listen(node('hexcrawl-preview'), 'click', onHexPreviewClick);
         listen(node('btn-hexcrawl-close'), 'click', closeHexSetup);
         listen(node('btn-hexcrawl-cancel'), 'click', closeHexSetup);
         for (const id of ['print-stl-width', 'print-stl-relief', 'print-stl-base', 'print-stl-sea',
@@ -1918,11 +1922,88 @@
       let hexPreviewTimer = null;
       let hexPreviewVersion = 0;
       let hexPreviewUrl = '';
+      let hexPreviewMeta = null;
       const setTimeoutFn = context.setTimeout || setTimeout;
       const clearTimeoutFn = context.clearTimeout || clearTimeout;
       function scheduleHexPreview() {
         if (hexPreviewTimer) clearTimeoutFn(hexPreviewTimer);
         hexPreviewTimer = setTimeoutFn(() => { hexPreviewTimer = null; loadHexPreview(); }, 600);
+      }
+
+      /* Read the cartovox:hexmap JSON embedded in a preview PNG's tEXt chunk so
+         clicking any hex on the preview resolves its exact column and row. */
+      function readPngHexMeta(buffer) {
+        try {
+          const bytes = new Uint8Array(buffer);
+          const view = new DataView(buffer);
+          let pos = 8;
+          const dec = new TextDecoder('latin1');
+          const utf8 = new TextDecoder('utf-8');
+          while (pos + 12 <= bytes.length) {
+            const len = view.getUint32(pos);
+            const type = dec.decode(bytes.subarray(pos + 4, pos + 8));
+            const start = pos + 8;
+            if (type === 'tEXt' && start + len <= bytes.length) {
+              const chunk = bytes.subarray(start, start + len);
+              const nul = chunk.indexOf(0);
+              if (nul > 0 && dec.decode(chunk.subarray(0, nul)) === 'cartovox:hexmap') {
+                return JSON.parse(utf8.decode(chunk.subarray(nul + 1)));
+              }
+            }
+            if (type === 'IEND') break;
+            pos += 12 + len;
+          }
+        } catch (_err) { /* ignore */ }
+        return null;
+      }
+
+      function hexLabelFor(column, row, columns, rows, numbering) {
+        const digits = Math.max(2, String(Math.max(columns || 1, rows || 1)).length);
+        const pad = n => String(n).padStart(digits, '0');
+        if (numbering === 'letters') {
+          let letters = '';
+          let n = column + 1;
+          while (n > 0) {
+            const rest = (n - 1) % 26;
+            letters = String.fromCharCode(65 + rest) + letters;
+            n = Math.floor((n - 1) / 26);
+          }
+          return `${letters}${pad(row + 1)}`;
+        }
+        return `${pad(column + 1)}${pad(row + 1)}`;
+      }
+
+      function hexCellAtPixel(meta, px, py) {
+        if (!meta || !meta.hex_width_px || !meta.first_hex_centre_px) return null;
+        const hexW = Number(meta.hex_width_px);
+        const radius = hexW / Math.sqrt(3);
+        const [x0, y0] = meta.first_hex_centre_px;
+        const grid = meta.grid || 'pointy';
+        const cols = Number(meta.columns) || 0;
+        const rows = Number(meta.rows) || 0;
+        let best = null;
+        let bestDist = Infinity;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            let cx, cy;
+            if (grid === 'square') {
+              cx = x0 + hexW * c;
+              cy = y0 + hexW * r;
+            } else if (grid === 'flat') {
+              cx = x0 + 1.5 * radius * c;
+              cy = y0 + hexW * (r + 0.5 * (c & 1));
+            } else {
+              cx = x0 + hexW * (c + 0.5 * (r & 1));
+              cy = y0 + 1.5 * radius * r;
+            }
+            const dist = Math.hypot(px - cx, py - cy);
+            if (dist < bestDist) {
+              bestDist = dist;
+              best = { column: c, row: r };
+            }
+          }
+        }
+        return best && bestDist <= hexW * 0.8 ? best : null;
       }
 
       async function loadHexPreview() {
@@ -1944,10 +2025,12 @@
           }
           const blob = await response.blob();
           if (version !== hexPreviewVersion) return false;
+          hexPreviewMeta = typeof blob.arrayBuffer === 'function' ? readPngHexMeta(await blob.arrayBuffer()) : null;
           if (hexPreviewUrl) urlApi.revokeObjectURL?.(hexPreviewUrl);
           hexPreviewUrl = urlApi.createObjectURL?.(blob) || '';
           if (image) { image.src = hexPreviewUrl; image.hidden = false; }
-          if (note) note.textContent = '';
+          if (note) note.textContent = hexPreviewMeta
+            ? t('Click any hex on the preview to select or stamp it.') : '';
           return true;
         } catch (error) {
           if (version === hexPreviewVersion && note) note.textContent = t('No preview: {error}', { error: error.message });
@@ -1983,11 +2066,43 @@
         if (hexPreviewTimer) { clearTimeoutFn(hexPreviewTimer); hexPreviewTimer = null; }
       }
 
-      /* The game master's key for one hex (world/hex_key.py), keyed by the
-         sheet's grid and size and the hex's column and row, so it survives
-         a change of numbering. */
+      /* The game master's key, POI stamp and terrain/colour overrides for one
+         hex (world/hex_key.py), keyed by the sheet's grid and size and the
+         hex's column and row, so it survives rebuilds and renumbering. */
       let hexKeys = null;
+      const hexUndoStack = [];
+      const EMPTY_HEX_ROW = {title: '', notes: '', gm_only: false, poi: '', terrain: '', colour: ''};
       const keyText = (key, values) => globalThis.AtlasInterfaceLanguage?.t?.(key, values) ?? key;
+      function syncHexColourControl() {
+        const on = Boolean(node('hexcrawl-key-colour-on')?.checked);
+        const picker = node('hexcrawl-key-colour');
+        if (picker) picker.disabled = !on;
+      }
+      function syncHexUndoButton() {
+        const undoBtn = node('btn-hexcrawl-key-undo');
+        if (undoBtn) undoBtn.disabled = hexUndoStack.length === 0;
+      }
+      function fillHexKeyForm(row) {
+        const current = {...EMPTY_HEX_ROW, ...(row || {})};
+        if (node('hexcrawl-key-title')) node('hexcrawl-key-title').value = current.title;
+        if (node('hexcrawl-key-notes')) node('hexcrawl-key-notes').value = current.notes;
+        if (node('hexcrawl-key-gm')) node('hexcrawl-key-gm').checked = Boolean(current.gm_only);
+        if (node('hexcrawl-key-poi')) node('hexcrawl-key-poi').value = current.poi || '';
+        if (node('hexcrawl-key-terrain')) node('hexcrawl-key-terrain').value = current.terrain || '';
+        if (node('hexcrawl-key-colour-on')) node('hexcrawl-key-colour-on').checked = Boolean(current.colour);
+        if (node('hexcrawl-key-colour') && current.colour) node('hexcrawl-key-colour').value = current.colour;
+        syncHexColourControl();
+      }
+      function readHexKeyForm() {
+        return {
+          title: node('hexcrawl-key-title')?.value || '',
+          notes: node('hexcrawl-key-notes')?.value || '',
+          gm_only: Boolean(node('hexcrawl-key-gm')?.checked),
+          poi: node('hexcrawl-key-poi')?.value || '',
+          terrain: node('hexcrawl-key-terrain')?.value || '',
+          colour: node('hexcrawl-key-colour-on')?.checked ? (node('hexcrawl-key-colour')?.value || '') : '',
+        };
+      }
       function hexKeyAddress() {
         const text = String(node('hexcrawl-key-hex')?.value || '').trim().toUpperCase();
         const lettered = /^([A-Z]{1,3})(\d{1,5})$/.exec(text);
@@ -2002,33 +2117,105 @@
         const grid = node('hexcrawl-grid')?.value || 'pointy';
         return `${grid}:${String(Number(node('hexcrawl-size')?.value))}:${column}:${row}`;
       }
-      async function loadHexKey() {
+      async function loadHexKey(force = false) {
         const worldId = node('hexcrawl-modal')?.dataset?.worldId || state.activeWorldId;
-        if (!worldId || !node('hexcrawl-key')?.open) return;
+        if (!worldId || (!force && !node('hexcrawl-key')?.open)) return;
         try {
           const response = await request(`/api/worlds/${worldId}/hex-keys`);
           hexKeys = await response.json();
           if (!response.ok) throw Error(hexKeys.error || t('The hex key could not be read.'));
-          const row = hexKeys.keys[hexKeyAddress()] || {title: '', notes: '', gm_only: false};
-          node('hexcrawl-key-title').value = row.title; node('hexcrawl-key-notes').value = row.notes;
-          node('hexcrawl-key-gm').checked = row.gm_only;
+          const row = hexKeys.keys[hexKeyAddress()] || EMPTY_HEX_ROW;
+          fillHexKeyForm(row);
+          syncHexUndoButton();
           node('hexcrawl-key-status').textContent = keyText('{count} hexes have a key in this world.', {count: Object.keys(hexKeys.keys).length});
         } catch (error) { node('hexcrawl-key-status').textContent = error.message; }
+      }
+      async function commitHexRow(worldId, key, label, nextRow, {recordUndo = true} = {}) {
+        if (!hexKeys) await loadHexKey(true);
+        const before = {...EMPTY_HEX_ROW, ...(hexKeys?.keys?.[key] || {})};
+        const response = await request(`/api/worlds/${worldId}/hex-keys`, {method: 'PATCH', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({revision: hexKeys?.revision ?? 0, key, ...nextRow})});
+        const value = await response.json();
+        if (!response.ok) throw Error(value.error || t('The hex key could not be saved.'));
+        hexKeys = value;
+        if (recordUndo) {
+          hexUndoStack.push({worldId, key, label, before});
+          if (hexUndoStack.length > 50) hexUndoStack.shift();
+        }
+        syncHexUndoButton();
+        if (hexIllustrated()) loadHexPreview();
+        return value;
       }
       async function saveHexKey() {
         const worldId = node('hexcrawl-modal')?.dataset?.worldId || state.activeWorldId;
         const key = hexKeyAddress();
+        const label = String(node('hexcrawl-key-hex')?.value || '').trim().toUpperCase();
         if (!key) { node('hexcrawl-key-status').textContent = keyText('Type a hex number as the sheet numbers it, such as 0712 or G12.'); return; }
-        if (!hexKeys) await loadHexKey();
         try {
-          const response = await request(`/api/worlds/${worldId}/hex-keys`, {method: 'PATCH', headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({revision: hexKeys?.revision ?? 0, key, title: node('hexcrawl-key-title').value,
-              notes: node('hexcrawl-key-notes').value, gm_only: node('hexcrawl-key-gm').checked})});
-          const value = await response.json();
-          if (!response.ok) throw Error(value.error || t('The hex key could not be saved.'));
-          hexKeys = value;
-          node('hexcrawl-key-status').textContent = keyText('Saved. The next sheet you download carries it.');
+          await commitHexRow(worldId, key, label, readHexKeyForm(), {recordUndo: true});
+          node('hexcrawl-key-status').textContent = keyText('Saved hex {hex}. The preview and exports carry it.', {hex: label});
         } catch (error) { node('hexcrawl-key-status').textContent = error.message; }
+      }
+      async function clearHexKey() {
+        const worldId = node('hexcrawl-modal')?.dataset?.worldId || state.activeWorldId;
+        const key = hexKeyAddress();
+        const label = String(node('hexcrawl-key-hex')?.value || '').trim().toUpperCase();
+        if (!key) { node('hexcrawl-key-status').textContent = keyText('Type a hex number as the sheet numbers it, such as 0712 or G12.'); return; }
+        try {
+          await commitHexRow(worldId, key, label, {...EMPTY_HEX_ROW}, {recordUndo: true});
+          fillHexKeyForm(EMPTY_HEX_ROW);
+          node('hexcrawl-key-status').textContent = keyText('Cleared hex {hex}.', {hex: label});
+        } catch (error) { node('hexcrawl-key-status').textContent = error.message; }
+      }
+      async function undoHexKey() {
+        const step = hexUndoStack.pop();
+        syncHexUndoButton();
+        if (!step) return;
+        try {
+          await commitHexRow(step.worldId, step.key, step.label, step.before, {recordUndo: false});
+          if (node('hexcrawl-key-hex')) node('hexcrawl-key-hex').value = step.label;
+          fillHexKeyForm(step.before);
+          node('hexcrawl-key-status').textContent = keyText('Undid last change to hex {hex}.', {hex: step.label});
+        } catch (error) {
+          hexUndoStack.push(step);
+          syncHexUndoButton();
+          node('hexcrawl-key-status').textContent = error.message;
+        }
+      }
+      async function onHexPreviewClick(event) {
+        const img = node('hexcrawl-preview');
+        const worldId = node('hexcrawl-modal')?.dataset?.worldId || state.activeWorldId;
+        if (!img || !hexPreviewMeta || !worldId) return;
+        const rect = img.getBoundingClientRect();
+        const natW = img.naturalWidth || hexPreviewMeta.width_px || 1;
+        const natH = img.naturalHeight || hexPreviewMeta.height_px || 1;
+        const scale = Math.min(rect.width / natW, rect.height / natH);
+        const drawnW = natW * scale;
+        const drawnH = natH * scale;
+        const offX = (rect.width - drawnW) / 2;
+        const offY = (rect.height - drawnH) / 2;
+        const px = (event.clientX - rect.left - offX) / scale;
+        const py = (event.clientY - rect.top - offY) / scale;
+        const hit = hexCellAtPixel(hexPreviewMeta, px, py);
+        if (!hit) return;
+        const numbering = node('hexcrawl-numbering')?.value || 'ccrr';
+        const label = hexLabelFor(hit.column, hit.row, hexPreviewMeta.columns, hexPreviewMeta.rows, numbering);
+        if (node('hexcrawl-key')) node('hexcrawl-key').open = true;
+        if (node('hexcrawl-key-hex')) node('hexcrawl-key-hex').value = label;
+        const key = `${hexPreviewMeta.grid || 'pointy'}:${String(Number(hexPreviewMeta.size_km))}:${hit.column + 1}:${hit.row + 1}`;
+        if (!hexKeys) await loadHexKey(true);
+        if (node('hexcrawl-click-stamp')?.checked) {
+          const existing = {...EMPTY_HEX_ROW, ...(hexKeys?.keys?.[key] || {})};
+          const chosen = readHexKeyForm();
+          const nextRow = {...existing, poi: chosen.poi, terrain: chosen.terrain, colour: chosen.colour};
+          try {
+            await commitHexRow(worldId, key, label, nextRow, {recordUndo: true});
+            node('hexcrawl-key-status').textContent = keyText('Stamped hex {hex}.', {hex: label});
+          } catch (error) { node('hexcrawl-key-status').textContent = error.message; }
+          return;
+        }
+        fillHexKeyForm(hexKeys?.keys?.[key] || EMPTY_HEX_ROW);
+        node('hexcrawl-key-status').textContent = keyText('Selected hex {hex}.', {hex: label});
       }
 
       /* The keyed booklet alone as a PDF, the GM's or the players', laid on
