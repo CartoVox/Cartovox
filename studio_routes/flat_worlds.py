@@ -446,7 +446,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "observatory", "observatory/constellations", "observatory/constellations/lore",
         "observatory/eclipses", "star-chart", "map-symbols", "bestiary", "bestiary/range", "wildlife",
         "calendar", "calendars", "calendars/sheet", "calendars/dates", "calendars/foundry",
-        "calendars/calendarium",
+        "calendars/calendarium", "sky-dates", "sky-dates/day", "natal-sky",
         "place-shortlists", "map-measurements", "edits", "sync-safety", "names", "lexicon",
         "title-picture", "rebuild-drafts",
         "manuscript", "manuscript/chapter", "manuscript/history", "manuscript/search",

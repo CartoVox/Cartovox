@@ -531,6 +531,14 @@
       return `<details class="ms-section" data-ms-section="family" open><summary data-i18n="Family tree">Family tree</summary><div class="ms-family">${rows.join('')}</div></details>`;
     }
 
+    /* A character's natal sky (web/sky-dates.js): the sky at their birth
+       from their page's Born date and home, as an engraved wheel. */
+    function natalHtml(dossier) {
+      if (dossier?.kind !== 'characters' || !dossier.id) return '';
+      const id = String(dossier.id).replace(/^characters:/, '');
+      return `<details class="ms-section" data-ms-section="natal-sky"><summary data-i18n="Natal sky">Natal sky</summary><p class="ms-note" data-i18n="The sky at their birth from the Born date and home on their page: the rising constellation, the suns, the moons and the planets, as an engraved wheel to keep.">The sky at their birth from the Born date and home on their page: the rising constellation, the suns, the moons and the planets, as an engraved wheel to keep.</p><button type="button" class="btn btn-ghost btn-sm" data-sky-dates="natal" data-sky-dates-character="${esc(id)}" data-sky-dates-name="${esc(dossier.name || '')}" data-i18n="Draw the natal sky">Draw the natal sky</button></details>`;
+    }
+
     /* A tongue's given names for a character, each a page away. */
     function personNamesHtml(dossier) {
       const rows = dossier.person_names || [];
@@ -607,6 +615,7 @@
       parts.push(structuredHtml(dossier.structured));
       parts.push(rollTablesHtml(dossier));
       parts.push(familyHtml(dossier.family_tree));
+      parts.push(natalHtml(dossier));
       parts.push(neighboursHtml(dossier.neighbours));
       parts.push(chipsSectionHtml('reach', t('Within reach'), dossier.landmarks, row => `${row.kind_label || ''} · ${row.distance_km} km ${row.bearing || ''}`, true));
       parts.push(chipsSectionHtml('children', t('Pages under this one'), dossier.children, row => row.kind_label || '', true));

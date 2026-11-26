@@ -1925,6 +1925,7 @@
     "id:manuscript-scene-location": "input",
     "id:manuscript-scene-plotlines": "input",
     "id:manuscript-scene-pov": "input",
+    "id:manuscript-scene-sky-dates": "button",
     "id:manuscript-scene-summary": "textarea",
     "id:manuscript-scene-title": "input",
     "id:manuscript-scene-travel-mode": "select",

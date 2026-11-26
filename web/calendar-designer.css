@@ -52,4 +52,28 @@
 .calendar-designer-files input { width: 6rem; }
 .calendar-designer-foot p { flex-basis: 100%; margin: 0; color: var(--ink-2); font-size: var(--text-sm); }
 
+
+/* Dates and skies (web/sky-dates.js): the converter's day across every
+   calendar and the natal wheel, in the Calendars dialog's frame. */
+.sky-dates-pick label[hidden],
+.sky-dates:not(.is-natal) .sky-dates-natal-only { display: none; }
+.sky-dates-pick input[type="number"] { width: 6rem; }
+.sky-dates-pick input[type="text"] { width: 12rem; max-width: 100%; }
+.sky-dates-body h3 { margin: var(--space-2) 0 0; font-size: var(--text-md); }
+.sky-dates-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.sky-dates-table th, .sky-dates-table td { padding: var(--space-1) var(--space-2); text-align: start;
+  border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.sky-dates-table thead th { color: var(--ink-3); font-weight: 500; }
+.sky-dates-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+.sky-dates-list li { display: flex; align-items: center; gap: var(--space-2); }
+.sky-dates-moon { flex: none; }
+.sky-dates-moon-dark { fill: var(--ink-2); }
+.sky-dates-moon-lit { fill: var(--sheet); }
+.sky-dates-planet { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--planet, var(--accent));
+  border: 1px solid var(--ink-2); }
+.sky-dates-wheel { margin: 0; justify-self: center; width: min(560px, 100%); }
+.sky-dates-wheel img { display: block; width: 100%; height: auto; border: 1px solid var(--line); }
+.sky-dates-natal-facts { display: grid; gap: var(--space-2); }
+.sky-dates-natal-facts p { margin: 0; }
+
 }

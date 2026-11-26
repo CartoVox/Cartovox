@@ -61,6 +61,7 @@ from studio_routes.society import (
 )
 from studio_routes.calendars import (
     get_calendar_calendarium, get_calendar_dates, get_calendar_foundry, get_calendar_sheet, get_calendars,
+    get_natal_sky, get_sky_dates, get_sky_dates_day,
     get_campaign_today,
 )
 from studio_routes.living_world import (
@@ -371,6 +372,11 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/calendars/calendarium", "calendars/calendarium",
                  get_calendar_calendarium),
     _world_route("/api/worlds/{world_id}/calendars", "calendars", get_calendars),
+    # One day across every calendar with its sky, and a character's natal
+    # sky as a reading or an engraved wheel (world/sky_dates.py).
+    _world_route("/api/worlds/{world_id}/sky-dates/day", "sky-dates/day", get_sky_dates_day),
+    _world_route("/api/worlds/{world_id}/sky-dates", "sky-dates", get_sky_dates),
+    _world_route("/api/worlds/{world_id}/natal-sky", "natal-sky", get_natal_sky),
     _world_route("/api/worlds/{world_id}/arms", "arms", get_arms),
     _world_route("/api/worlds/{world_id}/lineages", "lineages", get_lineages),
     _world_route("/api/worlds/{world_id}/flags", "flags", get_flags),

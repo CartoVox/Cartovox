@@ -348,6 +348,7 @@ MODULE_SYSTEM: Dict[str, str] = {
     "hover_reading": "render",
     "calendar": "climate_lab",
     "calendar_designer": "climate_lab",
+    "sky_dates": "climate_lab",
     "calendar_export": "climate_lab",
     # The sky tool's catalogue drawn as printable star charts.
     "star_chart": "climate_lab",

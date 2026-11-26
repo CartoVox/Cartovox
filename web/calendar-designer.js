@@ -60,6 +60,7 @@
           <button type="button" class="btn btn-ghost btn-sm" data-calendar-file="foundry" data-i18n="Simple Calendar (Foundry)">${escape(t('Simple Calendar (Foundry)'))}</button>
           <button type="button" class="btn btn-ghost btn-sm" data-calendar-file="calendarium" data-i18n="Calendarium (Obsidian)">${escape(t('Calendarium (Obsidian)'))}</button>
         </span>
+        <button type="button" class="btn btn-ghost btn-sm" data-sky-dates="convert" data-i18n="Convert a date">${escape(t('Convert a date'))}</button>
         <p id="calendar-designer-status" role="status" aria-live="polite"></p>
       </div>`;
     (doc.getElementById('app') || doc.body).append(host);

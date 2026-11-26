@@ -151,3 +151,61 @@ def get_campaign_today(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": str(exc.args[0] if exc.args else exc)}, 404)
     except (OSError, LookupError, ValueError) as exc:
         return _error(exc)
+
+
+def get_sky_dates(_world_id: str, world_dir: str, _query: Query,
+                  _params: Mapping[str, str]) -> JsonResponse:
+    """The calendars a date can be written in, with their months, for the
+    date converter (world/sky_dates.py calendars)."""
+    from world.sky_dates import calendars
+    from world.ui_text import sidecars
+    try:
+        return JsonResponse(sidecars(calendars(world_dir)))
+    except (OSError, LookupError, ValueError) as exc:
+        return _error(exc)
+
+
+def get_sky_dates_day(_world_id: str, world_dir: str, query: Query,
+                      _params: Mapping[str, str]) -> JsonResponse:
+    """One day in every calendar with its season, moons, eclipses and
+    planets: written in ``calendar`` as ``year``, ``month`` and ``day``, or
+    as a Manuscript scene's ``scene_year``, ``scene_day`` and ``scene_hour``."""
+    from world.sky_dates import convert, scene_report
+    from world.ui_text import sidecars
+    try:
+        if query_value(query, "scene_day", ""):
+            return JsonResponse(sidecars(scene_report(world_dir, query_value(query, "scene_year", ""),
+                                                      query_value(query, "scene_day", ""),
+                                                      query_value(query, "scene_hour", ""))))
+        return JsonResponse(sidecars(convert(
+            world_dir, query_value(query, "calendar", "") or "world", query_value(query, "year", ""),
+            query_value(query, "month", ""), query_value(query, "day", ""))))
+    except (OSError, LookupError, ValueError) as exc:
+        return _error(exc)
+
+
+NATAL_TYPES = {"svg": "image/svg+xml; charset=utf-8", "pdf": "application/pdf"}
+
+
+def get_natal_sky(_world_id: str, world_dir: str, query: Query,
+                  _params: Mapping[str, str]) -> RouteResponse:
+    """A character's natal sky (world/sky_dates.py natal): the reading as
+    JSON, or with ``format`` svg or pdf the engraved wheel to keep. The
+    birth day, hour and place are the character page's unless given."""
+    from world.sky_dates import natal, wheel_pdf, wheel_svg
+    from world.ui_text import language, sidecars
+    try:
+        reading = natal(world_dir, query_value(query, "character", ""),
+                        calendar=query_value(query, "calendar", ""), year=query_value(query, "year", ""),
+                        month=query_value(query, "month", ""), day=query_value(query, "day", ""),
+                        hour=query_value(query, "hour", ""), place=query_value(query, "place", ""))
+        fmt = (query_value(query, "format", "json") or "json").lower()
+        code = language(query_value(query, "lang", "en"))
+        if fmt == "svg":
+            return BinaryResponse(wheel_svg(reading, code).encode("utf-8"), NATAL_TYPES["svg"],
+                                  cache_control="no-store")
+        if fmt == "pdf":
+            return BinaryResponse(wheel_pdf(reading, code), NATAL_TYPES["pdf"], cache_control="no-store")
+        return JsonResponse(sidecars(reading))
+    except (OSError, LookupError, ValueError) as exc:
+        return _error(exc)
