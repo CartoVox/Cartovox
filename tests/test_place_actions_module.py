@@ -199,6 +199,9 @@ def test_every_tool_says_what_it_operates_on():
     assert result["grouped"] == result["toolIds"]
     # 1.0 adds the Regions panel and the personal map sketch tool.
     assert "world-sketch-toggle" in result["grouped"]
-    assert len(set(result["grouped"])) == result["tools"] == 27
+    # 1.0.2 adds Edit vectors to Artwork; it opens its own dialog, which
+    # says what it saves, so it has no panel scope.
+    assert "btn-vector-editor" in result["grouped"]
+    assert len(set(result["grouped"])) == result["tools"] == 28
     assert result["groups"] == ["Inspect", "Viewing", "Closer maps", "Geography",
                                 "Peoples", "Simulation", "Artwork"]
