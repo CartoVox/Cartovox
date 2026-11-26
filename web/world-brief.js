@@ -2647,7 +2647,14 @@
         if (proxy) {
           if (!proxy.closest('[data-thesis-proxy]')?.querySelector('[data-thesis-proxy-select]')?.checked) return;
           trackWork(async () => {
-            if (readingPending() && !await readThesis()) return false;
+            // A re-read still waiting out its delay (the description's own
+            // change event schedules one) is read now and not left to fire
+            // mid-apply, where it would supersede this read.
+            if (readingPending()) {
+              if (readingTimer) cancel(readingTimer);
+              readingTimer = null;
+              if (!await readThesis()) return false;
+            }
             const offer = (lastReading?.optional_proxies || []).find(cue => cueKey(cue) === proxy.dataset.thesisProxyApply);
             return offer ? (await applyCueBatch([offer])) === 1 : false;
           }, { control: proxy, notice: false });
