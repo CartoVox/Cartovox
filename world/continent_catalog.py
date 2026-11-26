@@ -64,6 +64,9 @@ DETAIL: Dict[str, str] = {
     "coastal_landforms": FINE, "natural_regions": FINE, "ridge_systems": FINE,
     "ocean_crust_age": WORLD, "rugosity": FINE, "mantle_activity": WORLD,
     "dryland_landforms": FINE, "dune_fields": FINE, "landmark_sites": FINE,
+    # Placed on the world's own reading grid (world/underworld.py), whose
+    # caverns and passages a continent does not place again.
+    "underworld": WORLD,
     # Climate & seasons
     "seasonal_range": FINE, "sea_ice": WORLD, "snow_depth": FINE, "snow_season": FINE,
     "monsoon": WORLD, "uv_exposure": FINE, "annual_insolation": WORLD, "isotherms": FINE,
