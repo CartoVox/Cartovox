@@ -211,6 +211,7 @@ LAYOUT = frozenset({
     "test_regional_refinement_followups_flow.py",
     "test_render_live_preview_flow.py",
     "test_replicate_world_flow.py",
+    "test_rings_globe_flow.py",
     "test_river_lines_flow.py",
     "test_roads_you_draw_flow.py",
     "test_roll_tables_flow.py",
