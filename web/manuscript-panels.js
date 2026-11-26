@@ -1162,7 +1162,8 @@
           applyStyle();
         });
       }
-      globalThis.AtlasAuthorFonts?.ensureLoaded?.(request, document);
+      // The fonts module fetches its own list (author-fonts.js falls back to fetch).
+      globalThis.AtlasAuthorFonts?.ensureLoaded?.(null, document);
     }
 
     function dispose() {
