@@ -77,7 +77,7 @@ from .ui_text import Text
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 212
+GENERATOR_EPOCH = 213
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -618,6 +618,8 @@ GENERATOR_CHANGES = (
      "Negative precession years now follow the correct orbital direction, so rebuilding can shift dated seasons, sunlight and climate."),
     (212, "CartoVox 1.0",
      "Deep lowland interiors receive more ocean moisture as the vapour-bearing winds turn a little less across pressure lines."),
+    (213, "CartoVox 1.0.2",
+     "Continent and region maps hold stamped crater-lake bowls and show tepuis, tower karst, mesas, inselbergs and badlands in their ground."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
@@ -656,6 +658,7 @@ GROUND_KEEPING_EPOCHS = frozenset({
     205,  # local rebuilds settle and wear the edited basins on a crop (whole rebuilds unchanged)
     206,  # river drawings and valley floors on finer maps leave the whole-world ground unchanged
     209,  # river course artwork keeps the whole-world terrain and drainage inputs
+    213,  # continent and region landform relief, held stamp bowls
 })
 
 
