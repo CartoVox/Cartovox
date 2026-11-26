@@ -326,6 +326,12 @@ def squared_distance_to(seeds):
     of ``sphere.jump_flood_distance``.
     """
     seeds = np.asarray(seeds, dtype=bool)
+    # The compiled transform (world/plate_kernel.py): the same envelope, a
+    # column at a time, with the same arithmetic.
+    from .plate_kernel import squared_distance
+    compiled = squared_distance(seeds)
+    if compiled is not None:
+        return compiled
     h, w = seeds.shape
     cols = np.arange(w)
     west = np.maximum.accumulate(np.where(seeds, cols, -1), axis=1)

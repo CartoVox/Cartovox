@@ -24,6 +24,7 @@ from typing import Any, Iterator
 import numpy as np
 from PIL import Image, ImageDraw
 
+from . import plate_kernel
 from .allocator import release_freed_blocks
 from .process_memory import peak_rss_mb as _peak_rss_mb
 from .ui_text import Text
@@ -228,10 +229,14 @@ class Canvas:
 
     def tint_rows(self, rows: slice, mask_a: np.ndarray, colour: tuple) -> None:
         """``tint`` on one band of rows; ``mask_a`` covers just those rows."""
+        part = self.rgb[rows]
+        # The compiled pass (world/plate_kernel.py) paints the same pixels
+        # without the three colour planes of temporaries.
+        if plate_kernel.tint_rows(part, mask_a, colour):
+            return
         a = np.asarray(mask_a, np.float32) * (colour[3] / 255.0)
         np.clip(a, 0.0, 1.0, out=a)
         a = a[..., None]
-        part = self.rgb[rows]
         np.multiply(part, 1.0 - a, out=part)
         np.add(part, np.asarray(colour[:3], np.float32) * a, out=part)
 
@@ -243,8 +248,10 @@ class Canvas:
 
     def over_rows(self, rows: slice, layer: np.ndarray) -> None:
         """``over`` on one band of rows; ``layer`` covers just those rows."""
-        a = layer[..., 3:4].astype(np.float32) / 255.0
         part = self.rgb[rows]
+        if plate_kernel.over_rows(part, layer):
+            return
+        a = layer[..., 3:4].astype(np.float32) / 255.0
         np.multiply(part, 1.0 - a, out=part)
         np.add(part, layer[..., :3].astype(np.float32) * a, out=part)
 

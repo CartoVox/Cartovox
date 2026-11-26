@@ -343,6 +343,51 @@ inputs and continent-shaped masks at several grids, odd widths and the poles
 included; `ground_kernel.self_check` is part of the library's self-check, so a
 build bundles only a library whose ground readings match.
 
+## Atlas plates (CartoVox 1.0.2)
+
+A family of its own, `cvx_plate_version` (`world/plate_kernel.py`,
+`ATLAS_PLATE_KERNEL=0` forces NumPy), for the illustrated plates' raster
+loops, which a sampled Quick build with its publication world plate found
+were most of the plate's time (the simulation itself was already compiled
+everywhere it is heavy):
+
+- `cvx_plate_tint` and `cvx_plate_over`: `Canvas.tint_rows` and
+  `Canvas.over_rows` (world/atlas_stages.py), the flat colours and RGBA
+  layers blended into the float32 canvas, without the NumPy's three colour
+  planes of temporaries. The mask is read as float32, float64 (rounded as
+  `astype` rounds) or bool, broadcast or reversed by its strides.
+- `cvx_plate_box_pass`: one axis of `atlas._box`, the padded running sum
+  added one float after another as `np.cumsum` adds it, then the window's
+  difference divided by its width.
+- `cvx_plate_distance`: `labels.squared_distance_to`, the two-pass
+  distance transform the label placer and every interior point read (a
+  build's labels too), a column at a time with the NumPy's integer and
+  double arithmetic.
+- `cvx_plate_rays`: the ray steps of `relief_depth.cast_shadow` and
+  `sky_view` (Render Studio's relief depth, a scene's height cues and the
+  map light's sky term), the window's edges held.
+
+Each is the NumPy expression in float32 (or float64) term by term, every
+operation rounded to its type in the written order, so every pixel and
+every distance is NumPy's (`tests/test_plate_kernel.py`, at one, three and
+eight threads). One choice is NumPy's own: whether `np.clip` keeps a mask's
+`-0.0`. It reaches a pixel only where the canvas holds `-0.0`, which no
+plate's paint does, so the self-check holds the masks to it and not the
+canvas. Left in NumPy and Pillow: the resamplings (Pillow's), the realm
+frontiers' gradient and `np.hypot`, and the hillshade's arctangents and
+cosines, which no libm reproduces bit for bit on every platform.
+
+Measured on the M5 Pro (seed 822666382, Quick, the publication world plate
+2400 x 1200 at supersample 3, redrawn from the saved world in a fresh
+process): **35.4 s with `ATLAS_PLATE_KERNEL=0`, 18.8 s compiled**, the same
+bytes. Base paint 0.89 -> 0.30 s, coast and sea 1.94 -> 0.69 s, realms 19.4
+-> 8.8 s, finishing (the labels' distance transforms) 4.4 -> 1.3 s. On
+whole planes: twelve tints of a 7200 x 1536 band 0.46 -> 0.04 s, a box
+blur 0.11 -> 0.008 s, a full-quality relief depth of 4096 x 2048 3.0 -> 0.39
+s. A Quick build with a Draft world plate saves every field, file and
+archive member byte for byte as main does (1,660 entries; only timings,
+paths and the caches' code stamps differ).
+
 ## Build
 
 `desktop/build/build.py` compiles it for the build host before freezing, into
@@ -391,7 +436,7 @@ link /nologo /DLL /OUT:cartovox_transport.dll /IMPLIB:%TEMP%\cartovox_transport.
 ```
 
 then check it from the checkout root with
-`python -m pytest -q tests/test_moisture_transport_kernel.py tests/test_ground_kernel.py` and
+`python -m pytest -q tests/test_moisture_transport_kernel.py tests/test_ground_kernel.py tests/test_plate_kernel.py` and
 `python -c "from world.transport_kernel import self_check; print(self_check())"`,
 which must print `'ok': True, ... 'threads': 4`. The threads are Win32 threads
 from `kernel32`, which every DLL links, so no extra library or flag is needed.
@@ -414,7 +459,8 @@ Windows steps). **Since the ground readings (CartoVox 1.0) the Windows DLL must
 be built again:** a `cartovox_transport.dll` from older source lacks
 `cvx_ground_version`, so it fails the self-check and a build would ship without
 the kernel; a source run would keep the older routines and read the ground in
-NumPy.
+NumPy. The same holds for the plate passes (1.0.2): a library without
+`cvx_plate_version` fails the self-check.
 
 `-ffp-contract=off` (MSVC: `/fp:precise`) is required: contraction introduces
 FMA rounding the reference does not have. The source also says so itself

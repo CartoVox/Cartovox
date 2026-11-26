@@ -750,6 +750,12 @@ def _box(a, k):
     pad/cumsum/vstack form kept four of them alive at once for every blur in
     the renderer.
     """
+    # The compiled passes (world/plate_kernel.py): the same running sums in
+    # the same order, without the padded scratch planes.
+    from .plate_kernel import box
+    compiled = box(a, k)
+    if compiled is not None:
+        return compiled
     out = np.asarray(a, np.float32)
     win = 2 * k + 1
     # Scratch: one padded running-sum plane per axis, reused by the second

@@ -4289,3 +4289,409 @@ CVX_EXPORT int cvx_ground_craton_distance(const double *xyz, const double *centr
     if (!xyz || !centre || !out || height <= 0 || width <= 0) return 1;
     return cvx_run_bands(cvx_craton_band, &args, height, threads, 1 + CVX_MIN_BAND_CELLS/width);
 }
+
+/* ------------------------------------------------------------------ */
+/* Atlas plates' raster passes (world/plate_kernel.py)                 */
+/*                                                                     */
+/* The illustrated plates (world/atlas.py, world/atlas_stages.py) paint */
+/* a float32 canvas three times the delivered sheet on each side, and   */
+/* blur float32 planes of the same size. These are their per-pixel      */
+/* loops, in float32 exactly as NumPy evaluates them: every operation   */
+/* rounds to float (the evaluation-method check above refuses a build   */
+/* that would widen them), in the order the NumPy expression writes it, */
+/* and nothing is contracted, so every pixel is NumPy's to the bit.     */
+
+#define CVX_PLATE_VERSION 1
+
+CVX_EXPORT int cvx_plate_version(void) {
+    return CVX_PLATE_VERSION;
+}
+
+/* np.clip of a float32 with float32 bounds: a NaN stays NaN, otherwise
+ * minimum(maximum(x, lo), hi) as NumPy's clip loop takes them. */
+static inline float cvx_clip_f32(float x, float lo, float hi) {
+    if (x != x) return x;
+    x = (x >= lo) ? x : lo;
+    return (x <= hi) ? x : hi;
+}
+
+/* Pixels a tint works through at a time: the mask's share for a run of
+ * them is staged in a local buffer, so the colour loop is one clean
+ * stream over the canvas row. */
+#define CVX_PLATE_RUN 1024
+
+/* Canvas.tint_rows: a = clip(float32(mask) * scale, 0, 1), then each
+ * channel part = part * (1 - a), part = part + colour * a. The mask is
+ * float32 (kind 0), float64 (kind 1, rounded to float32 as astype rounds)
+ * or bool (kind 2), read at row r, column x from
+ * mask[r * row_stride + x * col_stride] (a stride of 0 repeats). */
+typedef struct {
+    float *rgb;
+    const void *mask;
+    int kind;
+    int64_t width, row_stride, col_stride;
+    float scale, colour[3];
+} cvx_tint_args;
+
+static int cvx_tint_band(const void *data, int64_t begin, int64_t end) {
+    const cvx_tint_args *g = (const cvx_tint_args *)data;
+    float share[CVX_PLATE_RUN];
+    int64_t r, x0, x, n;
+    for (r = begin; r < end; ++r) {
+        float *row = g->rgb + r * g->width * 3;
+        const int64_t base = r * g->row_stride;
+        for (x0 = 0; x0 < g->width; x0 += CVX_PLATE_RUN) {
+            n = g->width - x0 < CVX_PLATE_RUN ? g->width - x0 : CVX_PLATE_RUN;
+            if (g->kind == 0) {
+                const float *m = (const float *)g->mask + base + x0 * g->col_stride;
+                for (x = 0; x < n; ++x) share[x] = m[x * g->col_stride];
+            } else if (g->kind == 1) {
+                const double *m = (const double *)g->mask + base + x0 * g->col_stride;
+                for (x = 0; x < n; ++x) share[x] = (float)m[x * g->col_stride];
+            } else {
+                const uint8_t *m = (const uint8_t *)g->mask + base + x0 * g->col_stride;
+                for (x = 0; x < n; ++x) share[x] = m[x * g->col_stride] ? 1.0f : 0.0f;
+            }
+            for (x = 0; x < n; ++x) share[x] = cvx_clip_f32(share[x] * g->scale, 0.0f, 1.0f);
+            {
+                float *p = row + 3 * x0;
+                const float c0 = g->colour[0], c1 = g->colour[1], c2 = g->colour[2];
+                for (x = 0; x < n; ++x) {
+                    const float a = share[x];
+                    const float keep = 1.0f - a;
+                    p[3 * x] = p[3 * x] * keep;
+                    p[3 * x] = p[3 * x] + c0 * a;
+                    p[3 * x + 1] = p[3 * x + 1] * keep;
+                    p[3 * x + 1] = p[3 * x + 1] + c1 * a;
+                    p[3 * x + 2] = p[3 * x + 2] * keep;
+                    p[3 * x + 2] = p[3 * x + 2] + c2 * a;
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+CVX_EXPORT int cvx_plate_tint(float *rgb, int64_t rows, int64_t width, const void *mask,
+                              int kind, int64_t row_stride, int64_t col_stride, float scale,
+                              const float *colour, int threads) {
+    cvx_tint_args args;
+    if (!rgb || !mask || !colour || rows < 0 || width < 0 || kind < 0 || kind > 2) return 1;
+    args.rgb = rgb;
+    args.mask = mask;
+    args.kind = kind;
+    args.width = width;
+    args.row_stride = row_stride;
+    args.col_stride = col_stride;
+    args.scale = scale;
+    args.colour[0] = colour[0];
+    args.colour[1] = colour[1];
+    args.colour[2] = colour[2];
+    if (width == 0) return 0;
+    return cvx_run_bands(cvx_tint_band, &args, rows, threads, 1 + CVX_MIN_BAND_CELLS / width);
+}
+
+/* Canvas.over_rows: a = float32(alpha) / 255, then each channel
+ * part = part * (1 - a), part = part + float32(layer) * a. The layer is
+ * RGBA bytes, a row every `row_stride` bytes, its pixels packed. */
+typedef struct {
+    float *rgb;
+    const uint8_t *layer;
+    int64_t width, row_stride;
+} cvx_over_args;
+
+static int cvx_over_band(const void *data, int64_t begin, int64_t end) {
+    const cvx_over_args *g = (const cvx_over_args *)data;
+    int64_t r, x;
+    int c;
+    for (r = begin; r < end; ++r) {
+        float *p = g->rgb + r * g->width * 3;
+        const uint8_t *l = g->layer + r * g->row_stride;
+        for (x = 0; x < g->width; ++x) {
+            const float a = (float)l[4 * x + 3] / 255.0f;
+            const float keep = 1.0f - a;
+            for (c = 0; c < 3; ++c) {
+                p[3 * x + c] = p[3 * x + c] * keep;
+                p[3 * x + c] = p[3 * x + c] + (float)l[4 * x + c] * a;
+            }
+        }
+    }
+    return 0;
+}
+
+CVX_EXPORT int cvx_plate_over(float *rgb, int64_t rows, int64_t width, const uint8_t *layer,
+                              int64_t row_stride, int threads) {
+    cvx_over_args args;
+    if (!rgb || !layer || rows < 0 || width < 0) return 1;
+    args.rgb = rgb;
+    args.layer = layer;
+    args.width = width;
+    args.row_stride = row_stride;
+    if (width == 0) return 0;
+    return cvx_run_bands(cvx_over_band, &args, rows, threads, 1 + CVX_MIN_BAND_CELLS / width);
+}
+
+/* One axis of atlas._box: the line padded with a leading zero and its end
+ * values k times each side, np.cumsum's running sum along it (one float
+ * addition after another, from the zero), then out[j] = (c[j + win] -
+ * c[j]) / win, win = 2k + 1. Axis 1 runs along rows, axis 0 down columns,
+ * a block of CVX_BOX_COLUMNS columns at a time so the sums stream rows. */
+#define CVX_BOX_COLUMNS 64
+
+typedef struct {
+    const float *src;
+    float *dst;
+    int64_t h, w, k;
+} cvx_box_args;
+
+static int cvx_box_rows_band(const void *data, int64_t begin, int64_t end) {
+    const cvx_box_args *g = (const cvx_box_args *)data;
+    const int64_t n = g->w, k = g->k, win = 2 * k + 1;
+    const float divisor = (float)win;
+    float *c = (float *)malloc((size_t)(n + 2 * k + 1) * sizeof(float));
+    int64_t r, i;
+    if (!c) return 1;
+    for (r = begin; r < end; ++r) {
+        const float *x = g->src + r * n;
+        float *out = g->dst + r * n;
+        float sum = 0.0f;
+        c[0] = 0.0f;
+        for (i = 1; i <= k; ++i) c[i] = sum = sum + x[0];
+        for (i = 0; i < n; ++i) c[k + 1 + i] = sum = sum + x[i];
+        for (i = k + 1 + n; i < n + 2 * k + 1; ++i) c[i] = sum = sum + x[n - 1];
+        for (i = 0; i < n; ++i) out[i] = (c[i + win] - c[i]) / divisor;
+    }
+    free(c);
+    return 0;
+}
+
+static int cvx_box_columns_band(const void *data, int64_t begin, int64_t end) {
+    const cvx_box_args *g = (const cvx_box_args *)data;
+    const int64_t n = g->h, w = g->w, k = g->k, win = 2 * k + 1, length = n + 2 * k + 1;
+    const float divisor = (float)win;
+    float *c = (float *)malloc((size_t)(length * CVX_BOX_COLUMNS) * sizeof(float));
+    int64_t b, i, j;
+    if (!c) return 1;
+    for (b = begin; b < end; ++b) {
+        const int64_t c0 = b * CVX_BOX_COLUMNS;
+        const int64_t span = w - c0 < CVX_BOX_COLUMNS ? w - c0 : CVX_BOX_COLUMNS;
+        float *line = c;
+        for (j = 0; j < span; ++j) line[j] = 0.0f;
+        for (i = 1; i < length; ++i) {
+            /* Padded row i of the column block: row 0 for the first k,
+             * then the rows themselves, then the last row k times. */
+            const int64_t at = i <= k ? 0 : (i <= k + n ? i - k - 1 : n - 1);
+            const float *x = g->src + at * w + c0;
+            const float *above = c + (i - 1) * CVX_BOX_COLUMNS;
+            line = c + i * CVX_BOX_COLUMNS;
+            for (j = 0; j < span; ++j) line[j] = above[j] + x[j];
+        }
+        for (i = 0; i < n; ++i) {
+            const float *high = c + (i + win) * CVX_BOX_COLUMNS;
+            const float *low = c + i * CVX_BOX_COLUMNS;
+            float *out = g->dst + i * w + c0;
+            for (j = 0; j < span; ++j) out[j] = (high[j] - low[j]) / divisor;
+        }
+    }
+    free(c);
+    return 0;
+}
+
+CVX_EXPORT int cvx_plate_box_pass(const float *src, float *dst, int64_t h, int64_t w,
+                                  int64_t k, int axis, int threads) {
+    cvx_box_args args;
+    if (!src || !dst || h <= 0 || w <= 0 || k < 1 || k >= (int64_t)1 << 22) return 1;
+    args.src = src;
+    args.dst = dst;
+    args.h = h;
+    args.w = w;
+    args.k = k;
+    if (axis == 1) {
+        return cvx_run_bands(cvx_box_rows_band, &args, h, threads, 1 + CVX_MIN_BAND_CELLS / w);
+    }
+    if (axis == 0) {
+        const int64_t blocks = (w + CVX_BOX_COLUMNS - 1) / CVX_BOX_COLUMNS;
+        return cvx_run_bands(cvx_box_columns_band, &args, blocks, threads,
+                             1 + CVX_MIN_BAND_CELLS / (CVX_BOX_COLUMNS * h));
+    }
+    return 1;
+}
+
+/* labels.squared_distance_to: Felzenszwalb and Huttenlocher's transform.
+ * Pass 1, a row at a time: each cell's gap to the nearest seed west or
+ * east in its row (inf where the row has none), squared. Pass 2, a column
+ * at a time: the lower envelope of the parabolas (y - q)^2 + f[q] of the
+ * rows with a finite f, built as the NumPy builds it for every column at
+ * once (the crossing ((f[q] + q*q) - f[k]) - k*k) / (2 (q - k)) against the
+ * envelope's top, popped while it is no later than the top's own start),
+ * then read north to south. Integers meet doubles where the NumPy's int64
+ * arrays meet its float64 ones, so every value is NumPy's. */
+typedef struct {
+    const uint8_t *seeds;
+    double *f;
+    double *out;
+    int64_t h, w;
+} cvx_distance_args;
+
+static int cvx_distance_rows_band(const void *data, int64_t begin, int64_t end) {
+    const cvx_distance_args *g = (const cvx_distance_args *)data;
+    const int64_t w = g->w;
+    int64_t r, c, west, east;
+    for (r = begin; r < end; ++r) {
+        const uint8_t *seed = g->seeds + r * w;
+        double *f = g->f + r * w;
+        west = -1;
+        for (c = 0; c < w; ++c) {
+            if (seed[c] && c > west) west = c;
+            f[c] = west >= 0 ? (double)(c - west) : INFINITY;
+        }
+        east = w;
+        for (c = w - 1; c >= 0; --c) {
+            double gap;
+            if (seed[c] && c < east) east = c;
+            gap = east < w ? (double)(east - c) : INFINITY;
+            gap = (f[c] <= gap) ? f[c] : gap;
+            f[c] = gap * gap;
+        }
+    }
+    return 0;
+}
+
+static int cvx_distance_columns_band(const void *data, int64_t begin, int64_t end) {
+    const cvx_distance_args *g = (const cvx_distance_args *)data;
+    const int64_t h = g->h, w = g->w;
+    int64_t *v = (int64_t *)malloc((size_t)h * sizeof(int64_t));
+    double *z = (double *)malloc((size_t)h * sizeof(double));
+    int64_t c, q, y, top, at, k;
+    if (!v || !z) {
+        free(v);
+        free(z);
+        return 1;
+    }
+    for (c = begin; c < end; ++c) {
+        const double *f = g->f + c;
+        top = -1;
+        for (q = 0; q < h; ++q) {
+            const double fq = f[q * w];
+            double lift, s;
+            if (!(fq - fq == 0.0)) continue;  /* not finite */
+            lift = fq + (double)(q * q);
+            s = -INFINITY;
+            while (top >= 0) {
+                k = v[top];
+                s = ((lift - f[k * w]) - (double)(k * k)) / (2.0 * (double)(q - k));
+                if (!(s <= z[top])) break;
+                top -= 1;
+                s = -INFINITY;
+            }
+            top += 1;
+            v[top] = q;
+            z[top] = s;
+        }
+        if (top < 0) {
+            for (y = 0; y < h; ++y) g->out[y * w + c] = INFINITY;
+            continue;
+        }
+        at = 0;
+        for (y = 0; y < h; ++y) {
+            while (at < top && z[at + 1] <= (double)y) at += 1;
+            k = v[at];
+            g->out[y * w + c] = (double)((y - k) * (y - k)) + f[k * w];
+        }
+    }
+    free(v);
+    free(z);
+    return 0;
+}
+
+CVX_EXPORT int cvx_plate_distance(const uint8_t *seeds, int64_t h, int64_t w, double *out,
+                                  int threads) {
+    cvx_distance_args args;
+    int status;
+    if (!seeds || !out || h <= 0 || w <= 0 || h > ((int64_t)1 << 26)) return 1;
+    args.seeds = seeds;
+    args.out = out;
+    args.h = h;
+    args.w = w;
+    args.f = (double *)malloc((size_t)(h * w) * sizeof(double));
+    if (!args.f) return 1;
+    status = cvx_run_bands(cvx_distance_rows_band, &args, h, threads,
+                           1 + CVX_MIN_BAND_CELLS / w);
+    if (status == 0) {
+        status = cvx_run_bands(cvx_distance_columns_band, &args, w, threads,
+                               1 + CVX_MIN_BAND_CELLS / h);
+    }
+    free(args.f);
+    return status;
+}
+
+/* relief_depth.cast_shadow's and sky_view's ray steps. Step n reads the
+ * ground `offsets[2n], offsets[2n + 1]` pixels (x east, y down) ahead,
+ * the window's edges held (relief_depth._shift); `per_step` is read at
+ * per_step[y * row_stride + x * col_stride]. The shadow keeps
+ * maximum(best, ahead - (surface + (per_step * n) * rise)); the horizon
+ * maximum(best, (ahead - surface) / maximum(per_step * n, 1e-6)), n from 1,
+ * with np.maximum's NaN rule. `best` starts at zero, as the NumPy's does. */
+typedef struct {
+    const double *surface;
+    const double *per_step;
+    const int64_t *offsets;
+    double *best;
+    int64_t h, w, row_stride, col_stride, steps;
+    double rise;
+    int horizon;
+} cvx_ray_args;
+
+static inline int64_t cvx_clamp_index(int64_t i, int64_t n) {
+    return i < 0 ? 0 : (i >= n ? n - 1 : i);
+}
+
+static int cvx_ray_band(const void *data, int64_t begin, int64_t end) {
+    const cvx_ray_args *g = (const cvx_ray_args *)data;
+    const int64_t w = g->w;
+    int64_t y, x, n;
+    for (y = begin; y < end; ++y) {
+        const double *here = g->surface + y * w;
+        const double *step_km = g->per_step + y * g->row_stride;
+        double *best = g->best + y * w;
+        for (x = 0; x < w; ++x) best[x] = 0.0;
+        for (n = 0; n < g->steps; ++n) {
+            const int64_t ox = g->offsets[2 * n], oy = g->offsets[2 * n + 1];
+            const double *ahead = g->surface + cvx_clamp_index(y + oy, g->h) * w;
+            const double count = (double)(n + 1);
+            if (g->horizon) {
+                for (x = 0; x < w; ++x) {
+                    const double distance = cvx_np_max(step_km[x * g->col_stride] * count, 1e-6);
+                    const double rise = (ahead[cvx_clamp_index(x + ox, w)] - here[x]) / distance;
+                    best[x] = cvx_np_max(best[x], rise);
+                }
+            } else {
+                for (x = 0; x < w; ++x) {
+                    const double ray = here[x] + (step_km[x * g->col_stride] * count) * g->rise;
+                    best[x] = cvx_np_max(best[x], ahead[cvx_clamp_index(x + ox, w)] - ray);
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+CVX_EXPORT int cvx_plate_rays(const double *surface, int64_t h, int64_t w, const double *per_step,
+                              int64_t row_stride, int64_t col_stride, double rise,
+                              const int64_t *offsets, int64_t steps, int horizon, double *best,
+                              int threads) {
+    cvx_ray_args args;
+    if (!surface || !per_step || !offsets || !best || h <= 0 || w <= 0 || steps < 0) return 1;
+    args.surface = surface;
+    args.per_step = per_step;
+    args.offsets = offsets;
+    args.best = best;
+    args.h = h;
+    args.w = w;
+    args.row_stride = row_stride;
+    args.col_stride = col_stride;
+    args.steps = steps;
+    args.rise = rise;
+    args.horizon = horizon;
+    return cvx_run_bands(cvx_ray_band, &args, h, threads, 1 + CVX_MIN_BAND_CELLS / w);
+}

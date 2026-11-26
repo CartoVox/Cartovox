@@ -233,6 +233,8 @@ def _log_native_kernels(logger: logging.Logger) -> None:
         logger.info("Flood sweeps: %s", flood_kernel.summary())
         logger.info("Noise and smoothing: %s", grid_kernel.summary())
         logger.info("Ground readings: %s", ground_kernel.summary())
+        from world import plate_kernel
+        logger.info("Atlas plate tints and blurs: %s", plate_kernel.summary())
     except Exception:
         logger.exception("Could not describe the compiled kernels")
 

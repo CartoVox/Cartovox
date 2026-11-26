@@ -128,18 +128,31 @@ def cast_shadow(elevation: np.ndarray, *, metres_per_pixel_x, metres_per_pixel_y
     per_step = np.hypot(dx * np.asarray(metres_per_pixel_x, dtype=np.float64),
                         dy * np.asarray(metres_per_pixel_y, dtype=np.float64))
 
-    highest = np.zeros(surface.shape, dtype=np.float64)
-    for step in range(1, int(steps) + 1):
-        ahead = _shift(surface, -int(round(dx * step)), -int(round(dy * step)))
-        # How far the ground ahead rises above the ray leaving this pixel.
-        above = ahead - (surface + per_step * step * rise)
-        np.maximum(highest, above, out=highest)
+    # The compiled rays (world/plate_kernel.py): the same steps and
+    # arithmetic a pixel at a time, without a shifted plane per step.
+    from .plate_kernel import rays as kernel_rays
+    moves = [(int(round(dx * step)), int(round(dy * step))) for step in range(1, int(steps) + 1)]
+    highest = kernel_rays(surface, per_step, moves, rise=rise)
+    if highest is None:
+        highest = _shadow_steps(surface, per_step, dx, dy, rise, steps)
 
     # A ray clearing the ground by more than this is fully lit; the band below
     # it is the penumbra.
     band = (max(float(penumbra), 1e-6) if penumbra is not None
             else np.maximum(float(softness), 1e-6) * 60.0 * float(exaggeration))
     return np.clip(1.0 - highest / band, 0.0, 1.0)
+
+
+def _shadow_steps(surface, per_step, dx, dy, rise, steps):
+    """``cast_shadow``'s rays in NumPy: the highest the ground ahead rises
+    above the ray leaving each pixel."""
+    highest = np.zeros(surface.shape, dtype=np.float64)
+    for step in range(1, int(steps) + 1):
+        ahead = _shift(surface, -int(round(dx * step)), -int(round(dy * step)))
+        # How far the ground ahead rises above the ray leaving this pixel.
+        above = ahead - (surface + per_step * step * rise)
+        np.maximum(highest, above, out=highest)
+    return highest
 
 
 def sky_view(elevation: np.ndarray, *, metres_per_pixel_x, metres_per_pixel_y,
@@ -162,11 +175,16 @@ def sky_view(elevation: np.ndarray, *, metres_per_pixel_x, metres_per_pixel_y,
         per_step = np.hypot(
             dx * np.asarray(metres_per_pixel_x, dtype=np.float64),
             dy * np.asarray(metres_per_pixel_y, dtype=np.float64))
-        horizon = np.zeros(surface.shape, dtype=np.float64)
-        for step in range(1, int(steps) + 1):
-            ahead = _shift(surface, -int(round(dx * step)), -int(round(dy * step)))
-            distance = np.maximum(per_step * step, 1e-6)
-            np.maximum(horizon, (ahead - surface) / distance, out=horizon)
+        from .plate_kernel import rays as kernel_rays
+        moves = [(int(round(dx * step)), int(round(dy * step)))
+                 for step in range(1, int(steps) + 1)]
+        horizon = kernel_rays(surface, per_step, moves, horizon=True)
+        if horizon is None:
+            horizon = np.zeros(surface.shape, dtype=np.float64)
+            for step in range(1, int(steps) + 1):
+                ahead = _shift(surface, -int(round(dx * step)), -int(round(dy * step)))
+                distance = np.maximum(per_step * step, 1e-6)
+                np.maximum(horizon, (ahead - surface) / distance, out=horizon)
         # A horizon at angle t hides sin(t) of that direction's sky.
         total += horizon / np.sqrt(1.0 + horizon * horizon)
     return np.clip(1.0 - total / float(rays), 0.0, 1.0)
