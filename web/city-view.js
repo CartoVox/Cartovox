@@ -542,6 +542,15 @@ export class CityView extends EventTarget{
    // Focus goes back to the More button: the menu the button sits in has closed.
    openObliqueDialog(this,{opener:this.moreMenu?.button||tilt});
   });
+  const explore=document.createElement('button');
+  explore.type='button';explore.id='city-explore-3d';explore.className='btn btn-ghost';
+  explore.textContent=t('Explore in 3D');explore.dataset.i18n='Explore in 3D';
+  explore.title=t('Fly over the whole city in 3D, keep views and film a flight');explore.dataset.i18nAttrs='title';
+  explore.setAttribute('aria-haspopup','dialog');
+  explore.addEventListener('click',async()=>{
+   const {openCityFlythrough}=await import('./city-flythrough.js');
+   openCityFlythrough(this,{opener:this.moreMenu?.button||explore});
+  });
   // The less-used choices (the season, the sun, the tilted view) fold into a More menu,
   // so the strip is one row whatever the window: in two rows over the map it hid about
   // 110 px of the city's top.
@@ -555,7 +564,7 @@ export class CityView extends EventTarget{
   const items=document.createElement('div');
   items.id='city-view-more-items';items.className='city-view-more-items';items.hidden=true;
   items.setAttribute('role','group');items.setAttribute('aria-label',t('More map choices'));items.dataset.i18nAttrs='aria-label';
-  items.append(season,sun,tilt);
+  items.append(season,sun,tilt,explore);
   const openMore=open=>{items.hidden=!open;moreButton.setAttribute('aria-expanded',String(open));};
   moreButton.addEventListener('click',()=>openMore(items.hidden));
   // Closed by a click anywhere else, by Escape, and once the tilted view opens.

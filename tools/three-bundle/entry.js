@@ -1,6 +1,7 @@
 // three.js as the app reads it: one global THREE holding only what the planet
-// globe (web/globe.js) and the 3D terrain viewer (web/voxels.js,
-// web/terrain-materials.js) use. Name a class here before using it there;
+// globe (web/globe.js), the 3D terrain viewer (web/voxels.js,
+// web/terrain-materials.js) and Explore in 3D (web/flythrough.js) use. Name a
+// class here before using it there;
 // tests/test_three_bundle.py checks every THREE.X / T.X those files read.
 // A plain object, not the module namespace, so tests can wrap WebGLRenderer.
 import {

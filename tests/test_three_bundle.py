@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = ROOT / 'web' / 'vendor' / 'three.min.js'
 RECIPE = ROOT / 'tools' / 'three-bundle'
 #: Every file that reads the global THREE, and the name it reads it by.
-READERS = {'web/globe.js': 'THREE', 'web/voxels.js': 'T', 'web/terrain-materials.js': 'T'}
+READERS = {'web/globe.js': 'THREE', 'web/voxels.js': 'T', 'web/terrain-materials.js': 'T',
+           'web/flythrough.js': 'T'}
 
 
 def exported_names():

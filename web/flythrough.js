@@ -1,0 +1,1286 @@
+/* Explore in 3D: a continent, a region or a built city as ground to fly
+   over (web/flythrough-core.js holds the parts that need no graphics card).
+
+   * The ground is the map's own heights (GET …/continent-terrain3d,
+     …/region-terrain3d, world/flythrough.py; a city's from its 3D model)
+     in chunks drawn finer near the camera, wearing the map's own picture
+     (any of its views, its tiles stitched into one texture), raised by the
+     Height slider.
+   * The sea, lakes and rivers are water that moves and catches the sky;
+     the sun stands where the map's latitude, the season and the hour of
+     the day put it, and the sky, light and haze follow it.
+   * The camera flies (W A S D or the arrows, Q and E down and up, drag to
+     look, the wheel for speed, a gamepad's sticks) or orbits a point; it
+     is quicker the higher it is. The map's places, peaks and named
+     features float over it as pins that fade with distance; a pin opens
+     its card.
+   * Kept views are a flight's stops: Play flies through them in order on
+     a smooth curve, and Export video films the same flight at 720p, 1080p
+     or 4K, frame by frame, each sent to the export job as it is drawn
+     (POST /api/animations kind flythrough, world/animation_exports.py),
+     as Export › Spinning globe sends the globe's (web/globe-turntable.js).
+   * Below 60 frames a second it draws coarser chunks, then fewer pixels,
+     and finer again when there is room. A lost graphics context says so
+     plainly and draws again when the browser gives it back.
+
+   Opened by the continent and region viewer's Export menu
+   (continent-maps.js) and by the city builder's More menu
+   (city-flythrough.js). Loads with the World workspace, not at Library
+   start. */
+(function attachAtlasFlythrough(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory(root));
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasFlythrough = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function flythroughModule(root) {
+  'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? globalThis.__atlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  // A server message in the reader's language when it carries its key.
+  const say = (i18n, english) => globalThis.AtlasInterfaceLanguage?.say?.(i18n, english) ?? english;
+
+  /* world/animation_exports.py FLYTHROUGH_SIZES, FLYTHROUGH_FPS, FLYTHROUGH_FORMATS. */
+  const SIZES = Object.freeze([
+    { value: '720p', label: '720p · 1280 × 720', width: 1280, height: 720 },
+    { value: '1080p', label: '1080p · 1920 × 1080', width: 1920, height: 1080 },
+    { value: '4k', label: '4K · 3840 × 2160', width: 3840, height: 2160 },
+  ]);
+  const FORMATS = Object.freeze([{ value: 'mp4', label: 'MP4 video' }, { value: 'webm', label: 'WebM video' }]);
+  const RATES = Object.freeze([24, 30, 60]);
+  const SECONDS = Object.freeze([2, 180]);
+  /* world/flythrough.py NODE_CHOICES: the ground's detail. */
+  const DETAILS = Object.freeze([
+    { value: 513, label: 'Light' }, { value: 1025, label: 'Standard' }, { value: 2049, label: 'Fine' },
+  ]);
+  const PICTURES = Object.freeze([{ value: 2048, label: 'Standard' }, { value: 4096, label: 'Sharp' }]);
+  const SEASONS = Object.freeze([
+    { value: 'midwinter', label: 'Midwinter' }, { value: 'spring', label: 'Spring' },
+    { value: 'midsummer', label: 'Midsummer' }, { value: 'autumn', label: 'Autumn' },
+  ]);
+  const MAX_VIEWS = 24;
+  const MAX_PINS = 90;
+  const STATUS_POLL_MS = 600;
+  /* Chunk meshes built in one frame while flying: the rest wait a frame. */
+  const BUILDS_PER_FRAME = 6;
+  /* How far a pin of each kind is seen, as a share of the map's width. */
+  const PIN_REACH = Object.freeze({ capital: 1.4, city: 0.9, town: 0.5, village: 0.28, hamlet: 0.18, district: 2 });
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, character => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[character]);
+  }
+
+  function blobBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new root.FileReader();
+      reader.onload = () => resolve(String(reader.result).split(',', 2)[1] || '');
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  /* A map's tiles at the level nearest `maxSide` pixels across its longer
+     side, stitched into one canvas: the picture its ground wears.
+     `pyramid` is the map's {tile_size, base_pixels_per_cell, max_level,
+     width, height}; `tileUrl(level, x, y)` addresses one tile. */
+  async function stitchTiles({ pyramid, tileUrl, maxSide = 2048, signal = null, onProgress = null, fetch = root.fetch.bind(root) }) {
+    const size = pyramid.tile_size || 512;
+    const level = Math.max(0, Math.min(pyramid.max_level, Math.ceil(Math.log2(Math.max(1, maxSide / size)))));
+    const scale = pyramid.base_pixels_per_cell * 2 ** level;
+    const width = Math.max(1, Math.round(pyramid.width * scale));
+    const height = Math.max(1, Math.round(pyramid.height * scale));
+    const canvas = root.document.createElement('canvas');
+    canvas.width = width; canvas.height = height;
+    const context = canvas.getContext('2d');
+    const jobs = [];
+    for (let y = 0; y * size < height; y++) for (let x = 0; x * size < width; x++) jobs.push([x, y]);
+    let done = 0;
+    const worker = async () => {
+      while (jobs.length) {
+        const [x, y] = jobs.shift();
+        const response = await fetch(tileUrl(level, x, y), { signal });
+        if (!response.ok) throw new Error(t('The map’s picture could not be read.'));
+        const picture = await root.createImageBitmap(await response.blob());
+        context.drawImage(picture, x * size, y * size);
+        picture.close?.();
+        done += 1;
+        onProgress?.(done / (done + jobs.length));
+      }
+    };
+    await Promise.all(Array.from({ length: 4 }, worker));
+    return canvas;
+  }
+
+  /* A picture of the ground from its own heights, until (or instead of)
+     the map's: lowland green to upland brown and pale summits, blue water. */
+  function heightPicture(ground) {
+    const h = ground.header;
+    const canvas = root.document.createElement('canvas');
+    canvas.width = h.width; canvas.height = h.height;
+    const context = canvas.getContext('2d');
+    const image = context.createImageData(h.width, h.height);
+    const top = Math.max(1, h.max_m);
+    const ramp = [[0, [92, 128, 74]], [0.25, [140, 150, 92]], [0.55, [150, 120, 88]], [0.8, [170, 160, 150]], [1, [238, 238, 240]]];
+    for (let k = 0; k < h.width * h.height; k++) {
+      const value = ground.heights[k];
+      let colour;
+      if (ground.water[k] === 1 || value <= 0) {
+        const depth = Math.min(1, -value / 3000);
+        colour = [46 - 26 * depth, 92 - 50 * depth, 130 - 50 * depth];
+      } else if (ground.water[k] === 2) colour = [60, 110, 150];
+      else {
+        const share = Math.min(1, value / top);
+        let i = 1;
+        while (i < ramp.length - 1 && share > ramp[i][0]) i++;
+        const [a, ca] = ramp[i - 1], [b, cb] = ramp[i];
+        const u = (share - a) / (b - a);
+        colour = ca.map((c, n) => c + (cb[n] - c) * u);
+      }
+      image.data[4 * k] = colour[0]; image.data[4 * k + 1] = colour[1];
+      image.data[4 * k + 2] = colour[2]; image.data[4 * k + 3] = 255;
+    }
+    context.putImageData(image, 0, 0);
+    return canvas;
+  }
+
+  const WATER_VERTEX = `
+    #include <common>
+    #include <logdepthbuf_pars_vertex>
+    attribute float aWet;
+    varying vec3 vWorld;
+    varying float vWet;
+    void main() {
+      vec4 world = modelMatrix * vec4(position, 1.0);
+      vWorld = world.xyz;
+      vWet = aWet;
+      gl_Position = projectionMatrix * viewMatrix * world;
+      #include <logdepthbuf_vertex>
+    }`;
+  /* Moving water: two sets of travelling ripples bend the normal; the sky
+     is mirrored by Fresnel's law and the sun leaves a glint; haze as the
+     ground's. Cheap: no textures, a handful of sines a pixel. */
+  const WATER_FRAGMENT = `
+    #include <common>
+    #include <logdepthbuf_pars_fragment>
+    uniform float uTime;
+    uniform float uScale;
+    uniform vec3 uSun;
+    uniform vec3 uSunColour;
+    uniform vec3 uSky;
+    uniform vec3 uHorizon;
+    uniform vec3 uDeep;
+    uniform vec3 uFog;
+    uniform float uFogNear;
+    uniform float uFogFar;
+    varying vec3 vWorld;
+    varying float vWet;
+    float footprint;
+    /* One travelling ripple's slope, faded out as it shrinks below a couple
+       of pixels so the far water does not shimmer. */
+    vec2 ripple(vec2 p, vec2 dir, float k, float speed, float t) {
+      float phase = dot(p, dir) * k + t * speed;
+      float fade = clamp(1.6 - footprint * k * 1.2, 0.0, 1.0);
+      return dir * cos(phase) * k * fade;
+    }
+    void main() {
+      #include <logdepthbuf_fragment>
+      vec2 p = vWorld.xz / uScale;
+      footprint = max(length(dFdx(p)), length(dFdy(p)));
+      vec2 slope = ripple(p, vec2(0.80, 0.60), 0.21, 0.35, uTime) * 2.2
+        + ripple(p, vec2(-0.47, 0.88), 0.53, 0.62, uTime) * 1.1
+        + ripple(p, vec2(0.96, -0.28), 1.00, 1.10, uTime)
+        + ripple(p, vec2(-0.71, -0.70), 1.73, 1.45, uTime) * 0.55
+        + ripple(p, vec2(0.17, -0.99), 2.91, 2.05, uTime) * 0.35
+        + ripple(p, vec2(-0.93, 0.36), 4.67, 2.70, uTime) * 0.22
+        + ripple(p, vec2(0.58, 0.81), 7.39, 3.40, uTime) * 0.12;
+      vec3 normal = normalize(vec3(-slope.x * 0.035, 1.0, -slope.y * 0.035));
+      vec3 eye = normalize(cameraPosition - vWorld);
+      float facing = clamp(dot(normal, eye), 0.0, 1.0);
+      float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
+      vec3 reflected = reflect(-eye, normal);
+      vec3 sky = mix(uHorizon, uSky, clamp(reflected.y * 1.6, 0.0, 1.0));
+      vec3 colour = mix(uDeep, sky, fresnel);
+      float glint = pow(max(dot(reflected, normalize(uSun)), 0.0), 220.0) * step(0.0, uSun.y);
+      colour += uSunColour * glint * 2.5;
+      float distance = length(cameraPosition - vWorld);
+      float haze = smoothstep(uFogNear, uFogFar, distance);
+      // A lake's or river's edge fades into the ground between nodes.
+      float edge = smoothstep(0.35, 0.75, vWet);
+      if (edge <= 0.0) discard;
+      gl_FragColor = vec4(mix(colour, uFog, haze), mix(0.88, 1.0, fresnel) * edge);
+      #include <colorspace_fragment>
+    }`;
+  const SKY_VERTEX = `
+    varying vec3 vDirection;
+    void main() {
+      vDirection = normalize(position);
+      vec4 placed = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      gl_Position = placed.xyww;
+    }`;
+  /* The sky: zenith to horizon by height, the sun's disc and its glow. */
+  const SKY_FRAGMENT = `
+    uniform vec3 uZenith;
+    uniform vec3 uHorizon;
+    uniform vec3 uSun;
+    uniform vec3 uSunColour;
+    varying vec3 vDirection;
+    void main() {
+      vec3 d = normalize(vDirection);
+      float up = clamp(d.y, -0.2, 1.0);
+      vec3 colour = mix(uHorizon, uZenith, pow(clamp(up, 0.0, 1.0), 0.55));
+      float toward = max(dot(d, normalize(uSun)), 0.0);
+      colour += uSunColour * (pow(toward, 900.0) * 6.0 + pow(toward, 12.0) * 0.25);
+      gl_FragColor = vec4(colour, 1.0);
+      #include <colorspace_fragment>
+    }`;
+
+  function markup(subject) {
+    const options = (rows, chosen, label = row => t(row.label)) => rows.map(row =>
+      `<option value="${escapeHtml(row.value)}"${String(row.value) === String(chosen) ? ' selected' : ''}>${escapeHtml(label(row))}</option>`).join('');
+    const views = subject.views || [];
+    return `<div class="flythrough-shell">
+      <div class="flythrough-stage" data-fly="stage">
+        <canvas class="flythrough-canvas" data-fly="canvas" tabindex="0"
+                aria-label="${escapeHtml(t('3D view: W A S D move, Q and E go down and up, drag to look'))}"></canvas>
+        <div class="flythrough-pins" data-fly="pins"></div>
+        <p class="flythrough-message" data-fly="message" role="status" aria-live="polite" hidden></p>
+        <p class="flythrough-help">${escapeHtml(t('W A S D or arrows move · Q E down and up · drag to look · wheel sets speed · Shift is faster'))}</p>
+        <aside class="flythrough-card" data-fly="card" hidden></aside>
+      </div>
+      <aside class="flythrough-panel" aria-labelledby="flythrough-title">
+        <header class="flythrough-head">
+          <div class="flythrough-title">
+            <span class="flythrough-kind">${escapeHtml(t('Explore in 3D'))}</span>
+            <h2 id="flythrough-title">${escapeHtml(subject.title || t('This map'))}</h2>
+          </div>
+          <button type="button" class="flythrough-close" data-panel-close data-fly="close"
+                  aria-label="${escapeHtml(t('Close Explore in 3D'))}">×</button>
+        </header>
+        <div class="flythrough-body">
+          <p class="flythrough-status" data-fly="status" role="status" aria-live="polite"></p>
+          <progress data-fly="loading" max="1" value="0"></progress>
+          <section class="flythrough-section">
+            <label class="flythrough-field"><span>${escapeHtml(t('Camera'))}</span>
+              <select data-fly="mode">
+                <option value="free">${escapeHtml(t('Fly freely'))}</option>
+                <option value="orbit">${escapeHtml(t('Orbit a point'))}</option>
+              </select></label>
+            <label class="flythrough-field"><span>${escapeHtml(t('Height'))} <output data-fly="exaggeration-value"></output></span>
+              <input type="range" data-fly="exaggeration" min="1" max="10" step="0.5" value="${subject.kind === 'city' ? 1 : 2}"></label>
+            ${views.length ? `<label class="flythrough-field"><span>${escapeHtml(t('Ground shows'))}</span>
+              <select data-fly="view">${options(views, subject.view, row => t(row.label))}</select></label>` : ''}
+            ${subject.kind === 'city' ? '' : `<label class="flythrough-field"><span>${escapeHtml(t('Ground detail'))}</span>
+              <select data-fly="detail">${options(DETAILS, 1025)}</select></label>
+            <label class="flythrough-field"><span>${escapeHtml(t('Picture'))}</span>
+              <select data-fly="picture">${options(PICTURES, 2048)}</select></label>`}
+            <label class="flythrough-field"><span>${escapeHtml(t('Time of day'))} <output data-fly="hour-value"></output></span>
+              <input type="range" data-fly="hour" min="0" max="24" step="0.25" value="10.5"></label>
+            <label class="flythrough-field"><span>${escapeHtml(t('Season'))}</span>
+              <select data-fly="season">${options(SEASONS, subject.season || 'midsummer')}</select></label>
+            <label class="flythrough-check"><input type="checkbox" data-fly="pins-on" checked> ${escapeHtml(t('Place pins'))}</label>
+            <label class="flythrough-check"><input type="checkbox" data-fly="water-on" checked> ${escapeHtml(t('Water'))}</label>
+            <p class="flythrough-note" data-fly="quality"></p>
+          </section>
+          <section class="flythrough-section">
+            <h3>${escapeHtml(t('Kept views'))}</h3>
+            <div class="flythrough-actions">
+              <button type="button" class="btn btn-secondary btn-sm" data-fly="keep">${escapeHtml(t('Keep this view'))}</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-fly="clear">${escapeHtml(t('Clear'))}</button>
+            </div>
+            <ol class="flythrough-views" data-fly="views"></ol>
+            <label class="flythrough-field"><span>${escapeHtml(t('Flight length in seconds'))}</span>
+              <input type="number" data-fly="seconds" min="${SECONDS[0]}" max="${SECONDS[1]}" step="1" value="8"></label>
+            <div class="flythrough-actions">
+              <button type="button" class="btn btn-secondary btn-sm" data-fly="play" aria-pressed="false">${escapeHtml(t('Play flight'))}</button>
+            </div>
+            <p class="flythrough-note" data-fly="views-note"></p>
+          </section>
+          <section class="flythrough-section">
+            <h3>${escapeHtml(t('Video'))}</h3>
+            <label class="flythrough-field"><span>${escapeHtml(t('Size'))}</span>
+              <select data-fly="size">${options(SIZES, '1080p')}</select></label>
+            <label class="flythrough-field"><span>${escapeHtml(t('Format'))}</span>
+              <select data-fly="format">${options(FORMATS, 'mp4')}</select></label>
+            <label class="flythrough-field"><span>${escapeHtml(t('Frame rate'))}</span>
+              <select data-fly="fps">${RATES.map(rate => `<option value="${rate}"${rate === 30 ? ' selected' : ''}>${escapeHtml(t('{rate} frames a second', { rate }))}</option>`).join('')}</select></label>
+            <div class="flythrough-actions">
+              <button type="button" class="btn btn-primary btn-sm" data-fly="export">${escapeHtml(t('Export video'))}</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-fly="stop" hidden>${escapeHtml(t('Stop'))}</button>
+            </div>
+            <progress data-fly="export-progress" max="1" value="0" hidden></progress>
+            <p class="flythrough-note" data-fly="export-status" role="status" aria-live="polite"></p>
+            <a class="flythrough-download" data-fly="download" href="#" hidden></a>
+          </section>
+        </div>
+      </aside>
+    </div>`;
+  }
+
+  /* `subject`: what is explored.
+     {kind: 'continent'|'region'|'city', title, worldId,
+      loadGround({nodes, signal}) → an ArrayBuffer of world/flythrough.py's
+        packing, or a ground (AtlasFlythroughCore.makeGround);
+      views [{value, label}], view, season;
+      loadPicture({view, season, maxSide, signal, onProgress}) → a canvas;
+      pins() → [{id, name, kind, fx, fy}] (fx, fy: shares of the frame);
+      card(id) → the card's HTML, or null;
+      models() → [{name, positions, index, colour}] standing on the ground.} */
+  function createViewer(subject, { document: doc = root.document, window: win = root, request = null } = {}) {
+    const T = win.THREE;
+    const core = win.AtlasFlythroughCore;
+    const fetcher = request || win.fetch.bind(win);
+    const dialog = doc.createElement('dialog');
+    dialog.className = 'flythrough';
+    dialog.id = 'flythrough-dialog';
+    dialog.dataset.ready = 'false';
+    dialog.dataset.subject = subject.kind;
+    dialog.setAttribute('aria-labelledby', 'flythrough-title');
+    dialog.innerHTML = markup(subject);
+    doc.body.appendChild(dialog);
+    const $ = name => dialog.querySelector(`[data-fly="${name}"]`);
+    let canvas = $('canvas');
+    const stage = $('stage');
+
+    let ground = null, picture = null, renderer = null, scene = null, camera = null;
+    let terrainMaterial = null, waterMaterial = null, skyMaterial = null, texture = null;
+    let terrain = null, sea = null, sky = null, sun = null, ambient = null, models = null;
+    let chunks = [], pins = [], extent = 1;
+    let raf = 0, last = 0, clock = 0, idleSince = 0, frameIndex = 0;
+    let disposed = false, contextLost = false, exporting = null, flight = null;
+    let loadController = null, pictureController = null;
+    const keys = new Set();
+    const views = [];
+    const cam = { x: 0, y: 1000, z: 0, yaw: 0, pitch: -0.5 };
+    const orbit = { x: 0, y: 0, z: 0, distance: 1000 };
+    let drag = null, speedFactor = 1;
+    const quality = core.createQuality({ target: 60 });
+    const listeners = [];
+
+    function listen(element, name, handler, options) {
+      element.addEventListener(name, handler, options);
+      listeners.push(() => element.removeEventListener(name, handler, options));
+    }
+    function status(text) { $('status').textContent = text || ''; }
+    function message(text) {
+      $('message').textContent = text || '';
+      $('message').hidden = !text;
+    }
+    const exaggeration = () => Number($('exaggeration').value) || 1;
+    const hour = () => Number($('hour').value);
+    const season = () => $('season').value;
+
+    // -- the scene ----------------------------------------------------------
+
+    function initRenderer() {
+      if (!T?.WebGLRenderer) throw new Error(t('The bundled 3D renderer is unavailable. Restart CartoVox.'));
+      try {
+        renderer = new T.WebGLRenderer({ canvas, antialias: true, logarithmicDepthBuffer: true, powerPreference: 'high-performance' });
+      } catch (_error) {
+        throw new Error(t('This graphics device cannot draw the 3D view: it needs WebGL 2.'));
+      }
+      renderer.outputColorSpace = T.SRGBColorSpace;
+      renderer.toneMapping = T.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1;
+      applyPixelRatio();
+      scene = new T.Scene();
+      camera = new T.PerspectiveCamera(55, 1, 1, 1e7);
+      sun = new T.DirectionalLight(0xffffff, 3);
+      ambient = new T.HemisphereLight(0xbfd6ee, 0x5a5348, 1);
+      scene.add(sun, ambient, sun.target);
+      skyMaterial = new T.ShaderMaterial({
+        vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: T.BackSide,
+        depthWrite: false, depthTest: false,
+        uniforms: { uZenith: { value: new T.Color() }, uHorizon: { value: new T.Color() },
+          uSun: { value: new T.Vector3(0, 1, 0) }, uSunColour: { value: new T.Color() } },
+      });
+      sky = new T.Mesh(new T.SphereGeometry(1, 32, 16), skyMaterial);
+      sky.renderOrder = -10; sky.frustumCulled = false;
+      scene.add(sky);
+      waterMaterial = new T.ShaderMaterial({
+        vertexShader: WATER_VERTEX, fragmentShader: WATER_FRAGMENT, transparent: true,
+        side: T.DoubleSide, depthWrite: false,
+        uniforms: {
+          uTime: { value: 0 }, uScale: { value: 40 }, uSun: { value: new T.Vector3(0, 1, 0) },
+          uSunColour: { value: new T.Color() }, uSky: { value: new T.Color() }, uHorizon: { value: new T.Color() },
+          uDeep: { value: new T.Color(0.02, 0.08, 0.13) }, uFog: { value: new T.Color() },
+          uFogNear: { value: 1e5 }, uFogFar: { value: 1e6 },
+        },
+      });
+      scene.fog = new T.Fog(0xffffff, 1e5, 1e6);
+      resize();
+    }
+
+    function applyPixelRatio() {
+      if (!renderer) return;
+      renderer.setPixelRatio(Math.min(win.devicePixelRatio || 1, 2) * quality.state.scale);
+    }
+
+    function resize() {
+      if (!renderer || exporting) return;
+      const width = Math.max(1, stage.clientWidth), height = Math.max(1, stage.clientHeight);
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+    }
+
+    function disposeObject(object) {
+      object?.traverse?.(child => {
+        child.geometry?.dispose?.();
+      });
+      object?.parent?.remove(object);
+    }
+
+    /* The ground's chunks, each built at a step when first needed. */
+    function installGround() {
+      disposeObject(terrain);
+      terrain = new T.Group();
+      terrain.name = 'flythrough-terrain';
+      scene.add(terrain);
+      const h = ground.header;
+      extent = Math.max(h.extent_m[0], h.extent_m[1]);
+      terrainMaterial?.dispose();
+      terrainMaterial = new T.MeshStandardMaterial({ map: texture, roughness: 0.92, metalness: 0, side: T.DoubleSide });
+      chunks = core.chunkLayout(h.width, h.height).map(chunk => ({
+        chunk, bounds: core.chunkBounds(ground, chunk, exaggeration()), step: 0, mesh: null, water: null, built: new Map(),
+      }));
+      // The sea: one sheet at sea level well past the map's edges.
+      disposeObject(sea);
+      sea = new T.Mesh(wholeWater(new T.PlaneGeometry(extent * 6, extent * 6)), waterMaterial);
+      sea.rotation.x = -Math.PI / 2;
+      sea.name = 'flythrough-sea';
+      sea.visible = $('water-on').checked && h.min_m < 0;
+      scene.add(sea);
+      waterMaterial.uniforms.uScale.value = 8;
+    }
+
+    /* Water that is water all over: every vertex wet. */
+    function wholeWater(geometry) {
+      const count = geometry.getAttribute('position').count;
+      geometry.setAttribute('aWet', new T.BufferAttribute(new Float32Array(count).fill(1), 1));
+      return geometry;
+    }
+
+    function chunkMeshes(entry, step) {
+      let built = entry.built.get(step);
+      if (built) return built;
+      const data = core.buildChunk(ground, entry.chunk, step, { exaggeration: exaggeration() });
+      const geometry = new T.BufferGeometry();
+      geometry.setAttribute('position', new T.BufferAttribute(data.positions, 3));
+      geometry.setAttribute('normal', new T.BufferAttribute(data.normals, 3));
+      geometry.setAttribute('uv', new T.BufferAttribute(data.uvs, 2));
+      geometry.setIndex(new T.BufferAttribute(data.index, 1));
+      geometry.computeBoundingSphere();
+      const mesh = new T.Mesh(geometry, terrainMaterial);
+      let water = null;
+      // Near the camera lakes and rivers are water at every node; farther
+      // off the map's own picture shows them.
+      const inland = step <= 2 ? core.buildInlandWater(ground, entry.chunk, 1, exaggeration()) : null;
+      if (inland) {
+        const shape = new T.BufferGeometry();
+        shape.setAttribute('position', new T.BufferAttribute(inland.positions, 3));
+        shape.setAttribute('aWet', new T.BufferAttribute(inland.wet, 1));
+        shape.setIndex(new T.BufferAttribute(inland.index, 1));
+        shape.computeBoundingSphere();
+        water = new T.Mesh(shape, waterMaterial);
+        water.renderOrder = 2;
+      }
+      built = { mesh, water };
+      entry.built.set(step, built);
+      return built;
+    }
+
+    /* Each chunk at the step its distance asks for: a few built a frame
+       while flying, every one when a frame is filmed. */
+    function updateDetail(force = false) {
+      if (!chunks.length) return;
+      const eye = [camera.position.x, camera.position.y, camera.position.z];
+      let builds = 0;
+      for (const entry of chunks) {
+        const step = core.stepFor(core.boxDistance(entry.bounds, eye), entry.bounds.size, quality.state.bias);
+        if (step === entry.step) continue;
+        if (!entry.built.has(step)) {
+          if (!force && builds >= BUILDS_PER_FRAME && entry.mesh) continue;
+          builds += 1;
+        }
+        const next = chunkMeshes(entry, step);
+        if (entry.mesh) terrain.remove(entry.mesh);
+        if (entry.water) terrain.remove(entry.water);
+        // Only the step shown and the one before it stay built.
+        for (const [kept, meshes] of entry.built) {
+          if (kept !== step && kept !== entry.step) {
+            meshes.mesh.geometry.dispose(); meshes.water?.geometry.dispose();
+            entry.built.delete(kept);
+          }
+        }
+        entry.step = step; entry.mesh = next.mesh; entry.water = next.water;
+        terrain.add(next.mesh);
+        if (next.water && $('water-on').checked) terrain.add(next.water);
+      }
+    }
+
+    /* Built again from scratch at a new height: the old steps are let go. */
+    function rebuildGround() {
+      for (const entry of chunks) {
+        for (const meshes of entry.built.values()) { meshes.mesh.geometry.dispose(); meshes.water?.geometry.dispose(); }
+      }
+      installGround();
+      if (models) models.scale.y = exaggeration();
+      updateDetail(true);
+    }
+
+    function setPicture(source) {
+      picture = source;
+      const next = new T.CanvasTexture(source);
+      next.colorSpace = T.SRGBColorSpace;
+      next.flipY = false;
+      next.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      next.wrapS = T.ClampToEdgeWrapping; next.wrapT = T.ClampToEdgeWrapping;
+      next.generateMipmaps = true;
+      next.minFilter = T.LinearMipmapLinearFilter;
+      texture?.dispose();
+      texture = next;
+      if (terrainMaterial) { terrainMaterial.map = texture; terrainMaterial.needsUpdate = true; }
+    }
+
+    function installModels(list) {
+      disposeObject(models);
+      models = new T.Group();
+      models.name = 'flythrough-models';
+      for (const part of list || []) {
+        const geometry = new T.BufferGeometry();
+        geometry.setAttribute('position', new T.BufferAttribute(part.positions, 3));
+        geometry.setIndex(new T.BufferAttribute(part.index, 1));
+        geometry.computeBoundingSphere();
+        if (part.water) wholeWater(geometry);
+        const material = part.water ? waterMaterial : new T.MeshStandardMaterial({
+          color: new T.Color(part.colour[0], part.colour[1], part.colour[2]), roughness: 0.85, metalness: 0,
+          flatShading: true, side: T.DoubleSide,
+        });
+        const mesh = new T.Mesh(geometry, material);
+        mesh.name = part.name;
+        if (part.water) mesh.renderOrder = 2;
+        models.add(mesh);
+      }
+      models.scale.y = exaggeration();
+      scene.add(models);
+    }
+
+    /* The sun, sky, light and haze for the hour and the season. */
+    function lighting() {
+      if (!renderer || !ground) return;
+      const direction = core.sunDirection({ latitude: ground.header.latitude ?? 45,
+        tilt: ground.header.axial_tilt_deg ?? 23.5, season: season(), hour: hour() });
+      const look = core.skyFor(direction.elevation);
+      const vector = new T.Vector3(direction.x, direction.y, direction.z).normalize();
+      // Below the horizon the land is lit faintly from above, as by the sky.
+      const light = direction.y > 0.02 ? vector : new T.Vector3(direction.x * 0.3, 1, direction.z * 0.3).normalize();
+      sun.position.copy(light).multiplyScalar(extent);
+      sun.target.position.set(0, 0, 0);
+      sun.color.setRGB(...look.sun);
+      sun.intensity = Math.max(0.12, look.sunIntensity);
+      ambient.intensity = 0.35 + 1.1 * look.ambient;
+      ambient.color.setRGB(...look.zenith.map(value => Math.min(1, value * 1.2 + 0.25)));
+      skyMaterial.uniforms.uZenith.value.setRGB(...look.zenith);
+      skyMaterial.uniforms.uHorizon.value.setRGB(...look.horizon);
+      skyMaterial.uniforms.uSun.value.copy(vector);
+      skyMaterial.uniforms.uSunColour.value.setRGB(...look.sun);
+      const uniforms = waterMaterial.uniforms;
+      uniforms.uSun.value.copy(vector);
+      uniforms.uSunColour.value.setRGB(...look.sun.map(value => value * Math.min(1, look.sunIntensity)));
+      uniforms.uSky.value.setRGB(...look.zenith);
+      uniforms.uHorizon.value.setRGB(...look.horizon);
+      uniforms.uFog.value.setRGB(...look.horizon);
+      scene.fog.color.setRGB(...look.horizon);
+      $('hour-value').value = `${String(Math.floor(hour()) % 24).padStart(2, '0')}:${String(Math.round((hour() % 1) * 60)).padStart(2, '0')}`;
+    }
+
+    // -- the camera ---------------------------------------------------------
+
+    function forward(yaw, pitch) {
+      return [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
+    }
+
+    function clearance() {
+      return cam.y - core.surfaceAt(ground, cam.x, cam.z, exaggeration());
+    }
+
+    function keepAboveGround() {
+      const floor = core.surfaceAt(ground, cam.x, cam.z, exaggeration()) + 3;
+      if (cam.y < floor) cam.y = floor;
+      const bound = extent * 1.5;
+      cam.x = Math.max(-bound, Math.min(bound, cam.x));
+      cam.z = Math.max(-bound, Math.min(bound, cam.z));
+      cam.y = Math.min(cam.y, extent * 3);
+      cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch));
+    }
+
+    /* The point the camera looks at, on the ground (or as far as the map). */
+    function lookPoint() {
+      const [fx, fy, fz] = forward(cam.yaw, cam.pitch);
+      let travelled = 0;
+      const stride = Math.max(5, clearance() * 0.05);
+      while (travelled < extent * 2) {
+        travelled += stride + travelled * 0.02;
+        const x = cam.x + fx * travelled, y = cam.y + fy * travelled, z = cam.z + fz * travelled;
+        if (y <= core.surfaceAt(ground, x, z, exaggeration())) return { x, y, z, distance: travelled };
+      }
+      return { x: cam.x + fx * extent * 0.5, y: cam.y + fy * extent * 0.5, z: cam.z + fz * extent * 0.5, distance: extent * 0.5 };
+    }
+
+    function startOrbit() {
+      const point = lookPoint();
+      Object.assign(orbit, { x: point.x, y: point.y, z: point.z, distance: Math.max(20, point.distance) });
+    }
+
+    function placeFromOrbit() {
+      const [fx, fy, fz] = forward(cam.yaw, cam.pitch);
+      cam.x = orbit.x - fx * orbit.distance; cam.y = orbit.y - fy * orbit.distance; cam.z = orbit.z - fz * orbit.distance;
+    }
+
+    function applyCamera() {
+      const [fx, fy, fz] = forward(cam.yaw, cam.pitch);
+      camera.position.set(cam.x, cam.y, cam.z);
+      camera.up.set(0, 1, 0);
+      camera.lookAt(cam.x + fx, cam.y + fy, cam.z + fz);
+      const height = Math.max(1, clearance());
+      camera.near = Math.max(0.5, Math.min(height * 0.25, 50));
+      camera.far = Math.max(extent * 8, cam.y * 20);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      sky.position.copy(camera.position);
+      sky.scale.setScalar(camera.far * 0.5);
+      // Haze: thin from overhead, deeper toward a low horizon.
+      const near = Math.max(height * 2, extent * 0.08), far = Math.max(extent * 1.4, height * 30);
+      scene.fog.near = near; scene.fog.far = far;
+      waterMaterial.uniforms.uFogNear.value = near;
+      waterMaterial.uniforms.uFogFar.value = far;
+    }
+
+    function overview() {
+      const h = ground.header;
+      const top = Math.max(0, h.max_m) * exaggeration();
+      Object.assign(cam, { x: 0, y: top + extent * 0.38, z: extent * 0.72, yaw: 0, pitch: -0.5 });
+      keepAboveGround();
+      if ($('mode').value === 'orbit') startOrbit();
+    }
+
+    function pad() {
+      const list = win.navigator?.getGamepads?.() || [];
+      for (const gamepad of list) if (gamepad?.connected) return gamepad;
+      return null;
+    }
+
+    /* One frame's flying from the keys held and a gamepad's sticks. */
+    function steer(dt) {
+      const gamepad = pad();
+      const dead = value => (Math.abs(value) < 0.15 ? 0 : value);
+      let ahead = 0, side = 0, rise = 0, turn = 0, tilt = 0;
+      if (keys.has('KeyW') || keys.has('ArrowUp')) ahead += 1;
+      if (keys.has('KeyS') || keys.has('ArrowDown')) ahead -= 1;
+      if (keys.has('KeyD') || keys.has('ArrowRight')) side += 1;
+      if (keys.has('KeyA') || keys.has('ArrowLeft')) side -= 1;
+      if (keys.has('KeyE') || keys.has('PageUp')) rise += 1;
+      if (keys.has('KeyQ') || keys.has('PageDown')) rise -= 1;
+      if (gamepad) {
+        side += dead(gamepad.axes[0] || 0); ahead -= dead(gamepad.axes[1] || 0);
+        turn += dead(gamepad.axes[2] || 0); tilt -= dead(gamepad.axes[3] || 0);
+        rise += (gamepad.buttons[7]?.value || 0) - (gamepad.buttons[6]?.value || 0);
+      }
+      if (!ahead && !side && !rise && !turn && !tilt) return false;
+      const fast = keys.has('ShiftLeft') || keys.has('ShiftRight') || gamepad?.buttons[0]?.pressed ? 4 : 1;
+      cam.yaw += turn * dt * 1.6;
+      cam.pitch += tilt * dt * 1.2;
+      if ($('mode').value === 'orbit') {
+        cam.yaw += side * dt * 0.9;
+        cam.pitch -= rise * dt * 0.6;
+        orbit.distance = Math.max(10, orbit.distance * Math.exp(-ahead * dt * 1.2));
+        cam.pitch = Math.max(-1.5, Math.min(-0.02, cam.pitch));
+        placeFromOrbit();
+      } else {
+        const speed = core.flySpeed(clearance(), extent) * speedFactor * fast;
+        const sin = Math.sin(cam.yaw), cos = Math.cos(cam.yaw);
+        cam.x += (sin * ahead + cos * side) * speed * dt;
+        cam.z += (-cos * ahead + sin * side) * speed * dt;
+        cam.y += rise * speed * dt;
+      }
+      keepAboveGround();
+      return true;
+    }
+
+    // -- the pins -----------------------------------------------------------
+
+    function installPins(list) {
+      const host = $('pins');
+      host.innerHTML = '';
+      pins = (list || []).slice(0, MAX_PINS).map((row, index) => {
+        const x = (row.fx - 0.5) * ground.header.extent_m[0];
+        const z = (row.fy - 0.5) * ground.header.extent_m[1];
+        const node = doc.createElement('button');
+        node.type = 'button';
+        node.className = 'flythrough-pin';
+        node.dataset.flyPin = row.id;
+        node.dataset.kind = row.kind || '';
+        node.innerHTML = `<span class="flythrough-pin-mark" aria-hidden="true"></span><span class="flythrough-pin-name">${escapeHtml(row.name)}</span>`;
+        host.appendChild(node);
+        // The first dozen (the capitals and cities, the largest features)
+      // show from anywhere over the map; the rest as the camera nears.
+      const reach = (index < 12 ? 3 : PIN_REACH[row.kind] ?? (row.rank <= 1 ? 1.1 : 0.6)) * extent;
+        return { ...row, x, z, node, reach, hidden: false };
+      });
+    }
+
+    const projected = { x: 0, y: 0, z: 0 };
+    function placePins() {
+      const on = $('pins-on').checked && !exporting;
+      $('pins').hidden = !on;
+      if (!on || !pins.length) return;
+      const width = stage.clientWidth, height = stage.clientHeight;
+      const check = frameIndex % 15 === 0;
+      const eye = [cam.x, cam.y, cam.z];
+      const point = new T.Vector3();
+      for (const pin of pins) {
+        const y = core.surfaceAt(ground, pin.x, pin.z, exaggeration()) + Math.max(4, extent * 0.002);
+        point.set(pin.x, y, pin.z);
+        const distance = point.distanceTo(camera.position);
+        let opacity = core.pinOpacity(distance, pin.reach);
+        if (opacity > 0 && check) pin.hidden = core.hidden(ground, eye, [pin.x, y, pin.z], exaggeration());
+        point.project(camera);
+        Object.assign(projected, point);
+        if (projected.z > 1 || projected.z < -1 || pin.hidden) opacity = 0;
+        if (opacity <= 0.02) {
+          if (!pin.node.hidden) pin.node.hidden = true;
+          continue;
+        }
+        pin.node.hidden = false;
+        pin.node.style.opacity = opacity.toFixed(2);
+        pin.node.style.transform = `translate(${((projected.x + 1) / 2 * width).toFixed(1)}px, ${((1 - projected.y) / 2 * height).toFixed(1)}px)`;
+      }
+    }
+
+    async function showCard(id) {
+      const pin = pins.find(row => String(row.id) === String(id));
+      const card = $('card');
+      const html = subject.card ? await subject.card(id).catch(() => null) : null;
+      if (disposed) return;
+      if (!html) {
+        // No card for it (a city's district): fly to look at it instead.
+        if (pin) {
+          const y = core.surfaceAt(ground, pin.x, pin.z, exaggeration());
+          Object.assign(orbit, { x: pin.x, y, z: pin.z, distance: Math.max(150, extent * 0.08) });
+          cam.pitch = -0.6;
+          placeFromOrbit(); keepAboveGround();
+        }
+        return;
+      }
+      card.innerHTML = `<button type="button" class="flythrough-card-close" data-panel-close data-fly="card-close"
+        aria-label="${escapeHtml(t('Close the place card'))}">×</button>${html}`;
+      // Only the card's own names stay live: they open their cards here.
+      for (const control of card.querySelectorAll('button, a')) {
+        if (control.dataset.fly === 'card-close' || control.dataset.continentFeature) continue;
+        control.remove();
+      }
+      card.hidden = false;
+    }
+
+    // -- kept views and the flight -----------------------------------------
+
+    function syncViews() {
+      const list = $('views');
+      list.innerHTML = views.map((view, index) => `<li>
+          <span>${escapeHtml(t('View {number}', { number: index + 1 }))}</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-fly-go="${index}">${escapeHtml(t('Go'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-fly-remove="${index}"
+                  aria-label="${escapeHtml(t('Remove view {number}', { number: index + 1 }))}">×</button>
+        </li>`).join('');
+      const busy = Boolean(exporting);
+      $('play').disabled = views.length < 2 || busy;
+      $('export').disabled = views.length < 2 || busy || !ground;
+      $('keep').disabled = views.length >= MAX_VIEWS || busy || !ground;
+      $('clear').disabled = !views.length || busy;
+      $('play').textContent = flight ? t('Stop flight') : t('Play flight');
+      $('play').setAttribute('aria-pressed', String(Boolean(flight)));
+      $('views-note').textContent = views.length >= 2
+        ? t('{count} views kept: the flight passes through them in order.', { count: views.length })
+        : views.length === 1 ? t('1 view kept: keep one more to fly between them.')
+          : t('Keep two views or more to make a flight.');
+    }
+
+    function seconds() {
+      const value = Math.round(Number($('seconds').value) || 8);
+      return Math.max(SECONDS[0], Math.min(SECONDS[1], value));
+    }
+
+    function path() {
+      return core.cameraPath(views.map(view => ({ ...view })), seconds());
+    }
+
+    /* A pose on the path; where the curve between two views would dip
+       into a hill, the camera passes over it instead. */
+    function setPose(at) {
+      Object.assign(cam, { x: at.x, y: at.y, z: at.z, yaw: at.yaw, pitch: at.pitch });
+      keepAboveGround();
+    }
+
+    function playFlight() {
+      if (flight) { flight = null; syncViews(); return; }
+      if (views.length < 2) return;
+      flight = { route: path(), start: null };
+      syncViews();
+    }
+
+    // -- the loop -----------------------------------------------------------
+
+    function render() {
+      renderer.render(scene, camera);
+    }
+
+    function loop(now) {
+      raf = win.requestAnimationFrame(loop);
+      if (!renderer || contextLost || exporting || !ground) return;
+      const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+      last = now;
+      clock += dt;
+      frameIndex += 1;
+      let moving = Boolean(drag) || Boolean(flight);
+      if (flight) {
+        if (flight.start === null) flight.start = now;
+        const elapsed = (now - flight.start) / 1000;
+        setPose(flight.route.at(elapsed));
+        if (elapsed >= flight.route.duration) { flight = null; syncViews(); }
+      } else if (steer(dt)) moving = true;
+      if (moving) idleSince = now;
+      // Resting, the view draws a frame in three: the water still moves.
+      const resting = now - idleSince > 2500;
+      if (resting && frameIndex % 3) return;
+      waterMaterial.uniforms.uTime.value = clock;
+      applyCamera();
+      updateDetail(false);
+      placePins();
+      try { render(); } catch (error) { message(error.message); return; }
+      if (!resting && quality.sample(dt * 1000)) {
+        applyPixelRatio(); resize();
+        $('quality').textContent = quality.state.scale < 1 || quality.state.bias > 1
+          ? t('Drawing lighter to stay smooth ({fps} frames a second).', { fps: Math.round(quality.state.fps) }) : '';
+      }
+    }
+
+    // -- loading ------------------------------------------------------------
+
+    async function loadPicture() {
+      if (!subject.loadPicture || !ground) return;
+      pictureController?.abort();
+      const controller = pictureController = new AbortController();
+      $('loading').hidden = false;
+      $('loading').value = 0;
+      status(t('Laying the map’s picture on the ground…'));
+      try {
+        const max = Math.min(Number($('picture')?.value) || 2048, renderer.capabilities.maxTextureSize || 4096);
+        const result = await subject.loadPicture({ view: $('view')?.value || subject.view, season: season(),
+          maxSide: max, signal: controller.signal, onProgress: share => { $('loading').value = share; } });
+        if (controller !== pictureController || disposed) return;
+        setPicture(result);
+        status('');
+      } catch (error) {
+        if (error.name !== 'AbortError' && controller === pictureController) status(error.message);
+      } finally {
+        if (controller === pictureController) $('loading').hidden = true;
+      }
+    }
+
+    async function load() {
+      loadController?.abort();
+      const controller = loadController = new AbortController();
+      dialog.dataset.ready = 'false';
+      status(t('Loading the ground…'));
+      $('loading').hidden = false;
+      $('loading').removeAttribute('value');
+      try {
+        if (!renderer) initRenderer();
+        const nodes = Number($('detail')?.value) || 1025;
+        const loaded = await subject.loadGround({ nodes, signal: controller.signal });
+        if (controller !== loadController || disposed) return;
+        ground = loaded instanceof ArrayBuffer ? core.decodeGround(loaded) : loaded;
+        const first = !picture;
+        if (first) setPicture(heightPicture(ground));
+        installGround();
+        lighting();
+        if (first) overview();
+        applyCamera();
+        updateDetail(true);
+        if (subject.models && !models) installModels(await subject.models());
+        if (subject.pins && !pins.length) installPins(await subject.pins().catch(() => []));
+        status('');
+        $('loading').hidden = true;
+        dialog.dataset.ready = 'true';
+        syncViews();
+        if (first) loadPicture();
+      } catch (error) {
+        if (error.name === 'AbortError' || controller !== loadController) return;
+        $('loading').hidden = true;
+        status('');
+        message(error.message || t('The ground could not be loaded.'));
+      }
+    }
+
+    // -- the video ----------------------------------------------------------
+
+    async function json(url, init) {
+      const response = await fetcher(url, init);
+      let body = {};
+      try { body = await response.json(); } catch (_error) { body = {}; }
+      return { ok: response.ok, status: response.status, body };
+    }
+
+    function post(url, body) {
+      return json(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    }
+
+    async function jobStatus(job) {
+      const { ok, body } = await json(`/api/generate/status?world_id=${encodeURIComponent(job)}`);
+      if (!ok) throw new Error(say(body.i18n?.error, body.error) || t('Export progress is unavailable. Retry from this view.'));
+      return body;
+    }
+
+    function failed(body) {
+      const step = body.current_step ? say(body.i18n?.current_step, body.current_step) : '';
+      return new Error(say(body.i18n?.error, body.error) || step || t('Export stopped. Previous exports are kept.'));
+    }
+
+    function exportStatus(text) { $('export-status').textContent = text || ''; }
+    const wait = ms => new Promise(resolve => win.setTimeout(resolve, ms));
+
+    function exportBusy(value) {
+      $('stop').hidden = !value;
+      $('export-progress').hidden = !value;
+      for (const name of ['size', 'format', 'fps', 'seconds']) $(name).disabled = value;
+      syncViews();
+    }
+
+    /* One frame of the flight at `time` seconds, drawn whole at the
+       video's size, as JPEG. */
+    function filmFrame(route, time, width, height) {
+      setPose(route.at(time));
+      waterMaterial.uniforms.uTime.value = time;
+      applyCamera();
+      updateDetail(true);
+      render();
+      return new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+    }
+
+    async function exportVideo() {
+      if (exporting || views.length < 2 || !renderer) return null;
+      const size = SIZES.find(row => row.value === $('size').value) || SIZES[1];
+      const fps = Number($('fps').value) || 30;
+      const length = seconds();
+      const limit = Math.min(renderer.capabilities.maxTextureSize || 4096,
+        ...(renderer.getContext().getParameter(renderer.getContext().MAX_VIEWPORT_DIMS) || [4096]));
+      if (Math.max(size.width, size.height) > limit) {
+        exportStatus(t('This graphics device cannot draw frames this large. Choose a smaller size.'));
+        return null;
+      }
+      const run = exporting = { stopped: false, job: null };
+      flight = null;
+      $('download').hidden = true;
+      exportBusy(true);
+      $('export-progress').value = 0;
+      exportStatus(t('Preparing the export…'));
+      const saved = { ...cam };
+      try {
+        const launched = await post('/api/animations', { kind: 'flythrough', world_id: subject.worldId || '',
+          format: $('format').value, size: size.value, fps, seconds: length, title: subject.title || '' });
+        if (!launched.ok) throw new Error(say(launched.body.i18n?.error, launched.body.error) || t('Animation export could not start.'));
+        run.job = launched.body.world_id;
+        for (;;) {
+          const body = await jobStatus(run.job);
+          if (body.status === 'running') break;
+          if (['failed', 'cancelled', 'idle', 'completed'].includes(body.status)) throw failed(body);
+          if (run.stopped) return null;
+          exportStatus(t('Queued; starts when other work finishes.'));
+          await wait(STATUS_POLL_MS);
+        }
+        const route = path();
+        const frames = core.frameCount(length, fps);
+        renderer.setPixelRatio(1);
+        renderer.setSize(size.width, size.height, false);
+        camera.aspect = size.width / size.height;
+        for (let index = 0; index < frames; index += 1) {
+          if (run.stopped || contextLost) break;
+          const blob = await filmFrame(route, core.frameTime(index, fps), size.width, size.height);
+          if (!blob) throw new Error(t('The 3D view could not draw this frame.'));
+          const sent = await post('/api/animations/frame', { id: run.job, index, image: await blobBase64(blob) });
+          if (!sent.ok) {
+            if (sent.status === 410) throw failed(await jobStatus(run.job));
+            throw new Error(say(sent.body.i18n?.error, sent.body.error) || t('The frame could not be sent.'));
+          }
+          $('export-progress').value = (index + 1) / frames * 0.9;
+          exportStatus(t('Drawing frame {number} of {total}', { number: index + 1, total: frames }));
+        }
+        if (contextLost) throw new Error(t('The graphics context was lost during the export. Nothing was saved.'));
+        if (run.stopped) return null;
+        for (;;) {
+          const body = await jobStatus(run.job);
+          if (body.status === 'completed') return finished(body.outputs);
+          if (['failed', 'cancelled', 'idle'].includes(body.status)) throw failed(body);
+          $('export-progress').value = 0.9 + 0.1 * (Number(body.progress) || 0);
+          exportStatus(t('Checking the animation…'));
+          await wait(STATUS_POLL_MS);
+        }
+      } catch (error) {
+        if (exporting === run) exportStatus(run.stopped ? t('Stopped; nothing was saved.') : error.message);
+        if (run.job && !run.stopped) post('/api/generate/cancel', { world_id: run.job }).catch(() => {});
+        return null;
+      } finally {
+        if (exporting === run) {
+          exporting = null;
+          Object.assign(cam, saved);
+          applyPixelRatio();
+          resize();
+          exportBusy(false);
+        }
+      }
+    }
+
+    function finished(outputs) {
+      const url = outputs?.animation || '';
+      if (!/^\/api\/animations\/download\?id=animation_[a-f0-9]{32}&file=animation\.(mp4|webm)$/.test(url)) {
+        throw new Error(t('The export returned no verified animation download.'));
+      }
+      const link = $('download');
+      const stem = String(subject.title || subject.kind).toLowerCase().normalize('NFKD')
+        .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || subject.kind;
+      const name = `${stem}-flight.${url.endsWith('webm') ? 'webm' : 'mp4'}`;
+      link.href = url;
+      link.download = name;
+      link.textContent = t('Download {name}', { name });
+      link.hidden = false;
+      $('export-progress').value = 1;
+      exportStatus(t('Ready · {frames} frames', { frames: outputs.frames }));
+      return outputs;
+    }
+
+    async function stopExport() {
+      const run = exporting;
+      if (!run) return;
+      run.stopped = true;
+      exportStatus(t('Stopping…'));
+      if (run.job) {
+        try { await post('/api/generate/cancel', { world_id: run.job }); } catch (_error) { /* the job stops itself */ }
+      }
+    }
+
+    // -- the graphics context ----------------------------------------------
+
+    function dropGpu() {
+      for (const entry of chunks) {
+        for (const meshes of entry.built.values()) { meshes.mesh.geometry.dispose(); meshes.water?.geometry.dispose(); }
+      }
+      chunks = [];
+      disposeObject(terrain); disposeObject(sea); disposeObject(models); disposeObject(sky);
+      terrain = null; sea = null; models = null; sky = null;
+      texture?.dispose(); texture = null;
+      terrainMaterial?.dispose(); waterMaterial?.dispose(); skyMaterial?.dispose();
+      terrainMaterial = null;
+      renderer?.dispose(); renderer = null;
+    }
+
+    function onContextLost(event) {
+      event.preventDefault();
+      contextLost = true;
+      flight = null;
+      message(t('The graphics device stopped drawing this view. It draws again when the device recovers; if it does not, close Explore in 3D and open it again.'));
+    }
+
+    function onContextRestored() {
+      if (disposed) return;
+      contextLost = false;
+      message('');
+      const keptPicture = picture;
+      const keptModels = models ? subject.models : null;
+      dropGpu();
+      // A fresh canvas: the old one's context is the browser's to keep.
+      const replacement = canvas.cloneNode(false);
+      canvas.replaceWith(replacement);
+      canvas = replacement;
+      bindCanvas();
+      try {
+        initRenderer();
+        setPicture(keptPicture || heightPicture(ground));
+        installGround(); lighting(); applyCamera(); updateDetail(true);
+        if (keptModels) keptModels().then(installModels);
+      } catch (error) { message(error.message); }
+    }
+
+    // -- input --------------------------------------------------------------
+
+    function bindCanvas() {
+      listen(canvas, 'webglcontextlost', onContextLost);
+      listen(canvas, 'webglcontextrestored', onContextRestored);
+      listen(canvas, 'pointerdown', event => {
+        if (!ground || exporting) return;
+        canvas.focus();
+        flight = null; syncViews();
+        canvas.setPointerCapture?.(event.pointerId);
+        if ($('mode').value === 'orbit' && !drag) startOrbit();
+        drag = { x: event.clientX, y: event.clientY, pan: event.button !== 0 || event.shiftKey };
+      });
+      listen(canvas, 'pointermove', event => {
+        if (!drag) return;
+        const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+        drag.x = event.clientX; drag.y = event.clientY;
+        if ($('mode').value === 'orbit') {
+          if (drag.pan) {
+            const step = orbit.distance * 0.0015;
+            orbit.x -= (Math.cos(cam.yaw) * dx - Math.sin(cam.yaw) * dy) * step;
+            orbit.z -= (Math.sin(cam.yaw) * dx + Math.cos(cam.yaw) * dy) * step;
+          } else {
+            cam.yaw += dx * 0.005;
+            cam.pitch = Math.max(-1.5, Math.min(-0.02, cam.pitch + dy * 0.004));
+          }
+          placeFromOrbit();
+        } else {
+          cam.yaw += dx * 0.004;
+          cam.pitch -= dy * 0.004;
+        }
+        keepAboveGround();
+      });
+      const release = event => {
+        drag = null;
+        if (canvas.hasPointerCapture?.(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+      };
+      listen(canvas, 'pointerup', release);
+      listen(canvas, 'pointercancel', release);
+      listen(canvas, 'contextmenu', event => event.preventDefault());
+      listen(canvas, 'wheel', event => {
+        event.preventDefault();
+        const factor = Math.exp(Math.max(-150, Math.min(150, event.deltaY)) * 0.003);
+        if ($('mode').value === 'orbit') {
+          if (!orbit.distance) startOrbit();
+          orbit.distance = Math.max(10, Math.min(extent * 3, orbit.distance * factor));
+          placeFromOrbit(); keepAboveGround();
+        } else {
+          speedFactor = Math.max(0.05, Math.min(20, speedFactor / factor));
+          status(t('Speed ×{factor}', { factor: speedFactor.toFixed(2) }));
+        }
+        idleSince = win.performance.now();
+      }, { passive: false });
+      listen(canvas, 'keydown', event => {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.code === 'Home') { overview(); event.preventDefault(); return; }
+        keys.add(event.code);
+        if (/^(Key[WASDQE]|Arrow|Page)/.test(event.code)) event.preventDefault();
+      });
+      listen(canvas, 'keyup', event => keys.delete(event.code));
+      listen(canvas, 'blur', () => keys.clear());
+    }
+
+    function close() {
+      if (disposed) return;
+      disposed = true;
+      loadController?.abort(); pictureController?.abort();
+      if (exporting) stopExport();
+      win.cancelAnimationFrame(raf);
+      observer?.disconnect();
+      listeners.splice(0).forEach(remove => remove());
+      dropGpu();
+      if (dialog.open) dialog.close();
+      dialog.remove();
+      subject.onClose?.();
+      if (current === api) current = null;
+    }
+
+    bindCanvas();
+    listen($('close'), 'click', close);
+    listen(dialog, 'cancel', event => {
+      // Esc puts the place card away first, then the view.
+      event.preventDefault();
+      if (!$('card').hidden) { $('card').hidden = true; return; }
+      close();
+    });
+    listen(dialog, 'click', event => {
+      const target = event.target;
+      const pin = target.closest?.('[data-fly-pin]');
+      if (pin) { showCard(pin.dataset.flyPin); return; }
+      if (target.closest?.('[data-fly="card-close"]')) { $('card').hidden = true; return; }
+      const feature = target.closest?.('[data-continent-feature]');
+      if (feature) { showCard(feature.dataset.continentFeature); return; }
+      const go = target.closest?.('[data-fly-go]');
+      if (go) {
+        flight = null;
+        setPose(views[Number(go.dataset.flyGo)]);
+        if ($('mode').value === 'orbit') startOrbit();
+        syncViews();
+        return;
+      }
+      const remove = target.closest?.('[data-fly-remove]');
+      if (remove) { views.splice(Number(remove.dataset.flyRemove), 1); syncViews(); }
+    });
+    listen($('keep'), 'click', () => {
+      if (!ground || views.length >= MAX_VIEWS) return;
+      views.push(core.pose(cam.x, cam.y, cam.z, cam.yaw, cam.pitch));
+      syncViews();
+    });
+    listen($('clear'), 'click', () => { views.length = 0; flight = null; syncViews(); });
+    listen($('play'), 'click', playFlight);
+    listen($('export'), 'click', exportVideo);
+    listen($('stop'), 'click', stopExport);
+    listen($('mode'), 'change', () => { if ($('mode').value === 'orbit') { startOrbit(); cam.pitch = Math.min(-0.05, cam.pitch); } });
+    listen($('exaggeration'), 'input', () => {
+      $('exaggeration-value').value = `${exaggeration()}×`;
+      if (!ground) return;
+      // The camera keeps its height above the ground as the ground rises.
+      const above = clearance();
+      rebuildGround();
+      cam.y = core.surfaceAt(ground, cam.x, cam.z, exaggeration()) + above;
+      keepAboveGround();
+    });
+    listen($('hour'), 'input', lighting);
+    listen($('season'), 'change', () => {
+      lighting();
+      const chosen = (subject.views || []).find(row => row.value === $('view')?.value);
+      if (chosen?.seasonal) loadPicture();
+    });
+    if ($('view')) listen($('view'), 'change', loadPicture);
+    if ($('picture')) listen($('picture'), 'change', loadPicture);
+    if ($('detail')) listen($('detail'), 'change', load);
+    listen($('pins-on'), 'change', placePins);
+    listen($('water-on'), 'change', () => {
+      const on = $('water-on').checked;
+      if (sea) sea.visible = on && ground.header.min_m < 0;
+      for (const entry of chunks) {
+        if (!entry.water) continue;
+        if (on) terrain.add(entry.water); else terrain.remove(entry.water);
+      }
+    });
+    const observer = win.ResizeObserver ? new win.ResizeObserver(resize) : null;
+    observer?.observe(stage);
+
+    $('exaggeration-value').value = `${exaggeration()}×`;
+    dialog.showModal();
+    syncViews();
+    raf = win.requestAnimationFrame(loop);
+    load();
+    canvas.focus();
+
+    const api = Object.freeze({
+      close, dialog, keep: () => $('keep').click(), exportVideo, stopExport,
+      state: () => ({ ready: dialog.dataset.ready === 'true', views: views.length, camera: { ...cam },
+        chunks: chunks.length, steps: chunks.map(entry => entry.step), pins: pins.length,
+        exporting: Boolean(exporting), contextLost, quality: { ...quality.state } }),
+      look: pose => { setPose({ ...cam, ...pose }); keepAboveGround(); },
+    });
+    return api;
+  }
+
+  let current = null;
+
+  /* Explore `subject` in 3D (see createViewer); one view at a time. */
+  function open(subject, options = {}) {
+    current?.close();
+    current = createViewer(subject, options);
+    return current;
+  }
+
+  return { open, current: () => current, stitchTiles, heightPicture, SIZES, FORMATS, RATES, SECONDS };
+}));

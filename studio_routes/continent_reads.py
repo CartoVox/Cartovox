@@ -10,6 +10,9 @@
 * ``GET …/continent-heightmap?number=N[&bits=8]``: the continent's ground
   as a 16-bit (or 8-bit) greyscale PNG on its own plane
   (world/continent_views.py ``continent_heightmap``).
+* ``GET …/continent-terrain3d?number=N[&nodes=K]``: the continent's ground
+  as Explore in 3D flies over it, heights and water on a node grid
+  (world/flythrough.py).
 * ``GET …/continent-engine-pack?number=N&engine=E&size=S[&tiles=T]``: the
   continent's ground as a game-engine terrain pack, a zip
   (world/engine_pack.py).
@@ -95,6 +98,14 @@ def get_continent_heightmap(world_dir: str, query: Query) -> RouteResponse:
         raise ValueError("A heightmap is 16-bit or 8-bit.")
     body, _scale = continent_heightmap(world_dir, number, int(bits))
     return BinaryResponse(body, "image/png", cache_control="private, no-cache")
+
+
+@_guarded
+def get_continent_terrain3d(world_dir: str, query: Query) -> RouteResponse:
+    """The continent's ground for Explore in 3D (world/flythrough.py)."""
+    from world.flythrough import continent_payload
+    body = continent_payload(world_dir, _number(query), query_value(query, "nodes"))
+    return BinaryResponse(body, "application/octet-stream", cache_control="private, no-cache")
 
 
 @_guarded

@@ -373,14 +373,14 @@ ATLAS_JOBS = frozenset({"atlas/render-deferred", "atlas/render-unlabelled",
 #: (:data:`LARGE_MAP_READS`); the close-up samples a circle on the same sheet.
 CLOSER_MAP_READS = frozenset({
     "continents", "continents/{path}", "continent-map", "continent-tile", "continent-cell",
-    "continent-heightmap", "continent-engine-pack", "continent-overlays", "continent-weather",
+    "continent-heightmap", "continent-terrain3d", "continent-engine-pack", "continent-overlays", "continent-weather",
     "continents/{path}/labels", "continents/{path}/features", "continents/{path}/feature",
     "continents/{path}/focus",
     "region-maps", "region-maps/{path}", "region-maps/{path}/places", "region-maps/{path}/roads",
     "region-maps/{path}/labels", "region-maps/{path}/features", "region-maps/{path}/feature",
     "region-maps/{path}/focus", "region-world", "region-world/picture",
     "regions", "region", "region/image", "region-world/sheet", "region-world/sheet-info",
-    "region-heightmap", "region-engine-pack", "region-view", "region-tile", "region-cell",
+    "region-heightmap", "region-terrain3d", "region-engine-pack", "region-view", "region-tile", "region-cell",
     "region-overlays", "region-weather",
 })
 CLOSER_MAP_ACTIONS = frozenset({"region-maps", "region-world/candidates", "continent-sculpt",

@@ -13,6 +13,8 @@ world/region_views.py).
 * ``GET …/region-heightmap?region=R&level=L[&bits=8]``: the region's ground
   as a 16-bit (or 8-bit) greyscale PNG on its own plane
   (world/region_views.py ``region_heightmap``).
+* ``GET …/region-terrain3d?region=R&level=L[&nodes=K]``: the region's
+  ground as Explore in 3D flies over it (world/flythrough.py).
 * ``GET …/region-engine-pack?region=R&level=L&engine=E&size=S[&tiles=T]``:
   the region's ground as a game-engine terrain pack, a zip
   (world/engine_pack.py).
@@ -123,6 +125,15 @@ def get_region_heightmap(_world_id: str, world_dir: str, query: Query) -> RouteR
         raise ValueError("A heightmap is 16-bit or 8-bit.")
     body, _scale = region_heightmap(world_dir, rid, level, int(bits))
     return BinaryResponse(body, "image/png", cache_control="private, no-cache")
+
+
+@_guarded
+def get_region_terrain3d(_world_id: str, world_dir: str, query: Query) -> RouteResponse:
+    """The region's ground for Explore in 3D (world/flythrough.py)."""
+    from world.flythrough import region_payload
+    rid, level = _region(query)
+    body = region_payload(world_dir, rid, level, query_value(query, "nodes"))
+    return BinaryResponse(body, "application/octet-stream", cache_control="private, no-cache")
 
 
 @_guarded

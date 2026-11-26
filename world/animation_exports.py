@@ -58,8 +58,16 @@ WAR = "war"
 WAR_SIZES = {"mp4": (1920, 1080), "webm": (1920, 1080), "gif": (1280, 720)}
 WAR_FPS = {"mp4": (24, 30), "webm": (24, 30), "gif": (10, 12, 15)}
 WAR_SECONDS = (3, 180)
+#: Explore in 3D's camera path (web/flythrough.js): a flight through the
+#: kept views of a continent, region or city, each frame drawn in the page
+#: and handed here as the globe's are. Always a video.
+FLYTHROUGH = "flythrough"
+FLYTHROUGH_SIZES = {"720p": (1280, 720), "1080p": (1920, 1080), "4k": (3840, 2160)}
+FLYTHROUGH_FPS = (24, 30, 60)
+FLYTHROUGH_SECONDS = (2, 180)
+FLYTHROUGH_FORMATS = ("mp4", "webm")
 #: The kinds whose frames the page draws and streams here.
-STREAMED = (TURNTABLE, WAR)
+STREAMED = (TURNTABLE, WAR, FLYTHROUGH)
 
 
 def integer(value, default, low, high, label):
@@ -99,6 +107,8 @@ def prepare(source_dir, output_root, animation_id, body) -> AnimationSpec:
         return prepare_turntable(source_dir, output_root, animation_id, body)
     if kind == WAR:
         return prepare_war(source_dir, output_root, animation_id, body)
+    if kind == FLYTHROUGH:
+        return prepare_flythrough(source_dir, output_root, animation_id, body)
     if kind not in KINDS or fmt not in FORMATS:
         raise ValueError("Choose Deep Time, realm growth, Chronicle borders or weather year, and GIF, WebP, MP4 or WebM.")
     width = integer(body.get("width"), 960, 640, 1280, "Width")
@@ -242,6 +252,28 @@ def prepare_war(source_dir, output_root, animation_id, body) -> AnimationSpec:
     options = {"size": f"{height}p", "height": height, "seconds": seconds, "background": "space",
                "title": title.strip(), "war_id": str(body.get("war_id") or "")[:80]}
     return AnimationSpec(str(source_dir), str(output_root), animation_id, WAR, fmt, width,
+                         fps, seconds * fps, options, (), fingerprint(source_dir, ()))
+
+
+def prepare_flythrough(source_dir, output_root, animation_id, body) -> AnimationSpec:
+    """A camera flight's video: its size, rate and length, checked before
+    the page draws a frame. The page flies the same path at the same rate
+    whatever the screen manages, so the video's length is the path's."""
+    fmt = _choice(body, "format", "mp4", FLYTHROUGH_FORMATS, "Choose MP4 or WebM.")
+    size = _choice(body, "size", "1080p", tuple(FLYTHROUGH_SIZES), "Choose 720p, 1080p or 4K.")
+    fps = integer(body.get("fps"), 30, 1, 60, "Frames per second")
+    if fps not in FLYTHROUGH_FPS:
+        raise ValueError("Choose 24, 30 or 60 frames per second.")
+    seconds = integer(body.get("seconds"), 8, *FLYTHROUGH_SECONDS, "Length in seconds")
+    title = body.get("title") or ""
+    if not isinstance(title, str) or len(title) > 120:
+        raise ValueError("Keep the title to 120 characters.")
+    if not os.path.isdir(source_dir):
+        raise ValueError("Open a saved map before exporting its flight.")
+    width, height = FLYTHROUGH_SIZES[size]
+    options = {"size": size, "height": height, "seconds": seconds, "background": "sky",
+               "title": title.strip()}
+    return AnimationSpec(str(source_dir), str(output_root), animation_id, FLYTHROUGH, fmt, width,
                          fps, seconds * fps, options, (), fingerprint(source_dir, ()))
 
 

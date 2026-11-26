@@ -1216,6 +1216,8 @@
                   id="continent-export-heightmap">${escapeHtml(t('Heightmap, 16-bit greyscale PNG'))}</button>
           <button type="button" role="menuitem" data-continent-export="engine-pack"
                   id="continent-export-engine-pack">${escapeHtml(t('Game engine pack'))}</button>
+          <button type="button" role="menuitem" data-continent-export="explore-3d"
+                  id="continent-export-explore-3d">${escapeHtml(t('Explore in 3D'))}</button>
           <button type="button" role="menuitem" data-continent-export="world">${escapeHtml(t('Exports of the whole world'))}</button>
         </div>`);
       const dropdown = el('btn-export-dropdown')?.parentElement;
@@ -5438,6 +5440,69 @@
       });
     }
 
+    /* The open map as ground to fly over (web/flythrough.js): its heights
+       (…/continent-terrain3d, …/region-terrain3d), its tiles stitched into
+       the picture it wears, in any of its views, its names as pins and
+       their cards. */
+    async function openExplore3d() {
+      closeExportMenu();
+      if (!open) return null;
+      // three.js comes with the planet (index.html); a map opened before the
+      // planet was drawn waits for it here.
+      if (!win.THREE && typeof workspaceAssets === 'object') await workspaceAssets.ensure('planet');
+      if (!open || !win.AtlasFlythrough) return null;
+      const current = open;
+      const info = current.info;
+      const seasonal = new Set((info.views || []).filter(row => row.seasonal).map(row => row.id));
+      const tile = (view, season, level, x, y) => {
+        const base = subjectRoute(current, 'tile')
+          + `&${current.region ? 'z' : 'level'}=${level}&x=${x}&y=${y}&rev=${info.revision}${detailQuery()}`;
+        // The view on screen keeps its key's choices; another its defaults.
+        if (view === current.view && (!seasonal.has(view) || season === current.season)) {
+          return `${base}&view=${encodeURIComponent(view)}${current.season ? `&season=${current.season}` : ''}${choicesQuery()}${appearanceQuery()}`;
+        }
+        return `${base}&view=${encodeURIComponent(view)}${seasonal.has(view) ? `&season=${encodeURIComponent(season)}` : ''}${appearanceQuery()}`;
+      };
+      const pyramid = { tile_size: info.tile_size, base_pixels_per_cell: info.base_pixels_per_cell,
+        max_level: info.max_level, width: info.frame.width, height: info.frame.height };
+      return win.AtlasFlythrough.open({
+        kind: current.region ? 'region' : 'continent',
+        title: info.name || (current.region ? t('Region') : t('Continent')),
+        worldId: current.worldId,
+        season: current.season || 'midsummer',
+        view: current.view,
+        views: (info.views || []).map(row => ({ value: row.id, label: row.title, seasonal: Boolean(row.seasonal) })),
+        async loadGround({ nodes, signal }) {
+          const response = await win.fetch(`${subjectRoute(current, 'terrain3d')}&nodes=${nodes}`, { signal });
+          if (!response.ok) {
+            const body = await response.json().catch(() => ({}));
+            throw new Error(body.error || t('The ground could not be loaded.'));
+          }
+          return response.arrayBuffer();
+        },
+        loadPicture: ({ view, season, maxSide, signal, onProgress }) => win.AtlasFlythrough.stitchTiles({
+          pyramid, maxSide, signal, onProgress, tileUrl: (level, x, y) => tile(view, season, level, x, y) }),
+        async pins() {
+          const { ok, body } = await getJson(readUrl('features', {}));
+          if (!ok) return [];
+          const row = (item, kind) => ({ id: item.id, name: item.name, kind, rank: item.rank ?? 9,
+            fx: item.at?.[0], fy: item.at?.[1] });
+          const places = (body.places || []).map(item => row(item, item.class));
+          const features = (body.features || []).filter(item => item.name && item.at
+            && !['continent', 'realm', 'division', 'author_region'].includes(item.kind)).map(item => row(item, item.kind));
+          const order = { capital: 0, city: 1, town: 3, village: 5, hamlet: 6 };
+          return [...places, ...features].filter(item => Number.isFinite(item.fx) && Number.isFinite(item.fy))
+            .sort((a, b) => (order[a.kind] ?? 2 + a.rank) - (order[b.kind] ?? 2 + b.rank));
+        },
+        async card(id) {
+          const { ok, body } = await getJson(readUrl('feature', { id }));
+          if (!ok) return null;
+          return gazetteer().cardHtml(body, { worldId: current.worldId,
+            region: current.region ? `${current.region}:${current.level || 'standard'}` : null });
+        },
+      });
+    }
+
     function onStageClick(event) {
       const target = event.target;
       const exportItem = target.closest?.('[data-continent-export]');
@@ -5446,6 +5511,7 @@
         if (kind === 'plates') openPlates();
         else if (kind === 'heightmap') downloadHeightmap();
         else if (kind === 'engine-pack') openEnginePack();
+        else if (kind === 'explore-3d') openExplore3d();
         else if (kind === 'world') worldExports();
         else openLargeMap();
         return;
@@ -6030,6 +6096,8 @@
          at (1 their size at rest); null at rest. */
       heldScales: () => (heldNow ? { ...heldNow } : null),
       openCard, closeCard, find, enterFocus, leaveFocus, flyTo, focusPlace, setToolLayer,
+      /* Explore in 3D on the open map (web/flythrough.js). */
+      explore3d: openExplore3d,
       /* The globe's degrees under a point of the screen (client pixels), and
          a point of the globe on the screen; the km one screen pixel spans. */
       placeAt,

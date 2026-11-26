@@ -17,13 +17,18 @@ Context = Mapping[str, Callable[..., Any]]
 
 def post_animation(body: Mapping[str, Any], context: Context) -> JsonResponse:
     from studio_routes.geologic_history import history_dir
-    from world.animation_exports import STREAMED, TURNTABLE, axial_tilt, close_frames, open_frames, prepare, run_animation
+    from world.animation_exports import (FLYTHROUGH, STREAMED, TURNTABLE, axial_tilt, close_frames, open_frames,
+                                         prepare, run_animation)
     from world.jobs import JobLaunch
     root = str(context["worlds_root"]())
     animation_id = "animation_" + uuid4().hex
     try:
         if body.get("kind") == "deep-time":
             source = history_dir(root, str(body.get("history_id") or ""))
+        elif body.get("kind") == FLYTHROUGH and not body.get("world_id"):
+            # A city opened on its own belongs to no world: its flight is
+            # drawn from the page alone and reads nothing saved.
+            source = root
         else:
             source, error = resolve_world_directory(root, str(body.get("world_id") or ""))
             if error:
@@ -50,7 +55,8 @@ def post_animation(body: Mapping[str, Any], context: Context) -> JsonResponse:
     payload, status = context["launch"](JobLaunch(
         world_id=animation_id, seed=None, preset="saved animation",
         first_line=f"Exporting {spec.kind} as {spec.format.upper()}",
-        first_step=(Text("Waiting for the war map's frames") if spec.kind != TURNTABLE and turntable
+        first_step=(Text("Waiting for the 3D view's frames") if spec.kind == FLYTHROUGH
+                    else Text("Waiting for the war map's frames") if spec.kind != TURNTABLE and turntable
                     else Text("Waiting for the globe's frames") if turntable else Text("Reading saved frames")),
         kind="animation_export", cancellable=True, memory_estimate_bytes=held,
         started_response=started, runner=lambda handle: run_animation(handle, spec)))
@@ -60,7 +66,7 @@ def post_animation(body: Mapping[str, Any], context: Context) -> JsonResponse:
 
 
 def post_animation_frame(body: Mapping[str, Any]) -> JsonResponse:
-    """One frame of a spinning-globe or war export, drawn by the page."""
+    """One frame of a spinning-globe, war or 3D flight export, drawn by the page."""
     from world.animation_exports import offer_frame
     animation_id = str(body.get("id") or "")
     if not re.fullmatch(r"animation_[a-f0-9]{32}", animation_id):

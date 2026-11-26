@@ -1,0 +1,535 @@
+/* Explore in 3D, the parts that need no graphics card (web/flythrough.js
+   draws with them): the ground's chunks and their levels of detail, the
+   camera's path through the kept views, the sun over the map, the frame
+   budget that keeps the view smooth, and the city's model read back.
+
+   Scene units are metres: x east and z south of the map's middle, y up
+   from sea level. The ground is a grid of nodes spanning the map's frame
+   edge to edge (world/flythrough.py), cut into square chunks of CHUNK
+   quads. A chunk is drawn at a step of 1, 2, 4, 8 or 16 nodes by its
+   distance; its edge always keeps its first and last node, so two chunks
+   meeting at one step share every edge vertex, and a skirt hangs from
+   every edge to hide the gap where steps differ.
+
+   Loads with the World workspace (and with the city builder's Explore in
+   3D), not at Library start. */
+(function attachAtlasFlythroughCore(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasFlythroughCore = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function flythroughCoreModule() {
+  'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? globalThis.__atlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
+  /* Quads a chunk side. */
+  const CHUNK = 64;
+  /* The steps a chunk is drawn at, finest first. */
+  const STEPS = Object.freeze([1, 2, 4, 8, 16]);
+  /* world/flythrough.py water classes. */
+  const LAND = 0, SEA = 1, INLAND = 2;
+  const SEASON_DECLINATION = Object.freeze({ midwinter: -1, spring: 0, midsummer: 1, autumn: 0 });
+
+  // -- the ground -----------------------------------------------------------
+
+  /* world/flythrough.py's packed ground: {header, heights, water}. */
+  function decodeGround(buffer) {
+    const bytes = new Uint8Array(buffer);
+    const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
+    if (magic !== 'CVXT') throw new Error(t('Not a CartoVox 3D ground.'));
+    const length = new DataView(buffer).getUint32(4, true);
+    const header = JSON.parse(new TextDecoder().decode(bytes.subarray(8, 8 + length)));
+    const count = header.width * header.height;
+    const start = 8 + length;
+    if (buffer.byteLength < start + count * 5) throw new Error(t('The 3D ground arrived cut short.'));
+    const heights = new Float32Array(buffer.slice(start, start + count * 4));
+    const water = new Uint8Array(buffer.slice(start + count * 4, start + count * 5));
+    return { header, heights, water };
+  }
+
+  /* A ground from a plain grid (a city's), with the header the viewer reads. */
+  function makeGround({ width, height, spacing, heights, water = null, latitude = 45, axialTilt = 23.5, name = '' }) {
+    const sx = spacing[0], sz = spacing[1];
+    let low = Infinity, high = -Infinity;
+    for (const value of heights) { if (value < low) low = value; if (value > high) high = value; }
+    return {
+      header: {
+        schema: 1, name, width, height, extent_m: [sx * (width - 1), sz * (height - 1)],
+        spacing_m: [sx, sz], min_m: low, max_m: high, latitude, axial_tilt_deg: axialTilt,
+      },
+      heights, water: water || new Uint8Array(width * height),
+    };
+  }
+
+  /* A node's scene position: x east and z south of the map's middle. */
+  function nodeX(header, i) { return i * header.spacing_m[0] - header.extent_m[0] / 2; }
+  function nodeZ(header, j) { return j * header.spacing_m[1] - header.extent_m[1] / 2; }
+
+  /* What a height draws at: the vertical exaggeration on land and sea bed
+     alike, so the coast stays at zero. */
+  function lift(height, exaggeration) { return height * exaggeration; }
+
+  /* The ground's height in metres at scene (x, z), bilinear between nodes
+     and held at the edge outside. */
+  function heightAt(ground, x, z) {
+    const h = ground.header;
+    const fx = Math.max(0, Math.min(h.width - 1, (x + h.extent_m[0] / 2) / h.spacing_m[0]));
+    const fz = Math.max(0, Math.min(h.height - 1, (z + h.extent_m[1] / 2) / h.spacing_m[1]));
+    const i = Math.min(h.width - 2, Math.floor(fx)), j = Math.min(h.height - 2, Math.floor(fz));
+    const u = fx - i, v = fz - j, w = h.width, a = ground.heights;
+    const top = a[j * w + i] * (1 - u) + a[j * w + i + 1] * u;
+    const bottom = a[(j + 1) * w + i] * (1 - u) + a[(j + 1) * w + i + 1] * u;
+    return top * (1 - v) + bottom * v;
+  }
+
+  /* The ground under (x, z) as drawn: sea level over the sea. */
+  function surfaceAt(ground, x, z, exaggeration) {
+    return Math.max(0, lift(heightAt(ground, x, z), exaggeration));
+  }
+
+  /* The chunks of a ground: node ranges [x0, x1] × [y0, y1], inclusive,
+     each CHUNK quads a side but the last in a row or column. */
+  function chunkLayout(width, height, size = CHUNK) {
+    const chunks = [];
+    for (let y0 = 0, cy = 0; y0 < height - 1; y0 += size, cy++) {
+      for (let x0 = 0, cx = 0; x0 < width - 1; x0 += size, cx++) {
+        chunks.push({ cx, cy, x0, y0, x1: Math.min(x0 + size, width - 1), y1: Math.min(y0 + size, height - 1) });
+      }
+    }
+    return chunks;
+  }
+
+  /* The nodes a chunk's side keeps at `step`: every step-th from the
+     first, and always the last. */
+  function sideNodes(first, last, step) {
+    const nodes = [];
+    for (let n = first; n < last; n += step) nodes.push(n);
+    nodes.push(last);
+    return nodes;
+  }
+
+  /* The ground's normal at node (i, j), from its neighbours' heights as
+     drawn: the same at a chunk's edge whichever chunk asks. */
+  function nodeNormal(ground, i, j, exaggeration, out, at) {
+    const h = ground.header, w = h.width, a = ground.heights;
+    const l = Math.max(0, i - 1), r = Math.min(w - 1, i + 1);
+    const u = Math.max(0, j - 1), d = Math.min(h.height - 1, j + 1);
+    const dx = (a[j * w + r] - a[j * w + l]) * exaggeration / ((r - l) * h.spacing_m[0]);
+    const dz = (a[d * w + i] - a[u * w + i]) * exaggeration / ((d - u) * h.spacing_m[1]);
+    const length = Math.hypot(dx, 1, dz);
+    out[at] = -dx / length; out[at + 1] = 1 / length; out[at + 2] = -dz / length;
+  }
+
+  /* One chunk's mesh at `step`: positions, normals, picture coordinates
+     and triangles, with a skirt `skirt` metres deep hung from every edge.
+     The skirt's vertices follow the surface ones (`surface` of them). */
+  function buildChunk(ground, chunk, step, { exaggeration = 1, skirt = null } = {}) {
+    const h = ground.header;
+    const xs = sideNodes(chunk.x0, chunk.x1, step), zs = sideNodes(chunk.y0, chunk.y1, step);
+    const nx = xs.length, nz = zs.length, surface = nx * nz;
+    const rim = 2 * (nx + nz) - 4;
+    const total = surface + rim;
+    const positions = new Float32Array(total * 3), normals = new Float32Array(total * 3), uvs = new Float32Array(total * 2);
+    const depth = skirt ?? Math.max(5, (h.max_m - h.min_m) * exaggeration * 0.02, h.spacing_m[0] * step * 0.5);
+    let v = 0;
+    for (let b = 0; b < nz; b++) {
+      for (let a = 0; a < nx; a++, v++) {
+        const i = xs[a], j = zs[b];
+        positions[3 * v] = nodeX(h, i);
+        positions[3 * v + 1] = lift(ground.heights[j * h.width + i], exaggeration);
+        positions[3 * v + 2] = nodeZ(h, j);
+        nodeNormal(ground, i, j, exaggeration, normals, 3 * v);
+        uvs[2 * v] = i / (h.width - 1);
+        uvs[2 * v + 1] = j / (h.height - 1);
+      }
+    }
+    // The rim, round the chunk: north edge west to east, east edge, south
+    // edge east to west, west edge; each skirt vertex below its edge vertex.
+    const ring = [];
+    for (let a = 0; a < nx; a++) ring.push(a);
+    for (let b = 1; b < nz; b++) ring.push(b * nx + nx - 1);
+    for (let a = nx - 2; a >= 0; a--) ring.push((nz - 1) * nx + a);
+    for (let b = nz - 2; b >= 1; b--) ring.push(b * nx);
+    for (let k = 0; k < ring.length; k++, v++) {
+      const s = ring[k];
+      positions[3 * v] = positions[3 * s];
+      positions[3 * v + 1] = positions[3 * s + 1] - depth;
+      positions[3 * v + 2] = positions[3 * s + 2];
+      normals.set(normals.subarray(3 * s, 3 * s + 3), 3 * v);
+      uvs[2 * v] = uvs[2 * s]; uvs[2 * v + 1] = uvs[2 * s + 1];
+    }
+    const triangles = 2 * (nx - 1) * (nz - 1) + 2 * ring.length;
+    const index = total < 65536 ? new Uint16Array(triangles * 3) : new Uint32Array(triangles * 3);
+    let t = 0;
+    for (let b = 0; b < nz - 1; b++) {
+      for (let a = 0; a < nx - 1; a++) {
+        const p = b * nx + a, q = p + 1, r = p + nx, s = r + 1;
+        // Counter-clockwise seen from above (+y): north-west, south-west, north-east.
+        index[t++] = p; index[t++] = r; index[t++] = q;
+        index[t++] = q; index[t++] = r; index[t++] = s;
+      }
+    }
+    for (let k = 0; k < ring.length; k++) {
+      const top = ring[k], next = ring[(k + 1) % ring.length];
+      const low = surface + k, lowNext = surface + (k + 1) % ring.length;
+      // Both faces of the skirt are drawn (the material is two-sided).
+      index[t++] = top; index[t++] = next; index[t++] = low;
+      index[t++] = next; index[t++] = lowNext; index[t++] = low;
+    }
+    return { positions, normals, uvs, index, surface, step };
+  }
+
+  /* Lakes and rivers in a chunk: a quad wherever a corner is inland water,
+     lying just above the highest water corner, with each corner's wetness
+     (1 water, 0 dry ground) so the water fades out between a wet node and a
+     dry one instead of ending in a square. Null when the chunk holds none. */
+  function buildInlandWater(ground, chunk, step, exaggeration = 1) {
+    const h = ground.header, w = h.width;
+    const xs = sideNodes(chunk.x0, chunk.x1, step), zs = sideNodes(chunk.y0, chunk.y1, step);
+    const positions = [], wet = [], index = [];
+    for (let b = 0; b < zs.length - 1; b++) {
+      for (let a = 0; a < xs.length - 1; a++) {
+        const corners = [[xs[a], zs[b]], [xs[a + 1], zs[b]], [xs[a], zs[b + 1]], [xs[a + 1], zs[b + 1]]];
+        let top = -Infinity;
+        for (const [i, j] of corners) {
+          if (ground.water[j * w + i] === INLAND) top = Math.max(top, ground.heights[j * w + i]);
+        }
+        if (top === -Infinity) continue;
+        const y = lift(top, exaggeration) + Math.max(1, exaggeration);
+        const base = positions.length / 3;
+        for (const [i, j] of corners) {
+          positions.push(nodeX(h, i), y, nodeZ(h, j));
+          wet.push(ground.water[j * w + i] === INLAND ? 1 : 0);
+        }
+        index.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+      }
+    }
+    if (!index.length) return null;
+    return { positions: Float32Array.from(positions), wet: Float32Array.from(wet), index: Uint32Array.from(index) };
+  }
+
+  /* A chunk's middle and half its diagonal, in the scene, for choosing its step. */
+  function chunkBounds(ground, chunk, exaggeration = 1) {
+    const h = ground.header;
+    let low = Infinity, high = -Infinity;
+    for (let j = chunk.y0; j <= chunk.y1; j += 4) {
+      for (let i = chunk.x0; i <= chunk.x1; i += 4) {
+        const value = lift(ground.heights[j * h.width + i], exaggeration);
+        if (value < low) low = value;
+        if (value > high) high = value;
+      }
+    }
+    const x0 = nodeX(h, chunk.x0), x1 = nodeX(h, chunk.x1), z0 = nodeZ(h, chunk.y0), z1 = nodeZ(h, chunk.y1);
+    return { min: [x0, Math.min(low, 0), z0], max: [x1, Math.max(high, 0), z1],
+      centre: [(x0 + x1) / 2, (low + high) / 2, (z0 + z1) / 2], size: Math.max(x1 - x0, z1 - z0) };
+  }
+
+  /* The distance from a point to a box. */
+  function boxDistance(bounds, point) {
+    let sum = 0;
+    for (let k = 0; k < 3; k++) {
+      const d = Math.max(bounds.min[k] - point[k], 0, point[k] - bounds.max[k]);
+      sum += d * d;
+    }
+    return Math.sqrt(sum);
+  }
+
+  /* The step a chunk `distance` away is drawn at: finest within a chunk's
+     width, one step coarser each doubling beyond; `bias` (1 the default)
+     above one coarsens the whole view. */
+  function stepFor(distance, chunkSize, bias = 1) {
+    const ratio = distance * bias / Math.max(1e-6, chunkSize * 1.5);
+    const level = ratio <= 1 ? 0 : Math.floor(Math.log2(ratio)) + 1;
+    return STEPS[Math.max(0, Math.min(STEPS.length - 1, level))];
+  }
+
+  // -- the camera path ------------------------------------------------------
+
+  /* A kept view: where the camera stands and where it looks. */
+  function pose(x, y, z, yaw, pitch) { return { x, y, z, yaw, pitch }; }
+
+  function catmull(a, b, c, d, t) {
+    const t2 = t * t, t3 = t2 * t;
+    return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t3);
+  }
+
+  const KEYS = ['x', 'y', 'z', 'yaw', 'pitch'];
+
+  /* The path through `views` in order taking `seconds`: each leg's share
+     of the time is its share of the distance flown (with a floor, so a
+     turn on the spot still takes a moment), and the camera passes through
+     each view exactly at its time. {duration, times, at(seconds)}. */
+  function cameraPath(views, seconds) {
+    if (!Array.isArray(views) || views.length < 2) throw new Error(t('A flight needs two kept views.'));
+    const stops = views.map(view => ({ ...view }));
+    // Headings unwrapped so each leg turns the short way round.
+    for (let i = 1; i < stops.length; i++) {
+      const turn = stops[i].yaw - stops[i - 1].yaw;
+      stops[i].yaw -= Math.round(turn / (2 * Math.PI)) * 2 * Math.PI;
+    }
+    const legs = [];
+    for (let i = 1; i < stops.length; i++) {
+      const a = stops[i - 1], b = stops[i];
+      legs.push(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z));
+    }
+    const longest = Math.max(...legs, 1);
+    const weights = legs.map(length => Math.max(length, longest * 0.15));
+    const sum = weights.reduce((total, value) => total + value, 0);
+    const times = [0];
+    for (const weight of weights) times.push(times[times.length - 1] + seconds * weight / sum);
+    times[times.length - 1] = seconds;
+    const at = time => {
+      const t = Math.max(0, Math.min(seconds, time));
+      if (t >= seconds) return { ...stops[stops.length - 1] };
+      let i = 0;
+      while (i < stops.length - 2 && t >= times[i + 1]) i++;
+      if (t === times[i]) return { ...stops[i] };
+      const u = (t - times[i]) / (times[i + 1] - times[i]);
+      const a = stops[Math.max(0, i - 1)], b = stops[i], c = stops[i + 1], d = stops[Math.min(stops.length - 1, i + 2)];
+      const out = {};
+      for (const key of KEYS) out[key] = catmull(a[key], b[key], c[key], d[key], u);
+      return out;
+    };
+    return { duration: seconds, times, at };
+  }
+
+  /* world/animation_exports.py: frame i of a flight at `fps` shows the
+     path at i / fps; the frame count is the length times the rate. */
+  function frameCount(seconds, fps) { return Math.round(seconds * fps); }
+  function frameTime(index, fps) { return index / fps; }
+
+  // -- the sun --------------------------------------------------------------
+
+  /* The sun's direction in the scene (x east, y up, z south) at
+     `latitude` degrees, a season of the local year and `hour` of the
+     local day (12 is noon), for a planet tilted `tilt` degrees. Midsummer
+     is the hemisphere's own: the sun stands highest then. */
+  function sunDirection({ latitude = 45, tilt = 23.5, season = 'midsummer', hour = 12 } = {}) {
+    const lat = latitude * Math.PI / 180;
+    const hemisphere = latitude < 0 ? -1 : 1;
+    const dec = hemisphere * (SEASON_DECLINATION[season] ?? 0) * Math.abs(tilt) * Math.PI / 180;
+    const angle = (hour - 12) * Math.PI / 12;
+    const east = -Math.cos(dec) * Math.sin(angle);
+    const north = Math.cos(lat) * Math.sin(dec) - Math.sin(lat) * Math.cos(dec) * Math.cos(angle);
+    const up = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(angle);
+    return { x: east, y: up, z: -north, elevation: Math.asin(Math.max(-1, Math.min(1, up))) };
+  }
+
+  function mix(a, b, t) { return a.map((value, k) => value + (b[k] - value) * t); }
+  function smooth(low, high, value) {
+    const t = Math.max(0, Math.min(1, (value - low) / (high - low)));
+    return t * t * (3 - 2 * t);
+  }
+
+  const NIGHT = { zenith: [0.02, 0.03, 0.08], horizon: [0.06, 0.08, 0.15], sun: [0.55, 0.62, 0.85] };
+  const DUSK = { zenith: [0.16, 0.2, 0.36], horizon: [0.92, 0.55, 0.32], sun: [1.0, 0.62, 0.38] };
+  const DAY = { zenith: [0.2, 0.42, 0.78], horizon: [0.72, 0.82, 0.92], sun: [1.0, 0.97, 0.9] };
+
+  /* The sky's colours (linear RGB, 0-1) and the light for a sun
+     `elevation` radians above the horizon. */
+  function skyFor(elevation) {
+    const degrees = elevation * 180 / Math.PI;
+    const dusk = smooth(-12, 2, degrees), day = smooth(2, 25, degrees);
+    const blend = key => mix(mix(NIGHT[key], DUSK[key], dusk), DAY[key], day);
+    return {
+      zenith: blend('zenith'), horizon: blend('horizon'), sun: blend('sun'),
+      // Sunlight fades out over the last degrees above the horizon; the
+      // sky's own light never goes quite dark.
+      sunIntensity: 3.2 * smooth(-2, 10, degrees),
+      ambient: 0.15 + 0.85 * smooth(-12, 20, degrees),
+    };
+  }
+
+  // -- keeping it smooth ----------------------------------------------------
+
+  /* The frame budget: over each second of frames, a view slower than
+     `target` fps draws coarser (detail bias up, then fewer pixels); a view
+     well inside it draws finer again, one notch at a time. */
+  function createQuality({ target = 60, maxBias = 4, minScale = 0.5 } = {}) {
+    const state = { bias: 1, scale: 1, frames: 0, elapsed: 0, fps: target };
+    return {
+      state,
+      sample(ms) {
+        state.frames += 1;
+        state.elapsed += Math.min(ms, 250);
+        if (state.elapsed < 1000) return false;
+        state.fps = state.frames * 1000 / state.elapsed;
+        state.frames = 0; state.elapsed = 0;
+        if (state.fps < target * 0.85) {
+          if (state.bias < maxBias) state.bias = Math.min(maxBias, state.bias * 1.5);
+          else if (state.scale > minScale) state.scale = Math.max(minScale, state.scale - 0.125);
+          else return false;
+          return true;
+        }
+        if (state.fps > target * 0.97) {
+          if (state.scale < 1) state.scale = Math.min(1, state.scale + 0.125);
+          else if (state.bias > 1) state.bias = Math.max(1, state.bias / 1.5);
+          else return false;
+          return true;
+        }
+        return false;
+      },
+    };
+  }
+
+  /* How fast the camera flies, metres a second, at `clearance` metres
+     above the ground: quicker the higher it is. */
+  function flySpeed(clearance, extent) {
+    return Math.max(12, Math.min(extent * 0.08, Math.max(0, clearance) * 0.9 + 12));
+  }
+
+  /* A pin's opacity at `distance`: whole near, gone past `far`. */
+  function pinOpacity(distance, far) {
+    if (distance >= far) return 0;
+    return Math.min(1, (far - distance) / (far * 0.35));
+  }
+
+  /* Whether the ground stands between `from` and `to` (scene points), by
+     `samples` heights along the line. */
+  function hidden(ground, from, to, exaggeration, samples = 12) {
+    for (let k = 1; k < samples; k++) {
+      const t = k / samples;
+      const x = from[0] + (to[0] - from[0]) * t, y = from[1] + (to[1] - from[1]) * t, z = from[2] + (to[2] - from[2]) * t;
+      if (surfaceAt(ground, x, z, exaggeration) > y + 1) return true;
+    }
+    return false;
+  }
+
+  // -- the city's model -----------------------------------------------------
+
+  /* The meshes of a GLB the city builder writes (web/cartovox-city-glb.js):
+     [{name, positions, primitives: [{material, colour, index}]}], every
+     node with a mesh, its children's too. */
+  function readGlb(bytes) {
+    const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    if (view.getUint32(0, true) !== 0x46546c67) throw new Error(t('Not a GLB model.'));
+    const jsonLength = view.getUint32(12, true);
+    const json = JSON.parse(new TextDecoder().decode(data.subarray(20, 20 + jsonLength)));
+    let binary = null;
+    const at = 20 + jsonLength;
+    if (at + 8 <= data.byteLength) {
+      const length = view.getUint32(at, true);
+      binary = data.subarray(at + 8, at + 8 + length);
+    }
+    const read = (index, Type) => {
+      const accessor = json.accessors[index];
+      const bufferView = json.bufferViews[accessor.bufferView];
+      const size = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[accessor.type];
+      const start = binary.byteOffset + (bufferView.byteOffset || 0) + (accessor.byteOffset || 0);
+      return new Type(binary.buffer.slice(start, start + accessor.count * size * Type.BYTES_PER_ELEMENT));
+    };
+    const types = { 5125: Uint32Array, 5123: Uint16Array, 5126: Float32Array };
+    const meshes = [];
+    const visit = (index, path) => {
+      const node = json.nodes[index];
+      const name = node.name || '';
+      if (node.mesh !== undefined) {
+        const mesh = json.meshes[node.mesh];
+        const first = mesh.primitives[0];
+        meshes.push({
+          name, path: [...path, name], positions: read(first.attributes.POSITION, Float32Array),
+          primitives: mesh.primitives.map(primitive => ({
+            material: primitive.material,
+            colour: json.materials?.[primitive.material]?.pbrMetallicRoughness?.baseColorFactor || [0.8, 0.8, 0.8, 1],
+            name: json.materials?.[primitive.material]?.name || '',
+            index: read(primitive.indices, types[json.accessors[primitive.indices].componentType]),
+          })),
+        });
+      }
+      for (const child of node.children || []) visit(child, [...path, name]);
+    };
+    for (const index of json.scenes[json.scene || 0].nodes) visit(index, []);
+    return meshes;
+  }
+
+  /* The ground of a city's model (its 'Ground' node: a grid of the plan's
+     heights, rows of vertices west to east, north first, its last row and
+     column on the area's edge) on an even grid of as many nodes. */
+  function groundFromGrid(positions, { latitude = 45, axialTilt = 23.5, name = '' } = {}) {
+    const count = positions.length / 3;
+    let across = 1;
+    while (across < count && positions[3 * across + 2] === positions[2]) across++;
+    const down = Math.round(count / across);
+    if (across < 2 || down < 2 || across * down !== count) throw new Error(t('The city’s ground is not a grid.'));
+    const xs = Array.from({ length: across }, (_, i) => positions[3 * i]);
+    const zs = Array.from({ length: down }, (_, j) => positions[3 * j * across + 2]);
+    const spacing = [(xs[across - 1] - xs[0]) / (across - 1), (zs[down - 1] - zs[0]) / (down - 1)];
+    const find = (list, value) => {
+      let i = 0;
+      while (i < list.length - 2 && list[i + 1] < value) i++;
+      const span = list[i + 1] - list[i];
+      return [i, span > 0 ? Math.max(0, Math.min(1, (value - list[i]) / span)) : 0];
+    };
+    const heights = new Float32Array(count);
+    const height = (i, j) => positions[3 * (j * across + i) + 1];
+    for (let j = 0; j < down; j++) {
+      const [b, v] = find(zs, zs[0] + j * spacing[1]);
+      for (let i = 0; i < across; i++) {
+        const [a, u] = find(xs, xs[0] + i * spacing[0]);
+        const top = height(a, b) * (1 - u) + height(a + 1, b) * u;
+        const bottom = height(a, b + 1) * (1 - u) + height(a + 1, b + 1) * u;
+        heights[j * across + i] = top * (1 - v) + bottom * v;
+      }
+    }
+    return makeGround({ width: across, height: down, spacing, heights, latitude, axialTilt, name });
+  }
+
+  /* A city model's meshes merged by material, so a metropolis is a few
+     draw calls: [{name, colour, water, positions, index}]. Nodes named in
+     `skip` are left out. */
+  function mergeModels(meshes, { skip = [] } = {}) {
+    const groups = new Map();
+    for (const mesh of meshes) {
+      if (skip.includes(mesh.name)) continue;
+      const remap = new Int32Array(mesh.positions.length / 3).fill(-1);
+      for (const primitive of mesh.primitives) {
+        let group = groups.get(primitive.material);
+        if (!group) {
+          group = { name: primitive.name, colour: primitive.colour, water: primitive.name === 'Water', positions: [], index: [] };
+          groups.set(primitive.material, group);
+        }
+        remap.fill(-1);
+        for (const old of primitive.index) {
+          if (remap[old] < 0) {
+            remap[old] = group.positions.length / 3;
+            group.positions.push(mesh.positions[3 * old], mesh.positions[3 * old + 1], mesh.positions[3 * old + 2]);
+          }
+          group.index.push(remap[old]);
+        }
+      }
+    }
+    return [...groups.values()].map(group => ({ ...group, positions: Float32Array.from(group.positions),
+      index: Uint32Array.from(group.index) }));
+  }
+
+  /* A pin a district of a city's model, at the middle of its buildings,
+     as shares of the ground's extent. */
+  function districtPins(meshes, extent) {
+    const found = new Map();
+    for (const mesh of meshes) {
+      if (mesh.path[1] !== 'Districts' || !mesh.path[2]) continue;
+      const name = mesh.path[2];
+      const row = found.get(name) || { sx: 0, sz: 0, n: 0 };
+      for (let k = 0; k < mesh.positions.length; k += 30) {
+        row.sx += mesh.positions[k]; row.sz += mesh.positions[k + 2]; row.n += 1;
+      }
+      found.set(name, row);
+    }
+    return [...found].filter(([, row]) => row.n).map(([name, row], index) => ({
+      id: `district-${index}`, name, kind: 'district', rank: 1,
+      fx: row.sx / row.n / extent[0] + 0.5, fy: row.sz / row.n / extent[1] + 0.5,
+    }));
+  }
+
+  return {
+    CHUNK, STEPS, LAND, SEA, INLAND,
+    decodeGround, makeGround, nodeX, nodeZ, lift, heightAt, surfaceAt,
+    chunkLayout, sideNodes, buildChunk, buildInlandWater, chunkBounds, boxDistance, stepFor,
+    pose, cameraPath, frameCount, frameTime,
+    sunDirection, skyFor, createQuality, flySpeed, pinOpacity, hidden,
+    readGlb, groundFromGrid, mergeModels, districtPins,
+  };
+}));

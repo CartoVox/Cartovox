@@ -25,6 +25,7 @@ from studio_routes.region_world_reads import (
     get_region_overlays,
     get_region_places,
     get_region_roads,
+    get_region_terrain3d,
     get_region_tile,
     get_region_view,
     get_region_weather,
@@ -37,6 +38,7 @@ from studio_routes.region_world_reads import (
 from studio_routes.continent_reads import (
     get_continent_atlas, get_continent_atlas_plate,
     get_continent_cell, get_continent_engine_pack, get_continent_heightmap, get_continent_map,
+    get_continent_terrain3d,
     get_continent_overlays,
     get_continent_tile, get_continent_weather,
 )
@@ -421,6 +423,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/continent-cell", "continent-cell", get_continent_cell),
     _world_route("/api/worlds/{world_id}/continent-heightmap", "continent-heightmap",
                  get_continent_heightmap),
+    _world_route("/api/worlds/{world_id}/continent-terrain3d", "continent-terrain3d",
+                 get_continent_terrain3d),
     _world_route("/api/worlds/{world_id}/continent-engine-pack", "continent-engine-pack",
                  get_continent_engine_pack),
     _world_route("/api/worlds/{world_id}/continent-overlays", "continent-overlays",
@@ -486,6 +490,8 @@ WORLD_READ_ROUTES = (
                  get_region_world_sheet_info),
     _world_route("/api/worlds/{world_id}/region-heightmap", "region-heightmap",
                  get_region_heightmap),
+    _world_route("/api/worlds/{world_id}/region-terrain3d", "region-terrain3d",
+                 get_region_terrain3d),
     _world_route("/api/worlds/{world_id}/region-engine-pack", "region-engine-pack",
                  get_region_engine_pack),
     _world_route("/api/worlds/{world_id}/region-view", "region-view", get_region_view),

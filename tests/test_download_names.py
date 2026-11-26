@@ -337,6 +337,7 @@ COMPUTED_PAGE_NAMES = {
     ("world-recipe.js", "fileName(recipe)"): "ends '.atlas-recipe.json'",
     ("voxels.js", "filename"): "ends '.png'",
     ("voxels.js", "name"): "the flight video, ends '-flight.mp4' or '-flight.webm'",
+    ("flythrough.js", "name"): "Explore in 3D's flight video, ends '-flight.mp4' or '-flight.webm'",
     ("map-exports.js", "`treasure-map${query.get('players') === '1' ? '-players' : ''}.${query.get('format')}`"):
         "format is png or pdf",
     ("flag-editor.js", "`${name.replace(/[^a-zA-Z0-9_-]/g,'_')}-flag.${format}`"): "format is svg or png",
