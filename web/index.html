@@ -6320,6 +6320,12 @@
                                 </span>
                                 <span class="export-badge">ZIP</span>
                               </a>
+                              <a href="#" id="btn-dl-world-website" class="export-item" role="menuitem">
+                                <span class="export-item-text">
+                                  <span class="export-item-title" data-i18n="World website">World website</span>
+                                </span>
+                                <span class="export-badge">ZIP · HTML</span>
+                              </a>
                               <a href="#" id="btn-dl-player-web-map" class="export-item" role="menuitem">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Web map for players">Web map for players</span>
@@ -11419,6 +11425,36 @@
       <button type="submit" class="btn btn-primary" id="world-bible-download" data-i18n="Download World Bible">Download World Bible</button>
     </form>
   </dialog>
+  <dialog id="world-website-dialog" class="terrain-foundation-dialog" aria-labelledby="world-website-title">
+    <header class="panel-title-row">
+      <h3 id="world-website-title" data-i18n="World website">World website</h3>
+      <button type="button" class="icon-btn" id="world-website-close" data-panel-close
+              aria-label="Close World website" data-i18n-attrs="aria-label">&times;</button>
+    </header>
+    <form id="world-website-form" class="flat-world-form">
+      <label><span data-i18n="Site theme">Site theme</span>
+        <select id="world-website-theme">
+          <option value="parchment" data-i18n="Parchment">Parchment</option>
+          <option value="atlas-day" data-i18n="Atlas Day">Atlas Day</option>
+          <option value="atlas-dark" data-i18n="Atlas Dark">Atlas Dark</option>
+          <option value="midnight" data-i18n="Midnight">Midnight</option>
+        </select>
+      </label>
+      <label><span data-i18n="Map zoom depth">Map zoom depth</span>
+        <select id="world-website-zoom">
+          <option value="2" data-i18n="Standard (level 2)">Standard (level 2)</option>
+          <option value="3" selected data-i18n="Detailed (level 3)">Detailed (level 3)</option>
+          <option value="4" data-i18n="Deep zoom (level 4)">Deep zoom (level 4)</option>
+        </select>
+      </label>
+      <label><span data-i18n="Player-safe edition">Player-safe edition</span><input id="world-website-players" type="checkbox"></label>
+      <p class="side-note" data-keep-note data-i18n="Player-safe mode leaves out GM-only notes, unshared lore, secrets, fogged areas and private timeline spoilers.">Player-safe mode leaves out GM-only notes, unshared lore, secrets, fogged areas and private timeline spoilers.</p>
+      <p id="world-website-estimate" class="side-note" role="status" aria-live="polite"></p>
+      <progress id="world-website-progress" hidden></progress>
+      <p id="world-website-status" class="side-note" role="status" aria-live="polite"></p>
+      <button type="submit" class="btn btn-primary" id="world-website-download" data-i18n="Export world website">Export world website</button>
+    </form>
+  </dialog>
   <dialog id="project-review" aria-labelledby="review-title">
     <header class="review-head"><div><span class="eyebrow" id="review-world" data-i18n="Your world">Your world</span><h2 id="review-title" data-i18n="The unfinished threads">The unfinished threads</h2></div>
       <button type="button" id="review-close" class="icon-btn" data-panel-close aria-label="Close project review" data-i18n-attrs="aria-label">×</button></header>
@@ -11811,6 +11847,7 @@
   <script src="lore-writing-tools.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lore-starters.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lore-structured.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="world-website.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lore-catalog.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lore-import.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="codex-bulk-rename.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

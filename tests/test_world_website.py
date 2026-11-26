@@ -1,0 +1,140 @@
+"""Unit tests for B9 World website static HTML export."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from zipfile import ZipFile
+
+from PIL import Image
+
+from studio_routes.world_exports import get_world_website
+from world import lore_override, lore_structured, offline_web_map, world_website
+
+
+def _setup_world(tmp_path: Path, monkeypatch):
+    tile = tmp_path / "tile.png"
+    Image.new("RGB", (516, 516), (120, 160, 90)).save(tile)
+    monkeypatch.setattr(offline_web_map.map_tiles, "capability", lambda *_: {"revision": "rev1"})
+    monkeypatch.setattr(offline_web_map.map_tiles, "render_tile", lambda *args, **_kw: tile)
+
+    world_dir = tmp_path / "world"
+    world_dir.mkdir()
+    (world_dir / "world.json").write_text(json.dumps({"id": "w1", "name": "Solaria"}), encoding="utf-8")
+    (world_dir / "world_summary.json").write_text(json.dumps({
+        "planet": {"seed": 7, "radius_km": 6371.0},
+        "names": {"realms": {"C1": "Valoria"}, "cultures": {"C1": "Tideborn"}},
+    }), encoding="utf-8")
+    (world_dir / "world_lore.json").write_text(json.dumps({
+        "world_name": "Solaria",
+        "realms": [{"id": "C1", "name": "Valoria", "capital": "Sunhaven"}],
+        "cultures": [{"id": "C1", "name": "Tideborn"}],
+        "timeline": [{"era": "First Age", "events": [{"event": "The Great Flood", "year": "120"}]}],
+    }), encoding="utf-8")
+    (world_dir / "historical_map.json").write_text(json.dumps({
+        "eras": [{"title": "Age of Sail", "events": [{"title": "Founding of Sunhaven", "year": "410", "description": "Harbour built."}]}],
+    }), encoding="utf-8")
+
+    # Add a shared pantheon (with a GM secret) and a GM-only faction org chart.
+    pantheon = lore_structured.clean_structured({
+        "kind": "pantheon",
+        "deities": [
+            {"id": "d1", "name": "Thalassa", "domains": ["Sea"], "parent": ""},
+            {"id": "d2", "name": "Kaelen", "domains": ["Trade"], "parent": "d1"},
+        ],
+        "relationships": [{"source": "d1", "target": "d2", "relation": "created"}],
+    })
+    faction = lore_structured.clean_structured({
+        "kind": "faction_chart",
+        "offices": [
+            {"id": "o1", "rank": "Tier 1", "office": "Shadow Master", "holder": "Vesper", "reports_to": ""},
+        ],
+    })
+    overrides = lore_override.get_lore_overrides(str(world_dir))
+    overrides["notes"]["twelve-tides"] = (
+        lore_structured.render_markdown("The Twelve Tides", pantheon)
+        + "\n> [!secret]\n> Thalassa is asleep beneath the trench.\n"
+    )
+    overrides["note_meta"]["twelve-tides"] = {"category": "faith", "players": True, "structured": pantheon}
+    overrides["notes"]["shadow-guild"] = lore_structured.render_markdown("Shadow Guild", faction)
+    overrides["note_meta"]["shadow-guild"] = {"category": "faction", "structured": faction}
+    lore_override.save_lore_overrides(str(world_dir), overrides)
+    return world_dir
+
+
+def test_world_website_author_export_has_deep_zoom_wiki_timeline_graphs_and_progress(tmp_path, monkeypatch):
+    world_dir = _setup_world(tmp_path, monkeypatch)
+    assert offline_web_map.MAX_LEVEL >= 4
+
+    est = world_website.estimate(str(world_dir), max_level=1)
+    assert est["max_level"] == 1
+    assert est["tiles"] > 0
+    assert est["pages"] >= 4
+    assert est["graphs"] >= 2
+
+    ticks = []
+    out = Path(world_website.build(
+        str(world_dir), theme="atlas-dark", max_level=1,
+        progress=lambda done, total, phase: ticks.append((done, total, phase)),
+    ))
+    try:
+        assert ticks and ticks[-1][0] == ticks[-1][1]
+        with ZipFile(out) as zf:
+            names = set(zf.namelist())
+            assert {"index.html", "map.html", "compendium.html", "timeline.html", "graphs.html",
+                    "site.css", "site.js", "map-viewer.js", "site-data.js", ".nojekyll"} <= names
+            assert 'data-site-theme="atlas-dark"' in zf.read("index.html").decode()
+            graphs_html = zf.read("graphs.html").decode()
+            assert "Thalassa" in graphs_html and "Kaelen" in graphs_html
+            assert "Shadow Master" in graphs_html
+            site_data = zf.read("site-data.js").decode()
+            assert "Founding of Sunhaven" in site_data
+            assert "The Great Flood" in site_data
+            assert any(n.startswith("tiles/") and "/1/" in n for n in names)
+            assert any(n.startswith("wiki/") and n.endswith(".html") for n in names)
+    finally:
+        out.unlink()
+
+
+def test_world_website_player_safe_strips_gm_entries_secrets_and_spoilers(tmp_path, monkeypatch):
+    world_dir = _setup_world(tmp_path, monkeypatch)
+    campaign = {
+        "id": "camp1", "player_title": "Known Reach",
+        "visible_map_views": ["relief", "realms"],
+        "visible_lore_categories": ["capitals"],
+        "revealed_feature_ids": [],
+        "fog": {"enabled": True, "steps": [{"kind": "circle", "op": "reveal", "radius_km": 900, "points": [[-1, 0]]}]},
+    }
+    overlay = {"features": [
+        {"id": "p1", "name": "Known Port", "category": "capitals", "lon": -1, "lat": 0},
+        {"id": "p2", "name": "Hidden Citadel", "category": "capitals", "lon": 60, "lat": 50},
+    ]}
+    from world import lore_map
+    monkeypatch.setattr(offline_web_map, "_campaign", lambda _w, _c: campaign)
+    monkeypatch.setattr(lore_map, "build_lore_overlay", lambda _w, **_kw: overlay)
+
+    est_resp = get_world_website("w1", str(world_dir), {"estimate": ["1"], "players": ["1"], "max_level": ["1"]}, {})
+    assert est_resp.status == 200
+    assert est_resp.body["campaign"] == "camp1"
+
+    resp = get_world_website("w1", str(world_dir), {"players": ["1"], "max_level": ["1"], "theme": ["midnight"]}, {})
+    assert resp.download_name == "player-world-website.zip"
+    try:
+        with ZipFile(resp.path) as zf:
+            all_text = "\n".join(
+                zf.read(name).decode("utf-8", errors="ignore")
+                for name in zf.namelist() if name.endswith((".html", ".js"))
+            )
+            assert "Known Reach" in all_text
+            assert "Known Port" in all_text
+            assert "Thalassa" in all_text  # explicitly shared with players
+            # GM-only & secrets must never appear
+            assert "Hidden Citadel" not in all_text
+            assert "Shadow Guild" not in all_text
+            assert "Shadow Master" not in all_text
+            assert "asleep beneath the trench" not in all_text
+            assert "Founding of Sunhaven" not in all_text
+            # Only player-safe layer tiles
+            assert all(n.startswith("tiles/relief/") for n in zf.namelist() if n.startswith("tiles/"))
+    finally:
+        Path(resp.path).unlink()

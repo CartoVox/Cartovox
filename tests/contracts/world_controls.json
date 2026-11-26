@@ -156,6 +156,7 @@
     "btn-dl-view-svg": "MODE:export",
     "btn-dl-waterman": "MODE:export",
     "btn-dl-world-bible": "MODE:export",
+    "btn-dl-world-website": "MODE:export",
     "btn-dl-xyz-tiles": "MODE:export",
     "btn-download-current-map": "MODE:export",
     "btn-download-map-provenance": "MODE:library",

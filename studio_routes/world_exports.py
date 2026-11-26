@@ -744,6 +744,28 @@ def get_offline_web_map(_world_id: str, world_dir: str, query: Query,
         return JsonResponse(error_body(error), 400)
 
 
+def get_world_website(_world_id: str, world_dir: str, query: Query,
+                      _params: Mapping[str, str]) -> RouteResponse:
+    from world.world_website import build, estimate
+
+    try:
+        players = query_flag(query, "players")
+        campaign = _query_value(query, "campaign", "") or None
+        max_level = _query_value(query, "max_level", "") or None
+        if query_flag(query, "estimate"):
+            return JsonResponse(estimate(world_dir, players=players, campaign_id=campaign, max_level=max_level))
+        path = build(world_dir, players=players, campaign_id=campaign,
+                     theme=_query_value(query, "theme", "parchment"),
+                     max_level=max_level,
+                     language=_query_value(query, "language", "en"))
+        name = "player-world-website.zip" if players else f"{_stem(world_dir)}_world-website.zip"
+        return FileResponse(path, download_name=name, content_type="application/zip", remove_after=True)
+    except KeyError:
+        return JsonResponse(error_body(Text("Choose a campaign before exporting a player world website.")), 404)
+    except (OSError, TypeError, ValueError) as error:
+        return JsonResponse(error_body(error), 400)
+
+
 def get_world_bible(_world_id: str, world_dir: str, query: Query,
                     _params: Mapping[str, str]) -> RouteResponse:
     from world.world_bible import build
@@ -1398,6 +1420,8 @@ WORLD_EXPORT_ROUTES = (
                  get_interactive),
     _world_route("/api/worlds/{world_id}/export/offline-web-map", "export/offline-web-map",
                  get_offline_web_map),
+    _world_route("/api/worlds/{world_id}/export/world-website", "export/world-website",
+                 get_world_website),
     _world_route("/api/worlds/{world_id}/export/world-bible", "export/world-bible", get_world_bible),
     _world_route("/api/worlds/{world_id}/export/player-handout", "export/player-handout",
                  get_player_handout),

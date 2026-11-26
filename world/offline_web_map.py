@@ -27,7 +27,7 @@ LAYERS = {
 }
 # In player copies avoid tiles with political, settlement or annotation data.
 PLAYER_LAYERS = {"relief", "biomes", "koppen", "precipitation", "natural_colour"}
-MAX_LEVEL = 2
+MAX_LEVEL = 4
 UI_TEXT = (
     "Search places", "Layer", "Compendium", "Timeline", "Legend", "Zoom in", "Zoom out",
     "Fit map", "No matching places.", "No events to show.", "Show on map", "Made with CartoVox",
@@ -58,11 +58,22 @@ def _layers(world_dir, campaign):
     return layers
 
 
-def estimate(world_dir, for_players=False, campaign_id=None):
+def _clamped_level(max_level=None):
+    if max_level is None:
+        return MAX_LEVEL
+    try:
+        value = int(max_level)
+    except (TypeError, ValueError):
+        return MAX_LEVEL
+    return max(0, min(MAX_LEVEL, value))
+
+
+def estimate(world_dir, for_players=False, campaign_id=None, *, max_level=None):
     campaign = _campaign(world_dir, campaign_id) if for_players else None
     layers = _layers(world_dir, campaign)
-    count = len(layers) * sum(2 * 4 ** level for level in range(MAX_LEVEL + 1))
-    return {"layers": len(layers), "tiles": count,
+    top = _clamped_level(max_level)
+    count = len(layers) * sum(2 * 4 ** level for level in range(top + 1))
+    return {"layers": len(layers), "tiles": count, "max_level": top,
             "low_mib": max(.1, round(count * 1.5 / 1024, 1)),
             "high_mib": max(2, round(count * 96 / 1024)),
             **({"campaign": campaign["id"]} if campaign is not None else {})}
@@ -129,10 +140,11 @@ def _raster(path, level, x, y, fog, radius):
     return output.getvalue()
 
 
-def build(world_dir, *, for_players=False, campaign_id=None, language="en", assets=None):
+def build(world_dir, *, for_players=False, campaign_id=None, language="en", assets=None, max_level=None):
     assets = assets or WebAssets.default()
     campaign = _campaign(world_dir, campaign_id) if for_players else None
     layers = _layers(world_dir, campaign)
+    top = _clamped_level(max_level)
     places, radius = _places(world_dir, campaign)
     fog = campaign["fog"] if campaign is not None and campaign["fog"].get("enabled") else None
     if fog and len(fog["steps"]) > 100:
@@ -162,7 +174,7 @@ def build(world_dir, *, for_players=False, campaign_id=None, language="en", asse
             "timeline": _timeline(world_dir, campaign), "fog": bool(fog),
             "defaultLayer": ((campaign or {}).get("base_map_view") if
                              (campaign or {}).get("base_map_view") in layers else next(iter(layers))),
-            "layers": layer_rows, "suffix": suffix, "maxLevel": MAX_LEVEL, "tileSize": map_tiles.TILE_SIZE}
+            "layers": layer_rows, "suffix": suffix, "maxLevel": top, "tileSize": map_tiles.TILE_SIZE}
     # The data file is a classic script because file:// browsers restrict
     # fetch() of sibling JSON. No content is interpolated into HTML.
     encoded = json.dumps(data, ensure_ascii=True).replace("<", "\\u003c")
@@ -174,7 +186,7 @@ def build(world_dir, *, for_players=False, campaign_id=None, language="en", asse
                 archive.writestr(name, _asset(assets, f"offline-web-map/{name}"))
             archive.writestr("map-data.js", f"globalThis.cartovoxMap = {encoded};\n")
             for layer, revision in layers.items():
-                for level in range(MAX_LEVEL + 1):
+                for level in range(top + 1):
                     for y in range(2 ** level):
                         for x in range(2 ** (level + 1)):
                             path = map_tiles.render_tile(world_dir, layer, level, x, y,

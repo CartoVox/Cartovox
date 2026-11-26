@@ -213,6 +213,7 @@ ROUTE_NAMES = {
     ("world_exports.py", "get_kml"): ["f'{_stem(world_dir)}_places.kml'"],
     ("world_exports.py", "get_lexicon_export"): ["f'{_stem(world_dir)}_{what}.{extension}'"],
     ("world_exports.py", "get_offline_web_map"): ["name"],
+    ("world_exports.py", "get_world_website"): ["name"],
     ("world_exports.py", "get_world_bible"): ["f'{stem}.{format}'"],
     ("world_exports.py", "get_interactive"): ["f'{_stem(world_dir)}_interactive_map.html'"],
     ("world_exports.py", "get_player_handout"): ["f'{_stem(world_dir)}_player_handout.html'"],
@@ -352,6 +353,8 @@ COMPUTED_PAGE_NAMES = {
         "format is svg, png or pdf (the chart menu's kind:format)",
     ("sky-constellation-editor.js", "`star-chart-handout.${format}`"):
         "format is pdf or png (the handout menu)",
+    ("world-website.js", "attachmentName(res, 'world-website.zip')"):
+        "Content-Disposition filename or world-website.zip",
 }
 
 

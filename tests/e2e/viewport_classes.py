@@ -659,6 +659,7 @@ LOGIC = frozenset({
     "test_wetlands_flow.py",
     "test_world_collection_flow.py",
     "test_world_extremes_flow.py",
+    "test_world_website_journey.py",
     "test_world_facts_flow.py",
     "test_world_flow.py",
     "test_world_folder_flow.py",
