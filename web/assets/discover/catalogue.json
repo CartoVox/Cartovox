@@ -1,7 +1,7 @@
 {
  "kind": "cartovox-discover-catalogue",
  "schema_version": 1,
- "generator_epoch": 214,
+ "generator_epoch": 215,
  "worlds": [
   {
    "id": "supercontinent",
@@ -127,8 +127,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 41.1,
-    "measured_bytes": 253489363
+    "measured_seconds": 40.4,
+    "measured_bytes": 253491109
    },
    "previews": {
     "globe": "supercontinent/globe.webp",
@@ -261,8 +261,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 35.0,
-    "measured_bytes": 246528774
+    "measured_seconds": 34.5,
+    "measured_bytes": 246530315
    },
    "previews": {
     "globe": "shattered-archipelago/globe.webp",
@@ -395,8 +395,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 41.9,
-    "measured_bytes": 265210145
+    "measured_seconds": 39.1,
+    "measured_bytes": 265211966
    },
    "previews": {
     "globe": "ice-age/globe.webp",
@@ -532,8 +532,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 53.0,
-    "measured_bytes": 253668683
+    "measured_seconds": 51.7,
+    "measured_bytes": 253667247
    },
    "previews": {
     "globe": "desert-planet/globe.webp",
@@ -671,8 +671,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 26.1,
-    "measured_bytes": 183081236
+    "measured_seconds": 24.4,
+    "measured_bytes": 183082894
    },
    "previews": {
     "globe": "waterworld/globe.webp",
@@ -685,7 +685,7 @@
    "id": "tidally-locked",
    "name": "Ulnoth",
    "pitch": "One face always toward its dim red star: endless day on one side, endless night on the other.",
-   "special": "The world is tidally locked to a small red star. The sun never moves in the sky, so climate runs from a scorched day side through a twilight ring to the frozen night side.",
+   "special": "The world is tidally locked to a small red star that never moves in the sky. Under the star the day side is a rain-fed forest ringed by desert, and past the twilight ring the night side lies frozen under ice.",
    "tags": [
     "sky",
     "climate"
@@ -789,12 +789,12 @@
     },
     {
      "label": "Land",
-     "value": 30.1,
+     "value": 30.2,
      "unit": "%"
     },
     {
      "label": "Highest peak",
-     "value": 6051,
+     "value": 6143,
      "unit": " m"
     }
    ],
@@ -807,8 +807,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 43.2,
-    "measured_bytes": 247754593
+    "measured_seconds": 35.0,
+    "measured_bytes": 244404052
    },
    "previews": {
     "globe": "tidally-locked/globe.webp",
@@ -943,8 +943,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 32.5,
-    "measured_bytes": 201123040
+    "measured_seconds": 31.5,
+    "measured_bytes": 201125285
    },
    "previews": {
     "globe": "snowball/globe.webp",
@@ -1080,8 +1080,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 15.8,
-    "measured_bytes": 58385222
+    "measured_seconds": 14.7,
+    "measured_bytes": 60982202
    },
    "previews": {
     "globe": "flat-world/globe.webp",
@@ -1214,8 +1214,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 39.8,
-    "measured_bytes": 271837324
+    "measured_seconds": 38.5,
+    "measured_bytes": 271838902
    },
    "previews": {
     "globe": "tilted-seasons/globe.webp",
@@ -1352,8 +1352,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 39.2,
-    "measured_bytes": 256733957
+    "measured_seconds": 36.7,
+    "measured_bytes": 256734772
    },
    "previews": {
     "globe": "exomoon/globe.webp",
@@ -1486,8 +1486,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 45.7,
-    "measured_bytes": 299357572
+    "measured_seconds": 43.4,
+    "measured_bytes": 299359129
    },
    "previews": {
     "globe": "rift-valleys/globe.webp",
@@ -1620,8 +1620,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 37.1,
-    "measured_bytes": 234960964
+    "measured_seconds": 33.1,
+    "measured_bytes": 234962851
    },
    "previews": {
     "globe": "tepui-karst/globe.webp",
@@ -1754,8 +1754,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 48.6,
-    "measured_bytes": 286239506
+    "measured_seconds": 47.7,
+    "measured_bytes": 286242613
    },
    "previews": {
     "globe": "fjord-coast/globe.webp",
@@ -1888,8 +1888,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 38.2,
-    "measured_bytes": 247137757
+    "measured_seconds": 34.8,
+    "measured_bytes": 247139193
    },
    "previews": {
     "globe": "volcanic-arc/globe.webp",
@@ -2022,8 +2022,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 46.0,
-    "measured_bytes": 253819722
+    "measured_seconds": 37.2,
+    "measured_bytes": 253821337
    },
    "previews": {
     "globe": "canyon-plateau/globe.webp",
@@ -2156,8 +2156,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 41.1,
-    "measured_bytes": 277902960
+    "measured_seconds": 40.0,
+    "measured_bytes": 277904764
    },
    "previews": {
     "globe": "inland-sea/globe.webp",
@@ -2290,8 +2290,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 40.1,
-    "measured_bytes": 236811333
+    "measured_seconds": 34.2,
+    "measured_bytes": 236812432
    },
    "previews": {
     "globe": "monsoon-tropics/globe.webp",
@@ -2424,8 +2424,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 45.3,
-    "measured_bytes": 266909648
+    "measured_seconds": 39.9,
+    "measured_bytes": 266911040
    },
    "previews": {
     "globe": "twin-worlds/globe.webp",
@@ -2561,8 +2561,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 38.3,
-    "measured_bytes": 254428064
+    "measured_seconds": 36.2,
+    "measured_bytes": 254429542
    },
    "previews": {
     "globe": "freak/globe.webp",
@@ -2695,8 +2695,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 38.0,
-    "measured_bytes": 230159841
+    "measured_seconds": 32.8,
+    "measured_bytes": 230161687
    },
    "previews": {
     "globe": "long-day/globe.webp",
@@ -2829,8 +2829,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 51.1,
-    "measured_bytes": 277140815
+    "measured_seconds": 39.5,
+    "measured_bytes": 277142676
    },
    "previews": {
     "globe": "great-moon/globe.webp",
@@ -2963,8 +2963,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 64.2,
-    "measured_bytes": 255901052
+    "measured_seconds": 37.0,
+    "measured_bytes": 255902936
    },
    "previews": {
     "globe": "rust-world/globe.webp",
@@ -3097,8 +3097,8 @@
      127254720,
      256410240
     ],
-    "measured_seconds": 39.7,
-    "measured_bytes": 257220029
+    "measured_seconds": 38.0,
+    "measured_bytes": 257221667
    },
    "previews": {
     "globe": "drowned-continents/globe.webp",
