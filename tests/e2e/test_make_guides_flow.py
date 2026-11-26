@@ -204,5 +204,8 @@ def test_make_is_a_workspace_and_remembers_the_selected_guide(atlas_page, tmp_pa
     expect(page.locator('[data-make-guide="artwork"]')).to_have_attribute('aria-pressed', 'true')
     page.screenshot(path=str(tmp_path / f'make-workspace-{theme}.png'))
     page.locator('.workspace-btn[data-workspace="home"]').focus()
+    # Discover (1.0.2) sits between the Library and Make.
+    page.keyboard.press('ArrowRight')
+    expect(page.locator('#discover-open')).to_be_focused()
     page.keyboard.press('ArrowRight')
     expect(page.locator('#make-open')).to_be_focused()
