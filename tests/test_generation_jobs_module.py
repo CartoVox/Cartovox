@@ -537,7 +537,17 @@ def test_the_provisional_picture_reaches_the_dock_and_the_world_being_rebuilt():
                        label: map.parts['[data-picture-label]'].textContent,
                        alt: dock.parts.img.alt, view: views[0].preview.src === first};
         controller.render({...job, progress: 31});
-        const again = dock.parts.img.src === first;
+        // The last stage keeps the picture before it under its own caption:
+        // the same file, not asked for again (a rebuild removes its pictures
+        // just before the job reads as completed).
+        const now = Date.now;
+        Date.now = () => now() + 1000;
+        controller.render({...job, progress: 99, live_preview: {...frame, stage: 'map',
+                           label: 'Towns, roads and names', index: 4}});
+        const again = dock.parts.img.src === first
+          && dock.parts['[data-picture-label]'].textContent === 'Towns, roads and names';
+        Date.now = now;
+        controller.render({...job, progress: 31});
         state.activeWorldId = 'another_world';
         controller.render({...job, progress: 32});
         const elsewhere = map.classList.contains('hidden') && !dock.classList.contains('hidden');

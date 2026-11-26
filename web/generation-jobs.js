@@ -154,13 +154,17 @@
     /* The provisional picture of the world being built (world/live_preview.py),
        shown small in the dock and, when the world being built is the one open,
        on the World tab's map. The image is asked for once per new frame:
-       the job is polled several times a second and keeps its last frame. */
+       the job is polled several times a second and keeps its last frame.
+       A frame is its file: the last stage (towns, roads and names) keeps the
+       picture before it under its own caption (world/live_preview.py), and
+       asking for that file again raced the end of a rebuild, which removes
+       its pictures before the job reads as completed. */
     const picture = { key: '', src: '', closedFor: '' };
 
     function livePicture(job, running) {
       const view = running ? presentation.livePicture?.(job.live_preview) : null;
       if (!view || !job.world_id) return null;
-      const key = `${job.world_id}:${view.stage}:${view.file}`;
+      const key = `${job.world_id}:${view.file}`;
       if (key !== picture.key) {
         picture.key = key;
         // One template literal: the endpoint contract reads it literally.
