@@ -231,8 +231,24 @@
         return services.desktopIntegrationDomain.init();
       }
 
+      /* The newcomer's welcome is for someone with no worlds: once the
+         Library has listed them, the welcome is told whether there are any. */
+      function tellWelcomeAboutLibrary() {
+        const tab = document.getElementById('tab-archive');
+        const read = () => {
+          const outcome = tab?.dataset.libraryState;
+          if (outcome !== 'ready') return outcome === 'error';
+          services.firstRunTourDomain.libraryAnswered((state.savedWorlds || []).length > 0);
+          return true;
+        };
+        if (!tab || read()) return;
+        const observer = new MutationObserver(() => { if (read()) observer.disconnect(); });
+        observer.observe(tab, { attributes: true, attributeFilter: ['data-library-state'] });
+      }
+
       async function offerFirstRunTour() {
         services.firstRunTourDomain.init();
+        tellWelcomeAboutLibrary();
         try {
           const response = await fetch('/api/app-info');
           if (!response.ok) return;

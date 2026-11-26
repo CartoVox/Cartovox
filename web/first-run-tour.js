@@ -211,6 +211,14 @@
       let version = '';
       /* Decided as the welcome opens and kept while it shows. */
       let offering = false;
+      /* Whether the Library holds saved worlds, once it has answered (null
+         until then). Someone with worlds is not new, whatever this
+         browser's storage says (a fresh profile, a cleared cache): the
+         newcomer's card steps aside for them. */
+      let libraryWorlds = null;
+      /* The reader has used the card: an answer arriving later never takes
+         it from under them. */
+      let touched = false;
 
       function node(id) { return doc.getElementById?.(id) || null; }
 
@@ -434,6 +442,13 @@
         }
         const welcome = welcomeFor(name, storage);
         if (!welcome) return false;
+        if (welcome === 'tour' && libraryWorlds && !touched) {
+          // Worlds already saved: not a newcomer. Seen, and no card.
+          version = name;
+          if (cardShown()) setOpen(false);
+          markSeen();
+          return false;
+        }
         if (welcome === 'updated' && onUpdated) {
           // Once per version, read or not.
           const previous = storage.getItem(SEEN_KEY);
@@ -470,9 +485,19 @@
         return true;
       }
 
+      /* The Library has listed its worlds. With any saved, the welcome card
+         put up at first paint goes (seen, as a close is); it rises after
+         half a second, so a quick answer takes it down unseen. */
+      function libraryAnswered(hasWorlds) {
+        libraryWorlds = Boolean(hasWorlds);
+        if (libraryWorlds && open && cardShown() && !touched) setOpen(false);
+      }
+
       function init() {
         const card = node('title-welcome');
         if (!card) return;
+        card.addEventListener('pointerdown', () => { touched = true; });
+        card.addEventListener('keydown', () => { touched = true; });
         card.addEventListener('change', event => {
           const input = event.target;
           if (input?.name !== 'tour-tools-shown' || !input.checked) return;
@@ -530,7 +555,7 @@
         render();
       }
 
-      return { init, offer, setOpen, render, isOpen,
+      return { init, offer, setOpen, render, isOpen, libraryAnswered,
                ask, askSuggested, loadWhy, asked: () => asked };
     }
 

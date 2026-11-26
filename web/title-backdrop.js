@@ -352,6 +352,17 @@
         || (notes.releases || [])[0];
       const label = notes.current_label || release?.label || '';
       doc.getElementById('title-version').textContent = versionLine(label, notes.current_version);
+      // The pill names the running release, as the version beside it does
+      // (it said "1.0" beside "CartoVox 1.0.2"). Spoken through t() and
+      // marked live, so a language change says it again with the number.
+      const pill = doc.querySelector('.title-chip-new');
+      const version = String(notes.current_version || '').replace(/(\.0+)+$/, '');
+      if (pill && version) {
+        pill.removeAttribute('data-i18n');
+        pill.setAttribute('data-i18n-live', '');
+        pill.textContent = globalThis.AtlasInterfaceLanguage?.t('What’s new in {version}', { version })
+          ?? `What’s new in ${version}`;
+      }
       // The notes are written in English: an English reader gets them among
       // the tips; any other reader keeps the tips in their own language.
       if (!release || !String(html.lang || 'en').startsWith('en')) return;

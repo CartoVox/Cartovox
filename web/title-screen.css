@@ -15,7 +15,9 @@
   inset: 0;
   z-index: 180;
   display: grid;
-  grid-template-columns: minmax(0, clamp(360px, 40vw, 860px)) minmax(0, 1fr);
+  /* 42vw keeps the longest English item, Discord · Report a bug, on one
+     line in a 1280 px window (it broke before BUG at 40vw). */
+  grid-template-columns: minmax(0, clamp(360px, 42vw, 860px)) minmax(0, 1fr);
   /* The wordmark and the menu sit together in the middle of the left
      column; the foot runs along the bottom. */
   grid-template-rows: minmax(0, 1fr) auto auto minmax(0, 1fr) auto;
@@ -407,6 +409,9 @@
   letter-spacing: .06em;
   line-height: 1.2;
   text-transform: uppercase;
+  /* A longer translation that must wrap breaks into even lines, never one
+     word left alone on the second. */
+  text-wrap: balance;
   transition: color 160ms ease, transform 220ms cubic-bezier(.2, .7, .2, 1);
 }
 .title-item-note {

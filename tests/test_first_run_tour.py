@@ -271,6 +271,41 @@ def test_put_up_before_first_paint_it_is_open_and_closed_early_it_stays_closed()
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_library_with_worlds_takes_the_newcomers_card_down():
+    """UI audit 3.5: fresh browser storage over a Library that already holds
+    worlds showed the newcomer's card over the planet. Whether the Library
+    answers before or after the version, no card stays and it counts as
+    seen; an empty Library keeps the welcome."""
+    result = _run("""
+      root.setAttribute('data-title-welcome', 'shown');
+      controller.init();
+      controller.libraryAnswered(true);
+      const before = root.getAttribute('data-title-welcome');
+      const offered = controller.offer('1.0.2');
+      const early = { before, offered, seen: records.get(tour.SEEN_KEY) };
+
+      records.clear();
+      const late = tour.create({ document, storage, showTitle: () => {} });
+      root.setAttribute('data-title-welcome', 'shown');
+      late.init();
+      late.offer('1.0.2');
+      late.libraryAnswered(true);
+      const after = { card: root.getAttribute('data-title-welcome'), seen: records.get(tour.SEEN_KEY) };
+
+      records.clear();
+      const empty = tour.create({ document, storage, showTitle: () => {} });
+      root.setAttribute('data-title-welcome', 'shown');
+      empty.init();
+      empty.libraryAnswered(false);
+      empty.offer('1.0.2');
+      process.stdout.write(JSON.stringify({ early, after,
+        empty: root.getAttribute('data-title-welcome') }));
+    """)
+    assert result == {"early": {"before": None, "offered": False, "seen": "1.0.2"},
+                      "after": {"card": None, "seen": "1.0.2"}, "empty": "shown"}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_offered_with_the_title_screen_gone_it_puts_the_title_screen_back():
     result = _run("""
       root.setAttribute('data-title-screen', 'left');
