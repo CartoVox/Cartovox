@@ -27,8 +27,10 @@ def test_star_orbit_moon_folds_away_and_keeps_its_values(atlas_page,theme,tmp_pa
     assert day.is_visible()
     # The orbit's settings (with the closest approach, precession and, since
     # the V16 orbit options round, the tilt's swing, spin-orbit locks and
-    # the moon's turning node) plus the giant host's nine (world/exomoon.py).
-    assert page.locator('#celestial-controls [data-celestial-setting]').count()==30
+    # the moon's turning node) plus the giant host's nine (world/exomoon.py)
+    # and, since 1.0.2, the rings' six and the second star's six
+    # (world/planetary_system.py).
+    assert page.locator('#celestial-controls [data-celestial-setting]').count()==42
     spin=page.locator('[data-celestial-setting="rotation_direction"]')
     assert spin.evaluate('node=>node.scrollWidth<=node.clientWidth+1'), 'the spin direction is never cut off'
     day.fill('30');day.press('Tab')
