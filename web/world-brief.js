@@ -264,6 +264,9 @@
       let readingInFlight = false;
       let lastReading = null;
       const selectedCues = new Set();
+      // Worldwide offers the author ticked; a fresh reading repaints the
+      // chips, and a tick must not vanish under the pointer.
+      const selectedProxies = new Set();
       let reviewFilter=ReviewTools.filters();
       let applyingCues = false;
       // Whether the reading shows its checkboxes (renderReading).
@@ -1514,9 +1517,9 @@
         if (!offers.length) return '';
         return `<ul class="thesis-chips">${offers.map(cue => `
           <li class="thesis-chip is-waiting" data-thesis-proxy>
-            <label><input type="checkbox" data-thesis-proxy-select> ${escapeHtml(sayField(cue, 'label'))}</label>
+            <label><input type="checkbox" data-thesis-proxy-select${selectedProxies.has(cueKey(cue)) ? ' checked' : ''}> ${escapeHtml(sayField(cue, 'label'))}</label>
             <button type="button" class="thesis-chip-action" data-thesis-proxy-apply="${escapeHtml(cueKey(cue))}"
-              disabled>${escapeHtml(t('Apply'))}</button>
+              ${selectedProxies.has(cueKey(cue)) && !applyingCues ? '' : 'disabled'}>${escapeHtml(t('Apply'))}</button>
           </li>`).join('')}</ul>`;
       }
 
@@ -1833,7 +1836,11 @@
         const proxy = event.target?.closest?.('[data-thesis-proxy-select]');
         if (proxy) {
           const button = proxy.closest('[data-thesis-proxy]')?.querySelector('[data-thesis-proxy-apply]');
-          if (button) button.disabled = !proxy.checked || applyingCues;
+          if (button) {
+            const key = button.dataset.thesisProxyApply;
+            if (proxy.checked) selectedProxies.add(key); else selectedProxies.delete(key);
+            button.disabled = !proxy.checked || applyingCues;
+          }
           return;
         }
         const node=event.target?.closest?.('[data-thesis-select]');
@@ -2763,6 +2770,7 @@
         lastAccountMarkup = null;
         initialized = false;
         selectedCues.clear();
+        selectedProxies.clear();
         liveApplied.clear();
         liveAttempts.clear();
         limits.dispose();
