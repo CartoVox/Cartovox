@@ -146,6 +146,10 @@
             openWhatsNew().catch(() => { /* Help still offers it */ });
           },
           whenClear: whenTitleScreenClear,
+          onUpdated: (previous, version) => services.workspaceAssets.ensure('update-card')
+            .then(() => window.CartoVoxUpdateCard.open({ document, window, previous, version,
+              onClose: ({ hadFocus }) => { if (hadFocus) services.titleScreenDomain?.focusMenu?.(); } }))
+            .catch(() => { /* Settings has the notes */ }),
           /* The welcome is a card on the title screen: offered with the title
              screen gone, it puts it back; closed, the menu has the keys. */
           showTitle: () => services.titleScreenDomain?.show(),

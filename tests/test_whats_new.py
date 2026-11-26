@@ -76,8 +76,9 @@ def test_whats_new_shows_once_after_an_earlier_build_and_not_to_a_newcomer():
     assert result["seen"] == "1.0.0" and result["whatsNewSeen"] == "1.0"
     # A later 1.0 build is the same release: its What's new has been seen,
     # and an author who has opened CartoVox before never gets the newcomer's
-    # welcome again (1.0.1 showed it to everyone updating from 1.0).
-    assert result["later"] == {"welcome": "returning"}
+    # welcome again (1.0.1 showed it to everyone updating from 1.0); the
+    # update's own small card says what it brought (update-card.js).
+    assert result["later"] == {"welcome": "updated"}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
@@ -103,8 +104,9 @@ def test_the_welcome_chooses_by_release_not_by_build():
     assert result["delta"] == "whats-new"
     assert result["same"] is None
     assert result["blank"] is None
-    # A release without a What's new shows a returning author nothing.
-    assert result["noRelease"] == "returning"
+    # A release without a What's new shows a returning author its update
+    # card, not the big What's new.
+    assert result["noRelease"] == "updated"
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

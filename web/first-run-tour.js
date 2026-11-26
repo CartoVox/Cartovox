@@ -141,7 +141,15 @@
       if (!seen) return 'tour';
       const release = releaseOf(name);
       if (WHATS_NEW_RELEASES.includes(release) && whatsNew !== release) return 'whats-new';
-      return 'returning';
+      // Later than the build last run: its card (update-card.js).
+      return isNewer(name, seen) ? 'updated' : 'returning';
+    }
+
+    function isNewer(a, b) {
+      if (!/^\d+\.\d+\.\d+$/.test(b)) return false;
+      const [x, y] = [a, b].map(v => v.split('.').map(Number));
+      const at = x.findIndex((part, i) => part !== y[i]);
+      return at >= 0 && x[at] > y[at];
     }
 
     /* Written without optional chaining on the receiver, for the
@@ -177,6 +185,7 @@
       /* A returning author's What's new (whats-new.js, loaded on demand);
          without it they get the welcome as before. */
       const onWhatsNew = context.onWhatsNew || null;
+      const onUpdated = context.onUpdated || null;
       /* Holds What's new back while the title screen is up: called with the
          opening, it opens when that has gone. Without it, at once. */
       const whenClear = context.whenClear || (open => open());
@@ -425,7 +434,15 @@
         }
         const welcome = welcomeFor(name, storage);
         if (!welcome) return false;
-        if (welcome === 'returning') {
+        if (welcome === 'updated' && onUpdated) {
+          // Once per version, read or not.
+          const previous = storage.getItem(SEEN_KEY);
+          version = name;
+          markSeen();
+          onUpdated(previous, name);
+          return true;
+        }
+        if (welcome === 'returning' || welcome === 'updated') {
           // Nothing to show an author updating within a release: this
           // version counts as seen, and an open card closes.
           version = name;
@@ -518,5 +535,5 @@
     }
 
     return { create, SEEN_KEY, TOOLS_OFFERED_KEY, WHATS_NEW_KEY, WHATS_NEW_RELEASES,
-             WELCOME_ATTRIBUTE, WHY_URL, whyLines, plainName, releaseOf, welcomeFor, markWhatsNewSeen };
+             WELCOME_ATTRIBUTE, WHY_URL, whyLines, plainName, releaseOf, welcomeFor, isNewer, markWhatsNewSeen };
   }));

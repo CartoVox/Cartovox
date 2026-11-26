@@ -16,6 +16,9 @@ from world.paths import resource_root
 DELTA_NAME = re.compile(r"\bDelta V\d+(?:\.\d+)?\b")
 #: From 1.0 on, by the name its title opens with: "CartoVox 1.0".
 STABLE_NAME = re.compile(r"^CartoVox \d+\.\d+(?:\.\d+)?\b")
+#: The short list an update's card shows (web/update-card.js), kept at the
+#: top of the release's notes so it is written and reviewed with them.
+HIGHLIGHTS = "## Highlights"
 
 
 def release_label(version: str, title: str) -> str:
@@ -28,6 +31,21 @@ def release_label(version: str, title: str) -> str:
             return stable.group(0)
     match = DELTA_NAME.search(title)
     return match.group(0) if match else f"v{version}"
+
+
+def release_highlights(body: str) -> list[str]:
+    """The bullets under a notes body's "## Highlights" heading, each on one
+    line; none when the release has no such section."""
+    highlights: list[str] = []
+    inside = False
+    for line in body.splitlines():
+        if line.startswith("## "):
+            inside = line.strip() == HIGHLIGHTS
+        elif inside and line.startswith("- "):
+            highlights.append(line[2:].strip())
+        elif inside and line.startswith("  ") and highlights:
+            highlights[-1] += " " + line.strip()
+    return highlights
 
 
 def release_history() -> dict:
@@ -45,7 +63,9 @@ def release_history() -> dict:
             title, _, content = body.partition("\n")
             notes[version] = {"version": version, "title": title,
                               "label": release_label(version, title),
-                              "body": content.strip(), "published_at": "",
+                              "body": content.strip(),
+                              "highlights": release_highlights(content),
+                              "published_at": "",
                               "prerelease": False}
 
     current = version_tuple(APP_VERSION)
