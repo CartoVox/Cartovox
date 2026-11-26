@@ -35,7 +35,7 @@ SCHEMA_VERSION = 5
 TABS = ("explorer", "history", "studio", "region-project",
         "atlas", "travel", "campaign", "chronicle",
         "dossier", "manuscript", "archive", "gallery", "scenes",
-        "settlement", "tabletop", "make")
+        "settlement", "tabletop", "make", "discover")
 
 # The promise an author should read before committing a long run. The exact
 # number belongs to the generated world's km-per-cell badge; the invariant is
@@ -90,6 +90,8 @@ MAP_LIBRARY_VIEWS = (
     # Natural colour (952d2476) and the clean waterway and settlement maps
     # (411be53d), each listed in the library under its own group.
     "natural_colour", "waterways", "settlement_distribution",
+    # The layer under the world, listed under Terrain (1.0.2).
+    "underworld",
 )
 
 # Decision-oriented maps and the landmark/route sheet joined after the
@@ -147,6 +149,9 @@ WORKSPACE_ROUTES = {
     # Make became its own primary workspace in Delta V7 (fe7d2d4e): the
     # rail's Make button opens its guide cards.
     "make": "primary rail Make and its guides",
+    # Discover, the curated shelf of worlds (1.0.2): the rail's Discover
+    # button and the Library's own Discover door.
+    "discover": "primary rail Discover and the Library's Discover",
 }
 
 
