@@ -57,7 +57,12 @@ def test_the_welcome_and_the_manual_give_focus_back_on_escape(atlas_page):
                           lambda panel: expect(panel).to_have_class("modal hidden"))
     # The welcome is a card on the title screen (1.0): offered, it puts the
     # title screen back; Esc closes the card first and the menu has the keys.
-    page.evaluate("firstRunTourDomain.offer('e2e-panel-contract')")
+    # It is the newcomer's card (1.0.2): an author who has run any build
+    # before is never offered it, so the harness's seen version goes first.
+    page.evaluate("""() => {
+      localStorage.removeItem('cartovox.tourSeenVersion.v1');
+      firstRunTourDomain.offer('e2e-panel-contract');
+    }""")
     welcome = page.locator("#title-welcome")
     expect(welcome).to_be_visible()
     expect(welcome.get_by_role("button", name="Close welcome", exact=True)).to_be_visible()
