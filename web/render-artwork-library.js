@@ -316,11 +316,17 @@
       const files=[...(event.target.files||[])];event.target.value='';if(!files.length)return;
       return run(async()=>{
         const name=(files[0].webkitRelativePath||'').split('/')[0]||t('My symbols');
-        const items=[];const skipped=[];
+        const items=[];const meta=[];const skipped=[];
         for(const file of files){
           // The chosen folder's own name is the pack's, not a kind.
           const path=(file.webkitRelativePath||file.name).split('/').slice(1).join('/')||file.name;
-          if(/(^|\/)\./.test(path))continue;
+          const leaf=path.split('/').pop()||'';
+          const isWonderdraft=leaf.toLowerCase()==='.wonderdraft_symbols';
+          if(!isWonderdraft&&/(^|\/)\./.test(path))continue;
+          if(isWonderdraft){
+            if(file.size<=2*1024*1024)meta.push({path,data:base64(await file.arrayBuffer())});
+            continue;
+          }
           if(!/\.(png|webp|svg)$/i.test(path)){skipped.push(path);continue;}
           if(file.size>limits.file_bytes){skipped.push(path);continue;}
           status(t('Reading {name}…',{name:path}));
@@ -331,7 +337,7 @@
           if(!alive)return;
         }
         if(!items.length)throw Error(t('No PNG, WebP or SVG pictures were found'));
-        const result=await upload(items,name);if(!alive)return;
+        const result=await upload([...meta,...items],name);if(!alive)return;
         await refresh(result.id);report(result.added,[...skipped,...result.skipped]);onChange();
       });
     }

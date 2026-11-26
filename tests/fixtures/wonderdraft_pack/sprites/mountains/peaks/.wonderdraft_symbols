@@ -1,0 +1,23 @@
+{
+  "spire_peak": {
+    "name": "Spire Peak",
+    "radius": 30,
+    "offset_x": 4,
+    "offset_y": -18,
+    "draw_mode": "sample_color"
+  },
+  "ash_volcano": {
+    "name": "Ash Volcano",
+    "radius": 44,
+    "offset_x": 0,
+    "offset_y": -22,
+    "draw_mode": "normal"
+  },
+  "painted_ridge": {
+    "name": "Painted Ridge",
+    "radius": 24,
+    "offset_x": -6,
+    "offset_y": -16,
+    "draw_mode": "custom_colors"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "tall_pine": {
+    "name": "Tall Pine",
+    "radius": 18,
+    "offset_x": 0,
+    "offset_y": -28,
+    "draw_mode": "custom_colors"
+  }
+}

@@ -63,12 +63,29 @@ MAX_ZIP_RATIO = 120
 #: An SVG in a zip goes back to the browser to be drawn; this is its limit.
 MAX_SVG_BYTES = 512 * 1024
 MAX_SVGS = 2000
+#: A Wonderdraft ``.wonderdraft_symbols`` metadata JSON file's size limit.
+WONDERDRAFT_META = ".wonderdraft_symbols"
+MAX_META_BYTES = 2 * 1024 * 1024
 #: Pictures one request may add.
 MAX_BATCH = 400
 
 PICTURE_SUFFIXES = (".png", ".webp")
 PACK_ID = re.compile(r"pack_[0-9a-f]{16}")
 SYMBOL_ID = re.compile(r"s[0-9]{4}")
+
+#: Wonderdraft ``draw_mode`` values mapped to canonical names.
+DRAW_MODES = {
+    "normal": "normal",
+    "sample_color": "sample_color",
+    "sample_colour": "sample_color",
+    "custom_colors": "custom_colors",
+    "custom_colours": "custom_colors",
+}
+#: Wonderdraft ``sprites/symbols/<set>`` names that map to CartoVox's towns.
+WONDERDRAFT_TOWN_SETS = frozenset({
+    "towns", "town", "cities", "city", "settlements", "settlement",
+    "villages", "village", "castles", "keeps", "structures", "buildings",
+})
 
 #: The folder names a pack's pictures arrive in, and what each one is.
 KIND_FOLDERS = {
@@ -201,14 +218,20 @@ def picture(pack_id: str, symbol_id: str, base: Optional[str] = None) -> Image.I
 def picture_bytes(pack_id: str, symbol_id: str, tint: Optional[str] = None,
                   base: Optional[str] = None) -> bytes:
     """A picture as PNG, recoloured to ``tint`` (``#rrggbb``) when it asks for
-    the ground's colour."""
+    the ground's colour or Wonderdraft custom colours."""
     path = picture_path(pack_id, symbol_id, base)
     if not tint:
         return path.read_bytes()
     if not re.fullmatch(r"#[0-9a-fA-F]{6}", str(tint)):
         raise ValueError(Text("A tint is a six-digit hex colour"))
+    record = next((s for s in load(pack_id, base).get("symbols", []) if s["id"] == symbol_id), None)
+    img = picture(pack_id, symbol_id, base)
+    if record and record.get("draw_mode") == "custom_colors":
+        img = recolour_custom(img, tint)
+    else:
+        img = tinted(img, tint)
     out = io.BytesIO()
-    tinted(picture(pack_id, symbol_id, base), tint).save(out, format="PNG")
+    img.save(out, format="PNG")
     return out.getvalue()
 
 
@@ -219,6 +242,56 @@ def tinted(image: Image.Image, colour: str) -> Image.Image:
     pixels = np.array(image.convert("RGBA"))
     pixels[..., :3] = recolour(pixels, colour)
     return Image.fromarray(pixels, "RGBA")
+
+
+def _parse_hex_rgb(colour: str) -> Tuple[float, float, float]:
+    value = str(colour or "#808080").lstrip("#")
+    return (int(value[0:2], 16), int(value[2:4], 16), int(value[4:6], 16))
+
+
+def recolour_custom(image: Image.Image, primary: str,
+                    secondary: Optional[str] = None,
+                    tertiary: Optional[str] = None) -> Image.Image:
+    """Wonderdraft ``custom_colors`` RGB-channel recolouring, alpha kept.
+
+    In Wonderdraft custom-colour sprites, Red drives the primary colour,
+    Green drives the secondary colour, and Blue drives the tertiary colour,
+    while black ink lines (0, 0, 0) stay black.
+    """
+    import numpy as np
+    c1 = np.array(_parse_hex_rgb(primary), dtype=np.float32)
+    if secondary:
+        c2 = np.array(_parse_hex_rgb(secondary), dtype=np.float32)
+    else:
+        # Derive a deeper woodland/shadow tone from primary.
+        c2 = np.clip(np.array([c1[0] * 0.65, min(255.0, c1[1] * 0.88 + 14.0), c1[2] * 0.60], dtype=np.float32), 0.0, 255.0)
+    if tertiary:
+        c3 = np.array(_parse_hex_rgb(tertiary), dtype=np.float32)
+    else:
+        # Derive a bright highlight/crest tone from primary.
+        c3 = np.clip(c1 * 0.45 + np.array([244.0, 239.0, 228.0], dtype=np.float32) * 0.55, 0.0, 255.0)
+    pixels = np.array(image.convert("RGBA"))
+    rgb = pixels[..., :3].astype(np.float32) / 255.0
+    out = rgb[..., 0:1] * c1 + rgb[..., 1:2] * c2 + rgb[..., 2:3] * c3
+    pixels[..., :3] = np.clip(np.rint(out), 0, 255).astype(np.uint8)
+    return Image.fromarray(pixels, "RGBA")
+
+
+def custom_colours(kind: str, map_style: Optional[str]) -> Tuple[str, str, str]:
+    """Three harmonious custom colours for a map style and symbol kind."""
+    primary = tint_colour(kind, map_style)
+    r, g, b = _parse_hex_rgb(primary)
+    sec = "#{:02x}{:02x}{:02x}".format(
+        max(0, min(255, int(round(r * 0.65)))),
+        max(0, min(255, int(round(g * 0.88 + 14)))),
+        max(0, min(255, int(round(b * 0.60)))),
+    )
+    tert = "#{:02x}{:02x}{:02x}".format(
+        max(0, min(255, int(round(r * 0.45 + 244 * 0.55)))),
+        max(0, min(255, int(round(g * 0.45 + 239 * 0.55)))),
+        max(0, min(255, int(round(b * 0.45 + 228 * 0.55)))),
+    )
+    return primary, sec, tert
 
 
 def tint_colour(kind: str, map_style: Optional[str]) -> str:
@@ -246,33 +319,133 @@ def _safe_parts(name: str) -> List[str]:
     return parts
 
 
+def _is_wonderdraft_meta(parts: List[str]) -> bool:
+    return bool(parts) and parts[-1].lower() == WONDERDRAFT_META
+
+
 def _ignored(parts: List[str]) -> bool:
-    """Folders and files an archiver adds that are not the pack's."""
-    return any(part.startswith(".") or part == "__MACOSX" for part in parts)
+    """Folders and files an archiver adds that are not the pack's.
+
+    Wonderdraft's ``.wonderdraft_symbols`` metadata file begins with a dot and
+    is kept rather than ignored.
+    """
+    last = len(parts) - 1
+    for index, part in enumerate(parts):
+        if part == "__MACOSX":
+            return True
+        if part.startswith(".") and not (index == last and part.lower() == WONDERDRAFT_META):
+            return True
+    return False
 
 
-def _classify(parts: List[str]) -> Tuple[str, str, str, bool]:
-    """``(kind, group, name, tint)`` from a picture's folders and file name."""
+def _finite_float(value: Any, low: float, high: float) -> Optional[float]:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    val = float(value)
+    if val != val or val < low or val > high:  # NaN or out of bounds
+        return None
+    return val
+
+
+def _parse_wonderdraft_meta(raw: bytes) -> Dict[str, Dict[str, Any]]:
+    """Parse one ``.wonderdraft_symbols`` JSON file into cleaned per-symbol entries."""
+    if len(raw) > MAX_META_BYTES:
+        raise ValueError(Text("Metadata file is too large"))
+    try:
+        data = json.loads(raw.decode("utf-8-sig"))
+    except (UnicodeDecodeError, ValueError) as error:
+        raise ValueError(Text("Could not read Wonderdraft metadata JSON")) from error
+    if not isinstance(data, dict):
+        raise ValueError(Text("Wonderdraft metadata must be a JSON object"))
+    out: Dict[str, Dict[str, Any]] = {}
+    for key, entry in data.items():
+        if not isinstance(key, str) or not isinstance(entry, dict):
+            continue
+        clean: Dict[str, Any] = {}
+        name = entry.get("name")
+        if isinstance(name, str) and name.strip():
+            clean["name"] = " ".join(name.split())[:80]
+        mode = DRAW_MODES.get(str(entry.get("draw_mode") or "").strip().lower())
+        if mode:
+            clean["draw_mode"] = mode
+        ox = _finite_float(entry.get("offset_x"), -MAX_INPUT_SIDE, MAX_INPUT_SIDE)
+        oy = _finite_float(entry.get("offset_y"), -MAX_INPUT_SIDE, MAX_INPUT_SIDE)
+        if ox is not None or oy is not None:
+            clean["offset_x"] = round(ox or 0.0, 2)
+            clean["offset_y"] = round(oy or 0.0, 2)
+        radius = _finite_float(entry.get("radius"), 0.5, MAX_INPUT_SIDE)
+        if radius is not None:
+            clean["radius"] = round(radius, 2)
+        norm_key = key.strip().lower()
+        if norm_key.endswith(".png") or norm_key.endswith(".webp"):
+            norm_key = norm_key.rsplit(".", 1)[0]
+        if norm_key:
+            out[norm_key] = clean
+    return out
+
+
+def _classify(parts: List[str], wd_entry: Optional[Dict[str, Any]] = None) -> Tuple[str, str, str, bool, str]:
+    """``(kind, group, name, tint, draw_mode)`` from folders, file name and Wonderdraft metadata."""
     stem = parts[-1].rsplit(".", 1)[0]
     folders = [part.lower() for part in parts[:-1]]
     kind, group = "symbols", ""
-    for index, folder in enumerate(folders):
-        if folder in KIND_FOLDERS:
-            kind = KIND_FOLDERS[folder]
-            group = "/".join(parts[index + 1:-1])[:60]
-            break
+    if "sprites" in folders:
+        sprites_at = folders.index("sprites")
+        after = parts[sprites_at + 1:-1]
+        after_lower = [part.lower() for part in after]
+        if after_lower:
+            category = after_lower[0]
+            set_parts = after[1:]
+            set_lower = [part.lower() for part in set_parts]
+            group = "/".join(set_parts)[:60]
+            if category in ("mountains", "mountain"):
+                words = " ".join(set_lower + [stem.lower()])
+                if "volcan" in words:
+                    kind = "volcanoes"
+                elif "hill" in words:
+                    kind = "hills"
+                else:
+                    kind = "mountains"
+            elif category in ("trees", "tree"):
+                kind = "trees"
+            elif category in ("symbols", "symbol"):
+                if any(part in WONDERDRAFT_TOWN_SETS for part in set_lower):
+                    kind = "towns"
+                else:
+                    kind = "symbols"
+            elif category in KIND_FOLDERS:
+                kind = KIND_FOLDERS[category]
+            else:
+                kind = "symbols"
+                group = "/".join(after)[:60]
     else:
-        if folders:
-            group = parts[-2][:60]
-    tint = "_tint" in stem.lower()
-    name = re.sub(r"[_\s]+", " ", re.sub(r"_tint", "", stem, flags=re.I)).strip() or "symbol"
-    return kind, group, name[:80], tint
+        for index, folder in enumerate(folders):
+            if folder in KIND_FOLDERS:
+                kind = KIND_FOLDERS[folder]
+                group = "/".join(parts[index + 1:-1])[:60]
+                break
+        else:
+            if folders:
+                group = parts[-2][:60]
+
+    has_tint_suffix = "_tint" in stem.lower()
+    if wd_entry and wd_entry.get("draw_mode"):
+        draw_mode = wd_entry["draw_mode"]
+        tint = draw_mode in ("sample_color", "custom_colors")
+    elif has_tint_suffix:
+        draw_mode = "sample_color"
+        tint = True
+    else:
+        draw_mode = "normal"
+        tint = False
+
+    raw_name = (wd_entry.get("name") if wd_entry else None) or stem
+    name = re.sub(r"[_\s]+", " ", re.sub(r"_tint", "", str(raw_name), flags=re.I)).strip() or "symbol"
+    return kind, group, name[:80], tint, draw_mode
 
 
-def _read_picture(raw: bytes) -> Optional[Image.Image]:
-    """A picture trimmed to its drawn pixels and reduced to STORED_SIDE, or
-    None for an empty one. Refused before decoding when its header declares
-    more than a picture can be."""
+def _read_picture_with_geometry(raw: bytes) -> Optional[Tuple[Image.Image, Tuple[int, int], Tuple[int, int, int, int], float]]:
+    """Trim and bound a picture, returning ``(image, orig_size, crop_box, scale)`` or None."""
     if len(raw) > MAX_FILE_BYTES:
         raise ValueError(Text("Pictures can be at most {size} MiB", size=MAX_FILE_BYTES // (1024 * 1024)))
     try:
@@ -291,15 +464,25 @@ def _read_picture(raw: bytes) -> Optional[Image.Image]:
         raise ValueError(Text("This picture declares far more pixels than a symbol can have")) from error
     except (OSError, SyntaxError) as error:
         raise ValueError(Text("This file could not be read as a picture")) from error
+    orig_size = (image.width, image.height)
     box = image.getchannel("A").point(lambda value: 255 if value > TRIM_ALPHA else 0).getbbox()
     if box is None:
         return None
     image = image.crop(box)
+    scale = 1.0
     if max(image.size) > STORED_SIDE:
         scale = STORED_SIDE / max(image.size)
         image = image.resize((max(1, round(image.width * scale)), max(1, round(image.height * scale))),
                              Image.Resampling.LANCZOS)
-    return image
+    return image, orig_size, box, scale
+
+
+def _read_picture(raw: bytes) -> Optional[Image.Image]:
+    """A picture trimmed to its drawn pixels and reduced to STORED_SIDE, or
+    None for an empty one. Refused before decoding when its header declares
+    more than a picture can be."""
+    result = _read_picture_with_geometry(raw)
+    return result[0] if result is not None else None
 
 
 def _zip_members(raw: bytes) -> Tuple[List[Tuple[List[str], bytes]], List[Dict[str, str]], List[str]]:
@@ -337,6 +520,17 @@ def _zip_members(raw: bytes) -> Tuple[List[Tuple[List[str], bytes]], List[Dict[s
             parts = _safe_parts(info.filename)
             if info.is_dir() or not parts or _ignored(parts):
                 continue
+            if _is_wonderdraft_meta(parts):
+                if info.file_size > MAX_META_BYTES:
+                    skipped.append(Text("{path}: too large", path="/".join(parts)))
+                    continue
+                with archive.open(info) as handle:
+                    data = handle.read(MAX_META_BYTES + 1)
+                if len(data) > MAX_META_BYTES:
+                    skipped.append(Text("{path}: too large", path="/".join(parts)))
+                    continue
+                pictures.append((parts, data))
+                continue
             suffix = "." + parts[-1].rsplit(".", 1)[-1].lower() if "." in parts[-1] else ""
             if suffix not in PICTURE_SUFFIXES + (".svg",):
                 skipped.append(Text("{path}: not a picture", path="/".join(parts)))
@@ -370,7 +564,7 @@ def _common_root(paths: List[List[str]]) -> int:
     depth = 0
     while all(len(parts) > depth + 1 for parts in paths):
         first = paths[0][depth]
-        if first.lower() in KIND_FOLDERS or any(parts[depth] != first for parts in paths):
+        if first.lower() in KIND_FOLDERS or first.lower() == "sprites" or any(parts[depth] != first for parts in paths):
             break
         depth += 1
     return depth
@@ -412,7 +606,26 @@ def _add(folder: Path, manifest: Dict[str, Any], items: Iterable[Tuple[List[str]
     items = list(items)
     taken = {symbol["id"] for symbol in manifest["symbols"]}
     number = max([int(identifier[1:]) for identifier in taken] or [0])
+
+    # Read any Wonderdraft ``.wonderdraft_symbols`` metadata files first so
+    # pictures in the same folder (or later batches) inherit their anchors,
+    # radius and draw_mode.
+    wd_meta: Dict[str, Dict[str, Dict[str, Any]]] = dict(manifest.get("wonderdraft_meta") or {})
+    picture_items: List[Tuple[List[str], bytes]] = []
     for parts, raw in items:
+        if _is_wonderdraft_meta(parts):
+            dir_key = "/".join(parts[:-1]).lower()
+            try:
+                wd_meta[dir_key] = _parse_wonderdraft_meta(raw)
+            except ValueError as error:
+                reason = error.args[0] if error.args and isinstance(error.args[0], Text) else str(error)
+                skipped.append(Text("{path}: {reason}", path="/".join(parts), reason=reason))
+        else:
+            picture_items.append((parts, raw))
+    if wd_meta:
+        manifest["wonderdraft_meta"] = wd_meta
+
+    for parts, raw in picture_items:
         label = "/".join(parts)
         if len(manifest["symbols"]) >= MAX_PACK_SYMBOLS:
             skipped.append(Text("{path}: the pack is full ({count} pictures)", path=label,
@@ -423,15 +636,16 @@ def _add(folder: Path, manifest: Dict[str, Any], items: Iterable[Tuple[List[str]
                                 count=Figure(MAX_SYMBOLS, ",")))
             continue
         try:
-            image = _read_picture(raw)
+            decoded = _read_picture_with_geometry(raw)
         except ValueError as error:
             # The picture's own reason is a message too (_read_picture).
             reason = error.args[0] if error.args and isinstance(error.args[0], Text) else str(error)
             skipped.append(Text("{path}: {reason}", path=label, reason=reason))
             continue
-        if image is None:
+        if decoded is None:
             skipped.append(Text("{path}: the picture is empty", path=label))
             continue
+        image, (orig_w, orig_h), (crop_left, crop_top, crop_right, crop_bottom), resize_scale = decoded
         out = io.BytesIO()
         image.save(out, format="PNG", optimize=False, compress_level=6)
         data = out.getvalue()
@@ -445,9 +659,36 @@ def _add(folder: Path, manifest: Dict[str, Any], items: Iterable[Tuple[List[str]
             continue
         identifier = f"s{number:04d}"
         (folder / f"{identifier}.png").write_bytes(data)
-        kind, group, name, tint = _classify(parts)
-        manifest["symbols"].append({"id": identifier, "kind": kind, "group": group, "name": name,
-                                    "tint": tint, "w": image.width, "h": image.height})
+        dir_key = "/".join(parts[:-1]).lower()
+        stem_key = parts[-1].rsplit(".", 1)[0].lower()
+        wd_entry = (wd_meta.get(dir_key) or {}).get(stem_key)
+        kind, group, name, tint, draw_mode = _classify(parts, wd_entry)
+        record: Dict[str, Any] = {
+            "id": identifier, "kind": kind, "group": group, "name": name,
+            "tint": tint, "w": image.width, "h": image.height,
+        }
+        if draw_mode != "normal" or wd_entry is not None:
+            record["draw_mode"] = draw_mode
+        if wd_entry:
+            if "offset_x" in wd_entry or "offset_y" in wd_entry:
+                ox = float(wd_entry.get("offset_x", 0.0))
+                oy = float(wd_entry.get("offset_y", 0.0))
+                # Wonderdraft/Godot Sprite2D offset shifts the texture from the
+                # placement anchor: anchor in original image space is
+                # (orig_w/2 - offset_x, orig_h/2 - offset_y).
+                ax_orig = orig_w / 2.0 - ox
+                ay_orig = orig_h / 2.0 - oy
+                crop_w = max(crop_right - crop_left, 1)
+                crop_h = max(crop_bottom - crop_top, 1)
+                record["offset_x"] = ox
+                record["offset_y"] = oy
+                record["anchor_x"] = round(max(-0.5, min(1.5, (ax_orig - crop_left) / crop_w)), 4)
+                record["anchor_y"] = round(max(-0.5, min(1.5, (ay_orig - crop_top) / crop_h)), 4)
+            if "radius" in wd_entry:
+                radius_orig = float(wd_entry["radius"])
+                record["radius"] = round(radius_orig * resize_scale, 2)
+                record["radius_ratio"] = round(min(2.0, max(0.05, radius_orig / max(orig_w, orig_h, 1))), 4)
+        manifest["symbols"].append(record)
         manifest["bytes"] = manifest.get("bytes", 0) + len(data)
         room_symbols -= 1
         room_bytes -= len(data)
@@ -584,6 +825,7 @@ class PackStamps:
         for symbol in self.by_kind["trees"]:
             self.trees.setdefault(tree_kind(symbol), []).append(symbol)
         self.tints = {kind: tint_colour(kind, map_style) for kind in KINDS}
+        self.custom_tints = {kind: custom_colours(kind, map_style) for kind in KINDS}
 
     def __getattr__(self, name):
         return getattr(self.base_kit, name)
@@ -591,20 +833,38 @@ class PackStamps:
     def _sprite(self, symbol: Dict[str, Any], kind: str, width: float, height: float,
                 foot: float, mirror: bool):
         """The picture scaled to fit ``width`` × ``height`` pixels, anchored
-        ``foot`` of the way down."""
+        at its saved anchor (or ``foot`` of the way down)."""
         key = (symbol["id"], round(width), round(height), bool(mirror))
         if key not in self.cache:
             if len(self.cache) > 4096:
                 self.cache.clear()
             image = picture(self.pack_id, symbol["id"], self.base)
-            if symbol.get("tint"):
+            draw_mode = symbol.get("draw_mode") or ("sample_color" if symbol.get("tint") else "normal")
+            if draw_mode == "custom_colors":
+                image = recolour_custom(image, *self.custom_tints[kind])
+            elif draw_mode == "sample_color" or symbol.get("tint"):
                 image = tinted(image, self.tints[kind])
-            scale = min(width / image.width, height / image.height)
+            base_scale = min(width / image.width, height / image.height)
+            radius = symbol.get("radius")
+            if isinstance(radius, (int, float)) and radius > 0:
+                # Size the symbol's footprint diameter (2 * radius) to the
+                # requested placement span, clamped so it never overflows tile reach.
+                radius_scale = width / max(2.0 * float(radius), 1.0)
+                scale = max(base_scale * 0.6, min(base_scale * 1.45, radius_scale))
+            else:
+                scale = base_scale
             size = (max(2, round(image.width * scale)), max(2, round(image.height * scale)))
             image = image.resize(size, Image.Resampling.LANCZOS)
             if mirror:
                 image = image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-            self.cache[key] = (image, image.width // 2, int(round((image.height - 1) * foot)))
+            if symbol.get("anchor_x") is not None and symbol.get("anchor_y") is not None:
+                ax_frac = (1.0 - float(symbol["anchor_x"])) if mirror else float(symbol["anchor_x"])
+                ax = int(round(ax_frac * (image.width - 1)))
+                ay = int(round(float(symbol["anchor_y"]) * (image.height - 1)))
+            else:
+                ax = image.width // 2
+                ay = int(round((image.height - 1) * foot))
+            self.cache[key] = (image, ax, ay)
         return self.cache[key]
 
     def tree(self, kind: int, variant: int, height: int, mirror: bool):
@@ -662,10 +922,25 @@ def world_library(library: Dict[str, Any], pack_id: str, map_style: Optional[str
             symbol = choices[(drawing["variant"] + 4 * drawing.get("snow", 0)) % len(choices)]
             aspect = symbol["h"] / max(symbol["w"], 1)
             w = 1.0 if aspect <= 1.0 else 1.0 / aspect
+            if isinstance(symbol.get("radius"), (int, float)) and symbol["radius"] > 0:
+                scale = max(0.6, min(1.45, max(symbol["w"], 1) / (2.0 * float(symbol["radius"]))))
+                w = round(w * scale, 4)
             href = f"/api/symbol-packs/picture?pack={pack_id}&id={symbol['id']}"
-            if symbol.get("tint"):
+            draw_mode = symbol.get("draw_mode") or ("sample_color" if symbol.get("tint") else "normal")
+            if symbol.get("tint") or draw_mode in ("sample_color", "custom_colors"):
                 href += f"&tint={tint[1:]}"
-            drawings[identifier] = {**drawing, "layers": [
-                {"role": "image", "lod": 0, "href": href, "w": round(w, 4), "h": round(w * aspect, 4)}]}
+            layer: Dict[str, Any] = {
+                "role": "image", "lod": 0, "href": href,
+                "w": round(w, 4), "h": round(w * aspect, 4),
+            }
+            if symbol.get("anchor_x") is not None:
+                layer["anchor_x"] = symbol["anchor_x"]
+            if symbol.get("anchor_y") is not None:
+                layer["anchor_y"] = symbol["anchor_y"]
+            if symbol.get("radius") is not None:
+                layer["radius"] = symbol["radius"]
+            if draw_mode != "normal":
+                layer["draw_mode"] = draw_mode
+            drawings[identifier] = {**drawing, "layers": [layer]}
     out["symbols"] = drawings
     return out

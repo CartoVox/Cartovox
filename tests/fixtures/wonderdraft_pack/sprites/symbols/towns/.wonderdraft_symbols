@@ -1,0 +1,9 @@
+{
+  "stone_keep": {
+    "name": "Stone Keep",
+    "radius": 20,
+    "offset_x": 0,
+    "offset_y": -14,
+    "draw_mode": "custom_colors"
+  }
+}
