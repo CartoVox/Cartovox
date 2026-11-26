@@ -529,6 +529,9 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 /* The caret points where the menus open: down from a bar near the top. */
 #tab-studio #map-viewport .map-dock-trigger::after { display: inline-block; }
 #tab-studio #map-viewport .map-dock[data-opens="down"] .map-dock-trigger::after { transform: rotate(180deg); }
+/* So does Export's: its menu opens upward from the bar at the foot too. */
+#tab-studio #map-viewport .map-dock #btn-export-dropdown .icon-caret { transform: rotate(-90deg); }
+#tab-studio #map-viewport .map-dock[data-opens="down"] #btn-export-dropdown .icon-caret { transform: rotate(90deg); }
 
 /* The grip: a small tab on the bar's top edge. Drag it to move the bar;
    double-click, or Home, sends it back. Arrow keys nudge it. */
