@@ -1137,8 +1137,12 @@
         const lens = vectorLens();
         const name = lens?.describe?.(choices.projection)?.short || choices.projection;
         const fallback = VECTOR_FALLBACK.has(choices.projection);
-        const turn = choices.centre
-          ? `, centred ${Math.abs(Math.round(choices.centre))}°${choices.centre > 0 ? 'E' : 'W'}`
+        // The sheet's own central meridian and any turn on top of it.
+        const sum = (Number(lens?.meridianOf?.(choices.projection)) || 0) + choices.centre;
+        const middle = ((sum + 180) % 360 + 360) % 360 - 180;
+        const degrees = Math.abs(Math.round(middle));
+        const turn = middle
+          ? `, ${middle > 0 ? t('centred {degrees}°E', { degrees }) : t('centred {degrees}°W', { degrees })}`
           : '';
         const output = node('vector-map-projection');
         if (output) {
@@ -1408,6 +1412,14 @@
           value: id, label: lens?.PROJECTIONS?.[id]?.short || id }));
         if (lens?.isTurned?.(shown)) {
           projections.push({ value: shown, label: t('Polyhedral, fewest cuts') });
+        }
+        const meridian = Number(lens?.meridianOf?.(shown)) || 0;
+        if (meridian) {
+          // The flat map about the world's own meridian: the plain names
+          // are drawn about it too, and this one says so.
+          const values = { projection: lens?.describe?.(shown)?.short || shown, degrees: Math.abs(meridian) };
+          projections.push({ value: shown, label: meridian > 0 ? t('{projection}, centred {degrees}°E', values)
+            : t('{projection}, centred {degrees}°W', values) });
         }
         // Views and layers come from the plan; the relief opens first.
         const { ok, body } = await largeMapJson(

@@ -420,8 +420,13 @@ class Lens:
     def __init__(self, projection: str, centre_lon: float,
                  box: Tuple[float, float, float, float], tolerance: float,
                  solid: Any = None):
+        # A flat sheet opened about its own central meridian is the plain
+        # sheet turned by it: cut and drawn about the meridian on top of any
+        # turn asked for.
+        from .presentation import split_meridian
+        projection, meridian = split_meridian(projection)
         self.projection = projection
-        self.centre = _wrap_lon(centre_lon)
+        self.centre = _wrap_lon(float(centre_lon or 0.0) + meridian)
         self.box = box
         self.tolerance = tolerance
         self.curved = projection != "equirectangular"
@@ -809,14 +814,20 @@ class _Builder:
         self.source = Source(world_dir)
         self.shape = self.source.elevation.shape
         presentation = load_presentation(world_dir)
-        from .presentation import viewing_projection
+        from .presentation import (MERIDIAN_PROJECTIONS, split_meridian, viewing_projection,
+                                   with_world_meridian)
         requested = normalise_projection(options.get("projection")
                                          or viewing_projection(world_dir, presentation))
+        # A flat sheet asked for by name is drawn about the world's meridian.
+        requested = with_world_meridian(world_dir, requested)
         self.requested = requested
-        self.fallback = requested in FALLBACK_PROJECTIONS
-        self.projection = "equirectangular" if self.fallback else requested
-        # Only the plain grid turns, as in the viewer.
-        self.centre = float(options.get("centre_lon") or 0.0) if self.projection == "equirectangular" else 0.0
+        base, meridian = split_meridian(requested)
+        self.fallback = base in FALLBACK_PROJECTIONS
+        self.projection = "equirectangular" if self.fallback else base
+        # The flat sheets turn, about the world's meridian and any turn the
+        # viewer was showing; the others keep the prime meridian.
+        self.centre = (_wrap_lon(meridian + float(options.get("centre_lon") or 0.0))
+                       if self.projection in MERIDIAN_PROJECTIONS else 0.0)
         self.style = presentation["map_style"]
         # A layer-tint look's bands, so the file and the sheet agree.
         self.land_stops, self.sea_stops = band_ramp_stops(self.style)

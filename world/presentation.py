@@ -104,12 +104,70 @@ _EQUAL_EARTH = (1.340264, -0.081106, 0.000893, 0.003796)
 _ROBINSON_LATITUDES = np.arange(0.0, 95.0, 5.0)
 
 
+#: The flat sheets whose central meridian an author can move: a cylinder or
+#: a pseudo-cylinder cut open at the meridian opposite its middle. The double
+#: disk and the polyhedral sheets are cut elsewhere (the icosahedron has its
+#: own turn), so they keep the prime meridian.
+MERIDIAN_PROJECTIONS = ("equirectangular", "equal-earth", "robinson", "mollweide", "mercator")
+#: A sheet drawn about another meridian carries it in its id, in hundredths
+#: of a degree, as a turned icosahedron carries its turn: every address,
+#: kept picture and overlay that names the projection names the meridian too.
+_MERIDIAN_ID = re.compile(r"(" + "|".join(MERIDIAN_PROJECTIONS) + r")-meridian-([pm])(\d{5})\Z")
+
+
+def wrap_longitude(value: Any) -> np.ndarray:
+    """Longitudes folded into [-180, 180), as the browser folds them."""
+    return ((np.asarray(value, dtype=np.float64) + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+
+
+def normalise_meridian(value: Any) -> float:
+    """A central meridian in degrees, folded into [-180, 180) and kept to a
+    hundredth of a degree; 0 for anything that is not a finite number."""
+    if isinstance(value, bool):
+        return 0.0
+    try:
+        degrees = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    if not math.isfinite(degrees):
+        return 0.0
+    hundredths = int(round(float(wrap_longitude(degrees)) * 100.0))
+    if hundredths >= 18000:
+        hundredths -= 36000
+    return hundredths / 100.0
+
+
+def meridian_id(projection: Any, meridian: Any) -> str:
+    """The id of ``projection`` drawn about ``meridian``: the plain id at the
+    prime meridian or on a sheet whose meridian does not move."""
+    base = projection_base(projection)
+    degrees = normalise_meridian(meridian)
+    if base not in MERIDIAN_PROJECTIONS or not degrees:
+        return base
+    hundredths = int(round(degrees * 100.0))
+    return f"{base}-meridian-{'m' if hundredths < 0 else 'p'}{abs(hundredths):05d}"
+
+
+def split_meridian(projection: Any) -> Tuple[str, float]:
+    """A projection id as its sheet and the meridian at the sheet's middle."""
+    key = str(projection or "").strip().lower().replace("_", "-")
+    match = _MERIDIAN_ID.match(key)
+    if not match:
+        return normalise_projection(projection), 0.0
+    degrees = normalise_meridian(int(match.group(3)) * (-1 if match.group(2) == "m" else 1) / 100.0)
+    return match.group(1), degrees
+
+
 def normalise_projection(value: Any) -> str:
     key = str(value or DEFAULT_PROJECTION).strip().lower().replace("_", "-")
     from .icosahedral import is_turn_id
     if is_turn_id(key):
         # A turned icosahedron: the id carries its turn (world/icosahedral.py).
         return key
+    match = _MERIDIAN_ID.match(key)
+    if match:
+        base, degrees = split_meridian(key)
+        return meridian_id(base, degrees)
     aliases = {"plate-carree": "equirectangular", "stretched": "equirectangular",
                "grid": "equirectangular", "equalearth": "equal-earth"}
     key = aliases.get(key, key)
@@ -120,7 +178,10 @@ def projection_base(value: Any) -> str:
     """The projection a (possibly turned) projection id is: a turned
     icosahedron is the icosahedron."""
     projection = normalise_projection(value)
-    return "icosahedron" if projection.startswith("icosahedron-turn-") else projection
+    if projection.startswith("icosahedron-turn-"):
+        return "icosahedron"
+    match = _MERIDIAN_ID.match(projection)
+    return match.group(1) if match else projection
 
 
 def projection_options() -> list:
@@ -142,7 +203,8 @@ def polyhedral_shape(projection: str):
 
 def sheet_aspect(projection: str) -> float:
     """Width over height of a whole-world sheet in this projection."""
-    projection = normalise_projection(projection)
+    # A sheet's meridian moves its middle, not its shape.
+    projection = split_meridian(projection)[0]
     if projection == "equirectangular":
         return 2.0
     if projection == "mercator":
@@ -185,6 +247,9 @@ def load_presentation(world_dir: str) -> Dict[str, Any]:
         out["home_view"] = data["home_view"]
     if data.get("polyhedral_turn") in POLYHEDRAL_TURNS[1:]:
         out["polyhedral_turn"] = data["polyhedral_turn"]
+    meridian = normalise_meridian(data.get("central_meridian"))
+    if meridian:
+        out["central_meridian"] = meridian
     graticule = normalise_graticule(data.get("graticule"))
     if graticule:
         out["graticule"] = graticule
@@ -410,6 +475,11 @@ def save_presentation(world_dir: str, updates: Mapping[str, Any]) -> Dict[str, A
         current.pop("polyhedral_turn", None)
         if updates["polyhedral_turn"] in POLYHEDRAL_TURNS[1:]:
             current["polyhedral_turn"] = updates["polyhedral_turn"]
+    if "central_meridian" in updates:
+        current.pop("central_meridian", None)
+        meridian = normalise_meridian(updates["central_meridian"])
+        if meridian:
+            current["central_meridian"] = meridian
     if "graticule" in updates:
         current.pop("graticule", None)
         graticule = clean_graticule(updates["graticule"])
@@ -422,7 +492,119 @@ def save_presentation(world_dir: str, updates: Mapping[str, Any]) -> Dict[str, A
     os.makedirs(world_dir, exist_ok=True)
     atomic_write_json(os.path.join(world_dir, PRESENTATION_FILE),
                       {"schema_version": 2, **current})
+    if "central_meridian" in updates or "projection" in updates:
+        _drop_other_meridians(world_dir, meridian_id(current["projection"],
+                                                     current.get("central_meridian") or 0.0))
     return current
+
+
+def _drop_other_meridians(world_dir: str, keep: str) -> None:
+    """Warped sheets kept for a meridian the World map no longer opens at:
+    a cache of a view nobody shows, with as many values as the slider has."""
+    import shutil
+    folder = os.path.join(world_dir, "projections")
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return
+    for name in names:
+        if name != keep and _MERIDIAN_ID.match(name):
+            shutil.rmtree(os.path.join(folder, name), ignore_errors=True)
+
+
+def ocean_meridian(land: np.ndarray, *, band_deg: float = 1.0) -> Dict[str, Any]:
+    """The central meridian whose seam, opposite it, crosses the least land.
+
+    Every whole-degree seam is scored by the land under a band of columns
+    either side of it, each cell counted by its area (the cosine of its
+    latitude), so a seam through polar ice weighs what the ice covers on the
+    globe rather than what it covers on the grid. Of the seams that tie, the
+    one kept is the one that leaves the largest landmass whole and, after
+    that, the one farthest from that landmass's middle, so the main
+    continent sits nearest the centre of the sheet. Returns the meridian and
+    the share of the seam band over land, before and after.
+    """
+    land = np.asarray(land, dtype=bool)
+    if land.ndim != 2 or not land.size:
+        return {"central_meridian": 0.0, "seam_land_share": 0.0, "prime_seam_land_share": 0.0}
+    rows, columns = land.shape
+    weight = np.cos(np.radians(90.0 - (np.arange(rows) + 0.5) * 180.0 / rows))
+    column_land = (land * weight[:, None]).sum(axis=0)
+    column_total = float(weight.sum())
+    centres = -180.0 + (np.arange(columns) + 0.5) * 360.0 / columns
+    half = max(float(band_deg), 180.0 / columns)
+    seams = np.arange(-180.0, 180.0, 1.0)
+    # The columns within the band of each seam, measured the short way round.
+    distance = np.abs(wrap_longitude(centres[None, :] - seams[:, None]))
+    in_band = distance <= half + 1e-9
+    share = (in_band * column_land[None, :]).sum(axis=1) / np.maximum(
+        in_band.sum(axis=1) * column_total, 1e-12)
+    largest = _largest_landmass(land)
+    crosses = np.zeros(len(seams), dtype=bool)
+    away = np.zeros(len(seams))
+    if largest is not None:
+        held = largest.any(axis=0)
+        crosses = (in_band & held[None, :]).any(axis=1)
+        middle = _circular_mean(centres, (largest * weight[:, None]).sum(axis=0))
+        away = np.abs(wrap_longitude(seams - middle))
+    order = np.lexsort((-away, crosses, np.round(share, 9)))
+    seam = float(seams[order[0]])
+    prime = int(np.flatnonzero(seams == -180.0)[0])
+    return {"central_meridian": normalise_meridian(seam + 180.0),
+            "seam_land_share": round(float(share[order[0]]), 6),
+            "prime_seam_land_share": round(float(share[prime]), 6)}
+
+
+def _circular_mean(longitudes: np.ndarray, weights: np.ndarray) -> float:
+    angle = np.radians(longitudes)
+    return float(np.degrees(np.arctan2((np.sin(angle) * weights).sum(),
+                                       (np.cos(angle) * weights).sum())))
+
+
+def _largest_landmass(land: np.ndarray, cells: int = 360) -> Optional[np.ndarray]:
+    """The largest piece of land, joined across the date line, as a mask on
+    ``land``'s grid. Found on a grid of about a degree, which is the
+    precision a seam is chosen at."""
+    rows, columns = land.shape
+    step = max(1, columns // cells)
+    coarse = land[: rows - rows % step or rows, : columns - columns % step or columns]
+    h, w = coarse.shape[0] // step, coarse.shape[1] // step
+    if h < 1 or w < 1:
+        return None
+    coarse = coarse[: h * step, : w * step].reshape(h, step, w, step).any(axis=(1, 3))
+    labels = np.full(coarse.shape, -1, dtype=np.int64)
+    best, best_size = -1, 0
+    for start in zip(*np.nonzero(coarse)):
+        if labels[start] >= 0:
+            continue
+        label = int(start[0] * w + start[1])
+        labels[start] = label
+        stack, size = [start], 0
+        while stack:
+            r, c = stack.pop()
+            size += 1
+            for nr, nc in ((r - 1, c), (r + 1, c), (r, (c - 1) % w), (r, (c + 1) % w)):
+                if 0 <= nr < h and coarse[nr, nc] and labels[nr, nc] < 0:
+                    labels[nr, nc] = label
+                    stack.append((nr, nc))
+        if size > best_size:
+            best, best_size = label, size
+    if best < 0:
+        return None
+    mask = np.repeat(np.repeat(labels == best, step, axis=0), step, axis=1)
+    out = np.zeros_like(land)
+    out[: mask.shape[0], : mask.shape[1]] = mask
+    return out & land
+
+
+def world_ocean_meridian(world_dir: str) -> Optional[Dict[str, Any]]:
+    """:func:`ocean_meridian` for a saved world's land, or None without one."""
+    try:
+        with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
+            land = np.asarray(data["land"], dtype=bool)
+    except (OSError, KeyError, ValueError):
+        return None
+    return ocean_meridian(land)
 
 
 def _land_digest(land: np.ndarray) -> str:
@@ -493,13 +675,38 @@ def viewing_projection(world_dir: str, presentation: Optional[Mapping[str, Any]]
         record = fewest_cuts_turn(world_dir)
         if record:
             return record["projection"]
-    return projection
+    # A flat sheet opened at the author's meridian carries it in its id.
+    return meridian_id(projection, _globe_meridian(world_dir, presentation))
+
+
+def _globe_meridian(world_dir: str, presentation: Mapping[str, Any]) -> float:
+    """The saved central meridian, or 0 on a flat world's sheet, which has
+    no meridians to turn about."""
+    meridian = normalise_meridian(presentation.get("central_meridian"))
+    if meridian and world_dir:
+        from .planar_grid import sheet_of
+        if sheet_of(world_dir) is not None:
+            return 0.0
+    return meridian
+
+
+def with_world_meridian(world_dir: str, projection: Any) -> str:
+    """A plain flat projection asked for by name (an export's choice), drawn
+    about the world's own central meridian; any other id as it is."""
+    base, degrees = split_meridian(projection)
+    if degrees or base not in MERIDIAN_PROJECTIONS or not world_dir:
+        return normalise_projection(projection)
+    return meridian_id(base, _globe_meridian(world_dir, load_presentation(world_dir)))
 
 
 def describe(projection: str) -> Dict[str, Any]:
     projection = normalise_projection(projection)
-    return {"id": projection, **PROJECTIONS[projection_base(projection)],
-            "aspect": round(sheet_aspect(projection), 5)}
+    row = {"id": projection, **PROJECTIONS[projection_base(projection)],
+           "aspect": round(sheet_aspect(projection), 5)}
+    meridian = split_meridian(projection)[1]
+    if meridian:
+        row["central_meridian"] = meridian
+    return row
 
 
 # ---------------------------------------------------------------------------
@@ -593,8 +800,11 @@ def _extent(projection: str) -> Tuple[float, float]:
 
 def forward_fraction(projection: str, lon_deg: Any, lat_deg: Any) -> Tuple[np.ndarray, np.ndarray]:
     """Sheet fractions (x right, y down, both 0..1) of the given degrees."""
-    projection = normalise_projection(projection)
-    lon = np.radians(((np.asarray(lon_deg, dtype=np.float64) + 180.0) % 360.0) - 180.0)
+    projection, meridian = split_meridian(projection)
+    lon_deg = np.asarray(lon_deg, dtype=np.float64)
+    if meridian:
+        lon_deg = lon_deg - meridian
+    lon = np.radians(((lon_deg + 180.0) % 360.0) - 180.0)
     lat = np.radians(np.clip(np.asarray(lat_deg, dtype=np.float64), -90.0, 90.0))
     if projection == "equirectangular":
         return (np.degrees(lon) + 180.0) / 360.0, (90.0 - np.degrees(lat)) / 180.0
@@ -621,9 +831,17 @@ def crosses_cut(projection: str, lon_a: Any, lat_a: Any, lon_b: Any, lat_b: Any)
     are one piece apart from the date line and the double disk's rim, which
     their callers already cut; they report no crossing here.
     """
-    projection = normalise_projection(projection)
+    projection, meridian = split_meridian(projection)
     shape = np.broadcast(np.asarray(lon_a), np.asarray(lat_a),
                          np.asarray(lon_b), np.asarray(lat_b)).shape
+    if meridian:
+        # A sheet opened about another meridian is cut at the one opposite
+        # it: a step that crosses it, the short way round, is parted.
+        start = wrap_longitude(np.broadcast_to(np.asarray(lon_a, dtype=np.float64), shape) - meridian)
+        span = wrap_longitude(np.broadcast_to(np.asarray(lon_b, dtype=np.float64), shape)
+                              - np.broadcast_to(np.asarray(lon_a, dtype=np.float64), shape))
+        end = start + span
+        return (end < -180.0) | (end >= 180.0)
     if projection_base(projection) not in POLYHEDRAL_IDS:
         return np.zeros(shape, dtype=bool)
     solid = polyhedral_shape(projection)
@@ -651,7 +869,10 @@ def seam_breaks(projection: str, lon_deg: Any, lat_deg: Any) -> np.ndarray:
 def inverse_fraction(projection: str, fx: Any, fy: Any
                      ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Degrees at the given sheet fractions, and whether each lies on the world."""
-    projection = normalise_projection(projection)
+    projection, meridian = split_meridian(projection)
+    if meridian:
+        lon, lat, valid = inverse_fraction(projection, fx, fy)
+        return wrap_longitude(lon + meridian), lat, valid
     fx = np.asarray(fx, dtype=np.float64)
     fy = np.asarray(fy, dtype=np.float64)
     if projection == "equirectangular":
@@ -728,8 +949,10 @@ def project_image(image: Image.Image, projection: str, *,
     projection = normalise_projection(projection)
     if image.info.get("atlas_caption"):
         raise ValueError("A captioned map needs its clean projection source; polar pixels cannot be cropped away.")
-    if projection == "equirectangular":
-        warped = image.copy()
+    if projection == "equirectangular" or split_meridian(projection)[0] == "equirectangular":
+        from .projection import open_at_meridian
+        warped = open_at_meridian(image, split_meridian(projection)[1])
+        warped = warped.copy() if warped is image else warped
         if caption:
             _draw_caption(warped, caption)
         return warped if background is None else warped.convert("RGB")
@@ -888,7 +1111,7 @@ def project_png_file(world_dir: str, source_path: str, projection: str, *,
 def plate_map_box(projection: str, width: int, height: int,
                   lat_south: float, lat_north: float) -> tuple[int, int, int, int]:
     """The painted rectangle inside a plate. Leave paper beyond both complete polar lines."""
-    if projection != "equal-earth" or lat_south > -90 or lat_north < 90:
+    if projection_base(projection) != "equal-earth" or lat_south > -90 or lat_north < 90:
         return 0, 0, width, height
     # Inset the complete map uniformly so its pole lines clear the neatline
     # even when a Library card reduces the plate to a small thumbnail.

@@ -95,9 +95,12 @@ def clean_view(value):
     if not isinstance(camera, dict) or set(camera) != {'x', 'y', 'zoom'}:
         raise ValueError('A map view needs a position and zoom')
     # `rivers` (shown or hidden) arrived after the first saved views, which
-    # keep whatever the world shows when they are opened.
-    if not isinstance(look, dict) or set(look) - {'rivers'} != {'projection', 'map_style', 'shallows'} \
-            or ('rivers' in look and type(look['rivers']) is not bool):
+    # keep whatever the world shows when they are opened; so did the flat
+    # map's central meridian.
+    if not isinstance(look, dict) or set(look) - {'rivers', 'central_meridian'} != {'projection', 'map_style', 'shallows'} \
+            or ('rivers' in look and type(look['rivers']) is not bool) \
+            or ('central_meridian' in look and (type(look['central_meridian']) not in (int, float)
+                                                or not -180 <= look['central_meridian'] <= 180)):
         raise ValueError('A map view needs its map appearance')
     if not isinstance(layers, dict) or set(layers) - {'lettering'} != {'enabled', 'categories', 'realm'} \
             or type(layers['enabled']) is not bool or not isinstance(layers['realm'], str):
@@ -128,7 +131,8 @@ def clean_view(value):
             'layer': text(value['layer']), 'layer_title': text(value['layer_title']),
             'camera': {'x': number(camera['x'], -4, 5), 'y': number(camera['y'], -4, 5),
                        'zoom': number(camera['zoom'], .6, 6)},
-            'presentation': {key: item if key == 'rivers' else text(item)
+            'presentation': {key: item if key == 'rivers'
+                             else number(item, -180, 180) if key == 'central_meridian' else text(item)
                              for key, item in look.items()},
             'turn': number(value['turn'], -180, 180), 'filters': filters,
             'landmarks': {'enabled': layers['enabled'], 'categories': strings(layers['categories']),

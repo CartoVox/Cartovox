@@ -1566,10 +1566,8 @@
         hd.waitingForFlatMap = true;
         const wasTurned = Boolean(Number(win.AtlasMapProjection?.centreLongitude?.()));
         el('btn-zoom-reset')?.click();
-        const projection = el('map-projection-select');
-        if (win.AtlasMapProjection?.activeId?.() !== 'equirectangular' && projection && !projection.disabled) {
-          projection.value = 'equirectangular';
-          projection.dispatchEvent(new win.Event('change', { bubbles: true }));
+        if (stepTowardFlatMap()) {
+          // Redrawn; the image load finishes the job (onImageLoad).
         } else if (hdUsesFlatMap() && !wasTurned) {
           hd.waitingForFlatMap = false;
           armHd();
@@ -1627,6 +1625,26 @@
       hd.box.style.top = `${top}px`;
       hd.box.style.width = `${Math.abs(clientX - hd.drag.x)}px`;
       hd.box.style.height = `${Math.abs(clientY - hd.drag.y)}px`;
+    }
+
+    /* One step toward the plain Stretched map at the prime meridian: the
+       projection first, then the world's own central meridian. False when
+       there is no step to take. */
+    function stepTowardFlatMap() {
+      const lens = win.AtlasMapProjection;
+      const projection = el('map-projection-select');
+      if (lens?.base?.(lens.activeId?.()) !== 'equirectangular' && projection && !projection.disabled) {
+        projection.value = 'equirectangular';
+        projection.dispatchEvent(new win.Event('change', { bubbles: true }));
+        return true;
+      }
+      const meridian = el('map-meridian-range');
+      if (lens?.meridianOf?.(lens.activeId?.()) && meridian && !meridian.disabled) {
+        meridian.value = '0';
+        meridian.dispatchEvent(new win.Event('change', { bubbles: true }));
+        return true;
+      }
+      return false;
     }
 
     function hdUsesFlatMap() {
@@ -2688,6 +2706,7 @@
       }
       if (grid.mode !== 'off') renderGrid();
       if (hd.worldId && hd.worldId !== worldId()) setHd(false);
+      if (hd.waitingForFlatMap && !hdUsesFlatMap()) stepTowardFlatMap();
       if (hd.waitingForFlatMap && hdUsesFlatMap()) {
         // Real detail asked for on a curved map: build the window the
         // author was looking at, now that the flat map is drawn.

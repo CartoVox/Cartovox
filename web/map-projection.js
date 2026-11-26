@@ -62,9 +62,39 @@
   const TURN_ID = /^icosahedron-turn-([pm]\d{7})-([pm]\d{7})-([pm]\d{7})-([pm]\d{7})$/;
   const isTurned = id => TURN_ID.test(String(id || ''));
 
+  /* Flat sheets an author can open about another meridian; the id carries
+     it in hundredths, signed p or m (world/presentation.py meridian_id). */
+  const MERIDIAN_BASES = Object.freeze(['equirectangular', 'equal-earth', 'robinson', 'mollweide', 'mercator']);
+  const MERIDIAN_ID = /^(equirectangular|equal-earth|robinson|mollweide|mercator)-meridian-([pm])(\d{5})$/;
+  const foldLongitude = lon => ((lon + 180) % 360 + 360) % 360 - 180;
+
+  function normaliseMeridian(value) {
+    const degrees = Number(value);
+    if (!Number.isFinite(degrees)) return 0;
+    let hundredths = Math.round(foldLongitude(degrees) * 100);
+    if (hundredths >= 18000) hundredths -= 36000;
+    return hundredths / 100 || 0;
+  }
+
+  function meridianId(id, meridian) {
+    const plain = base(id);
+    const degrees = normaliseMeridian(meridian);
+    if (!MERIDIAN_BASES.includes(plain) || !degrees) return plain;
+    const hundredths = Math.round(degrees * 100);
+    return `${plain}-meridian-${hundredths < 0 ? 'm' : 'p'}${String(Math.abs(hundredths)).padStart(5, '0')}`;
+  }
+
+  function meridianOf(id) {
+    const match = MERIDIAN_ID.exec(String(id || '').trim().toLowerCase().replace(/_/g, '-'));
+    if (!match) return 0;
+    return normaliseMeridian((match[2] === 'm' ? -1 : 1) * Number(match[3]) / 100);
+  }
+
   function normalise(value) {
     const key = String(value || 'equirectangular').trim().toLowerCase().replace(/_/g, '-');
     if (isTurned(key)) return key;
+    const shifted = MERIDIAN_ID.exec(key);
+    if (shifted) return meridianId(shifted[1], meridianOf(key));
     const aliases = { 'plate-carree': 'equirectangular', stretched: 'equirectangular', grid: 'equirectangular', equalearth: 'equal-earth' };
     const resolved = aliases[key] || key;
     return PROJECTIONS[resolved] ? resolved : 'equirectangular';
@@ -73,7 +103,9 @@
   /* The projection a (possibly turned) id is drawn with. */
   function base(id) {
     const projection = normalise(id);
-    return isTurned(projection) ? 'icosahedron' : projection;
+    if (isTurned(projection)) return 'icosahedron';
+    const shifted = MERIDIAN_ID.exec(projection);
+    return shifted ? shifted[1] : projection;
   }
 
   /* The rotation a turn id names, as world/icosahedral.py rotation_of
@@ -134,6 +166,8 @@
      corner, at a pole -- the lowest-numbered one draws it. On a cut edge the
      two faces sit apart on the sheet, so both lenses must break the tie alike. */
   const FACE_TIE = 1e-9;
+  // Degrees inside its edge a line parted at a flat sheet's seam stops.
+  const SEAM_INSET = 1e-9;
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const unit = v => { const n = Math.hypot(v[0], v[1], v[2]); return [v[0] / n, v[1] / n, v[2] / n]; };
@@ -448,8 +482,28 @@
      crosses_cut). Other sheets report none; their callers cut the date
      line and the double disk's rim themselves. */
   const POLYHEDRAL = new Set(['cahill', 'waterman', 'icosahedron']);
+  /* A flat sheet's seam is the meridian opposite its middle: a step across
+     it the short way round, and the step parted there, each end on its own
+     edge (world/presentation.py crosses_cut). */
+  function crossesSeam(meridian, lonA, lonB) {
+    const start = foldLongitude(Number(lonA) - meridian);
+    const end = start + foldLongitude(Number(lonB) - Number(lonA));
+    return end < -180 || end >= 180;
+  }
+  function seamSplit(meridian, lonA, latA, lonB, latB) {
+    if (!crossesSeam(meridian, lonA, lonB)) return [];
+    const start = foldLongitude(Number(lonA) - meridian);
+    const span = foldLongitude(Number(lonB) - Number(lonA));
+    const edge = start + span >= 180 ? 180 : -180;
+    const t = span ? (edge - start) / span : 0;
+    const lat = Number(latA) + (Number(latB) - Number(latA)) * t;
+    const inside = edge - Math.sign(edge) * SEAM_INSET;
+    return [[{ lon: foldLongitude(inside + meridian), lat }, { lon: foldLongitude(-inside + meridian), lat }]];
+  }
   function tears(id, lonA, latA, lonB, latB) {
     const projection = base(normalise(id));
+    const meridian = meridianOf(id);
+    if (meridian) return crossesSeam(meridian, lonA, lonB);
     if (!POLYHEDRAL.has(projection)) return false;
     const a = faceOf(id, lonA, latA);
     const b = faceOf(id, lonB, latB);
@@ -464,6 +518,8 @@
      whole step short. Empty when the step stays in one piece. */
   function splitStep(id, lonA, latA, lonB, latB) {
     const out = [];
+    const meridian = meridianOf(id);
+    if (meridian) return seamSplit(meridian, lonA, latA, lonB, latB);
     if (!POLYHEDRAL.has(base(normalise(id)))) return out;
     const span = ((Number(lonB) - Number(lonA) + 540) % 360) - 180;
     const at = t => ({ lon: Number(lonA) + span * t, lat: Number(latA) + (Number(latB) - Number(latA)) * t });
@@ -497,15 +553,20 @@
     return out;
   }
 
-  /* A line in degrees as the runs it is drawn in on a sheet: walked in
-     steps of at most `step` degrees (the short way round), and on a
-     butterfly or the icosahedron parted at every cut, each part carried to
-     its lobe's edge (splitStep), so no run steps over the sky between two
-     lobes however narrow the gap. Points are [lon, lat]; runs are lists of
-     {lon, lat}, longitudes wrapped. Other sheets give one run per unbroken
-     stretch; their callers still break at the date line and on jumps. */
-  function lineRuns(id, points, step = 2) {
-    const faceted = POLYHEDRAL.has(base(normalise(id)));
+  /* A line in degrees as the runs it is drawn in: walked in steps of at
+     most `step` degrees (the short way round) and parted at every cut of a
+     butterfly or the icosahedron, or at the seam of a flat sheet about
+     another meridian (its id's, or `seam`), each part carried to its edge.
+     Points are [lon, lat]; runs are lists of {lon, lat}, wrapped. Other
+     sheets' callers still break at the date line and on jumps. */
+  function lineRuns(id, points, step = 2, seam = null) {
+    const flat = MERIDIAN_BASES.includes(base(id));
+    const meridian = flat ? (seam === null ? meridianOf(id) : foldLongitude(Number(seam) || 0)) : 0;
+    if (meridian) id = base(id);
+    const cut = (a, b) => (meridian ? crossesSeam(meridian, a.lon, b.lon) : tears(id, a.lon, a.lat, b.lon, b.lat));
+    const split = (a, b) => (meridian ? seamSplit(meridian, a.lon, a.lat, b.lon, b.lat)
+      : splitStep(id, a.lon, a.lat, b.lon, b.lat));
+    const faceted = POLYHEDRAL.has(base(normalise(id))) || Boolean(meridian);
     const wrap = lon => ((lon + 180) % 360 + 360) % 360 - 180;
     const runs = [];
     let run = [];
@@ -532,8 +593,9 @@
       }
       walked.push({ lon: wrap(lon), lat });
       for (const next of walked) {
-        if (faceted && last && faceOf(id, last.lon, last.lat) !== faceOf(id, next.lon, next.lat)) {
-          for (const [before, after] of splitStep(id, last.lon, last.lat, next.lon, next.lat)) {
+        if (faceted && last && (faceOf(id, last.lon, last.lat) !== faceOf(id, next.lon, next.lat)
+          || cut(last, next))) {
+          for (const [before, after] of split(last, next)) {
             run.push({ lon: wrap(before.lon), lat: before.lat });
             close();
             run = [{ lon: wrap(after.lon), lat: after.lat }];
@@ -553,7 +615,7 @@
       for (let i = 1; i < whole.length; i += 1) {
         const a = whole[i - 1];
         const b = whole[i];
-        if (tears(id, a.lon, a.lat, b.lon, b.lat)) parts.push([]);
+        if (cut(a, b)) parts.push([]);
         parts[parts.length - 1].push(b);
       }
       return parts.filter(part => part.length > 1);
@@ -670,6 +732,8 @@
 
   /* Forward: degrees to sheet fractions. */
   function toFraction(id, lonDeg, latDeg) {
+    const meridian = meridianOf(id);
+    if (meridian) return toFraction(base(id), Number(lonDeg) - meridian, latDeg);
     if (isTurned(id)) {
       let turnedLon = Number(lonDeg);
       turnedLon = ((turnedLon + 180) % 360 + 360) % 360 - 180;
@@ -730,6 +794,11 @@
 
   /* Inverse: sheet fractions to degrees, or null off the world. */
   function fromFraction(id, fx, fy) {
+    const meridian = meridianOf(id);
+    if (meridian) {
+      const point = fromFraction(base(id), fx, fy);
+      return point ? { lon: foldLongitude(point.lon + meridian), lat: point.lat } : point;
+    }
     const projection = normalise(id);
     const px = Number(fx);
     const py = Number(fy);
@@ -829,10 +898,9 @@
   function activeId() { return active; }
   function setCentre(lon) { centre = wrapLongitude(lon); return centre; }
   function centreLongitude() { return centre; }
-  /* Only a plain equirectangular sheet is a cylinder you can turn: its left
-     and right edges are the same meridian, so it tiles. Robinson, Mollweide
-     and the double disk have shaped edges and a turned one would tear. */
-  function canTurn() { return active === 'equirectangular'; }
+  /* Only an equirectangular sheet tiles when turned: its edges are one
+     meridian. Shaped sheets are redrawn by the server. */
+  function canTurn() { return base(active) === 'equirectangular'; }
   /* The idle map HUD, with the turn named only when there is one. Turning
      is a tool, so the resting map must not promise a gesture that is off. */
   function turnHint(text) {
@@ -841,18 +909,33 @@
     return `${degrees}°${centre > 0 ? 'E' : 'W'} at the centre · ${text}`;
   }
   function isActive() { return active !== 'equirectangular' || centre !== 0; }
+  /* The meridian at the middle of the flat sheet on screen, turn included;
+     0 on sheets not cut at a meridian. */
+  function activeMeridian() {
+    if (!MERIDIAN_BASES.includes(base(active))) return 0;
+    return foldLongitude(meridianOf(active) + centre);
+  }
   function activeToFraction(lon, lat) {
     return toFraction(active, Number(lon) - centre, lat);
   }
   function activeOutlines() { return outlines(active); }
   function activeTears(lonA, latA, lonB, latB) {
+    const seam = activeMeridian();
+    if (seam) return crossesSeam(seam, lonA, lonB);
     return tears(active, Number(lonA) - centre, latA, Number(lonB) - centre, latB);
   }
   function activeSplitStep(lonA, latA, lonB, latB) {
+    const seam = activeMeridian();
+    if (seam) {
+      return seamSplit(seam, lonA, latA, lonB, latB)
+        .map(pair => pair.map(point => ({ lon: wrapLongitude(point.lon), lat: point.lat })));
+    }
     return splitStep(active, Number(lonA) - centre, latA, Number(lonB) - centre, latB)
       .map(pair => pair.map(point => ({ lon: wrapLongitude(point.lon + centre), lat: point.lat })));
   }
   function activeLineRuns(points, step) {
+    const seam = activeMeridian();
+    if (seam) return lineRuns(base(active), points, step, seam);
     const shifted = (points || []).map(point => [Number(point?.[0]) - centre, Number(point?.[1])]);
     return lineRuns(active, shifted, step)
       .map(run => run.map(point => ({ lon: wrapLongitude(point.lon + centre), lat: point.lat })));
@@ -889,11 +972,14 @@
 
   function describe(id) {
     const projection = normalise(id);
-    return { id: projection, ...PROJECTIONS[base(projection)], ...(isTurned(projection) ? { turn: 'fewest-cuts' } : {}) };
+    const meridian = meridianOf(projection);
+    return { id: projection, ...PROJECTIONS[base(projection)], ...(isTurned(projection) ? { turn: 'fewest-cuts' } : {}),
+      ...(meridian ? { central_meridian: meridian } : {}) };
   }
 
   return {
-    PROJECTIONS, IDS, normalise, base, isTurned, toFraction, fromFraction, describe,
+    PROJECTIONS, IDS, MERIDIAN_BASES, normalise, base, isTurned, toFraction, fromFraction, describe,
+    normaliseMeridian, meridianId, meridianOf, activeMeridian,
     setActive, activeId, isActive, activeToFraction, activeFromFraction,
     setCentre, centreLongitude, canTurn, wrapLongitude, turnHint,
     outlines, activeOutlines, paintEqualEarthPreview,

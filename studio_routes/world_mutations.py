@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+import math
 import os
 import re
 from typing import Any, Literal
@@ -859,6 +860,21 @@ def patch_presentation(_world_id: str, world_dir: str, body: Body,
         if turn not in POLYHEDRAL_TURNS:
             return JsonResponse(error_body(Text("The polyhedral map is turned pole up or for the fewest cuts")), 400)
         updates["polyhedral_turn"] = turn
+    if "central_meridian" in body:
+        # The meridian a flat World map is opened about: degrees, or "ocean"
+        # for the one whose seam crosses the least of this world's land.
+        value = body["central_meridian"]
+        if value == "ocean":
+            from world.presentation import world_ocean_meridian
+            found = world_ocean_meridian(world_dir)
+            if found is None:
+                return JsonResponse(error_body(Text("This world has no saved land to find an ocean in")), 400)
+            updates["central_meridian"] = found["central_meridian"]
+        elif (isinstance(value, bool) or not isinstance(value, (int, float))
+              or not math.isfinite(value) or abs(value) > 180.0):
+            return JsonResponse(error_body(Text("The central meridian is a longitude from -180 to 180 degrees")), 400)
+        else:
+            updates["central_meridian"] = value
     if "graticule" in body:
         # The grid's marked lines: the world's parallels and the author's
         # own, the whole set each time (world/presentation.py checks it).

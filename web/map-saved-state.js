@@ -29,6 +29,8 @@
           ...Object.fromEntries(['projection', 'map_style', 'shallows'].map(key =>
             [key, state.mapPresentation?.[key] || ({projection: 'equirectangular', map_style: 'natural', shallows: 'glow'})[key]])),
           rivers: state.mapPresentation?.rivers !== false,
+          // The meridian at the middle of a flat map, 0 at the prime meridian.
+          central_meridian: Number(state.mapPresentation?.central_meridian) || 0,
         },
         turn: projection.centreLongitude(),
         filters: filter ? {selected: [...filter.selected], overlays: {...filter.overlays},
@@ -92,7 +94,9 @@
       try {
         extras().showMainMap?.();
         const updates = Object.fromEntries(Object.entries(view.presentation)
-          .filter(([key, value]) => value !== state.mapPresentation?.[key]));
+          .filter(([key, value]) => (key === 'central_meridian'
+            ? Number(value) !== (Number(state.mapPresentation?.central_meridian) || 0)
+            : value !== state.mapPresentation?.[key])));
         if (Object.keys(updates).length) {
           if (!await catalog.changePresentation(updates)) throw new Error(t('The saved map appearance could not be restored. Try again.'));
           guard();

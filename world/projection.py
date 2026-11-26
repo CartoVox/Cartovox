@@ -333,6 +333,31 @@ def reproject_equirectangular_image(
     return Image.fromarray(out, mode=src.mode)
 
 
+def open_at_meridian(image: Image.Image, meridian: float) -> Image.Image:
+    """An equirectangular sheet opened with ``meridian`` (degrees) at its
+    middle, exactly: a whole-pixel roll, and where the meridian falls between
+    two columns each pixel shared between its two neighbours by how far it
+    falls, so the picture sits where the overlays' formulas put it."""
+    meridian = ((float(meridian) + 180.0) % 360.0 + 360.0) % 360.0 - 180.0
+    if not meridian:
+        return image
+    if image.mode not in ("L", "LA", "RGB", "RGBA"):
+        image = image.convert("RGBA")
+    pixels = np.asarray(image)
+    width = pixels.shape[1]
+    shift = meridian / 360.0 * width
+    whole = int(math.floor(shift))
+    part = shift - whole
+    rolled = np.roll(pixels, -whole, axis=1)
+    if part < 1e-6:
+        return Image.fromarray(rolled, mode=image.mode)
+    if part > 1.0 - 1e-6:
+        return Image.fromarray(np.roll(pixels, -(whole + 1), axis=1), mode=image.mode)
+    blended = rolled.astype(np.float32) * (1.0 - part) \
+        + np.roll(rolled, -1, axis=1).astype(np.float32) * part
+    return Image.fromarray(np.clip(np.rint(blended), 0, 255).astype(np.uint8), mode=image.mode)
+
+
 def _sample_projection_row(source: np.ndarray, longitude: np.ndarray,
                            latitude: np.ndarray, valid: np.ndarray) -> np.ndarray:
     """Bilinearly sample one inverse-projected row with a transparent frame."""
@@ -439,7 +464,9 @@ CURVED_MERIDIANS = frozenset(("equal-earth", "mollweide", "robinson"))
 
 def left_meridian(projection, y_fraction):
     """Left edge of a single curved world sheet, as a fraction of its width."""
-    from .presentation import forward_fraction, inverse_fraction
+    from .presentation import forward_fraction, inverse_fraction, projection_base
+    # The limb is the sheet's shape, whatever meridian sits at its middle.
+    projection = projection_base(projection)
     _, latitude, _ = inverse_fraction(projection, .5, y_fraction)
     left, _ = forward_fraction(projection, -180., latitude)
     return np.clip(left, 0., .5)
@@ -451,6 +478,8 @@ def soften_limb(rgba, projection, sheet_size, origin=(0, 0)):
     Whole sheets and tiles measure the same projected outline in sheet pixels.
     Interior pixels, including transparent parts of the source, keep their ink.
     """
+    from .presentation import projection_base
+    projection = projection_base(projection)
     if projection not in CURVED_MERIDIANS:
         return
 
@@ -485,12 +514,16 @@ def soften_limb(rgba, projection, sheet_size, origin=(0, 0)):
 def reproject_compromise_image(image: Image.Image, projection: str, *,
                                width: Optional[int] = None) -> Image.Image:
     """Render a full-world Equal Earth, Mollweide, Robinson, Gott double-disk,
-    butterfly or icosahedron PNG (pole up, or turned: world/icosahedral.py)."""
+    butterfly or icosahedron PNG (pole up, or turned: world/icosahedral.py),
+    a flat sheet about its own central meridian when its id names one."""
     from .icosahedral import is_turn_id
+    from .presentation import split_meridian
     turned = projection if is_turn_id(projection) else None
+    projection, meridian = (projection, 0.0) if turned else split_meridian(projection)
     spec = projection_spec("icosahedron" if turned else projection)
     if spec["id"] == "mercator":
-        return reproject_equirectangular_image(image, width=width, max_latitude=SHEET_MERCATOR_MAX_LAT)
+        return reproject_equirectangular_image(open_at_meridian(image, meridian), width=width,
+                                               max_latitude=SHEET_MERCATOR_MAX_LAT)
     if image.width < 2 or image.height < 2:
         raise ValueError("source image must be at least 2 by 2 pixels")
     output_width = int(width or image.width)
@@ -499,7 +532,7 @@ def reproject_compromise_image(image: Image.Image, projection: str, *,
     if spec["id"] == "equirectangular":
         # The source is already this sheet: every pixel kept, nothing warped
         # and no transparent frame to add.
-        sheet = image.copy()
+        sheet = open_at_meridian(image, meridian) if meridian else image.copy()
         if output_width != image.width:
             sheet = sheet.resize((output_width, max(2, output_width // 2)),
                                  Image.LANCZOS)
@@ -538,7 +571,7 @@ def reproject_compromise_image(image: Image.Image, projection: str, *,
         y = (1.0 - (row + 0.5) / output_height * 2.0) * y_max
         longitude, latitude, valid = inverse(x, y)
         output[row] = _sample_projection_row(
-            source, longitude, latitude, valid)
+            source, longitude + math.radians(meridian), latitude, valid)
     soften_limb(output, spec["id"], (output_width, output_height))
     return Image.fromarray(output, mode="RGBA")
 
@@ -549,11 +582,12 @@ def export_mercator_image(
     *,
     width: Optional[int] = None,
     max_latitude: float = WEB_MERCATOR_MAX_LAT,
+    meridian: float = 0.0,
 ) -> Dict[str, object]:
     """Reproject one raster and return serialisable export metadata."""
     with Image.open(source_path) as source:
         projected = reproject_equirectangular_image(
-            source, width=width, max_latitude=max_latitude)
+            open_at_meridian(source, meridian), width=width, max_latitude=max_latitude)
         os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
         spec = projection_spec("mercator")
         png_info = PngImagePlugin.PngInfo()
@@ -561,6 +595,8 @@ def export_mercator_image(
         png_info.add_text("Projection property", spec["property"])
         png_info.add_text("Projection coverage", spec["coverage"])
         png_info.add_text("Projection distortion", spec["distortion"])
+        if meridian:
+            png_info.add_text("Central meridian", f"{float(meridian):g}")
         projected.save(output_path, pnginfo=png_info)
         return {
             "projection": spec["name"],
@@ -573,24 +609,31 @@ def export_mercator_image(
             "width": projected.width,
             "height": projected.height,
             "latitude_limit_deg": round(float(max_latitude), 6),
+            "central_meridian": float(meridian),
         }
 
 
 def export_projection_image(source_path: str, output_path: str, *,
                             projection: str, width: Optional[int] = None) -> Dict[str, object]:
-    """Export one named projection and embed its identity in the PNG."""
+    """Export one named projection and embed its identity in the PNG; a flat
+    sheet's id may name the central meridian it is opened about."""
+    from .presentation import meridian_id, split_meridian
+    projection, meridian = split_meridian(projection) if "-meridian-" in str(projection) \
+        else (projection, 0.0)
     spec = projection_spec(projection)
     if spec["id"] == "mercator":
-        return export_mercator_image(source_path, output_path, width=width)
+        return export_mercator_image(source_path, output_path, width=width, meridian=meridian)
     with Image.open(source_path) as source:
         projected = reproject_compromise_image(
-            source, spec["id"], width=width)
+            source, meridian_id(spec["id"], meridian), width=width)
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
     png_info = PngImagePlugin.PngInfo()
     png_info.add_text("Projection", spec["name"])
     png_info.add_text("Projection property", spec["property"])
     png_info.add_text("Projection coverage", spec["coverage"])
     png_info.add_text("Projection distortion", spec["distortion"])
+    if meridian:
+        png_info.add_text("Central meridian", f"{float(meridian):g}")
     projected.save(output_path, pnginfo=png_info)
     return {
         "projection": spec["name"],
@@ -602,6 +645,7 @@ def export_projection_image(source_path: str, output_path: str, *,
         "file": output_path,
         "width": projected.width,
         "height": projected.height,
+        "central_meridian": float(meridian),
     }
 
 

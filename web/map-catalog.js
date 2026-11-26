@@ -431,6 +431,9 @@
         node('map-style-select')?.addEventListener?.('change', handleMapStyleChange);
         node('map-shallows-select')?.addEventListener?.('change', handleShallowsChange);
         node('map-polyhedral-turn-select')?.addEventListener?.('change', handlePolyhedralTurnChange);
+        node('map-meridian-range')?.addEventListener?.('input', handleMeridianInput);
+        node('map-meridian-range')?.addEventListener?.('change', handleMeridianChange);
+        node('map-meridian-ocean')?.addEventListener?.('click', handleMeridianOcean);
         // The Rivers aid is made by map-extras.js and moved into the View
         // menu by the dock, so it is heard wherever it ends up.
         doc.addEventListener?.('click', handleRiversClick);
@@ -472,6 +475,9 @@
         node('map-style-select')?.removeEventListener?.('change', handleMapStyleChange);
         node('map-shallows-select')?.removeEventListener?.('change', handleShallowsChange);
         node('map-polyhedral-turn-select')?.removeEventListener?.('change', handlePolyhedralTurnChange);
+        node('map-meridian-range')?.removeEventListener?.('input', handleMeridianInput);
+        node('map-meridian-range')?.removeEventListener?.('change', handleMeridianChange);
+        node('map-meridian-ocean')?.removeEventListener?.('click', handleMeridianOcean);
         doc.removeEventListener?.('click', handleRiversClick);
         win.removeEventListener?.('atlas:map-readout-resized', revealActiveLayerButton);
         win.removeEventListener?.('atlas:interface-language-changed', sayActiveMapNames);
@@ -1853,6 +1859,7 @@
           if (presentation?.projection) select.value = presentation.projection;
         }
         syncPolyhedralTurnControl(disabled);
+        syncMeridianControl(disabled);
         const styleSelect = node('map-style-select');
         const options = presentation?.style_options || [];
         if (styleSelect) {
@@ -1897,6 +1904,8 @@
               ? t('Redrawing the map in the new projection')
               : updates.polyhedral_turn
                 ? t('Turning the polyhedral map')
+              : 'central_meridian' in updates
+                ? t('Opening the map at its new middle')
               : 'rivers' in updates
                 ? (updates.rivers ? t('Drawing the rivers back in') : t('Redrawing the map without its rivers'))
                 : t('Repainting the map in the new look');
@@ -1908,7 +1917,8 @@
           panel.classList?.toggle('hidden', !busy);
         }
         node('map-viewport')?.setAttribute?.('aria-busy', String(Boolean(busy)));
-        for (const id of ['map-projection-select', 'map-polyhedral-turn-select', 'map-style-select', 'map-shallows-select', 'btn-map-rivers']) {
+        for (const id of ['map-projection-select', 'map-polyhedral-turn-select', 'map-meridian-range', 'map-meridian-ocean',
+          'map-style-select', 'map-shallows-select', 'btn-map-rivers']) {
           node(id)?.setAttribute?.('aria-busy', String(Boolean(busy)));
         }
       }
@@ -1987,6 +1997,7 @@
           const select = elements.mapProjectionSelect;
           if (select) select.disabled = !state.mapPresentation || !state.activeWorldId;
           syncPolyhedralTurnControl(!state.mapPresentation || !state.activeWorldId);
+          syncMeridianControl(!state.mapPresentation || !state.activeWorldId);
           const styleSelect = node('map-style-select');
           if (styleSelect) styleSelect.disabled = !state.mapPresentation?.style_options?.length || !state.activeWorldId;
           const shallowsSelect = node('map-shallows-select');
@@ -2025,6 +2036,57 @@
 
       function handlePolyhedralTurnChange(event) {
         changePolyhedralTurn(event.target?.value);
+      }
+
+      /* The flat World map's central meridian: which meridian sits at its
+         middle, so a continent the prime meridian's seam would cut in two
+         can be brought whole into the middle. Saved with the world; the
+         maps, its plates and its exports are opened about it. Shown only
+         in a projection cut open at a meridian. */
+      function meridianText(degrees) {
+        const value = Math.round(Number(degrees) * 100) / 100 || 0;
+        if (!value) return '0°';
+        return value > 0 ? t('{degrees}°E', { degrees: Math.abs(value) })
+          : t('{degrees}°W', { degrees: Math.abs(value) });
+      }
+
+      function savedMeridian() {
+        return Number(state.mapPresentation?.central_meridian) || 0;
+      }
+
+      function syncMeridianControl(disabled) {
+        const presentation = state.mapPresentation;
+        const control = node('map-meridian-control');
+        const range = node('map-meridian-range');
+        const ocean = node('map-meridian-ocean');
+        if (!control || !range) return;
+        const bases = win.AtlasMapProjection?.MERIDIAN_BASES || [];
+        control.hidden = !presentation || !bases.includes(presentation.projection);
+        range.disabled = Boolean(disabled);
+        if (ocean) ocean.disabled = Boolean(disabled);
+        range.value = String(Math.round(savedMeridian()));
+        const label = node('map-meridian-label');
+        if (label) label.textContent = meridianText(savedMeridian());
+      }
+
+      function changeCentralMeridian(meridian) {
+        const value = meridian === 'ocean' ? 'ocean'
+          : Math.max(-180, Math.min(180, Number(meridian) || 0));
+        if (value !== 'ocean' && Math.abs(value - savedMeridian()) < 1e-9) return Promise.resolve(false);
+        return changePresentation({ central_meridian: value });
+      }
+
+      function handleMeridianInput(event) {
+        const label = node('map-meridian-label');
+        if (label) label.textContent = meridianText(event.target?.value);
+      }
+
+      function handleMeridianChange(event) {
+        changeCentralMeridian(event.target?.value);
+      }
+
+      function handleMeridianOcean() {
+        changeCentralMeridian('ocean');
       }
 
       function changeMapStyle(style) {
@@ -2242,7 +2304,7 @@
 
       const controller = Object.freeze({
         forgetView,
-        changeProjection, changePolyhedralTurn, changeMapStyle, changeShallows, changeRivers, riversShown,
+        changeProjection, changePolyhedralTurn, changeCentralMeridian, changeMapStyle, changeShallows, changeRivers, riversShown,
         syncProjectionControl,
         init,
         dispose,

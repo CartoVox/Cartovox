@@ -1895,6 +1895,8 @@
     "id:map-list-recent": "button",
     "id:map-measure-refraction": "input",
     "id:map-measure-tower": "input",
+    "id:map-meridian-ocean": "button",
+    "id:map-meridian-range": "input",
     "id:map-names-heights": "input",
     "id:map-names-regions": "input",
     "id:map-names-toggle": "input",

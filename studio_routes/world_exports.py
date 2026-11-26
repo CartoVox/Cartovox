@@ -164,12 +164,17 @@ def get_projection(world_id: str, world_dir: str, query: Query,
 
     export_dir = os.path.join(world_dir, "projections", projection["id"])
     source_stem = os.path.splitext(os.path.basename(relative_source))[0]
-    output_name = f"{source_stem}_{projection['suffix']}.png"
+    # Drawn about the world's own central meridian, as the World map is.
+    from world.presentation import split_meridian, with_world_meridian
+    drawn = with_world_meridian(world_dir, projection["id"])
+    meridian = split_meridian(drawn)[1] if drawn != projection["id"] else 0.0
+    turned = f"_{abs(meridian):g}{'e' if meridian > 0 else 'w'}" if meridian else ""
+    output_name = f"{source_stem}_{projection['suffix']}{turned}.png"
     output_path = os.path.join(export_dir, output_name)
     try:
         from world.projection import export_projection_image
         export_projection_image(
-            source_path, output_path, projection=projection["id"])
+            source_path, output_path, projection=drawn)
         # "Greyscale": the same picture as plain luminance.
         if _query_value(query, "tone") in ("grey", "gray"):
             from world.heightmap import greyscale_copy

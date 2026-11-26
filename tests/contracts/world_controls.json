@@ -523,6 +523,8 @@
     "map-list-recent": "MODE:library",
     "map-measure-refraction": "NESTED:btn-map-measure",
     "map-measure-tower": "NESTED:btn-map-measure",
+    "map-meridian-ocean": "MODE:view",
+    "map-meridian-range": "MODE:view",
     "map-names-heights": "NESTED:btn-map-lettering",
     "map-names-regions": "NESTED:btn-map-lettering",
     "map-names-toggle": "NESTED:btn-map-lettering",

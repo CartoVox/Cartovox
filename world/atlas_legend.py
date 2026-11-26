@@ -619,8 +619,9 @@ def _row_rank(row) -> Tuple[int, float, str]:
 
 
 def _projection_name(projection: str) -> Tuple[str, str]:
-    from .presentation import PROJECTIONS, normalise_projection
-    key = normalise_projection(projection)
+    from .presentation import PROJECTIONS, projection_base
+    # A sheet about another meridian is still its projection by name.
+    key = projection_base(projection)
     spec = PROJECTIONS[key]
     return key, spec["short"]
 

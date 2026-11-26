@@ -507,8 +507,8 @@ def _legend(world_dir: str, page: str, plates: Sequence[Mapping[str, Any]], *,
     modes = dict(options.get("modes") or _saved_plate_modes(world_dir, plates, plates_dir))
     keyed = [{**plate, "mode": modes.get(plate["file"]) or plate["kind"]} for plate in plates]
     try:
-        from .presentation import load_presentation
-        projection = load_presentation(world_dir)["projection"]
+        from .presentation import load_presentation, with_world_meridian
+        projection = with_world_meridian(world_dir, load_presentation(world_dir)["projection"])
     except (OSError, ValueError, KeyError, TypeError):
         projection = "equirectangular"
     facts = atlas_legend.measure(world_dir, keyed, regions, printed_width,

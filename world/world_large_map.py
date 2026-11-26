@@ -178,7 +178,10 @@ class WorldSubject:
         from .large_maps import LargeMapError, _map_style
         from .presentation import describe
         self.world_dir = os.path.realpath(world_dir)
-        self.projection = clean_projection(projection)
+        from .presentation import split_meridian, with_world_meridian
+        # A flat sheet is drawn about the world's own central meridian, as
+        # the World map shows it.
+        self.projection = with_world_meridian(self.world_dir, clean_projection(projection))
         self.data_path = os.path.join(self.world_dir, "world_data.npz")
         source = WorldFieldSource(self.world_dir)
         shapes = source.shapes()
@@ -199,6 +202,8 @@ class WorldSubject:
             self.projection_name = "Flat sheet (no projection)"
         #: The icosahedron turned so its cuts cross the least land.
         self.turned = is_turn_id(self.projection)
+        #: The meridian at the middle of a flat sheet (0 at the prime meridian).
+        self.central_meridian = split_meridian(self.projection)[1]
         self.name = "The whole world"
         self.map_style = _map_style(self.world_dir)
         from .presentation import look
@@ -234,7 +239,7 @@ class WorldSubject:
         return {"kind": self.kind, "name": self.name, "width": self.frame.w,
                 "height": self.frame.shape[0], "cell_km": round(self.frame.cell_km, 6),
                 "projection": self.projection, "projection_name": self.projection_name,
-                "turned": self.turned}
+                "turned": self.turned, "central_meridian": self.central_meridian}
 
     # -- the fields ---------------------------------------------------------
 

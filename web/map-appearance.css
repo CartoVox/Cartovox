@@ -293,6 +293,16 @@
 .map-satellite-controls:has(.map-satellite-hour-slider:disabled) :is(.map-satellite-hour, .map-satellite-hour-slider) { opacity:.45; }
 .map-satellite-controls select { min-width:0; max-width:60%; }
 .map-satellite-status { margin:0; font-size:var(--text-xs); line-height:1.35; color:var(--ink-3); overflow-wrap:anywhere; }
+/* The flat World map's central meridian: a slider and the ocean search. */
+.map-meridian-controls {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-1);
+  align-self:stretch; width:100%; margin:0; padding:0; border:0; min-width:0;
+}
+.map-meridian-controls[hidden] { display:none; }
+.map-meridian-value { justify-content:space-between; }
+.map-meridian-controls output { font-variant-numeric:tabular-nums; }
+.map-meridian-slider { width:100%; min-width:0; margin:0; }
+.map-meridian-controls .text-btn { justify-self:start; }
 .map-cloud-layer { position:absolute; z-index:1; pointer-events:none; transition:opacity .2s ease; }
 .map-cloud-layer.hidden { display:none; }
 /* The Weather year laid over the World map: its colours, then its
@@ -322,3 +332,6 @@
   .map-cloud-layer, .map-cloud-frame { transition:none; }
 }
 }
+
+/* Outside the layers: the page's unlayered slider width would win. */
+#app .map-meridian-slider { width:100%; }

@@ -529,6 +529,11 @@
   /** Split a geographic line at the map seam, adding matching edge points. */
   function splitAtAntimeridian(points) {
     if (!Array.isArray(points) || !points.length) return [];
+    // A flat sheet about another meridian is parted at its own seam.
+    const lens = activeProjection();
+    if (lens?.activeMeridian?.()) {
+      return lens.activeLineRuns(points.map(point => [point.lon, point.lat]), 360);
+    }
     const first = {
       lat: Number(points[0].lat),
       lon: normaliseLongitude(points[0].lon),

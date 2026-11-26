@@ -1503,8 +1503,9 @@ def sample_linear(field, box, size) -> np.ndarray:
 
 def _limb_clip(projection, bounds):
     """A tile-local vector clip for ink where the sheet meets its curved edge."""
+    from .presentation import projection_base
     from .projection import CURVED_MERIDIANS, left_meridian
-    if projection not in CURVED_MERIDIANS:
+    if projection_base(projection) not in CURVED_MERIDIANS:
         return None
     # Extra samples at the ends resolve the arc of Mollweide's polar tip.
     dy = np.unique(np.r_[[0, .25, 1, 2], np.arange(4, TILE_SIZE, 4),

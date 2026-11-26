@@ -312,6 +312,7 @@ LOGIC = frozenset({
     "test_categorical_islands_import_flow.py",
     "test_cell_inspector_groups_flow.py",
     "test_cell_surface_flow.py",
+    "test_central_meridian_flow.py",
     "test_channel_health_flow.py",
     "test_chronicle_branches_flow.py",
     "test_chronicle_event_order_flow.py",

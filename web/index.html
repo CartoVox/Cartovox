@@ -6551,6 +6551,19 @@
                       <option value="fewest-cuts" data-i18n="Fewest cuts">Fewest cuts</option>
                     </select>
                   </label>
+                  <!-- The flat World map's central meridian (map-catalog.js): shown only in a projection cut at a meridian. -->
+                  <fieldset id="map-meridian-control" class="map-meridian-controls" hidden>
+                    <legend class="sr-only" data-i18n="Middle of the map">Middle of the map</legend>
+                    <label class="map-detail-control map-meridian-value" for="map-meridian-range"
+                           title="The meridian at the middle of the World map; the map is cut open at the meridian opposite it" data-i18n-attrs="title">
+                      <span data-i18n="Central meridian">Central meridian</span>
+                      <output id="map-meridian-label" for="map-meridian-range">0°</output>
+                    </label>
+                    <input id="map-meridian-range" class="map-meridian-slider" type="range" min="-180" max="180" step="1" value="0" disabled
+                           aria-label="Central meridian" data-i18n-attrs="aria-label">
+                    <button type="button" id="map-meridian-ocean" class="text-btn" disabled
+                            title="Open the map at the meridian whose cut crosses the least land, so the main continent stays whole" data-i18n="Centre on ocean" data-i18n-attrs="title">Centre on ocean</button>
+                  </fieldset>
                   <label id="map-detail-control" class="map-detail-control" title="Map detail: how densely the open map is redrawn from the saved fields." data-i18n-attrs="title">
                     <span data-i18n="Detail">Detail</span>
                     <select id="map-detail-select" aria-label="Map detail" disabled data-i18n-attrs="aria-label">

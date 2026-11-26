@@ -1869,9 +1869,14 @@ def _world_furniture(layout: Layout, subject: Subject, title: str, subtitle: str
     ink = rgba("rgb(42, 36, 30)")
     paper = rgba("rgba(250, 247, 238, 0.94)")
     margin = 12.0 * u
+    meridian = float(getattr(subject, "central_meridian", 0.0) or 0.0)
     if getattr(subject, "turned", False):
         projection = Text("{projection}, turned for the fewest cuts · the whole world",
                           projection=say(Text(subject.projection_name), code))
+    elif meridian:
+        projection = Text("{projection}, centred on {longitude} · the whole world",
+                          projection=say(Text(subject.projection_name), code),
+                          longitude=f"{abs(meridian):g}°{'E' if meridian > 0 else 'W'}")
     else:
         projection = Text("{projection} · the whole world",
                           projection=say(Text(subject.projection_name), code))

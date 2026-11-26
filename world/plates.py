@@ -184,6 +184,15 @@ def plate_variant_records(plate, world_dir, named_path=None, audits=None,
     records = []
     stamps_written = False
 
+    def drawn_in(record, audit):
+        # A world plate opened about the world's central meridian names the
+        # meridian it was drawn at, so the viewer lays its overlays there
+        # even after the World map has been turned to another.
+        frame = audit.get("frame") if isinstance(audit, dict) else None
+        drawn = str((frame or {}).get("projection") or "")
+        if record.get("kind") == "world" and "-meridian-" in drawn:
+            record["projection"] = drawn
+
     def audit_of(path):
         nonlocal stamps_written
         audit = audits.get(str(path))
@@ -206,6 +215,7 @@ def plate_variant_records(plate, world_dir, named_path=None, audits=None,
             "path": os.path.relpath(named_path, world_dir),
         })
         audit = audit_of(named_path)
+        drawn_in(named, audit)
         if isinstance(audit, dict):
             named["label_audit"] = audit
             if isinstance(audit.get("render_plan"), dict):
@@ -231,6 +241,7 @@ def plate_variant_records(plate, world_dir, named_path=None, audits=None,
             "path": os.path.relpath(unlabelled_path, world_dir),
         })
         audit = audit_of(unlabelled_path)
+        drawn_in(companion, audit)
         if isinstance(audit, dict):
             companion["label_audit"] = audit
             if isinstance(audit.get("render_plan"), dict):

@@ -1920,10 +1920,14 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
             turned.big_w / ncol, r0, r1, c0, c1, grid.w)
     elif mode == "world" and not flat_sheet:
         # A flat world's sheet is drawn as it lies: no projection to choose.
-        from .presentation import load_presentation, normalise_projection, project_band
+        from .presentation import (load_presentation, normalise_projection, project_band,
+                                   with_world_meridian)
         plate_projection = normalise_projection(projection or (
             load_presentation(cfg.out_dir)["projection"]
             if getattr(cfg, "out_dir", None) else "equirectangular"))
+        # The world plate is opened about the world's own central meridian,
+        # as the World map is, so its main continent is not cut in two.
+        plate_projection = with_world_meridian(getattr(cfg, "out_dir", None) or "", plate_projection)
         if plate_projection != "equirectangular" and veil is None:
             band_south = 90.0 - r1 * 180.0 / grid.h
             band_north = 90.0 - r0 * 180.0 / grid.h

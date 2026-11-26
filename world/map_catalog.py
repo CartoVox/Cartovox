@@ -2225,14 +2225,22 @@ def _projection_contract(view: dict) -> dict:
         projection_id = "local-atlas-frame"
     projection_id = projection_id or "equirectangular"
     from .icosahedral import is_turn_id
+    from .presentation import split_meridian
+    sheet, meridian = (split_meridian(projection_id) if "-meridian-" in projection_id
+                       else (projection_id, 0.0))
     row = dict(PROJECTION_PRESENTATIONS.get(
-        "icosahedron" if is_turn_id(projection_id) else projection_id,
+        "icosahedron" if is_turn_id(projection_id) else sheet,
         PROJECTION_PRESENTATIONS["equirectangular"]))
     if is_turn_id(projection_id):
         # The icosahedron turned to keep this world's land whole: the id
         # carries the turn, so the viewer draws every overlay through it.
         row["id"] = projection_id
         row["turn"] = "fewest-cuts"
+    if meridian:
+        # A flat sheet opened about the author's meridian: the id carries it,
+        # so every overlay and pointer reading is drawn through it.
+        row["id"] = projection_id
+        row["central_meridian"] = meridian
     row["source_grid"] = "equirectangular spherical simulation cells"
     return row
 
