@@ -66,7 +66,7 @@ from studio_routes.living_world import (
     get_campaign_heard, get_campaign_living, get_campaign_market, get_campaign_since,
 )
 from studio_routes.map_measurements import (
-    get_beacon_chain, get_map_measurements, get_terrain_profile, get_viewshed,
+    get_beacon_chain, get_cutaway_block, get_map_measurements, get_terrain_profile, get_viewshed,
 )
 from studio_routes.travel_sheets import (
     get_manuscript_book_paths, get_manuscript_book_paths_figure,
@@ -318,6 +318,8 @@ WORLD_READ_ROUTES = (
     _world_route('/api/worlds/{world_id}/flat-world/night', 'flat-world/night', _flat_world_night),
     # The ground along a measured line, and what a tower on it sees.
     _world_route('/api/worlds/{world_id}/terrain-profile', 'terrain-profile', get_terrain_profile),
+    # A block diagram cut out of the ground under a measured line or box.
+    _world_route('/api/worlds/{world_id}/cutaway-block', 'cutaway-block', get_cutaway_block),
     _world_route('/api/worlds/{world_id}/viewshed', 'viewshed', get_viewshed),
     _world_route('/api/worlds/{world_id}/beacon-chain', 'beacon-chain', get_beacon_chain),
     _world_route('/api/worlds/{world_id}/plate-motions', 'plate-motions', get_plate_motions),

@@ -203,6 +203,10 @@
       // world/viewshed.py), flat, in km from the hub.
       measure.nodes.profile = make('button', 'map-grid-mode', { type: 'button', text: t('Profile'),
         title: t('The height, rock and water under the line') });
+      // The block diagram reads the world's own cells under the line on
+      // any continent or region map (world/cutaway.py); Area cuts a box.
+      measure.nodes.cutaway = make('button', 'map-grid-mode', { type: 'button', text: t('Cutaway'),
+        title: t('A block diagram of the rock, plates and water under this measurement') });
       measure.nodes.sight = make('button', 'map-grid-mode', { type: 'button', text: t('Viewshed'),
         title: t('What a tower on the first point sees across the disc') });
       measure.nodes.note = make('span', 'continent-measure-note', { id: 'continent-measure-note', role: 'status',
@@ -211,8 +215,9 @@
       measure.nodes.clear = make('button', 'map-grid-mode', { type: 'button', text: t('Clear') });
       measure.nodes.done = make('button', 'map-grid-off', { type: 'button', text: t('Done') });
       card.append(measure.nodes.title, measure.nodes.total, measure.nodes.area, measure.nodes.profile,
-        measure.nodes.sight, measure.nodes.undo, measure.nodes.clear, measure.nodes.done, measure.nodes.note);
+        measure.nodes.cutaway, measure.nodes.sight, measure.nodes.undo, measure.nodes.clear, measure.nodes.done, measure.nodes.note);
       measure.nodes.profile.addEventListener('click', () => instruments()?.run('profile', item()));
+      measure.nodes.cutaway.addEventListener('click', () => instruments()?.run('cutaway', item()));
       measure.nodes.sight.addEventListener('click', () => instruments()?.run('sight', item()));
       measure.nodes.area.addEventListener('click', () => {
         measure.area = !measure.area;
@@ -252,7 +257,8 @@
     }
 
     function item() {
-      return { id: 'disc-measure', name: '', points: route().map(point => ({ lat: point.lat, lon: point.lon })) };
+      return { id: 'disc-measure', name: '', closed: Boolean(measure.area) && measure.points.length > 2,
+        points: route().map(point => ({ lat: point.lat, lon: point.lon })) };
     }
 
     /* The card stands above the map's dock and key, which hold the foot
@@ -281,6 +287,8 @@
       const disc = onDisc() && Boolean(win.AtlasMeasureTools);
       measure.nodes.profile.hidden = !disc;
       measure.nodes.sight.hidden = !disc;
+      measure.nodes.cutaway.hidden = !win.AtlasCutawayBlock;
+      measure.nodes.cutaway.disabled = measure.points.length < 2;
       measure.nodes.note.hidden = !disc;
       measure.nodes.profile.disabled = measure.points.length < 2;
       measure.nodes.sight.disabled = !measure.points.length;

@@ -125,6 +125,7 @@ LAYOUT = frozenset({
     "test_create_flow.py",
     "test_create_mountain_guide_flow.py",
     "test_create_variation_controls_flow.py",
+    "test_cutaway_block_flow.py",
     "test_deep_time_identity_flow.py",
     "test_desktop_consistency_flow.py",
     "test_desktop_design_flow.py",

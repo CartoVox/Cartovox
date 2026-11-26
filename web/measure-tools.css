@@ -59,3 +59,21 @@
 .terrain-profile-foot label { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
 
 }
+
+/* Cutaway block (cutaway-block.js): the profile dialog's frame, with an
+   options popover above its foot. */
+.cutaway-block-chart img { min-height: 12rem; background: var(--bg); }
+.cutaway-block-foot { position: relative; }
+.cutaway-block-options {
+  position: absolute; left: var(--space-4); bottom: calc(100% + var(--space-2)); z-index: 2;
+  display: grid; gap: var(--space-3); padding: var(--space-3);
+  width: min(28rem, calc(100% - 2 * var(--space-4))); box-sizing: border-box;
+  background: var(--bg-raised); border: 1px solid var(--line-strong); box-shadow: var(--shadow-3);
+}
+.cutaway-block-options[hidden] { display: none; }
+.cutaway-block-options > label { display: flex; justify-content: space-between; gap: var(--space-3); }
+.cutaway-block-layers { margin: 0; padding: 0; border: 0; display: grid; gap: var(--space-2);
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); }
+.cutaway-block-layers legend { padding: 0; margin-bottom: var(--space-2); font-size: var(--text-xs); color: var(--ink-3); }
+.cutaway-block-layers label { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--text-sm);
+  overflow-wrap: anywhere; }

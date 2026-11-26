@@ -4,6 +4,8 @@
 
    - Profile: the height, rock, rivers and water under the line, as a
      cross-section chart in a dialog, downloadable as SVG, PNG or PDF.
+   - Cutaway block: the ground under the line (or a closed shape's box)
+     as a block diagram, drawn by cutaway-block.js.
    - Sight: what a tower on the measurement's first point, or on any
      point clicked after Viewshed at a click, sees over the planet's curve,
      drawn on the map as the ground in view.
@@ -50,6 +52,7 @@
     let beacons = null;      // the beacon chain read for it
     let forId = null;
     let busy = 0;
+    let cutaway = null;      // the Cutaway block dialog (cutaway-block.js)
     // A viewshed read at a clicked point belongs to no measurement.
     const AT_POINT = 'clicked point';
 
@@ -100,12 +103,23 @@
       beacons = null;
       status('');
       if (dialog?.open) dialog.close();
+      cutaway?.close();
+    }
+
+    function cutawayBlock() {
+      if (!cutaway && globalThis.AtlasCutawayBlock) {
+        cutaway = globalThis.AtlasCutawayBlock.create({
+          document: doc, fetch: request, worldId, formatDistance, formatHeight,
+        });
+      }
+      return cutaway;
     }
 
     async function run(kind, item) {
       if (!item || !worldId()) return;
       select(item);
       if (kind === 'profile') { openProfile(item); return; }
+      if (kind === 'cutaway') { cutawayBlock()?.open(item); return; }
       const ticket = ++busy;
       status(t('Reading the ground…'));
       try {

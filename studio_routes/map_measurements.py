@@ -62,6 +62,32 @@ def get_terrain_profile(_world_id: str, world_dir: str, query: Mapping,
         return _failed(error)
 
 
+def get_cutaway_block(_world_id: str, world_dir: str, query: Mapping,
+                      _params: Mapping) -> RouteResponse:
+    """A block diagram of the ground under a measured line or box
+    (world/cutaway.py): what it shows as JSON, or with ``format`` the
+    drawing as SVG, PNG or PDF, at a depth, exaggeration and set of layers."""
+    from world import cutaway
+    from world.ui_text import Text, language
+    try:
+        reading = cutaway.read_block(world_dir, query_value(query, "path", "") or "",
+                                     closed=_flag(query, "closed"))
+        fmt = (query_value(query, "format", "json") or "json").lower()
+        if fmt == "json":
+            return JsonResponse(cutaway.describe(reading))
+        if fmt not in PROFILE_TYPES:
+            raise ValueError(Text("A cutaway downloads as SVG, PNG or PDF"))
+        title = " ".join(str(query_value(query, "title", "") or "").split())[:120]
+        body = cutaway.draw(
+            reading, fmt=fmt, depth_km=query_value(query, "depth_km", ""),
+            exaggeration=query_value(query, "exaggeration", ""),
+            layers=query_value(query, "layers", None), title=title,
+            language=language(query_value(query, "lang", "en")))
+        return BinaryResponse(body, PROFILE_TYPES[fmt], cache_control="no-store")
+    except (OSError, ValueError, TypeError) as error:
+        return _failed(error)
+
+
 def get_viewshed(_world_id: str, world_dir: str, query: Mapping,
                  _params: Mapping) -> JsonResponse:
     """What a tower at a point sees (world/viewshed.py)."""
