@@ -197,9 +197,22 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
     # a title and a format badge; the projections, the three terrain files
     # and the three provenance records are choices on one row each. Every
     # control kept its id; each is named for what it downloads.
-    for section in ("Pictures", "Vector and print", "Games and tabletop",
-                    "3D and printing", "GIS and data", "Provenance and backup"):
+    # UI audit 1.4/2.1 (1.0.2): the websites, web maps, the World Bible and
+    # the Spinning globe have a group of their own, each with a line saying
+    # what sets it apart; 3D and printing became 3D and terrain.
+    sections = ("Pictures", "Vector and print", "Web, books and sharing", "Games and tabletop",
+                "3D and terrain", "GIS and data", "Provenance and backup")
+    for section in sections:
         assert menu.get_by_role("group", name=section, exact=True).count() == 1
+    assert menu.locator(".export-group").count() == len(sections)
+    sharing = menu.get_by_role("group", name="Web, books and sharing", exact=True)
+    assert sharing.locator("[role=menuitem]").evaluate_all("rows => rows.map(row => row.id)") == [
+        "btn-dl-world-website", "btn-dl-offline-web-map", "btn-dl-player-web-map",
+        "btn-dl-interactive", "btn-dl-world-bible", "btn-dl-planet-turntable"]
+    assert all(sharing.locator(".export-item-note").all_inner_texts())
+    table = menu.get_by_role("group", name="Games and tabletop", exact=True)
+    assert table.locator("#btn-dl-world-bible, #btn-dl-world-website, #btn-dl-interactive").count() == 0
+    assert menu.get_by_role("group", name="GIS and data", exact=True).locator("#btn-dl-map-pack").count() == 1
     for control, name in (
         # Delta V9: the Mercator chip says it is the square Web Mercator
         # sheet, not the 3:2 Mercator on screen; Stretched joined the chips.

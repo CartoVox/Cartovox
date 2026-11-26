@@ -303,7 +303,8 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 
 /* ------------------------------------------------------------ export menu --
    Every format in the order an author reaches for them: pictures, vector and
-   print, the table, 3D, GIS and data, then the simulation's own records. It
+   print, web, books and sharing, the table, 3D, GIS and data, then the
+   simulation's own records. It
    opens from the dock and is an instrument like the dock, so it stays dark in
    both themes (in Parchment Light the sheet's paper under the dock's ink left
    it unreadable). Two columns where the window allows, one below 760px. The
@@ -335,7 +336,8 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 #app #tab-studio #export-dropdown-menu.can-scroll-up .export-menu-scroll {
   box-shadow: inset 0 14px 12px -12px rgba(0, 0, 0, .85);
 }
-#export-dropdown-menu .export-intents { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--space-2); }
+/* Five intents share one row where the menu is at its widest. */
+#export-dropdown-menu .export-intents { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr)); gap: var(--space-2); }
 #export-dropdown-menu .export-intent { background: var(--dock-bg-panel); border: 1px solid var(--dock-line); min-width: 0; }
 #export-dropdown-menu [data-export-fold] { cursor: pointer; color: var(--dock-ink); padding: var(--space-3); font-weight: 600; }
 /* Each intent is a tile: its picture, its name and one line on what it
@@ -363,12 +365,15 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 #export-dropdown-menu .export-formats { margin-block-start: var(--space-2); border-top: 1px solid var(--line); }
 #export-dropdown-menu .export-intent-preview { width: 100%; height: 5rem; object-fit: contain; background: var(--bg); }
 #export-dropdown-menu .export-intent .export-item { width: 100%; text-align: start; }
+/* The groups flow down balanced columns in their order, never split, so a
+   group added to the markup finds its place without a layout of its own:
+   two columns, three where the window is wide, one on a phone. */
 #app #tab-studio #export-dropdown-menu .export-menu-columns {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-2); align-items: start;
+  columns: 2; column-gap: var(--space-2);
 }
-#app #tab-studio #export-dropdown-menu .export-group { padding: 2px 0; }
-#app #tab-studio #export-dropdown-menu .export-group + .export-group {
-  margin-top: 2px; border-top: 1px solid var(--dock-line);
+#app #tab-studio #export-dropdown-menu .export-menu-column { display: contents; }
+#app #tab-studio #export-dropdown-menu .export-group {
+  break-inside: avoid; padding: 2px 0; border-top: 1px solid var(--dock-line);
 }
 #app #tab-studio #export-dropdown-menu .export-group-title {
   margin: 0; padding: var(--space-1) 10px 2px;
@@ -396,6 +401,8 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 #app #tab-studio #export-dropdown-menu .export-item-text { display: grid; gap: 2px; min-width: 0; }
 #app #tab-studio #export-dropdown-menu .export-item-title { font-weight: 500; font-size: var(--text-base); color: inherit; }
 #app #tab-studio #export-dropdown-menu .export-item-note { font-size: var(--text-xs); color: var(--dock-ink-3); }
+/* A row with a line under its name gets room to breathe between rows. */
+#app #tab-studio #export-dropdown-menu .export-item:has(.export-item-note) { padding-block: var(--space-1); }
 #app #tab-studio #export-dropdown-menu .export-badge {
   justify-self: end; padding: var(--space-1) var(--space-1) 2px; border: 1px solid var(--dock-line-strong);
   font: 500 var(--text-2xs)/1 var(--mono); letter-spacing: .03em; white-space: nowrap;
@@ -456,10 +463,7 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 @media (max-width: 760px) {
 @layer components {
 
-  #app #tab-studio #export-dropdown-menu .export-menu-columns { grid-template-columns: minmax(0, 1fr); }
-  #app #tab-studio #export-dropdown-menu .export-menu-column + .export-menu-column .export-group:first-child {
-    margin-top: 2px; border-top: 1px solid var(--dock-line);
-  }
+  #app #tab-studio #export-dropdown-menu .export-menu-columns { columns: 1; }
 }
 
 }
@@ -471,16 +475,7 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
   #app #tab-studio #export-dropdown-menu.export-menu {
     width: min(960px, calc(100vw - 24px));
   }
-  #app #tab-studio #export-dropdown-menu .export-menu-columns {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  #app #tab-studio #export-dropdown-menu .export-menu-column { display: contents; }
-  #app #tab-studio #export-dropdown-menu .export-group[aria-labelledby="export-group-3d"] {
-    grid-column: 3; grid-row: 1;
-  }
-  #app #tab-studio #export-dropdown-menu .export-group[aria-labelledby="export-group-records"] {
-    grid-column: 3; grid-row: 2;
-  }
+  #app #tab-studio #export-dropdown-menu .export-menu-columns { columns: 3; }
 }
 
 }
