@@ -133,10 +133,12 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     assert figures['y'] + figures['height'] <= resume_button['y']
     assert abs(figures['x'] - resume_button['x']) <= 1
     wide = atlas_page.viewport['width'] >= 900
-    if wide and atlas_page.viewport['height'] <= 820:
-        # A short window keeps the band short enough for the shelf to start
-        # in the first view (test_library_returning_flow.py): the details
-        # stand beside the name and Resume, still left of the picture.
+    if wide and page.locator('#library-continue').bounding_box()['width'] >= 1000:
+        # The map's column is as wide as its picture at the band's height, and
+        # the dossier takes the rest: with that room the details stand beside
+        # the name and Resume, still left of the picture, which also keeps the
+        # band short enough for the shelf to start in the first view
+        # (test_library_returning_flow.py).
         assert details['x'] >= resume_button['x'] + resume_button['width']
     else:
         assert details['y'] >= resume_button['y'] + resume_button['height']

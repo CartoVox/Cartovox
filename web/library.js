@@ -433,8 +433,12 @@
 
     function fitPictureAspect(img) {
       if (img?.naturalWidth > 0 && img?.naturalHeight > 0) {
-        img.style?.setProperty?.('--picture-aspect', String(img.naturalWidth / img.naturalHeight));
+        const aspect = String(img.naturalWidth / img.naturalHeight);
+        img.style?.setProperty?.('--picture-aspect', aspect);
         if (img.dataset) img.dataset.pictureSized = 'true';
+        // The Continue band gives its picture a column (or, stacked, a
+        // height) of the picture's own shape, so no bars stand round it.
+        img.closest?.('.library-continue')?.style?.setProperty?.('--continue-aspect', aspect);
       }
     }
 
@@ -459,6 +463,7 @@
             img.removeAttribute('data-thumb-fallback');
             if (fallback && img.getAttribute('src') !== fallback) {
               img.style?.removeProperty?.('--picture-aspect');
+              img.closest?.('.library-continue')?.style?.removeProperty?.('--continue-aspect');
               if (img.dataset) delete img.dataset.pictureSized;
               img.src = fallback;
               return;
@@ -688,6 +693,8 @@
       const saved = when(lastActivity(world));
       const openNow = state.activeWorldId === world.id;
       const facts = continueFacts(world);
+      // The last world's picture shape goes with it; this one's is read as it draws.
+      section.style?.removeProperty?.('--continue-aspect');
       section.innerHTML = `
         <button type="button" class="library-continue-media${cover.book ? ' has-book-cover' : ''}"
                 data-world-shape="${escapeHtml(cover.shape || 'globe')}"

@@ -65,8 +65,9 @@
   display: grid;
   place-items: center;
   width: 100%;
-  height: clamp(220px, 56vw, 340px);
-  min-height: 220px;
+  height: auto;
+  max-height: 340px;
+  aspect-ratio: var(--continue-aspect);
   padding: 0;
   border: 0;
   border-radius: var(--r-md);
@@ -201,15 +202,21 @@
 #app .library-continue-more:empty { display: none; }
 #app .library-continue-more { grid-column: 1 / -1; min-width: 0; border-top: 1px solid var(--rule); padding-top: var(--space-2); }
 
-/* Recompose the Continue panel as an editorial spread: a compact left
-   dossier (name, figures, Resume and World details stacked without empty
-   voids) beside a full-height right-side artwork stage where the whole map
-   (globe, disc, flat or region) fills the panel's right side. */
-#app .library-continue { container: library-continue / inline-size; }
+/* Recompose the Continue panel as an editorial spread: the world's dossier
+   (name, figures, Resume and World details) beside its whole map. The map's
+   column is exactly as wide as the picture at the band's height
+   (`--continue-aspect`, read from the picture as it draws: library.js
+   fitPictureAspect), so no empty margins stand either side of it, and the
+   dossier takes the rest of the width. */
+#app .library-continue { container: library-continue / inline-size; --continue-aspect: 2; }
+#app .library-continue:has(.library-continue-media[data-world-shape="disc"]) { --continue-aspect: 1; }
+#app .library-continue:has(.library-continue-media.has-book-cover) { --continue-aspect: .72; }
 @media (min-width: 900px) {
   #app .library-continue {
-    grid-template-columns: minmax(300px, 420px) minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
+    --continue-band: clamp(260px, 30vh, 340px);
+    grid-template-columns: minmax(min(340px, 100%), 1fr)
+      minmax(0, min(calc(var(--continue-band) * var(--continue-aspect)), 58%));
+    grid-template-rows: auto auto;
     align-items: stretch;
     gap: var(--space-4) var(--space-5);
     padding: var(--space-4) var(--space-5) var(--space-3);
@@ -227,37 +234,26 @@
   }
   #app .library-continue-lead { gap: var(--space-2); }
   #app .library-continue-body h2 { font-size: clamp(var(--text-4xl), 2.6vw, var(--text-5xl)); }
-  #app .library-continue-media {
+  #app .library-continue-media,
+  #app .library-continue-media.has-book-cover {
     grid-column: 2;
     grid-row: 1;
     align-self: stretch;
     width: 100%;
-    height: 100%;
-    min-height: clamp(260px, 30vh, 340px);
+    height: auto;
+    min-height: var(--continue-band);
+    max-height: none;
     min-width: 0;
     max-width: 100%;
   }
-  #app .library-continue-media.has-book-cover {
-    height: 100%;
-    min-height: clamp(260px, 30vh, 340px);
-    width: 100%;
-  }
-}
-/* The band stays short enough that the shelf of other worlds begins in the
-   first view (hands-on U03, test_library_returning_flow.py). In a short
-   window -- a laptop's 720 px -- the stacked dossier alone outgrew that,
-   so the record goes beside the name as the dossier's second column and
-   the picture keeps a band sized to the window's height, its column as
-   wide as a 2:1 map of that height. */
-@media (min-width: 900px) and (max-height: 820px) {
-  #app .library-continue {
-    --continue-band: clamp(150px, 26vh, 300px);
-    grid-template-columns: minmax(min(560px, 100%), 1fr) minmax(0, calc(var(--continue-band) * 2));
-    row-gap: var(--space-3);
-  }
-  #app .library-continue-media,
-  #app .library-continue-media.has-book-cover { min-height: var(--continue-band); }
-  @container library-continue (min-width: 781px) {
+  /* A dossier taller than the band (a long name, every figure) stretches the
+     map's frame past the picture's own shape: the frame takes the panel's
+     surface, so the whole map stands centred in it rather than between bars. */
+  #app .library-continue-media:not(.card-media-missing) { background: transparent; }
+  /* With the room the map leaves it, the record goes beside the name as the
+     dossier's second column: a stacked dossier at that width was a few
+     short lines with empty height between them. */
+  @container library-continue (min-width: 1000px) {
     #app .library-continue-body {
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, .9fr);
@@ -278,24 +274,39 @@
     }
   }
 }
+/* The band stays short enough that the shelf of other worlds begins in the
+   first view (hands-on U03, test_library_returning_flow.py): in a short
+   window -- a laptop's 720 px -- the map's band follows the window's height. */
+@media (min-width: 900px) and (max-height: 820px) {
+  #app .library-continue {
+    --continue-band: clamp(150px, 26vh, 300px);
+    row-gap: var(--space-3);
+  }
+}
 @media (min-width: 1521px) {
-  #app .library-continue { grid-template-columns: minmax(340px, 460px) minmax(0, 1fr); }
-  #app .library-continue-media,
-  #app .library-continue-media.has-book-cover { min-height: clamp(360px, 36vh, 560px); }
+  #app .library-continue { --continue-band: clamp(320px, 30vh, 460px); }
   #app .library-continue-body h2 { font-size: clamp(var(--text-5xl), 2.4vw, var(--text-6xl)); }
 }
+@media (min-width: 1521px) and (max-height: 820px) {
+  #app .library-continue { --continue-band: clamp(150px, 26vh, 300px); }
+}
+/* Stacked, the map is as tall as its own shape at the band's width: no bars
+   above and below it. */
 @container library-continue (max-width: 780px) {
-  #app .library-continue {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto;
-  }
   #app .library-continue-body { grid-column: 1 / -1; grid-row: 1; }
-  #app .library-continue-media,
+  #app .library-continue-media {
+    grid-column: 1 / -1; grid-row: 2;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    max-height: 340px;
+    aspect-ratio: var(--continue-aspect);
+  }
   #app .library-continue-media.has-book-cover {
     grid-column: 1 / -1; grid-row: 2;
     width: 100%;
-    height: clamp(220px, 56vw, 340px);
-    min-height: 220px;
+    height: 280px;
+    min-height: 0;
   }
 }
 /* One row at every width. Narrow windows scroll within this bar; keyboard
@@ -761,7 +772,7 @@
   #app .library-continue { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-3); }
   #app .library-continue-body { grid-column: 1; grid-row: 2; gap: var(--space-3); padding: var(--space-1) 0; }
   #app .library-continue-body h2 { font-size: var(--heading-page); }
-  #app .library-continue-media { grid-column: 1; grid-row: 1; height: clamp(220px, 56vw, 340px); min-height: 220px; aspect-ratio: auto; }
+  #app .library-continue-media { grid-column: 1; grid-row: 1; }
   #app .library-shelf-tools label:not(.library-search) { flex: 1 1 130px; min-width: 0; }
   #app .library-shelf-status { margin-left: auto; }
   #app .home-hero.is-compact .home-start-card { grid-template-columns: 20px minmax(0, 1fr); padding: var(--space-2); }
