@@ -199,6 +199,8 @@ ROUTE_NAMES = {
     ("world_exports.py", "get_polyhedral_map"): ["f\"{_stem(world_dir)}_polyhedral_map.{result['format']}\""],
     # Paper globe gores, named with the format they were made in.
     ("world_exports.py", "get_globe_gores"): ["f\"{_stem(world_dir)}_globe_gores.{result['format']}\""],
+    # The schematic network map, named with the format it was made in.
+    ("world_exports.py", "get_schematic_map"): ["f\"{_stem(world_dir)}_schematic_map.{result['format']}\""],
     ("world_exports.py", "get_geojson"): ["f'{_stem(world_dir)}_features.geojson'"],
     ("world_exports.py", "get_geopackage"): ["f'{_stem(world_dir)}_features.gpkg'"],
     ("world_exports.py", "get_foundry_module"): ["f'{_stem(world_dir)}_foundry_module.zip'"],

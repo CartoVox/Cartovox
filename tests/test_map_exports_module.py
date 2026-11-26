@@ -984,3 +984,48 @@ def test_the_globe_gores_setup_says_the_globe_size_and_downloads_the_choices():
     assert result["started"] is True and result["hidden"] is True
     assert result["opened"] == ["/api/worlds/world-a/export/globe-gores?format=svg&gores=24&caps=1"
                                 "&paper=a4&orientation=auto&fit=one-page&source=biomes"]
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_the_schematic_setup_counts_the_stations_offers_the_landmasses_and_downloads():
+    result = _run("""
+      function select(id,values){const node=control(id);node.options=values.map(value=>({value}));
+        node.value=values[0];node.children=[];node.replaceChildren=()=>{node.children=[];};
+        node.appendChild=child=>node.children.push(child);nodes.set(id,node);return node;}
+      for (const id of ['btn-dl-schematic-map','schematic-map-modal','schematic-map-note','btn-schematic-map-export',
+        'btn-schematic-map-close','btn-schematic-map-cancel']) nodes.set(id, control(id));
+      select('schematic-map-format',['svg','pdf']);select('schematic-map-network',['all','roads','railways','sea_lanes','trade','ley']);
+      select('schematic-map-scope',['world']);select('schematic-map-stations',['hubs','all']);
+      select('schematic-map-pace',['horse','foot','wagon','courier']);select('schematic-map-size',['a3','a4','a2']);
+      const asked=[];
+      const fetch=async url=>{asked.push(url);const empty=url.includes('network=ley');
+        return {ok:true,json:async()=>({stations:empty?0:12,interchanges:empty?0:4,lines:empty?0:15,
+          scopes:[{id:'L1',name:'Ithiliath',places:30},{id:'L5',name:"Khaz'Bar",places:11}]})};};
+      const controller=exportsModule.create({...base,fetch});controller.init();
+      await controller.showSchematicSetup({preventDefault(){}});
+      const shown=!nodes.get('schematic-map-modal').classes.has('hidden');
+      const first=nodes.get('schematic-map-note').textContent;
+      const offered=nodes.get('schematic-map-scope').children.map(child=>child.value);
+      nodes.get('schematic-map-network').value='ley';
+      await controller.showSchematicSetup({preventDefault(){}});
+      const empty=nodes.get('schematic-map-note').textContent;
+      const disabled=nodes.get('btn-schematic-map-export').disabled;
+      nodes.get('schematic-map-network').value='trade';nodes.get('schematic-map-scope').value='L5';
+      nodes.get('schematic-map-format').value='pdf';nodes.get('schematic-map-stations').value='all';
+      await controller.showSchematicSetup({preventDefault(){}});
+      const button=nodes.get('btn-schematic-map-export').textContent;
+      const started=controller.startSchematicDownload({preventDefault(){}});
+      process.stdout.write(JSON.stringify({shown,first,offered,empty,disabled,button,started,plan:asked[0],
+        opened:calls.filter(call=>call[0]==='open').map(call=>call[1]),
+        hidden:nodes.get('schematic-map-modal').classes.has('hidden')}));
+    """)
+    assert result["shown"] is True
+    assert result["plan"] == ("/api/worlds/world-a/export/schematic-map/plan?format=svg&network=all&scope=world"
+                              "&stations=hubs&pace=horse&size=a3")
+    assert result["first"] == "12 stations, 4 of them interchanges, on 15 lines."
+    assert result["offered"] == ["world", "L1", "L5"]
+    assert result["empty"].startswith("There are no routes of that kind") and result["disabled"] is True
+    assert result["button"] == "Download PDF"
+    assert result["started"] is True and result["hidden"] is True
+    assert result["opened"] == ["/api/worlds/world-a/export/schematic-map?format=pdf&network=trade&scope=L5"
+                                "&stations=all&pace=horse&size=a3"]

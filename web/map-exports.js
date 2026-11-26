@@ -413,6 +413,14 @@
           listen(node(id), 'change', renderGoreSetup);
         }
         listen(node('btn-globe-gores-export'), 'click', startGoreDownload);
+        listen(node('btn-dl-schematic-map'), 'click', showSchematicSetup);
+        for (const id of ['schematic-map-format', 'schematic-map-network', 'schematic-map-scope',
+          'schematic-map-stations', 'schematic-map-pace', 'schematic-map-size']) {
+          listen(node(id), 'change', renderSchematicSetup);
+        }
+        listen(node('btn-schematic-map-export'), 'click', startSchematicDownload);
+        listen(node('btn-schematic-map-close'), 'click', closeSchematicSetup);
+        listen(node('btn-schematic-map-cancel'), 'click', closeSchematicSetup);
         listen(node('btn-globe-gores-close'), 'click', closeGoreSetup);
         listen(node('btn-globe-gores-cancel'), 'click', closeGoreSetup);
         listen(node('btn-polyhedral-map-close'), 'click', closePolyhedralSetup);
@@ -1608,6 +1616,120 @@
         exportWork('the paper globe gores', () => openExternal(
           `/api/worlds/${worldId}/export/globe-gores?${goreQuery(choices)}`, '_blank'));
         closeGoreSetup();
+        return true;
+      }
+
+      /* The schematic network map (world/schematic_map.py): the routes as a
+         transit diagram, every line at 0, 45 or 90 degrees. The server says
+         how many stations and lines the choices hold, and which landmasses
+         the Area list offers, before anything is drawn. */
+      const SCHEMATIC_NETWORKS = Object.freeze(['all', 'roads', 'railways', 'sea_lanes', 'trade', 'ley']);
+      const SCHEMATIC_PACES = Object.freeze(['foot', 'horse', 'wagon', 'courier']);
+      let schematicPlanAsked = 0;
+
+      function schematicChoices() {
+        const value = id => node(id)?.value;
+        const network = value('schematic-map-network');
+        const pace = value('schematic-map-pace');
+        const scope = String(value('schematic-map-scope') || 'world');
+        return {
+          format: value('schematic-map-format') === 'pdf' ? 'pdf' : 'svg',
+          network: SCHEMATIC_NETWORKS.includes(network) ? network : 'all',
+          scope: /^L\d+$/.test(scope) ? scope : 'world',
+          stations: value('schematic-map-stations') === 'all' ? 'all' : 'hubs',
+          pace: SCHEMATIC_PACES.includes(pace) ? pace : 'horse',
+          size: ['a4', 'a2'].includes(value('schematic-map-size')) ? value('schematic-map-size') : 'a3',
+        };
+      }
+
+      function schematicQuery(choices) {
+        return `format=${choices.format}&network=${choices.network}&scope=${encodeURIComponent(choices.scope)}`
+          + `&stations=${choices.stations}&pace=${choices.pace}&size=${choices.size}`;
+      }
+
+      function schematicNote(plan) {
+        if (!plan) return '';
+        if (!plan.lines) return t('There are no routes of that kind to draw here; choose another network or area.');
+        return t('{stations} stations, {interchanges} of them interchanges, on {lines} lines.', {
+          stations: localeNumber(plan.stations),
+          interchanges: localeNumber(plan.interchanges),
+          lines: localeNumber(plan.lines),
+        });
+      }
+
+      /* The Area list: the whole world, then each landmass with places on it,
+         by its name. Kept as it is while the same world's setup is open. */
+      function fillSchematicScopes(scopes, worldId) {
+        const select = node('schematic-map-scope');
+        if (!select || !Array.isArray(scopes) || select.dataset?.worldId === worldId) return;
+        const picked = select.value;
+        if (!doc.createElement) return;
+        select.replaceChildren?.();
+        const whole = doc.createElement('option');
+        whole.value = 'world';
+        whole.textContent = t('The whole world');
+        select.appendChild(whole);
+        for (const row of scopes) {
+          const option = doc.createElement('option');
+          option.value = String(row.id);
+          option.textContent = String(row.name);
+          select.appendChild(option);
+        }
+        select.value = scopes.some(row => row.id === picked) ? picked : 'world';
+        if (select.dataset) select.dataset.worldId = worldId;
+      }
+
+      async function renderSchematicSetup() {
+        const choices = schematicChoices();
+        const button = node('btn-schematic-map-export');
+        if (button) button.textContent = t('Download {format}', { format: choices.format.toUpperCase() });
+        const pace = node('schematic-map-pace');
+        if (pace) pace.disabled = choices.network === 'ley';
+        const note = node('schematic-map-note');
+        const worldId = node('schematic-map-modal')?.dataset?.worldId || state.activeWorldId;
+        if (!worldId || typeof request !== 'function') return choices;
+        const asked = ++schematicPlanAsked;
+        try {
+          const response = await request(
+            `/api/worlds/${encodeURIComponent(worldId)}/export/schematic-map/plan?${schematicQuery(choices)}`);
+          const plan = response.ok ? await response.json() : null;
+          // A later change asked again; its answer is the one to show.
+          if (asked !== schematicPlanAsked) return choices;
+          if (plan) fillSchematicScopes(plan.scopes, worldId);
+          if (note) note.textContent = schematicNote(plan);
+          if (button) button.disabled = Boolean(plan) && !plan.lines;
+          return { ...choices, plan };
+        } catch (_error) {
+          return choices;
+        }
+      }
+
+      function showSchematicSetup(event) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(t('A schematic map needs a saved world'),
+          t('Open or generate a committed world before exporting a schematic map.'));
+        if (!worldId) return null;
+        const modal = node('schematic-map-modal');
+        if (!modal) return null;
+        modal.dataset.worldId = worldId;
+        modal.classList.remove('hidden');
+        closeMenu();
+        node('schematic-map-network')?.focus?.();
+        return renderSchematicSetup();
+      }
+
+      function closeSchematicSetup() {
+        node('schematic-map-modal')?.classList?.add('hidden');
+      }
+
+      function startSchematicDownload(event) {
+        event?.preventDefault?.();
+        const worldId = node('schematic-map-modal')?.dataset?.worldId || state.activeWorldId;
+        if (!worldId) return false;
+        const choices = schematicChoices();
+        exportWork('the schematic map', () => openExternal(
+          `/api/worlds/${worldId}/export/schematic-map?${schematicQuery(choices)}`, '_blank'));
+        closeSchematicSetup();
         return true;
       }
 
@@ -3133,6 +3255,8 @@
         showPolyhedralSetup,
         showGoreSetup,
         startGoreDownload,
+        showSchematicSetup,
+        startSchematicDownload,
         renderPolyhedralSetup,
         startPolyhedralDownload,
         exportGeoJson,

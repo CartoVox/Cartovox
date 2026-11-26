@@ -339,6 +339,45 @@ def get_globe_gores(world_id: str, world_dir: str, query: Query,
         content_type=result["content_type"])
 
 
+def _schematic_options(query: Query) -> dict:
+    return {"fmt": _query_value(query, "format") or "svg",
+            "network": _query_value(query, "network") or "all",
+            "scope": _query_value(query, "scope") or "world",
+            "stations": _query_value(query, "stations") or "hubs",
+            "pace": _query_value(query, "pace") or "horse",
+            "size": _query_value(query, "size") or "a3"}
+
+
+def get_schematic_map_plan(world_id: str, world_dir: str, query: Query,
+                           params: Mapping[str, str]) -> RouteResponse:
+    """How many stations, interchanges and lines a schematic sheet with these
+    choices holds, and the landmasses it could show (world/schematic_map.py)."""
+    try:
+        from world.schematic_map import plan
+        return JsonResponse(plan(world_dir, **_schematic_options(query)))
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except ValueError as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+def get_schematic_map(world_id: str, world_dir: str, query: Query,
+                      params: Mapping[str, str]) -> RouteResponse:
+    """The world's roads, railways and sea lanes (or its trade, or its ley
+    lines) as a transit diagram: lines at 0, 45 and 90 degrees, interchanges
+    named, travel times on the lines, as SVG or vector PDF."""
+    try:
+        from world.schematic_map import export_schematic_map
+        result = export_schematic_map(world_dir, **_schematic_options(query))
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, ValueError, KeyError) as exc:
+        return JsonResponse(error_body(exc), 400)
+    return FileResponse(
+        result["path"], download_name=f"{_stem(world_dir)}_schematic_map.{result['format']}",
+        content_type=result["content_type"])
+
+
 def get_vector_map(world_id: str, world_dir: str, query: Query,
                    params: Mapping[str, str]) -> RouteResponse:
     """The layered vector map, as SVG or PDF, in the projection on screen.
@@ -1510,6 +1549,10 @@ WORLD_EXPORT_ROUTES = (
                  "export/globe-gores", get_globe_gores),
     _world_route("/api/worlds/{world_id}/export/globe-gores/plan",
                  "export/globe-gores/plan", get_globe_gores_plan),
+    _world_route("/api/worlds/{world_id}/export/schematic-map",
+                 "export/schematic-map", get_schematic_map),
+    _world_route("/api/worlds/{world_id}/export/schematic-map/plan",
+                 "export/schematic-map/plan", get_schematic_map_plan),
     _world_route("/api/worlds/{world_id}/export/heightmap",
                  "export/heightmap", get_heightmap),
     _world_route("/api/worlds/{world_id}/export/engine-pack",

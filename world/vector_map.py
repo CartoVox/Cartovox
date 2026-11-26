@@ -111,6 +111,10 @@ SERIF = "Georgia, 'Times New Roman', Times, serif"
 # system has: a system font's embedding terms are the font vendor's, not
 # ours to promise. The SVG only names its fonts, so it can ask for Georgia.
 PDF_SERIF = ["DejaVu Serif"]
+#: A sans face for sheets set like a transit diagram (world/schematic_map.py):
+#: Helvetica's family in the SVG, DejaVu Sans (bundled the same way) in the PDF.
+SANS = "'Helvetica Neue', Helvetica, Arial, sans-serif"
+PDF_SANS = ["DejaVu Sans"]
 INK = "#2b2621"
 COAST_INK = "#3a332b"
 BORDER_INK = "#a84a3e"
@@ -213,6 +217,7 @@ class Label:
     bold: bool = False
     spacing: float = 0.0
     path: Optional[np.ndarray] = None   # text set along this line, left to right
+    sans: bool = False
 
 
 @dataclass
@@ -2532,7 +2537,8 @@ def _svg_item(item: Any, out: List[str], defs: List[str], indent: str) -> None:
             "width": _number(item.width), "height": _number(item.height),
             "preserveAspectRatio": "none", "xlink:href": data}) + "/>")
     elif isinstance(item, Label):
-        attrs = {"id": item.id, "font-family": SERIF, "font-size": _number(item.size),
+        attrs = {"id": item.id, "font-family": SANS if item.sans else SERIF,
+                 "font-size": _number(item.size),
                  "fill": item.fill,
                  "font-style": "italic" if item.italic else None,
                  "font-weight": "bold" if item.bold else None,
@@ -2741,7 +2747,8 @@ def _render(document: VectorMap, fmt: str, dpi: float = 72.0, edges: str = "marg
                 if item.path is not None and len(item.path) >= 2:
                     x, y, angle = _midpoint_angle(item.path)
                 axes.text(x, y, item.text, fontsize=item.size, color=item.fill,
-                          family=PDF_SERIF, style="italic" if item.italic else "normal",
+                          family=PDF_SANS if item.sans else PDF_SERIF,
+                          style="italic" if item.italic else "normal",
                           weight="bold" if item.bold else "normal",
                           ha={"start": "left", "end": "right"}.get(item.anchor, "center"),
                           va="baseline" if item.path is None else "center",

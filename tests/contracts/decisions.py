@@ -1539,3 +1539,13 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
 # and fold lines as a PDF or SVG (world/globe_gores.py), and GET
 # /export/globe-gores/plan answers the finished globe's diameter and sheet
 # count for the paper chosen. Nothing is renamed or removed.
+
+# Schematic network map (1.0.2): Export › Vector and print gains
+# #btn-dl-schematic-map, which opens #schematic-map-modal (a modal like the
+# paper globe gores': its controls take the export mode's home). Two
+# read-only routes are added: GET /export/schematic-map writes the world's
+# roads, railways and sea lanes (or the trade they carry, or the ley lines)
+# as an octilinear transit diagram in SVG or PDF (world/schematic_map.py),
+# and GET /export/schematic-map/plan answers its station, interchange and
+# line counts and the landmasses the Area list offers. Nothing is renamed or
+# removed.

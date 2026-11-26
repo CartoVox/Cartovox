@@ -6359,6 +6359,13 @@
                                 </span>
                                 <span class="export-badge">PDF · SVG</span>
                               </a>
+                              <a href="#" id="btn-dl-schematic-map" class="export-item" role="menuitem"
+                                 data-tip="The roads, railways and sea lanes as a transit diagram: lines at 45 degrees, interchanges and travel times">
+                                <span class="export-item-text">
+                                  <span class="export-item-title" data-i18n="Schematic network map">Schematic network map</span>
+                                </span>
+                                <span class="export-badge">SVG · PDF</span>
+                              </a>
                               <a href="#" id="btn-dl-svg" class="export-item" role="menuitem"
                                  data-tip="One SVG of the world sheet at A3, land in height bands, at once: no layers to choose">
                                 <span class="export-item-text">
@@ -9904,6 +9911,72 @@
         <div class="modal-foot">
           <button type="button" id="btn-globe-gores-cancel" class="btn btn-ghost" data-i18n="Close">Close</button>
           <button type="button" id="btn-globe-gores-export" class="btn btn-primary" data-i18n="Download PDF">Download PDF</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="schematic-map-modal" class="modal hidden" role="dialog" aria-modal="true"
+         aria-labelledby="schematic-map-title">
+      <div class="modal-content atlas-pdf-content vector-map-content">
+        <div class="modal-head">
+          <div>
+            <span class="eyebrow" data-i18n="Map deliverable">Map deliverable</span>
+            <h2 id="schematic-map-title" data-i18n="Schematic network map">Schematic network map</h2>
+          </div>
+          <button type="button" id="btn-schematic-map-close" class="close-modal" data-panel-close
+                  aria-label="Close schematic map setup" data-i18n-attrs="aria-label">&times;</button>
+        </div>
+        <div class="modal-body atlas-pdf-body">
+          <p class="side-note" data-i18n="Every route redrawn as a transit diagram: lines straightened to 0, 45 and 90 degrees, stations kept near where their places stand.">Every route redrawn as a transit diagram: lines straightened to 0, 45 and 90 degrees, stations kept near where their places stand.</p>
+          <div class="atlas-pdf-fields">
+            <label><span data-i18n="Network">Network</span>
+              <select id="schematic-map-network">
+                <option value="all" selected data-i18n="Roads, railways and sea lanes">Roads, railways and sea lanes</option>
+                <option value="roads" data-i18n="Roads">Roads</option>
+                <option value="railways" data-i18n="Railways">Railways</option>
+                <option value="sea_lanes" data-i18n="Sea lanes">Sea lanes</option>
+                <option value="trade" data-i18n="Trade routes">Trade routes</option>
+                <option value="ley" data-i18n="Ley lines">Ley lines</option>
+              </select>
+            </label>
+            <label><span data-i18n="Area">Area</span>
+              <select id="schematic-map-scope">
+                <option value="world" selected data-i18n="The whole world">The whole world</option>
+              </select>
+            </label>
+            <label><span data-i18n="Stations">Stations</span>
+              <select id="schematic-map-stations">
+                <option value="hubs" selected data-i18n="Interchanges and ends of lines">Interchanges and ends of lines</option>
+                <option value="all" data-i18n="Every place on the network">Every place on the network</option>
+              </select>
+            </label>
+            <label><span data-i18n="Travel times for">Travel times for</span>
+              <select id="schematic-map-pace">
+                <option value="horse" selected data-i18n="Horseback">Horseback</option>
+                <option value="foot" data-i18n="On foot">On foot</option>
+                <option value="wagon" data-i18n="Ox wagon">Ox wagon</option>
+                <option value="courier" data-i18n="Relay courier">Relay courier</option>
+              </select>
+            </label>
+            <label><span data-i18n="Paper">Paper</span>
+              <select id="schematic-map-size">
+                <option value="a3" selected>A3</option>
+                <option value="a4">A4</option>
+                <option value="a2">A2</option>
+              </select>
+            </label>
+            <label><span data-i18n="Format">Format</span>
+              <select id="schematic-map-format">
+                <option value="svg" selected data-i18n="SVG, to restyle">SVG, to restyle</option>
+                <option value="pdf" data-i18n="PDF, to print">PDF, to print</option>
+              </select>
+            </label>
+          </div>
+          <p id="schematic-map-note" class="side-note" data-keep-note></p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" id="btn-schematic-map-cancel" class="btn btn-ghost" data-i18n="Close">Close</button>
+          <button type="button" id="btn-schematic-map-export" class="btn btn-primary" data-i18n="Download SVG">Download SVG</button>
         </div>
       </div>
     </div>
