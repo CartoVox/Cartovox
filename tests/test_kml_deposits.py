@@ -9,7 +9,7 @@ import pytest
 
 from studio_routes.parsers import FileResponse, JsonResponse
 from studio_routes.world_exports import dispatch_world_export_route
-from world import deposits
+from world import deposits, kml_export
 from world.kml_export import places_kml
 from test_deposits import _world
 from test_deposits_fuels import _shelf_fields
@@ -147,9 +147,12 @@ def test_placing_deposits_does_not_hold_the_app_wide_document_lock(tmp_path, mon
     other.mkdir()
     model = deposits.build(str(world))
     saved = []
+    placed = []
 
     def slow_model(*args, **kwargs):
         # A save in another world while the deposits are being placed.
+        placed.append(True)
+
         def save():
             with document_lock(str(other), timeout=0.2):
                 saved.append(True)
@@ -160,7 +163,10 @@ def test_placing_deposits_does_not_hold_the_app_wide_document_lock(tmp_path, mon
 
     monkeypatch.setattr(deposits, "world_deposits", slow_model)
     result = places_kml(str(world))
-    assert saved == [True]
+    # The export places them, and so does the underworld the gazetteer
+    # lists; every placement ran unlocked, so every save went through (a
+    # save that timed out behind the lock raises in its thread instead).
+    assert placed and saved == placed
     assert result["deposits"]["count"] == len(model["deposits"])
 
 
@@ -180,7 +186,9 @@ def test_deposits_placed_before_a_save_are_placed_again(tmp_path, monkeypatch):
             return stale
         return current
 
-    monkeypatch.setattr(deposits, "world_deposits", model)
+    # The export's own placements: the gazetteer's underworld reads the
+    # deposits too, from memory once the export has placed them.
+    monkeypatch.setattr(kml_export, "_deposit_model", model)
     result = places_kml(str(world))
     assert len(calls) == 2
     assert set(_points(result["kml"])) == {row["id"] for row in current["deposits"]}

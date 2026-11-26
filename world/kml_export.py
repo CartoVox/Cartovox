@@ -303,12 +303,27 @@ def places_kml(world_dir: str) -> Dict[str, Any]:
     for _attempt in range(3):
         key = fingerprint(world_dir)
         model = _deposit_model(world_dir)
+        _warm_underworld(world_dir)
         with document_lock(world_dir, timeout=None):
             if fingerprint(world_dir) == key:
                 return _places_kml(world_dir, model)
     # Saved over three times while placing: place them under the lock.
     with document_lock(world_dir, timeout=None):
         return _places_kml(world_dir, _deposit_model(world_dir))
+
+
+def _warm_underworld(world_dir: str) -> None:
+    """Place the underworld the gazetteer lists, unlocked: it reads the
+    deposits and the geosites, and placing it the first time under the
+    app-wide lock would block saves in every other world as the deposits
+    once did. Under the lock it is then read from memory."""
+    if not (Path(world_dir) / "world_data.npz").exists():
+        return
+    try:
+        from .underworld import world_underworld
+        world_underworld(world_dir, write_cache=False)
+    except (OSError, ValueError, KeyError, TypeError):
+        pass  # the gazetteer leaves an unreadable underworld out on its own
 
 
 def _places_kml(world_dir: str, model: Dict[str, Any] | None) -> Dict[str, Any]:
