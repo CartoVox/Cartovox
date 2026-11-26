@@ -94,6 +94,9 @@
       // The title screen at launch, and its menu's sounds (off until asked for).
       titleScreen: true,
       titleSounds: false,
+      // Every sound CartoVox makes: the title screen's and the tabletop's
+      // ambience. Off silences them all, whatever each one is set to.
+      sounds: true,
     }),
   });
 
@@ -110,6 +113,7 @@
     'workspace.surface': SURFACES,
     'workspace.titleScreen': Object.freeze([true, false]),
     'workspace.titleSounds': Object.freeze([false, true]),
+    'workspace.sounds': Object.freeze([true, false]),
   });
 
   function defaults() {
@@ -714,7 +718,7 @@
           appearance: { appearance: ['theme', 'density', 'units', 'language'] },
           accessibility: { appearance: ['textScale', 'motion'] },
           workspace: { workspace: ['startup', 'rememberWorkspaceTabs',
-                                   'surface', 'titleScreen', 'titleSounds'] },
+                                   'surface', 'titleScreen', 'titleSounds', 'sounds'] },
         };
         const owned = OWNS[name];
         if (!owned) return controller.get();
@@ -1434,6 +1438,7 @@
       set('surface', prefs.workspace.surface);
       set('title-screen', prefs.workspace.titleScreen ? 'on' : 'off');
       set('title-sounds', prefs.workspace.titleSounds ? 'on' : 'off');
+      set('sounds', prefs.workspace.sounds ? 'on' : 'off');
       syncGenerationControls();
       // Following the system is only honest if it says what it resolved to.
       const note = doc.getElementById('app-theme-system-note');
@@ -1870,6 +1875,7 @@
           workspace: { rememberWorkspaceTabs: input.value === 'on' } }),
         'title-screen': () => ({ workspace: { titleScreen: input.value === 'on' } }),
         'title-sounds': () => ({ workspace: { titleSounds: input.value === 'on' } }),
+        'sounds': () => ({ workspace: { sounds: input.value === 'on' } }),
       }[input.name];
       if (!changes) return;
       const applied = controller.set(changes());

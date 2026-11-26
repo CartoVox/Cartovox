@@ -40,6 +40,7 @@
   }
   function close(removed = false) {
     ended = true; stream?.close(); stream = null; screen(removed === true ? 'table-removed' : 'table-ended'); status('');
+    sound?.close(); sound = null;
     // Nothing of the table stays on screen: an open note or a held picture.
     node('tabletop-player-note').hidden = true; node('tabletop-player-hold').hidden = true;
   }
@@ -245,8 +246,23 @@
     offset = {x: board.clientWidth / 2 - place.x / 100 * image.naturalWidth * zoom, y: board.clientHeight / 2 - place.y / 100 * image.naturalHeight * zoom};
     transform();
   }
+  /* The game master's ambience (tabletop-ambience.js), made on this device
+     once the player asks to hear it; the button starts the audio, as
+     browsers require a tap first. */
+  let ambience = null, sound = null, hearing = false;
+  function hear(value) {
+    ambience = value || null;
+    const button = node('table-hear');
+    button.hidden = !ambience?.on;
+    button.setAttribute('aria-pressed', String(hearing));
+    const audible = Boolean(ambience?.on) && hearing;
+    if (!sound && !audible) return;
+    if (!sound) sound = window.CartoVoxAmbience?.start(window) || null;
+    sound?.apply(audible ? ambience : null);
+  }
   async function show(value) {
     drawHold(value.hold);
+    if (value.hold || value.table) hear(value.hold ? value.ambience : value.table.display?.ambience);
     if (value.hold) {screen('table-play'); status(''); return;}
     view = value; screen('table-play');
     seq = Math.max(seq, value.you.seq || 0);
@@ -343,6 +359,7 @@
   });
   node('table-note-close').addEventListener('click', () => {noteCard = null; clearTimeout(noteTimer); drawNote();});
   node('table-fit').addEventListener('click', fit);
+  node('table-hear').addEventListener('click', () => {hearing = !hearing; hear(ambience);});
   node('table-zoom-in').addEventListener('click', () => zoomAt(1.25));
   node('table-zoom-out').addEventListener('click', () => zoomAt(.8));
   board.addEventListener('wheel', event => {if (sheet.hidden) return; event.preventDefault(); const box = board.getBoundingClientRect(); zoomAt(event.deltaY < 0 ? 1.12 : 1 / 1.12, event.clientX - box.left, event.clientY - box.top);}, {passive: false});

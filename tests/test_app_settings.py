@@ -509,7 +509,7 @@ class PreferenceSchemaTests(unittest.TestCase):
                            "units": "imperial", "explanations": "always"},
             "workspace": {"startup": "create", "rememberWorkspaceTabs": False,
                           "surface": "essentials", "titleScreen": False,
-                          "titleSounds": True},
+                          "titleSounds": True, "sounds": False},
         }
         result = _run_settings(f"""
             const input = {json.dumps(record)};

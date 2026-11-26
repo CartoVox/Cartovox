@@ -240,7 +240,8 @@
 
     /* --- sounds: soft, short, and only when asked for --------------------- */
     function sound(kind) {
-      if (!title.preferences()?.workspace?.titleSounds) return;
+      const workspace = title.preferences()?.workspace;
+      if (!workspace?.titleSounds || workspace.sounds === false) return;
       const Audio = win.AudioContext || win.webkitAudioContext;
       if (!Audio) return;
       audio = audio || new Audio();

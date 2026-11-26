@@ -320,6 +320,133 @@
     }
     const view = value?.view;
     if (view && view.id !== shownView && image.naturalWidth) {shownView = view.id; lookAt(view);}
+    if (player) playerAmbience(value?.ambience || null);
+  }
+  /* The table's ambience (tabletop-ambience.js). The desk reads the scene
+     (world/tabletop_ambience.py), chooses each layer, lays the game
+     master's own settings over that and sends only the choice; the desk,
+     the player window and every player's device make the sound themselves.
+     Audio starts only after a click on the page, as browsers require. */
+  const sound = window.CartoVoxAmbience;
+  const LAYER_NAMES = {wind: 'Wind', rain: 'Rain', surf: 'Sea surf', river: 'River or stream', birds: 'Birds and insects by day',
+    night: 'Crickets and owls by night', cave: 'Cave drips', city: 'Town murmur and bells', fire: 'Fire crackle'};
+  const SETTING_NAMES = {auto: 'Auto', off: 'Off', low: 'Faint', medium: 'Medium', high: 'Loud'};
+  const CONDITIONS = {clear: 'clear', rain: 'rain', snow: 'snow', storm: 'a storm', heat: 'heat'};
+  let ambienceReading = null, ambienceOverrides = {}, ambienceSent = '', ambienceTimer = null;
+  let ambienceEngine = null, ambiencePlayed = null, hearing = !player;
+  const soundsAllowed = () => preferences.get().workspace?.sounds !== false;
+  /* Play a message on this device, or fade it out. */
+  function hearAmbience(value) {
+    ambiencePlayed = value || null;
+    const audible = Boolean(value?.on) && hearing && soundsAllowed();
+    if (!ambienceEngine && !audible) return;
+    if (!ambienceEngine) ambienceEngine = sound.start(window);
+    ambienceEngine?.apply(audible ? value : null);
+  }
+  // A page opened with the ambience already on starts it at the first click.
+  document.addEventListener('pointerdown', () => {if (ambiencePlayed) hearAmbience(ambiencePlayed);}, {once: true, capture: true});
+  addEventListener('atlas:preferences-changed', () => {
+    if (!player) node('tabletop-ambience-muted').hidden = soundsAllowed();
+    hearAmbience(ambiencePlayed);
+  });
+  /* The player window: the game master's ambience, heard once asked for. */
+  function playerAmbience(value) {
+    const hear = node('tabletop-hear');
+    hear.hidden = !value?.on;
+    hear.setAttribute('aria-pressed', String(hearing));
+    hearAmbience(value);
+  }
+  function ambienceChoice() {
+    const chosen = sound.chooseLayers(ambienceReading, {weather: node('tabletop-ambience-weather').value, time: node('tabletop-ambience-time').value});
+    return {chosen, mixed: sound.mix(chosen, ambienceOverrides)};
+  }
+  function windWords(speed) {
+    return speed < 2 ? 'calm' : speed < 5 ? 'a light breeze' : speed < 9 ? 'a fresh wind' : speed < 14 ? 'a strong wind' : 'a gale';
+  }
+  /* What the ambience is chosen from, in words, and each layer's row. */
+  function drawAmbience() {
+    if (player) return;
+    const reading = ambienceReading, said = [];
+    const place = reading?.place, scene = reading?.scene || {};
+    if (!reading) said.push(t('Open a scene to hear its ambience.'));
+    else if (!place) said.push(t('This scene is linked to no place, so its sound comes from the map alone.'));
+    else {
+      const where = [place.biome ? t(place.biome) : t('Open ground')];
+      if (place.coastal) where.push(t('on the coast'));
+      if (place.river) where.push(t('by a river'));
+      if (place.settlement) where.push(t(place.settlement));
+      said.push(where.join(' · ') + '.');
+    }
+    const inside = [];
+    if (scene.cave || scene.below) inside.push(t('under the ground'));
+    if (scene.fire) inside.push(t('a fire burning'));
+    if (scene.night) inside.push(t('dark lighting'));
+    if (inside.length) said.push(t('The map: {things}.', {things: inside.join(', ')}));
+    const day = reading?.weather;
+    if (place && day) {
+      said.push(t('The day\'s weather: {condition}, {wind}.', {condition: t(CONDITIONS[day.condition] || day.condition), wind: t(windWords(day.wind_ms ?? 0))}));
+      said.push(reading.day?.campaign ? t('Read on {campaign}\'s clock.', {campaign: reading.day.campaign})
+        : t('Read on the year\'s first day; link a campaign to follow its clock.'));
+    } else if (place) said.push(t('This world has no weather year to read; choose the weather above.'));
+    node('tabletop-ambience-reading').textContent = said.join(' ');
+    const {chosen, mixed} = ambienceChoice(), rows = node('tabletop-ambience-layers');
+    if (rows.children.length !== sound.LAYERS.length) {
+      rows.replaceChildren(...sound.LAYERS.map(name => {
+        const row = document.createElement('label'), title = document.createElement('span'), level = document.createElement('small');
+        const select = document.createElement('select');
+        select.dataset.ambienceLayer = name;
+        select.append(...Object.keys(sound.OVERRIDES).map(value => new Option('', value)));
+        level.dataset.ambienceLevel = name;
+        row.append(title, select, level);
+        return row;
+      }));
+    }
+    for (const row of rows.children) {
+      const select = row.querySelector('select'), name = select.dataset.ambienceLayer;
+      row.querySelector('span').textContent = t(LAYER_NAMES[name]);
+      [...select.options].forEach(option => {option.textContent = t(SETTING_NAMES[option.value]);});
+      select.value = ambienceOverrides[name] || 'auto';
+      row.querySelector('small').textContent = mixed.layers[name] > 0 ? t('{percent}%', {percent: Math.round(mixed.layers[name] * 100)}) : t('silent');
+      row.classList.toggle('is-chosen', chosen.layers[name] > 0);
+    }
+    node('tabletop-ambience-muted').hidden = soundsAllowed();
+  }
+  /* Send the choice to the players when it changes, a moment after the
+     last change, and play it here. */
+  function sendAmbience() {
+    if (player || !data) return;
+    const {mixed} = ambienceChoice();
+    const value = sound.message({on: node('tabletop-ambience-on').checked, volume: Number(node('tabletop-ambience-volume').value) / 100, ...mixed});
+    hearing = node('tabletop-ambience-monitor').checked;
+    hearAmbience(value);
+    drawAmbience();
+    const key = JSON.stringify([scene, map, data.floor, value]);
+    // Nothing to tell a table that has never had any ambience.
+    if (key === ambienceSent || (!value.on && !data.display?.ambience)) return;
+    clearTimeout(ambienceTimer);
+    ambienceTimer = setTimeout(async () => {
+      if (!data || busy || loading) {ambienceTimer = setTimeout(sendAmbience, 400); return;}
+      try {
+        const answer = await json(base(), {action: 'ambience', document: map, floor: data.floor, ambience: value});
+        data.display = answer.display; ambienceSent = key; announceDisplay('ambience');
+      } catch (error) {status(error.message);}
+    }, 300);
+  }
+  /* A scene opened (or its campaign changed): read what it sounds like. A
+     table whose ambience the players already hear keeps it going. */
+  async function readAmbience(version) {
+    if (player || !data) return;
+    const playing = data.display?.ambience;
+    if (playing?.on && !node('tabletop-ambience-on').checked) {
+      node('tabletop-ambience-on').checked = true;
+      node('tabletop-ambience-volume').value = Math.round(playing.volume * 100);
+    }
+    try {
+      const reading = await json(base() + '/ambience' + suffix());
+      if (version !== epoch) return;
+      ambienceReading = reading;
+    } catch (_) {ambienceReading = null;}
+    sendAmbience();
   }
   /* What the desk is looking at, as the centre and the share of the sheet's
      width it shows, and the same place brought into another window's view. */
@@ -636,6 +763,7 @@
     if (drag) guide();
     if (!player) controls();
     if (!player) drawInvite();
+    if (!player && !node('tabletop-ambience').hidden) drawAmbience();
     updateTitle(); status(statusMessage.key, statusMessage.values);
   });
   async function render(version, reset = false) {
@@ -798,7 +926,7 @@
       choices(node('tabletop-document'), results[2].documents, map);
       if (!sceneRows.some(row => row.id === scene)) {sceneRows.push(context.scene); choices(node('tabletop-scene'), sceneRows, scene, 'Choose a saved scene');}
       node('tabletop-scene').value = scene; node('tabletop-floor').value = floor;
-      sync(); relatedContext(); await render(version, true); announceDisplay(); followInvite();
+      sync(); relatedContext(); await render(version, true); announceDisplay(); followInvite(); readAmbience(version);
       status('Table ready. Changes save as you finish each action.');
       const url = new URL(location.href); url.searchParams.set('scene', scene); url.searchParams.set('document', map); url.searchParams.set('floor', floor); url.searchParams.set('channel', channel);
       url.searchParams.delete('campaign'); history.replaceState(null, '', url);
@@ -956,7 +1084,10 @@
       pollTimer = setTimeout(poll, pollAgain ? 0 : 1500); pollAgain = false;
     }
   }
-  window.CartoVoxTabletopSession = Object.freeze({async flush() {
+  window.CartoVoxTabletopSession = Object.freeze({
+    // The sound graph this window plays the ambience on, or null before any.
+    ambience: () => ambienceEngine?.graph() || null,
+    async flush() {
     if (player) return true;
     const deadline = performance.now() + 8000;
     while (busy || loading) {
@@ -976,6 +1107,11 @@
     if (await window.CartoVoxTabletopSession.flush()) window.CartoVoxPage.go(link.href);
     else status('Save or cancel the open edits before following this link.');
   }, true);
+  node('tabletop-hear').addEventListener('click', () => {
+    hearing = !hearing;
+    node('tabletop-hear').setAttribute('aria-pressed', String(hearing));
+    hearAmbience(ambiencePlayed);
+  });
   if (player) {
     document.body.classList.add('tabletop-player');
     ['tabletop-gm-head', 'tabletop-tools', 'tabletop-inspector', 'tabletop-controls-toggle', 'tabletop-invite'].forEach(id => {node(id).hidden = true;});
@@ -984,6 +1120,20 @@
     poll(); return;
   }
   node('tabletop-controls-toggle').addEventListener('click', () => showInspector(node('tabletop-inspector').hidden));
+  function showAmbience(show) {
+    node('tabletop-ambience').hidden = !show;
+    node('tabletop-ambience-open').setAttribute('aria-expanded', String(show));
+    if (show) {drawAmbience(); node('tabletop-ambience-on').focus();} else node('tabletop-ambience-open').focus();
+  }
+  node('tabletop-ambience-open').addEventListener('click', () => showAmbience(node('tabletop-ambience').hidden));
+  node('tabletop-ambience-close').addEventListener('click', () => showAmbience(false));
+  node('tabletop-ambience').addEventListener('keydown', event => {if (event.key === 'Escape') showAmbience(false);});
+  node('tabletop-ambience').addEventListener('change', event => {
+    const layer = event.target.dataset?.ambienceLayer;
+    if (layer) ambienceOverrides = {...ambienceOverrides, [layer]: event.target.value};
+    sendAmbience();
+  });
+  node('tabletop-ambience-volume').addEventListener('input', sendAmbience);
   document.querySelectorAll('[data-tab]').forEach(el => el.addEventListener('click', () => tab(el.dataset.tab)));
   document.querySelectorAll('[data-tool]').forEach(el => el.addEventListener('click', () => {
     tool = el.dataset.tool; drag = null; guide(); node('tabletop-measure').textContent = '';
@@ -1087,7 +1237,7 @@
   }
   node('tabletop-notes-save').addEventListener('click', saveNotes);
   node('tabletop-notes-cancel').addEventListener('click', () => {notesDirty = false; node('tabletop-notes').value = data.state.notes; controls(); status('Note edits cancelled.');});
-  node('tabletop-campaign').addEventListener('change', async () => {if (await change({action: 'options', campaign: node('tabletop-campaign').value}, t('Campaign linked to this table.'))) sourceChoices();});
+  node('tabletop-campaign').addEventListener('change', async () => {if (await change({action: 'options', campaign: node('tabletop-campaign').value}, t('Campaign linked to this table.'))) {sourceChoices(); readAmbience(epoch);}});
   node('tabletop-add-source').addEventListener('click', () => {
     const value = node('tabletop-source').value, campaign = context.campaigns.find(row => row.id === node('tabletop-campaign').value);
     if (value.startsWith('character:')) {

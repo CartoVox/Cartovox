@@ -2767,6 +2767,8 @@
     "name:input:remember-tabs|occurrence:2": "input",
     "name:input:settings-downloads-mode|occurrence:1": "input",
     "name:input:settings-downloads-mode|occurrence:2": "input",
+    "name:input:sounds|occurrence:1": "input",
+    "name:input:sounds|occurrence:2": "input",
     "name:input:startup|occurrence:1": "input",
     "name:input:startup|occurrence:2": "input",
     "name:input:startup|occurrence:3": "input",

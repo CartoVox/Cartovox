@@ -86,7 +86,7 @@
 </script>
 <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="design-system.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="tabletop.css">
 <script src="embedded-page.js" defer></script><script src="tabletop-launch.js" defer></script><script src="scene-fog-paint.js" defer></script>
-<script src="app-settings.js" defer></script><script src="interface-language.js" defer></script><script src="shared-helpers.js" defer></script><script src="tabletop-marks.js" defer></script><script src="invite-grants.js" defer></script><script src="tabletop.js" defer></script>
+<script src="app-settings.js" defer></script><script src="interface-language.js" defer></script><script src="shared-helpers.js" defer></script><script src="tabletop-marks.js" defer></script><script src="invite-grants.js" defer></script><script src="tabletop-ambience.js" defer></script><script src="tabletop.js" defer></script>
 </head><body class="tabletop-page">
 <header class="tabletop-head" id="tabletop-gm-head">
   <div class="tabletop-brand"><span class="eyebrow" data-i18n="CartoVox · at the table">CartoVox · at the table</span><h1 data-i18n="Tabletop">Tabletop</h1></div>
@@ -134,7 +134,7 @@
       <div id="tabletop-sheet" hidden><img id="tabletop-map" alt="Saved encounter map" data-i18n-attrs="alt" draggable="false"><canvas id="tabletop-templates" aria-hidden="true"></canvas><canvas id="tabletop-drawings" aria-hidden="true"></canvas><canvas id="tabletop-fog" aria-hidden="true"></canvas><div id="tabletop-pins"></div><div id="tabletop-tokens"></div><div id="tabletop-pings" aria-hidden="true"></div><div id="tabletop-door-markers"></div><canvas id="tabletop-guide" aria-hidden="true"></canvas></div>
       <div id="tabletop-empty"><h2 data-i18n="Bring your world to the table">Bring your world to the table</h2><p data-i18n="Choose a saved scene above. Interiors, caves, settlement plans and imported maps are ready to play.">Choose a saved scene above. Interiors, caves, settlement plans and imported maps are ready to play.</p><button type="button" id="tabletop-battle-map" class="btn btn-primary" hidden title="Lays out the ground where the campaign's party stands, in the season on its clock: trees, rock, water and a town's houses" data-i18n="Make a battle map here" data-i18n-attrs="title">Make a battle map here</button><a class="btn btn-secondary" href="/scene-studio.html" data-i18n="Create or import a scene">Create or import a scene</a></div>
     </div>
-    <footer class="tabletop-map-foot"><span id="tabletop-scale" data-i18n="No map open">No map open</span><span id="tabletop-measure" role="status"></span><button id="tabletop-fullscreen" class="btn btn-ghost" data-i18n="Fullscreen">Fullscreen</button></footer>
+    <footer class="tabletop-map-foot"><span id="tabletop-scale" data-i18n="No map open">No map open</span><span id="tabletop-measure" role="status"></span><button type="button" id="tabletop-ambience-open" class="btn btn-ghost" aria-expanded="false" aria-controls="tabletop-ambience" data-i18n="Ambience">Ambience</button><button type="button" id="tabletop-hear" class="btn btn-ghost" aria-pressed="false" hidden data-i18n="Hear the ambience">Hear the ambience</button><button id="tabletop-fullscreen" class="btn btn-ghost" data-i18n="Fullscreen">Fullscreen</button></footer>
   </section>
   <aside id="tabletop-inspector" aria-label="Game master controls" data-i18n-attrs="aria-label">
     <nav class="tabletop-tabs" aria-label="Table controls" data-i18n-attrs="aria-label"><button data-tab="tokens" aria-pressed="true" data-i18n="Tokens">Tokens</button><button data-tab="turns" aria-pressed="false" data-i18n="Turns &amp; dice">Turns & dice</button><button data-tab="fog" aria-pressed="false" data-i18n="Vision">Vision</button><button data-tab="context" aria-pressed="false" data-i18n="Connections">Connections</button></nav>
@@ -233,6 +233,22 @@
     </section>
   </aside>
 </main>
+<!-- The table's ambience (tabletop-ambience.js): chosen from the scene's
+     place, map and weather, each layer can be set by hand. -->
+<section id="tabletop-ambience" class="tabletop-invite tabletop-ambience" hidden aria-labelledby="tabletop-ambience-title">
+  <div class="tabletop-invite-head"><h2 id="tabletop-ambience-title" data-i18n="Ambience">Ambience</h2><button type="button" id="tabletop-ambience-close" class="btn btn-ghost" data-panel-close aria-label="Close Ambience" data-i18n-attrs="aria-label">&times;</button></div>
+  <label class="tabletop-check"><input id="tabletop-ambience-on" type="checkbox"> <span data-i18n="Play ambience at the table">Play ambience at the table</span></label>
+  <label class="tabletop-check"><input id="tabletop-ambience-monitor" type="checkbox" checked> <span data-i18n="Hear it at this desk too">Hear it at this desk too</span></label>
+  <label><span data-i18n="Ambience volume">Ambience volume</span><input id="tabletop-ambience-volume" type="range" min="0" max="100" step="1" value="60"></label>
+  <div class="tabletop-fields">
+    <label><span data-i18n="Weather">Weather</span><select id="tabletop-ambience-weather"><option value="auto" data-i18n="The day's weather">The day's weather</option><option value="clear" data-i18n="Clear skies">Clear skies</option><option value="windy" data-i18n="Windy">Windy</option><option value="rain" data-i18n="Light rain">Light rain</option><option value="heavy" data-i18n="Heavy rain">Heavy rain</option><option value="storm" data-i18n="Thunderstorm">Thunderstorm</option><option value="snow" data-i18n="Snow">Snow</option></select></label>
+    <label><span data-i18n="Time of day">Time of day</span><select id="tabletop-ambience-time"><option value="auto" data-i18n="From the scene's lighting">From the scene's lighting</option><option value="day" data-i18n="Day">Day</option><option value="night" data-i18n="Night">Night</option></select></label>
+  </div>
+  <p id="tabletop-ambience-reading" class="side-note" aria-live="polite"></p>
+  <div id="tabletop-ambience-layers" class="tabletop-ambience-layers" role="group" aria-label="Ambience layers" data-i18n-attrs="aria-label"></div>
+  <p class="side-note" data-i18n="Players hear it on the player window and on their own devices once they turn it on there. Only your choices are sent; each device makes the sound itself.">Players hear it on the player window and on their own devices once they turn it on there. Only your choices are sent; each device makes the sound itself.</p>
+  <p id="tabletop-ambience-muted" class="side-note" hidden data-i18n="All sounds are off in Settings, so nothing plays here.">All sounds are off in Settings, so nothing plays here.</p>
+</section>
 <section id="tabletop-invite" class="tabletop-invite" hidden aria-labelledby="tabletop-invite-title">
   <div class="tabletop-invite-head"><h2 id="tabletop-invite-title" data-i18n="Invite players">Invite players</h2><button type="button" id="tabletop-invite-close" class="btn btn-ghost" data-panel-close aria-label="Close invite players" data-i18n-attrs="aria-label">&times;</button></div>
   <div id="tabletop-invite-start">

@@ -85,7 +85,7 @@
   }());
 </script>
 <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="design-system.css"><link rel="stylesheet" href="tabletop.css"><link rel="stylesheet" href="table-player.css">
-<script src="tabletop-marks.js" defer></script><script src="table-player.js" defer></script>
+<script src="tabletop-marks.js" defer></script><script src="tabletop-ambience.js" defer></script><script src="table-player.js" defer></script>
 </head><body class="tabletop-page tabletop-player table-player">
 <main id="table-join" class="table-player-card" hidden>
   <span class="eyebrow" data-i18n="CartoVox · at the table">CartoVox · at the table</span>
@@ -118,6 +118,7 @@
       <button type="button" id="table-zoom-out" class="btn btn-ghost" aria-label="Zoom out" data-i18n-attrs="aria-label">−</button>
       <button type="button" id="table-fit" class="btn btn-ghost" data-i18n="Fit map">Fit map</button>
       <button type="button" id="table-zoom-in" class="btn btn-ghost" aria-label="Zoom in" data-i18n-attrs="aria-label">+</button>
+      <button type="button" id="table-hear" class="btn btn-secondary" aria-pressed="false" hidden data-i18n="Hear the ambience">Hear the ambience</button>
     </div>
     <form id="table-note-form" class="table-player-note-form" hidden>
       <label data-i18n="Note title">Note title<input id="table-note-title" maxlength="80" required></label>

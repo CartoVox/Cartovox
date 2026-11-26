@@ -381,7 +381,8 @@ class Invitation:
         if table['display']['hold']:
             # The game master is holding the screen: the players get the
             # hold and nothing of the table until it is released.
-            return dict(hold=table['display']['hold'], moves=self.moves,
+            # The table's ambience plays on under a held screen.
+            return dict(hold=table['display']['hold'], ambience=table['display']['ambience'], moves=self.moves,
                         you=self.you(row, None, False),
                         players=[dict(name=p['name'], color=p['color']) for p in self.roster()])
         picture = hashlib.sha256(picture_key(table).encode()).hexdigest()[:24]

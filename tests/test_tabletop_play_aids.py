@@ -192,7 +192,7 @@ def test_a_held_screen_and_the_shown_place_survive_a_restart(library, monkeypatc
     monkeypatch.setattr(table, '_DISPLAY', {})
     monkeypatch.setattr(table, '_HOLD_PICTURES', {})
     monkeypatch.setattr(table, '_DISPLAY_READ', set())
-    assert table.read(identifier, player=True)['display'] == dict(view=view, hold=held)
+    assert table.read(identifier, player=True)['display'] == dict(view=view, hold=held, ambience=None)
     assert table.hold_picture(identifier, 'composition', None) == (picture.getvalue(), 'image/png')
     # It is kept beside the table, never as a table edit.
     assert table.read(identifier)['revision'] == revision
@@ -201,7 +201,7 @@ def test_a_held_screen_and_the_shown_place_survive_a_restart(library, monkeypatc
     assert not (folder / table.HOLD_FOLDER).exists()
     monkeypatch.setattr(table, '_DISPLAY', {})
     monkeypatch.setattr(table, '_DISPLAY_READ', set())
-    assert table.read(identifier, player=True)['display'] == dict(view=view, hold=None)
+    assert table.read(identifier, player=True)['display'] == dict(view=view, hold=None, ambience=None)
 
 
 def test_a_picture_kept_inline_in_the_display_file_moves_beside_it(library, monkeypatch):

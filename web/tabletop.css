@@ -221,3 +221,11 @@
 #tabletop-player-note h2 { margin: 0 0 var(--space-1); font-size: var(--text-lg); overflow-wrap: anywhere; }
 #tabletop-player-note p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--text-base); }
 }
+/* The Ambience panel (tabletop-ambience.js): the invite's popover on the
+   other side, with a row per sound layer and its level. */
+.tabletop-ambience { left: auto; right: var(--space-5); }
+.tabletop-ambience > label:not(.tabletop-check) { display: grid; gap: var(--space-1); margin: var(--space-2) 0; }
+.tabletop-ambience-layers { display: grid; gap: var(--space-2); margin: var(--space-3) 0; }
+.tabletop-ambience-layers label { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(calc(var(--space-5) * 2), auto); align-items: center; gap: var(--space-2); font-size: var(--text-base); color: var(--ink-2); }
+.tabletop-ambience-layers label.is-chosen { color: var(--ink); }
+.tabletop-ambience-layers small { color: var(--ink-3); font-size: var(--text-sm); text-align: right; }

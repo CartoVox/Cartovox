@@ -412,6 +412,7 @@
     "GET /api/scenes/{scene_id}/room-key/export": {"service": "world.scene_projects", "side_effect": "read-only"},
     "GET /api/scenes/{scene_id}/settlement-source": {"service": "world.scene_projects", "side_effect": "read-only"},
     "GET /api/scenes/{scene_id}/tabletop": {"service": "world.scene_projects", "side_effect": "read-only"},
+    "GET /api/scenes/{scene_id}/tabletop/ambience": {"service": "world.scene_projects", "side_effect": "read-only"},
     "GET /api/scenes/{scene_id}/tabletop/context": {"service": "world.scene_projects", "side_effect": "read-only"},
     "GET /api/scenes/{scene_id}/tabletop/hold-picture": {"service": "world.scene_projects", "side_effect": "read-only"},
     "GET /api/scenes/{scene_id}/tabletop/invite": {"service": "world.scene_projects", "side_effect": "read-only"},

@@ -31187,3 +31187,42 @@ Cleared hex {hex}.	Hex {hex} geleert.	Hexagone {hex} effacé.	Hexágono {hex} li
 Undid last change to hex {hex}.	Letzte Änderung an Hex {hex} rückgängig gemacht.	Dernière modification de l’hexagone {hex} annulée.	Se deshizo el último cambio del hexágono {hex}.	Última alteração ao hexágono {hex} anulada.	Cofnięto ostatnią zmianę w heksie {hex}.
 Stamped hex {hex}.	Hex {hex} gestempelt.	Hexagone {hex} tamponné.	Hexágono {hex} estampado.	Hexágono {hex} carimbado.	Ostemplowano heks {hex}.
 Selected hex {hex}.	Hex {hex} ausgewählt.	Hexagone {hex} sélectionné.	Hexágono {hex} seleccionado.	Hexágono {hex} selecionado.	Zaznaczono heks {hex}.
+Ambience	Klangkulisse	Ambiance	Ambiente	Ambiente	Tło dźwiękowe
+Hear the ambience	Klangkulisse hören	Écouter l’ambiance	Escuchar el ambiente	Ouvir o ambiente	Słuchaj tła dźwiękowego
+Close Ambience	Klangkulisse schließen	Fermer l’ambiance	Cerrar el ambiente	Fechar o ambiente	Zamknij tło dźwiękowe
+Play ambience at the table	Klangkulisse am Tisch abspielen	Jouer l’ambiance à la table	Reproducir el ambiente en la mesa	Tocar o ambiente na mesa	Odtwarzaj tło dźwiękowe przy stole
+Hear it at this desk too	Auch an diesem Pult hören	L’entendre aussi à ce poste	Escucharlo también en este puesto	Ouvir também nesta mesa de mestre	Słuchaj też przy tym pulpicie
+Ambience volume	Lautstärke der Klangkulisse	Volume de l’ambiance	Volumen del ambiente	Volume do ambiente	Głośność tła dźwiękowego
+The day's weather	Das Wetter des Tages	La météo du jour	El tiempo del día	O tempo do dia	Pogoda tego dnia
+Windy	Windig	Venteux	Ventoso	Ventoso	Wietrznie
+Light rain	Leichter Regen	Pluie légère	Lluvia ligera	Chuva fraca	Lekki deszcz
+Heavy rain	Starker Regen	Forte pluie	Lluvia intensa	Chuva forte	Ulewa
+Thunderstorm	Gewitter	Orage	Tormenta eléctrica	Trovoada	Burza z piorunami
+From the scene's lighting	Aus der Beleuchtung der Szene	D’après l’éclairage de la scène	Según la iluminación de la escena	Pela iluminação da cena	Według oświetlenia sceny
+Ambience layers	Ebenen der Klangkulisse	Couches de l’ambiance	Capas del ambiente	Camadas do ambiente	Warstwy tła dźwiękowego
+Players hear it on the player window and on their own devices once they turn it on there. Only your choices are sent; each device makes the sound itself.	Die Spieler hören sie im Spielerfenster und auf ihren eigenen Geräten, sobald sie sie dort einschalten. Gesendet werden nur deine Einstellungen; jedes Gerät erzeugt den Klang selbst.	Les joueurs l’entendent dans la fenêtre des joueurs et sur leurs propres appareils dès qu’ils l’y activent. Seuls vos choix sont envoyés ; chaque appareil produit le son lui-même.	Los jugadores lo oyen en la ventana de jugadores y en sus propios dispositivos en cuanto lo activan allí. Solo se envían tus elecciones; cada dispositivo genera el sonido por sí mismo.	Os jogadores ouvem-no na janela dos jogadores e nos próprios dispositivos assim que o ligam lá. Só as suas escolhas são enviadas; cada dispositivo produz o som sozinho.	Gracze słyszą je w oknie graczy i na własnych urządzeniach, gdy je tam włączą. Wysyłane są tylko twoje wybory; każde urządzenie samo tworzy dźwięk.
+All sounds are off in Settings, so nothing plays here.	In den Einstellungen sind alle Klänge aus, daher wird hier nichts abgespielt.	Tous les sons sont désactivés dans les Réglages : rien n’est joué ici.	Todos los sonidos están desactivados en Ajustes, así que aquí no suena nada.	Todos os sons estão desligados nas Definições, por isso nada toca aqui.	Wszystkie dźwięki są wyłączone w Ustawieniach, więc nic tu nie gra.
+Sea surf	Brandung	Ressac	Oleaje	Rebentação	Szum fal
+River or stream	Fluss oder Bach	Rivière ou ruisseau	Río o arroyo	Rio ou riacho	Rzeka lub strumień
+Birds and insects by day	Vögel und Insekten am Tag	Oiseaux et insectes le jour	Aves e insectos de día	Aves e insetos de dia	Ptaki i owady za dnia
+Crickets and owls by night	Grillen und Eulen in der Nacht	Grillons et chouettes la nuit	Grillos y búhos de noche	Grilos e corujas à noite	Świerszcze i sowy nocą
+Cave drips	Tropfen in der Höhle	Gouttes dans la grotte	Goteo de cueva	Gotejar da caverna	Kapanie w jaskini
+Town murmur and bells	Stadtgemurmel und Glocken	Rumeur de la ville et cloches	Murmullo de la ciudad y campanas	Murmúrio da cidade e sinos	Gwar miasta i dzwony
+Fire crackle	Knisterndes Feuer	Crépitement du feu	Crepitar del fuego	Crepitar do fogo	Trzask ognia
+Faint	Leise	Faible	Suave	Baixo	Cicho
+Loud	Laut	Fort	Alto	Alto	Głośno
+Open a scene to hear its ambience.	Öffne eine Szene, um ihre Klangkulisse zu hören.	Ouvrez une scène pour entendre son ambiance.	Abre una escena para escuchar su ambiente.	Abra uma cena para ouvir o seu ambiente.	Otwórz scenę, aby usłyszeć jej tło dźwiękowe.
+This scene is linked to no place, so its sound comes from the map alone.	Diese Szene ist mit keinem Ort verknüpft, daher kommt ihr Klang allein aus der Karte.	Cette scène n’est liée à aucun lieu : son ambiance vient de la carte seule.	Esta escena no está vinculada a ningún lugar, así que su sonido sale solo del mapa.	Esta cena não está ligada a nenhum lugar, por isso o som vem só do mapa.	Ta scena nie jest powiązana z żadnym miejscem, więc jej dźwięk pochodzi tylko z mapy.
+by a river	an einem Fluss	au bord d’une rivière	junto a un río	junto a um rio	nad rzeką
+under the ground	unter der Erde	sous terre	bajo tierra	debaixo da terra	pod ziemią
+a fire burning	ein brennendes Feuer	un feu qui brûle	un fuego encendido	uma fogueira acesa	płonący ogień
+dark lighting	dunkle Beleuchtung	un éclairage sombre	iluminación oscura	iluminação escura	ciemne oświetlenie
+The map: {things}.	Die Karte: {things}.	La carte : {things}.	El mapa: {things}.	O mapa: {things}.	Mapa: {things}.
+The day's weather: {condition}, {wind}.	Das Wetter des Tages: {condition}, {wind}.	La météo du jour : {condition}, {wind}.	El tiempo del día: {condition}, {wind}.	O tempo do dia: {condition}, {wind}.	Pogoda tego dnia: {condition}, {wind}.
+Read on {campaign}'s clock.	Gelesen an der Uhr von {campaign}.	Lue à l’horloge de {campaign}.	Leído en el reloj de {campaign}.	Lido no relógio de {campaign}.	Odczytane według zegara kampanii {campaign}.
+Read on the year's first day; link a campaign to follow its clock.	Gelesen am ersten Tag des Jahres; verknüpfe eine Kampagne, um ihrer Uhr zu folgen.	Lue au premier jour de l’année ; liez une campagne pour suivre son horloge.	Leído el primer día del año; vincula una campaña para seguir su reloj.	Lido no primeiro dia do ano; ligue uma campanha para seguir o seu relógio.	Odczytane pierwszego dnia roku; powiąż kampanię, aby podążać za jej zegarem.
+This world has no weather year to read; choose the weather above.	Diese Welt hat kein Wetterjahr zum Lesen; wähle das Wetter oben.	Ce monde n’a pas d’année météo à lire ; choisissez la météo ci-dessus.	Este mundo no tiene año meteorológico que leer; elige el tiempo arriba.	Este mundo não tem ano meteorológico para ler; escolha o tempo acima.	Ten świat nie ma roku pogodowego do odczytu; wybierz pogodę powyżej.
+{percent}%	{percent} %	{percent} %	{percent} %	{percent} %	{percent}%
+silent	still	silencieux	en silencio	em silêncio	cisza
+All sounds	Alle Klänge	Tous les sons	Todos los sonidos	Todos os sons	Wszystkie dźwięki
+Off silences everything CartoVox plays: the title screen and the tabletop's ambience.	Aus bringt alles zum Schweigen, was CartoVox abspielt: den Titelbildschirm und die Klangkulisse des Spieltischs.	Désactivé fait taire tout ce que CartoVox joue : l’écran titre et l’ambiance de la table.	Desactivado silencia todo lo que reproduce CartoVox: la pantalla de título y el ambiente de la mesa.	Desligado silencia tudo o que o CartoVox toca: o ecrã de título e o ambiente da mesa.	Wyłączenie wycisza wszystko, co gra CartoVox: ekran tytułowy i tło dźwiękowe stołu.

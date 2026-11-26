@@ -604,16 +604,36 @@ def _write_display(folder):
             pictures.rmdir()
 
 
+#: The sound layers of the table's ambience (web/tabletop-ambience.js LAYERS).
+AMBIENCE_LAYERS = ('wind', 'rain', 'surf', 'river', 'birds', 'night', 'cave', 'city', 'fire')
+AMBIENCE_RAIN = ('none', 'light', 'heavy', 'storm')
+
+
+def ambience(value):
+    """The ambience the game master plays, as the players' devices are sent
+    it: on or off, a master volume and each layer's level, all 0-1, with the
+    kind of rain. Sound is never sent, only this; each device makes its own."""
+    if not isinstance(value, dict) or set(value) != {'on', 'volume', 'layers', 'rain'} \
+            or type(value['on']) is not bool or value['rain'] not in AMBIENCE_RAIN \
+            or not isinstance(value['layers'], dict) or set(value['layers']) != set(AMBIENCE_LAYERS):
+        raise ValueError('Invalid tabletop ambience')
+    return dict(on=value['on'], volume=round(_number(value['volume'], 0, 1), 3), rain=value['rain'],
+                layers={name: round(_number(value['layers'][name], 0, 1), 3) for name in AMBIENCE_LAYERS})
+
+
 def display(folder, key):
     """The players' screen as the game master set it: ``view`` (a place to
     look at: its centre and the share of the sheet's width to show, with an
-    identity so the players are moved once) and ``hold`` (a caption and the
-    name of a picture, or None when the screen is not held)."""
+    identity so the players are moved once), ``hold`` (a caption and the
+    name of a picture, or None when the screen is not held) and
+    ``ambience`` (what the table sounds like, or None when it is silent;
+    held in memory only, as the game master's desk sends it again)."""
     with _POINTERS_LOCK:
         _read_display(folder)
         row = _DISPLAY.get((str(folder), key)) or {}
         return dict(view=dict(row['view']) if row.get('view') else None,
-                    hold=dict(row['hold']) if row.get('hold') else None)
+                    hold=dict(row['hold']) if row.get('hold') else None,
+                    ambience=deepcopy(row['ambience']) if row.get('ambience') else None)
 
 
 def hold_picture(identifier, document, floor):
@@ -645,7 +665,8 @@ def _picture(value):
 
 
 def show_display(identifier, command):
-    """Move the players' view to a place, or hold or release their screen."""
+    """Move the players' view to a place, hold or release their screen, or
+    set the ambience their devices play."""
     folder = scenes.resolve(identifier); scenes.metadata(folder)
     _, key, _ = _map(folder, read_folder(folder), command.get('document', 'composition'), command.get('floor'))
     where = (str(folder), key)
@@ -655,6 +676,8 @@ def show_display(identifier, command):
                     y=round(_number(command.get('y'), 0, 100), 3), span=round(_number(command.get('span'), 1, 400), 3))
         change = {'view': view}
         picture = None
+    elif action == 'ambience':
+        change, picture = {'ambience': ambience(command.get('ambience'))}, None
     elif action == 'hold':
         caption = _text(command.get('caption') or '', 200).strip()
         picture = _picture(command['picture']) if command.get('picture') else None
@@ -667,7 +690,8 @@ def show_display(identifier, command):
         if 'hold' in change:
             if picture: _HOLD_PICTURES[where] = picture
             else: _HOLD_PICTURES.pop(where, None)
-        _write_display(folder)
+        if 'ambience' not in change:
+            _write_display(folder)
     notify()
     return dict(display=display(folder, key))
 
@@ -1069,7 +1093,7 @@ def save(identifier, command):
         # A pointer is shown, not saved: no revision to match or bump.
         return point(identifier, command.get('document', 'composition'), command.get('floor'),
                      command.get('x'), command.get('y'))
-    if command.get('action') in ('show-here', 'hold', 'release'):
+    if command.get('action') in ('show-here', 'hold', 'release', 'ambience'):
         # Nor is how the players' screen is shown.
         return show_display(identifier, command)
     value = read_folder(folder)

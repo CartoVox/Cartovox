@@ -26,7 +26,7 @@ POST = {'map-documents': world_actions.post_map_document,
         'render-studio/render': jobs.post_render_studio_render}
 SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import'), ('POST', '/api/scenes/import-tree'), ('POST', '/api/scenes/import-atlas'), ('GET', '/api/scenes/targets')]
 SCENE_ROUTES += [(method, '/api/scenes/{scene_id}/' + suffix) for method, suffixes in
-    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'atlas-source', 'fog', 'views', 'thumbnail', 'tabletop', 'tabletop/player', 'tabletop/context', 'tabletop/invite', 'tabletop/npc', 'tabletop/hold-picture', 'ground', 'room-key', 'room-key/export']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'fog', 'views', 'tabletop', 'tabletop/render', 'tabletop/invite', 'tabletop/npc', 'room-key'])] for suffix in suffixes]
+    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'atlas-source', 'fog', 'views', 'thumbnail', 'tabletop', 'tabletop/player', 'tabletop/context', 'tabletop/ambience', 'tabletop/invite', 'tabletop/npc', 'tabletop/hold-picture', 'ground', 'room-key', 'room-key/export']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'fog', 'views', 'tabletop', 'tabletop/render', 'tabletop/invite', 'tabletop/npc', 'room-key'])] for suffix in suffixes]
 
 #: Thumbnails drawn this session, by (scene, map, saved version). A version
 #: never changes once saved, so a picture of it never goes stale.
@@ -134,6 +134,10 @@ def dispatch_scene_route(
                 return JsonResponse(quick_npc.keep(identifier, body))
             if suffix == 'tabletop/context' and method == 'GET':
                 return JsonResponse(tabletop.context(identifier))
+            if suffix == 'tabletop/ambience' and method == 'GET':
+                # What the table's ambience is chosen from: place, map and weather.
+                from world import tabletop_ambience
+                return JsonResponse(tabletop_ambience.read(identifier, document, floor))
             if suffix in ('tabletop', 'tabletop/player') and method == 'GET':
                 return JsonResponse(tabletop.read(identifier, document, player=suffix.endswith('/player'), floor=floor))
             if suffix == 'tabletop' and method == 'POST':
