@@ -3485,6 +3485,20 @@ LABEL_WORDS = {
 
 LABEL_OVERRIDES = {
     "story_seed": "Story seed",
+    # The rings and the second star, by the Star & orbit panel's own names
+    # (web/celestial-settings.js) where they read alone.
+    "rings_enabled": "Planetary rings",
+    "ring_inner_radii": "Ring inner edge",
+    "ring_outer_radii": "Ring outer edge",
+    "ring_optical_depth": "Ring thickness to light",
+    "ring_tilt_deg": "Ring tilt",
+    "ring_colour": "Ring colour",
+    "star_system": "Star system",
+    "companion_mass_solar": "Second star mass",
+    "companion_luminosity_solar": "Second star luminosity",
+    "binary_separation_au": "Distance between the two stars",
+    "companion_distance_au": "Companion distance",
+    "companion_longitude_deg": "Companion position along the ecliptic",
     # A tester looked for "global temperature" and found only a greenhouse.
     "atmospheric_greenhouse_c": "Global temperature (greenhouse)",
     "rotation_direction": "Spin direction",
