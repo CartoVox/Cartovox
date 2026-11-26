@@ -380,6 +380,19 @@ def hold_folds(inputs: Dict[str, Any], edits: Sequence[Mapping[str, Any]]
     return marked
 
 
+def kept_lakes_reaching(edits: Sequence[Mapping[str, Any]], frame, window,
+                        radius_km: float) -> List[Dict[str, Any]]:
+    """The edits laid on a tile's window that keep a lake's bowl
+    (world/craters.py ``keeps_lake``), for its water pass."""
+    from .continent_sculpt import reaching
+    from .craters import keeps_lake
+    lakes = [op for op in edits if keeps_lake(op)]
+    if not lakes:
+        return []
+    return reaching(lakes, frame, window.row0, window.row1, window.col0, window.col1,
+                    radius_km)
+
+
 def continent_seed(world_seed: int, number: int) -> int:
     """The continent's own noise stream: the world's seed and its number."""
     return (int(world_seed) * 0x9E3779B1 + int(number) * 0x85EBCA77 + 0xC2B2AE3D) % (2 ** 63)
@@ -449,6 +462,12 @@ def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
         if mode == "build" and inputs.get("crisp_edges"):
             # A crisp island's edge is the tile's coast (world/crisp_coasts.py).
             out[-1]["crisp_edges"] = inputs["crisp_edges"]
+        if mode == "water" and edits:
+            # The stamped lakes whose bowls the tile's ground holds hold
+            # their water as well (world/craters.py ``kept_on``).
+            kept_lakes = kept_lakes_reaching(edits, frame, window, float(grid.radius_km))
+            if kept_lakes:
+                out[-1]["kept_lakes"] = kept_lakes
         if mode != "surface":
             # Its rivers are held along the World map's drawn courses.
             courses = courses_near(inputs.get("courses"), crop.row0, crop.row1, crop.col0,
@@ -567,11 +586,15 @@ def _run_water(task, window, crop, owned, cfg, started, timings) -> Dict[str, An
     ground = assemble(window, crop, water["archives"])
     release_freed_blocks()
     timings["assemble"] = round(time.perf_counter() - clock, 4)
+    kept = None
+    if task.get("kept_lakes"):
+        from .craters import kept_on
+        kept = kept_on(task["kept_lakes"], window.lat, window.lon, crop.radius_km)
     result = tile_water(window, crop, ground, cfg, seed=water["world_seed"],
                         corridor_seed=task["seed"],
                         order_fit=water["order_fit"], deltas=water["deltas"],
                         weights=task["season_weights"], samples=task["season_samples"],
-                        timings=timings)
+                        timings=timings, kept=kept)
     if task.get("drawing"):
         # A region's drawn rivers run where the author drew them.
         from .region_drawing import tile_rivers
@@ -1005,7 +1028,8 @@ def generate(world_dir: str, number: int, *, progress: Optional[Callable[[float,
     water_started = time.perf_counter()
     reads = neighbours(cf)
     water_tasks = {task["tile"]["id"]: task
-                   for task in _tasks(world_dir, number, cf, inputs, scales, "water", cf.tiles)}
+                   for task in _tasks(world_dir, number, cf, inputs, scales, "water", cf.tiles,
+                                      edits=edits)}
     water_keys = {tile_id: task_key(task, {other: tiles_by_id[other].get("digest")
                                            for other in reads[tile_id]})
                   for tile_id, task in water_tasks.items()}

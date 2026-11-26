@@ -658,7 +658,7 @@ def open_water_mm(cfg, window: TileWindow, crop: WorldCrop, ground, cells: np.nd
 
 
 def hollow_lakes(z, land, filled, receiver, discharge, drainage, cfg, window, crop, ground, *,
-                 weights, samples, seconds_year):
+                 weights, samples, seconds_year, kept=None):
     """Fill-spill-merge lakes in the fine ground's hollows.
 
     A hollow is ground the priority flood filled: one per spill level, so
@@ -676,6 +676,13 @@ def hollow_lakes(z, land, filled, receiver, discharge, drainage, cfg, window, cr
     hollow its sediment fills is a flat, not a lake, and one it half fills is
     a shallower lake on a sediment floor. The ground keeps its heights (the
     world's means); the lake's depth is read above the sediment.
+
+    A hollow whose floor lies in ``kept`` (a stamped lake's bowl, held as
+    laid: world/craters.py ``kept_on``) is a basin however small, as the
+    author placed it; its rim is held, so one that overflows stands at its
+    sill, and no sediment fills it: the world's lake model keeps such a
+    lake so (world/craters.py ``kept_ground``). Its water still follows the
+    climate.
 
     Returns the lake mask, each lake cell's level, lake records and the loss
     each lake takes from the water passing its outflow, m3/s.
@@ -733,7 +740,8 @@ def hollow_lakes(z, land, filled, receiver, discharge, drainage, cfg, window, cr
         heights = zf[cells]
         sill = float(filled.ravel()[cells[0]])
         floor = float(heights[0])
-        if not _preserved(cfg, cells.size * area_km2, sill - floor, world_km):
+        placed = kept is not None and bool(kept.flat[cells[0]])
+        if not placed and not _preserved(cfg, cells.size * area_km2, sill - floor, world_km):
             continue
         own = member[cells[0]]
         leaving = cells[(target[cells] < 0) | (member[np.maximum(target[cells], 0)] != own)]
@@ -752,7 +760,7 @@ def hollow_lakes(z, land, filled, receiver, discharge, drainage, cfg, window, cr
         covered_count = cells.size
         if full_loss <= inflow:
             outflow = (inflow - full_loss) / seconds_year
-            level = max(sill - lowering_m(outflow), floor + RESIDUAL_DEPTH_M)
+            level = sill if placed else max(sill - lowering_m(outflow), floor + RESIDUAL_DEPTH_M)
             level = min(level, sill)
             regime = "open"
         else:
@@ -774,7 +782,7 @@ def hollow_lakes(z, land, filled, receiver, discharge, drainage, cfg, window, cr
                                    max(float(relief_top[cells[0]]) - floor, 0.0) / 1000.0,
                                    float(np.mean(temperature[covered])), sediment_scale)
         trapped = trap_efficiency(volume / max(inflow, 1e-9))
-        infill = load * 1e6 * BASIN_AGE_YR * trapped / BULK_DENSITY_T_M3
+        infill = 0.0 if placed else load * 1e6 * BASIN_AGE_YR * trapped / BULK_DENSITY_T_M3
         if infill >= volume:
             continue
         sediment = _fill_level(bed, infill / (area_km2 * 1e6))
@@ -1092,9 +1100,13 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
                seed: int, corridor_seed: int, order_fit: Sequence[float],
                deltas: Sequence[Mapping[str, float]], weights: Sequence[float],
                samples: Mapping[str, Mapping[str, Any]],
-               timings: Optional[Dict[str, float]] = None) -> Dict[str, np.ndarray]:
+               timings: Optional[Dict[str, float]] = None,
+               kept: Optional[np.ndarray] = None) -> Dict[str, np.ndarray]:
     """The water of one tile's window on the stored ground (:func:`assemble`).
-    Pure: reads ``crop`` and ``ground``, returns arrays."""
+    Pure: reads ``crop`` and ``ground``, returns arrays. ``kept`` (None, or a
+    mask) is the bowls and rims of the stamped lakes laid on the tile
+    (world/craters.py ``kept_on``): their lakes are held by
+    :func:`hollow_lakes`, and no channel is cut into them."""
     import time
     from . import downscale as ds
     from .allocator import release_freed_blocks
@@ -1287,7 +1299,7 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
         filled = np.minimum(filled, priority_flood(natural_z, flowing, seeds)[0])
     hollow, hollow_level, records = hollow_lakes(
         z, flowing & ~paved, filled, receiver, flows["discharge_mean_m3s"], drainage, cfg, window, crop,
-        ground, weights=weights, samples=samples, seconds_year=seconds_year)
+        ground, weights=weights, samples=samples, seconds_year=seconds_year, kept=kept)
     # What each lake loses leaves the water passing its outflow and every
     # cell below it; the seasons lose in proportion to their flow.
     target = receiver.ravel()
@@ -1362,8 +1374,12 @@ def tile_water(window: TileWindow, crop: WorldCrop, ground: Mapping[str, np.ndar
     water_level = np.where(lake_w, lake_level, np.where(hollow, hollow_level, np.nan))
     water_level = np.where(land, water_level, sea_level)
     sill = outlet_sills(window, crop, z, land, lake_w, lake_level, lake_ids)
-    z = carve_channels(z, rivers, receiver, np.where(rivers, bank_depth, 0.0), water_level,
-                       window, crop, land & ~lake & ~paved, sill=sill)
+    cut, spread = rivers, land & ~lake & ~paved
+    if kept is not None:
+        # A stamped lake's bowl and rim are held as laid.
+        cut, spread = rivers & ~kept, spread & ~kept
+    z = carve_channels(z, cut, receiver, np.where(cut, bank_depth, 0.0), water_level,
+                       window, crop, spread, sill=sill)
     flat_z = z.ravel()
     down = np.maximum(receiver.ravel(), 0)
     dr, dc = np.divmod(down, shape[1])

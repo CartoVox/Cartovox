@@ -1540,6 +1540,15 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
                 moved = moved_shore_means(coarse_z, coarse_land, shore, factor, sea_level,
                                           SHORE_MARGIN_M)
         z = guard(z)
+    # A stamped crater lake, cenote or maar (or a crater that keeps its lake)
+    # keeps its bowl and rim as laid, as the world's rebuild keeps them
+    # (world/craters.py ``kept_ground``): the rivers' corridors, the erosion
+    # and the coast forms leave them be, so the rain fills the bowl here as
+    # it does on the World map.
+    bowl = None
+    if edits:
+        from .craters import kept_on
+        bowl = kept_on(edits, window.lat, window.lon, crop.radius_km)
     lap("terrain")
 
     # -- rivers: the world's courses as corridors, its outlets and inflows --
@@ -1548,6 +1557,8 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     burn = corridor_depth(shape, boundary["segments"], factor, detail_amplitude, None,
                           warp_noise=(noise(WARP_ROW_SALT, 3), noise(WARP_COL_SALT, 3)),
                           fixed=boundary.get("fixed", ()))
+    if bowl is not None:
+        burn = np.where(bowl, 0.0, burn)
     z = np.where(z > sea_level, np.maximum(z - burn, sea_level + SHORE_MARGIN_M), z)
     exits = boundary["exits"].copy()
     if boundary["sinks"]:
@@ -1586,6 +1597,8 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
             power = np.sqrt(np.maximum(drainage, 0.0)) * slope
             cut = np.minimum(power / peak, ds.INCISION_CEILING) * relief_m * EROSION_STRENGTH \
                 / EROSION_PASSES
+            if bowl is not None:
+                cut = np.where(bowl, 0.0, cut)
             z = np.where(land & (z > sea_level),
                          np.maximum(z - cut, sea_level + SHORE_MARGIN_M), z)
     lap("erosion")
@@ -1596,6 +1609,8 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
         _filled, coast_receiver, _order, coast_drainage = _route(
             z, land, exits & land, steps, sea_level, area, boundary["inflow_area"], floor)
         protected = held.copy()
+        if bowl is not None:
+            protected |= bowl
         if lifted is not None:
             # The sea builds no barrier, cay or lagoon in the step above's
             # cells an island was lifted off: a barrier island moved away

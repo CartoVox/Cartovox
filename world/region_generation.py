@@ -481,6 +481,7 @@ def _nested_tasks(world_dir: str, rid: str, level: str, steps: Sequence[rm.StepF
     their mean over each cell of the step above. ``layout`` says where the
     steps' archives are (the region level's by default)."""
     from .continent_sculpt import reaching
+    from .craters import keeps_lake
     layout = layout or RegionLayout(world_dir, rid, level)
     sf, above = steps[k], steps[k - 1]
     radius_km = float(inputs["grid"].radius_km)
@@ -529,6 +530,12 @@ def _nested_tasks(world_dir: str, rid: str, level: str, steps: Sequence[rm.StepF
         if mode == "build" and inputs.get("crisp_edges"):
             # A crisp island's edge is the tile's coast (world/crisp_coasts.py).
             task["crisp_edges"] = inputs["crisp_edges"]
+        if mode == "water" and edits:
+            # The stamped lakes whose bowls the ground holds hold their water.
+            kept_lakes = [op for op in reaching(edits, sf.frame, b[0], b[1], b[2], b[3],
+                                                radius_km) if keeps_lake(op)]
+            if kept_lakes:
+                task["kept_lakes"] = kept_lakes
         out.append(task)
     return out
 

@@ -264,6 +264,16 @@ def _held_radius_km(operation: Mapping[str, Any]) -> Optional[float]:
     return float(operation["radius_km"]) * share
 
 
+def keeps_lake(operation: Any) -> bool:
+    """Whether an edit holds a lake's bowl and rim (:func:`kept_ground`)."""
+    if not isinstance(operation, Mapping) or not operation.get("enabled", True):
+        return False
+    try:
+        return _held_radius_km(operation) is not None
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 def kept_ground(grid, operations: Sequence[Mapping[str, Any]]) -> Optional[np.ndarray]:
     """The world cells the edits that keep a lake hold: a crater's bowl and
     its rim out to ``KEPT_RADIUS`` rim radii, a stamped lake's bowl and rim;
@@ -289,6 +299,34 @@ def kept_ground(grid, operations: Sequence[Mapping[str, Any]]) -> Optional[np.nd
             col = int((lon + 180.0) / 360.0 * grid.w) % grid.w
             held[row, col] = True
         mask = held if mask is None else mask | held
+    return mask
+
+
+def kept_on(operations: Sequence[Mapping[str, Any]], lat: np.ndarray, lon: np.ndarray,
+            planet_radius_km: float) -> Optional[np.ndarray]:
+    """The cells at ``lat``, ``lon`` (degrees) of a continent or region map's
+    tile the edits laid on it that keep a lake hold, as :func:`kept_ground`
+    holds the world's cells; None when there are none. The tile's erosion,
+    its rivers' corridors and its coast forms leave them as laid
+    (world/continent_terrain.py ``tile_ground``), and its water holds the
+    lake in them as the world's lake model does
+    (world/continent_hydrology.py ``hollow_lakes``)."""
+    from .edit_schema import enabled_operations
+    mask = None
+    for operation in enabled_operations(operations):
+        point = (operation.get("path") or [{}])[0]
+        try:
+            radius = _held_radius_km(operation)
+            if radius is None:
+                continue
+            a, b = math.radians(float(point["lat"])), math.radians(float(point["lon"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        p, q = np.radians(lat), np.radians(lon)
+        cosine = np.sin(p) * math.sin(a) + np.cos(p) * math.cos(a) * np.cos(q - b)
+        held = np.arccos(np.clip(cosine, -1.0, 1.0)) * float(planet_radius_km) <= radius
+        if held.any():
+            mask = held if mask is None else mask | held
     return mask
 
 
