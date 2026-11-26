@@ -186,6 +186,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     "orbit": "orbit",
     # A moon's host: its day, year, tilt, eclipses, light and tide.
     "exomoon": "orbit",
+    # Rings, a second star and the sibling planets' sky.
+    "planetary_system": "orbit",
     "climate": "climate",
     "climate_zones": "climate",
     # The climate solved again on a saved world's kept terrain.
@@ -799,6 +801,10 @@ GATES: Dict[str, Tuple[str, ...]] = {
         "host_mass_jupiter", "host_radius_jupiter", "host_internal_temperature_k",
         "host_obliquity_deg", "exomoon_distance_km", "exomoon_inclination_deg",
         "exomoon_eccentricity", "exomoon_sub_host_lon_deg",
+    ),
+    "rings_enabled": (
+        "ring_inner_radii", "ring_outer_radii", "ring_tilt_deg", "ring_optical_depth",
+        "ring_colour",
     ),
     "glaciation_enabled": (
         "glacial_history_strength", "glacial_max_cooling_c",
@@ -1456,6 +1462,37 @@ DEFINITIONS: Dict[str, str] = {
                                 "there, on the equator, and never on the far "
                                 "side; the near side's eclipses and volcanoes "
                                 "follow it.",
+    "rings_enabled": "Gives the planet rings, as Saturn's. They circle over the "
+                     "equator, and in winter their shadow falls across the "
+                     "hemisphere the sun has left: a band of shorter, dimmer days "
+                     "that cools those latitudes' winters.",
+    "ring_inner_radii": "Where the rings begin, in planet radii from the centre: "
+                        "1 is the ground. Saturn's main rings start at about 1.24.",
+    "ring_outer_radii": "Where the rings end, in planet radii from the centre. "
+                        "Wider rings throw their shadow over more latitudes.",
+    "ring_tilt_deg": "How far the ring plane is tilted from the equator. Real "
+                     "rings settle over the equator (0); a tilted ring is a "
+                     "young one, its shadow moving through other latitudes.",
+    "ring_optical_depth": "How thick the rings are to light. 0.6 lets 55% "
+                          "through when the sun shines straight down on them, "
+                          "less when it shines at a slant, as in winter.",
+    "ring_colour": "The rings' colour on the 3D globe and in the sky.",
+    "star_system": "One star, two close stars the planet circles together, or a "
+                   "far companion. A close pair adds its light and mass to the "
+                   "first star's; a far companion is a bright point in the sky "
+                   "that warms the world only when close.",
+    "companion_mass_solar": "The second star's mass in Suns.",
+    "companion_luminosity_solar": "The second star's luminosity in Suns. Its "
+                                  "light joins the first star's at its distance.",
+    "binary_separation_au": "How far apart the two close stars are, in AU. The "
+                            "planet's orbit must be several times wider, or the "
+                            "pair would throw it out.",
+    "companion_distance_au": "How far the far companion is from the first star, "
+                             "in AU. The planet must orbit well inside a third "
+                             "of it.",
+    "companion_longitude_deg": "Where the far companion stands along the "
+                               "ecliptic, in degrees from the spring equinox: "
+                               "it is up all night when the sun is opposite.",
 
     # --- tectonics ---
     "n_plates": "How many tectonic plates the lithosphere is broken into. Few "
@@ -2726,6 +2763,18 @@ HINTS: Dict[str, str] = {
     "exomoon_inclination_deg": "The moon's orbit tilt to the giant's equator.",
     "exomoon_eccentricity": "Above 0, tidal heat inside and a tide once an orbit.",
     "exomoon_sub_host_lon_deg": "Where the giant hangs in the sky, over the equator.",
+    "rings_enabled": "Rings over the equator; their shadow cools winter latitudes.",
+    "ring_inner_radii": "Inner edge in planet radii; 1 is the ground.",
+    "ring_outer_radii": "Outer edge; wider rings shade more latitudes.",
+    "ring_tilt_deg": "Ring plane's tilt from the equator; real rings sit at 0.",
+    "ring_optical_depth": "Thicker rings dim their winter shadow more.",
+    "ring_colour": "Colour on the globe and in the sky.",
+    "star_system": "One star, a close pair circled together, or a far companion.",
+    "companion_mass_solar": "The second star's mass.",
+    "companion_luminosity_solar": "The second star's light, added at its distance.",
+    "binary_separation_au": "The close pair's distance apart; keep orbits wider.",
+    "companion_distance_au": "The far companion's distance from the first star.",
+    "companion_longitude_deg": "Where along the ecliptic the companion stands.",
     "max_tidal_range_m": "A cap, so funnelling estuaries cannot run away.",
     "target_land_fraction": "Sea level is solved to reach this share of land.",
     "glacial_sea_level_drop_m": "Sea lowered by water held in ice; dries the shelves.",
@@ -3074,6 +3123,8 @@ SEARCH_WORDS: Tuple[Tuple[str, str], ...] = (
     (r"day_length|rotation|illumination|substellar", "day night spin rotation sun"),
     (r"star|solar|irradiance|luminosity|orbital_distance|year_length", "sun star light year orbit"),
     (r"exomoon|host_", "moon gas giant host planet"),
+    (r"ring_|rings_", "rings ring saturn shadow"),
+    (r"star_system|companion_|binary_", "binary two suns second star double twin"),
     (r"atlas|plate_width|plate_max|palette|hillshade|graticule|label|draw_titles|brush",
      "map style look illustrated atlas print labels"),
     (r"terrain_", "import heightmap picture drawn map"),
@@ -3644,6 +3695,18 @@ FIELD_INTRODUCED_VERSION: Dict[str, int] = {
     "grassland_line_share": 48,
     "hot_desert_line_c": 48,
     "mediterranean_summer_c": 48,
+    "rings_enabled": 51,
+    "ring_inner_radii": 51,
+    "ring_outer_radii": 51,
+    "ring_tilt_deg": 51,
+    "ring_optical_depth": 51,
+    "ring_colour": 51,
+    "star_system": 51,
+    "companion_mass_solar": 51,
+    "companion_luminosity_solar": 51,
+    "binary_separation_au": 51,
+    "companion_distance_au": 51,
+    "companion_longitude_deg": 51,
 }
 
 _POOL_SOLVER_RETIRED = ("Read only by the pre-graph lake and salt-pan solver, "

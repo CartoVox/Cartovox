@@ -269,7 +269,11 @@ const workspaceAssets = appActions.composeWorkspaceAssets();
 workspaceAssets.register('world', async () => {
   await workspaceAssets.ready();
   if (!window.mapEditor) window.mapEditor = new MapEditor();
-  if (!window.planetGlobe) window.planetGlobe = new PlanetGlobe('globe-canvas', 'globe-container');
+  if (!window.planetGlobe) {
+    window.planetGlobe = new PlanetGlobe('globe-canvas', 'globe-container');
+    // Rings of a world opened before the planet was made (app-library.js).
+    if (window.cartovoxPendingRings !== undefined) window.planetGlobe.setRings(window.cartovoxPendingRings);
+  }
 });
 
 const dialogsDomain = appActions.composeDialogsDomain();

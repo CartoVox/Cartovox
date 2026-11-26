@@ -115,6 +115,25 @@ class PlanetConfig:
     exomoon_eccentricity: float = 0.0  # >0 flexes the moon: tidal heat, a tide and, close in, volcanoes
     exomoon_sub_host_lon_deg: float = 0.0  # longitude the host hangs over; the near side is centred there
 
+    # Rings and a second star (world/planetary_system.py). Rings lie in the
+    # equatorial plane unless tilted from it, and their shadow cools the
+    # winter hemisphere. A close second star is circled with the first
+    # (circumbinary) and the climate gets both stars' light; a far one
+    # (companion) is a bright point adding its light at its distance. Off
+    # and "single" build every world as before.
+    rings_enabled: bool = False        # rings round the planet; their shadow falls on the winter hemisphere
+    ring_inner_radii: float = 1.5      # inner edge, in planet radii from the centre (Saturn ~1.24)
+    ring_outer_radii: float = 2.4      # outer edge, in planet radii (Saturn's main rings ~2.27)
+    ring_tilt_deg: float = 0.0         # the ring plane's tilt from the equator; 0 = over the equator, as real rings settle
+    ring_optical_depth: float = 0.6    # how thick the rings are to light: 0.6 lets through 55% straight on
+    ring_colour: str = "#d9c9a3"       # the rings' colour on the globe and in the sky
+    star_system: str = "single"        # "circumbinary": the planet circles a close pair; "companion": a far second star
+    companion_mass_solar: float = 0.6  # the second star's mass in Suns
+    companion_luminosity_solar: float = 0.1  # the second star's luminosity in Suns
+    binary_separation_au: float = 0.15  # circumbinary: the two stars' distance apart, AU
+    companion_distance_au: float = 40.0  # companion: the far star's distance from the first, AU
+    companion_longitude_deg: float = 120.0  # companion: where along the ecliptic it stands, degrees from the spring equinox
+
     # A disc world (docs/design/disc-worlds.md): Create's A disc world builds
     # its hidden globe with "disc", which puts the land, the crust and the
     # land fraction on the cap round the north pole the disc is laid flat
@@ -935,6 +954,11 @@ SETTING_CHOICES = {
         ("3:2", "Three spins every two orbits, as Mercury"),
         ("1:1", "Tidally locked: one face to the star"),
     ),
+    "star_system": (
+        ("single", "One star"),
+        ("circumbinary", "Two close stars, circled together"),
+        ("companion", "A far companion star"),
+    ),
     "land_relief": (
         ("generated", "Raised by the simulation"),
         ("flat", "Flat: a low plain to sculpt"),
@@ -1156,6 +1180,17 @@ LIMITS = {
     "exomoon_inclination_deg": (0.0, 90.0),
     "exomoon_eccentricity": (0.0, 0.3),
     "exomoon_sub_host_lon_deg": (-180.0, 180.0),
+    # Rings from just above the ground to a wide debris disc; a pair of
+    # stars from a contact-close pair to a wide one.
+    "ring_inner_radii": (1.02, 20.0),
+    "ring_outer_radii": (1.05, 40.0),
+    "ring_tilt_deg": (0.0, 90.0),
+    "ring_optical_depth": (0.01, 5.0),
+    "companion_mass_solar": (0.08, 50.0),
+    "companion_luminosity_solar": (0.0, 1000.0),
+    "binary_separation_au": (0.005, 10.0),
+    "companion_distance_au": (2.0, 100000.0),
+    "companion_longitude_deg": (0.0, 360.0),
     # 0 leaves nothing to solve a sea level against; 1 leaves no sea.
     "target_land_fraction": (0.02, 1.0),
     "glacial_sea_level_drop_m": (0.0, 300.0),
@@ -1726,7 +1761,12 @@ def apply_dict_overrides(cfg: PlanetConfig, overrides: dict) -> PlanetConfig:
 #:    flat_season_swing, flat_wind_turn_deg and flat_spin_gradient (read
 #:    only by a flat world: every globe and disc as before).
 #: 50 adds world-local species and the ecosystem setting.
-CONFIG_SCHEMA_VERSION = 50
+#: 51 adds rings (rings_enabled, ring_inner_radii, ring_outer_radii,
+#:    ring_tilt_deg, ring_optical_depth, ring_colour) and a second star
+#:    (star_system, companion_mass_solar, companion_luminosity_solar,
+#:    binary_separation_au, companion_distance_au, companion_longitude_deg).
+#:    Off and "single" build every world as before.
+CONFIG_SCHEMA_VERSION = 51
 
 SCHEMA_VERSION_FIELD = "config_schema_version"
 

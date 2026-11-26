@@ -37,6 +37,47 @@ const TURNTABLE_SUN = Object.freeze([-1, 0.35, 0.3]);
    four fifths of the frame's height, clear of a title strap. */
 const TURNTABLE_DISTANCE = 3.05;
 
+/* Rings (world/planetary_system.py globe_reading): a thin sheet over the
+   equator, banded by radius with a gap two thirds of the way out, lit by
+   the globe's own sun and dark where the planet's shadow falls on it. A
+   ringed planet is seen tipped toward the camera, so the rings open out
+   rather than standing edge-on. */
+const RING_PITCH = 0.42;
+const RING_VERTEX = `
+  varying vec3 vWorld;
+  varying float vRadius;
+  void main() {
+    vRadius = length(position.xy);
+    vec4 world = modelMatrix * vec4(position, 1.0);
+    vWorld = world.xyz;
+    gl_Position = projectionMatrix * viewMatrix * world;
+  }
+`;
+const RING_FRAGMENT = `
+  uniform vec3 ringColor;
+  uniform float opacity;
+  uniform float inner;
+  uniform float outer;
+  uniform float planetRadius;
+  uniform vec3 sunDirection;
+  uniform vec3 ringNormal;
+  varying vec3 vWorld;
+  varying float vRadius;
+  void main() {
+    float t = clamp((vRadius - inner) / max(outer - inner, 1e-4), 0.0, 1.0);
+    float bands = 0.72 + 0.17 * sin(t * 31.0) + 0.11 * sin(t * 89.0 + 1.3);
+    float gap = smoothstep(0.6, 0.62, t) * (1.0 - smoothstep(0.65, 0.67, t));
+    float edge = smoothstep(0.0, 0.03, t) * (1.0 - smoothstep(0.97, 1.0, t));
+    float alpha = opacity * clamp(bands, 0.0, 1.0) * (1.0 - 0.85 * gap) * edge;
+    vec3 sun = normalize(sunDirection);
+    float along = dot(vWorld, sun);
+    float aside = length(vWorld - along * sun);
+    float shade = (along < 0.0 && aside < planetRadius) ? 0.22 : 1.0;
+    float light = 0.6 + 0.4 * abs(dot(normalize(ringNormal), sun));
+    gl_FragColor = vec4(ringColor * light * shade, alpha);
+  }
+`;
+
 /* The surface: the map's own colours, lit one of two ways.
    An analytic map (biomes, rain, realms) keeps the soft studio light it
    always had -- every part of it must stay readable -- with a faint haze at
@@ -327,6 +368,9 @@ class PlanetGlobe {
     const mapSky = this.canvas.id === 'globe-canvas' ? window.AtlasMapSatellite?.instance?.sky?.() : null;
     this.setSky(this.options.sky || mapSky || {});
 
+    // Rings noted before the planet was made (setRings).
+    if (this.pendingRings !== undefined) this.setRings(this.pendingRings);
+
     this.ready = true;
     this.setupEvents();
     this.animate();
@@ -487,6 +531,69 @@ class PlanetGlobe {
     this._wearClouds(this.sky.clouds);
     this._wearSurface('night', this.sky.night);
     this._wearSurface('snow', this.sky.snow);
+  }
+
+  /* The world's rings, or none: `rings` is the world's sky_system.rings
+     ({inner_radii, outer_radii, tilt_deg, colour, opacity}) or null. A
+     planet not yet made notes them for init. */
+  setRings(rings) {
+    if (!this.sphere) {
+      this.pendingRings = rings || null;
+      return;
+    }
+    this.pendingRings = undefined;
+    if (this.ringMesh) {
+      this.sphere.remove(this.ringMesh);
+      this.ringMesh.geometry.dispose();
+      this.ringMesh.material.dispose();
+      this.ringMesh = null;
+    }
+    this.rings = rings && Number(rings.outer_radii) > Number(rings.inner_radii) ? rings : null;
+    if (this.rings) {
+      const radius = 0.92;
+      const inner = radius * Number(this.rings.inner_radii);
+      const outer = radius * Number(this.rings.outer_radii);
+      const material = new THREE.ShaderMaterial({
+        uniforms: {
+          ringColor: { value: new THREE.Color(this.rings.colour || '#d9c9a3') },
+          opacity: { value: Math.max(0.05, Math.min(1, Number(this.rings.opacity) || 0.5)) },
+          inner: { value: inner },
+          outer: { value: outer },
+          planetRadius: { value: radius },
+          sunDirection: this.material.uniforms.sunDirection,
+          ringNormal: { value: new THREE.Vector3(0, 1, 0) },
+        },
+        vertexShader: RING_VERTEX,
+        fragmentShader: RING_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      this.ringMesh = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 192, 1), material);
+      // The geometry lies in its own x-y plane: laid over the equator
+      // (the sphere's x-z plane), then tilted from it about the x axis.
+      this.ringMesh.rotation.x = -Math.PI / 2 + THREE.MathUtils.degToRad(Number(this.rings.tilt_deg) || 0);
+      // Its light follows the ring plane as the planet turns.
+      this.ringMesh.onBeforeRender = () => this._syncRingNormal();
+      this.sphere.add(this.ringMesh);
+    }
+    this.resetView();
+    this._drawnKey = '';
+  }
+
+  /* The ring plane's normal as the camera sees it, for the rings' light. */
+  _syncRingNormal() {
+    if (!this.ringMesh) return;
+    const normal = this.ringMesh.material.uniforms.ringNormal.value;
+    normal.set(0, 0, 1).applyQuaternion(this.ringMesh.getWorldQuaternion(new THREE.Quaternion()));
+  }
+
+  /* How far back the camera stands: far enough for the rings to fit. */
+  _ringDistance(distance, aspect = 1) {
+    if (!this.rings) return distance;
+    const reach = 0.92 * Number(this.rings.outer_radii) * 1.08;
+    const half = Math.tan(THREE.MathUtils.degToRad(22.5)) * Math.min(1, aspect);
+    return Math.max(distance, reach / half);
   }
 
   _syncSun() {
@@ -743,7 +850,9 @@ class PlanetGlobe {
   /* How far the camera may come in and go out: close enough to fill the
      card with a continent, far enough to see the planet whole. */
   zoomTo(distance) {
-    this.zoomTarget = Math.max(ZOOM_RANGE[0], Math.min(ZOOM_RANGE[1], distance));
+    // A ringed planet may be seen from far enough back for its rings.
+    const far = this._ringDistance(ZOOM_RANGE[1], this.camera?.aspect || 1);
+    this.zoomTarget = Math.max(ZOOM_RANGE[0], Math.min(far, distance));
   }
 
   /* The keyboard, as on a map: the arrows turn the planet (Shift for small
@@ -815,8 +924,9 @@ class PlanetGlobe {
     }
     const tilt = (THREE.MathUtils && THREE.MathUtils.degToRad)
       ? THREE.MathUtils.degToRad(12) : 0.21;
-    this.sphere.rotation.set(0, 0, tilt);
-    this.camera.position.z = 2.45;
+    // A ringed planet tips toward the camera so its rings open out.
+    this.sphere.rotation.set(this.rings ? RING_PITCH : 0, 0, tilt);
+    this.camera.position.z = this._ringDistance(2.45, this.camera.aspect || 1);
     this._updateHud();
   }
 
@@ -1005,6 +1115,10 @@ class PlanetGlobe {
     const start = Math.atan2(-facing.x, facing.z);
     const axis = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1),
       THREE.MathUtils.degToRad(Number(tilt) || 0));
+    // Rings open toward the camera rather than standing edge-on.
+    if (this.rings) {
+      axis.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), RING_PITCH));
+    }
     const yAxis = new THREE.Vector3(0, 1, 0);
     // The map's night picture is one hour's: a planet turning under a still
     // sun shows its town lights drawn on the night side instead.
@@ -1018,7 +1132,7 @@ class PlanetGlobe {
     }
     if (atmosphere) atmosphere.value = 0.75;
     // Far enough back that the air's rim and a title strap clear the edge.
-    this.camera.position.set(0, 0, TURNTABLE_DISTANCE);
+    this.camera.position.set(0, 0, this._ringDistance(TURNTABLE_DISTANCE, width / height));
     this.camera.lookAt(0, 0, 0);
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(width, height, false);
@@ -1526,7 +1640,7 @@ class PlanetGlobe {
       u?.hasNight?.value, u?.hasSnow?.value, u?.realism?.value, u?.printed?.value,
       disk?.map?.value?.uuid, disk?.aspect?.value, disk?.pixel?.value, this.atmosphere?.visible,
       this.atmosphere?.material?.uniforms?.strength?.value, this.cloudShell?.visible,
-      this.placeLine?.visible, this.placeLine?.geometry?.uuid,
+      this.placeLine?.visible, this.placeLine?.geometry?.uuid, this.ringMesh?.uuid,
     ].join('|');
   }
 

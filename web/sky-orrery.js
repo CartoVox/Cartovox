@@ -1,0 +1,251 @@
+/* The orrery in Sky & planet: the world's stars, its sibling planets and an
+   asteroid belt seen from above, turned by a time scrubber, and each
+   planet's path through this world's sky across the year, retrograde loops
+   drawn bold (world/planetary_system.py orrery). Read-only: the planets are
+   authored in the Sky setup. */
+(function attachAtlasSkyOrrery(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasSkyOrrery = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function skyOrreryModule() {
+  'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  const sayAll = value => globalThis.AtlasInterfaceLanguage?.sayAll?.(value) ?? value;
+  const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // How many of the world's years the scrubber reaches.
+  const YEARS = 12;
+  // One of the world's years passes in this many seconds of play.
+  const YEAR_SECONDS = 14;
+  const STRIP = Object.freeze({width: 360, height: 150, left: 34, right: 8, top: 8, bottom: 22});
+
+  /* Where a body stands on a local day, AU from the system's centre of
+     mass, in the orbit's own plane. Exported for tests. */
+  function bodyAt(body, day) {
+    const period = Number(body.period_local_days) || Infinity;
+    const angle = 2 * Math.PI * day / period + (Number(body.phase_deg) || 0) * Math.PI / 180;
+    const radius = Number(body.distance_au ?? body.orbit_au) || 0;
+    return [radius * Math.cos(angle), radius * Math.sin(angle)];
+  }
+
+  /* The home planet on a day, between the samples of its saved path. */
+  function homeAt(home, year, day) {
+    const path = home.path || [];
+    if (!path.length) return [0, 0];
+    const into = ((day % year) + year) % year;
+    let i = 0;
+    while (i < path.length - 1 && path[i + 1][0] <= into) i++;
+    const [d0, x0, y0] = path[i];
+    const [d1, x1, y1] = path[Math.min(i + 1, path.length - 1)];
+    const k = d1 > d0 ? (into - d0) / (d1 - d0) : 0;
+    return [x0 + (x1 - x0) * k, y0 + (y1 - y0) * k];
+  }
+
+  /* The paths through the sky: ecliptic longitude against the day, one
+     line per planet, its retrograde loops bold. */
+  function stripSvg(data) {
+    const bodies = data.apparent?.bodies || [];
+    if (!bodies.length) return '';
+    const {width, height, left, right, top, bottom} = STRIP;
+    const year = Number(data.year_local_days) || 1;
+    const step = Number(data.apparent.step_days) || 1;
+    const x = day => left + day / year * (width - left - right);
+    const y = lon => top + (1 - lon / 360) * (height - top - bottom);
+    const lines = bodies.map(body => {
+      const values = body.longitude_deg || [];
+      let path = '';
+      values.forEach((lon, i) => {
+        const jump = i && Math.abs(lon - values[i - 1]) > 180;
+        path += `${i && !jump ? 'L' : 'M'}${x(i * step).toFixed(1)} ${y(lon).toFixed(1)}`;
+      });
+      const loops = (body.retrograde || []).map(([a, b]) => {
+        let loop = '';
+        for (let i = Math.ceil(a / step); i <= Math.floor(b / step) && i < values.length; i++) {
+          const jump = loop && Math.abs(values[i] - values[i - 1]) > 180;
+          loop += `${loop && !jump ? 'L' : 'M'}${x(i * step).toFixed(1)} ${y(values[i]).toFixed(1)}`;
+        }
+        return loop ? `<path class="sky-orrery-loop" d="${loop}" stroke="${escape(body.colour)}"></path>` : '';
+      }).join('');
+      return `<path class="sky-orrery-path" d="${path}" stroke="${escape(body.colour)}"></path>${loops}`;
+    }).join('');
+    const ticks = [0, 90, 180, 270, 360].map(lon => `<text class="sky-orrery-tick" x="${left - 4}" y="${(y(lon) + 3).toFixed(1)}" text-anchor="end">${lon}°</text>`).join('');
+    return `<figure class="sky-orrery-strip">
+      <figcaption>${escape(t('Paths through this sky'))}</figcaption>
+      <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${escape(t('Each planet’s place along the ecliptic through the year; bold stretches are retrograde loops'))}">
+        <rect class="sky-orrery-frame" x="${left}" y="${top}" width="${width - left - right}" height="${height - top - bottom}"></rect>
+        ${ticks}${lines}
+        <text class="sky-orrery-tick" x="${left}" y="${height - 6}">${escape(t('Day {day}', {day: 1}))}</text>
+        <text class="sky-orrery-tick" x="${width - right}" y="${height - 6}" text-anchor="end">${escape(t('Day {day}', {day: Math.round(year)}))}</text>
+      </svg>
+      <p class="side-note">${escape(t('Bold stretches are retrograde loops: the planet seems to turn back as this world overtakes it, or it overtakes this world.'))}</p>
+    </figure>`;
+  }
+
+  function render(holder, body, options = {}) {
+    const win = options.window || globalThis;
+    const data = sayAll(body);
+    const year = Number(data.year_local_days) || 365;
+    const dateText = options.dateText || (day => t('Day {day}', {day: Math.floor(day) + 1}));
+    const planets = data.planets || [];
+    const events = data.events || [];
+    const legend = [
+      `<li><i class="sky-orrery-key" style="--sky-orrery-key:#f3cf6b"></i>${escape(t(data.star_system === 'circumbinary' ? 'The two suns' : 'The sun'))}</li>`,
+      `<li><i class="sky-orrery-key" style="--sky-orrery-key:#6fa8dc"></i>${escape(t('This world'))}</li>`,
+      ...planets.map(row => `<li><i class="sky-orrery-key" style="--sky-orrery-key:${escape(row.colour)}"></i>${escape(row.name)}</li>`),
+      data.belt ? `<li><i class="sky-orrery-key" style="--sky-orrery-key:#9a8f7f"></i>${escape(t('Asteroid belt'))}</li>` : '',
+    ].join('');
+    const companion = data.stars?.find(row => row.distance_au);
+    holder.innerHTML = `
+      <canvas class="sky-orrery-canvas" width="360" height="360" role="img" aria-label="${escape(t('The system from above'))}"></canvas>
+      <div class="sky-orrery-time">
+        <button type="button" class="btn btn-ghost btn-sm" data-orrery-play aria-pressed="false">${escape(t('Play'))}</button>
+        <label><span data-orrery-date></span>
+          <input type="range" data-orrery-day min="0" max="${Math.round(year * YEARS)}" step="0.5" value="0"></label>
+      </div>
+      <ul class="sky-orrery-legend">${legend}</ul>
+      ${companion ? `<p class="side-note">${escape(t('The companion star lies {distance} AU away, off the edge of this view, toward the arrow.', {distance: Math.round(companion.distance_au)}))}</p>` : ''}
+      ${planets.length ? '' : `<p class="side-note">${escape(t('Add sibling planets and an asteroid belt in the Sky setup to see them here.'))}</p>`}
+      ${stripSvg(data)}
+      <h3 class="sky-orrery-title">${escape(t('The year’s conjunctions'))}</h3>
+      ${events.length ? `<ol class="sky-orrery-events">${events.map(row => `<li><span>${escape(dateText(row.day - 1))}</span>${escape(row.label)}</li>`).join('')}</ol>`
+        : `<p class="side-note">${escape(t('No conjunctions this year.'))}</p>`}
+      <p class="side-note">${escape(t('Distances drawn on a square-root scale.'))} ${escape(data.limits || '')}</p>`;
+    const canvas = holder.querySelector('canvas');
+    const slider = holder.querySelector('[data-orrery-day]');
+    const play = holder.querySelector('[data-orrery-play]');
+    const date = holder.querySelector('[data-orrery-date]');
+    const reach = Math.max(
+      Number(data.home?.distance_au || 1) * (1 + Number(data.home?.eccentricity || 0)),
+      ...planets.map(row => Number(row.distance_au) || 0),
+      Number(data.belt?.outer_au || 0), 0.05) * 1.08;
+    // A belt's rocks: the same scatter every time it is drawn.
+    const rocks = [];
+    if (data.belt) {
+      let seed = 7;
+      const next = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+      for (let i = 0; i < 260; i++) {
+        rocks.push({
+          radius: data.belt.inner_au + (data.belt.outer_au - data.belt.inner_au) * next(),
+          angle: next() * 2 * Math.PI });
+      }
+    }
+    let frame = null;
+    let last = null;
+    let stopped = false;
+
+    function draw() {
+      const day = Number(slider.value) || 0;
+      const ctx = canvas.getContext?.('2d');
+      if (!ctx) return;
+      const size = canvas.width;
+      const centre = size / 2;
+      const scale = au => Math.sqrt(Math.max(au, 0) / reach) * (centre - 10);
+      const place = ([x, y]) => {
+        const r = Math.hypot(x, y);
+        const k = r > 0 ? scale(r) / r : 0;
+        return [centre + x * k, centre - y * k];
+      };
+      ctx.clearRect(0, 0, size, size);
+      ctx.fillStyle = '#0d1424';
+      ctx.fillRect(0, 0, size, size);
+      ctx.lineWidth = 1;
+      // The orbits, then the belt, the stars and the planets on them.
+      ctx.strokeStyle = 'rgba(160,180,210,.35)';
+      for (const row of planets) {
+        ctx.beginPath();
+        ctx.arc(centre, centre, scale(row.distance_au), 0, 2 * Math.PI);
+        ctx.stroke();
+      }
+      const path = data.home?.path || [];
+      ctx.strokeStyle = 'rgba(111,168,220,.6)';
+      ctx.beginPath();
+      path.forEach(([, x, y], i) => {
+        const [px, py] = place([x, y]);
+        if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+      });
+      ctx.closePath();
+      ctx.stroke();
+      if (data.belt) {
+        const turn = 2 * Math.PI * day / ((data.belt.periods_local_days[0] + data.belt.periods_local_days[1]) / 2);
+        ctx.fillStyle = 'rgba(154,143,127,.8)';
+        for (const rock of rocks) {
+          const [px, py] = place([rock.radius * Math.cos(rock.angle + turn), rock.radius * Math.sin(rock.angle + turn)]);
+          ctx.fillRect(px, py, 1.4, 1.4);
+        }
+      }
+      for (const star of data.stars || []) {
+        if (star.distance_au) {
+          // A far companion: an arrow at the edge toward it.
+          const angle = (Number(star.longitude_deg) || 0) * Math.PI / 180;
+          const ex = centre + Math.cos(angle) * (centre - 8);
+          const ey = centre - Math.sin(angle) * (centre - 8);
+          ctx.fillStyle = '#ffe3a3';
+          ctx.beginPath();
+          ctx.arc(ex, ey, 4, 0, 2 * Math.PI);
+          ctx.fill();
+          continue;
+        }
+        const [px, py] = star.orbit_au ? place(bodyAt(star, day)) : [centre, centre];
+        ctx.fillStyle = '#f3cf6b';
+        ctx.beginPath();
+        ctx.arc(px, py, star.name === 'first' ? 7 : 5, 0, 2 * Math.PI);
+        ctx.fill();
+      }
+      for (const row of planets) {
+        const [px, py] = place(bodyAt(row, day));
+        ctx.fillStyle = row.colour;
+        ctx.beginPath();
+        ctx.arc(px, py, Math.max(2.5, Math.min(7, 2 + Math.sqrt(row.radius_earth || 1) * 1.6)), 0, 2 * Math.PI);
+        ctx.fill();
+      }
+      const [hx, hy] = place(homeAt(data.home || {}, year, day));
+      ctx.fillStyle = '#6fa8dc';
+      ctx.beginPath();
+      ctx.arc(hx, hy, 5, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+      const which = Math.floor(day / year) + 1;
+      const text = t('Year {year}, {date}', {year: which, date: dateText(day % year)});
+      date.textContent = text;
+      slider.setAttribute('aria-valuetext', text);
+    }
+
+    function pause() {
+      if (frame !== null) win.cancelAnimationFrame?.(frame);
+      frame = null;
+      last = null;
+      play.textContent = t('Play');
+      play.setAttribute('aria-pressed', 'false');
+    }
+
+    function tick(time) {
+      if (stopped || !holder.isConnected) { pause(); return; }
+      if (last !== null) {
+        const next = Number(slider.value) + (time - last) / 1000 * year / YEAR_SECONDS;
+        slider.value = String(next >= Number(slider.max) ? 0 : next);
+        draw();
+      }
+      last = time;
+      frame = win.requestAnimationFrame(tick);
+    }
+
+    play.addEventListener('click', () => {
+      if (frame !== null) { pause(); return; }
+      if (typeof win.requestAnimationFrame !== 'function') return;
+      play.textContent = t('Pause');
+      play.setAttribute('aria-pressed', 'true');
+      frame = win.requestAnimationFrame(tick);
+    });
+    slider.addEventListener('input', () => { pause(); draw(); });
+    draw();
+    return Object.freeze({
+      stop() { stopped = true; pause(); },
+      draw,
+    });
+  }
+
+  return {render, bodyAt, homeAt};
+}));

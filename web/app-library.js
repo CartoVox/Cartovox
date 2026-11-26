@@ -577,6 +577,9 @@
               return;
             }
             actions.renderStatsStrip(world.stats || world.summary && world.summary.planet || {});
+            // The globe wears the world's rings, or none (world/planetary_system.py).
+            if (window.planetGlobe) window.planetGlobe.setRings(world.sky_system?.rings || null);
+            else window.cartovoxPendingRings = world.sky_system?.rings || null;
             actions.renderWorldDashboard(world);
             dashboardReady();
             // Each panel reads its own route and renders only itself, so they

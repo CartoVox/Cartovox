@@ -30,7 +30,10 @@ IMPACT_FIELDS = {'lat': (-90, 90, 0), 'lon': (-180, 180, 0), 'radius_km': (1, 30
 DEFAULT = {'schema_version': VERSION, 'star_radius_solar': 1., 'primary_radius_km': 1737.4,
            'primary_node_deg': 0., 'primary_phase_deg': 0., 'magnetic_lat': 80.,
            'magnetic_lon': -72., 'activity': 2., 'star_seed': 0,
-           'moons': [], 'host_moons': [], 'planets': [], 'impacts': [], 'constellation_names': []}
+           'moons': [], 'host_moons': [], 'planets': [], 'impacts': [], 'constellation_names': [],
+           # An asteroid belt between these orbits, AU from the star; 0 is none
+           # (world/planetary_system.py orrery).
+           'belt_inner_au': 0., 'belt_outer_au': 0.}
 LAYERS = ('daylight', 'polar', 'aurora', 'eclipse', 'impacts', 'craters', 'stars')
 SUN_RADIUS_KM = 695700
 #: The impact history's crater states and their colours on the overview.
@@ -79,8 +82,11 @@ def clean(value):
     for key, low, high in [('star_radius_solar', .01, 1000), ('primary_radius_km', 1, 100000),
                            ('primary_node_deg', 0, 360), ('primary_phase_deg', 0, 360),
                            ('magnetic_lat', -90, 90), ('magnetic_lon', -180, 180),
-                           ('activity', 0, 9), ('star_seed', 0, 2147483647)]:
+                           ('activity', 0, 9), ('star_seed', 0, 2147483647),
+                           ('belt_inner_au', 0, 1000), ('belt_outer_au', 0, 1000)]:
         out[key] = number(value.get(key, DEFAULT[key]), low, high, key)
+    if out['belt_inner_au'] > 0 and out['belt_outer_au'] <= out['belt_inner_au']:
+        raise ValueError('The belt must end farther out than it begins')
     if out['star_seed'] != int(out['star_seed']):
         raise ValueError('Sky seed must be an integer')
     out['star_seed'] = int(out['star_seed'])
@@ -91,12 +97,21 @@ def clean(value):
             raise ValueError(f'At most {limit} {kind} are supported')
         out[kind] = []
         for i, row in enumerate(rows):
-            if not isinstance(row, dict) or set(row) - {'name', *specs}:
+            # A sibling planet may carry its colour on the orrery and the sky chart.
+            extra = {'colour'} if kind == 'planets' else set()
+            if not isinstance(row, dict) or set(row) - {'name', *specs, *extra}:
                 raise ValueError('Unknown ' + kind + ' field')
             name = _clean_name(row.get('name', f'{kind.title()} {i + 1}'))
-            out[kind].append(dict(name=name, **{
+            cleaned = dict(name=name, **{
                 key: number(row.get(key, default), low, high, key)
-                for key, (low, high, default) in specs.items()}))
+                for key, (low, high, default) in specs.items()})
+            if extra and row.get('colour'):
+                from .planetary_system import colour
+                given = colour(row['colour'], '')
+                if not given:
+                    raise ValueError('A planet colour is written #rrggbb')
+                cleaned['colour'] = given
+            out[kind].append(cleaned)
     names = value.get('constellation_names', [])
     if (not isinstance(names, list) or len(names) > 12
             or any(not isinstance(n, str) or len(n) > 80 or any(ord(c) < 32 for c in n)
@@ -1129,12 +1144,29 @@ def _star_chart(cfg, setup, theta, lat, lon, axis=None, edits=None):
     return points, constellations, catalogue, zenith
 
 
-def _companions(cfg, setup, time, solar_lon, dist):
-    """Companion planets: circular coplanar test bodies and Lambert reflection."""
+def _local_direction(delta, tilt, theta, lat, lon):
+    """An orbit-frame direction as the observer's altitude (degrees) and
+    azimuth (radians, from north through east)."""
+    direction = rz(equatorial(np.asarray(delta, dtype=float) / np.linalg.norm(delta), tilt), -theta)
+    zenith = unit(lat, lon)
+    east = unit(0, lon + 90)
+    north = np.cross(zenith, east)
+    return (round(math.degrees(math.asin(float(np.clip(np.dot(direction, zenith), -1, 1)))), 2),
+            float(math.atan2(float(np.dot(direction, east)), float(np.dot(direction, north)))))
+
+
+def _companions(cfg, setup, time, solar_lon, dist, tilt=None, theta=None, lat=0., lon=0.):
+    """Companion planets: circular coplanar test bodies and Lambert reflection.
+
+    With the sky's turn (``tilt`` and ``theta``) each also says where it
+    stands for the observer, so the night-sky chart can draw it.
+    """
+    from .planetary_system import DEFAULT_PLANET_COLOURS, system_mass
     companions = []
     home = np.array([-math.cos(solar_lon), -math.sin(solar_lon), 0.]) * dist
-    for body in setup['planets']:
-        period = (365.2568983 * math.sqrt(body['distance_au'] ** 3 / cfg.star_mass_solar)
+    mass = system_mass(cfg, cfg.star_mass_solar)
+    for index, body in enumerate(setup['planets']):
+        period = (365.2568983 * math.sqrt(body['distance_au'] ** 3 / mass)
                   * 24 / cfg.day_length_hours)
         a = 2 * np.pi * time / period + math.radians(body['phase_deg'])
         p = np.array([math.cos(a), math.sin(a), 0.]) * body['distance_au'] * AU_KM
@@ -1151,10 +1183,44 @@ def _companions(cfg, setup, time, solar_lon, dist):
                  * dist ** 2 / (np.linalg.norm(p) ** 2 * delta_length ** 2))
         mag = (-26.74 - 2.5 * math.log10(cfg.star_luminosity_solar / (dist / AU_KM) ** 2)
                - 2.5 * math.log10(max(ratio, 1e-30)))
-        companions.append(dict(name=body['name'], apparent_magnitude=round(mag, 2),
-                               distance_au=round(delta_length / AU_KM, 4),
-                               phase_fraction=round((1 + math.cos(alpha)) / 2, 4)))
+        row = dict(name=body['name'], apparent_magnitude=round(mag, 2),
+                   distance_au=round(delta_length / AU_KM, 4),
+                   phase_fraction=round((1 + math.cos(alpha)) / 2, 4))
+        if tilt is not None and theta is not None:
+            row['altitude_deg'], row['azimuth'] = _local_direction(delta, tilt, theta, lat, lon)
+            row['colour'] = body.get('colour') or DEFAULT_PLANET_COLOURS[index % len(DEFAULT_PLANET_COLOURS)]
+        companions.append(row)
     return companions
+
+
+def _system_sky(cfg, time, solar_lon, dist, tilt, theta, lat, lon):
+    """The rings across the observer's sky and the second star where it
+    stands (world/planetary_system.py); empty for a world with neither."""
+    from .planetary_system import (apparent_magnitude, ring_arc, ring_normal, rings,
+                                   star_system, suns_from_planet)
+    out = {}
+    spec = rings(cfg)
+    if spec is not None and cfg.illumination_mode != 'fixed':
+        # The ring's normal and the sun in the planet's own turning frame,
+        # where the observer stands still.
+        normal = rz(ring_normal(spec['tilt_deg']), -theta)
+        sun = rz(equatorial(np.array([math.cos(solar_lon), math.sin(solar_lon), 0.]), tilt), -theta)
+        zenith = unit(lat, lon)
+        east = unit(0, lon + 90)
+        out['rings'] = ring_arc(spec, normal, zenith, zenith, np.cross(zenith, east), east, sun)
+    if star_system(cfg) != 'single':
+        suns = []
+        for star in suns_from_planet(cfg, solar_lon, time, dist / AU_KM)[1:]:
+            altitude, azimuth = _local_direction(star['direction'], tilt, theta, lat, lon)
+            flux = star['luminosity_solar'] / max(star['distance_au'] ** 2, 1e-12)
+            suns.append(dict(altitude_deg=altitude, azimuth=azimuth,
+                             angular_diameter_deg=round(2 * star['angular_radius_deg'], 4),
+                             apparent_magnitude=round(apparent_magnitude(flux), 2),
+                             share_of_light=round(flux / max(
+                                 flux + cfg.star_luminosity_solar / (dist / AU_KM) ** 2, 1e-30), 4)))
+        out['second_suns'] = suns
+        out['star_system'] = star_system(cfg)
+    return out
 
 
 def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
@@ -1226,7 +1292,8 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
     names = {row['id']: row['name'] for row in catalogue if row.get('name')}
     pole = celestial_pole(epoch['vectors'], epoch['magnitudes'], axis,
                           lambda i: {'name': names[i]} if i in names else {}, ids=epoch['ids'])
-    companions = _companions(cfg, setup, time, solar_lon, dist)
+    companions = _companions(cfg, setup, time, solar_lon, dist, _tilt, theta, lat, lon)
+    system_sky = {} if fixed else _system_sky(cfg, time, solar_lon, dist, _tilt, theta, lat, lon)
     if revision(world_dir) != stamp:
         raise ValueError('Sky inputs changed while reading; reopen the explorer')
     suitability = screen(cfg, moons, mass)
@@ -1267,6 +1334,7 @@ def view(world_dir, *, day=0, hour=0, lat=0, lon=0, layer='daylight'):
         limits=LIMITS + ((' ' + HOST_LIMITS) if host_report else ''),
         **({'impact_history': history} if history else {}),
         **({'host': host_report} if host_report else {}),
+        **system_sky,
         **({'disc': dict(_disc_reading(disc, cfg, lat, lon),
                          # This moment on the prime meridian's clock, so the
                          # disc's own map draws its night for the very moment

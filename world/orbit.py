@@ -543,6 +543,7 @@ def fixed_orbital_state(cfg,
                         ) -> OrbitalState:
     """Resolve a normal world config, optionally using a selected-era state."""
     source = dict(override or {})
+    from .planetary_system import system_luminosity, system_mass
 
     def value(name, fallback):
         item = source.get(name, fallback)
@@ -560,11 +561,13 @@ def fixed_orbital_state(cfg,
             "precession_deg", precessed_periapsis_phase_deg(cfg))) % 360.0,
         semi_major_axis_au=max(0.01, float(value(
             "semi_major_axis_au", getattr(cfg, "orbital_distance_au", 1.0)))),
+        # A second star's light and mass join the first's
+        # (world/planetary_system.py); a saved state already holds them.
         star_luminosity_solar=max(0.0001, float(value(
-            "star_luminosity_solar",
-            getattr(cfg, "star_luminosity_solar", 1.0)))),
+            "star_luminosity_solar", system_luminosity(
+                cfg, getattr(cfg, "star_luminosity_solar", 1.0))))),
         star_mass_solar=max(0.01, float(value(
-            "star_mass_solar", getattr(cfg, "star_mass_solar", 1.0)))),
+            "star_mass_solar", system_mass(cfg, getattr(cfg, "star_mass_solar", 1.0))))),
         solar_constant_wm2=max(1.0, float(value(
             "solar_constant_wm2", climate_irradiance_wm2(getattr(
                 cfg, "stellar_irradiance_wm2", EARTH_SOLAR_CONSTANT_WM2))))),
@@ -701,6 +704,7 @@ def milankovitch_state(cfg, age_myr: float) -> OrbitalState:
     Defaults use the familiar approximately 41 kyr obliquity, 95/405 kyr
     eccentricity, and 23 kyr climatic-precession bands.
     """
+    from .planetary_system import system_luminosity, system_mass
     seed = int(getattr(cfg, "seed", 0))
     enabled = bool(getattr(cfg, "milankovitch_enabled", True))
     mean_tilt = float(getattr(cfg, "obliquity_mean_deg", 23.44))
@@ -746,10 +750,10 @@ def milankovitch_state(cfg, age_myr: float) -> OrbitalState:
         precession_deg=float(precession % 360.0),
         semi_major_axis_au=max(0.01, float(getattr(
             cfg, "orbital_distance_au", 1.0))),
-        star_luminosity_solar=max(0.0001, float(getattr(
-            cfg, "star_luminosity_solar", 1.0))),
-        star_mass_solar=max(0.01, float(getattr(
-            cfg, "star_mass_solar", 1.0))),
+        star_luminosity_solar=max(0.0001, float(system_luminosity(
+            cfg, getattr(cfg, "star_luminosity_solar", 1.0)))),
+        star_mass_solar=max(0.01, float(system_mass(
+            cfg, getattr(cfg, "star_mass_solar", 1.0)))),
         solar_constant_wm2=max(1.0, float(getattr(
             cfg, "solar_constant_wm2", REFERENCE_SOLAR_CONSTANT_WM2))),
         milankovitch_enabled=enabled,

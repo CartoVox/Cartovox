@@ -496,7 +496,15 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
                            "Day length still sets the modeled spin and Coriolis strength; "
                            "this option does not prove synchronous rotation or solve its circulation.")
 
-    kepler_earth_days = kepler_year_earth_days(distance_au, star_mass)
+    # A close second star is circled with the first, and a far one adds its
+    # light at its distance (world/planetary_system.py): the year and the
+    # starlight are the system's. A single star's are its own.
+    from .planetary_system import (binary_reading, ring_reading, star_system,
+                                   system_luminosity, system_mass)
+    binary = star_system(source) != "single"
+    starlight = system_luminosity(source, luminosity) if binary else luminosity
+    kepler_earth_days = kepler_year_earth_days(
+        distance_au, system_mass(source, star_mass) if binary else star_mass)
     authored_earth_days = year_local_days * day_hours / 24.0
     year_ratio = authored_earth_days / kepler_earth_days
     consistency, consistency_note = _year_consistency(year_ratio)
@@ -511,11 +519,11 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
         max(1.0 - eccentricity, 0.0) / (1.0 + eccentricity))
 
     mean_flux = (
-        irradiance * luminosity
+        irradiance * starlight
         / (distance_au ** 2 * math.sqrt(max(1.0 - eccentricity ** 2, 1e-9)))
     )
-    periapsis_flux = irradiance * luminosity / max(periapsis_au ** 2, 1e-12)
-    apoapsis_flux = irradiance * luminosity / max(apoapsis_au ** 2, 1e-12)
+    periapsis_flux = irradiance * starlight / max(periapsis_au ** 2, 1e-12)
+    apoapsis_flux = irradiance * starlight / max(apoapsis_au ** 2, 1e-12)
     # The irradiance is on Earth's scale, so Earth's own sunlight is the
     # climate's calibration (world/orbit.py climate_irradiance_wm2): the two
     # ratios are one.
@@ -712,6 +720,18 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
             if resonance["mode"] == "3:2" else
             "A locked world is built under Permanent day/night with its spin once an orbit; "
             "its circulation is approximate, not a solved tidally locked atmosphere.")
+    # Rings and a second star, said beside the rest (world/planetary_system.py).
+    summary["rings"] = ring_reading(source)
+    summary["star_system"] = binary_reading(source)
+    if summary["rings"]:
+        summary["model_limits"].append(
+            "Rings shade the ground as a thin sheet of even thickness; their own "
+            "reflected light and the planet's shadow on them do not warm or cool it.")
+    if binary:
+        summary["model_limits"].append(
+            "A second star's light is averaged over its orbit: the climate gets the pair's "
+            "year-mean starlight, not the few-day flicker of a close pair or a far star's "
+            "slow orbit.")
     summary["deep_time_orbit"] = None if exomoon else _deep_time_reading(source)
     if exomoon:
         # The day, year and tilt come from the host; each approximation the

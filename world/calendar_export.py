@@ -46,11 +46,18 @@ def _quarters(world_cal: Mapping[str, Any], day: float) -> Optional[str]:
 
 
 def sheet_days(design: Mapping[str, Any], world_cal: Mapping[str, Any], year_index: int = 0,
-               eclipses: Optional[List[Mapping[str, Any]]] = None) -> Dict[str, Any]:
-    """One year of a calendar laid out for printing: months of marked days."""
+               eclipses: Optional[List[Mapping[str, Any]]] = None,
+               sky: Optional[List[Mapping[str, Any]]] = None) -> Dict[str, Any]:
+    """One year of a calendar laid out for printing: months of marked days.
+
+    ``sky`` is the year's planetary events (world/planetary_system.py
+    orrery): a day with a conjunction or opposition carries its kind.
+    """
     shape = layout(world_cal, (design.get("intercalation") or {}).get("rule", "outside_days"))
     marks = {math.floor(float(row["day_of_year"])): row["id"] for row in world_cal.get("marks") or []}
     eclipse_days = {math.floor(float(row["day"]) - 1): row for row in eclipses or []}
+    sky_days = {math.floor(float(row["day"]) - 1): row for row in sky or []
+                if row.get("kind") in SKY_GLYPHS}
     months: Dict[Any, Dict[str, Any]] = {}
     year = float(world_cal["year"]["days"])
     leap = leap_month(design, shape)
@@ -68,6 +75,7 @@ def sheet_days(design: Mapping[str, Any], world_cal: Mapping[str, Any], year_ind
             "day": date["day_of_month"], "weekday": date.get("weekday_index"),
             "moon": _quarters(world_cal, absolute),
             "mark": marks.get(whole), "eclipse": (eclipse_days.get(whole) or {}).get("kind"),
+            "sky": (sky_days.get(whole) or {}).get("kind"),
             "festivals": date.get("festivals") or [],
         })
     order = sorted((key for key in months if key not in ("outside", "leap")))
@@ -85,6 +93,16 @@ def sheet_days(design: Mapping[str, Any], world_cal: Mapping[str, Any], year_ind
     return {"months": rows, "lunar": shape["lunar"],
             "year": int(era.get("start_year", 1)) + year_index,
             "weekdays": [str(row.get("name") or "") for row in design.get("weekdays") or []]}
+
+
+#: A planetary event's mark on the year sheet: conjunction and opposition.
+SKY_GLYPHS = {"conjunction": "☌", "planet_conjunction": "☌", "companion_conjunction": "☌",
+              "opposition": "☍", "companion_opposition": "☍"}
+
+
+def _year_sky(world_dir: str) -> List[Dict[str, Any]]:
+    from .place_almanac import _sky_events
+    return _sky_events(world_dir)
 
 
 def _hearth_eclipses(world_dir: str, design: Mapping[str, Any]) -> List[Dict[str, Any]]:
@@ -110,7 +128,8 @@ def year_sheet(world_dir: str, design: Mapping[str, Any], world_cal: Mapping[str
     if fmt not in FORMATS:
         raise ValueError("A year sheet is SVG, PDF or PNG")
     found = _hearth_eclipses(world_dir, design) if eclipses and year_index == 0 and not world_cal.get("flat_world") else []
-    sheet = sheet_days(design, world_cal, year_index, found)
+    sky = _year_sky(world_dir) if year_index == 0 and not world_cal.get("flat_world") else []
+    sheet = sheet_days(design, world_cal, year_index, found, sky)
     months = sheet["months"]
     week = max(1, len(sheet["weekdays"]) or 7)
     columns = 4 if len(months) <= 16 else 5
@@ -165,6 +184,9 @@ def year_sheet(world_dir: str, design: Mapping[str, Any], world_cal: Mapping[str
             if day["eclipse"]:
                 figure.text(cx - day_w * 0.34, cy - day_h * 0.22, "★", fontsize=5.5, color="#c0392b",
                             ha="center", va="center")
+            if day.get("sky"):
+                figure.text(cx + day_w * 0.32, cy - day_h * 0.22, SKY_GLYPHS[day["sky"]], fontsize=5.5,
+                            color="#3a5f9a", ha="center", va="center")
             slot += 1
             if slot >= week:
                 slot, line = 0, line + 1
@@ -188,6 +210,8 @@ def year_sheet(world_dir: str, design: Mapping[str, Any], world_cal: Mapping[str
     else:
         legend = say(Text("● new moon  ○ full moon  ◐ quarters  ◆ solstice  ◇ equinox  ★ eclipse seen at the "
                           "hearth  shaded: a festival"), language)
+        if sky:
+            legend += "  " + say(Text("☌ conjunction  ☍ opposition"), language)
     figure.text(0.03, 0.02, plain(legend), fontsize=7, color="#555555")
     return figure_bytes(figure, fmt)
 

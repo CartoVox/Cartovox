@@ -136,18 +136,24 @@
       if (sun.always_up) return t('Sun never sets');
       return sun.sunrise ? `${sun.sunrise}–${sun.sunset}` : t('Sun never rises');
     };
+    /* Under rings, the hours the sun is behind them here
+       (world/planetary_system.py shadow_hours). */
+    const ringed = book.rows.some(r => r.ring_shadow);
+    const shadow = r => (r.ring_shadow ? r.ring_shadow.spans.map(([a, b]) => `${a}–${b}`).join(', ') : '—');
     const rows = book.rows.map(r => `<tr><th scope="row">${escape(r.label)}</th><td>${escape(number(r.first_day, 0))}</td>
       <td>${escape(r.sunrise || (r.polar === 'day' ? t('Sun never sets') : r.polar === 'night' ? t('Sun never rises') : '—'))}</td>
-      <td>${escape(r.sunset || '—')}</td><td>${escape(number(r.daylight_hours))}</td><td>${escape(number(r.noon_altitude_deg))}°</td>${twin ? `<td>${escape(second(r))}</td>` : ''}</tr>`).join('');
+      <td>${escape(r.sunset || '—')}</td><td>${escape(number(r.daylight_hours))}</td><td>${escape(number(r.noon_altitude_deg))}°</td>${twin ? `<td>${escape(second(r))}</td>` : ''}${ringed ? `<td>${escape(shadow(r))}</td>` : ''}</tr>`).join('');
     const events = [
       ...said.seasons.map(e => ({ day: e.day, label: e.label, when: '' })),
       ...said.moon.filter(e => e.phase === 'new' || e.phase === 'full').map(e => ({ day: e.day, label: e.label, when: '' })),
       ...(said.eclipses?.events || []).map(e => ({ day: e.day, label: e.label, when: e.local_time || '' })),
+      // The sibling planets' conjunctions, oppositions and loops (world/planetary_system.py).
+      ...(said.sky_events || []).map(e => ({ day: e.day, label: e.label, when: '' })),
     ].sort((a, b) => a.day - b.day);
     const tides = said.tides;
     return `<figure class="place-climate-figure"><img alt="${escape(t('Daylight through the year at {place}', { place: book.place.name }))}" src="${escape(fileUrl(current, 'almanac', 'svg'))}"></figure>
       <div class="place-climate-box" tabindex="0" role="region" aria-label="${escape(t('The sun through the year'))}"><table>
-      <thead><tr><th scope="col">${escape(t('Month'))}</th><th scope="col">${escape(t('From day'))}</th><th scope="col">${escape(t('Sunrise'))}</th><th scope="col">${escape(t('Sunset'))}</th><th scope="col">${escape(t('Daylight hours'))}</th><th scope="col">${escape(t('Noon sun'))}</th>${twin ? `<th scope="col">${escape(t('Second sun'))}</th>` : ''}</tr></thead>
+      <thead><tr><th scope="col">${escape(t('Month'))}</th><th scope="col">${escape(t('From day'))}</th><th scope="col">${escape(t('Sunrise'))}</th><th scope="col">${escape(t('Sunset'))}</th><th scope="col">${escape(t('Daylight hours'))}</th><th scope="col">${escape(t('Noon sun'))}</th>${twin ? `<th scope="col">${escape(t('Second sun'))}</th>` : ''}${ringed ? `<th scope="col">${escape(t('Behind the rings'))}</th>` : ''}</tr></thead>
       <tbody>${rows}</tbody></table></div>
       <h3>${escape(t('The year’s days'))}</h3>
       <ul class="place-climate-events">${events.map(e => `<li><span>${escape(t('Day {day}', { day: Math.floor(e.day) }))}</span> ${escape(e.label)}${e.when ? ` · ${escape(e.when)}` : ''}</li>`).join('')}</ul>

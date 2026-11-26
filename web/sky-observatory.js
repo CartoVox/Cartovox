@@ -13,11 +13,11 @@
  const unsignedZero = text => (/^-[0.]+$/.test(text) ? text.slice(1) : text);
  const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t(key,values)??key.replace(/\{(\w+)\}/g,(m,n)=>(n in values?String(values[n]):m));
  const fields={moons:[['name','Name'],['mass_lunar','Mass (Moons)'],['radius_km','Radius (km)'],['distance_km','Orbit radius (km)'],['inclination_deg','Inclination (°)'],['node_deg','Ascending node (°)'],['phase_deg','Initial phase (°)'],['albedo','Albedo']],
- planets:[['name','Name'],['radius_earth','Radius (Earths)'],['distance_au','Orbit radius (AU)'],['phase_deg','Initial phase (°)'],['albedo','Albedo']],
+ planets:[['name','Name'],['radius_earth','Radius (Earths)'],['distance_au','Orbit radius (AU)'],['phase_deg','Initial phase (°)'],['albedo','Albedo'],['colour','Colour']],
  impacts:[['name','Name'],['lat','Latitude'],['lon','Longitude'],['radius_km','Radius (km)']]};
  fields.host_moons=fields.moons;
  const defaults={moons:{name:'Moon',mass_lunar:.1,radius_km:800,distance_km:200000,inclination_deg:5,node_deg:0,phase_deg:0,albedo:.12},
- planets:{name:'Companion',radius_earth:1,distance_au:1.7,phase_deg:90,albedo:.3},impacts:{name:'Authored impact',lat:0,lon:0,radius_km:25}};
+ planets:{name:'Companion',radius_earth:1,distance_au:1.7,phase_deg:90,albedo:.3,colour:'#c9a46b'},impacts:{name:'Authored impact',lat:0,lon:0,radius_km:25}};
  defaults.host_moons={...defaults.moons,distance_km:1_500_000};
  const bodyLimits={moons:4,host_moons:4,planets:6,impacts:64};
  /* What the foot's Export writes: the catalogue as JSON, or a star chart
@@ -34,7 +34,7 @@
   polar:[['swatch','rgb(7,12,32)','Polar night'],['swatch','rgb(255,231,139)','Polar day'],['swatch','rgb(95,105,120)','Day and night'],['ring','','Observer']],
   aurora:[['swatch','rgb(77,242,210)','Auroral oval'],['swatch','rgb(12,22,40)','Night'],['ring','','Observer']],
   eclipse:[['swatch','rgb(144,123,213)','Partial eclipse'],['swatch','rgb(241,168,64)','Annular eclipse'],['swatch','rgb(249,239,168)','Total eclipse'],['line','rgb(250,240,174)','Eclipse track'],['line','rgb(201,163,90)','This year’s eclipse paths'],['ring','','Observer']],
-  stars:[['dot','rgb(227,234,250)','Star'],['line','rgb(84,134,148)','Constellation'],['dot','rgb(240,217,161)','Moon']],
+  stars:[['dot','rgb(227,234,250)','Star'],['line','rgb(84,134,148)','Constellation'],['dot','rgb(240,217,161)','Moon'],['dot','rgb(201,164,107)','Planet'],['line','rgb(217,201,163)','Rings'],['dot','rgb(255,243,208)','Second sun']],
   impacts:[['swatch','rgb(236,153,70)','Impact zone'],['cross','rgb(255,228,172)','Impact centre'],['ring','','Observer']],
   craters:[['crater','rgb(255,179,92)','Fresh crater'],['crater','rgb(217,192,138)','Worn crater'],['crater','rgb(143,154,166)','Eroded crater'],['ring','','Observer']]};
  /* The world beside Earth (world/planet_comparison.py): each row's label,
@@ -99,7 +99,7 @@
  function create(context={}){
   const doc=context.document,request=context.fetch,state=context.state||{},win=context.window||doc?.defaultView;
   let host,initialized=false,version=0,worldId=null,revision=null,draft=null,data=null,timer=null,returnFocus=null,playing=false,playEpoch=0,draftEpoch=0,saveVersion=0,stageObserver=null,calendar=null,calendarWorld=null,settle=null,earth=null,earthWorld=null,eclipses=null,eclipseWorld=null,discNight='';
-  let study=null,studyVersion=0;
+  let study=null,studyVersion=0,orreryView=null;
   const listeners=[];const node=id=>doc?.getElementById(id);
   function listen(el,type,fn){if(el?.addEventListener){el.addEventListener(type,fn);listeners.push([el,type,fn]);}}
   function status(text){const el=node('sky-status');if(el)el.textContent=text;}
@@ -108,9 +108,11 @@
    // control() says each label in the reader's language.
    const settings=[
     ['star_radius_solar','Star radius (Suns)'],['primary_radius_km','Dominant moon radius (km)'],['primary_node_deg','Dominant moon node (°)'],['primary_phase_deg','Dominant moon phase (°)'],
-    ['magnetic_lat','Magnetic pole latitude'],['magnetic_lon','Magnetic pole longitude'],['activity','Aurora activity scenario'],['star_seed','Sky seed']
+    ['magnetic_lat','Magnetic pole latitude'],['magnetic_lon','Magnetic pole longitude'],['activity','Aurora activity scenario'],['star_seed','Sky seed'],
+    // An asteroid belt for the orrery (world/planetary_system.py); 0 is none.
+    ['belt_inner_au','Asteroid belt from (AU)'],['belt_outer_au','Asteroid belt to (AU)']
    ];
-   node('sky-setup').innerHTML=`<div class="sky-fields">${settings.filter(([k])=>!data?.flat_sheet||k==='star_seed').map(([k,l])=>control(k,l,draft[k])).join('')}</div>`+Object.keys(fields).filter(kind=>!data?.flat_sheet&&(kind!=='host_moons'||data?.host)).map(kind=>`<fieldset><legend data-i18n="${escape({moons:'Additional moons',host_moons:'Moons of the giant host',planets:'Companion planets',impacts:'Authored impact zones'}[kind])}">${escape(t({moons:'Additional moons',host_moons:'Moons of the giant host',planets:'Companion planets',impacts:'Authored impact zones'}[kind]))}</legend>${(draft[kind]||[]).map((row,index)=>`<div class="sky-body-row sky-fields" data-sky-kind="${kind}" data-sky-index="${index}">${fields[kind].map(([k,l])=>`<label><span data-i18n="${escape(l)}">${escape(t(l))}</span><input data-sky-body="${k}" type="${k==='name'?'text':'number'}" ${k==='name'?'maxlength="80"':'step="any"'} value="${escape(row[k])}"></label>`).join('')}<button type="button" class="btn btn-ghost btn-sm" data-sky-remove="${kind}" data-index="${index}" data-i18n="Remove">${escape(t('Remove'))}</button></div>`).join('')}<button type="button" class="btn btn-ghost btn-sm" data-sky-add="${kind}" data-i18n="Add" ${(draft[kind]?.length||0)>=bodyLimits[kind]?'disabled':''}>${escape(t('Add'))}</button></fieldset>`).join('')+
+   node('sky-setup').innerHTML=`<div class="sky-fields">${settings.filter(([k])=>!data?.flat_sheet||k==='star_seed').map(([k,l])=>control(k,l,draft[k])).join('')}</div>`+Object.keys(fields).filter(kind=>!data?.flat_sheet&&(kind!=='host_moons'||data?.host)).map(kind=>`<fieldset><legend data-i18n="${escape({moons:'Additional moons',host_moons:'Moons of the giant host',planets:'Companion planets',impacts:'Authored impact zones'}[kind])}">${escape(t({moons:'Additional moons',host_moons:'Moons of the giant host',planets:'Companion planets',impacts:'Authored impact zones'}[kind]))}</legend>${(draft[kind]||[]).map((row,index)=>`<div class="sky-body-row sky-fields" data-sky-kind="${kind}" data-sky-index="${index}">${fields[kind].map(([k,l])=>`<label><span data-i18n="${escape(l)}">${escape(t(l))}</span><input data-sky-body="${k}" type="${k==='name'?'text':k==='colour'?'color':'number'}" ${k==='name'?'maxlength="80"':k==='colour'?'':'step="any"'} value="${escape(row[k]??(k==='colour'?'#c9a46b':''))}"></label>`).join('')}<button type="button" class="btn btn-ghost btn-sm" data-sky-remove="${kind}" data-index="${index}" data-i18n="Remove">${escape(t('Remove'))}</button></div>`).join('')}<button type="button" class="btn btn-ghost btn-sm" data-sky-add="${kind}" data-i18n="Add" ${(draft[kind]?.length||0)>=bodyLimits[kind]?'disabled':''}>${escape(t('Add'))}</button></fieldset>`).join('')+
     `<label><span data-i18n="Constellation names">${escape(t('Constellation names'))}</span><textarea id="sky-constellation-names" rows="3" maxlength="1000" data-i18n-attrs="placeholder" placeholder="${escape(t('One name per line'))}">${escape(draft.constellation_names.join('\n'))}</textarea></label>`;
   }
   /* The date in the world's own calendar: its moon's months when it has a
@@ -176,14 +178,16 @@
   }
   function key(){
    const layer=node('sky-layer').value;
-   node('sky-legend').innerHTML=(KEYS[layer]||[]).filter(([, ,label])=>!data?.flat_sheet||label!=='Moon').map(([kind,colour,label])=>`<span class="sky-key-item"><i class="sky-key-${kind}" aria-hidden="true"${colour?` style="--sky-key:${colour}"`:''}></i>${escape(t(label))}</span>`).join('');
+   // Rings, planets and a second sun are keyed only where the world has them.
+   const has={Rings:Boolean(data?.rings),Planet:Boolean(data?.planets?.length),'Second sun':Boolean(data?.second_suns?.length)};
+   node('sky-legend').innerHTML=(KEYS[layer]||[]).filter(([, ,label])=>(!data?.flat_sheet||label!=='Moon')&&has[label]!==false).map(([kind,colour,label])=>`<span class="sky-key-item"><i class="sky-key-${kind}" aria-hidden="true"${colour?` style="--sky-key:${colour}"`:''}></i>${escape(t(label))}</span>`).join('');
    const stars=layer==='stars';
    const edit=node('sky-edit-constellations');if(edit)edit.hidden=!stars;
    node('sky-observer-hint').textContent=t(stars?'The sky as the observer sees it. Choose where they stand on any other layer.':'Click the map to move the observer.');
   }
   function translate(){if(!host)return;
    for(const[selector,label]of [['#sky-title','Sky & planet'],['#sky-edit-constellations','Edit constellations'],['#sky-eyebrow','Weather'],['#sky-save','Save sky setup'],['#sky-refresh','Try again'],['#sky-export','Export'],
-    ['#sky-setup-section > summary','Sky setup'],['#sky-assumptions > summary','Model assumptions'],['#sky-position > summary','Exact position'],['#sky-earth > summary','Compared with Earth'],['#sky-eclipses-title','This year’s eclipses'],
+    ['#sky-setup-section > summary','Sky setup'],['#sky-assumptions > summary','Model assumptions'],['#sky-position > summary','Exact position'],['#sky-earth > summary','Compared with Earth'],['#sky-orrery > summary','Orrery'],['#sky-eclipses-title','This year’s eclipses'],
     ['#sky-layer-caption','Layer'],['#sky-day-caption','Date'],['#sky-observer-caption','Observer'],['#sky-lat-caption','Latitude'],['#sky-lon-caption','Longitude'],
     ['#sky-assumptions .side-note','Local solar time: midnight is 0; noon is half the day length.']])host.querySelector(selector).textContent=t(label);
    host.setAttribute('aria-label',t('Sky & planet'));
@@ -263,6 +267,36 @@
     const[x,y]=point({altitude:moon.altitude_deg*Math.PI/180,azimuth:moon.azimuth});
     ctx.fillStyle='#f0d9a1';ctx.beginPath();ctx.arc(x,y,4,0,2*Math.PI);ctx.fill();label(moon.name,x,y,'#f0d9a1',Math.min(160,width*.4));
    }
+   /* The rings across the sky (world/planetary_system.py ring_arc): lanes
+      from the inner edge to the outer, dark where the planet's shadow
+      lies on them and dim when seen from their unlit face. */
+   const rings=data.rings;
+   if(rings){
+    ctx.save();ctx.lineCap='round';ctx.lineWidth=Math.max(2,r*.018);
+    for(const segment of rings.segments){
+     ctx.globalAlpha=Math.max(.15,rings.opacity)*(segment.shadow?.3:rings.seen_lit?.85:.45);
+     ctx.strokeStyle=rings.colour||'#d9c9a3';ctx.beginPath();
+     segment.points.forEach(([altitude,azimuth],index)=>{const[x,y]=point({altitude,azimuth});if(index)ctx.lineTo(x,y);else ctx.moveTo(x,y);});
+     ctx.stroke();
+    }
+    ctx.restore();
+   }
+   // The sibling planets where they stand tonight, in their own colours.
+   for(const planet of data.planets||[]){if(planet.warning||!(planet.altitude_deg>=0))continue;
+    const[x,y]=point({altitude:planet.altitude_deg*Math.PI/180,azimuth:planet.azimuth});
+    const size=Math.max(2,Math.min(5,3.4-Number(planet.apparent_magnitude)*.35));
+    ctx.fillStyle=planet.colour||'#c9a46b';ctx.beginPath();ctx.arc(x,y,size,0,2*Math.PI);ctx.fill();
+    label(planet.name,x,y,planet.colour||'#c9a46b',Math.min(140,width*.35));
+   }
+   // A second sun: a glowing disc for a close pair, a brilliant point for a far companion.
+   for(const sun of data.second_suns||[]){if(!(sun.altitude_deg>=0))continue;
+    const[x,y]=point({altitude:sun.altitude_deg*Math.PI/180,azimuth:sun.azimuth});
+    const size=data.star_system==='circumbinary'?Math.max(4,Math.min(r*.06,sun.angular_diameter_deg/180*r*6)):3;
+    const glow=ctx.createRadialGradient?.(x,y,0,x,y,size*3);
+    if(glow){glow.addColorStop(0,'rgba(255,240,200,.9)');glow.addColorStop(1,'rgba(255,240,200,0)');ctx.fillStyle=glow;ctx.beginPath();ctx.arc(x,y,size*3,0,2*Math.PI);ctx.fill();}
+    ctx.fillStyle='#fff3d0';ctx.beginPath();ctx.arc(x,y,size,0,2*Math.PI);ctx.fill();
+    label(t('Second sun'),x+size,y,'#ffe7a1',Math.min(140,width*.35));
+   }
    for(const figure of data.constellations){const anchor=stars.get(figure.edges[0]?.[0]);if(anchor)label(figure.name,...point(anchor),'#94b3c6',Math.min(120,width*.3));}
    // The brightest stars by their own names (world/sky_observatory.py STAR_MEANINGS), where room is left.
    for(const star of stars.values()){if(star.name)label(star.name,...point(star),'#c9d6ea',Math.min(110,width*.28));}
@@ -337,11 +371,16 @@
      ['Next pole star',pole.next_north_star?t('In {years} years: {name}',{years:deviceNumber(pole.next_north_star.years_from_now),name:pole.next_north_star.name||t('Star {id}',{id:pole.next_north_star.id})}):t('None in a whole wobble')]]:[])]);
    const second=data.flat_sheet?.suns[1];
    const twin=second?metrics([['Second sun',`${second.altitude_deg}°`]]):'';
-   report.innerHTML=metrics([['Daylight',`${decimalText(Number(data.local_daylight_hours).toFixed(1))} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+twin+poleReading+history+showers+hostReading+
+   // The second star of a pair or a far companion (world/planetary_system.py).
+   const other=data.second_suns?.[0];
+   const binary=other?reading('second-sun',t('Second sun'),other.altitude_deg>=0?t('{altitude}° up',{altitude:other.altitude_deg}):t('Below the horizon'),
+    [['Apparent magnitude',other.apparent_magnitude],['Share of the light',`${decimalText((other.share_of_light*100).toFixed(1))}%`],['Angular diameter',`${other.angular_diameter_deg}°`]]):'';
+   report.innerHTML=metrics([['Daylight',`${decimalText(Number(data.local_daylight_hours).toFixed(1))} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+twin+binary+poleReading+history+showers+hostReading+
     data.moons.map((moon,index)=>moon.geometry_available===false?`<article class="sky-body-reading"><strong>${escape(moon.name)}</strong><p>${escape(moon.note)}</p></article>`:
      reading(`moon-${index}`,moon.name,`${Math.round(moon.illuminated_fraction*100)}% ${t('illuminated')}`,[['Altitude',`${moon.altitude_deg}°`],['Angular diameter',`${moon.angular_diameter_deg}°`],['Orbital period',`${moon.period_local_days} ${t('local days')}`],['Apparent magnitude',moon.apparent_magnitude],['Solar eclipse',moon.local_solar_eclipse],['Lunar eclipse',moon.lunar_eclipse]])).join('')+
     data.planets.map((planet,index)=>planet.warning?`<article class="sky-body-reading"><strong>${escape(planet.name)}</strong><p>${escape(planet.warning)}</p></article>`:
-     reading(`planet-${index}`,planet.name,`${t('Apparent magnitude')}: ${planet.apparent_magnitude}`,[['Distance',`${planet.distance_au} AU`]])).join('');
+     reading(`planet-${index}`,planet.name,`${t('Apparent magnitude')}: ${planet.apparent_magnitude}`,[['Distance',`${planet.distance_au} AU`],
+      ...(planet.altitude_deg!==undefined?[['Altitude',`${planet.altitude_deg}°`]]:[])])).join('');
    if(focus)report.querySelector(`[data-sky-reading="${focus}"] > summary`)?.focus({preventScroll:true});
    if(data.flat_sheet&&!data.flat_sheet.inside)report.textContent=t('Outside the world');
    node('sky-warnings').textContent=data.screen.warnings.join(' · ');
@@ -413,6 +452,18 @@
     earth=body;holder.innerHTML=earthTable(body);
    }catch(error){if(earthWorld===id){earthWorld=null;holder.textContent=error.message;}}
   }
+  /* The orrery: the sibling planets, the belt and the stars from above,
+     with a time scrubber, and their paths through this sky
+     (world/planetary_system.py orrery, drawn by web/sky-orrery.js). */
+  async function loadOrrery(){
+   const id=state.activeWorldId,holder=node('sky-orrery-body');if(!id||!holder)return;
+   const Orrery=globalThis.AtlasSkyOrrery;if(!Orrery){holder.textContent=t('The orrery could not load.');return;}
+   orreryView?.stop();orreryView=null;holder.textContent=t('Loading…');
+   try{const response=await request(`/api/worlds/${encodeURIComponent(id)}/observatory/orrery`);const body=await response.json();
+    if(state.activeWorldId!==id||!node('sky-orrery').open)return;if(!response.ok)throw Error(body.error||t('The orrery could not load.'));
+    orreryView=Orrery.render(holder,body,{window:win,dateText});
+   }catch(error){holder.textContent=error.message;}
+  }
   /* The year's eclipses beside the eclipse picture: each one's date and
      kind, and Show, which stands the observer where it is seen best at its
      greatest moment. Read once per world. */
@@ -458,7 +509,7 @@
    const button=node('sky-save');button.disabled=true;status(t('Saving…'));
    try{const response=await request(`/api/worlds/${encodeURIComponent(id)}/observatory`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision,setup:draft})});const body=await response.json();
     if(saveToken!==saveVersion||state.activeWorldId!==id||!host.open)return;if(!response.ok)throw Error(body.error||t('Could not save sky'));
-    revision=body.revision;if(epoch===draftEpoch){draft=body.setup;form();}const ok=await refresh();if(ok&&saveToken===saveVersion)status(t(epoch===draftEpoch?'Saved':'Unsaved form edits'));
+    revision=body.revision;if(epoch===draftEpoch){draft=body.setup;form();}const ok=await refresh();if(node('sky-orrery')?.open)loadOrrery();if(ok&&saveToken===saveVersion)status(t(epoch===draftEpoch?'Saved':'Unsaved form edits'));
    }catch(error){if(saveToken===saveVersion&&state.activeWorldId===id&&host.open)status(error.message);}finally{if(saveToken===saveVersion)button.disabled=false;}
   }
   function pause(){playing=false;playEpoch++;if(timer!==null){win?.clearTimeout(timer);timer=null;}const b=node('sky-play');if(b){b.textContent=t('Play');b.setAttribute('aria-pressed','false');}}
@@ -569,6 +620,7 @@
       </details>
       <section id="sky-eclipses" class="sky-eclipses" hidden><h3 id="sky-eclipses-title">${escape(t('This year’s eclipses'))}</h3><ol id="sky-eclipse-list"></ol></section>
       <details id="sky-earth"><summary>${escape(t('Compared with Earth'))}</summary><div id="sky-earth-body" class="sky-earth"></div></details>
+      <details id="sky-orrery"><summary>${escape(t('Orrery'))}</summary><div id="sky-orrery-body" class="sky-orrery"></div></details>
       <details id="sky-setup-section"><summary>${escape(t('Sky setup'))}</summary><div id="sky-setup"></div><button id="sky-save" type="button" class="btn btn-primary">${escape(t('Save sky setup'))}</button></details>
       <details id="sky-assumptions"><summary>${escape(t('Model assumptions'))}</summary><p class="side-note" data-i18n="Local solar time: midnight is 0; noon is half the day length.">${escape(t('Local solar time: midnight is 0; noon is half the day length.'))}</p><p id="sky-limits" class="side-note"></p></details>
      </div>
@@ -595,6 +647,8 @@
    if(win.ResizeObserver){stageObserver=new win.ResizeObserver(()=>{if(host.open&&node('sky-layer').value==='stars')drawStars();});stageObserver.observe(node('sky-stage'));}
    listen(node('sky-study-run'),'click',runStudy);
    listen(node('sky-earth'),'toggle',()=>{if(node('sky-earth').open)loadEarth();});
+   // The system from above (web/sky-orrery.js), read when it opens.
+   listen(node('sky-orrery'),'toggle',()=>{if(node('sky-orrery').open)loadOrrery();else orreryView?.stop();});
    listen(node('sky-play'),'click',togglePlay);listen(node('sky-refresh'),'click',()=>{pause();refresh();});listen(node('sky-layer'),'change',()=>{pause();key();refresh();if(node('sky-layer').value==='eclipse')loadEclipses();else renderEclipses();});
    listen(node('sky-eclipses'),'click',event=>{const button=event.target.closest?.('[data-sky-eclipse]');if(button)showEclipse(Number(button.dataset.skyEclipse));});listen(node('sky-save'),'click',save);
    listen(node('sky-setup'),'input',event=>{if(!draft)return;draftEpoch++;const e=event.target;
@@ -613,7 +667,7 @@
    translate();
    return controller;
   }
-  function dispose(){close();editor?.dispose();editor=null;stageObserver?.disconnect();stageObserver=null;initialized=false;while(listeners.length){const[e,k,f]=listeners.pop();e.removeEventListener(k,f);}data=draft=calendar=earth=eclipses=null;calendarWorld=earthWorld=eclipseWorld=null;}
+  function dispose(){close();orreryView?.stop();orreryView=null;editor?.dispose();editor=null;stageObserver?.disconnect();stageObserver=null;initialized=false;while(listeners.length){const[e,k,f]=listeners.pop();e.removeEventListener(k,f);}data=draft=calendar=earth=eclipses=null;calendarWorld=earthWorld=eclipseWorld=null;}
   const controller=Object.freeze({init,dispose,open,close,invalidate:close});return controller;
  }
  return{create,earthChange,domeColours};

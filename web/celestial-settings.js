@@ -71,6 +71,33 @@
           Object.freeze({name: 'exomoon_sub_host_lon_deg', label: 'Longitude under the host', unit: '°'}),
         ]),
       }),
+      /* Rings over the equator, whose shadow cools the winter hemisphere,
+         and a second star (world/planetary_system.py). Each switch comes
+         first; its own settings show once it is on. */
+      Object.freeze({
+        id: 'rings',
+        title: 'Rings',
+        fields: Object.freeze([
+          Object.freeze({name: 'rings_enabled', label: 'The planet has rings', unit: ''}),
+          Object.freeze({name: 'ring_inner_radii', label: 'Inner edge', unit: 'planet radii'}),
+          Object.freeze({name: 'ring_outer_radii', label: 'Outer edge', unit: 'planet radii'}),
+          Object.freeze({name: 'ring_optical_depth', label: 'Ring thickness to light', unit: ''}),
+          Object.freeze({name: 'ring_tilt_deg', label: 'Tilt from the equator', unit: '°', depth: 'advanced'}),
+          Object.freeze({name: 'ring_colour', label: 'Ring colour', unit: '', kind: 'colour'}),
+        ]),
+      }),
+      Object.freeze({
+        id: 'binary',
+        title: 'Second star',
+        fields: Object.freeze([
+          Object.freeze({name: 'star_system', label: 'Stars', unit: ''}),
+          Object.freeze({name: 'companion_mass_solar', label: 'Second star mass', unit: 'Suns'}),
+          Object.freeze({name: 'companion_luminosity_solar', label: 'Second star luminosity', unit: 'Suns'}),
+          Object.freeze({name: 'binary_separation_au', label: 'Distance between the two stars', unit: 'AU'}),
+          Object.freeze({name: 'companion_distance_au', label: 'Companion distance', unit: 'AU'}),
+          Object.freeze({name: 'companion_longitude_deg', label: 'Companion position along the ecliptic', unit: '°'}),
+        ]),
+      }),
       Object.freeze({
         id: 'satellite',
         title: 'Dominant moon',
@@ -170,6 +197,24 @@
     ]);
     const HOST_FIELDS = Object.freeze(GROUPS.find(group => group.id === 'host').fields
       .map(field => field.name).filter(name => name !== 'exomoon_enabled'));
+    /* Which rings and second-star settings apply: the ring's own once the
+       planet has rings, the pair's or the companion's once there is a
+       second star. Exported for tests. */
+    const RING_FIELDS = Object.freeze(GROUPS.find(group => group.id === 'rings').fields
+      .map(field => field.name).filter(name => name !== 'rings_enabled'));
+    const SECOND_STAR_FIELDS = Object.freeze({
+      companion_mass_solar: Object.freeze(['circumbinary', 'companion']),
+      companion_luminosity_solar: Object.freeze(['circumbinary', 'companion']),
+      binary_separation_au: Object.freeze(['circumbinary']),
+      companion_distance_au: Object.freeze(['companion']),
+      companion_longitude_deg: Object.freeze(['companion']),
+    });
+    function fieldApplies(name, values) {
+      if (RING_FIELDS.includes(name)) return values?.rings_enabled === true;
+      const modes = SECOND_STAR_FIELDS[name];
+      if (modes) return modes.includes(String(values?.star_system || 'single'));
+      return true;
+    }
 
     /* The year Kepler's law gives the orbit, in local days: the year
        "Keep the year in step" follows (advanced-settings.js, and Create ›
@@ -177,7 +222,9 @@
     const EARTH_ORBIT_DAYS = 365.2568983;
     function keplerLocalDays(values) {
       const distance = Number(values?.orbital_distance_au);
-      const mass = Number(values?.star_mass_solar);
+      // A planet round a close pair circles both stars' mass.
+      const pair = values?.star_system === 'circumbinary' ? Number(values?.companion_mass_solar) || 0 : 0;
+      const mass = Number(values?.star_mass_solar) + pair;
       const day = Number(values?.day_length_hours);
       if (!(distance > 0 && mass > 0 && day > 0)) return null;
       return EARTH_ORBIT_DAYS * Math.sqrt(distance ** 3 / mass) * 24 / day;
@@ -258,6 +305,16 @@
             <input type="checkbox" data-celestial-setting="${spec.name}"
                    data-type="bool" ${value ? 'checked' : ''}>
             <span><strong data-i18n="${escapeHtml(spec.label)}">${escapeHtml(spec.label)}</strong></span>
+          </label>`;
+        }
+        if (spec.kind === 'colour') {
+          const colour = /^#[0-9a-f]{6}$/i.test(String(value)) ? String(value) : '#d9c9a3';
+          return `<label class="celestial-field"${spec.depth ? ` data-depth="${spec.depth}"` : ''}>
+            <span data-i18n="${escapeHtml(spec.label)}">${escapeHtml(spec.label)}</span>
+            <span class="celestial-input-wrap">
+              <input type="color" data-celestial-setting="${spec.name}" data-type="colour"
+                     value="${escapeHtml(colour)}">
+            </span>
           </label>`;
         }
         if (type === 'str' && schema?.choices?.length) {
@@ -417,10 +474,14 @@
             const field = control.closest?.('.celestial-field');
             if (field) field.hidden = !moon;
           }
+          if (RING_FIELDS.includes(name) || name in SECOND_STAR_FIELDS) {
+            const field = control.closest?.('.celestial-field');
+            if (field) field.hidden = !fieldApplies(name, state.settingsValues);
+          }
           const value = name in derived ? derived[name] : state.settingsValues?.[name];
           if (value === undefined) return;
           if (control.dataset.type === 'bool') control.checked = !!value;
-          else if (control.dataset.type === 'str') control.value = String(value);
+          else if (control.dataset.type === 'str' || control.dataset.type === 'colour') control.value = String(value);
           else if (doc.activeElement !== control) control.value = plainNumber(value);
         });
         const note = host.querySelector?.('[data-celestial-host-note]');
@@ -817,6 +878,80 @@
           </article>`;
       }
 
+      /* The rings and the second star in numbers (world/planetary_system.py
+         ring_reading, binary_reading), and their warnings said plainly. */
+      const SYSTEM_WARNINGS = Object.freeze({
+        rings_inside_roche: () => t('Rings this close straddle the Roche limit: inside it they stay rings, outside they would gather into moons.'),
+        rings_very_wide: () => t('Rings this wide are a debris disc more than rings; the shadow model still treats them as one thin sheet.'),
+        circumbinary_unstable: row => t('Unstable: a planet must orbit beyond about {critical} AU, here {times}× the two stars’ distance apart, or the pair throws it out. Move it outward or bring the stars closer.', {
+          critical: numberText(row.critical_au), times: numberText(row.separations) }),
+        circumbinary_edge: row => t('On the edge: the orbit is only {times}× the two stars’ distance apart. Real circumbinary planets sit three to four times out or more.', {
+          times: numberText(row.separations) }),
+        binary_touching: () => t('The two stars are so close they touch: a contact pair, not two suns.'),
+        companion_unstable: row => t('Unstable: with a companion this close, the planet must orbit inside about {critical} AU of its star.', {
+          critical: numberText(row.critical_au) }),
+        companion_warms: row => t('The companion is close enough to warm the world: it adds {share}% to the sunlight.', {
+          share: numberText(row.share_pct) }),
+      });
+
+      function systemWarnings(rows) {
+        return (rows || []).map(row => SYSTEM_WARNINGS[row.code]?.(row)).filter(Boolean)
+          .map(text => `<p data-celestial-system-warning>${escapeHtml(text)}</p>`).join('');
+      }
+
+      function ringConsequence(ring) {
+        if (!ring) return '';
+        const band = ring.winter_shadow_band_deg;
+        const warn = ring.warnings?.length ? ' celestial-consequence-warn' : '';
+        return `
+          <article class="celestial-consequence${warn}" data-celestial-rings>
+            <span data-i18n="Rings">Rings</span>
+            <strong>${escapeHtml(t('{inner} km to {outer} km from the centre · {opacity}% of light stopped straight on', {
+              inner: numberText(ring.inner_km), outer: numberText(ring.outer_km),
+              opacity: numberText(Math.round(ring.opacity * 100)) }))}</strong>
+            <p class="side-note">${escapeHtml(band
+              ? t('At midwinter the shadow falls from {low}° to {high}° in the winter hemisphere and takes up to {loss}% of a day’s sunlight there: those winters run colder.', {
+                low: numberText(band[0]), high: numberText(band[1]), loss: numberText(Math.round(ring.deepest_winter_loss * 100)) })
+              : t('Under this tilt the shadow stays off the ground: the rings light the sky but do not cool the winters.'))}</p>
+            ${systemWarnings(ring.warnings)}
+          </article>`;
+      }
+
+      function binaryConsequence(pair) {
+        if (!pair) return '';
+        const warn = pair.warnings?.some(row => row.code.endsWith('unstable')) ? ' celestial-consequence-warn' : '';
+        const share = numberText(Math.round(pair.companion_share * 1000) / 10);
+        if (pair.mode === 'circumbinary') {
+          const eclipses = pair.eclipses || {};
+          return `
+            <article class="celestial-consequence${warn}" data-celestial-binary>
+              <span data-i18n="Two suns">Two suns</span>
+              <strong>${escapeHtml(t('They circle each other every {days} local days · the second adds {share}% of the light', {
+                days: numberText(pair.period_local_days), share }))}</strong>
+              <p class="side-note">${escapeHtml(t('The light rises and falls between {low}% and +{high}% every {synodic} days; the climate takes the year’s mean. Seen together they stand up to {angle}° apart.', {
+                low: numberText(pair.light_range_pct[0]), high: numberText(pair.light_range_pct[1]),
+                synodic: numberText(pair.synodic_local_days ?? 0), angle: numberText(pair.angular_separation_deg) }))}</p>
+              ${eclipses.every_local_days ? `<p class="side-note">${escapeHtml(t('If the planet orbits in their plane, one passes before the other every {days} days for about {hours} hours, dimming the day by up to {dims}%.', {
+                days: numberText(eclipses.every_local_days), hours: numberText(eclipses.hours ?? 0),
+                dims: numberText(Math.max(eclipses.first_dims_pct, eclipses.second_dims_pct)) }))}</p>` : ''}
+              ${systemWarnings(pair.warnings)}
+            </article>`;
+        }
+        return `
+          <article class="celestial-consequence${warn}" data-celestial-binary>
+            <span data-i18n="Companion star">Companion star</span>
+            <strong>${escapeHtml(t('Magnitude {magnitude} · circles the first star every {years} years', {
+              magnitude: numberText(pair.apparent_magnitude), years: numberText(pair.period_earth_years) }))}</strong>
+            <p class="side-note">${escapeHtml(pair.brighter_than_full_moon
+              ? t('A second sun: a point brighter than the full moon, casting shadows, up by day half the year and all night the other half.')
+              : pair.brighter_than_venus
+                ? t('A brilliant star, brighter than any planet, up by night when the sun is on the far side of the year.')
+                : t('A bright star among the others, seen by night in the season opposite the sun.'))}</p>
+            <p class="side-note">${escapeHtml(t('It adds {share}% to the sunlight.', { share }))}</p>
+            ${systemWarnings(pair.warnings)}
+          </article>`;
+      }
+
       function stopWobble() {
         if (wobbleFrame !== null) globalThis.cancelAnimationFrame?.(wobbleFrame);
         wobbleFrame = null;
@@ -897,6 +1032,8 @@
           ${closestApproachConsequence(summary.orbit, summary.star)}
           ${axisConsequence(summary.axis)}
           ${resonanceConsequence(summary.resonance)}
+          ${ringConsequence(summary.rings)}
+          ${binaryConsequence(summary.star_system)}
           <article class="celestial-consequence">
             <span data-i18n="Dominant moon">Dominant moon</span>
             <strong>${summary.satellite.enabled
@@ -952,7 +1089,7 @@
         let value;
         if (control.dataset.type === 'bool') {
           value = !!control.checked;
-        } else if (control.dataset.type === 'str') {
+        } else if (control.dataset.type === 'str' || control.dataset.type === 'colour') {
           value = String(control.value);
         } else {
           value = Number(control.value);
@@ -1080,5 +1217,5 @@
       return controller;
     }
 
-    return {create, GROUPS, ORBIT_PRESETS, keplerLocalDays};
+    return {create, GROUPS, ORBIT_PRESETS, keplerLocalDays, fieldApplies};
   }));

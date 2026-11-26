@@ -411,7 +411,18 @@ def get_world_detail(world_id: str | None, world_dir: str | None,
     # long way or did not find (world/rebuild_follow.py).
     from world.rebuild_follow import read_mentions
     world["rebuild_mentions"] = read_mentions(world_dir)
+    # What the 3D globe draws beyond the planet: its rings
+    # (world/planetary_system.py).
+    world["sky_system"] = _sky_system(world_dir)
     return JsonResponse(world)
+
+
+def _sky_system(world_dir: str) -> dict:
+    from world.config import load_saved_config
+    from world.manifest import read_json
+    from world.planetary_system import globe_reading
+    saved = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    return globe_reading(load_saved_config(saved)[0])
 
 
 def get_generation_status(

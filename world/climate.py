@@ -1108,6 +1108,11 @@ class Climate:
         from .exomoon import HostLight, enabled as is_exomoon
         self.host_light = (HostLight(cfg, grid.lat2d, grid.lon2d)
                            if is_exomoon(cfg) else None)
+        # Rings shade the winter hemisphere's sunlight
+        # (world/planetary_system.py). None without rings.
+        from .planetary_system import RingShadow, rings
+        self.ring_shadow = (RingShadow(cfg, self.sun_lat2d, self.orbit.obliquity_deg)
+                            if rings(cfg) is not None else None)
 
         self.seasons = {}
         self._last_moisture_diagnostic = None
@@ -1141,6 +1146,8 @@ class Climate:
                 self.cfg.substellar_lon_deg, float(stellar_flux_wm2(self.orbit, phase)))
         flux = float(stellar_flux_wm2(self.orbit, phase))
         q = daily_mean_insolation(self.sun_lat2d, decl, flux)
+        if self.ring_shadow is not None:
+            q = self.ring_shadow.apply(q, float(decl), float(phase))
         if self.host_light is not None:
             q = self.host_light.apply(q, float(decl), flux)
         return q
@@ -3913,6 +3920,10 @@ class Climate:
                         "wind_u": su,
                         "wind_v": sv,
                     }
+                    if self.ring_shadow is not None:
+                        # The ring's shadow is read again on this phase's
+                        # sun by the soil's sunlight (world/soil_water.py).
+                        season["orbital_phase"] = float(ph)
             season["transport_execution"] = transport_execution
             season["moisture_solve"] = solves
             season["moisture_state"] = states

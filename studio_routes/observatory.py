@@ -3,6 +3,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from studio_routes.parsers import BinaryResponse, JsonResponse, QueryParams, RouteResponse, query_value
+from world.ui_text import Text
 
 
 def get_observatory(_world_id: str, world_dir: str, query: QueryParams,
@@ -30,6 +31,24 @@ def get_eclipse_calendar(_world_id: str, world_dir: str, _query: QueryParams,
         return JsonResponse({'error': str(exc)}, 404)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return JsonResponse({'error': str(exc)}, 400)
+
+
+def get_orrery(_world_id: str, world_dir: str, _query: QueryParams,
+               _params: Mapping[str, str]) -> JsonResponse:
+    """The system from above, the sibling planets' paths through this
+    world's sky and the year's conjunctions (world/planetary_system.py)."""
+    from world.planetary_system import orrery
+    from world.sky_observatory import _saved_sky
+    from world.ui_text import error_body, sidecars
+    try:
+        cfg, setup = _saved_sky(world_dir)
+        if cfg.world_shape != 'globe':
+            return JsonResponse(error_body(Text('Only a globe has an orrery: its sun does not circle a plane or a disc.')), 404)
+        return JsonResponse(sidecars(orrery(cfg, setup)))
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return JsonResponse(error_body(exc), 400)
 
 
 def get_impact_history(_world_id: str, world_dir: str, _query: QueryParams,

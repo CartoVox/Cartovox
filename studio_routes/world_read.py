@@ -47,6 +47,7 @@ from studio_routes.large_maps import (get_large_map_download, get_large_map_late
                                       get_large_map_plan, get_large_map_poster, get_large_map_sheet)
 from studio_routes.observatory import (
     get_constellation_lore, get_constellations, get_eclipse_calendar, get_impact_history, get_observatory,
+    get_orrery,
     get_planet_comparison, get_star_chart)
 from studio_routes.almanac import (
     get_almanac, get_almanac_file, get_climograph, get_climograph_file,
@@ -597,6 +598,8 @@ WORLD_READ_ROUTES = (
                  "weather-year", get_weather_year),
     _world_route("/api/worlds/{world_id}/observatory/eclipses", "observatory/eclipses",
                  get_eclipse_calendar),
+    _world_route("/api/worlds/{world_id}/observatory/orrery", "observatory/orrery",
+                 get_orrery),
     _world_route("/api/worlds/{world_id}/observatory/constellations/lore",
                  "observatory/constellations/lore", get_constellation_lore),
     _world_route("/api/worlds/{world_id}/observatory/constellations",

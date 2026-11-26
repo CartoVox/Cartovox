@@ -332,7 +332,14 @@ def season_insolation(grid, cfg, climate, declination, land):
             out.append(fixed_stellar_insolation(
                 lat, lon, cfg.substellar_lat_deg, cfg.substellar_lon_deg, float(flux)))
         else:
-            out.append(daily_mean_insolation(lat, np.deg2rad(float(decl)), float(flux)))
+            sunlight = daily_mean_insolation(lat, np.deg2rad(float(decl)), float(flux))
+            # Under rings, the shadow the climate read (world/planetary_system.py).
+            shadow = getattr(climate, "ring_shadow", None)
+            if shadow is not None:
+                phase = record.get("orbital_phase", 0.0) if isinstance(record, dict) else 0.0
+                factor = shadow.factor(np.deg2rad(float(decl)), float(phase))
+                sunlight = sunlight * np.broadcast_to(factor, land.shape)[land]
+            out.append(sunlight)
     return np.stack(out)
 
 

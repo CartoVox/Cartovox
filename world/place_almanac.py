@@ -337,6 +337,12 @@ def almanac(world_dir: str, lat: Any, lon: Any, *, step: str = "month",
                 row.update(daylight_hours=round(day_hours, 2),
                            noon_altitude_deg=round(sun_lat, 1))
 
+    # Rings and a second star (world/planetary_system.py): when the ring
+    # hides the sun here, and when the second sun rises and sets.
+    system_notes = []
+    if not fixed and not disc_world:
+        system_notes = _system_rows(cfg, calendar, rows, year_days, tilt, day_hours, lat)
+
     southern = sun_lat < 0
     marks = []
     for mark in calendar.get("marks") or []:
@@ -360,6 +366,7 @@ def almanac(world_dir: str, lat: Any, lon: Any, *, step: str = "month",
         "eclipses": _eclipses(world_dir, lat, lon),
         "tides": _tides(world_dir, cfg, lat, lon, moons) if moons else None,
         "sky": _night_sky(world_dir, lat),
+        "sky_events": [] if fixed or disc_world else _sky_events(world_dir),
     }
     notes = [Text("Times are local solar time on this world's {hours}-hour clock; noon is "
                   "{noon}.", hours=f"{day_hours:g}", noon=clock(day_hours / 2.0))]
@@ -379,9 +386,93 @@ def almanac(world_dir: str, lat: Any, lon: Any, *, step: str = "month",
             out["place"]["disc"] = hub_of(disc, lat, lon)
     if not moons:
         notes.append(Text("This world has no moon's phases to keep, so no spring or neap tides."))
+    notes.extend(system_notes)
     out["note"] = Joined(notes, " ")
     out["i18n"] = messages(out, ("note",))
     return out
+
+
+def _system_rows(cfg, calendar: Mapping[str, Any], rows: List[Dict[str, Any]], year_days: float,
+                 tilt: float, day_hours: float, lat: float) -> List[Text]:
+    """Each row's ring shadow and second sun, and the notes that say them.
+
+    The sun's place on the ecliptic follows the declination the rows read
+    (``_declination``): a quarter of the year from the spring equinox is the
+    solstice.
+    """
+    from .gazetteer import _num
+    from .planetary_system import (binary_reading, rings, second_sun_times, shadow_hours,
+                                   star_system, suns_from_planet)
+    spec = rings(cfg)
+    mode = star_system(cfg)
+    if spec is None and mode == "single":
+        return []
+    spring = next((_num(row.get("starts_on_day")) for row in (calendar.get("seasons") or [])
+                   if row.get("id") == "spring"), None)
+    if spring is None:
+        spring = year_days * 0.25
+    eps = math.radians(tilt)
+
+    def equatorial(longitude):
+        return (math.degrees(math.asin(math.sin(eps) * math.sin(longitude))),
+                math.atan2(math.cos(eps) * math.sin(longitude), math.cos(longitude)))
+
+    notes: List[Text] = []
+    lost = 0.0
+    for row in rows:
+        longitude = 2.0 * math.pi * (row["day"] - 1 - spring) / year_days
+        if spec is not None:
+            shade = shadow_hours(lat, row["declination_deg"], spec, day_hours, longitude, tilt)
+            if shade["spans_hours"]:
+                row["ring_shadow"] = {
+                    "spans": [[clock(a), clock(b)] for a, b in shade["spans_hours"]],
+                    "spans_hours": shade["spans_hours"],
+                    "sunlight_lost": shade["sunlight_lost"]}
+                lost = max(lost, shade["sunlight_lost"])
+        if mode != "single":
+            sun_ra = equatorial(longitude)[1]
+            second = suns_from_planet(cfg, longitude, row["day"] - 1,
+                                      float(cfg.orbital_distance_au))[1]
+            star_longitude = math.atan2(second["direction"][1], second["direction"][0])
+            star_dec, star_ra = equatorial(star_longitude)
+            times = second_sun_times(lat, row["declination_deg"], sun_ra, star_dec, star_ra, day_hours)
+            if times.get("always_up"):
+                row["second_sun"] = {"always_up": True}
+            elif times.get("never_up"):
+                row["second_sun"] = {"sunrise": None, "sunset": None}
+            else:
+                row["second_sun"] = {"sunrise": clock(times["rise_hours"]), "sunset": clock(times["set_hours"]),
+                                     "rise_hours": times["rise_hours"], "set_hours": times["set_hours"]}
+    if spec is not None:
+        notes.append(Text("The rings' shadow crosses this sky on the shaded days, taking up to "
+                          "{share}% of a day's sunlight here.", share=round(lost * 100.0))
+                     if lost > 0 else
+                     Text("The rings never hide the sun from here: their shadow falls on other "
+                          "latitudes."))
+    reading = binary_reading(cfg)
+    if mode == "circumbinary" and reading["eclipses"]["every_local_days"]:
+        notes.append(Text("The second sun rises and sets close beside the first; if the planet "
+                          "orbits in their plane, one hides the other every {days} days for about "
+                          "{hours} hours.", days=reading["eclipses"]["every_local_days"],
+                          hours=reading["eclipses"]["hours"]))
+    elif mode == "companion":
+        notes.append(Text("The second sun is the far companion: a point of light that rises with "
+                          "the sun in one season and at sunset in the other."))
+    return notes
+
+
+def _sky_events(world_dir: str) -> List[Dict[str, Any]]:
+    """The sibling planets' and companion star's year (world/planetary_system.py
+    orrery): conjunctions, oppositions and retrograde loops. None without them."""
+    from .planetary_system import orrery, star_system
+    from .sky_observatory import _saved_sky
+    try:
+        cfg, setup = _saved_sky(world_dir)
+        if not setup.get("planets") and star_system(cfg) != "companion":
+            return []
+        return orrery(cfg, setup)["events"]
+    except Exception:  # noqa: BLE001 - a sky that cannot be read leaves the rest of the almanac
+        return []
 
 
 def _night_sky(world_dir: str, lat: float) -> List[Dict[str, Any]]:
@@ -412,6 +503,7 @@ def table_csv(book: Mapping[str, Any], language: str = "en") -> bytes:
                for e in (book.get("eclipses") or {}).get("events") or []]
     if book.get("tides"):
         events += [(t["day"], say(t["label"], language), "") for t in book["tides"]["dates"]]
+    events += [(e["day"], say(e["label"], language), "") for e in book.get("sky_events") or []]
     for day, label, when in sorted(events, key=lambda row: row[0]):
         writer.writerow([day, label, when])
     if book.get("sky"):
@@ -442,9 +534,37 @@ def draw(book: Mapping[str, Any], fmt: str = "svg", *, language: str = "en",
     rise = [noon - row["daylight_hours"] / 2.0 for row in ring]
     set_ = [noon + row["daylight_hours"] / 2.0 for row in ring]
     axes.set_facecolor("#1f2a44")
-    axes.fill_between(days, rise, set_, color="#f6e7b0", linewidth=0, zorder=1)
+    daylight = axes.fill_between(days, rise, set_, color="#f6e7b0", linewidth=0, zorder=1)
     axes.plot(days, rise, color="#c98a1b", linewidth=1.2, zorder=2)
     axes.plot(days, set_, color="#c98a1b", linewidth=1.2, zorder=2)
+    # The rings' shadow: the hours the sun is up behind them, each row's
+    # span of days wide (world/planetary_system.py shadow_hours).
+    from matplotlib.patches import Rectangle
+    shaded = False
+    for index, row in enumerate(rows):
+        shade = row.get("ring_shadow")
+        if not shade:
+            continue
+        nxt = rows[index + 1]["day"] if index + 1 < len(rows) else year + rows[0]["day"]
+        prev = rows[index - 1]["day"] if index else rows[-1]["day"] - year
+        left, right = (prev + row["day"]) / 2.0, (row["day"] + nxt) / 2.0
+        for start, end in shade["spans_hours"]:
+            patch = axes.add_patch(Rectangle((left, start), right - left, end - start,
+                                             facecolor="#7d7f8c", edgecolor="none", alpha=0.55,
+                                             zorder=1.5))
+            # Only where the sun is up: the daylight band clips it.
+            patch.set_clip_path(daylight.get_paths()[0], transform=axes.transData)
+        shaded = True
+    # The second sun's rising and setting, dashed; a break where it wraps
+    # past midnight.
+    second = [row.get("second_sun") or {} for row in ring]
+    if any("rise_hours" in row for row in second):
+        for key in ("rise_hours", "set_hours"):
+            values = [row.get(key, float("nan")) for row in second]
+            for i in range(1, len(values)):
+                if abs(values[i] - values[i - 1]) > day_hours / 2.0:
+                    values[i - 1] = float("nan")
+            axes.plot(days, values, color="#6a8fc9", linewidth=1.0, linestyle=(0, (4, 2)), zorder=2.5)
     for mark in book["seasons"]:
         axes.axvline(mark["day"], color="#8a8a8a", linewidth=0.6, linestyle=(0, (3, 3)), zorder=2)
     for moon in book["moon"]:
@@ -473,4 +593,11 @@ def draw(book: Mapping[str, Any], fmt: str = "svg", *, language: str = "en",
     figure.text(0.1, 0.04, say(Text("Pale: the sun is up. Dots at the top: new and full moons. "
                                     "Stars at the foot: eclipses seen from here."), language),
                 fontsize=6.5, color="#666666")
+    extra = []
+    if shaded:
+        extra.append(say(Text("Grey: the sun hidden behind the rings."), language))
+    if any("rise_hours" in row for row in second):
+        extra.append(say(Text("Dashed blue: the second sun's rising and setting."), language))
+    if extra:
+        figure.text(0.1, 0.015, " ".join(extra), fontsize=6.5, color="#666666")
     return figure_bytes(figure, fmt, dpi)
