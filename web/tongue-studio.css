@@ -1,0 +1,82 @@
+/* A tongue's studio (web/tongue-studio.js): the script's signs and the sign
+   editor, the font row and try-it line, the grammar tables and the cognate
+   tree. The frame is the terrain profile's dialog (measure-tools.css).
+   Tables scroll inside their own box on a narrow window; nothing clips. */
+@layer workspaces {
+
+.tongue-studio-tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: 0 var(--space-4) var(--space-2);
+  border-bottom: 1px solid var(--rule); }
+.tongue-studio-tabs [role="tab"] { min-height: var(--control-h); padding: 0 var(--space-3); border: 1px solid var(--rule);
+  background: var(--sheet); color: var(--ink-2); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.tongue-studio-tabs [role="tab"][aria-selected="true"] { color: var(--ink); border-color: var(--accent); background: var(--sheet-2); }
+.tongue-studio-body section { display: grid; align-content: start; gap: var(--space-3); padding-bottom: var(--space-4); }
+.tongue-studio-body section[hidden] { display: none; }
+.tongue-studio-body h4 { margin: var(--space-2) 0 0; font-size: var(--text-sm); color: var(--ink-2); }
+.tongue-studio-body label { display: grid; gap: var(--space-1); font-size: var(--text-xs); color: var(--ink-3); min-width: 0; }
+
+.tongue-studio-font { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2) var(--space-3); }
+.tongue-studio-try input { width: 100%; box-sizing: border-box; }
+.tongue-studio-sample { margin: 0; padding: var(--space-3); min-height: 2.4em; font-size: var(--text-4xl); line-height: 1.3;
+  color: var(--ink); background: var(--page-paper); border: 1px solid var(--rule); overflow-wrap: anywhere; }
+
+.tongue-studio-signs { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: var(--space-1); }
+.tongue-studio-sign { display: grid; justify-items: center; gap: var(--space-1); padding: var(--space-1);
+  border: 1px solid var(--rule); background: var(--sheet); color: var(--ink); cursor: pointer; font: inherit;
+  font-size: var(--text-xs); }
+.tongue-studio-sign.is-edited { border-color: var(--accent-dim); }
+.tongue-studio-sign.is-active { border-color: var(--accent); background: var(--sheet-2); }
+.tongue-sign { width: 32px; height: 40px; overflow: visible; }
+.tongue-sign path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+  transform: skewX(var(--tongue-lean, 0deg)); transform-origin: 50% 100%; }
+
+.tongue-studio-editor { padding: var(--space-3); border: 1px solid var(--rule); background: var(--sheet); }
+.tongue-studio-editor[hidden] { display: none; }
+.tongue-studio-editor h4 { margin-top: 0; }
+.tongue-editor-layout { display: grid; grid-template-columns: minmax(180px, 280px) minmax(0, 1fr); gap: var(--space-3); align-items: start; }
+.tongue-editor-canvas { width: 100%; height: auto; background: var(--page-paper); border: 1px solid var(--rule); touch-action: none; }
+.tongue-editor-box { fill: none; stroke: var(--rule-2); stroke-width: 0.06; stroke-dasharray: 0.3 0.3; }
+.tongue-editor-grid { fill: var(--ink-3); }
+.tongue-editor-stroke { fill: none; stroke: var(--ink); stroke-linecap: round; stroke-linejoin: round; cursor: pointer; }
+.tongue-editor-stroke.is-chosen { stroke: var(--accent); }
+.tongue-editor-handle { fill: var(--bg); stroke: var(--accent); stroke-width: 0.18; cursor: grab; }
+.tongue-editor-handle.is-pull { stroke-dasharray: 0.3 0.2; }
+.tongue-editor-handle.is-chosen { fill: var(--accent); }
+.tongue-editor-tools { display: grid; gap: var(--space-2); min-width: 0; }
+.tongue-editor-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.tongue-editor-pen input { width: min(240px, 100%); }
+
+.tongue-grammar-fields { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); align-items: end; }
+.tongue-grammar-fields label { flex: 1 1 180px; }
+.tongue-grammar-class { display: grid; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--rule); min-width: 0; }
+.tongue-grammar-class.is-current { border-color: var(--accent-dim); }
+.tongue-grammar-class legend { font-size: var(--text-sm); color: var(--ink-2); }
+.tongue-grammar-table { overflow-x: auto; max-width: 100%; }
+.tongue-grammar-table table { border-collapse: collapse; font-size: var(--text-xs); }
+.tongue-grammar-table caption { text-align: start; color: var(--ink-2); padding: var(--space-1) 0; }
+.tongue-grammar-table th { text-align: start; font-weight: 600; color: var(--ink-2); padding: var(--space-1) var(--space-2); }
+.tongue-grammar-table td { padding: var(--space-1); vertical-align: top; }
+.tongue-grammar-table input { width: 9em; font-family: var(--mono); }
+.tongue-grammar-table output { display: block; padding-top: var(--space-1); font-family: var(--serif); color: var(--ink);
+  overflow-wrap: anywhere; }
+.tongue-grammar-unread { margin: 0; color: var(--warning); font-size: var(--text-xs); overflow-wrap: anywhere; }
+.tongue-grammar-help p { font-size: var(--text-xs); color: var(--ink-2); }
+.tongue-grammar-boundary textarea,
+.tongue-family-daughter textarea { width: 100%; box-sizing: border-box; font-family: var(--mono); }
+
+.tongue-family-tree { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.tongue-family-node { padding: var(--space-2) var(--space-3); margin-inline-start: calc(var(--depth, 0) * var(--space-5));
+  border-inline-start: 2px solid var(--rule); overflow-wrap: anywhere; }
+.tongue-family-node.is-focus { border-inline-start-color: var(--accent); }
+.tongue-family-node.is-imagined { border-inline-start-style: dashed; }
+.tongue-family-name { display: block; font-size: var(--text-xs); color: var(--ink-3); }
+.tongue-family-node strong { font-family: var(--serif); font-size: var(--text-lg); }
+.tongue-family-steps { margin: var(--space-1) 0 0; padding-inline-start: var(--space-4); font-size: var(--text-xs); color: var(--ink-2); }
+.tongue-family-daughter { display: grid; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--rule); }
+
+@media (max-width: 899px) {
+  .tongue-editor-layout { grid-template-columns: minmax(0, 1fr); }
+  .tongue-editor-canvas { max-width: 280px; }
+}
+
+}

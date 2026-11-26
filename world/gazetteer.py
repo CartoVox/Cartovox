@@ -1766,7 +1766,7 @@ def _tongue_figures(world: _World, language: str, tongue: Mapping[str, Any]) -> 
     flavour, and the family of tongues when it has kin or neighbours."""
     label = str(tongue.get("label") or language.split(":")[-1].title())
     slug = re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-") or "tongue"
-    rows = [{"kind": "script", "tongue": language, "file": f"{slug}-script.svg",
+    rows = [{"kind": "script", "tongue": language, "file": f"{slug}-script.svg", "label": label,
              "title": Text("A script for {tongue}", tongue=label),
              "note": Text("An invented script for flavour, one sign for each of the tongue's sounds.")}]
     spoken = world.names.get("tongues") or {}

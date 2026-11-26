@@ -442,7 +442,14 @@
     function tongueFiguresHtml(rows) {
       const items = (rows || []).map(row => ({ ...row, src: tongueFigureSrc(row.kind, row.tongue) }))
         .filter(row => row.src);
-      return items.map(row => `<details class="ms-section" data-ms-section="tongue-${esc(row.kind)}"${row.kind === 'tree' ? ' open' : ''}><summary>${esc(row.title)}</summary><figure class="ms-figure ms-tongue-figure"><img src="${esc(row.src)}" alt="${esc(row.title)}" loading="lazy"><figcaption>${esc(row.note || '')} <a class="btn btn-ghost btn-sm" href="${esc(row.src)}" download="${esc(row.file || 'tongue.svg')}" data-i18n="Download SVG">Download SVG</a></figcaption></figure></details>`).join('');
+      // The script opens the tongue's studio (tongue-studio.js): its font,
+      // its signs redrawn, its grammar and its family of words.
+      const studio = row => {
+        const world = /\/api\/worlds\/([^/]+)\/tongues\//.exec(row.src || '')?.[1];
+        if (row.kind !== 'script' || !world) return '';
+        return ` <button type="button" class="btn btn-ghost btn-sm" data-tongue-studio="${esc(row.tongue)}" data-tongue-studio-world="${esc(decodeURIComponent(world))}" data-tongue-studio-label="${esc(row.label || '')}" data-i18n="Font, signs and grammar">Font, signs and grammar</button>`;
+      };
+      return items.map(row => `<details class="ms-section" data-ms-section="tongue-${esc(row.kind)}"${row.kind === 'tree' ? ' open' : ''}><summary>${esc(row.title)}</summary><figure class="ms-figure ms-tongue-figure"><img src="${esc(row.src)}" alt="${esc(row.title)}" loading="lazy"><figcaption>${esc(row.note || '')} <a class="btn btn-ghost btn-sm" href="${esc(row.src)}" download="${esc(row.file || 'tongue.svg')}" data-i18n="Download SVG">Download SVG</a>${studio(row)}</figcaption></figure></details>`).join('');
     }
 
     /* The "Say it in…" box on a tongue's page (sayInTongue answers it). */

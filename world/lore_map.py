@@ -126,9 +126,10 @@ def _script_names(world_dir: str, summary: Mapping[str, Any],
         return [], {}
     from .names import family_specs, installed_tongues
     from .tongue_script import map_writing, script_key
+    from .tongue_studio import with_glyphs
     from .tongues import specs_from_world_dir
     with installed_tongues(specs_from_world_dir(world_dir)):
-        specs = dict(family_specs())
+        specs = with_glyphs(world_dir, family_specs())
     out: list[dict] = []
     hands: Dict[str, Any] = {}
     for tongue, rows in towns.items():

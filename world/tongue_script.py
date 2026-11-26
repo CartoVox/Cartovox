@@ -16,6 +16,12 @@ never share a sign.
 The sheet is an SVG, with its own words in the reader's language
 (world/ui_text.py say): the alphabet with each sign's letter, and a few
 words written in it -- the tongue's name, its hearths and a phrase.
+
+An author may redraw any sign (world/tongue_studio.py keeps the drawings
+with the world): a redrawn sign is a list of free strokes in the same box,
+carried on the spec as ``glyphs`` and drawn in place of the generated one
+everywhere the script is written -- the sheet, a line, the map's lettering
+and the font (world/tongue_font.py).
 """
 from __future__ import annotations
 
@@ -137,10 +143,12 @@ def _vowel(key: str, unit: str, taken: set) -> List[Tuple]:
 
 
 def alphabet(spec: Mapping[str, Any], key: str,
-             words: Sequence[str] = ()) -> List[Dict[str, Any]]:
+             words: Sequence[str] = (), limit: int = MAX_SIGNS) -> List[Dict[str, Any]]:
     """Every sound of the tongue with its sign: ``{"unit", "vowel", "strokes"
     or "marks"}``, consonants first. A letter of ``words`` the tongue's sounds
-    lack (the c an author typed in its name) gets a sign of its own too."""
+    lack (the c an author typed in its name) gets a sign of its own too.
+    A sign the author redrew (``spec["glyphs"]``) also carries ``custom``,
+    its strokes, which every drawing uses instead."""
     consonants, vowels = sounds_of(spec)
     known = set(consonants) | set(vowels)
     for word in words:
@@ -156,11 +164,170 @@ def alphabet(spec: Mapping[str, Any], key: str,
     taken_c: set = set()
     taken_v: set = set()
     rows: List[Dict[str, Any]] = []
-    for unit in consonants[:MAX_SIGNS]:
+    for unit in consonants[:limit]:
         rows.append({"unit": unit, "vowel": False, "strokes": _consonant(key, unit, style, taken_c)})
-    for unit in vowels[:max(0, MAX_SIGNS - len(rows))]:
+    for unit in vowels[:max(0, limit - len(rows))]:
         rows.append({"unit": unit, "vowel": True, "marks": _vowel(key, unit, taken_v)})
+    drawn = spec.get("glyphs") if isinstance(spec.get("glyphs"), Mapping) else {}
+    for row in rows:
+        strokes = clean_strokes(drawn.get(row["unit"]))
+        if strokes:
+            row["custom"] = strokes
     return rows
+
+
+# ---------------------------------------------------------------------------
+# Free strokes: a sign as the author redrew it
+# ---------------------------------------------------------------------------
+
+#: How many strokes, and points in one, a redrawn sign may hold.
+MAX_STROKES = 12
+MAX_STROKE_POINTS = 16
+#: How far outside its 12 by 16 box a redrawn sign may reach.
+_REACH = 2.0
+
+
+def clean_strokes(raw: Any) -> List[Dict[str, Any]]:
+    """A redrawn sign as it is kept: up to MAX_STROKES strokes, each
+    ``{"points": [[x, y], ...], "curve": bool, "closed": bool}`` in the
+    sign's box (y down), points rounded to a tenth. One point is a dot; a
+    curve's inner points pull it the way a TrueType outline's off-curve
+    points do (a closed curve's every point does). Anything unreadable is
+    dropped; nothing readable is an empty list."""
+    out: List[Dict[str, Any]] = []
+    for item in raw if isinstance(raw, (list, tuple)) else []:
+        if not isinstance(item, Mapping):
+            continue
+        points: List[List[float]] = []
+        for point in item.get("points") or []:
+            try:
+                x, y = float(point[0]), float(point[1])
+            except (TypeError, ValueError, IndexError, KeyError):
+                continue
+            if x != x or y != y:      # NaN
+                continue
+            points.append([round(min(_SIGN_W + _REACH, max(-_REACH, x)), 1),
+                           round(min(_SIGN_H + _REACH, max(-_REACH, y)), 1)])
+            if len(points) >= MAX_STROKE_POINTS:
+                break
+        if not points:
+            continue
+        curve = bool(item.get("curve")) and len(points) >= 3
+        closed = bool(item.get("closed")) and len(points) >= 3
+        out.append({"points": points, "curve": curve, "closed": closed})
+        if len(out) >= MAX_STROKES:
+            break
+    return out
+
+
+def editable(row: Mapping[str, Any], style: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """A sign as free strokes an editor can move: the author's own drawing,
+    or the generated sign turned into one (its stem, each stroke, each
+    vowel mark), so redrawing starts from what the script already shows."""
+    if row.get("custom"):
+        return [dict(stroke) for stroke in row["custom"]]
+    import math
+    out: List[Dict[str, Any]] = []
+
+    def stroke(points, curve=False, closed=False):
+        out.append({"points": [[round(x, 1), round(y, 1)] for x, y in points],
+                    "curve": curve, "closed": closed})
+
+    if not row["vowel"]:
+        if style["stem"]:
+            stroke([(6.0, 0.0), (6.0, 16.0)])
+        for a, b in row["strokes"]:
+            (x1, y1), (x2, y2) = _pt(a), _pt(b)
+            if style["curved"] and x1 != x2 and y1 != y2:
+                cx, cy = (x1 + x2) / 2 + (y2 - y1) * 0.35, (y1 + y2) / 2 - (x2 - x1) * 0.35
+                stroke([(x1, y1), (cx, cy), (x2, y2)], curve=True)
+            else:
+                stroke([(x1, y1), (x2, y2)])
+        return out
+    for kind, place in row["marks"]:
+        x = (3.0, 6.0, 9.0)[place]
+        if kind == "dot":
+            stroke([(x, 8.0)])
+        elif kind == "ring":
+            # Eight pulling points at the octagon's corners trace a circle.
+            reach = 2.0 / math.cos(math.pi / 8)
+            stroke([(x + reach * math.cos(i * math.pi / 4 + math.pi / 8),
+                     8.0 + reach * math.sin(i * math.pi / 4 + math.pi / 8)) for i in range(8)],
+                   curve=True, closed=True)
+        elif kind == "bar":
+            stroke([(x - 3, 10.0), (x + 3, 10.0)])
+        elif kind == "hook":
+            stroke([(x - 2, 6.0), (x, 12.0), (x + 2, 6.0)], curve=True)
+        else:
+            stroke([(x - 1.5, 11.0), (x + 1.5, 5.0)])
+    return out
+
+
+def _mid(a: Sequence[float], b: Sequence[float]) -> Tuple[float, float]:
+    return (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+
+
+def stroke_segments(stroke: Mapping[str, Any]) -> List[Tuple[Tuple[float, float], ...]]:
+    """A free stroke as pieces: ``(a, b)`` straight or ``(a, c, b)`` a
+    quadratic bend, in order; a dot is the one piece ``(a,)``."""
+    points = [(float(x), float(y)) for x, y in stroke["points"]]
+    if len(points) == 1:
+        return [(points[0],)]
+    if not stroke.get("curve"):
+        pairs = list(zip(points, points[1:]))
+        if stroke.get("closed"):
+            pairs.append((points[-1], points[0]))
+        return pairs
+    if stroke.get("closed"):
+        # Every point pulls; the curve passes between each pair of them.
+        count = len(points)
+        return [(_mid(points[i - 1], points[i]), points[i], _mid(points[i], points[(i + 1) % count]))
+                for i in range(count)]
+    pieces = []
+    start = points[0]
+    inner = points[1:-1]
+    for i, control in enumerate(inner):
+        end = points[-1] if i == len(inner) - 1 else _mid(control, inner[i + 1])
+        pieces.append((start, control, end))
+        start = end
+    return pieces
+
+
+def _free_path(strokes: Sequence[Mapping[str, Any]]) -> str:
+    parts: List[str] = []
+    for stroke in strokes:
+        pieces = stroke_segments(stroke)
+        x, y = pieces[0][0]
+        parts.append(f"M{x:g} {y:g}")
+        for piece in pieces:
+            if len(piece) == 1:
+                parts.append(f"L{x:g} {y:g}")
+            elif len(piece) == 2:
+                parts.append(f"L{piece[1][0]:g} {piece[1][1]:g}")
+            else:
+                parts.append(f"Q{piece[1][0]:g} {piece[1][1]:g} {piece[2][0]:g} {piece[2][1]:g}")
+        if stroke.get("closed") and not stroke.get("curve"):
+            parts.append("Z")
+    return "".join(parts)
+
+
+def _free_lines(strokes: Sequence[Mapping[str, Any]]) -> List[List[Tuple[float, float]]]:
+    lines: List[List[Tuple[float, float]]] = []
+    for stroke in strokes:
+        line: List[Tuple[float, float]] = []
+        for piece in stroke_segments(stroke):
+            if len(piece) == 1:
+                import math
+                x, y = piece[0]
+                line += [(x + 0.4 * math.cos(t / 8 * math.tau), y + 0.4 * math.sin(t / 8 * math.tau))
+                         for t in range(9)]
+            elif len(piece) == 2:
+                line += ([] if line else [piece[0]]) + [piece[1]]
+            else:
+                bend = _quad(piece[0], piece[1], piece[2], 6)
+                line += bend[1:] if line else bend
+        lines.append(line)
+    return lines
 
 
 def spell_out(word: str, signs: Sequence[Mapping[str, Any]]) -> List[Optional[Mapping[str, Any]]]:
@@ -208,6 +375,8 @@ def _pt(point: Tuple[int, int]) -> Tuple[float, float]:
 
 def _sign_path(row: Mapping[str, Any], style: Mapping[str, Any]) -> str:
     """The sign as path data, in a 12 by 16 box."""
+    if row.get("custom"):
+        return _free_path(row["custom"])
     parts: List[str] = []
     if not row["vowel"]:
         if style["stem"]:
@@ -326,8 +495,9 @@ FIGURE_KINDS = ("script", "tree", "line")
 
 
 def _world_tongue(world_dir: str, tongue: str) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any]]:
-    """The saved world's names, every tongue's spec, and ``tongue``'s own
-    record. KeyError for a tongue the world does not speak."""
+    """The saved world's names, every tongue's spec (with the author's
+    redrawn signs, world/tongue_studio.py), and ``tongue``'s own record.
+    KeyError for a tongue the world does not speak."""
     import os
     from .manifest import read_json
     from .names import family_specs, installed_tongues
@@ -337,8 +507,9 @@ def _world_tongue(world_dir: str, tongue: str) -> Tuple[Dict[str, Any], Dict[str
     spoken = names.get("tongues") if isinstance(names.get("tongues"), Mapping) else {}
     if tongue not in spoken:
         raise KeyError(f"No tongue {tongue!r} in this world")
+    from .tongue_studio import with_glyphs
     with installed_tongues(specs_from_world_dir(world_dir)):
-        specs = dict(family_specs())
+        specs = with_glyphs(world_dir, family_specs())
     meta = spoken[tongue] if isinstance(spoken[tongue], Mapping) else {}
     return names, specs, dict(meta)
 
@@ -454,6 +625,8 @@ def _sign_lines(row: Mapping[str, Any], style: Mapping[str, Any]) -> List[List[T
     """The sign as polylines in its 12 by 16 box: the same strokes and marks
     _sign_path draws, for a raster picture."""
     import math
+    if row.get("custom"):
+        return _free_lines(row["custom"])
     lines: List[List[Tuple[float, float]]] = []
     if not row["vowel"]:
         if style["stem"]:

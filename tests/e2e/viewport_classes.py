@@ -638,6 +638,7 @@ LOGIC = frozenset({
     "test_terrain_stability_flow.py",
     "test_title_screen_flow.py",
     "test_tongue_character_flow.py",
+    "test_tongue_studio_flow.py",
     "test_topology_sensitivity_flow.py",
     "test_town_inn_card_flow.py",
     "test_town_specialties_flow.py",

@@ -950,6 +950,25 @@ def patch_manuscript_beta_docx(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc), 400)
 
 
+def patch_tongue_studio(_world_id: str, world_dir: str, body: Body,
+                        _params: Mapping[str, str]) -> JsonResponse:
+    """One change from a tongue's script and grammar studio
+    (world/tongue_studio.py change): a redrawn sign, the grammar, imagined
+    daughters, a preview of unsaved tables, or the font added to Your fonts."""
+    from world.tongue_studio import change
+    from world.ui_text import language
+    body = body or {}
+    try:
+        return JsonResponse(change(world_dir, str(body.get("tongue") or ""), body,
+                                   language(str(body.get("lang") or "en"))))
+    except UnreadableProjectFile as exc:
+        return unreadable_project_file(exc)
+    except KeyError as exc:
+        return JsonResponse({"error": error_text(exc)}, 404)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def patch_vector_edits(_world_id: str, world_dir: str, body: Body,
                        _params: Mapping[str, str]) -> JsonResponse:
     """Save, undo, redo, or reset direct vector edits with snapping and live area/pop."""
@@ -990,6 +1009,7 @@ WORLD_MUTATION_ROUTES = (
                  patch_names_batch),
     _world_route("/api/worlds/{world_id}/names", "names", patch_name),
     _world_route("/api/worlds/{world_id}/lexicon", "lexicon", patch_lexicon),
+    _world_route("/api/worlds/{world_id}/tongues/studio", "tongues/studio", patch_tongue_studio),
     _world_route("/api/worlds/{world_id}/lore_overrides", "lore_overrides",
                  patch_lore_overrides),
     _world_route("/api/worlds/{world_id}/lore_overrides/merge", "lore_overrides/merge",

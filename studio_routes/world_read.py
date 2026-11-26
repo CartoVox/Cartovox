@@ -99,7 +99,9 @@ from studio_routes.world_manuscript_reads import (
     get_gazetteer_cards,
     get_gazetteer_entry,
     get_tongue_figure,
+    get_tongue_font,
     get_tongue_say,
+    get_tongue_studio,
     get_manuscript,
     get_manuscript_chapter,
     get_manuscript_chapter_figure,
@@ -657,6 +659,9 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/tongues/figure", "tongues/figure", get_tongue_figure),
     # An English line said in a tongue, and written in its script.
     _world_route("/api/worlds/{world_id}/tongues/say", "tongues/say", get_tongue_say),
+    # A tongue's script and grammar studio, and its script as a font.
+    _world_route("/api/worlds/{world_id}/tongues/studio", "tongues/studio", get_tongue_studio),
+    _world_route("/api/worlds/{world_id}/tongues/font", "tongues/font", get_tongue_font),
     _world_route("/api/worlds/{world_id}/manuscript/chapter",
                  "manuscript/chapter", get_manuscript_chapter),
     _world_route("/api/worlds/{world_id}/manuscript/history",

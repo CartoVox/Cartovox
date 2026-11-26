@@ -137,6 +137,11 @@ def _author_sections(world_dir, lang):
             path = (Path(world_dir) / row["page"]).resolve()
             if path.is_relative_to(root) and path.suffix.lower() == ".md" and path.is_file():
                 text = path.read_text(encoding="utf-8", errors="replace")
+        if kind == "tongues":
+            # The author's grammar and imagined daughters (world/tongue_studio.py).
+            from .tongue_studio import bible_text
+            extra = bible_text(world_dir, str(row.get("id") or "").partition(":")[2], lang)
+            text = f"{text}\n\n{extra}" if extra else text
         group = peoples if kind in {"realms", "cultures", "religions"} else tongues if kind == "tongues" else places
         group.append((str(row["name"]), text))
     # The handbook pipeline saves its compiled prose apart from the

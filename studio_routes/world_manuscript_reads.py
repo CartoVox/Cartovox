@@ -205,6 +205,41 @@ def get_tongue_say(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": error_text(exc)}, 400)
 
 
+def get_tongue_studio(_world_id: str, world_dir: str, query: Query,
+                      _params: Mapping[str, str]) -> JsonResponse:
+    """A tongue's script and grammar studio (world/tongue_studio.py): its
+    signs as editable strokes, its grammar with tables of ``noun`` and
+    ``verb``, and its cognate tree, in the reader's language."""
+    from world.tongue_studio import studio
+    from world.ui_text import language
+
+    tongue = query_value(query, "tongue", "") or ""
+    try:
+        return JsonResponse(studio(world_dir, tongue, language(query_value(query, "lang", "en")),
+                                   query_value(query, "noun", "") or "", query_value(query, "verb", "") or ""))
+    except KeyError as exc:
+        return JsonResponse({"error": str(exc).strip("'\"")}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+def get_tongue_font(_world_id: str, world_dir: str, query: Query,
+                    _params: Mapping[str, str]) -> RouteResponse:
+    """A tongue's script as a TrueType font to install (world/tongue_font.py),
+    with the author's redrawn signs, at ``weight`` light, regular or bold."""
+    from world.tongue_font import world_font
+
+    tongue = query_value(query, "tongue", "") or ""
+    weight = query_value(query, "weight", "regular") or "regular"
+    try:
+        raw, _name, _family = world_font(world_dir, tongue, weight)
+        return BinaryResponse(raw, "font/ttf", cache_control="no-store")
+    except KeyError as exc:
+        return JsonResponse({"error": str(exc).strip("'\"")}, 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def get_manuscript_links(_world_id: str, world_dir: str, _query: Query,
                          _params: Mapping[str, str]) -> JsonResponse:
     """Vault pages a wiki link can target, for the editor's autocomplete."""
