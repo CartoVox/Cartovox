@@ -1,0 +1,62 @@
+/* A biome's food web (web/food-web.js): the web drawn on the left, plants
+   at the bottom, and the picked species and the what-if check beside it,
+   stacked under the drawing on a narrow window. */
+@layer workspaces {
+
+.food-web {
+  width: min(1180px, calc(100vw - 48px)); max-width: none;
+  max-height: calc(100dvh - 48px);
+  padding: 0; box-sizing: border-box; overflow: hidden;
+  color: var(--ink); background: var(--bg-raised);
+  border: 1px solid var(--line-strong); border-radius: 0;
+  box-shadow: 0 0 0 100vmax var(--overlay-scrim), var(--shadow-3);
+}
+.food-web[open] { display: flex; flex-direction: column; }
+.food-web::backdrop { background: transparent; }
+.food-web .modal-head h2 { margin: 0; }
+.food-web-tools { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); padding: 0 var(--space-4); }
+.food-web-tools label, .food-web-side label { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+.food-web-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); gap: var(--space-3); align-items: start;
+}
+.food-web-picture { background: var(--page-paper); border: 1px solid var(--line); padding: var(--space-2); }
+.food-web-picture svg { display: block; }
+.food-web-link { stroke: var(--line-strong); stroke-width: 1; opacity: 0.45; }
+.food-web-link[data-relation="depends_on"] { stroke-dasharray: 4 3; }
+.food-web-link[data-origin="authored"], .food-web-link[data-origin="species"] { stroke: var(--accent); opacity: 0.7; }
+.food-web-link[data-lit="true"] { stroke: var(--accent); stroke-width: 2; opacity: 1; }
+.food-web-node { cursor: pointer; }
+.food-web-node rect { fill: var(--bg-raised); stroke: var(--line-strong); }
+.food-web-node text { fill: var(--ink); font-size: var(--text-sm); pointer-events: none; }
+.food-web-node[data-level="producer"] rect { stroke: var(--ok); }
+.food-web-node[data-level="predator"] rect { stroke: var(--danger); }
+.food-web-node[data-origin="author"] rect, .food-web-node[data-origin="creature"] rect { stroke: var(--accent); stroke-width: 2; }
+.food-web-node[data-selected="true"] rect { fill: var(--control-bg-selected); stroke-width: 2; }
+.food-web-node[data-dim="true"] { opacity: 0.35; }
+.food-web-node:focus-visible rect { stroke: var(--accent); stroke-width: 3; }
+.food-web-node[data-effect="gone"] rect, .food-web-node[data-effect="vanishes"] rect,
+.food-web-node[data-effect="falls"] rect { fill: color-mix(in srgb, var(--danger) 30%, var(--bg-raised)); }
+.food-web-node[data-effect="declines"] rect { fill: color-mix(in srgb, var(--danger) 14%, var(--bg-raised)); }
+.food-web-node[data-effect="rises"] rect { fill: color-mix(in srgb, var(--ok) 16%, var(--bg-raised)); }
+.food-web-node[data-effect="booms"] rect, .food-web-node[data-effect="arrives"] rect { fill: color-mix(in srgb, var(--ok) 32%, var(--bg-raised)); }
+.food-web-side { display: grid; gap: var(--space-3); align-content: start; }
+.food-web-side h3, .food-web-side h4 { margin: var(--space-2) 0 0; font-size: var(--text-md); }
+.food-web-list, .food-web-changes { margin: 0; padding-left: var(--space-4); display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+.food-web-list small { margin: 0 var(--space-1); color: var(--ink-2); }
+.food-web-changes small { display: block; color: var(--ink-2); }
+.food-web-effect { margin-left: var(--space-1); color: var(--ink-2); }
+.food-web-changes li[data-effect="vanishes"] .food-web-effect, .food-web-changes li[data-effect="falls"] .food-web-effect { color: var(--danger); }
+.food-web-changes li[data-effect="booms"] .food-web-effect, .food-web-changes li[data-effect="rises"] .food-web-effect { color: var(--ok); }
+.food-web-add { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
+.food-web-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.food-web-foot p { margin: 0; font-size: var(--text-sm); color: var(--ink-2); }
+.food-web-foot [role="status"] { margin-left: auto; }
+@media (max-width: 760px) {
+  .food-web-body { grid-template-columns: minmax(0, 1fr); }
+  /* The web keeps a readable size and scrolls sideways on a phone. */
+  .food-web-picture { overflow-x: auto; }
+  .food-web-picture svg { min-width: 640px; }
+}
+
+}

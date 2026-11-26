@@ -179,8 +179,14 @@ def _author_sections(world_dir, lang):
         cities = gazetteers(world_dir)
     except (OSError, ValueError):
         cities = []
+    # What each realm eats, burns, wears and builds with (world/foodways.py).
+    from .foodways import bible_rows
+    try:
+        cuisine = bible_rows(world_dir, lang)
+    except (OSError, ValueError, KeyError):
+        cuisine = []
     return [("Compendium", places), ("Timeline", [("", history)] if history else []),
-            ("Peoples", peoples), ("Cities", cities), ("Realm handbooks", handbooks),
+            ("Peoples", peoples), ("Cuisine and material culture", cuisine), ("Cities", cities), ("Realm handbooks", handbooks),
             ("Your lore", author_lore),
             ("Tongues", tongues), ("Calendars", calendars)]
 

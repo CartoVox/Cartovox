@@ -3609,6 +3609,7 @@ def _settlement_dossier(world: _World, fid: str) -> Dict[str, Any]:
     except ImportError:  # pragma: no cover
         pass
     dossier["sections"].append(_section("livelihood", Text("Livelihood"), facts))
+    dossier["sections"].append(_foodways_section(world, f"cities:{fid}"))
 
     people, related, language = _people_section(world, realm_fid)
     dossier["sections"].append(people)
@@ -3853,6 +3854,34 @@ def _trade_section(world: _World, realm: Mapping[str, Any]) -> Optional[Dict[str
         _fact(Text("Possible imports"), ", ".join(trade["imports"]), MODELLED,
               Text("nonlocal goods with higher estimated access costs; actual purchases are not established")),
         _fact(Text("Suggested specialties"), ", ".join(trade.get("specialties") or []), SUGGESTION, specialties_note)])
+
+
+#: How sure each line of the cuisine sheet is (world/foodways.py).
+_FOODWAYS_STATUS = {"building": MEASURED, "farming": MODELLED, "trade": MODELLED}
+
+
+def _foodways_section(world: _World, entry_id: str) -> Optional[Dict[str, Any]]:
+    """What the place eats, burns, wears and builds with (world/foodways.py),
+    and a few lines to set a table with."""
+    from .foodways import sheet
+    try:
+        value = sheet(world.dir, entry_id, world=world)
+    except (KeyError, OSError, ValueError):
+        return None
+    facts = []
+    for group in value["groups"]:
+        parts = [Text("{label} ({detail})", label=row["label"], detail=row["detail"]) if row.get("detail")
+                 else row["label"] for row in group["rows"]]
+        note = {"trade": Text("what its markets buy from elsewhere and where it is cheapest; purchases are "
+                              "not established"),
+                "building": Text("modelled bedrock under its land, and the timber its towns or wild "
+                                 "woods give"),
+                "farming": Text("the farming hearth whose founder crops reached most of its fields")}.get(
+            group["id"], Text("goods its markets credit to its own towns, and wild species whose ranges "
+                              "cover its land"))
+        facts.append(_fact(group["title"], Joined(parts, "; "), _FOODWAYS_STATUS.get(group["id"], DERIVED), note))
+    paragraphs = [Joined(value["table"], " ")] if value["table"] else []
+    return _section("foodways", Text("Cuisine and material culture"), facts, paragraphs)
 
 
 def _collection_note(way: Optional[Mapping[str, Any]]) -> str:
@@ -4124,6 +4153,7 @@ def _realm_dossier(world: _World, fid: str) -> Dict[str, Any]:
         dossier["child_map"] = {"region_id": f"realm:{lore['id']}", "name": str(name)}
     dossier["sections"].append(_armies_section(world, lore))
     dossier["sections"].append(_trade_section(world, lore))
+    dossier["sections"].append(_foodways_section(world, f"realms:{fid}"))
 
     geo = (world.summary.get("realm_geography") or {}).get(fid) or {}
     facts = []

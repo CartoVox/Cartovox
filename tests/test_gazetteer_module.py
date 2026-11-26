@@ -251,7 +251,8 @@ def test_codex_view_searches_opens_navigates_and_hands_over_to_the_manuscript():
     assert result["article"] == {"name": True, "kind": True, "subtitle": True, "sections": 6, "write": True,
                                  "infobox": True}
     # Two actions stand as buttons; the rest fold into the More menu.
-    assert result["menu"] == {"button": True, "primary": True, "folded": True, "items": 5}  # Pin this page too
+    # Pin this page too, and the town's cuisine sheet as Markdown and PDF.
+    assert result["menu"] == {"button": True, "primary": True, "folded": True, "items": 7}
     assert result["pageBody"] == "rendered" and result["rendered"] == ["# Zhargundbar", "# Zhargundbar"]  # open, then show
     assert result["focused"] == [[20.1, -77.6]] and result["handed"] == ["cities:C1"]
     assert result["copied"] == ["## Zhargundbar"] and "Brief copied" in result["announced"]

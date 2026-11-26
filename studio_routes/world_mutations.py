@@ -15,7 +15,7 @@ from studio_routes.map_measurements import patch_map_measurements
 from studio_routes.observatory import patch_constellation_lore, patch_constellations, patch_observatory
 from studio_routes.society import patch_dynasty, patch_family_gedcom, patch_given_names
 from studio_routes.calendars import patch_calendars
-from studio_routes.wildlife import patch_wildlife
+from studio_routes.wildlife import patch_food_web, patch_wildlife
 from world.manifest import UnreadableProjectFile
 from studio_routes.request import resolve_world_directory
 from world.manifest import load_manifest, read_json, record_revision
@@ -981,6 +981,7 @@ def patch_vector_edits(_world_id: str, world_dir: str, body: Body,
 
 WORLD_MUTATION_ROUTES = (
     _world_route("/api/worlds/{world_id}/wildlife", "wildlife", patch_wildlife),
+    _world_route("/api/worlds/{world_id}/food-web", "food-web", patch_food_web),
     _world_route('/api/worlds/{world_id}/map-measurements', 'map-measurements', patch_map_measurements),
     _world_route('/api/worlds/{world_id}/vector-edits', 'vector-edits', patch_vector_edits),
     _world_route('/api/worlds/{world_id}/roll-tables', 'roll-tables', patch_roll_tables),

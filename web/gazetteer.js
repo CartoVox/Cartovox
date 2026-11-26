@@ -1396,6 +1396,9 @@
         view.worldId ? `<a ${item} href="/scene-studio.html?world_id=${encodeURIComponent(view.worldId)}&amp;article_id=${encodeURIComponent(dossier.id)}" title="Scene maps whose link names this article" data-i18n="Linked scene maps" data-i18n-attrs="title">Linked scene maps</a>` : '',
         dossier.location && (!dossier.region_map || dossier.disc_climate) && view.worldId && globalThis.AtlasPlaceClimate ? `<button type="button" ${item} data-gazetteer-action="climate-chart" title="${escapeHtml(t('This place’s months: temperature, rain, the dry season and its climate class'))}">${escapeHtml(t('Climate chart'))}</button>
           <button type="button" ${item} data-gazetteer-action="almanac" title="${escapeHtml(t('This place’s year of sunrise and sunset, moons, eclipses and tides'))}">${escapeHtml(t('Almanac'))}</button>` : '',
+        /^(biomes|species):/.test(dossier.id || '') && view.worldId && globalThis.AtlasFoodWeb ? `<button type="button" ${item} data-gazetteer-action="food-web" title="${escapeHtml(t('Who eats whom here, and what would follow if a species vanished or arrived'))}">${escapeHtml(t('Food web'))}</button>` : '',
+        /^(realms|cities):/.test(dossier.id || '') && view.worldId ? `<button type="button" ${item} data-gazetteer-action="foodways" data-format="md" title="${escapeHtml(t('What it eats, burns, wears and builds with, read from the world'))}">${escapeHtml(t('Cuisine sheet (Markdown)'))}</button>
+          <button type="button" ${item} data-gazetteer-action="foodways" data-format="pdf" title="${escapeHtml(t('What it eats, burns, wears and builds with, read from the world'))}">${escapeHtml(t('Cuisine sheet (PDF)'))}</button>` : '',
         /^(characters|cities):/.test(dossier.id || '') && view.worldId && globalThis.AtlasPropsStudio ? `<button type="button" ${item} data-gazetteer-action="props" title="${escapeHtml(dossier.id.startsWith('characters:') ? t('A wanted poster or a warrant for this character, printed from the world') : t('A broadsheet, charter or GM screen for this town, printed from the world'))}">${escapeHtml(t('Make a prop'))}</button>` : '',
         `<button type="button" ${item} data-gazetteer-action="back" data-i18n="Back to the index">Back to the index</button>`,
       ].filter(Boolean).join('');
@@ -1409,6 +1412,23 @@
           <div class="gazetteer-more-items" id="gazetteer-more-items" role="menu" aria-labelledby="gazetteer-more-button" hidden>${more}</div>
         </div>
       </div>`;
+    }
+
+    /* The open realm's or town's cuisine sheet (world/foodways.py), as
+       Markdown or a printed page, in the reader's language. */
+    async function downloadFoodways(format) {
+      const dossier = view.dossier;
+      const language = globalThis.__atlasInterfaceLanguage?.language?.() || 'en';
+      await trackWork(async () => {
+        const response = await request(`/api/worlds/${encodeURIComponent(view.worldId)}/foodways/file?entry=${encodeURIComponent(dossier.id)}&format=${format}&lang=${encodeURIComponent(language)}`);
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          announce(body.error || t('The cuisine sheet could not be made.'));
+          return;
+        }
+        Helpers.saveBlob(await response.blob(), `${Helpers.safeFilename(`${dossier.name || dossier.id} — ${t('Cuisine sheet')}`)}.${format}`, { document: doc });
+        announce(t('Downloaded.'));
+      }, { working: t('Writing…') });
     }
 
     function moreItems(menu) {
@@ -1834,6 +1854,14 @@
             name: view.dossier.name || '', units: globalThis.AtlasUnits?.current?.() || 'metric',
             view: kind === 'almanac' ? 'almanac' : 'chart',
           });
+        } else if (kind === 'food-web' && view.dossier && view.worldId) {
+          const [entryKind, entryId] = String(view.dossier.id).split(':');
+          globalThis.AtlasFoodWeb?.open({
+            document: doc, fetch: request, worldId: view.worldId,
+            ...(entryKind === 'biomes' ? { biome: entryId } : { species: entryId }),
+          });
+        } else if (kind === 'foodways' && view.dossier && view.worldId) {
+          downloadFoodways(action.dataset.format === 'md' ? 'md' : 'pdf');
         } else if (kind === 'props' && view.dossier && view.worldId) {
           const character = String(view.dossier.id).startsWith('characters:');
           globalThis.AtlasPropsStudio?.open({

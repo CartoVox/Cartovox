@@ -37,6 +37,15 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# 1.0.2 food webs and cuisine sheets: four routes are added. GET food-web
+# (one biome's species and who eats whom, the world's biomes and the species
+# that could be brought in; ``extra`` draws one arrival in), GET
+# food-web/cascade (an estimate of what follows if a species vanished or
+# arrived; nothing is saved), PATCH food-web (the author's own links, cut
+# assumed links and roles, kept in food_web.json; they never move a range)
+# and GET foodways/file (a realm's or a town's cuisine and material-culture
+# sheet as Markdown or PDF, world/foodways.py). Nothing is renamed or removed.
+
 # Delta V16 large map downloads (owner's disc report): one read-only route is
 # added, GET large-map/latest, the newest finished export of a continent,
 # region or the whole world still kept, so the Large map panel offers its

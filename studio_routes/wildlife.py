@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from studio_routes.parsers import JsonResponse
+from studio_routes.parsers import BinaryResponse, JsonResponse
 from studio_routes.world_read_common import Query
 from world import author_species as ecology
 from world.custom_biomes import authored_signatures, normalise as normalise_biomes, validate_signature_species
@@ -137,4 +137,115 @@ def patch_wildlife(world_id: str, world_dir: str, body: Mapping[str, Any],
     except DocumentBusy as exc:
         return JsonResponse(error_body(exc), 409)
     except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+# ---------------------------------------------------------------------------
+# The food web of a biome (world/food_web.py) and the cuisine sheet of a
+# realm or a town (world/foodways.py)
+# ---------------------------------------------------------------------------
+
+def _query(query: Query, key: str, default: str = "") -> str:
+    from studio_routes.parsers import query_value
+    return (query_value(query, key, default) or default).strip()
+
+
+def _biome(world_dir: str, query: Query) -> int:
+    from world import food_web
+    raw = _query(query, "biome")
+    if raw:
+        if not raw.isdigit():
+            raise ValueError(Text("Choose a biome of this world."))
+        return int(raw)
+    species = _query(query, "species")
+    found = food_web.main_biome(world_dir, species) if species else None
+    if found is not None:
+        return found
+    biomes = [row for row in food_web.biomes(world_dir) if not row["sea"]] or food_web.biomes(world_dir)
+    if not biomes:
+        raise KeyError(Text("This world has none of that biome."))
+    return int(biomes[0]["id"])
+
+
+def get_food_web(_world_id: str, world_dir: str, query: Query,
+                 _params: Mapping[str, str]) -> JsonResponse:
+    """One biome's web: its species, who eats whom, the world's biomes and
+    the species that could be brought in."""
+    from world import food_web
+    from world.ui_text import sidecars
+    try:
+        biome = _biome(world_dir, query)
+        body = food_web.web(world_dir, biome, extra=_query(query, "extra") or None)
+        body["biomes"] = food_web.biomes(world_dir)
+        body["candidates"] = food_web.candidates(world_dir, biome)
+        return JsonResponse(sidecars(body))
+    except KeyError as exc:
+        return JsonResponse(error_body(exc.args[0] if exc.args else exc), 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+def get_food_web_cascade(_world_id: str, world_dir: str, query: Query,
+                         _params: Mapping[str, str]) -> JsonResponse:
+    """An estimate of what follows if one species vanished from a biome or
+    arrived in it. Nothing is saved."""
+    from world import food_web
+    from world.ui_text import sidecars
+    try:
+        biome = _biome(world_dir, query)
+        species = _query(query, "species")
+        if not species:
+            raise ValueError(Text("Choose a species of this world."))
+        return JsonResponse(sidecars(food_web.cascade(world_dir, biome, species, _query(query, "change", "remove"))))
+    except KeyError as exc:
+        return JsonResponse(error_body(exc.args[0] if exc.args else exc), 404)
+    except (OSError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+def patch_food_web(_world_id: str, world_dir: str, body: Mapping[str, Any],
+                   _params: Mapping[str, str]) -> JsonResponse:
+    """Draw or remove a link, cut or restore an assumed one, or set what a
+    species is in the web (world/food_web.py ``update``)."""
+    from world import food_web
+    try:
+        with document_lock(world_dir):
+            saved = food_web.update(world_dir, body)
+        return JsonResponse(saved)
+    except food_web.Conflict as exc:
+        return JsonResponse(error_body(exc), 409)
+    except DocumentBusy as exc:
+        return JsonResponse(error_body(exc), 409)
+    except (OSError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+def _sheet(world_dir: str, query: Query):
+    from world import foodways
+    entry = _query(query, "entry")
+    if not entry:
+        raise ValueError(Text("A cuisine sheet is made for a realm or a settlement."))
+    return foodways.sheet(world_dir, entry)
+
+
+def get_foodways_file(_world_id: str, world_dir: str, query: Query,
+                      _params: Mapping[str, str]) -> BinaryResponse | JsonResponse:
+    """The sheet as Markdown (``format=md``) or a printed PDF, in the
+    reader's language (``lang``)."""
+    from world import foodways
+    try:
+        value = _sheet(world_dir, query)
+        fmt = _query(query, "format", "pdf").lower()
+        lang = _query(query, "lang", "en")
+        if fmt == "md":
+            return BinaryResponse(foodways.markdown(value, lang).encode("utf-8"), "text/markdown; charset=utf-8",
+                                  cache_control="no-store")
+        if fmt != "pdf":
+            raise ValueError(Text("The cuisine sheet downloads as Markdown or PDF."))
+        paper = _query(query, "paper", "a4")
+        return BinaryResponse(foodways.pdf(value, lang, paper if paper in ("a4", "letter") else "a4"),
+                              "application/pdf", cache_control="no-store")
+    except KeyError as exc:
+        return JsonResponse(error_body(exc.args[0] if exc.args else exc), 404)
+    except (OSError, ValueError) as exc:
         return JsonResponse(error_body(exc), 400)

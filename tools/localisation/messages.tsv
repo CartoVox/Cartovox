@@ -32476,3 +32476,162 @@ falls {percent}%	sinkt um {percent} %	baisse de {percent} %	baja un {percent} %	
 {name}: {lanes} sail through it, the longest saving {distance} ({days} days under sail)	{name}: {lanes} fahren hindurch, der längste spart {distance} ({days} Tage unter Segeln)	{name} : {lanes} y passent, la plus longue gagnant {distance} ({days} jours à la voile)	{name}: {lanes} lo atraviesan, la más larga ahorra {distance} ({days} días a vela)	{name}: {lanes} passam por ele, a mais longa poupa {distance} ({days} dias à vela)	{name}: {lanes} płynie przez niego, najdłuższy oszczędza {distance} ({days} dni pod żaglami)
 {places} lie under the water and moved away	{places} liegen unter Wasser und sind fortgezogen	{places} sont sous les eaux et se sont déplacées	{places} quedan bajo el agua y se trasladaron	{places} ficam debaixo de água e mudaram-se	{places} są pod wodą i przeniosły się
 {reservoir}, {area}	{reservoir}, {area}	{reservoir}, {area}	{reservoir}, {area}	{reservoir}, {area}	{reservoir}, {area}
+({share}% of the land)	({share} % des Landes)	({share} % des terres)	({share} % de la tierra)	({share}% da terra)	({share}% lądu)
+A cuisine sheet is made for a realm or a settlement.	Ein Küchenblatt gibt es für ein Reich oder eine Siedlung.	Une fiche de cuisine se fait pour un royaume ou une localité.	Una hoja de cocina se hace para un reino o un asentamiento.	Uma ficha de cozinha faz-se para um reino ou um povoado.	Arkusz kuchni tworzy się dla królestwa lub osady.
+A food web holds at most {count} links of your own.	Ein Nahrungsnetz hält höchstens {count} eigene Verbindungen.	Un réseau trophique contient au plus {count} liens de votre main.	Una red trófica admite como máximo {count} enlaces propios.	Uma teia alimentar guarda no máximo {count} ligações suas.	Sieć pokarmowa mieści najwyżej {count} własnych powiązań.
+A food web link either eats or depends on its partner.	Eine Verbindung im Nahrungsnetz frisst ihren Partner oder braucht ihn.	Un lien du réseau trophique mange son partenaire ou en dépend.	Un enlace de la red trófica come a su pareja o depende de ella.	Uma ligação da teia alimentar come o parceiro ou depende dele.	Powiązanie w sieci pokarmowej albo zjada partnera, albo od niego zależy.
+A food web link joins two different species.	Eine Verbindung im Nahrungsnetz verbindet zwei verschiedene Arten.	Un lien du réseau trophique relie deux espèces différentes.	Un enlace de la red trófica une dos especies distintas.	Uma ligação da teia alimentar une duas espécies diferentes.	Powiązanie w sieci pokarmowej łączy dwa różne gatunki.
+A meal is built on {staples}, with {protein}.	Eine Mahlzeit beruht auf {staples}, dazu {protein}.	Un repas repose sur {staples}, avec {protein}.	Una comida se basa en {staples}, con {protein}.	Uma refeição assenta em {staples}, com {protein}.	Posiłek opiera się na {staples}, z dodatkiem {protein}.
+A meal is built on {staples}.	Eine Mahlzeit beruht auf {staples}.	Un repas repose sur {staples}.	Una comida se basa en {staples}.	Uma refeição assenta em {staples}.	Posiłek opiera się na {staples}.
+A meal is mostly {protein}.	Eine Mahlzeit ist vor allem {protein}.	Un repas, c’est surtout {protein}.	Una comida es sobre todo {protein}.	Uma refeição é sobretudo {protein}.	Posiłek to głównie {protein}.
+Add link	Verbindung hinzufügen	Ajouter le lien	Añadir enlace	Adicionar ligação	Dodaj powiązanie
+An estimate from who eats whom, not a population model: each species is taken to lean equally on everything it eats, and effects fade at each step through the web.	Eine Schätzung aus der Frage, wer wen frisst, kein Populationsmodell: Jede Art stützt sich gleich stark auf alles, was sie frisst, und Wirkungen schwächen sich mit jedem Schritt durch das Netz ab.	Une estimation tirée de qui mange qui, pas un modèle de population : chaque espèce est censée compter autant sur tout ce qu’elle mange, et les effets s’atténuent à chaque pas dans le réseau.	Una estimación a partir de quién come a quién, no un modelo de poblaciones: se supone que cada especie depende por igual de todo lo que come, y los efectos se atenúan a cada paso por la red.	Uma estimativa a partir de quem come quem, não um modelo de populações: considera-se que cada espécie depende igualmente de tudo o que come, e os efeitos esbatem-se a cada passo pela teia.	Szacunek z tego, kto kogo zjada, a nie model populacji: każdy gatunek polega w równym stopniu na wszystkim, co zjada, a skutki słabną z każdym krokiem przez sieć.
+Arrives by trade	Kommt durch Handel	Arrive par le commerce	Llega por el comercio	Chega pelo comércio	Przybywa dzięki handlowi
+Booms	Nimmt stark zu	Explose	Se dispara	Dispara	Gwałtownie rośnie
+Bring in	Ansiedeln	Introduire	Introducir	Introduzir	Sprowadź
+Brought in for the check	Für die Prüfung angesiedelt	Introduite pour la vérification	Introducida para la comprobación	Introduzida para a verificação	Sprowadzony na potrzeby sprawdzenia
+Building stone and timber	Baustein und Bauholz	Pierre à bâtir et bois d’œuvre	Piedra de construcción y madera	Pedra de construção e madeira	Kamień budowlany i drewno
+Can live on {share} of this biome	Kann auf {share} dieses Bioms leben	Peut vivre sur {share} de ce biome	Puede vivir en {share} de este bioma	Pode viver em {share} deste bioma	Może żyć na {share} tego biomu
+Choose a biome of this world.	Wähle ein Biom dieser Welt.	Choisissez un biome de ce monde.	Elige un bioma de este mundo.	Escolha um bioma deste mundo.	Wybierz biom tego świata.
+Choose a species of this world.	Wähle eine Art dieser Welt.	Choisissez une espèce de ce monde.	Elige una especie de este mundo.	Escolha uma espécie deste mundo.	Wybierz gatunek tego świata.
+Choose link, unlink, cut, restore or role.	Wähle Verbinden, Lösen, Kappen, Wiederherstellen oder Rolle.	Choisissez lier, délier, couper, rétablir ou rôle.	Elige enlazar, desenlazar, cortar, restaurar o papel.	Escolha ligar, desligar, cortar, repor ou papel.	Wybierz: połącz, rozłącz, przetnij, przywróć lub rola.
+Choose what this species is in the food web.	Wähle, was diese Art im Nahrungsnetz ist.	Choisissez ce qu’est cette espèce dans le réseau trophique.	Elige qué es esta especie en la red trófica.	Escolha o que esta espécie é na teia alimentar.	Wybierz, czym ten gatunek jest w sieci pokarmowej.
+Choose whether the species vanishes or arrives.	Wähle, ob die Art verschwindet oder hinzukommt.	Choisissez si l’espèce disparaît ou arrive.	Elige si la especie desaparece o llega.	Escolha se a espécie desaparece ou chega.	Wybierz, czy gatunek znika, czy się pojawia.
+Clear the check	Prüfung zurücksetzen	Effacer la vérification	Borrar la comprobación	Limpar a verificação	Wyczyść sprawdzenie
+Close food web	Nahrungsnetz schließen	Fermer le réseau trophique	Cerrar la red trófica	Fechar a teia alimentar	Zamknij sieć pokarmową
+Cloth and leather	Tuch und Leder	Étoffes et cuir	Telas y cuero	Tecidos e couro	Tkaniny i skóra
+Clothes are of {cloth}.	Kleidung ist aus {cloth}.	Les vêtements sont faits de {cloth}.	La ropa es de {cloth}.	A roupa é de {cloth}.	Ubrania szyje się z {cloth}.
+Cuisine and material culture	Küche und Sachkultur	Cuisine et culture matérielle	Cocina y cultura material	Cozinha e cultura material	Kuchnia i kultura materialna
+Cuisine and material culture: {name}	Küche und Sachkultur: {name}	Cuisine et culture matérielle : {name}	Cocina y cultura material: {name}	Cozinha e cultura material: {name}	Kuchnia i kultura materialna: {name}
+Cuisine sheet	Küchenblatt	Fiche de cuisine	Hoja de cocina	Ficha de cozinha	Arkusz kuchni
+Cuisine sheet (Markdown)	Küchenblatt (Markdown)	Fiche de cuisine (Markdown)	Hoja de cocina (Markdown)	Ficha de cozinha (Markdown)	Arkusz kuchni (Markdown)
+Cuisine sheet (PDF)	Küchenblatt (PDF)	Fiche de cuisine (PDF)	Hoja de cocina (PDF)	Ficha de cozinha (PDF)	Arkusz kuchni (PDF)
+Cut: {names}	Gekappt: {names}	Coupés : {names}	Cortados: {names}	Cortados: {names}	Przecięte: {names}
+Declines	Geht zurück	Décline	Disminuye	Diminui	Maleje
+Decomposer	Zersetzer	Décomposeur	Descomponedor	Decompositor	Destruent
+Drink	Getränke	Boissons	Bebida	Bebida	Napoje
+Eats anything	Allesfresser	Omnivore	Omnívoro	Omnívoro	Wszystkożerca
+Falls sharply	Bricht ein	Chute fortement	Cae en picado	Cai a pique	Gwałtownie spada
+Farming tradition	Ackerbautradition	Tradition agricole	Tradición agrícola	Tradição agrícola	Tradycja rolnicza
+Food is cooked in {fats}.	Gekocht wird in {fats}.	On cuisine dans {fats}.	Se cocina con {fats}.	Cozinha-se em {fats}.	Gotuje się na {fats}.
+Food web	Nahrungsnetz	Réseau trophique	Red trófica	Teia alimentar	Sieć pokarmowa
+Fuel and light	Brennstoff und Licht	Combustible et éclairage	Combustible y luz	Combustível e luz	Opał i światło
+Gone	Verschwunden	Disparue	Desaparecida	Desaparecida	Zniknął
+Grass and herbs	Gras und Kräuter	Herbes et graminées	Hierba y plantas herbáceas	Erva e plantas herbáceas	Trawy i zioła
+Hearths burn {fuel}.	In den Herden brennt {fuel}.	Les foyers brûlent {fuel}.	En los hogares arde {fuel}.	As lareiras queimam {fuel}.	W paleniskach płonie {fuel}.
+Houses are built of {wood}.	Häuser sind aus {wood} gebaut.	Les maisons sont bâties en {wood}.	Las casas se construyen de {wood}.	As casas são de {wood}.	Domy buduje się z {wood}.
+Hunter	Jäger	Chasseur	Cazador	Caçador	Drapieżnik
+Hunters bring in {game}.	Jäger bringen {game}.	Les chasseurs rapportent {game}.	Los cazadores traen {game}.	Os caçadores trazem {game}.	Myśliwi przynoszą {game}.
+If {name} vanished	Wenn {name} verschwände	Si {name} disparaissait	Si {name} desapareciera	Se {name} desaparecesse	Gdyby {name} zniknął
+If {name} arrived	Wenn {name} hinzukäme	Si {name} arrivait	Si {name} llegara	Se {name} chegasse	Gdyby {name} się pojawił
+In the web	Im Netz	Dans le réseau	En la red	Na teia	W sieci
+It eats this	Frisst dies	Mange ceci	Come esto	Come isto	Zjada to
+It is seasoned with {home}, and with {bought} bought from afar.	Gewürzt wird mit {home} und mit {bought}, von weit her gekauft.	On l’assaisonne de {home}, et de {bought} acheté au loin.	Se sazona con {home}, y con {bought} comprado lejos.	Tempera-se com {home}, e com {bought} comprado longe.	Przyprawia się to {home} oraz {bought} kupowanym z daleka.
+It is seasoned with {home}.	Gewürzt wird mit {home}.	On l’assaisonne de {home}.	Se sazona con {home}.	Tempera-se com {home}.	Przyprawia się to {home}.
+It needs this	Braucht dies	En a besoin	Lo necesita	Precisa disto	Potrzebuje tego
+Lines run from an eater down to its food; dashed lines are a need, not a meal.	Linien führen von einem Fresser hinab zu seiner Nahrung; gestrichelte Linien sind ein Bedarf, keine Mahlzeit.	Les lignes descendent d’un mangeur vers sa nourriture ; les tirets marquent un besoin, pas un repas.	Las líneas bajan de quien come a su alimento; las discontinuas son una necesidad, no una comida.	As linhas descem de quem come até ao seu alimento; as tracejadas são uma necessidade, não uma refeição.	Linie biegną od zjadającego w dół do jego pokarmu; przerywane oznaczają potrzebę, nie posiłek.
+Meat, fish and dairy	Fleisch, Fisch und Milch	Viande, poisson et laitages	Carne, pescado y lácteos	Carne, peixe e lacticínios	Mięso, ryby i nabiał
+Merchants bring {goods}.	Händler bringen {goods}.	Les marchands apportent {goods}.	Los mercaderes traen {goods}.	Os mercadores trazem {goods}.	Kupcy przywożą {goods}.
+Metals and tools	Metalle und Werkzeug	Métaux et outils	Metales y herramientas	Metais e ferramentas	Metale i narzędzia
+No realm of that name in this world.	Kein Reich dieses Namens in dieser Welt.	Aucun royaume de ce nom dans ce monde.	No hay ningún reino con ese nombre en este mundo.	Não há nenhum reino com esse nome neste mundo.	W tym świecie nie ma królestwa o tej nazwie.
+No settlement of that name in this world.	Keine Siedlung dieses Namens in dieser Welt.	Aucune localité de ce nom dans ce monde.	No hay ningún asentamiento con ese nombre en este mundo.	Não há nenhum povoado com esse nome neste mundo.	W tym świecie nie ma osady o tej nazwie.
+Nothing else here changes much.	Sonst ändert sich hier wenig.	Rien d’autre ne change beaucoup ici.	Nada más cambia mucho aquí.	Nada mais muda muito aqui.	Poza tym niewiele się tu zmienia.
+Nothing here hunts it.	Nichts hier jagt es.	Rien ici ne la chasse.	Nada aquí lo caza.	Nada aqui o caça.	Nic tu na niego nie poluje.
+Nothing here that it eats.	Hier lebt nichts, was es frisst.	Rien ici qu’elle mange.	Aquí no hay nada que coma.	Aqui não há nada que coma.	Nie ma tu nic, co zjada.
+Nothing {name} eats lives here, so it would not take hold.	Hier lebt nichts, was {name} frisst, also würde die Art nicht Fuß fassen.	Rien de ce que mange {name} ne vit ici : l’espèce ne s’y établirait pas.	Aquí no vive nada de lo que come {name}, así que no arraigaría.	Nada do que {name} come vive aqui, por isso não se fixaria.	Nie żyje tu nic, co zjada {name}, więc się nie przyjmie.
+Oils and fats	Öle und Fette	Huiles et graisses	Aceites y grasas	Óleos e gorduras	Oleje i tłuszcze
+People drink {drink}.	Man trinkt {drink}.	On boit {drink}.	La gente bebe {drink}.	As pessoas bebem {drink}.	Pije się {drink}.
+Pick a species on the web to see what it eats and to ask what would follow if it vanished.	Wähle eine Art im Netz, um zu sehen, was sie frisst, und zu fragen, was folgte, wenn sie verschwände.	Choisissez une espèce du réseau pour voir ce qu’elle mange et demander ce qui suivrait si elle disparaissait.	Elige una especie de la red para ver qué come y preguntar qué pasaría si desapareciera.	Escolha uma espécie na teia para ver o que come e perguntar o que aconteceria se desaparecesse.	Wybierz gatunek w sieci, by zobaczyć, co zjada, i zapytać, co by się stało, gdyby zniknął.
+Plankton and seaweed	Plankton und Tang	Plancton et algues	Plancton y algas	Plâncton e algas	Plankton i wodorosty
+Plant or alga	Pflanze oder Alge	Plante ou algue	Planta o alga	Planta ou alga	Roślina lub glon
+Plant-eater	Pflanzenfresser	Herbivore	Herbívoro	Herbívoro	Roślinożerca
+Pollinator	Bestäuber	Pollinisateur	Polinizador	Polinizador	Zapylacz
+Read from the world's markets, wild ranges, bedrock and farming hearths; the dishes, dress and houses these suggest are yours to write.	Gelesen aus den Märkten, Wildverbreitungen, dem Grundgestein und den Ackerbauherden der Welt; die Speisen, Kleider und Häuser, die das nahelegt, schreibst du.	Lu dans les marchés, les aires sauvages, la roche et les foyers agricoles du monde ; les plats, les habits et les maisons qu’ils suggèrent sont à vous d’écrire.	Leído de los mercados, las áreas silvestres, la roca madre y los focos agrícolas del mundo; los platos, la ropa y las casas que sugieren te toca escribirlos.	Lido nos mercados, áreas selvagens, rocha-mãe e focos agrícolas do mundo; os pratos, as roupas e as casas que sugerem são seus para escrever.	Odczytane z targów, zasięgów dzikich gatunków, podłoża skalnego i ognisk rolnictwa świata; potrawy, stroje i domy, które to podsuwa, są do napisania przez ciebie.
+Reading the food web…	Nahrungsnetz wird gelesen…	Lecture du réseau trophique…	Leyendo la red trófica…	A ler a teia alimentar…	Odczytywanie sieci pokarmowej…
+Spices, herbs and salt	Gewürze, Kräuter und Salz	Épices, herbes et sel	Especias, hierbas y sal	Especiarias, ervas e sal	Przyprawy, zioła i sól
+Staple foods	Grundnahrungsmittel	Aliments de base	Alimentos básicos	Alimentos básicos	Podstawowe pożywienie
+Sweet things	Süßes	Douceurs	Dulces	Doces	Słodycze
+Sweetness is {sweet}.	Süße kommt von {sweet}.	La douceur vient de {sweet}.	El dulzor viene de {sweet}.	A doçura vem de {sweet}.	Słodycz daje {sweet}.
+That species does not live in this biome.	Diese Art lebt nicht in diesem Biom.	Cette espèce ne vit pas dans ce biome.	Esa especie no vive en este bioma.	Essa espécie não vive neste bioma.	Ten gatunek nie żyje w tym biomie.
+The check could not be made.	Die Prüfung war nicht möglich.	La vérification n’a pas pu être faite.	No se pudo hacer la comprobación.	Não foi possível fazer a verificação.	Nie udało się przeprowadzić sprawdzenia.
+The climate here suits {name} on only {share}% of the biome; an introduction would need help to last.	Das Klima hier passt {name} nur auf {share} % des Bioms; eine Ansiedlung bräuchte Hilfe, um zu bestehen.	Le climat ne convient à {name} que sur {share} % du biome ; une introduction aurait besoin d’aide pour durer.	El clima aquí solo conviene a {name} en el {share} % del bioma; una introducción necesitaría ayuda para durar.	O clima aqui só convém a {name} em {share}% do bioma; uma introdução precisaria de ajuda para durar.	Klimat odpowiada tu gatunkowi {name} tylko na {share}% biomu; sprowadzenie wymagałoby pomocy, by przetrwać.
+The cuisine sheet could not be made.	Das Küchenblatt konnte nicht erstellt werden.	La fiche de cuisine n’a pas pu être faite.	No se pudo hacer la hoja de cocina.	Não foi possível fazer a ficha de cozinha.	Nie udało się utworzyć arkusza kuchni.
+The cuisine sheet downloads as Markdown or PDF.	Das Küchenblatt lädt als Markdown oder PDF.	La fiche de cuisine se télécharge en Markdown ou en PDF.	La hoja de cocina se descarga en Markdown o PDF.	A ficha de cozinha descarrega-se em Markdown ou PDF.	Arkusz kuchni pobiera się jako Markdown lub PDF.
+The food web changed in another window. Open it again to see the current links.	Das Nahrungsnetz wurde in einem anderen Fenster geändert. Öffne es erneut, um die aktuellen Verbindungen zu sehen.	Le réseau trophique a changé dans une autre fenêtre. Rouvrez-le pour voir les liens actuels.	La red trófica cambió en otra ventana. Ábrela de nuevo para ver los enlaces actuales.	A teia alimentar mudou noutra janela. Abra-a de novo para ver as ligações atuais.	Sieć pokarmowa zmieniła się w innym oknie. Otwórz ją ponownie, by zobaczyć bieżące powiązania.
+The food web could not be read.	Das Nahrungsnetz konnte nicht gelesen werden.	Le réseau trophique n’a pas pu être lu.	No se pudo leer la red trófica.	Não foi possível ler a teia alimentar.	Nie udało się odczytać sieci pokarmowej.
+The food web could not be saved.	Das Nahrungsnetz konnte nicht gespeichert werden.	Le réseau trophique n’a pas pu être enregistré.	No se pudo guardar la red trófica.	Não foi possível guardar a teia alimentar.	Nie udało się zapisać sieci pokarmowej.
+The food web file could not be read.	Die Datei des Nahrungsnetzes konnte nicht gelesen werden.	Le fichier du réseau trophique n’a pas pu être lu.	No se pudo leer el archivo de la red trófica.	Não foi possível ler o ficheiro da teia alimentar.	Nie udało się odczytać pliku sieci pokarmowej.
+The food web file is too large to read.	Die Datei des Nahrungsnetzes ist zu groß zum Lesen.	Le fichier du réseau trophique est trop gros pour être lu.	El archivo de la red trófica es demasiado grande para leerlo.	O ficheiro da teia alimentar é demasiado grande para ler.	Plik sieci pokarmowej jest za duży, by go odczytać.
+The food web must not be a symbolic link.	Das Nahrungsnetz darf kein symbolischer Link sein.	Le réseau trophique ne doit pas être un lien symbolique.	La red trófica no debe ser un enlace simbólico.	A teia alimentar não pode ser uma ligação simbólica.	Sieć pokarmowa nie może być dowiązaniem symbolicznym.
+This world has none of that biome.	Diese Welt hat dieses Biom nicht.	Ce monde n’a pas ce biome.	Este mundo no tiene ese bioma.	Este mundo não tem esse bioma.	Ten świat nie ma tego biomu.
+Use the assumed role	Angenommene Rolle verwenden	Reprendre le rôle supposé	Usar el papel supuesto	Usar o papel assumido	Użyj przyjętej roli
+Walls are of {stone}.	Mauern sind aus {stone}.	Les murs sont de {stone}.	Los muros son de {stone}.	As paredes são de {stone}.	Mury wznosi się z {stone}.
+Walls are of {stone}; beams and doors of {wood}.	Mauern sind aus {stone}, Balken und Türen aus {wood}.	Les murs sont de {stone} ; les poutres et les portes de {wood}.	Los muros son de {stone}; las vigas y las puertas de {wood}.	As paredes são de {stone}; as vigas e as portas de {wood}.	Mury wznosi się z {stone}; belki i drzwi z {wood}.
+What if it arrived?	Was, wenn es hinzukäme?	Et si elle arrivait ?	¿Y si llegara?	E se chegasse?	A gdyby się pojawił?
+What if it vanished?	Was, wenn es verschwände?	Et si elle disparaissait ?	¿Y si desapareciera?	E se desaparecesse?	A gdyby zniknął?
+What it eats	Was es frisst	Ce qu’elle mange	Qué come	O que come	Co zjada
+What it eats, burns, wears and builds with, read from the world	Was es isst, verbrennt, trägt und womit es baut, aus der Welt gelesen	Ce qu’on y mange, brûle, porte et bâtit, lu dans le monde	Lo que come, quema, viste y con qué construye, leído del mundo	O que come, queima, veste e com que constrói, lido do mundo	Co się tam je, pali, nosi i z czego buduje, odczytane ze świata
+What spice there is, {bought}, is bought from afar.	Die wenigen Gewürze, {bought}, werden von weit her gekauft.	Les rares épices, {bought}, s’achètent au loin.	Las pocas especias, {bought}, se compran lejos.	As poucas especiarias, {bought}, compram-se longe.	Nieliczne przyprawy, {bought}, kupuje się z daleka.
+Who eats whom here, and what would follow if a species vanished or arrived	Wer hier wen frisst und was folgte, wenn eine Art verschwände oder hinzukäme	Qui mange qui ici, et ce qui suivrait si une espèce disparaissait ou arrivait	Quién come a quién aquí, y qué pasaría si una especie desapareciera o llegara	Quem come quem aqui, e o que aconteceria se uma espécie desaparecesse ou chegasse	Kto kogo tu zjada i co by się stało, gdyby gatunek zniknął lub się pojawił
+Who eats whom in {biome}	Wer wen frisst in {biome}	Qui mange qui dans {biome}	Quién come a quién en {biome}	Quem come quem em {biome}	Kto kogo zjada w biomie {biome}
+Who eats whom is read from broad diets and your own links, kept to the species whose ranges reach this biome; it is a sketch of feeding, not a census.	Wer wen frisst, stammt aus groben Ernährungsweisen und deinen eigenen Verbindungen, beschränkt auf die Arten, deren Verbreitung dieses Biom erreicht; es ist eine Skizze der Ernährung, keine Zählung.	Qui mange qui est lu dans des régimes généraux et vos propres liens, limités aux espèces dont l’aire atteint ce biome ; c’est une esquisse de l’alimentation, pas un recensement.	Quién come a quién se lee de dietas generales y de tus propios enlaces, limitado a las especies cuya área llega a este bioma; es un esbozo de la alimentación, no un censo.	Quem come quem é lido de dietas gerais e das suas próprias ligações, limitado às espécies cuja área chega a este bioma; é um esboço da alimentação, não um recenseamento.	Kto kogo zjada, odczytano z ogólnych diet i twoich powiązań, tylko dla gatunków, których zasięg sięga tego biomu; to szkic żywienia, nie spis.
+Working out what follows…	Folgen werden ermittelt…	Calcul de ce qui suit…	Calculando lo que sigue…	A calcular o que se segue…	Ustalanie skutków…
+Would vanish here	Verschwände hier	Disparaîtrait ici	Desaparecería aquí	Desapareceria aqui	Zniknąłby tutaj
+assumed	angenommen	supposé	supuesto	assumido	przyjęte
+at its market	auf seinem Markt	à son marché	en su mercado	no seu mercado	na jego targu
+beans and lentils	Bohnen und Linsen	haricots et lentilles	judías y lentejas	feijão e lentilhas	fasola i soczewica
+bought in	zugekauft	acheté	comprado fuera	comprado fora	kupowane
+building stone and lime	Baustein und Kalk	pierre à bâtir et chaux	piedra de construcción y cal	pedra de construção e cal	kamień budowlany i wapno
+butter	Butter	beurre	mantequilla	manteiga	masło
+chalk and lime	Kreide und Kalk	craie et chaux	tiza y cal	giz e cal	kreda i wapno
+clay for brick and pottery	Ton für Ziegel und Töpferware	argile à briques et à poterie	arcilla para ladrillo y alfarería	argila para tijolo e olaria	glina na cegłę i garncarstwo
+dark rubble and setts	dunkler Bruchstein und Pflaster	moellons sombres et pavés	mampuesto oscuro y adoquines	alvenaria escura e paralelos	ciemny gruz i kostka brukowa
+derived	abgeleitet	déduit	derivado	derivado	wywiedzione
+dressed stone	behauener Stein	pierre de taille	sillería	cantaria	kamień ciosany
+dried dung	getrockneter Dung	bouse séchée	estiércol seco	estrume seco	suszony nawóz
+eats {name}	frisst {name}	mange {name}	come {name}	come {name}	zjada {name}
+estimate	Schätzung	estimation	estimación	estimativa	szacunek
+farming hearth	Ackerbauherd	foyer agricole	foco agrícola	foco agrícola	ognisko rolnictwa
+fewer {name} eat it	weniger {name} fressen es	moins de {name} la mangent	menos {name} lo comen	menos {name} o comem	mniej osobników {name} go zjada
+fewer {name} feed on it	weniger {name} zehren von ihm	moins de {name} s’en nourrissent	menos {name} se alimentan de él	menos {name} se alimentam dele	mniej osobników {name} na nim żeruje
+fibre plants	Faserpflanzen	plantes à fibres	plantas de fibra	plantas de fibra	rośliny włókniste
+flint for tools	Feuerstein für Werkzeug	silex pour outils	sílex para herramientas	sílex para ferramentas	krzemień na narzędzia
+from the Species editor	aus dem Arten-Editor	de l’éditeur d’espèces	del editor de especies	do editor de espécies	z edytora gatunków
+from {market}, {price}	aus {market}, {price}	de {market}, {price}	de {market}, {price}	de {market}, {price}	z {market}, {price}
+from {names}	von {names}	de {names}	de {names}	de {names}	z: {names}
+goods its markets credit to its own towns, and wild species whose ranges cover its land	Waren, die seine Märkte den eigenen Orten zuschreiben, und Wildarten, deren Verbreitung sein Land bedeckt	biens que ses marchés attribuent à ses propres villes, et espèces sauvages dont l’aire couvre ses terres	bienes que sus mercados atribuyen a sus propios pueblos y especies silvestres cuya área cubre su tierra	bens que os seus mercados atribuem às suas próprias povoações e espécies selvagens cuja área cobre a sua terra	towary, które jego targi przypisują własnym miejscowościom, i dzikie gatunki, których zasięg obejmuje jego ziemie
+hard building stone	harter Baustein	pierre à bâtir dure	piedra de construcción dura	pedra de construção dura	twardy kamień budowlany
+highland tubers	Hochlandknollen	tubercules des hautes terres	tubérculos de altura	tubérculos de altitude	bulwy wyżynne
+hunted	gejagt	chassé	cazado	caçado	łowione
+its markets record no wood, charcoal, peat or coal, but herds	seine Märkte verzeichnen kein Holz, keine Holzkohle, keinen Torf und keine Kohle, aber Herden	ses marchés ne notent ni bois, ni charbon de bois, ni tourbe, ni charbon, mais des troupeaux	sus mercados no registran leña, carbón vegetal, turba ni carbón, pero sí rebaños	os seus mercados não registam lenha, carvão vegetal, turfa nem carvão, mas sim rebanhos	jego targi nie notują drewna, węgla drzewnego, torfu ani węgla, za to stada
+lard	Schmalz	saindoux	manteca	banha	smalec
+loses {name}, which it eats	verliert {name}, das es frisst	perd {name}, qu’elle mange	pierde {name}, que come	perde {name}, que come	traci {name}, które zjada
+loses {name}, which it needs	verliert {name}, das es braucht	perd {name}, dont elle a besoin	pierde {name}, que necesita	perde {name}, de que precisa	traci {name}, którego potrzebuje
+modelled bedrock under its land, and the timber its towns or wild woods give	modelliertes Grundgestein unter seinem Land und das Holz seiner Orte oder Wälder	roche modélisée sous ses terres, et le bois que donnent ses villes ou ses forêts sauvages	roca madre modelada bajo su tierra y la madera que dan sus pueblos o bosques silvestres	rocha-mãe modelada sob a sua terra e a madeira que as suas povoações ou matas dão	modelowane podłoże skalne pod jego ziemiami i drewno z jego miejscowości lub dzikich lasów
+more {name} eat it	mehr {name} fressen es	davantage de {name} la mangent	más {name} lo comen	mais {name} o comem	więcej osobników {name} go zjada
+more {name} feed on it	mehr {name} zehren von ihm	davantage de {name} s’en nourrissent	más {name} se alimentan de él	mais {name} se alimentam dele	więcej osobników {name} na nim żeruje
+more {name} to eat	mehr {name} zu fressen	plus de {name} à manger	más {name} que comer	mais {name} para comer	więcej {name} do jedzenia
+more {name} to rely on	mehr {name}, auf das es zählen kann	plus de {name} sur qui compter	más {name} en que apoyarse	mais {name} em que se apoiar	więcej {name}, na którym można polegać
+needs {name}	braucht {name}	a besoin de {name}	necesita {name}	precisa de {name}	potrzebuje {name}
+oil and fruit trees	Öl- und Obstbäume	arbres à huile et à fruits	árboles de aceite y fruta	árvores de óleo e fruto	drzewa oleiste i owocowe
+paddy grain	Nassreisgetreide	grain de rizière	grano de arrozal	grão de arrozal	zboże z pól ryżowych
+palm oil	Palmöl	huile de palme	aceite de palma	óleo de palma	olej palmowy
+pressed from {names}	gepresst aus {names}	pressée de {names}	prensado de {names}	prensado de {names}	tłoczony z: {names}
+river clay	Flusston	argile de rivière	arcilla de río	argila de rio	glina rzeczna
+roofing slate	Dachschiefer	ardoise de couverture	pizarra para tejados	ardósia para telhados	łupek dachowy
+rough walling stone	grober Mauerstein	moellon brut	piedra tosca para muros	pedra tosca para muros	surowy kamień murowy
+rubble and aggregate	Bruchstein und Schotter	moellons et granulats	mampuesto y árido	alvenaria e agregado	gruz i kruszywo
+seed oil	Samenöl	huile de graines	aceite de semillas	óleo de sementes	olej z nasion
+summer grains	Sommergetreide	céréales d’été	cereales de verano	cereais de verão	zboża letnie
+tallow	Talg	suif	sebo	sebo	łój
+the farming hearth whose founder crops reached most of its fields	der Ackerbauherd, dessen Gründerpflanzen die meisten seiner Felder erreichten	le foyer agricole dont les plantes fondatrices ont gagné la plupart de ses champs	el foco agrícola cuyos cultivos fundadores llegaron a la mayoría de sus campos	o foco agrícola cujas culturas fundadoras chegaram à maioria dos seus campos	ognisko rolnictwa, którego rośliny założycielskie dotarły do większości jego pól
+the land would grow it	das Land würde es tragen	la terre le porterait	la tierra lo daría	a terra dá-lo-ia	ziemia by to urodziła
+the package its fields descend from, on {share}% of its land	das Paket, von dem seine Felder abstammen, auf {share} % seines Landes	le lot dont descendent ses champs, sur {share} % de ses terres	el conjunto del que descienden sus campos, en el {share} % de su tierra	o conjunto de que descendem os seus campos, em {share}% da sua terra	zestaw, od którego pochodzą jego pola, na {share}% jego ziem
+underfoot	unter den Füßen	sous les pieds	bajo los pies	debaixo dos pés	pod stopami
+volcanic glass for blades	vulkanisches Glas für Klingen	verre volcanique pour les lames	vidrio volcánico para hojas	vidro vulcânico para lâminas	szkło wulkaniczne na ostrza
+what its markets buy from elsewhere and where it is cheapest; purchases are not established	was seine Märkte von anderswo kaufen und wo es am billigsten ist; tatsächliche Käufe sind nicht belegt	ce que ses marchés achètent ailleurs et où c’est le moins cher ; les achats ne sont pas établis	lo que sus mercados compran fuera y dónde es más barato; las compras no están probadas	o que os seus mercados compram fora e onde é mais barato; as compras não estão comprovadas	co jego targi kupują gdzie indziej i gdzie najtaniej; zakupy nie są potwierdzone
+wild	wild	sauvage	silvestre	selvagem	dzikie
+winter grains	Wintergetreide	céréales d’hiver	cereales de invierno	cereais de inverno	zboża ozime
+{label} ({detail})	{label} ({detail})	{label} ({detail})	{label} ({detail})	{label} ({detail})	{label} ({detail})
+{name} lives on land and could not take hold at sea.	{name} lebt an Land und könnte im Meer nicht Fuß fassen.	{name} vit sur terre et ne pourrait pas s’établir en mer.	{name} vive en tierra y no podría arraigar en el mar.	{name} vive em terra e não se conseguiria fixar no mar.	{name} żyje na lądzie i nie przyjąłby się w morzu.
+{name} lives at sea and could not take hold on land.	{name} lebt im Meer und könnte an Land nicht Fuß fassen.	{name} vit en mer et ne pourrait pas s’établir sur terre.	{name} vive en el mar y no podría arraigar en tierra.	{name} vive no mar e não se conseguiria fixar em terra.	{name} żyje w morzu i nie przyjąłby się na lądzie.
