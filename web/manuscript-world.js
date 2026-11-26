@@ -310,7 +310,7 @@
         subtitle.textContent = bits.join(' · ');
         // The name said aloud in its tongue (web/tongue-voice.js).
         const speaker = dossier ? (dossierRenderers()?.nameVoiceHtml?.(dossier) || '') : '';
-        if (speaker) subtitle.insertAdjacentHTML?.('beforeend', ` ${speaker}`);
+        if (speaker) subtitle.insertAdjacentHTML?.('beforeend', speaker);
         subtitle.classList?.toggle?.('hidden', !bits.length && !speaker);
       }
       const open = el(ids.sideOpen);

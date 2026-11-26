@@ -133,7 +133,7 @@
       const words = (body.words || []).map(row => `<li><span>${esc(row.english)}</span> <strong data-i18n-ignore>${esc(row.word)}</strong>${row.name ? ` <small>${esc(t('a name, kept as written'))}</small>` : row.root ? ` <small>${esc(t('the tongue’s own root'))}</small>` : ` <small>${esc(t('invented'))}</small>`}</li>`).join('');
       const svg = `${base}/figure?${query}&kind=line`;
       const speaker = globalThis.CartoVoxTongueVoice?.buttonHtml?.({ text: body.line, tongue }) || '';
-      result.innerHTML = `<p class="tongue-say-line"><strong data-i18n-ignore>${esc(body.line)}</strong>${speaker ? ` ${speaker}` : ''}</p>
+      result.innerHTML = `<p class="tongue-say-line"><strong data-i18n-ignore>${esc(body.line)}</strong>${speaker}</p>
         <p class="side-note">${esc(t('Said: {sound}', { sound: body.say }))}</p>
         <p class="side-note">${esc(t('Word order: {order}', { order: orders[body.word_order] || body.word_order }))}${body.order_chosen ? '' : ` ${esc(t('(drawn from the tongue; an author’s tongue can choose it beside its grammar notes)'))}`}${body.ordered ? '' : ` ${esc(t('No verb was found, so the English order is kept.'))}`}</p>
         <ul class="tongue-say-words">${words}</ul>
@@ -291,7 +291,7 @@
     /* ``tongue``, for a phrasebook, puts a speaker beside each phrase. */
     function factsHtml(facts, statuses, tongue = '') {
       if (!facts?.length) return '';
-      const voice = fact => (tongue && typeof fact.value === 'string' ? ` ${voiceHtml({ text: fact.value, tongue })}` : '');
+      const voice = fact => (tongue && typeof fact.value === 'string' ? voiceHtml({ text: fact.value, tongue }) : '');
       return `<dl class="ms-facts">${facts.map(fact => `<div class="ms-fact"><dt>${esc(fact.label)}</dt><dd>${esc(factValue(fact))}${voice(fact)}${badgeHtml(fact.status, statuses)}${fact.note ? `<small>${esc(fact.note)}</small>` : ''}</dd></div>`).join('')}</dl>`;
     }
 
@@ -669,7 +669,7 @@
       if (dossier.subtitle) bits.push(dossier.subtitle);
       if (say.say) bits.push(say.gloss ? t('said {say}, “{gloss}”', { say: say.say, gloss: say.gloss }) : t('said {say}', { say: say.say }));
       const speaker = voice ? nameVoiceHtml(dossier) : '';
-      const title = `<span class="manuscript-side-kind">${esc(dossier.kind_label || t('Entry'))}</span><h3>${esc(dossier.name)}${speaker ? ` ${speaker}` : ''}</h3>${bits.length ? `<p class="manuscript-side-subtitle">${esc(bits.join(' · '))}</p>` : ''}`;
+      const title = `<span class="manuscript-side-kind">${esc(dossier.kind_label || t('Entry'))}</span><h3>${esc(dossier.name)}${speaker}</h3>${bits.length ? `<p class="manuscript-side-subtitle">${esc(bits.join(' · '))}</p>` : ''}`;
       /* A realm's arms stand beside its name, as a wiki's infobox shows a
          flag; the Figures section below keeps them to insert. */
       const arms = withArms ? (dossier.figures || []).find(row => row.kind === 'arms') : null;
