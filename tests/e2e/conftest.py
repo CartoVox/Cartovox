@@ -928,6 +928,12 @@ def atlas_page(
             # and overlay change (coast-lab.js refreshImage), which cancels
             # the picture still loading.
             return
+        if (request_.resource_type == "image" and "/cutaway-block?" in request_.url
+                and "ERR_ABORTED" in detail):
+            # Measure's Cutaway block redraws its picture on every depth,
+            # exaggeration and layer choice (cutaway-block.js showImage),
+            # which cancels the drawing still loading for the last choice.
+            return
         if "/file/city_plans/" in request_.url and "ERR_ABORTED" in detail:
             # The Atlas's plate list shows a city plan's thumbnail with
             # loading="lazy" (atlas-browser.js); one still waiting when the
