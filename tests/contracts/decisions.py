@@ -1421,6 +1421,15 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "Persistent consequences", "Show lasting events from earlier eras",
         "1.0 round 2, item 52 (19 November 2026): the Chronicle switch says what "
         "it shows rather than naming the model's persistent-consequence flag."),
+    "btn-regions": (
+        "Regions", "Edit regions",
+        "UI audit 1.9 (26 November 2026): Regions named three things on the World "
+        "map; the Geography tool says it edits them, beside Text and symbols' "
+        "Region names."),
+    "map-names-regions": (
+        "Regions", "Region names",
+        "UI audit 1.9 (26 November 2026): the lettering switch shows the regions' "
+        "names, and no longer shares its word with the Geography tool."),
 }
 
 # D-06: the saved-world GET registry delegates to map, climate, manuscript and
