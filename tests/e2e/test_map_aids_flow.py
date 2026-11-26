@@ -42,7 +42,17 @@ def _hover_settled(locator):
     same helper in tests/test_ui_hints_folding.py). Pointing before either
     lands leaves the pointer off the control or the tip dismissed as it
     arrived: about one run in six at laptop width with larger text.
+
+    The map's detail status sits at the top of the same popover: "Visible
+    map sharp" shows once the opened map has sharpened and leaves 1.6 s
+    later (map-detail.js hideStatusSoon), lifting every control below it by
+    a line. A hover in that window, just after a world opens, lands on the
+    control and is left below it a moment later, before its tip is due. A
+    detail drawing still under way ends by showing it, so that waits too.
     """
+    locator.page.wait_for_function(
+        "!state.mapDetailPending && !state.mapDetailStatusTimer"
+        " && document.getElementById('map-detail-status')?.classList.contains('hidden') !== false")
     locator.evaluate("""el => new Promise(done => {
       el.scrollIntoView({block: 'nearest'});
       const place = () => {
