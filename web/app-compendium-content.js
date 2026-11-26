@@ -133,6 +133,7 @@
           decorateEdits: (host, view) => services.codexEditDomain.decorate(host, view),
           renderLoreCatalog: () => { services.loreCatalogDomain.init(); services.loreCatalogDomain.render(); },
           openLore: options => services.loreCatalogDomain.show(options),
+          openTongueStudio: () => { services.lexiconDomain.init(); services.lexiconDomain.openStudio(); },
           navigated: view => { if (view === 'descriptions') services.codexBulkDescribeDomain.reset(); },
           renderers: {
             // Read at render time: the pages load with the World workspace,

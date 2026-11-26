@@ -1238,7 +1238,19 @@
 
     /** Open the page on one entry, or on a new one (optionally of the whole
         world), from a link anywhere in the Compendium or a dossier's Edit. */
-    function show({ entry = '', compose = null, edit = false, tag = null } = {}) {
+    function show({ entry = '', compose = null, edit = false, tag = null, structured = '' } = {}) {
+      // The Compendium's Studios group opens a new magic system, pantheon
+      // or faction chart in its editor here.
+      if (structured) {
+        highlight = '';
+        reveal = false;
+        editing = '';
+        message = '';
+        openStructured(structured);
+        context.openView?.('lore');
+        render();
+        return;
+      }
       highlight = String(entry || '');
       // The Compendium's index opens the page narrowed to one tag.
       if (tag !== null) tagFilter = String(tag || '');

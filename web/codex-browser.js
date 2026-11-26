@@ -664,6 +664,22 @@
           renderActiveCodexView();
         });
       });
+      /* The Studios group: magic, pantheons and factions open their
+         editors in Your lore; the tongue studio opens on the Lexicon's
+         tongue, where another tongue can be chosen. */
+      const studios = doc.getElementById?.('codex-category-list');
+      for (const button of studios?.querySelectorAll?.('[data-lore-structured]') || []) {
+        listen(button, 'click', () => context.openLore?.({ structured: button.dataset.loreStructured }));
+      }
+      const tongueStudio = doc.getElementById?.('btn-open-tongue-studio');
+      if (tongueStudio) {
+        listen(tongueStudio, 'click', () => {
+          context.openTongueStudio?.();
+          context.navigated?.('lexicon');
+          selectView('lexicon');
+          renderActiveCodexView();
+        });
+      }
       // A page's own words are said when it is drawn, so a language chosen
       // while the Compendium is open draws it again.
       listen(doc.defaultView, 'atlas:interface-language-changed', () => {

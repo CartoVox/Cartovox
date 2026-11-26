@@ -8058,7 +8058,7 @@
               <input type="text" id="codex-search" placeholder="Search the Compendium and lands" data-i18n-attrs="placeholder">
             </div>
 
-            <!-- Five groups in a fixed order; a section never moves because
+            <!-- Six groups in a fixed order; a section never moves because
                  of what it holds. The search above reads across all of
                  them. Bringing pages in and taking the world out is its
                  own group, last, after the lore editor. -->
@@ -8082,13 +8082,27 @@
                   <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-world-facts" data-open-world-facts data-i18n="World facts">World facts</button></li>
                   <li><a href="#" class="codex-nav-link" data-view="timeline" data-i18n="History">History</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="religions" data-i18n="Faith questions">Faith questions</a></li>
-                  <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-lineages" data-i18n="Religion &amp; language trees">Religion &amp; language trees</button></li>
-                  <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-dynasty" data-i18n="Dynasty &amp; succession">Dynasty &amp; succession</button></li>
-                  <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-flags" data-i18n="Flag maker">Flag maker</button></li>
                   <li><a href="#" class="codex-nav-link" data-view="trade" data-i18n="Trade &amp; economy">Trade &amp; economy</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="places_of_power" data-i18n="Places of power">Places of power</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="relations" data-i18n="Web of relations">Web of relations</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="raw_dossier" data-i18n="Physical dossier">Physical dossier</a></li>
+                </ul>
+              </div>
+              <!-- Studios: the tools that make a world's things, each in one
+                   place. Arms sits beside the flag; the tongue studio opens
+                   on the Lexicon's tongue; magic, pantheons and factions
+                   open their editors in Your lore. -->
+              <div class="codex-nav-group" data-codex-group="studios" role="group" aria-labelledby="codex-group-studios">
+                <span class="side-label codex-nav-heading" id="codex-group-studios" data-i18n="Studios">Studios</span>
+                <ul class="toc-list">
+                  <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-arms" data-i18n="Arms">Arms</button></li>
+                  <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-flags" data-i18n="Flag maker">Flag maker</button></li>
+                  <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-dynasty" data-i18n="Dynasty &amp; succession">Dynasty &amp; succession</button></li>
+                  <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-lineages" data-i18n="Religion &amp; language trees">Religion &amp; language trees</button></li>
+                  <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-tongue-studio" data-i18n="Tongue studio">Tongue studio</button></li>
+                  <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-magic" data-lore-structured="magic_system" data-i18n="Magic system">Magic system</button></li>
+                  <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-pantheon" data-lore-structured="pantheon" data-i18n="Pantheon">Pantheon</button></li>
+                  <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-factions" data-lore-structured="faction_chart" data-i18n="Faction org chart">Faction org chart</button></li>
                 </ul>
               </div>
               <div class="codex-nav-group" data-codex-group="writing" role="group" aria-labelledby="codex-group-writing">

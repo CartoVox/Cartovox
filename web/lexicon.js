@@ -112,6 +112,8 @@
       family: null, query: '', usedOnly: true, selected: null, adding: false,
       plan: null, status: '', statusError: false, busy: false,
       rules: null, rulesOpen: false, rulesPrice: null, formsOpen: false,
+      // The Compendium's Studios › Tongue studio: open the studio once drawn.
+      studioPending: false,
     };
     let initialized = false;
     let rulesControl = null;
@@ -342,8 +344,14 @@
       if (!families.length) {
         target.innerHTML = `<div class="lexicon"><h1 data-i18n="Lexicon">Lexicon</h1>${rulesMarkup()}
           <p class="side-note" data-i18n="This world has no named places yet, so no tongue to read.">This world has no named places yet, so no tongue to read.</p></div>`;
+        ui.studioPending = false;
         mountRules();
         return;
+      }
+      if (ui.studioPending) {
+        // Only a tongue the world speaks has a studio: the one shown, or the first.
+        const spoken = families.find(row => row.id === ui.family && row.dossier) || families.find(row => row.dossier);
+        if (spoken) ui.family = spoken.id;
       }
       const current = family();
       const rows = filterRoots(current.roots, { query: ui.query, usedOnly: ui.usedOnly });
@@ -370,7 +378,8 @@
           <div class="lexicon-tongue-head">
             <h2>${escapeHtml(current.label)}</h2>
             <span class="side-note">${escapeHtml(current.blurb)}</span>
-            ${current.dossier ? `<button type="button" class="text-btn" data-lexicon-open="${escapeHtml(current.dossier)}" data-i18n="The tongue’s page">The tongue’s page</button>` : ''}
+            ${current.dossier ? `<button type="button" class="text-btn" data-lexicon-open="${escapeHtml(current.dossier)}" data-i18n="The tongue’s page">The tongue’s page</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-tongue-studio="${escapeHtml(current.id)}" data-tongue-studio-world="${escapeHtml(worldId())}" data-tongue-studio-label="${escapeHtml(current.label)}" data-i18n="Font, signs and grammar">Font, signs and grammar</button>` : ''}
             <span class="side-note">${escapeHtml(t('{names} names · {used} roots in use', { names: current.counts.names, used: current.counts.used }))}${current.counts.changed ? ` · ${escapeHtml(t('{count} changed by you', { count: current.counts.changed }))}` : ''}</span>
           </div>
           ${formsMarkup(current)}
@@ -387,6 +396,10 @@
           </div>
         </div>`;
       mountRules();
+      if (ui.studioPending) {
+        ui.studioPending = false;
+        if (current.dossier) globalThis.AtlasTongueStudio?.open?.({ worldId: worldId(), tongue: current.id, label: current.label });
+      }
     }
 
     function mountRules() {
@@ -650,6 +663,7 @@
     const controller = Object.freeze({
       init, dispose, render, load, adopt,
       select: (key) => { ui.selected = key; render(); },
+      openStudio: () => { ui.studioPending = true; },
       state: () => ({ ...ui }),
     });
     return controller;

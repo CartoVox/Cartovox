@@ -39,7 +39,9 @@
       places_of_power: 'star', relations: 'disks', raw_dossier: 'library', lore: 'lore',
       companion: 'brief-story', impact: 'search', notes: 'library', names: 'wc-annotate',
       lexicon: 'brief-tongues', renames: 'shuffle', descriptions: 'lore', lore_import: 'download' };
-    const authoringIcons = { 'btn-open-world-facts': 'library', 'btn-open-lineages': 'disks', 'btn-open-flags': 'wc-territory' };
+    const authoringIcons = { 'btn-open-world-facts': 'library', 'btn-open-lineages': 'disks', 'btn-open-flags': 'wc-territory',
+      'btn-open-arms': 'sc-realm', 'btn-open-dynasty': 'brief-peoples', 'btn-open-tongue-studio': 'brief-tongues',
+      'btn-open-magic': 'generate', 'btn-open-pantheon': 'star', 'btn-open-factions': 'disks' };
     for (const link of nav.querySelectorAll('.codex-nav-link, .codex-authoring-link')) {
       const caption = make('span'); caption.append(...link.childNodes);
       // Keep translated captions separate from their decorative icons.
@@ -50,7 +52,7 @@
       link.append(icon(authoringIcons[link.id] || sectionIcons[link.dataset.view] || 'lore'), caption);
     }
     const groups = [];
-    const icons = { overview: 'target', reference: 'globe', writing: 'lore', canon: 'chronicle' };
+    const icons = { overview: 'target', reference: 'globe', studios: 'wc-annotate', writing: 'lore', canon: 'chronicle' };
     for (const group of nav.querySelectorAll('.codex-nav-group')) {
       const heading = group.querySelector('.codex-nav-heading');
       const list = group.querySelector('.toc-list');
@@ -204,6 +206,10 @@
         ['Advanced', 'Raw JSON overrides', 'le-json'],
       ];
       const targets = new Map();
+      /* Arms, flags and the religion and language trees are opened from
+         the Compendium's Studios group: the Section list does not offer
+         them a second time, though it names the one shown. */
+      const STUDIO_SECTIONS = new Set(['le-arms', 'le-flags', 'le-lineages']);
       // The sections that edit the realm chosen in Realm details.
       const REALM_SECTIONS = new Set(['le-arms', 'le-diplomacy', 'le-regiments', 'le-markets']);
       function syncSections() {
@@ -236,6 +242,7 @@
             categories.set(category, group); options.push(group);
           }
           const option = make('option'); option.value = section.id; option.textContent = t(name);
+          option.hidden = STUDIO_SECTIONS.has(anchor);
           categories.get(category).append(option); targets.set(section.id, section);
         }
         jump.replaceChildren(...options);
