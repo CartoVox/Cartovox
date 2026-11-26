@@ -119,6 +119,7 @@ Object.defineProperties(appServices, {
   workspaceAssets: { get: () => workspaceAssets },
   dialogsDomain: { get: () => dialogsDomain },
   makeGuidesDomain: { get: () => makeGuidesDomain },
+  discoverDomain: { get: () => discoverDomain },
   voxelViewer: { get: () => voxelViewer },
   libraryDomain: { get: () => libraryDomain },
   generationJobsDomain: { get: () => generationJobsDomain },
@@ -753,6 +754,17 @@ const projectReviewDomain = appActions.composeProjectReviewDomain();
 projectReviewDomain.init();
 const makeGuidesDomain = appActions.composeMakeGuidesDomain();
 makeGuidesDomain.init();
+
+// Discover's curated worlds (discover.js): loaded with its workspace. A build
+// is an ordinary generation job, handed to the generation window.
+const discoverDomain = workspaceAssets.defer('discover', () => window.AtlasDiscover.create({
+  document,
+  fetch: (...args) => window.fetch(...args),
+  escapeHtml: appActions.escapeHtml,
+  prepareWorld: () => workspaceAssets.prepareGroup('world'),
+  startJob: (worldId, options) => generationRunnerDomain.attach(worldId, options),
+}));
+discoverDomain.init();
 
 const atlasPlateBrowserDomain = workspaceAssets.defer('world', () => appActions.composeAtlasPlateBrowserDomain());
 

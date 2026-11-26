@@ -541,6 +541,7 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
             ("manuscript", tab("write", "manuscript")),
             ("compendium", tab("write", "dossier")),
             ("chronicle", tab("write", "chronicle")),
+            ("discover", tab("discover", "discover")),
             ("layout", layout), ("tour", tour),
         ]
     for name, steps in surfaces:

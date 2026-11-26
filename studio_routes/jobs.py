@@ -3053,12 +3053,21 @@ GLOBAL_JOB_ROUTES = (
     JobRoute("/api/flat-world/build", re.compile(r"^/api/flat-world/build$"),
              lambda _world_id, _world_dir, body, context: _flat_worlds().post_flat_world_build(
                  body, context), requires_world=False),
+    # Discover's curated worlds: an ordinary generation job of one recipe.
+    JobRoute("/api/discover/build", re.compile(r"^/api/discover/build$"),
+             lambda _world_id, _world_dir, body, context: _discover().post_discover_build(
+                 body, context), requires_world=False),
 )
 
 
 def _flat_worlds():
     from studio_routes import flat_worlds
     return flat_worlds
+
+
+def _discover():
+    from studio_routes import discover
+    return discover
 
 
 def dispatch_job_route(

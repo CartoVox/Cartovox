@@ -311,6 +311,7 @@
   <link rel="stylesheet" href="/place-finder.css">
   <link rel="stylesheet" href="/project-review.css">
   <link rel="stylesheet" href="/make-guides.css">
+  <link rel="stylesheet" href="/discover.css">
   <link rel="stylesheet" href="/create-workspace.css">
   <link rel="stylesheet" href="/create-advanced.css">
   <link rel="stylesheet" href="/write-workspace.css">
@@ -374,6 +375,7 @@
     <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.8v12.7L9 17.2l6 2.3 5.5-2.3V4.5L15 6.8 9 4.5z" vector-effect="non-scaling-stroke"/><path d="M9 4.5v12.7M15 6.8v12.7" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-atlas" viewBox="0 0 24 24"><path d="M12 6.5C9.8 5 6.8 4.6 3.5 5.2v13.3c3.3-.6 6.3-.2 8.5 1.3 2.2-1.5 5.2-1.9 8.5-1.3V5.2C17.2 4.6 14.2 5 12 6.5z" vector-effect="non-scaling-stroke"/><path d="M12 6.5v13.3" vector-effect="non-scaling-stroke"/><path d="M5.8 13.5 7.6 11l1.8 2.5M14.6 13.5l1.8-2.5 1.8 2.5" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-lore" viewBox="0 0 24 24"><path d="M19 3.5C12.5 4.5 8.5 9 7 16" vector-effect="non-scaling-stroke"/><path d="M19 3.5c.5 6-3.5 10.5-10 12" vector-effect="non-scaling-stroke"/><path d="M4 20.5h11" vector-effect="non-scaling-stroke"/></symbol>
+    <symbol id="i-discover" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" vector-effect="non-scaling-stroke"/><path d="m15.6 8.4-2.1 5.1-5.1 2.1 2.1-5.1z" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-make" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.8" vector-effect="non-scaling-stroke"/><path d="M11.1 6.6 6 20.5M12.9 6.6 18 20.5M8.2 14.5h7.6" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-guide" viewBox="0 0 24 24"><path d="M12 3v18M8.5 21h7" vector-effect="non-scaling-stroke"/><path d="M12 5h5.5l2 2-2 2H12M12 11H6.5l-2 2 2 2H12" vector-effect="non-scaling-stroke"/></symbol>
     <symbol id="i-campaign" viewBox="0 0 24 24"><path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" vector-effect="non-scaling-stroke"/><path d="M12 8l4.3 7.5H7.7z" vector-effect="non-scaling-stroke"/><path d="M12 3v5M4.2 16.5l3.5-1M19.8 16.5l-3.5-1" vector-effect="non-scaling-stroke"/></symbol>
@@ -517,6 +519,10 @@
         <button type="button" class="title-item" data-title-action="library">
           <span class="title-item-label" data-i18n="Library">Library</span>
           <span class="title-item-note" data-i18n="Every world you have saved">Every world you have saved</span>
+        </button>
+        <button type="button" class="title-item" data-title-action="discover" data-open-workspace="discover">
+          <span class="title-item-label" data-i18n="Discover">Discover</span>
+          <span class="title-item-note" data-i18n="Curated worlds to build in one click">Curated worlds to build in one click</span>
         </button>
         <button type="button" class="title-item" data-title-action="write" data-open-workspace="write">
           <span class="title-item-label" data-i18n="Write">Write</span>
@@ -674,6 +680,9 @@
                 data-default-tab="archive" aria-current="page">
           <svg class="icon"><use href="#i-library"/></svg><span data-i18n="Library">Library</span>
         </button>
+        <button class="workspace-btn" type="button" id="discover-open" data-workspace="discover" data-default-tab="discover" aria-controls="tab-discover" title="Curated worlds to build on this computer" data-i18n-attrs="title">
+          <svg class="icon" aria-hidden="true"><use href="#i-discover"/></svg><span data-i18n="Discover">Discover</span>
+        </button>
         <button class="workspace-btn" type="button" id="make-open" data-workspace="make" data-default-tab="make" aria-controls="tab-make" title="Guides to a playable region, chapter maps and finished artwork" data-i18n-attrs="title">
           <svg class="icon" aria-hidden="true"><use href="#i-make"/></svg><span data-i18n="Make">Make</span>
         </button>
@@ -738,6 +747,9 @@
         <button class="tab-btn active" data-workspace="home" data-tab="archive" aria-label="Library" aria-controls="tab-archive" aria-current="page" title="Saved worlds and recoverable trash" data-i18n-attrs="aria-label title">
           <svg class="icon"><use href="#i-library"/></svg><span data-i18n="Library">Library</span>
           <span class="tab-count" id="archive-count">0</span>
+        </button>
+        <button class="tab-btn" data-workspace="discover" data-tab="discover" aria-label="Curated worlds" aria-controls="tab-discover" title="Curated worlds to build on this computer" data-i18n-attrs="aria-label title">
+          <svg class="icon" aria-hidden="true"><use href="#i-discover"/></svg><span data-i18n="Worlds">Worlds</span>
         </button>
         <button class="tab-btn" data-workspace="make" data-tab="make" aria-label="Making guides" aria-controls="tab-make" title="Routes to finished maps and books" data-i18n-attrs="aria-label title">
           <svg class="icon" aria-hidden="true"><use href="#i-guide"/></svg><span data-i18n="Guides">Guides</span>
@@ -9291,6 +9303,57 @@
         </div>
       </section>
 
+      <!-- Discover (discover.js, loaded with this workspace): curated
+           recipes with their pictures; one button builds one here. -->
+      <section id="tab-discover" class="tab-view" aria-labelledby="discover-heading">
+        <div id="discover">
+          <header class="discover-head">
+            <h1 id="discover-heading" data-i18n="Discover worlds">Discover worlds</h1>
+            <p data-i18n="Hand-picked worlds that show what CartoVox can make. Each one is a recipe: building it makes the same world on this computer, ready to explore and change.">Hand-picked worlds that show what CartoVox can make. Each one is a recipe: building it makes the same world on this computer, ready to explore and change.</p>
+            <p id="discover-stale" class="discover-stale" hidden data-i18n="These pictures were made with an earlier version of the generator, so a world built now may differ from its picture.">These pictures were made with an earlier version of the generator, so a world built now may differ from its picture.</p>
+          </header>
+          <div class="discover-filters">
+            <div id="discover-tags" class="discover-tags" role="group" aria-label="Show worlds with" data-i18n-attrs="aria-label"></div>
+            <label class="discover-rarity-filter"><span data-i18n="Rarity">Rarity</span> <select id="discover-rarity" aria-controls="discover-grid"></select></label>
+            <span id="discover-count" class="discover-count" role="status" aria-live="polite"></span>
+          </div>
+          <p id="discover-status" role="status" aria-live="polite"></p>
+          <ul id="discover-grid" class="discover-grid" aria-label="Curated worlds" data-i18n-attrs="aria-label"></ul>
+          <div id="discover-empty" class="discover-empty" hidden>
+            <p data-i18n="No world matches every filter.">No world matches every filter.</p>
+            <button type="button" id="discover-clear" class="btn btn-ghost btn-sm" data-i18n="Clear filters">Clear filters</button>
+          </div>
+        </div>
+        <dialog id="discover-detail" class="discover-detail" aria-labelledby="discover-detail-title">
+          <header class="discover-detail-head">
+            <div>
+              <h2 id="discover-detail-title" tabindex="-1" data-i18n-ignore></h2>
+              <span id="discover-detail-rarity" class="discover-rarity"></span>
+            </div>
+            <button type="button" id="discover-detail-close" class="discover-detail-close" data-panel-close aria-label="Close Discover world" data-i18n-attrs="aria-label">&times;</button>
+          </header>
+          <div class="discover-detail-body">
+            <img id="discover-detail-plate" class="discover-detail-plate" alt="">
+            <div class="discover-detail-text">
+              <p id="discover-detail-pitch" class="discover-detail-pitch" data-i18n-ignore></p>
+              <p id="discover-detail-special" data-i18n-ignore></p>
+              <div id="discover-detail-tags" class="discover-card-tags"></div>
+              <dl id="discover-detail-facts" class="discover-detail-facts"></dl>
+              <div class="discover-detail-actions">
+                <button type="button" id="discover-build" class="btn btn-primary" data-i18n="Build this world">Build this world</button>
+                <p id="discover-detail-note" class="discover-detail-note" role="status" aria-live="polite"></p>
+              </div>
+              <p class="side-note" data-i18n="A world built from Discover is yours: it goes into your Library with an ordinary card, and you can change anything in it.">A world built from Discover is yours: it goes into your Library with an ordinary card, and you can change anything in it.</p>
+            </div>
+            <div class="discover-detail-pictures">
+              <img id="discover-detail-globe" alt="">
+              <img id="discover-detail-map" alt="">
+              <img id="discover-detail-card" class="discover-detail-card" alt="">
+            </div>
+          </div>
+        </dialog>
+      </section>
+
     </main>
 
     <!-- ============================================ Progress dock ==== -->
@@ -12070,6 +12133,7 @@
   <script src="app-project-review.js" defer></script>
   <script src="make-guides.js" defer></script>
   <script src="app-make-guides.js" defer></script>
+  <script src="discover.js" defer type="application/x-cartovox-workspace" data-workspace-asset="discover"></script>
   <script src="map-catalog.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-sketches.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-view-picture.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

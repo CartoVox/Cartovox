@@ -19,6 +19,7 @@
     world: { label: 'World', defaultTab: 'studio' },
     write: { label: 'Write', defaultTab: 'dossier' },
     make: { label: 'Make', defaultTab: 'make' },
+    discover: { label: 'Discover', defaultTab: 'discover' },
   });
   const PANEL_STORE = 'cartovox.collapsedPanels.v1';
   const LAYOUT_STORE = 'cartovox.layoutPreferences.v1';
@@ -31,6 +32,7 @@
     world: 'World',
     write: 'Write',
     make: 'Make',
+    discover: 'Discover',
   });
   const LAYOUT_REGION_CATALOG = Object.freeze([
     { key: 'home.continue', selector: '#library-continue', label: 'Continue where you left off', note: 'The world you last worked in, with one Resume' },

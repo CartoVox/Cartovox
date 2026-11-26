@@ -1,0 +1,136 @@
+"""Discover's bundled catalogue, and the build it starts from a recipe."""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+
+import pytest
+
+from world import discover_catalogue as discover
+from world.build_stamp import GENERATOR_EPOCH
+
+ROOT = Path(__file__).resolve().parents[1]
+FOLDER = ROOT / "web" / discover.CATALOGUE_PATH
+CATALOGUE = json.loads(FOLDER.read_text(encoding="utf-8"))
+NODE = shutil.which("node")
+
+
+def test_the_catalogue_was_made_with_this_generator():
+    assert CATALOGUE["generator_epoch"] == GENERATOR_EPOCH, (
+        f"web/{discover.CATALOGUE_PATH} was built with generator epoch "
+        f"{CATALOGUE['generator_epoch']}, but this build is epoch {GENERATOR_EPOCH}. Its "
+        "pictures may no longer match what the recipes build: run "
+        "`python tools/build_discover_catalogue.py` (about 20 minutes) and commit the result.")
+
+
+def test_the_catalogue_is_sound_and_every_picture_is_there():
+    assert discover.validate(CATALOGUE) == []
+    assert 20 <= len(CATALOGUE["worlds"]) <= 30
+    folder = FOLDER.parent
+    for row in CATALOGUE["worlds"]:
+        for kind in discover.PREVIEW_KINDS:
+            assert (folder / row["previews"][kind]).is_file(), (row["id"], kind)
+        # Every rarity is shown at least once on a shelf this size.
+    assert {row["rarity"] for row in CATALOGUE["worlds"]} == set(discover.RARITIES)
+
+
+def test_the_whole_catalogue_stays_within_its_budget():
+    size = sum(path.stat().st_size for path in FOLDER.parent.rglob("*") if path.is_file())
+    assert size <= discover.MAX_CATALOGUE_BYTES, f"web/assets/discover holds {size} bytes"
+    names = {path.relative_to(FOLDER.parent).as_posix() for path in FOLDER.parent.rglob("*")
+             if path.is_file()}
+    expected = {"catalogue.json"} | {row["previews"][kind] for row in CATALOGUE["worlds"]
+                                     for kind in discover.PREVIEW_KINDS}
+    assert names == expected, "a picture no entry uses, or one an entry names that is missing"
+
+
+def test_every_recipe_reads_as_a_build_request():
+    for row in CATALOGUE["worlds"]:
+        body = discover.generation_body(row)
+        assert body["seed"] == row["recipe"]["seed"]
+        assert body["tier"] in ("sketch", "quick", "full")
+        assert "name" not in body
+        assert body["brief"]["topology"]["archetype"]
+    assert discover.generation_body(CATALOGUE["worlds"][0], name="Elsewhere II")["name"] == "Elsewhere II"
+
+
+def test_validate_names_what_is_wrong():
+    assert discover.validate([]) == ["The Discover catalogue must be a JSON object"]
+    broken = json.loads(json.dumps(CATALOGUE))
+    broken["worlds"][0]["rarity"] = "shiny"
+    broken["worlds"][1]["id"] = broken["worlds"][2]["id"]
+    broken["worlds"][3]["previews"]["map"] = "../escape.png"
+    problems = discover.validate(broken)
+    assert any("has no rarity" in line for line in problems)
+    assert any("is listed twice" in line for line in problems)
+    assert any("lacks its pictures" in line for line in problems)
+
+
+def test_a_name_already_in_the_library_takes_a_numeral():
+    assert discover.unique_name("Motuira", set()) == "Motuira"
+    assert discover.unique_name("Motuira", {"Motuira"}) == "Motuira II"
+    assert discover.unique_name("Motuira", {"Motuira", "Motuira II"}) == "Motuira III"
+    taken = {"Motuira"} | {f"Motuira {numeral}" for numeral in discover.ROMAN}
+    assert discover.unique_name("Motuira", taken) == "Motuira 11"
+
+
+def test_the_public_listing_leaves_the_recipes_on_the_server():
+    listing = discover.public(CATALOGUE, current_epoch=CATALOGUE["generator_epoch"])
+    assert listing["current"] is True
+    assert discover.public(CATALOGUE, current_epoch=-1)["current"] is False
+    first = listing["worlds"][0]
+    assert "recipe" not in first and first["seed"] == CATALOGUE["worlds"][0]["recipe"]["seed"]
+
+
+def test_build_route_starts_an_ordinary_generation_from_the_recipe(tmp_path, monkeypatch):
+    from studio_routes import discover as route, jobs
+    from studio_routes.parsers import JsonResponse
+    row = CATALOGUE["worlds"][0]
+    (tmp_path / "taken").mkdir()
+    (tmp_path / "taken" / "world.json").write_text(json.dumps({"name": row["name"]}))
+    calls = []
+
+    def fake_generate(body, context, manifest_extras=None):
+        calls.append((body, manifest_extras))
+        return JsonResponse({"status": "started", "world_id": "world-1", "seed": body["seed"]})
+
+    monkeypatch.setattr(jobs, "post_generate", fake_generate)
+    monkeypatch.setattr(discover, "load", lambda assets=None: CATALOGUE)
+    context = {"worlds_root": lambda: str(tmp_path)}
+    response = route.post_discover_build({"id": row["id"]}, context)
+    assert response.status == 200 and response.body["name"] == f"{row['name']} II"
+    body, extras = calls[0]
+    assert body["seed"] == row["recipe"]["seed"] and body["name"] == f"{row['name']} II"
+    assert extras == {discover.MANIFEST_KEY: row["id"]}
+    # With no clash the simulation names the world, as it named the catalogue's.
+    (tmp_path / "taken" / "world.json").write_text(json.dumps({"name": "Someone else"}))
+    route.post_discover_build({"id": row["id"]}, context)
+    assert "name" not in calls[1][0]
+    assert route.post_discover_build({"id": "no-such-world"}, context).status == 404
+
+
+def test_routes_are_registered():
+    from studio_routes import jobs
+    from studio_routes.registry import EXACT_ROUTES, FAMILIES
+    assert any(r.method == "GET" and r.path == "/api/discover" for r in EXACT_ROUTES)
+    assert any(r.pattern == "/api/discover/build" for r in jobs.GLOBAL_JOB_ROUTES)
+    assert "/api/discover/build" in FAMILIES["jobs"].prefixes
+
+
+@pytest.mark.skipif(not NODE, reason="Node is required")
+def test_the_page_filters_by_every_chosen_tag_and_rarity():
+    script = f"""
+    const assert = require('node:assert/strict');
+    const discover = require({json.dumps(str(ROOT / 'web/discover.js'))});
+    const worlds = [{{id:'a', tags:['ice','sky'], rarity:'rare'}}, {{id:'b', tags:['ice'], rarity:'common'}},
+                    {{id:'c', tags:['desert'], rarity:'rare'}}];
+    const ids = filters => discover.filtered(worlds, filters).map(row => row.id).join();
+    assert.equal(ids({{tags:new Set(), rarity:''}}), 'a,b,c');
+    assert.equal(ids({{tags:new Set(['ice']), rarity:''}}), 'a,b');
+    assert.equal(ids({{tags:new Set(['ice','sky']), rarity:''}}), 'a');
+    assert.equal(ids({{tags:new Set(), rarity:'rare'}}), 'a,c');
+    assert.equal(discover.timeText({{seconds:[15, 60]}}), 'About 1 min');
+    assert.equal(discover.timeText({{seconds:[60, 240]}}), 'About 1 min to 4 min');
+    """
+    result = subprocess.run([NODE, "-e", script], text=True, capture_output=True, timeout=20)
+    assert result.returncode == 0, result.stderr

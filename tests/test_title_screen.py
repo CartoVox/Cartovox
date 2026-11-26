@@ -116,8 +116,8 @@ def test_the_menu_loads_at_startup_and_everything_that_moves_waits():
 def test_every_way_on_is_on_the_menu_and_quit_waits_for_the_desktop():
     section = INDEX[INDEX.index('<section id="title-screen"'):INDEX.index('<div id="app">')]
     actions = re.findall(r'data-title-action="([a-z]+)"', section)
-    assert actions == ["continue", "example", "new", "library", "write", "make", "settings", "help",
-                       "discord", "quit"]
+    assert actions == ["continue", "example", "new", "library", "discover", "write", "make", "settings",
+                       "help", "discord", "quit"]
     assert re.search(r'data-title-action="quit" hidden', section)
     assert 'href="https://discord.gg/Y5aRPkk8g2"' in section
     assert 'role="dialog" aria-modal="true"' in section

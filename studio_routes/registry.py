@@ -123,6 +123,7 @@ EXACT_ROUTES = (
                "storage:post_storage_cleanup_preview", "body"),
     ExactRoute("POST", "/api/storage/cleanup", "storage:post_storage_cleanup", "body"),
     ExactRoute("POST", "/api/city-names", "city_world:post_blank_city_names", "body"),
+    ExactRoute("GET", "/api/discover", "discover:get_discover"),
 )
 _BY_KEY = {(route.method, route.path): route for route in EXACT_ROUTES}
 
@@ -204,7 +205,8 @@ FAMILIES = {
         "/api/world-canvas/")),
     "jobs": RouteFamily("jobs", "dispatch_job_route", ("GLOBAL_JOB_ROUTES", "WORLD_JOB_ROUTES"), (
         "/api/animations", "/api/example-world", "/api/flat-world/", "/api/generate",
-        "/api/region-world/host", "/api/worlds/"), flat_family="jobs"),
+        "/api/region-world/host", "/api/worlds/",
+        "/api/discover/build"), flat_family="jobs"),
     "scenes": RouteFamily("scenes", "dispatch_scene_route", ("SCENE_ROUTES",),
                           ("/api/scenes",), path_at=1),
     "cities": RouteFamily("cities", "dispatch_city_route", ("CITY_ROUTES",),

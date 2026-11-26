@@ -1,0 +1,297 @@
+/* CartoVox Discover: a curated shelf of worlds, built on this machine.
+
+   Worlds are deterministic, so the shelf ships recipes and a few small
+   pictures (web/assets/discover/, world/discover_catalogue.py), never
+   worlds. A card opens the world's page; Build this world asks the server
+   to start an ordinary generation job from its recipe
+   (studio_routes/discover.py) and hands the job to the generation window,
+   which opens the finished world fresh, as every new world opens.
+
+   Loaded with its own workspace, never at Library start. */
+(function attachAtlasDiscover(root, factory) {
+  'use strict';
+  const api = Object.freeze(factory());
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (root) root.AtlasDiscover = api;
+}(typeof globalThis !== 'undefined' ? globalThis : this, function discoverModule() {
+  'use strict';
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
+  const ASSETS = '/assets/discover/';
+  const RARITIES = ['common', 'uncommon', 'rare', 'legendary', 'mythic'];
+
+  function rarityLabel(rarity) {
+    return {
+      common: t('Common world'), uncommon: t('Uncommon world'), rare: t('Rare world'),
+      legendary: t('Legendary world'), mythic: t('Mythic world'),
+    }[rarity] || rarity;
+  }
+
+  function tagLabel(tag) {
+    return {
+      continents: t('Continents'), islands: t('Islands'), ice: t('Ice'), desert: t('Desert'),
+      ocean: t('Ocean'), sky: t('Strange skies'), shape: t('Odd shapes'), seasons: t('Seasons'),
+      tides: t('Tides'), mountains: t('Mountains'), rivers: t('Rivers'), tropics: t('Tropics'),
+      volcanic: t('Volcanic'), coasts: t('Coasts'), climate: t('Climate'),
+    }[tag] || tag;
+  }
+
+  function minutes(seconds) {
+    const value = Math.max(1, Math.round(Number(seconds) / 60));
+    return value === 1 ? t('1 min') : t('{count} min', { count: value });
+  }
+
+  /** "About 1–2 min" from an estimate's band of seconds. */
+  function timeText(estimate) {
+    const [low, high] = estimate?.seconds || [];
+    if (!Number.isFinite(low) || !Number.isFinite(high)) return '';
+    const lowText = minutes(low);
+    const highText = minutes(high);
+    return lowText === highText ? t('About {time}', { time: lowText })
+      : t('About {low} to {high}', { low: lowText, high: highText });
+  }
+
+  function megabytes(bytes) {
+    return t('{count} MB', { count: Math.round(Number(bytes) / 1e6) });
+  }
+
+  function diskText(estimate) {
+    const [low, high] = estimate?.bytes || [];
+    if (!Number.isFinite(low) || !Number.isFinite(high)) return '';
+    return t('{low} to {high} on disk', { low: megabytes(low), high: megabytes(high) });
+  }
+
+  /** Worlds that carry every chosen tag and the chosen rarity. */
+  function filtered(worlds, filters) {
+    return (worlds || []).filter(world =>
+      (!filters.rarity || world.rarity === filters.rarity)
+      && [...(filters.tags || [])].every(tag => (world.tags || []).includes(tag)));
+  }
+
+  function create(context = {}) {
+    const doc = context.document;
+    const request = context.fetch;
+    const esc = context.escapeHtml || (value => String(value ?? ''));
+    const node = id => doc.getElementById(id);
+    const filters = { tags: new Set(), rarity: '' };
+    let catalogue = null;
+    let loading = null;
+    let opened = null;
+    let building = false;
+    let initialized = false;
+    const listeners = [];
+
+    function listen(target, type, handler) {
+      if (!target) return;
+      target.addEventListener(type, handler);
+      listeners.push(() => target.removeEventListener(type, handler));
+    }
+
+    /* The one place the catalogue is read. An online feed, when there is
+       one, would be verified and merged on the server
+       (world/discover_catalogue.py load); this page reads whatever it
+       lists. */
+    async function loadCatalogue() {
+      if (catalogue) return catalogue;
+      if (!loading) {
+        loading = (async () => {
+          const response = await request('/api/discover');
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || t('Discover could not be read.'));
+          catalogue = data;
+          return data;
+        })().finally(() => { loading = null; });
+      }
+      return loading;
+    }
+
+    function setStatus(message) {
+      const status = node('discover-status');
+      if (status) status.textContent = message || '';
+    }
+
+    function renderFilters() {
+      const tags = [...new Set((catalogue?.worlds || []).flatMap(world => world.tags || []))]
+        .sort((a, b) => tagLabel(a).localeCompare(tagLabel(b)));
+      node('discover-tags').innerHTML = tags.map(tag => `<button type="button" class="discover-tag"
+        data-discover-tag="${esc(tag)}" aria-pressed="${filters.tags.has(tag)}">${esc(tagLabel(tag))}</button>`).join('');
+      const rarity = node('discover-rarity');
+      rarity.innerHTML = [`<option value="">${esc(t('Any rarity'))}</option>`]
+        .concat(RARITIES.map(value => `<option value="${value}" ${filters.rarity === value ? 'selected' : ''}>${
+          esc(rarityLabel(value))}</option>`)).join('');
+    }
+
+    function cardHtml(world) {
+      return `<li><button type="button" class="discover-card" data-discover-open="${esc(world.id)}"
+          data-rarity="${esc(world.rarity)}" aria-label="${esc(t('Open {name}', { name: world.name }))}">
+        <span class="discover-card-picture"><img src="${ASSETS}${esc(world.previews.map)}" alt="" loading="lazy" decoding="async"></span>
+        <span class="discover-card-body">
+          <span class="discover-card-head"><strong data-i18n-ignore>${esc(world.name)}</strong>
+            <span class="discover-rarity" data-rarity="${esc(world.rarity)}">${esc(rarityLabel(world.rarity))}</span></span>
+          <span class="discover-card-pitch" data-i18n-ignore>${esc(world.pitch)}</span>
+          <span class="discover-card-tags">${(world.tags || []).map(tag => `<span>${esc(tagLabel(tag))}</span>`).join('')}</span>
+          <span class="discover-card-time">${esc(timeText(world.estimate))}</span>
+        </span>
+      </button></li>`;
+    }
+
+    function renderGrid() {
+      const worlds = filtered(catalogue?.worlds, filters);
+      const grid = node('discover-grid');
+      grid.innerHTML = worlds.map(cardHtml).join('');
+      const total = (catalogue?.worlds || []).length;
+      node('discover-count').textContent = worlds.length === total
+        ? t('{count} worlds', { count: total })
+        : t('{shown} of {count} worlds', { shown: worlds.length, count: total });
+      node('discover-empty').hidden = worlds.length > 0;
+    }
+
+    function render() {
+      if (!catalogue) return;
+      const stale = node('discover-stale');
+      // A catalogue made with another generator still builds, but its
+      // pictures may not match what this version makes of the recipes.
+      if (stale) stale.hidden = catalogue.current !== false;
+      renderFilters();
+      renderGrid();
+    }
+
+    async function show() {
+      if (catalogue) { render(); return; }
+      setStatus(t('Opening Discover…'));
+      try {
+        await loadCatalogue();
+        setStatus('');
+        render();
+      } catch (error) {
+        setStatus(error.message);
+      }
+    }
+
+    function facts(world) {
+      const rows = [
+        [t('Build time'), timeText(world.estimate)],
+        [t('Disk'), diskText(world.estimate)],
+        [t('Detail'), world.tier === 'sketch' ? t('Sketch') : world.tier === 'full' ? t('Full') : t('Quick')],
+        [t('Seed'), String(world.seed ?? '')],
+      ].concat((world.traits || []).map(row => [t(row.label), `${row.value}${row.unit || ''}`]));
+      return rows.filter(([, value]) => value)
+        .map(([label, value]) => `<div><dt>${esc(label)}</dt><dd data-i18n-ignore>${esc(value)}</dd></div>`).join('');
+    }
+
+    function openDetail(id) {
+      const world = (catalogue?.worlds || []).find(row => row.id === id);
+      const dialog = node('discover-detail');
+      if (!world || !dialog) return;
+      opened = world;
+      node('discover-detail-title').textContent = world.name;
+      const rarity = node('discover-detail-rarity');
+      rarity.textContent = rarityLabel(world.rarity);
+      rarity.dataset.rarity = world.rarity;
+      node('discover-detail-pitch').textContent = world.pitch;
+      node('discover-detail-special').textContent = world.special;
+      node('discover-detail-tags').innerHTML = (world.tags || [])
+        .map(tag => `<span>${esc(tagLabel(tag))}</span>`).join('');
+      node('discover-detail-plate').src = ASSETS + world.previews.plate;
+      node('discover-detail-plate').alt = t('The illustrated world map of {name}', { name: world.name });
+      node('discover-detail-globe').src = ASSETS + world.previews.globe;
+      node('discover-detail-globe').alt = t('{name} seen from space', { name: world.name });
+      node('discover-detail-map').src = ASSETS + world.previews.map;
+      node('discover-detail-map').alt = t('The biome map of {name}', { name: world.name });
+      node('discover-detail-card').src = ASSETS + world.previews.card;
+      node('discover-detail-card').alt = t('The world card of {name}', { name: world.name });
+      node('discover-detail-facts').innerHTML = facts(world);
+      node('discover-detail-note').textContent = '';
+      node('discover-build').disabled = building;
+      if (!dialog.open) dialog.showModal?.();
+      node('discover-detail-title').focus?.();
+    }
+
+    function closeDetail() {
+      const dialog = node('discover-detail');
+      if (dialog?.open) dialog.close();
+      const card = opened && doc.querySelector(`[data-discover-open="${opened.id}"]`);
+      opened = null;
+      card?.focus?.();
+    }
+
+    /* Start the build on the server, then hand the running job to the
+       generation window. The server names the world or, when the Library
+       already has one of that name, gives it a numeral of its own. */
+    async function build(world = opened) {
+      if (!world || building) return null;
+      building = true;
+      const button = node('discover-build');
+      const note = node('discover-detail-note');
+      if (button) { button.disabled = true; button.textContent = t('Starting…'); }
+      note.textContent = '';
+      try {
+        const starting = request('/api/discover/build', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: world.id }),
+        });
+        context.prepareWorld?.()?.catch?.(() => {});
+        const response = await starting;
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.world_id) {
+          throw new Error(data.error || t('This world could not be started just now.'));
+        }
+        closeDetail();
+        context.startJob?.(data.world_id, {
+          kind: 'generation',
+          startText: t('Building {name} from Discover…', { name: data.name || world.name }),
+          subtitle: t('Seed {seed}', { seed: world.seed }),
+        });
+        return data;
+      } catch (error) {
+        note.textContent = error.message;
+        return null;
+      } finally {
+        building = false;
+        if (button) { button.disabled = false; button.textContent = t('Build this world'); }
+      }
+    }
+
+    function onClick(event) {
+      const tag = event.target.closest?.('[data-discover-tag]');
+      if (tag) {
+        const value = tag.dataset.discoverTag;
+        if (filters.tags.has(value)) filters.tags.delete(value); else filters.tags.add(value);
+        tag.setAttribute('aria-pressed', String(filters.tags.has(value)));
+        renderGrid();
+        return;
+      }
+      const card = event.target.closest?.('[data-discover-open]');
+      if (card) { openDetail(card.dataset.discoverOpen); return; }
+      if (event.target.closest?.('#discover-clear')) {
+        filters.tags.clear();
+        filters.rarity = '';
+        render();
+      }
+    }
+
+    function init() {
+      if (initialized) return;
+      initialized = true;
+      listen(node('tab-discover'), 'click', onClick);
+      listen(node('discover-rarity'), 'change', event => {
+        filters.rarity = event.target.value;
+        renderGrid();
+      });
+      listen(node('discover-build'), 'click', () => build());
+      listen(node('discover-detail-close'), 'click', closeDetail);
+      listen(node('discover-detail'), 'cancel', event => { event.preventDefault(); closeDetail(); });
+    }
+
+    function dispose() {
+      listeners.splice(0).forEach(remove => remove());
+      initialized = false;
+    }
+
+    return { init, dispose, show, openDetail, closeDetail, build, loadCatalogue,
+      state: () => ({ catalogue, filters, opened }) };
+  }
+
+  return { create, filtered, timeText, diskText, rarityLabel, tagLabel, RARITIES };
+}));

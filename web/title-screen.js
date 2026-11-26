@@ -409,7 +409,7 @@
         // The desktop window hands the invite to the system browser.
         event?.preventDefault();
         bridge().open_feedback_page();
-      } else if (['new', 'write', 'make'].includes(kind)) {
+      } else if (['new', 'write', 'make', 'discover'].includes(kind)) {
         // Their data-open-workspace opens the workspace (dashboard-shell.js).
         leave();
         if (kind === 'new') win.setTimeout(startCreate, 0);

@@ -17,7 +17,7 @@
           document, tabGroups: {manuscript: 'manuscript', chronicle: 'chronicle',
             explorer: 'create', settings: 'create', studio: 'world',
             atlas: 'world', travel: 'world', campaign: 'world', dossier: 'world',
-            history: 'history', 'region-project': 'world'},
+            history: 'history', 'region-project': 'world', discover: 'discover'},
           // Create's sheet (`brief`) comes before Create and before a world:
           // opening one reads and resets the sheet the next world starts from.
           dependencies: {create: ['brief'], world: ['planet', 'art', 'brief'], render: ['art'], manuscript: ['art']},
@@ -73,6 +73,7 @@
             if (tabId === 'studio') actions.revealQuietOpen?.();
             services.embeddedPagesDomain.tabShown(tabId);
             services.makeGuidesDomain?.tabShown(tabId);
+            if (tabId === 'discover') services.discoverDomain?.show();
             services.generationJobsDomain?.tabShown?.(tabId);
             // Opening a saved world writes its seed into Create's field; on the way
             // back the chosen candidate takes it again.

@@ -475,7 +475,8 @@ body[data-active-workspace="home"] .tab-btn:not([data-workspace="home"]),
 body[data-active-workspace="create"] .tab-btn:not([data-workspace="create"]),
 body[data-active-workspace="world"] .tab-btn:not([data-workspace="world"]),
 body[data-active-workspace="write"] .tab-btn:not([data-workspace="write"]),
-body[data-active-workspace="make"] .tab-btn:not([data-workspace="make"]) {
+body[data-active-workspace="make"] .tab-btn:not([data-workspace="make"]),
+body[data-active-workspace="discover"] .tab-btn:not([data-workspace="discover"]) {
   display: none;
 }
 }
