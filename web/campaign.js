@@ -462,6 +462,22 @@
       ownedListeners.push({ target, type, handler, options });
     }
 
+/* A player menu opens under its button with their right edges aligned.
+   When the actions wrap (the war animator's button pushed Invite players
+   to the start of a second row) that edge would put the menu past the
+   stage's left side, cut off, so the menu then opens from the button's
+   left edge instead. */
+function alignCampaignMenu(menu) {
+  const options = menu?.querySelector?.('.campaign-export-options');
+  if (!options) return;
+  options.classList.remove('opens-from-start');
+  if (!menu.open) return;
+  const stage = menu.closest('.campaign-stage') || document.documentElement;
+  if (options.getBoundingClientRect().left < stage.getBoundingClientRect().left) {
+    options.classList.add('opens-from-start');
+  }
+}
+
 function campaignElements() {
   return {
     workspace: document.getElementById('campaign-workspace'),
@@ -2353,6 +2369,10 @@ function setupCampaignStudio() {
   listen(inviteNode('revoke'), 'click', () => endInvitation());
   listen(inviteNode('copy'), 'click', copyInvitation);
   listen(document.getElementById?.('campaign-invitation'), 'toggle', drawInvitation);
+  for (const id of ['campaign-invitation', 'campaign-player-exports']) {
+    const menu = document.getElementById?.(id);
+    listen(menu, 'toggle', () => alignCampaignMenu(menu));
+  }
   listen(document.defaultView, 'pagehide', () => endInvitation(true));
   listen(el.handout, 'click', downloadPlayerHandout);
   listen(el.vault, 'click', downloadPlayerVault);

@@ -55,6 +55,7 @@
 .campaign-export-menu > summary { list-style: none; cursor: pointer; }
 .campaign-export-menu > summary::-webkit-details-marker { display: none; }
 .campaign-export-options { position: absolute; right: 0; top: calc(100% + var(--space-1)); z-index: 25; display: grid; gap: var(--space-2); width: min(280px, 75vw); max-height: 60dvh; overflow: auto; padding: var(--space-3); border: 1px solid var(--line-strong); background: var(--bg-panel); box-shadow: var(--shadow-2); }
+.campaign-export-options.opens-from-start { left: 0; right: auto; }
 .campaign-export-options > .btn { width: 100%; text-align: left; }
 .campaign-export-options .campaign-token-option { white-space: normal; }
 .campaign-invite-options { width: min(360px, 80vw); --campaign-qr-ink: #000; --campaign-qr-paper: #fff; }
