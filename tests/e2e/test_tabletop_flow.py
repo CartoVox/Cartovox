@@ -165,7 +165,9 @@ def test_tabletop_launch_tokens_turns_dice_and_recovery(atlas_page, tmp_path):
     gm.screenshot(path=str(tmp_path/'native-tabletop-gm.png'), full_page=True)
     players.screenshot(path=str(tmp_path/'native-tabletop-player.png'))
     assert gm.evaluate('document.documentElement.scrollWidth<=innerWidth')
-    gm.reload(); ready(gm)
+    # The table polls every 1.5 s; a reload cancels the read in flight.
+    with navigating(atlas_page): gm.reload()
+    ready(gm)
     expect(gm.locator('#tabletop-token-list')).to_contain_text('HP 12')
     assert not errors and not player_errors
     players.close()
