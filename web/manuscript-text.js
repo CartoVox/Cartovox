@@ -432,24 +432,17 @@
   }
 
   function styleToCss(style) {
-    const merged = { ...STYLE_DEFAULTS, ...(style || {}) };
-    const size = Math.min(26, Math.max(13, Number(merged.font_size) || 17));
-    const authorFonts = globalThis.AtlasAuthorFonts;
-    const bodyFont = (authorFonts?.isAuthorFont?.(merged.font) && authorFonts.fontStack(merged.font))
-      || FONT_STACKS[merged.font] || FONT_STACKS.georgia;
-    const headingFont = (authorFonts?.isAuthorFont?.(merged.heading_font) && authorFonts.fontStack(merged.heading_font))
-      || (HEADING_STACKS[merged.heading_font] === null
-        ? bodyFont
-        : (HEADING_STACKS[merged.heading_font] || HEADING_STACKS.display));
+    const m = { ...STYLE_DEFAULTS, ...(style || {}) };
+    const af = globalThis.AtlasAuthorFonts;
+    const font = af?.fontStack?.(m.font) || FONT_STACKS[m.font] || FONT_STACKS.georgia;
+    const h = HEADING_STACKS[m.heading_font];
     return {
-      font: bodyFont,
-      headingFont,
-      size: `${size}px`,
-      lineHeight: String(merged.line_height || '1.65'),
-      measure: MEASURES[merged.measure] || MEASURES.normal,
-      indent: merged.paragraphs === 'indent' || merged.paragraphs === 'both',
-      gap: merged.paragraphs === 'spaced' || merged.paragraphs === 'both',
-      pageMargin: PAGE_MARGINS[merged.page_margin] || PAGE_MARGINS.normal,
+      font, headingFont: af?.fontStack?.(m.heading_font) || (h === null ? font : h || HEADING_STACKS.display),
+      size: `${Math.min(26, Math.max(13, Number(m.font_size) || 17))}px`, lineHeight: String(m.line_height || '1.65'),
+      measure: MEASURES[m.measure] || MEASURES.normal,
+      indent: m.paragraphs === 'indent' || m.paragraphs === 'both',
+      gap: m.paragraphs === 'spaced' || m.paragraphs === 'both',
+      pageMargin: PAGE_MARGINS[m.page_margin] || PAGE_MARGINS.normal,
     };
   }
 

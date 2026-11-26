@@ -79,10 +79,10 @@ def test_import_list_preview_rename_remove_ttf_and_otf(font_base):
     ("notes.txt", b"not a font"),
     ("web.woff2", b"wOF2" + b"\x00" * 64),
     ("fake.ttf", b"wOF2" + b"\x00" * 64),
-    ("encrypted.ttf", b"\x00\x01\x00\x00" + os.urandom(256)),
+    ("encrypted.ttf", b"\x00\x01\x00\x00" + bytes(range(256))),
     ("truncated.otf", b"OTTO\x00\x05\x00\x00"),
     ("empty.ttf", b""),
-])
+], ids=["text", "woff2", "fake_ttf", "encrypted", "truncated", "empty"])
 def test_rejects_broken_non_font_and_encrypted_files(font_base, filename, raw):
     with pytest.raises(ValueError):
         author_fonts.import_bytes(raw, filename)
