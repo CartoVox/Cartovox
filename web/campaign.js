@@ -2222,8 +2222,13 @@ function setupCampaignStudio() {
     if (!menu.open || !options) return;
     options.style.transform = '';
     const rect = options.getBoundingClientRect();
-    const width = document.documentElement.clientWidth;
-    const left = Math.max(8, Math.min(rect.left, width - rect.width - 8));
+    // Keep the list inside the campaign stage, which clips what overflows it:
+    // a menu that wraps to the start of the action row would otherwise open
+    // its right-aligned list under the desk beside the stage.
+    const stage = menu.closest('.campaign-stage')?.getBoundingClientRect();
+    const start = Math.max(8, stage ? stage.left + 8 : 8);
+    const end = Math.min(document.documentElement.clientWidth, stage ? stage.right : Infinity) - 8;
+    const left = Math.max(start, Math.min(rect.left, end - rect.width));
     options.style.transform = `translateX(${left - rect.left}px)`;
   }
   for (const menu of exportMenus) {
