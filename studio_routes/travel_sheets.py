@@ -1,4 +1,5 @@
-"""Travel sheets for a saved world: the reach map and the news table.
+"""Travel sheets for a saved world: the reach map, the news table and the
+contagion map.
 
 The reach map (world/travel_reach.py) answers JSON for the Journey Lab's
 panel, a clear PNG layer for its map, a PNG picture and a CSV. Every route
@@ -203,6 +204,44 @@ def get_travel_news(_world_id: str, world_dir: str, query: Query,
             return BinaryResponse(travel_reach.news_csv(result).encode("utf-8"), "text/csv; charset=utf-8",
                                   cache_control="no-store")
         return JsonResponse(result)
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)
+
+
+#: The contagion map's settings, as the panel sends them (world/contagion.py settings).
+CONTAGION_FIELDS = ("kind", "origin", "season", "carrier", "closing", "quarantine", "year", "day", "spread",
+                    "incubation", "contagious", "mortality", "maritime", "traffic", "horizon", "strictness")
+
+
+def _contagion(world_dir: str, query: Query):
+    from world.contagion import simulate
+    return simulate(world_dir, {name: query_value(query, name, "") for name in CONTAGION_FIELDS})
+
+
+def get_travel_contagion(_world_id: str, world_dir: str, query: Query,
+                         _params: Mapping[str, str]) -> JsonResponse:
+    """A plague, heresy, press, gunpowder or rumour let loose in one town:
+    every town's arrival, peak and toll, the frames the scrubber plays and
+    the Chronicle era a log would write, in the reader's language."""
+    from world.contagion import chronicle_record
+    try:
+        result = _contagion(world_dir, query)
+        result["chronicle"] = chronicle_record(world_dir, result, _language(query))
+        return JsonResponse(sidecars(result))
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)
+
+
+def get_travel_contagion_file(_world_id: str, world_dir: str, query: Query,
+                              _params: Mapping[str, str]) -> RouteResponse:
+    """The contagion's table of towns as a CSV."""
+    from world.contagion import spread_csv
+    try:
+        fmt = (query_value(query, "format", "csv") or "csv").lower()
+        if fmt != "csv":
+            raise ValueError(Text("The contagion table downloads as a CSV"))
+        body = spread_csv(_contagion(world_dir, query)).encode("utf-8")
+        return BinaryResponse(body, "text/csv; charset=utf-8", cache_control="no-store")
     except (OSError, LookupError, ValueError, KeyError) as exc:
         return _error(exc)
 

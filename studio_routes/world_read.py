@@ -71,6 +71,7 @@ from studio_routes.map_measurements import (
 )
 from studio_routes.travel_sheets import (
     get_manuscript_book_paths, get_manuscript_book_paths_figure,
+    get_travel_contagion, get_travel_contagion_file,
     get_travel_distances, get_travel_distances_file, get_travel_news, get_travel_pointcrawl,
     get_travel_pointcrawl_file, get_travel_reach, get_travel_reach_file,
 )
@@ -629,6 +630,9 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/travel/reach/file", "travel/reach/file", get_travel_reach_file),
     _world_route("/api/worlds/{world_id}/travel/reach", "travel/reach", get_travel_reach),
     _world_route("/api/worlds/{world_id}/travel/news", "travel/news", get_travel_news),
+    _world_route("/api/worlds/{world_id}/travel/contagion/file", "travel/contagion/file",
+                 get_travel_contagion_file),
+    _world_route("/api/worlds/{world_id}/travel/contagion", "travel/contagion", get_travel_contagion),
     _world_route("/api/worlds/{world_id}/travel/distances/file", "travel/distances/file",
                  get_travel_distances_file),
     _world_route("/api/worlds/{world_id}/travel/distances", "travel/distances", get_travel_distances),

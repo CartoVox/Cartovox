@@ -26,7 +26,7 @@ from .ui_text import Text
 
 MAX_FRAMES = 96
 WIDTHS = (640, 960, 1280)
-KINDS = ("deep-time", "realm-growth", "weather-year", "chronicle-borders")
+KINDS = ("deep-time", "realm-growth", "weather-year", "chronicle-borders", "contagion")
 FORMATS = ("gif", "webp", "mp4", "webm")
 #: The longest event line a Chronicle frame prints beneath its year.
 MAX_SUBTITLE = 140
@@ -162,6 +162,12 @@ def prepare(source_dir, output_root, animation_id, body) -> AnimationSpec:
             if not isinstance(body.get("ice", True), bool):
                 raise ValueError("Ice edge must be on or off.")
             options = {"layer": layer, "ice": body.get("ice", True)}
+        elif kind == "contagion":
+            # A spread from the Journey Lab's contagion map, reckoned again
+            # from its settings (world/contagion.py) on the saved ground.
+            from .contagion import settings
+            options = settings(body.get("spread") or {})
+            inputs += ("world_summary.json", "transport_source.json", "world_features.geojson")
         elif kind == "chronicle-borders":
             from .historical_state import branch_id
             options = chronicle_years(source_dir, branch_id(body.get("branch") or "canon"), frames)
@@ -575,6 +581,12 @@ def source_frames(spec, check=lambda: None):
         return
     if spec.kind == "chronicle-borders":
         yield from _chronicle_frames(spec)
+        return
+    if spec.kind == "contagion":
+        from .contagion import animation_frames
+        for picture, text in animation_frames(spec.source_dir, spec.options, spec.frames, spec.width):
+            check()
+            yield caption(picture, spec.width, text)
         return
     from .settlement import fit_reach
     from .history_eras import realm_colour

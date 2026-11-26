@@ -751,6 +751,8 @@
     "GET /api/worlds/{world_id}/town-services/inn/file": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/trade-flows": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/trade-flows/file": {"service": "world.manager", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/travel/contagion": {"service": "world.travel", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/travel/contagion/file": {"service": "world.travel", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/travel/distances": {"service": "world.travel", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/travel/distances/file": {"service": "world.travel", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/travel/news": {"service": "world.travel", "side_effect": "read-only"},

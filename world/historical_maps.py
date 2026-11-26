@@ -29,7 +29,7 @@ SCHEMA_VERSION = 1
 LORE_DRAFT_STATES = ("kept", "set_aside")
 #: Edits that come from somewhere other than the Chronicle panel, so they
 #: never take up a drafted history the author has not seen.
-_ELSEWHERE = frozenset({"write_play"})
+_ELSEWHERE = frozenset({"write_play", "write_events"})
 EVENT_TYPES = {
     "war": {"label": "War or battle", "geometry": "area", "colour": "#dc6c63"},
     "migration": {"label": "Migration", "geometry": "line", "colour": "#78b7cc"},
@@ -866,6 +866,8 @@ def _edit_label(data: Mapping[str, Any], action: str, command: Mapping[str, Any]
         return f"adding the era {_quoted((command.get('era') or {}).get('title'))}"
     if action == "write_play":
         return f"writing the campaign {_quoted(command.get('name'))} into the Chronicle"
+    if action == "write_events":
+        return f"writing {_quoted((command.get('era') or {}).get('title'))} into the Chronicle"
     if action == "update_era":
         return f"the era {_quoted(era.get('title'))}"
     if action == "order_events":
@@ -991,6 +993,21 @@ def _apply_command(world_dir: str, data: Dict[str, Any], action: str,
         else:
             era.update({key: incoming[key] for key in ("title", "year_label", "start_year", "end_year", "summary")})
             era["events"] = (era["events"] + incoming["events"])[-MAX_EVENTS:]
+            era["updated_at"] = int(time.time())
+        data["active_era_id"] = incoming["id"]
+    elif action == "write_events":
+        # Dated events reckoned elsewhere (the contagion map,
+        # world/contagion.py) as one era: made, or the events it lacks
+        # added, so writing the same run again adds nothing.
+        incoming = _normalise_era({**(command.get("era") or {}), "events": command.get("events") or []},
+                                  len(data["eras"]))
+        era = next((row for row in data["eras"] if row["id"] == incoming["id"]), None)
+        if era is None:
+            data["eras"].append(incoming)
+        else:
+            have = {row.get("source_event_id") or row["id"] for row in era["events"]}
+            era["events"] = (era["events"] + [row for row in incoming["events"]
+                                              if (row.get("source_event_id") or row["id"]) not in have])[-MAX_EVENTS:]
             era["updated_at"] = int(time.time())
         data["active_era_id"] = incoming["id"]
     elif action == "activate_era":

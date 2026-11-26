@@ -60,7 +60,8 @@ def spec(sources, kind="weather-year", fmt="gif", number=1, **options):
         "frames": 4, "fps": 6, **options})
 
 
-@pytest.mark.parametrize("kind", animations.KINDS)
+# A spread is reckoned on a world with towns (tests/test_contagion.py).
+@pytest.mark.parametrize("kind", [kind for kind in animations.KINDS if kind != "contagion"])
 @pytest.mark.parametrize("fmt", ["gif", "webp", "mp4", "webm"])
 def test_real_saved_animation_decodes_and_keeps_every_numerical_field(sources, kind, fmt):
     current = spec(sources, kind, fmt)
