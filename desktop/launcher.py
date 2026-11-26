@@ -34,6 +34,7 @@ from desktop.lifecycle import (
 from desktop.downloads import install as install_save_dialogs
 from desktop import app_menu, startup_watch, window_geometry
 from desktop.shell import Handoff, project_paths
+from desktop.linux_update import apply_portable_update
 from desktop.update_install import APPLY_FLAG, apply_mac_update, start_handoff
 from desktop.update_manifest import PROOF_RELEASE_ORIGIN, ReleaseSource, verify_frozen_crypto
 from desktop.licence_gate import (
@@ -972,10 +973,13 @@ def main() -> int:
     _linux_qt_environment()
     session = DesktopSession()
     if sys.argv[1:2] == [APPLY_FLAG]:
-        if sys.platform != "darwin" or not getattr(sys, "frozen", False) or len(sys.argv) != 3:
+        if sys.platform not in {"darwin", "linux"} or not getattr(sys, "frozen", False) or len(sys.argv) != 3:
             return 2
         configure_logging(session.app_data_dir / "logs", filename="updates.log")
-        return apply_mac_update(sys.argv[2], session.app_data_dir, ReleaseSource(PROOF_RELEASE_ORIGIN))
+        # Linux hands this flag only to a portable folder; the .deb's
+        # helper is a shell script (desktop/linux_update.py).
+        apply = apply_mac_update if sys.platform == "darwin" else apply_portable_update
+        return apply(sys.argv[2], session.app_data_dir, ReleaseSource(PROOF_RELEASE_ORIGIN))
     smoke_seconds = _smoke_test_seconds()
     if smoke_seconds is not None:
         try:

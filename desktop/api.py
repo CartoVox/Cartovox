@@ -27,6 +27,7 @@ from desktop import app_menu
 from desktop.licence_gate import signature_summary
 from desktop.lifecycle import DesktopSession, LOGGER_NAME
 from desktop.shell import OpenedFiles
+from desktop.linux_update import after_launch as linux_after_launch
 from desktop.update_install import mark_launched
 from desktop.updates import DesktopUpdates, platform_asset
 from desktop.version import APP_DISPLAY_NAME, APP_VERSION, RELEASE_NAME
@@ -243,6 +244,9 @@ class DesktopApi:
     def _record_update_launch(self) -> None:
         try:
             mark_launched(self._session.app_data_dir)
+            if sys.platform.startswith("linux") and self._updates is not None:
+                # Linux keeps no installer: what an update left goes now.
+                linux_after_launch(self._session.app_data_dir, self._updates.install)
         except OSError:
             logging.getLogger(LOGGER_NAME).exception("Could not acknowledge the updated app launch")
 

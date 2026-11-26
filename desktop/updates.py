@@ -11,6 +11,7 @@ import sys
 import threading
 import time
 
+from desktop.linux_update import detect_install, handed_message
 from desktop.update_install import InstallPlan, mac_bundle
 from desktop.update_manifest import (
     PROOF_RELEASE_ORIGIN, ReleaseSource, UpdateError, download, read_release, verify_asset, version_parts,
@@ -21,6 +22,7 @@ from world.ui_text import Text
 
 
 CHECK_INTERVAL = 24 * 60 * 60
+LINUX_ASSETS = {"linux-x64-deb", "linux-x64-portable"}
 
 
 def platform_asset(system=None, machine=None, executable=None):
@@ -38,10 +40,14 @@ def platform_asset(system=None, machine=None, executable=None):
 
 
 class DesktopUpdates:
-    def __init__(self, data_dir, *, idle, version=APP_VERSION, asset_key=None, source=None):
+    def __init__(self, data_dir, *, idle, version=APP_VERSION, asset_key=None, source=None, install=None):
         self.data_dir = Path(data_dir).absolute()
         self.folder = self.data_dir / "updates"
         self.asset_key = asset_key or platform_asset()
+        # Linux: the .deb or portable folder this copy runs from, which
+        # decides whether it can install an update itself. Found on first use.
+        self._install = install
+        self._detect = install is None and asset_key is None and self.asset_key in LINUX_ASSETS
         self.idle = idle
         self.version = version
         self.source = source or ReleaseSource(PROOF_RELEASE_ORIGIN)
@@ -65,6 +71,20 @@ class DesktopUpdates:
             self.message = Text("The update did not finish. CartoVox reopened the previous version.")
             self.prefs = {**self.prefs, "checked_at": time.time()}
             failure_path.unlink(missing_ok=True)
+        else:
+            handed = handed_message(self.folder, version)
+            if handed is not None:
+                self.phase, self.message = "error", handed
+                self.prefs = {**self.prefs, "checked_at": time.time()}
+
+    @property
+    def install(self):
+        with self.lock:
+            if self._detect:
+                self._detect = False
+                self._install = detect_install()
+            found = self._install
+        return found if found is not None and found.asset_key == self.asset_key else None
 
     @property
     def automatic(self):
@@ -72,8 +92,23 @@ class DesktopUpdates:
 
     @property
     def can_restart(self):
-        return (self.release is not None and self.asset_key in {"macos-arm64-update", "windows-x64"}
+        return (self.release is not None
+                and (self.asset_key in {"macos-arm64-update", "windows-x64"} or self._linux_installs())
                 and version_parts(self.version) >= version_parts(self.release.minimum_version))
+
+    def _linux_installs(self):
+        """A .deb with pkexec for the one administrator prompt, or a
+        portable folder CartoVox may replace."""
+        install = self.install
+        if install is None:
+            return False
+        return install.pkexec is not None if install.kind == "deb" else install.refusal() is None
+
+    def _linux_refusal(self):
+        """Why a portable folder cannot take this update, said on the offer."""
+        if self.install is None or self.release is None or self.phase not in {"offer", "error"}:
+            return None
+        return self.install.refusal()
 
     @property
     def skipped(self):
@@ -88,14 +123,16 @@ class DesktopUpdates:
         with self.lock:
             release = self.release
             asset = release.assets[self.asset_key] if release else None
+            refusal = self._linux_refusal()
+            message = self.message or refusal
             return {
                 "available": self.asset_key is not None, "automatic": self.automatic,
                 "phase": self.phase, "manual": self.manual, "running_version": self.version,
                 "version": release.version if release else None,
                 "received": self.received, "size": asset.size if asset else 0,
-                "can_restart": self.can_restart, "message": self.message.message() if self.message else None,
+                "can_restart": self.can_restart, "message": message.message() if message else None,
                 "downloaded": self.archive is not None, "skipped": self.skipped,
-                "can_download": not self.download_blocked and (
+                "can_download": not self.download_blocked and refusal is None and (
                     self.asset_key not in {"macos-arm64-update", "windows-x64"} or self.can_restart),
             }
 
@@ -210,6 +247,11 @@ class DesktopUpdates:
                 except UpdateError as exc:
                     self.download_blocked = True
                     self.phase, self.message = "error", exc.args[0]
+                    return self.snapshot()
+            if self.install is not None and self.can_restart:
+                refusal = self.install.refusal(self.release.assets[self.asset_key].size)
+                if refusal is not None:
+                    self.phase, self.message = "error", refusal
                     return self.snapshot()
             self.phase, self.message, self.received = "waiting", None, 0
             self.cancel_wait.clear()

@@ -97,6 +97,10 @@ def start_handoff(plan, executable=sys.executable):
             windows_handoff(plan.archive, executable, asset.sha256, os.getpid()),
             env=_environment(), creationflags=subprocess.CREATE_NO_WINDOW,
         )
+    if sys.platform.startswith("linux"):
+        from desktop.linux_update import start_linux_handoff
+
+        return start_linux_handoff(plan, executable)
     if sys.platform != "darwin":
         raise UpdateError(Text("Install this update from the release page."))
     mac_bundle(executable)
