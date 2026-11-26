@@ -740,8 +740,8 @@
         <button class="tab-btn" data-workspace="world" data-tab="campaign" aria-label="Campaign" aria-controls="tab-campaign" title="Campaign and player-safe world view" data-i18n-attrs="aria-label title">
           <svg class="icon"><use href="#i-campaign"/></svg><span data-i18n="Campaign">Campaign</span>
         </button>
-        <button id="world-scenes" class="tab-btn" data-workspace="world" data-tab="scenes" aria-label="Scene maps" aria-controls="tab-scenes" title="Draw encounter maps, interiors and settlements" data-i18n-attrs="aria-label title">
-          <svg class="icon"><use href="#i-scene"/></svg><span data-i18n="Scene maps">Scene maps</span>
+        <button id="world-scenes" class="tab-btn" data-workspace="world" data-tab="scenes" aria-label="Scene Studio" aria-controls="tab-scenes" title="Draw encounter maps, interiors and settlements" data-i18n-attrs="aria-label title">
+          <svg class="icon"><use href="#i-scene"/></svg><span data-i18n="Scene Studio">Scene Studio</span>
         </button>
         <button class="tab-btn" data-workspace="write" data-tab="chronicle" aria-label="Chronicle people and realms" aria-controls="tab-chronicle" title="Authored history of people, realms, wars, and migrations" data-i18n-attrs="aria-label title">
           <svg class="icon"><use href="#i-chronicle"/></svg><span data-i18n="Chronicle">Chronicle</span>
@@ -7774,7 +7774,7 @@
            frame so the open world stays loaded behind them. The frame is
            given an address when its tab is first opened (embedded-pages.js). -->
       <section id="tab-scenes" class="tab-view embedded-view">
-        <iframe id="scenes-frame" class="embedded-frame" title="Scene maps and settlements" data-i18n-attrs="title"></iframe>
+        <iframe id="scenes-frame" class="embedded-frame" title="Scene Studio" data-i18n-attrs="title"></iframe>
       </section>
       <section id="tab-tabletop" class="tab-view embedded-view">
         <iframe id="tabletop-frame" class="embedded-frame" title="Tabletop game master" data-i18n-attrs="title"></iframe>
@@ -9311,7 +9311,8 @@
             </div>
             <!-- Below Continue when there is a world to continue (library.js). -->
             <div class="btn-row library-actions" id="library-actions">
-              <a class="btn btn-ghost" href="/scene-studio.html"><svg class="icon" aria-hidden="true"><use href="#i-wc-territory"/></svg><span data-i18n="Scene maps and settlements">Scene maps and settlements</span></a>
+              <a class="btn btn-ghost" href="/scene-studio.html"><svg class="icon" aria-hidden="true"><use href="#i-wc-territory"/></svg><span data-i18n="Scene Studio">Scene Studio</span></a>
+              <a class="btn btn-ghost" href="/city-builder.html"><svg class="icon" aria-hidden="true"><use href="#i-sc-settlement"/></svg><span data-i18n="City builder">City builder</span></a>
               <button class="btn btn-ghost" type="button" id="library-open-tabletop" data-open-tabletop=""><svg class="icon" aria-hidden="true"><use href="#i-dice"/></svg><span data-i18n="Tabletop">Tabletop</span></button>
               <button id="btn-open-gallery" type="button" class="btn btn-ghost"><svg class="icon" aria-hidden="true"><use href="#i-gallery"/></svg><span data-i18n="Map gallery">Map gallery</span></button>
               <button type="button" class="btn btn-ghost" data-open-drawing-drafts><svg class="icon" aria-hidden="true"><use href="#i-sculpt"/></svg><span data-i18n="Drawings &amp; drafts">Drawings &amp; drafts</span></button>
@@ -11347,7 +11348,7 @@
               <article><strong data-i18n="Create">Create</strong><span data-i18n="Brief, Deep Time, shortlist, compare, and generate.">Brief, Deep Time, shortlist, compare, and generate.</span></article>
               <article><strong data-i18n="World">World</strong><span data-i18n="Map, Atlas, Travel and Campaign: explore, edit, draw, plan journeys, and prepare play.">Map, Atlas, Travel and Campaign: explore, edit, draw, plan journeys, and prepare play.</span></article>
               <article><strong data-i18n="Write">Write</strong><span data-i18n="Chronicle, Compendium and Manuscript: history, lore, and the book itself.">Chronicle, Compendium and Manuscript: history, lore, and the book itself.</span></article>
-              <article><strong data-i18n="Library">Library</strong><span data-i18n="Resume, duplicate or archive worlds, open Scene maps and the Map gallery, import projects, or recover trash.">Resume, duplicate or archive worlds, open Scene maps and the Map gallery, import projects, or recover trash.</span></article>
+              <article><strong data-i18n="Library">Library</strong><span data-i18n="Resume, duplicate or archive worlds, open Scene Studio and the Map gallery, import projects, or recover trash.">Resume, duplicate or archive worlds, open Scene Studio and the Map gallery, import projects, or recover trash.</span></article>
             </section>
 
             <ol class="manual-workflow" aria-label="Recommended workflow" data-i18n-attrs="aria-label">
@@ -11536,7 +11537,7 @@
                  levels deep; snapping, alignment, transform pivots; scene lighting; imported
                  reference images you can calibrate against two world coordinates. One 40-step
                  Undo/Redo history covers all of it, and nothing here alters simulation data.</p>
-              <p data-i18n="(World → Scene maps) draw a room, settlement or encounter with no generated world at all, in square, landscape or portrait proportions. Scenes nest into parent/child trees, link back to a world, region or mapped place, and export as portable backups. Reusable artwork lives in a shared on-device structure and art library."><strong data-i18n="Scene maps and settlements">Scene maps and settlements</strong> (World → Scene maps) draw a room,
+              <p data-i18n="(World → Scene Studio) draws a room, settlement or encounter with no generated world at all, in square, landscape or portrait proportions. Scenes nest into parent/child trees, link back to a world, region or mapped place, and export as portable backups. Reusable artwork lives in a shared on-device structure and art library."><strong data-i18n="Scene Studio">Scene Studio</strong> (World → Scene Studio) draws a room,
                  settlement or encounter with no generated world at all, in square, landscape or
                  portrait proportions. Scenes nest into parent/child trees, link back to a world,
                  region or mapped place, and export as portable backups. Reusable artwork lives in a

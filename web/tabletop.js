@@ -1114,7 +1114,7 @@
   });
   if (player) {
     document.body.classList.add('tabletop-player');
-    ['tabletop-gm-head', 'tabletop-tools', 'tabletop-inspector', 'tabletop-controls-toggle', 'tabletop-invite'].forEach(id => {node(id).hidden = true;});
+    ['studio-rail', 'tabletop-gm-head', 'tabletop-tools', 'tabletop-inspector', 'tabletop-controls-toggle', 'tabletop-invite'].forEach(id => {node(id).hidden = true;});
     node('tabletop-empty').hidden = true; node('tabletop-save-state').hidden = true;
     if (!goodScene(scene)) {status('Open the player window from Tabletop.'); return;}
     poll(); return;

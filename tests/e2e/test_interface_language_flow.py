@@ -54,8 +54,8 @@ def test_five_languages_persist_switch_and_leave_authored_data(atlas_page,tmp_pa
     # Separate Scene Studio reads the same preference and sealed/local assets.
     with navigating(atlas_page):page.goto(atlas_page.server.url.rstrip('/')+'/scene-studio.html')
     expect(page.locator('html')).to_have_attribute('lang','de')
-    # The page was renamed "Scene maps and settlements" on 2026-10-08.
-    expect(page.locator('h1')).to_have_text('Szenenkarten und Siedlungen')
+    # One name for the studio everywhere, Scene Studio (UI audit 4.2).
+    expect(page.locator('h1')).to_have_text('Szenenstudio')
     assert hashlib.sha256(archive.read_bytes()).hexdigest()==before
 
 

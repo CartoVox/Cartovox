@@ -1261,6 +1261,31 @@ node('city-start-world').addEventListener('change',followPlace);
 /* The chosen settlement's line ("Ankhanakhla: 248,400 people") is said only
    while that settlement is what will be planned; beside Blank ground's
    Westmarch of 3,000 it read as if both would be. */
+/* Opened on no world (Scene Studio's "New settlement from a world", the
+   Library's City builder), the saved worlds to plan a settlement in:
+   choosing one reopens the page on that world, its settlements to choose
+   from. With no saved world the hint says where settlements come from. */
+async function listWorlds(){
+ const select=node('city-world');
+ let worlds=[];
+ try{
+  const response=await fetch('/api/scenes/targets');
+  const answer=await response.json();
+  if(!response.ok)throw Error(answer.error||response.status);
+  worlds=answer.worlds||[];
+ }catch(_error){return;}
+ if(!worlds.length)return;
+ const prompt=new Option(t('Choose a world…'),'');
+ prompt.disabled=true;prompt.selected=true;
+ select.replaceChildren(prompt,...worlds.map(row=>new Option(row.name,row.id)));
+ node('city-world-row').hidden=false;
+ node('city-start-hint').hidden=true;
+ if(params.get('start')==='world')select.focus();
+}
+node('city-world').addEventListener('change',()=>{
+ const id=node('city-world').value;
+ if(id)location.assign('/city-builder.html?'+new URLSearchParams({world_id:id,start:'world'}));
+});
 function placeAboutShown(){node('city-place-about').hidden=!node('city-start-world').checked;}
 for(const radio of document.querySelectorAll('input[name="city-start"]'))radio.addEventListener('change',()=>{placeAboutShown();controls();});
 node('city-place').addEventListener('change',placeAboutShown);
@@ -1359,7 +1384,7 @@ else if(state.worldId&&state.placeId)await openFromWorld();
 else if(params.get('scene'))await planOldScene(params.get('scene'));
 else if(state.worldId){
  await listPlaces();
- // Scene maps' "New settlement from <world>" asks for the world's own
+ // Scene Studio's "New settlement from <world>" asks for the world's own
  // settlement (start=world). Left on Blank ground, Generate planned a
  // Westmarch that had nothing to do with the world.
  if(params.get('start')==='world'&&!node('city-start-world').disabled){
@@ -1367,5 +1392,6 @@ else if(state.worldId){
   followPlace();
  }
 }
+else await listWorlds();
 
 await savedList;

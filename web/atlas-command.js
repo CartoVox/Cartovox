@@ -44,13 +44,13 @@
     explorer: 'Brief', history: 'Deep Time', studio: 'Map',
     atlas: 'Atlas', travel: 'Travel', campaign: 'Campaign', chronicle: 'Chronicle',
     dossier: 'Compendium', manuscript: 'Manuscript', archive: 'Library', settings: 'Advanced settings',
-    'region-project': 'Working maps', scenes: 'Scene maps',
+    'region-project': 'Working maps', scenes: 'Scene Studio',
   });
   /* Words a section still answers to that its label no longer says: the
      Compendium was called the Codex, so "codex" still finds it. */
   const TAB_KEYWORDS = Object.freeze({
     dossier: 'codex lore encyclopedia',
-    scenes: 'scenes encounter battlemap settlement interior dungeon map',
+    scenes: 'scene maps scenes encounter battlemap settlement interior dungeon map',
     manuscript: 'narrative chapter scenes writing prose',
     // Working maps were child maps until Delta V16.
     'region-project': 'child maps regional project',
@@ -340,7 +340,7 @@
       doc.querySelectorAll('.tab-btn[data-tab]').forEach(button => {
         const tab = button.dataset.tab;
         if (tab === 'archive') return; // listed once, as the Library itself
-        // Scene maps is Scene Studio's tab, listed once as the studio.
+        // The Scene Studio tab is listed once, as the studio.
         if (tab === 'scenes' && features()) return;
         const workspace = WORKSPACES[button.dataset.workspace] || '';
         const label = TAB_LABELS[tab] || button.textContent.trim();

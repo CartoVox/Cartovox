@@ -942,6 +942,11 @@ let renderStudioDomain;
        its places), the door names that world and hands it on; Settlement
        Studio opens with the world chosen and, from a place, that place. */
     if (scope.get('world_id')) {
+      // The rail's City builder and Tabletop stay with the world, as the city builder's do.
+      const rail = node('studio-rail');
+      for (const link of rail ? rail.querySelectorAll('.city-rail-hierarchy, .city-rail-grid') : []) {
+        link.search = new URLSearchParams({ world_id: scope.get('world_id') });
+      }
       const fromWorld = node('scene-settlement-from-world');
       const plan = new URLSearchParams({ world_id: scope.get('world_id') });
       if (scope.get('feature_id')) plan.set('place', scope.get('feature_id'));

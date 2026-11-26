@@ -1,0 +1,46 @@
+@layer reset, tokens, base, components, workspaces, theme, overrides;
+
+@layer components {
+/* The studio pages' rail: Library, City builder, Scene Studio and Tabletop,
+   the same four on each of the three pages when it opens on its own. Inside
+   the CartoVox window (embedded-page.js) the window's own navigation leads
+   between them, so the rail steps aside. One width on every page, wide
+   enough for the longest label word (Szenenstudio, Bibliothèque). */
+:root { --studio-rail-w: 6rem; }
+.city-app-rail {
+ display: flex; flex-direction: column; align-items: stretch;
+ gap: var(--space-2); width: var(--studio-rail-w); padding: var(--space-2);
+ background: var(--bg-panel); border-inline-end: 1px solid var(--line); overflow: auto;
+}
+.city-app-rail a {
+ display: grid; place-items: center; gap: var(--space-1); min-height: 3.5rem; padding: var(--space-1);
+ color: var(--ink-2); text-align: center; text-decoration: none; font-size: var(--text-xs);
+ line-height: 1.25; border-radius: var(--r);
+ /* Labels wrap between words only (Stadtplaner, Szenenstudio, Bibliothèque whole); the
+    rail is as wide as its longest word rather than splitting one. */
+ overflow-wrap: normal; word-break: normal; hyphens: manual;
+}
+.city-app-rail a:hover, .city-app-rail [aria-current] { color: var(--accent-hi); background: var(--bg-active); }
+.city-app-rail a::before { content: ""; width: 1.35rem; height: 1.35rem; background: currentColor; mask: var(--city-icon) center / contain no-repeat; }
+.city-rail-library { --city-icon: var(--icn-library); }
+.city-rail-hierarchy { --city-icon: var(--icn-hierarchy); }
+.city-rail-layers { --city-icon: var(--icn-layers); }
+.city-rail-grid { --city-icon: var(--icn-grid); }
+.embedded-page .city-app-rail { display: none; }
+
+/* Scene Studio and Tabletop keep their own layouts: the rail stands at the
+   window's left edge and the page makes room for it. */
+.studio-rail-fixed { position: fixed; inset-block: 0; inset-inline-start: 0; z-index: 30; }
+html:not(.embedded-page) body:has(> .studio-rail-fixed:not([hidden])) { padding-inline-start: var(--studio-rail-w); }
+}
+
+@media (max-width: 620px) {
+ @layer components {
+  .city-app-rail { flex-direction: row; width: auto; padding: 0; border: 0; }
+  .city-app-rail a { flex: 1; min-height: var(--control-h); }
+  .city-app-rail a::before { display: none; }
+  /* On a phone the rail is a row across the top of the page. */
+  .studio-rail-fixed { position: static; width: auto; border-bottom: 1px solid var(--line); }
+  html:not(.embedded-page) body:has(> .studio-rail-fixed:not([hidden])) { padding-inline-start: 0; }
+ }
+}

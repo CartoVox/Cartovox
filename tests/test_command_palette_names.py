@@ -46,7 +46,7 @@ def _registry(page):
       const rows = [];
       for (const button of document.querySelectorAll('.tab-btn[data-tab]')) {
         if (button.dataset.tab === 'archive') continue;
-        // Scene maps is Scene Studio's own tab, and is listed as the studio.
+        // The Scene Studio tab is listed once, as the studio.
         const key = button.dataset.tab === 'scenes' ? 'page:scenes' : 'go:' + button.dataset.tab;
         rows.push([key, button.textContent.trim() || button.getAttribute('aria-label')]);
       }
@@ -138,5 +138,5 @@ def test_a_found_tool_says_where_it_opens_and_what_it_is_for(app_page):
     row = app_page.locator('.cmdk-row').first
     assert row.locator('.cmdk-label').inner_text().startswith('City builder')
     assert 'on its own ground' in row.locator('.cmdk-purpose').inner_text()
-    assert row.locator('.cmdk-hint').inner_text() == 'World · Scene maps'
+    assert row.locator('.cmdk-hint').inner_text() == 'World · Scene Studio'
     app_page.keyboard.press('Escape')

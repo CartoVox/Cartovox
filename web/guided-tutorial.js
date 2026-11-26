@@ -244,7 +244,7 @@
         {
           id: 'combat',
           title: 'Run a scene with a combat',
-          text: 'In Scene maps, open or draw a battle map and choose Play on tabletop. Add tokens, then choose Roll the rest or Next turn: the turn order is a combat tracker.',
+          text: 'In Scene Studio, open or draw a battle map and choose Play on tabletop. Add tokens, then choose Roll the rest or Next turn: the turn order is a combat tracker.',
           tab: probe => (probe.tabActive('tabletop') ? 'tabletop' : 'scenes'),
           needsWorld: true,
           /* The tabletop is a frame of its own; on it the card outlines

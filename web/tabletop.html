@@ -84,10 +84,16 @@
     } catch (_error) { /* the meta tag is cosmetic */ }
   }());
 </script>
-<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="design-system.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="tabletop.css">
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="design-system.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="studio-rail.css"><link rel="stylesheet" href="tabletop.css">
 <script src="embedded-page.js" defer></script><script src="tabletop-launch.js" defer></script><script src="scene-fog-paint.js" defer></script>
 <script src="app-settings.js" defer></script><script src="interface-language.js" defer></script><script src="shared-helpers.js" defer></script><script src="tabletop-marks.js" defer></script><script src="invite-grants.js" defer></script><script src="tabletop-ambience.js" defer></script><script src="tabletop.js" defer></script>
 </head><body class="tabletop-page">
+<nav class="city-app-rail studio-rail-fixed" id="studio-rail" aria-label="CartoVox">
+<a href="/" class="city-rail-library"><span data-i18n="Library">Library</span></a>
+<a href="/city-builder.html" class="city-rail-hierarchy"><span data-i18n="City builder">City builder</span></a>
+<a href="/scene-studio.html" class="city-rail-layers"><span data-i18n="Scene Studio">Scene Studio</span></a>
+<a href="/tabletop.html" aria-current="page" class="city-rail-grid"><span data-i18n="Tabletop">Tabletop</span></a>
+</nav>
 <header class="tabletop-head" id="tabletop-gm-head">
   <div class="tabletop-brand"><span class="eyebrow" data-i18n="CartoVox · at the table">CartoVox · at the table</span><h1 data-i18n="Tabletop">Tabletop</h1></div>
   <label class="tabletop-scene-choice" data-i18n="Scene">Scene<select id="tabletop-scene" aria-label="Tabletop scene" data-i18n-attrs="aria-label"><option value="" data-i18n="Choose a saved scene">Choose a saved scene</option></select></label>

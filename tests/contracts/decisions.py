@@ -589,6 +589,10 @@ RENAMED: dict[str, tuple[str, str]] = {
         "label:a:Scene maps and settlements",
         "The same Scene Studio links distinguish visual maps from Manuscript chapter scenes; destinations and saved scene formats are unchanged.",
     ),
+    "label:a:Scene maps and settlements": (
+        "label:a:Scene Studio",
+        "UI audit 4.2 (26 November 2026): one name for the studio on its tab, the Library link, its heading and the studio rail; the intro still points narrative scenes to Manuscript's Chapter scenes.",
+    ),
     "world.dynamic_maps:DYNAMIC_MAP_SCHEMA_VERSION": (
         "world.dynamic_map_types:DYNAMIC_MAP_SCHEMA_VERSION",
         "D-02 moves the shared dynamic-map schema constant to its focused type owner without changing its version"),

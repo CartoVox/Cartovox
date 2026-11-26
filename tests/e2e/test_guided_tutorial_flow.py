@@ -98,7 +98,7 @@ def test_the_game_master_combat_step_hears_initiative_rolled_on_the_tabletop(atl
         card.locator('#guided-tutorial-skip').click()
         expect(card).to_have_attribute('data-step', step)
 
-    # Show me goes to Scene maps, where battle maps are drawn.
+    # Show me goes to Scene Studio, where battle maps are drawn.
     card.locator('#guided-tutorial-show').click()
     page.locator('#tab-scenes.active').wait_for(state='visible')
 

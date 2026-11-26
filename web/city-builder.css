@@ -8,26 +8,8 @@
  display: grid; grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr);
  width: 100%; height: 100dvh; max-width: none; margin: 0; padding: 0;
 }
-.city-app-rail {
- grid-area: 1 / 1 / 3 / 2; display: flex; flex-direction: column; align-items: stretch;
- gap: var(--space-2); width: min-content; min-width: 5rem; padding: var(--space-2);
- background: var(--bg-panel); border-inline-end: 1px solid var(--line); overflow: auto;
-}
-.city-app-rail a {
- display: grid; place-items: center; gap: var(--space-1); min-height: 3.5rem; padding: var(--space-1);
- color: var(--ink-2); text-align: center; text-decoration: none; font-size: var(--text-xs);
- line-height: 1.25; border-radius: var(--r);
- /* Labels wrap between words only (Stadtplaner, Szenenstudio, Bibliothèque whole); the
-    rail widens to its longest word rather than splitting one. */
- overflow-wrap: normal; word-break: normal; hyphens: manual;
-}
-.city-app-rail a:hover, .city-app-rail [aria-current] { color: var(--accent-hi); background: var(--bg-active); }
-.city-app-rail a::before { content: ""; width: 1.35rem; height: 1.35rem; background: currentColor; mask: var(--city-icon) center / contain no-repeat; }
-.city-rail-library { --city-icon: var(--icn-library); }
-.city-rail-hierarchy { --city-icon: var(--icn-hierarchy); }
-.city-rail-layers { --city-icon: var(--icn-layers); }
-.city-rail-grid { --city-icon: var(--icn-grid); }
-.embedded-page .city-app-rail { display: none; }
+/* The rail itself is studio-rail.css, shared with Scene Studio and Tabletop. */
+.city-app-rail { grid-area: 1 / 1 / 3 / 2; }
 .city-builder .studio-head {
  grid-column: 2; align-items: center; margin: 0; padding: var(--space-2) var(--space-3);
  border-bottom: 1px solid var(--line); background: var(--bg-panel);
@@ -269,9 +251,7 @@
 @media (max-width: 620px) {
  @layer components {
   .city-builder { grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); }
-  .city-app-rail { grid-area: 1 / 1; flex-direction: row; width: auto; padding: 0; border: 0; }
-  .city-app-rail a { flex: 1; min-height: var(--control-h); }
-  .city-app-rail a::before { display: none; }
+  .city-app-rail { grid-area: 1 / 1; }
   .city-builder .studio-head { grid-area: 2 / 1; }
   .city-builder-layout { grid-area: 3 / 1; }
   .city-sheet-controls { max-height: 26dvh; overflow: auto; }

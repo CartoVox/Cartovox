@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="atlas-session-token" content="__ATLAS_SESSION_TOKEN__">
 <meta name="theme-color" content="#0d0f15">
-<title data-i18n="Scene maps · CartoVox">Scene maps · CartoVox</title>
+<title data-i18n="Scene Studio · CartoVox">Scene Studio · CartoVox</title>
   <script data-atlas-theme-bootstrap>
   // First-paint appearance, before a single stylesheet is fetched.
   //
@@ -83,13 +83,20 @@
     } catch (_error) { /* the meta tag is cosmetic */ }
   }());
 </script>
-<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="design-system.css"><link rel="stylesheet" href="map-art-directions.css"><link rel="stylesheet" href="survey-sheet.css"><link rel="stylesheet" href="interaction-state.css"><link rel="stylesheet" href="studio-page.css"><link rel="stylesheet" href="scene-studio.css"><link rel="stylesheet" href="scene-iso.css"><link rel="stylesheet" href="scene-desk.css"><link rel="stylesheet" href="map-view.css"><link rel="stylesheet" href="select-picker.css"><link rel="stylesheet" href="object-panel.css">
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="design-system.css"><link rel="stylesheet" href="map-art-directions.css"><link rel="stylesheet" href="survey-sheet.css"><link rel="stylesheet" href="interaction-state.css"><link rel="stylesheet" href="studio-page.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="studio-rail.css"><link rel="stylesheet" href="scene-studio.css"><link rel="stylesheet" href="scene-iso.css"><link rel="stylesheet" href="scene-desk.css"><link rel="stylesheet" href="map-view.css"><link rel="stylesheet" href="select-picker.css"><link rel="stylesheet" href="object-panel.css">
 
 <script src="embedded-page.js"></script>
 <script src="tabletop-launch.js"></script>
 <script src="render-lighting.js"></script>
-</head><body class="scene-page"><main>
-<header class="scene-header studio-head"><div><h1 data-i18n="Scene maps and settlements">Scene maps and settlements</h1><p class="scene-library-intro" data-i18n="Draw an encounter, interior or settlement map, or bring a map of your own. For narrative scenes, use the Chapter scenes section in Write → Manuscript.">Draw an encounter, interior or settlement map, or bring a map of your own. For narrative scenes, use the Chapter scenes section in Write → Manuscript.</p></div>
+</head><body class="scene-page">
+<nav class="city-app-rail studio-rail-fixed" id="studio-rail" aria-label="CartoVox">
+<a href="/" class="city-rail-library"><span data-i18n="Library">Library</span></a>
+<a href="/city-builder.html" class="city-rail-hierarchy"><span data-i18n="City builder">City builder</span></a>
+<a href="/scene-studio.html" aria-current="page" class="city-rail-layers"><span data-i18n="Scene Studio">Scene Studio</span></a>
+<a href="/tabletop.html" class="city-rail-grid"><span data-i18n="Tabletop">Tabletop</span></a>
+</nav>
+<main>
+<header class="scene-header studio-head"><div><h1 data-i18n="Scene Studio">Scene Studio</h1><p class="scene-library-intro" data-i18n="Draw an encounter, interior or settlement map, or bring a map of your own. For narrative scenes, use the Chapter scenes section in Write → Manuscript.">Draw an encounter, interior or settlement map, or bring a map of your own. For narrative scenes, use the Chapter scenes section in Write → Manuscript.</p></div>
 <div class="btn-row"><button type="button" class="btn btn-secondary" id="scene-library-tabletop" data-open-tabletop="" data-i18n="Open tabletop">Open tabletop</button><a class="btn btn-ghost" id="scene-back-world" hidden data-i18n="Back to the world">Back to the world</a><a class="btn btn-ghost" href="/" id="scene-world-library" data-i18n="World Library">World Library</a></div></header>
 <p id="scene-status" role="status" class="side-note scene-page-status" data-i18n="Opening scenes…">Opening scenes…</p>
 <p id="scene-filter" hidden><span></span> <a href="/scene-studio.html" data-i18n="Show all scenes">Show all scenes</a> <a id="scene-filter-back" href="/" data-i18n="Back to where you were">Back to where you were</a></p>
@@ -117,8 +124,8 @@
 <div class="scene-starter-body">
 <h2 id="scene-settlement-title" data-i18n="Settlement">Settlement</h2><p data-i18n="Plan a village, a town or a city of up to two million people on its own ground in the city builder.">Plan a village, a town or a city of up to two million people on its own ground in the city builder.</p>
 <div class="scene-starter-actions">
-<a class="btn btn-secondary" id="scene-settlement-from-world" href="/city-builder.html" title="The town's own terrain, water and roads shape the plan" data-i18n="New settlement from a world" data-i18n-attrs="title">New settlement from a world</a>
-<a class="btn btn-ghost" href="/city-builder.html" id="scene-settlement-studio" data-i18n="Blank city">Blank city</a>
+<a class="btn btn-secondary" id="scene-settlement-from-world" href="/city-builder.html?start=world" title="The town's own terrain, water and roads shape the plan" data-i18n="New settlement from a world" data-i18n-attrs="title">New settlement from a world</a>
+<a class="btn btn-ghost" href="/city-builder.html?start=blank" id="scene-settlement-studio" data-i18n="Blank city">Blank city</a>
 </div></div></article>
 <article class="scene-starter" aria-labelledby="scene-import-title">
 <svg class="scene-starter-picture" data-starter-picture="import" viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"></svg>

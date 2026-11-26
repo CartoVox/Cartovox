@@ -24,7 +24,7 @@
   const PAGES = Object.freeze([
     Object.freeze({
       id: 'settlement', name: 'City builder', tab: 'settlement',
-      where: 'World · Scene maps',
+      where: 'World · Scene Studio',
       purpose: 'Plan a village, a town or a city of up to two million people on its own ground',
       aliases: ['settlement studio', 'settlement maker', 'settlement generator', 'town generator', 'town maker',
         'town planner', 'city generator', 'village generator',
@@ -32,7 +32,7 @@
     }),
     Object.freeze({
       id: 'scenes', name: 'Scene Studio', tab: 'scenes',
-      where: 'World · Scene maps',
+      where: 'World · Scene Studio',
       purpose: 'Draw encounter maps, rooms and interiors',
       aliases: ['scene maps', 'scene editor', 'battle map', 'battlemap', 'encounter map',
         'dungeon map', 'interior map', 'floor plan', 'furnish a room', 'draw an encounter',

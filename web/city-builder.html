@@ -79,7 +79,7 @@
     } catch (_error) { /* the meta tag is cosmetic */ }
   }());
 </script>
-<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="design-system.css"><link rel="stylesheet" href="studio-page.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="city-builder.css"></head><body class="settlement-page city-builder-page">
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="design-system.css"><link rel="stylesheet" href="studio-page.css"><link rel="stylesheet" href="icons.css"><link rel="stylesheet" href="studio-rail.css"><link rel="stylesheet" href="city-builder.css"></head><body class="settlement-page city-builder-page">
 <main class="city-builder" data-city-builder data-surface="everything">
 <nav class="city-app-rail" aria-label="CartoVox">
 <a href="/" class="city-rail-library"><span data-i18n="Library">Library</span></a>
@@ -98,6 +98,7 @@
 <label class="city-check"><input type="radio" name="city-start" value="blank" checked><span data-i18n="Blank ground">Blank ground</span></label>
 <label class="city-check"><input type="radio" name="city-start" value="world" id="city-start-world" disabled><span data-i18n="A settlement in a world">A settlement in a world</span></label>
 <small id="city-start-hint" class="city-note" data-i18n="To plan a world’s settlement, open it from that world’s gazetteer.">To plan a world’s settlement, open it from that world’s gazetteer.</small>
+<label id="city-world-row" hidden data-i18n="World">World<select id="city-world"></select></label>
 </div>
 <div id="city-world-places" class="city-world-places" hidden>
 <label data-i18n="Find a settlement">Find a settlement<input id="city-place-search" type="search" autocomplete="off"></label>

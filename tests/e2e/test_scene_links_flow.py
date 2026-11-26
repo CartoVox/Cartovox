@@ -21,14 +21,14 @@ def test_scenes_tab_keeps_the_world_open_behind_it(atlas_page):
     atlas_page.open_fixture_world()
     page.evaluate("selectMapView('biomes')")
     world_url = page.url
-    assert page.locator('#world-scenes').inner_text().strip() == 'Scene maps'
+    assert page.locator('#world-scenes').inner_text().strip() == 'Scene Studio'
     search_entry(page).click()
     page.get_by_role('combobox', name='Search commands', exact=True).fill('encounter')
-    page.get_by_role('option').filter(has=page.get_by_text('World · Scene maps', exact=True)).click()
+    page.get_by_role('option').filter(has=page.get_by_text('World · Scene Studio', exact=True)).click()
     scene = studio_frame(atlas_page)
     scene.wait_for_url('**/scene-studio.html?world_id=*')
     assert page.evaluate("document.body.dataset.activeWorkspace") == 'world'
-    assert scene.get_by_role('heading', name='Scene maps and settlements', exact=True).is_visible()
+    assert scene.get_by_role('heading', name='Scene Studio', exact=True).is_visible()
     assert 'Chapter scenes section in Write → Manuscript' in scene.locator('.scene-library-intro').inner_text()
     # The frame wears the window's appearance.
     assert scene.locator('html').get_attribute('data-app-theme') \

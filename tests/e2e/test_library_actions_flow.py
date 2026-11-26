@@ -11,10 +11,11 @@ def check_row(atlas_page):
     page = atlas_page.page
     row = page.locator('#library-actions')
     buttons = row.locator(':scope > .btn')
-    # Drawings & drafts joined the row with the drawings shelf (9f6c7d9e).
-    expect(buttons).to_have_count(5)
+    # Drawings & drafts joined the row with the drawings shelf (9f6c7d9e);
+    # City builder beside Scene Studio, the one name for it (UI audit 4.2).
+    expect(buttons).to_have_count(6)
     assert [text.strip() for text in buttons.all_text_contents()] == [
-        'Scene maps and settlements', 'Tabletop', 'Map gallery', 'Drawings & drafts',
+        'Scene Studio', 'City builder', 'Tabletop', 'Map gallery', 'Drawings & drafts',
         'Import project backup']
     geometry = row.evaluate("""el => ({
       width: el.clientWidth, scrollWidth: el.scrollWidth,
@@ -42,7 +43,7 @@ def check_row(atlas_page):
 
     # Keyboard focus scrolls the same row to reveal each full action.
     buttons.first.focus()
-    for index in range(5):
+    for index in range(6):
         if index:
             page.keyboard.press('Tab')
         expect(buttons.nth(index)).to_be_focused()
