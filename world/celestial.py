@@ -490,7 +490,11 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
             "Earth-like world's."
         )
 
-    if fixed_light:
+    if fixed_light and resonance and resonance["mode"] == "1:1":
+        rotation_effect = ("One face always to the star: the lit hemisphere, dark hemisphere "
+                           "and terminator never move. The spin is the orbit, and it sets the "
+                           "Coriolis strength the locked circulation turns with.")
+    elif fixed_light:
         rotation_effect = ("The stellar direction is fixed in world coordinates: the lit hemisphere, "
                            "dark hemisphere and terminator do not sweep around each day. "
                            "Day length still sets the modeled spin and Coriolis strength; "
@@ -718,8 +722,13 @@ def describe(source: Mapping[str, Any] | object = CONFIG) -> dict[str, Any]:
             "A 3:2 world's sun crosses its sky once every two orbits; the climate still averages "
             "each spin's sunlight, so its year-long afternoons and nights are approximate."
             if resonance["mode"] == "3:2" else
-            "A locked world is built under Permanent day/night with its spin once an orbit; "
-            "its circulation is approximate, not a solved tidally locked atmosphere.")
+            "A locked world is built under Permanent day/night with its spin once an orbit. "
+            "Its climate is a reduced-order model of a locked atmosphere and sea, not a "
+            "full simulation: radiative balance with the day's heat carried to the night "
+            "by the air (more as the air thickens) and by the sea, a permanent storm under "
+            "the star fed by the night's inflow, a superrotating equatorial jet on a fast "
+            "turner, and the night's snow from the return flow aloft. Its tilt is taken "
+            "as eroded by the tides, so only an eccentric orbit gives it seasons.")
     # Rings and a second star, said beside the rest (world/planetary_system.py).
     summary["rings"] = ring_reading(source)
     summary["star_system"] = binary_reading(source)

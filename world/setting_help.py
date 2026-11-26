@@ -189,6 +189,8 @@ MODULE_SYSTEM: Dict[str, str] = {
     # Rings, a second star and the sibling planets' sky.
     "planetary_system": "orbit",
     "climate": "climate",
+    # A tidally locked world's standing circulation, read by the climate.
+    "locked_climate": "climate",
     "climate_zones": "climate",
     # The climate solved again on a saved world's kept terrain.
     "climate_rebuild": "climate",

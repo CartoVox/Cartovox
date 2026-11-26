@@ -1114,6 +1114,14 @@ class Climate:
         self.ring_shadow = (RingShadow(cfg, self.sun_lat2d, self.orbit.obliquity_deg)
                             if rings(cfg) is not None else None)
 
+        # A world in 1:1 resonance keeps one face to its star: its
+        # temperature, winds, sea and storm are the standing response to
+        # that one pattern of heating (world/locked_climate.py). None for
+        # every other world, which reads its belts as it always has.
+        from .locked_climate import LockedClimate, is_tidally_locked
+        self.locked = (LockedClimate(grid, cfg, self.ocean, self.spin)
+                       if is_tidally_locked(cfg) else None)
+
         self.seasons = {}
         self._last_moisture_diagnostic = None
 
@@ -1254,6 +1262,12 @@ class Climate:
         fixed_offset = (self.radiative_temperature_offset_c
                         + self.pressure_temperature_offset_c
                         + self.greenhouse_temperature_offset_c)
+        if self.locked is not None:
+            # Radiative balance with the air's and the sea's transport of
+            # the day's heat, at the planet's own energy level, in place of
+            # the calibrated equator-to-pole profile.
+            self._locked_offset_c = fixed_offset
+            base = self._profile(q_ann)
         pre_ice = (base + fixed_offset
                    - self.elev_km * cfg.lapse_rate_c_per_km)
 
@@ -1266,8 +1280,7 @@ class Climate:
         # average to zero by construction, so the annual mean is exactly the
         # level and the two definitions can never drift apart again.
         seasonal_stack = np.stack([
-            self._to_temp(self._shape(
-                self.insolation(self.declination(p), p)))
+            self._profile(self.insolation(self.declination(p), p))
             for p in phases])
         self._seasonal_ref = np.tensordot(
             orbital_weights, seasonal_stack, axes=(0, 0))
@@ -1336,11 +1349,42 @@ class Climate:
             base - cfg.ice_albedo_cooling_c * self.ice_fraction
             + fixed_offset + self.ice_target_temperature_offset_c,
             passes=4, weight=0.4)
+        if self.locked is not None:
+            # The day-night contrast the winds and the jet are driven by,
+            # and the storm the rain and the sea read.
+            locked = self.locked
+            locked.remember_contrast(self._annual_mean_raw)
+            mean_k = self._locked_mean_k(q_ann)
+            self._locked_storm = locked.storm(mean_k)
+            self._locked_gill = locked.gill_pattern()
+            self._locked_jet = locked.jet_ms(cfg.max_wind_ms)
+            self.tidal_lock = locked.summary()
+
+    def _profile(self, q):
+        """The temperature profile, °C before the fixed offsets, under the
+        sunlight ``q``: the calibrated equator-to-pole shape on a spinning
+        world, radiative balance with its transport on a locked one."""
+        if self.locked is None:
+            return self._to_temp(self._shape(q))
+        return (self.locked.temperature_c(q, self._locked_mean_k(q))
+                - self._locked_offset_c)
+
+    def _locked_mean_k(self, q):
+        """A locked world's global-mean level, K, under the sunlight ``q``:
+        the calibrated Earth's mean scaled by the starlight's fourth root,
+        with the air's pressure and greenhouse warming, as the offsets in
+        ``_precompute_annual`` read it."""
+        from .locked_climate import REFERENCE_MEAN_K
+        mean_flux = 4.0 * float(np.average(q, weights=self.g.cell_area_km2))
+        ratio = max(mean_flux, 1e-9) / REFERENCE_SOLAR_CONSTANT_WM2
+        return (REFERENCE_MEAN_K * ratio ** 0.25
+                + self.pressure_temperature_offset_c
+                + self.greenhouse_temperature_offset_c)
 
     def base_temperature(self, decl, phase=0.0, *, _damping=None):
         """Surface temperature before ocean-current and wind corrections."""
         cfg = self.cfg
-        seasonal = self._to_temp(self._shape(self.insolation(decl, phase)))
+        seasonal = self._profile(self.insolation(decl, phase))
         # Bound the swing. When the annual profile is nearly flat -- which it is
         # on a high-tilt world, where every latitude ends up with a similar
         # yearly total -- the rescale onto [polar, equator] has an enormous gain,
@@ -1482,7 +1526,13 @@ class Climate:
         if _monsoon is None:
             _monsoon = self._monsoon_trough(temp - self._annual_level())
         p = p - _monsoon
-        if cfg.illumination_mode == "fixed":
+        if self.locked is not None:
+            # A locked world's day-night thermal low and its Gill pattern
+            # (world/locked_climate.py) replace the migrating belts.
+            p = self.locked.pressure_hpa(temp, cfg.thermal_pressure_gain,
+                                         cfg.pressure_smoothing_km,
+                                         self._locked_gill_pattern())
+        elif cfg.illumination_mode == "fixed":
             # Permanent thermal forcing replaces migrating terrestrial belts.
             # Retain the existing friction/Coriolis solver as an explicit proxy.
             global_mean = np.average(temp, weights=g.cell_area_km2)
@@ -1500,6 +1550,29 @@ class Climate:
         p = p * float(cfg.surface_pressure_bar)
 
         return g.smooth(p, passes=6, weight=0.5)
+
+    def _locked_gill_pattern(self):
+        """The locked world's Gill pattern, made once."""
+        gill = getattr(self, "_locked_gill", None)
+        if gill is None:
+            gill = self._locked_gill = self.locked.gill_pattern()
+        return gill
+
+    def _locked_balance(self):
+        """``LockedClimate.balanced_share``, made once."""
+        share = getattr(self, "_locked_balanced", None)
+        if share is None:
+            share = self._locked_balanced = self.locked.balanced_share()
+        return share
+
+    def _locked_jet_share(self, carrier):
+        """The superrotating jet at the surface, or at the level the
+        moisture rides; zero on every other world."""
+        from .locked_climate import JET_CARRIER_SHARE, JET_SURFACE_SHARE
+        jet = getattr(self, "_locked_jet", None)
+        if jet is None:
+            return 0.0
+        return jet * (JET_CARRIER_SHARE if carrier else JET_SURFACE_SHARE)
 
     def _ridge_summer_weakening(self):
         """The share of the subtropical ridge the summer solstice takes,
@@ -1594,10 +1667,19 @@ class Climate:
 
         u = ug * (1.0 - k) + ua * k
         v = vg * (1.0 - k) + va * k
+        if self.locked is not None:
+            # Near a locked world's equator the air runs down the day-night
+            # gradient instead (``LockedClimate.balanced_share``).
+            balanced = self._locked_balance()
+            u = ua + balanced * (u - ua)
+            v = va + balanced * (v - va)
         # How hard the same pressure field drives the air (``wind_strength``),
         # below the ceiling ``max_wind_ms`` still puts on it.
         drive = float(getattr(self.cfg, "wind_strength", 1.0))
         u, v = u * drive, v * drive
+        if self.locked is not None:
+            # The superrotating jet the Gill pattern's eddies pump.
+            u = u + self._locked_jet_share(carrier)
 
         speed = np.hypot(u, v)
         cap = self.cfg.max_wind_ms
@@ -2198,7 +2280,16 @@ class Climate:
                              smoothstep(2.0 * UPWELLING_SPREAD_KM, 0.0,
                                         self._coast_distance()))
         reach = self._eastern_shore_distance_km()
-        contrast = contrast * shallow * np.exp(-reach / UPWELLING_TILT_KM)
+        tilt = np.exp(-reach / UPWELLING_TILT_KM)
+        storm = getattr(self, "_locked_storm", None)
+        if self.locked is not None and storm is not None:
+            # Under a locked world's storm the cyclone's Ekman suction
+            # lifts the thermocline to the surface, wherever the shores lie.
+            rising = rising + self.locked.upwelling_ms(storm)
+            from .locked_climate import STORM_THERMOCLINE_SHARE
+            shallow = np.maximum(shallow, STORM_THERMOCLINE_SHARE * storm)
+            tilt = np.maximum(tilt, storm)
+        contrast = contrast * shallow * tilt
         cooling = contrast * rising / (rising + UPWELLING_RESTORE_MS)
         return np.where(wet, -cooling, 0.0)
 
@@ -2609,7 +2700,12 @@ class Climate:
         # (``FRONT_TRAIL_KM``, shorter on the basins' eastern sides:
         # ``FRONT_TRAIL_EAST_KM``), and the track tilts poleward toward the
         # east across each basin (``STORM_TRACK_TILT``).
-        westerly = g.smooth_km(surface_u * self.spin, STORM_TRACK_SMOOTHING_KM)
+        westerly_u = surface_u
+        if self.locked is not None:
+            # A locked world's jet is held by standing waves, not by
+            # travelling storms: they ride only the wind beyond it.
+            westerly_u = surface_u - self._locked_jet_share(True)
+        westerly = g.smooth_km(westerly_u * self.spin, STORM_TRACK_SMOOTHING_KM)
         storm = np.clip(westerly / STORM_TRACK_WESTERLY_MS, 0.0, 1.0)
         trail = self._storm_drift(storm, FRONT_TRAIL_KM, equatorward=True)
         eastern = self._basin_tilt()["eastern"]
@@ -2677,6 +2773,11 @@ class Climate:
         else:
             unstable = 1.0 - np.clip(-np.asarray(sst_anomaly, dtype=float)
                                      / UPWELLING_STABLE_C, 0.0, 1.0)
+        if self.locked is not None:
+            # Under a locked world's storm the sea its cyclone cools is
+            # still the warmest on the planet, with no warmer pool beside it
+            # to cap: it convects.
+            unstable = np.maximum(unstable, self._inner_tropics())
 
         # Storm-track wander.
         #
@@ -3124,7 +3225,11 @@ class Climate:
 
     def _inner_tropics(self):
         """1 inside the Hadley cells, fading to 0 between 16° and 6° short of
-        their edge (``TROPICAL_CONVERGENCE_EDGE_DEG``)."""
+        their edge (``TROPICAL_CONVERGENCE_EDGE_DEG``). A locked world's
+        are its substellar storm (``LockedClimate.storm``)."""
+        storm = getattr(self, "_locked_storm", None)
+        if self.locked is not None and storm is not None:
+            return storm
         edge = float(self.cfg.hadley_edge_deg)
         inner, outer = (edge - TROPICAL_CONVERGENCE_EDGE_DEG[1],
                         edge - TROPICAL_CONVERGENCE_EDGE_DEG[0])
@@ -3924,6 +4029,12 @@ class Climate:
                         # The ring's shadow is read again on this phase's
                         # sun by the soil's sunlight (world/soil_water.py).
                         season["orbital_phase"] = float(ph)
+            if self.locked is not None:
+                # The return flow aloft carries part of the storm's water
+                # to the night side, where it falls as snow.
+                rainfall, source_rainfall = self.locked.return_snow(
+                    rainfall, source_rainfall, self._locked_storm,
+                    outside if crop is not None else None)
             season["transport_execution"] = transport_execution
             season["moisture_solve"] = solves
             season["moisture_state"] = states

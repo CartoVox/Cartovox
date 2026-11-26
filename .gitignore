@@ -601,3 +601,4 @@ services/delta-service/node_modules/
 !/docs/scientific-evidence/tile-canyons-stamps-2026-11-25/README.md
 !tests/fixtures/wonderdraft_pack/**/*.png
 !/docs/scientific-evidence/rings-binary-2026-11-26/README.md
+!/docs/scientific-evidence/tidal-lock-climate-2026-11-26/README.md
