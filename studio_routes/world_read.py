@@ -54,6 +54,7 @@ from studio_routes.almanac import (
 )
 from studio_routes.book_map import get_book_map
 from studio_routes.treasure_map import get_treasure_map
+from studio_routes.props_studio import get_props
 from studio_routes.society import (
     get_coinage, get_dynasty, get_family_gedcom, get_name_forge, get_name_forge_file, get_price_list,
     get_price_list_file, get_relations_graph_file, get_town_inn, get_town_inn_file,
@@ -652,6 +653,7 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/arms/more", "arms/more", get_more_arms),
     _world_route("/api/worlds/{world_id}/book-map", "book-map", get_book_map),
     _world_route("/api/worlds/{world_id}/treasure-map", "treasure-map", get_treasure_map),
+    _world_route("/api/worlds/{world_id}/props", "props", get_props),
     _world_route("/api/worlds/{world_id}/weather-year/frame",
                  "weather-year/frame", get_weather_year_frame),
     _world_route("/api/worlds/{world_id}/weather-year/vectors",
