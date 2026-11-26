@@ -134,9 +134,114 @@ def test_the_same_site_is_the_same_ground_and_sites_are_read_from_the_world():
     found = lr.sites_of({"sites": [
         {"kind": "tepui", "lat": 1.0, "lon": 2.0, "elevation_m": 900, "relief_m": 600},
         {"kind": "tepui", "lat": 3.0, "lon": 4.0, "elevation_m": 900, "authored": True},
-        {"kind": "canyon", "lat": 5.0, "lon": 6.0, "elevation_m": 900},
+        {"kind": "canyon", "lat": 5.0, "lon": 6.0, "elevation_m": 900, "length_km": 53},
+        {"kind": "salt_flat", "lat": 7.0, "lon": 6.0, "elevation_m": 900},
         {"kind": "karst_towers", "lat": "x", "lon": 6.0}]})
-    assert [(s["kind"], s["lat"]) for s in found] == [("tepui", 1.0)]
+    assert [(s["kind"], s["lat"]) for s in found] == [("tepui", 1.0), ("canyon", 5.0)]
+    assert found[1]["length_km"] == 53.0
+    # A canyon has no shape of its own: it is laid along the carried rivers.
+    lat, lon, _x, _y, z = _grid()
+    assert lr.relief([found[1]], lat, lon, z, 0.1, RADIUS, land=np.ones(z.shape, bool)) is None
+
+
+# -- canyons: a gorge along a carried river's valley -------------------------
+
+def _valley_ground(rows=61, cols=160, factor=8, gorge=None, bend=False):
+    """A plateau about 900 m high cut by one carried river's valley, its floor
+    falling 0.8 m a cell from 600 m, eastward along the middle row (a bend
+    in it when asked), with ``gorge`` weights along its points."""
+    from world.continent_terrain import course_valleys
+    mid = rows // 2
+    cs = np.arange(cols)
+    ys = mid + 0.5 + (8.0 * np.sin(cs / 25.0) if bend else 0.0 * cs)
+    points = list(zip(np.floor(ys).astype(float) + 0.5, cs + 0.5))
+    heights = 600.0 - 0.8 * cs
+    # A plateau tilted gently east, so it holds no hollow of its own.
+    z = 900.0 - 0.3 * cs[None, :] + 0.0 * np.arange(rows)[:, None]
+    valleys = [(points, 0, 1, False)]
+    weights = None if gorge is None else [gorge(cs)]
+    out, floors = course_valleys(z, valleys, factor, 0.5, profiles=[heights], gorge=weights)
+    return out, floors, points, heights
+
+
+def _reach_weights(cs):
+    """A canyon's reach in the middle of the course, easing in and out."""
+    from world.landform_relief import _smoothstep
+    d = np.abs(cs - 80.0)
+    return 1.0 - _smoothstep(30.0, 50.0, d)
+
+
+def _d8_next(z, r, c):
+    best, to = 0.0, None
+    for dr in (-1, 0, 1):
+        for dc in (-1, 0, 1):
+            if (dr or dc) and 0 <= r + dr < z.shape[0] and 0 <= c + dc < z.shape[1]:
+                drop = (z[r, c] - z[r + dr, c + dc]) / np.hypot(dr, dc)
+                if drop > best:
+                    best, to = drop, (r + dr, c + dc)
+    return to
+
+
+@pytest.mark.parametrize("bend", [False, True])
+def test_a_canyon_is_a_gorge_whose_bed_only_falls_and_leaves_no_hollow(bend):
+    valley, _f, points, heights = _valley_ground(bend=bend)
+    gorge, floors, _p, _h = _valley_ground(gorge=_reach_weights, bend=bend)
+    rows = np.array([int(y) for y, _x in points])
+    cols = np.array([int(x) for _y, x in points])
+    # The bed is the valley's: the course's cells keep their falling floor.
+    assert np.allclose(gorge[rows, cols], valley[rows, cols])
+    assert np.all(np.diff(gorge[rows, cols]) <= 1e-9)
+    # No hollow the valley did not have, at the reach's ends or anywhere.
+    edge = np.zeros(gorge.shape, dtype=bool)
+    edge[:, -1] = True
+    land = np.ones(gorge.shape, dtype=bool)
+    for ground in (valley, gorge):
+        filled = priority_flood(ground, land, edge)[0]
+        assert float((filled - ground).max()) < 1e-6
+    # The water runs down the course: in the gorge each course cell drains
+    # to the course, never onto the floor beside it; where the valley holds
+    # its flat bed, as it did.
+    on_course = set(zip(rows.tolist(), cols.tolist()))
+    weights = _reach_weights(np.arange(len(points)))
+    for k in range(len(points) - 1):
+        if weights[k] >= 0.9:
+            assert _d8_next(gorge, rows[k], cols[k]) in on_course
+        elif weights[k] == 0.0:
+            assert _d8_next(gorge, rows[k], cols[k]) == _d8_next(valley, rows[k], cols[k])
+    # Away from the reach the valley is as it was.
+    assert np.array_equal(gorge[:, :25], valley[:, :25])
+    assert np.array_equal(gorge[:, 140:], valley[:, 140:])
+    assert floors[:, 70:90].sum() > _f[:, 70:90].sum()
+
+
+def test_a_canyons_gorge_has_a_wide_floor_sheer_walls_and_a_bench():
+    valley, _f, _p, heights = _valley_ground()
+    gorge, _floors, _p, _h = _valley_ground(gorge=_reach_weights)
+    from world.continent_terrain import valley_bed_cells
+    from world.landform_relief import gorge_cells
+    floor, slot, bench, rim = gorge_cells(valley_bed_cells(8), 4.0)
+    mid, c = gorge.shape[0] // 2, 80
+    across = gorge[mid:, c] - heights[c]
+    d = np.arange(across.size)
+    # A floor wider than the valley's bed, within a metre or two of the bed.
+    assert floor > valley_bed_cells(8)
+    assert np.all(across[d < floor] < 2.0)
+    assert float(valley[mid + 1, c] - heights[c]) < 2.0 < float(valley[mid + 2, c] - heights[c])
+    # A bench at half the walls' height between two sheer walls, each
+    # rising within a cell; the valley's sides rose over three.
+    walls = 900.0 - 0.3 * c - heights[c]
+    benched = across[(d >= slot) & (d <= bench)]
+    assert benched.size and np.all(np.abs(benched - 0.5 * walls) < 0.1 * walls)
+    steps = np.diff(across)
+    assert int((steps > 0.4 * walls).sum()) == 2
+    assert float(np.sort(steps)[-3]) < 0.1 * walls
+    sides = np.diff(valley[mid:, c] - heights[c])
+    assert int((sides > 0.1 * walls).sum()) >= 3
+    assert abs(float(across[int(rim) + 1]) - walls) < 10.0
+    # It takes out about what the valley did: the means put back move the
+    # ground round it by little.
+    assert abs(float(np.sum(across[:8])) - float(np.sum(valley[mid:mid + 8, c] - heights[c]))) \
+        < 0.15 * walls * 8
 
 
 def _finest(world, rid):

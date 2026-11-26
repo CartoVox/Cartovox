@@ -694,7 +694,8 @@ def _parent_course_floor(points, start: float, end: float, discharge: float) -> 
 
 
 def course_valleys(z: np.ndarray, valleys: Sequence[Any], factor: int, low: float,
-                   *, profiles: Optional[Sequence[np.ndarray]] = None):
+                   *, profiles: Optional[Sequence[np.ndarray]] = None,
+                   gorge: Optional[Sequence[np.ndarray]] = None):
     """``z`` with a valley along each carried river's course: ``valleys``
     are (its fine cells' centres, source to mouth; its start's and end's
     cells of the step above; whether it ends in the sea), as
@@ -712,7 +713,18 @@ def course_valleys(z: np.ndarray, valleys: Sequence[Any], factor: int, low: floa
     run smoothly from the floor to the ground at the corridor's edge, cut
     and filled alike. No land goes under ``low``. Returns the ground and
     its valleys' floors (a mask), which the means put back leave where they
-    are (:func:`tile_ground`)."""
+    are (:func:`tile_ground`).
+
+    ``gorge`` (None, or a weight for each point of each course: a canyon's
+    reach, world/landform_relief.py ``canyon_weights``) makes the valley a
+    gorge there: a wider floor at the same falling level, rising a little
+    away from the course so its water runs to the river, then sheer walls
+    and a bench to the rim (``landform_relief.gorge_rise``). The weight
+    blends the walls' shape between the valley's sides and the gorge's,
+    never the floor's level, so the bed falls along the course as before
+    and the gorge eases out with no hollow at either end of its reach. Its
+    walls stand where the ground does above the floor; where the ground lies
+    below it, the valley is filled as before."""
     reach = max(1.0, CORRIDOR_HALF_WIDTH_CELLS * factor)
     bed = valley_bed_cells(factor)
     height, width = z.shape
@@ -721,18 +733,28 @@ def course_valleys(z: np.ndarray, valleys: Sequence[Any], factor: int, low: floa
     floors = np.zeros(z.shape, dtype=bool)
     if profiles is None:
         profiles = _course_profile(z, valleys, low)
-    for (points, *_ends), heights in zip(valleys, profiles):
+    cells = None
+    gorged = None
+    if gorge is not None:
+        from .landform_relief import GORGE_FLOOR_TILT_M, gorge_cells, gorge_rise
+        cells = gorge_cells(bed, reach)
+        gorged = np.zeros(z.shape, dtype=bool)
+        beds = np.zeros(z.shape, dtype=bool)
+    for index, ((points, *_ends), heights) in enumerate(zip(valleys, profiles)):
         if len(points) < 2:
             continue
+        weights = None if gorge is None else np.asarray(gorge[index], dtype=float)
         for j in range(len(points) - 1):
             # An off-window end must not discard the valid course inside it.
             if not np.isfinite(heights[j:j + 2]).all():
                 continue
+            canyon = weights is not None and max(weights[j], weights[j + 1]) > 0.0
+            span = max(reach, cells[3]) if canyon else reach
             (ay, ax), (by, bx) = points[j], points[j + 1]
-            top = max(0, int(math.floor(min(ay, by) - reach)))
-            bottom = min(height, int(math.ceil(max(ay, by) + reach)) + 1)
-            left = max(0, int(math.floor(min(ax, bx) - reach)))
-            right = min(width, int(math.ceil(max(ax, bx) + reach)) + 1)
+            top = max(0, int(math.floor(min(ay, by) - span)))
+            bottom = min(height, int(math.ceil(max(ay, by) + span)) + 1)
+            left = max(0, int(math.floor(min(ax, bx) - span)))
+            right = min(width, int(math.ceil(max(ax, bx) + span)) + 1)
             if top >= bottom or left >= right:
                 continue
             yy, xx = np.mgrid[top:bottom, left:right].astype(float)
@@ -746,13 +768,37 @@ def course_valleys(z: np.ndarray, valleys: Sequence[Any], factor: int, low: floa
             floor = heights[j] + (heights[j + 1] - heights[j]) * t
             rise = np.clip((distance - bed) / max(reach - bed, 1e-9), 0.0, 1.0)
             rise = rise * rise * (3.0 - 2.0 * rise)
+            ground = z[top:bottom, left:right]
+            shaped = floor + (ground - floor) * rise
+            if canyon:
+                share = weights[j] + (weights[j + 1] - weights[j]) * t
+                walls = np.where(ground > floor, (1.0 - share) * rise
+                                 + share * gorge_rise(distance, cells), rise)
+                tilt = share * GORGE_FLOOR_TILT_M * np.minimum(distance, cells[0])
+                shaped = floor + (ground - floor) * walls + tilt
+                floors[top:bottom, left:right] |= (share >= 0.5) & (distance < cells[0])
             # The course nearest a cell shapes it.
             closest = nearest[top:bottom, left:right]
-            here = (distance < reach) & (distance < closest)
+            here = (distance < span) & (distance < closest)
             region = out[top:bottom, left:right]
-            region[here] = (floor + (z[top:bottom, left:right] - floor) * rise)[here]
+            region[here] = shaped[here]
             closest[here] = distance[here]
             floors[top:bottom, left:right] |= distance < bed
+            if canyon:
+                gorged[top:bottom, left:right] |= here
+                beds[top:bottom, left:right] |= here & (distance < bed)
+    if gorged is not None and gorged.any():
+        # Where the courses bend, the floor a cell takes from its nearest
+        # course can leave it a few centimetres under its neighbours: the
+        # gorge is filled to its spill towards the river and its edges, so
+        # it holds no hollow the valley did not.
+        from .regional_refinement_hydrology import priority_flood
+        inner = gorged.copy()
+        inner[1:-1, 1:-1] &= (gorged[:-2, 1:-1] & gorged[2:, 1:-1]
+                              & gorged[1:-1, :-2] & gorged[1:-1, 2:])
+        inner[0, :] = inner[-1, :] = inner[:, 0] = inner[:, -1] = False
+        filled = priority_flood(out, gorged, beds | (gorged & ~inner))[0]
+        out = np.where(gorged, np.maximum(out, filled), out)
     land = z >= low
     return np.where(land, np.maximum(out, low), z), floors & land
 
@@ -823,6 +869,7 @@ def tile_boundary(window: TileWindow, crop: WorldCrop,
     bent_fixed = []
     valleys = []
     valley_floors = []
+    valley_discharge = []
     segments = []
     exits = np.zeros(shape, dtype=bool)
     inflow_area = np.zeros(shape)
@@ -867,6 +914,7 @@ def tile_boundary(window: TileWindow, crop: WorldCrop,
             valleys.append((points, cell, end, to_sea))
             valley_floors.append(_parent_course_floor(
                 points, start_height, end_height, float(parent_discharge[cell])))
+            valley_discharge.append(float(parent_discharge[cell]))
 
     for k in range(rows_c.size):
         r, c = int(rows_c[k]), int(cols_c[k])
@@ -912,7 +960,8 @@ def tile_boundary(window: TileWindow, crop: WorldCrop,
     fixed = [(a, b, 1.0) for a, b, _flow, _row, _col in course_segments(window, crop)]
     fixed.extend(bent_fixed)
     return {"segments": segments, "fixed": fixed, "valleys": valleys,
-            "valley_floors": valley_floors, "exits": exits,
+            "valley_floors": valley_floors, "valley_discharge": valley_discharge,
+            "exits": exits,
             "sinks": sinks, "inflow_area": inflow_area, "inflow_discharge": inflow_discharge}
 
 
@@ -1792,9 +1841,15 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
         # more with the valleys' floors held: laid before, a floor was raised
         # with the rest of a cell whose ridge it crossed, as high as the
         # ridge again.
+        gorge = None
+        if landforms:
+            # A canyon's reach is a gorge (world/landform_relief.py).
+            from .landform_relief import canyon_weights
+            gorge = canyon_weights(landforms, boundary["valleys"], window, crop.radius_km,
+                                   discharge=boundary.get("valley_discharge"))
         valley, floors = course_valleys(z, boundary["valleys"], factor,
                                         sea_level + SHORE_MARGIN_M,
-                                        profiles=boundary.get("valley_floors"))
+                                        profiles=boundary.get("valley_floors"), gorge=gorge)
         floors &= land & ~held
         if floors.any():
             z = keep_world_means(valley, window, crop, target, low, high,

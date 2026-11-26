@@ -24,11 +24,15 @@ inselberg       a lone smooth dome, steepest at its foot (Uluru, Sugarloaf)
 badlands        fine rills and knife-edged ribs (the Dakota Badlands)
 ==============  ===========================================================
 
-The world's canyons are not laid here: a region's finer steps already cut
-the world's rivers as valleys one cell wide and hundreds of metres deep
-along their courses (world/continent_terrain.py ``course_valleys``), which
-is a canyon's slot, and cutting deeper there would leave a hollow along the
-river wherever the cut eased off downstream.
+The world's canyons are laid where its rivers run: a finer step of a
+region or continent map shapes a valley along each river it carries from
+the step above (world/continent_terrain.py ``course_valleys``), its floor
+falling all the way along the course. Along a canyon's reach that valley
+becomes a gorge (:func:`gorge_rise`): a wider floor at the same falling
+level, a sheer lower wall, a bench and an upper wall to the rim. The floor
+is never cut deeper, so the bed still only falls downstream and no hollow
+is left where the canyon ends: towards each end of the reach the gorge's
+walls blend back into the valley's sides (:func:`canyon_weights`).
 
 What keeps the water as it was:
 
@@ -70,14 +74,19 @@ import numpy as np
 
 #: The kinds laid in the ground, in the order they are laid.
 KINDS = ("mesa_country", "badlands", "tepui", "inselberg", "karst_towers")
+#: A canyon is laid along the rivers a finer step carries, not as a shape.
+CANYON = "canyon"
+#: Every kind a tile reads, in the order its sites are listed.
+SITE_KINDS = KINDS + (CANYON,)
 #: How far round the site each reaches, km: the landform falls to nothing
-#: at this distance.
+#: at this distance. A canyon's reach is its own (:func:`canyon_reach_km`).
 REACH_KM = {"tepui": 9.0, "karst_towers": 12.0, "mesa_country": 24.0, "inselberg": 4.0,
             "badlands": 12.0}
 #: Each landform's grain, km: the size its shape is made of (a tepui's
-#: table, the towers' spacing, a bench's width, the dome, the rills' spacing).
+#: table, the towers' spacing, a bench's width, the dome, the rills' spacing,
+#: a canyon's floor and lower wall).
 GRAIN_KM = {"tepui": 5.0, "karst_towers": 1.1, "mesa_country": 1.6, "inselberg": 2.4,
-            "badlands": 0.8}
+            "badlands": 0.8, CANYON: 0.45}
 #: A landform is laid on a map whose cells are at most this many times its
 #: grain; each cell measures it at enough points that its grain spans this
 #: many of them, at most this many a side.
@@ -122,6 +131,28 @@ MESA_BENCH = 0.45
 RILL_KM = 0.8
 RILL_SHARE = 0.06
 RILL_MAX_M = 20.0
+#: A canyon's gorge across the valley a finer step shapes along a carried
+#: river (world/continent_terrain.py ``course_valleys``), in shares of the
+#: valley's own half width: its floor, at least the valley's bed, and each
+#: of its two sheer walls (the lower one up to the bench, the upper one from
+#: the bench to the rim), at least half a cell, so a wall rises within a
+#: cell; the bench stands at this share of the walls' height, as wide as
+#: keeps the gorge to the valley's own volume (:func:`gorge_cells`). Each
+#: step lays its own gorge in its own valley, so a coarser step's wide
+#: canyon holds a finer step's inner gorge. The floor rises this many
+#: metres a cell away from the course, so its water runs to the river.
+GORGE_FLOOR = 0.35
+GORGE_WALL = 0.15
+GORGE_BENCH = 0.5
+GORGE_FLOOR_TILT_M = 0.5
+#: The reach runs half the canyon's length either side of its deepest
+#: point, within these bounds (km), and the gorge eases back into the
+#: valley over its outer share.
+CANYON_REACH_KM = (10.0, 60.0)
+CANYON_EASE = 0.4
+#: The least flow, m3/s, of a river a canyon's gorge follows: the world's
+#: own for a canyon's river (world/geosite_landforms.py ``canyons``).
+CANYON_MIN_DISCHARGE_M3S = 10.0
 
 
 def _smoothstep(edge0: float, edge1: float, x):
@@ -164,7 +195,8 @@ def sites_of(geosites: Mapping[str, Any] | None) -> List[Dict[str, Any]]:
     author's stamped ones are already in it), as the tiles read them."""
     out = []
     for site in (geosites or {}).get("sites") or []:
-        if not isinstance(site, Mapping) or site.get("kind") not in KINDS or site.get("authored"):
+        if not isinstance(site, Mapping) or site.get("kind") not in SITE_KINDS \
+                or site.get("authored"):
             continue
         try:
             lat, lon = float(site["lat"]), float(site["lon"])
@@ -174,11 +206,11 @@ def sites_of(geosites: Mapping[str, Any] | None) -> List[Dict[str, Any]]:
             continue
         row = {"kind": site["kind"], "lat": round(lat, 4), "lon": round(lon, 4),
                "elevation_m": float(site.get("elevation_m") or 0.0)}
-        for name in ("relief_m",):
+        for name in ("relief_m", "length_km"):
             if site.get(name) is not None:
                 row[name] = float(site[name])
         out.append(row)
-    out.sort(key=lambda s: (KINDS.index(s["kind"]), s["lat"], s["lon"]))
+    out.sort(key=lambda s: (SITE_KINDS.index(s["kind"]), s["lat"], s["lon"]))
     return out
 
 
@@ -207,6 +239,20 @@ def subsamples(kind: str, cell_km: float) -> int:
     return int(min(MAX_SUBSAMPLES, max(1, math.ceil(need))))
 
 
+def canyon_reach_km(site: Mapping[str, Any]) -> float:
+    """How far from a canyon's deepest point its gorge reaches along the
+    river, km: half its length, within :data:`CANYON_REACH_KM`."""
+    return float(np.clip(0.5 * float(site.get("length_km") or 0.0), *CANYON_REACH_KM))
+
+
+def site_reach_km(site: Mapping[str, Any]) -> float:
+    """How far round its site a landform changes the ground, km (a
+    canyon's courses, which its gorge follows, a few km beyond)."""
+    if site["kind"] == CANYON:
+        return canyon_reach_km(site) + 2.0 * GRAIN_KM[CANYON]
+    return REACH_KM[site["kind"]]
+
+
 def reaching(sites: Sequence[Mapping[str, Any]], frame, row0: int, row1: int, col0: int,
              col1: int) -> List[Dict[str, Any]]:
     """The sites a map of ``frame``'s cells shows whose reach touches rows
@@ -219,7 +265,7 @@ def reaching(sites: Sequence[Mapping[str, Any]], frame, row0: int, row1: int, co
         x, y = frame.forward_km(np.array([site["lat"]]), np.array([site["lon"]]))
         if not (np.isfinite(x[0]) and np.isfinite(y[0])):
             continue
-        reach = 2.0 * REACH_KM[site["kind"]] / cell + 2.0
+        reach = 2.0 * site_reach_km(site) / cell + 2.0
         col = (float(x[0]) - frame.x_min_km) / cell
         row = (frame.y_max_km - float(y[0])) / cell
         if row + reach >= row0 and row - reach < row1 and col + reach >= col0 \
@@ -377,7 +423,7 @@ def relief(sites: Sequence[Mapping[str, Any]], lat: np.ndarray, lon: np.ndarray,
     z = np.asarray(z, dtype=np.float64)
     change = None
     for site in sites:
-        if not laid(site["kind"], cell_km):
+        if site["kind"] not in _SHAPES or not laid(site["kind"], cell_km):
             continue
         x, y, near = _local_km(site, lat, lon, planet_radius_km)
         within = near & (np.hypot(x, y) < REACH_KM[site["kind"]] + cell_km) & land
@@ -401,3 +447,82 @@ def relief(sites: Sequence[Mapping[str, Any]], lat: np.ndarray, lon: np.ndarray,
     if change is None or not np.any(change):
         return None
     return change
+
+
+# ---------------------------------------------------------------------------
+# Canyons: a gorge along the rivers a finer step carries
+# ---------------------------------------------------------------------------
+
+def canyon_weights(sites: Sequence[Mapping[str, Any]], valleys: Sequence[Any], window,
+                   planet_radius_km: float, *, discharge: Optional[Sequence[float]] = None
+                   ) -> Optional[List[np.ndarray]]:
+    """How much of a gorge each point of each carried river's course takes
+    (world/continent_terrain.py ``course_valleys``: its points are fine
+    cells' centres, row and column in the window): 1 within a canyon's
+    reach (:func:`canyon_reach_km`) of its deepest point, easing to 0 over
+    the reach's outer :data:`CANYON_EASE`; None when no course comes within
+    reach of a canyon. Only a river carrying the world's canyon flow
+    (:data:`CANYON_MIN_DISCHARGE_M3S`, each course's ``discharge`` where
+    given) runs in the gorge: its small tributaries keep their valleys."""
+    canyons = [site for site in sites if site["kind"] == CANYON
+               and laid(CANYON, window.cell_km)]
+    if not canyons or not valleys:
+        return None
+    frame = window.frame
+    cell = float(window.cell_km)
+    counts = [len(points) for points, *_rest in valleys]
+    if not sum(counts):
+        return None
+    yx = np.asarray([p for points, *_rest in valleys for p in points], dtype=np.float64)
+    lat, lon = frame.inverse_km(frame.x_min_km + (window.col0 + yx[:, 1]) * cell,
+                                frame.y_max_km - (window.row0 + yx[:, 0]) * cell)
+    lat = np.nan_to_num(np.asarray(lat, dtype=np.float64))
+    lon = np.nan_to_num(np.asarray(lon, dtype=np.float64))
+    weight = np.zeros(yx.shape[0])
+    for site in canyons:
+        x, y, near = _local_km(site, lat, lon, planet_radius_km)
+        reach = canyon_reach_km(site)
+        here = 1.0 - _smoothstep((1.0 - CANYON_EASE) * reach, reach, np.hypot(x, y))
+        np.maximum(weight, np.where(near, here, 0.0), out=weight)
+    out = np.split(weight, np.cumsum(counts)[:-1])
+    if discharge is not None:
+        out = [w if float(q) >= CANYON_MIN_DISCHARGE_M3S else np.zeros_like(w)
+               for w, q in zip(out, discharge)]
+    if not any(np.any(w > 0.0) for w in out):
+        return None
+    return out
+
+
+def gorge_cells(bed: float, reach: float) -> tuple:
+    """A gorge's floor half width, lower wall top, bench edge and rim, in
+    fine cells from the course, in a valley whose bed is ``bed`` cells
+    either side of it and whose sides rise smoothly to the ground ``reach``
+    cells out (world/continent_terrain.py ``course_valleys``).
+
+    The gorge takes out what the valley took out of ground of one height:
+    the valley's sides, a smoothstep, cut half the ground between its bed
+    and its reach, so ``bed + (reach - bed) / 2`` cells' worth either side;
+    the gorge cuts its floor, a wall's width (half of each wall) and half
+    its bench. The bench is as wide as makes the two equal, and none where
+    a wider floor and walls already cut as much: then the walls narrow.
+    Taking out the same, the means put back after (``tile_ground``) move
+    the ground round the gorge by little."""
+    reach = float(reach)
+    floor = max(float(bed), GORGE_FLOOR * reach)
+    wall = max(0.5, GORGE_WALL * reach)
+    cut = float(bed) + 0.5 * (reach - float(bed))
+    bench = 2.0 * (cut - floor - wall)
+    if bench < 0.0:
+        wall = max(0.25, cut - floor)
+        bench = 0.0
+    return floor, floor + wall, floor + wall + bench, floor + 2.0 * wall + bench
+
+
+def gorge_rise(distance: np.ndarray, cells: tuple) -> np.ndarray:
+    """A gorge's walls, 0 on its floor to 1 at its rim, at ``distance``
+    fine cells from the course (:func:`gorge_cells`): a sheer lower wall to
+    the bench, the bench, a sheer upper wall to the rim."""
+    floor, slot, bench, rim = cells
+    lower = _smoothstep(floor, slot, distance)
+    upper = _smoothstep(bench, rim, distance)
+    return GORGE_BENCH * lower + (1.0 - GORGE_BENCH) * upper
