@@ -57,6 +57,8 @@ self.onmessage=async event=>{
    return;
   }
   if(action==='load'){
+   // The city this replaces is let go first, so the two are never held at once.
+   view=null;
    view=loadDocView(payload.header,payload);
    // Replacements replay this load on a new worker with no previous light.
    if(Object.hasOwn(payload,'light'))light=payload.light;

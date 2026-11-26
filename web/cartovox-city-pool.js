@@ -27,8 +27,8 @@ const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??Str
 const cancelled=()=>Object.assign(Error(t('Cancelled.')),{cancelled:true});
 
 export class WorkerPool{
- constructor(url,{size=defaultPoolSize(),name='city'}={}){
-  this.url=url;this.size=size;this.name=name;
+ constructor(url,{size=defaultPoolSize(),name='city',idleMs=0}={}){
+  this.url=url;this.size=size;this.name=name;this.idleMs=idleMs;this.idleTimer=null;
   this.idle=[];this.all=[];this.queue=[];this.jobs=new Map();this.next=1;this.closed=false;
   // Broadcasts a new worker must be sent before its first job: the last of each kind
   // (one per district for 'update'); a 'load' starts the record afresh.
@@ -86,7 +86,26 @@ export class WorkerPool{
   }
   this._pump();
  }
- _release(worker){this.idle.push(worker);this._pump();}
+ _release(worker){this.idle.push(worker);this._pump();this._idleSoon();}
+ /* With idleMs, the workers still idle that long after the last job are stopped (trim). */
+ _idleSoon(){
+  if(!this.idleMs)return;
+  clearTimeout(this.idleTimer);
+  this.idleTimer=setTimeout(()=>{this.idleTimer=null;if(!this.queue.length)this.trim();},this.idleMs);
+ }
+ /**
+  * Stop the workers with nothing to do. A worker keeps what its last job left behind
+  * until its own heap is collected, which an idle one may not do for a long time: a
+  * metropolis's plan left some 600 MB in the engine's eight. The next job starts new
+  * workers, sent the broadcasts on record as any new worker is.
+  */
+ trim(){
+  const stopped=this.idle.filter(worker=>!worker.pending.size);
+  for(const worker of stopped)worker.terminate();
+  this.idle=this.idle.filter(worker=>!stopped.includes(worker));
+  this.all=this.all.filter(worker=>!stopped.includes(worker));
+  return stopped.length;
+ }
  _pump(){
   while(this.queue.length&&!this.closed){
    const worker=this.idle.pop()||(this.all.length<this.size?this._spawn():null);
@@ -142,6 +161,7 @@ export class WorkerPool{
      job starts new workers. */
  terminate(){
   this.closed=true;
+  clearTimeout(this.idleTimer);this.idleTimer=null;
   for(const worker of this.all)worker.terminate();
   for(const job of [...this.jobs.values(),...this.queue])job.reject?.(cancelled());
   this.jobs.clear();this.queue=[];this.all=[];this.idle=[];this.replay=[];

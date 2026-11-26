@@ -366,3 +366,39 @@ out(steps);
     moves = result['moves']
     assert moves['hill'] == {'centre': [710, -695]} and moves['flood'] == {'point': [-590, -595]}
     assert moves['sea'] is None and moves['river'] == [[-899, 601], [901, 601]]
+
+
+def test_a_metropolis_sketch_keeps_its_sheet_but_not_a_copy_of_its_grid_or_half_a_million_fields():
+    # After a million-person city, Draw the ground first opened a 21.6 km sheet whose
+    # countryside was half a million fields in each tile worker: the page ran out of memory.
+    result = run(EDITOR + """
+const veg=await import('./web/cartovox-city-art-vegetation.js');
+const {flatField}=await import('./web/cartovox-city-terrain.js');
+const recipe={version:1,engine:'auto',seed:42,settlement:{name:'Vastholm',population:1000000}};
+const sk=editor.sketchCity(recipe);
+const m=sk.header.terrain;
+// The sheet is the room the city will need, and nothing drawn yet means no copies of it.
+const shared=sk.terrainFiles.height===sk.sketch.base.height;
+const half=-m.origin[0];
+const field=flatField({extent:[-half,-half,2*half,2*half],cellM:m.cell_m,heightM:0,water:[]});
+const open=veg.countryside(field,[],field.extent,42,[],'temperate',0,false);
+// A town's sheet is farmed as it always was, faded edges and all.
+const small=flatField({extent:[-1500,-1500,3000,3000],cellM:5,heightM:0,water:[]});
+const town=veg.countryside(small,[],small.extent,42,[],'temperate',0,false);
+out({cols:m.cols,rows:m.rows,cell:m.cell_m,shared,parcels:open.parcels.length,plots:open.plots.length,
+ townParcels:town.parcels.length,townFrayed:town.plots.filter(p=>p.frayed).length});
+""")
+    assert (result['cols'], result['rows'], result['cell']) == (2160, 2160, 10)
+    assert result['shared'] is True
+    assert result['parcels'] <= 1700 and result['plots'] < 20000, result
+    assert result['townParcels'] == 255 and result['townFrayed'] > 1000, result
+
+
+def test_a_metropolis_on_a_small_machine_is_asked_about_first():
+    result = run(EDITOR + """
+out({gb1m:+editor.pageMemoryGB(1e6).toFixed(2),gb2m:+editor.pageMemoryGB(2e6).toFixed(2),
+ small:editor.askBeforePlanning(1e6,2),roomy:editor.askBeforePlanning(1e6,8),unknown:editor.askBeforePlanning(2e6,undefined),
+ town:editor.askBeforePlanning(50000,0.5),edge:editor.askBeforePlanning(2e6,4)});
+""")
+    assert result == {'gb1m': 1.65, 'gb2m': 2.7, 'small': True, 'roomy': False, 'unknown': False,
+                      'town': False, 'edge': True}

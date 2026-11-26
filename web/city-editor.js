@@ -596,6 +596,23 @@ export async function widerGround(doc,people,{readSite,runner}){
  return ground;
 }
 
+/* ---- what a plan asks of the page ----------------------------------------- */
+
+/** The memory the window's page needs to plan and show a city of `people`, GB: measured
+    in Chromium, about 1.7 GB for a million and 2.7 GB for two million. */
+export function pageMemoryGB(people){
+ return .6+1.05*Math.max(0,Number(people)||0)/1e6;
+}
+/** Asked of the author before a plan of this many people or more on a small machine. */
+export const ASK_FROM_PEOPLE=200000;
+/** Whether to ask before planning `people` on a machine that reports `deviceGB` of
+    memory (navigator.deviceMemory; a machine that says nothing is never asked): when
+    the page would need more than half of it. */
+export function askBeforePlanning(people,deviceGB){
+ const gb=Number(deviceGB);
+ return gb>0&&people>=ASK_FROM_PEOPLE&&pageMemoryGB(people)>gb/2;
+}
+
 /* ---- the sketch: ground to draw on before the first plan ----------------- */
 
 /**
@@ -616,7 +633,11 @@ export function blankGround(population,elevation=0){
 /* The sketch's ground: its flat sheet with the author's terrain edits on it. */
 function sketchGround(doc){
  const base=doc.sketch.base,field=fieldFromDocument(base.meta,base.height,base.water);
- const edited=applyTerrainEdits(field,fullIntent(doc.header.intent).terrainEdits);
+ const edits=fullIntent(doc.header.intent).terrainEdits;
+ // Nothing drawn yet: the flat sheet itself, not three more copies of a grid that is
+ // millions of cells on a metropolis's sheet.
+ if(!edits.length)return {...doc,terrain:field,terrainFiles:{height:base.height,water:base.water},header:{...doc.header,terrain:base.meta}};
+ const edited=applyTerrainEdits(field,edits);
  const files=fieldToDocument(edited);
  return {...doc,terrain:edited,terrainFiles:{height:files.height,water:files.water},header:{...doc.header,terrain:files.meta}};
 }

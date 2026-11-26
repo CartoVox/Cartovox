@@ -120,3 +120,32 @@ out({changed:expected!==baseline,loaded:replies[1].result.svg===expected,
      defaultRestored:replies[3].result.svg===baseline});
 """)
     assert result == {'changed': True, 'loaded': True, 'defaultRestored': True}
+
+
+def test_trim_stops_idle_workers_and_the_next_job_starts_new_ones_with_the_document():
+    result = run(FAKE + """
+const pool=new WorkerPool('w.js',{size:3,name:'city'});
+await pool.broadcast('load',{doc:'A'});
+await Promise.all([pool.run('echo',1),pool.run('echo',2)]);
+const before=pool.all.length;
+const stopped=pool.trim();
+const after=pool.all.length;
+// A worker started after the trim is sent the document on record first.
+const again=await pool.run('echo',3);
+out({before,stopped,after,held:again.held,payload:again.payload,started,now:pool.all.length});
+""")
+    assert result == {'before': 3, 'stopped': 3, 'after': 0, 'held': {'doc': 'A'}, 'payload': 3,
+                      'started': 4, 'now': 1}
+
+
+def test_an_idle_pool_lets_its_workers_go_after_idle_ms():
+    result = run(FAKE + """
+const pool=new WorkerPool('w.js',{size:2,name:'city-engine',idleMs:30});
+await Promise.all([pool.run('echo',1),pool.run('echo',2)]);
+const busy=pool.all.length;
+await new Promise(resolve=>setTimeout(resolve,80));
+const idle=pool.all.length;
+const next=await pool.run('echo',3);
+out({busy,idle,next:next.payload,started});
+""")
+    assert result == {'busy': 2, 'idle': 0, 'next': 3, 'started': 3}

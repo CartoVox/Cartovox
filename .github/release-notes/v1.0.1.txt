@@ -120,6 +120,12 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   Inspector also lists everything you drew under "Ground you drew", so a small
   pond or land under a district can be picked from there. Works before and
   after the city is generated.
+- Drawing the ground first after planning a very large city no longer turns the
+  window dark. The blank sheet for a metropolis is now farmed in fewer, larger
+  fields, and the city builder lets go of the last plan's memory before drawing,
+  so the page uses about half the memory it did. On a computer with little
+  memory, the city builder asks before planning a city that may be too big for
+  it.
 
 ## Speed and memory
 

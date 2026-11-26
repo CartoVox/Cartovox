@@ -558,6 +558,7 @@
     "A city input carries a settlement recipe.": "A city input carries a settlement recipe.",
     "A city name is 1-80 characters.": "A city name is 1-80 characters.",
     "A city needs a name.": "A city needs a name.",
+    "A city of {people} people needs about {needed} GB of memory to plan and show, and this computer reports {memory} GB. The window may go dark partway through. Plan it anyway?": "A city of {people} people needs about {needed} GB of memory to plan and show, and this computer reports {memory} GB. The window may go dark partway through. Plan it anyway?",
     "A city plan lists its districts.": "A city plan lists its districts.",
     "A city site is an object or null.": "A city site is an object or null.",
     "A city site is an object.": "A city site is an object.",

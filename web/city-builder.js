@@ -30,7 +30,7 @@ import {decodeChunk,parseFeatureId,ringOf} from './cartovox-city-doc.js';
 import {CityView} from './city-view.js';
 import {CityHistory} from './city-history.js';
 import {CityEditor,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,populationFromSlider,sliderFromPopulation,
- fullIntent,cityStats,plannedDistrictStats,districtTypeLabel,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,sketchInput,namesTable,widerGround,
+ fullIntent,cityStats,plannedDistrictStats,districtTypeLabel,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,sketchInput,namesTable,widerGround,askBeforePlanning,pageMemoryGB,
  terrainEditAt,movedTerrainEdit,WATER_OPS} from './city-editor.js';
 import {CityOverlay} from './city-tools-overlay.js';
 import {createDistrictTool} from './city-tools-district.js';
@@ -147,7 +147,12 @@ if(state.worldId){
  rail.querySelector('.city-rail-layers').search=new URLSearchParams({world_id:state.worldId});
  rail.querySelector('.city-rail-grid').search=new URLSearchParams({world_id:state.worldId});
 }
-let engine=new WorkerPool(new URL('./city-worker.js',import.meta.url),{name:'city-engine'});
+/* The engine's workers are stopped once they have been idle a few seconds: each keeps
+   what its last plan left until its heap is collected, and a metropolis's left some
+   600 MB across them, enough with the tiles to run a small machine's page out of memory. */
+const ENGINE_IDLE_MS=4000;
+const newEngine=()=>new WorkerPool(new URL('./city-worker.js',import.meta.url),{name:'city-engine',idleMs:ENGINE_IDLE_MS});
+let engine=newEngine();
 const tiles=new WorkerPool(new URL('./city-tile-worker.js',import.meta.url),{name:'city-tiles',size:Math.max(1,Math.min(defaultPoolSize(),4))});
 const view=new CityView(node('city-view'),{pool:tiles,toolsHost:node('city-map-bar')});
 syncViewClearance=()=>{
@@ -678,12 +683,19 @@ async function generate(recipe,{site=null,terrain=null,sketch=null,notice=null}=
  await work(async()=>{
   const population=recipe.settlement.population;
   if(!Number.isInteger(population)||population<1||population>POPULATION_MAX){status(t('Choose a population from 1 to 2,000,000.'));return;}
+  // A metropolis on a machine with little memory can run the window's page out of it,
+  // and the window then goes dark: the author is told first and chooses.
+  const device=globalThis.navigator?.deviceMemory;
+  if(askBeforePlanning(population,device)&&!confirm(t('A city of {people} people needs about {needed} GB of memory to plan and show, and this computer reports {memory} GB. The window may go dark partway through. Plan it anyway?',
+   {people:number(population),needed:decimalText(pageMemoryGB(population).toFixed(1)),memory:decimalText(String(device))}))){status(t('Stopped.'));return;}
   status(t('Planning the city…'));
   const timer=setTimeout(()=>cancel(t('Planning took longer than two minutes, so it was stopped.')),DEADLINE_MS);
   try{
    const input=sketch?sketchInput(sketch,recipe):{version:1,recipe,name:recipe.settlement.name,site,terrain};
    const doc=await generateCity(input,{runner:poolRunner(engine),
     onProgress:({stage,done,total})=>{if(stage==='fill')status(t('Filling districts: {done} of {total}',{done,total}));}});
+   // What the plan left in the engine's workers goes before the tiles draw the city.
+   engine.trim();
    if(sketch?.header.author)doc.header.author=structuredClone(sketch.header.author);
    if(sketch)doc.names=sketch.names;
    state.timings=doc.report.timings_ms;state.storedBytes=null;
@@ -831,7 +843,7 @@ async function changeTongue(){
 
 function cancel(message){
  engine.terminate();
- engine=new WorkerPool(new URL('./city-worker.js',import.meta.url),{name:'city-engine'});
+ engine=newEngine();
  editor.runner=poolRunner(engine);
  status(message||t('Stopped.'));
 }

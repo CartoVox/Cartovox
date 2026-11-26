@@ -248,6 +248,10 @@ function smoothNoise(salt,u,v){
 
 /* A parcel's side round a city; a village's are smaller, in step with its own size. */
 const CELL_MAX=220,CELL_MIN=120;
+/** The most parcels a sheet with no town on it yet (a sketch drawn before the first plan)
+    is farmed in: its farmland runs to the sheet's edges, so past this its parcels grow
+    with the sheet instead of growing in number. */
+export const OPEN_SHEET_PARCELS=1500;
 /** A field this far into its fade (0 to 1) has no hedge, wood or furrows of its own. */
 export const FADED=.4;
 /* How far out into the farmland (countryside()'s t, its fade rising from 0 at 0.5 to 1 at
@@ -592,7 +596,14 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
  // Farms string out along a high road: narrowly round a village, broadly round a city.
  const band=600-200*roomy;
  // A narrow band of farmland is a few parcels deep, not one parcel a side.
- const CELL=Math.round(Math.max(CELL_MIN,Math.min(CELL_MAX,80+R*.4,reach/3)));
+ const parcel=Math.round(Math.max(CELL_MIN,Math.min(CELL_MAX,80+R*.4,reach/3)));
+ // On a sheet with no town yet the farmland runs to every edge, fading in and out on the
+ // noise alone. A metropolis's sheet, over 20 km across, was half a million fields and
+ // faded pieces in each tile worker, enough to run the page out of memory: past
+ // OPEN_SHEET_PARCELS parcels they widen to keep their number a town's, and are farmed
+ // whole, with no fading edge to fray towards.
+ const open=!(area>0)&&ew*eh>OPEN_SHEET_PARCELS*parcel*parcel;
+ const CELL=open?Math.ceil(Math.sqrt(ew*eh/OPEN_SHEET_PARCELS)):parcel;
  // The farmland's edge wanders in and out by up to about a half: lobes the size of a
  // farm, bays and a ragged fringe, on smooth noise turned off the sheet's axes.
  const lobe=Math.max(150,.7*reach),bay=Math.max(60,.25*reach),frill=Math.max(30,.1*reach);
@@ -661,7 +672,7 @@ export function countryside(field,footprint,extent,seed,roads=[],farming='temper
   // high road: a street village lies along its road, and its fields strung out along it
   // ran off both ends of the sheet.
   const short=roomy>=1&&edgeOf(x,y)<80&&!clearing?1:0;
-  let t=Math.max(d/(reach*along*fray(x,y)),sheet,short)+steep;
+  let t=open?steep:Math.max(d/(reach*along*fray(x,y)),sheet,short)+steep;
   // An assart's fields are farmed ground out in the woods.
   for(const a of assarts){const g=Math.hypot(x-a.at[0],y-a.at[1])/(a.r*fray(y,x));if(g<1)t=Math.min(t,.55+.4*g+steep);}
   found={d,t};
