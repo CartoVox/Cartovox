@@ -96,7 +96,11 @@ def test_ordinary_copies_captions_svg_pixels_match_exact_baseline(world,tmp_path
     paths=json.loads(subprocess.run(['node','-e',script,str(pinned/'render-lettering.js'),json.dumps(values),json.dumps(CATALOG)],cwd=ROOT,capture_output=True,text=True,check=True).stdout)
     records=[caption(text='Ordinary title'),caption(text='Curved title',curve=100,angle=-15,spacing=.1)]+[caption(text=f'Ordinary path {i}',path=path) for i,path in enumerate(paths)]
     appearance={'page_labels':records};assert old.clean_captions(records)==map_lettering.clean_captions(records)
-    before=old.svg_document(appearance,512,256);after=map_lettering.svg_document(appearance,512,256);assert before==after
+    before=old.svg_document(appearance,512,256);after=map_lettering.svg_document(appearance,512,256)
+    # Your fonts (f2e7cfd1e) embeds imported faces, and the sheet's note says so; nothing else may move.
+    note=('Fonts must be available in the receiving editor; PNG layers',
+          'Imported fonts are embedded as subsets; built-in faces must be available in the receiving editor. PNG layers')
+    assert before.count(note[0])==1 and before.replace(*note)==after
     plan=rs.plan(world,resolution=512,layers=['captions'],appearance=appearance)
     window=rs._Window(None,plan,rs.tile_grid(512,512)[0],None)
     pixels=map_lettering.render(window,{});np.testing.assert_array_equal(old.render(window,{}),pixels)
