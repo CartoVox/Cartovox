@@ -132,7 +132,8 @@
       const orders = { SVO: t('Subject, verb, object'), SOV: t('Subject, object, verb'), VSO: t('Verb, subject, object') };
       const words = (body.words || []).map(row => `<li><span>${esc(row.english)}</span> <strong data-i18n-ignore>${esc(row.word)}</strong>${row.name ? ` <small>${esc(t('a name, kept as written'))}</small>` : row.root ? ` <small>${esc(t('the tongue’s own root'))}</small>` : ` <small>${esc(t('invented'))}</small>`}</li>`).join('');
       const svg = `${base}/figure?${query}&kind=line`;
-      result.innerHTML = `<p class="tongue-say-line" data-i18n-ignore><strong>${esc(body.line)}</strong></p>
+      const speaker = globalThis.CartoVoxTongueVoice?.buttonHtml?.({ text: body.line, tongue }) || '';
+      result.innerHTML = `<p class="tongue-say-line"><strong data-i18n-ignore>${esc(body.line)}</strong>${speaker ? ` ${speaker}` : ''}</p>
         <p class="side-note">${esc(t('Said: {sound}', { sound: body.say }))}</p>
         <p class="side-note">${esc(t('Word order: {order}', { order: orders[body.word_order] || body.word_order }))}${body.order_chosen ? '' : ` ${esc(t('(drawn from the tongue; an author’s tongue can choose it beside its grammar notes)'))}`}${body.ordered ? '' : ` ${esc(t('No verb was found, so the English order is kept.'))}`}</p>
         <ul class="tongue-say-words">${words}</ul>
@@ -260,6 +261,26 @@
                       canInsertFigure = false, openAll = false, canAddCharacter = false, canRoll = false } = {}) {
     const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c])));
 
+    /* A speaker that says a name aloud in its tongue (web/tongue-voice.js);
+       '' before that file has loaded or when there is nothing to say. */
+    const voiceHtml = options => globalThis.CartoVoxTongueVoice?.buttonHtml?.(options) || '';
+    /* The tongue a tongue's own page speaks. */
+    const pageTongue = dossier => (dossier?.kind === 'tongues' ? (dossier.tongue_figures || [])[0]?.tongue || '' : '');
+    /* The dossier's name said aloud: a tongue's page in the tongue, a
+       character in the tongue their page names (or their realm's), any
+       other named thing by the pronunciation its name record holds. */
+    function nameVoiceHtml(dossier) {
+      if (!dossier?.name) return '';
+      if (dossier.kind === 'tongues') return voiceHtml({ text: dossier.name, tongue: pageTongue(dossier) });
+      if (dossier.kind === 'characters') {
+        const naming = dossier.naming || {};
+        return voiceHtml({ text: dossier.name, tongue: naming.tongue || naming.culture_tongue || '', realm: naming.realm || '' });
+      }
+      const say = dossier.pronunciation || {};
+      if (!say.ipa && !say.language) return '';
+      return voiceHtml({ text: dossier.name, tongue: say.language || '', ipa: say.ipa || '' });
+    }
+
     function badgeHtml(status, statuses) {
       const word = STATUS_BADGES[status] && t(STATUS_BADGES[status]);
       if (!word) return '';
@@ -267,9 +288,11 @@
       return ` <span class="ms-badge ms-badge-${esc(status)}" title="${esc(title)}">${esc(word)}</span>`;
     }
 
-    function factsHtml(facts, statuses) {
+    /* ``tongue``, for a phrasebook, puts a speaker beside each phrase. */
+    function factsHtml(facts, statuses, tongue = '') {
       if (!facts?.length) return '';
-      return `<dl class="ms-facts">${facts.map(fact => `<div class="ms-fact"><dt>${esc(fact.label)}</dt><dd>${esc(factValue(fact))}${badgeHtml(fact.status, statuses)}${fact.note ? `<small>${esc(fact.note)}</small>` : ''}</dd></div>`).join('')}</dl>`;
+      const voice = fact => (tongue && typeof fact.value === 'string' ? ` ${voiceHtml({ text: fact.value, tongue })}` : '');
+      return `<dl class="ms-facts">${facts.map(fact => `<div class="ms-fact"><dt>${esc(fact.label)}</dt><dd>${esc(factValue(fact))}${voice(fact)}${badgeHtml(fact.status, statuses)}${fact.note ? `<small>${esc(fact.note)}</small>` : ''}</dd></div>`).join('')}</dl>`;
     }
 
     function itemsHtml(items, statuses) {
@@ -307,11 +330,12 @@
       return `<details class="ms-section" data-ms-section="structured" open><summary>${esc(heading)}${badgeHtml('authored', { authored: t('Written by you') })}</summary>${body}</details>`;
     }
 
-    function sectionHtml(section, statuses, open) {
+    function sectionHtml(section, statuses, open, tongue = '') {
       if (!section) return '';
       const paragraphs = (section.paragraphs || []).map(text =>
         `<p>${section.id === 'lore-text' ? inlineLinksHtml(text) : esc(text)}</p>`).join('');
-      return `<details class="ms-section" data-ms-section="${esc(section.id)}"${open ? ' open' : ''}><summary>${esc(section.title)}${section.status ? badgeHtml(section.status, statuses) : ''}</summary>${paragraphs}${factsHtml(section.facts, statuses)}${itemsHtml(section.items, statuses)}</details>`;
+      const said = section.id === 'phrasebook' ? tongue : '';
+      return `<details class="ms-section" data-ms-section="${esc(section.id)}"${open ? ' open' : ''}><summary>${esc(section.title)}${section.status ? badgeHtml(section.status, statuses) : ''}</summary>${paragraphs}${factsHtml(section.facts, statuses, said)}${itemsHtml(section.items, statuses)}</details>`;
     }
 
     function seasonsHtml(seasons) {
@@ -512,7 +536,7 @@
       const rows = dossier.person_names || [];
       if (!rows.length) return '';
       const tongue = dossier.tongue_label || dossier.name || '';
-      const item = (row, pronouns = '') => `<li><b>${esc(row.name)}</b> <small>${esc(row.say || '')}${row.meaning ? ` · “${esc(row.meaning)}”` : ''}</small>${canAddCharacter ? ` <button type="button" class="btn btn-ghost btn-sm" data-add-character="${esc(row.name)}" data-character-tongue="${esc(tongue)}"${pronouns ? ` data-character-pronouns="${esc(pronouns)}"` : ''} data-i18n="Add as character">Add as character</button>` : ''}</li>`;
+      const item = (row, pronouns = '') => `<li><b>${esc(row.name)}</b>${voiceHtml({ text: row.name, tongue: pageTongue(dossier) })} <small>${esc(row.say || '')}${row.meaning ? ` · “${esc(row.meaning)}”` : ''}</small>${canAddCharacter ? ` <button type="button" class="btn btn-ghost btn-sm" data-add-character="${esc(row.name)}" data-character-tongue="${esc(tongue)}"${pronouns ? ` data-character-pronouns="${esc(pronouns)}"` : ''} data-i18n="Add as character">Add as character</button>` : ''}</li>`;
       return `<details class="ms-section" data-ms-section="person-names" open><summary>${esc(t('Names for a character'))} <small>${esc(t('in {tongue}', { tongue }))}</small></summary><ul class="ms-person-names">${rows.map(row => item(row)).join('')}</ul>${namesByFormHtml(dossier.person_names_by_form, item)}<p class="ms-note">${esc(canAddCharacter ? t('Given names this tongue would give, from its own roots. Add one and it has a character page whose tongue is this one.') : t('Given names this tongue would give, from its own roots.'))}</p></details>`;
     }
 
@@ -577,7 +601,7 @@
           continue;
         }
         if (section.id !== sections[0]?.id && !placed) place();
-        parts.push(sectionHtml(section, statuses, openIds.has(section.id)));
+        parts.push(sectionHtml(section, statuses, openIds.has(section.id), pageTongue(dossier)));
       }
       place();
       parts.push(structuredHtml(dossier.structured));
@@ -638,13 +662,14 @@
         `<button type="button" data-gazetteer-group="${esc(id)}" class="${id === active ? 'active' : ''}" aria-pressed="${id === active ? 'true' : 'false'}">${esc(t(label))}</button>`).join('');
     }
 
-    function headerHtml(dossier, { arms: withArms = true } = {}) {
+    function headerHtml(dossier, { arms: withArms = true, voice = true } = {}) {
       dossier = sayAll(dossier);
       const say = dossier.pronunciation || {};
       const bits = [];
       if (dossier.subtitle) bits.push(dossier.subtitle);
       if (say.say) bits.push(say.gloss ? t('said {say}, “{gloss}”', { say: say.say, gloss: say.gloss }) : t('said {say}', { say: say.say }));
-      const title = `<span class="manuscript-side-kind">${esc(dossier.kind_label || t('Entry'))}</span><h3>${esc(dossier.name)}</h3>${bits.length ? `<p class="manuscript-side-subtitle">${esc(bits.join(' · '))}</p>` : ''}`;
+      const speaker = voice ? nameVoiceHtml(dossier) : '';
+      const title = `<span class="manuscript-side-kind">${esc(dossier.kind_label || t('Entry'))}</span><h3>${esc(dossier.name)}${speaker ? ` ${speaker}` : ''}</h3>${bits.length ? `<p class="manuscript-side-subtitle">${esc(bits.join(' · '))}</p>` : ''}`;
       /* A realm's arms stand beside its name, as a wiki's infobox shows a
          flag; the Figures section below keeps them to insert. */
       const arms = withArms ? (dossier.figures || []).find(row => row.kind === 'arms') : null;
@@ -762,7 +787,7 @@
     }
 
     return { dossierHtml, quickStartHtml, resultsHtml, groupsHtml, headerHtml, badgeHtml,
-             infoboxHtml, crumbsHtml, pagerHtml, kindsHtml, alphabetHtml, historyHtml };
+             infoboxHtml, crumbsHtml, pagerHtml, kindsHtml, alphabetHtml, historyHtml, nameVoiceHtml };
   }
 
   /* A–Z pages above this many entries are a list, not a book: the print
@@ -1895,7 +1920,7 @@
             if (dossier) preview.dossiers.set(id, dossier);
           }
           if (dossier) {
-            pages[at] = `<article class="gazetteer-article compendium-print-page"><header>${draw.headerHtml(dossier, { arms: false })}</header>${articleBodyHtml(draw, dossier).html}</article>`;
+            pages[at] = `<article class="gazetteer-article compendium-print-page"><header>${draw.headerHtml(dossier, { arms: false, voice: false })}</header>${articleBodyHtml(draw, dossier).html}</article>`;
           }
           done += 1;
           if (button) button.textContent = t('Reading {done} of {count}…', { done, count: rows.length });

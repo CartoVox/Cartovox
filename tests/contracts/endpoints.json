@@ -743,6 +743,7 @@
     "GET /api/worlds/{world_id}/tongues/font": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/tongues/say": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/tongues/studio": {"service": "world.manager", "side_effect": "read-only"},
+    "GET /api/worlds/{world_id}/tongues/voice": {"service": "world.manager", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/town-plans": {"service": "world.town_plans", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/town-plans/drawing": {"service": "world.town_plans", "side_effect": "read-only"},
     "GET /api/worlds/{world_id}/town-services": {"service": "world.manager", "side_effect": "read-only"},

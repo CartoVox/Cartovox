@@ -291,6 +291,7 @@ PEOPLE_READS = frozenset({
     "arms", "flags", "coinage", "relations-graph",
     # The Naming studio and the Lexicon's tools.
     "names/by-meaning", "name-forge", "name-forge/file", "tongues/figure", "tongues/say",
+    "tongues/voice",
 })
 
 #: The natural regions and the author's own peoples a flat world opens

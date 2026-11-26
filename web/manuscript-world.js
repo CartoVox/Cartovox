@@ -308,7 +308,10 @@
         if (dossier?.subtitle) bits.push(dossier.subtitle);
         if (say.say) bits.push(`said ${say.say}${say.gloss ? `, “${say.gloss}”` : ''}`);
         subtitle.textContent = bits.join(' · ');
-        subtitle.classList?.toggle?.('hidden', !bits.length);
+        // The name said aloud in its tongue (web/tongue-voice.js).
+        const speaker = dossier ? (dossierRenderers()?.nameVoiceHtml?.(dossier) || '') : '';
+        if (speaker) subtitle.insertAdjacentHTML?.('beforeend', ` ${speaker}`);
+        subtitle.classList?.toggle?.('hidden', !bits.length && !speaker);
       }
       const open = el(ids.sideOpen);
       if (open) open.disabled = Boolean((page.missing && !dossier) || page.loading || page.failed);

@@ -205,6 +205,23 @@ def get_tongue_say(_world_id: str, world_dir: str, query: Query,
         return JsonResponse({"error": error_text(exc)}, 400)
 
 
+def get_tongue_voice(_world_id: str, world_dir: str, query: Query,
+                     _params: Mapping[str, str]) -> JsonResponse:
+    """A name or a line as a tongue says it, planned for the browser's
+    speech synthesiser (world/tongue_voice.py): its IPA, its stressed
+    syllables and every sound with its length, formants and pitch. The
+    tongue is ``tongue`` (a key or a label) or the one ``realm`` speaks;
+    ``ipa`` is a pronunciation already written, said as it is."""
+    from world.tongue_voice import world_plan
+
+    text = query_value(query, "text", "") or ""
+    candidates = [query_value(query, "tongue", "") or "", query_value(query, "realm", "") or ""]
+    try:
+        return JsonResponse(world_plan(world_dir, text, candidates, query_value(query, "ipa", "") or ""))
+    except (OSError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 def get_tongue_studio(_world_id: str, world_dir: str, query: Query,
                       _params: Mapping[str, str]) -> JsonResponse:
     """A tongue's script and grammar studio (world/tongue_studio.py): its

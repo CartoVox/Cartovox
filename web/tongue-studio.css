@@ -79,4 +79,16 @@
   .tongue-editor-canvas { max-width: 280px; }
 }
 
+
+/* A name said aloud (web/tongue-voice.js): a small speaker beside the name
+   in a dossier, a phrase in the phrasebook and a line said in the tongue. */
+.tongue-voice-btn { display: inline-grid; place-items: center; vertical-align: middle;
+  width: var(--control-h-sm); height: var(--control-h-sm); margin-inline-start: var(--space-1); padding: 0;
+  border: 1px solid transparent; border-radius: var(--r); background: transparent; color: var(--ink-3);
+  cursor: pointer; font: inherit; }
+.tongue-voice-btn:hover { background: var(--bg-hover); border-color: var(--line-strong); color: var(--ink); }
+.tongue-voice-btn.is-speaking { color: var(--accent); border-color: var(--accent); }
+.tongue-voice-btn[aria-busy="true"] { cursor: progress; opacity: .6; }
+@media print { .tongue-voice-btn { display: none; } }
+
 }
