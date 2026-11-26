@@ -733,7 +733,8 @@ def _slug(name: str) -> str:
 def filename(name: str, kind: str) -> str:
     """A download name a file system and a tabletop will both accept."""
     ending = {"atlas": "atlas-collection.zip", "dd2vtt": "dd2vtt", "foundry_zip": "foundry.zip",
-              "floors_zip": "floors.zip"}.get(kind, "json")
+              "floors_zip": "floors.zip", "fgu": "fgu.mod", "owlbear": "owlbear.zip",
+              "roll20": "roll20.zip"}.get(kind, "json")
     return f"{_slug(name)}.{ending}"
 
 

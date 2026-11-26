@@ -507,9 +507,9 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                                   filename, foundry_bundle, foundry_scene, plan, universal_vtt)
 
     kind = str(body.get("format") or "dd2vtt")
-    if kind not in {"dd2vtt", "foundry", "atlas", "plan"}:
+    if kind not in {"dd2vtt", "foundry", "atlas", "plan", "fgu", "owlbear", "roll20"}:
         return JsonResponse(
-            error_body(Text("Choose Universal VTT, Foundry or Atlas VTT")), 400)
+            error_body(Text("Choose Universal VTT, Foundry, Atlas VTT, Fantasy Grounds Unity, Owlbear Rodeo or Roll20")), 400)
     geojson = body.get("geojson")
     grid = body.get("grid") or DEFAULT_GRID
     pixels = body.get("pixels_per_grid") or DEFAULT_PIXELS_PER_GRID
@@ -678,6 +678,25 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                                      pixels_per_grid=int(pixels),
                                      image_png=image)
             mime = "application/json"
+        elif kind in ("fgu", "owlbear", "roll20"):
+            from world.vtt_exporters import fgu_module, owlbear_pack, roll20_pack
+            if not image:
+                raise ValueError(Text("Supply the map image as a PNG data URL"))
+            fdoc = foundry_scene(geojson, name=name, grid=grid, pixels_per_grid=int(pixels))
+            walls = fdoc.get("walls") or []
+            lights = fdoc.get("lights") or []
+            pins = body.get("pins") or []
+            terrain = body.get("terrain") or []
+            if kind == "fgu":
+                document = fgu_module(image, name=name, grid_px=int(pixels), walls=walls,
+                                      terrain=terrain, lights=lights, pins=pins)
+            elif kind == "owlbear":
+                document = owlbear_pack(image, name=name, grid_px=int(pixels), walls=walls,
+                                        terrain=terrain, lights=lights, pins=pins)
+            else:
+                document = roll20_pack(image, name=name, grid_px=int(pixels), walls=walls,
+                                       terrain=terrain, lights=lights, pins=pins)
+            mime = "application/zip"
         else:
             document = foundry_scene(geojson, name=name, grid=grid,
                                      pixels_per_grid=int(pixels))
@@ -687,8 +706,8 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
     except (TypeError, ValueError, KeyError) as exc:
         return JsonResponse(error_body(exc), 400)
 
-    data = document if kind in ('atlas', 'foundry_zip', 'floors_zip') else json.dumps(document, ensure_ascii=False, allow_nan=False).encode()
-    if kind in ('atlas', 'foundry_zip', 'floors_zip'):
+    data = document if kind in ('atlas', 'foundry_zip', 'floors_zip', 'fgu', 'owlbear', 'roll20') else json.dumps(document, ensure_ascii=False, allow_nan=False).encode()
+    if kind in ('atlas', 'foundry_zip', 'floors_zip', 'fgu', 'owlbear', 'roll20'):
         mime = 'application/zip'
     return JsonResponse({
         "name": filename(name, kind),

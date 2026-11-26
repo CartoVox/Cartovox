@@ -167,7 +167,7 @@
     ['kml', 'application/vnd.google-earth.kml+xml'], ['gpx', 'application/gpx+xml'],
     ['gpkg', 'application/geopackage+sqlite3'], ['mbtiles', 'application/x-sqlite3'],
     ['stl', 'model/stl'], ['glb', 'model/gltf-binary'], ['obj', 'model/obj'],
-    ['npz', null], ['dd2vtt', null], ['mp4', 'video/mp4'], ['webm', 'video/webm'],
+    ['npz', null], ['dd2vtt', null], ['mod', null], ['mp4', 'video/mp4'], ['webm', 'video/webm'],
   ].map(row => Object.freeze(row)));
   const TYPE_ALIASES = Object.freeze({
     'application/x-zip-compressed': 'application/zip', 'application/x-zip': 'application/zip',

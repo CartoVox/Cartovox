@@ -72,6 +72,8 @@ FILE_TYPES = (
     ("npz", None),
     # A Universal VTT map is JSON under a name of its own (world/vtt_export.py).
     ("dd2vtt", None),
+    # A Fantasy Grounds Unity module is a ZIP archive under .mod (world/vtt_exporters.py).
+    ("mod", None),
     ("mp4", "video/mp4"),
     ("webm", "video/webm"),
 )

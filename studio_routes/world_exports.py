@@ -1445,6 +1445,43 @@ def get_full_wrap_cover(_world_id: str, world_dir: str, query: Query,
         return BinaryResponse(res["bytes"], res["content_type"], cache_control="no-store")
     except (OSError, ValueError, TypeError, KeyError) as error:
         return JsonResponse(error_body(error), 400)
+def get_fgu_module(_world_id: str, world_dir: str, _query: Query,
+                   _params: Mapping[str, str]) -> RouteResponse:
+    """Export a Fantasy Grounds Unity .mod archive with story pins and map."""
+    from world.vtt_exporters import export_world_vtt
+    try:
+        res = export_world_vtt(world_dir, "fgu")
+        return BinaryResponse(res["bytes"], res["content_type"], cache_control="no-store")
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 409)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+def get_owlbear_pack(_world_id: str, world_dir: str, _query: Query,
+                     _params: Mapping[str, str]) -> RouteResponse:
+    """Export an Owlbear Rodeo 2.0 scene + fog JSON pack (.zip)."""
+    from world.vtt_exporters import export_world_vtt
+    try:
+        res = export_world_vtt(world_dir, "owlbear")
+        return BinaryResponse(res["bytes"], res["content_type"], cache_control="no-store")
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 409)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+def get_roll20_pack(_world_id: str, world_dir: str, _query: Query,
+                    _params: Mapping[str, str]) -> RouteResponse:
+    """Export a Roll20 dynamic-lighting wall script + 70px grid-aligned WebP pack (.zip)."""
+    from world.vtt_exporters import export_world_vtt
+    try:
+        res = export_world_vtt(world_dir, "roll20")
+        return BinaryResponse(res["bytes"], res["content_type"], cache_control="no-store")
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 409)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        return JsonResponse(error_body(exc), 400)
 
 
 WORLD_EXPORT_ROUTES = (
@@ -1452,6 +1489,9 @@ WORLD_EXPORT_ROUTES = (
     _world_route('/api/worlds/{world_id}/export/vtt-map', 'export/vtt-map', get_vtt_map),
     _world_route('/api/worlds/{world_id}/export/roll-table', 'export/roll-table', get_roll_table),
     _world_route('/api/worlds/{world_id}/export/foundry-module', 'export/foundry-module', get_foundry_module),
+    _world_route('/api/worlds/{world_id}/export/fgu-module', 'export/fgu-module', get_fgu_module),
+    _world_route('/api/worlds/{world_id}/export/owlbear-pack', 'export/owlbear-pack', get_owlbear_pack),
+    _world_route('/api/worlds/{world_id}/export/roll20-pack', 'export/roll20-pack', get_roll20_pack),
     _world_route("/api/worlds/{world_id}/export/stl", r"export/(?P<kind>stl)", get_mesh),
     _world_route("/api/worlds/{world_id}/export/obj", r"export/(?P<kind>obj)", get_mesh),
     _world_route("/api/worlds/{world_id}/export/glb", r"export/(?P<kind>glb)", get_mesh),
