@@ -109,6 +109,50 @@ def test_a_make_section_names_its_workspace(palette):
     assert not any(label.startswith(' · ') for label in labels)
 
 
+def test_menus_and_studios_are_indexed_from_the_page(palette):
+    """UI audit 4.3: a tool added to the World Tools menu, the Compendium's
+    list or a workspace's btn-open- button is found by its own caption with
+    no registration; Essentials-hidden, hidden and disabled ones are not."""
+    palette.evaluate('''() => {
+      document.body.insertAdjacentHTML('beforeend', `
+        <div id="app"></div>
+        <details id="map-tools-menu"><div role="group" aria-labelledby="g-art">
+          <p id="g-art">Artwork</p>
+          <button id="btn-new-lab" class="world-task-action" aria-label="Disaster lab">Disaster lab</button>
+          <button id="btn-deep-lab" class="world-task-action" data-depth="advanced">Deep lab</button>
+          <button id="btn-off-lab" class="world-task-action" disabled>Off lab</button>
+          <button id="btn-gone-lab" class="world-task-action hidden">Gone lab</button>
+        </div></details>
+        <nav id="codex-category-list"><div class="codex-nav-group" aria-labelledby="g-ref">
+          <span id="g-ref">World reference</span>
+          <a href="#" class="codex-nav-link" data-view="gazetteer">Gazetteer</a>
+          <button id="btn-open-dynasty" class="codex-authoring-link">Dynasty &amp; succession</button>
+        </div></nav>
+        <section id="tab-chronicle" class="tab-view">
+          <button id="btn-open-multitrack-timeline">Multi-track timeline</button>
+          <button id="campaign-war-open" aria-controls="campaign-war"><span>War animator</span></button>
+        </section>`);
+    }''')
+    rows = palette.evaluate('''AtlasCommand.instance.catalogue()
+      .map(row => [row.id, row.group, row.label, row.hint || ''])''')
+    found = {row[2]: row for row in rows}
+    assert found['Disaster lab'][:2] == ['menu:btn-new-lab', 'Map tool']
+    assert found['Disaster lab'][3].endswith('Artwork')
+    assert found['Gazetteer'][1] == 'Compendium'
+    assert found['Dynasty & succession'][0] == 'compendium:btn-open-dynasty'
+    assert found['Multi-track timeline'][:2] == ['open:btn-open-multitrack-timeline', 'Studio']
+    assert found['War animator'][0] == 'open:campaign-war-open'
+    assert 'Deep lab' in found
+    assert 'Off lab' not in found and 'Gone lab' not in found
+    # Essentials hides a specialist tool from the palette too.
+    palette.evaluate("document.getElementById('app').dataset.surface = 'essentials'")
+    labels = palette.evaluate('AtlasCommand.instance.catalogue().map(row => row.label)')
+    assert 'Deep lab' not in labels and 'Disaster lab' in labels
+    # The planet's rings, its second star and the central meridian are named.
+    assert {'Rings', 'Second star', 'Central meridian', 'Centre on ocean', 'Magic system',
+            'Pantheon', 'Faction org chart'} <= set(labels)
+
+
 def test_the_shortcut_sheet_is_a_closable_grouped_dialog(palette):
     palette.keyboard.press('Escape')
     palette.locator('#rail-search').focus()

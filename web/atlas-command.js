@@ -67,7 +67,7 @@
   const MAP_TOOLS = Object.freeze([
     ['btn-toggle-planet', 'Planet globe', 'p'],
     ['btn-focus-map', 'Fullscreen', 'f', 'focus map'],
-    ['btn-map-measure', 'Measure distance', 'm'],
+    ['btn-map-measure', 'Measure distance', 'm', 'profile cutaway block viewshed cross-section'],
     ['btn-lore-overlay', 'Landmarks and routes', 'l'],
     ['btn-deposits', 'Deposits: metals, gems, minerals, oil and gas', 'o'],
     ['btn-climate-explain', 'Explain climate here', 'c'],
@@ -75,7 +75,8 @@
     ['btn-climate-lab', 'Climate Lab', 'k'],
     ['btn-weather-year', 'Weather year', 'y'],
     ['btn-day-night', 'Sky & planet', null,
-      'day and night daylight sunrise sunset twilight terminator polar day polar night midnight sun sky eclipses stars'],
+      'day and night daylight sunrise sunset twilight terminator polar day polar night midnight sun sky eclipses stars '
+      + 'orrery planets second sun rings night sky'],
     ['btn-director-audit', 'Tectonics audit', 't'],
     ['btn-erosion-lab', 'Erosion Lab', 'e'],
     ['btn-coast-lab', 'Coast Lab: what the sea did to the coasts', null,
@@ -84,7 +85,7 @@
       'disaster cataclysm volcano supervolcano eruption ash volcanic winter asteroid meteor impact crater earthquake quake megathrust tsunami flood sea level rise'],
     ['btn-report-map', 'Report this map', null],
     ['btn-open-sculptor', 'Sculpt terrain', 's'],
-    ['btn-open-render', 'Render Studio', 'n', 'edit artwork oblique relief colours colors layered export'],
+    ['btn-open-render', 'Render Studio', 'n', 'edit artwork oblique relief colours colors layered export psd photoshop your fonts'],
     ['btn-toggle-map-library', 'Map library', 'b'],
     ['btn-toggle-world-panel', 'World details panel', 'w'],
     ['btn-export-dropdown', 'Export menu', 'x'],
@@ -468,7 +469,8 @@
        (command-actions.js), each made from these helpers. */
     function listed(name) {
       return lists()?.[name]?.({ doc, win, go, after, click, advanced, revealBrief, showCheat, showMessages,
-        uiText, plainCaption, g, WORKSPACES, TAB_LABELS, TAB_OF_SECTION }) || [];
+        uiText, plainCaption, g, WORKSPACES, TAB_LABELS, TAB_OF_SECTION,
+        MAP_TOOL_IDS: MAP_TOOLS.map(row => row[0]) }) || [];
     }
 
     /* A command is shown in the reader's language and found by its words
@@ -491,7 +493,8 @@
       return [
         ...sectionCommands(), ...listed('actionCommands'), ...listed('preferenceCommands'),
         ...worldCommands(), ...mapViewCommands(), ...placeCommands(), ...toolCommands(),
-        ...featureCommands(), ...listed('exportCommands'), ...untriedCommands(),
+        ...featureCommands(), ...listed('menuCommands'), ...listed('extraCommands'),
+        ...listed('exportCommands'), ...untriedCommands(),
         ...listed('controlCommands'), ...listed('manualCommands'),
       ].map(said);
     }

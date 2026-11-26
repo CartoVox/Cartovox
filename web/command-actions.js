@@ -208,8 +208,10 @@
       { id: 'set:accessibility', group: 'Settings', label: 'Accessibility', run: settingsTab('accessibility') },
       { id: 'set:workspace', group: 'Settings', label: 'Workspace & layout', run: settingsTab('workspace') },
       { id: 'set:creation', group: 'Settings', label: 'Creation defaults', run: settingsTab('creation') },
+      { id: 'set:performance', group: 'Settings', label: 'Performance', run: settingsTab('performance') },
       { id: 'set:data', group: 'Settings', label: 'Data & privacy', run: settingsTab('data') },
       { id: 'set:updates', group: 'Settings', label: 'Updates & support', run: settingsTab('updates') },
+      { id: 'set:releases', group: 'Settings', label: 'Release notes', run: settingsTab('release') },
       { id: 'go:library', group: 'Go to', label: 'Library · World Library', run: () => go('archive') },
     ];
   }
@@ -326,7 +328,164 @@
         add(item, title, formats);
       }
     });
+    // A continent or region map's own Export items (continent-maps.js),
+    // Explore in 3D among them, while one is open.
+    if (doc.body?.classList.contains('continent-map-open')) {
+      doc.querySelectorAll('#continent-export-items [data-continent-export]').forEach(button => {
+        const kind = button.dataset.continentExport;
+        const title = plainCaption(button);
+        if (kind === 'world' || button.hidden || !title) return;
+        out.push({
+          id: `export:continent-${kind}`, group: 'Export', label: title,
+          hint: [uiText('Export this map')].join(' · '),
+          keywords: `export download save ${title}`, needsWorld: true,
+          // The menu listens on itself, so the item's own click is enough.
+          run: () => { go('studio'); after(() => button.click(), 80); },
+        });
+      });
+    }
     return out;
+  }
+
+  /* The World map's Tools menu, the Compendium's sections and studios, and
+     every studio or sheet a workspace opens with a `btn-open-…` button (or
+     an `…-open` button that names the panel it opens), read from the page
+     as it is when the palette opens: a tool added to any of them is found
+     by its own caption with no change here (UI audit 4.3). A control the
+     Essentials depth hides, a hidden one or a disabled one is not offered;
+     the Tools menu's tools that MAP_TOOLS already names keep their key. */
+  function menuCommands(context) {
+    const { doc, go, after, click, g, uiText, plainCaption, WORKSPACES, TAB_LABELS, TAB_OF_SECTION,
+      MAP_TOOL_IDS = [] } = context;
+    const essentials = doc.getElementById('app')?.dataset.surface === 'essentials';
+    const known = new Set(MAP_TOOL_IDS);
+    const out = [];
+    const offered = control => Boolean(control.id) && !known.has(control.id)
+      && !control.disabled && control.getAttribute('aria-disabled') !== 'true'
+      && !control.classList.contains('hidden') && !control.closest('[hidden]')
+      && !(essentials && control.closest('[data-depth="advanced"]'));
+    const purpose = control => control.getAttribute('data-key-base') || control.getAttribute('data-tip')
+      || control.getAttribute('title') || '';
+    // A control's own name: its accessible name, else its first words.
+    const nameOf = control => (control.getAttribute('aria-label')
+      || plainCaption(control.querySelector(':scope > span, :scope > strong') || control)).trim();
+    const heading = group => {
+      const id = group?.getAttribute('aria-labelledby');
+      const title = id ? doc.getElementById(id) : null;
+      return title ? plainCaption(title) : '';
+    };
+    const add = (control, row) => {
+      known.add(control.id);
+      out.push({ purpose: purpose(control), feature: true, ...row });
+    };
+
+    doc.querySelectorAll('#map-tools-menu .world-task-action[id]').forEach(button => {
+      if (!offered(button)) return;
+      const label = nameOf(button);
+      if (!label) return;
+      add(button, {
+        id: `menu:${button.id}`, group: 'Map tool', label,
+        hint: [uiText('World · Map'), uiText('Tools'), heading(button.closest('[role="group"]'))]
+          .filter(Boolean).join(' · '),
+        needsWorld: true,
+        run: () => { go('studio'); after(() => click(button.id), 80); },
+      });
+    });
+
+    doc.querySelectorAll('#codex-category-list :is(.codex-nav-link[data-view], .codex-authoring-link[id])')
+      .forEach(link => {
+        if (link.closest('[hidden]') || (essentials && link.closest('[data-depth="advanced"]'))) return;
+        const label = plainCaption(link);
+        if (!label) return;
+        const key = link.id || `view:${link.dataset.view}`;
+        if (known.has(key)) return;
+        known.add(key);
+        out.push({
+          id: `compendium:${key}`, group: 'Compendium', label,
+          hint: [uiText('Write'), uiText('Compendium'), heading(link.closest('.codex-nav-group'))]
+            .filter(Boolean).join(' · '),
+          purpose: purpose(link), feature: true, needsWorld: true,
+          run: () => {
+            go('dossier');
+            after(() => {
+              const now = link.id ? doc.getElementById(link.id)
+                : doc.querySelector(`#codex-category-list .codex-nav-link[data-view="${link.dataset.view}"]`);
+              now?.click();
+            }, 80);
+          },
+        });
+      });
+
+    doc.querySelectorAll('.tab-view :is(button[id^="btn-open-"], button[id$="-open"][aria-controls])')
+      .forEach(button => {
+        if (!offered(button) || button.closest('#map-tools-menu, #export-dropdown-menu, #codex-category-list')) return;
+        const section = button.closest('.tab-view');
+        const tab = section ? TAB_OF_SECTION[section.id] : null;
+        const label = nameOf(button);
+        // A long caption is a card, not a studio's name.
+        if (!tab || !label || label.length > 48) return;
+        const workspace = WORKSPACES[doc.querySelector(`.tab-btn[data-tab="${tab}"]`)?.dataset.workspace] || '';
+        add(button, {
+          id: `open:${button.id}`, group: 'Studio', label,
+          hint: [workspace, TAB_LABELS[tab] || tab].filter(Boolean).map(part => uiText(part)).join(' · '),
+          run: () => {
+            go(tab);
+            after(() => {
+              g('revealControl')?.(button.id);
+              click(button.id);
+            }, 80);
+          },
+        });
+      });
+    return out;
+  }
+
+  /* What none of those menus holds: the lore editor's structured pages,
+     which its catalogue draws only while open, the planet's rings and
+     second star in Create, and the map's central meridian in Map
+     appearance. */
+  function extraCommands(context) {
+    const { doc, go, after, click, advanced, uiText } = context;
+    const lorePage = (kind, label, id, keywords) => ({
+      id: `lore:${kind}`, group: 'Studio', label,
+      hint: [uiText('Write'), uiText('Compendium'), uiText('Your lore')].join(' · '),
+      keywords, feature: true, needsWorld: true,
+      run: () => {
+        go('dossier');
+        after(() => {
+          doc.querySelector('#codex-category-list .codex-nav-link[data-view="lore"]')?.click();
+          after(() => click(id), 160);
+        }, 80);
+      },
+    });
+    const meridian = (id, label, keywords, act) => ({
+      id: `view:${id}`, group: 'Map tool', label,
+      hint: [uiText('World · Map'), uiText('Map appearance')].join(' · '),
+      keywords, feature: true, needsWorld: true,
+      run: () => {
+        go('studio');
+        after(() => {
+          const menu = doc.getElementById('map-view-menu');
+          if (menu && !menu.open) menu.open = true;
+          after(() => act(doc.getElementById(id)), 60);
+        }, 80);
+      },
+    });
+    return [
+      lorePage('magic_system', 'Magic system', 'lore-structured-magic', 'magic rules costs sources practitioners'),
+      lorePage('pantheon', 'Pantheon', 'lore-structured-pantheon', 'gods deities pantheon tree faith'),
+      lorePage('faction_chart', 'Faction org chart', 'lore-structured-faction', 'faction organisation organization chart guild order'),
+      { id: 'planet:rings', group: 'Control', label: 'Rings', hint: [uiText('Create'), uiText('Planet')].join(' · '),
+        keywords: 'planetary rings ring shadow ringed planet', feature: true,
+        run: () => advanced({ setting: 'rings_enabled' }) },
+      { id: 'planet:second-star', group: 'Control', label: 'Second star', hint: [uiText('Create'), uiText('Planet')].join(' · '),
+        keywords: 'two suns binary stars double star companion star twin suns', feature: true,
+        run: () => advanced({ setting: 'star_system' }) },
+      meridian('map-meridian-range', 'Central meridian', 'meridian turn the world wrap cut seam longitude',
+        control => control?.focus?.()),
+      meridian('map-meridian-ocean', 'Centre on ocean', 'center on ocean meridian seam keep continent whole',
+        control => control?.click?.()),
+    ];
   }
 
   /* Every labelled control in the workspaces, reached by revealing it. */
@@ -382,5 +541,5 @@
   }
 
   return { PREFERENCE_CHOICES, actionCommands, preferenceCommands, manualCommands, controlCommands,
-    exportCommands };
+    exportCommands, menuCommands, extraCommands };
 }));
