@@ -6539,8 +6539,12 @@
                       <option value="4">4x</option>
                     </select>
                   </label>
-                  <span id="map-detail-status" class="map-detail-status hidden"
-                        role="status" aria-live="polite"></span>
+                  <!-- The status keeps its line while it is empty, so nothing below it moves
+                       when "Visible map sharp" comes and goes under the pointer. -->
+                  <div id="map-detail-status-line" class="map-detail-status-line">
+                    <span id="map-detail-status" class="map-detail-status hidden"
+                          role="status" aria-live="polite"></span>
+                  </div>
                   <!-- Finer ground over the view once its cells show as blocks (map-sharpen.js). -->
                   <label class="map-detail-control map-sharpen-control" for="map-sharpen-zoom"
                          title="Zoomed in past the saved cells, finer ground is laid over the view by itself: a generated continent or region map's where one holds it, otherwise re-simulated like a detail preview. The saved world stays unchanged." data-i18n-attrs="title">

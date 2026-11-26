@@ -172,6 +172,12 @@
 #app #tab-studio .map-dock-popover .map-style-swatches { display: none; }
 #app #tab-studio .map-dock-popover .map-style-note { font-size: var(--text-xs); line-height: 1.5; }
 #app #tab-studio .map-dock-popover #map-detail-status { max-width: none; white-space: normal; }
+/* One line is held for the detail status even while it is empty: it comes and goes
+   as the map sharpens ("Visible map sharp" leaves 1.6 s later), and every control
+   below it moved a line under the pointer. A longer message still wraps whole. */
+#app #tab-studio .map-dock-popover .map-detail-status-line {
+  min-height: 1.25em; font-size: var(--text-2xs); line-height: 1.25;
+}
 #app #tab-studio .map-dock-tool-list { grid-template-columns: repeat(2, minmax(0, 1fr)); width: 350px; padding: var(--space-2); gap: var(--space-1); }
 #app #tab-studio .map-dock-tool-list .hud-action {
   justify-content: flex-start; width: auto; height: auto; min-height: 40px;

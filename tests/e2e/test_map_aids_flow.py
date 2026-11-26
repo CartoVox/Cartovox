@@ -186,6 +186,37 @@ def test_lettering_aid_is_compact_and_preserves_map_choices(atlas_page, tmp_path
     assert overlay.evaluate("el=>el.classList.contains('is-fixed-lettering') && !el.classList.contains('hide-text') && !el.classList.contains('hide-symbols')")
 
 
+POPOVER_TOPS = """() => [...document.querySelectorAll(
+  '#map-view-menu > .map-dock-popover > :not(#map-detail-status-line)')]
+  .filter(el => el.getClientRects().length)
+  .map(el => [el.id || el.className, Math.round(el.getBoundingClientRect().top * 2) / 2])"""
+
+
+def test_the_detail_status_coming_and_going_moves_no_control(atlas_page):
+    """"Visible map sharp" shows once the opened map sharpens and leaves 1.6 s
+    later (map-detail.js hideStatusSoon). Every control below it used to rise
+    a line as it left, so a click aimed at one landed on the next. Its line
+    is now held while it is empty."""
+    app = atlas_page
+    page = app.page
+    app.open_fixture_world()
+    page.locator('#map-view-menu > summary').click()
+    page.wait_for_function(
+        "!state.mapDetailPending && !state.mapDetailStatusTimer"
+        " && document.getElementById('map-detail-status').classList.contains('hidden')")
+    empty = page.evaluate(POPOVER_TOPS)
+    page.evaluate("mapDetailDomain.setStatus('Visible map sharp')")
+    expect(page.locator('#map-detail-status')).to_be_visible()
+    shown = page.evaluate(POPOVER_TOPS)
+    page.evaluate("mapDetailDomain.setStatus('')")
+    expect(page.locator('#map-detail-status')).to_be_hidden()
+    assert shown == empty == page.evaluate(POPOVER_TOPS), (empty, shown)
+    # The line sits under the Detail choice it reports on, whole.
+    line = page.locator('#map-detail-status-line').bounding_box()
+    detail = page.locator('#map-detail-control').bounding_box()
+    assert line['y'] >= detail['y'] + detail['height'] - 0.5 and line['height'] >= 10, (line, detail)
+
+
 def test_the_time_strip_is_not_covered_by_the_dock_or_the_readings(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
