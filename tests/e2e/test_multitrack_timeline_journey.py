@@ -1,0 +1,44 @@
+"""Browser journey for B11 Multi-track timeline (swimlanes, zoom scales, causal links, alerts)."""
+
+from __future__ import annotations
+
+import pytest
+from playwright.sync_api import expect
+
+pytestmark = pytest.mark.e2e
+
+
+def test_multitrack_timeline_opens_zooms_and_toggles_swimlanes(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace("write", "chronicle")
+
+    trigger = page.locator("#btn-open-multitrack-timeline")
+    group = trigger.locator("xpath=ancestor::details[1]")
+    if group.count() and group.get_attribute("open") is None:
+        group.locator(":scope > summary").click()
+    trigger.click()
+
+    dialog = page.locator("#multitrack-timeline-dialog")
+    expect(dialog).to_be_visible()
+
+    # All 5 swimlane toggles appear once loaded.
+    for lane_id in ("realms", "wars", "characters", "faiths", "chapters"):
+        expect(page.locator(f'input[data-mt-lane-toggle="{lane_id}"]')).to_be_visible(timeout=15_000)
+
+    # SVG timeline renders swimlanes and responds to scale changes (millennia -> days) and zoom.
+    svg = page.locator("#mt-svg")
+    expect(svg).to_be_visible()
+    page.locator("#mt-scale").select_option("millennia")
+    expect(svg).to_contain_text("Realms")
+    page.locator("#mt-scale").select_option("days")
+    page.locator("#mt-zoom-in").click()
+    expect(svg.locator(".mt-axis-label").first).to_contain_text("d")
+
+    # Toggling a swimlane off removes it from the rendered SVG.
+    page.locator('input[data-mt-lane-toggle="faiths"]').uncheck()
+    expect(svg).not_to_contain_text("Faiths")
+
+    # Close cleanly.
+    page.locator("#mt-close").click()
+    expect(dialog).not_to_be_visible()

@@ -11733,6 +11733,37 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
   .dynasty-layout { grid-template-columns: minmax(0, 1fr); }
   .dynasty-canvas-wrap { height: 300px; }
 }
+/* Multi-track horizontal timeline (web/multitrack-timeline.js). */
+.mt-dialog {
+  width: min(1120px, 95vw); max-height: 92vh; padding: var(--space-4);
+  border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  background: var(--bg-panel); color: var(--ink);
+}
+.mt-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; }
+.mt-toolbar label { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs); color: var(--ink-2); }
+.mt-lane-toggles { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-2); }
+.mt-lane-toggle { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-xs); color: var(--ink-2); }
+.mt-canvas {
+  border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunken);
+  overflow: auto; max-height: 420px;
+}
+.mt-svg { width: 100%; min-width: 720px; height: auto; display: block; }
+.mt-grid-line, .mt-lane-sep { stroke: var(--line); stroke-width: 1; }
+.mt-lane-bg { fill: var(--bg-sunken); }
+.mt-lane-bg.is-alt { fill: var(--bg-panel); }
+.mt-axis-label, .mt-lane-label { fill: var(--ink-2); font-size: var(--text-xs); }
+.mt-lane-label { font-weight: 600; }
+.mt-item rect { fill: var(--bg-raised); stroke: var(--accent); stroke-width: 1.4; }
+.mt-item.is-flagged rect { stroke: var(--danger); stroke-width: 2; }
+.mt-item text { fill: var(--ink); font-size: var(--text-2xs); }
+.mt-causal-arrow { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-dasharray: 4 2; }
+.mt-arrow-head { fill: var(--accent); }
+.mt-lower { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--space-3); margin-top: var(--space-3); }
+.mt-card { padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-raised); }
+.mt-card h4 { margin: 0 0 var(--space-2); font-size: var(--text-xs); color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
+.mt-link-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--space-2); }
+.mt-issues { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.mt-issue-btn { text-align: left; white-space: normal; color: var(--danger); }
 .ms-chip small { color: var(--ink-3); font-size: var(--text-2xs); }
 .ms-neigh { list-style: none; margin: 0 10px var(--space-2); padding: 0; display: grid; gap: 6px; }
 .ms-neigh li { display: grid; gap: 2px; }

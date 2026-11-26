@@ -264,6 +264,17 @@ def _world_route(pattern: str, suffix: str,
     )
 
 
+def get_multitrack_timeline(_world_id: str, world_dir: str,
+                            _params: Mapping[str, str],
+                            _query: Mapping[str, str]) -> JsonResponse:
+    """Unified multi-track timeline across realms, wars, characters, faiths and chapters."""
+    from world.multitrack_timeline import build as build_multitrack_timeline
+    try:
+        return JsonResponse(build_multitrack_timeline(world_dir))
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/rebuild-drafts", "rebuild-drafts", get_rebuild_drafts),
     _world_route('/api/worlds/{world_id}/campaigns/invite', 'campaigns/invite', get_campaign_invite),
@@ -568,6 +579,7 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/relations-graph/file", "relations-graph/file", get_relations_graph_file),
     _world_route("/api/worlds/{world_id}/family-tree/gedcom", "family-tree/gedcom", get_family_gedcom),
     _world_route("/api/worlds/{world_id}/dynasty", "dynasty", get_dynasty),
+    _world_route("/api/worlds/{world_id}/multitrack-timeline", "multitrack-timeline", get_multitrack_timeline),
     _world_route("/api/worlds/{world_id}/travel/reach/file", "travel/reach/file", get_travel_reach_file),
     _world_route("/api/worlds/{world_id}/travel/reach", "travel/reach", get_travel_reach),
     _world_route("/api/worlds/{world_id}/travel/news", "travel/news", get_travel_news),

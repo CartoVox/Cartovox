@@ -88,6 +88,7 @@ AUTHORITATIVE_FILES = (
     # The game master's hex key (world/hex_key.py) and bestiary (world/bestiary.py).
     "hex_keys.json",
     "dynasties.json",
+    "timeline_links.json",
     "bestiary.json",
     "world_hotspots.json",
     "map_measurements.json",

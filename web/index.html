@@ -7826,6 +7826,8 @@
                 <label id="chronicle-calendar-year-field" hidden data-i18n="Calendar year">Calendar year <input id="chronicle-calendar-year" type="number" step="1" value="0"></label>
                 <button type="button" id="chronicle-calendars" class="btn btn-ghost btn-sm"
                         title="Rename each culture's months, weekdays, era and festivals" data-i18n="Design calendars" data-i18n-attrs="title">Design calendars</button>
+                <button type="button" id="btn-open-multitrack-timeline" class="btn btn-ghost btn-sm"
+                        data-i18n="Multi-track timeline">Multi-track timeline</button>
               </div>
               <div id="chronicle-date-content"></div>
             </details>
@@ -11467,6 +11469,47 @@
       <button type="submit" class="btn btn-primary" id="world-bible-download" data-i18n="Download World Bible">Download World Bible</button>
     </form>
   </dialog>
+  <dialog id="multitrack-timeline-dialog" class="mt-dialog" aria-labelledby="mt-title">
+    <header class="panel-title-row">
+      <h3 id="mt-title" data-i18n="Multi-track timeline">Multi-track timeline</h3>
+      <button type="button" class="icon-btn" id="mt-close" data-panel-close aria-label="Close multi-track timeline" data-i18n-attrs="aria-label">&times;</button>
+    </header>
+    <div class="mt-toolbar">
+      <label><span data-i18n="Scale">Scale</span>
+        <select id="mt-scale">
+          <option value="millennia" data-i18n="Millennia">Millennia</option>
+          <option value="centuries" data-i18n="Centuries">Centuries</option>
+          <option value="decades" selected data-i18n="Decades">Decades</option>
+          <option value="years" data-i18n="Years">Years</option>
+          <option value="months" data-i18n="Months">Months</option>
+          <option value="days" data-i18n="Days">Days</option>
+        </select>
+      </label>
+      <button type="button" class="btn btn-ghost btn-sm" id="mt-zoom-in" data-i18n="Zoom in">Zoom in</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="mt-zoom-out" data-i18n="Zoom out">Zoom out</button>
+      <button type="button" class="btn btn-ghost btn-sm" id="mt-zoom-fit" data-i18n="Fit timeline">Fit timeline</button>
+    </div>
+    <div id="mt-lane-toggles" class="mt-lane-toggles" role="group" aria-label="Swimlanes" data-i18n-attrs="aria-label"></div>
+    <div id="mt-canvas" class="mt-canvas">
+      <svg id="mt-svg" class="mt-svg" role="img" aria-label="Multi-track horizontal timeline" data-i18n-attrs="aria-label"></svg>
+    </div>
+    <div class="mt-lower">
+      <section class="mt-card">
+        <h4 data-i18n="Causal link arrows">Causal link arrows</h4>
+        <div class="mt-link-form">
+          <select id="mt-link-source" aria-label="Cause event" data-i18n-attrs="aria-label"></select>
+          <select id="mt-link-target" aria-label="Effect event" data-i18n-attrs="aria-label"></select>
+          <input id="mt-link-label" type="text" maxlength="80" placeholder="caused" aria-label="Link label" data-i18n-attrs="aria-label placeholder">
+          <button type="button" class="btn btn-ghost btn-sm" id="mt-add-link" data-i18n="Add causal link">Add causal link</button>
+        </div>
+      </section>
+      <section class="mt-card">
+        <h4 data-i18n="Impossibility checks">Impossibility checks</h4>
+        <ul id="mt-impossibilities" class="mt-issues"></ul>
+      </section>
+    </div>
+    <p id="mt-status" class="side-note" role="status" aria-live="polite"></p>
+  </dialog>
   <dialog id="world-website-dialog" class="terrain-foundation-dialog" aria-labelledby="world-website-title">
     <header class="panel-title-row">
       <h3 id="world-website-title" data-i18n="World website">World website</h3>
@@ -11969,6 +12012,7 @@
   <script src="lore-writing-tools.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lore-starters.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lore-structured.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="multitrack-timeline.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="world-website.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="dynasty-studio.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lore-catalog.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

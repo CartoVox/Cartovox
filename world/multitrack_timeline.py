@@ -1,0 +1,524 @@
+"""Multi-track horizontal timeline unifying Chronicle lifelines and Manuscript timelines.
+
+Provides five swimlanes (realms, wars, characters, faiths, book chapters),
+character age annotations, causal link arrows, zoom scales from millennia
+down to days, and impossibility checks (travel-cost overlap for a person in
+two far-apart places too close in time, and scenes dated before a settlement
+was founded).
+"""
+from __future__ import annotations
+
+import math
+import os
+import re
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+from . import gazetteer as gz
+from .manifest import atomic_write_json, read_json
+from .map_documents import synchronized
+
+LINKS_FILE = "timeline_links.json"
+SWIMLANES: Tuple[Tuple[str, str], ...] = (
+    ("realms", "Realms"),
+    ("wars", "Wars"),
+    ("characters", "Characters"),
+    ("faiths", "Faiths"),
+    ("chapters", "Book chapters"),
+)
+SCALES: Tuple[Tuple[str, str, float], ...] = (
+    ("millennia", "Millennia", 2000.0),
+    ("centuries", "Centuries", 200.0),
+    ("decades", "Decades", 20.0),
+    ("years", "Years", 2.0),
+    ("months", "Months", 0.25),
+    ("days", "Days", 0.04),
+)
+MAX_LINKS = 300
+_YEAR_RE = re.compile(r"(?<!\d)(-?\d{1,6})(?!\d)")
+_FOUNDED_RE = re.compile(r"\b(?:found(?:ed|ing)?|establish(?:ed)?|built|settled)\b", re.I)
+
+
+def _parse_year(value: Any) -> Optional[float]:
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)) and math.isfinite(float(value)):
+        return float(value)
+    m = _YEAR_RE.search(str(value))
+    return float(int(m.group(1))) if m else None
+
+
+def _clean_text(value: Any, limit: int = 160) -> str:
+    return " ".join(str(value or "").replace("\r", " ").split())[:limit]
+
+
+def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float, radius_km: float = 6371.0) -> float:
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlam = math.radians(lon2 - lon1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlam / 2) ** 2
+    return 2.0 * radius_km * math.asin(min(1.0, math.sqrt(max(0.0, a))))
+
+
+def _travel_days(world_dir: str, a_entry: Mapping[str, Any], b_entry: Mapping[str, Any],
+                 radius_km: float) -> Tuple[float, float]:
+    """Return (distance_km, required_travel_days) using Travel's solver or great-circle fallback."""
+    lat1, lon1 = a_entry.get("lat"), a_entry.get("lon")
+    lat2, lon2 = b_entry.get("lat"), b_entry.get("lon")
+    if None in (lat1, lon1, lat2, lon2):
+        return 0.0, 0.0
+    lat1, lon1, lat2, lon2 = float(lat1), float(lon1), float(lat2), float(lon2)
+    dist = _haversine_km(lat1, lon1, lat2, lon2, radius_km)
+    if dist < 1.0:
+        return dist, 0.0
+    # Prefer the world's real travel-cost solver when ground data is available.
+    try:
+        from .travel import RoutingContext, solve_travel_route
+        ctx = RoutingContext.from_world_dir(world_dir)
+        route = solve_travel_route(ctx, (lat1, lon1), (lat2, lon2), mode="horse")
+        if route and route.get("travel_days") is not None:
+            return round(float(route.get("distance_km") or dist), 1), round(float(route["travel_days"]), 2)
+    except Exception:  # noqa: BLE001
+        pass
+    # Conservative fast-messenger speed fallback (60 km/day on horse / road).
+    return round(dist, 1), round(dist / 60.0, 2)
+
+
+def _settlement_foundings(world_dir: str, chronicle: Mapping[str, Any], lore: Mapping[str, Any]) -> Dict[str, Tuple[str, float]]:
+    """Map lowercased settlement/place name -> (display_name, founded_year)."""
+    found: Dict[str, Tuple[str, float]] = {}
+
+    def record(name: str, yr: Optional[float]) -> None:
+        clean = _clean_text(name, 120)
+        if not clean or yr is None:
+            return
+        key = clean.casefold()
+        if key not in found or yr < found[key][1]:
+            found[key] = (clean, yr)
+
+    # 1. Lore settlements with explicit founded year
+    for row in lore.get("settlements") or ():
+        if isinstance(row, Mapping):
+            yr = _parse_year(row.get("founded") or row.get("founded_year") or row.get("year"))
+            record(str(row.get("name") or ""), yr)
+
+    # 2. Chronicle settlement events
+    for era in chronicle.get("eras") or ():
+        if not isinstance(era, Mapping):
+            continue
+        era_yr = _parse_year(era.get("start_year") if era.get("start_year") is not None else era.get("year"))
+        for ev in era.get("events") or ():
+            if not isinstance(ev, Mapping):
+                continue
+            ev_yr = _parse_year(ev.get("year") if ev.get("year") is not None else ev.get("date"))
+            if ev_yr is None:
+                ev_yr = era_yr
+            ev_type = str(ev.get("type") or "").lower()
+            title = str(ev.get("title") or ev.get("event") or "")
+            if ev_type == "settlement" or _FOUNDED_RE.search(title):
+                place_name = str(ev.get("place_name") or ev.get("settlement") or "").strip()
+                if not place_name:
+                    m = re.search(r"\b(?:founding|founded|found|built|settled)\s+(?:of\s+)?([A-Z][\w'’\- ]{1,40})", title)
+                    if m:
+                        place_name = m.group(1).strip(" .,:;")
+                if place_name:
+                    record(place_name, ev_yr)
+                for participant in ev.get("participants") or ():
+                    if isinstance(participant, str) and ev_type == "settlement":
+                        record(participant, ev_yr)
+
+    # 3. Author lore entries with Founded infobox field
+    try:
+        from .lore_scope import catalog as lore_catalog
+        for entry in lore_catalog(world_dir).get("entries") or ():
+            fields = entry.get("fields") or {}
+            yr = _parse_year(fields.get("Founded") or fields.get("founded"))
+            if yr is not None:
+                record(str(entry.get("title") or ""), yr)
+    except Exception:  # noqa: BLE001
+        pass
+
+    return found
+
+
+def _load_saved_links(world_dir: str) -> List[Dict[str, str]]:
+    raw = read_json(os.path.join(world_dir, LINKS_FILE), None)
+    if not isinstance(raw, Mapping) or not isinstance(raw.get("links"), list):
+        return []
+    out = []
+    for row in raw["links"][:MAX_LINKS]:
+        if not isinstance(row, Mapping):
+            continue
+        src = _clean_text(row.get("source"), 120)
+        dst = _clean_text(row.get("target"), 120)
+        if src and dst and src != dst:
+            out.append({
+                "id": _clean_text(row.get("id"), 80) or f"link:{src}->{dst}",
+                "source": src,
+                "target": dst,
+                "label": _clean_text(row.get("label"), 80) or "caused",
+            })
+    return out
+
+
+def build(world_dir: str) -> Dict[str, Any]:
+    """Build the unified multi-track timeline, causal links, and impossibility checks."""
+    from .manuscript import books as ms_books, characters as ms_chars, scenes as ms_scenes
+
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    year_days = float(config.get("year_length_days") or 365.0)
+    if year_days <= 0:
+        year_days = 365.0
+    radius_km = float(config.get("radius_km") or 6371.0)
+    lore = read_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
+    chronicle = read_json(os.path.join(world_dir, "historical_map.json"), {}) or {}
+
+    try:
+        entries = gz.build_gazetteer_index(world_dir, write_cache=False).get("entries") or []
+    except Exception:  # noqa: BLE001
+        entries = []
+    entry_by_id = {str(e["id"]): e for e in entries if e.get("id")}
+    entry_by_name = {str(e["name"]).casefold(): e for e in entries if e.get("name")}
+    # Also index lore settlements directly so coordinates are available even before gazetteer caching.
+    for row in lore.get("settlements") or ():
+        if not isinstance(row, Mapping):
+            continue
+        name = _clean_text(row.get("name"), 120)
+        if not name or row.get("lat") is None or row.get("lon") is None:
+            continue
+        sid = str(row.get("id") or f"settlement:{name.casefold()}")
+        fallback = {"id": sid, "name": name, "lat": float(row["lat"]), "lon": float(row["lon"])}
+        entry_by_id.setdefault(sid, fallback)
+        entry_by_name.setdefault(name.casefold(), fallback)
+
+    items: List[Dict[str, Any]] = []
+    links: List[Dict[str, str]] = []
+    seen_links: set = set()
+
+    def add_link(src: str, dst: str, label: str = "caused") -> None:
+        if not src or not dst or src == dst:
+            return
+        key = (src, dst, label.casefold())
+        if key in seen_links:
+            return
+        seen_links.add(key)
+        links.append({"id": f"link:{src}->{dst}", "source": src, "target": dst, "label": label})
+
+    # 1. Characters swimlane (lifelines + birth/death lookup for ages)
+    chars = ms_chars.list_characters(world_dir)
+    char_births: Dict[str, Tuple[str, Optional[float], Optional[float]]] = {}
+    for row in chars:
+        fields = row.get("fields") or {}
+        born = _parse_year(fields.get("born"))
+        died = _parse_year(fields.get("died"))
+        name = str(row.get("name") or row["id"])
+        char_births[name.casefold()] = (name, born, died)
+        for alias in row.get("aliases") or ():
+            char_births[str(alias).casefold()] = (name, born, died)
+        if born is not None:
+            end = died if died is not None and died >= born else born + 60.0
+            age_note = f"Age {int(died - born)}" if died is not None and died >= born else f"b. {int(born)}"
+            items.append({
+                "id": f"char:{row['id']}",
+                "lane": "characters",
+                "title": name,
+                "start_year": born,
+                "end_year": end,
+                "subtitle": age_note,
+                "detail": str(fields.get("role") or fields.get("house") or ""),
+                "character": name,
+                "born_year": born,
+                "died_year": died,
+            })
+
+    # 2. Chronicle eras & events -> realms / wars / faiths swimlanes
+    chronicle_event_ids: Dict[str, str] = {}
+    for e_idx, era in enumerate(chronicle.get("eras") or (), 1):
+        if not isinstance(era, Mapping):
+            continue
+        era_title = _clean_text(era.get("title") or era.get("name") or f"Era {e_idx}", 120)
+        era_start = _parse_year(era.get("start_year") if era.get("start_year") is not None else era.get("year"))
+        era_end = _parse_year(era.get("end_year"))
+        if era_start is not None:
+            items.append({
+                "id": f"era:{era.get('id') or e_idx}",
+                "lane": "realms",
+                "title": era_title,
+                "start_year": era_start,
+                "end_year": era_end if era_end is not None and era_end >= era_start else era_start + 10.0,
+                "subtitle": "Era",
+                "detail": _clean_text(era.get("summary"), 200),
+            })
+        for ev_idx, ev in enumerate(era.get("events") or (), 1):
+            if not isinstance(ev, Mapping):
+                continue
+            yr = _parse_year(ev.get("year") if ev.get("year") is not None else ev.get("date"))
+            if yr is None:
+                yr = era_start
+            if yr is None:
+                continue
+            ev_end = _parse_year(ev.get("end_year"))
+            ev_type = str(ev.get("type") or "other").lower()
+            title = _clean_text(ev.get("title") or ev.get("event") or f"Event {ev_idx}", 120)
+            ev_id = f"ev:{ev.get('id') or f'{e_idx}-{ev_idx}'}"
+            chronicle_event_ids[str(ev.get("id") or "")] = ev_id
+            chronicle_event_ids[title.casefold()] = ev_id
+            if ev_type in ("war", "disaster", "migration"):
+                lane = "wars"
+            elif ev_type in ("faith", "religion") or "faith" in title.casefold() or "schism" in title.casefold():
+                lane = "faiths"
+            else:
+                lane = "realms"
+            items.append({
+                "id": ev_id,
+                "lane": lane,
+                "title": title,
+                "start_year": yr,
+                "end_year": ev_end if ev_end is not None and ev_end >= yr else yr,
+                "subtitle": era_title,
+                "detail": _clean_text(ev.get("description") or ev.get("summary"), 200),
+                "caused_by": ev.get("caused_by") or "",
+            })
+
+    # Wire built-in causal links from Chronicle events
+    for item in list(items):
+        cb = str(item.pop("caused_by", "") or "").strip()
+        if cb:
+            src_id = chronicle_event_ids.get(cb) or chronicle_event_ids.get(cb.casefold())
+            if src_id:
+                add_link(src_id, item["id"], "led to")
+
+    # World lore timeline events & faiths
+    for t_idx, era in enumerate(lore.get("timeline") or (), 1):
+        if not isinstance(era, Mapping):
+            continue
+        era_name = _clean_text(era.get("era") or f"Age {t_idx}", 100)
+        for ev_idx, ev in enumerate(era.get("events") or (), 1):
+            if not isinstance(ev, Mapping):
+                continue
+            yr = _parse_year(ev.get("year"))
+            title = _clean_text(ev.get("event") or ev.get("title"), 120)
+            if yr is None or not title:
+                continue
+            low = title.casefold()
+            lane = "wars" if any(w in low for w in ("war", "battle", "siege", "invasion", "rebellion")) else (
+                "faiths" if any(w in low for w in ("faith", "church", "temple", "cult", "schism", "prophet")) else "realms"
+            )
+            items.append({
+                "id": f"lore-ev:{t_idx}-{ev_idx}",
+                "lane": lane,
+                "title": title,
+                "start_year": yr,
+                "end_year": yr,
+                "subtitle": era_name,
+                "detail": _clean_text(ev.get("result") or ev.get("cause"), 200),
+            })
+
+    # Realms & faiths baseline markers if dated in lore_scope / lore
+    for idx, rel in enumerate(lore.get("religions") or (), 1):
+        if not isinstance(rel, Mapping):
+            continue
+        yr = _parse_year(rel.get("founded") or rel.get("year"))
+        name = _clean_text(rel.get("name"), 120)
+        if yr is not None and name and not name.startswith("Faith question"):
+            items.append({
+                "id": f"faith:{rel.get('id') or idx}",
+                "lane": "faiths",
+                "title": name,
+                "start_year": yr,
+                "end_year": yr + 50.0,
+                "subtitle": "Faith",
+                "detail": _clean_text(rel.get("summary") or rel.get("doctrine"), 200),
+            })
+
+    # 3. Book chapters & dated scenes swimlane + character appearances for impossibility checks
+    appearances_by_char: Dict[str, List[Dict[str, Any]]] = {}
+    dated_scenes: List[Dict[str, Any]] = []
+    try:
+        book_list = ms_books.list_manuscript(world_dir).get("books") or []
+    except Exception:  # noqa: BLE001
+        book_list = []
+
+    for b_row in book_list:
+        bid = b_row.get("id")
+        if not bid:
+            continue
+        book_title = _clean_text(b_row.get("title") or bid, 100)
+        for ch_idx, ch in enumerate(b_row.get("chapters") or (), 1):
+            ch_title = _clean_text(ch.get("title") or f"Chapter {ch_idx}", 100)
+            ch_file = ch.get("file") or ""
+            scene_rows = ch.get("scenes") or []
+            for s_idx, scene in enumerate(scene_rows, 1):
+                if not isinstance(scene, Mapping):
+                    continue
+                yr = _parse_year(scene.get("year"))
+                day = scene.get("day")
+                day_num = float(day) if isinstance(day, (int, float)) and math.isfinite(float(day)) else None
+                if yr is None:
+                    continue
+                frac_year = yr + ((day_num - 1.0) / year_days if day_num is not None else 0.0)
+                pov = _clean_text(scene.get("pov"), 80)
+                loc_id = str(scene.get("location_id") or "").strip()
+                loc_entry = entry_by_id.get(loc_id) or entry_by_name.get(_clean_text(scene.get("location") or scene.get("place"), 100).casefold())
+                loc_name = str(loc_entry["name"]) if loc_entry else _clean_text(scene.get("location") or scene.get("place") or loc_id, 100)
+
+                age_text = ""
+                age_val = None
+                born_year = None
+                died_year = None
+                if pov and pov.casefold() in char_births:
+                    canon_name, born_year, died_year = char_births[pov.casefold()]
+                    if born_year is not None:
+                        age_val = int(math.floor(frac_year - born_year))
+                        age_text = f"{canon_name}, age {age_val}"
+
+                sid = f"scene:{bid}:{ch_file}:{scene.get('id') or s_idx}"
+                date_label = f"Year {int(yr)}" + (f", day {int(day_num)}" if day_num is not None else "")
+                subtitle_bits = [book_title, date_label, loc_name, age_text]
+                item = {
+                    "id": sid,
+                    "lane": "chapters",
+                    "title": f"{ch_title}" + (f" · {scene.get('title')}" if scene.get("title") else ""),
+                    "start_year": round(frac_year, 5),
+                    "end_year": round(frac_year + (1.0 / year_days), 5),
+                    "year": yr,
+                    "day": day_num,
+                    "subtitle": " · ".join(b for b in subtitle_bits if b),
+                    "detail": _clean_text(scene.get("summary") or scene.get("notes"), 200),
+                    "pov": pov,
+                    "character_age": age_val,
+                    "location": loc_name,
+                    "location_id": loc_id,
+                }
+                items.append(item)
+                dated_scenes.append({
+                    **item,
+                    "loc_entry": loc_entry,
+                    "born_year": born_year,
+                    "died_year": died_year,
+                })
+                if pov and loc_entry and loc_entry.get("lat") is not None and loc_entry.get("lon") is not None:
+                    appearances_by_char.setdefault(pov.casefold(), []).append({
+                        "id": sid,
+                        "title": item["title"],
+                        "character": pov,
+                        "year": yr,
+                        "day": day_num if day_num is not None else 1.0,
+                        "abs_day": yr * year_days + (day_num if day_num is not None else 1.0),
+                        "loc_entry": loc_entry,
+                        "location": loc_name,
+                    })
+
+    # Saved author causal links
+    valid_ids = {row["id"] for row in items}
+    for saved_link in _load_saved_links(world_dir):
+        if saved_link["source"] in valid_ids and saved_link["target"] in valid_ids:
+            add_link(saved_link["source"], saved_link["target"], saved_link["label"])
+
+    # 4. Impossibility checks
+    impossibilities: List[Dict[str, Any]] = []
+
+    # 4a. Person in two far-apart places too close in time (using travel costs)
+    for _char_key, apps in appearances_by_char.items():
+        apps.sort(key=lambda r: r["abs_day"])
+        for prev, curr in zip(apps, apps[1:]):
+            if prev["location"].casefold() == curr["location"].casefold():
+                continue
+            elapsed = curr["abs_day"] - prev["abs_day"]
+            dist_km, req_days = _travel_days(world_dir, prev["loc_entry"], curr["loc_entry"], radius_km)
+            if req_days > 0 and elapsed < req_days:
+                impossibilities.append({
+                    "kind": "travel_impossibility",
+                    "severity": "error",
+                    "character": curr["character"],
+                    "from_place": prev["location"],
+                    "to_place": curr["location"],
+                    "elapsed_days": round(elapsed, 1),
+                    "required_days": round(req_days, 1),
+                    "distance_km": round(dist_km, 1),
+                    "item_ids": [prev["id"], curr["id"]],
+                    "message": (
+                        f"{curr['character']} is in {prev['location']} and then {curr['location']} "
+                        f"({round(dist_km)} km apart) only {round(elapsed, 1)} day(s) later, "
+                        f"but travel takes at least {round(req_days, 1)} day(s)."
+                    ),
+                })
+
+    # 4b. Scene dated before a settlement was founded
+    foundings = _settlement_foundings(world_dir, chronicle, lore)
+    for sc in dated_scenes:
+        loc = str(sc.get("location") or "").strip()
+        if loc and loc.casefold() in foundings:
+            place_label, founded_yr = foundings[loc.casefold()]
+            if sc["year"] < founded_yr:
+                impossibilities.append({
+                    "kind": "anachronistic_settlement",
+                    "severity": "error",
+                    "settlement": place_label,
+                    "scene_year": int(sc["year"]),
+                    "founded_year": int(founded_yr),
+                    "item_ids": [sc["id"]],
+                    "message": (
+                        f"Scene “{sc['title']}” is set in {place_label} in year {int(sc['year'])}, "
+                        f"before {place_label} was founded in year {int(founded_yr)}."
+                    ),
+                })
+        # Bonus age impossibility check (character before birth or after death)
+        if sc.get("pov") and sc.get("born_year") is not None and sc["year"] < sc["born_year"]:
+            impossibilities.append({
+                "kind": "anachronistic_character",
+                "severity": "warning",
+                "character": sc["pov"],
+                "scene_year": int(sc["year"]),
+                "born_year": int(sc["born_year"]),
+                "item_ids": [sc["id"]],
+                "message": (
+                    f"Scene “{sc['title']}” features {sc['pov']} in year {int(sc['year'])}, "
+                    f"before their birth in year {int(sc['born_year'])}."
+                ),
+            })
+
+    items.sort(key=lambda r: (r["start_year"], r["lane"], r["title"].casefold()))
+    if items:
+        min_year = min(r["start_year"] for r in items)
+        max_year = max(r["end_year"] for r in items)
+    else:
+        min_year, max_year = 0.0, 100.0
+    if max_year <= min_year:
+        max_year = min_year + 10.0
+
+    return {
+        "swimlanes": [{"id": key, "label": label} for key, label in SWIMLANES],
+        "scales": [{"id": key, "label": label, "span_years": span} for key, label, span in SCALES],
+        "year_days": year_days,
+        "span": {"min_year": min_year, "max_year": max_year},
+        "items": items,
+        "links": links,
+        "impossibilities": impossibilities,
+    }
+
+
+@synchronized
+def update_links(world_dir: str, payload: Mapping[str, Any]) -> Dict[str, Any]:
+    """Add or remove author-drawn causal links between timeline items."""
+    if not isinstance(payload, Mapping):
+        raise ValueError("Timeline payload must be an object")
+    action = str(payload.get("action") or "add").strip().lower()
+    existing = _load_saved_links(world_dir)
+    if action == "add":
+        src = _clean_text(payload.get("source"), 120)
+        dst = _clean_text(payload.get("target"), 120)
+        label = _clean_text(payload.get("label"), 80) or "caused"
+        if not src or not dst or src == dst:
+            raise ValueError("Choose two different timeline items to link")
+        if len(existing) >= MAX_LINKS:
+            raise ValueError(f"At most {MAX_LINKS} causal links can be saved")
+        lid = f"link:{src}->{dst}"
+        if not any(r["source"] == src and r["target"] == dst for r in existing):
+            existing.append({"id": lid, "source": src, "target": dst, "label": label})
+    elif action == "remove":
+        lid = _clean_text(payload.get("id"), 160)
+        existing = [r for r in existing if r["id"] != lid]
+    else:
+        raise ValueError("Unknown timeline link action")
+    atomic_write_json(os.path.join(world_dir, LINKS_FILE), {"version": 1, "links": existing})
+    return build(world_dir)

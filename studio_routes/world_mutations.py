@@ -930,6 +930,16 @@ def patch_world(world_id: str, _world_dir: str, body: Body,
     return JsonResponse(error_body(Text("World not found")), 404)
 
 
+def patch_multitrack_timeline(_world_id: str, world_dir: str, body: Body,
+                              _params: Mapping[str, str]) -> JsonResponse:
+    """Add or remove author causal links on the multi-track timeline."""
+    from world.multitrack_timeline import update_links
+    try:
+        return JsonResponse(update_links(world_dir, body))
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 WORLD_MUTATION_ROUTES = (
     _world_route("/api/worlds/{world_id}/wildlife", "wildlife", patch_wildlife),
     _world_route('/api/worlds/{world_id}/map-measurements', 'map-measurements', patch_map_measurements),
@@ -937,6 +947,7 @@ WORLD_MUTATION_ROUTES = (
     _world_route('/api/worlds/{world_id}/drawn-relations', 'drawn-relations', patch_relations),
     _world_route('/api/worlds/{world_id}/family-tree/gedcom', 'family-tree/gedcom', patch_family_gedcom),
     _world_route('/api/worlds/{world_id}/dynasty', 'dynasty', patch_dynasty),
+    _world_route('/api/worlds/{world_id}/multitrack-timeline', 'multitrack-timeline', patch_multitrack_timeline),
     _world_route('/api/worlds/{world_id}/given-names', 'given-names', patch_given_names),
     _world_route("/api/worlds/{world_id}/historical-map", "historical-map",
                  patch_historical_map),

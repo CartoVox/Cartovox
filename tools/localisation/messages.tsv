@@ -31472,3 +31472,27 @@ A battle in this war is no longer in the battle log.	Eine Schlacht dieses Kriege
 Choose {rates} frames per second.	Wähle {rates} Bilder pro Sekunde.	Choisissez {rates} images par seconde.	Elige {rates} fotogramas por segundo.	Escolha {rates} fotogramas por segundo.	Wybierz {rates} klatek na sekundę.
 Waiting for the war map's frames	Warte auf die Bilder der Kriegskarte	En attente des images de la carte de guerre	Esperando los fotogramas del mapa de la guerra	À espera dos fotogramas do mapa da guerra	Oczekiwanie na klatki mapy wojny
 War not found	Krieg nicht gefunden	Guerre introuvable	Guerra no encontrada	Guerra não encontrada	Nie znaleziono wojny
+Add causal link	Kausalen Pfeil hinzufügen	Ajouter un lien causal	Añadir vínculo causal	Adicionar ligação causal	Dodaj powiązanie przyczynowe
+Book chapters	Buchkapitel	Chapitres du livre	Capítulos del libro	Capítulos do livro	Rozdziały książki
+Causal link added.	Kausaler Pfeil hinzugefügt.	Lien causal ajouté.	Vínculo causal añadido.	Ligação causal adicionada.	Dodano powiązanie przyczynowe.
+Causal link arrows	Kausale Verbindungspfeile	Flèches de causalité	Flechas de causalidad	Setas de causalidade	Strzałki przyczynowe
+Cause event	Ursachenereignis	Événement déclencheur	Evento desencadenante	Evento causador	Zdarzenie przyczynowe
+Centuries	Jahrhunderte	Siècles	Siglos	Séculos	Stulecia
+Close multi-track timeline	Mehrspur-Zeitleiste schließen	Fermer la chronologie multipiste	Cerrar la cronología multipista	Fechar a cronologia multipista	Zamknij wielościeżkową oś czasu
+Could not load timeline.	Zeitleiste konnte nicht geladen werden.	Impossible de charger la chronologie.	No se pudo cargar la cronología.	Não foi possível carregar a chronologia.	Nie udało się wczytać osi czasu.
+Could not save causal link.	Kausale Verbindung konnte nicht gespeichert werden.	Impossible d’enregistrer le lien causal.	No se pudo guardar el vínculo causal.	Não foi possível guardar a ligação causal.	Nie udało się zapisać powiązania przyczynowego.
+Decades	Jahrzehnte	Décennies	Décadas	Décadas	Dekady
+Effect event	Folgeereignis	Événement résultant	Evento resultante	Evento resultante	Zdarzenie wynikowe
+Fit timeline	Zeitleiste einpassen	Ajuster la chronologie	Ajustar la cronología	Ajustar a cronologia	Dopasuj oś czasu
+Impossibility checks	Unmöglichkeitsprüfungen	Vérifications d’impossibilité	Comprobaciones de imposibilidad	Verificações de impossibilidade	Kontrole niemożliwości
+Link label	Verbindungsbeschriftung	Libellé du lien	Etiqueta del vínculo	Rótulo da ligação	Etykieta powiązania
+Loading multi-track timeline…	Mehrspur-Zeitleiste wird geladen…	Chargement de la chronologie multipiste…	Cargando cronología multipista…	A carregar cronologia multipista…	Wczytywanie wielościeżkowej osi czasu…
+Millennia	Jahrtausende	Millénaires	Milenios	Milénios	Tysiąclecia
+Multi-track horizontal timeline	Horizontale Mehrspur-Zeitleiste	Chronologie horizontale multipiste	Cronología horizontal multipista	Cronologia horizontal multipista	Pozioma wielościeżkowa oś czasu
+Multi-track timeline	Mehrspur-Zeitleiste	Chronologie multipiste	Cronología multipista	Cronologia multipista	Wielościeżkowa oś czasu
+No timeline impossibilities detected.	Keine zeitlichen Unmöglichkeiten erkannt.	Aucune impossibilité chronologique détectée.	No se detectaron imposibilidades cronológicas.	Nenhuma impossibilidade cronológica detetada.	Nie wykryto niemożliwości chronologicznych.
+Swimlanes	Spuren	Pistes	Carriles	Faixas	Ścieżki
+Wars	Kriege	Guerres	Guerras	Guerras	Wojny
+age {age}	Alter {age}	âge {age}	edad {age}	idade {age}	wiek {age}
+caused	verursachte	a provoqué	causó	causou	spowodowało
+{items} timeline entries, {links} causal links, {issues} impossibility alerts.	{items} Zeitleisteneinträge, {links} kausale Pfeile, {issues} Unmöglichkeitswarnungen.	{items} entrées chronologiques, {links} liens causaux, {issues} alertes d’impossibilité.	{items} entradas cronológicas, {links} vínculos causales, {issues} alertas de imposibilidad.	{items} entradas cronológicas, {links} ligações causais, {issues} alertas de impossibilidade.	{items} wpisów osi czasu, {links} powiązań przyczynowych, {issues} ostrzeżeń o niemożliwości.
