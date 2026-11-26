@@ -69,7 +69,7 @@
     // A section finder does not overwrite the original page-text query.
     const finder = make('div', 'search-field compendium-section-finder');
     const input = make('input'); input.type = 'search'; input.id = 'compendium-section-search';
-    say(() => { input.placeholder = t('Find a section'); input.setAttribute('aria-label', t('Find a Compendium section')); });
+    say(() => { input.placeholder = t('Find a section or page'); input.setAttribute('aria-label', t('Find a Compendium section or page')); });
     finder.append(icon('search'), input); side.insertBefore(finder, nav);
     const status = make('p', 'compendium-section-status');
     status.setAttribute('role', 'status'); status.hidden = true; nav.after(status);
@@ -78,6 +78,21 @@
     importResult.type = 'button'; importResult.hidden = true;
     importResult.append(icon('download'), importLink.textContent.trim()); status.after(importResult);
     importResult.addEventListener('click', () => importLink.click());
+    /* The one box also searches every page: the gazetteer reads its index
+       of every named thing and the author's lore for the words typed. */
+    const everyPage = make('button', 'btn btn-ghost compendium-transfer-result compendium-every-page');
+    everyPage.type = 'button'; everyPage.hidden = true;
+    const everyPageCaption = make('span');
+    everyPage.append(icon('search'), everyPageCaption); importResult.after(everyPage);
+    everyPage.addEventListener('click', () => {
+      const query = input.value.trim();
+      const gazetteer = nav.querySelector('.codex-nav-link[data-view="gazetteer"]');
+      const pageSearch = doc.getElementById('codex-search');
+      if (!query || !gazetteer || !pageSearch) return;
+      gazetteer.click();
+      pageSearch.value = query;
+      pageSearch.dispatchEvent(new win.Event('input', { bubbles: true }));
+    });
     let beforeFilter = null;
     const app = doc.getElementById('app');
     function available(link) {
@@ -106,6 +121,8 @@
       const importMatches = Boolean(query && importLink.textContent.toLocaleLowerCase().includes(query));
       importResult.hidden = !importMatches;
       if (importMatches) total++;
+      everyPage.hidden = !query;
+      if (query) everyPageCaption.textContent = t('Search every page for “{query}”', { query: input.value.trim() });
       status.hidden = !query;
       status.textContent = total ? (total === 1 ? t('1 section found') : t('{count} sections found', { count: total }))
         : t('No matching sections. Try another name.');

@@ -16177,6 +16177,7 @@ Wagon	Wagen	Chariot	Carreta	Carroça	Wóz
 Standing stone	Menhir	Menhir	Menhir	Menir	Menhir
 Room laid. Draw over a room to join it; a room that only touches another gets a wall between them.	Raum angelegt. Über einen Raum zeichnen verbindet ihn; ein Raum, der einen anderen nur berührt, bekommt eine Mauer dazwischen.	Pièce tracée. Dessinez par-dessus une pièce pour l’y joindre ; une pièce qui ne fait qu’en toucher une autre en est séparée par un mur.	Sala trazada. Dibuja sobre una sala para unirla; una sala que solo toca a otra queda separada por un muro.	Sala traçada. Desenhe sobre uma sala para a juntar; uma sala que apenas toca noutra fica separada por uma parede.	Pomieszczenie wytyczone. Rysuj na pomieszczeniu, aby je połączyć; pomieszczenie, które tylko styka się z innym, dostaje mur pomiędzy.
 Studios	Studios	Ateliers	Estudios	Estúdios	Pracownie
+Search every page for “{query}”	Alle Seiten nach „{query}“ durchsuchen	Chercher « {query} » dans toutes les pages	Buscar «{query}» en todas las páginas	Procurar «{query}» em todas as páginas	Szukaj „{query}” na wszystkich stronach
 Torch	Fackel	Torche	Antorcha	Tocha	Pochodnia
 Lantern	Laterne	Lanterne	Farol	Lanterna	Latarnia
 Candle	Kerze	Bougie	Vela	Vela	Świeca
@@ -21838,8 +21839,8 @@ Linked Chronicle event: {title}	Verknüpftes Chronik-Ereignis: {title}	Événeme
 {visible} of {total} scenes	{visible} von {total} Szenen	{visible} scènes sur {total}	{visible} de {total} escenas	{visible} de {total} cenas	Sceny: {visible} z {total}
 {count} plotlines	{count} Handlungsstränge	{count} intrigues	{count} tramas	{count} tramas	Wątki: {count}
 Add text and scene breaks, then assign plotlines in the Chapter panel.	Füge Text und Szenenwechsel hinzu und weise dann im Kapitelbereich Handlungsstränge zu.	Ajoutez du texte et des coupures de scène, puis attribuez des intrigues dans le panneau Chapitre.	Añade texto y cortes de escena, y luego asigna tramas en el panel Capítulo.	Adicione texto e quebras de cena e depois atribua enredos no painel Capítulo.	Dodaj tekst i podziały scen, a potem przypisz wątki w panelu Rozdział.
-Find a section	Abschnitt finden	Trouver une section	Buscar una sección	Encontrar uma secção	Znajdź sekcję
-Find a Compendium section	Einen Kompendium-Abschnitt finden	Trouver une section du Compendium	Buscar una sección del Compendio	Encontrar uma secção do Compêndio	Znajdź sekcję Kompendium
+Find a section or page	Abschnitt oder Seite finden	Trouver une section ou une page	Buscar una sección o una página	Encontrar uma secção ou página	Znajdź sekcję lub stronę
+Find a Compendium section or page	Einen Kompendium-Abschnitt oder eine Seite finden	Trouver une section ou une page du Compendium	Buscar una sección o una página del Compendio	Encontrar uma secção ou página do Compêndio	Znajdź sekcję lub stronę Kompendium
 No matching sections. Try another name.	Keine passenden Abschnitte. Versuche einen anderen Namen.	Aucune section correspondante. Essayez un autre nom.	No hay secciones que coincidan. Prueba otro nombre.	Nenhuma secção corresponde. Experimente outro nome.	Brak pasujących sekcji. Spróbuj innej nazwy.
 Close lore editor	Lore-Editor schließen	Fermer l’éditeur de lore	Cerrar el editor de trasfondo	Fechar o editor de contexto	Zamknij edytor wiedzy o świecie
 Section	Abschnitt	Section	Sección	Secção	Sekcja
