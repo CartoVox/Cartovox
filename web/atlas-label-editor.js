@@ -557,6 +557,19 @@
     function categorySection() {
       const section = el('section', 'atlas-label-section');
       section.appendChild(el('h3', '', t('Whole atlas')));
+      const fontSelect = el('select');
+      fontSelect.dataset.focus = 'atlas-plate-font';
+      const defaultOpt = el('option', '', t('Default atlas lettering'));
+      defaultOpt.value = '';
+      fontSelect.appendChild(defaultOpt);
+      globalThis.AtlasAuthorFonts?.populateSelect?.(fontSelect, { doc });
+      fontSelect.value = edits().font || '';
+      fontSelect.addEventListener('change', () => {
+        view.data.edits = { ...edits(), font: fontSelect.value };
+        renderPanel();
+        save({ font: fontSelect.value });
+      });
+      section.appendChild(field(t('Plate typeface'), fontSelect));
       const table = el('div', 'atlas-label-categories');
       (view.data.order || view.data.categories || []).forEach(name => {
         const edit = categoryEdit(name);
@@ -705,6 +718,10 @@
       if (typeof ResizeObserver === 'function') {
         new ResizeObserver(() => { if (view.editing) renderLayer(); }).observe(picture);
       }
+      doc.defaultView?.addEventListener?.('atlas:fonts-changed', () => {
+        if (view.editing) renderPanel();
+      });
+      globalThis.AtlasAuthorFonts?.ensureLoaded?.(request, doc);
       if (picture.getAttribute('src')) load(picture.getAttribute('src'));
       return true;
     }

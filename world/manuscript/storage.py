@@ -537,10 +537,14 @@ def normalise_style(value: Any, base: Mapping[str, Any] | None = None) -> dict[s
         if key in incoming:
             text = re.sub(r"\s+", " ", str(incoming.get(key) or "")).strip()
             style[key] = text[:200]
+    from ..author_fonts import is_author_font
     for key, choices in STYLE_CHOICES.items():
         if key in incoming:
-            chosen = str(incoming.get(key) or "").strip().lower()
-            if chosen in choices:
+            chosen = str(incoming.get(key) or "").strip()
+            chosen_lower = chosen.lower()
+            if chosen_lower in choices:
+                style[key] = chosen_lower
+            elif key in ("font", "heading_font") and is_author_font(chosen):
                 style[key] = chosen
             elif key not in ("author", "subtitle"):
                 raise ManuscriptError(f"{key.replace('_', ' ').capitalize()} must be one of "
@@ -602,7 +606,8 @@ def normalise_style(value: Any, base: Mapping[str, Any] | None = None) -> dict[s
             style[key] = color
     # A saved manifest from before a field existed keeps the default silently.
     for key, choices in STYLE_CHOICES.items():
-        if style.get(key) not in choices:
+        current = style.get(key)
+        if current not in choices and not (key in ("font", "heading_font") and is_author_font(current)):
             style[key] = STYLE_DEFAULTS[key]
     return style
 

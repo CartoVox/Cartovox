@@ -80,7 +80,7 @@ _PLATE = re.compile(r"^[^/\\\x00-\x1f]{1,160}$")
 
 
 def empty() -> Dict[str, Any]:
-    return {"version": SCHEMA_VERSION, "categories": {}, "plates": {}}
+    return {"version": SCHEMA_VERSION, "font": "", "categories": {}, "plates": {}}
 
 
 def _number(value: Any, low: float, high: float) -> Optional[float]:
@@ -143,9 +143,13 @@ def valid_ref(ref: Any) -> bool:
 
 def normalise(raw: Any) -> Dict[str, Any]:
     """A well-formed edit document; anything malformed is dropped, not fixed."""
+    from .author_fonts import is_author_font
     out = empty()
     if not isinstance(raw, Mapping):
         return out
+    font = raw.get("font")
+    if is_author_font(font):
+        out["font"] = font
     categories = raw.get("categories")
     if isinstance(categories, Mapping):
         for name in CATEGORIES:
@@ -173,7 +177,7 @@ def normalise(raw: Any) -> Dict[str, Any]:
 
 
 def is_empty(doc: Mapping[str, Any]) -> bool:
-    return not doc.get("categories") and not doc.get("plates")
+    return not doc.get("font") and not doc.get("categories") and not doc.get("plates")
 
 
 def load(world_dir: Optional[str]) -> Dict[str, Any]:
@@ -219,6 +223,7 @@ class PlateEdits:
 
     def __init__(self, doc: Optional[Mapping[str, Any]] = None, plate: Any = ""):
         doc = normalise(doc or {})
+        self.font: str = str(doc.get("font") or "")
         self.categories: Dict[str, Dict[str, Any]] = doc["categories"]
         self.labels: Dict[str, Dict[str, Any]] = (
             doc["plates"].get(plate_stem(plate), {}).get("labels", {}))
@@ -317,6 +322,16 @@ def apply_change(doc: Mapping[str, Any], change: Mapping[str, Any]) -> Dict[str,
         raise ValueError("A lettering change must be an object")
     if change.get("reset") == "categories":
         out["categories"] = {}
+        return out
+    if change.get("reset") == "font":
+        out["font"] = ""
+        return out
+    if "font" in change:
+        from .author_fonts import is_author_font
+        chosen = str(change.get("font") or "").strip()
+        if chosen and not is_author_font(chosen):
+            raise ValueError("Unknown atlas typeface")
+        out["font"] = chosen
         return out
     if "category" in change:
         name = change.get("category")

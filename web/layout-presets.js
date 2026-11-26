@@ -130,6 +130,7 @@
     'region:style-library-panel': 'Render Studio: saved styles',
     'region:artwork-library-panel': 'Render Studio: shared artwork',
     'region:symbol-packs-panel': 'Render Studio: your symbol packs',
+    'region:author-fonts-panel': 'Render Studio: your fonts',
     'region:campaign-templates-panel': 'Campaign templates',
     'region:campaign-heading': 'Campaign heading',
     'region:campaign-invitation': 'Campaign: invite players',

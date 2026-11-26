@@ -45,7 +45,7 @@
         clean.hidden = item.hidden;
       }
       if ('font' in item) {
-        if (!['serif', 'italic', 'display'].includes(item.font)) throw new Error(t('Invalid place typeface.'));
+        if (!['serif', 'italic', 'display'].includes(item.font) && !/^font:font_[0-9a-f]{16}$/.test(item.font || '')) throw new Error(t('Invalid place typeface.'));
         clean.font = item.font;
       }
       if ('priority' in item) {
@@ -97,6 +97,7 @@
       if (!place) return;
       const edit = edits().find(e => e.id === place.id && e.token === place.token) || {};
       node('render-place-text').value = edit.text ?? place.name;
+      globalThis.AtlasAuthorFonts?.populateSelect?.(node('render-place-font'), { doc });
       node('render-place-font').value = edit.font || '';
       node('render-place-size').value = edit.size ?? 1;
       const turn = node('render-place-angle'); if (turn) turn.value = edit.angle ?? 0;
@@ -182,6 +183,15 @@
       } catch (error) { message(error.message); }
     }
     function init() {
+      globalThis.AtlasAuthorFonts?.populateSelect?.(node('render-place-font'), { doc });
+      if (doc.defaultView?.addEventListener) {
+        const onFonts = () => {
+          globalThis.AtlasAuthorFonts?.populateSelect?.(node('render-place-font'), { doc });
+          form();
+        };
+        doc.defaultView.addEventListener('atlas:fonts-changed', onFonts);
+        listeners.push([doc.defaultView, 'atlas:fonts-changed', onFonts]);
+      }
       listen('render-place-search', 'input', render);
       listen('render-place-filter', 'change', render);
       listen('render-place-select', 'change', form);

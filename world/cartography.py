@@ -831,7 +831,11 @@ def clean_appearance(value, layer_ids):
                 clean[key] = _number(spec[key], 0, 100, f"{layer} {key}")
         for key, choices in (("font", FONTS), ("symbol", SYMBOLS), ("blend", SHEET_BLENDS)):
             if key in spec:
-                if spec[key] not in choices:
+                if key == "font":
+                    from .author_fonts import is_author_font
+                    if spec[key] not in choices and not is_author_font(spec[key]):
+                        raise ValueError(f"invalid {layer} {key}")
+                elif spec[key] not in choices:
                     raise ValueError(f"invalid {layer} {key}")
                 clean[key] = spec[key]
         if "water_color" in spec and layer != "labels":
@@ -1965,7 +1969,8 @@ def clean_label_edits(value):
                 raise ValueError("hidden must be true or false")
             clean["hidden"] = item["hidden"]
         if "font" in item:
-            if item["font"] not in FONTS:
+            from .author_fonts import is_author_font
+            if item["font"] not in FONTS and not is_author_font(item["font"]):
                 raise ValueError("invalid place label typeface")
             clean["font"] = item["font"]
         if "priority" in item:

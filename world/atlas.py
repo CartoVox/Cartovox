@@ -1167,6 +1167,12 @@ _FACE_STACKS = {
 
 def _face_path(style):
     """First readable file for this style, searched assets -> system -> bundled."""
+    from . import author_fonts
+    if author_fonts.is_author_font(style):
+        path = author_fonts.font_path(style)
+        if path:
+            return path
+        style = "body"
     if style in _FACE_CACHE:
         return _FACE_CACHE[style]
     from PIL import ImageFont
@@ -1211,6 +1217,15 @@ def _font(size, style="body"):
     bundled faces are variable, and a look that letters heavy or light sets
     its weight rather than shipping another file."""
     from PIL import ImageFont
+    from . import author_fonts
+    if author_fonts.is_author_font(style):
+        path = author_fonts.font_path(style)
+        if path:
+            try:
+                return ImageFont.truetype(path, int(size))
+            except Exception:
+                pass
+        style = "body"
     key = (int(size), style)
     if key in _FONT_CACHE:
         return _FONT_CACHE[key]
@@ -1970,6 +1985,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         # ---- labels -----------------------------------------------------
         # Drawn after the downsample so type is crisp rather than resampled,
         # and in descending importance so the big names claim space first.
+        plate_edits = None
         if has_names and names is not None:
             from .atlas_label_edits import PlateEdits
             from .atlas_label_edits import load as load_label_edits
@@ -2111,8 +2127,11 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         world_name = (names or {}).get("world") if names else None
         if has_names and (title or world_name):
             cap = band if band else int(H * 0.10)
-            ft = _font(max(16, int(min(W * 0.024, cap * 0.34))), "display")
-            fs = _font(max(10, int(min(W * 0.0105, cap * 0.15))), "italic")
+            author_face = getattr(plate_edits, "font", "") or ""
+            display_face = author_face or "display"
+            sub_face = author_face or "italic"
+            ft = _font(max(16, int(min(W * 0.024, cap * 0.34))), display_face)
+            fs = _font(max(10, int(min(W * 0.0105, cap * 0.15))), sub_face)
             head, title_ref = _plate_heading(title, names, mode, civ, r0, r1, c0, c1,
                                              grid.w)
             if title_ref:
@@ -2122,7 +2141,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
             size = max(16, int(min(W * 0.024, cap * 0.34)))
             while size > 9 and d.textlength(head.upper(), font=ft) > title_width:
                 size -= 1
-                ft = _font(size, "display")
+                ft = _font(size, display_face)
             sub = {"world": "the known world",
                    "continent": "a continent of " + str(world_name),
                    "region": "a region of " + str(world_name)}.get(mode, "")
@@ -2602,7 +2621,8 @@ def _draw_labels(img, grid, cfg, names, mode, W, H, ncol, nrow,
     base = max(11, int(W * 0.0115 * LETTERING["scale"]))
 
     def F(mul, style="body"):
-        return _font(max(8, int(base * mul)), LETTERING["faces"].get(style, style))
+        chosen = edits.font if edits.font else LETTERING["faces"].get(style, style)
+        return _font(max(8, int(base * mul)), chosen)
 
     # Each ladder is (size, face, tracking, small-caps size) tried in order: a
     # name that will not fit at full measure is set tighter, then smaller,

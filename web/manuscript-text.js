@@ -434,11 +434,16 @@
   function styleToCss(style) {
     const merged = { ...STYLE_DEFAULTS, ...(style || {}) };
     const size = Math.min(26, Math.max(13, Number(merged.font_size) || 17));
+    const authorFonts = globalThis.AtlasAuthorFonts;
+    const bodyFont = (authorFonts?.isAuthorFont?.(merged.font) && authorFonts.fontStack(merged.font))
+      || FONT_STACKS[merged.font] || FONT_STACKS.georgia;
+    const headingFont = (authorFonts?.isAuthorFont?.(merged.heading_font) && authorFonts.fontStack(merged.heading_font))
+      || (HEADING_STACKS[merged.heading_font] === null
+        ? bodyFont
+        : (HEADING_STACKS[merged.heading_font] || HEADING_STACKS.display));
     return {
-      font: FONT_STACKS[merged.font] || FONT_STACKS.georgia,
-      headingFont: HEADING_STACKS[merged.heading_font] === null
-        ? (FONT_STACKS[merged.font] || FONT_STACKS.georgia)
-        : (HEADING_STACKS[merged.heading_font] || HEADING_STACKS.display),
+      font: bodyFont,
+      headingFont,
       size: `${size}px`,
       lineHeight: String(merged.line_height || '1.65'),
       measure: MEASURES[merged.measure] || MEASURES.normal,

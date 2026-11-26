@@ -27,7 +27,7 @@
       if(!Object.hasOwn(ROLES,item.role))throw Error(t('Unknown caption purpose.'));
       if(typeof item.source!=='string'||item.source.length>100||(item.source&&!/^[a-zA-Z0-9:_-]+$/.test(item.source)))throw Error(t('Invalid caption source.'));
       for(const [key,low,high]of [['x',0,100],['y',0,100],['size',.25,4],['angle',-180,180],['curve',-180,180],['spacing',0,1],['path_offset',0,100],['path_shift',-4,4]])item[key]=number(item[key],low,high,key);
-      if(!['layer','serif','italic','display'].includes(item.font))throw Error(t('Unknown caption typeface.'));
+      if(!['layer','serif','italic','display'].includes(item.font)&&!/^font:font_[0-9a-f]{16}$/.test(item.font||''))throw Error(t('Unknown caption typeface.'));
       if(typeof item.upright!=='boolean')throw Error(t('Caption upright must be true or false.'));
       if(!Array.isArray(item.path)||item.path.length>256||item.path.length===1)throw Error(t('Caption paths need 2–256 points, or an empty path.'));
       const points=[];

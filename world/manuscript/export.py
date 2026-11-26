@@ -294,10 +294,21 @@ def _docx_para(text: str, style: str = "", extra: str = "") -> str:
 
 def _book_docx(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], world_dir: str | None = None,
                appendix: dict[str, Any] | None = None) -> bytes:
+    from .. import author_fonts
     style = manifest["style"]
     pages = list(pages)
-    font = DOCX_FONTS[style["font"]]
-    heading_font = {"display": "Cinzel", "serif": font, "sans": "Archivo"}[style["heading_font"]]
+    body_choice = style.get("font", "georgia")
+    if author_fonts.is_author_font(body_choice):
+        entry = author_fonts.get(body_choice)
+        font = (entry["family"] if entry else "Georgia")
+    else:
+        font = DOCX_FONTS.get(body_choice, "Georgia")
+    heading_choice = style.get("heading_font", "display")
+    if author_fonts.is_author_font(heading_choice):
+        h_entry = author_fonts.get(heading_choice)
+        heading_font = (h_entry["family"] if h_entry else "Cinzel")
+    else:
+        heading_font = {"display": "Cinzel", "serif": font, "sans": "Archivo"}.get(heading_choice, "Cinzel")
     # CSS pixels become Word half-points; Word line spacing uses 240ths.
     font_size = round(style["font_size"] * 1.5)
     line_spacing = round(float(style["line_height"]) * 240)
@@ -1118,8 +1129,28 @@ def _book_html(manifest: dict[str, Any], pages: Iterable[dict[str, Any]], image_
                                        alt=figure_label(part_art or "")))
         art = _art_html(image_prefix + page["image"], figure_label(page["image"])) if page.get("image") else ""
         sections.append(f'<section class="chapter opening-{opening}" id="chapter-{index}">{art}<h2>{chapter_title}</h2>\n{body}\n</section>')
+    from .. import author_fonts
+    style_css = BOOK_CSS
+    author_specs: dict[str, list[str]] = {}
+    all_text = "\n".join(head + sections)
+    body_choice = style.get("font", "georgia")
+    heading_choice = style.get("heading_font", "display")
+    extra_rules: list[str] = []
+    if author_fonts.is_author_font(body_choice):
+        css_fam = author_fonts.css_family_name(body_choice)
+        if css_fam:
+            author_specs.setdefault(body_choice, []).append(all_text)
+            extra_rules.append(f'body {{ font-family: "{css_fam}", Georgia, serif; }}')
+    if author_fonts.is_author_font(heading_choice):
+        h_fam = author_fonts.css_family_name(heading_choice)
+        if h_fam:
+            author_specs.setdefault(heading_choice, []).append(all_text)
+            extra_rules.append(f'h1, h2, h3, h4, h5, h6 {{ font-family: "{h_fam}", Georgia, serif; }}')
+    if author_specs:
+        face_css = author_fonts.svg_font_face_css({k: "".join(v) for k, v in author_specs.items()})
+        style_css = (face_css + "\n" if face_css else "") + style_css + "\n" + "\n".join(extra_rules)
     document = (f'<!DOCTYPE html>\n<html lang="{code}"><head><meta charset="utf-8"/>'
-                f'<title>{title}</title><style>{BOOK_CSS}</style></head><body>\n'
+                f'<title>{title}</title><style>{style_css}</style></head><body>\n'
                 + "\n".join(head) + "\n" + "\n".join(sections)
                 + "".join("\n" + _matter_html(*row) for row in _matter(style, "back"))
                 + "\n</body></html>\n")

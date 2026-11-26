@@ -135,12 +135,21 @@ section.footnotes p, aside.footnotes li { text-indent: 0; margin-bottom: 0.5em; 
 
 def _css(style: dict[str, Any], faces: list[tuple[str, str, str, str]]) -> str:
     """The style sheet set for the book: its faces, measure and paragraphs."""
+    from .. import author_fonts
     paragraphs = style.get("paragraphs", "indent")
+    font_choice = style.get("font")
     heading = style.get("heading_font", "display")
-    body_stack = FONT_STACKS.get(style.get("font"), FONT_STACKS["georgia"])
+    if author_fonts.is_author_font(font_choice) and author_fonts.css_family_name(font_choice):
+        body_stack = f'"{author_fonts.css_family_name(font_choice)}", Georgia, serif'
+    else:
+        body_stack = FONT_STACKS.get(font_choice, FONT_STACKS["georgia"])
+    if author_fonts.is_author_font(heading) and author_fonts.css_family_name(heading):
+        heading_stack = f'"{author_fonts.css_family_name(heading)}", Georgia, serif'
+    else:
+        heading_stack = HEADING_STACKS.get(heading, body_stack)
     rules = EBOOK_CSS % {
         "body": body_stack,
-        "heading": HEADING_STACKS.get(heading, body_stack),
+        "heading": heading_stack,
         "line": style.get("line_height", "1.65"),
         "gap": "0.9em" if paragraphs in ("spaced", "both") else "0",
         "indent": "1.5em" if paragraphs in ("indent", "both") else "0",
@@ -273,7 +282,17 @@ def cover_picture(style: dict[str, Any], world_dir: str, title: str, kindle: boo
     draw = ImageDraw.Draw(canvas)
     fonts = _fonts_dir()
 
+    from .. import author_fonts
+
     def face(name: str, size: int) -> Any:
+        if author_fonts.is_author_font(name):
+            custom_path = author_fonts.font_path(name)
+            if custom_path:
+                try:
+                    return ImageFont.truetype(custom_path, size)
+                except OSError:
+                    pass
+            name = COVER_FACES["display"]
         try:
             return ImageFont.truetype(os.path.join(fonts, name), size)
         except OSError:
@@ -282,11 +301,13 @@ def cover_picture(style: dict[str, Any], world_dir: str, title: str, kindle: boo
     margin = round(width * 0.08)
     measure = width - 2 * margin
     size = round(int(style.get("cover_title_size", 44) or 44) * 3.6)
-    title_face = face(COVER_FACES.get(style.get("heading_font"), COVER_FACES["display"]), size)
+    heading_choice = style.get("heading_font")
+    title_font_name = heading_choice if author_fonts.is_author_font(heading_choice) else COVER_FACES.get(heading_choice, COVER_FACES["display"])
+    title_face = face(title_font_name, size)
     lines = _cover_lines(draw, title, title_face, measure)
     while size > 48 and (len(lines) > 4 or any(draw.textlength(line, font=title_face) > measure for line in lines)):
         size = round(size * 0.9)
-        title_face = face(COVER_FACES.get(style.get("heading_font"), COVER_FACES["display"]), size)
+        title_face = face(title_font_name, size)
         lines = _cover_lines(draw, title, title_face, measure)
     block = [(line, title_face, round(size * 1.15)) for line in lines]
     small = face("Newsreader-Variable.ttf", max(40, size // 2))
@@ -374,11 +395,31 @@ def book_epub(manifest: dict[str, Any], pages: list[dict[str, Any]], world_dir: 
             compress_type=zipfile.ZIP_DEFLATED)
         book = _Package(archive, code)
 
-        # The faces: the body's and the headings', when CartoVox ships them.
+        # The faces: the body's and the headings', when CartoVox ships them
+        # or the author imported them (and their licence permits embedding).
+        from .. import author_fonts
         faces: list[tuple[str, str, str, str]] = []
         if style.get("ebook_fonts", True):
-            wanted = [style.get("font"), {"display": "display", "sans": "inter"}.get(style.get("heading_font", "display"))]
+            heading_choice = style.get("heading_font", "display")
+            wanted = [
+                style.get("font"),
+                heading_choice if author_fonts.is_author_font(heading_choice)
+                else {"display": "display", "sans": "inter"}.get(heading_choice),
+            ]
             for key in dict.fromkeys(wanted):
+                if author_fonts.is_author_font(key):
+                    entry = author_fonts.get(key)
+                    if not entry or not entry.get("embeddable_pdf"):
+                        continue
+                    custom_path = author_fonts.font_path(key)
+                    if not custom_path:
+                        continue
+                    with open(custom_path, "rb") as handle:
+                        data = handle.read()
+                    kind = author_fonts.MIME_TYPES[entry["format"]]
+                    href = book.add(f"fonts/{entry['filename']}", data, kind, f"font-{entry['id']}")
+                    faces.append((entry["css_family"], href, "normal", "normal"))
+                    continue
                 if key not in EMBEDDED_FACES:
                     continue
                 family, files, variable = EMBEDDED_FACES[key]

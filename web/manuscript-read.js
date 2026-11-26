@@ -714,6 +714,13 @@
       if (printing) return false;
       printing = true;
       try {
+        const styleCheck = currentStyle();
+        const embedCheck = globalThis.AtlasAuthorFonts?.checkPdfEmbeddable?.([styleCheck.font, styleCheck.heading_font]);
+        if (embedCheck && !embedCheck.allowed) {
+          finishPrint();
+          announceInteraction('failed', t('Book could not be printed'), embedCheck.message);
+          return false;
+        }
         if (!await flush() || !await buildReadView()) { finishPrint(); return false; }
         const book = currentBook();
         const style = currentStyle();

@@ -49,7 +49,8 @@ def clean_captions(value):
             if isinstance(item[key], bool):
                 raise ValueError(f'caption {key} must be a number')
             item[key] = _number(item[key], low, high, 'caption ' + key)
-        if item['font'] not in FONTS:
+        from .author_fonts import is_author_font
+        if item['font'] not in FONTS and not is_author_font(item['font']):
             raise ValueError('unknown caption typeface')
         if not isinstance(item['upright'], bool):
             raise ValueError('caption upright must be true or false')
@@ -253,17 +254,21 @@ def render(window, cache):
 def svg_document(appearance, width, height):
     """Caption layer with editable text; positions match the raster layout.
 
-    Font names are referenced, never external URLs. The PNG remains the exact
-    rendered appearance when the receiving application lacks these fonts.
+    Author-imported fonts are embedded as subsetted ``@font-face`` data URIs
+    when their licence permits embedding; built-in faces are named. The PNG
+    remains the exact rendered appearance.
     """
+    from . import author_fonts
+
     root = ET.Element('svg', {'xmlns': 'http://www.w3.org/2000/svg', 'width': str(width), 'height': str(height),
                               'viewBox': f'0 0 {width} {height}'})
-    ET.SubElement(root, 'desc').text = ('Atlas captions. Fonts must be available in the receiving editor; PNG '
-                                        'layers preserve the exact rendered appearance. Apply the global filter '
-                                        'after combining layers.')
+    ET.SubElement(root, 'desc').text = ('Atlas captions. Imported fonts are embedded as subsets; built-in faces '
+                                        'must be available in the receiving editor. PNG layers preserve the exact '
+                                        'rendered appearance. Apply the global filter after combining layers.')
     spec = appearance.get('layer_styles', {}).get('captions', {})
     parent = ET.SubElement(root, 'g', {'opacity': str(spec.get('opacity', 1))})
     cache = {}
+    used_author_fonts: dict[str, list[str]] = {}
     for index, record in enumerate(appearance['page_labels']):
         item = layout(record, appearance, width, height, cache)
         group = ET.SubElement(parent, 'g', {
@@ -274,7 +279,12 @@ def svg_document(appearance, width, height):
             'data-upright': str(record['upright']).lower(),
         })
         ET.SubElement(group, 'title').text = record['text']
-        font_name = ', '.join(item['contextual']['families']) if item['contextual'] else item['font'].getname()[0]
+        author_css = author_fonts.css_family_name(item['face']) if author_fonts.is_author_font(item['face']) else None
+        if author_css:
+            used_author_fonts.setdefault(item['face'], []).append(record['text'])
+            font_name = f'"{author_css}"'
+        else:
+            font_name = ', '.join(item['contextual']['families']) if item['contextual'] else item['font'].getname()[0]
         if item['contextual'] and (record['curve'] or record['path']):
             if item['points'] is not None:
                 positions = []
@@ -321,6 +331,13 @@ def svg_document(appearance, width, height):
                     span = ET.SubElement(text, 'tspan', {'x': f"{glyph['x']:.6f}", 'y': f"{glyph['y']:.6f}",
                                                          'rotate': f"{glyph['angle']:.6f}"})
                     span.text = glyph['text']
+    if used_author_fonts:
+        css = author_fonts.svg_font_face_css({k: ''.join(v) for k, v in used_author_fonts.items()})
+        if css:
+            defs = ET.Element('defs')
+            style_el = ET.SubElement(defs, 'style', {'type': 'text/css'})
+            style_el.text = css
+            root.insert(1, defs)
     return ET.tostring(root, encoding='unicode')
 
 

@@ -347,7 +347,7 @@
     // they are compared by what they say, read once per object.
     const textOf = value => { let text = texts.get(value); if (text === undefined) { text = JSON.stringify(value); texts.set(value, text); } return text; };
     let wantedRatio = '', shownRatio = '', shownSelection = new Set(), layout = null, drawContext = '', placed = new WeakMap(), contentKeys = new WeakMap(), culled = null, redraws = 0, boxSelect = null, roomDrag = null, committing = false;
-    let structure = null, structureLoad = 0, activeLayer = 'base', activeLight = '', structureLibrary = null, artworkLibrary = null, symbolPacks = null, styleLibrary = null, clipPanel = null, paintingPanel = null, layerTree = null;
+    let structure = null, structureLoad = 0, activeLayer = 'base', activeLight = '', structureLibrary = null, artworkLibrary = null, symbolPacks = null, authorFonts = null, styleLibrary = null, clipPanel = null, paintingPanel = null, layerTree = null;
     // The library entry the loaded structure came from, so a copy can stay linked to it.
     let structureSource = null, structureLinks = null;
     const objects = () => studio.appearance?.objects || [];
@@ -4519,6 +4519,9 @@
       symbolPacks = artworkTools.createSymbolPacks?.({document: doc, request, onUse: useLibraryArtwork,
         confirm: requestConfirmation, current: () => studio.appearance.symbol_pack}) || null;
       symbolPacks?.init();
+      const fontTools = isNode ? require('./author-fonts.js') : globalThis.AtlasAuthorFonts;
+      authorFonts = fontTools?.createManager?.({document: doc, request, confirm: requestConfirmation}) || null;
+      authorFonts?.init();
       const styleLibraryTools = isNode ? require('./render-style-library.js') : globalThis.AtlasStyleLibrary;
       styleLibrary = styleLibraryTools?.create({document: doc, request, URL: urls,
         copied: () => copiedStyle, onUse: useSavedStyle, confirm: requestConfirmation}) || null;
@@ -4941,6 +4944,7 @@
       maskDrag = null; layerMaskDrag = null; lightDrag = null;
       artworkLibrary?.dispose(); artworkLibrary = null;
       symbolPacks?.dispose(); symbolPacks = null;
+      authorFonts?.dispose(); authorFonts = null;
       structureLibrary?.dispose(); structureLibrary = null;
       structureLinks?.dispose(); structureLinks = null;
       styleLibrary?.dispose(); styleLibrary = null;

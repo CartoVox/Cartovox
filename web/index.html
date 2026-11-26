@@ -4601,6 +4601,21 @@
                       </div>
                       <p id="symbol-pack-status" role="status"></p>
                     </details>
+                    <details id="author-fonts-panel" class="structure-library author-fonts"><summary data-i18n="Your fonts">Your fonts</summary>
+                      <p class="side-note" data-i18n="Import TrueType (.ttf) or OpenType (.otf) font files to use in Render Studio lettering, Atlas plate lettering and Manuscript style. Fonts stay on this computer.">Import TrueType (.ttf) or OpenType (.otf) font files to use in Render Studio lettering, Atlas plate lettering and Manuscript style. Fonts stay on this computer.</p>
+                      <label><span data-i18n="Import a font file">Import a font file</span> <input id="author-font-upload" type="file" accept=".ttf,.otf,font/ttf,font/otf"></label>
+                      <label><span data-i18n="Imported fonts">Imported fonts</span> <select id="author-font-list" size="4"></select></label>
+                      <div id="author-font-preview" class="author-font-preview" hidden>
+                        <p id="author-font-specimen" class="author-font-specimen" data-i18n="The quick brown fox jumps over the lazy dog · 0123456789">The quick brown fox jumps over the lazy dog · 0123456789</p>
+                        <p id="author-font-meta" class="author-font-meta"></p>
+                      </div>
+                      <label><span data-i18n="Font name">Font name</span> <input id="author-font-rename-input" type="text" maxlength="80"></label>
+                      <div class="btn-row">
+                        <button id="author-font-rename" type="button" class="btn btn-ghost btn-sm" data-i18n="Rename font">Rename font</button>
+                        <button id="author-font-delete" type="button" class="text-btn" data-i18n="Remove this font">Remove this font</button>
+                      </div>
+                      <p id="author-font-status" role="status"></p>
+                    </details>
                   </details>
                   <div class="render-row">
                     <div id="render-object-view-controls" class="map-view-controls" role="group" aria-label="Canvas view" data-i18n-attrs="aria-label">
@@ -11653,6 +11668,7 @@
   <script src="dialogs.js" defer></script>
   <script src="modal-focus.js" defer></script>
   <script src="select-picker.js" defer></script>
+  <script src="author-fonts.js" defer type="application/x-cartovox-workspace" data-workspace-asset="art"></script>
   <script src="manuscript-design.js" defer></script>
   <script src="library.js" defer></script>
   <script src="world-folder.js" defer></script>

@@ -20,7 +20,7 @@
             history: 'history', 'region-project': 'world'},
           // Create's sheet (`brief`) comes before Create and before a world:
           // opening one reads and resets the sheet the next world starts from.
-          dependencies: {create: ['brief'], world: ['planet', 'art', 'brief'], render: ['art']},
+          dependencies: {create: ['brief'], world: ['planet', 'art', 'brief'], render: ['art'], manuscript: ['art']},
         });
       }
 

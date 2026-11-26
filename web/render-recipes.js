@@ -160,7 +160,7 @@
           clean[key] = value;
         } else if (key === 'font' || key === 'symbol') {
           const choices = key === 'font' ? ['serif', 'italic', 'display'] : ['default', 'circle', 'square', 'diamond', 'triangle', 'star'];
-          if (!choices.includes(value)) throw new Error(t('Unknown font or marker symbol.'));
+          if (!choices.includes(value) && !(key === 'font' && /^font:font_[0-9a-f]{16}$/.test(value || ''))) throw new Error(t('Unknown font or marker symbol.'));
           clean[key] = value;
         } else if (key === 'x' || key === 'y') {
           clean[key] = number(value, 0, 100);
@@ -577,6 +577,7 @@
               : lineRule ? lineRule.choices.map(choice => [choice.id, t(choice.label)])
               : symbols();
             choices.forEach(([value, text]) => option(input, value, text));
+            if (key === 'font') globalThis.AtlasAuthorFonts?.populateSelect?.(input, { doc });
             input.value = key === 'columns' ? String(spec.columns || 1)
               : key === 'blend' ? spec.blend || layer.blend || 'normal'
               : lineRule ? spec[key] || choices[0][0]
@@ -957,6 +958,7 @@
         const fontLabel=doc.createElement('label');fontLabel.textContent=t('Typeface');
         const font=doc.createElement('select');font.dataset.captionIndex=index;font.dataset.captionKey='font';font.setAttribute('aria-label',t('Caption {number} typeface',{number:index+1}));
         for(const [id,name]of [['layer','Use caption layer'],['serif','Serif'],['italic','Italic'],['display','Display']])option(font,id,t(name));
+        globalThis.AtlasAuthorFonts?.populateSelect?.(font, { doc });
         font.value=values.font;fontLabel.append(font);core.append(fontLabel);row.append(core);
         // Sit the caption with a piece of artwork: its name above a castle,
         // a note centred on a region, without reading percentages off a frame.
@@ -1002,6 +1004,10 @@
       alive = true; placeEditor.init(); objectEditor.init(); directionEditor.init(); showcaseEditor.init(); featureLetteringEditor.init(); rampEditor.init();
       // The layer styles' labels follow a change of interface language.
       listen(doc.defaultView, 'atlas:interface-language-changed', () => { if (studio.catalog && node('render-layers')) renderLayers(); });
+      listen(doc.defaultView, 'atlas:fonts-changed', () => {
+        if (studio.catalog && node('render-layers')) { renderLayers(); renderCaptions(); }
+      });
+      globalThis.AtlasAuthorFonts?.ensureLoaded?.(request, doc);
       listen(node('btn-render-add-caption'), 'click', () => {
         if (!studio.appearance) return;
         if (studio.appearance.page_labels.length >= 50) { message(t('A composition can contain up to 50 captions.')); return; }

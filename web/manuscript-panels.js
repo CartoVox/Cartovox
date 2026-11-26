@@ -585,6 +585,9 @@
       const book = currentBook();
       section.querySelectorAll('[data-style-key]').forEach(control => {
         const key = control.dataset.styleKey;
+        if ((key === 'font' || key === 'heading_font') && control.tagName === 'SELECT') {
+          globalThis.AtlasAuthorFonts?.populateSelect?.(control);
+        }
         control.disabled = !book;
         if (control.type === 'checkbox') control.checked = Boolean(style[key]);
         // A matter page being typed keeps its words until it is left.
@@ -1153,6 +1156,13 @@
         if (!button || !view.bookId) return;
         openChapter(view.bookId, button.dataset.searchChapter);
       });
+      if (globalThis.window?.addEventListener) {
+        listen(globalThis.window, 'atlas:fonts-changed', () => {
+          renderStyleForm();
+          applyStyle();
+        });
+      }
+      globalThis.AtlasAuthorFonts?.ensureLoaded?.(request, document);
     }
 
     function dispose() {

@@ -514,7 +514,7 @@ def _legend(world_dir: str, page: str, plates: Sequence[Mapping[str, Any]], *,
     facts = atlas_legend.measure(world_dir, keyed, regions, printed_width,
                                  inputs=inputs, projection=projection,
                                  fogged=bool(options.get("fogged")))
-    layout = atlas_legend.typeset(facts, page, _font_properties(),
+    layout = atlas_legend.typeset(facts, page, _font_properties(world_dir, enforce_embed=False),
                                   player=bool(options.get("player")))
     cfg = (inputs or {}).get("cfg")
     return {"facts": facts, "layout": layout,
@@ -629,7 +629,7 @@ def _plate_placement(page: str, pixel_width: int,
     }
 
 
-def _font_properties():
+def _font_properties(world_dir: Optional[str] = None, *, enforce_embed: bool = True):
     """Static print faces whose embedded text remains searchable.
 
     The on-screen atlas uses bundled variable fonts. Matplotlib 3.11 can embed
@@ -637,9 +637,26 @@ def _font_properties():
     insert spaces inside some words (for example, ``T onoshima``). The static
     faces bundled with Matplotlib preserve exact extraction on every supported
     platform while retaining the atlas's serif print treatment.
+
+    When the author has chosen one of their own imported fonts for the atlas
+    (``atlas_label_edits.json``), verify its OS/2 ``fsType`` allows PDF
+    embedding (refusing with a plain message if not) and embed that face.
     """
     import matplotlib
     from matplotlib import font_manager
+
+    if world_dir:
+        from . import atlas_label_edits, author_fonts
+        chosen = atlas_label_edits.load(world_dir).get("font") or ""
+        if author_fonts.is_author_font(chosen):
+            if enforce_embed:
+                info = author_fonts.require_pdf_embeddable(chosen)
+                path = info["path"] if info else None
+            else:
+                path = author_fonts.font_path(chosen)
+            if path:
+                prop = font_manager.FontProperties(fname=path)
+                return {"display": prop, "body": prop, "italic": prop}
 
     font_dir = os.path.join(matplotlib.get_data_path(), "fonts", "ttf")
     return {
@@ -726,7 +743,7 @@ def build_pdf_atlas(world_dir: str, out_path: str, *,
     plates = typeset["plates"]
     facts = (older_facts(world_dir, plates) if plan['edition'] == 'saved_sheets'
              else {**_world_facts(world_dir), **(facts or {})})
-    faces = _font_properties()
+    faces = _font_properties(world_dir, enforce_embed=True)
     margin = _mm_to_inch(MARGIN_MM)
 
     # Selectable, embeddable text rather than outlines: a printer asks for the

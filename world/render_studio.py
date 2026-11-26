@@ -2937,9 +2937,21 @@ def label_town_limit(width: int, density: str = "balanced") -> int:
 
 def _font_for(cache: Dict[str, Any], size: int, face: str = "serif"):
     from .atlas import _font
+    from . import author_fonts
     fonts = cache.setdefault("fonts", {})
     key = (max(int(size), 8), face)
     if key not in fonts:
+        if author_fonts.is_author_font(face):
+            path = author_fonts.font_path(face)
+            if path:
+                try:
+                    from PIL import ImageFont
+                    fonts[key] = ImageFont.truetype(path, key[0])
+                    return fonts[key]
+                except Exception:
+                    pass
+            fonts[key] = _font(key[0], "body")
+            return fonts[key]
         # A face may carry a weight, ``display@800`` (world/atlas.py ``_font``).
         base, _, weight = str(face).partition("@")
         style = {"serif": "body", "italic": "italic", "display": "display"}.get(base, "body")
@@ -3271,6 +3283,8 @@ def place_labels_svg(plan_data: Dict[str, Any], placed: Sequence[Dict[str, Any]]
     def svg_colour(colour):
         return "#" + "".join(f"{channel:02x}" for channel in colour[:3])
 
+    from . import author_fonts
+    used_author_fonts: Dict[str, List[str]] = {}
     for index, record in enumerate(placed, start=1):
         group = ET.SubElement(parent, "g", {
             "id": f"place-label-{index}", "data-place-id": str(record["id"]),
@@ -3278,6 +3292,12 @@ def place_labels_svg(plan_data: Dict[str, Any], placed: Sequence[Dict[str, Any]]
         })
         ET.SubElement(group, "title").text = str(record["name"])
         font = _font_for(cache, record["size"], record["font"])
+        author_css = author_fonts.css_family_name(record["font"]) if author_fonts.is_author_font(record["font"]) else None
+        if author_css:
+            used_author_fonts.setdefault(record["font"], []).append(str(record["name"]))
+            svg_family = f'"{author_css}", serif'
+        else:
+            svg_family = font.getname()[0] + ", serif"
         ink = label_ink(plan_data, record)
         halo = cartography.halo_color(plan_data, "labels")
         halo_width = round(max(1, record["size"] / 9) * spec.get("halo_width", 1))
@@ -3302,7 +3322,7 @@ def place_labels_svg(plan_data: Dict[str, Any], placed: Sequence[Dict[str, Any]]
                 })
             attrs = {
                 "x": f"{record['text_x'] + shift:.6f}", "y": f"{record['text_y']:.6f}",
-                "font-family": font.getname()[0] + ", serif", "font-size": str(record["size"]),
+                "font-family": svg_family, "font-size": str(record["size"]),
                 "font-style": "italic" if record["font"] == "italic" else "normal",
                 "text-anchor": "middle", "dominant-baseline": "central",
             }
@@ -3328,6 +3348,13 @@ def place_labels_svg(plan_data: Dict[str, Any], placed: Sequence[Dict[str, Any]]
                                   "r": f"{radius:.6f}", "fill": svg_colour(INK),
                                   "stroke": "#ffffff", "stroke-opacity": str(210 / 255),
                                   "stroke-width": "1"})
+    if used_author_fonts:
+        css = author_fonts.svg_font_face_css({k: "".join(v) for k, v in used_author_fonts.items()})
+        if css:
+            defs = ET.Element("defs")
+            style_el = ET.SubElement(defs, "style", {"type": "text/css"})
+            style_el.text = css
+            root.insert(1, defs)
     return ET.tostring(root, encoding="unicode")
 
 

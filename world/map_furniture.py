@@ -381,12 +381,14 @@ _SVG_BASELINE = {"a": "text-before-edge", "t": "text-before-edge", "m": "central
 
 def svg_elements(ops: Sequence[Mapping[str, Any]], cache: Dict[str, Any]) -> List[str]:
     """The operations as SVG elements, in the sheet's pixel space."""
+    from . import author_fonts
     out = []
     for op in ops:
         kind = op["kind"]
         if kind == "text":
             font = _font(cache, op["size"], op["face"])
-            family = font.getname()[0]
+            author_css = author_fonts.css_family_name(op["face"]) if author_fonts.is_author_font(op["face"]) else None
+            family = f'"{author_css}"' if author_css else font.getname()[0]
             x, y = op["xy"]
             base = {"x": f"{x:.2f}", "y": f"{y:.2f}", "font-family": f"{family}, serif",
                     "font-size": f"{op['size']:.2f}",
@@ -953,13 +955,15 @@ def scale_bar(look: Look, plan: Mapping[str, Any], source: Any, cache: Dict[str,
 # ---------------------------------------------------------------------------
 
 def cartouche_lines(look: Look, source: Any) -> List[Tuple[str, str, float]]:
+    from . import author_fonts
     spec = look.spec
     u = look.u
-    lines = [(spec.get("title") or world_title(source), "display", 2.4 * u)]
+    chosen = look.face if author_fonts.is_author_font(look.face) else ""
+    lines = [(spec.get("title") or world_title(source), chosen or spec.get("font") or "display", 2.4 * u)]
     for key, face, size in (("subtitle", "italic", 1.35 * u), ("author", "serif", 1.05 * u),
                             ("date", "serif", 1.0 * u)):
         if spec.get(key):
-            lines.append((spec[key], face, size))
+            lines.append((spec[key], chosen or face, size))
     return lines
 
 
@@ -1704,26 +1708,38 @@ def render(window: Any, cache: Dict[str, Any], layer: str) -> np.ndarray:
 def svg_document(plan: Mapping[str, Any], source: Any, layer_ids: Sequence[str],
                  cache: Dict[str, Any]) -> Optional[str]:
     """The sheet's furniture as editable vectors, one group per layer, or None."""
+    from . import author_fonts
     from .cartography import style
     chosen = [layer for layer in layer_ids if layer in DESIGNS]
     if not chosen:
         return None
     width, height = plan["resolution"]["width"], plan["resolution"]["height"]
-    out = ['<svg xmlns="http://www.w3.org/2000/svg" '
-           f'width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
-           "<title>Map furniture</title>",
-           "<desc>The compass, scale bar, cartouche, legend, border and inset of this sheet, "
-           "in its pixel space. Fonts are named, not embedded; the PNG layers keep the exact "
-           "lettering.</desc>"]
+    used_author_fonts: Dict[str, List[str]] = {}
+    groups: List[str] = []
     for layer in chosen:
         opacity = float(style(plan, layer).get("opacity", 1))
         attrs = {"id": layer.replace("_", "-"), "data-layer": layer,
                  "data-design": Look(plan, layer).design}
         if opacity < 1:
             attrs["opacity"] = f"{opacity:.3f}"
-        out.append(f"<g {_svg_attrs(attrs)}>")
-        out.extend(svg_elements(operations(plan, source, layer, cache), cache))
-        out.append("</g>")
+        ops = operations(plan, source, layer, cache)
+        for op in ops:
+            if op.get("kind") == "text" and author_fonts.is_author_font(op.get("face")):
+                used_author_fonts.setdefault(op["face"], []).append(str(op.get("text") or ""))
+        groups.append(f"<g {_svg_attrs(attrs)}>")
+        groups.extend(svg_elements(ops, cache))
+        groups.append("</g>")
+    out = ['<svg xmlns="http://www.w3.org/2000/svg" '
+           f'width="{width}" height="{height}" viewBox="0 0 {width} {height}">',
+           "<title>Map furniture</title>",
+           "<desc>The compass, scale bar, cartouche, legend, border and inset of this sheet, "
+           "in its pixel space. Imported fonts are embedded as subsets; built-in fonts are named, "
+           "and the PNG layers keep the exact lettering.</desc>"]
+    if used_author_fonts:
+        css = author_fonts.svg_font_face_css({k: "".join(v) for k, v in used_author_fonts.items()})
+        if css:
+            out.append(f'<defs><style type="text/css">{escape(css)}</style></defs>')
+    out.extend(groups)
     out.append("</svg>")
     return "\n".join(out)
 
@@ -1769,21 +1785,38 @@ def draw_operations(axes, ops: Sequence[Mapping[str, Any]], scale: float, *, opa
     the figure's dpi). Text stays text. Returns the next free z-order, so a
     caller can stack layers. The sheet PDF and the book map
     (world/book_map.py) both draw their furniture through here."""
-    from matplotlib import patheffects
+    from matplotlib import font_manager, patheffects
     from matplotlib.collections import LineCollection
     from matplotlib.patches import Circle, PathPatch, Rectangle
     from matplotlib.path import Path as MplPath
+    from . import author_fonts
 
     for op in ops:
         z += 1
         kind = op["kind"]
         if kind == "text":
-            family, style, weight = PDF_FACES.get(op["face"], PDF_FACES["serif"])
-            setting = dict(fontsize=op["size"] * scale * .92, family=family, style=style,
-                           weight=weight,
-                           ha={"l": "left", "r": "right"}.get(op["anchor"][0], "center"),
-                           va={"a": "top", "t": "top", "s": "baseline", "b": "bottom",
-                               "d": "bottom"}.get(op["anchor"][1], "center"))
+            if author_fonts.is_author_font(op["face"]):
+                info = author_fonts.require_pdf_embeddable(op["face"])
+                if info and info.get("path"):
+                    setting = dict(fontsize=op["size"] * scale * .92,
+                                   fontproperties=font_manager.FontProperties(fname=info["path"]),
+                                   ha={"l": "left", "r": "right"}.get(op["anchor"][0], "center"),
+                                   va={"a": "top", "t": "top", "s": "baseline", "b": "bottom",
+                                       "d": "bottom"}.get(op["anchor"][1], "center"))
+                else:
+                    family, style, weight = PDF_FACES["serif"]
+                    setting = dict(fontsize=op["size"] * scale * .92, family=family, style=style,
+                                   weight=weight,
+                                   ha={"l": "left", "r": "right"}.get(op["anchor"][0], "center"),
+                                   va={"a": "top", "t": "top", "s": "baseline", "b": "bottom",
+                                       "d": "bottom"}.get(op["anchor"][1], "center"))
+            else:
+                family, style, weight = PDF_FACES.get(op["face"], PDF_FACES["serif"])
+                setting = dict(fontsize=op["size"] * scale * .92, family=family, style=style,
+                               weight=weight,
+                               ha={"l": "left", "r": "right"}.get(op["anchor"][0], "center"),
+                               va={"a": "top", "t": "top", "s": "baseline", "b": "bottom",
+                                   "d": "bottom"}.get(op["anchor"][1], "center"))
             words = str(op["text"]).replace("$", r"\$")
             if op["halo"] and op["halo_width"] > 0:
                 # The halo is a stroked outline underneath; the ink
@@ -1841,11 +1874,22 @@ def sheet_pdf(plan: Mapping[str, Any], source: Any, manifest: Mapping[str, Any],
     from matplotlib.backends.backend_pdf import FigureCanvasPdf
     from matplotlib.figure import Figure
 
+    from . import author_fonts
     from .render_studio import flatten
 
     chosen = [layer for layer in manifest["composite_order"] if layer in DESIGNS]
     if manifest.get("tiled") or not chosen:
         return None
+    appearance = manifest.get("appearance") or {}
+    for layer_spec in (appearance.get("layer_styles") or {}).values():
+        if isinstance(layer_spec, Mapping) and layer_spec.get("font"):
+            author_fonts.require_pdf_embeddable(layer_spec["font"])
+    for caption in appearance.get("page_labels") or ():
+        if isinstance(caption, Mapping) and caption.get("font"):
+            author_fonts.require_pdf_embeddable(caption["font"])
+    for edit in (appearance.get("label_edits") or {}).get("items") or ():
+        if isinstance(edit, Mapping) and edit.get("font"):
+            author_fonts.require_pdf_embeddable(edit["font"])
     ground = dict(manifest, layers=[layer for layer in manifest["layers"] if layer["id"] not in DESIGNS])
     if not ground["layers"]:
         return None
