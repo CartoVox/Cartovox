@@ -110,7 +110,7 @@ def test_the_wider_transport_modes_route_overland_at_their_own_pace(tmp_path):
     assert routes["courier"]["supplies"]["pack_animals"] == 12, "a relay rider changes horses"
     assert routes["wagon"]["supplies"]["pack_animals"] == 3 and routes["march"]["supplies"]["pack_animals"] == 2
     assert all(route["mode_label"] == MODES[mode]["label"] for mode, route in routes.items())
-    # A ship sails, a train runs on rails and a river boat keeps to the water,
-    # each with no overland costs of its own; the flying modes go by their
-    # ceiling and the winds.
-    assert set(LAND_COSTS) == set(MODES) - {"ship", "rail", "riverboat"} - set(FLYING)
+    # A ship sails, a train runs on rails, a river boat keeps to the water and
+    # the Underworld goes by its own passages, each with no overland costs of
+    # its own; the flying modes go by their ceiling and the winds.
+    assert set(LAND_COSTS) == set(MODES) - {"ship", "rail", "riverboat", "underworld"} - set(FLYING)
