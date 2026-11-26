@@ -11695,6 +11695,44 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
   .lore-structured-row.is-rel,
   .lore-structured-row.is-office { grid-template-columns: minmax(0, 1fr); }
 }
+/* Dynasty & succession studio (web/dynasty-studio.js). */
+.dynasty-dialog {
+  width: min(1100px, 94vw); max-height: 90vh; padding: var(--space-4);
+  border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  background: var(--bg-panel); color: var(--ink);
+}
+.dynasty-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--space-3); margin-top: var(--space-2); }
+.dynasty-stage-col { display: grid; gap: var(--space-2); align-content: start; }
+.dynasty-canvas-wrap {
+  height: 460px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--bg-sunken); cursor: grab; touch-action: none;
+}
+.dynasty-canvas { width: 100%; height: 100%; display: block; }
+.dynasty-edge { fill: none; stroke: var(--line-strong); stroke-width: 1.8; }
+.dynasty-edge.is-marriage { stroke: var(--accent); stroke-width: 2; }
+.dynasty-edge.is-cadet { stroke-dasharray: 6 4; }
+.dynasty-edge.is-illegitimate { stroke-dasharray: 2 4; }
+.dynasty-marriage-mark { fill: var(--accent); font-size: var(--text-xs); }
+.dynasty-node { cursor: pointer; }
+.dynasty-node rect { fill: var(--bg-raised); stroke: var(--line-strong); stroke-width: 1.6; }
+.dynasty-node.is-cadet rect { stroke-dasharray: 5 3; }
+.dynasty-node.is-illegitimate rect { stroke-dasharray: 2 3; }
+.dynasty-node.is-ruler rect, .dynasty-node.is-heir rect, .dynasty-node.is-selected rect { stroke: var(--accent); stroke-width: 2.2; }
+.dynasty-node-name { fill: var(--ink); font-size: var(--text-sm); font-weight: 700; }
+.dynasty-node-sub { fill: var(--ink-2); font-size: var(--text-2xs); }
+.dynasty-node-badge { fill: var(--accent); font-size: var(--text-2xs); font-weight: 700; text-transform: uppercase; }
+.dynasty-inspector { display: grid; gap: var(--space-2); align-content: start; max-height: 70vh; overflow: auto; }
+.dynasty-fieldset {
+  display: grid; gap: var(--space-2); margin: 0; padding: var(--space-2);
+  border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-raised);
+}
+.dynasty-fieldset legend { font-size: var(--text-xs); color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
+.dynasty-fieldset label { display: grid; gap: 2px; font-size: var(--text-xs); color: var(--ink-2); }
+.dynasty-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: var(--space-2); }
+@media (max-width: 899px) {
+  .dynasty-layout { grid-template-columns: minmax(0, 1fr); }
+  .dynasty-canvas-wrap { height: 300px; }
+}
 .ms-chip small { color: var(--ink-3); font-size: var(--text-2xs); }
 .ms-neigh { list-style: none; margin: 0 10px var(--space-2); padding: 0; display: grid; gap: 6px; }
 .ms-neigh li { display: grid; gap: 2px; }

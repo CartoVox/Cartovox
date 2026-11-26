@@ -347,6 +347,10 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
         issues += coverage.run("facts", 1 if text_error else passages if has_facts else 0,
             lambda: fact_issues(manifest, row["file"], segments, labels, series),
             blocked=text_error or series_error, default=[])
+        from ..dynasty import succession_issues
+        issues += coverage.run("succession", 1 if text_error else passages,
+            lambda: succession_issues(world_dir, segments, labels),
+            blocked=text_error, default=[])
         coverage.run("canon", 1, lambda: canon, blocked=canon_error)
         coverage.run("accepted", 1, lambda: accepted, blocked=accepted_error)
         journey_context = []

@@ -68,6 +68,7 @@ AUTHORED_FILES = frozenset({
     "relations.json",
     "calendars.json",
     "hex_keys.json",
+    "dynasties.json",
     "bestiary.json",
     "world_lore.json", "lore_overrides.json", "campaigns.json",
     "chronicle.json", "regional_projects.json", "world_edits.json",

@@ -766,6 +766,24 @@ def get_world_website(_world_id: str, world_dir: str, query: Query,
         return JsonResponse(error_body(error), 400)
 
 
+def get_dynasty_poster(_world_id: str, world_dir: str, query: Query,
+                       _params: Mapping[str, str]) -> RouteResponse:
+    from world import dynasty
+    try:
+        fmt = (_query_value(query, "format", "svg") or "svg").lower()
+        if fmt not in ("svg", "pdf"):
+            raise ValueError(Text("Choose SVG or PDF."))
+        throne_id = _query_value(query, "throne", "") or None
+        stem = _stem(world_dir)
+        if fmt == "pdf":
+            data = dynasty.poster_pdf(world_dir, throne_id=throne_id)
+            return BinaryResponse(data, "application/pdf", cache_control="no-store")
+        text = dynasty.poster_svg(world_dir, throne_id=throne_id)
+        return BinaryResponse(text.encode("utf-8"), "image/svg+xml; charset=utf-8", cache_control="no-store")
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        return JsonResponse(error_body(error), 400)
+
+
 def get_world_bible(_world_id: str, world_dir: str, query: Query,
                     _params: Mapping[str, str]) -> RouteResponse:
     from world.world_bible import build
@@ -1423,6 +1441,7 @@ WORLD_EXPORT_ROUTES = (
     _world_route("/api/worlds/{world_id}/export/world-website", "export/world-website",
                  get_world_website),
     _world_route("/api/worlds/{world_id}/export/world-bible", "export/world-bible", get_world_bible),
+    _world_route("/api/worlds/{world_id}/export/dynasty-poster", "export/dynasty-poster", get_dynasty_poster),
     _world_route("/api/worlds/{world_id}/export/player-handout", "export/player-handout",
                  get_player_handout),
     _world_route("/api/worlds/{world_id}/export/campaign-board", "export/campaign-board",

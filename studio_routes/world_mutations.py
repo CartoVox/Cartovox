@@ -13,7 +13,7 @@ from studio_routes.parsers import JsonResponse, error_text
 from studio_routes.world_read_common import unreadable_project_file
 from studio_routes.map_measurements import patch_map_measurements
 from studio_routes.observatory import patch_constellation_lore, patch_constellations, patch_observatory
-from studio_routes.society import patch_family_gedcom, patch_given_names
+from studio_routes.society import patch_dynasty, patch_family_gedcom, patch_given_names
 from studio_routes.calendars import patch_calendars
 from studio_routes.wildlife import patch_wildlife
 from world.manifest import UnreadableProjectFile
@@ -936,6 +936,7 @@ WORLD_MUTATION_ROUTES = (
     _world_route('/api/worlds/{world_id}/roll-tables', 'roll-tables', patch_roll_tables),
     _world_route('/api/worlds/{world_id}/drawn-relations', 'drawn-relations', patch_relations),
     _world_route('/api/worlds/{world_id}/family-tree/gedcom', 'family-tree/gedcom', patch_family_gedcom),
+    _world_route('/api/worlds/{world_id}/dynasty', 'dynasty', patch_dynasty),
     _world_route('/api/worlds/{world_id}/given-names', 'given-names', patch_given_names),
     _world_route("/api/worlds/{world_id}/historical-map", "historical-map",
                  patch_historical_map),

@@ -355,6 +355,8 @@ COMPUTED_PAGE_NAMES = {
         "format is pdf or png (the handout menu)",
     ("world-website.js", "attachmentName(res, 'world-website.zip')"):
         "Content-Disposition filename or world-website.zip",
+    ("dynasty-studio.js", "`dynasty-poster.${format}`"):
+        "format is svg or pdf",
 }
 
 

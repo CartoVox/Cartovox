@@ -304,3 +304,23 @@ def get_more_arms_file(_world_id: str, world_dir: str, query: Query,
         return BinaryResponse(text.encode("utf-8"), "image/svg+xml; charset=utf-8", cache_control="no-store")
     except (OSError, LookupError, ValueError, KeyError) as exc:
         return _error(exc)
+
+
+def get_dynasty(_world_id: str, world_dir: str, _query: Query,
+                _params: Mapping[str, str]) -> JsonResponse:
+    """Dynasty members, family links, house arms, thrones and calculated succession."""
+    from world import dynasty
+    try:
+        return JsonResponse(dynasty.read(world_dir))
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)
+
+
+def patch_dynasty(_world_id: str, world_dir: str, payload: Mapping[str, Any],
+                  _params: Mapping[str, str]) -> JsonResponse:
+    """Save dynasty member overlays (branches, regnal numbers, reigns) and thrones."""
+    from world import dynasty
+    try:
+        return JsonResponse(dynasty.update(world_dir, payload))
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)

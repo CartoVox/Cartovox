@@ -31332,3 +31332,57 @@ Could not export the world website.	Die Welt-Website konnte nicht exportiert wer
 World website downloaded. Unzip and open index.html, or upload the folder to GitHub Pages, Netlify or itch.io.	Welt-Website heruntergeladen. Entpacke sie und öffne index.html oder lade den Ordner bei GitHub Pages, Netlify oder itch.io hoch.	Site web du monde téléchargé. Décompressez et ouvrez index.html, ou déposez le dossier sur GitHub Pages, Netlify ou itch.io.	Sitio web del mundo descargado. Descomprime y abre index.html, o sube la carpeta a GitHub Pages, Netlify o itch.io.	Site do mundo transferido. Descomprima e abra index.html, ou carregue a pasta para o GitHub Pages, Netlify ou itch.io.	Strona świata pobrana. Rozpakuj i otwórz index.html albo prześlij folder na GitHub Pages, Netlify lub itch.io.
 Choose a campaign before exporting a player world website.	Wähle eine Kampagne, bevor du eine Spieler-Welt-Website exportierst.	Choisissez une campagne avant d’exporter un site web pour les joueurs.	Elige una campaña antes de exportar un sitio web para jugadores.	Escolha uma campanha antes de exportar um site do mundo para jogadores.	Wybierz kampanię przed wyeksportowaniem strony świata dla graczy.
 This campaign’s fog is too complex for a static world website.	Der Nebel dieser Kampagne ist zu komplex für eine statische Welt-Website.	Le brouillard de cette campagne est trop complexe pour un site web statique.	La niebla de esta campaña es demasiado compleja para un sitio web estático.	A névoa desta campanha é demasiado complexa para um site estático.	Mgła tej kampanii jest zbyt złożona dla statycznej strony świata.
+Dynasty & succession	Dynastie & Erbfolge	Dynastie et succession	Dinastía y sucesión	Dinastia e sucessão	Dynastia i sukcesja
+Dynasty & succession studio	Dynastie- & Erbfolgestudio	Studio de dynastie et succession	Estudio de dinastía y sucesión	Estúdio de dinastia e sucessão	Studio dynastii i sukcesji
+Export SVG poster	SVG-Poster exportieren	Exporter l’affiche SVG	Exportar póster SVG	Exportar póster SVG	Eksportuj plakat SVG
+Export PDF poster	PDF-Poster exportieren	Exporter l’affiche PDF	Exportar póster PDF	Exportar póster PDF	Eksportuj plakat PDF
+Close Dynasty studio	Dynastiestudio schließen	Fermer le studio de dynastie	Cerrar estudio de dinastía	Fechar estúdio de dinastia	Zamknij studio dynastii
+Fit view	Ansicht einpassen	Ajuster la vue	Ajustar vista	Ajustar vista	Dopasuj widok
+Add member	Mitglied hinzufügen	Ajouter un membre	Añadir miembro	Adicionar membro	Dodaj członka
+Dynasty family tree	Dynastie-Stammbaum	Arbre dynastique	Árbol dinástico	Árvore dinástica	Drzewo dynastyczne
+Succession calculator	Erbfolgerechner	Calculateur de succession	Calculadora de sucesión	Calculadora de sucessão	Kalkulator sukcesji
+Throne or realm	Thron oder Reich	Trône ou royaume	Trono o reino	Trono ou reino	Tron lub królestwo
+Succession law	Erbfolgegesetz	Loi de succession	Ley de sucesión	Lei de sucessão	Prawo sukcesji
+Male-preference primogeniture	Männlich bevorzugte Primogenitur	Primogéniture à préférence masculine	Primogenitura con preferencia masculina	Primogenitura com preferência masculina	Primogenitura z pierwszeństwem mężczyzn
+Agnatic (Salic) primogeniture	Agnatische (salische) Primogenitur	Primogéniture agnatique (salique)	Primogenitura agnaticia (sálica)	Primogenitura agnática (sálica)	Primogenitura agnatyczna (salicka)
+Absolute cognatic primogeniture	Absolute kognatische Primogenitur	Primogéniture cognatique absolue	Primogenitura cognaticia absoluta	Primogenitura cognática absoluta	Primogenitura kognatyczna absolutna
+Tanistry	Tanistry	Tanistry	Tanistry	Tanistry	Tanistry
+Elective monarchy	Wahlmonarchie	Monarchie élective	Monarquía electiva	Monarquia eletiva	Monarchia elekcyjna
+Current ruler	Aktuelle Herrscherin / Herrscher	Souverain actuel	Gobernante actual	Governante atual	Obecny władca
+Designated heir (tanist / elective)	Designierte Erbfolge (Tanist / Wahl)	Héritier désigné (tanist / électif)	Heredero designado (tanist / electivo)	Herdeiro designado (tanist / eletivo)	Wyznaczony następca (tanist / elekcyjny)
+Selected member	Ausgewähltes Mitglied	Membre sélectionné	Miembro seleccionado	Membro selecionado	Wybrany członek
+Member	Mitglied	Membre	Miembro	Membro	Członek
+Cadet branch	Nebenlinie	Branche cadette	Rama cadete	Ramo cadete	Gałąź boczna
+Illegitimate	Unehelich	Illégitime	Ilegítimo	Ilegítimo	Nieślubny
+Cadet house	Nebenhaus	Maison cadette	Casa cadete	Casa cadete	Ród boczny
+Parent	Elternteil	Parent	Progenitor	Progenitor	Rodzic
+Spouse	Ehepartner	Conjoint	Cónyuge	Cônjuge	Małżonek
+Sex (for agnatic / primogeniture)	Geschlecht (für Agnatik / Primogenitur)	Sexe (pour agnatique / primogéniture)	Sexo (para agnaticia / primogenitura)	Sexo (para agnática / primogenitura)	Płeć (dla prawa agnatycznego / primogenitury)
+Unspecified	Nicht angegeben	Non précisé	Sin especificar	Não especificado	Nieokreślona
+Male	Männlich	Masculin	Masculino	Masculino	Mężczyzna
+Female	Weiblich	Féminin	Femenino	Feminino	Kobieta
+Regnal number	Regentschaftszahl	Numéro de règne	Número regnal	Número regnal	Numer panowania
+Reign start	Regierungsbeginn	Début du règne	Inicio del reinado	Início do reinado	Początek panowania
+Reign end	Regierungsende	Fin du règne	Fin del reinado	Fim do reinado	Koniec panowania
+Update member	Mitglied aktualisieren	Mettre à jour le membre	Actualizar miembro	Atualizar membro	Zaktualizuj członka
+Save dynasty	Dynastie speichern	Enregistrer la dynastie	Guardar dinastía	Guardar dinastia	Zapisz dynastię
+The Crown	Die Krone	La Couronne	La Corona	A Coroa	Korona
+Current heir	Aktueller Erbe	Héritier actuel	Heredero actual	Herdeiro atual	Obecny następca
+Select member…	Mitglied wählen…	Choisir un membre…	Seleccionar miembro…	Selecionar membro…	Wybierz członka…
+No parent	Kein Elternteil	Aucun parent	Sin progenitor	Sem progenitor	Brak rodzica
+No spouse	Kein Ehepartner	Aucun conjoint	Sin cónyuge	Sem cônjuge	Brak małżonka
+No current ruler	Kein aktueller Herrscher	Aucun souverain actuel	Sin gobernante actual	Sem governante atual	Brak obecnego władcy
+Automatic (law default)	Automatisch (nach Gesetz)	Automatique (selon la loi)	Automático (según la ley)	Automático (conforme a lei)	Automatycznie (wg prawa)
+Current heir: {name} ({reason}). Line: {line}	Aktueller Erbe: {name} ({reason}). Linie: {line}	Héritier actuel : {name} ({reason}). Lignée : {line}	Heredero actual: {name} ({reason}). Línea: {line}	Herdeiro atual: {name} ({reason}). Linha: {line}	Obecny następca: {name} ({reason}). Linia: {line}
+No eligible living heir calculated yet.	Noch kein berechtigter lebender Erbe berechnet.	Aucun héritier vivant éligible calculé pour l’instant.	Aún no se ha calculado ningún heredero vivo elegible.	Ainda não foi calculado nenhum herdeiro vivo elegível.	Nie obliczono jeszcze żadnego uprawnionego żyjącego następcy.
+Loading dynasty…	Dynastie wird geladen…	Chargement de la dynastie…	Cargando dinastía…	A carregar dinastia…	Wczytywanie dynastii…
+Could not load dynasty.	Dynastie konnte nicht geladen werden.	Impossible de charger la dynastie.	No se pudo cargar la dinastía.	Não foi possível carregar a dinastia.	Nie udało się wczytać dynastii.
+Saving dynasty…	Dynastie wird gespeichert…	Enregistrement de la dynastie…	Guardando dinastía…	A guardar dinastia…	Zapisywanie dynastii…
+Could not save dynasty.	Dynastie konnte nicht gespeichert werden.	Impossible d’enregistrer la dynastie.	No se pudo guardar la dinastía.	Não foi possível guardar a dinastia.	Nie udało się zapisać dynastii.
+Dynasty and succession saved. Manuscript continuity checks now read this heir.	Dynastie und Erbfolge gespeichert. Die Manuskript-Kontinuitätsprüfung liest jetzt diesen Erben.	Dynastie et succession enregistrées. Les vérifications de continuité du manuscrit lisent désormais cet héritier.	Dinastía y sucesión guardadas. Las comprobaciones de continuidad del manuscrito leen ahora a este heredero.	Dinastia e sucessão guardadas. As verificações de continuidade do manuscrito leem agora este herdeiro.	Zapisano dynastię i sukcesję. Kontrola spójności manuskryptu uwzględnia teraz tego następcę.
+Preparing dynasty poster…	Dynastie-Poster wird vorbereitet…	Préparation de l’affiche dynastique…	Preparando póster dinástico…	A preparar póster dinástico…	Przygotowywanie plakatu dynastycznego…
+Could not export dynasty poster.	Dynastie-Poster konnte nicht exportiert werden.	Impossible d’exporter l’affiche dynastique.	No se pudo exportar el póster dinástico.	Não foi possível exportar o póster dinástico.	Nie udało się wyeksportować plakatu dynastycznego.
+Dynasty poster exported.	Dynastie-Poster exportiert.	Affiche dynastique exportée.	Póster dinástico exportado.	Póster dinástico exportado.	Wyeksportowano plakat dynastyczny.
+New member	Neues Mitglied	Nouveau membre	Nuevo miembro	Novo membro	Nowy członek
+Choose SVG or PDF.	Wähle SVG oder PDF.	Choisissez SVG ou PDF.	Elige SVG o PDF.	Escolha SVG ou PDF.	Wybierz SVG lub PDF.
+Dynasty succession in prose	Dynastie-Erbfolge im Text	Succession dynastique dans le texte	Sucesión dinástica en la prosa	Sucessão dinástica na prosa	Sukcesja dynastyczna w tekście

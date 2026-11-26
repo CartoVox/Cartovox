@@ -7868,6 +7868,7 @@
                   <li><a href="#" class="codex-nav-link" data-view="timeline" data-i18n="History">History</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="religions" data-i18n="Faith questions">Faith questions</a></li>
                   <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-lineages" data-i18n="Religion &amp; language trees">Religion &amp; language trees</button></li>
+                  <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-dynasty" data-i18n="Dynasty &amp; succession">Dynasty &amp; succession</button></li>
                   <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-flags" data-i18n="Flag maker">Flag maker</button></li>
                   <li><a href="#" class="codex-nav-link" data-view="trade" data-i18n="Trade &amp; economy">Trade &amp; economy</a></li>
                   <li><a href="#" class="codex-nav-link" data-view="places_of_power" data-i18n="Places of power">Places of power</a></li>
@@ -11454,6 +11455,83 @@
       <p id="world-website-status" class="side-note" role="status" aria-live="polite"></p>
       <button type="submit" class="btn btn-primary" id="world-website-download" data-i18n="Export world website">Export world website</button>
     </form>
+  <dialog id="dynasty-dialog" class="dynasty-dialog" aria-labelledby="dynasty-title">
+    <header class="panel-title-row">
+      <h3 id="dynasty-title" data-i18n="Dynasty &amp; succession studio">Dynasty &amp; succession studio</h3>
+      <div class="btn-row">
+        <button type="button" class="btn btn-ghost btn-sm" id="dynasty-export-svg" data-i18n="Export SVG poster">Export SVG poster</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="dynasty-export-pdf" data-i18n="Export PDF poster">Export PDF poster</button>
+        <button type="button" class="icon-btn" id="dynasty-close" data-panel-close aria-label="Close Dynasty studio" data-i18n-attrs="aria-label">&times;</button>
+      </div>
+    </header>
+    <div class="dynasty-layout">
+      <div class="dynasty-stage-col">
+        <div class="btn-row dynasty-canvas-bar">
+          <button type="button" class="btn btn-ghost btn-sm" id="dynasty-zoom-in" data-i18n="Zoom in">Zoom in</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="dynasty-zoom-out" data-i18n="Zoom out">Zoom out</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="dynasty-zoom-fit" data-i18n="Fit view">Fit view</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="dynasty-add-member" data-i18n="Add member">Add member</button>
+        </div>
+        <div id="dynasty-canvas-wrap" class="dynasty-canvas-wrap">
+          <svg id="dynasty-canvas" class="dynasty-canvas" role="img" aria-label="Dynasty family tree" data-i18n-attrs="aria-label"></svg>
+        </div>
+        <p id="dynasty-heir-result" class="side-note" role="status" aria-live="polite"></p>
+        <p id="dynasty-status" class="side-note" role="status" aria-live="polite"></p>
+      </div>
+      <aside class="dynasty-inspector">
+        <fieldset class="dynasty-fieldset">
+          <legend data-i18n="Succession calculator">Succession calculator</legend>
+          <label><span data-i18n="Throne or realm">Throne or realm</span><input id="dynasty-throne-name" type="text" maxlength="120"></label>
+          <label><span data-i18n="Succession law">Succession law</span>
+            <select id="dynasty-throne-law">
+              <option value="primogeniture" data-i18n="Male-preference primogeniture">Male-preference primogeniture</option>
+              <option value="agnatic" data-i18n="Agnatic (Salic) primogeniture">Agnatic (Salic) primogeniture</option>
+              <option value="absolute" data-i18n="Absolute cognatic primogeniture">Absolute cognatic primogeniture</option>
+              <option value="tanistry" data-i18n="Tanistry">Tanistry</option>
+              <option value="elective" data-i18n="Elective monarchy">Elective monarchy</option>
+            </select>
+          </label>
+          <label><span data-i18n="Current ruler">Current ruler</span><select id="dynasty-throne-ruler"></select></label>
+          <label><span data-i18n="Designated heir (tanist / elective)">Designated heir (tanist / elective)</span><select id="dynasty-throne-elective"></select></label>
+        </fieldset>
+        <fieldset class="dynasty-fieldset">
+          <legend data-i18n="Selected member">Selected member</legend>
+          <label><span data-i18n="Member">Member</span><select id="dynasty-member-select"></select></label>
+          <label><span data-i18n="Name">Name</span><input id="dynasty-member-name" type="text" maxlength="120"></label>
+          <label><span data-i18n="House">House</span><input id="dynasty-member-house" type="text" maxlength="100"></label>
+          <label><span data-i18n="Branch">Branch</span>
+            <select id="dynasty-member-branch">
+              <option value="main" data-i18n="Main line">Main line</option>
+              <option value="cadet" data-i18n="Cadet branch">Cadet branch</option>
+              <option value="illegitimate" data-i18n="Illegitimate">Illegitimate</option>
+            </select>
+          </label>
+          <label><span data-i18n="Cadet house">Cadet house</span><input id="dynasty-member-cadet" type="text" maxlength="100"></label>
+          <label><span data-i18n="Parent">Parent</span><select id="dynasty-member-parent"></select></label>
+          <label><span data-i18n="Spouse">Spouse</span><select id="dynasty-member-spouse"></select></label>
+          <label><span data-i18n="Sex (for agnatic / primogeniture)">Sex (for agnatic / primogeniture)</span>
+            <select id="dynasty-member-sex">
+              <option value="U" data-i18n="Unspecified">Unspecified</option>
+              <option value="M" data-i18n="Male">Male</option>
+              <option value="F" data-i18n="Female">Female</option>
+            </select>
+          </label>
+          <div class="dynasty-pair">
+            <label><span data-i18n="Born">Born</span><input id="dynasty-member-born" type="text" maxlength="40"></label>
+            <label><span data-i18n="Died">Died</span><input id="dynasty-member-died" type="text" maxlength="40"></label>
+          </div>
+          <div class="dynasty-pair">
+            <label><span data-i18n="Regnal number">Regnal number</span><input id="dynasty-member-regnal" type="text" maxlength="20" placeholder="III"></label>
+            <label><span data-i18n="Reign start">Reign start</span><input id="dynasty-member-reign-start" type="text" maxlength="40"></label>
+            <label><span data-i18n="Reign end">Reign end</span><input id="dynasty-member-reign-end" type="text" maxlength="40"></label>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-ghost btn-sm" id="dynasty-apply-member" data-i18n="Update member">Update member</button>
+            <button type="button" class="btn btn-primary btn-sm" id="dynasty-save" data-i18n="Save dynasty">Save dynasty</button>
+          </div>
+        </fieldset>
+      </aside>
+    </div>
   </dialog>
   <dialog id="project-review" aria-labelledby="review-title">
     <header class="review-head"><div><span class="eyebrow" id="review-world" data-i18n="Your world">Your world</span><h2 id="review-title" data-i18n="The unfinished threads">The unfinished threads</h2></div>
@@ -11848,6 +11926,7 @@
   <script src="lore-starters.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lore-structured.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="world-website.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="dynasty-studio.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lore-catalog.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lore-import.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="codex-bulk-rename.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

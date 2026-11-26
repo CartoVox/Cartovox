@@ -132,6 +132,7 @@ LAYOUT = frozenset({
     "test_diagnostics_flow.py",
     "test_dialog_accessibility_flow.py",
     "test_drawing_recovery_flow.py",
+    "test_dynasty_studio_journey.py",
     "test_exomoon_flow.py",
     "test_export_menu_fits_flow.py",
     "test_first_run_why_flow.py",

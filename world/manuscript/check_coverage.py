@@ -26,6 +26,7 @@ LABELS = {
     "kinds": "Place kinds", "renames": "Renamed places",
     "removed_places": "Removed places in prose",
     "facts": "Character facts in prose",
+    "succession": "Dynasty succession in prose",
     "variants": "Name spellings within the book",
     "lookalikes": "Look-alike character names",
     "place_lookalikes": "Look-alike place names",
@@ -37,7 +38,7 @@ LABELS = {
 
 INPUT_FILES = (
     "world_data.npz", "world_config.json", "world_summary.json", "world_lore.json", "orbital_forcing.json",
-    "world_overrides.json", "lore_overrides.json", "name_registry.json",
+    "world_overrides.json", "lore_overrides.json", "dynasties.json", "name_registry.json",
     "name_choices.json", "name_transfers.json", "historical_map.json",
     "tongues.json", "physiography.json", "world_features.geojson",
     "history_run.json", "history_eras.json", "history_parcels.npz", "history_pins.json",
