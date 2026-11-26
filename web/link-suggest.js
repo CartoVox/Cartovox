@@ -31,7 +31,7 @@
   /* The lore boxes that take links. */
   const FIELDS = [
     '[data-describe-field]', '#le-note-text', '#le-event-text', '#le-hook-synopsis',
-    '#chronicle-event-description', '#chronicle-era-summary',
+    '#chronicle-event-description', '#chronicle-era-summary', '[data-lore-link-input]',
   ].join(', ');
   const KIND_LABELS = Object.freeze({
     cities: 'settlement', realms: 'realm', cultures: 'people', rivers: 'river',
@@ -94,6 +94,11 @@
     for (const culture of world?.lore?.cultures || []) add(culture.name, 'cultures');
     for (const faith of world?.lore?.religions || []) {
       if (!/^Faith question for /.test(String(faith?.name || ''))) add(faith?.name, 'religions');
+    }
+    for (const [slug, body] of Object.entries(world?.lore?.author_notes || {})) {
+      const heading = /^\s*#{1,6}\s+([^\n]+)/.exec(String(body || ''));
+      const title = heading ? heading[1].trim() : String(slug).replace(/[_-]+/g, ' ').trim();
+      if (title) add(title, 'lore');
     }
     return out;
   }

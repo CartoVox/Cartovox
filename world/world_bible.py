@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
 import textwrap
 import uuid
@@ -158,8 +159,18 @@ def _author_sections(world_dir, lang):
             name = row.get("name") or row.get("id")
             if name:
                 calendars.append((translate(name, lang), _culture_calendar(row, world, lang)))
+    author_lore = []
+    try:
+        from .lore_scope import catalog as lore_catalog
+        for row in lore_catalog(world_dir, text=True).get("entries") or ():
+            body = str(row.get("text") or row.get("excerpt") or "").strip()
+            if body:
+                author_lore.append((str(row["title"]), body))
+    except (OSError, ValueError, TypeError):
+        pass
     return [("Compendium", places), ("Timeline", [("", history)] if history else []),
             ("Peoples", peoples), ("Realm handbooks", handbooks),
+            ("Your lore", author_lore),
             ("Tongues", tongues), ("Calendars", calendars)]
 
 
@@ -233,6 +244,8 @@ def _lines(text, width):
         line = line.strip()
         if line.startswith("#"):
             line = line.lstrip("#").strip()
+        line = re.sub(r"\[\[([^\]|]+)\|([^\]]+)\]\]", r"\2", line)
+        line = re.sub(r"\[\[([^\]]+)\]\]", r"\1", line)
         yield from textwrap.wrap(line, width) or [""]
 
 
@@ -406,7 +419,15 @@ def _epub(path, title, atlas, sections, lang, say):
                 if isinstance(text, _Calendar):
                     body.append(_calendar_xhtml(text, say))
                 else:
-                    body.extend(f"<p>{html.escape(line)}</p>" for line in str(text).splitlines() if line.strip())
+                    for raw_line in str(text).splitlines():
+                        clean_line = raw_line.strip()
+                        if not clean_line:
+                            continue
+                        if clean_line.startswith("#"):
+                            clean_line = clean_line.lstrip("#").strip()
+                        clean_line = re.sub(r"\[\[([^\]|]+)\|([^\]]+)\]\]", r"\2", clean_line)
+                        clean_line = re.sub(r"\[\[([^\]]+)\]\]", r"\1", clean_line)
+                        body.append(f"<p>{html.escape(clean_line)}</p>")
             chapter(slug, say(label), "".join(body))
         if index:
             chapter("index", say("Index"), "<ul>" + "".join(

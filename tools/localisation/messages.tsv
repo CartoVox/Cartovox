@@ -31226,3 +31226,94 @@ This world has no weather year to read; choose the weather above.	Diese Welt hat
 silent	still	silencieux	en silencio	em silêncio	cisza
 All sounds	Alle Klänge	Tous les sons	Todos los sonidos	Todos os sons	Wszystkie dźwięki
 Off silences everything CartoVox plays: the title screen and the tabletop's ambience.	Aus bringt alles zum Schweigen, was CartoVox abspielt: den Titelbildschirm und die Klangkulisse des Spieltischs.	Désactivé fait taire tout ce que CartoVox joue : l’écran titre et l’ambiance de la table.	Desactivado silencia todo lo que reproduce CartoVox: la pantalla de título y el ambiente de la mesa.	Desligado silencia tudo o que o CartoVox toca: o ecrã de título e o ambiente da mesa.	Wyłączenie wycisza wszystko, co gra CartoVox: ekran tytułowy i tło dźwiękowe stołu.
+Sources	Quellen	Sources	Fuentes	Fontes	Źródła
+Costs and limits	Kosten und Grenzen	Coûts et limites	Costes y límites	Custos e limites	Koszty i ograniczenia
+Practitioners	Anwendende	Praticiens	Practicantes	Praticantes	Praktycy
+Places and peoples	Orte und Völker	Lieux et peuples	Lugares y pueblos	Lugares e povos	Miejsca i ludy
+Add sources, rules, costs or practitioners to build this magic system.	Füge Quellen, Regeln, Kosten oder Anwendende hinzu, um dieses Magiesystem aufzubauen.	Ajoutez des sources, règles, coûts ou praticiens pour bâtir ce système de magie.	Añade fuentes, reglas, costes o practicantes para construir este sistema de magia.	Adicione fontes, regras, custos ou praticantes para construir este sistema de magia.	Dodaj źródła, zasady, koszty lub praktyków, aby zbudować ten system magii.
+Add deities to draw the pantheon tree.	Füge Gottheiten hinzu, um den Pantheonbaum zu zeichnen.	Ajoutez des divinités pour tracer l’arbre du panthéon.	Añade deidades para dibujar el árbol del panteón.	Adicione divindades para desenhar a árvore do panteão.	Dodaj bóstwa, aby narysować drzewo panteonu.
+Pantheon tree	Pantheonbaum	Arbre du panthéon	Árbol del panteón	Árvore do panteão	Drzewo panteonu
+Add ranks and offices to draw the org chart.	Füge Ränge und Ämter hinzu, um das Organigramm zu zeichnen.	Ajoutez des rangs et des charges pour tracer l’organigramme.	Añade rangos y cargos para dibujar el organigrama.	Adicione patentes e cargos para desenhar o organograma.	Dodaj rangi i urzędy, aby narysować schemat organizacyjny.
+Faction org chart	Fraktions-Organigramm	Organigramme de faction	Organigrama de facción	Organograma de facção	Schemat frakcji
+Edit magic system	Magiesystem bearbeiten	Modifier le système de magie	Editar sistema de magia	Editar sistema de magia	Edytuj system magii
+New magic system	Neues Magiesystem	Nouveau système de magie	Nuevo sistema de magia	Novo sistema de magia	Nowy system magii
+Edit pantheon	Pantheon bearbeiten	Modifier le panthéon	Editar panteón	Editar panteão	Edytuj panteon
+New pantheon	Neues Pantheon	Nouveau panthéon	Nuevo panteón	Novo panteão	Nowy panteon
+Edit faction org chart	Fraktions-Organigramm bearbeiten	Modifier l’organigramme de faction	Editar organigrama de facción	Editar organograma de facção	Edytuj schemat frakcji
+New faction org chart	Neues Fraktions-Organigramm	Nouvel organigramme de faction	Nuevo organigrama de facción	Novo organograma de facção	Nowy schemat frakcji
+Tideweaving	Gezeitenweben	Tissage des marées	Tejeduría de mareas	Tecelagem das marés	Tkanie pływów
+The Twelve Tides	Die Zwölf Gezeiten	Les Douze Marées	Las Doce Mareas	As Doze Marés	Dwanaście Pływów
+The Iron Admiralty	Die Eiserne Admiralität	L’Amirauté de fer	El Almirantazgo de Hierro	O Almirantado de Ferro	Żelazna Admiralicja
+Save magic system	Magiesystem speichern	Enregistrer le système de magie	Guardar sistema de magia	Guardar sistema de magia	Zapisz system magii
+Save pantheon	Pantheon speichern	Enregistrer le panthéon	Guardar panteón	Guardar panteão	Zapisz panteon
+Save faction chart	Fraktions-Organigramm speichern	Enregistrer l’organigramme	Guardar organigrama	Guardar organograma	Zapisz schemat frakcji
+A short overview; type [[ to link places or peoples…	Ein kurzer Überblick; tippe [[, um Orte oder Völker zu verknüpfen…	Un bref aperçu ; tapez [[ pour lier des lieux ou des peuples…	Un breve resumen; escribe [[ para enlazar lugares o pueblos…	Um breve resumo; escreva [[ para ligar lugares ou povos…	Krótki opis; wpisz [[, aby podlinkować miejsca lub ludy…
+Pantheon tree preview	Vorschau des Pantheonbaums	Aperçu de l’arbre du panthéon	Vista previa del árbol del panteón	Pré-visualização da árvore do panteão	Podgląd drzewa panteonu
+Org chart preview	Vorschau des Organigramms	Aperçu de l’organigramme	Vista previa del organigrama	Pré-visualização do organograma	Podgląd schematu organizacyjnego
+Source name (e.g. Tidal leylines)	Quellenname (z. B. Gezeiten-Leylinien)	Nom de la source (ex. lignes telluriques)	Nombre de la fuente (p. ej. líneas ley)	Nome da fonte (ex. linhas telúricas)	Nazwa źródła (np. linie mocy)
+Source {n} name	Name von Quelle {n}	Nom de la source {n}	Nombre de la fuente {n}	Nome da fonte {n}	Nazwa źródła {n}
+Where power comes from or how it is drawn	Woher die Kraft stammt oder wie sie geschöpft wird	D’où vient le pouvoir ou comment il est puisé	De dónde proviene el poder o cómo se extrae	De onde vem o poder ou como é obtido	Skąd pochodzi moc lub jak jest czerpana
+Source {n} detail	Beschreibung von Quelle {n}	Détail de la source {n}	Detalle de la fuente {n}	Detalhe da fonte {n}	Szczegóły źródła {n}
+Remove source {n}	Quelle {n} entfernen	Supprimer la source {n}	Eliminar fuente {n}	Remover fonte {n}	Usuń źródło {n}
+Add source	Quelle hinzufügen	Ajouter une source	Añadir fuente	Adicionar fonte	Dodaj źródło
+A law or constraint of this magic	Ein Gesetz oder eine Einschränkung dieser Magie	Une loi ou contrainte de cette magie	Una ley o restricción de esta magia	Uma lei ou restrição desta magia	Prawo lub ograniczenie tej magii
+Rule {n}	Regel {n}	Règle {n}	Regla {n}	Regra {n}	Zasada {n}
+Remove rule {n}	Regel {n} entfernen	Supprimer la règle {n}	Eliminar regla {n}	Remover regra {n}	Usuń zasadę {n}
+Add rule	Regel hinzufügen	Ajouter une règle	Añadir regla	Adicionar regra	Dodaj zasadę
+Price paid or hard limit	Gezahlter Preis oder feste Grenze	Prix payé ou limite stricte	Precio pagado o límite estricto	Preço pago ou limite rigoroso	Płacona cena lub twardy limit
+Cost or limit {n}	Kosten oder Grenze {n}	Coût ou limite {n}	Coste o límite {n}	Custo ou limite {n}	Koszt lub limit {n}
+Remove cost {n}	Kosten {n} entfernen	Supprimer le coût {n}	Eliminar coste {n}	Remover custo {n}	Usuń koszt {n}
+Add cost or limit	Kosten oder Grenze hinzufügen	Ajouter un coût ou une limite	Añadir coste o límite	Adicionar custo ou limite	Dodaj koszt lub limit
+Order, craft or title	Orden, Zunft oder Titel	Ordre, métier ou titre	Orden, oficio o título	Ordem, ofício ou título	Zakon, cech lub tytuł
+Practitioner {n} name	Name von Anwendenden {n}	Nom du praticien {n}	Nombre del practicante {n}	Nome do praticante {n}	Nazwa praktyka {n}
+Training, standing or role in society	Ausbildung, Rang oder Rolle in der Gesellschaft	Formation, rang ou rôle dans la société	Formación, rango o papel en la sociedad	Formação, posição ou papel na sociedade	Szkolenie, pozycja lub rola w społeczeństwie
+Practitioner {n} role	Rolle von Anwendenden {n}	Rôle du praticien {n}	Papel del practicante {n}	Papel do praticante {n}	Rola praktyka {n}
+Remove practitioner {n}	Anwendende {n} entfernen	Supprimer le praticien {n}	Eliminar practicante {n}	Remover praticante {n}	Usuń praktyka {n}
+Add practitioner	Anwendende hinzufügen	Ajouter un praticien	Añadir practicante	Adicionar praticante	Dodaj praktyka
+Deities and hierarchy	Gottheiten und Hierarchie	Divinités et hiérarchie	Deidades y jerarquía	Divindades e hierarquia	Bóstwa i hierarchia
+Deity name	Name der Gottheit	Nom de la divinité	Nombre de la deidad	Nome da divindade	Imię bóstwa
+Deity {n} name	Name von Gottheit {n}	Nom de la divinité {n}	Nombre de la deidad {n}	Nome da divindade {n}	Imię bóstwa {n}
+Domains (comma-separated)	Domänen (durch Kommas getrennt)	Domaines (séparés par des virgules)	Dominios (separados por comas)	Domínios (separados por vírgulas)	Domeny (rozdzielone przecinkami)
+Deity {n} domains	Domänen von Gottheit {n}	Domaines de la divinité {n}	Dominios de la deidad {n}	Domínios da divindade {n}	Domeny bóstwa {n}
+Epithet or title	Beiname oder Titel	Épithète ou titre	Epíteto o título	Epíteto ou título	Przydomek lub tytuł
+Deity {n} epithet	Beiname von Gottheit {n}	Épithète de la divinité {n}	Epíteto de la deidad {n}	Epíteto da divindade {n}	Przydomek bóstwa {n}
+Parent deity of deity {n}	Übergeordnete Gottheit von Gottheit {n}	Divinité parente de la divinité {n}	Deidad superior de la deidad {n}	Divindade superior da divindade {n}	Bóstwo nadrzędne dla bóstwa {n}
+Top of pantheon	Spitze des Pantheons	Sommet du panthéon	Cima del panteón	Topo do panteão	Szczyt panteonu
+Deity ({id})	Gottheit ({id})	Divinité ({id})	Deidad ({id})	Divindade ({id})	Bóstwo ({id})
+Remove deity {n}	Gottheit {n} entfernen	Supprimer la divinité {n}	Eliminar deidad {n}	Remover divindade {n}	Usuń bóstwo {n}
+Add deity	Gottheit hinzufügen	Ajouter une divinité	Añadir deidad	Adicionar divindade	Dodaj bóstwo
+Relationships between deities	Beziehungen zwischen Gottheiten	Relations entre divinités	Relaciones entre deidades	Relações entre divindades	Relacje między bóstwami
+Relationship {n} first deity	Erste Gottheit der Beziehung {n}	Première divinité de la relation {n}	Primera deidad de la relación {n}	Primeira divindade da relação {n}	Pierwsze bóstwo w relacji {n}
+Relationship {n} kind	Art der Beziehung {n}	Type de la relation {n}	Tipo de la relación {n}	Tipo da relação {n}	Rodzaj relacji {n}
+Relationship {n} second deity	Zweite Gottheit der Beziehung {n}	Seconde divinité de la relation {n}	Segunda deidad de la relación {n}	Segunda divindade da relação {n}	Drugie bóstwo w relacji {n}
+Myth or note	Mythos oder Notiz	Mythe ou note	Mito o nota	Mito ou nota	Mit lub notatka
+Relationship {n} note	Notiz zu Beziehung {n}	Note de la relation {n}	Nota de la relación {n}	Nota da relação {n}	Notatka do relacji {n}
+Remove relationship {n}	Beziehung {n} entfernen	Supprimer la relation {n}	Eliminar relación {n}	Remover relação {n}	Usuń relację {n}
+Ranks, offices and holders	Ränge, Ämter und Amtsinhabende	Rangs, charges et titulaires	Rangos, cargos y titulares	Patentes, cargos e titulares	Rangi, urzędy i piastujący
+Rank (e.g. High Command)	Rang (z. B. Oberkommando)	Rang (ex. Haut commandement)	Rango (p. ej. Alto Mando)	Patente (ex. Alto Comando)	Ranga (np. Naczelne Dowództwo)
+Office {n} rank	Rang von Amt {n}	Rang de la charge {n}	Rango del cargo {n}	Patente do cargo {n}	Ranga urzędu {n}
+Office title (e.g. First Sea Lord)	Amtstitel (z. B. Erster Seelord)	Titre de la charge (ex. Premier lord)	Título del cargo (p. ej. Primer Lord)	Título do cargo (ex. Primeiro Lorde)	Nazwa urzędu (np. Pierwszy Lord Morski)
+Office {n} title	Titel von Amt {n}	Titre de la charge {n}	Título del cargo {n}	Título do cargo {n}	Nazwa urzędu {n}
+Holder (type [[ to link)	Amtsinhabende ([[ zum Verknüpfen)	Titulaire (tapez [[ pour lier)	Titular (escribe [[ para enlazar)	Titular (escreva [[ para ligar)	Piastujący (wpisz [[, aby podlinkować)
+Office {n} holder	Amtsinhabende von Amt {n}	Titulaire de la charge {n}	Titular del cargo {n}	Titular do cargo {n}	Piastujący urząd {n}
+Office {n} reports to	Vorgesetztes Amt von Amt {n}	Supérieur de la charge {n}	Superior del cargo {n}	Superior do cargo {n}	Zwierzchnik urzędu {n}
+Top of chart	Spitze des Organigramms	Sommet de l’organigramme	Cima del organigrama	Topo do organograma	Szczyt schematu
+Office ({id})	Amt ({id})	Charge ({id})	Cargo ({id})	Cargo ({id})	Urząd ({id})
+Remove office {n}	Amt {n} entfernen	Supprimer la charge {n}	Eliminar cargo {n}	Remover cargo {n}	Usuń urząd {n}
+Add office	Amt hinzufügen	Ajouter une charge	Añadir cargo	Adicionar cargo	Dodaj urząd
+Links to places and peoples	Verknüpfungen zu Orten und Völkern	Liens vers des lieux et peuples	Enlaces a lugares y pueblos	Ligações a lugares e povos	Powiązania z miejscami i ludami
+arcane, sea-folk, council	arkan, seevolk, rat	arcanes, peuple-marin, conseil	arcano, gente-del-mar, consejo	arcano, povo-do-mar, conselho	tajemna, lud-morza, rada
+Give the entry a title first.	Gib dem Eintrag zuerst einen Titel.	Donnez d’abord un titre à l’entrée.	Pon primero un título a la entrada.	Dê primeiro um título à entrada.	Najpierw nadaj wpisowi tytuł.
+{title} is saved.	{title} wurde gespeichert.	{title} est enregistré.	{title} se ha guardado.	{title} foi guardado.	Zapisano {title}.
+Edit structured	Strukturiert bearbeiten	Modifier la structure	Editar estructura	Editar estrutura	Edytuj strukturę
+Edit structured {entry}	{entry} strukturiert bearbeiten	Modifier la structure de {entry}	Editar estructura de {entry}	Editar estrutura de {entry}	Edytuj strukturę {entry}
+Magic system	Magiesystem	Système de magie	Sistema de magia	Sistema de magia	System magii
+Written by you	Von dir geschrieben	Rédigé par vous	Escrito por ti	Escrito por si	Napisane przez ciebie
+linked from this page	von dieser Seite verknüpft	lié depuis cette page	enlazado desde esta página	ligado a partir desta página	podlinkowane z tej strony
+Pantheon	Pantheon	Panthéon	Panteón	Panteão	Panteon
+sibling of	Geschwister von	frère ou sœur de	hermano o hermana de	irmão ou irmã de	rodzeństwo
+consort of	Gemahl oder Gemahlin von	consort de	consorte de	consorte de	małżonek lub małżonka
+allied with	verbündet mit	allié à	aliado con	aliado a	sprzymierzony z
+created	erschuf	a créé	creó	criou	stworzył
+bound by	gebunden durch	lié par	atado por	vinculado por	związany przez
+mentor of	Mentor von	mentor de	mentor de	mentor de	mentor

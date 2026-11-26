@@ -143,6 +143,8 @@ def build_world_records(world_dir: str, world_id: str,
                   record.get("latitude_deg"), record.get("longitude_deg"))
         if record["kind"] == "species":
             marker = ("species", record["reference"])
+        elif str(record.get("reference") or "").startswith("lore:"):
+            marker = ("lore", record["reference"])
         if marker in seen:
             return
         seen.add(marker)
@@ -381,6 +383,21 @@ def build_world_records(world_dir: str, world_id: str,
     for row in _rows((summary.get("extensions") or {}).get("dossier_lines")):
         add("note", _text(row.get("line"), 200),
             reference=f"extension:{row.get('extension')}")
+
+    # Author lore entries (notes, imported pages, magic systems, pantheons, faction charts).
+    try:
+        from .lore_scope import catalog as lore_catalog, without_secrets
+        from .lore_structured import search_terms as structured_search_terms
+        for row in lore_catalog(world_dir, text=True).get("entries") or ():
+            public_text = without_secrets(row.get("text") or "")
+            body = " ".join(filter(None, [
+                _text(row.get("category_label"), 80),
+                _text(structured_search_terms(row.get("structured")), 400),
+                _text(public_text, 600),
+            ]))
+            add("lore", row.get("title"), body, reference=str(row.get("id") or "lore"))
+    except (OSError, ValueError, TypeError):
+        pass
 
     for record in records:
         record["_tokens"] = sorted(set(tokens(record["title"]))

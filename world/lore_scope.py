@@ -331,6 +331,11 @@ def clean_note_meta(value: Any) -> Dict[str, Dict[str, Any]]:
         fields, problem = clean_fields(meta.get("fields"))
         if fields and not problem:
             row["fields"] = fields
+        # Structured worldbuilding data (magic system, pantheon tree, faction org chart).
+        from .lore_structured import clean_structured
+        structured = clean_structured(meta.get("structured"))
+        if structured:
+            row["structured"] = structured
         if row:
             out[str(slug)] = row
     return out
@@ -539,6 +544,7 @@ def _written_rows(world_dir: str) -> Iterable[Dict[str, Any]]:
                       for item in attached["files"] if item["kind"] != "image"],
             "excerpt": _excerpt(re.sub(r"^\s*#{1,6}\s+[^\n]*\n?", "", text, count=1)),
             "text": text,
+            **({"structured": row["structured"]} if row.get("structured") else {}),
         }
 
 
@@ -751,14 +757,17 @@ GAZETTEER_GROUP = "lore"
 
 def gazetteer_rows(world_dir: str) -> List[Dict[str, Any]]:
     """Search rows for the gazetteer, shaped like its own entries."""
+    from .lore_structured import search_terms as structured_search_terms
     rows = []
     for row in catalog(world_dir)["entries"]:
+        extra = structured_search_terms(row.get("structured"))
         rows.append({
             "id": row["id"], "kind": GAZETTEER_KIND, "kind_label": row["category_label"],
             "group": GAZETTEER_GROUP, "name": row["title"],
             "subtitle": f"{row['category_label']} · {row['scope']['label']}",
             "lat": None, "lon": None, "page": row.get("path"),
             "search": " ".join([row["title"], row["category_label"], row["scope"]["label"],
+                                row.get("excerpt") or "", extra,
                                 *row.get("aliases", []), *(f"#{tag}" for tag in row.get("tags") or [])]).casefold(),
             "tags": list(row.get("tags") or []),
             "rank": 1,
@@ -837,6 +846,19 @@ def dossier(world_dir: str, entry_id: str) -> Dict[str, Any]:
         parent = row["ancestors"][-1]
         related.append({"id": parent["id"], "name": parent["title"], "kind": GAZETTEER_KIND,
                         "relation": Text("is under it")})
+    # Resolve [[Target]] wiki links written inside the page into Connected chips.
+    raw_links = [re.sub(r"\.md$", "", m.group(1).strip().rsplit("/", 1)[-1], flags=re.I)
+                 for m in _PAGE_LINK.finditer(public)]
+    if raw_links:
+        seen_related = {item["id"] for item in related if item.get("id")}
+        by_name = {str(item.get("name") or "").casefold(): item for item in _entries_by_id(world_dir).values()
+                   if item.get("name") and item.get("id")}
+        for target_name in raw_links:
+            match = by_name.get(target_name.casefold())
+            if match and match["id"] != row["id"] and match["id"] not in seen_related:
+                seen_related.add(match["id"])
+                related.append({"id": match["id"], "name": match["name"], "kind": match.get("kind") or "place",
+                                "relation": Text("linked from this page")})
     label = "Imported note" if row["source"] == "imported" else "Your note"
     if row.get("players"):
         facts.append(_fact(Text("Players"), Text("Shared with players, without its secrets"), AUTHORED))
@@ -854,11 +876,14 @@ def dossier(world_dir: str, entry_id: str) -> Dict[str, Any]:
     entry = {"id": row["id"], "name": row["title"], "kind": GAZETTEER_KIND, "related": related}
     sections += [_chronicle_section(world, entry), _mentioned_section(world, entry, []),
                  _books_section(world, entry), _campaigns_section(world, entry)]
+    from .lore_structured import dossier_payload
+    structured_view = dossier_payload(row.get("structured"))
     return {
         "schema_version": 1, "id": row["id"], "kind": GAZETTEER_KIND, "kind_label": row["category_label"],
         "group": GAZETTEER_GROUP, "name": row["title"], "subtitle": subtitle, "location": None,
         "pronunciation": None,
         "sections": [section for section in sections if section],
+        **({"structured": structured_view} if structured_view else {}),
         "seasons": [], "senses": {}, "neighbours": [], "landmarks": [], "related": related,
         "pages": [{"path": row["path"], "title": row["title"], "label": label}] if row.get("path") else [],
         "figures": _picture_figures(row, row["title"]), "lexicon": [],
@@ -874,7 +899,7 @@ def dossier(world_dir: str, entry_id: str) -> Dict[str, Any]:
                              "text": change_sentence(change)} for change in row.get("changed") or []],
         "children": [{"id": item["id"], "name": item["title"], "kind_label": item["category_label"]}
                      for item in row.get("children") or []],
-        "edit": {"lore": row["id"]},
+        "edit": {"lore": row["id"], **({"structured": structured_view["kind"]} if structured_view else {})},
         "brief_markdown": "\n\n".join([f"# {row['title']}", f"*{subtitle}*", *paragraphs]),
     }
 

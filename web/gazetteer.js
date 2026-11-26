@@ -280,9 +280,37 @@
       }).join('')}</ul>`;
     }
 
+    function inlineLinksHtml(text) {
+      const raw = String(text ?? '');
+      let out = '';
+      let last = 0;
+      const re = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g;
+      let match;
+      while ((match = re.exec(raw)) !== null) {
+        out += esc(raw.slice(last, match.index));
+        const target = match[1].trim();
+        const label = (match[2] || target).trim();
+        out += `<button type="button" class="wikilink ms-wikilink" data-wikilink="${esc(target)}">${esc(label)}</button>`;
+        last = match.index + match[0].length;
+      }
+      out += esc(raw.slice(last));
+      return out;
+    }
+
+    function structuredHtml(structured) {
+      if (!structured) return '';
+      const body = globalThis.AtlasLoreStructured?.treeHtml?.(structured, { escapeHtml: esc, inlineLinksHtml }) || '';
+      if (!body) return '';
+      const heading = structured.kind === 'pantheon' ? t('Pantheon tree')
+        : structured.kind === 'faction_chart' ? t('Faction org chart')
+          : t('Magic system');
+      return `<details class="ms-section" data-ms-section="structured" open><summary>${esc(heading)}${badgeHtml('authored', { authored: t('Written by you') })}</summary>${body}</details>`;
+    }
+
     function sectionHtml(section, statuses, open) {
       if (!section) return '';
-      const paragraphs = (section.paragraphs || []).map(text => `<p>${esc(text)}</p>`).join('');
+      const paragraphs = (section.paragraphs || []).map(text =>
+        `<p>${section.id === 'lore-text' ? inlineLinksHtml(text) : esc(text)}</p>`).join('');
       return `<details class="ms-section" data-ms-section="${esc(section.id)}"${open ? ' open' : ''}><summary>${esc(section.title)}${section.status ? badgeHtml(section.status, statuses) : ''}</summary>${paragraphs}${factsHtml(section.facts, statuses)}${itemsHtml(section.items, statuses)}</details>`;
     }
 
@@ -545,6 +573,7 @@
         parts.push(sectionHtml(section, statuses, openIds.has(section.id)));
       }
       place();
+      parts.push(structuredHtml(dossier.structured));
       parts.push(rollTablesHtml(dossier));
       parts.push(familyHtml(dossier.family_tree));
       parts.push(neighboursHtml(dossier.neighbours));
@@ -1695,6 +1724,13 @@
       if (entry && target?.contains?.(entry)) {
         view.query = '';
         open(entry.dataset.gazetteerId);
+        return true;
+      }
+      const wiki = event.target?.closest?.('[data-wikilink]');
+      if (wiki && target?.contains?.(wiki)) {
+        event.preventDefault();
+        const id = resolveName(wiki.getAttribute('data-wikilink'));
+        if (id) { view.query = ''; open(id); }
         return true;
       }
       const group = event.target?.closest?.('[data-gazetteer-group]');

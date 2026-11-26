@@ -11618,6 +11618,83 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .lore-tree > ul { padding-left: 0; border-left: 0; }
 .lore-tree-page { background: none; border: 0; padding: var(--space-1) 0; color: var(--accent); font: inherit; text-align: left; cursor: pointer; }
 .lore-tree-page:hover { text-decoration: underline; }
+/* Structured worldbuilding editors, Pantheon trees, and Faction org charts (web/lore-structured.js). */
+.lore-structured-editor { display: grid; gap: var(--space-3); }
+.lore-structured-body { display: grid; gap: var(--space-3); }
+.lore-structured-group {
+  display: grid; gap: var(--space-2); margin: 0; padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-panel);
+}
+.lore-structured-group legend {
+  padding: 0 var(--space-1); color: var(--ink-2); font-size: var(--text-xs);
+  font-weight: 600; text-transform: uppercase; letter-spacing: .04em;
+}
+.lore-structured-row { display: grid; gap: var(--space-2); align-items: center; }
+.lore-structured-row.is-single { grid-template-columns: minmax(0, 1fr) auto; }
+.lore-structured-row.is-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto; }
+.lore-structured-row.is-deity,
+.lore-structured-row.is-rel,
+.lore-structured-row.is-office { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; }
+.lore-row-remove { min-width: 28px; padding: var(--space-1); }
+.lore-structured-preview {
+  display: grid; gap: var(--space-2); padding: var(--space-3);
+  border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunken);
+}
+.lore-preview-heading {
+  margin: 0; color: var(--ink-3); font-size: var(--text-xs);
+  text-transform: uppercase; letter-spacing: .04em;
+}
+.lore-tree-chart { display: grid; gap: var(--space-3); margin: var(--space-2) 0; }
+.lore-org-tree, .lore-org-children {
+  list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2);
+}
+.lore-org-children {
+  margin-left: var(--space-4); padding-left: var(--space-3);
+  border-left: 2px solid var(--line-strong);
+}
+.lore-org-branch { display: grid; gap: var(--space-2); position: relative; }
+.lore-tree-node, .lore-org-node {
+  display: grid; gap: 2px; padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--bg-raised); color: var(--ink);
+}
+.lore-tree-node.is-root, .lore-org-node.is-root { border-color: var(--accent); }
+.lore-tree-name, .lore-org-office { font-size: var(--text-base); color: var(--ink); }
+.lore-tree-epithet, .lore-org-holder { font-size: var(--text-sm); color: var(--ink-2); }
+.lore-org-rank {
+  justify-self: start; padding: 1px var(--space-2); border-radius: var(--r-sm);
+  background: var(--accent-dim); color: var(--ink); font-size: var(--text-2xs);
+  text-transform: uppercase; letter-spacing: .04em;
+}
+.lore-org-note { color: var(--ink-3); font-size: var(--text-xs); }
+.lore-domain-list { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: 2px; }
+.lore-domain-chip {
+  padding: 1px var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--bg-panel); color: var(--ink-2); font-size: var(--text-2xs);
+}
+.lore-tree-relations h4, .lore-magic-block h4 {
+  margin: 0 0 var(--space-1); color: var(--ink-3); font-size: var(--text-xs);
+  text-transform: uppercase; letter-spacing: .04em;
+}
+.lore-tree-relations ul, .lore-magic-block ul {
+  margin: 0; padding-left: var(--space-4); display: grid; gap: var(--space-1); color: var(--ink-2);
+}
+.lore-rel-verb { color: var(--accent); font-style: italic; }
+.lore-magic-grid { display: grid; gap: var(--space-3); margin: var(--space-2) 0; }
+.lore-magic-block {
+  padding: var(--space-2) var(--space-3); border: 1px solid var(--line);
+  border-radius: var(--r-sm); background: var(--bg-raised);
+}
+.ms-wikilink {
+  display: inline; padding: 0; border: 0; background: transparent;
+  color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer;
+}
+@media (max-width: 760px) {
+  .lore-structured-row.is-pair,
+  .lore-structured-row.is-deity,
+  .lore-structured-row.is-rel,
+  .lore-structured-row.is-office { grid-template-columns: minmax(0, 1fr); }
+}
 .ms-chip small { color: var(--ink-3); font-size: var(--text-2xs); }
 .ms-neigh { list-style: none; margin: 0 10px var(--space-2); padding: 0; display: grid; gap: 6px; }
 .ms-neigh li { display: grid; gap: 2px; }

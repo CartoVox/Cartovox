@@ -105,11 +105,11 @@
 
   /** A note and its filing folded into the overrides document on the server,
       so saving one never erases the renames and notes beside it. */
-  function withNote(overrides, slug, { text, category, scope, players, tags, parent, fields } = {}) {
+  function withNote(overrides, slug, { text, category, scope, players, tags, parent, fields, structured } = {}) {
     const out = { ...(overrides || {}) };
     if (text !== undefined) out.notes = { ...(out.notes || {}), [slug]: text };
     const meta = { ...(out.note_meta || {}) };
-    // What this save does not name (its tags, parent, fields) stays as saved.
+    // What this save does not name (its tags, parent, fields, structured) stays as saved.
     const row = { ...(meta[slug] || {}) };
     delete row.category;
     delete row.scope;
@@ -133,6 +133,11 @@
     if (parent !== undefined) {
       if (parent) row.parent = parent;
       else delete row.parent;
+    }
+    // Structured worldbuilding payload (magic_system, pantheon, faction_chart).
+    if (structured !== undefined) {
+      if (structured && typeof structured === 'object') row.structured = structured;
+      else delete row.structured;
     }
     if (Object.keys(row).length) meta[slug] = row;
     else delete meta[slug];
@@ -300,6 +305,7 @@
     let targetsCache = { world: null, rows: null };
     let editing = '';
     let composing = null;
+    let structuredDraft = null;
     let composingWorld = null;
     let highlight = '';
     // The highlighted entry is brought into view once, not on every redraw.
@@ -496,6 +502,65 @@
         reveal = true;
         await context.refreshWorldData?.();
       }, control, t('Saving…'), t('{title} is written.', { title }));
+    }
+
+    function openStructured(kind, row = null) {
+      const api_ = globalThis.AtlasLoreStructured;
+      if (!api_) return;
+      composing = null;
+      composingWorld = state.activeWorldId;
+      if (row && row.structured) {
+        const cloned = JSON.parse(JSON.stringify(row.structured));
+        structuredDraft = {
+          kind: cloned.kind || kind,
+          slug: row.slug || '',
+          title: row.title || '',
+          data: cloned,
+          scope: row.saved_scope ? { ...row.saved_scope, entries: row.scope?.entries || [] } : null,
+          tagsText: (row.tags || []).join(', '),
+          parent: row.saved_parent || null,
+        };
+      } else {
+        structuredDraft = {
+          kind,
+          slug: '',
+          title: '',
+          data: api_.defaultData(kind),
+          scope: null,
+          tagsText: '',
+          parent: null,
+        };
+      }
+      render();
+      doc.getElementById?.('ls-title')?.focus?.();
+    }
+
+    function saveStructured(draft, control) {
+      const api_ = globalThis.AtlasLoreStructured;
+      if (!api_) return null;
+      const title = String(draft.title || '').trim();
+      if (!title) { message = t('Give the entry a title first.'); render(); return null; }
+      let tags = [];
+      try { tags = cleanTags(draft.tagsText); } catch (error) { message = error.message; render(); return null; }
+      const clean = api_.normalize(draft.kind, draft.data, draft.scope);
+      const category = api_.KIND_CATEGORY[draft.kind] || 'note';
+      const text = api_.renderMarkdown(title, clean, draft.scope);
+      const fields = api_.infoboxFields(clean);
+      return run(async () => {
+        const world = state.activeWorldId;
+        let slug = draft.slug || '';
+        await updateOverrides(world, held => {
+          if (!slug) slug = slugFor(title, held.notes || {});
+          return withNote(held, slug, {
+            text, category, scope: draft.scope, tags,
+            parent: draft.parent || null, fields, structured: clean,
+          });
+        });
+        structuredDraft = null;
+        highlight = `lore:note:${slug}`;
+        reveal = true;
+        await context.refreshWorldData?.();
+      }, control, t('Saving…'), t('{title} is saved.', { title }));
     }
 
     function categorySelect(value, label, id) {
@@ -833,6 +898,15 @@
         card.append(offer);
       }
       const actions = element('div', null, { class: 'btn-row lore-entry-actions' });
+      if (row.structured && globalThis.AtlasLoreStructured) {
+        const editStructured = element('button', t('Edit structured'), {
+          type: 'button', class: 'btn btn-ghost btn-sm', 'data-lore-edit-structured': row.id,
+          'aria-label': t('Edit structured {entry}', { entry: row.title }),
+        });
+        editStructured.disabled = busy;
+        editStructured.addEventListener('click', () => openStructured(row.structured.kind, row));
+        actions.append(editStructured);
+      }
       const change = element('button', t('Change category or scope'), {
         type: 'button', class: 'btn btn-ghost btn-sm', 'aria-label': t('Change the category or scope of {entry}', { entry: row.title }),
       });
@@ -1026,7 +1100,7 @@
       const target = host();
       if (!target) return;
       const world = state.activeWorldId;
-      if (composingWorld !== world) { composing = null; composingWorld = world; }
+      if (composingWorld !== world) { composing = null; structuredDraft = null; composingWorld = world; }
       target.replaceChildren();
       const page = element('div', null, { class: 'lore-catalog' });
       target.append(page);
@@ -1041,11 +1115,24 @@
       const write = element('button', t('Write a new entry'), { type: 'button', class: 'btn btn-primary btn-sm',
                                                              id: 'lore-catalog-write' });
       write.disabled = busy;
-      write.addEventListener('click', () => { composing = composing || { title: '', text: '', category: 'note', scope: null };
+      write.addEventListener('click', () => { structuredDraft = null; composing = composing || { title: '', text: '', category: 'note', scope: null };
         render(); doc.querySelector?.('[aria-label="Title of the new entry"]')?.focus(); });
       const bring = element('button', t('Import lore'), { type: 'button', class: 'btn btn-ghost btn-sm' });
       bring.addEventListener('click', () => context.openView?.('lore_import'));
       bar.append(write, bring);
+      if (globalThis.AtlasLoreStructured) {
+        const structuredButtons = [
+          ['magic_system', 'Magic system', 'lore-structured-magic'],
+          ['pantheon', 'Pantheon', 'lore-structured-pantheon'],
+          ['faction_chart', 'Faction org chart', 'lore-structured-faction'],
+        ];
+        for (const [kind, label, id] of structuredButtons) {
+          const btn = element('button', t(label), { type: 'button', class: 'btn btn-ghost btn-sm', id });
+          btn.disabled = busy;
+          btn.addEventListener('click', () => openStructured(kind));
+          bar.append(btn);
+        }
+      }
       if (starters) {
         const template = element('button', t('Start from a template'), { type: 'button', class: 'btn btn-ghost btn-sm',
                                                                           id: 'lore-catalog-template',
@@ -1060,6 +1147,16 @@
       page.append(bar);
       page.append(element('p', message, { role: 'status', 'aria-live': 'polite', id: 'lore-catalog-status' }));
       if (composing) page.append(composer());
+      if (structuredDraft && globalThis.AtlasLoreStructured) {
+        page.append(globalThis.AtlasLoreStructured.createEditor(doc, {
+          draft: structuredDraft,
+          busy,
+          scopeControl: opts => scopeControl(doc, opts),
+          loadTargets,
+          onSave: (draft, control) => saveStructured(draft, control),
+          onCancel: () => { structuredDraft = null; render(); },
+        }));
+      }
       const data = current();
       // A Compendium with only generated pages is offered the lore sets.
       const panel = starters?.element({ offer: Boolean(data) && !(data.entries || []).length && !needleOf() });
@@ -1073,7 +1170,8 @@
       const known = (data.tags || []).map(row => row.tag);
       if (tagFilter && !known.some(tag => sameTags([tag], [tagFilter]))) tagFilter = '';
       const rows = (data.entries || []).filter(row => !needle || [row.title, row.category_label, row.excerpt,
-        row.scope?.label, ...(row.aliases || []), ...(row.tags || []).map(tag => `#${tag}`)]
+        row.scope?.label, globalThis.AtlasLoreStructured?.searchBlob?.(row.structured) || '',
+        ...(row.aliases || []), ...(row.tags || []).map(tag => `#${tag}`)]
         .some(text => String(text || '').toLowerCase().includes(needle)))
         .filter(row => !tagFilter || (row.tags || []).some(tag => sameTags([tag], [tagFilter])));
       if (known.length) page.append(tagBar(data.tags));
@@ -1146,6 +1244,16 @@
       if (tag !== null) tagFilter = String(tag || '');
       reveal = Boolean(highlight);
       editing = edit ? highlight : '';
+      structuredDraft = null;
+      if (edit && highlight && globalThis.AtlasLoreStructured) {
+        const match = (current()?.entries || []).find(row => row.id === highlight);
+        if (match?.structured) {
+          editing = '';
+          openStructured(match.structured.kind, match);
+          context.openView?.('lore');
+          return;
+        }
+      }
       if (compose) {
         composingWorld = state.activeWorldId;
         // 'world', or the entries a dossier's "Write lore about it" names.
