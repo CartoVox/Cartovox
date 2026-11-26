@@ -360,6 +360,10 @@ COMPUTED_PAGE_NAMES = {
         "format is svg or pdf",
     ("campaign-war.js", "name"):
         "the war animator's video, `<title>.${format}`, format gif, mp4 or webm",
+    ("tongue-studio.js", "fontFile()"):
+        "the conlang studio's script font, `<tongue>-script[-<weight>].ttf`",
+    ("city-gazetteer.js", "filename"):
+        "saveBlob()'s name: the city gazetteer's `${name}.csv` or `${name}.md`",
 }
 
 
