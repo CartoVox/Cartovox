@@ -366,6 +366,8 @@ COMPUTED_PAGE_NAMES = {
         "the conlang studio's script font, `<tongue>-script[-<weight>].ttf`",
     ("city-gazetteer.js", "filename"):
         "saveBlob()'s name: the city gazetteer's `${name}.csv` or `${name}.md`",
+    ("sky-dates.js", "`natal-sky-${String(session.character || 'character').replace(/[^A-Za-z0-9_-]+/g, '-')}.${format}`"):
+        "the natal sky wheel, format svg or pdf",
 }
 
 
