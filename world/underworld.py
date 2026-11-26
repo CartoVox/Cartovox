@@ -711,8 +711,14 @@ def _name_all(world_dir: str, seed: int, records: Dict[str, Any], sites: Sequenc
     records.pop("_river_cells", None)
 
 
-def build(world_dir: str) -> Tuple[Dict[str, Any], Dict[str, np.ndarray]]:
-    """Read, place and name the underworld of a saved world (uncached)."""
+def build(world_dir: str, *, write_cache: bool = True) -> Tuple[Dict[str, Any], Dict[str, np.ndarray]]:
+    """Read, place and name the underworld of a saved world (uncached).
+
+    It reads the geosites (kept in the same .geosites-cache as the
+    underworld itself, when ``write_cache``) and the worked deposits, which
+    it never writes: the mineral layer's own cache is that layer's to keep,
+    and a reader that only opens the underworld must leave the world's
+    other files as they were."""
     import time
     started = time.perf_counter()
     path = os.path.join(world_dir, "world_data.npz")
@@ -726,10 +732,10 @@ def build(world_dir: str) -> Tuple[Dict[str, Any], Dict[str, np.ndarray]]:
             raise ValueError("This world's saved data has no land or elevation.")
         fields = {name: np.asarray(data[name]) for name in FIELDS + EXTRA_FIELDS if name in data.files}
     from world.geosites import world_geosites
-    sites = world_geosites(world_dir).get("sites") or []
+    sites = world_geosites(world_dir, write_cache=write_cache).get("sites") or []
     try:
         from world.deposits import world_deposits
-        deposits = world_deposits(world_dir).get("deposits") or []
+        deposits = world_deposits(world_dir, write_cache=False).get("deposits") or []
     except (OSError, ValueError, KeyError, TypeError):
         deposits = []
     aquifers = (_read_json(os.path.join(world_dir, "aquifers.json")) or {}).get("aquifers") or []
@@ -801,7 +807,7 @@ def world_underworld(world_dir: str, *, write_cache: bool = True) -> Tuple[Dict[
             return held[1]
         found = _load_cached(world_dir, key)
         if found is None:
-            records, grids = build(world_dir)
+            records, grids = build(world_dir, write_cache=write_cache)
             records["fingerprint"] = key
             found = (records, grids)
             if write_cache:
