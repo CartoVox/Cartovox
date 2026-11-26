@@ -185,6 +185,9 @@
       const dialog = node('discover-detail');
       if (!world || !dialog) return;
       opened = world;
+      // The world's own name replaces the panel's fallback title; it is not
+      // translated, so a language change must not put "Discover" back.
+      node('discover-detail-title').removeAttribute?.('data-i18n');
       node('discover-detail-title').textContent = world.name;
       const rarity = node('discover-detail-rarity');
       rarity.textContent = rarityLabel(world.rarity);
