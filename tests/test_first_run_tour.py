@@ -204,13 +204,18 @@ def test_it_opens_once_for_a_version_and_not_again():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_a_new_version_earns_a_new_welcome():
+def test_a_new_version_does_not_reopen_the_newcomers_welcome():
+    """Someone who has seen the welcome once is not a newcomer: CartoVox 1.0.1
+    reopened it for everyone updating from 1.0. The new version counts as
+    seen, and nothing opens."""
     result = _run("""
       controller.offer('0.8.4');
       controller.setOpen(false);
-      process.stdout.write(JSON.stringify({ again: controller.offer('0.9.0') }));
+      const again = controller.offer('0.9.0');
+      process.stdout.write(JSON.stringify({ again, open: controller.isOpen(),
+        seen: records.get(tour.SEEN_KEY) }));
     """)
-    assert result["again"] is True
+    assert result == {"again": False, "open": False, "seen": "0.9.0"}
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

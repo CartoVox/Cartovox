@@ -124,9 +124,10 @@
     }
 
     /* What a launch of `version` opens with: the welcome tour for someone
-       new (or a release without a What's new), What's new for an author
-       who has opened an earlier build and has not seen this release's, or
-       nothing when this version's welcome has been seen. */
+       new, What's new for an author who has opened an earlier build and has
+       not seen this release's, or nothing. An author who has opened any
+       earlier build is never shown the newcomer's welcome again: 1.0.1 opened
+       it for everyone updating from 1.0 who had read What's new in 1.0. */
     function welcomeFor(version, storage) {
       const name = String(version || '').trim();
       if (!name) return null;
@@ -137,9 +138,10 @@
         whatsNew = storage ? storage.getItem(WHATS_NEW_KEY) : null;
       } catch (_error) { seen = null; }
       if (seen === name) return null;
+      if (!seen) return 'tour';
       const release = releaseOf(name);
-      if (seen && WHATS_NEW_RELEASES.includes(release) && whatsNew !== release) return 'whats-new';
-      return 'tour';
+      if (WHATS_NEW_RELEASES.includes(release) && whatsNew !== release) return 'whats-new';
+      return 'returning';
     }
 
     /* Written without optional chaining on the receiver, for the
@@ -423,6 +425,14 @@
         }
         const welcome = welcomeFor(name, storage);
         if (!welcome) return false;
+        if (welcome === 'returning') {
+          // Nothing to show an author updating within a release: this
+          // version counts as seen, and an open card closes.
+          version = name;
+          if (cardShown() && !open) setOpen(false);
+          markSeen();
+          return false;
+        }
         version = name;
         if (welcome === 'whats-new' && typeof onWhatsNew === 'function') {
           // The welcome for this version is answered by What's new: seen
