@@ -367,6 +367,24 @@ html.embedded-page .scene-page main { box-shadow: none; }
 .scene-setup-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-bottom: var(--space-3); }
 .scene-setup-head h2 { margin: 0; font-size: var(--heading-panel); }
 .scene-setup-head p { margin: 0; color: var(--ink-3); font-size: var(--text-sm); }
+/* Ship or dungeon (web/site-builder.js): the choices, then each level's plan. */
+.scene-site-setup { margin-top: var(--space-4); }
+.scene-site-head { justify-content: space-between; align-items: flex-start; flex-wrap: nowrap; }
+.scene-site-head > div { min-width: 0; display: grid; gap: var(--space-1); }
+/* Over the blank-scene form's own grid, which this section's box borrows. */
+.scene-blank-setup .scene-create.scene-site-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: var(--space-3); }
+.scene-blank-setup .scene-create.scene-site-form > label, .scene-blank-setup .scene-create.scene-site-form > label:first-child { min-width: 0; grid-column: auto; }
+@media (max-width: 620px) { .scene-blank-setup .scene-create.scene-site-form { grid-template-columns: minmax(0, 1fr); } }
+.scene-site-form select, .scene-site-form input { width: 100%; min-width: 0; }
+.scene-site-actions { grid-column: 1 / -1; }
+.scene-site-review { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
+.scene-site-review h3 { margin: 0; font-size: var(--text-base); }
+.scene-site-levels { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--space-3); }
+.scene-site-levels figure { margin: 0; display: grid; gap: var(--space-1); }
+.scene-site-levels img { width: 100%; height: auto; border: 1px solid var(--rule); border-radius: var(--r); background: var(--sheet-3); }
+.scene-site-levels figcaption { font-size: var(--text-sm); color: var(--ink-2); }
+.scene-site-review ol { margin: var(--space-2) 0 0; padding-left: var(--space-5); font-size: var(--text-sm); }
+.scene-art-site-hull { fill: var(--page-paper); }
 .scene-blank-setup .scene-create {
   display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
   align-items: end; gap: var(--space-4); margin: 0;
@@ -546,3 +564,6 @@ html.embedded-page .scene-page main { box-shadow: none; }
 .scene-room-key-room { min-width: 0; margin: 0; padding: 0; border: 0; }
 .scene-room-key input[type="text"], .scene-room-key textarea { width: 100%; }
 .scene-room-key-toggle { display: inline-flex; align-items: center; gap: var(--space-2); }
+/* The one-page dungeon's paper and its two sheets (world/one_page_dungeon.py). */
+.scene-one-page { align-items: end; }
+.scene-one-page-paper { display: inline-flex; align-items: center; gap: var(--space-2); }

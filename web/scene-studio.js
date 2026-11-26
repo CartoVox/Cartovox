@@ -1219,6 +1219,26 @@ let renderStudioDomain;
         } catch (e) { roomKeyStatus(e.message); }
       });
     }
+    /* The one-page dungeon (world/one_page_dungeon.py): every level of a
+       generated ship or dungeon, or this scene alone, with its key and a
+       wandering table on one sheet of A4 or Letter. */
+    for (const [id, players] of [['scene-room-key-one-page', false], ['scene-room-key-players-one-page', true]]) {
+      node(id).addEventListener('click', async () => {
+        const identifier = state.activeWorldId, paper = node('scene-room-key-paper').value;
+        try {
+          const response = await trackWork(async () => {
+            if (!await renderStudioDomain.flush()) throw Error(t('Save the scene to read its rooms.'));
+            const answer = await request(`/api/scenes/${identifier}/one-page?paper=${encodeURIComponent(paper)}&players=${players ? 1 : 0}`);
+            if (!answer.ok) throw Error((await answer.json()).error);
+            return answer;
+          }, {control: node(id), working: t('Drawing…')});
+          const title = (node('scene-title').textContent || 'scene').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'scene';
+          download(await response.blob(), `${title}${players ? '-players' : ''}-one-page.pdf`);
+          roomKeyStatus(players ? 'Players\' one-page sheet downloaded: the maps without secret doors and the key without the game master\'s lines.'
+            : 'One-page dungeon downloaded: every level\'s map, the numbered key and the wandering table on one page.');
+        } catch (e) { roomKeyStatus(e.message); }
+      });
+    }
     node('scene-vtt').addEventListener('toggle', () => { if (node('scene-vtt').open) vttPlan(); });
     node('scene-vtt-dd2vtt').addEventListener('click', () => exportTabletop('dd2vtt'));
     node('scene-vtt-foundry').addEventListener('click', () => exportTabletop('foundry'));
