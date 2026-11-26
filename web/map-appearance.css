@@ -320,7 +320,9 @@
 .map-meridian-controls[hidden] { display:none; }
 .map-meridian-value { justify-content:space-between; }
 .map-meridian-controls output { font-variant-numeric:tabular-nums; }
-.map-meridian-slider { width:100%; min-width:0; margin:0; }
+/* #app: a bare input[type="range"] rule (108px) in this layer outranks a
+   lone class. */
+#app .map-meridian-slider { width:100%; min-width:0; margin:0; }
 .map-meridian-controls .text-btn { justify-self:start; }
 .map-cloud-layer { position:absolute; z-index:1; pointer-events:none; transition:opacity .2s ease; }
 .map-cloud-layer.hidden { display:none; }
@@ -351,6 +353,3 @@
   .map-cloud-layer, .map-cloud-frame { transition:none; }
 }
 }
-
-/* Outside the layers: the page's unlayered slider width would win. */
-#app .map-meridian-slider { width:100%; }
