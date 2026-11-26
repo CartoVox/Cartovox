@@ -67,6 +67,7 @@
     const ADVANCED_TOOLS = Object.freeze([
       'btn-climate-explain', 'btn-climate-lab', 'btn-weather-year',
       'btn-director-audit', 'btn-erosion-lab', 'btn-coast-lab', 'btn-planet-advisor',
+      'btn-cataclysm-lab',
     ]);
 
     /* The panels that present the world as a planet. This is the most

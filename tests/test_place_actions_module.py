@@ -202,6 +202,9 @@ def test_every_tool_says_what_it_operates_on():
     # 1.0.2 adds Edit vectors to Artwork; it opens its own dialog, which
     # says what it saves, so it has no panel scope.
     assert "btn-vector-editor" in result["grouped"]
-    assert len(set(result["grouped"])) == result["tools"] == 28
+    # 1.0.2 adds the Cataclysm Lab to Simulation; it plays an event and
+    # writes nothing until it is kept.
+    assert "btn-cataclysm-lab" in result["grouped"]
+    assert len(set(result["grouped"])) == result["tools"] == 29
     assert result["groups"] == ["Inspect", "Viewing", "Closer maps", "Geography",
                                 "Peoples", "Simulation", "Artwork"]

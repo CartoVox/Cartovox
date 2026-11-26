@@ -314,6 +314,9 @@ WORLD = {
         # What the sea did to the coasts (coast-lab.js); its try sliders,
         # legend, counts and cross-section are drawn by script.
         "#coast-lab-panel": "NESTED:btn-coast-lab",
+        # An eruption, impact, quake or rising sea played over the world
+        # (cataclysm-lab.js); its controls and reading are drawn by script.
+        "#cataclysm-lab-panel": "NESTED:btn-cataclysm-lab",
         "#lore-overlay-panel": "NESTED:btn-lore-overlay",
         "#lore-feature-card": "NESTED:btn-lore-overlay",
         "#map-measure-panel": "NESTED:btn-map-measure",

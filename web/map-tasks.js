@@ -53,6 +53,7 @@
     'btn-climate-adjust': 'climate',
     'btn-climate-lab': 'climate',
     'btn-weather-year': 'climate',
+    'btn-cataclysm-lab': 'climate',
     'btn-open-render': 'print',
   });
   const TOOL_SELECTOR = Object.keys(TOOL_PLACES).map(id => `#${id}`).join(', ');

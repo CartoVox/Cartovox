@@ -136,6 +136,7 @@
         services.weatherYearDomain.init();
         actions.setupErosionLab();
         services.coastLabDomain.init();
+        services.cataclysmLabDomain.init();
         actions.setupRenderStudio();
         actions.setupTesterReports();
         services.createRememberedDomain.init();

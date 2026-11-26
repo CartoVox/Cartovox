@@ -1,0 +1,91 @@
+/* Cataclysm Lab (cataclysm-lab.js): an eruption, an impact, a great quake
+   or a rising sea played over the World map. The drawer is positioned with
+   the other map tools (world-workspace.css); this is its inside, the frame
+   laid over the map and the marker on the chosen place. The frames are
+   pictures the server draws, so nothing here restates a map colour. */
+@layer workspaces {
+
+#app #btn-cataclysm-lab {
+  --icn: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'><path d='M3 20h18l-6-9h-6z' vector-effect='non-scaling-stroke'/><path d='M10 11c0-3-2-4-1-7M14 11c0-2 2-3 1-6M12 9V3' vector-effect='non-scaling-stroke'/></svg>");
+}
+
+@media (min-width: 900px) {
+  :where(body.world-workspace-ready) #tab-studio #map-viewport > #cataclysm-lab-panel {
+    width: min(26rem, calc(100% - var(--world-workspace-inset) * 2));
+  }
+}
+
+#app .cataclysm-body {
+  display: grid; gap: var(--space-2);
+  color: var(--dock-ink);
+  font-size: var(--text-sm);
+}
+#app .cataclysm-body h5 { margin: var(--space-2) 0 0; }
+
+#app .cataclysm-kinds { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+#app .cataclysm-kind {
+  flex: 1 1 auto; padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line); background: transparent; color: var(--dock-ink);
+  font: inherit; cursor: pointer; white-space: normal;
+}
+#app .cataclysm-kind[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+#app .cataclysm-place { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; }
+#app .cataclysm-place label { display: grid; gap: var(--space-1); flex: 1 1 5rem; }
+#app .cataclysm-place input { width: 100%; min-width: 0; }
+
+#app .cataclysm-controls { display: grid; gap: var(--space-2); }
+#app .cataclysm-control {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-2);
+  align-items: center;
+}
+#app .cataclysm-control > span { grid-column: 1 / -1; }
+#app .cataclysm-control input[type="range"], #app .cataclysm-control select { width: 100%; min-width: 0; }
+#app .cataclysm-control output { font-variant-numeric: tabular-nums; white-space: nowrap; }
+#app .cataclysm-check { display: flex; gap: var(--space-2); align-items: flex-start; }
+
+#app .cataclysm-scrubber { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+#app .cataclysm-scrubber input[type="range"] { flex: 1 1 8rem; min-width: 0; }
+#app .cataclysm-time { flex: 1 1 100%; font-variant-numeric: tabular-nums; }
+
+#app .cataclysm-facts {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-1) var(--space-2);
+  margin: 0;
+}
+#app .cataclysm-facts dt { color: var(--ink-3); }
+#app .cataclysm-facts dd { margin: 0; overflow-wrap: anywhere; }
+
+#app .cataclysm-winter { width: 100%; border-collapse: collapse; }
+#app .cataclysm-winter caption { text-align: start; padding-bottom: var(--space-1); }
+#app .cataclysm-winter th, #app .cataclysm-winter td {
+  padding: var(--space-1) var(--space-2) var(--space-1) 0; text-align: start;
+  border-bottom: 1px solid var(--line); font-weight: normal;
+}
+#app .cataclysm-bar {
+  display: inline-block; width: calc(var(--share) * 0.6); max-width: 60%; height: 0.5em;
+  margin-inline-end: var(--space-1); background: var(--danger);
+}
+
+#app .cataclysm-places { margin: 0; padding-inline-start: var(--space-3); display: grid; gap: var(--space-1); }
+#app .cataclysm-places span { color: var(--ink-3); }
+
+#app .cataclysm-keep { display: grid; gap: var(--space-2); }
+#app .cataclysm-keep label { display: grid; gap: var(--space-1); }
+#app .cataclysm-keep input[type="text"], #app .cataclysm-keep input[type="number"] { width: 100%; min-width: 0; }
+
+#app .cataclysm-overlay-img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: fill; pointer-events: none; z-index: 3;
+}
+#app .cataclysm-marker {
+  position: absolute; width: var(--space-3); height: var(--space-3);
+  margin: calc(var(--space-3) / -2) 0 0 calc(var(--space-3) / -2);
+  border: 2px solid var(--danger); border-radius: 50%;
+  pointer-events: none; z-index: 4;
+}
+#app #map-viewport.is-cataclysm-picking #map-container { cursor: crosshair; }
+
+}

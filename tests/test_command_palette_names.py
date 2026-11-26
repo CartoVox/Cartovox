@@ -93,6 +93,8 @@ def test_every_tool_is_found_first_by_its_own_name(app_page):
     ('manuscript', 'go:manuscript'),
     ('campaign', 'go:campaign'),
     ('Coast Lab', 'tool:btn-coast-lab'),
+    ('Cataclysm Lab', 'tool:btn-cataclysm-lab'),
+    ('tsunami', 'tool:btn-cataclysm-lab'),
     ('Day & night', 'tool:btn-day-night'),
     ('day and night', 'tool:btn-day-night'),
     ('Built island', 'sculpt:built-island'),

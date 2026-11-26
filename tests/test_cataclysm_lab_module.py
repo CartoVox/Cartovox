@@ -1,0 +1,165 @@
+"""Behaviour contracts for the Cataclysm Lab frontend module (web/cataclysm-lab.js)."""
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import textwrap
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+NODE = shutil.which("node")
+
+pytestmark = pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+
+
+def _run(script):
+    lab = (WEB / "cataclysm-lab.js").as_posix()
+    exports = (WEB / "animation-exports.js").as_posix()
+    source = textwrap.dedent(f"""
+        globalThis.AtlasAnimationExports = require({json.dumps(exports)});
+        const cataclysm = require({json.dumps(lab)});
+        const result = (async () => {{ {script} }})();
+        Promise.resolve(result).then(value =>
+          process.stdout.write(JSON.stringify(value)));
+    """)
+    result = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=60)
+    if result.returncode:
+        raise AssertionError(result.stderr.strip() or "node failed")
+    return json.loads(result.stdout)
+
+
+#: A document of plain objects: each element keeps its listeners and
+#: attributes, and createElement makes more of the same.
+HARNESS = """
+  const calls = [], added = [];
+  function element(id) {
+    const node = {id, value:'', innerHTML:'', textContent:'', hidden:false, checked:false,
+      dataset:{}, style:{}, attributes:{}, complete:true,
+      classList:{set:new Set(), contains(name){ return this.set.has(name); },
+        add(name){ this.set.add(name); }, remove(name){ this.set.delete(name); },
+        toggle(name, on){ if (on === undefined ? !this.set.has(name) : on) this.set.add(name); else this.set.delete(name); }},
+      setAttribute(name, value){ this.attributes[name] = String(value); },
+      getAttribute(name){ return this.attributes[name] ?? null; },
+      appendChild(child){ return child; },
+      closest(){ return element('holder'); },
+      querySelector(){ return null; },
+      addEventListener(type, handler){ this.handlers ??= {}; this.handlers[type] = handler; },
+      removeEventListener(){}};
+    return node;
+  }
+  const ids = ['cataclysm-lab-panel', 'btn-cataclysm-lab', 'btn-close-cataclysm-lab', 'cataclysm-kinds',
+    'cataclysm-controls', 'cataclysm-place', 'btn-cataclysm-pick', 'cataclysm-lat', 'cataclysm-lon',
+    'btn-cataclysm-run', 'cataclysm-result', 'cataclysm-layer', 'btn-cataclysm-play', 'cataclysm-frame',
+    'cataclysm-time', 'cataclysm-facts', 'cataclysm-winter', 'cataclysm-places', 'cataclysm-title',
+    'cataclysm-year', 'cataclysm-terrain-row', 'cataclysm-keep-terrain', 'btn-cataclysm-keep',
+    'cataclysm-status', 'map-viewport', 'map-container', 'active-map-img', 'editor-toolbar'];
+  const nodes = Object.fromEntries(ids.map(id => [id, element(id)]));
+  nodes['cataclysm-lab-panel'].classList.add('hidden');
+  nodes['editor-toolbar'].open = true;
+  const doc = {getElementById: id => nodes[id] || null, createElement: tag => {
+      const made = element(`made-${tag}`); nodes[`made-${tag}`] = made; return made; },
+    addEventListener(){}, removeEventListener(){}, activeElement: null};
+  const reading = {event: {kind: 'impact', lat: 10, lon: 20, diameter_m: 1000, velocity_kms: 20,
+      angle_deg: 45, impactor: 'rock'}, kind: 'impact', unit: 'minutes', frames: 24,
+    times: Array.from({length: 24}, (_, i) => i), layers: ['event'],
+    facts: {energy_mt: 75086, crater_km: 15.7, ejecta_reach_km: 533, magnitude: 7.9, at_sea: false},
+    tsunami: null, winter: null,
+    places: [{name: 'Highfold', lat: 10, lon: 20, ash_m: 0.02}],
+    terrain: {mode: 'stroke', tool: 'crater', crater_kind: 'impact', radius_km: 12.6, keep_lake: true, lat: 10, lon: 20}};
+  const fetch = async (url, options = {}) => {
+    calls.push([url, options.method || 'GET', options.body ? JSON.parse(options.body) : null]);
+    const body = url.includes('/chronicle') ? {era_id: 'era_1', era_title: 'Cataclysms', year: 412}
+      : reading;
+    return {ok: true, json: async () => body};
+  };
+  const win = {mapEditor: {addTerrainOperation: (lat, lon, rest) => added.push({lat, lon, ...rest})},
+    setInterval: () => 1, clearInterval: () => {}, sessionStorage: null};
+  const state = {activeWorldId: 'world one'};
+  const lab = cataclysm.create({document: doc, window: win, state, fetch,
+    setInterval: () => 1, clearInterval: () => {}});
+  lab.init();
+"""
+
+
+def test_the_time_a_frame_shows_is_said_in_its_own_unit():
+    result = _run("""
+      return [cataclysm.timeLabel('hours', 3.5), cataclysm.timeLabel('hours', 0.05),
+              cataclysm.timeLabel('days', 4.25), cataclysm.timeLabel('minutes', 6.4),
+              cataclysm.timeLabel('metres', 30)];
+    """)
+    assert result == ["3 h 30 min after", "0 h 03 min after", "Day 4.3",
+                      "6 min after the impact", "The sea 30 m higher"]
+
+
+def test_log_sliders_span_orders_of_magnitude_and_round_like_an_author():
+    result = _run("""
+      const volume = cataclysm.KINDS[0].controls[0];
+      return [cataclysm.fromSlider(volume, 0), Math.round(cataclysm.fromSlider(volume, 1000)),
+              cataclysm.toSlider(volume, 1000), cataclysm.roundValue(volume, 1187.4),
+              cataclysm.roundValue(volume, 3.14)];
+    """)
+    assert result[0] == pytest.approx(1.0)
+    assert result[1] == 5000
+    assert 0 < result[2] < 1000
+    assert result[3:] == [1200, 3]
+
+
+def test_the_ranges_match_what_the_server_accepts():
+    from world.cataclysm import CONTROLS
+    result = _run("""
+      return cataclysm.KINDS.map(kind => [kind.id, kind.controls.map(row => [row.id, row.min, row.max])]);
+    """)
+    for kind, controls in result:
+        for control, low, high in controls:
+            assert CONTROLS[kind][control][:2] == (low, high), (kind, control)
+
+
+def test_playing_reads_the_event_and_keeping_writes_the_chronicle_and_the_crater():
+    result = _run(HARNESS + """
+      nodes['btn-cataclysm-lab'].handlers.click();
+      lab.setKind('impact');
+      lab.setPlace(10, 20);
+      await lab.run();
+      const read = calls[0][0];
+      nodes['cataclysm-year'].value = '412';
+      await lab.keep();
+      return {read, frame: nodes['made-img'].attributes.src, facts: nodes['cataclysm-facts'].innerHTML,
+              title: nodes['cataclysm-title'].value, terrainHidden: nodes['cataclysm-terrain-row'].hidden,
+              kept: calls[1], added, status: nodes['cataclysm-status'].textContent,
+              open: !nodes['cataclysm-lab-panel'].classList.contains('hidden')};
+    """)
+    assert result["open"]
+    assert result["read"].startswith("/api/worlds/world%20one/cataclysm?kind=impact&lat=10&lon=20")
+    assert "impactor=rock" in result["read"]
+    assert result["frame"].startswith("/api/worlds/world%20one/cataclysm/frame?")
+    assert "frame=0" in result["frame"] and "layer=event" in result["frame"]
+    assert "megatons of TNT" in result["facts"]
+    assert result["title"] == "The skyfall near Highfold"
+    assert result["terrainHidden"] is False
+    url, method, body = result["kept"]
+    assert url == "/api/worlds/world%20one/cataclysm/chronicle" and method == "POST"
+    assert body["year"] == "412" and body["title"] == "The skyfall near Highfold"
+    assert body["event"]["kind"] == "impact" and body["era_title"] == "Cataclysms"
+    assert body["evidence"] and all(set(row) == {"label", "value"} for row in body["evidence"])
+    assert result["added"] == [{"lat": 10, "lon": 20, "mode": "stroke", "tool": "crater",
+                                "crater_kind": "impact", "radius_km": 12.6, "keep_lake": True,
+                                "label": "impact crater"}]
+    assert "Kept in the Chronicle" in result["status"] and "Sculpt terrain" in result["status"]
+
+
+def test_a_rising_sea_needs_no_place_and_an_impact_waits_for_one():
+    result = _run(HARNESS + """
+      nodes['btn-cataclysm-lab'].handlers.click();
+      lab.setKind('impact');
+      const waiting = nodes['btn-cataclysm-run'].disabled;
+      lab.setKind('flood');
+      const ready = nodes['btn-cataclysm-run'].disabled;
+      return {waiting, ready, placeHidden: nodes['cataclysm-place'].hidden, event: lab.eventQuery()};
+    """)
+    assert result["waiting"] is True and result["ready"] is False
+    assert result["placeHidden"] is True
+    assert result["event"] == {"kind": "flood", "rise_m": 60}

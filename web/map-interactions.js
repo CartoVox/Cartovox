@@ -31,6 +31,7 @@
       '.director-audit-panel',
       '.erosion-lab-panel',
       '.coast-lab-panel',
+      '.cataclysm-lab-panel',
       '.map-measure-panel',
       '.map-hud',
       '#keyboard-map-control',

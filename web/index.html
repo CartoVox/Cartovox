@@ -305,6 +305,7 @@
   <link rel="stylesheet" href="/continent-maps.css">
   <link rel="stylesheet" href="/region-worlds.css">
   <link rel="stylesheet" href="/coast-lab.css">
+  <link rel="stylesheet" href="/cataclysm-lab.css">
   <link rel="stylesheet" href="/sculpt-workspace.css">
   <link rel="stylesheet" href="/object-panel.css">
   <link rel="stylesheet" href="/map-discovery.css">
@@ -3263,7 +3264,7 @@
                 <button id="btn-focus-map"
                         class="btn btn-ghost btn-sm hud-action map-focus-action map-focus-header"
                         type="button" aria-pressed="false"
-                        aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-adjust-panel climate-lab-panel weather-year-panel director-audit-panel erosion-lab-panel coast-lab-panel planet-advisor-panel nations-panel regions-panel world-facts-panel continents-panel map-measure-panel"
+                        aria-controls="world-context-panel world-planet generated-map-library map-layer-legend editor-toolbar render-studio cell-inspector lore-feature-card region-explorer climate-adjust-panel climate-lab-panel weather-year-panel director-audit-panel erosion-lab-panel coast-lab-panel cataclysm-lab-panel planet-advisor-panel nations-panel regions-panel world-facts-panel continents-panel map-measure-panel"
                         title="Temporarily put panels away without losing their state" data-i18n="Fullscreen" data-i18n-attrs="title">
                   Fullscreen
                 </button>
@@ -5592,6 +5593,81 @@
                   <p id="coast-lab-status" class="side-note" role="status" aria-live="polite" data-panel-status></p>
                 </div>
               </section>
+              <!-- The Cataclysm Lab (cataclysm-lab.js): an eruption, an
+                   impact, a great quake or a rising sea played over the saved
+                   world under a time scrubber. Nothing changes until the
+                   author keeps it in the Chronicle (and, for a crater, in
+                   Sculpt terrain). -->
+              <section id="cataclysm-lab-panel" data-panel="floating" class="cataclysm-lab-panel hidden world-tool-drawer"
+                       aria-label="Cataclysm Lab" data-i18n-attrs="aria-label">
+                <div class="explorer-panel-head">
+                  <div><span class="eyebrow" data-i18n="Cataclysm Lab">Cataclysm Lab</span>
+                    <strong data-i18n="What if disaster struck here?">What if disaster struck here?</strong></div>
+                  <button type="button" id="btn-close-cataclysm-lab" class="icon-btn" data-panel-close
+                          aria-label="Close Cataclysm Lab" data-i18n-attrs="aria-label">×</button>
+                </div>
+                <div class="world-drawer-body cataclysm-body">
+                  <p class="side-note" data-i18n="Choose what happens and where, then play it over the saved world. Nothing changes until you keep it.">Choose what happens and where, then play it over the saved world. Nothing changes until you keep it.</p>
+                  <div id="cataclysm-kinds" class="cataclysm-kinds" role="group" aria-label="Cataclysm" data-i18n-attrs="aria-label"></div>
+                  <div id="cataclysm-place" class="cataclysm-place">
+                    <button type="button" id="btn-cataclysm-pick" class="btn btn-ghost btn-sm" aria-pressed="false" data-i18n="Choose on the map">Choose on the map</button>
+                    <label><span data-i18n="Latitude">Latitude</span>
+                      <input id="cataclysm-lat" type="text" inputmode="decimal" autocomplete="off"></label>
+                    <label><span data-i18n="Longitude">Longitude</span>
+                      <input id="cataclysm-lon" type="text" inputmode="decimal" autocomplete="off"></label>
+                  </div>
+                  <div id="cataclysm-controls" class="cataclysm-controls"></div>
+                  <div class="brief-actions">
+                    <button type="button" id="btn-cataclysm-run" class="btn btn-primary btn-sm" disabled data-i18n="Play it">Play it</button>
+                  </div>
+                  <div id="cataclysm-result" class="cataclysm-result" hidden>
+                    <label class="cataclysm-control" hidden><span data-i18n="Show">Show</span>
+                      <select id="cataclysm-layer"></select></label>
+                    <div class="cataclysm-scrubber">
+                      <button type="button" id="btn-cataclysm-play" class="btn btn-ghost btn-sm" aria-pressed="false" data-i18n="Play">Play</button>
+                      <input id="cataclysm-frame" type="range" min="0" max="23" step="1" value="0"
+                             aria-label="Time since the event" data-i18n-attrs="aria-label">
+                      <span id="cataclysm-time" class="cataclysm-time" aria-live="polite"></span>
+                    </div>
+                    <h5 data-i18n="What happened">What happened</h5>
+                    <dl id="cataclysm-facts" class="cataclysm-facts"></dl>
+                    <table id="cataclysm-winter" class="cataclysm-winter" hidden></table>
+                    <h5 data-i18n="Places struck">Places struck</h5>
+                    <ul id="cataclysm-places" class="cataclysm-places"></ul>
+                    <h5 data-i18n="Keep it in history">Keep it in history</h5>
+                    <div class="cataclysm-keep">
+                      <label><span data-i18n="Title">Title</span>
+                        <input id="cataclysm-title" type="text" maxlength="180" autocomplete="off"></label>
+                      <label><span data-i18n="Year">Year</span>
+                        <input id="cataclysm-year" type="number" step="1" placeholder="412"></label>
+                      <label id="cataclysm-terrain-row" class="cataclysm-check" hidden>
+                        <input id="cataclysm-keep-terrain" type="checkbox" checked>
+                        <span data-i18n="Also add its crater to Sculpt terrain, to apply with a rebuild">Also add its crater to Sculpt terrain, to apply with a rebuild</span></label>
+                      <div class="brief-actions">
+                        <button type="button" id="btn-cataclysm-keep" class="btn btn-ghost btn-sm" data-i18n="Keep in the Chronicle">Keep in the Chronicle</button>
+                      </div>
+                    </div>
+                    <details id="cataclysm-animation-export" class="animation-export">
+                      <summary data-i18n="Export animation">Export animation</summary>
+                      <p class="side-note" data-i18n="The frames as the scrubber shows them, over a plain relief map with the time beneath.">The frames as the scrubber shows them, over a plain relief map with the time beneath.</p>
+                      <div class="animation-export-options">
+                        <label data-i18n="Format">Format <select id="cataclysm-animation-export-format" data-animation-format><option value="gif" data-i18n="GIF loop">GIF loop</option><option value="webp" data-i18n="Animated WebP">Animated WebP</option><option value="mp4" data-i18n="MP4 video">MP4 video</option><option value="webm" data-i18n="WebM video">WebM video</option></select></label>
+                        <label data-i18n="Width">Width <select id="cataclysm-animation-export-width" data-animation-width><option value="640">640 px</option><option value="960" selected>960 px</option><option value="1280">1280 px</option></select></label>
+                        <label data-i18n="Frames">Frames <input id="cataclysm-animation-export-frames" data-animation-frames type="number" min="4" max="24" value="24" step="1"></label>
+                        <label data-i18n="Frames / second">Frames / second <input id="cataclysm-animation-export-fps" data-animation-fps type="number" min="1" max="12" value="6" step="1"></label>
+                      </div>
+                      <div class="animation-export-actions">
+                        <button id="cataclysm-animation-export-start" data-animation-start type="button" class="btn btn-ghost btn-sm" data-i18n="Export saved frames">Export saved frames</button>
+                        <button id="cataclysm-animation-export-stop" data-animation-stop type="button" class="btn btn-ghost btn-sm" hidden data-i18n="Stop export">Stop export</button>
+                        <a id="cataclysm-animation-export-download" data-animation-download class="btn btn-ghost btn-sm" download hidden data-i18n="Download animation">Download animation</a>
+                        <a id="cataclysm-animation-export-info" data-animation-info class="btn btn-ghost btn-sm" download hidden data-i18n="Export details">Export details</a>
+                      </div>
+                      <p data-animation-status class="side-note" role="status" aria-live="polite" data-i18n="Choose settings, then export the saved frames.">Choose settings, then export the saved frames.</p>
+                    </details>
+                  </div>
+                  <p id="cataclysm-status" class="side-note" role="status" aria-live="polite" data-panel-status></p>
+                </div>
+              </section>
               <!-- Stage six: what the finished world made of the intent. -->
               <section id="director-audit-panel" data-panel="floating" class="director-audit-panel hidden world-tool-drawer"
                        aria-label="World tectonics" data-i18n-attrs="aria-label">
@@ -6689,6 +6765,9 @@
                   <button id="btn-weather-year" class="hud-action" type="button"
                           aria-pressed="false" aria-controls="weather-year-panel"
                           title="A year of weather as a radar loop" data-i18n="Weather" data-i18n-attrs="title">Weather</button>
+                  <button id="btn-cataclysm-lab" class="hud-action" type="button"
+                          aria-pressed="false" aria-controls="cataclysm-lab-panel"
+                          title="Play an eruption, an asteroid, a great quake or a rising sea over this world" data-i18n="Cataclysm Lab" data-i18n-attrs="title">Cataclysm Lab</button>
                   <button id="btn-day-night" class="hud-action" type="button"
                           aria-haspopup="dialog" aria-controls="sky-observatory"
                           title="Sky &amp; planet: day and night, twilight and polar day over this world, through its year" data-i18n="Sky &amp; planet" data-i18n-attrs="title">Sky &amp; planet</button>
@@ -12074,6 +12153,7 @@
   <script src="world-facts.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="erosion-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="coast-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="cataclysm-lab.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-projection-laea.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="continent-labels.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="continent-gazetteer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

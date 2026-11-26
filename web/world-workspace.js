@@ -47,7 +47,7 @@
       { title: 'Geography', ids: ['btn-regions', 'btn-director-audit', 'btn-erosion-lab', 'btn-coast-lab'] },
       { title: 'Peoples', ids: ['btn-nations', 'btn-political-hierarchy', 'btn-name-forge', 'btn-trade-flows'] },
       { title: 'Simulation', ids: ['btn-climate-adjust', 'btn-climate-lab', 'btn-weather-year',
-        'btn-planet-advisor'] },
+        'btn-planet-advisor', 'btn-cataclysm-lab'] },
       { title: 'Artwork', ids: ['btn-open-render', 'btn-add-hotspot', 'world-sketch-toggle', 'btn-vector-editor'] },
     ].map(group => Object.freeze({ ...group, ids: Object.freeze(group.ids) })));
     /* The closer maps read alike by name, so each says in a line under its
@@ -89,6 +89,7 @@
       'director-audit-panel': 'tools',
       'erosion-lab-panel': 'tools',
       'coast-lab-panel': 'tools',
+      'cataclysm-lab-panel': 'tools',
       'planet-advisor-panel': 'tools',
       'nations-panel': 'tools',
       'regions-panel': 'tools',
@@ -124,6 +125,8 @@
       'director-audit-panel': Object.freeze({ kind: 'view' }),
       'erosion-lab-panel': Object.freeze({ kind: 'view' }),
       'coast-lab-panel': Object.freeze({ kind: 'view' }),
+      // Plays an event; keeping it is the Chronicle's and Sculpt's edit.
+      'cataclysm-lab-panel': Object.freeze({ kind: 'view' }),
       'planet-advisor-panel': Object.freeze({ kind: 'view' }),
       // Its waiting edits are the Sculptor's pending list.
       'nations-panel': Object.freeze({ kind: 'world' }),

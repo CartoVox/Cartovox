@@ -177,6 +177,7 @@
           previewNode('director-audit-panel')?.classList?.add('hidden');
           previewNode('erosion-lab-panel')?.classList?.add('hidden');
           previewNode('coast-lab-panel')?.classList?.add('hidden');
+          previewNode('cataclysm-lab-panel')?.classList?.add('hidden');
           if (elements.activeWorldTitle) {
             elements.activeWorldTitle.textContent = t('World #{seed}', { seed });
           }

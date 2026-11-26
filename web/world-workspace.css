@@ -812,6 +812,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   #director-audit-panel,
   #erosion-lab-panel,
   #coast-lab-panel,
+  #cataclysm-lab-panel,
   #planet-advisor-panel,
   #nations-panel,
   #world-facts-panel,
@@ -882,6 +883,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   #director-audit-panel,
   #erosion-lab-panel,
   #coast-lab-panel,
+  #cataclysm-lab-panel,
   #planet-advisor-panel,
   #nations-panel,
   #world-facts-panel,
@@ -1685,7 +1687,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
    viewport to grow around them. */
 :where(body.world-workspace-ready) #tab-studio :is(
   #weather-year-panel, #director-audit-panel, #erosion-lab-panel, #coast-lab-panel,
-  #planet-advisor-panel, #nations-panel, #editor-toolbar, #render-studio
+  #cataclysm-lab-panel, #planet-advisor-panel, #nations-panel, #editor-toolbar, #render-studio
 ) * { max-width: 100%; box-sizing: border-box; }
 
 /* One surface is meant to outgrow the drawer: the paint canvas zooms, and
@@ -1757,6 +1759,7 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
     #director-audit-panel,
     #erosion-lab-panel,
     #coast-lab-panel,
+    #cataclysm-lab-panel,
     #planet-advisor-panel,
     #nations-panel,
     #world-facts-panel,
@@ -2272,6 +2275,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
       #director-audit-panel,
       #erosion-lab-panel,
       #coast-lab-panel,
+      #cataclysm-lab-panel,
       #planet-advisor-panel,
       #nations-panel,
       #world-facts-panel,

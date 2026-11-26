@@ -89,11 +89,11 @@ def test_the_instruments_that_read_the_map_stay_and_the_laboratories_wait():
                'btn-turn-world', 'btn-zoom-in', 'btn-report-map'].map(ask),
         held: ['btn-climate-explain', 'btn-climate-lab', 'btn-weather-year',
                'btn-director-audit', 'btn-erosion-lab', 'btn-coast-lab',
-               'btn-planet-advisor'].map(ask),
+               'btn-planet-advisor', 'btn-cataclysm-lab'].map(ask),
       };
     """)
     assert result["kept"] == [False] * 6, "reading the map is not a bell or a whistle"
-    assert result["held"] == [True] * 7
+    assert result["held"] == [True] * 8
 
 
 def test_what_an_author_writes_with_survives_essentials():

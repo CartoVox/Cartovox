@@ -183,6 +183,7 @@ Object.defineProperties(appServices, {
   weatherYearDomain: { get: () => weatherYearDomain },
   erosionLabDomain: { get: () => erosionLabDomain },
   coastLabDomain: { get: () => coastLabDomain },
+  cataclysmLabDomain: { get: () => cataclysmLabDomain },
   renderStudioDomain: { get: () => renderStudioDomain },
   testerReportsDomain: { get: () => testerReportsDomain },
   tectonicDirectorDomain: { get: () => tectonicDirectorDomain },
@@ -577,6 +578,12 @@ const weatherYearDomain = workspaceAssets.defer('world', () => appActions.compos
 const erosionLabDomain = workspaceAssets.defer('world', () => appActions.composeErosionLabDomain(), {hasPreview: () => false});
 
 const coastLabDomain = workspaceAssets.defer('world', () => appActions.composeCoastLabDomain(), {close: () => false});
+
+// The Cataclysm Lab (cataclysm-lab.js) loads with the World workspace.
+const cataclysmLabDomain = workspaceAssets.defer('world', () => window.AtlasCataclysmLab.create({
+  document, window, state, fetch: (...args) => window.fetch(...args),
+  escapeHtml: appActions.escapeHtml, displayUnit: appActions.displayUnit,
+}), {close: () => false});
 
 const renderStudioDomain = appActions.composeRenderStudioDomain();
 

@@ -77,8 +77,8 @@ def test_every_place_essentials_holds_back_ends_in_a_more_entry(page):
                 holder.parentElement.lastElementChild === holder];
       })""")
     assert sorted(entries) == sorted([
-        # Six, and the Coast Lab since db802710.
-        ["tools", "More tools · 7", True],
+        # Six, the Coast Lab since db802710 and the Cataclysm Lab (1.0.2).
+        ["tools", "More tools · 8", True],
         ["view", "More view controls · 1", True],
         ["codex", "More sections · 6", True],
     ])
