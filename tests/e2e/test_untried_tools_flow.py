@@ -25,7 +25,7 @@ def _show_the_line(atlas_page):
 
 def _count(page):
     text = page.locator("#untried-tools-count").text_content()
-    match = re.fullmatch(r"Discover (\d+) tools", text)
+    match = re.fullmatch(r"(\d+) tools to try", text)
     assert match, text
     return int(match.group(1))
 
@@ -64,7 +64,7 @@ def test_using_a_tool_retires_it_and_opening_the_list_moves_nothing(atlas_page):
     page.locator("#map-tools-menu > summary").click()
     page.wait_for_function(
         f"() => document.getElementById('untried-tools-count')"
-        f".textContent === 'Discover {start - 1} tools'")
+        f".textContent === '{start - 1} tools to try'")
     assert _count(page) == start - 1
     assert tray_items.count() == start - 1
     assert help_items.evaluate_all(read_ids) == tray_items.evaluate_all(read_ids)

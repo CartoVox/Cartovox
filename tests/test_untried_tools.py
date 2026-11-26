@@ -92,7 +92,7 @@ def test_the_count_starts_at_every_tool_and_names_them_all():
                "items: (nodes['untried-tools-items'].innerHTML.match("
                "/data-untried-task=/g) || []).length }));")
     assert out["visible"] is True
-    assert out["count"] == f"Discover {len(TASKS)} tools"
+    assert out["count"] == f"{len(TASKS)} tools to try"
     assert out["items"] == len(TASKS)
 
 
@@ -110,7 +110,7 @@ def test_a_click_on_the_named_control_retires_its_task_and_nothing_else():
     assert out["before"] == len(TASKS)
     assert out["tried"] == ["decision_maps", "explain_climate"]
     assert "decision_maps" not in out["after"]
-    assert out["count"] == f"Discover {len(TASKS) - 2} tools"
+    assert out["count"] == f"{len(TASKS) - 2} tools to try"
     assert out["stored"] == {
         "tried": ["decision_maps", "explain_climate"], "dismissed": False,
         # It has been shown floating once, so the next session docks it.
@@ -229,7 +229,7 @@ def test_a_hidden_task_is_not_counted():
     it still offers; the count is of those."""
     out = _run("console.log(JSON.stringify(nodes['untried-tools-count'].textContent));",
                tasks=TASKS[:3])
-    assert out == "Discover 3 tools"
+    assert out == "3 tools to try"
 
 
 # --- control names for local help --------------------------------------------

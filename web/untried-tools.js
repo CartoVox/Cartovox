@@ -280,7 +280,8 @@
       const total = (tasks() || []).length;
       const count = node('untried-tools-count');
       if (count) {
-        count.textContent = t('Discover {count} tools', { count: remaining.length });
+        // Not "Discover": the rail beside it has a Discover of its own.
+        count.textContent = t('{count} tools to try', { count: remaining.length });
       }
       node('untried-tools-toggle')?.setAttribute('aria-label',
         t('You have not tried {count} of {total} tools. Show them.', { count: remaining.length, total }));
