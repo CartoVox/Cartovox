@@ -358,6 +358,8 @@ COMPUTED_PAGE_NAMES = {
         "Content-Disposition filename or world-website.zip",
     ("dynasty-studio.js", "`dynasty-poster.${format}`"):
         "format is svg or pdf",
+    ("campaign-war.js", "name"):
+        "the war animator's video, `<title>.${format}`, format gif, mp4 or webm",
 }
 
 
