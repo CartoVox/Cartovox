@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 
 from browser_helpers import wait_until
+from conftest import _remove_fixture_tree
 
 pytestmark = pytest.mark.e2e
 
@@ -110,8 +111,11 @@ def _leave(atlas_page) -> None:
 def _clean() -> None:
     from world.manager import rebuild_index
     from world.paths import worlds_root
+    # The server can still be landing a file in the previous version the
+    # journey last opened (its page is closed, its requests are not), which
+    # fails a bare rmtree with "Directory not empty"; the harness retries.
     for folder in _kept_copies():
-        shutil.rmtree(folder)
+        _remove_fixture_tree(folder)
     for world_id in (WORLD_ID, OTHER_ID):
         shutil.rmtree(Path(worlds_root()) / world_id, ignore_errors=True)
     rebuild_index()
