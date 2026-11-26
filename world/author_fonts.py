@@ -33,6 +33,7 @@ from typing import Any, Mapping, Optional, Tuple
 from .manifest import atomic_write_json, read_json
 from .paths import data_root
 from .ui_text import Text
+from .windows_safe import replace_file
 
 DIRNAME = "fonts"
 MANIFEST = "manifest.json"
@@ -342,7 +343,7 @@ def import_bytes(raw: bytes, filename: str, *, name: Optional[str] = None,
     try:
         with open(tmp, "wb") as handle:
             handle.write(raw)
-        os.replace(tmp, target)
+        replace_file(tmp, target)
     except Exception:
         if os.path.exists(tmp):
             try:
