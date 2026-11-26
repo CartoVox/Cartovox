@@ -8,7 +8,12 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-LIBRARY_SCRIPT_BUDGET_BYTES = 2_200_000
+#: Raised from 2,200,000 for 1.0.2 (25 Nov 2026): the World map's central
+#: meridian lives in map-projection.js, which the Library already loads, and
+#: the update card's decision in first-run-tour.js; together about 5 KB that
+#: cannot load later without patching the projection after first paint. New
+#: features still load with their workspace.
+LIBRARY_SCRIPT_BUDGET_BYTES = 2_250_000
 WORKSPACE_SCRIPT_TYPE = "application/x-cartovox-workspace"
 EXECUTABLE_SCRIPT_TYPES = frozenset(("", "module", "text/javascript", "application/javascript"))
 
