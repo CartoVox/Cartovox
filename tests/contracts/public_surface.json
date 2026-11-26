@@ -2021,7 +2021,6 @@
     "id:map-names-toggle": "input",
     "id:map-polyhedral-turn-select": "select",
     "id:map-projection-select": "select",
-    "id:map-refine-region": "button",
     "id:map-resolution-toggle": "button",
     "id:map-satellite-clouds": "input",
     "id:map-satellite-drift": "input",

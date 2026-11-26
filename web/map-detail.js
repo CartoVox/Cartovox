@@ -55,7 +55,6 @@
           'click', handleBadgeClick);
         toggle?.addEventListener?.('click', handleExplanationToggle);
         node('map-download-key')?.addEventListener?.('change', handleKeyToggle);
-        node('map-refine-region')?.addEventListener?.('click', handleRefineRegion);
         doc.addEventListener?.('cartovox:map-turned', scheduleAuto);
         doc.addEventListener?.('cartovox:town-plans', handleTownPlans);
         setExplanationExpanded(false);
@@ -72,7 +71,6 @@
           'click', handleBadgeClick);
         toggle?.removeEventListener?.('click', handleExplanationToggle);
         node('map-download-key')?.removeEventListener?.('change', handleKeyToggle);
-        node('map-refine-region')?.removeEventListener?.('click', handleRefineRegion);
         doc.removeEventListener?.('cartovox:map-turned', scheduleAuto);
         doc.removeEventListener?.('cartovox:town-plans', handleTownPlans);
         tiles?.dispose();
@@ -94,12 +92,6 @@
       /* A town plan came on screen or went: the honesty line says so. */
       function handleTownPlans() {
         updateResolutionBadge();
-      }
-
-      function handleRefineRegion() {
-        const menu = node('map-view-menu');
-        if (menu) menu.open = false;
-        node('btn-map-hd')?.click();
       }
 
       function setExplanationExpanded(expanded) {
@@ -470,9 +462,6 @@
           if (control.getAttribute?.('data-tip') !== hint && control.title !== hint) control.title = hint;
         }
         if (!state.mapDetailPending && !mapCapability && !tiled) setStatus('');
-        const refine = node('map-refine-region');
-        // The HD region refines the ground, so it is offered on the ground's maps.
-        if (refine) refine.hidden = !view?.resolution?.tiles?.terrain;
       }
 
       function target(view) {

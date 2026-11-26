@@ -9892,7 +9892,8 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
   /* The select sits inside that chip, so it drops its own frame. */
   #tab-studio .map-hud-view .map-detail-control > #map-detail-select {
     border: 0;
-    background: transparent;
+    /* The colour only: the shorthand took the select's chevron with it. */
+    background-color: transparent;
     backdrop-filter: none;
     padding-left: 0;
   }

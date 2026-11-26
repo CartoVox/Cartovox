@@ -575,7 +575,9 @@ def test_map_detail_is_one_control_not_a_word_beside_a_select():
         "#tab-studio .map-hud-view .map-detail-control > #map-detail-select"):]
     inner = inner[:inner.index("}")]
     assert "border: 0" in inner
-    assert "background: transparent" in inner
+    # Its colour only: the shorthand took the select's chevron with it, so
+    # Map appearance's Detail had no arrow (UI audit 3.3).
+    assert "background-color: transparent" in inner
 
 
 def test_the_library_summary_stacks_instead_of_overlapping_itself():

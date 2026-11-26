@@ -130,7 +130,10 @@ def test_manual_detail_filters_projection_fallback_and_refinement(atlas_page):
     assert page.locator('.map-sharp-layer [data-geography="rivers"]').count() == 0
     page.evaluate('selectMapView("relief")')
     page.wait_for_function(READY, timeout=90_000)
-    page.locator('#map-refine-region').click()
+    # Detail preview is the Map aids cell; the second link to it under
+    # Sharpen as I zoom went (UI audit 1.1).
+    page.locator('#map-view-menu > summary').click()
+    page.locator('#btn-map-hd').click()
     assert not page.locator('#map-view-menu').evaluate('(el)=>el.open')
     # Asking for richer terrain starts the existing selection flow; it does
     # not immediately generate or change the world's saved fields.

@@ -562,7 +562,6 @@
     "map-names-toggle": "NESTED:btn-map-lettering",
     "map-polyhedral-turn-select": "MODE:view",
     "map-projection-select": "MODE:view",
-    "map-refine-region": "MODE:view",
     "map-resolution-toggle": "PERSISTENT",
     "map-satellite-clouds": "MODE:view",
     "map-satellite-drift": "MODE:view",

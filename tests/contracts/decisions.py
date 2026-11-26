@@ -760,6 +760,11 @@ RENAMED: dict[str, tuple[str, str]] = {
     "name:input:import-region-level|occurrence:3": (
         "id:import-region-level-ultra",
         "Delta V13: see name:input:import-region-level|occurrence:1."),
+    "map-refine-region": (
+        "btn-map-hd",
+        "UI audit 1.1 (26 November 2026): Map appearance showed Detail preview twice, "
+        "a text link under Sharpen as I zoom and the Map aids cell, which it only "
+        "clicked. The Map aids cell is the one way in."),
 }
 
 #: identity -> why it was retired rather than replaced. Identities that were
@@ -1152,9 +1157,6 @@ RELABELLED: dict[str, tuple[str, str, str]] = {
         "Delta V16 fresh-eyes walkthrough: five closer maps (and Create's region) read alike. Each now has its own name and a line saying what sets it apart, in its tip and under its Tools tile; the manual's \"Which closer map do I want?\" compares them. Ids and routes are unchanged."),
     "btn-map-hd": (
         "HD region", "Detail preview",
-        "Delta V16 fresh-eyes walkthrough: five closer maps (and Create's region) read alike. Each now has its own name and a line saying what sets it apart, in its tip and under its Tools tile; the manual's \"Which closer map do I want?\" compares them. Ids and routes are unchanged."),
-    "map-refine-region": (
-        "Add terrain detail", "Detail preview",
         "Delta V16 fresh-eyes walkthrough: five closer maps (and Create's region) read alike. Each now has its own name and a line saying what sets it apart, in its tip and under its Tools tile; the manual's \"Which closer map do I want?\" compares them. Ids and routes are unchanged."),
     "btn-atlas-rectangle": (
         "Atlas rectangle", "Atlas plate frame",

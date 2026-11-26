@@ -583,6 +583,13 @@
           const planet = node('btn-toggle-planet');
           if (planet) row.appendChild(planet);
           for (const button of aids) row.appendChild(button);
+          // Detail preview waits for a rectangle drawn on the map, so the
+          // menu over the map gets out of the way, as the second link to it
+          // under Sharpen as I zoom did before it went (UI audit 1.1).
+          listen(node('btn-map-hd'), 'click', () => {
+            const menu = node('map-view-menu');
+            if (menu) menu.open = false;
+          });
           const lettering = node('map-lettering-controls');
           const toggle = node('btn-map-lettering');
           if (lettering && toggle) {
@@ -617,31 +624,20 @@
           }
           group.appendChild(row);
           if (lettering) group.appendChild(lettering);
-          viewPanel.appendChild(group);
-          // Borders and places fold up at the bottom of the menu.
+          /* Two columns where the window is wide (world-workspace.css): how
+             the map is drawn on the left, the aids with Borders and places
+             folded at their foot on the right, so a laptop sees all of it
+             without scrolling (UI audit 3.3). One column, in that order,
+             elsewhere. The menu has no title bar: its trigger, just below,
+             already says Map appearance, as Tools' does. */
+          // Found while it is still in the page, before the moves below.
           const political = node('map-political-layers');
-          if (political) viewPanel.appendChild(political);
-        }
-        // At laptop heights the popover scrolls; its name and its close
-        // stay at the top while it does.
-        if (viewPanel && !viewPanel.querySelector(':scope > .world-view-head')) {
-          const head = element('div', 'world-view-head');
-          const title = element('strong', 'world-view-head-title', t('Map appearance'));
-          title.dataset.i18n = 'Map appearance';
-          const close = element('button', 'icon-btn world-view-close');
-          close.type = 'button';
-          close.dataset.panelClose = '';
-          close.setAttribute('aria-label', t('Close Map appearance'));
-          close.dataset.i18nAttrs = 'aria-label';
-          close.append(icon('i-close'));
-          listen(close, 'click', () => {
-            const menu = node('map-view-menu');
-            if (!menu) return;
-            menu.open = false;
-            menu.querySelector('summary')?.focus({ preventScroll: true });
-          });
-          head.append(title, close);
-          viewPanel.prepend(head);
+          const main = element('div', 'world-view-main');
+          main.append(...viewPanel.children);
+          const side = element('div', 'world-view-side');
+          side.appendChild(group);
+          if (political) side.appendChild(political);
+          viewPanel.append(main, side);
         }
         // The View trigger was one word for three things -- appearance,
         // map aids and the planet. Its popover was already titled Map
@@ -1205,7 +1201,6 @@
           const viewSummary = node('map-view-menu')?.querySelector('summary');
           viewSummary?.setAttribute('aria-label', t('Map appearance'));
           viewSummary?.nextElementSibling?.setAttribute?.('aria-label', t('Map appearance options'));
-          doc.querySelector('.world-view-close')?.setAttribute('aria-label', t('Close Map appearance'));
           // Each tool's scope line ("Edits the drawing · saved · version 1").
           doc.querySelectorAll('.world-tool-ledge').forEach(ledge =>
             renderScope(ledge, ledge.id.replace(/-scope$/, '')));

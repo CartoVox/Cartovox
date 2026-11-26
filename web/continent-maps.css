@@ -100,7 +100,7 @@
 body:not(.continent-map-open) #app .continent-shell-part { display: none; }
 #app .continent-shell-part[hidden] { display: none; }
 body.continent-map-open #app :is(#map-resolution-badge, #map-projection-control, #map-polyhedral-turn-control, .map-keep-view-control,
-  #map-detail-control, #map-detail-status-line, .map-sharpen-control, #map-refine-region, #map-political-layers,
+  #map-detail-control, #map-detail-status-line, .map-sharpen-control, #map-political-layers,
   #btn-map-lettering, #btn-map-timeline, #btn-map-hd, #export-dropdown-menu:not(.continent-world-exports),
   .map-symbols-control, .map-symbols-drawing-control, .map-minimap, .map-split-img,
   .map-split-divider, .map-split-labels, .map-timeline, .map-timeline-frame, .map-timeline-overlay,

@@ -395,10 +395,10 @@ def test_map_aids_join_the_view_menu_so_tools_is_one_word(page):
           pressed: node.getAttribute('aria-pressed'), x: Math.round(box.x), y: Math.round(box.y),
           w: box.width, h: box.height, font: parseFloat(getComputedStyle(node).fontSize),
           glyph: parseFloat(before.width), clipped: node.scrollWidth > node.clientWidth + 1}; })""")
-    # With room (wider than 1280 px and at least 860 px tall) the aids say
+    # With room (the two-column menu, 1100 px and wider) the aids say
     # their names under their icons; otherwise they are square icons whose
     # names are in the tips.
-    labelled = page.evaluate("() => matchMedia('(min-width: 1281px) and (min-height: 860px)').matches")
+    labelled = page.evaluate("() => matchMedia('(min-width: 1100px)').matches")
     # Eight in the app; this page has no world, so Rivers is not drawn.
     assert len(cells) >= 7
     assert len({cell["x"] for cell in cells}) == 4 and len({cell["y"] for cell in cells}) == 2
@@ -420,8 +420,16 @@ def test_map_aids_join_the_view_menu_so_tools_is_one_word(page):
     assert {cell["id"]: cell["pressed"] for cell in cells}["btn-map-grid"] in {"true", "false"}
     # Borders and places fold away at the bottom of the menu (the fold
     # itself is drawn once a world's layers are read: test_divisions_flow).
+    # In the second part of the menu, which stands beside the first where
+    # the window is wide (UI audit 3.3).
     assert page.evaluate("""() => document.querySelector(
-        '#map-view-menu > .map-dock-popover').lastElementChild.id""") == "map-political-layers"
+        '#map-view-menu > .map-dock-popover > .world-view-side').lastElementChild.id""") == "map-political-layers"
+    columns = page.evaluate("""() => [...document.querySelectorAll(
+        '#map-view-menu > .map-dock-popover > :is(.world-view-main, .world-view-side)')]
+        .map(part => Math.round(part.getBoundingClientRect().x))""")
+    assert len(columns) == 2 and columns[0] < columns[1], columns
+    # Its trigger says Map appearance; the popover repeats no title bar.
+    assert page.locator("#map-view-menu .world-view-head").count() == 0
     assert not page.locator("#map-view-menu .map-style-note").is_visible()
     assert page.locator("#export-dropdown-menu .capability-crosslink").count() == 0
     assert page.locator('#export-dropdown-menu [data-capability-task="render_studio"]').count() == 0

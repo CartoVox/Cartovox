@@ -456,48 +456,21 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
   display: none;
 }
 /* The popover takes the room above the bar (map-dock.js caps it there) and
-   scrolls inside it; its name and close stay at the top while it does. */
+   scrolls inside it where it must. Its two parts (world-workspace.js) stack
+   in one column, or stand side by side where the window is wide. */
 :where(body.world-workspace-ready) #tab-studio #map-view-menu > .map-dock-popover {
   max-height: min(86dvh, 760px);
-  padding-top: 0;
 }
-:where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-head {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin: 0 calc(var(--space-4) * -1);
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--dock-line);
-  background: var(--dock-bg);
-}
-:where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-head-title {
-  color: var(--dock-ink-2);
-  font: 500 var(--text-2xs)/1.2 var(--mono);
-  letter-spacing: .12em;
-  text-transform: uppercase;
-}
-:where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-close {
+:where(body.world-workspace-ready) #tab-studio #map-view-menu :is(.world-view-main, .world-view-side) {
   display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--dock-ink-3);
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
 }
-:where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-close .icon {
-  width: 14px;
-  height: 14px;
-}
-:where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-close:is(:hover, :focus-visible) {
-  background: var(--dock-bg-hover);
-  color: var(--dock-ink);
+/* The detail status keeps its line while empty (map-dock.css), tucked under
+   Detail rather than a full gap below it (UI audit 3.3). */
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .map-detail-status-line {
+  margin-top: calc(var(--space-3) * -1);
 }
 :where(body.world-workspace-ready) #tab-studio #map-view-menu > .map-dock-popover .map-detail-control {
   padding: 0;
@@ -2733,12 +2706,26 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 }
 }
 
-/* With room at desktop sizes the Map aids say their names under their
-   icons; at laptop heights they stay icons with their names in the tips. */
-@media (min-width: 1281px) and (min-height: 860px) {
+/* Where the window is wide, Map appearance stands in two columns: how the
+   map is drawn, then the aids with Borders and places (UI audit 3.3), so a
+   laptop sees it whole and every choice sits on one row beside its name.
+   The aids then have room to say their names under their icons; narrower,
+   they stay icons with their names in the tips. */
+@media (min-width: 1100px) {
 @layer workspaces {
   :where(body.world-workspace-ready) #tab-studio #map-view-menu > .map-dock-popover {
-    width: min(380px, calc(100vw - 32px));
+    width: min(720px, calc(100vw - 32px));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    column-gap: var(--space-5);
+  }
+  :where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-side > .world-view-aids {
+    padding-top: 0;
+    border-top: 0;
+  }
+  /* Every choice on one row beside its name, at one width and one x. */
+  :where(body.world-workspace-ready) #tab-studio #map-view-menu > .map-dock-popover .map-detail-control > select {
+    min-width: 11rem;
   }
   :where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-aids-row > .hud-action {
     flex-direction: column;

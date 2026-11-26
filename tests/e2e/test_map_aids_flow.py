@@ -187,7 +187,7 @@ def test_lettering_aid_is_compact_and_preserves_map_choices(atlas_page, tmp_path
 
 
 POPOVER_TOPS = """() => [...document.querySelectorAll(
-  '#map-view-menu > .map-dock-popover > :not(#map-detail-status-line)')]
+  '#map-view-menu > .map-dock-popover > * > :not(#map-detail-status-line)')]
   .filter(el => el.getClientRects().length)
   .map(el => [el.id || el.className, Math.round(el.getBoundingClientRect().top * 2) / 2])"""
 

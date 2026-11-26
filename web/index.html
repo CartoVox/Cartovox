@@ -6631,7 +6631,6 @@
                         <option value="line_art" data-i18n="Line art (pen and ink)">Line art (pen and ink)</option>
                       </select>
                     </label>
-                    <label class="map-detail-control map-keep-view-control"><input type="checkbox" id="map-keep-view" checked><span data-i18n="Keep position between matching projections">Keep position between matching projections</span></label>
                     <label class="map-detail-control" for="map-style-select">
                       <span data-i18n="Map look">Map look</span>
                       <select id="map-style-select" aria-describedby="map-style-note" disabled>
@@ -6712,6 +6711,8 @@
                     <button type="button" id="map-meridian-ocean" class="text-btn" disabled
                             title="Open the map at the meridian whose cut crosses the least land, so the main continent stays whole" data-i18n="Centre on ocean" data-i18n-attrs="title">Centre on ocean</button>
                   </fieldset>
+                  <!-- With the projection it applies to (UI audit 2.9). -->
+                  <label class="map-detail-control map-keep-view-control"><input type="checkbox" id="map-keep-view" checked><span data-i18n="Keep position between matching projections">Keep position between matching projections</span></label>
                   <label id="map-detail-control" class="map-detail-control" title="Map detail: how densely the open map is redrawn from the saved fields." data-i18n-attrs="title">
                     <span data-i18n="Detail">Detail</span>
                     <select id="map-detail-select" aria-label="Map detail" disabled data-i18n-attrs="aria-label">
@@ -6734,8 +6735,6 @@
                     <input id="map-sharpen-zoom" type="checkbox" checked disabled>
                     <span data-i18n="Sharpen as I zoom">Sharpen as I zoom</span>
                   </label>
-                  <button type="button" id="map-refine-region" class="text-btn" hidden
-                          title="Draw a rectangle for a detail preview: finer terrain with its water and climate solved. The saved world stays unchanged." data-i18n="Detail preview" data-i18n-attrs="title">Detail preview</button>
                   <!-- Realm borders, division levels and settlements over this sheet (map-political-layers.js). -->
                   <div id="map-political-layers" class="map-political-layers"></div>
                 </div>

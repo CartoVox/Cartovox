@@ -510,8 +510,9 @@
         // A layer left on behind another panel brings its panel back first.
         if (enabled && !panelOpen) showPanel();
         else setEnabled(!enabled);
-        // The button sits in the View menu; the panel it opens is where the
-        // author works next, so the menu steps out of its way.
+        // The panel it opens is where the author works next, so the menu
+        // holding the button steps out of its way (Tools closes itself on a
+        // choice, map-dock.js; this covers Map appearance, its old home).
         if (enabled) {
           const menu = node('map-view-menu');
           if (menu?.open) menu.open = false;
