@@ -39,6 +39,7 @@ import numpy as np
 from PIL import Image
 
 from .ui_text import Text
+from .windows_safe import replace_file
 
 #: Photoshop's blend-mode keys, by the W3C compositing names Render Studio
 #: uses (world/cartography.py SHEET_BLENDS is the set an author can choose).
@@ -388,7 +389,7 @@ def write_psd(target: str, width: int, height: int, layers: Sequence[PsdLayer],
                     handle.write(counts.astype(count_type).tobytes())
                 for _counts, start, length in merged_channels:
                     copy(start, length, handle)
-            os.replace(partial, target)
+            replace_file(partial, target)
         finally:
             if os.path.exists(partial):
                 os.unlink(partial)
