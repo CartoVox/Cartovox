@@ -175,7 +175,7 @@
           const data = await response.json();
           if (!initialized || version !== loadVersion) return [];
           if (!response.ok) {
-            throw new Error(data.error || t('preset catalog failed'));
+            throw new Error(data.error || t('preset catalogue failed'));
           }
           catalog = data.presets || [];
           state.presets = sayAll(catalog);

@@ -1593,7 +1593,7 @@ function setupChronicle() {
   listen(el.sync, 'click', async () => {
     try {
       await historicalMapCommand({ action: 'sync_lore' }, { control: el.sync, working: t('Syncing…') });
-      setChronicleStatus(t('Lore timeline events synchronized without replacing authored geometry.'));
+      setChronicleStatus(t('Lore timeline events synchronised without replacing authored geometry.'));
     } catch (error) { setChronicleStatus(error.message, true); }
   });
   listen(el.eraSelect, 'change', async () => {

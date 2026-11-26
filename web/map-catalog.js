@@ -1110,7 +1110,7 @@
           const canCreate = Boolean(
             !view.available && view.create_action?.endpoint);
           const disabled = (view.available || canCreate) ? '' : 'disabled';
-          const label = view.variant === 'unlabelled' ? t('No labels') : t('Labeled');
+          const label = view.variant === 'unlabelled' ? t('No labels') : t('Labelled');
           const variantTitle = (!view.available
             && view.contract?.availability?.message)
             || (view.description && t(view.description)) || t(view.title);

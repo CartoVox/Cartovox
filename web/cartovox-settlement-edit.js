@@ -20,7 +20,7 @@ export function validateFeature(f){
  if(p.artworkStyle!==undefined&&!CATALOG.artwork.includes(p.artworkStyle))throw Error(t('Choose a supported artwork style.'));
  if(p.opacity!==undefined)finite(p.opacity,0,1,t('Opacity'));if(p.width!==undefined)finite(p.width,.1,100,t('Line width'));
  if(p.angle!==undefined)finite(p.angle,-1e6,1e6,t('Rotation'));
- if(p.asset!==undefined&&!CATALOG.assets.some(a=>a.id===p.asset))throw Error(t('Choose an artwork item from the catalog.'));
+ if(p.asset!==undefined&&!CATALOG.assets.some(a=>a.id===p.asset))throw Error(t('Choose an artwork item from the catalogue.'));
  for(const [key,value] of Object.entries(p.colors||{}))if(!CATALOG.tokens.includes(key)||typeof value!=='string'||!/^#[\da-f]{6}$/i.test(value))throw Error(t('Use a six-digit hex colour for a supported colour token.'));
  return f;
 }

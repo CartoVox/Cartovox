@@ -78,7 +78,7 @@
       return {...item,x:(pivot.x+x*c-y*s)/10,y:(pivot.y+x*s+y*c)*100/height,
         angle:((item.angle+degrees+180)%360+360)%360-180};
     });
-    if(objects.some(item=>item.x < -1e-8 || item.x > 100+1e-8 || item.y < -1e-8 || item.y > 100+1e-8))throw Error(t('Rotation would move an object center outside the canvas.'));
+    if(objects.some(item=>item.x < -1e-8 || item.x > 100+1e-8 || item.y < -1e-8 || item.y > 100+1e-8))throw Error(t('Rotation would move an object centre outside the canvas.'));
     objects.forEach(item=>{item.x=Math.max(0,Math.min(100,item.x));item.y=Math.max(0,Math.min(100,item.y));});
     return objects;
   }
@@ -231,7 +231,7 @@
     }
     return items.map(item=>{
       const shift=shifts.get(item.id),x=item.x+shift.dx/10,y=item.y+shift.dy*100/height;
-      if(x < -1e-8 || x > 100+1e-8 || y < -1e-8 || y > 100+1e-8)throw Error(t('Alignment would move an object center outside the canvas. No objects were changed.'));
+      if(x < -1e-8 || x > 100+1e-8 || y < -1e-8 || y > 100+1e-8)throw Error(t('Alignment would move an object centre outside the canvas. No objects were changed.'));
       return {...item,x:Math.abs(x-item.x)<1e-8?item.x:Math.max(0,Math.min(100,x)),y:Math.abs(y-item.y)<1e-8?item.y:Math.max(0,Math.min(100,y))};
     });
   }

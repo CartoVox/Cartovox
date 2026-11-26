@@ -114,7 +114,7 @@
       for (const key of ['stroke', 'fill', 'shadow_color']) {
         if (key === 'fill' && item[key] === 'none') continue;
         if (typeof item[key] !== 'string' || !/^#[a-f0-9]{6}$/i.test(item[key])) {
-          throw new Error(uiText('Object colors need six-digit hex values.'));
+          throw new Error(uiText('Object colours need six-digit hex values.'));
         }
         item[key] = item[key].toLowerCase();
       }
@@ -3244,7 +3244,7 @@
       node('btn-reference-geographic').disabled=busy||!ref||locked||!geographicSheet();
       node('btn-reference-clear-geographic').disabled=busy||locked||!ref?.calibration;
       node('render-reference-geographic-info').textContent=ref?.calibration?savedCalibrationText(ref):geographicSheet()?uiText('No geographic control points saved.'):uiText('Geographic calibration is available on whole-world geographic sheets. Use canvas landmark alignment for local scenes.');
-      node('render-reference-info').textContent=ref?(list.length>1?uiText('Reference {number} of {count}:',{number:activeReference+1,count:list.length})+' ':'')+uiText('{name} · {width} × {height} pixels retained. Normalized to PNG without resizing. Labels, layers and terrain remain image pixels; geographic control points are authored separately.',{name:ref.name,width:ref.width,height:ref.height})+(ref.metadata?' '+referenceTools.describeMetadata(ref.metadata):''):uiText('No reference map. Import a still PNG or JPEG without reducing its pixel dimensions.');
+      node('render-reference-info').textContent=ref?(list.length>1?uiText('Reference {number} of {count}:',{number:activeReference+1,count:list.length})+' ':'')+uiText('{name} · {width} × {height} pixels retained. Normalised to PNG without resizing. Labels, layers and terrain remain image pixels; geographic control points are authored separately.',{name:ref.name,width:ref.width,height:ref.height})+(ref.metadata?' '+referenceTools.describeMetadata(ref.metadata):''):uiText('No reference map. Import a still PNG or JPEG without reducing its pixel dimensions.');
       if(!ref){placingReference=false;referenceAlignment=null;return;}
       for(const [id,key]of [['x','x'],['y','y'],['width','width_percent'],['rotation','rotation'],['opacity','opacity']])node('render-reference-'+id).value=ref[key]??0;
       node('render-reference-visible').checked=ref.visible;node('render-reference-export').checked=ref.export;
@@ -3861,7 +3861,7 @@
         else if(lead&&gridSnapping()&&!event.altKey){const on=snapAt({x:lead.x*10+(p.x-drag.start.x)*10,y:lead.y*yScale()+(p.y-drag.start.y)*yScale()},event);result.dx=on.x-lead.x*10;result.dy=on.y-lead.y*yScale();drag.guides=[];}
         for(const original of drag.originals){const item=drag.items.get(original.id);item.x=clamp(original.x+result.dx/10,0,100);item.y=clamp(original.y+result.dy/yScale(),0,100);}
         if(traced)node('render-art-snap-status').textContent=uiText('Centre on a line of the reference map. Release to apply; hold Alt to place freely.');
-        else node('render-art-snap-status').textContent=result.guides.length?uiText('Aligned to artwork {directions}. Release to apply; Escape cancels.',{directions:guideDirections(result.guides)}):enabled?uiText('Drag near another object or group edge/center to align. Hold Alt to bypass.'):'';
+        else node('render-art-snap-status').textContent=result.guides.length?uiText('Aligned to artwork {directions}. Release to apply; Escape cancels.',{directions:guideDirections(result.guides)}):enabled?uiText('Drag near another object or group edge/centre to align. Hold Alt to bypass.'):'';
       }
       scheduleDraw();
     }
@@ -4301,7 +4301,7 @@
         structureLoad++; structure=entry.structure; structureSource=null;
         node('render-object-mode').value='select';
         node('render-structure-name').value=structure.name;
-        structureStatus(uiText('Loaded {name}. Use Place on canvas or Place at center below. Your map is unchanged.', {name: structure.name}));
+        structureStatus(uiText('Loaded {name}. Use Place on canvas or Place at centre below. Your map is unchanged.', {name: structure.name}));
       } catch (error) { structureStatus(error.message); }
     }
 
@@ -4384,7 +4384,7 @@
           studio.appearance.objects = value.objects.map(item => value.ids.includes(item.id) ? {...item, layer: activeLayer} : item); studio.appearance.assets = value.assets;
           selection.clear(); value.ids.forEach(id => selection.add(id)); selected = value.ids.at(-1);
         }, 'place artwork structure')) return;
-        structureStatus(uiText('Placed {name}. Undo removes this copy and its newly added images.', {name: structure.name}) + (value.adjusted ? ' ' + uiText('Position adjusted to keep object centers on the canvas.') : ''));
+        structureStatus(uiText('Placed {name}. Undo removes this copy and its newly added images.', {name: structure.name}) + (value.adjusted ? ' ' + uiText('Position adjusted to keep object centres on the canvas.') : ''));
       } catch (error) { structureStatus(uiText('Nothing placed: {reason}', {reason: error.message})); }
     }
 
@@ -4404,7 +4404,7 @@
         studio.appearance.structure_links = [...(studio.appearance.structure_links || []), value.link];
         selection.clear(); value.objects.forEach(item => selection.add(item.id)); selected = value.objects.at(-1).id;
       }, 'place linked structure copy')) return;
-      structureStatus(uiText('Placed a linked copy of {name}. It follows the saved structure when you update it from Linked copies; Undo removes it.', {name: structure.name}) + (value.adjusted ? ' ' + uiText('Position adjusted to keep object centers on the canvas.') : ''));
+      structureStatus(uiText('Placed a linked copy of {name}. It follows the saved structure when you update it from Linked copies; Undo removes it.', {name: structure.name}) + (value.adjusted ? ' ' + uiText('Position adjusted to keep object centres on the canvas.') : ''));
     }
 
     /* "From the linked place": the scene's linked world place, read on the
@@ -4891,7 +4891,7 @@
       listen('btn-reference-apply','click',applyReference);
       listen('btn-reference-fit','click',()=>{const ref=currentReference();if(ref&&!lockedReference())change(()=>{setCurrentReference(referenceTools.fit(ref,canvasHeight()));});});
       listen('btn-reference-remove','click',()=>{if(lockedReference())return;referenceLoad++;placingReference=false;if(currentReference())change(()=>{setCurrentReference(null);},'remove reference map');referenceStatus(uiText('Reference removed. Undo restores it.'));});
-      listen('btn-reference-place','click',()=>{if(!currentReference()||lockedReference())return;finishTransform(true);pickingPivot=false;placingReference=true;draw();canvas().focus?.({preventScroll:true});canvas().scrollIntoView?.({block:'center'});referenceStatus(uiText('Click the canvas to position the reference center. Escape cancels.'));});
+      listen('btn-reference-place','click',()=>{if(!currentReference()||lockedReference())return;finishTransform(true);pickingPivot=false;placingReference=true;draw();canvas().focus?.({preventScroll:true});canvas().scrollIntoView?.({block:'center'});referenceStatus(uiText('Click the canvas to position the reference centre. Escape cancels.'));});
       listen('btn-object-background', 'click', loadBackground);
       listen('btn-render-editable-terrain', 'click', generateEditableTerrain);
       listen('btn-render-editable-terrain-refresh', 'click', refreshEditableTerrain);

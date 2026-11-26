@@ -38,7 +38,7 @@
   const FORMAT = 'atlas-cartography-recipe';
   //: What each blend mode is called where an author chooses one.
   const BLEND_LABELS = {normal: 'Normal', multiply: 'Multiply', screen: 'Screen', overlay: 'Overlay',
-    'soft-light': 'Soft light', darken: 'Darken', lighten: 'Lighten', 'color-burn': 'Color burn'};
+    'soft-light': 'Soft light', darken: 'Darken', lighten: 'Lighten', 'color-burn': 'Colour burn'};
   const ART_PREFIX = 'data:image/png;base64,';
   const clone = Helpers.cloneJson;
 
@@ -156,7 +156,7 @@
       const clean = {};
       for (const [key, value] of Object.entries(spec)) {
         if (key === 'color' || key === 'halo_color' || (key === 'water_color' && id === 'labels')) {
-          if (typeof value !== 'string' || !/^#[a-f0-9]{6}$/i.test(value)) throw new Error(t('Invalid ink color.'));
+          if (typeof value !== 'string' || !/^#[a-f0-9]{6}$/i.test(value)) throw new Error(t('Invalid ink colour.'));
           clean[key] = value;
         } else if (key === 'font' || key === 'symbol') {
           const choices = key === 'font' ? ['serif', 'italic', 'display'] : ['default', 'circle', 'square', 'diamond', 'triangle', 'star'];
@@ -560,7 +560,7 @@
         const lineStyles = studio.catalog.line_styles?.[id] || {};
         keys.push(...Object.keys(lineStyles));
         keys.forEach(key => {
-          const field = doc.createElement('label'); field.textContent = {opacity: t('Opacity'), color: id === 'paper' ? t('Stain color') : ['mountains', 'forests', 'clouds', 'paint'].includes(id) ? t('Recolor') : t('Color override'), width: t('Line width'), size: t('Size'), density: t('Density'), halo_color: id in furniture.designs ? t('Paper color') : t('Halo color'), halo_width: t('Halo width'), water_color: t('Water names color'), font: t('Typeface'), symbol: t('Symbol'), x: t('Horizontal position (%)'), y: t('Vertical position (%)'),
+          const field = doc.createElement('label'); field.textContent = {opacity: t('Opacity'), color: id === 'paper' ? t('Stain colour') : ['mountains', 'forests', 'clouds', 'paint'].includes(id) ? t('Recolour') : t('Colour override'), width: t('Line width'), size: t('Size'), density: t('Density'), halo_color: id in furniture.designs ? t('Paper colour') : t('Halo colour'), halo_width: t('Halo width'), water_color: t('Water names colour'), font: t('Typeface'), symbol: t('Symbol'), x: t('Horizontal position (%)'), y: t('Vertical position (%)'),
             blend: t('Blend mode'), design: t('Design'), columns: t('Columns'), inset: t('Margin (%)'), title: t('Title'), subtitle: t('Subtitle'), author: t('Author'), date: t('Date'),
             coast_style: t('Coast style'), lines: t('Number of lines'), spacing: t('Line spacing'), fade: t('Fade'),
             dash: t('Line pattern'), tint: t('Tint band width'), tint_opacity: t('Tint band opacity')}[key];
@@ -632,7 +632,7 @@
             const group = doc.createElement('fieldset');
             const legend = doc.createElement('legend'); legend.textContent = record.name; group.append(legend);
             const individual = Object.hasOwn(studio.appearance.landmark_styles || {}, record.id) ? studio.appearance.landmark_styles[record.id] : {};
-            for (const [key, text] of [['visible', t('Visible')], ['color', t('Color')], ['size', t('Size')], ['symbol', t('Symbol')]]) {
+            for (const [key, text] of [['visible', t('Visible')], ['color', t('Colour')], ['size', t('Size')], ['symbol', t('Symbol')]]) {
               const label = doc.createElement('label'); label.textContent = text;
               const input = doc.createElement(key === 'symbol' ? 'select' : 'input');
               input.dataset.landmarkStyle = record.id; input.dataset.styleKey = key;
@@ -666,7 +666,7 @@
             const fieldset = doc.createElement('fieldset');
             const legend = doc.createElement('legend'); legend.textContent = record.name; fieldset.append(legend);
             const individual = Object.hasOwn(studio.appearance.division_styles || {}, record.id) ? studio.appearance.division_styles[record.id] : {};
-            for (const [key, text] of [['visible', 'Visible'], ['fill', 'Fill color'], ['color', 'Boundary color'], ['opacity', 'Fill opacity'], ['width', 'Boundary width']]) {
+            for (const [key, text] of [['visible', 'Visible'], ['fill', 'Fill colour'], ['color', 'Boundary colour'], ['opacity', 'Fill opacity'], ['width', 'Boundary width']]) {
               const label = doc.createElement('label'); label.textContent = text; label.dataset.i18n = text;
               const input = doc.createElement('input');
               input.dataset.divisionStyle = record.id; input.dataset.styleKey = key;
@@ -690,9 +690,9 @@
         const reset = doc.createElement('button'); reset.type = 'button'; reset.className = 'text-btn';
         reset.dataset.resetLayer = id; reset.textContent = t('Reset style'); controls.append(reset);
         const hint = doc.createElement('small');
-        hint.textContent = spec.color ? t('Custom color {color}', {color: spec.color}) : t('Original colors; choose a color to override.');
-        if (id === 'objects') hint.textContent += ' ' + t('A layer color also flattens imported art and textures into one-color silhouettes; tint individual objects instead to keep their artwork.');
-        if (id === 'mountains' || id === 'forests') hint.textContent += ' ' + t('Size scales each glyph; density changes how many stand on the same land. A layer color flattens the artwork into one-color silhouettes.');
+        hint.textContent = spec.color ? t('Custom colour {color}', {color: spec.color}) : t('Original colours; choose a colour to override.');
+        if (id === 'objects') hint.textContent += ' ' + t('A layer colour also flattens imported art and textures into one-colour silhouettes; tint individual objects instead to keep their artwork.');
+        if (id === 'mountains' || id === 'forests') hint.textContent += ' ' + t('Size scales each glyph; density changes how many stand on the same land. A layer colour flattens the artwork into one-colour silhouettes.');
         controls.append(hint); details.append(controls); row.append(details); host.append(row);
       });
     }
@@ -930,9 +930,9 @@
       const target = node('render-position-target'); const previous = target.value;
       target.replaceChildren(); option(target, '', t('Preview only'));
       option(target, 'place', t('Place selected place label'));
-      option(target, 'compass', t('Place compass center')); option(target, 'scale_bar', t('Place scale bar start'));
-      option(target, 'cartouche', t('Place cartouche center')); option(target, 'legend', t('Place legend center'));
-      option(target, 'inset', t('Place inset map center'));
+      option(target, 'compass', t('Place compass centre')); option(target, 'scale_bar', t('Place scale bar start'));
+      option(target, 'cartouche', t('Place cartouche centre')); option(target, 'legend', t('Place legend centre'));
+      option(target, 'inset', t('Place inset map centre'));
       studio.appearance.page_labels.forEach((caption, index) => {
         const values = {...lettering.DEFAULT,...caption};
         option(target, `caption:${index}`, t('Place caption: {text}', {text: caption.text}));

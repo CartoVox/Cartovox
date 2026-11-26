@@ -24,7 +24,7 @@
     ratio(item.canvas);
     if(!Object.hasOwn(item,'space'))item.space='auto';
     if(!['auto','local'].includes(item.space))throw Error(t('Invalid scene coordinate space.'));
-    for(const key of ['background','color']){if(typeof item[key]!=='string'||!/^#[a-f0-9]{6}$/i.test(item[key]))throw Error(t('Invalid scene color.'));item[key]=item[key].toLowerCase();}
+    for(const key of ['background','color']){if(typeof item[key]!=='string'||!/^#[a-f0-9]{6}$/i.test(item[key]))throw Error(t('Invalid scene colour.'));item[key]=item[key].toLowerCase();}
     if(!['none','square','hex'].includes(item.grid)||!['ft','m','mi','km','squares'].includes(item.unit))throw Error(t('Invalid scene grid or unit.'));
     for(const [key,lo,hi]of [['columns',2,100],['opacity',0,1],['cell_size',1,1000]]){const v=item[key];if(!['string','number'].includes(typeof v)||String(v).trim()===''||!Number.isFinite(Number(v))||Number(v)<lo||Number(v)>hi)throw Error({columns:t('Invalid scene columns.'),opacity:t('Invalid scene opacity.'),cell_size:t('Invalid scene cell_size.')}[key]);item[key]=Number(v);}
     if(!Number.isInteger(item.columns))throw Error(t('Scene columns must be a whole number.'));

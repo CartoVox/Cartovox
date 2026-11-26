@@ -217,7 +217,7 @@
     function renderAtlasFreshnessCard(freshness, unlabelled = null) {
       const missing = [freshness, unlabelled].flatMap((report, index) =>
         (report?.plates || []).filter(row => row.status === 'not_drawn')
-          .map(row => ({ ...row, lettering: index ? t('No labels') : t('Labeled') })));
+          .map(row => ({ ...row, lettering: index ? t('No labels') : t('Labelled') })));
       // A sheet that was simply never drawn says so once for the card; only
       // a sheet with its own reason (a missing file, a memory limit) says it
       // on its row. Twenty rows repeating one sentence read as twenty faults.
@@ -313,7 +313,7 @@
           <label class="atlas-deferred-lettering" for="deferred-atlas-label-output">
             <span data-i18n="Atlas lettering">Atlas lettering</span>
             <select id="deferred-atlas-label-output">
-              <option value="named" ${labelOutput === 'named' ? 'selected' : ''} data-i18n="Labeled only">Labeled only</option>
+              <option value="named" ${labelOutput === 'named' ? 'selected' : ''} data-i18n="Labelled only">Labelled only</option>
               <option value="unlabelled" ${labelOutput === 'unlabelled' ? 'selected' : ''} data-i18n="No labels">No labels</option>
               <option value="both" ${labelOutput === 'both' ? 'selected' : ''} data-i18n="Both versions">Both versions</option>
             </select>
@@ -403,7 +403,7 @@
         notice.dataset.freshness = freshness?.status || '';
       }
       if (text) text.textContent = status
-        ? `${sheetPlate(sheet).variant === 'unlabelled' ? t('No labels') : t('Labeled')} · ${t(status)}. ${freshness.reason ? t(freshness.reason) : ''}` : '';
+        ? `${sheetPlate(sheet).variant === 'unlabelled' ? t('No labels') : t('Labelled')} · ${t(status)}. ${freshness.reason ? t(freshness.reason) : ''}` : '';
       if (refresh) {
         refresh.hidden = !sheetView.canRefresh || !sheet || !needsReview(sheet);
         refresh.textContent = sheet && sheetPlate(sheet).variant === 'unlabelled'
@@ -468,7 +468,7 @@
           <button type="button" class="atlas-thumb" data-url="${escapeHtml(plate.url)}" data-title="${escapeHtml(plate.title)}" data-kind="${escapeHtml(sheet.kind)}" data-atlas-sheet-open="${escapeHtml(sheet.source)}">
             <img src="${escapeHtml(plate.preview_url || plate.url)}" alt="" loading="lazy">
             <span>${escapeHtml(sheet.title)}</span>
-            ${both || sheet.kind === 'city' ? '' : `<em>${escapeHtml(sheet.variants.unlabelled ? t('No labels only') : t('Labeled only'))}</em>`}
+            ${both || sheet.kind === 'city' ? '' : `<em>${escapeHtml(sheet.variants.unlabelled ? t('No labels only') : t('Labelled only'))}</em>`}
             <span class="atlas-sheet-review-badge">${sheetBadgeHtml(sheet)}</span>
           </button>
         </div>`;

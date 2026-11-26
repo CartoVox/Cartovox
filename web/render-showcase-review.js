@@ -33,7 +33,7 @@
           || raw.layers.some(id => !layerIds.includes(id))
           || !Array.isArray(raw.checklist) || raw.checklist.length !== 3
           || raw.checklist.some(item => typeof item !== 'string' || !item)) {
-        throw Error(uiText('Invalid showcase brief catalog.'));
+        throw Error(uiText('Invalid showcase brief catalogue.'));
       }
       seen.add(raw.id);
       return clone(raw);

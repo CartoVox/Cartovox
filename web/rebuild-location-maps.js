@@ -139,7 +139,7 @@
         views.forEach(({side},index)=>exported.append(element('text',{x:index*480+12,y:291,fill:'white','font-size':12},shapes[side].reason?t('Location geometry unavailable'):shapes[side].simplified?t('Simplified route preview'):t('Saved location geometry'))));
         exported.append(element('text',{x:12,y:310,fill:'white','font-size':14},t('Original: gold circle / dashed path. Rebuilt: blue square / solid path. North at top.')));
         exported.append(element('text',{x:12,y:335,fill:'white','font-size':14},t('Saved comparison evidence. Land downsampled; routes may be simplified. Proximity is not identity.')));
-        exported.append(element('text',{x:12,y:357,fill:'white','font-size':12},t('View center: {latitude}° latitude, {longitude}° longitude. Span: {width}° × {height}°.',{latitude:decimalText(unsignedZero((-view[1]-view[3]/2).toFixed(2))),longitude:decimalText(unsignedZero(near(view[0]+view[2]/2,0).toFixed(2))),width:decimalText(view[2].toFixed(2)),height:decimalText(view[3].toFixed(2))})));
+        exported.append(element('text',{x:12,y:357,fill:'white','font-size':12},t('View centre: {latitude}° latitude, {longitude}° longitude. Span: {width}° × {height}°.',{latitude:decimalText(unsignedZero((-view[1]-view[3]/2).toFixed(2))),longitude:decimalText(unsignedZero(near(view[0]+view[2]/2,0).toFixed(2))),width:decimalText(view[2].toFixed(2)),height:decimalText(view[3].toFixed(2))})));
         download.href='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(exported));
       }
       draw();

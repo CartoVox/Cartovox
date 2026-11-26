@@ -8,7 +8,7 @@
   const lightDefaults={id:'',name:'Light',x:50,y:50,radius:14,intensity:.8,softness:.7,color:'#ffd58a'};
   const maxLights=32;
   function number(value,lo,hi){if(value===null||typeof value==='boolean'||!['number','string'].includes(typeof value)||String(value).trim()===''||!Number.isFinite(Number(value))||Number(value)<lo||Number(value)>hi)throw Error(t('Invalid light source value.'));return Number(value);}
-  function color(value){if(typeof value!=='string'||!/^#[0-9a-f]{6}$/i.test(value))throw Error(t('Lighting colors need six hex digits.'));return value.toLowerCase();}
+  function color(value){if(typeof value!=='string'||!/^#[0-9a-f]{6}$/i.test(value))throw Error(t('Lighting colours need six hex digits.'));return value.toLowerCase();}
   function validate(value){
     if(value==null)value={};
     if(typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!Object.hasOwn(defaults,key)))throw Error(t('Invalid lighting settings.'));

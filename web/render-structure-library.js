@@ -192,7 +192,7 @@
         const entry=current(), previousOwner=owner(), previousLoad=loadVersion();if(!entry)return;status(t('Loading saved structure…'));
         const value=await read(entry);if(!alive)return;
         if(owner()!==previousOwner||loadVersion()!==previousLoad){status(t('Map or loaded structure changed during loading. Choose Load saved structure again in this map.'));return;}
-        onLoad(value,entry);status(t('Loaded {name}. Place on canvas or Place at center above; copies stay linked to this saved structure while Keep copies linked is ticked.',{name:value.name}));
+        onLoad(value,entry);status(t('Loaded {name}. Place on canvas or Place at centre above; copies stay linked to this saved structure while Keep copies linked is ticked.',{name:value.name}));
       },node('btn-library-load')));
       listen('btn-library-export-all','click',exportAll);listen('structure-library-import','change',importFile);
       listen('btn-library-export','click',()=>run(async()=>{

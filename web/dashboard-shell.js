@@ -1038,7 +1038,7 @@
             && !['expert', 'control'].includes(previousKind)) {
           const divider = document.createElement('span');
           divider.className = 'layout-option-divider';
-          divider.textContent = t('Expert customization');
+          divider.textContent = t('Expert customisation');
           list.appendChild(divider);
         }
         list.appendChild(makeLayoutRow(zone));
@@ -1278,7 +1278,7 @@
       </label>
       <label class="layout-detail-toggle" data-tip="Include individual buttons, fields, and Advanced Settings groups.">
         <input id="layout-show-controls" type="checkbox">
-        <span><strong data-i18n="Expert customization">Expert customization</strong></span>
+        <span><strong data-i18n="Expert customisation">Expert customisation</strong></span>
       </label>
       <div id="layout-groups" class="layout-groups"></div>
       <p class="layout-drawer-foot">

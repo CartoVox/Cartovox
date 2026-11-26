@@ -586,6 +586,9 @@ RENAMED: dict[str, tuple[str, str]] = {
     "world.dynamic_maps:DYNAMIC_MAP_SCHEMA_VERSION": (
         "world.dynamic_map_types:DYNAMIC_MAP_SCHEMA_VERSION",
         "D-02 moves the shared dynamic-map schema constant to its focused type owner without changing its version"),
+    'label:summary:Artwork snapping behavior': (
+        'label:summary:Artwork snapping behaviour',
+        'UI audit 4.6 (26 November 2026): British spelling in the interface; the same disclosure.'),
     'label:summary:Dated map state changes': (
         'label:summary:Map changes by date',
         'Delta V6 C-08: clearer wording for the same dated-change disclosure.'),

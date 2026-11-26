@@ -1645,7 +1645,7 @@
             <span class="health-score" aria-label="${escapeHtml(t('Check score: {score} out of 100', {score: value(report.score)}))}">${value(report.score)}<small>/100 · ${t('check score')}</small></span>
           </summary>
           <p>${escapeHtml(say(report.i18n?.summary, report.summary || ''))}</p>
-          <p class="health-score-scope">${t('The score summarizes the available checks for this save. Physical accuracy requires independent calibration.')}</p>
+          <p class="health-score-scope">${t('The score summarises the available checks for this save. Physical accuracy requires independent calibration.')}</p>
           ${appliedBasin ? `<button type="button" class="health-action" data-ui-action="basin-repair-undo" data-revision="${escapeHtml(appliedBasin.id)}">${escapeHtml(t('Undo basin repair'))}</button>` : ''}
           <div class="health-counts">
             <span>${escapeHtml(t('{count} errors', {count: value(counts.errors || 0)}))}</span>

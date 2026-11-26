@@ -640,7 +640,7 @@
                   for="continent-sculpt-stamp-shape" aria-live="polite" hidden></output>
           <div class="continent-field" id="continent-sculpt-stamp-image-field" hidden>
             <button type="button" class="btn btn-ghost btn-sm" data-sculpt-action="stamp-image"
-                    title="${escapeHtml(t('A grayscale PNG or other image: white is the full height, black none. A large image is reduced to 128 pixels a side.'))}">${escapeHtml(t('Choose an image'))}</button>
+                    title="${escapeHtml(t('A greyscale PNG or other image: white is the full height, black none. A large image is reduced to 128 pixels a side.'))}">${escapeHtml(t('Choose an image'))}</button>
             <input type="file" id="continent-sculpt-stamp-file" accept="image/png,image/*" hidden>
             <output id="continent-sculpt-stamp-image-name" aria-live="polite"></output></div>
           <label class="continent-field" id="continent-sculpt-stamp-blend-field" hidden><span>${escapeHtml(t('Blend'))}</span>

@@ -244,7 +244,7 @@
       status.textContent=Number.isFinite(map.changed_inside_protection)
         ?uiText('{label}: {count} source cells changed ({percent}%), {inside} of them inside protected ground.',{label:uiText(map.label),count:deviceNumber(map.changed_cells),percent:decimalText(map.percent.toFixed(2)),inside:deviceNumber(map.changed_inside_protection)})
         :uiText('{label}: {count} source cells changed ({percent}%).',{label:uiText(map.label),count:deviceNumber(map.changed_cells),percent:decimalText(map.percent.toFixed(2))});
-      img.src=map.preview_png || map.png; img.alt=uiText('{label} change map, north at top. {status} Full color legend follows.',{label:uiText(map.label),status:status.textContent});
+      img.src=map.preview_png || map.png; img.alt=uiText('{label} change map, north at top. {status} Full colour legend follows.',{label:uiText(map.label),status:status.textContent});
       legend.replaceChildren();
       for(const item of map.legend) {const li=document.createElement('li'); const swatch=document.createElement('span'); swatch.className='rebuild-change-swatch'; swatch.style.backgroundColor=item.color; swatch.setAttribute('aria-hidden','true'); li.append(swatch,Number.isFinite(item.cells) ? uiText('{label}: {count} source cells',{label:item.label,count:deviceNumber(item.cells)}) : `${item.label}`); legend.append(li);}
       note.textContent=map.note;

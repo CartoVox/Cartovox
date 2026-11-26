@@ -318,7 +318,7 @@
     // author's own grayscale image, set down on a square round one centre.
     stamp: {
       name: 'Stamp', kind: 'shape', controls: ['radius', 'intensity', 'strength', 'hardness', 'stamp'],
-      description: 'Sets down a whole landform at once, from volcanoes, tepuis and canyons to cenotes, sea stacks, drumlins and salt flats, or your own grayscale image, where white is the full height and black none. A cenote, a maar or a crater lake holds water when the rain allows. Blend says how it meets the ground: added to it, raised or lowered to its surface, replacing it, or only its raising or cutting part.',
+      description: 'Sets down a whole landform at once, from volcanoes, tepuis and canyons to cenotes, sea stacks, drumlins and salt flats, or your own greyscale image, where white is the full height and black none. A cenote, a maar or a crater lake holds water when the rain allows. Blend says how it meets the ground: added to it, raised or lowered to its surface, replacing it, or only its raising or cutting part.',
       instruction: 'Click to set it down, or hold and drag out its size and turn, then move up or down for its height. It shows on the map at once.',
       intensityLabel: 'Height',
       defaults: { intensity: 1500, strength: 1, hardness: 0.8 },

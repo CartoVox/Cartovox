@@ -369,7 +369,7 @@
         const free = storageInfo.free || {};
         const memory = preflight.memory || {};
         const lettering = {
-          named: t('Labeled'), unlabelled: t('No labels'), both: t('Both versions'),
+          named: t('Labelled'), unlabelled: t('No labels'), both: t('Both versions'),
         }[shape.label_output] || '';
         const atlasDetail = shape.atlas
           ? `${shape.quality === 'draft' ? t('Draft') : t('Publication')} · ${

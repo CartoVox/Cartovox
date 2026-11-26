@@ -841,7 +841,7 @@
           <div id="create-start-choices" class="create-start-choices"></div>
           <div class="create-start-foot">
             <button type="button" id="create-start-back"
-                    class="btn btn-ghost btn-sm hidden" data-i18n="Back">Back</button>
+                    class="btn btn-ghost btn-sm hidden" data-i18n="← Back">← Back</button>
             <button type="button" id="create-start-skip"
                     class="btn btn-ghost btn-sm" data-i18n="Skip — I know what I want">Skip — I know what I want</button>
           </div>
@@ -1208,7 +1208,7 @@
             </div>
             <ul class="region-candidates" id="region-candidates" aria-label="Candidate regions" data-i18n-attrs="aria-label"></ul>
             <div class="region-stage-foot">
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-region-back-to-describe" data-region-go="describe" data-i18n="Back">Back</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-region-back-to-describe" data-region-go="describe" data-i18n="← Back">← Back</button>
               <button type="button" class="btn btn-ghost btn-sm disc-only" id="btn-disc-another" data-i18n="Another disc">Another disc</button>
             </div>
           </div>
@@ -1224,7 +1224,7 @@
                   <div class="region-progress-bar"><span id="region-build-bar"></span></div>
                   <p id="region-build-step" role="status" aria-live="polite"></p>
                 </div>
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-region-back-to-candidates" data-region-go="candidates" data-i18n="Back">Back</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-region-back-to-candidates" data-region-go="candidates" data-i18n="← Back">← Back</button>
               </div>
             </div>
           </div>
@@ -2584,7 +2584,7 @@
                       <label data-tip="Plates only; names and lore are still made">
                         <span data-i18n="Lettering">Lettering</span>
                         <select id="header-atlas-label-output">
-                          <option value="named" data-i18n="Labeled only">Labeled only</option>
+                          <option value="named" data-i18n="Labelled only">Labelled only</option>
                           <option value="unlabelled" data-i18n="No labels">No labels</option>
                           <option value="both" selected data-i18n="Both versions">Both versions</option>
                         </select>
@@ -3593,7 +3593,7 @@
                         <button class="editor-tool-btn" data-tool="plateau" title="A broad highland" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-plateau"/></svg><span data-i18n="Plateau">Plateau</span></button>
                         <button class="editor-tool-btn" data-tool="basin" title="A structural depression" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-basin"/></svg><span data-i18n="Basin">Basin</span></button>
                         <button class="editor-tool-btn" data-tool="crater" title="A caldera on a summit, an impact crater or a maar; the rain decides whether it holds a lake" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-crater"/></svg><span data-i18n="Crater">Crater</span></button>
-                        <button class="editor-tool-btn" data-tool="stamp" title="Set down a whole landform at once: a volcano, a mesa, a fjord, a dune field and more, or your own grayscale image" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-stamp"/></svg><span data-i18n="Stamp">Stamp</span></button>
+                        <button class="editor-tool-btn" data-tool="stamp" title="Set down a whole landform at once: a volcano, a mesa, a fjord, a dune field and more, or your own greyscale image" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-stamp"/></svg><span data-i18n="Stamp">Stamp</span></button>
                         <button class="editor-tool-btn" data-tool="land" title="A shaped island, even over deep sea (I)" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-island"/></svg><span data-i18n="Island">Island</span></button>
                         <button class="editor-tool-btn" data-tool="built-island" title="Manmade stone ground in the shape you draw: paved, walled against the sea, never worn by it" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-built-island"/></svg><span data-i18n="Built island">Built island</span></button>
                         <button class="editor-tool-btn" data-tool="move-island" title="Pick up any island or continent and set it down elsewhere on the globe, turned if you like; it keeps its shape and true size" data-i18n-attrs="title"><svg class="icon"><use href="#i-sc-move-island"/></svg><span data-i18n="Move island">Move island</span></button>
@@ -3742,7 +3742,7 @@
                       </label>
                       <output class="sculpt-stamp-note" id="editor-stamp-shape-note" for="editor-stamp-shape" data-sculpt-control="stamp" aria-live="polite" hidden></output>
                       <div class="slider sculpt-stamp-image" data-sculpt-control="stamp" hidden>
-                        <button type="button" class="btn btn-ghost btn-sm" id="editor-stamp-image-choose" title="A grayscale PNG or other image: white is the full height, black none. A large image is reduced to 128 pixels a side." data-i18n="Choose an image" data-i18n-attrs="title">Choose an image</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="editor-stamp-image-choose" title="A greyscale PNG or other image: white is the full height, black none. A large image is reduced to 128 pixels a side." data-i18n="Choose an image" data-i18n-attrs="title">Choose an image</button>
                         <input type="file" id="editor-stamp-image-file" accept="image/png,image/*" hidden>
                         <output id="editor-stamp-image-name" aria-live="polite"></output>
                       </div>
@@ -4348,7 +4348,7 @@
                       <summary data-i18n="What applying changes">What applying changes</summary>
                       <p id="render-art-direction-scope" class="side-note"></p>
                       <p class="side-note" data-i18n="With “Keep my individual style adjustments” on, values you changed from the last direction or editor defaults stay yours. Custom ramps, image artwork and positions always stay. Turn it off to replace the supported style settings.">With “Keep my individual style adjustments” on, values you changed from the last direction or editor defaults stay yours. Custom ramps, image artwork and positions always stay. Turn it off to replace the supported style settings.</p>
-                      <label data-i18n="Harmonize editable vector artwork colors, shadows and line weight"><input id="render-art-direction-objects" type="checkbox" checked> Harmonize editable vector artwork colors, shadows and line weight</label>
+                      <label data-i18n="Harmonise editable vector artwork colours, shadows and line weight"><input id="render-art-direction-objects" type="checkbox" checked> Harmonise editable vector artwork colours, shadows and line weight</label>
                       <p class="side-note" data-i18n="Images, labels, geometry and world data stay as they are.">Images, labels, geometry and world data stay as they are.</p>
                     </details>
                     <p id="render-art-direction-status" class="side-note" role="status"></p>
@@ -4376,7 +4376,7 @@
                     <details>
                       <summary data-i18n="What this brief setup changes">What this brief setup changes</summary>
                       <p id="render-showcase-scope" class="side-note"></p>
-                      <label data-i18n="Harmonize editable vector artwork in every comparison"><input id="render-showcase-objects" type="checkbox" checked> Harmonize editable vector artwork in every comparison</label>
+                      <label data-i18n="Harmonise editable vector artwork in every comparison"><input id="render-showcase-objects" type="checkbox" checked> Harmonise editable vector artwork in every comparison</label>
                     </details>
                     <div class="btn-row render-showcase-actions">
                       <button type="button" id="btn-render-showcase-compare" class="btn btn-primary btn-sm" data-i18n="Compare three directions">Compare three directions</button>
@@ -4434,7 +4434,7 @@
                   <summary data-i18n="Map appearance">Map appearance</summary>
                   <div class="render-row">
                     <label data-i18n="Palette">Palette <select id="render-palette"></select></label>
-                    <label data-i18n="Global filter">Global filter <select id="render-filter"><option value="none" data-i18n="None">None</option><option value="grayscale" data-i18n="Grayscale">Grayscale</option><option value="sepia" data-i18n="Sepia">Sepia</option></select></label>
+                    <label data-i18n="Global filter">Global filter <select id="render-filter"><option value="none" data-i18n="None">None</option><option value="grayscale" data-i18n="Greyscale">Greyscale</option><option value="sepia" data-i18n="Sepia">Sepia</option></select></label>
                     <label data-i18n="Ocean depth bands (0 = smooth)">Ocean depth bands (0 = smooth) <input id="render-ocean-bands" type="number" min="0" max="24" step="1" value="0"></label>
                     <label title="Cast shadows and sky openness measured from the saved elevation. The hillshade alone knows the angle of each slope and nothing about what stands in front of it." data-i18n-attrs="title" data-i18n="Relief depth">Relief depth <select id="render-relief-depth"><option value="off" data-i18n="Hillshade only">Hillshade only</option><option value="subtle" data-i18n="Shadows, subtle">Shadows, subtle</option><option value="full" data-i18n="Shadows and sky">Shadows and sky</option></select></label>
                     <label title="How the Illustrated mountains, forests and painting stamps are made: inked glyphs, or small paintings lit from the west with soft edges and brush marks." data-i18n-attrs="title" data-i18n="Stamp style">Stamp style <select id="render-stamp-style"><option value="drawn" data-i18n="Drawn (ink outlines)">Drawn (ink outlines)</option><option value="painted" data-i18n="Painted">Painted</option><option value="line_art" data-i18n="Line art (pen and ink)">Line art (pen and ink)</option></select></label>
@@ -4597,7 +4597,7 @@
                       <div class="btn-row">
                         <button id="artwork-library-metadata" type="button" class="btn btn-ghost btn-sm" data-i18n="Save shared artwork details">Save shared artwork details</button>
                         <button id="artwork-library-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add artwork to this map">Add artwork to this map</button>
-                        <button id="artwork-library-stamp" type="button" class="btn btn-ghost btn-sm" data-i18n="Place saved artwork at center">Place saved artwork at center</button>
+                        <button id="artwork-library-stamp" type="button" class="btn btn-ghost btn-sm" data-i18n="Place saved artwork at centre">Place saved artwork at centre</button>
                         <button id="artwork-library-texture" type="button" class="btn btn-ghost btn-sm" data-i18n="Texture selected shapes">Texture selected shapes</button>
                         <button id="artwork-library-scatter" type="button" class="btn btn-ghost btn-sm" data-i18n="Scatter with the paint brush">Scatter with the paint brush</button>
                         <button id="artwork-library-export" type="button" class="btn btn-ghost btn-sm" data-i18n="Export shared artwork">Export shared artwork</button>
@@ -4655,10 +4655,10 @@
                     <label title="Drawing points, dragged vertices and moved objects settle on the nearest line of the reference map image: its coasts, rivers, borders and colour edges. Hold Alt to place freely." data-i18n-attrs="title" data-i18n="Snap to reference map lines"><input id="render-object-reference-snap" type="checkbox" disabled> Snap to reference map lines</label>
                     <label data-i18n="Brush / wall width">Brush / wall width <input id="render-object-brush-width" type="number" min="0.25" max="40" step="0.25" value="5"></label>
                   </div>
-                  <details><summary data-i18n="Artwork snapping behavior">Artwork snapping behavior</summary><p class="side-note" data-i18n="Alt bypasses snapping. Lasts while this map is open.">Alt bypasses snapping. Lasts while this map is open.</p></details>
+                  <details><summary data-i18n="Artwork snapping behaviour">Artwork snapping behaviour</summary><p class="side-note" data-i18n="Alt bypasses snapping. Lasts while this map is open.">Alt bypasses snapping. Lasts while this map is open.</p></details>
                   <div class="render-row">
-                    <label title="Paint a texture instead of a colour: it repeats on the scene grid" data-i18n-attrs="title"><span data-i18n="Paint with">Paint with</span> <select id="render-brush-texture"><option value="" data-i18n="Brush color">Brush color</option><option value="cobbles" data-i18n="Cobbles">Cobbles</option><option value="flagstones" data-i18n="Flagstones">Flagstones</option><option value="planks" data-i18n="Planks">Planks</option><option value="grass" data-i18n="Grass">Grass</option><option value="sand" data-i18n="Sand">Sand</option><option value="water" data-i18n="Water">Water</option><option value="deep_water" data-i18n="Deep water">Deep water</option></select></label>
-                    <label data-i18n="Brush color">Brush color <input id="render-brush-color" type="color" value="#567b43"></label>
+                    <label title="Paint a texture instead of a colour: it repeats on the scene grid" data-i18n-attrs="title"><span data-i18n="Paint with">Paint with</span> <select id="render-brush-texture"><option value="" data-i18n="Brush colour">Brush colour</option><option value="cobbles" data-i18n="Cobbles">Cobbles</option><option value="flagstones" data-i18n="Flagstones">Flagstones</option><option value="planks" data-i18n="Planks">Planks</option><option value="grass" data-i18n="Grass">Grass</option><option value="sand" data-i18n="Sand">Sand</option><option value="water" data-i18n="Water">Water</option><option value="deep_water" data-i18n="Deep water">Deep water</option></select></label>
+                    <label data-i18n="Brush colour">Brush colour <input id="render-brush-color" type="color" value="#567b43"></label>
                     <label data-i18n="Brush strength">Brush strength <input id="render-brush-opacity" type="number" min="0" max="1" step="0.05" value="1"></label>
                     <label data-i18n="Brush softness (px at 1K)">Brush softness (px at 1K) <input id="render-brush-blur" type="number" min="0" max="20" step="0.5" value="0"></label>
                   </div>
@@ -4753,13 +4753,13 @@
                     <details id="render-lighting-atmosphere"><summary data-i18n="Fine-tune overall darkness">Fine-tune overall darkness</summary>
                       <div class="render-row">
                         <label data-i18n="Darkness (0–0.95)">Darkness (0–0.95) <input id="render-lighting-darkness" type="number" min="0" max="0.95" step="0.05" value="0.45"></label>
-                        <label data-i18n="Shadow color">Shadow color <input id="render-lighting-shade" type="color" value="#172033"></label>
+                        <label data-i18n="Shadow colour">Shadow colour <input id="render-lighting-shade" type="color" value="#172033"></label>
                       </div>
                     </details>
                     <label id="render-light-kind-row" title="What a new light is: its reach on the scene's grid and its colour" data-i18n-attrs="title"><span data-i18n="New lights are">New lights are</span> <select id="render-light-kind"><option value="torch" data-i18n="Torch · 40 ft">Torch · 40 ft</option><option value="lantern" data-i18n="Lantern · 60 ft">Lantern · 60 ft</option><option value="candle" data-i18n="Candle · 10 ft">Candle · 10 ft</option><option value="campfire" data-i18n="Campfire · 40 ft">Campfire · 40 ft</option><option value="brazier" data-i18n="Brazier · 30 ft">Brazier · 30 ft</option><option value="magic" data-i18n="Magical glow · 30 ft">Magical glow · 30 ft</option><option value="daylight" data-i18n="Daylight through a window · 25 ft">Daylight through a window · 25 ft</option><option value="custom" data-i18n="Plain light">Plain light</option></select></label>
                     <label data-i18n="Light sources">Light sources <select id="render-light-list" size="4" aria-describedby="render-lighting-status"></select></label>
                     <div class="btn-row">
-                      <button id="btn-light-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add light at center">Add light at center</button>
+                      <button id="btn-light-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add light at centre">Add light at centre</button>
                       <button id="btn-light-fires" type="button" class="btn btn-ghost btn-sm" title="A light of the right kind on every campfire, brazier and fireplace that has none yet" data-i18n="Light every fire" data-i18n-attrs="title">Light every fire</button>
                       <button id="btn-light-duplicate" type="button" class="btn btn-ghost btn-sm" data-i18n="Duplicate selected light">Duplicate selected light</button>
                       <button id="btn-light-remove" type="button" class="text-btn" data-i18n="Remove selected light">Remove selected light</button>
@@ -4767,7 +4767,7 @@
                     <details id="render-light-details"><summary data-i18n="Selected light position and look">Selected light position and look</summary>
                       <div class="render-row">
                         <label data-i18n="Light name">Light name <input id="render-light-name" maxlength="80" value="Light"></label>
-                        <label data-i18n="Light color">Light color <input id="render-light-color" type="color" value="#ffd58a"></label>
+                        <label data-i18n="Light colour">Light colour <input id="render-light-color" type="color" value="#ffd58a"></label>
                         <label data-i18n="From left (%)">From left (%) <input id="render-light-x" type="number" min="0" max="100" step="0.1" value="50"></label>
                         <label data-i18n="From top (%)">From top (%) <input id="render-light-y" type="number" min="0" max="100" step="0.1" value="50"></label>
                         <label data-i18n="Light radius (% canvas width)">Light radius (% canvas width) <input id="render-light-radius" type="number" min="0.5" max="100" step="0.5" value="14"></label>
@@ -4789,7 +4789,7 @@
                     </div>
                     <p id="render-reference-info" role="status"></p>
                     <div class="render-row">
-                      <button id="btn-reference-place" type="button" class="btn btn-ghost btn-sm" data-i18n="Place reference center">Place reference center</button>
+                      <button id="btn-reference-place" type="button" class="btn btn-ghost btn-sm" data-i18n="Place reference centre">Place reference centre</button>
                       <button id="btn-reference-fit" type="button" class="btn btn-ghost btn-sm" data-i18n="Fit reference to canvas">Fit reference to canvas</button>
                       <button id="btn-reference-remove" type="button" class="btn btn-ghost btn-sm" data-i18n="Remove reference">Remove reference</button>
                     </div>
@@ -4807,8 +4807,8 @@
                     <label data-i18n="Include reference beneath exported artwork"><input id="render-reference-export" type="checkbox"> Include reference beneath exported artwork</label>
                     <div class="render-row"><label data-i18n="Reference opacity">Reference opacity <input id="render-reference-opacity" type="number" min="0" max="1" step="0.05" value="0.5"></label></div>
                     <details><summary data-i18n="Exact reference placement (optional)">Exact reference placement (optional)</summary><div class="render-row">
-                      <label data-i18n="Reference center from left (%)">Reference center from left (%) <input id="render-reference-x" type="number" min="0" max="100" step="any" value="50"></label>
-                      <label data-i18n="Reference center from top (%)">Reference center from top (%) <input id="render-reference-y" type="number" min="0" max="100" step="any" value="50"></label>
+                      <label data-i18n="Reference centre from left (%)">Reference centre from left (%) <input id="render-reference-x" type="number" min="0" max="100" step="any" value="50"></label>
+                      <label data-i18n="Reference centre from top (%)">Reference centre from top (%) <input id="render-reference-y" type="number" min="0" max="100" step="any" value="50"></label>
                       <label data-i18n="Reference rotation (degrees clockwise)">Reference rotation (degrees clockwise) <input id="render-reference-rotation" type="number" min="-180" max="180" step="any" value="0"></label>
                       <label data-i18n="Reference width (% of sheet)">Reference width (% of sheet) <input id="render-reference-width" type="number" min="0.001" max="400" step="any" value="100"></label>
                     </div></details>
@@ -4857,7 +4857,7 @@
                   <p id="render-transform-status" role="status" aria-live="polite"></p>
                   <p id="render-art-snap-status" role="status"></p>
                   <div class="btn-row">
-                    <button id="btn-object-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add at center">Add at center</button>
+                    <button id="btn-object-add" type="button" class="btn btn-ghost btn-sm" data-i18n="Add at centre">Add at centre</button>
                   </div>
                   <p id="render-object-count" class="side-note"></p>
                   <div class="render-row">
@@ -4882,17 +4882,17 @@
                     <p id="render-arrange-count"></p>
                     <div class="btn-row" data-disabled-hint="Select two unlocked items, or choose Canvas to align one.">
                       <button id="btn-arrange-left" type="button" class="btn btn-ghost btn-sm" data-i18n="Align left edges">Align left edges</button>
-                      <button id="btn-arrange-cx" type="button" class="btn btn-ghost btn-sm" data-i18n="Align horizontal centers">Align horizontal centers</button>
+                      <button id="btn-arrange-cx" type="button" class="btn btn-ghost btn-sm" data-i18n="Align horizontal centres">Align horizontal centres</button>
                       <button id="btn-arrange-right" type="button" class="btn btn-ghost btn-sm" data-i18n="Align right edges">Align right edges</button>
                       <button id="btn-arrange-top" type="button" class="btn btn-ghost btn-sm" data-i18n="Align top edges">Align top edges</button>
-                      <button id="btn-arrange-cy" type="button" class="btn btn-ghost btn-sm" data-i18n="Align vertical centers">Align vertical centers</button>
+                      <button id="btn-arrange-cy" type="button" class="btn btn-ghost btn-sm" data-i18n="Align vertical centres">Align vertical centres</button>
                       <button id="btn-arrange-bottom" type="button" class="btn btn-ghost btn-sm" data-i18n="Align bottom edges">Align bottom edges</button>
                     </div>
                     <div class="btn-row" data-disabled-hint="Select at least three unlocked items to space them evenly.">
                       <button id="btn-arrange-space-x" type="button" class="btn btn-ghost btn-sm" data-i18n="Equal horizontal gaps">Equal horizontal gaps</button>
                       <button id="btn-arrange-space-y" type="button" class="btn btn-ghost btn-sm" data-i18n="Equal vertical gaps">Equal vertical gaps</button>
-                      <button id="btn-arrange-centers-x" type="button" class="btn btn-ghost btn-sm" data-i18n="Equal horizontal center spacing">Equal horizontal center spacing</button>
-                      <button id="btn-arrange-centers-y" type="button" class="btn btn-ghost btn-sm" data-i18n="Equal vertical center spacing">Equal vertical center spacing</button>
+                      <button id="btn-arrange-centers-x" type="button" class="btn btn-ghost btn-sm" data-i18n="Equal horizontal centre spacing">Equal horizontal centre spacing</button>
+                      <button id="btn-arrange-centers-y" type="button" class="btn btn-ghost btn-sm" data-i18n="Equal vertical centre spacing">Equal vertical centre spacing</button>
                     </div>
                     <div class="render-row">
                       <label data-i18n="Fixed gap (% of sheet width)">Fixed gap (% of sheet width) <input id="render-arrange-gap" type="number" min="0" max="50" step="0.5" value="2"></label>
@@ -4929,7 +4929,7 @@
                     </div>
                     <div class="btn-row">
                       <button id="btn-structure-place" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Place on canvas">Place on canvas</button>
-                      <button id="btn-structure-center" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Place at center">Place at center</button>
+                      <button id="btn-structure-center" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="Place at centre">Place at centre</button>
                       <button id="btn-structure-clear" type="button" class="text-btn" disabled data-i18n="Unload structure">Unload structure</button>
                     </div>
                     <p id="render-structure-status" role="status"></p>
@@ -4997,7 +4997,7 @@
                     <div class="render-row"><button id="btn-style-copy" type="button" class="btn btn-ghost btn-sm" data-i18n="Copy active object style">Copy active object style</button><button id="btn-style-clear" type="button" class="btn btn-ghost btn-sm" data-i18n="Clear copied style">Clear copied style</button></div>
                     <p id="render-style-source" role="status"></p>
                     <fieldset><legend data-i18n="Style properties to paste">Style properties to paste</legend>
-                      <label data-i18n="Colors (ink and fill)"><input id="render-style-colors" type="checkbox" checked> Colors (ink and fill)</label>
+                      <label data-i18n="Colours (ink and fill)"><input id="render-style-colors" type="checkbox" checked> Colours (ink and fill)</label>
                       <label data-i18n="Line width, pattern, ends and corners"><input id="render-style-lines" type="checkbox" checked> Line width, pattern, ends and corners</label>
                       <label data-i18n="Object opacity"><input id="render-style-opacity" type="checkbox" checked> Object opacity</label>
                       <label data-i18n="Soft edges and shadow"><input id="render-style-effects" type="checkbox" checked> Soft edges and shadow</label>
@@ -5098,8 +5098,8 @@
                     <p class="side-note" data-i18n="The fixed point for scaling and rotation; it may sit off the canvas.">The fixed point for scaling and rotation; it may sit off the canvas.</p>
                     <div class="render-row">
                       <button id="btn-pivot-pick" type="button" class="btn btn-ghost btn-sm" data-i18n="Pick pivot on canvas">Pick pivot on canvas</button>
-                      <button id="btn-pivot-selection" type="button" class="btn btn-ghost btn-sm" data-i18n="Use selection center">Use selection center</button>
-                      <button id="btn-pivot-canvas" type="button" class="btn btn-ghost btn-sm" data-i18n="Use canvas center">Use canvas center</button>
+                      <button id="btn-pivot-selection" type="button" class="btn btn-ghost btn-sm" data-i18n="Use selection centre">Use selection centre</button>
+                      <button id="btn-pivot-canvas" type="button" class="btn btn-ghost btn-sm" data-i18n="Use canvas centre">Use canvas centre</button>
                       <button id="btn-pivot-reset" type="button" class="btn btn-ghost btn-sm" data-i18n="Reset pivot">Reset pivot</button>
                     </div>
                     <details><summary data-i18n="Exact pivot position (optional)">Exact pivot position (optional)</summary><div class="render-row">
@@ -5108,7 +5108,7 @@
                       <button id="btn-pivot-apply" type="button" class="btn btn-ghost btn-sm" data-i18n="Apply pivot">Apply pivot</button>
                     </div></details>
                     <label data-i18n="Keep this pivot when the selection changes"><input id="render-pivot-keep" type="checkbox"> Keep this pivot when the selection changes</label>
-                    <p id="render-pivot-status" role="status" data-i18n="Automatic origins: opposite edges for pointer resize, selection center for rotation.">Automatic origins: opposite edges for pointer resize, selection center for rotation.</p>
+                    <p id="render-pivot-status" role="status" data-i18n="Automatic origins: opposite edges for pointer resize, selection centre for rotation.">Automatic origins: opposite edges for pointer resize, selection centre for rotation.</p>
                     <p class="side-note" data-i18n="An editor guide only; never exported.">An editor guide only; never exported.</p>
                   </details>
                   <div class="render-row">
@@ -5149,7 +5149,7 @@
                       <label data-i18n="Shadow blur">Shadow blur <input id="render-object-shadow_blur" type="number" min="0" max="20" step="0.5"></label>
                       <label data-i18n="Shadow horizontal">Shadow horizontal <input id="render-object-shadow_x" type="number" min="-30" max="30" step="0.5"></label>
                       <label data-i18n="Shadow vertical">Shadow vertical <input id="render-object-shadow_y" type="number" min="-30" max="30" step="0.5"></label>
-                      <label data-i18n="Shadow color">Shadow color <input id="render-object-shadow_color" type="color"></label>
+                      <label data-i18n="Shadow colour">Shadow colour <input id="render-object-shadow_color" type="color"></label>
                     </div>
                     <div class="render-row">
                       <label><span data-i18n="Height in scene units">Height in scene units<span data-scene-size-unit-suffix hidden></span></span> <input id="render-object-height" type="number" min="0" max="500" step="any"></label>
@@ -5186,10 +5186,10 @@
                       <label data-i18n="Relative text size">Relative text size <input id="render-place-size" type="number" min="0.25" max="4" step="0.05" value="1" required></label>
                       <label data-i18n="Turn the name (degrees)">Turn the name (degrees) <input id="render-place-angle" type="number" min="-90" max="90" step="1" value="0" required></label>
                       <label data-i18n="Label hierarchy">Label hierarchy <select id="render-place-priority"><option value="" data-i18n="Automatic from place type">Automatic from place type</option><option value="primary" data-i18n="Primary — largest and placed first">Primary — largest and placed first</option><option value="secondary" data-i18n="Secondary — medium importance">Secondary — medium importance</option><option value="supporting" data-i18n="Supporting — smallest and placed last">Supporting — smallest and placed last</option></select></label>
-                      <label data-i18n="Placement">Placement <select id="render-place-position"><option value="auto" data-i18n="Automatic collision-aware position">Automatic collision-aware position</option><option value="manual" data-i18n="Exact text center">Exact text center</option></select></label>
+                      <label data-i18n="Placement">Placement <select id="render-place-position"><option value="auto" data-i18n="Automatic collision-aware position">Automatic collision-aware position</option><option value="manual" data-i18n="Exact text centre">Exact text centre</option></select></label>
                       <label data-i18n="Preferred automatic side">Preferred automatic side <select id="render-place-side" data-disabled-hint="Choose Automatic collision-aware position to set a preferred side."><option value="" data-i18n="Best available side">Best available side</option><option value="n" data-i18n="Above">Above</option><option value="ne" data-i18n="Above-right">Above-right</option><option value="e" data-i18n="Right">Right</option><option value="se" data-i18n="Below-right">Below-right</option><option value="s" data-i18n="Below">Below</option><option value="sw" data-i18n="Below-left">Below-left</option><option value="w" data-i18n="Left">Left</option><option value="nw" data-i18n="Above-left">Above-left</option></select></label>
-                      <label data-i18n="Horizontal (%)">Horizontal (%) <input id="render-place-x" data-disabled-hint="Choose Exact text center under Placement to set coordinates." type="number" min="0" max="100" step="0.1" required></label>
-                      <label data-i18n="Vertical (%)">Vertical (%) <input id="render-place-y" data-disabled-hint="Choose Exact text center under Placement to set coordinates." type="number" min="0" max="100" step="0.1" required></label>
+                      <label data-i18n="Horizontal (%)">Horizontal (%) <input id="render-place-x" data-disabled-hint="Choose Exact text centre under Placement to set coordinates." type="number" min="0" max="100" step="0.1" required></label>
+                      <label data-i18n="Vertical (%)">Vertical (%) <input id="render-place-y" data-disabled-hint="Choose Exact text centre under Placement to set coordinates." type="number" min="0" max="100" step="0.1" required></label>
                     </div>
                     <label data-i18n="Always show this name even if it overlaps another label"><input id="render-place-force" type="checkbox"> Always show this name even if it overlaps another label</label>
                     <label data-i18n="Draw a leader line from the place to displaced text"><input id="render-place-leader" type="checkbox"> Draw a leader line from the place to displaced text</label>
@@ -7062,8 +7062,8 @@
                 </label>
                 <label data-i18n="Lettering">Lettering
                   <select id="atlas-generate-lettering">
-                    <option value="both" data-i18n="Labeled + no labels">Labeled + no labels</option>
-                    <option value="named" data-i18n="Labeled only">Labeled only</option>
+                    <option value="both" data-i18n="Labelled + no labels">Labelled + no labels</option>
+                    <option value="named" data-i18n="Labelled only">Labelled only</option>
                     <option value="unlabelled" data-i18n="No labels only">No labels only</option>
                   </select>
                 </label>
@@ -7127,7 +7127,7 @@
                      beside the plate it changes. The choice carries from
                      sheet to sheet, and the thumbnails follow it. -->
                 <div id="atlas-lettering" class="atlas-lettering" role="group" aria-label="Lettering" data-i18n-attrs="aria-label">
-                  <button type="button" id="atlas-lettering-named" data-atlas-lettering="named" aria-pressed="true" disabled data-i18n="Labeled">Labeled</button>
+                  <button type="button" id="atlas-lettering-named" data-atlas-lettering="named" aria-pressed="true" disabled data-i18n="Labelled">Labelled</button>
                   <button type="button" id="atlas-lettering-unlabelled" data-atlas-lettering="unlabelled" aria-pressed="false" disabled data-i18n="No labels">No labels</button>
                 </div>
               </div>
@@ -8447,7 +8447,7 @@
                 <button type="button" id="manuscript-link-edit" class="btn btn-ghost btn-sm" data-i18n="Link">Link</button>
                 <details class="ms-layout-menu"><summary data-i18n="Place text">Place text</summary><div>
                   <button type="button" data-format="align-left" data-i18n="Align left">Align left</button>
-                  <button type="button" data-format="align-center" data-i18n="Center">Center</button>
+                  <button type="button" data-format="align-center" data-i18n="Centre">Centre</button>
                   <button type="button" data-format="align-right" data-i18n="Align right">Align right</button>
                   <button type="button" data-format="align-justify" data-i18n="Justify">Justify</button>
                   <button type="button" data-format="indent" data-i18n="Indent block">Indent block</button>
@@ -8830,8 +8830,8 @@
                     </fieldset>
                     <fieldset class="manuscript-style-group">
                       <legend data-i18n="Text placement">Text placement</legend>
-                      <label><span data-i18n="Default paragraph alignment">Default paragraph alignment</span><select data-style-key="text_align"><option value="left" data-i18n="Left">Left</option><option value="center" data-i18n="Center">Center</option><option value="right" data-i18n="Right">Right</option><option value="justify" data-i18n="Justified">Justified</option></select></label>
-                      <label><span data-i18n="Chapter headings">Chapter headings</span><select data-style-key="heading_align"><option value="left" data-i18n="Left">Left</option><option value="center" data-i18n="Center">Center</option><option value="right" data-i18n="Right">Right</option></select></label>
+                      <label><span data-i18n="Default paragraph alignment">Default paragraph alignment</span><select data-style-key="text_align"><option value="left" data-i18n="Left">Left</option><option value="center" data-i18n="Centre">Centre</option><option value="right" data-i18n="Right">Right</option><option value="justify" data-i18n="Justified">Justified</option></select></label>
+                      <label><span data-i18n="Chapter headings">Chapter headings</span><select data-style-key="heading_align"><option value="left" data-i18n="Left">Left</option><option value="center" data-i18n="Centre">Centre</option><option value="right" data-i18n="Right">Right</option></select></label>
                     </fieldset>
                     <fieldset class="manuscript-style-group">
                       <legend data-i18n="Openings and breaks">Openings and breaks</legend>
@@ -8940,9 +8940,9 @@
                         <option value="none" data-i18n="None">None</option>
                       </select></label>
                       <label><span data-i18n="Custom header">Custom header</span><input data-style-key="header_text" maxlength="200" placeholder="{author} · {chapter}"></label>
-                      <label><span data-i18n="Header placement">Header placement</span><select data-style-key="header_align"><option value="left" data-i18n="Left">Left</option><option value="center" data-i18n="Center">Center</option><option value="right" data-i18n="Right">Right</option></select></label>
+                      <label><span data-i18n="Header placement">Header placement</span><select data-style-key="header_align"><option value="left" data-i18n="Left">Left</option><option value="center" data-i18n="Centre">Centre</option><option value="right" data-i18n="Right">Right</option></select></label>
                       <label><span data-i18n="Custom footer">Custom footer</span><input data-style-key="footer_text" maxlength="200" placeholder="{title} · {page}"></label>
-                      <label><span data-i18n="Footer placement">Footer placement</span><select data-style-key="footer_align"><option value="left" data-i18n="Left">Left</option><option value="center" data-i18n="Center">Center</option><option value="right" data-i18n="Right">Right</option></select></label>
+                      <label><span data-i18n="Footer placement">Footer placement</span><select data-style-key="footer_align"><option value="left" data-i18n="Left">Left</option><option value="center" data-i18n="Centre">Centre</option><option value="right" data-i18n="Right">Right</option></select></label>
                       <label><span data-i18n="First chapter page number">First chapter page number</span><input type="number" data-style-key="page_start" min="1" max="9999"></label>
                       <p class="manuscript-side-lead" data-i18n="Custom text accepts {title}, {author}, {chapter} and {page}.">Custom text accepts {title}, {author}, {chapter} and {page}.</p>
                       <label class="manuscript-side-check" data-i18n="Number chapters (“Chapter 3: …”)"><input type="checkbox" data-style-key="chapter_numbers"> Number chapters (“Chapter 3: …”)</label>
@@ -9025,10 +9025,10 @@
                       <label><span data-i18n="Cover map or illustration">Cover map or illustration</span><select id="manuscript-cover-map" data-style-key="cover_image"><option value="" data-i18n="No image">No image</option></select></label>
                       <label><span data-i18n="Image fit">Image fit</span><select data-style-key="cover_fit"><option value="cover" data-i18n="Fill cover (crop edges)">Fill cover (crop edges)</option><option value="contain" data-i18n="Show entire map">Show entire map</option></select></label>
                       <label><span data-i18n="Text position">Text position</span><select data-style-key="cover_position"><option value="top" data-i18n="Top">Top</option><option value="center" data-i18n="Middle">Middle</option><option value="bottom" data-i18n="Bottom">Bottom</option></select></label>
-                      <label><span data-i18n="Text alignment">Text alignment</span><select data-style-key="cover_align"><option value="left" data-i18n="Left">Left</option><option value="center" data-i18n="Center">Center</option><option value="right" data-i18n="Right">Right</option></select></label>
+                      <label><span data-i18n="Text alignment">Text alignment</span><select data-style-key="cover_align"><option value="left" data-i18n="Left">Left</option><option value="center" data-i18n="Centre">Centre</option><option value="right" data-i18n="Right">Right</option></select></label>
                       <label><span data-i18n="Title size">Title size</span><input type="range" data-style-key="cover_title_size" min="24" max="80"></label>
                       <label><span data-i18n="Background">Background</span><input type="color" data-style-key="cover_background"></label>
-                      <label><span data-i18n="Text color">Text color</span><input type="color" data-style-key="cover_color"></label>
+                      <label><span data-i18n="Text colour">Text colour</span><input type="color" data-style-key="cover_color"></label>
                       <label><span data-i18n="Darken image for text contrast">Darken image for text contrast</span><input type="range" data-style-key="cover_shade" min="0" max="85"></label>
                       <label><span data-i18n="World card in Library">World card in Library</span><select id="manuscript-showcase"><option value="none" data-i18n="Default physical relief">Default physical relief</option><option value="book" data-i18n="This book cover">This book cover</option><option value="map" data-i18n="This cover map only">This cover map only</option></select></label>
                     </fieldset>
@@ -9212,7 +9212,7 @@
           <img id="manuscript-figure-preview" alt="Selected map preview" data-i18n-attrs="alt">
           <label><span data-i18n="Caption">Caption</span><textarea id="manuscript-caption" rows="3" maxlength="1000" placeholder="Caption" data-i18n-attrs="placeholder"></textarea></label>
           <label><span data-i18n="Width on the page">Width on the page</span><select id="manuscript-figure-width"><option value="25" data-i18n="Quarter width">Quarter width</option><option value="50" data-i18n="Half width">Half width</option><option value="75" data-i18n="Three-quarter width">Three-quarter width</option><option value="100" data-i18n="Full width">Full width</option></select></label>
-          <label><span data-i18n="Placement">Placement</span><select id="manuscript-figure-align"><option value="left" data-i18n="Left">Left</option><option value="center" data-i18n="Center">Center</option><option value="right" data-i18n="Right">Right</option></select></label>
+          <label><span data-i18n="Placement">Placement</span><select id="manuscript-figure-align"><option value="left" data-i18n="Left">Left</option><option value="center" data-i18n="Centre">Centre</option><option value="right" data-i18n="Right">Right</option></select></label>
         </div>
         <div id="manuscript-link-fields" hidden>
           <label><span data-i18n="Link type">Link type</span><select id="manuscript-link-kind"><option value="web" data-i18n="Website or email">Website or email</option><option value="vault" data-i18n="World / vault page">World / vault page</option></select></label>
@@ -11456,7 +11456,7 @@
                  its own working canvas. The working map remains anchored to the parent world's
                  coordinates and stable feature identities, while keeping independent notes,
                  local pins, and hand-drawn routes.</p>
-              <p data-i18n-html="{c1} holds illustrated plates and six curated cartographer reading desks. Each desk gathers the useful available views for a particular task and clearly marks recommendations omitted from this build. During creation, {c2} can produce labeled sheets, a no-label painting base version, or both versions for the world, continents, and regions. Project names and lore are still generated. A saved atlas source can add a missing version later or refresh labeled sheets after canon names change, without re-running the world simulation. {c3} compares fast, safe, balanced, and trade-minded journeys between named places using terrain, roads, realms, rivers, currents, seasons, hazards, and resource provinces. It also reports elevation, current advantage, supplies, dry stretches, markets and tolls; a solved route can be saved and adjusted in Campaign. {c4} keeps multiple author profiles with spoiler-safe player layers, visible lore, secret reveals, regional maps and routes. Use presentation mode to show the player map without author controls. {c5} contains the editable Compendium. {c6} reopens committed worlds."><strong data-i18n="Atlas">Atlas</strong> holds illustrated plates and six curated cartographer
+              <p data-i18n-html="{c1} holds illustrated plates and six curated cartographer reading desks. Each desk gathers the useful available views for a particular task and clearly marks recommendations omitted from this build. During creation, {c2} can produce labelled sheets, a no-label painting base version, or both versions for the world, continents, and regions. Project names and lore are still generated. A saved atlas source can add a missing version later or refresh labelled sheets after canon names change, without re-running the world simulation. {c3} compares fast, safe, balanced, and trade-minded journeys between named places using terrain, roads, realms, rivers, currents, seasons, hazards, and resource provinces. It also reports elevation, current advantage, supplies, dry stretches, markets and tolls; a solved route can be saved and adjusted in Campaign. {c4} keeps multiple author profiles with spoiler-safe player layers, visible lore, secret reveals, regional maps and routes. Use presentation mode to show the player map without author controls. {c5} contains the editable Compendium. {c6} reopens committed worlds."><strong data-i18n="Atlas">Atlas</strong> holds illustrated plates and six curated cartographer
                  reading desks. Each desk gathers the useful available views for a particular task
                  and clearly marks recommendations omitted from this build. During creation,
                  <strong data-i18n="Atlas lettering">Atlas lettering</strong> can produce labeled sheets, a no-label painting base
@@ -11980,7 +11980,7 @@
         </div>
         <div class="pub-pair">
           <label><span data-i18n="Background">Background</span><input type="color" id="cover-bg-color" value="#181e2a"></label>
-          <label><span data-i18n="Text color">Text color</span><input type="color" id="cover-text-color" value="#f5eedc"></label>
+          <label><span data-i18n="Text colour">Text colour</span><input type="color" id="cover-text-color" value="#f5eedc"></label>
         </div>
         <label class="manuscript-side-check"><input type="checkbox" id="cover-crop-marks" checked> <span data-i18n="Include trim &amp; spine fold marks in bleed">Include trim &amp; spine fold marks in bleed</span></label>
         <div class="btn-row">
@@ -12172,7 +12172,7 @@
     </header>
     <div class="voxel-layout">
       <div class="voxel-stage" id="voxel-stage">
-        <canvas id="voxel-canvas" tabindex="0" role="img" aria-label="Interactive 3D terrain. Arrow keys orbit, plus and minus zoom, Shift and arrow keys pan. Press Home to reset and Enter to inspect the center." aria-describedby="voxel-controls-help" data-i18n-attrs="aria-label"></canvas>
+        <canvas id="voxel-canvas" tabindex="0" role="img" aria-label="Interactive 3D terrain. Arrow keys orbit, plus and minus zoom, Shift and arrow keys pan. Press Home to reset and Enter to inspect the centre." aria-describedby="voxel-controls-help" data-i18n-attrs="aria-label"></canvas>
         <div class="voxel-status" id="voxel-status" role="status" aria-live="polite" data-i18n="Loading saved terrain…">Loading saved terrain…</div>
         <div class="voxel-stage-actions">
           <button type="button" class="btn btn-ghost btn-sm" id="voxel-reset" data-i18n="Reset camera">Reset camera</button>
@@ -12191,7 +12191,7 @@
       <aside class="voxel-settings" aria-label="3D display settings" data-i18n-attrs="aria-label">
         <label class="voxel-surface-label" data-i18n="View style">View style<select id="voxel-surface"><option value="smooth" data-i18n="Landscape · smooth relief">Landscape · smooth relief</option><option value="planet" data-i18n="Planet · spherical relief">Planet · spherical relief</option><option value="voxel" data-i18n="Voxels · sculpted blocks">Voxels · sculpted blocks</option></select></label>
         <p id="voxel-surface-note" class="voxel-note"></p>
-        <label data-i18n="Color layer">Color layer<select id="voxel-mode"><option value="natural" data-i18n="Natural terrain">Natural terrain</option><option value="biomes" data-i18n="Biomes">Biomes</option><option value="elevation" data-i18n="Elevation">Elevation</option><option value="realms" data-i18n="Realm territories">Realm territories</option><option value="temperature" data-i18n="Annual temperature">Annual temperature</option><option value="rainfall" data-i18n="Annual rainfall">Annual rainfall</option></select></label>
+        <label data-i18n="Colour layer">Colour layer<select id="voxel-mode"><option value="natural" data-i18n="Natural terrain">Natural terrain</option><option value="biomes" data-i18n="Biomes">Biomes</option><option value="elevation" data-i18n="Elevation">Elevation</option><option value="realms" data-i18n="Realm territories">Realm territories</option><option value="temperature" data-i18n="Annual temperature">Annual temperature</option><option value="rainfall" data-i18n="Annual rainfall">Annual rainfall</option></select></label>
         <p id="voxel-legend" class="voxel-note"></p>
         <div class="voxel-setting-pair">
           <label data-i18n="Detail">Detail<select id="voxel-detail" aria-describedby="voxel-detail-note"><option value="96" data-i18n="Low · 96">Low · 96</option><option value="160" data-i18n="Balanced · 160">Balanced · 160</option><option value="256" data-i18n="High · 256">High · 256</option><option value="384" data-i18n="Very high · 384">Very high · 384</option><option value="512" selected data-i18n="Ultra · 512">Ultra · 512</option><option value="768" data-i18n="Enthusiast · 768">Enthusiast · 768</option><option value="1024" data-i18n="High-end · 1,024">High-end · 1,024</option><option value="1536" data-i18n="Extreme · 1,536">Extreme · 1,536</option><option value="2048" data-i18n="Maximum · 2,048">Maximum · 2,048</option></select></label>

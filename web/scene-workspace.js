@@ -47,7 +47,7 @@ window.AtlasSceneWorkspace = {init() {
   appearance.open = false; composition.insertBefore(look, objects);
   objects.id = 'scene-draw';
   objects.querySelector('.render-drawing-layers').open = false;
-  wrap('scene-brush-settings', 'Brush color and softness', [node('render-brush-color').closest('.render-row')]);
+  wrap('scene-brush-settings', 'Brush colour and softness', [node('render-brush-color').closest('.render-row')]);
   wrap('scene-object-effects', 'Texture, blending and shadows', [node('render-object-dash').closest('.render-row'),
     node('render-object-dash').closest('.render-row').nextElementSibling]);
   // The selected object's fields are the shared object panel's groups
@@ -238,7 +238,7 @@ window.AtlasSceneWorkspace = {init() {
     ['selection', 'Objects', 'Find and select artwork, including hidden or locked objects.'],
     ['arrange', 'Arrange', 'Align, group, transform and reuse the current selection.'],
     ['look', 'Look', 'Edit the active object’s name, geometry, colour and effects.'],
-    ['layers', 'Layers', 'Organize drawing layers and position a reference map.'],
+    ['layers', 'Layers', 'Organise drawing layers and position a reference map.'],
   ];
   const inspectorPanels = new Map(), inspectorTabs = new Map();
   for (const [key, label, description] of panelSpecs) {

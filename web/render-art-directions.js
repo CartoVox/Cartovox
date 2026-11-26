@@ -28,7 +28,7 @@
           || !raw.world?.appearance || !raw.local?.appearance || !raw.object_style
           || !Number.isFinite(Number(raw.object_style.width_scale))
           || Number(raw.object_style.width_scale) <= 0) {
-        throw Error(t('Invalid art direction catalog.'));
+        throw Error(t('Invalid art direction catalogue.'));
       }
       seen.add(raw.id);
       return clone(raw);
@@ -307,11 +307,11 @@
       const swatches = node('render-art-direction-swatches'); swatches.replaceChildren();
       direction.swatches.forEach((color, index) => {
         const item = doc.createElement('span'); item.style.backgroundColor = color;
-        item.title = t('{direction} color {number}: {color}', {direction: t(direction.label), number: index + 1, color}); swatches.append(item);
+        item.title = t('{direction} colour {number}: {color}', {direction: t(direction.label), number: index + 1, color}); swatches.append(item);
       });
       const local = context() === 'local';
       node('render-art-direction-scope').textContent = local
-        ? t('Changes scene paper, grid, caption styling, linework, vector colors and atmosphere. Keeps the canvas size, artwork geometry, text, layers, light sources and image assets.')
+        ? t('Changes scene paper, grid, caption styling, linework, vector colours and atmosphere. Keeps the canvas size, artwork geometry, text, layers, light sources and image assets.')
         : t('Changes palette, depth treatment, linework, label hierarchy defaults, markers and decorative grain. Keeps map layers, world data, artwork geometry, text, textures and positions.');
     }
     function render() {

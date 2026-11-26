@@ -2070,7 +2070,7 @@
         const kindLabels = {
           'colour-map': 'Finished colour / political map',
           'land-water': 'Simple land and water mask',
-          heightfield: 'Grayscale elevation heightmap',
+          heightfield: 'Greyscale elevation heightmap',
           'elevation-metres': 'Numeric elevation in metres',
           'transparent-mask': 'Transparent land silhouette',
           'hypsometric-map': 'Hypsometric / physical relief map',
@@ -2191,7 +2191,7 @@
               <option value="auto" ${cleanup.kind === 'auto' ? 'selected' : ''} data-i18n="Auto-detect (recommended)">Auto-detect (recommended)</option>
               <option value="colour-map" ${cleanup.kind === 'colour-map' ? 'selected' : ''} data-i18n="Finished colour / political map">Finished colour / political map</option>
               <option value="land-water" ${cleanup.kind === 'land-water' ? 'selected' : ''} data-i18n="Simple land and water mask">Simple land and water mask</option>
-              <option value="heightfield" ${cleanup.kind === 'heightfield' ? 'selected' : ''} data-i18n="Grayscale elevation heightmap">Grayscale elevation heightmap</option>
+              <option value="heightfield" ${cleanup.kind === 'heightfield' ? 'selected' : ''} data-i18n="Greyscale elevation heightmap">Greyscale elevation heightmap</option>
               <option value="transparent-mask" ${cleanup.kind === 'transparent-mask' ? 'selected' : ''} data-i18n="Transparent land silhouette">Transparent land silhouette</option>
               <option value="hypsometric-map" ${cleanup.kind === 'hypsometric-map' ? 'selected' : ''} data-i18n="Hypsometric / physical relief map">Hypsometric / physical relief map</option>
               <option value="contour-map" ${cleanup.kind === 'contour-map' ? 'selected' : ''} data-i18n="Scanned contour / topographic map (coastline)">Scanned contour / topographic map (coastline)</option>

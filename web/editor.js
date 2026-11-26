@@ -6346,7 +6346,7 @@ class MapEditor {
       } else if (this.selectedFeature.type === 'biome' && canRemove) {
         next.textContent = canReshapeBiome
           ? editorText('Expand or shrink this classification by one cell band, or replace the whole connected patch. Terrain and climate stay unchanged.')
-          : editorText('Reclassifies this connected patch as its dominant neighboring land biome.');
+          : editorText('Reclassifies this connected patch as its dominant neighbouring land biome.');
       } else if (this.selectedFeature.type === 'realm') {
         next.textContent = editorText('Expand or shrink this realm by one border band, or remove it: its capital and towns stay as places, its ground goes to the neighbours that reach it or becomes wilderness. Terrain stays as it is; the rebuild starts at the peoples.');
       } else if (this.selectedFeature.type === 'magical_region'

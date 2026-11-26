@@ -235,7 +235,7 @@ def test_dashboard_loads_the_module_and_delegates_controller_decisions():
 def test_map_library_renders_one_atlas_name_with_lettering_controls():
     assert 'class="map-layer-entry atlas-map-entry' in MAP_CATALOG
     assert 'data-map-atlas-variant' in MAP_CATALOG
-    assert "view.variant === 'unlabelled' ? t('No labels') : t('Labeled')" in MAP_CATALOG
+    assert "view.variant === 'unlabelled' ? t('No labels') : t('Labelled')" in MAP_CATALOG
     assert "[data-map-atlas-variant], .layer-btn" in MAP_CATALOG
     assert "entries.length" in MAP_CATALOG
 
