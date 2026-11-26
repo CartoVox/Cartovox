@@ -4623,10 +4623,10 @@
                         <p id="author-font-specimen" class="author-font-specimen" data-i18n="The quick brown fox jumps over the lazy dog · 0123456789">The quick brown fox jumps over the lazy dog · 0123456789</p>
                         <p id="author-font-meta" class="author-font-meta"></p>
                       </div>
-                      <label><span data-i18n="Font name">Font name</span> <input id="author-font-rename-input" type="text" maxlength="80"></label>
+                      <label><span data-i18n="Font name">Font name</span> <input id="author-font-rename-input" type="text" maxlength="80" data-disabled-hint="Import a font or choose one in the list first."></label>
                       <div class="btn-row">
-                        <button id="author-font-rename" type="button" class="btn btn-ghost btn-sm" data-i18n="Rename font">Rename font</button>
-                        <button id="author-font-delete" type="button" class="text-btn" data-i18n="Remove this font">Remove this font</button>
+                        <button id="author-font-rename" type="button" class="btn btn-ghost btn-sm" data-disabled-hint="Import a font or choose one in the list first." data-i18n="Rename font">Rename font</button>
+                        <button id="author-font-delete" type="button" class="text-btn" data-disabled-hint="Import a font or choose one in the list first." data-i18n="Remove this font">Remove this font</button>
                       </div>
                       <p id="author-font-status" role="status"></p>
                     </details>
@@ -10060,7 +10060,7 @@
             </label>
             <div class="hexmap-colour-row">
               <label class="check-row"><input id="hexcrawl-key-colour-on" type="checkbox"> <span data-i18n="Override hex colour">Override hex colour</span></label>
-              <input id="hexcrawl-key-colour" type="color" value="#8fa858" disabled aria-label="Hex colour override" data-i18n-attrs="aria-label">
+              <input id="hexcrawl-key-colour" type="color" value="#8fa858" disabled data-disabled-hint="Tick Override hex colour first." aria-label="Hex colour override" data-i18n-attrs="aria-label">
             </div>
             <label><span data-i18n="Title">Title</span><input id="hexcrawl-key-title" maxlength="120"></label>
             <label><span data-i18n="Notes">Notes</span><textarea id="hexcrawl-key-notes" rows="3" maxlength="8000"></textarea></label>
