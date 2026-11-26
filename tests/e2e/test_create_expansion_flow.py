@@ -19,7 +19,7 @@ def _exact(area):
 def _describe(atlas_page):
     atlas_page.open_workspace('create','explorer')
     page = atlas_page.page
-    first = page.get_by_role('button',name='Generate a new world')
+    first = page.get_by_role('button',name='Generate a world')
     if first.is_visible():
         first.click()
         page.get_by_role('button',name='Writing and world building').click()

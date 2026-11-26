@@ -14,7 +14,7 @@ FIXTURES=Path(__file__).resolve().parents[1]/'fixtures/delta-v9/oblique-named'
 def test_named_oblique_review_and_confirm(atlas_page,viewport,filename):
     page=atlas_page.page
     atlas_page.open_workspace('create','explorer')
-    page.get_by_role('button',name='Generate a new world').click()
+    page.get_by_role('button',name='Generate a world').click()
     page.get_by_role('button',name='Writing and world building').click()
     page.locator('.create-route-segment[data-create-segment="own"]').click()
     with page.expect_response('**/api/import-workshop/inspect',timeout=60_000) as inspected:

@@ -12,7 +12,7 @@ def open_create(atlas_page):
     atlas_page.open_workspace('create', 'explorer')
     page = atlas_page.page
     if page.locator('#create-start').is_visible():
-        page.get_by_role('button', name='Generate a new world').click()
+        page.get_by_role('button', name='Generate a world').click()
         page.get_by_role('button', name='Writing and world building').click()
         # Answering the route lands on its next action, the brief's first
         # field, a moment later; that opens the Describe step, so a journey

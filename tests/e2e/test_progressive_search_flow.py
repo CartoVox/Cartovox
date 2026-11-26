@@ -7,8 +7,8 @@ pytestmark = pytest.mark.e2e
 def test_early_candidate_can_be_kept_compared_and_carried_through_completion(atlas_page):
     page = atlas_page.page
     atlas_page.open_workspace('create', 'explorer')
-    if page.get_by_role('button', name='Generate a new world').is_visible():
-        page.get_by_role('button', name='Generate a new world').click()
+    if page.get_by_role('button', name='Generate a world').is_visible():
+        page.get_by_role('button', name='Generate a world').click()
         page.get_by_role('button', name='Writing and world building').click()
     page.locator('#brief-thesis').fill('A world of rival kingdoms and coast roads.')
     # Deep: with Quick's 24 seeds the first passing world could arrive in the

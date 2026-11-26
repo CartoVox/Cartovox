@@ -16,7 +16,7 @@ def _open_advanced(atlas_page):
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")
     if not page.locator("#brief-tab-advanced").is_visible():
-        page.get_by_role("button", name="Generate a new world").click()
+        page.get_by_role("button", name="Generate a world").click()
         page.get_by_role(
             "button", name="Writing and world building").click()
         page.locator("#brief-tab-advanced").wait_for(state="visible")
@@ -52,7 +52,7 @@ def test_brief_sections_and_alternate_starts_stay_direct(atlas_page, tmp_path, t
     }""", [theme, density, text_scale])
     atlas_page.reload()
     atlas_page.open_workspace('create', 'explorer')
-    page.get_by_role('button', name='Generate a new world').click()
+    page.get_by_role('button', name='Generate a world').click()
     page.get_by_role('button', name='Writing and world building').click()
     idea = 'A temperate inner sea links rival ports beneath a glaciated north.'
     page.locator('#brief-thesis').fill(idea)
@@ -121,7 +121,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
     page.locator("#create-start-question").filter(
         has_text="How do you want to begin?").wait_for(state="visible")
     page.get_by_role(
-        "button", name="Generate a new world").click()
+        "button", name="Generate a world").click()
     page.locator("#create-start-question").filter(
         has_text="What is this world for?").wait_for(
             state="visible")
@@ -129,7 +129,7 @@ def test_first_run_routes_to_a_deliberate_preview(atlas_page):
         "button", name="Writing and world building").click()
 
     page.locator("#create-route-title").filter(
-        has_text="Generate a new world · Writing and world building").wait_for(
+        has_text="Generate a world · Writing and world building").wait_for(
             state="visible")
     assert page.locator("#header-tier-quick").is_checked()
     assert not page.locator("#header-atlas").is_checked()
@@ -397,7 +397,7 @@ def test_a_library_start_card_opens_create_on_its_route(atlas_page):
     page.locator("#create-start-question").filter(
         has_text="What is this world for?").wait_for(state="visible")
     assert page.locator("#create-start-note").inner_text().startswith(
-        "Import my existing map.")
+        "Import a map.")
     page.get_by_role("button", name="Running a game").click()
     page.locator("#tab-explorer[data-create-path='import']").wait_for(
         state="attached")
@@ -412,7 +412,7 @@ def test_a_library_start_card_opens_create_on_its_route(atlas_page):
         state="attached")
     assert not page.locator("#create-start").is_visible()
     assert page.locator("#create-route-title").inner_text() == (
-        "Generate a new world · Running a game")
+        "Generate a world · Running a game")
 
     atlas_page.open_workspace("home", "archive")
     page.locator('#tab-archive [data-open-draw]').click()
@@ -496,7 +496,7 @@ def _own_step(page):
 def _attach_relief(page):
     from pathlib import Path
 
-    page.get_by_role('button', name='Generate a new world').click()
+    page.get_by_role('button', name='Generate a world').click()
     page.get_by_role('button', name='Writing and world building').click()
     page.locator('.create-route-segment[data-create-segment="own"]').click()
     source = Path(__file__).resolve().parents[2] / 'docs' / 'screenshots' / 'world-relief.png'

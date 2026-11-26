@@ -42,8 +42,8 @@ def _paint(page, points):
 def test_a_belt_marked_in_create_is_searched_shown_and_built_as_mountains(atlas_page, tmp_path):
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")
-    if page.get_by_role("button", name="Generate a new world").is_visible():
-        page.get_by_role("button", name="Generate a new world").click()
+    if page.get_by_role("button", name="Generate a world").is_visible():
+        page.get_by_role("button", name="Generate a world").click()
         page.get_by_role("button", name="Writing and world building").click()
     page.locator("#create-step-candidates").click()
     page.locator("#candidate-search-depth").select_option("24")

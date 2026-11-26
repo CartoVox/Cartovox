@@ -187,7 +187,7 @@ def _photograph_and_compare(atlas_page, screen, theme="dark"):
             atlas_page.failures.ignore_navigation_aborts = False
     if needs == "route":
         # The guided route: a chosen purpose reveals the brief and its steps.
-        page.get_by_role("button", name="Generate a new world").click()
+        page.get_by_role("button", name="Generate a world").click()
         page.get_by_role("button", name="Writing and world building").click()
         page.locator("#create-route-title").wait_for(state="visible")
         if atlas_page.viewport["name"] == "compact":

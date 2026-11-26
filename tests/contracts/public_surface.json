@@ -55,6 +55,7 @@
     "data:button:data-default-tab=dossier;data-workspace=write": "button",
     "data:button:data-default-tab=explorer;data-workspace=create": "button",
     "data:button:data-default-tab=studio;data-workspace=world": "button",
+    "data:button:data-depth=advanced;data-open-flat-world=": "button",
     "data:button:data-desktop-open=data": "button",
     "data:button:data-desktop-open=logs": "button",
     "data:button:data-desktop-open=worlds": "button",

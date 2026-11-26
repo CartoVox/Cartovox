@@ -62,7 +62,7 @@ def test_a_drawing_followed_as_a_guide_builds_from_its_shape(atlas_page, tmp_pat
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")
     if page.locator("#create-start").is_visible():
-        page.get_by_role("button", name="Generate a new world").click()
+        page.get_by_role("button", name="Generate a world").click()
         page.get_by_role("button", name="Writing and world building").click()
     page.locator('.create-route-segment[data-create-segment="own"]').click()
     page.locator("#btn-draw-world").click()

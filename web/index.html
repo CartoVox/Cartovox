@@ -1249,7 +1249,8 @@
               <!-- Search waits for the purpose question beside the brief;
                    its dimmed buttons said nothing about why they did not
                    answer, so newcomers typed a brief and clicked in vain. -->
-              <p class="create-asking-hint" data-i18n="To search, first choose what this world is for, on the right.">To search, first choose what this world is for, on the right.</p>
+              <p class="create-asking-hint" data-asking="path" data-i18n="To search, first choose how to begin, on the right.">To search, first choose how to begin, on the right.</p>
+              <p class="create-asking-hint" data-asking="purpose" data-i18n="To search, first choose what this world is for, on the right.">To search, first choose what this world is for, on the right.</p>
             </div>
             <div class="create-stage-tools create-describe-actions">
               <button type="button" id="btn-create-back-describe" class="btn btn-ghost btn-sm create-stage-back"
@@ -9263,6 +9264,12 @@
               <button type="button" class="home-start-card" data-open-tab="explorer" data-create-choice="disc">
                 <svg class="icon"><use href="#i-disc"/></svg>
                 <span><strong data-i18n="A disc world">A disc world</strong></span>
+              </button>
+              <!-- A flat world is its own start (flat-world-create.js, its own
+                   sheet and build), experimental, so it follows the depth. -->
+              <button type="button" class="home-start-card" data-open-flat-world data-depth="advanced">
+                <svg class="icon"><use href="#i-map"/></svg>
+                <span><strong data-i18n="A flat world|start">A flat world</strong></span>
               </button>
               <button type="button" class="home-start-card" data-open-tab="history">
                 <svg class="icon"><use href="#i-deep-time"/></svg>

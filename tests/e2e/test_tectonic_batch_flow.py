@@ -21,7 +21,7 @@ def test_batch_plate_edits_and_modifier_selection(atlas_page, tmp_path):
     }""", json.dumps(source))
     atlas_page.reload()
     atlas_page.open_workspace('create', 'explorer')
-    page.get_by_role('button', name='Generate a new world').click()
+    page.get_by_role('button', name='Generate a world').click()
     page.get_by_role('button', name='Writing and world building').click()
     page.locator('#brief-tab-tectonics').click()
     page.locator('[data-director-stage="plates"]').click()

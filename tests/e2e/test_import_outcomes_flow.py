@@ -27,7 +27,7 @@ def _heightmap(path):
 def test_the_author_chooses_to_keep_their_heights_and_the_choice_travels(atlas_page, tmp_path):
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")
-    page.get_by_role("button", name="Generate a new world").click()
+    page.get_by_role("button", name="Generate a world").click()
     page.get_by_role("button", name="Writing and world building").click()
     page.locator('.create-route-segment[data-create-segment="own"]').click()
     page.locator("#terrain-heightfield-file").set_input_files(_heightmap(tmp_path / "heights.png"))

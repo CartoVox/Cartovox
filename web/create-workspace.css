@@ -663,15 +663,23 @@ body.create-workspace-ready {
   font-size: var(--text-xs);
 }
 :where(body.create-workspace-ready) #tab-explorer .create-surprise-note:empty { display: none; }
-/* Why Search candidates is dimmed: shown only while the purpose is asked. */
+/* Why Search candidates is dimmed: shown only while a question is asked,
+   and naming the one on the right. It said "what this world is for" while
+   the right showed the six ways to begin (UI audit 3.6). */
 :where(body.create-workspace-ready) #tab-explorer .create-stage-intro .create-asking-hint {
   display: none;
   padding-left: var(--space-2);
   border-left: 2px solid var(--brass);
   font-size: var(--text-xs);
 }
-:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"]:not(.create-route-switching) .create-stage-intro .create-asking-hint {
+:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"]:not(.create-route-switching):has(#create-start[data-create-question="path"]) .create-stage-intro .create-asking-hint[data-asking="path"],
+:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"]:not(.create-route-switching):has(#create-start[data-create-question="purpose"]) .create-stage-intro .create-asking-hint[data-asking="purpose"] {
   display: block;
+}
+/* Change start reopens the questions; while they are open on the right it
+   is a second copy of them. */
+:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] .create-strip-route > #create-route-change {
+  display: none;
 }
 
 :where(body.create-workspace-ready) #tab-explorer .brief-index-tab {

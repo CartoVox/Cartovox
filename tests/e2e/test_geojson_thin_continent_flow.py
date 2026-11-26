@@ -22,8 +22,8 @@ pytestmark = pytest.mark.e2e
 def test_geojson_thin_continent_is_kept_on_the_whole_planet(atlas_page):
     page = atlas_page.page
     atlas_page.open_workspace('create', 'explorer')
-    if page.get_by_role('button', name='Generate a new world').is_visible():
-        page.get_by_role('button', name='Generate a new world').click()
+    if page.get_by_role('button', name='Generate a world').is_visible():
+        page.get_by_role('button', name='Generate a world').click()
         page.get_by_role('button', name='Writing and world building').click()
     page.locator('.create-route-segment[data-create-segment="own"]').click()
     raw = qgis_geojson()

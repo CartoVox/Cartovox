@@ -471,7 +471,12 @@
 #app .home-hero.is-compact .home-start-card:nth-child(3) { --library-route-colour: var(--ok); }
 #app .home-hero.is-compact .home-start-card:nth-child(4) { --library-route-colour: var(--ok); }
 #app .home-hero.is-compact .home-start-card:nth-child(5) { --library-route-colour: var(--info); }
-#app .home-hero.is-compact .home-start-card:nth-child(6) { --library-route-colour: var(--warning); }
+#app .home-hero.is-compact .home-start-card:nth-child(6) { --library-route-colour: var(--info); }
+#app .home-hero.is-compact .home-start-card:nth-child(7) { --library-route-colour: var(--warning); }
+/* Seven ways in with the flat world (Everything only): in rows of three or
+   two the seventh, Deep Time, takes a row of its own rather than standing
+   alone in its first column. */
+#app:not([data-surface="essentials"]) .home-start-card:nth-child(7):last-child { grid-column: 1 / -1; }
 #app .home-hero.is-compact .home-start-card::before { display: none; }
 #app .home-hero.is-compact .home-start-card .icon {
   display: block; width: 20px; height: 20px; color: var(--library-route-colour);
@@ -777,13 +782,37 @@
    language) wraps inside its card; larger text keeps three a row. */
 @media (min-width: 1201px) {
 @layer workspaces {
-  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .home-hero.is-compact .home-start-actions {
+  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app[data-surface="essentials"] .home-hero.is-compact .home-start-actions {
     grid-template-columns: repeat(6, auto);
   }
-  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .home-hero.is-compact .home-start-card {
+  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app[data-surface="essentials"] .home-hero.is-compact .home-start-card {
     grid-template-columns: 20px auto;
   }
-  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app .home-hero.is-compact .home-start-card::after {
+  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app[data-surface="essentials"] .home-hero.is-compact .home-start-card::after {
+    display: none;
+  }
+}
+}
+
+/* Everything's seven, with the flat world, sized to their names need
+   about 1,080 px at the cards' usual padding; a little less padding and a
+   narrower gap fit them in one row from 1201 px too (about 20 px to spare
+   there, in the bundled face), so a laptop still reaches the author's
+   other worlds on its first screen. */
+@media (min-width: 1201px) {
+@layer workspaces {
+  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app:not([data-surface="essentials"]) .home-hero.is-compact .home-start-actions {
+    grid-template-columns: repeat(7, auto);
+    gap: var(--space-1);
+  }
+  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app:not([data-surface="essentials"]) .home-hero.is-compact .home-start-card {
+    grid-template-columns: 20px auto;
+    padding-inline: var(--space-2);
+  }
+  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app:not([data-surface="essentials"]) .home-hero.is-compact .home-start-card:nth-child(7) {
+    grid-column: auto;
+  }
+  :root:not([data-text-scale="1.1"], [data-text-scale="1.25"]) #app:not([data-surface="essentials"]) .home-hero.is-compact .home-start-card::after {
     display: none;
   }
 }

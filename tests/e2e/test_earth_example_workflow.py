@@ -13,8 +13,9 @@ pytestmark = pytest.mark.e2e
 def test_home_guidance_and_offline_earth_review(atlas_page, tmp_path):
     page = atlas_page.page
     cards = page.locator('.home-start-card')
-    # Generate, import, draw, a region, a disc (87c328a32) and Deep Time.
-    expect(cards).to_have_count(6)
+    # Generate, import, draw, a region, a disc (87c328a32), a flat world
+    # (UI audit 4.4) and Deep Time.
+    expect(cards).to_have_count(7)
     for card in cards.all():
         card.scroll_into_view_if_needed()
         expect(card.locator('small')).to_have_count(0)

@@ -15,7 +15,7 @@ def test_empty_states_disabled_reasons_and_notices_are_actionable(atlas_page):
     page = atlas_page.page
 
     atlas_page.open_workspace("create", "explorer")
-    page.get_by_role("button", name="Generate a new world").click()
+    page.get_by_role("button", name="Generate a world").click()
     page.get_by_role(
         "button", name="Writing and world building").click()
     # Candidates owns the search controls, even before the first result.

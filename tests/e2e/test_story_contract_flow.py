@@ -9,7 +9,7 @@ pytestmark = pytest.mark.e2e
 def open_brief(atlas_page):
     atlas_page.open_workspace('create', 'explorer')
     page = atlas_page.page
-    page.get_by_role('button', name='Generate a new world').click()
+    page.get_by_role('button', name='Generate a world').click()
     page.get_by_role('button', name='Writing and world building').click()
     return page
 

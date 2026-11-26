@@ -170,7 +170,7 @@ def _action(label: str, tab: str, detail: str = "",
 PATHS: tuple = (
     {
         "id": "generate",
-        "name": "Generate a new world",
+        "name": "Generate a world",
         "summary": "Describe it, then choose from matching seeds.",
         "detail": "Candidate seeds are scored against your brief before you "
                   "build one.",
@@ -181,7 +181,7 @@ PATHS: tuple = (
     },
     {
         "id": "import",
-        "name": "Import my existing map",
+        "name": "Import a map",
         "summary": "Climate, rivers and peoples built on your map.",
         "detail": "Your coastline is kept; everything derived from it is "
                   "simulated.",
@@ -192,7 +192,7 @@ PATHS: tuple = (
     },
     {
         "id": "draw",
-        "name": "Draw my own world",
+        "name": "Draw a world",
         "summary": "Paint the land; CartoVox simulates the rest.",
         "detail": "What you paint becomes the coastline and relief.",
         "tab": "explorer",
@@ -225,7 +225,7 @@ PATHS: tuple = (
     },
     {
         "id": "deep_time",
-        "name": "Build through deep time",
+        "name": "Begin with Deep Time",
         "summary": "Simulate plate history, then keep an era.",
         "detail": "Continents drift for hundreds of millions of years; you "
                   "pick the moment.",

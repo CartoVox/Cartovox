@@ -236,13 +236,29 @@
         elements.start.dataset.createQuestion = question.backVisible
           ? 'purpose' : 'path';
         // Marked, so a language chosen after they are drawn says them too.
-        elements.choices.innerHTML = question.rows.map(row => `
+        const cards = question.rows.map(row => `
           <button type="button" class="create-choice" data-route-choice="${
             escapeHtml(row.id)}">
             <strong data-i18n="${escapeHtml(row.name)}">${escapeHtml(t(row.name))}</strong>
             <span data-i18n="${escapeHtml(row.summary)}">${escapeHtml(t(row.summary))}</span>
             <em data-i18n="${escapeHtml(row.detail)}">${escapeHtml(t(row.detail))}</em>
-          </button>`).join('');
+          </button>`);
+        // A flat world is a start of its own with no route or purpose: its
+        // sheet builds it (flat-world-create.js). Offered with the ways to
+        // begin, before Deep Time as in the Library, at the depth its door
+        // has (experimental, so Everything only).
+        if (!question.backVisible) {
+          const flat = `
+          <button type="button" class="create-choice" data-route-door="flat" data-depth="advanced">
+            <strong data-i18n="A flat world|start">${escapeHtml(t('A flat world|start'))}</strong>
+            <span data-i18n="A flat map that is the whole world, with its own sun, winds and seasons and no planet behind it.">${
+              escapeHtml(t('A flat map that is the whole world, with its own sun, winds and seasons and no planet behind it.'))}</span>
+            <em data-i18n="Experimental">${escapeHtml(t('Experimental'))}</em>
+          </button>`;
+          const deep = question.rows.findIndex(row => row.id === 'deep_time');
+          cards.splice(deep < 0 ? cards.length : deep, 0, flat);
+        }
+        elements.choices.innerHTML = cards.join('');
       }
 
       async function applyCreateRoute(options = {}) {
@@ -383,6 +399,10 @@
         if (!elements.start) return false;
         initialized = true;
         listen(elements.choices, 'click', async event => {
+          if (event.target.closest?.('[data-route-door="flat"]')) {
+            node('btn-flat-world')?.click();
+            return;
+          }
           const button = event.target.closest?.('[data-route-choice]');
           if (!button) return;
           const transition = workflow.chooseRoute(

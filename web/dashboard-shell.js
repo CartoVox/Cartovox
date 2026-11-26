@@ -357,6 +357,15 @@
       .then(() => window.setTimeout(() => document.getElementById('btn-draw-world')?.click(), 0));
   }
 
+  /* The flat world's sheet is Create's too (flat-world-create.js binds its
+     door when Create's workspace loads), so the card opens Create first. */
+  function openFlatWorld() {
+    const button = document.querySelector('.tab-btn[data-tab="explorer"]');
+    if (button) setActiveWorkspace(button.dataset.workspace);
+    Promise.resolve(window.switchTab ? window.switchTab('explorer') : openTab('explorer'))
+      .then(() => window.setTimeout(() => document.getElementById('btn-flat-world')?.click(), 0));
+  }
+
   function resetWorkspaceScroll(workspaceId) {
     if (workspaceId !== 'home') return;
     window.setTimeout(() => {
@@ -404,6 +413,11 @@
       if (event.target.closest('[data-open-draw]')) {
         event.preventDefault();
         openBlankCanvas();
+        return;
+      }
+      if (event.target.closest('[data-open-flat-world]')) {
+        event.preventDefault();
+        openFlatWorld();
         return;
       }
       if (event.target.closest('.tab-btn')) {

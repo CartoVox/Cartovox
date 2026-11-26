@@ -50,7 +50,7 @@ def test_drawn_regions_keep_their_borders_names_capitals_and_plates(atlas_page):
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")
     if page.locator("#create-start").is_visible():
-        page.get_by_role("button", name="Generate a new world").click()
+        page.get_by_role("button", name="Generate a world").click()
         page.get_by_role("button", name="Writing and world building").click()
     # The realms are also named on the Realm roster, which travels with every
     # Create generation: the drawn border used to be dropped as a duplicate.

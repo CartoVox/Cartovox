@@ -49,22 +49,24 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     cards = page.locator('#archive-grid .world-card')
     expect(cards).to_have_count(count)
     expect(page.locator('#tab-archive')).to_have_attribute('data-library-size', 'collection')
-    assert page.locator('.home-start-actions button').count() == 6
+    # Seven ways in at Everything, the flat world among them (UI audit 4.4).
+    assert page.locator('.home-start-actions button:visible').count() == 7
     expect(page.locator('.home-start-card small')).to_have_count(0)
     assert page.locator('.home-start-card').evaluate_all(
         'rows => rows.every(el => el.getBoundingClientRect().height <= 48 && !el.title)')
-    starts = page.locator('.home-start-actions button').evaluate_all(
+    starts = page.locator('.home-start-actions button:visible').evaluate_all(
         'rows => rows.map(el => ({y:el.getBoundingClientRect().y, width:el.getBoundingClientRect().width}))')
-    # Six ways in: one row from 1201 px at text scale 1, each card sized to
-    # its name, so a laptop's first screen reaches the author's other worlds
-    # (test_library_returning_flow); two even rows of three below it and at
-    # larger text.
+    # Seven ways in: one row from 1201 px at text scale 1, each card sized
+    # to its name, so a laptop's first screen reaches the author's other
+    # worlds (test_library_returning_flow); even rows of three below it and
+    # at larger text, with Deep Time on a row of its own.
     if atlas_page.viewport['width'] >= 1100:
         lines = len({round(item['y']) for item in starts})
         one_row = atlas_page.viewport['width'] > 1200 and appearance[2] == 1
-        assert lines == (1 if one_row else 2)
+        assert lines == (1 if one_row else 3)
         if not one_row:
-            assert max(item['width'] for item in starts) - min(item['width'] for item in starts) <= 1
+            rows = starts[:6]
+            assert max(item['width'] for item in rows) - min(item['width'] for item in rows) <= 1
         assert page.locator('.home-start-card strong').evaluate_all(
             'labels => labels.every(el => el.scrollWidth <= el.clientWidth + 1)')
     if atlas_page.viewport['name'] == 'desktop' and count == 1:
@@ -88,9 +90,9 @@ def test_collection_tools_and_entry_routes_stay_direct(atlas_page, tmp_path, cou
     if atlas_page.viewport['name'] == 'desktop' and count == 1 and appearance[0] == 'cartovox-dark':
         for width, columns in [(1024, 2), (768, 2), (620, 1), (320, 1)]:
             page.set_viewport_size({'width': width, 'height': 1000})
-            rows = page.locator('.home-start-card').evaluate_all(
+            rows = page.locator('.home-start-card:visible').evaluate_all(
                 'items => new Set(items.map(el => Math.round(el.getBoundingClientRect().y))).size')
-            assert rows == 6 // columns
+            assert rows == -(-7 // columns)
             assert page.locator('.home-start-actions').evaluate('el => el.scrollWidth <= el.clientWidth')
         page.set_viewport_size({'width': atlas_page.viewport['width'], 'height': atlas_page.viewport['height']})
     page.locator('.home-hero').screenshot(path=str(tmp_path / 'start-options.png'))

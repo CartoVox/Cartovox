@@ -18,7 +18,7 @@ def open_brief(atlas_page):
     atlas_page.open_workspace('create', 'explorer')
     page = atlas_page.page
     # A reloaded page resumes the route it was on; a fresh one asks.
-    for name in ('Generate a new world', 'Writing and world building'):
+    for name in ('Generate a world', 'Writing and world building'):
         button = page.get_by_role('button', name=name)
         if button.count() and button.first.is_visible():
             button.first.click()

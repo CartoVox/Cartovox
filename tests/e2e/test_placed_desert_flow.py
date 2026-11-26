@@ -28,8 +28,8 @@ def _desert(card):
 def test_the_testers_desert_is_applied_searched_shown_built_and_kept(atlas_page):
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")
-    if page.get_by_role("button", name="Generate a new world").is_visible():
-        page.get_by_role("button", name="Generate a new world").click()
+    if page.get_by_role("button", name="Generate a world").is_visible():
+        page.get_by_role("button", name="Generate a world").click()
         page.get_by_role("button", name="Writing and world building").click()
     # A Quick search: 24 seeds.
     page.locator("#create-step-candidates").click()

@@ -28,7 +28,7 @@ def test_a_road_drawn_on_the_canvas_is_a_road_of_the_world(atlas_page):
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")
     if page.locator("#create-start").is_visible():
-        page.get_by_role("button", name="Generate a new world").click()
+        page.get_by_role("button", name="Generate a world").click()
         page.get_by_role("button", name="Writing and world building").click()
     page.locator('.create-route-segment[data-create-segment="own"]').click()
     page.locator("#btn-draw-world").click()

@@ -13,7 +13,7 @@ def test_detected_drawing_can_generate_directly_from_visible_review_actions(atla
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")
     if page.locator("#create-start").is_visible():
-        page.get_by_role("button", name="Generate a new world").click()
+        page.get_by_role("button", name="Generate a world").click()
         page.get_by_role("button", name="Writing and world building").click()
     page.locator(".create-route-segment[data-create-segment=\"own\"]").click(); page.locator("#btn-draw-world").click()
     page.locator("#world-canvas-rail-reference").click()
@@ -142,7 +142,7 @@ def test_reference_detects_previews_applies_and_undoes(atlas_page):
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")
     if page.locator("#create-start").is_visible():
-        page.get_by_role("button", name="Generate a new world").click()
+        page.get_by_role("button", name="Generate a world").click()
         page.get_by_role("button", name="Writing and world building").click()
     page.locator(".create-route-segment[data-create-segment=\"own\"]").click(); page.locator("#btn-draw-world").click()
     page.locator("#world-canvas").wait_for(state="visible")

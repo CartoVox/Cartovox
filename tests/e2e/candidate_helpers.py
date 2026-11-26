@@ -20,8 +20,8 @@ BUILD_TIMEOUT = 600_000
 def _brief(atlas_page):
     atlas_page.open_workspace("create", "explorer")
     page = atlas_page.page
-    if page.get_by_role("button", name="Generate a new world").is_visible():
-        page.get_by_role("button", name="Generate a new world").click()
+    if page.get_by_role("button", name="Generate a world").is_visible():
+        page.get_by_role("button", name="Generate a world").click()
         page.get_by_role("button", name="Writing and world building").click()
     page.locator("#brief-thesis").fill(
         "A broken archipelago of rival sea kingdoms around one inner sea.")

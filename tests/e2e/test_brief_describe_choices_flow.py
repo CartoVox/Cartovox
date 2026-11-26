@@ -19,7 +19,7 @@ def _describe(atlas_page):
     """Describe with its reading showing: the start chooser answered."""
     page = atlas_page.page
     atlas_page.open_workspace("create", "explorer")
-    generate = page.get_by_role("button", name="Generate a new world")
+    generate = page.get_by_role("button", name="Generate a world")
     if generate.is_visible():
         generate.click()
         page.get_by_role("button", name="Writing and world building").click()

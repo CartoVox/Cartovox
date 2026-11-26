@@ -10,8 +10,8 @@ pytestmark = pytest.mark.e2e
 def test_recorded_search_seed_survives_choice_repeat_history_and_reload(atlas_page):
     page = atlas_page.page
     atlas_page.open_workspace('create', 'explorer')
-    if page.get_by_role('button', name='Generate a new world').is_visible():
-        page.get_by_role('button', name='Generate a new world').click()
+    if page.get_by_role('button', name='Generate a world').is_visible():
+        page.get_by_role('button', name='Generate a world').click()
         page.get_by_role('button', name='Writing and world building').click()
     page.locator('#brief-thesis').fill('Rival kingdoms and coast roads.')
     page.locator('#create-step-candidates').click()

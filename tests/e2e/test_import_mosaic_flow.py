@@ -35,7 +35,7 @@ def test_two_overlapping_files_become_one_map(atlas_page, tmp_path, viewport):
     SHOTS.mkdir(parents=True, exist_ok=True)
     atlas_page.open_workspace("create", "explorer")
     if page.locator("#create-start").is_visible():
-        page.get_by_role("button", name="Generate a new world").click()
+        page.get_by_role("button", name="Generate a world").click()
         page.get_by_role("button", name="Writing and world building").click()
     page.locator('.create-route-segment[data-create-segment="own"]').click()
     paths, shape = _sections(tmp_path)
@@ -135,7 +135,7 @@ def test_photographed_paper_sheets_are_read_sheet_by_sheet_and_can_be_traced(
     SHOTS.mkdir(parents=True, exist_ok=True)
     atlas_page.open_workspace("create", "explorer")
     if page.locator("#create-start").is_visible():
-        page.get_by_role("button", name="Generate a new world").click()
+        page.get_by_role("button", name="Generate a world").click()
         page.get_by_role("button", name="Writing and world building").click()
     page.locator('.create-route-segment[data-create-segment="own"]').click()
     paths = []
