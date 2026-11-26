@@ -3462,7 +3462,9 @@ body {
   body[data-active-workspace="home"]:not(.layout-hide-submenu) #app,
   body.layout-hide-topbar:not(.layout-hide-submenu) #app { grid-template-rows: var(--context-nav-h) minmax(0, 1fr); }
   body[data-active-workspace="home"]:not(.layout-hide-submenu) .main-content { grid-row: 2; }
-  body[data-active-workspace="home"] .context-nav-row .nav-tabs { display: none; }
+  /* A workspace with one section (Library, Discover, Make) shows its name
+     and no one-tab bar repeating it. */
+  body:is([data-active-workspace="home"], [data-active-workspace="discover"], [data-active-workspace="make"]) .context-nav-row .nav-tabs { display: none; }
 
   #app .workspace-context-label {
     display: flex;

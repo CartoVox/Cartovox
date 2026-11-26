@@ -1350,7 +1350,8 @@ function drawCampaignStudio() {
   el.playerSummary?.classList.toggle('hidden', !campaign);
   el.create?.classList.toggle('hidden', !campaign);
   if (!campaign) {
-    el.title.textContent = t('Player atlas');
+    // The workspace is the Campaign; with none chosen its title says so.
+    el.title.textContent = t('No campaign selected');
     el.playerSummary.textContent = '';
     el.playerMap.innerHTML = '';
     el.present.disabled = true;
