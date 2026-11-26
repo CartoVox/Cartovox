@@ -605,12 +605,20 @@ export function pageMemoryGB(people){
 }
 /** Asked of the author before a plan of this many people or more on a small machine. */
 export const ASK_FROM_PEOPLE=200000;
-/** Whether to ask before planning `people` on a machine that reports `deviceGB` of
-    memory (navigator.deviceMemory; a machine that says nothing is never asked): when
-    the page would need more than half of it. */
-export function askBeforePlanning(people,deviceGB){
+/** Memory the rest of the machine keeps free beyond what the page needs, GB. */
+export const MEMORY_MARGIN_GB=1;
+/** Whether to ask before planning `people`, from what the machine says of its memory:
+    `availableGB`, the server's reading of free memory, is measured and used first (a
+    32 GB machine is read as itself, a busy one by what it has left); without it
+    `deviceGB`, the browser's navigator.deviceMemory, a rounded total browsers cap at
+    8 GB, asks when the page would need more than half of it. A machine that says
+    nothing is never asked. */
+export function askBeforePlanning(people,{availableGB,deviceGB}={}){
+ if(!(people>=ASK_FROM_PEOPLE))return false;
+ const free=Number(availableGB);
+ if(free>0)return pageMemoryGB(people)+MEMORY_MARGIN_GB>free;
  const gb=Number(deviceGB);
- return gb>0&&people>=ASK_FROM_PEOPLE&&pageMemoryGB(people)>gb/2;
+ return gb>0&&pageMemoryGB(people)>gb/2;
 }
 
 /* ---- the sketch: ground to draw on before the first plan ----------------- */

@@ -558,6 +558,7 @@
     "A city input carries a settlement recipe.": "Eine Stadteingabe enthält ein Siedlungsrezept.",
     "A city name is 1-80 characters.": "Ein Stadtname hat 1–80 Zeichen.",
     "A city needs a name.": "Eine Stadt braucht einen Namen.",
+    "A city of {people} people needs about {needed} GB of memory to plan and show, and this computer has {memory} GB free. The window may go dark partway through. Plan it anyway?": "Eine Stadt mit {people} Menschen braucht etwa {needed} GB Arbeitsspeicher, um geplant und gezeigt zu werden, und dieser Computer hat {memory} GB frei. Das Fenster kann mittendrin dunkel werden. Trotzdem planen?",
     "A city of {people} people needs about {needed} GB of memory to plan and show, and this computer reports {memory} GB. The window may go dark partway through. Plan it anyway?": "Eine Stadt mit {people} Menschen braucht etwa {needed} GB Arbeitsspeicher, um geplant und gezeigt zu werden, und dieser Computer meldet {memory} GB. Das Fenster kann mittendrin dunkel werden. Trotzdem planen?",
     "A city plan lists its districts.": "Ein Stadtplan listet seine Viertel auf.",
     "A city site is an object or null.": "Ein Stadtstandort ist ein Objekt oder null.",

@@ -396,9 +396,21 @@ out({cols:m.cols,rows:m.rows,cell:m.cell_m,shared,parcels:open.parcels.length,pl
 
 def test_a_metropolis_on_a_small_machine_is_asked_about_first():
     result = run(EDITOR + """
+const ask=(people,memory)=>editor.askBeforePlanning(people,memory);
 out({gb1m:+editor.pageMemoryGB(1e6).toFixed(2),gb2m:+editor.pageMemoryGB(2e6).toFixed(2),
- small:editor.askBeforePlanning(1e6,2),roomy:editor.askBeforePlanning(1e6,8),unknown:editor.askBeforePlanning(2e6,undefined),
- town:editor.askBeforePlanning(50000,0.5),edge:editor.askBeforePlanning(2e6,4)});
+ small:ask(1e6,{deviceGB:2}),roomy:ask(1e6,{deviceGB:8}),unknown:ask(2e6,{}),none:ask(2e6),
+ town:ask(50000,{deviceGB:0.5}),edge:ask(2e6,{deviceGB:4}),
+ freeRoomy:ask(2e6,{availableGB:6,deviceGB:2}),freeTight:ask(1e6,{availableGB:2.5,deviceGB:8}),
+ freeEdge:ask(1e6,{availableGB:2.7}),freeTown:ask(50000,{availableGB:0.2}),
+ missing:ask(2e6,{availableGB:null,deviceGB:4}),zero:ask(1e6,{availableGB:0,deviceGB:8})});
 """)
-    assert result == {'gb1m': 1.65, 'gb2m': 2.7, 'small': True, 'roomy': False, 'unknown': False,
-                      'town': False, 'edge': True}
+    # Without the server's reading the browser's rough total decides (half of it).
+    assert {k: result[k] for k in ('gb1m', 'gb2m', 'small', 'roomy', 'unknown', 'none', 'town', 'edge')} == {
+        'gb1m': 1.65, 'gb2m': 2.7, 'small': True, 'roomy': False, 'unknown': False, 'none': False,
+        'town': False, 'edge': True}
+    # The server's free memory, when it has one, decides instead: what the page needs
+    # plus a gigabyte for the rest of the machine. A 32 GB machine is no longer read as
+    # the browser's capped 8, and a busy 8 GB one is asked.
+    assert (result['freeRoomy'], result['freeTight'], result['freeEdge'], result['freeTown']) == (
+        False, True, False, False), result
+    assert (result['missing'], result['zero']) == (True, False), result

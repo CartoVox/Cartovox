@@ -30,7 +30,7 @@ import {decodeChunk,parseFeatureId,ringOf} from './cartovox-city-doc.js';
 import {CityView} from './city-view.js';
 import {CityHistory} from './city-history.js';
 import {CityEditor,DISTRICT_TYPE,POPULATION_PRESETS,POPULATION_MAX,populationFromSlider,sliderFromPopulation,
- fullIntent,cityStats,plannedDistrictStats,districtTypeLabel,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,sketchInput,namesTable,widerGround,askBeforePlanning,pageMemoryGB,
+ fullIntent,cityStats,plannedDistrictStats,districtTypeLabel,shortcutFor,ringArea,lineLength,isSketch,isCastleDoc,sketchCity,sketchInput,namesTable,widerGround,askBeforePlanning,pageMemoryGB,ASK_FROM_PEOPLE,
  terrainEditAt,movedTerrainEdit,WATER_OPS} from './city-editor.js';
 import {CityOverlay} from './city-tools-overlay.js';
 import {createDistrictTool} from './city-tools-district.js';
@@ -677,6 +677,28 @@ function recipeFromForm(){
  return recipe;
 }
 
+/* What this machine says of its memory: the server's reading of free memory (the page
+   runs on the same machine), and the browser's own rough total, which browsers cap at
+   8 GB, for when the server cannot tell. */
+async function machineMemory(){
+ const deviceGB=globalThis.navigator?.deviceMemory;
+ try{
+  const response=await fetch('/api/performance',{cache:'no-store'});
+  const reading=response.ok?await response.json():{};
+  return {availableGB:reading.available_gb??null,deviceGB};
+ }catch{
+  return {deviceGB};
+ }
+}
+
+function memoryQuestion(population,{availableGB,deviceGB}){
+ const values={people:number(population),needed:decimalText(pageMemoryGB(population).toFixed(1))};
+ if(Number(availableGB)>0)return t('A city of {people} people needs about {needed} GB of memory to plan and show, and this computer has {memory} GB free. The window may go dark partway through. Plan it anyway?',
+  {...values,memory:decimalText(Number(availableGB).toFixed(1))});
+ return t('A city of {people} people needs about {needed} GB of memory to plan and show, and this computer reports {memory} GB. The window may go dark partway through. Plan it anyway?',
+  {...values,memory:decimalText(String(deviceGB))});
+}
+
 /* A city planned from a recipe: on a world's ground (site, terrain), on a sketch the
    author drew (its sheet and plan), or on open ground. `notice` is said after it. */
 async function generate(recipe,{site=null,terrain=null,sketch=null,notice=null}={}){
@@ -685,9 +707,8 @@ async function generate(recipe,{site=null,terrain=null,sketch=null,notice=null}=
   if(!Number.isInteger(population)||population<1||population>POPULATION_MAX){status(t('Choose a population from 1 to 2,000,000.'));return;}
   // A metropolis on a machine with little memory can run the window's page out of it,
   // and the window then goes dark: the author is told first and chooses.
-  const device=globalThis.navigator?.deviceMemory;
-  if(askBeforePlanning(population,device)&&!confirm(t('A city of {people} people needs about {needed} GB of memory to plan and show, and this computer reports {memory} GB. The window may go dark partway through. Plan it anyway?',
-   {people:number(population),needed:decimalText(pageMemoryGB(population).toFixed(1)),memory:decimalText(String(device))}))){status(t('Stopped.'));return;}
+  const memory=population>=ASK_FROM_PEOPLE?await machineMemory():{};
+  if(askBeforePlanning(population,memory)&&!confirm(memoryQuestion(population,memory))){status(t('Stopped.'));return;}
   status(t('Planning the city…'));
   const timer=setTimeout(()=>cancel(t('Planning took longer than two minutes, so it was stopped.')),DEADLINE_MS);
   try{
