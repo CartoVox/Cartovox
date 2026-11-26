@@ -814,6 +814,114 @@ def fold_records(world_dir: str) -> List[Dict[str, Any]]:
     return out
 
 
+#: The key marking a stamp made on the World map, laid on a finer map's
+#: cells at their own detail (:func:`world_stamps`).
+WORLD_DETAIL = "world_detail"
+
+
+def world_detail(operation: Mapping[str, Any]) -> bool:
+    """Whether an edit is a World map stamp laid at a finer map's detail."""
+    return bool(operation.get(WORLD_DETAIL))
+
+
+def _world_level(grid, params: Mapping[str, Any], elevation: np.ndarray) -> float:
+    """The level a World map stamp's surface stood on, read back off the
+    world's cells, which hold it laid: the ground under it less the share of
+    the stamp's own shape each cell took (world/sculpt_stamp.py ``heights``),
+    weighted by its edge weights. Exact where the stamp replaced the ground
+    on ground as high at its edge as under it; one level for every tile, so
+    no tile's edge shows a step."""
+    from . import sculpt_stamp
+    from .sculpt_stroke import stamp_weights
+    weights, first, last = stamp_weights(grid, params)
+    band = np.asarray(elevation, dtype=np.float64)[first:last + 1]
+    selected = weights > 0.0
+    if params["affect"] == "land":
+        selected &= band > 0.0
+    elif params["affect"] == "sea":
+        selected &= band <= 0.0
+    if not selected.any():
+        return 0.0
+    w = weights[selected]
+    u, v = sculpt_stamp.frame(params, grid.xyz[first:last + 1][selected], grid.radius_km)
+    lift = float(params["delta_m"]) * sculpt_stamp.value(params, u, v)
+    return sculpt_stamp.footing(band[selected] - w * float(params["strength"]) * lift, w)
+
+
+def world_stamps(world_dir: str, grid, elevation: np.ndarray) -> List[Dict[str, Any]]:
+    """The stamps made on the World map (world/sculpt_stamp.py), marked to
+    be laid on a continent's or region's cells at their own detail.
+
+    The world lays a stamp on its own cells, so a finer map read it as the
+    smooth change of those cells: a tepui or a cenote was a smudge on a
+    region map. Each tile its square reaches now lays the stamp's own shape
+    again on its fine cells, by the stamp's own blend
+    (:func:`held_world_stamps` takes what it changed the world's cells by
+    out of the heights the tiles read first, as a fold's is). A stamp whose
+    surface stands on a level the world measured under it carries that
+    level (:func:`_world_level`), so every tile lays the same surface. The
+    survey of the ground's stream power leaves them out
+    (world/continent_terrain.py ``tile_ground``): the erosion's yardsticks
+    stay the world's, and a tile the stamp does not reach keeps its task
+    and bytes."""
+    import os
+    from . import sculpt_stamp
+    from .edit_schema import enabled_operations, normalise_overrides
+    from .manifest import read_json
+    data = read_json(os.path.join(world_dir, "overrides.json"), {}) or {}
+    try:
+        nudges = normalise_overrides(data)["elevation_nudges"]
+    except TypeError:
+        return []
+    out = []
+    for op in enabled_operations(nudges):
+        if not sculpt_stamp.is_stamp(op) or is_fold(op) or op.get("made_on"):
+            continue
+        try:
+            params = edit_params(op, grid.radius_km)
+        except ValueError:
+            continue
+        record = {**dict(op), WORLD_DETAIL: True}
+        if params["stamp_blend"] in sculpt_stamp.LEVELLED and params.get("base_m") is None:
+            record["base_m"] = round(_world_level(grid, params, elevation), 3)
+        out.append(record)
+    return out
+
+
+def held_world_stamps(records: Sequence[Mapping[str, Any]], grid, elevation: np.ndarray,
+                      sea_level: float = 0.0, gravity_ms2: Optional[float] = None
+                      ) -> Tuple[np.ndarray, List[Dict[str, Any]]]:
+    """What the World map's stamps (:func:`world_stamps`) change the world's
+    cells by, laid by the world's own arithmetic on its saved heights
+    (``elevation``, which hold them), and the records marked to keep their
+    footprint, as :func:`held_folds` marks a fold: the finer maps read the
+    world's heights less that change and lay each stamp whole on their fine
+    cells, each world cell kept to its height less the change plus the
+    stamp's own mean over it. Measured with the level the record carries,
+    a stamp that set the ground to its surface changes the world's cells by
+    little: the tile then lays the surface at its own detail. A stamp whose
+    change would carry a world cell across the sea's level keeps its mean
+    on the world and is laid less its mean over every world cell."""
+    from .sculpt_stroke import apply_stroke
+    world = np.asarray(elevation, dtype=np.float64)
+    held = np.zeros(world.shape, dtype=np.float64)
+    out = []
+    for op in records:
+        record = dict(op)
+        painted = world.copy()
+        apply_stroke(grid, painted, op, gravity_ms2)
+        change = painted - world
+        moved = change != 0.0
+        # A stamp narrower than a world cell can miss every cell's centre:
+        # the world holds none of it, and the finer maps lay it whole all
+        # the same, its mean added to the cells it stands in.
+        if not np.any((world[moved] > sea_level) != (world[moved] - change[moved] > sea_level)):
+            held += change
+            record["lay"] = FOOTPRINT
+        out.append(record)
+    return held, out
+
+
 def held_folds(records: Sequence[Mapping[str, Any]], grid, elevation: np.ndarray,
                sea_level: float = 0.0) -> Tuple[np.ndarray, List[Dict[str, Any]]]:
     """What the strokes' folds changed the world's cells by, and the records

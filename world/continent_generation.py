@@ -273,7 +273,8 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray,
     world's heights before anything is measured off them (:func:`hold_folds`),
     so the ridges and sea floor the tiles read are the world's without them;
     ``inputs["edits"]`` are the records marked to be laid where they were
-    painted."""
+    painted, then the stamps made on the World map, laid at the tiles' own
+    detail (``continent_sculpt.world_stamps``)."""
     from .continent_climate import FIELDS as CLIMATE_FIELDS
     from .continent_climate import SEASONS, season_inputs
     from .continent_climate import world_aids as climate_aids
@@ -300,6 +301,8 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray,
     with np.load(os.path.join(world_dir, "world_data.npz"), allow_pickle=False) as data:
         fields = {name: np.asarray(data[name]) for name in names if name in data.files}
     marked = hold_folds({"fields": fields, "grid": grid, "config": config}, edits)
+    marked = marked + hold_world_stamps(world_dir, {"fields": fields, "grid": grid,
+                                                    "config": config})
     if ground_edges is not None:
         halo, edge = ground_edges
         z, land = fields["elevation"], fields["land"]
@@ -375,6 +378,29 @@ def hold_folds(inputs: Dict[str, Any], edits: Sequence[Mapping[str, Any]]
     fields = inputs["fields"]
     sea_level = float(getattr(load_saved_config(inputs["config"])[0], "sea_level_m", 0.0))
     held, marked = held_folds(edits, inputs["grid"], fields["elevation"], sea_level)
+    if np.any(held):
+        for name in ("elevation", "hydrology_routing_elevation_m"):
+            if name in fields:
+                value = np.asarray(fields[name])
+                fields[name] = (value.astype(np.float64) - held).astype(value.dtype)
+    return marked
+
+
+def hold_world_stamps(world_dir: str, inputs: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The stamps made on the World map, marked to be laid whole on the
+    tiles' fine cells at their own detail, with what they changed the
+    world's cells by taken out of its heights, in place, as
+    :func:`hold_folds` takes out the folds (world/continent_sculpt.py
+    ``world_stamps``, ``held_world_stamps``)."""
+    from .config import load_saved_config
+    from .continent_sculpt import held_world_stamps, world_stamps
+    fields = inputs["fields"]
+    stamps = world_stamps(world_dir, inputs["grid"], fields["elevation"])
+    if not stamps:
+        return []
+    cfg = load_saved_config(inputs["config"])[0]
+    held, marked = held_world_stamps(stamps, inputs["grid"], fields["elevation"],
+                                     float(getattr(cfg, "sea_level_m", 0.0)), cfg.gravity)
     if np.any(held):
         for name in ("elevation", "hydrology_routing_elevation_m"):
             if name in fields:

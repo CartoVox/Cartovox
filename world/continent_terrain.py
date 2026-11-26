@@ -1505,11 +1505,13 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     # of the ground's stream power leaves them out: the erosion's yardsticks
     # are the world's, so a stroke on a region of one tile does not wear the
     # rest of it differently.
-    from .continent_sculpt import keeps_footprint, laid_late, lay_on
+    # A World map stamp laid at the tile's detail (world_stamps) is left out
+    # of the survey too, so the tiles it does not reach keep their bytes.
+    from .continent_sculpt import keeps_footprint, laid_late, lay_on, world_detail
     edits = list(edits or ())
     late = [op for op in edits if laid_late(op, cell_km)]
     edits = [op for op in edits if not laid_late(op, cell_km)
-             and not (survey is not None and keeps_footprint(op))]
+             and not (survey is not None and (keeps_footprint(op) or world_detail(op)))]
     set_down = None
     whole = None
     # What the strokes laid on the tile changed: the sea floor's bound
