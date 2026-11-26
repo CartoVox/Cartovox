@@ -77,7 +77,7 @@ from .ui_text import Text
 #: 22 -- Delta V9: water the world ocean does not reach and smaller than an
 #:       inland sea is land holding a lake (world/sea_basins.py), so it has
 #:       no ocean tide; enclosed inland seas tide by their own span.
-GENERATOR_EPOCH = 214
+GENERATOR_EPOCH = 215
 
 #: The key in ``world_config.json`` that holds the stamp.
 STAMP_FIELD = "made_with"
@@ -622,6 +622,8 @@ GENERATOR_CHANGES = (
      "Continent and region maps hold stamped crater-lake bowls and show tepuis, tower karst, mesas, inselbergs and badlands in their ground."),
     (214, "CartoVox 1.0.2",
      "Continent and region maps carve the world's canyons as gorges and draw World-map stamps at full detail."),
+    (215, "CartoVox 1.0.2",
+     "Tidally locked worlds get a solved eyeball climate: storm under the star, superrotating jet, night-side ice."),
 )
 
 #: The epochs whose change left the World map's ground as it was: its
