@@ -1,4 +1,4 @@
-CartoVox 1.0.1 — in development
+CartoVox 1.0.1 — 25 November 2026
 
 CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
 
@@ -189,6 +189,10 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
   layers in your interface language, the levels of a world's divisions
   included: German reads "Ebene 2: …" rather than "Level 2: … and the like".
 
+- The installed app draws a place's climate chart and saves printed PDF
+  sheets again. CartoVox 1.0 left out two of its chart formats, so on Linux
+  a place almanac could fail to draw.
+
 ## Saving, updating and the Library
 
 - When a new CartoVox is out, the title screen says so beside the version,
@@ -247,7 +251,3 @@ CartoVox 1.0.1 follows CartoVox 1.0, released on 22 November 2026.
 - The world switcher at the top of the window names the open world as soon
   as it opens, and says "Choose a world" from the first moment when you have
   worlds, instead of "No world open" for a second or two.
-
-- The installed app draws a place's climate chart and saves printed PDF
-  sheets again. CartoVox 1.0 left out two of its chart formats, so on Linux
-  a place almanac could fail to draw.
