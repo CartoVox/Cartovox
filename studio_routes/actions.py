@@ -492,6 +492,54 @@ def post_world_canvas_export(body: Body, _params: Mapping[str, str],
                          "data_url": f"data:{mime};base64," + base64.b64encode(data).decode("ascii")})
 
 
+def scene_vtt_pack(kind: str, folder: Any, geojson: Any, image: bytes | None, *, name: str, grid: Any,
+                   extent: Any, lights: Any, table_drawings: bool, table_notes: bool) -> bytes:
+    """A saved scene as a Fantasy Grounds Unity module, an Owlbear Rodeo pack
+    or a Roll20 pack.
+
+    The picture sets the scale: each grid square is as many of its pixels as
+    fit across the scene, and the picture is fitted to whole squares, so the
+    walls, doors, lights and pins land where the picture draws them.
+    """
+    import io
+
+    from PIL import Image
+
+    from world import tabletop
+    from world.room_key import foundry_pins
+    from world.scene_hotspots import read_folder as read_hotspots
+    from world.vtt_export import foundry_scene
+    from world.vtt_exporters import fgu_module, owlbear_pack, roll20_pack
+    if not image:
+        raise ValueError(Text("Supply the map image as a PNG data URL"))
+    if table_drawings:
+        from world.tabletop_invite import with_marks
+        image = with_marks(image, tabletop.read(folder.name))
+    # The scene's size in squares, read at the smallest square the exporters take.
+    smallest = 20
+    squares = foundry_scene(geojson, name=name, grid=grid, pixels_per_grid=smallest, extent=extent)
+    across, down = max(1, int(squares["width"]) // smallest), max(1, int(squares["height"]) // smallest)
+    with Image.open(io.BytesIO(image)) as picture:
+        pixels = min(512, max(smallest, round(picture.width / across)))
+        if picture.size != (across * pixels, down * pixels):
+            fitted = io.BytesIO()
+            picture.convert("RGBA").resize((across * pixels, down * pixels), Image.LANCZOS).save(fitted, format="PNG")
+            image = fitted.getvalue()
+    pins = [dict(id=pin["id"], label=pin["label"], x=pin["x"], y=pin["y"],
+                 text=(pin.get("destination") or pin.get("target") or pin.get("source_target") or {}).get("name") or "")
+            for pin in read_hotspots(folder)["pins"] if pin["document"] == "composition"]
+    pins += foundry_pins(folder.name)
+    notes_only = (lambda *size: {"notes": tabletop.foundry_pieces(folder.name, *size, drawings=False,
+                                                                  notes=True).get("notes", [])}) if table_notes else None
+    scene = foundry_scene(geojson, name=name, grid=grid, pixels_per_grid=pixels, extent=extent,
+                          lights_m=lights, pins=pins, table=notes_only)
+    marks = [dict(id=f"note_{index + 1}", label=note["text"], px=note["x"], py=note["y"],
+                  body=note["flags"]["cartovox"].get("body") or note["flags"]["cartovox"].get("leads_to") or "")
+             for index, note in enumerate(scene["notes"])]
+    exporter = {"fgu": fgu_module, "owlbear": owlbear_pack, "roll20": roll20_pack}[kind]
+    return exporter(image, name=name, grid_px=pixels, walls=scene["walls"], lights=scene["lights"], pins=marks)
+
+
 def post_vtt_export(body: Body, _params: Mapping[str, str],
                     _context: Context) -> JsonResponse:
     """Turn settlement geometry, or a saved scene, into a virtual-tabletop map.
@@ -627,6 +675,13 @@ def post_vtt_export(body: Body, _params: Mapping[str, str],
                     beside = json.dumps(pinned, ensure_ascii=False, indent=1).encode()
                     extra.append(dict(name=filename(name, kind).removesuffix(".dd2vtt") + ".notes.json",
                                       data_url="data:application/json;base64," + base64.b64encode(beside).decode("ascii")))
+            elif kind in ("fgu", "owlbear", "roll20"):
+                # Fantasy Grounds Unity, Owlbear Rodeo and Roll20 take the
+                # scene as Foundry reads it: its walls and doors (as left in
+                # play or as drawn), its lamps, and its hotspots and numbered
+                # rooms (with the table's notes, when ticked) as pins.
+                document = scene_vtt_pack(kind, folder, geojson, image, name=name, grid=grid, extent=extent,
+                                          lights=lights, table_drawings=table_drawings, table_notes=table_notes)
             else:
                 # The scene's tabletop goes with it: tokens and placed areas,
                 # and its hotspots as map notes.

@@ -1071,7 +1071,7 @@ let renderStudioDomain;
     node('scene-vtt-animate').addEventListener('click', exportAnimation);
     async function exportTabletop(format) {
       const identifier = state.activeWorldId;
-      const buttons = ['scene-vtt-dd2vtt', 'scene-vtt-floors', 'scene-vtt-foundry', 'scene-vtt-atlas'];
+      const buttons = ['scene-vtt-dd2vtt', 'scene-vtt-floors', 'scene-vtt-foundry', 'scene-vtt-fgu', 'scene-vtt-owlbear', 'scene-vtt-roll20', 'scene-vtt-atlas'];
       for (const id of buttons) node(id).disabled = true;
       vttStatus('Preparing the tabletop map…');
       try {
@@ -1097,7 +1097,10 @@ let renderStudioDomain;
         for (const file of data.extra || []) {
           download(new Blob([Uint8Array.from(atob(file.data_url.split(',')[1]), c => c.charCodeAt(0))], {type: 'application/json'}), file.name);
         }
-        vttStatus(format === 'floors' ? 'One Universal VTT map for each floor downloaded in a ZIP, each with its own picture, walls, doors and lights. Import each floor as its own map.'
+        vttStatus(format === 'fgu' ? 'Fantasy Grounds Unity module downloaded, with the scene\'s picture, walls, doors, lights and pins. Put the .mod file in Fantasy Grounds\' modules folder and load it in your campaign.'
+          : format === 'owlbear' ? 'Owlbear Rodeo pack downloaded: the scene\'s picture, its walls and doors as fog, its lights and pins. Its README says how to bring it into a room.'
+          : format === 'roll20' ? 'Roll20 pack downloaded: the picture fitted to Roll20\'s 70-pixel grid and a Mod script that draws the walls, doors and lights. Its README says how to run it.'
+          : format === 'floors' ? 'One Universal VTT map for each floor downloaded in a ZIP, each with its own picture, walls, doors and lights. Import each floor as its own map.'
           : format === 'dd2vtt' && data.extra?.length ? 'Universal VTT downloaded, with a picture of the scene, and the table\'s notes beside it as {name}. Keep the two files together.'
           : format === 'atlas' ? 'Atlas collection downloaded. In Atlas VTT for Obsidian, open Asset Manager → Import collection, select this zip, review and import. To bring edits back, export the collection in Atlas and import it from Bring your map in under All scenes.' : format === 'dd2vtt'
           ? 'Universal VTT downloaded, with a picture of the scene. Foundry reads it with the Universal Battlemap Importer; Roll20, Fantasy Grounds and Arkenforge read it too.'
@@ -1249,6 +1252,7 @@ let renderStudioDomain;
     node('scene-vtt-foundry').addEventListener('click', () => exportTabletop('foundry'));
     node('scene-vtt-floors').addEventListener('click', () => exportTabletop('floors'));
     node('scene-vtt-atlas').addEventListener('click', () => exportTabletop('atlas'));
+    for (const format of ['fgu', 'owlbear', 'roll20']) node('scene-vtt-' + format).addEventListener('click', () => exportTabletop(format));
     /* The scene's picture alone, named the way Owlbear Rodeo and Roll20 read a
        square grid off a file name: its columns × rows at the end
        (city-export.js battleMapName). A hex or gridless scene keeps its name. */

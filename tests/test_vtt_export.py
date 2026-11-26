@@ -697,3 +697,44 @@ def test_the_foundry_module_keeps_its_compatibility_and_ships_a_v12_scene():
     importer = archive.read(f"{module_id}/importer.js").decode()
     assert "CONFIG?.RegionBehavior" in importer and "behavior.type in known" in importer
     assert "scene-v12.json" in archive.read(f"{module_id}/README.txt").decode()
+
+
+@pytest.mark.parametrize("kind, member, wall", [("fgu", "db.xml", "<wall>true</wall>"),
+                                                ("owlbear", "scene.json", '"layer": "FOG"'),
+                                                ("roll20", "roll20-dynamic-lighting.js", '"walls": [\n')])
+def test_a_saved_scene_exports_for_fantasy_grounds_owlbear_and_roll20(tmp_path, monkeypatch, kind, member, wall):
+    # Scene Studio's own walls, doors and pins reach the three newer tabletops
+    # (UI audit 2.7), drawn to the scale of the picture it sends, whatever
+    # its width: the picture is fitted to whole squares.
+    import base64
+    import io
+    import zipfile
+    from PIL import Image
+    from studio_routes.actions import post_vtt_export
+    from world import map_documents as docs, scene_projects as scenes
+    from test_tabletop import act
+    monkeypatch.setattr(scenes, "data_root", lambda: tmp_path)
+    scene = scenes.create("Guard room")
+    folder = scenes.resolve(scene["id"])
+    value = docs.read_document(folder, "composition")
+    value["settings"]["appearance"]["objects"] = [
+        _shape(id="wall", kind="path", points=[[-1, 0], [1, 0]], x=50, y=50, size=20, height=10)]
+    docs.save_document(folder, value)
+    act(scene["id"], "pin", pin=dict(title="Trapdoor", text="Under the rug", x=70, y=20))
+    picture = io.BytesIO()
+    Image.new("RGB", (1003, 1003), (40, 40, 40)).save(picture, format="PNG")
+    body = {"format": kind, "scene_id": scene["id"], "table_notes": True,
+            "image_data_url": "data:image/png;base64," + base64.b64encode(picture.getvalue()).decode("ascii")}
+    result = post_vtt_export(body, {}, {})
+    assert result.status == 200, result.body
+    assert result.body["format"] == kind and result.body["name"].startswith("guard-room")
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(result.body["data_url"].split(",", 1)[1]))) as archive:
+        text = archive.read(member).decode("utf-8")
+        pictures = [Image.open(io.BytesIO(archive.read(name))).size for name in archive.namelist()
+                    if name.endswith((".png", ".webp"))]
+    # The wall and the table's pinned note went with the picture, and the
+    # picture was fitted to the scene's 40 squares.
+    assert "Trapdoor" in text and wall in text
+    assert len(pictures) == 1 and pictures[0][0] % 40 == 0 and pictures[0][0] == pictures[0][1]
+    # A scene without its picture says so rather than exporting a blank map.
+    assert post_vtt_export({"format": kind, "scene_id": scene["id"]}, {}, {}).status == 400
