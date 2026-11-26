@@ -1261,6 +1261,9 @@
         .sort((a, b) => Number(b.is_favorite) - Number(a.is_favorite) || b.created_at - a.created_at);
       const count = collectionNode('collection-count');
       if (count) count.textContent = `(${collectionCards.length})`;
+      // The Library's head jumps here and says the same count.
+      const shortcut = doc?.getElementById?.('library-collection-count');
+      if (shortcut) shortcut.textContent = collectionCards.length ? ` (${collectionCards.length})` : '';
       const focused = grid.contains(doc.activeElement) ? doc.activeElement : null;
       const focusCard = focused?.closest('[data-collection-id]')?.dataset.collectionId;
       const focusAction = focused?.dataset.collectionAction;
@@ -1450,6 +1453,7 @@
       open: () => {
         const section = collectionNode('world-collection');
         if (section) { section.open = true; section.scrollIntoView({ block: 'start' }); }
+        section?.querySelector?.(':scope > summary')?.focus?.({ preventScroll: true });
       },
       close: () => collectionNode('collection-card-dialog')?.close(),
       share: () => {
