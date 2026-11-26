@@ -3285,8 +3285,10 @@
                         aria-haspopup="dialog" aria-controls="place-finder" title="Find named places by geography and keep shortlists" data-i18n-attrs="title">
                   <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="Find places">Find places</span>
                 </button>
-                <button id="btn-map-chronicle" class="world-task-button" type="button" data-open-tab="chronicle" aria-controls="tab-chronicle" aria-label="Chronicle" data-i18n-attrs="aria-label">
-                  <svg class="icon" aria-hidden="true"><use href="#i-deep-time"/></svg><span data-i18n="Chronicle">Chronicle</span>
+                <!-- The one button here that leaves the World: it opens Write ›
+                     Chronicle, and its arrow and tip say so (UI audit 2.10). -->
+                <button id="btn-map-chronicle" class="world-task-button" type="button" data-open-tab="chronicle" aria-controls="tab-chronicle" aria-label="Chronicle" title="Opens the Chronicle in Write" data-i18n-attrs="aria-label title">
+                  <svg class="icon" aria-hidden="true"><use href="#i-deep-time"/></svg><span data-i18n="Chronicle">Chronicle</span><svg class="icon world-task-away" aria-hidden="true"><use href="#i-open"/></svg>
                 </button>
                 <button id="btn-open-sculptor"
                         class="btn btn-ghost btn-sm workbench-toggle"

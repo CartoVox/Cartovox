@@ -224,6 +224,19 @@ body.world-workspace-ready[data-world-state="empty"] #app #tab-studio :is(
   height: 15px;
 }
 
+:where(body.world-workspace-ready) #tab-studio .world-task-button .icon.world-task-away {
+  width: 11px;
+  height: 11px;
+  margin-left: calc(var(--space-1) * -1);
+  opacity: .7;
+}
+
+/* Chronicle opens another workspace, so it stands apart from the drawers
+   beside it. */
+:where(body.world-workspace-ready) #tab-studio #btn-map-chronicle {
+  border-left: 1px solid var(--dock-line);
+}
+
 :where(body.world-workspace-ready) #tab-studio .world-task-button:hover {
   color: var(--dock-ink);
   background: var(--dock-bg-hover);

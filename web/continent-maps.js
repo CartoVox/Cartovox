@@ -1216,13 +1216,22 @@
                   id="continent-export-heightmap">${escapeHtml(t('Heightmap, 16-bit greyscale PNG'))}</button>
           <button type="button" role="menuitem" data-continent-export="engine-pack"
                   id="continent-export-engine-pack">${escapeHtml(t('Game engine pack'))}</button>
-          <button type="button" role="menuitem" data-continent-export="explore-3d"
-                  id="continent-export-explore-3d">${escapeHtml(t('Explore in 3D'))}</button>
           <button type="button" role="menuitem" data-continent-export="world">${escapeHtml(t('Exports of the whole world'))}</button>
         </div>`);
       const dropdown = el('btn-export-dropdown')?.parentElement;
       if (dropdown) dropdown.appendChild(exports); else stage.appendChild(exports);
-      for (const node of [scope, season, projection, resolution, overlays, exports]) {
+      // Explore in 3D is a viewer, not a file: it stands in Tools › Viewing
+      // beside the World map's 3D terrain, not in Export (UI audit 2.2).
+      const explore = part(`<button type="button" class="btn btn-ghost btn-sm world-task-action"
+                  id="continent-explore-3d" aria-haspopup="dialog"
+                  title="${escapeHtml(t('Fly over this map in 3D, keep views and film a flight'))}">
+          <svg class="icon" aria-hidden="true"><use href="#i-route"/></svg>
+          <span>${escapeHtml(t('Explore in 3D'))}</span></button>`);
+      explore.setAttribute('aria-label', t('Explore in 3D'));
+      const voxels = el('btn-open-voxels');
+      if (voxels) voxels.after(explore); else exports.prepend(explore);
+      explore.addEventListener('click', () => openExplore3d());
+      for (const node of [scope, season, projection, resolution, overlays, exports, explore]) {
         node.classList.add('continent-shell-part');
       }
     }
@@ -5511,7 +5520,6 @@
         if (kind === 'plates') openPlates();
         else if (kind === 'heightmap') downloadHeightmap();
         else if (kind === 'engine-pack') openEnginePack();
-        else if (kind === 'explore-3d') openExplore3d();
         else if (kind === 'world') worldExports();
         else openLargeMap();
         return;

@@ -1,7 +1,7 @@
 """Explore in 3D on a region map (web/flythrough.js).
 
 On a Sketch world, a 50-mile region built at Standard opens in the map
-viewer. Export › Explore in 3D opens the region as ground to fly over: its
+viewer. Tools › Explore in 3D opens the region as ground to fly over: its
 chunks drawn, its picture laid on, its places pinned. Two views are kept
 from two places, and a 2-second 720p WebM of the flight between them is
 exported: every frame drawn in the page reaches the encoder, and the video
@@ -11,7 +11,6 @@ import shutil
 
 import pytest
 
-from tests.e2e.map_shell import EXPORT, press
 from tests.e2e.test_continent_map_flow import WORLD_NAME, _build_world
 from tests.e2e.test_region_finer_detail_flow import _region, _settled
 
@@ -41,8 +40,9 @@ def _journey(atlas_page, rid, tmp_path):
     assert page.evaluate("r => AtlasContinentMaps.instance.openRegion(r, 'standard')", rid)
     _settled(page)
 
-    press(page, EXPORT)
-    page.locator('[data-continent-export="explore-3d"]').evaluate("node => node.click()")
+    # A viewer, so in Tools › Viewing beside 3D terrain (UI audit 2.2).
+    page.locator('#map-tools-menu > summary').click()
+    page.locator('#continent-explore-3d').click()
     dialog = page.locator("#flythrough-dialog")
     dialog.wait_for(state="visible", timeout=60_000)
     page.wait_for_function("() => document.getElementById('flythrough-dialog').dataset.ready === 'true'",

@@ -140,6 +140,7 @@ Realms	Reiche	Royaumes	Reinos	Reinos	Państwa
 Tongues	Sprachen	Langues	Lenguas	Línguas	Języki
 History	Geschichte	Histoire	Historia	História	Historia
 Chronicle	Chronik	Chronique	Crónica	Crónica	Kronika
+Opens the Chronicle in Write	Öffnet die Chronik unter Schreiben	Ouvre la Chronique dans Écrire	Abre la Crónica en Escribir	Abre a Crónica em Escrever	Otwiera Kronikę w sekcji Pisanie
 Compendium	Kompendium	Compendium	Compendio	Compêndio	Kompendium
 Manuscript	Manuskript	Manuscrit	Manuscrito	Manuscrito	Rękopis
 Chapters	Kapitel	Chapitres	Capítulos	Capítulos	Rozdziały
@@ -31583,6 +31584,7 @@ The graphics device stopped drawing this view. It draws again when the device re
 Speed ×{factor}	Tempo ×{factor}	Vitesse ×{factor}	Velocidad ×{factor}	Velocidade ×{factor}	Prędkość ×{factor}
 The 3D view could not be loaded. Reload the page to try again.	Die 3D-Ansicht konnte nicht geladen werden. Lade die Seite neu, um es noch einmal zu versuchen.	La vue 3D n’a pas pu être chargée. Rechargez la page pour réessayer.	No se pudo cargar la vista 3D. Recarga la página para intentarlo de nuevo.	Não foi possível carregar a vista 3D. Recarregue a página para tentar de novo.	Nie udało się wczytać widoku 3D. Odśwież stronę, aby spróbować ponownie.
 This city has no ground to stand on.	Diese Stadt hat keinen Boden, auf dem sie stehen kann.	Cette ville n’a pas de sol où se tenir.	Esta ciudad no tiene suelo sobre el que asentarse.	Esta cidade não tem terreno onde assentar.	To miasto nie ma terenu, na którym mogłoby stać.
+Fly over this map in 3D, keep views and film a flight	Flieg in 3D über diese Karte, merk dir Ansichten und film einen Flug	Survolez cette carte en 3D, gardez des vues et filmez un vol	Sobrevuela este mapa en 3D, guarda vistas y filma un vuelo	Sobrevoe este mapa em 3D, guarde vistas e filme um voo	Przeleć nad tą mapą w 3D, zapamiętaj widoki i nagraj lot
 Fly over the whole city in 3D, keep views and film a flight	Flieg in 3D über die ganze Stadt, merk dir Ansichten und film einen Flug	Survolez toute la ville en 3D, gardez des vues et filmez un vol	Sobrevuela toda la ciudad en 3D, guarda vistas y filma un vuelo	Sobrevoe toda a cidade em 3D, guarde vistas e filme um voo	Przeleć nad całym miastem w 3D, zapamiętaj widoki i nagraj lot
 Waiting for the 3D view's frames	Warte auf die Bilder der 3D-Ansicht	En attente des images de la vue 3D	Esperando los fotogramas de la vista 3D	À espera dos fotogramas da vista 3D	Oczekiwanie na klatki widoku 3D
 A flight needs two kept views.	Ein Flug braucht zwei gemerkte Ansichten.	Un vol demande deux vues gardées.	Un vuelo necesita dos vistas guardadas.	Um voo precisa de duas vistas guardadas.	Lot wymaga dwóch zapamiętanych widoków.
