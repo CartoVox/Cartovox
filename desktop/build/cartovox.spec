@@ -96,6 +96,17 @@ EXECUTABLE_ICON = (
     str(ICON) if ICON.exists() and (IS_MAC or IS_WINDOWS) else None
 )
 
+#: The backends ``savefig`` loads for the formats CartoVox writes: PNG through
+#: Agg, SVG (climographs, distance charts, pointcrawls) and PDF (atlases,
+#: booklets, printed sheets). The 1.0 Linux app failed drawing a place
+#: almanac with "No module named matplotlib.backends.backend_svg".
+#: tests/test_desktop_build.py holds this list to the formats the source saves.
+MATPLOTLIB_SAVE_BACKENDS = [
+    "matplotlib.backends.backend_agg",
+    "matplotlib.backends.backend_svg",
+    "matplotlib.backends.backend_pdf",
+]
+
 analysis = Analysis(
     [str(STAGE / "desktop" / "launcher.py")],
     pathex=[str(STAGE)],
@@ -129,8 +140,10 @@ analysis = Analysis(
     ] + PLATFORM_DATA,
     # The local server imports each route module on its first request
     # (studio_routes/registry.py), so the analysis cannot see them.
+    # Matplotlib picks a figure's backend by name from its file format when
+    # it is saved, so the analysis sees only Agg (see MATPLOTLIB_SAVE_BACKENDS).
     hiddenimports=(collect_submodules("world") + collect_submodules("studio_routes") + collect_submodules("pypdf") + collect_submodules("uharfbuzz") + collect_submodules("bidi")
-                   + PLATFORM_IMPORTS),
+                   + MATPLOTLIB_SAVE_BACKENDS + PLATFORM_IMPORTS),
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[str(DESKTOP / "build" / "frozen_startup.py")],

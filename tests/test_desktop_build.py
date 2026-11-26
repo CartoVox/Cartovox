@@ -1855,3 +1855,19 @@ def test_every_installer_opens_a_double_clicked_project_in_cartovox():
     launcher = (ROOT / "desktop" / "launcher.py").read_text(encoding="utf-8")
     assert "launch_files = project_paths(sys.argv[1:])" in launcher
     assert "app_menu.accept_opened_files(shell.open_paths)" in launcher
+
+
+def test_the_frozen_app_carries_every_matplotlib_backend_the_source_saves_with():
+    """savefig chooses its backend by name from the file format, so PyInstaller
+    sees only Agg; the 1.0 Linux app could not draw a place almanac (SVG)."""
+    import re
+    root = Path(__file__).resolve().parents[1]
+    spec = (root / "desktop" / "build" / "cartovox.spec").read_text(encoding="utf-8")
+    source = "\n".join(path.read_text(encoding="utf-8") for folder in ("world", "studio_routes")
+                       for path in (root / folder).rglob("*.py"))
+    formats = set(re.findall(r"format\s*=\s*[\"'](svg|pdf|ps|eps)[\"']", source))
+    formats |= {"pdf"} if "PdfPages" in source else set()
+    formats |= {"svg"} if re.search(r"fmt\s*==\s*[\"']svg[\"']|[\"']svg[\"']\s*:", source) else set()
+    assert {"svg", "pdf"} <= formats, formats
+    for name in formats | {"agg"}:
+        assert f'"matplotlib.backends.backend_{name}"' in spec, name
