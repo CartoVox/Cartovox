@@ -939,6 +939,26 @@ def _spread_means(crop, lat, lon, means: np.ndarray, block: np.ndarray,
     return field + np.append(shortfall(field), 0.0)[block]
 
 
+def less_cell_means(change: np.ndarray, window, crop) -> np.ndarray:
+    """``change`` on a tile's window less its mean over each of ``crop``'s
+    cells, taken back as a smooth field (:func:`_spread_means`), as
+    :func:`lay_on` takes back the change of the edits that do not keep
+    their footprint: the coarser cells already hold that mean, so a finer
+    map adds only the detail its own cells resolve."""
+    reached = window.reached
+    row, col = crop.cell_of(window.lat, window.lon)
+    blocks = crop.shape[0] * crop.shape[1]
+    block = np.where(reached, row * crop.shape[1] + col, blocks).ravel()
+    counts = np.bincount(block, minlength=blocks + 1).astype(float)
+    total = np.bincount(block, weights=np.asarray(change, dtype=np.float64).ravel(),
+                        minlength=blocks + 1)
+    mean = total / np.maximum(counts, 1.0)
+    mean[blocks] = 0.0
+    taken = _spread_means(crop, window.lat, window.lon, mean[:blocks].reshape(crop.shape),
+                          block, counts)
+    return np.where(reached, change - taken.reshape(np.shape(change)), 0.0)
+
+
 def keeps_footprint(operation: Mapping[str, Any]) -> bool:
     """Whether an edit is laid where it was painted (:func:`held_folds`)."""
     return operation.get("lay") == FOOTPRINT and not _moves_island(operation)

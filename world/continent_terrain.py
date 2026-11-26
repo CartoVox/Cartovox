@@ -1319,6 +1319,24 @@ def survey_power(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
                        boundary=boundary, edits=edits, subcell_relief=subcell_relief)
 
 
+def _lay_landforms(z: np.ndarray, window: TileWindow, crop: WorldCrop,
+                   landforms: Sequence[Mapping[str, Any]], land: np.ndarray,
+                   sea_level: float) -> np.ndarray:
+    """The tile's ground with the world's landforms laid on its ``land``
+    (world/landform_relief.py), less their mean over each coarser cell
+    (world/continent_sculpt.py ``less_cell_means``): the coarser map holds
+    each at its own detail."""
+    from .continent_sculpt import less_cell_means
+    from .landform_relief import relief
+    change = relief(landforms, window.lat, window.lon, z, window.cell_km, crop.radius_km,
+                    land=land & window.reached)
+    if change is None:
+        return z
+    shaped = z + np.where(land, less_cell_means(change, window, crop), 0.0)
+    # The land stays land: the mean taken back never sinks it to the sea.
+    return np.where(land, np.maximum(shaped, sea_level + SHORE_MARGIN_M), z)
+
+
 def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
                 scales: Mapping[str, float],
                 timings: Optional[Dict[str, float]] = None,
@@ -1329,7 +1347,8 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
                 drawing: Optional[Mapping[str, Any]] = None,
                 held_means: Optional[np.ndarray] = None,
                 crisp_edges: Optional[Mapping[str, Any]] = None,
-                subcell_relief: bool = False) -> Dict[str, Any]:
+                subcell_relief: bool = False,
+                landforms: Optional[Sequence[Mapping[str, Any]]] = None) -> Dict[str, Any]:
     """The finished ground of one tile's window: heights, land and the coast
     forms drawn on it. Pure: reads ``crop``, returns arrays.
 
@@ -1352,7 +1371,10 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
     and sea and the drawn heights are held on the tile, its fine detail
     kept. ``crisp_edges`` are the world's crisp island edges
     (world/crisp_coasts.py task_edges): near them the tile's coast is the
-    edge the author drew."""
+    edge the author drew. ``landforms`` are the world's tepuis, tower
+    karst, mesa country, inselbergs and badlands the tile's cells
+    resolve (world/landform_relief.py): their shapes are laid on the ground
+    after the erosion and the coast forms, before the means are put back."""
     from . import built_islands
     from .allocator import release_freed_blocks
     timings = {} if timings is None else timings
@@ -1636,6 +1658,20 @@ def tile_ground(window: TileWindow, crop: WorldCrop, cfg, *, seed: int,
         if shaped is not None:
             z = shaped.elevation
     lap("coast")
+
+    # -- the world's landforms, on the eroded ground ------------------------
+    # Laid after the erosion, so the erosion's routing, which reaches across
+    # the whole tile, wears the rest of it as before: the ground changes
+    # only round each landform.
+    if landforms:
+        # Inland of the coast, off a dry hollow and a stamped lake's bowl.
+        room = keep_land & ~held & (z > sea_level + SHORE_MARGIN_M)
+        if bowl is not None:
+            room &= ~bowl
+        if shaped is not None:
+            room &= ~shaped.water
+        z = _lay_landforms(z, window, crop, landforms, room, sea_level)
+        lap("landforms")
 
     settle_to = coarse_z + moved
     if whole is not None:

@@ -350,8 +350,11 @@ def world_inputs(world_dir: str, grid, scale_land: np.ndarray,
     from .continent_terrain import world_courses
     from .upsample import saved_river_reaches
     courses = world_courses(saved_river_reaches(world_dir, grid, as_lists=False), grid.h, grid.w)
+    # The tepuis, tower karst, mesas, inselbergs and badlands the world
+    # found, laid in the ground where a tile's cells resolve them.
+    from .landform_relief import world_sites
     return {"grid": grid, "fields": fields, "config": config, "water": water, "edits": marked,
-            "courses": courses,
+            "courses": courses, "landforms": world_sites(world_dir),
             "crisp_edges": task_edges(world_dir, fields["land"]),
             "ridge": {"scales": ridge.get("scales") or {},
                       "evidence_threshold": ridge.get("evidence_threshold"),
@@ -462,6 +465,13 @@ def _tasks(world_dir: str, number: int, cf, inputs, scales, mode: str,
         if mode == "build" and inputs.get("crisp_edges"):
             # A crisp island's edge is the tile's coast (world/crisp_coasts.py).
             out[-1]["crisp_edges"] = inputs["crisp_edges"]
+        if mode == "build" and inputs.get("landforms"):
+            # The world's landforms its cells resolve (world/landform_relief.py).
+            from .landform_relief import reaching as landforms_reaching
+            near = landforms_reaching(inputs["landforms"], frame, window.row0, window.row1,
+                                      window.col0, window.col1)
+            if near:
+                out[-1]["landforms"] = near
         if mode == "water" and edits:
             # The stamped lakes whose bowls the tile's ground holds hold
             # their water as well (world/craters.py ``kept_on``).
@@ -532,7 +542,8 @@ def run_tile(task: Mapping[str, Any]) -> Dict[str, Any]:
     ground = tile_ground(window, crop, cfg, seed=task["seed"], scales=task["scales"],
                          timings=timings, edits=task.get("edits"), drawing=task.get("drawing"),
                          crisp_edges=task.get("crisp_edges"),
-                         subcell_relief=task.get("subcell_relief", False))
+                         subcell_relief=task.get("subcell_relief", False),
+                         landforms=task.get("landforms"))
     clock = time.perf_counter()
     geology = tile_geology(window, crop, ground, seed=task["seed"], ridge_report=task["ridge"],
                            landform_thresholds=task["landform_thresholds"])

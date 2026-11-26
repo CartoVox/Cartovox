@@ -530,6 +530,13 @@ def _nested_tasks(world_dir: str, rid: str, level: str, steps: Sequence[rm.StepF
         if mode == "build" and inputs.get("crisp_edges"):
             # A crisp island's edge is the tile's coast (world/crisp_coasts.py).
             task["crisp_edges"] = inputs["crisp_edges"]
+        if mode == "build" and inputs.get("landforms"):
+            # The world's landforms this step's cells resolve
+            # (world/landform_relief.py).
+            from .landform_relief import reaching as landforms_reaching
+            near = landforms_reaching(inputs["landforms"], sf.frame, b[0], b[1], b[2], b[3])
+            if near:
+                task["landforms"] = near
         if mode == "water" and edits:
             # The stamped lakes whose bowls the ground holds hold their water.
             kept_lakes = [op for op in reaching(edits, sf.frame, b[0], b[1], b[2], b[3],
