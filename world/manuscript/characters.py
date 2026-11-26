@@ -1,7 +1,8 @@
 """Characters: author-made people pages in the Compendium vault.
 
 ``codex/characters/<Name>.md`` opens with a small front-matter block (name,
-aliases, pronouns, home, realm, culture, faith, tongue, born, role) and then
+aliases, pronouns, home, realm, culture, faith, tongue, born, birthplace, role)
+and then
 ordinary Markdown; house, parents (two at most), spouses and died make the
 character's family tree. The gazetteer indexes these pages as the ``characters``
 kind, so a character is a mention the editor recognises, a dossier the
@@ -22,8 +23,9 @@ from .storage import _atomic_write_text, _inside, _read_text, clean_title
 CHARACTERS_DIR = os.path.join("codex", "characters")
 #: house, parents, spouses and died make family trees (world/family.py).
 #: faith is one of the world's faiths by name, or the author's own words.
-FIELDS = ("aliases", "pronouns", "home", "realm", "culture", "faith", "tongue", "born", "role",
-          "house", "parents", "spouses", "died")
+#: birthplace is a place by name, like home; the natal sky is drawn there.
+FIELDS = ("aliases", "pronouns", "home", "realm", "culture", "faith", "tongue", "born", "birthplace",
+          "role", "house", "parents", "spouses", "died")
 MAX_FIELD_CHARS = 200
 MAX_SUMMARY_CHARS = 4_000
 _FRONT_RE = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*\n?", re.S)

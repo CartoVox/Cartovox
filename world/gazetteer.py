@@ -6148,6 +6148,17 @@ def _character_dossier(world: _World, fid: str) -> Dict[str, Any]:
                                "kind_label": _said(home_entry.get("kind_label"))}]
     elif fields.get("home"):
         facts.append(_fact(Text("Home"), fields["home"], "authored"))
+    # A birthplace names a place like home does, and opens its dossier when
+    # the world has a place by that name.
+    if fields.get("birthplace"):
+        wanted = str(fields["birthplace"]).strip()
+        birth_entry = next((row for row in build_gazetteer_index(world.dir)["entries"]
+                            if row["id"] == wanted or row["name"].casefold() == wanted.casefold()), None)
+        facts.append(_fact(Text("Birthplace"), birth_entry["name"] if birth_entry else wanted, "authored"))
+        if birth_entry and (not home_entry or birth_entry["id"] != home_entry["id"]):
+            dossier.setdefault("related", []).append({
+                "id": birth_entry["id"], "name": birth_entry["name"], "kind": birth_entry["kind"],
+                "kind_label": _said(birth_entry.get("kind_label")), "relation": Text("birthplace")})
     if related_faith:
         dossier.setdefault("related", []).append(related_faith)
     dossier["sections"].append(_section("person", Text("The person"), facts))

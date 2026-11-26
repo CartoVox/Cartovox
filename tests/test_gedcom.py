@@ -10,7 +10,8 @@ def family(tmp_path):
     folder = str(tmp_path)
     create_character(folder, "Aldric Vane", {"house": "Vane", "pronouns": "he/him", "born": "312 of the Crown",
                                              "spouses": "Mira Vane"})
-    create_character(folder, "Mira Vane", {"house": "Vane", "pronouns": "she/her", "born": "315"})
+    create_character(folder, "Mira Vane", {"house": "Vane", "pronouns": "she/her", "born": "315",
+                                           "birthplace": "Harrowgate"})
     create_character(folder, "Tamsin Vane", {"parents": "Aldric Vane, Mira Vane", "died": "360"})
     create_character(folder, "Odo", {"parents": "Tamsin Vane, Garrow the Smith"})
     return folder
@@ -30,6 +31,9 @@ def test_a_family_exports_as_gedcom_with_houses_dates_and_families(tmp_path):
     parents_of_tamsin = next(f for f in fams.values() if len(f["children"]) == 1
                              and people[f["children"][0]]["given"] == "Tamsin")
     assert {people[p]["given"] for p in parents_of_tamsin["partners"]} == {"Aldric", "Mira"}
+    # A birthplace travels as the birth's place.
+    assert "2 PLAC Harrowgate" in text
+    assert next(p for p in people.values() if p["given"] == "Mira")["birthplace"] == "Harrowgate"
 
 
 def test_import_makes_missing_pages_and_fills_only_empty_fields(tmp_path):
@@ -49,6 +53,7 @@ def test_import_makes_missing_pages_and_fills_only_empty_fields(tmp_path):
     assert pages["Mira Vane"]["pronouns"] == "she/her"
     assert pages["Tamsin Vane"]["parents"] == "Aldric Vane, Mira Vane"
     assert pages["Aldric Vane"]["born"] == "312 of the Crown"
+    assert pages["Mira Vane"]["birthplace"] == "Harrowgate"
     # A second import has nothing left to do.
     again = gedcom.plan(str(other), source)
     assert not again["create"] and not again["update"]

@@ -22,7 +22,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 MAX_LINE = 240
 MAX_IMPORT_BYTES = 4_000_000
 MAX_IMPORT_PEOPLE = 400
-FILLABLE = ("house", "parents", "spouses", "born", "died", "pronouns")
+FILLABLE = ("house", "parents", "spouses", "born", "birthplace", "died", "pronouns")
 _YEAR = re.compile(r"^\d{1,4}( BC)?$")
 _LINE = re.compile(r"^\s*(\d+)\s+(?:(@[^@]+@)\s+)?(\S+)(?:\s(.*))?$")
 
@@ -115,9 +115,14 @@ def export(world_dir: str, world_name: str = "") -> str:
         if house:
             lines.append(f"2 SURN {house}")
         lines.append(f"1 SEX {_sex(fields.get(key, {}).get('pronouns'))}")
-        for tag, field in (("BIRT", "born"), ("DEAT", "died")):
-            if person.get(field):
-                lines += [f"1 {tag}", f"2 DATE {_date(person[field])}"]
+        if person.get("born") or person.get("birthplace"):
+            lines.append("1 BIRT")
+            if person.get("born"):
+                lines.append(f"2 DATE {_date(person['born'])}")
+            if person.get("birthplace"):
+                lines += _value_lines(2, "PLAC", person["birthplace"])
+        if person.get("died"):
+            lines += ["1 DEAT", f"2 DATE {_date(person['died'])}"]
         if person.get("page"):
             lines += _value_lines(1, "NOTE", f"Character page {paths.get(key) or key}")
         else:
@@ -157,7 +162,8 @@ def parse(text: str) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Dict[str, Any
             event = ""
             if tag == "INDI" and ref:
                 record = people.setdefault(ref, {"name": "", "given": "", "surname": "", "sex": "",
-                                                 "born": "", "died": "", "fams": [], "famc": []})
+                                                 "born": "", "birthplace": "", "died": "", "fams": [],
+                                                 "famc": []})
             elif tag == "FAM" and ref:
                 record = fams.setdefault(ref, {"partners": [], "children": []})
             else:
@@ -180,6 +186,8 @@ def parse(text: str) -> Tuple[Dict[str, Dict[str, Any]], Dict[str, Dict[str, Any
                     record["famc"].append(value.strip())
             elif level == 2 and tag == "DATE" and event in ("BIRT", "DEAT"):
                 record["born" if event == "BIRT" else "died"] = _undate(value)
+            elif level == 2 and tag == "PLAC" and event == "BIRT":
+                record["birthplace"] = value.strip()
             elif level == 2 and tag == "GIVN":
                 record["given"] = value.strip()
         elif level == 1:
@@ -212,7 +220,8 @@ def plan(world_dir: str, text: str) -> Dict[str, Any]:
         spouses = [names[p] for fam in person["fams"] for p in (fams.get(fam) or {}).get("partners", [])
                    if p in names and p != ref]
         wanted = {"house": person["surname"], "parents": ", ".join(dict.fromkeys(parents[:2])),
-                  "spouses": ", ".join(dict.fromkeys(spouses)), "born": person["born"], "died": person["died"],
+                  "spouses": ", ".join(dict.fromkeys(spouses)), "born": person["born"], "birthplace": person.get("birthplace", ""),
+                  "died": person["died"],
                   "pronouns": {"M": "he/him", "F": "she/her"}.get(person["sex"], "")}
         wanted = {key: value for key, value in wanted.items() if value}
         if not names[ref].strip():

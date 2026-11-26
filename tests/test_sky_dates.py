@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -161,6 +162,17 @@ def test_the_natal_sky_places_the_sun_by_the_horizon_it_stands_above(world):
         sd.natal(world, "Nobody")
     with pytest.raises(KeyError):
         sd.natal(world, "Ghost")
+
+
+def test_the_natal_sky_is_drawn_at_the_birthplace_before_the_home(world):
+    pages = os.path.join(world, "codex", "characters")
+    with open(os.path.join(pages, "Sel.md"), "w", encoding="utf-8") as handle:
+        handle.write("---\nname: Sel\nborn: Year 30\nhome: Orenedor\nbirthplace: Celebion\n---\n# Sel\n")
+    assert sd.natal(world, "Sel")["place"]["name"] == "Celebion"
+    # A birthplace the world has no place for falls back to the home.
+    with open(os.path.join(pages, "Sel.md"), "w", encoding="utf-8") as handle:
+        handle.write("---\nname: Sel\nborn: Year 30\nhome: Orenedor\nbirthplace: Nowhere\n---\n# Sel\n")
+    assert sd.natal(world, "Sel")["place"]["name"] == "Orenedor"
 
 
 def test_the_wheel_draws_as_svg_and_pdf(world):

@@ -32208,7 +32208,6 @@ Off silences everything CartoVox plays: the title screen, the tabletop's ambienc
 Close Dates and skies	Daten und Himmel schließen	Fermer Dates et ciels	Cerrar Fechas y cielos	Fechar Datas e céus	Zamknij Daty i niebo
 from the page	von der Seite	selon la page	de la página	da página	ze strony
 Birthplace	Geburtsort	Lieu de naissance	Lugar de nacimiento	Local de nascimento	Miejsce urodzenia
-their home	ihr Zuhause	son foyer	su hogar	a sua casa	jego dom
 Use the page	Seite verwenden	Utiliser la page	Usar la página	Usar a página	Użyj strony
 Natal wheel (SVG)	Geburtsrad (SVG)	Roue natale (SVG)	Rueda natal (SVG)	Roda natal (SVG)	Koło urodzeniowe (SVG)
 Natal wheel (PDF)	Geburtsrad (PDF)	Roue natale (PDF)	Rueda natal (PDF)	Roda natal (PDF)	Koło urodzeniowe (PDF)
@@ -32320,3 +32319,5 @@ Open or generate a committed world before printing props from it.	Öffne oder er
 A wanted poster or a warrant for this character, printed from the world	Ein Steckbrief oder Haftbefehl für diese Figur, aus der Welt gedruckt	Un avis de recherche ou un mandat contre ce personnage, imprimé depuis le monde	Un cartel de se busca o una orden contra este personaje, impreso desde el mundo	Um cartaz de procurado ou um mandado contra esta personagem, impresso a partir do mundo	List gończy lub nakaz dla tej postaci, drukowany ze świata
 A broadsheet, charter or GM screen for this town, printed from the world	Ein Stadtblatt, eine Urkunde oder ein Spielleiterschirm für diese Stadt, aus der Welt gedruckt	Une gazette, une charte ou un écran du MJ pour cette ville, imprimé depuis le monde	Una gaceta, una carta o una pantalla del DJ para esta ciudad, impresa desde el mundo	Uma gazeta, uma carta ou um ecrã do mestre para esta cidade, impresso a partir do mundo	Gazeta, przywilej lub zasłona MG dla tego miasta, drukowane ze świata
 Make a prop	Ein Requisit machen	Créer un accessoire	Crear atrezo	Criar um adereço	Utwórz rekwizyt
+birthplace	Geburtsort	lieu de naissance	lugar de nacimiento	local de nascimento	miejsce urodzenia
+Give {name} a birthplace or a home on their page, or choose a birthplace here.	Gib {name} auf der Seite einen Geburtsort oder ein Zuhause, oder wähle hier einen Geburtsort.	Donnez à {name} un lieu de naissance ou un foyer sur sa page, ou choisissez ici un lieu de naissance.	Da a {name} un lugar de nacimiento o un hogar en su página, o elige aquí un lugar de nacimiento.	Dê a {name} um local de nascimento ou uma casa na sua página, ou escolha aqui um local de nascimento.	Podaj miejsce urodzenia albo dom na stronie postaci {name} albo wybierz tutaj miejsce urodzenia.

@@ -607,9 +607,11 @@ def natal(world_dir: str, character: Any, *, calendar: Any = None, year: Any = N
             raise ValueError(Text("Give {name} a Born date on their page, or choose one here.", name=person["name"]))
         if not born["exact"]:
             notes.append(Text("The page gives only the year, so the sky is drawn for its first day."))
-    where = _place(world_dir, place) or _place(world_dir, fields.get("home"))
+    where = (_place(world_dir, place) or _place(world_dir, fields.get("birthplace"))
+             or _place(world_dir, fields.get("home")))
     if where is None:
-        raise ValueError(Text("Give {name} a home on their page, or choose a birthplace here.", name=person["name"]))
+        raise ValueError(Text("Give {name} a birthplace or a home on their page, or choose a birthplace here.",
+                              name=person["name"]))
     day_hours = float(world_cal["day"]["hours"])
     if str(hour if hour is not None else "").strip():
         try:

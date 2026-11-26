@@ -29,7 +29,7 @@ def graph(characters: Iterable[Mapping[str, Any]]) -> Dict[str, Any]:
         fields = row.get("fields") or {}
         people[row["id"]] = {"id": row["id"], "name": row["name"], "page": True,
                              "house": fields.get("house") or "", "born": fields.get("born") or "",
-                             "died": fields.get("died") or ""}
+                             "birthplace": fields.get("birthplace") or "", "died": fields.get("died") or ""}
         for name in [row["name"], row["id"], *(row.get("aliases") or [])]:
             lookup.setdefault(str(name).casefold(), row["id"])
 
