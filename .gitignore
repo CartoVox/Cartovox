@@ -599,3 +599,4 @@ assets/example-world/
 !/docs/scientific-evidence/geo-variety-landforms-2026-11-25/README.md
 !/docs/scientific-evidence/landform-relief-2026-11-25/README.md
 !/docs/scientific-evidence/tile-canyons-stamps-2026-11-25/README.md
+!tests/fixtures/wonderdraft_pack/**/*.png
