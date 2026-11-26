@@ -57,12 +57,21 @@ def test_beta_docx_roundtrip_and_full_wrap_cover_builder(atlas_page, tmp_path):
       });
     }""", wid)
 
-    # On compact layout, open the binder drawer if the chapter actions are folded.
+    # Beta-reader DOCX is in the Book group's Manage menu, beside the imports
+    # (UI audit 2.6), and waits for a book: read the seeded one in. On
+    # compact layout the binder drawer holds that group.
+    atlas_page.reload()
+    atlas_page.open_workspace("write", "manuscript")
+    page.wait_for_function("document.getElementById('tab-manuscript').dataset.writeState"
+                           " && !['no-world', 'no-book'].includes(document.getElementById('tab-manuscript').dataset.writeState)")
     beta_btn = page.locator("#btn-beta-docx-roundtrip")
     if not beta_btn.is_visible():
         toggle = page.locator("#manuscript-binder-toggle, [data-manuscript-drawer='binder']").first
         if toggle.count() and toggle.is_visible():
             toggle.click()
+    manage = page.locator("#write-rail-book-menu")
+    if manage.count() and not beta_btn.is_visible():
+        manage.locator(":scope > summary").click()
 
     # 1. Beta-reader DOCX round trip dialog: export .docx and import returned .docx with tracked changes.
     beta_btn.click()
@@ -81,8 +90,13 @@ def test_beta_docx_roundtrip_and_full_wrap_cover_builder(atlas_page, tmp_path):
     page.locator("#beta-docx-close").click()
     expect(beta_dialog).not_to_be_visible()
 
-    # 2. Full-wrap cover builder dialog: spine calculation, CMYK notice, and 300 DPI PDF export.
-    page.locator("#btn-open-cover-builder").click()
+    # 2. Full-wrap cover builder dialog, from Style's Cover design (UI audit 2.6):
+    # spine calculation, CMYK notice, and 300 DPI PDF export.
+    cover_btn = page.locator("#btn-open-cover-builder")
+    if not cover_btn.is_visible():
+        page.locator('#manuscript-side-tabs [data-side-tab="style"]').click()
+    cover_btn.scroll_into_view_if_needed()
+    cover_btn.click()
     cover_dialog = page.locator("#cover-builder-dialog")
     expect(cover_dialog).to_be_visible()
     expect(page.locator("#cover-cmyk-notice")).to_contain_text("True CMYK", timeout=15_000)

@@ -8375,6 +8375,8 @@
               <button type="button" id="manuscript-import-scrivener" class="btn btn-ghost btn-sm"
                       title="Choose the .scriv folder" data-i18n="Import Scrivener" data-i18n-attrs="title">Import Scrivener</button>
               <input id="manuscript-import-folder" type="file" hidden webkitdirectory multiple>
+              <!-- A chapter out to beta readers and their tracked changes back: a book's exchange, beside its imports. -->
+              <button type="button" id="btn-beta-docx-roundtrip" class="btn btn-ghost btn-sm" title="Send a chapter to beta readers as Word, then bring back their tracked changes and comments" data-i18n="Beta-reader DOCX" data-i18n-attrs="title">Beta-reader DOCX</button>
               <button type="button" id="manuscript-rename-book" class="btn btn-ghost btn-sm" data-i18n="Rename">Rename</button>
               <button type="button" id="manuscript-delete-book" class="btn btn-danger btn-sm" data-i18n="Trash book">Trash book</button>
             </div>
@@ -8410,8 +8412,6 @@
               <button type="button" id="manuscript-new-chapter" class="btn btn-ghost btn-block" data-i18n="＋ Add chapter">＋ Add chapter</button>
               <button type="button" id="manuscript-import-writing" class="btn btn-ghost btn-block"
  data-i18n="Import chapter">Import chapter</button>
-              <button type="button" id="btn-beta-docx-roundtrip" class="btn btn-ghost btn-block" data-i18n="Beta-reader DOCX">Beta-reader DOCX</button>
-              <button type="button" id="btn-open-cover-builder" class="btn btn-ghost btn-block" data-i18n="Full-wrap cover builder">Full-wrap cover builder</button>
             </div>
           </aside>
 
@@ -9043,6 +9043,8 @@
                       <legend data-i18n="Cover design">Cover design</legend>
                       <label class="manuscript-side-check" data-i18n="Include a cover page"><input type="checkbox" data-style-key="cover_enabled"> Include a cover page</label>
                       <div id="manuscript-cover-preview" aria-label="Cover preview" data-i18n-attrs="aria-label"></div>
+                      <!-- The printed book's whole cover, front, spine and back, beside the cover page's design. -->
+                      <button type="button" id="btn-open-cover-builder" class="btn btn-ghost btn-sm" title="Front, spine and back for a printed book, sized to its printer and page count" data-i18n="Full-wrap cover builder" data-i18n-attrs="title">Full-wrap cover builder</button>
                       <label><span data-i18n="Cover title">Cover title</span><input data-style-key="cover_title" maxlength="200" placeholder="Use the book name" data-i18n-attrs="placeholder"></label>
                       <label><span data-i18n="Cover map or illustration">Cover map or illustration</span><select id="manuscript-cover-map" data-style-key="cover_image"><option value="" data-i18n="No image">No image</option></select></label>
                       <label><span data-i18n="Image fit">Image fit</span><select data-style-key="cover_fit"><option value="cover" data-i18n="Fill cover (crop edges)">Fill cover (crop edges)</option><option value="contain" data-i18n="Show entire map">Show entire map</option></select></label>

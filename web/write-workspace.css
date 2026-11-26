@@ -670,6 +670,11 @@ body.write-workspace-ready {
 :where(body.write-workspace-ready) #tab-manuscript .write-rail-book.is-open-row {
   grid-template-columns: minmax(0, 1fr);
 }
+/* With no book open, the row is the ways into one; a chapter for beta
+   readers waits until there is a book to send. */
+:where(body.write-workspace-ready) #tab-manuscript .write-rail-book.is-open-row #btn-beta-docx-roundtrip {
+  display: none;
+}
 }
 
 
