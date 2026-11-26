@@ -87,6 +87,10 @@ CATEGORIES = (
      "default": False, "geometry": "point"},
     {"id": "coastal_landforms", "label": "Coastal landforms", "colour": "#6fb7c9",
      "default": False, "geometry": "point"},
+    # The ways down into the Underworld (world/underworld.py): cenotes,
+    # sinkholes, cave mouths, lava tubes, caldera vents and mine shafts.
+    {"id": "underworld_portals", "label": "Underworld portals", "colour": "#b48ee0",
+     "default": False, "geometry": "point"},
     # Proposed from the roads, rivers, ports and passes (world/route_sites.py):
     # waystations, bridges, fords, ferries, lighthouses and watchtowers.
     {"id": "route_sites", "label": "Roadside sites", "colour": "#cfa772",
@@ -232,6 +236,8 @@ def _icon(category: str, properties: Mapping[str, Any]) -> str:
         return "dungeon"
     if category == "coastal_landforms":
         return "coast"
+    if category == "underworld_portals":
+        return "dungeon"
     if any(word in kind for word in ("fort", "citadel", "castle", "keep")):
         return "fortress"
     if any(word in kind for word in ("ruin", "lost", "abandoned")):
@@ -835,6 +841,31 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
             properties={"kind": f"{site.get('kind_label')}{state}"},
             lore={"summary": site.get("reason"), "canon_status": "generated"})
         row["gazetteer_id"] = f"{GAZETTEER_KIND[site['family']]}:{site['id']}"
+        features.append(row)
+
+    # The portals down into the Underworld, each opening its page: a
+    # surface geosite's own, or the mine shaft's.
+    try:
+        from world.underworld import world_underworld
+        underworld_records, _grids = world_underworld(world_dir)
+    except (OSError, ValueError, KeyError, TypeError):
+        underworld_records = {}
+    portal_family = {"cenote": "caves", "sinkhole": "caves", "cave_mouth": "caves", "lava_tube": "caves",
+                     "caldera_vent": "volcanoes"}
+    caverns = {row["id"]: row for row in underworld_records.get("caverns") or []}
+    for portal in underworld_records.get("portals") or []:
+        if not portal.get("name"):
+            continue
+        below = caverns.get(portal.get("leads_to")) or {}
+        row = _feature(
+            f"underworld_{portal['id']}", str(portal["name"]), "underworld_portals",
+            float(portal["lat"]), float(portal["lon"]), source="underworld",
+            properties={"kind": portal.get("kind_label")},
+            lore={"summary": (f"A way down to {below['name']}." if below.get("name")
+                              else "A way down into the Underworld."),
+                  "canon_status": "generated"})
+        row["gazetteer_id"] = (f"{portal_family[portal['kind']]}:{portal['source_id']}"
+                               if portal.get("source") == "geosite" else f"underworld:{portal['id']}")
         features.append(row)
 
     from .lore_import import mapped_pages

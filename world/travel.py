@@ -28,6 +28,7 @@ from .manifest import read_json
 from .resources import RESOURCE_NAMES
 from .route_kinds import RAIL_KINDS, RAIL_SPEED_KM_DAY
 from .travel_geometry import travel_grid_for, travel_router
+from .underworld import PORTAL_REACH_KM
 from .ui_text import Joined, Text, messages
 from world.travel_ground import (
     SAILING_FACTOR_BOUNDS,
@@ -72,7 +73,7 @@ ROUTING_MODEL = 2
 
 
 def _door_to_door(grid, approaches, ground_router, going, *,
-                  profile, names, sea, **layers) -> Dict[str, Any]:
+                  profile, names, sea, passage=("sea", "ship"), **layers) -> Dict[str, Any]:
     """A sea journey from town to town: overland to the quay, the water
     passage, and overland from the far quay.
 
@@ -113,7 +114,7 @@ def _door_to_door(grid, approaches, ground_router, going, *,
                           "coordinates": _display_coordinates(grid, full)}}
 
     legs = [overland(approaches[0], True),
-            {"kind": "sea", "mode": "ship", "mode_label": MODES["ship"]["label"],
+            {"kind": passage[0], "mode": passage[1], "mode_label": MODES[passage[1]]["label"],
              "distance_km": sea[0], "travel_days": sea[1]},
             overland(approaches[1], False)]
     legs = [leg for leg in legs if leg]
@@ -182,6 +183,9 @@ def _saved_ground(world_dir: str, data_path: str) -> SimpleNamespace:
     # A flat world's journeys are costed on its sheet (travel_geometry.py).
     grid = ground.grid = travel_grid_for(config, w, h, radius)
     ground.road_code, ground.rail_code = _route_layers(world_dir, h, w)
+    # The Underworld's passages are read from the world when a journey
+    # goes through them (mode_surface).
+    ground.world_dir = world_dir
     elevation = ground.elevation
     gy = np.gradient(elevation, axis=0)
     gx = (np.roll(elevation, -1, axis=1) - np.roll(elevation, 1, axis=1)) / 2
@@ -310,6 +314,13 @@ def mode_surface(ground: SimpleNamespace, mode: str) -> Dict[str, Any]:
         zeros = np.zeros_like(cell_cost)
         result["planes"] = (np.asarray(ground.season_wind_u, dtype=np.float64),
                             np.asarray(ground.season_wind_v, dtype=np.float64), zeros, zeros)
+    elif mode == "underworld":
+        # Only the tunnels, halls, seas and rivers under the world; the walk
+        # to and from the portals is the journey's (solve_travel_route).
+        from .underworld import travel_surface
+        below = travel_surface(ground.world_dir, land.shape)
+        passable, cell_cost = below["passable"], below["cost"]
+        result["portal"] = below["portal"]
     elif mode == "riverboat":
         # On navigable water at the boat's pace, the current with it or
         # against it; anywhere else on land the boat is carried.
@@ -495,7 +506,8 @@ class RoutingContext:
     def cost(self, season: str, mode: str, profile: str, when=None) -> np.ndarray:
         ground = self.ground(season, when)
         return self._keep(("cost", season, mode, profile, when), lambda: _profile_cost(
-            self.surface(season, mode, when)["cost"], profile, mode=mode, roads=ground.roads,
+            self.surface(season, mode, when)["cost"], profile, mode=mode,
+            roads=ground.roads if mode != "underworld" else np.zeros_like(ground.roads),
             fantasy=ground.fantasy, temperature=ground.temperature, boundary=self.boundary(season, when),
             suitability=ground.suitability, resources=ground.resources, slope=ground.slope))
 
@@ -618,7 +630,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     def endpoint(place):
         row = int(np.clip(int(place["row"]) // factor, 0, h - 1))
         col = int(int(place["col"]) // factor) % w
-        if mode != "ship" and not passable[row, col]:
+        if mode not in ("ship", "underworld") and not passable[row, col]:
             raise ValueError("The selected settlement endpoint has no passable ground in this travel mode")
         return row, col
 
@@ -659,9 +671,35 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
             coast_distance = nearest_mask_distance_km(land, radius, max_distance_km=coastal_reach)
         # This is a geographic coastal zone, not a visibility/shelter claim.
         land_share = np.isfinite(coast_distance)
+    if mode == "underworld":
+        # Overland to a portal, down through the passages, up another portal
+        # and overland again: the portals of one connected underworld.
+        ground_router = travel_router(grid, land & ~lakes, radius)
+        portal_labels = np.where(surface["portal"], router.labels, 0)
+
+        def portals(cell):
+            if surface["portal"][cell]:
+                return {int(router.labels[cell]): (0., [cell])}
+            if not ground_router.mask[cell]:
+                return {}
+            return ground_router.shore_access(cell, portal_labels, PORTAL_REACH_KM)
+        first, last = portals(start), portals(goal)
+        shared = first.keys() & last.keys()
+        if not shared:
+            raise ValueError("No Underworld passage joins portals within reach of both places")
+        network = min(shared, key=lambda key: (first[key][0] + last[key][0], key))
+        for place, access in ((start_place, first[network]), (end_place, last[network])):
+            endpoint_access.append({"id": place["id"], "name": place["name"],
+                "distance_km": round(access[0], 1), "included_in_travel_days": False,
+                "route": {"type": "LineString", "coordinates": _display_coordinates(grid, access[1])}})
+        approaches = first[network], last[network]
+        start, goal = first[network][1][-1], last[network][1][-1]
+        if start == goal:
+            raise ValueError("Both places reach the Underworld by the same portal; walk instead")
     boundary = run.boundary(season, when) if run else _realm_boundary_mask(realm, land)
     selected_cost = (run.cost(season, mode, profile, when) if run else _profile_cost(
-        cell_cost, profile, mode=mode, roads=roads, fantasy=fantasy,
+        cell_cost, profile, mode=mode, roads=roads if mode != "underworld" else np.zeros_like(roads),
+        fantasy=fantasy,
         temperature=temperature, boundary=boundary,
         suitability=suitability, resources=resources, slope=slope))
     path, routing_score = _astar(
@@ -782,9 +820,11 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
                     "border_crossings": int(sum(a != b for a, b in zip(crossed, crossed[1:]))),
                     "history": leg["history"]})
     flying = is_flying(mode)
+    below = mode == "underworld"
     # Roads, fords and the ground underfoot are a walker's and a rider's;
-    # a flyer passes over them and a boat keeps to the water.
-    grounded = mode not in {"ship", "riverboat"} and not flying
+    # a flyer passes over them, a boat keeps to the water and a party in
+    # the Underworld walks under them.
+    grounded = mode not in {"ship", "riverboat", "underworld"} and not flying
     door_to_door = None
     if approaches and not brief:
         door_to_door = _door_to_door(
@@ -793,7 +833,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
             temperature=temperature, boundary=boundary, suitability=suitability,
             resources=resources, slope=slope,
             names=(start_place["name"], end_place["name"]),
-            sea=(round(distance_km, 1), round(days, 1)))
+            sea=(round(distance_km, 1), round(days, 1)),
+            passage=("underworld", "underworld") if below else ("sea", "ship"))
     weights = _cell_distance_weights(grid, path)
     total_weight = float(weights.sum()) or 1.
     def weighted_share(values, cell_weights=weights):
@@ -838,6 +879,11 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         hazards.append({"label": "portages, the boat carried", "share": water_way["portage_share"]})
     if flying:
         hazards.extend(_flight_hazards(grid, path, elevation, temperature, fantasy, mode))
+    underworld_way = None
+    if below:
+        from .underworld import journey_reading
+        underworld_way = journey_reading(world_dir, path, land.shape, weights)
+        hazards.extend(underworld_way["hazards"])
     # Named hazards are prose, so they stay keyed by name — but a vocabulary
     # without mangroves simply has no mangrove hazard rather than a KeyError.
     for key, label in () if not grounded else (("alpine", "high mountain ground"),
@@ -861,7 +907,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     # A flyer reads the ground beneath as the sea's face over water.
     beneath = np.maximum(elevation, 0.) if flying else elevation
     elevation_profile = (_elevation_profile(grid, path, beneath)
-                         if mode != "ship" and not brief else None)
+                         if mode not in ("ship", "underworld") and not brief else None)
     current_effect = (None if brief else
                       _current_advantage(path, current_u, current_v, mode, w, grid=grid, cell_cost=cell_cost))
     wind_effect = (None if brief else
@@ -944,7 +990,7 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
     }
 
     coordinates = _display_coordinates(grid, path)
-    journal = [] if brief else _journal(
+    journal = [] if brief or below else _journal(
         path, grid, mode=mode, days=days, biome=biome, elevation=beneath,
         rivers=rivers if grounded else np.zeros_like(rivers),
         realm=realm, roads=roads if grounded else np.zeros_like(roads), runoff=runoff, land=land,
@@ -956,7 +1002,9 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         edge_days=edge_days,
         coastal_zone=land_share if mode == "ship" else None, fantasy=fantasy)
     primary_cells = set(path)
-    other_profiles = PROFILES if alternatives and not brief else ()
+    # Under the world the objectives differ only by its roads and borders,
+    # which are the surface's: one route.
+    other_profiles = PROFILES if alternatives and not brief and not below else ()
     alternatives = []
     for alternate_profile in other_profiles:
         if alternate_profile == profile:
@@ -1036,6 +1084,9 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "flight": ({"ceiling_m": MODES[mode]["ceiling_m"], "hours_aloft": MODES[mode]["hours_aloft"]}
                    if flying else None),
         "water_way": water_way,
+        # The caverns, seas and portals an Underworld journey passes, and
+        # its biomes by share (world/underworld.py).
+        "underworld": underworld_way,
         "rail_share": (round(weighted_share([rails[cell] for cell in path]), 3)
                        if mode == "rail" else None),
         "hazards": hazards,
@@ -1045,8 +1096,8 @@ def solve_travel_route(world_dir: str, start_id: str, end_id: str,
         "wind_advantage": wind_effect,
         "nautical": nautical,
         "supplies": supplies,
-        "border_legs": border_legs if mode != "ship" else [],
-        "tolls": tolls if mode != "ship" and not flying and not temporal else None,
+        "border_legs": border_legs if mode not in ("ship", "underworld") else [],
+        "tolls": tolls if mode not in ("ship", "underworld") and not flying and not temporal else None,
         "market_opportunities": market_opportunities[:6] if not temporal else [],
         "market_stops": market_stops[:10] if not temporal else [],
         "journal": journal,

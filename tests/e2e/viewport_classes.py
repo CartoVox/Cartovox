@@ -651,6 +651,7 @@ LOGIC = frozenset({
     "test_treasure_map_flow.py",
     "test_typed_lore_import_flow.py",
     "test_ui_font_subsets_flow.py",
+    "test_underworld_flow.py",
     "test_untried_tools_flow.py",
     "test_v082_flow.py",
     "test_v11_observatory_ui_flow.py",

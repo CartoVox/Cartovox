@@ -125,6 +125,18 @@ def _render(data_path: str, view_id: str, variant_key: str,
             output = BytesIO()
             image.save(output, format="PNG", compress_level=4)
             return output.getvalue()
+        if view_id == "underworld":
+            # Its own dark style, not a tint over the relief
+            # (world/underworld_maps.py).
+            from .underworld_maps import paint as paint_underworld
+            image = paint_underworld(world_dir, render_data, selected, scale, frame=frame,
+                                     labels=label_enabled, tunnels=tracks_enabled,
+                                     rivers=river_enabled, graticule=graticule_enabled)
+            if sheet and "flat_inside" in data:
+                _mask_flat_sheet(image, data["flat_inside"])
+            output = BytesIO()
+            image.save(output, format="PNG", compress_level=4)
+            return output.getvalue()
         rgb, shade = _neutral_geography(grid, elevation, land, spec["map_style"],
                                         spec.get("shallows", "glow"))
         # A channel class map at 2x and beyond draws its classes along the

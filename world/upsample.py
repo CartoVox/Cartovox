@@ -135,6 +135,14 @@ SCALED_VIEW_REGISTRY = MappingProxyType({
         "dynamic_filter": True, "computed": "landmark_sites", "recipe_version": 3,
         "cache_dependencies": GEOSITE_DEPENDENCIES,
     },
+    # The subterranean layer read from the surface (world/underworld.py),
+    # drawn in its own dark style by world/underworld_maps.py.
+    "underworld": {
+        "output": "__scaled_underworld.png", "renderer": "dynamic",
+        "required_fields": ("elevation", "land"), "primary_field": "underworld_biome",
+        "dynamic_filter": True, "computed": "underworld", "recipe_version": 1,
+        "cache_dependencies": GEOSITE_DEPENDENCIES + ("aquifers.json", "transport_source.json"),
+    },
     "relief": {
         "output": "01_relief.png", "renderer": "relief",
         "required_fields": ("elevation", "land"),

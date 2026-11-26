@@ -70,7 +70,8 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
     if computed in {"koppen", "sea_ice", "marine_zones", "fisheries",
                     "vegetation_types", "biodiversity", "uv_exposure",
                     "languages", "faiths", "hazard",
-                    "volcanoes", "coastal_landforms", "landmark_sites", "lithology"}:
+                    "volcanoes", "coastal_landforms", "landmark_sites", "lithology",
+                    "underworld"}:
         # Threshold categories are classified once on the native simulation
         # grid, then enlarged with nearest-neighbour semantics. This prevents
         # a high-density redraw from changing the scientific class boundary.
@@ -346,6 +347,12 @@ def _resampled_fields(data: np.lib.npyio.NpzFile, view_id: str,
                 fields[f"language_weight_{row['value']}"] = np.clip(
                     upsample_scientific(np.asarray(weight, dtype=float), scale),
                     0.0, 1.0)
+    elif computed == "underworld":
+        if not world_dir:
+            raise ValueError("a saved world path is required for the underworld")
+        from .underworld_maps import native_biomes
+        fields[_VIEW_ARRAY[view_id]] = upsample_categorical(
+            native_biomes(world_dir, native_land.shape), scale)
     elif computed in {"volcanoes", "coastal_landforms", "landmark_sites"}:
         if not world_dir:
             raise ValueError("a saved world path is required for named sites")

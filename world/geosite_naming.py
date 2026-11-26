@@ -83,6 +83,17 @@ _GENERICS.update({"cenote": ("The {s} Cenote", "{s} Cenote", "The Well of {s}"),
                   "mud_volcano": ("The {s} Mud Volcano", "The {s} Mud Pots", "The {s} Mud Hills")})
 
 
+# The Underworld's halls, seas, rivers and shafts (world/underworld.py).
+_GENERICS.update({"mega_cavern": ("The Halls of {s}", "{s} Cavern", "The Great {s} Cavern", "The {s} Vault"),
+                  "rift_chasm": ("The {s} Chasm", "The {s} Rift Halls", "The Deep Cleft of {s}"),
+                  "magma_hall": ("The {s} Forge", "The Burning Halls of {s}", "The {s} Furnace"),
+                  "aquifer_vault": ("The {s} Cistern", "The Drowned Halls of {s}", "The {s} Vaults"),
+                  "underground_sea": ("The {s} Deep", "The Sunless Sea of {s}", "The {s} Underlake"),
+                  "underground_river": ("The {s} Underflow", "The Sunken {s}", "The {s} Run", "The Dark {s}"),
+                  "mine": ("The {s} Mine", "The {s} Delvings", "The {s} Shafts"),
+                  "caldera_vent": ("The {s} Throat", "The {s} Vent")})
+
+
 #: Where a tongue has its own words for a landform (as its map generics in
 #: world/names.py do): the northern tongue's firths, waters and nesses, the
 #: desert tongue's ras, the old tongue's maws and horns.

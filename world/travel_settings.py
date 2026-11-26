@@ -33,6 +33,12 @@ MODES = {
     # between waters at a porter's pace. Ten hours a day at the region
     # planner's 4.5 km/h (world/region_travel.py).
     "riverboat": {"label": "River boat", "speed_km_day": 45.0, "road": 1.0},
+    # Down a portal, through the tunnels, halls and sunless seas of the
+    # Underworld (world/underworld.py), and up another: lightless, roped and
+    # slow, but under every mountain, border and desert. On foot to and from
+    # the portals.
+    "underworld": {"label": "Through the Underworld", "speed_km_day": 14.0, "road": 1.0,
+                   "underground": True},
     # Mounts and craft of the air: they fly over sea and land alike, turn
     # aside from peaks above their ceiling, and the season's winds help or
     # hinder them. Speed is cruising pace times hours aloft a day.

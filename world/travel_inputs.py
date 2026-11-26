@@ -183,6 +183,9 @@ def _current_places(world_dir: str, town_limit, wanted) -> Tuple[list, bool]:
             modes.append("rail")
         if boat_water is not None and _cell_flag(boat_water, row):
             modes.append("riverboat")
+        # Any town may walk to a portal; whether one is in reach is the
+        # journey's to say (world/travel.py).
+        modes.append("underworld")
         modes.extend(FLYING)
         places.append({
             "id": place_id,

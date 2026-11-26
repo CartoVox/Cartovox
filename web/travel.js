@@ -1796,6 +1796,8 @@
       'portages, the boat carried': t('portages, the boat carried'),
       'thin air near the ceiling': t('thin air near the ceiling'), 'bitter cold aloft': t('bitter cold aloft'),
       'long flights over open water': t('long flights over open water'), 'wild magic in the air': t('wild magic in the air'),
+      'lightless passages': t('lightless passages'), 'geothermal heat': t('geothermal heat'),
+      'dead air': t('dead air'), 'underground rivers to wade': t('underground rivers to wade'),
     }, value);
 
     /* How a flight or a river-boat journey went (world/travel.py): the hours
@@ -1810,6 +1812,15 @@
             : t('the season’s winds made little difference');
         return `<p class="travel-estimate-note" data-travel-way="flight">${escapeHtml(t('Up to {hours} hours aloft a day, turning aside from ground above {ceiling}; {winds}.', {
           hours: flight.hours_aloft, ceiling: displayUnit('length-m', flight.ceiling_m, 0), winds }))}</p>`;
+      }
+      const below = result.underworld;
+      if (below) {
+        // The named caverns, seas and portals an Underworld journey passes
+        // (world/underworld.py journey_reading); the names are the world's.
+        const names = (below.passes || []).map(row => row.name).filter(Boolean);
+        return `<p class="travel-estimate-note" data-travel-way="underworld">${escapeHtml(names.length
+          ? t('Down a portal and through the dark by {places}.', { places: names.join(' · ') })
+          : t('Down a portal and through the dark tunnels of the Underworld.'))}</p>`;
       }
       const way = result.water_way;
       if (!way) return '';

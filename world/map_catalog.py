@@ -310,6 +310,7 @@ MAP_SEARCH_SYNONYMS = (
     ("city", "cities", "town", "towns", "settlement", "settlements", "village", "villages"),
     ("flood", "floods", "flooding", "floodplain", "tsunami", "sea level"),
     ("cave", "caves", "cavern", "karst", "sinkhole", "sinkholes"),
+    ("underworld", "underdark", "subterranean", "underground", "tunnels", "deep roads"),
     ("plate", "plates", "tectonic", "tectonics", "crust", "mantle", "rift"),
     ("season", "seasons", "seasonal", "monsoon", "winter", "summer"),
 )
@@ -337,7 +338,8 @@ MAP_RELATED_FAMILIES = (
      "storm_climate", "floodplain_exposure"),
     ("relief", "natural_colour", "rugosity", "ridge_systems", "natural_regions", "landmark_sites"),
     ("dryland_landforms", "dune_fields", "aridity", "endorheic_basins"),
-    ("karst", "rock_types", "bedrock"),
+    ("karst", "underworld", "rock_types", "bedrock"),
+    ("underworld", "karst", "volcanoes", "groundwater"),
     ("resources", "mantle_activity", "bronze_age", "iron_age"),
     ("soils", "soil_properties", "agricultural_calendar", "domestication", "species_ranges"),
     ("biomes", "vegetation_types", "biodiversity", "biogeographic_regions", "species_ranges",
@@ -616,6 +618,10 @@ from .environment_maps import CATALOG_VIEWS as ENVIRONMENT_VIEWS, BY_ID as ENVIR
 MAP_EVIDENCE_CLASS_BY_ID.update({key: row["evidence"] for key, row in ENVIRONMENT_BY_ID.items()})
 MAP_SPECIFIC_LIMITATIONS.update({key: row["limitation"] for key, row in ENVIRONMENT_BY_ID.items()})
 MAP_EVIDENCE_CLASS_BY_ID["landmark_sites"] = "heuristic"
+MAP_EVIDENCE_CLASS_BY_ID["underworld"] = "heuristic"
+MAP_SPECIFIC_LIMITATIONS["underworld"] = (
+    "Read from the saved rock, karst, rifts, heat, aquifers and drainage at grid scale; "
+    "caverns, tunnels and portals are placed by rules, not surveyed.")
 MAP_EVIDENCE_CLASS_BY_ID["natural_colour"] = "heuristic"
 MAP_SPECIFIC_LIMITATIONS["natural_colour"] = (
     "Illustrative colours from saved terrain, biomes and canopy, not satellite observations. "
@@ -1149,6 +1155,13 @@ STATIC_MAP_VIEWS += ENVIRONMENT_VIEWS + (
      "filename": "__sailing_chart.png", "layout": "seasonal-panel",
      "description": "One sailing chart combines the four saved seasonal winds, annual relative currents, saved sea lanes and named straits. Read arrows in your direction of travel; this is a worldbuilding guide, not verified navigation.",
      "tasks": {"travel": "Winds, currents and sea lanes on one sailing chart"}},
+    {"id": "underworld", "title": "Underworld", "group": "terrain",
+     "filename": "__dynamic_underworld.png", "inspectable": True,
+     "description": "What lies under the world: mega-caverns, tunnels, underground rivers and seas, heat zones and subterranean biomes, with the portals that lead down.",
+     "keywords": "underworld underdark subterranean underground cavern caverns tunnel tunnels "
+                 "deep roads cave caves underground river underground sea portal cenote sinkhole mine "
+                 "lava tube fungal forest crystal cavern",
+     "tasks": {"story": "Caverns, tunnels and the portals down into the underworld"}},
     {"id": "landmark_sites", "title": "Landmarks and landforms", "group": "terrain",
      "filename": "__dynamic_landmark_sites.png", "inspectable": True,
      "description": "Named peaks, waterfalls and oases, with canyons, mesas, tepuis, salt flats and the land ice carved: moraines, drumlins, eskers and cirques.",
@@ -1442,6 +1455,7 @@ VIEW_INVALIDATION_STAGES = {
     "volcanoes": ("tectonics", "surface", "resources", "render"),
     "karst": ("climate", "hydrology", "surface", "render"),
     "coastal_landforms": ("tectonics", "glaciation", "tides", "render"),
+    "underworld": ("tectonics", "climate", "hydrology", "surface", "resources", "render"),
     "floodplain_exposure": (
         "hydrology", "civilization", "settlement", "lore", "render"),
     "maritime_accessibility": (

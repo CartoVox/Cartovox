@@ -329,6 +329,9 @@ def _view_categories(world_dir: str, view_id: str,
     if view_id in {"states", "counties"}:
         from .political_maps import regions
         return (regions(world_dir, view_id, data["land"]) or {}).get("categories") or []
+    if view_id == "underworld":
+        from .underworld_maps import categories as underworld_categories
+        return underworld_categories()
     if view_id in {"volcanoes", "coastal_landforms", "landmark_sites"}:
         from .geosite_maps import categories as geosite_categories
         return geosite_categories(world_dir, view_id)
@@ -844,6 +847,20 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
         ])
     if view_id in {"volcanoes", "coastal_landforms", "landmark_sites"}:
         overlays.append({"key": "labels", "label": "Names", "default": True})
+    if view_id == "underworld":
+        # Its own marks, under the keys the renderer already carries: the
+        # tunnels under the hotspot tracks' and its rivers under the rivers'.
+        overlays.extend([{"key": "labels", "label": "Names", "default": True},
+                         {"key": "tracks", "label": "Tunnels", "default": True},
+                         {"key": "rivers", "label": "Underground rivers", "default": True}])
+        overlays.append({"key": "graticule", "label": "30 degree grid", "default": False})
+        return {
+            "schema_version": DYNAMIC_MAP_SCHEMA_VERSION,
+            "mode": mode,
+            "categories": categories,
+            "overlays": overlays,
+            "optional_source_fields": [],
+        }
     if view_id == "volcanoes":
         overlays.append({"key": "active_only", "label": "Active only",
                          "default": False})
@@ -896,7 +913,7 @@ def _base_dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
 SHARED_WATER_CLASSES = frozenset(("ocean", "shelf", "reef", "lake"))
 #: Class maps whose colours mean the thing itself (ice is white, the clean
 #: waterways map is its exact greys and blues): graded with the look only.
-OWN_COLOUR_VIEWS = frozenset(("sea_ice", "waterways"))
+OWN_COLOUR_VIEWS = frozenset(("sea_ice", "waterways", "underworld"))
 
 
 def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:

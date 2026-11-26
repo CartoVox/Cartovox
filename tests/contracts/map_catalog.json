@@ -99,6 +99,7 @@
     "tides": {"evidence": "simulated_field", "group": "water_air"},
     "tropical_cyclones": {"evidence": "heuristic", "group": "water_air"},
     "tsunami_exposure": {"evidence": "heuristic", "group": "terrain"},
+    "underworld": {"evidence": "heuristic", "group": "terrain"},
     "uv_exposure": {"evidence": "heuristic", "group": "climate"},
     "vegetation_types": {"evidence": "heuristic", "group": "life_society"},
     "volcanoes": {"evidence": "heuristic", "group": "terrain"},

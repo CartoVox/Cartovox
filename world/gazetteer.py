@@ -96,6 +96,9 @@ KINDS: Tuple[Tuple[str, str, str], ...] = (
     # Moraines, drumlins, eskers and cirques the ice age left
     # (world/geosite_landforms.py).
     ("glacial", "Ice-carved landform", "lands"),
+    # The caverns, underground seas and rivers and the mine shafts of the
+    # layer under the world (world/underworld.py).
+    ("underworld", "Underworld place", "lands"),
     # A wall the author drew with the Wall tool (world/walls.py).
     ("walls", "Wall", "places"),
     # A region world's own towns, villages, hamlets and castles, and its
@@ -122,7 +125,7 @@ KIND_RANK = {
     "powers": 2, "built": 2, "divisions": 3, "cultures": 3, "religions": 3, "tongues": 3, "deserts": 3, "lakes": 3, "oceans": 3,
     "waters": 3, "biomes": 4, "lands": 5, "volcanoes": 3, "coasts": 3, "caves": 4,
     "springs": 4, "vents": 4, "glacial": 4, "walls": 3, "regionplaces": 1, "regiondivisions": 2,
-    "cityplaces": 3, "sky": 3,
+    "cityplaces": 3, "sky": 3, "underworld": 4,
 }
 KIND_GROUPS = {kind: group for kind, _label, group in KINDS}
 GROUP_LABELS = {
@@ -1364,6 +1367,16 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
         entry["feature_kind"] = site["kind"]
         entry["feature_terms"] = [site["kind"].replace("_", " "),
                                   *_GEOSITE_SEARCH_WORDS.get(site["kind"], ())]
+        entries.append(entry)
+
+    # What lies under the world (world/underworld.py): its caverns, seas,
+    # rivers and mine shafts. The portals that are surface geosites keep
+    # their own entries above, whose pages say where they lead down.
+    for row in _underworld_rows(world_dir, write_cache=write_cache):
+        entry = _entry("underworld", str(row["id"]), str(row["name"]), _underworld_subtitle(row),
+                       row.get("lat"), row.get("lon"),
+                       aliases=("underworld", "underground", *_UNDERWORLD_WORDS.get(row["kind"], ())))
+        entry["feature_kind"] = row["kind"]
         entries.append(entry)
 
     # The walls the author drew (world/walls.py), found by name or by kind.
@@ -5139,6 +5152,148 @@ _GEOSITE_SEARCH_WORDS = {
 _GEOSITE_KIND_OF = {family: kind for kind, family in GEOSITE_KINDS.items()}
 
 
+#: Words an author may search the underworld by.
+_UNDERWORLD_WORDS = {
+    "mega_cavern": ("cavern", "great cave", "underdark"),
+    "rift_chasm": ("chasm", "cavern", "rift"),
+    "magma_hall": ("magma", "cavern", "forge"),
+    "aquifer_vault": ("cistern", "cavern", "aquifer"),
+    "underground_sea": ("underground sea", "sunless sea", "aquifer"),
+    "underground_river": ("underground river", "underflow", "spring"),
+    "mine": ("mine", "mine shaft", "delving"),
+}
+
+
+def _underworld_rows(world_dir: str, *, write_cache: bool = True) -> List[Dict[str, Any]]:
+    """The named places of the underworld a dossier opens: caverns, seas,
+    rivers and the mine shafts (the geosite portals have their own pages)."""
+    try:
+        from world.underworld import named_places, world_underworld
+        records, _grids = world_underworld(world_dir, write_cache=write_cache)
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    return [row for row in named_places(records)
+            if row["group"] != "portals" or row.get("kind") == "mine"]
+
+
+def _underworld_portal(world_dir: str, site: Mapping[str, Any]) -> Optional[Dict[str, Any]]:
+    """The underworld portal a surface geosite is, if it is one and the
+    layer is already measured (a dossier must not wait for it)."""
+    try:
+        from world.underworld import cached_underworld
+        records = cached_underworld(world_dir)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    for row in (records or {}).get("portals") or []:
+        if row.get("source") == "geosite" and row.get("source_id") == site.get("id"):
+            return {"portal": row, "records": records}
+    return None
+
+
+def _underworld_subtitle(row: Mapping[str, Any]) -> str:
+    from world.underworld import KIND_LABELS as UNDER_LABELS, TIERS
+    tiers = {key: label for _value, key, label, _note in TIERS}
+    bits = [UNDER_LABELS.get(row["kind"], row["kind"]), tiers.get(row.get("tier"), "")]
+    if row.get("length_km"):
+        bits.append(_km(row["length_km"]))
+    elif row.get("area_km2"):
+        bits.append(_km2(row["area_km2"]))
+    elif row.get("depth_m"):
+        bits.append(_m(row["depth_m"]))
+    return " · ".join(bit for bit in bits if bit)
+
+
+_OUTLET_WORDS = {
+    "spring": Text("at a spring where the limestone ends"),
+    "coast": Text("under the shore, into the sea"),
+    "sea": Text("into an underground sea"),
+    "sump": Text("in a sump under a closed basin"),
+}
+
+
+def _underworld_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    from world.underworld import BIOME_LABELS, KIND_LABELS as UNDER_LABELS, TIERS, find, world_underworld
+    records, _grids = world_underworld(world.dir)
+    row = find(records, fid)
+    if row is None or (row["group"] == "portals" and row.get("kind") != "mine"):
+        raise KeyError(f"No underworld place {fid!r} in this world")
+    tiers = {key: (label, note) for _value, key, label, note in TIERS}
+    name = str(row["name"])
+    lat, lon = row.get("lat"), row.get("lon")
+    dossier = _base("underworld", fid, name, _underworld_subtitle(row), lat, lon)
+    facts = [_fact(Text("Kind"), Text(UNDER_LABELS.get(row["kind"], row["kind"])), DERIVED)]
+    if row.get("tier") in tiers:
+        label, note = tiers[row["tier"]]
+        facts.append(_fact(Text("Depth tier"), Text(label), DERIVED, note=note))
+    if row.get("biome") in BIOME_LABELS:
+        facts.append(_fact(Text("Life down there"), Text(BIOME_LABELS[row["biome"]]), SUGGESTION))
+    if row.get("reason"):
+        facts.append(_fact(Text("Why here"), Text(row["reason"]), DERIVED))
+    if row.get("depth_m"):
+        facts.append(_fact(Text("Depth below the surface"), Text("about {depth}", depth=_m(row["depth_m"])),
+                           SUGGESTION))
+    if row.get("span_km"):
+        facts.append(_fact(Text("Span"), _km(row["span_km"]), SUGGESTION))
+    if row.get("area_km2"):
+        facts.append(_fact(Text("Extent"), _km2(row["area_km2"]), DERIVED))
+    if row.get("stored_water_km3"):
+        facts.append(_fact(Text("Water held"), Text("about {volume} km³", volume=_fmt(row["stored_water_km3"])),
+                           DERIVED))
+    if row.get("length_km"):
+        facts.append(_fact(Text("Length"), _km(row["length_km"]), DERIVED))
+    if row["kind"] == "underground_river":
+        facts.append(_fact(Text("Goes underground at"), _m(row.get("sink_elevation_m")), DERIVED))
+        facts.append(_fact(Text("Comes out"), _OUTLET_WORDS.get(row.get("outlet"), row.get("outlet")), DERIVED))
+        if row.get("joins_river_name"):
+            facts.append(_fact(Text("Feeds"), row["joins_river_name"], DERIVED))
+            dossier["related"].append({"id": f"rivers:{row['joins_river']}", "name": row["joins_river_name"],
+                                       "kind": "rivers", "relation": Text("its spring feeds")})
+    if row.get("mineral"):
+        facts.append(_fact(Text("Worked for"), str(row["mineral"]), DERIVED))
+    if row.get("name_meaning"):
+        facts.append(_fact(Text("The name means"), row["name_meaning"], DERIVED))
+    if row.get("name_say") or row.get("name_meaning"):
+        dossier["pronunciation"] = {"say": row.get("name_say"), "gloss": row.get("name_meaning"),
+                                    "language": row.get("name_language")}
+    dossier["sections"].append(_section("underworld", Text("Under the world"), facts))
+    # The layers' links: the portals that lead down here, the cavern a
+    # shaft or a sea leads to, the rivers that run into a sea.
+    by_id = {r["id"]: r for group in ("caverns", "seas", "rivers", "portals")
+             for r in records.get(group) or []}
+    from world.geosite_specs import GAZETTEER_KIND
+
+    def link(target: Mapping[str, Any], relation: Text) -> None:
+        if not target.get("name"):
+            return
+        if target.get("source") == "geosite":
+            family = {"cenote": "cave", "sinkhole": "cave", "cave_mouth": "cave", "lava_tube": "cave",
+                      "caldera_vent": "volcano"}.get(target["kind"])
+            gid = f"{GAZETTEER_KIND[family]}:{target['source_id']}" if family else None
+        else:
+            gid = f"underworld:{target['id']}"
+        if gid:
+            dossier["related"].append({"id": gid, "name": target["name"], "kind": gid.split(":", 1)[0],
+                                       "relation": relation})
+
+    if row.get("leads_to") in by_id:
+        link(by_id[row["leads_to"]], Text("leads down to"))
+    for portal in records.get("portals") or []:
+        if portal.get("leads_to") == fid:
+            link(portal, Text("a way down"))
+    for river in records.get("rivers") or []:
+        if river.get("outlet_sea") == fid:
+            link(river, Text("drains into it"))
+    if row.get("outlet_sea") in by_id:
+        link(by_id[row["outlet_sea"]], Text("drains into"))
+    if row.get("sink_portal") in by_id:
+        link(by_id[row["sink_portal"]], Text("goes underground at"))
+    _landmark_common(world, dossier, lat, lon, name=name, radius_km=200.0)
+    dossier["caveats"].append(Text(
+        "Read by rules from the saved rock, karst, rifts, heat, aquifers and drainage; "
+        "the underworld is placed, not surveyed, and a place is one cell of many kilometres."))
+    return _finish(world, dossier)
+
+
 def _geosite_rows(world_dir: str, *, write_cache: bool = True) -> List[Tuple[str, Dict[str, Any]]]:
     """Every named volcano, cave and coastal landform with its gazetteer
     kind; none for a world whose fields cannot be read."""
@@ -5293,6 +5448,19 @@ def _geosite_dossier(world: _World, kind: str, fid: str) -> Dict[str, Any]:
     town = site.get("nearest_settlement") or {}
     if town.get("name"):
         facts.append(_fact(Text("Nearest settlement"), f"{town['name']}, {_km(town.get('distance_km'))}", DERIVED))
+    below = _underworld_portal(world.dir, site)
+    if below:
+        portal, records = below["portal"], below["records"]
+        facts.append(_fact(Text("Way down"), Text("A portal to the Underworld ({kind})",
+                                                  kind=Text(portal["kind_label"])), DERIVED))
+        cavern = next((row for row in records.get("caverns") or [] if row["id"] == portal.get("leads_to")), None)
+        if cavern and cavern.get("name"):
+            dossier["related"].append({"id": f"underworld:{cavern['id']}", "name": cavern["name"],
+                                       "kind": "underworld", "relation": Text("leads down to")})
+        river = next((row for row in records.get("rivers") or [] if row.get("sink_portal") == portal["id"]), None)
+        if river and river.get("name"):
+            dossier["related"].append({"id": f"underworld:{river['id']}", "name": river["name"],
+                                       "kind": "underworld", "relation": Text("its water runs on as")})
     title = {"volcano": Text("The volcano"), "cave": Text("The cave"), "coast": Text("The landform"),
              "spring": Text("The spring"), "vent": Text("The vents"), "landmark": Text("The landmark"),
              "glacial": Text("The landform")}[site["family"]]
@@ -6713,6 +6881,8 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
         return _built_dossier(world, fid)
     if kind in GEOSITE_KINDS:
         return _geosite_dossier(world, kind, fid)
+    if kind == "underworld":
+        return _underworld_dossier(world, fid)
     if kind == "characters":
         return _character_dossier(world, fid)
     if kind == "walls":
