@@ -107,8 +107,15 @@
       let openingAlt = '';
       let translateProgress = null;
 
+      /* A frame its build deletes when it ends: a rebuild's, and a region
+         or disc build's numbered pictures (region_generation.py discards
+         them). Kept as the picture under the next one, it was asked for
+         again after the build and answered 404. */
+      function isRegionFrame(path) {
+        return /^(?:\/api\/worlds\/[^/]+\/file\/)?previews\/region-\d+\.png/.test(path || '');
+      }
       function isRebuildFrame(path) {
-        return /^(?:\/api\/worlds\/[^/]+\/file\/)?previews\/rebuild-/.test(path || '');
+        return /^(?:\/api\/worlds\/[^/]+\/file\/)?previews\/rebuild-/.test(path || '') || isRegionFrame(path);
       }
 
       /* The picture on the stage, faded in over the one before: the last
@@ -125,7 +132,10 @@
         const replaceProjectedCandidate = candidateFrameUrls.includes(before) && !candidateFrameUrls.includes(src);
         if (under) {
           // Rebuild frames can be deleted before the status poll sees completion.
-          if (before && !isRebuildFrame(before) && !figure.classList?.contains('hidden')) {
+          // A region's numbered frame is kept while the next one loads
+          // (live_preview.numbered_picture), but not under what follows its build.
+          const kept = !isRebuildFrame(before) || (isRegionFrame(before) && isRegionFrame(src));
+          if (before && kept && !figure.classList?.contains('hidden')) {
             under.src = before;
             under.hidden = false;
           } else {
