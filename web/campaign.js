@@ -507,6 +507,7 @@ function campaignElements() {
     atlas: document.getElementById('campaign-atlas'),
     tokenSheet: document.getElementById('campaign-token-sheet'),
     treasureMap: document.getElementById('campaign-treasure-map'),
+    props: document.getElementById('campaign-props'),
     tokenSheetOption: document.getElementById('campaign-token-sheet-option'),
     everyCharacter: document.getElementById('campaign-token-all-characters'),
     exitPresent: document.getElementById('campaign-exit-present'),
@@ -1358,6 +1359,7 @@ function drawCampaignStudio() {
     if (el.atlas) el.atlas.disabled = true;
     if (el.tokenSheet) el.tokenSheet.disabled = true;
     if (el.treasureMap) el.treasureMap.disabled = true;
+    if (el.props) el.props.disabled = true;
     if (el.everyCharacter) el.everyCharacter.disabled = true;
     renderCampaignMap(null);
     renderCampaignLinks(null);
@@ -1385,6 +1387,7 @@ function drawCampaignStudio() {
   if (el.atlas) el.atlas.disabled = false;
   if (el.tokenSheet) el.tokenSheet.disabled = false;
   if (el.treasureMap) el.treasureMap.disabled = false;
+  if (el.props) el.props.disabled = false;
   if (el.everyCharacter) el.everyCharacter.disabled = false;
   renderCampaignMap(campaign);
   renderCampaignLinks(campaign);
@@ -1666,6 +1669,7 @@ function setCampaignPlayerMode(enabled, options = {}) {
   el.atlas?.classList.toggle('hidden', state.campaignPlayerMode);
   el.tokenSheet?.classList.toggle('hidden', state.campaignPlayerMode);
   el.treasureMap?.classList.toggle('hidden', state.campaignPlayerMode);
+  el.props?.classList.toggle('hidden', state.campaignPlayerMode);
   el.tokenSheetOption?.classList.toggle('hidden', state.campaignPlayerMode);
   el.exitPresent?.classList.toggle('hidden', !state.campaignPlayerMode);
   if (!state.campaignPlayerMode) setCampaignPlayerUnavailable('');
@@ -2088,6 +2092,15 @@ async function openTreasureMap(event) {
   } catch (error) { setCampaignStatus(error.message, true); }
 }
 
+/* The Props Studio (web/props-studio.js): the campaign's town papers,
+   decrees, posters, GM screen and standees, printed from the world. */
+function openPropsStudio(event) {
+  event?.preventDefault?.();
+  document.getElementById('campaign-player-exports')?.removeAttribute('open');
+  if (!state.activeWorldId) return;
+  globalThis.AtlasPropsStudio?.open({ document, worldId: state.activeWorldId, kind: 'broadsheet' });
+}
+
 async function saveTravelRouteToCampaign() {
   const worldId = state.activeWorldId;
   const result = state.travelResult;
@@ -2379,6 +2392,7 @@ function setupCampaignStudio() {
   listen(el.atlas, 'click', downloadPlayerAtlas);
   listen(el.tokenSheet, 'click', downloadTokenSheet);
   listen(el.treasureMap, 'click', openTreasureMap);
+  listen(el.props, 'click', openPropsStudio);
   listen(el.characterReveals, 'click', toggleCharacterReveal);
   // Only an explicit exit clears the saved state. Anything else — a reload, a
   // crash, the desktop app restarting — must come back into player mode.

@@ -439,6 +439,9 @@
         listen(node('btn-dl-player-web-map'), 'click', event => exportOfflineMap(event, true));
         listen(node('btn-dl-foundry-module'), 'click', exportFoundryModule);
         listen(node('btn-dl-treasure-map'), 'click', showTreasureSetup);
+        listen(node('btn-dl-props'), 'click', event => showPropsStudio(event, 'broadsheet'));
+        listen(node('btn-dl-gm-screen'), 'click', event => showPropsStudio(event, 'gm_screen'));
+        listen(node('btn-dl-standees'), 'click', event => showPropsStudio(event, 'standees'));
         listen(node('btn-dl-mbtiles'), 'click', exportTiles);
         listen(node('btn-dl-xyz-tiles'), 'click', exportTileFolders);
         listen(node('btn-dl-map-pack'), 'click', exportMapPack);
@@ -2427,6 +2430,16 @@
         download.addEventListener('click', downloadTreasureMap);
         (doc.getElementById?.('app') || doc.body).append(dialog);
         return dialog;
+      }
+      /* The Props Studio (web/props-studio.js), opened on the kind the
+         Export chip names. */
+      function showPropsStudio(event, kind) {
+        event?.preventDefault?.();
+        const worldId = requireWorld(t('Props need a saved world'),
+          t('Open or generate a committed world before printing props from it.'));
+        if (!worldId) return;
+        closeMenu();
+        globalThis.AtlasPropsStudio?.open({document: doc, worldId, kind, fetch: request});
       }
       async function showTreasureSetup(event) {
         event?.preventDefault?.();

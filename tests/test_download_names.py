@@ -335,6 +335,8 @@ COMPUTED_PAGE_NAMES = {
     ("generation-jobs.js", "file.name"):
         "a finished large map's name, which world/large_maps.py gives through download_name() and its format",
     ("world-recipe.js", "fileName(recipe)"): "ends '.atlas-recipe.json'",
+    ("props-studio.js", "fileName(params)"):
+        "the Props Studio's '<kind>-<paper>.<format>', format png or pdf (world/props_studio.py download_name)",
     ("voxels.js", "filename"): "ends '.png'",
     ("voxels.js", "name"): "the flight video, ends '-flight.mp4' or '-flight.webm'",
     ("flythrough.js", "name"): "Explore in 3D's flight video, ends '-flight.mp4' or '-flight.webm'",

@@ -150,7 +150,8 @@ def test_campaign_lifecycle_registers_once_and_disposes_every_owned_listener():
     # The empty state's starter campaigns start by click.
     # Below 1100 px the desk is a drawer: the header's toggle and its close.
     # Both player menus re-align as they open, so a wrapped one stays whole.
-    assert len(result["added"]) == 42
+    # Player exports opens the Props Studio.
+    assert len(result["added"]) == 43
     assert result["removed"] == [
         ["remove", row[1], row[2]] for row in reversed(result["added"])
     ]

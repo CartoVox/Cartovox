@@ -677,6 +677,38 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 .treasure-map-foot p { margin: 0; font-size: var(--text-sm); color: var(--ink-2); }
 }
 
+/* The Props Studio (web/props-studio.js): its choices beside a preview of
+   the first page, one column on a narrow window. */
+@layer components {
+.props-studio {
+  width: min(880px, calc(100vw - 48px)); max-width: none;
+  max-height: calc(100dvh - 48px);
+  padding: 0; box-sizing: border-box; overflow: hidden;
+  color: var(--ink); background: var(--bg-raised);
+  border: 1px solid var(--line-strong); border-radius: 0;
+  box-shadow: 0 0 0 100vmax var(--overlay-scrim), var(--shadow-3);
+}
+.props-studio[open] { display: flex; flex-direction: column; }
+.props-studio::backdrop { background: transparent; }
+.props-studio .modal-head h2 { margin: 0; }
+.props-studio-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); align-content: start;
+}
+.props-studio-body > p { grid-column: 1 / -1; margin: 0; }
+.props-studio-fields { display: grid; gap: var(--space-2); align-content: start; }
+.props-studio-field, .props-studio-check { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; font-size: var(--text-sm); color: var(--ink-2); }
+.props-studio-field select, .props-studio-field input, .props-studio-field textarea { flex: 1 1 auto; min-width: 0; }
+.props-studio-sets { display: grid; gap: var(--space-1); }
+.props-studio-figure { margin: 0; background: var(--page-paper); border: 1px solid var(--line); align-self: start; }
+.props-studio-figure img { display: block; width: 100%; height: auto; }
+.props-studio-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.props-studio-foot p { margin: 0; font-size: var(--text-sm); color: var(--ink-2); }
+@media (max-width: 760px) {
+  .props-studio-body { grid-template-columns: minmax(0, 1fr); }
+}
+}
+
 @layer components {
   #wildlife-editor { width: min(36rem, calc(100vw - 2rem)); }
   #wildlife-editor .wildlife-form { display: grid; gap: var(--space-3); }

@@ -53,6 +53,11 @@
         if (button.id === 'bestiary-save') save();
         else if (button.id === 'bestiary-delete') remove();
         else if (button.dataset.bestiarySpecies) openSpecies?.(button.dataset.bestiarySpecies);
+        // The creature on a printed prop (web/props-studio.js).
+        else if (button.dataset.bestiaryProp && current()) {
+          globalThis.AtlasPropsStudio?.open({document: doc, worldId: world, kind: button.dataset.bestiaryProp,
+            subject: `creature:${current().id}`});
+        }
       });
       render();
     }
@@ -86,7 +91,9 @@
         <label><input id="bestiary-near_volcanoes" type="checkbox"${value.near_volcanoes ? ' checked' : ''}> ${escape(t('Keeps near volcanoes'))}</label>
         <label><input id="bestiary-near_power" type="checkbox"${value.near_power ? ' checked' : ''}> ${escape(t('Keeps near places of power'))}</label>
         <div class="btn-row"><button type="button" id="bestiary-save" class="btn btn-secondary btn-sm">${escape(t('Save creature'))}</button>
-          ${row ? `<button type="button" id="bestiary-delete" class="btn btn-ghost btn-sm">${escape(t('Delete creature'))}</button>` : ''}</div>`;
+          ${row ? `<button type="button" id="bestiary-delete" class="btn btn-ghost btn-sm">${escape(t('Delete creature'))}</button>` : ''}
+          ${row && globalThis.AtlasPropsStudio ? `<button type="button" class="btn btn-ghost btn-sm" data-bestiary-prop="field_plate">${escape(t('Field plate'))}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-bestiary-prop="wanted">${escape(t('Wanted poster'))}</button>` : ''}</div>`;
     }
 
     function display() {

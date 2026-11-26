@@ -1396,6 +1396,7 @@
         view.worldId ? `<a ${item} href="/scene-studio.html?world_id=${encodeURIComponent(view.worldId)}&amp;article_id=${encodeURIComponent(dossier.id)}" title="Scene maps whose link names this article" data-i18n="Linked scene maps" data-i18n-attrs="title">Linked scene maps</a>` : '',
         dossier.location && (!dossier.region_map || dossier.disc_climate) && view.worldId && globalThis.AtlasPlaceClimate ? `<button type="button" ${item} data-gazetteer-action="climate-chart" title="${escapeHtml(t('This place’s months: temperature, rain, the dry season and its climate class'))}">${escapeHtml(t('Climate chart'))}</button>
           <button type="button" ${item} data-gazetteer-action="almanac" title="${escapeHtml(t('This place’s year of sunrise and sunset, moons, eclipses and tides'))}">${escapeHtml(t('Almanac'))}</button>` : '',
+        /^(characters|cities):/.test(dossier.id || '') && view.worldId && globalThis.AtlasPropsStudio ? `<button type="button" ${item} data-gazetteer-action="props" title="${escapeHtml(dossier.id.startsWith('characters:') ? t('A wanted poster or a warrant for this character, printed from the world') : t('A broadsheet, charter or GM screen for this town, printed from the world'))}">${escapeHtml(t('Make a prop'))}</button>` : '',
         `<button type="button" ${item} data-gazetteer-action="back" data-i18n="Back to the index">Back to the index</button>`,
       ].filter(Boolean).join('');
       return `<div class="manuscript-side-page-actions">
@@ -1832,6 +1833,14 @@
             lat: view.dossier.location.lat, lon: view.dossier.location.lon,
             name: view.dossier.name || '', units: globalThis.AtlasUnits?.current?.() || 'metric',
             view: kind === 'almanac' ? 'almanac' : 'chart',
+          });
+        } else if (kind === 'props' && view.dossier && view.worldId) {
+          const character = String(view.dossier.id).startsWith('characters:');
+          globalThis.AtlasPropsStudio?.open({
+            document: doc, fetch: request, worldId: view.worldId,
+            kind: character ? 'wanted' : 'broadsheet',
+            ...(character ? { subject: `character:${String(view.dossier.id).slice(11)}` }
+              : { place: String(view.dossier.id).replace(/^cities:/, '') }),
           });
         } else if (kind === 'city-ground') {
           refreshCityGround(action);
