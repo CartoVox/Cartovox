@@ -217,6 +217,12 @@
     const coverStatus = doc.getElementById('cover-builder-status');
 
     let specCache = null;
+    // Your fonts can change while the builder is open (its Manage your fonts…).
+    let fontsStale = false;
+    doc.defaultView?.addEventListener?.('atlas:fonts-changed', () => {
+      fontsStale = true;
+      if (coverDialog.open) refreshCoverSpec();
+    });
 
     function populateStocks(printers, printerId) {
       if (!stockSel) return;
@@ -279,17 +285,21 @@
         const body = await res.json();
         if (!res.ok) throw new Error(body.error || t('Could not compute cover dimensions.'));
         specCache = body;
+        if (fontSel && (initial || fontsStale)) {
+          // Read again after Your fonts changes, keeping the font chosen.
+          const chosen = fontSel.value;
+          fontsStale = false;
+          fontSel.replaceChildren();
+          for (const f of body.fonts || []) {
+            const opt = doc.createElement('option');
+            opt.value = f.id;
+            opt.textContent = f.pdf_embeddable ? f.label : `${f.label} (${t('restricted licence')})`;
+            fontSel.append(opt);
+          }
+          if (chosen && (body.fonts || []).some(f => f.id === chosen)) fontSel.value = chosen;
+        }
         if (initial) {
           populateStocks(body.printers, printerSel?.value || 'kdp');
-          if (fontSel) {
-            fontSel.replaceChildren();
-            for (const f of body.fonts || []) {
-              const opt = doc.createElement('option');
-              opt.value = f.id;
-              opt.textContent = f.pdf_embeddable ? f.label : `${f.label} (${t('restricted licence')})`;
-              fontSel.append(opt);
-            }
-          }
           if (mapSel) {
             mapSel.replaceChildren();
             const none = doc.createElement('option');

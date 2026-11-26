@@ -170,6 +170,7 @@
     let busy = false;
     let alive = true;
     let opened = false;
+    let started = false;
 
     const status = text => {
       const el = node('author-font-status');
@@ -300,7 +301,7 @@
       if (!entry) return;
       Helpers.confirmThen(confirm, {
         title: t('Remove this font?'),
-        message: t('Remove “{name}” from this computer? Saved maps and books will fall back to the built-in serif typeface.', { name: entry.name }),
+        description: t('Remove “{name}” from this computer? Saved maps and books will fall back to the built-in serif typeface.', { name: entry.name }),
         confirmLabel: t('Remove'),
         tone: 'danger',
       }, () => run(async () => {
@@ -314,7 +315,8 @@
     }
 
     function init() {
-      if (!node('author-fonts-panel')) return;
+      if (!node('author-fonts-panel') || started) return;
+      started = true;
       listen('author-fonts-panel', 'toggle', () => {
         if (node('author-fonts-panel').open && !opened) {
           opened = true;
@@ -344,11 +346,52 @@
 
     function dispose() {
       alive = false;
+      started = false;
       for (const [el, event, fn] of listeners) el.removeEventListener(event, fn);
       listeners.length = 0;
     }
 
     return { init, dispose, refresh: () => run(() => loadFonts()) };
+  }
+
+  /* The page's one font manager. Render Studio's Custom art library holds
+     the panel; App settings, Manuscript's Style and the cover builder open
+     the same panel in a dialog of its own (openDialog), so there is one
+     set of listeners whoever opened it. */
+  let pageManager = null;
+  function shared(doc = globalThis.document, { request = null, confirm = null } = {}) {
+    if (!pageManager) {
+      pageManager = createManager({ document: doc, request: request || ((...args) => globalThis.fetch(...args)), confirm });
+    }
+    return pageManager;
+  }
+
+  /* Open Your fonts as a dialog from anywhere in the window: one of the
+     app's div modals (modal-focus.js traps focus and closes it on Escape),
+     so a removal's confirmation can stand above it, as it does above App
+     settings. The panel is moved, not copied, and goes back to its place in
+     Render Studio when the dialog closes. */
+  function openDialog(doc = globalThis.document, options = {}) {
+    const panel = doc?.getElementById?.('author-fonts-panel');
+    const dialog = doc?.getElementById?.('author-fonts-dialog');
+    const slot = doc?.getElementById?.('author-fonts-dialog-body');
+    if (!panel || !dialog || !slot) return false;
+    if (!panel.__home) {
+      panel.__home = doc.createComment('author-fonts-panel');
+      panel.before(panel.__home);
+      const close = () => {
+        dialog.classList.add('hidden');
+        panel.__home.after(panel);
+      };
+      doc.getElementById('author-fonts-dialog-close')?.addEventListener('click', close);
+      dialog.addEventListener('click', event => { if (event.target === dialog) close(); });
+    }
+    shared(doc, options).init();
+    slot.appendChild(panel);
+    panel.open = true;
+    dialog.classList.remove('hidden');
+    doc.getElementById('author-font-upload')?.focus?.();
+    return true;
   }
 
   return Object.freeze({
@@ -365,5 +408,7 @@
     populateSelect,
     checkPdfEmbeddable,
     createManager,
+    shared,
+    openDialog,
   });
 }));

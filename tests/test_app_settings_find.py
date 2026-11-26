@@ -41,10 +41,11 @@ def test_the_search_field_is_where_focus_lands(settings):
 
 def test_a_word_finds_its_settings_in_every_section(settings):
     settings.fill("#app-settings-find", "atlas")
-    # The Theme field lists the Atlas palettes. Atlas build and memory
-    # settings also match under Creation and Performance.
+    # The Theme field lists the Atlas palettes, and Your fonts names atlas
+    # plates. Atlas build and memory settings also match under Creation and
+    # Performance.
     assert shown_panels(settings) == ["appearance", "creation", "performance"]
-    assert settings.inner_text("#app-settings-find-count") == "6 settings found"
+    assert settings.inner_text("#app-settings-find-count") == "7 settings found"
     settings.fill("#app-settings-find", "motion")
     assert shown_panels(settings) == ["accessibility"]
     # The licence and the release notes are documents, never results.

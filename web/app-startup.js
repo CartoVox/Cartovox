@@ -119,6 +119,16 @@
       services.workspaceAssets.register('brief', bootCreateSheet);
       document.addEventListener('DOMContentLoaded', async () => {
         document.addEventListener('click', async event => {
+          /* Your fonts, from App settings, Manuscript's Style or the cover
+             builder: its manager loads with Render Studio's art, so that is
+             fetched first (author-fonts.js openDialog). */
+          const fonts = event.target.closest?.('[data-open-author-fonts]');
+          if (fonts) {
+            event.preventDefault();
+            await services.workspaceAssets.ensure('art');
+            window.AtlasAuthorFonts?.openDialog?.(document, { confirm: actions.requestConfirmation });
+            return;
+          }
           const link = event.target.closest?.('a[href^="/scene-studio.html"], a[href^="/city-builder.html"]');
           if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.button) return;
           event.preventDefault();

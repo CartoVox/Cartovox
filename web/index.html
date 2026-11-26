@@ -8835,6 +8835,8 @@
                         <option value="serif" data-i18n="Same as the text">Same as the text</option>
                         <option value="sans" data-i18n="Inter (sans)">Inter (sans)</option>
                       </select></label>
+                      <!-- A book font of your own, without opening Render Studio (author-fonts.js openDialog). -->
+                      <button type="button" class="btn btn-ghost btn-sm" id="manuscript-manage-fonts" data-open-author-fonts aria-haspopup="dialog" aria-controls="author-fonts-dialog" data-i18n="Manage your fonts…">Manage your fonts…</button>
                       <label><span data-i18n="Type size">Type size <output id="manuscript-style-size-value">17px</output></span><input type="range" data-style-key="font_size" min="13" max="26" step="1"></label>
                       <label><span data-i18n="Line height">Line height</span>
                       <select data-style-key="line_height">
@@ -11959,6 +11961,16 @@
       <p id="beta-docx-status" class="side-note" role="status" aria-live="polite"></p>
     </div>
   </dialog>
+  <!-- Your fonts, opened from App settings, Manuscript's Style or the cover
+       builder: Render Studio's panel moves in here while it is open. -->
+  <div id="author-fonts-dialog" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="author-fonts-dialog-title">
+    <div class="modal-content author-fonts-dialog">
+      <header class="modal-head"><h2 id="author-fonts-dialog-title" data-i18n="Your fonts">Your fonts</h2>
+        <button type="button" class="close-modal" id="author-fonts-dialog-close" data-panel-close aria-label="Close Your fonts" data-i18n-attrs="aria-label">&times;</button>
+      </header>
+      <div id="author-fonts-dialog-body" class="modal-body"></div>
+    </div>
+  </div>
   <dialog id="cover-builder-dialog" class="pub-dialog is-wide" aria-labelledby="cover-builder-title">
     <header class="panel-title-row">
       <h3 id="cover-builder-title" data-i18n="Full-wrap print cover builder">Full-wrap print cover builder</h3>
@@ -11998,6 +12010,7 @@
         <div class="pub-pair">
           <label><span data-i18n="ISBN (barcode zone)">ISBN (barcode zone)</span><input type="text" id="cover-isbn" maxlength="32" placeholder="978-0-000000-00-0"></label>
           <label><span data-i18n="Cover font">Cover font</span><select id="cover-font"></select></label>
+          <button type="button" class="btn btn-ghost btn-sm" id="cover-manage-fonts" data-open-author-fonts aria-haspopup="dialog" aria-controls="author-fonts-dialog" data-i18n="Manage your fonts…">Manage your fonts…</button>
         </div>
         <div class="pub-pair">
           <label><span data-i18n="World map artwork">World map artwork</span><select id="cover-map"></select></label>
