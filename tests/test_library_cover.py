@@ -18,14 +18,26 @@ from PIL import Image
 
 from world import title_picture as tp
 
+FRAME = (124, 111, 88)
+FRAME_INNER = (206, 194, 164)
+
 
 def _plate_world(folder: Path, *, unlabelled=True, width=400, height=200, band=20):
     """A world folder with a whole-world plate: a blue map above a pale
     title and key band ``band`` pixels tall, and the plate's record."""
     plates = folder / "plates"
     plates.mkdir(parents=True, exist_ok=True)
+    from PIL import ImageDraw
+    from world.atlas import frame_widths
     image = Image.new("RGB", (width, height), (40, 80, 140))
     image.paste((230, 220, 190), (0, height - band, width, height))
+    # The plate's frame round the whole sheet, band and all, as
+    # world/atlas.py draws it: a dark outer band and a pale inner rule.
+    pad, inner = frame_widths(width, height)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle([0, 0, width - 1, height - 1], outline=FRAME, width=pad)
+    draw.rectangle([pad, pad, width - pad - 1, height - pad - 1],
+                   outline=FRAME_INNER, width=inner - pad)
     for stem in ("00-world",) + (("00-world-unlabelled",) if unlabelled else ()):
         image.save(plates / f"{stem}.webp", lossless=True)
     border = 4
@@ -61,18 +73,42 @@ def test_the_cover_drops_the_key_band_and_is_never_enlarged(tmp_path):
     world = _plate_world(tmp_path / "w")
     image = Image.open(io.BytesIO(tp.cover(str(world), 720)))
     assert image.format == "WEBP"
-    # 200 tall less the 20-pixel band: the map and its frame, 180 of 400,
-    # set on its own edge colour in the card's 2:1, so the card's cover
-    # crop cuts nothing.
-    assert image.size == (400, 200)
-    assert image.getpixel((200, 185))[2] > 100, "the band is gone, the sea stays"
+    # 200 tall less the 20-pixel band and the 3-pixel frame on the top and
+    # sides: the map, 394 by 177, set on its own edge colour in the card's
+    # 2:1, so the card's cover crop cuts nothing.
+    assert image.size == (394, 197)
+    assert image.getpixel((197, 185))[2] > 100, "the band is gone, the sea stays"
     tall = _plate_world(tmp_path / "tall", width=300, height=200)
     picture = Image.open(io.BytesIO(tp.cover(str(tall), 720)))
-    assert picture.size == (360, 180), "a taller map is set in the card's shape whole"
+    assert picture.size == (354, 177), "a taller map is set in the card's shape whole"
     with pytest.raises(ValueError):
         tp.cover(str(world), 999)
     with pytest.raises(tp.NotPictured):
         tp.cover(str(tmp_path / "nothing"), 720)
+
+
+def _near(pixel, colour, slack=12):
+    return all(abs(a - b) <= slack for a, b in zip(pixel, colour))
+
+
+@pytest.mark.parametrize("band, size", ((20, (594, 297)), (0, (628, 314))))
+def test_the_cover_has_no_frame_on_any_side(tmp_path, band, size):
+    """Cut at the band, a plate kept its frame on the top and sides only: a
+    line round three edges of the Library's picture that read as its foot
+    cut off (1.0.1 owner report). The frame goes on every side, the map is
+    kept whole up to it."""
+    world = _plate_world(tmp_path / "w", width=600, height=320, band=band)
+    if not band:
+        (world / "world_summary.json").unlink()
+    image = Image.open(io.BytesIO(tp.cover(str(world), 720))).convert("RGB")
+    width, height = image.size
+    edges = ([image.getpixel((x, y)) for x in range(width) for y in (0, height - 1)]
+             + [image.getpixel((x, y)) for y in range(height) for x in (0, width - 1)])
+    framed = [p for p in edges if _near(p, FRAME) or _near(p, FRAME_INNER)]
+    assert not framed, f"{len(framed)} edge pixels are the plate's frame"
+    # Nothing of the map is lost past the frame: 600 less 3 on each side
+    # (and 320 less 3 above and below without a band, widened to 2:1).
+    assert (width, height) == size
 
 
 def test_the_listing_and_the_route_serve_the_cover(tmp_path, monkeypatch):

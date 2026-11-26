@@ -63,6 +63,9 @@ WEBP_QUALITY = 88
 #: The Library's pictures of a world's art (:func:`cover`), in pixels
 #: across: a card, the Continue band, and the band on a 4K screen.
 COVER_SIZES = (720, 1600, 2560)
+#: Bumped when a cover's drawing changes, so kept covers are drawn again
+#: (and title pictures are not). 2: without the plate's frame.
+COVER_VERSION = 2
 #: The shape of the card and the band a cover fills (web/styles.css
 #: ``.card-media``, library-workspace.css), width over height.
 COVER_ASPECT = 2.0
@@ -235,7 +238,7 @@ def cover(world_dir: str, size: int) -> bytes:
     if art is None:
         raise NotPictured("This world has no drawn art yet")
     path = os.path.join(world_dir, art)
-    key = render_cache.key("library-cover", VERSION, art, size, stat_stamp(path))
+    key = render_cache.key("library-cover", COVER_VERSION, art, size, stat_stamp(path))
     return render_cache.cached(world_dir, key, lambda: _cover(world_dir, path, size))
 
 
@@ -263,15 +266,26 @@ def _map_share(world_dir: str, image_width: int) -> float | None:
 
 def _cover(world_dir: str, path: str, size: int) -> bytes:
     """The plate without its title and key band (a card names its world
-    already), at ``size`` across."""
+    already) or its frame, at ``size`` across.
+
+    The frame goes on every side: cut at the band, a plate kept its frame
+    on the top and sides only, a gold line round three edges of the
+    Library's picture that read as the picture's foot cut off (1.0.1
+    owner report)."""
     from PIL import Image
+    from .atlas import frame_widths
     with Image.open(path) as opened:
         image = opened.convert("RGB")
+    inner = frame_widths(image.width, image.height)[1]
+    bottom = image.height - inner
     share = _map_share(world_dir, image.width)
     if share:
         height = round(image.width * share)
         if 0 < height < image.height:
-            image = image.crop((0, 0, image.width, height))
+            # The map ends at the band's rule; the frame is not under it.
+            bottom = height
+    if image.width > 2 * inner and bottom > 2 * inner:
+        image = image.crop((inner, inner, image.width - inner, bottom))
     image = _card_shape(image)
     if image.width > size:
         image = image.resize((size, max(1, round(image.height * size / image.width))),

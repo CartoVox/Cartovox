@@ -82,6 +82,15 @@ def _releases_plate_caches(render):
 SS = 3
 
 
+def frame_widths(width, sheet_height):
+    """A plate's frame in pixels: its outer band and the band plus the thin
+    inner rule inside it, for a sheet ``width`` by ``sheet_height`` (the map
+    and any title band below it). The Library's cover of a plate cuts the
+    frame off by the same measure (world/title_picture.py)."""
+    pad = max(2, int(min(width, sheet_height) * 0.006))
+    return pad, pad + max(1, pad // 3)
+
+
 # ---------------------------------------------------------------------------
 # Painted palettes.
 #
@@ -1940,7 +1949,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     band = max(38, int(W * 0.045), int(24 + legend_rows * W * 0.018),
                int((locator_h * 1.3 if flat_sheet else locator_w * 0.65) + 12)) \
         if cfg.atlas_margin else 0
-    frame_pad = max(2, int(min(W, H + band) * 0.006))
+    frame_pad = frame_widths(W, H + band)[0]
 
     def finalize(active_label_mode, target_path):
         img = base_img.copy()
@@ -2055,7 +2064,8 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         d.rectangle([0, 0, W - 1, sheet_height - 1],
                     outline=LETTERING["frame"], width=pad)
         d.rectangle([pad, pad, W - pad - 1, sheet_height - pad - 1],
-                    outline=LETTERING["frame_inner"], width=max(1, pad // 3))
+                    outline=LETTERING["frame_inner"],
+                    width=frame_widths(W, H + band)[1] - pad)
 
         f = _legend_font(W)
         if band or navigation:
