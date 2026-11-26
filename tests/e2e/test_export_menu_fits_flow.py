@@ -115,9 +115,11 @@ def test_export_intents_preview_the_world_and_open_the_selected_format(atlas_pag
     menu = page.locator('#export-dropdown-menu')
     intents = menu.locator('.export-intent')
     expect(intents).to_have_count(4)
-    for intent in intents.all():
+    # Two picks per intent, except Play at the table, which since 1.0.2 also
+    # offers the Fantasy Grounds Unity, Owlbear Rodeo and Roll20 packs.
+    for intent, picks in zip(intents.all(), (2, 5, 2, 2)):
         intent.locator('summary').click()
-        expect(intent.locator('[data-export-format]:visible')).to_have_count(2)
+        expect(intent.locator('[data-export-format]:visible')).to_have_count(picks)
         expect(menu.locator('.export-intent[open]')).to_have_count(1)
         intent.locator('img').evaluate('image => image.decode()')
     play = menu.get_by_role('menuitem', name='Play at the table', exact=True)
