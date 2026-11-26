@@ -1401,6 +1401,52 @@ def get_codex_zip(world_id: str, world_dir: str, _query: Query,
         content_type="application/zip")
 
 
+def get_beta_docx_export(_world_id: str, world_dir: str, query: Query,
+                         _params: Mapping[str, str]) -> RouteResponse:
+    """Export one manuscript chapter as a beta-reader .docx document."""
+    from world.manuscript import docx_roundtrip
+    try:
+        res = docx_roundtrip.export_beta_docx(
+            world_dir,
+            _query_value(query, "book", ""),
+            _query_value(query, "chapter", ""),
+        )
+        return BinaryResponse(res["bytes"], res["content_type"], cache_control="no-store")
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        return JsonResponse(error_body(error), 400)
+
+
+def get_full_wrap_cover(_world_id: str, world_dir: str, query: Query,
+                        _params: Mapping[str, str]) -> RouteResponse:
+    """Export a 300 DPI print-ready full-wrap book cover PDF (front, spine, back, bleed)."""
+    from world.manuscript import cover_builder
+    try:
+        opts = {
+            "printer": _query_value(query, "printer", "kdp"),
+            "trim": _query_value(query, "trim", "6x9"),
+            "stock": _query_value(query, "stock", "cream"),
+            "pages": int(_query_value(query, "pages", "300") or "300"),
+            "title": _query_value(query, "title", ""),
+            "subtitle": _query_value(query, "subtitle", ""),
+            "author": _query_value(query, "author", ""),
+            "blurb": _query_value(query, "blurb", ""),
+            "isbn": _query_value(query, "isbn", ""),
+            "font": _query_value(query, "font", "cinzel"),
+            "body_font": _query_value(query, "body_font", "atkinson"),
+            "map_image": _query_value(query, "map_image", ""),
+            "bg_color": _query_value(query, "bg_color", "#181e2a"),
+            "text_color": _query_value(query, "text_color", "#f5eedc"),
+            "accent_color": _query_value(query, "accent_color", "#cea85c"),
+            "shade": int(_query_value(query, "shade", "42") or "42"),
+            "crop_marks": _query_value(query, "crop_marks", "1"),
+        }
+        dpi_val = int(_query_value(query, "dpi", "300") or "300")
+        res = cover_builder.render_cover_pdf(world_dir, opts, dpi=dpi_val)
+        return BinaryResponse(res["bytes"], res["content_type"], cache_control="no-store")
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        return JsonResponse(error_body(error), 400)
+
+
 WORLD_EXPORT_ROUTES = (
     _world_route('/api/worlds/{world_id}/export/terrain-kit', 'export/terrain-kit', get_terrain_kit),
     _world_route('/api/worlds/{world_id}/export/vtt-map', 'export/vtt-map', get_vtt_map),
@@ -1442,6 +1488,8 @@ WORLD_EXPORT_ROUTES = (
                  get_world_website),
     _world_route("/api/worlds/{world_id}/export/world-bible", "export/world-bible", get_world_bible),
     _world_route("/api/worlds/{world_id}/export/dynasty-poster", "export/dynasty-poster", get_dynasty_poster),
+    _world_route("/api/worlds/{world_id}/export/beta-docx", "export/beta-docx", get_beta_docx_export),
+    _world_route("/api/worlds/{world_id}/export/full-wrap-cover", "export/full-wrap-cover", get_full_wrap_cover),
     _world_route("/api/worlds/{world_id}/export/player-handout", "export/player-handout",
                  get_player_handout),
     _world_route("/api/worlds/{world_id}/export/campaign-board", "export/campaign-board",

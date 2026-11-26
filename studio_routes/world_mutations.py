@@ -940,6 +940,16 @@ def patch_multitrack_timeline(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc), 400)
 
 
+def patch_manuscript_beta_docx(_world_id: str, world_dir: str, body: Body,
+                               _params: Mapping[str, str]) -> JsonResponse:
+    """Import a returned beta-reader .docx with tracked changes and comments."""
+    from world.manuscript.docx_roundtrip import import_beta_docx_request
+    try:
+        return JsonResponse(import_beta_docx_request(world_dir, body))
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 WORLD_MUTATION_ROUTES = (
     _world_route("/api/worlds/{world_id}/wildlife", "wildlife", patch_wildlife),
     _world_route('/api/worlds/{world_id}/map-measurements', 'map-measurements', patch_map_measurements),
@@ -979,6 +989,8 @@ WORLD_MUTATION_ROUTES = (
                  patch_nation_powers),
     _world_route("/api/worlds/{world_id}/nation-tongue", "nation-tongue",
                  patch_nation_tongue),
+    _world_route("/api/worlds/{world_id}/manuscript/beta-docx", "manuscript/beta-docx",
+                 patch_manuscript_beta_docx),
     _world_route("/api/worlds/{world_id}/manuscript", "manuscript",
                  patch_manuscript),
     _world_route("/api/worlds/{world_id}/weather-year/sheet",

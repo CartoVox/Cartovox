@@ -12967,6 +12967,27 @@ body.flat-sculpt-placing #app #map-viewport { cursor: crosshair; }
 
 .health-basin-preview { grid-column: 2 / -1; min-width: 0; }
 .health-basin-preview select { display: block; width: 100%; min-width: 0; }
+
+/* Beta-reader DOCX round trip & full-wrap cover builder (manuscript-publishing.js). */
+.pub-dialog {
+  width: min(640px, 94vw); max-height: 90vh; padding: var(--space-4);
+  border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  background: var(--bg-panel); color: var(--ink);
+}
+.pub-dialog.is-wide { width: min(1040px, 94vw); }
+.pub-stack { display: grid; gap: var(--space-3); margin-top: var(--space-2); }
+.pub-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.pub-fieldset { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.pub-fieldset label, .pub-cover-form label, .pub-pair label { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+.pub-cover-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); margin-top: var(--space-2); }
+.pub-cover-form { display: grid; gap: var(--space-2); align-content: start; }
+.pub-cover-stage { display: grid; gap: var(--space-2); align-content: start; }
+.pub-preview-box { border: 1px solid var(--line); border-radius: var(--r-sm); padding: var(--space-2); background: var(--bg); }
+.pub-preview-svg { display: block; width: 100%; height: auto; }
+.pub-cmyk-notice { padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-panel); }
+@media (max-width: 760px) {
+  .pub-cover-layout, .pub-pair { grid-template-columns: minmax(0, 1fr); }
+}
 }
 
 @layer workspaces {

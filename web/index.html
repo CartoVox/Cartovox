@@ -8234,6 +8234,8 @@
               <button type="button" id="manuscript-new-chapter" class="btn btn-ghost btn-block" data-i18n="＋ Add chapter">＋ Add chapter</button>
               <button type="button" id="manuscript-import-writing" class="btn btn-ghost btn-block"
  data-i18n="Import chapter">Import chapter</button>
+              <button type="button" id="btn-beta-docx-roundtrip" class="btn btn-ghost btn-block" data-i18n="Beta-reader DOCX">Beta-reader DOCX</button>
+              <button type="button" id="btn-open-cover-builder" class="btn btn-ghost btn-block" data-i18n="Full-wrap cover builder">Full-wrap cover builder</button>
             </div>
           </aside>
 
@@ -11682,6 +11684,92 @@
       </aside>
     </div>
   </dialog>
+  <dialog id="beta-docx-dialog" class="pub-dialog" aria-labelledby="beta-docx-title">
+    <header class="panel-title-row">
+      <h3 id="beta-docx-title" data-i18n="Beta-reader DOCX round trip">Beta-reader DOCX round trip</h3>
+      <button type="button" class="icon-btn" id="beta-docx-close" data-panel-close aria-label="Close beta-reader DOCX dialog" data-i18n-attrs="aria-label">&times;</button>
+    </header>
+    <div class="pub-stack">
+      <p class="side-note" data-keep-note data-i18n="Send a chapter as a clean Word (.docx) file, then import the returned file to review tracked insertions, deletions and comments inline in Suggest mode.">Send a chapter as a clean Word (.docx) file, then import the returned file to review tracked insertions, deletions and comments inline in Suggest mode.</p>
+      <div class="pub-pair">
+        <label><span data-i18n="Book">Book</span><select id="beta-docx-book"></select></label>
+        <label><span data-i18n="Chapter">Chapter</span><select id="beta-docx-chapter"></select></label>
+      </div>
+      <div class="btn-row">
+        <button type="button" class="btn btn-ghost btn-sm" id="beta-docx-export" data-i18n="Export chapter (.docx)">Export chapter (.docx)</button>
+      </div>
+      <fieldset class="pub-fieldset">
+        <legend data-i18n="Import returned beta-reader file">Import returned beta-reader file</legend>
+        <label><span data-i18n="Returned Word file (.docx)">Returned Word file (.docx)</span><input type="file" id="beta-docx-file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>
+        <label><span data-i18n="Default reviewer name">Default reviewer name</span><input type="text" id="beta-docx-author" maxlength="60" placeholder="Beta reader" data-i18n-attrs="placeholder"></label>
+        <button type="button" class="btn btn-primary btn-sm" id="beta-docx-import" data-i18n="Import tracked changes &amp; comments">Import tracked changes &amp; comments</button>
+      </fieldset>
+      <p id="beta-docx-status" class="side-note" role="status" aria-live="polite"></p>
+    </div>
+  </dialog>
+  <dialog id="cover-builder-dialog" class="pub-dialog is-wide" aria-labelledby="cover-builder-title">
+    <header class="panel-title-row">
+      <h3 id="cover-builder-title" data-i18n="Full-wrap print cover builder">Full-wrap print cover builder</h3>
+      <button type="button" class="icon-btn" id="cover-builder-close" data-panel-close aria-label="Close cover builder" data-i18n-attrs="aria-label">&times;</button>
+    </header>
+    <div class="pub-cover-layout">
+      <div class="pub-cover-form">
+        <div class="pub-pair">
+          <label><span data-i18n="Printer">Printer</span>
+            <select id="cover-printer">
+              <option value="kdp" data-i18n="Amazon KDP">Amazon KDP</option>
+              <option value="ingramspark" data-i18n="IngramSpark">IngramSpark</option>
+              <option value="lulu" data-i18n="Lulu">Lulu</option>
+            </select>
+          </label>
+          <label><span data-i18n="Trim size">Trim size</span>
+            <select id="cover-trim">
+              <option value="5x8">5 × 8 in</option>
+              <option value="5.5x8.5">5.5 × 8.5 in</option>
+              <option value="6x9" selected>6 × 9 in</option>
+              <option value="6.14x9.21">6.14 × 9.21 in</option>
+              <option value="7x10">7 × 10 in</option>
+              <option value="8.5x11">8.5 × 11 in</option>
+            </select>
+          </label>
+        </div>
+        <div class="pub-pair">
+          <label><span data-i18n="Paper stock">Paper stock</span><select id="cover-stock"></select></label>
+          <label><span data-i18n="Page count">Page count</span><input type="number" id="cover-pages" min="24" max="1200" value="300"></label>
+        </div>
+        <label><span data-i18n="Front &amp; spine title">Front &amp; spine title</span><input type="text" id="cover-title" maxlength="160"></label>
+        <div class="pub-pair">
+          <label><span data-i18n="Subtitle">Subtitle</span><input type="text" id="cover-subtitle" maxlength="200"></label>
+          <label><span data-i18n="Author">Author</span><input type="text" id="cover-author" maxlength="120"></label>
+        </div>
+        <label><span data-i18n="Back-cover blurb">Back-cover blurb</span><textarea id="cover-blurb" rows="3" maxlength="2000"></textarea></label>
+        <div class="pub-pair">
+          <label><span data-i18n="ISBN (barcode zone)">ISBN (barcode zone)</span><input type="text" id="cover-isbn" maxlength="32" placeholder="978-0-000000-00-0"></label>
+          <label><span data-i18n="Cover font">Cover font</span><select id="cover-font"></select></label>
+        </div>
+        <div class="pub-pair">
+          <label><span data-i18n="World map artwork">World map artwork</span><select id="cover-map"></select></label>
+          <label><span data-i18n="Map shade (%)">Map shade (%)</span><input type="range" id="cover-shade" min="0" max="85" value="42"></label>
+        </div>
+        <div class="pub-pair">
+          <label><span data-i18n="Background">Background</span><input type="color" id="cover-bg-color" value="#181e2a"></label>
+          <label><span data-i18n="Text color">Text color</span><input type="color" id="cover-text-color" value="#f5eedc"></label>
+        </div>
+        <label class="manuscript-side-check"><input type="checkbox" id="cover-crop-marks" checked> <span data-i18n="Include trim &amp; spine fold marks in bleed">Include trim &amp; spine fold marks in bleed</span></label>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary btn-sm" id="cover-export-pdf" data-i18n="Export print-ready PDF (300 DPI)">Export print-ready PDF (300 DPI)</button>
+        </div>
+      </div>
+      <div class="pub-cover-stage">
+        <p id="cover-metrics" class="side-note" role="status" aria-live="polite"></p>
+        <div class="pub-preview-box">
+          <svg id="cover-wrap-preview" class="pub-preview-svg" role="img" aria-label="Full-wrap cover diagram" data-i18n-attrs="aria-label"></svg>
+        </div>
+        <p id="cover-cmyk-notice" class="side-note pub-cmyk-notice" data-keep-note></p>
+        <p id="cover-builder-status" class="side-note" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+  </dialog>
   <dialog id="project-review" aria-labelledby="review-title">
     <header class="review-head"><div><span class="eyebrow" id="review-world" data-i18n="Your world">Your world</span><h2 id="review-title" data-i18n="The unfinished threads">The unfinished threads</h2></div>
       <button type="button" id="review-close" class="icon-btn" data-panel-close aria-label="Close project review" data-i18n-attrs="aria-label">×</button></header>
@@ -12051,6 +12139,7 @@
   <script src="manuscript-split.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript-research.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="manuscript.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
+  <script src="manuscript-publishing.js" defer type="application/x-cartovox-workspace" data-workspace-asset="manuscript"></script>
   <script src="regional-projects.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lore-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="arms-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

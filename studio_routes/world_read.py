@@ -277,6 +277,26 @@ def get_multitrack_timeline(_world_id: str, world_dir: str,
         return JsonResponse(error_body(exc), 400)
 
 
+def get_manuscript_cover_spec(_world_id: str, world_dir: str,
+                              _params: Mapping[str, str],
+                              query: Mapping[str, str]) -> JsonResponse:
+    """Full-wrap cover builder geometry, printer presets, maps, fonts and CMYK notice."""
+    from world.manuscript import cover_builder
+    try:
+        pages_raw = query.get("pages", "300")
+        pages = int(pages_raw) if str(pages_raw).strip() else 300
+        return JsonResponse(cover_builder.cover_spec(
+            world_dir,
+            printer=query.get("printer", "kdp"),
+            trim=query.get("trim", "6x9"),
+            stock=query.get("stock", "cream"),
+            pages=pages,
+            book=query.get("book") or None,
+        ))
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/rebuild-drafts", "rebuild-drafts", get_rebuild_drafts),
     _world_route('/api/worlds/{world_id}/campaigns/invite', 'campaigns/invite', get_campaign_invite),
@@ -636,6 +656,8 @@ WORLD_READ_ROUTES = (
                  "manuscript/figures", get_manuscript_figures),
     _world_route("/api/worlds/{world_id}/manuscript/continuity",
                  "manuscript/continuity", get_manuscript_continuity),
+    _world_route("/api/worlds/{world_id}/manuscript/cover-spec",
+                 "manuscript/cover-spec", get_manuscript_cover_spec),
     _world_route("/api/worlds/{world_id}/manuscript/scene-context",
                  "manuscript/scene-context", get_manuscript_scene_context),
     _world_route("/api/worlds/{world_id}/manuscript/scene-start",
