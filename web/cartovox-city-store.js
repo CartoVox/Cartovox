@@ -58,9 +58,10 @@ export async function loadCity(id,{worldId=null,missingOk=false}={}){
  return {header,terrainFiles,chunks,names:read.names,storedBytes};
 }
 
-/** Save a new city. A world's city is stored at <world>/cities/<placeId>/. Returns the saved header. */
-export async function createCity(doc,{worldId=null,placeId=null}={}){
- const body={...await packForSave(doc),...(worldId?{world_id:worldId,place_id:placeId}:{})};
+/** Save a new city. A world's city is stored at <world>/cities/<placeId>/. Returns the saved header.
+    `gazetteer` (Markdown) is kept beside it as gazetteer.md. */
+export async function createCity(doc,{worldId=null,placeId=null,gazetteer=null}={}){
+ const body={...await packForSave(doc),...(worldId?{world_id:worldId,place_id:placeId}:{}),...(typeof gazetteer==='string'?{gazetteer}:{})};
  const saved=await answer(await fetch('/api/cities',{method:'POST',headers:{'Content-Type':'application/json','X-Atlas-Session':token()},body:JSON.stringify(body)}));
  return saved.document;
 }
@@ -69,8 +70,8 @@ export async function createCity(doc,{worldId=null,placeId=null}={}){
  * Save a changed city: the header and the districts named (every district when omitted).
  * Rejects with status 409 when someone else saved since baseRevision.
  */
-export async function saveCity(doc,{worldId=null,districts=null}={}){
- const body={...await packForSave(doc,{districts}),base_revision:doc.header.revision,...(worldId?{world_id:worldId}:{})};
+export async function saveCity(doc,{worldId=null,districts=null,gazetteer=null}={}){
+ const body={...await packForSave(doc,{districts}),base_revision:doc.header.revision,...(worldId?{world_id:worldId}:{}),...(typeof gazetteer==='string'?{gazetteer}:{})};
  const saved=await answer(await fetch(`/api/cities/${encodeURIComponent(doc.header.id)}`,{method:'POST',headers:{'Content-Type':'application/json','X-Atlas-Session':token()},body:JSON.stringify(body)}));
  return saved.document;
 }

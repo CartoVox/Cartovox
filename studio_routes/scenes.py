@@ -26,7 +26,7 @@ POST = {'map-documents': world_actions.post_map_document,
         'render-studio/render': jobs.post_render_studio_render}
 SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import'), ('POST', '/api/scenes/import-tree'), ('POST', '/api/scenes/import-atlas'), ('GET', '/api/scenes/targets')]
 SCENE_ROUTES += [(method, '/api/scenes/{scene_id}/' + suffix) for method, suffixes in
-    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'atlas-source', 'fog', 'views', 'thumbnail', 'tabletop', 'tabletop/player', 'tabletop/context', 'tabletop/ambience', 'tabletop/invite', 'tabletop/npc', 'tabletop/hold-picture', 'ground', 'room-key', 'room-key/export']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'fog', 'views', 'tabletop', 'tabletop/render', 'tabletop/invite', 'tabletop/npc', 'room-key'])] for suffix in suffixes]
+    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'atlas-source', 'fog', 'views', 'thumbnail', 'tabletop', 'tabletop/player', 'tabletop/context', 'tabletop/ambience', 'tabletop/invite', 'tabletop/npc', 'tabletop/hold-picture', 'ground', 'room-key', 'room-key/export']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'underground', 'fog', 'views', 'tabletop', 'tabletop/render', 'tabletop/invite', 'tabletop/npc', 'room-key'])] for suffix in suffixes]
 
 #: Thumbnails drawn this session, by (scene, map, saved version). A version
 #: never changes once saved, so a picture of it never goes stale.
@@ -178,6 +178,11 @@ def dispatch_scene_route(
             return JsonResponse(scene_interiors.create(identifier, body.get('x'), body.get('y'),
                                                        body.get('document') or 'composition',
                                                        body.get('storeys', 'auto')), 201)
+        if suffix == 'underground' and method == 'POST':
+            # A city's underground under its street scene: a child scene of its
+            # sewers, cisterns, catacombs and tunnels, with the ways down and up.
+            from world import scene_underground
+            return JsonResponse(scene_underground.create(identifier, body), 201)
         if suffix == 'fog':
             # Fog of war: what the players have been shown, per map and floor.
             from world import scene_fog

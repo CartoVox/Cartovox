@@ -447,5 +447,5 @@ export function createPanels(ctx){
   showStep(k===null?growth.steps.length-1:k,{fromStrip:true});
   return true;
  }
- return {refresh,stepInside,showEra,get growth(){return growth;},get step(){return step;},get food(){return food;},get water(){return water;}};
+ return {refresh,stepInside,showEra,makeScene,area,get growth(){return growth;},get step(){return step;},get food(){return food;},get water(){return water;}};
 }

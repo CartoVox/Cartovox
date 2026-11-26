@@ -206,6 +206,12 @@ export class CityOverlay extends EventTarget{
   if(sel.kind==='feature'){
    const shape=this.featureShape(sel.id);
    if(shape)outline(shape.ring,shape.cls!=='streets');
+   // A plot's corners: drag one to reshape it (city-builder.js, a reshape-lot edit).
+   if(shape?.cls==='lots')shape.ring.forEach((p,i)=>{
+    const g=this._marker(p,'city-ov-handle',layer);
+    g.setAttribute('data-handle',`lot|${sel.id}|${i}`);
+    el('circle',{r:5},g);
+   });
    return;
   }
   if(sel.kind==='planned'){

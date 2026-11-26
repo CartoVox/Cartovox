@@ -20,6 +20,7 @@ import {apply as cityApply} from './cartovox-city-commands.js';
 import {generateCity} from './cartovox-city.js';
 import {flatField,fieldToDocument,fieldFromDocument,fieldFromSite} from './cartovox-city-terrain.js';
 import {applyTerrainEdits,editBounds} from './cartovox-city-terrain-edit.js';
+import {UNDERGROUND_FEATURES as UNDERGROUND_PARTS} from './cartovox-city-underground.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 /* ---- what an author can choose ----------------------------------------- */
@@ -415,6 +416,8 @@ function mergePatches(patches){
  *  feature.lock  {ids: [featureId], locked}   → header.author.locks
  *  feature.name  {id, name}                    (names.json, carried on the header pass)
  *  city.set      {changes: {name?, population?}}
+ *  underground.show {parts: {sewers?, cisterns?, catacombs?, tunnels?: boolean}}
+ *                                              header.author.underground.hidden
  *  batch         {commands: [command]}
  */
 export function applyIntent(header,command,names=null){
@@ -482,6 +485,20 @@ export function applyIntent(header,command,names=null){
   table.locked=table.locked.filter(x=>x!==id);
   if(locked&&name)table.locked=[...table.locked,id].sort();
   return {header,names:table,patch:{districts:[],terrain:false,arterials:false,names:true},inverse:{type:'feature.name',id,name:before??'',locked:wasLocked}};
+ }
+ if(type==='underground.show'){
+  // The parts of the underground the author hides; nothing is planned again.
+  const hidden=new Set(header.author?.underground?.hidden||[]),before={};
+  for(const [part,shown] of Object.entries(command.parts||{})){
+   if(!UNDERGROUND_PARTS.includes(part))throw Error(t('Unknown part of the underground: {part}',{part}));
+   before[part]=!hidden.has(part);
+   if(shown)hidden.delete(part);else hidden.add(part);
+  }
+  const author={...(header.author||{})},list=UNDERGROUND_PARTS.filter(part=>hidden.has(part));
+  if(list.length)author.underground={...(author.underground||{}),hidden:list};else delete author.underground;
+  const next={...header,author};
+  if(!Object.keys(author).length)delete next.author;
+  return {header:next,patch:{districts:[],terrain:false,arterials:false},inverse:{type:'underground.show',parts:before}};
  }
  if(type==='city.set'){
   const changes=command.changes||{},before={};
@@ -716,6 +733,18 @@ export async function applyCommand(doc,command,{runner=null,generate=generateCit
   }
  }
  if(type==='castle.set')throw Error(t('Only a castle on its own has castle choices.'));
+ if(type==='plot.edit'){
+  // One plot or building changed by hand (cartovox-city-plots.js): one chunk is edited,
+  // nothing is planned again. A stamped landmark takes the name the author gave it.
+  if(isSketch(doc)||isCastleDoc(doc))throw Error(t('Generate the city first.'));
+  const result=await engineApply(doc,command.edit,{runner:runner||undefined});
+  let names=doc.names;
+  const made=result.created||[];
+  if(command.name&&made.length)names=applyIntent(doc.header,{type:'feature.name',id:made.at(-1),name:command.name},names).names;
+  const next={...doc,...result.doc,names};
+  const inverse={type:'engine.restore',restore:{...result.inverse,header:clone(doc.header)},...(names!==doc.names?{names:doc.names}:{})};
+  return {doc:next,patch:changeOf(doc,next),inverse,created:made};
+ }
  if(type==='city.rebalance'){
   // The people a redrawn district lost, moved to districts with room (only when asked).
   if(isSketch(doc)||isCastleDoc(doc))throw Error(t('Generate the city first.'));

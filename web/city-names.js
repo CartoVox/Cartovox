@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MIT
  * CartoVox city builder: the city's names (Delta V15). Every street, district, gate,
- * landmark, bridge, square, quay and unnamed water a document has is named by the world's names
+ * landmark, bridge, square, quay and unnamed water a document has, and the signs and
+ * keepers of its inns and shops (cartovox-city-gazetteer.js), is named by the world's names
  * endpoint in the place's tongue (POST /api/worlds/{id}/city-names), or for a blank city
  * in the language family its author chose (POST /api/city-names); world/city_names.py.
  * The names are kept in names.json, keyed by feature id, where the map's labels
@@ -15,6 +16,7 @@ import {decodeChunk,featureId} from './cartovox-city-doc.js';
 import {wallLines,inferGates} from './cartovox-city-art-works.js';
 import {quarters,waterClass} from './cartovox-city-labels.js';
 import {namesTable,fullIntent} from './city-editor.js';
+import {tradeNameRows,TRADES_MAX} from './cartovox-city-gazetteer.js';
 const t=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 /** The most features one request names (world/city_names.py MAX_FEATURES). */
@@ -38,6 +40,7 @@ export function namedFeatures(doc,{districts=null}={}){
  // A town planned whole is labelled by its quarters (cartovox-city-labels.js), which are
  // named in its tongue like districts.
  const byQuarter=!header.plan.districts.some(d=>d.type&&d.type!=='town'&&d.type!=='network');
+ let trades=0;
  for(const d of header.plan.districts){
   if(only&&!only.has(d.id))continue;
   const bytes=doc.chunks.get(d.id);
@@ -57,6 +60,12 @@ export function namedFeatures(doc,{districts=null}={}){
   // Churches are the landmarks a district's own fabric holds.
   const kinds=chunk.enums['buildings.kind']||[],church=kinds.indexOf('church'),abbey=kinds.indexOf('abbey'),b=chunk.buildings;
   if(church>=0||abbey>=0)for(let i=0;i<b.count;i++)if(b.kind[i]===church||b.kind[i]===abbey)out.push({id:featureId(d.id,'buildings',b.serial[i]),kind:'landmark',type:'temple'});
+  // The gazetteer's inns and shops: an inn's sign, and every keeper's name.
+  if(d.type!=='network'&&d.type!=='castle'&&trades<TRADES_MAX){
+   const rows=tradeNameRows(chunk).slice(0,2*(TRADES_MAX-trades));
+   trades+=rows.filter(row=>row.kind==='keeper').length;
+   out.push(...rows);
+  }
  }
  for(const wall of wallLines(header)){
   inferGates(wall,views).forEach((_gate,k)=>out.push({id:`${wall.id}:gate:${k}`,kind:'gate'}));

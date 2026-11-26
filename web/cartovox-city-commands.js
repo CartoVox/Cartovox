@@ -12,7 +12,9 @@
  * add-wall {era?, circuit?, demolished?, id?}, add-plaza {point, size?, id?}, add-landmark
  * {point, kind?, size?, id?}, set-eras {eras}, set-intent {intent} (the whole intent at
  * once, terrain edits included: the page's own editing), delete {id} (anything drawn, or
- * a feature id), delete-feature {id}, move-feature {id, dx, dy}, and restore (an inverse).
+ * a feature id), delete-feature {id}, move-feature {id, dx, dy}, the plot edits
+ * (cartovox-city-plots.js: split-lot, merge-lots, reshape-lot, delete-building,
+ * stamp-building), and restore (an inverse).
  *
  * Terrain edits (`intent.terrainEdits`) are applied to the ground under them
  * (`terrainFiles.base`, cartovox-city-plan.js cityGround) at every replan, so the
@@ -35,12 +37,13 @@ import {inlineRunner,moveShortfall,finishHeader,districtEntry,assembleCity,recip
 import {decodeChunk,encodeChunk,sha256Hex,specHash,chunkCounts,parseFeatureId,tileIndex,validateHeader,canonicalJSON,CLASS_ORDER,CLASSES,NONE} from './cartovox-city-doc.js';
 import {fieldFromDocument} from './cartovox-city-terrain.js';
 import {cleanTerrainEdit,editBounds} from './cartovox-city-terrain-edit.js';
+import {PLOT_COMMANDS,editPlot,ensurePeople,chunkPeople} from './cartovox-city-plots.js';
 const uiText=(key,values={})=>globalThis.AtlasInterfaceLanguage?.t?.(key,values)??String(key).replace(/\{(\w+)\}/g,(match,name)=>(name in values?String(values[name]):match));
 
 /** The commands apply() takes, by `type`. */
 export const STRUCTURAL=['paint-district','set-district','set-pattern','lock-district','regenerate-district','regenerate-all','rebalance-town',
  'draw-arterial','add-wall','add-plaza','add-landmark','set-eras','set-intent','delete'];
-export const FEATURE=['delete-feature','move-feature'];
+export const FEATURE=['delete-feature','move-feature',...PLOT_COMMANDS];
 export const COMMANDS=[...STRUCTURAL,...FEATURE,'restore'];
 /** Undo keeps this many steps (Settlement Studio's own history length). */
 export const HISTORY_LIMIT=60;
@@ -482,14 +485,21 @@ function dropRow(chunk,cls,k){
 }
 
 async function featureEdit(doc,command){
- const ref=parseFeatureId(command.id);
+ const ref=parseFeatureId(command.id??command.lot);
  if(!ref)throw Error(uiText('That is not a city feature.'));
  const bytes=doc.chunks.get(ref.district);
  if(!bytes)throw Error(uiText('There is no district {district} in this city.',{district:ref.district}));
  const chunk=decodeChunk(bytes),t=chunk[ref.cls];
  const k=t.serial.indexOf(ref.serial);
  if(k<0)throw Error(uiText('That feature is no longer in the city.'));
- if(command.type==='delete-feature')dropRow(chunk,ref.cls,k);
+ let plot=null;
+ if(PLOT_COMMANDS.includes(command.type)){
+  // A town planned whole counts its people for the whole town: they are shared among its
+  // homes first, so what an edit pulls down takes its own people with it.
+  const entry=doc.header.plan.districts.find(d=>d.id===ref.district);
+  ensurePeople(chunk,Number.isFinite(entry.people)?entry.people:doc.header.plan.districts.length===1?doc.header.population.placed:0);
+  plot=editPlot(chunk,command,{locks:new Set(doc.header.author?.locks||[])});
+ }else if(command.type==='delete-feature')dropRow(chunk,ref.cls,k);
  else{
   const dx=Number(command.dx)||0,dy=Number(command.dy)||0;
   const lo=t.offsets?t.offsets[k]:k,hi=t.offsets?t.offsets[k+1]:k+1;
@@ -501,10 +511,20 @@ async function featureEdit(doc,command){
  const header=clone(doc.header);
  const entry=header.plan.districts.find(d=>d.id===ref.district);
  entry.sha256=await sha256Hex(raw);entry.bytes=raw.byteLength;entry.counts=chunkCounts(chunk);entry.revision+=1;
- const people=chunk.extra.find(([name])=>name==='buildings.people');
- if(people&&Number.isFinite(entry.people)){let n=0;for(const v of people[2])n+=v;entry.people=n;}
+ const people=chunkPeople(chunk);
+ if(people!==null&&(Number.isFinite(entry.people)||plot))entry.people=people;
+ // A stamped landmark is locked, so a replan of its district builds round it.
+ if(plot?.locks.length)header.author={...(header.author||{}),locks:[...new Set([...(header.author?.locks||[]),...plot.locks])].sort()};
+ // A lock on a building an edit pulled down goes with it.
+ if(plot?.removed.length&&header.author?.locks){
+  const gone=new Set(plot.removed);
+  header.author.locks=header.author.locks.filter(id=>!gone.has(id));
+  if(!header.author.locks.length)delete header.author.locks;
+ }
  const chunks=new Map(doc.chunks);chunks.set(ref.district,raw);
- return {...doc,header:refreshTotals(header),chunks};
+ const next={...doc,header:refreshTotals(header),chunks};
+ if(plot)Object.defineProperty(next,'created',{value:plot.created,enumerable:false});
+ return next;
 }
 
 /* ---- apply ----------------------------------------------------------------- */
@@ -536,7 +556,8 @@ export async function apply(doc,command,{runner=inlineRunner,onProgress=null}={}
  const patch=diff(doc,next);
  // Every district the command reached, plus any that came or went.
  const inverse=restoreOf(doc,patch.districts,{terrain:patch.terrain});
- return {doc:next,patch,inverse};
+ // A plot edit says what it made (a stamped landmark's id, a split plot's new half).
+ return {doc:next,patch,inverse,...(next.created?{created:next.created}:{})};
 }
 
 /**

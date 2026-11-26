@@ -7,6 +7,8 @@
 import {DISTRICT_TYPES,DISTRICT_TYPE,districtTypeLabel,PATTERNS,ROAD_CLASSES,CROSSINGS,LANDMARK_KINDS,PLAZA_SIZES,TERRAIN_OP,WATER_KINDS,
  fullIntent,featureLocks,authoredDistrictStats,plannedDistrictStats,wallStats,lineLength,ringArea,movedTerrainEdit} from './city-editor.js';
 import {ui} from './city-tools-overlay.js';
+import {STAMP_KINDS,STAMP_SHAPES,stampFootprint} from './cartovox-city-plots.js';
+import {STAMP_KIND_LABELS,STAMP_SHAPE_LABELS} from './city-tools-plot.js';
 // A figure from toFixed in the reader's decimal mark (web/formatting.js).
 const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
@@ -216,6 +218,50 @@ export function createInspector(container,ctx){
    editor.select({kind:authored?'districts':'planned',id});
   }),info.cls==='buildings'&&ctx.stepInside?ui.button(t('Step inside a building'),()=>ctx.stepInside(sel.id),
    {kind:'btn-secondary',title:t('Make a Scene Studio scene of this building’s street, and of its rooms inside, furnished')}):null);
+  if(info.cls==='buildings')buildingEdits(sel,info);
+  if(info.cls==='lots')plotEdits(sel,info);
+ }
+
+ /* A building's own edits: pull it down, or go to its plot. */
+ function buildingEdits(sel,info){
+  const locked=featureLocks(editor.doc.header).includes(sel.id);
+  actions(
+   info.lot?ui.button(t('Select its plot'),()=>editor.select({kind:'feature',id:info.lot,point:sel.point})):null,
+   ui.button(t('Pull down this building'),()=>editor.run({type:'plot.edit',edit:{type:'delete-building',id:sel.id}},t('Pull down a building')),
+    {kind:'btn-ghost city-danger',title:locked?t('Unlock it first: a locked building stays standing'):t('The building goes and its people with it; Undo puts it back')}),
+  );
+ }
+
+ /* A plot's edits: split it along a line, join it to the plot beside it, drag its corners,
+    or stamp a landmark of the author's own on it. */
+ function plotEdits(sel,info){
+  const stamp=ctx.settings.stamp||(ctx.settings.stamp={shape:'rectangle',kind:'hall',name:'',size:20});
+  container.append(ui.note(t('Drag a corner of the plot on the map to reshape it.')));
+  actions(
+   ui.button(t('Split along a line'),()=>ctx.plotMode({mode:'split',lot:sel.id}),{kind:'btn-secondary',title:t('Click two points on the map to cut the plot in two')}),
+   ui.button(t('Join with the plot beside it'),()=>ctx.plotMode({mode:'merge',lot:sel.id}),{title:t('Then click the neighbouring plot')}),
+  );
+  const box=document.createElement('fieldset');box.className='city-stamp';
+  const legend=document.createElement('legend');legend.textContent=t('Stamp a landmark');box.append(legend);
+  box.append(ui.field(t('Shape'),ui.select([...STAMP_SHAPES,'draw'].map(id=>({id,label:t(STAMP_SHAPE_LABELS[id])})),stamp.shape,v=>{stamp.shape=v;render();})));
+  box.append(ui.field(t('Landmark'),ui.select(STAMP_KINDS.map(id=>({id,label:t(STAMP_KIND_LABELS[id])})),stamp.kind,v=>{stamp.kind=v;})));
+  box.append(ui.field(t('Name'),ui.text({value:stamp.name,label:t('Landmark name'),placeholder:t('The Guildhall of the Weavers'),onChange:v=>{stamp.name=v;}})));
+  if(stamp.shape!=='draw')box.append(ui.field(t('Size'),ui.number({min:4,max:200,step:1,value:stamp.size,label:t('Size'),onChange:v=>{stamp.size=v;}}),{hint:t('metres across')}));
+  const go=ui.button(stamp.shape==='draw'?t('Draw and stamp'):t('Stamp landmark'),()=>{
+   const name=box.querySelector('input[type="text"]')?.value.trim()||stamp.name;
+   stamp.name=name;
+   if(stamp.shape==='draw'){ctx.plotMode({mode:'draw',lot:sel.id,kind:stamp.kind,name});return;}
+   const shape=ctx.featureShape(sel.id);
+   if(!shape)return;
+   const ring=shape.ring,centre=[ring.reduce((s,p)=>s+p[0],0)/ring.length,ring.reduce((s,p)=>s+p[1],0)/ring.length];
+   let angle=0,longest=0;
+   for(let i=0;i<ring.length;i++){const p=ring[i],q=ring[(i+1)%ring.length],l=Math.hypot(q[0]-p[0],q[1]-p[1]);if(l>longest){longest=l;angle=Math.atan2(q[1]-p[1],q[0]-p[0]);}}
+   editor.run({type:'plot.edit',edit:{type:'stamp-building',lot:sel.id,ring:stampFootprint(stamp.shape,centre,stamp.size,angle),kind:stamp.kind,shape:stamp.shape},...(name?{name}:{})},t('Stamp a landmark'))
+    .then(result=>{const id=result?.created?.at(-1);if(id)editor.select({kind:'feature',id,point:centre});});
+  },{kind:'btn-secondary'});
+  box.append(go);
+  container.append(box);
+  if(info.people!==null&&info.people!==undefined)figures([[t('People on this plot'),people(info.people)]]);
  }
 
  function render(){

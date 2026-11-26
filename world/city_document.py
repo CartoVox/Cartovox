@@ -7,6 +7,7 @@ A city is a folder (docs/design/city-builder-v15.md §5.2)::
     terrain/water.json        water bodies and cliffs
     districts/<id>.cvd.gz     one chunk per district (web/cartovox-city-doc.js)
     names.json                names, keyed by feature id
+    gazetteer.md              its streets, places and addresses, as the page listed them
 
 A world's city lives at ``<world>/cities/<place_id>/`` (owner decision D3); a
 blank city at ``data_root()/cities/<city_id>/``. Every chunk is checked against
@@ -54,6 +55,9 @@ MAX_RAW_CHUNK_BYTES = 256 * 1024 * 1024   # the same chunk, uncompressed
 MAX_DISTRICTS = 4096
 MAX_HEADER_BYTES = 16 * 1024 * 1024
 MAX_SIDE_FILE_BYTES = 32 * 1024 * 1024    # water.json, names.json
+#: The street and address gazetteer saved beside a city (web/city-gazetteer.js).
+GAZETTEER_FILE = 'gazetteer.md'
+MAX_GAZETTEER_BYTES = 4 * 1024 * 1024
 MAX_TERRAIN_SIDE = 8192
 MAX_NAME = 80
 BASE_FILE = 'terrain/base.i16.gz'
@@ -288,6 +292,26 @@ def _water(value: Any) -> dict:
     return value
 
 
+def _gazetteer(value: Any) -> bytes:
+    """The city's street and address gazetteer, as the page wrote it (Markdown text)."""
+    if not isinstance(value, str):
+        raise ValueError('A city gazetteer is text')
+    data = value.encode('utf-8')
+    if len(data) > MAX_GAZETTEER_BYTES:
+        raise ValueError('The city gazetteer is too long to keep')
+    if any(ord(ch) < 32 and ch not in '\n\t' for ch in value):
+        raise ValueError('A city gazetteer is plain text')
+    return data
+
+
+def read_gazetteer(folder: Path) -> str | None:
+    """The gazetteer saved with a city (gazetteer.md), or None when it has none."""
+    path = folder / GAZETTEER_FILE
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_GAZETTEER_BYTES:
+        return None
+    return path.read_text(encoding='utf-8', errors='replace')
+
+
 def _names(value: Any) -> dict:
     if value is None:
         return {'version': 1, 'names': {}}
@@ -412,6 +436,17 @@ def listing(world_dir: str | None = None) -> list[dict]:
     return rows
 
 
+def gazetteers(world_dir: str) -> list[tuple[str, str]]:
+    """Every saved city of a world that keeps a gazetteer: [(city name, text)], by name."""
+    rows = []
+    for row in listing(world_dir):
+        text = read_gazetteer(world_root(world_dir) / row['id'])
+        if text and text.strip():
+            rows.append((str(row.get('name') or row['id']), text))
+    rows.sort(key=lambda row: row[0].casefold())
+    return rows
+
+
 # ---- writing ---------------------------------------------------------------
 
 def _prepare(body: dict, *, previous: dict | None) -> tuple[dict, dict]:
@@ -466,6 +501,8 @@ def _prepare(body: dict, *, previous: dict | None) -> tuple[dict, dict]:
             raise ValueError(f'The chunk for {district_id} must be sent: it changed')
     if 'names' in body or previous is None:
         files['names.json'] = _side_file(_names(body.get('names')), 'City names')
+    if body.get('gazetteer') is not None:
+        files[GAZETTEER_FILE] = _gazetteer(body['gazetteer'])
     return header, files
 
 

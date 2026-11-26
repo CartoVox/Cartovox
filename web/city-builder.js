@@ -41,6 +41,10 @@ import {createTerrainTool} from './city-tools-terrain.js';
 import {createInspector} from './city-inspector.js';
 import {createEraStrip} from './city-eras.js';
 import {createPanels} from './city-panels.js';
+import {createPlotTool} from './city-tools-plot.js';
+import {createUnderground} from './city-underground.js';
+import {createGazetteer,addressText} from './city-gazetteer.js';
+import {chunkPeople} from './cartovox-city-plots.js';
 import {sayNote} from './cartovox-settlement-notes.js';
 import {townShortfall} from './cartovox-city-commands.js';
 // A figure from toFixed in the reader's decimal mark (web/formatting.js).
@@ -226,9 +230,14 @@ function featureDetails(id){
  const table=chunk[parsed.cls],en=(name,code)=>chunk.enums[name]?.[code]??String(code);
  const ring=parsed.cls==='props'?null:ringOf(chunk,parsed.cls,i);
  const out={cls:parsed.cls,district:parsed.district,lockable:parsed.cls==='streets'||parsed.cls==='buildings',rows:[]};
+ const people=chunk.extra.find(([name])=>name==='buildings.people')?.[2]||null;
  if(parsed.cls==='buildings'){
   out.title=t('Building');
-  out.rows=[[t('Kind'),en('buildings.kind',table.kind[i])],[t('Storeys'),table.storeys[i]],[t('Roof'),en('buildings.roof',table.roof[i])],[t('Footprint'),t('{m} m²',{m:number(Math.round(ringArea(ring)))})]];
+  const address=gazetteer.result?gazetteerAddress(id):null;
+  out.rows=[[t('Kind'),en('buildings.kind',table.kind[i])],[t('Storeys'),table.storeys[i]],[t('Roof'),en('buildings.roof',table.roof[i])],[t('Footprint'),t('{m} m²',{m:number(Math.round(ringArea(ring)))})],
+   [t('People'),people?number(people[i]):null],[t('Address'),address?addressText(address,t):null]];
+  const lot=table.lot[i];
+  if(lot<chunk.lots.count)out.lot=`${parsed.district}:lot:${chunk.lots.serial[lot]}`;
  }else if(parsed.cls==='streets'){
   out.title=t('Street');
   const cls=en('streets.class',table.class[i]),rank=STREET_RANK[cls];
@@ -237,6 +246,8 @@ function featureDetails(id){
  }else if(parsed.cls==='lots'){
   out.title=t('Plot');
   out.rows=[[t('Area'),t('{m} m²',{m:number(Math.round(ringArea(ring)))})],[t('Street front'),table.flags[i]&1?t('Yes'):t('No')]];
+  // The people of the houses on the plot, when the district counts them house by house.
+  if(people){let n=0;for(let b=0;b<chunk.buildings.count;b++)if(chunk.buildings.lot[b]===i)n+=people[b];out.people=n;}
  }else if(parsed.cls==='blocks'){
   out.title=t('Block');
   out.rows=[[t('Ward'),en('blocks.ward',table.ward[i])],[t('Area'),t('{m} m²',{m:number(Math.round(ringArea(ring)))})]];
@@ -265,6 +276,37 @@ function groundAt(p){
  return {height:field.heightAt(p),slope:field.slopeAt(p),buildable:field.buildable(p)};
 }
 
+/* The plot under a frame point, as a feature id, or null: read from the page's decoded
+   chunks of the districts whose box holds it. */
+function lotAt(p){
+ const doc=editor.doc;
+ if(!doc)return null;
+ for(const d of doc.header.plan.districts){
+  const b=d.bbox;
+  if(d.type==='network'||!b||p[0]<b[0]||p[0]>b[2]||p[1]<b[1]||p[1]>b[3])continue;
+  const chunk=chunkOf(d.id);
+  if(!chunk)continue;
+  const lots=chunk.lots;
+  for(let i=0;i<lots.count;i++){
+   const ring=ringOf(chunk,'lots',i);
+   if(insideRing(p,ring))return `${d.id}:lot:${lots.serial[i]}`;
+  }
+ }
+ return null;
+}
+function insideRing(p,ring){
+ let inside=false;
+ for(let i=0,j=ring.length-1;i<ring.length;j=i++){
+  const a=ring[i],b=ring[j];
+  if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])inside=!inside;
+ }
+ return inside;
+}
+/* A building's address from the gazetteer last read ("12 Mill Street"), or null. */
+function gazetteerAddress(id){
+ return gazetteer.result?.book?.[id]||gazetteer.result?.entries.find(e=>e.id===id)?.address||null;
+}
+
 /* ---- tools ------------------------------------------------------------ */
 
 const nameOf=id=>editor.doc?.names?.names?.[id]||'';
@@ -288,8 +330,17 @@ const tools={
  plaza:createPlazaTool(toolContext),
  landmark:createLandmarkTool(toolContext),
  terrain:createTerrainTool(toolContext),
+ plot:createPlotTool({...toolContext,lotAt,done:id=>{setTool('select');if(id&&featureShape(id))editor.select({kind:'feature',id});}}),
 };
-const TOOL_NAMES={select:()=>t('Select'),district:()=>t('Districts'),arterial:()=>t('Arterials'),walls:()=>t('Walls'),plaza:()=>t('Squares'),landmark:()=>t('Landmarks'),terrain:()=>t('Terrain')};
+/* A plot edit that needs the map (a line to split along, the plot to join, an outline to
+   stamp): the plot tool takes the pointer for it. */
+function plotMode(options){
+ settings.plot=options;
+ tools.plot.begin();
+ setTool('plot');
+ overlay.drawDraft();
+}
+const TOOL_NAMES={select:()=>t('Select'),district:()=>t('Districts'),arterial:()=>t('Arterials'),walls:()=>t('Walls'),plaza:()=>t('Squares'),landmark:()=>t('Landmarks'),terrain:()=>t('Terrain'),plot:()=>t('Plot')};
 const TOOL_HINTS={
  select:()=>t('Click anything to inspect it, drawn water and ground too. Drag a square, a landmark, a selected point or selected ground to move it.'),
 };
@@ -397,14 +448,18 @@ editor.addEventListener('change',async({detail:{patch}})=>{
  showStats();
  controls();
  panels.refresh();
+ underground.refresh();
+ gazetteer.refresh();
 });
 editor.addEventListener('select',()=>overlay.draw());
 editor.addEventListener('preview',()=>overlay.draw());
 
 const inspector=createInspector(node('city-inspector'),{...toolContext,regenerate:regenerateDistrict,featureDetails,groundAt,names:()=>editor.doc?.names?.names,
- stepInside:id=>panels.stepInside(id)});
+ stepInside:id=>panels.stepInside(id),featureShape,plotMode});
 const eras=createEraStrip(node('city-eras'),toolContext);
 const panels=createPanels({...toolContext,state,status,work,save,featureShape,renderEras:()=>eras.render()});
+const underground=createUnderground({...toolContext,state,status,work,chunkOf,panels,run:(command,label)=>runCommand(command,label)});
+const gazetteer=createGazetteer({...toolContext,state,status,work});
 
 function renderHistory(){
  const list=node('city-history');
@@ -454,6 +509,14 @@ overlay.addEventListener('moved',({detail:{target,from,to}})=>{
    return;
   }
   runCommand({type:'intent.set',collection,id,changes:{point:rounded}},collection==='plazas'?t('Move a square'):t('Move a landmark'));
+  return;
+ }
+ if(target.handle.startsWith('lot|')){
+  // A plot's corner dragged: the plot takes the new outline.
+  const [,id,index]=target.handle.split('|'),shape=featureShape(id);
+  if(!shape)return;
+  const ring=shape.ring.map((p,i)=>i===Number(index)?[Math.round(to[0]*100)/100,Math.round(to[1]*100)/100]:p);
+  runCommand({type:'plot.edit',edit:{type:'reshape-lot',id,ring}},t('Reshape a plot')).then(()=>{if(featureShape(id))editor.select({kind:'feature',id});else overlay.draw();});
   return;
  }
  const [collection,id,index]=target.handle.split(':');
@@ -636,6 +699,8 @@ async function show(doc){
  inspector.render();
  controls();
  panels.refresh({opened:true});
+ underground.refresh();
+ gazetteer.refresh();
 }
 
 async function work(task){
@@ -832,6 +897,7 @@ async function refreshNames({districts=null,everything=false,after=null}={}){
  state.doc=editor.doc;state.saved=false;
  await view.setNames(names);
  overlay.draw();showStats();inspector.render();
+ gazetteer.refresh();
  return true;
 }
 
@@ -916,9 +982,11 @@ async function save(){
   try{
    // A city of a world's place is kept in that world; any other is a blank city.
    const worldId=state.worldId&&state.placeId?state.worldId:null;
+   // The street and address gazetteer goes with it, for the World Bible's Cities chapter.
+   const listed=await gazetteer.forSave();
    header=doc.header.id==='unsaved'||!doc.header.revision
-    ?await createCity(doc,{worldId,placeId:state.placeId})
-    :await saveCity(doc,{worldId,districts:state.wholeDirty?null:[...state.dirty]});
+    ?await createCity(doc,{worldId,placeId:state.placeId,gazetteer:listed})
+    :await saveCity(doc,{worldId,districts:state.wholeDirty?null:[...state.dirty],gazetteer:listed});
   }catch(error){
    if(error.status===409){status(t('This city was saved from another window. Open it again to see that version.'));return;}
    throw error;
@@ -1275,7 +1343,7 @@ addEventListener('beforeunload',event=>{if(state.doc&&!state.saved){event.preven
 globalThis.CartoVoxPage?.onFlush(()=>!state.busy&&!editor.busy&&(state.saved||!state.doc));
 
 // For journeys and the frame-time probe: the view, the editor and the open document.
-globalThis.CartoVoxCityBuilder={view,state,tiles,editor,overlay,history,refreshNames,panels,get engine(){return engine;}};
+globalThis.CartoVoxCityBuilder={view,state,tiles,editor,overlay,history,refreshNames,panels,underground,gazetteer,lotAt,get engine(){return engine;}};
 
 status(t('Ready.'));
 node('city-tool-title').textContent=TOOL_NAMES[editor.tool]();

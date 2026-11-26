@@ -18,6 +18,8 @@
  * {action: 'places', payload: {area, marker}}   → {places: [{n, id, kind, x, y, name, mx?, my?, leader?}], inset}: the numbered places,
  *   each figure (`marker` metres in radius) moved off the walls and streets
  * {action: 'key', payload: {area}}              → {grid, places, districts, streets}: the printed key's lists
+ * {action: 'gazetteer', payload: {}}            → {entries, grid, counts, addresses}: every named street and
+ *   place with its address (cartovox-city-gazetteer.js cityGazetteer)
  * {action: 'render', payload: {area, width, height, style, part, furniture}} → {pixels, ms},
  *   the RGBA bytes of one part of an export page, transferred
  * {action: 'svg', payload: {area, width, height, style, furniture, title}} → {svg}
@@ -30,6 +32,7 @@
  */
 import {placesWithInset} from './cartovox-city-places.js';
 import {cityKey} from './cartovox-city-key.js';
+import {cityGazetteer} from './cartovox-city-gazetteer.js';
 import {loadDocView,renderTile,liveLabels,setNames,setLight,updateDistrict,renderPagePart,legendFor,areaSvg,areaPdf,areaFeatures} from './cartovox-city-tiles.js';
 import {pick} from './cartovox-city-index.js';
 import {placeLabels,labelsIn} from './cartovox-city-labels.js';
@@ -106,6 +109,10 @@ self.onmessage=async event=>{
   }
   if(action==='key'){
    self.postMessage({id,result:cityKey(view,payload.area||null)});
+   return;
+  }
+  if(action==='gazetteer'){
+   self.postMessage({id,result:cityGazetteer(view)});
    return;
   }
   if(action==='legend'){

@@ -31891,3 +31891,123 @@ planet radii	Planetenradien	rayons planétaires	radios planetarios	raios planet�
 ☌ conjunction  ☍ opposition	☌ Konjunktion  ☍ Opposition	☌ conjonction  ☍ opposition	☌ conjunción  ☍ oposición	☌ conjunção  ☍ oposição	☌ koniunkcja  ☍ opozycja
 Only a globe has an orrery: its sun does not circle a plane or a disc.	Nur ein Globus hat ein Planetarium: Seine Sonne kreist nicht über einer Ebene oder Scheibe.	Seul un globe a un orrery : son soleil ne tourne pas au-dessus d’un plan ou d’un disque.	Solo un globo tiene planetario: su sol no gira sobre un plano ni un disco.	Só um globo tem planetário: o seu sol não gira sobre um plano nem um disco.	Tylko glob ma planetarium: jego słońce nie krąży nad płaszczyzną ani dyskiem.
 Tidally locked worlds get a solved eyeball climate: storm under the star, superrotating jet, night-side ice.	Gebunden rotierende Welten erhalten ein gelöstes Augapfel-Klima: Sturm unter dem Stern, superrotierender Jetstream, Eis auf der Nachtseite.	Les mondes en rotation synchrone ont un climat « globe oculaire » résolu : tempête sous l’étoile, jet superrotatif, glace côté nuit.	Los mundos en rotación síncrona tienen un clima de globo ocular resuelto: tormenta bajo la estrella, chorro superrotante, hielo nocturno.	Mundos em rotação síncrona ganham um clima de globo ocular resolvido: tempestade sob a estrela, jato super-rotativo, gelo no lado noturno.	Światy w rotacji synchronicznej mają rozwiązany klimat gałki ocznej: burza pod gwiazdą, superrotujący prąd strumieniowy, lód po nocnej stronie.
+{length} of sewers, {outfalls} outfalls	{length} Kanäle, {outfalls} Ausläufe	{length} d’égouts, {outfalls} exutoires	{length} de alcantarillas, {outfalls} desagües	{length} de esgotos, {outfalls} descargas	{length} kanałów, {outfalls} wylotów
+{count} under squares and temples	{count} unter Plätzen und Tempeln	{count} sous les places et les temples	{count} bajo plazas y templos	{count} sob praças e templos	{count} pod placami i świątyniami
+{count}, {length} of galleries	{count}, {length} Gänge	{count}, {length} de galeries	{count}, {length} de galerías	{count}, {length} de galerias	{count}, {length} korytarzy
+{count}, {length} long	{count}, {length} lang	{count}, {length} de long	{count}, {length} de largo	{count}, {length} de comprimento	{count}, długość {length}
+Show the {part}	{part} zeigen	Montrer : {part}	Mostrar: {part}	Mostrar: {part}	Pokaż: {part}
+Hide the {part}	{part} ausblenden	Masquer : {part}	Ocultar: {part}	Ocultar: {part}	Ukryj: {part}
+Manholes	Einstiegsschächte	Regards	Pozos de registro	Caixas de visita	Włazy
+Outfalls	Ausläufe	Exutoires	Desagües	Descargas	Wyloty
+Main sewers	Hauptkanäle	Égouts collecteurs	Colectores	Coletores	Kanały główne
+Saving the street scene and the level beneath it…	Die Straßenszene und die Ebene darunter werden gespeichert …	Enregistrement de la scène des rues et du niveau en dessous…	Guardando la escena de las calles y el nivel de debajo…	A guardar a cena das ruas e o nível por baixo…	Zapisywanie sceny ulic i poziomu pod nią…
+{name} · underground	{name} · Unterwelt	{name} · souterrains	{name} · subsuelo	{name} · subterrâneo	{name} · podziemia
+The underground could not be saved.	Die Unterwelt konnte nicht gespeichert werden.	Les souterrains n’ont pas pu être enregistrés.	No se pudo guardar el subsuelo.	Não foi possível guardar o subterrâneo.	Nie udało się zapisać podziemi.
+Saved {name} under {street}, with {count} ways down. Open it in Scene Studio, or export it from there for Foundry VTT.	{name} unter {street} gespeichert, mit {count} Abgängen. Öffne sie im Scene Studio oder exportiere sie von dort für Foundry VTT.	{name} enregistré sous {street}, avec {count} accès. Ouvrez-le dans Scene Studio, ou exportez-le de là pour Foundry VTT.	{name} guardado bajo {street}, con {count} accesos. Ábrelo en Scene Studio o expórtalo desde allí para Foundry VTT.	{name} guardado sob {street}, com {count} acessos. Abra-o no Scene Studio ou exporte-o de lá para o Foundry VTT.	Zapisano {name} pod {street}, z {count} zejściami. Otwórz w Scene Studio albo wyeksportuj stamtąd do Foundry VTT.
+{number} {street}	{street} {number}	{number} {street}	{street} {number}	{street} {number}	{street} {number}
+No. {number}	Nr. {number}	N° {number}	N.º {number}	N.º {number}	Nr {number}
+Nos. {first}–{last}	Nr. {first}–{last}	N° {first}–{last}	N.º {first}–{last}	N.º {first}–{last}	Nr {first}–{last}
+{odd} and {even}	{odd} und {even}	{odd} et {even}	{odd} y {even}	{odd} e {even}	{odd} i {even}
+kept by {name}	geführt von {name}	tenu par {name}	regentado por {name}	gerido por {name}	prowadzi {name}
+square {ref}	Planquadrat {ref}	case {ref}	cuadrícula {ref}	quadrícula {ref}	kwadrat {ref}
+{name}: gazetteer	{name}: Ortsverzeichnis	{name} : répertoire	{name}: nomenclátor	{name}: roteiro	{name}: spis miejsc
+{count} streets and places, {addresses} numbered buildings. Squares are the reference grid’s: columns A, B, C from the west, rows 1, 2, 3 from the north, {cell} m a side.	{count} Straßen und Orte, {addresses} nummerierte Gebäude. Planquadrate des Gitters: Spalten A, B, C von Westen, Zeilen 1, 2, 3 von Norden, {cell} m Seitenlänge.	{count} rues et lieux, {addresses} bâtiments numérotés. Cases de la grille de repérage : colonnes A, B, C depuis l’ouest, rangées 1, 2, 3 depuis le nord, {cell} m de côté.	{count} calles y lugares, {addresses} edificios numerados. Cuadrículas de la retícula: columnas A, B, C desde el oeste, filas 1, 2, 3 desde el norte, {cell} m de lado.	{count} ruas e lugares, {addresses} edifícios numerados. Quadrículas da grelha: colunas A, B, C a partir do oeste, linhas 1, 2, 3 a partir do norte, {cell} m de lado.	{count} ulic i miejsc, {addresses} ponumerowanych budynków. Kwadraty siatki: kolumny A, B, C od zachodu, rzędy 1, 2, 3 od północy, bok {cell} m.
+Address	Adresse	Adresse	Dirección	Morada	Adres
+Keeper	Inhaber	Tenancier	Encargado	Proprietário	Właściciel
+Grid square	Planquadrat	Case de la grille	Cuadrícula	Quadrícula	Kwadrat siatki
+{count} of {total} match.	{count} von {total} passen.	{count} sur {total} correspondent.	Coinciden {count} de {total}.	Correspondem {count} de {total}.	Pasuje {count} z {total}.
+{count} streets and places, {addresses} numbered buildings.	{count} Straßen und Orte, {addresses} nummerierte Gebäude.	{count} rues et lieux, {addresses} bâtiments numérotés.	{count} calles y lugares, {addresses} edificios numerados.	{count} ruas e lugares, {addresses} edifícios numerados.	{count} ulic i miejsc, {addresses} ponumerowanych budynków.
+{count} more: search to narrow the list.	{count} weitere: suche, um die Liste einzugrenzen.	{count} de plus : cherchez pour réduire la liste.	{count} más: busca para acotar la lista.	Mais {count}: pesquise para reduzir a lista.	Jeszcze {count}: wyszukaj, by zawęzić listę.
+Showing {name}.	{name} wird gezeigt.	Affichage de {name}.	Mostrando {name}.	A mostrar {name}.	Pokazano: {name}.
+Split a plot	Grundstück teilen	Diviser une parcelle	Dividir una parcela	Dividir um lote	Podziel działkę
+Stamp a landmark	Wahrzeichen setzen	Poser un monument	Colocar un monumento	Colocar um marco	Postaw budowlę
+Click the plot beside this one to join them.	Klicke auf das Nachbargrundstück, um beide zu verbinden.	Cliquez sur la parcelle voisine pour les réunir.	Haz clic en la parcela vecina para unirlas.	Clique no lote ao lado para os juntar.	Kliknij sąsiednią działkę, aby je połączyć.
+Join two plots	Zwei Grundstücke verbinden	Réunir deux parcelles	Unir dos parcelas	Juntar dois lotes	Połącz dwie działki
+Click two points on the map: the plot is cut along the line between them.	Klicke auf zwei Punkte der Karte: Das Grundstück wird entlang der Linie dazwischen geteilt.	Cliquez sur deux points de la carte : la parcelle est coupée le long de la ligne entre eux.	Haz clic en dos puntos del mapa: la parcela se corta por la línea entre ellos.	Clique em dois pontos do mapa: o lote é cortado ao longo da linha entre eles.	Kliknij dwa punkty na mapie: działka zostanie przecięta wzdłuż linii między nimi.
+Click the plot beside this one: the two become one plot.	Klicke auf das Nachbargrundstück: Beide werden ein Grundstück.	Cliquez sur la parcelle voisine : les deux n’en font plus qu’une.	Haz clic en la parcela vecina: las dos pasan a ser una.	Clique no lote ao lado: os dois tornam-se um só.	Kliknij sąsiednią działkę: obie staną się jedną.
+Click the corners of the landmark’s outline, then press Enter or click its first corner.	Klicke auf die Ecken des Umrisses und drücke dann die Eingabetaste oder klicke auf die erste Ecke.	Cliquez sur les coins du contour, puis appuyez sur Entrée ou cliquez sur le premier coin.	Haz clic en las esquinas del contorno y pulsa Intro o haz clic en la primera esquina.	Clique nos cantos do contorno e prima Enter ou clique no primeiro canto.	Klikaj narożniki obrysu, a potem naciśnij Enter lub kliknij pierwszy narożnik.
+Select its plot	Sein Grundstück auswählen	Sélectionner sa parcelle	Seleccionar su parcela	Selecionar o seu lote	Zaznacz jego działkę
+Pull down this building	Dieses Gebäude abreißen	Démolir ce bâtiment	Derribar este edificio	Demolir este edifício	Zburz ten budynek
+Pull down a building	Ein Gebäude abreißen	Démolir un bâtiment	Derribar un edificio	Demolir um edifício	Zburz budynek
+Unlock it first: a locked building stays standing	Erst entsperren: Ein gesperrtes Gebäude bleibt stehen	Déverrouillez-le d’abord : un bâtiment verrouillé reste debout	Desbloquéalo primero: un edificio bloqueado sigue en pie	Desbloqueie-o primeiro: um edifício bloqueado fica de pé	Najpierw odblokuj: zablokowany budynek pozostaje
+The building goes and its people with it; Undo puts it back	Das Gebäude verschwindet samt seinen Bewohnern; Rückgängig stellt es wieder her	Le bâtiment disparaît avec ses habitants ; Annuler le remet	El edificio desaparece con sus habitantes; Deshacer lo devuelve	O edifício desaparece com os seus habitantes; Anular repõe-no	Budynek znika razem z mieszkańcami; Cofnij go przywraca
+Drag a corner of the plot on the map to reshape it.	Ziehe eine Ecke des Grundstücks auf der Karte, um es umzuformen.	Faites glisser un coin de la parcelle sur la carte pour la remodeler.	Arrastra una esquina de la parcela en el mapa para cambiar su forma.	Arraste um canto do lote no mapa para lhe mudar a forma.	Przeciągnij narożnik działki na mapie, aby zmienić jej kształt.
+Split along a line	Entlang einer Linie teilen	Diviser le long d’une ligne	Dividir por una línea	Dividir ao longo de uma linha	Podziel wzdłuż linii
+Click two points on the map to cut the plot in two	Klicke auf zwei Punkte der Karte, um das Grundstück zu teilen	Cliquez sur deux points de la carte pour couper la parcelle en deux	Haz clic en dos puntos del mapa para partir la parcela en dos	Clique em dois pontos do mapa para cortar o lote em dois	Kliknij dwa punkty na mapie, aby przeciąć działkę na pół
+Join with the plot beside it	Mit dem Nachbargrundstück verbinden	Réunir avec la parcelle voisine	Unir con la parcela vecina	Juntar ao lote ao lado	Połącz z sąsiednią działką
+Then click the neighbouring plot	Dann auf das Nachbargrundstück klicken	Puis cliquez sur la parcelle voisine	Luego haz clic en la parcela vecina	Depois clique no lote vizinho	Potem kliknij sąsiednią działkę
+The Guildhall of the Weavers	Die Gildenhalle der Weber	La halle des tisserands	La sede del gremio de tejedores	A casa da guilda dos tecelões	Dom cechowy tkaczy
+metres across	Meter breit	mètres de large	metros de ancho	metros de largura	metrów szerokości
+Draw and stamp	Zeichnen und setzen	Dessiner et poser	Dibujar y colocar	Desenhar e colocar	Narysuj i postaw
+Stamp landmark	Wahrzeichen setzen	Poser le monument	Colocar monumento	Colocar marco	Postaw budowlę
+People on this plot	Bewohner dieses Grundstücks	Habitants de cette parcelle	Habitantes de esta parcela	Habitantes deste lote	Mieszkańcy tej działki
+Reshape a plot	Grundstück umformen	Remodeler une parcelle	Cambiar la forma de una parcela	Mudar a forma de um lote	Zmień kształt działki
+Unknown part of the underground: {part}	Unbekannter Teil der Unterwelt: {part}	Partie inconnue des souterrains : {part}	Parte desconocida del subsuelo: {part}	Parte desconhecida do subterrâneo: {part}	Nieznana część podziemi: {part}
+That plot is no longer in the city.	Dieses Grundstück gibt es in der Stadt nicht mehr.	Cette parcelle n’est plus dans la ville.	Esa parcela ya no está en la ciudad.	Esse lote já não está na cidade.	Tej działki nie ma już w mieście.
+A building on this plot is locked. Unlock it to change it.	Ein Gebäude auf diesem Grundstück ist gesperrt. Entsperre es, um es zu ändern.	Un bâtiment de cette parcelle est verrouillé. Déverrouillez-le pour la modifier.	Un edificio de esta parcela está bloqueado. Desbloquéalo para cambiarla.	Um edifício deste lote está bloqueado. Desbloqueie-o para o alterar.	Budynek na tej działce jest zablokowany. Odblokuj go, aby ją zmienić.
+Draw the line to split the plot along.	Zeichne die Linie, entlang der das Grundstück geteilt wird.	Tracez la ligne le long de laquelle diviser la parcelle.	Dibuja la línea por la que dividir la parcela.	Desenhe a linha ao longo da qual dividir o lote.	Narysuj linię, wzdłuż której podzielić działkę.
+The line does not cut this plot in two.	Die Linie teilt dieses Grundstück nicht in zwei.	La ligne ne coupe pas cette parcelle en deux.	La línea no parte esta parcela en dos.	A linha não corta este lote em dois.	Linia nie dzieli tej działki na dwie.
+Choose a plot beside this one, in the same district.	Wähle ein Nachbargrundstück im selben Viertel.	Choisissez une parcelle voisine, dans le même quartier.	Elige una parcela vecina, en el mismo distrito.	Escolha um lote vizinho, no mesmo bairro.	Wybierz sąsiednią działkę w tej samej dzielnicy.
+These plots do not share a side.	Diese Grundstücke haben keine gemeinsame Seite.	Ces parcelles n’ont pas de côté commun.	Estas parcelas no comparten un lado.	Estes lotes não partilham um lado.	Te działki nie mają wspólnego boku.
+A plot needs an outline of three or more corners that does not cross itself.	Ein Grundstück braucht einen Umriss mit mindestens drei Ecken, der sich nicht selbst kreuzt.	Une parcelle demande un contour d’au moins trois coins qui ne se croise pas.	Una parcela necesita un contorno de tres o más esquinas que no se cruce.	Um lote precisa de um contorno com três ou mais cantos que não se cruze.	Działka potrzebuje obrysu z co najmniej trzema narożnikami, który się nie przecina.
+Choose a building to pull down.	Wähle ein Gebäude zum Abreißen.	Choisissez un bâtiment à démolir.	Elige un edificio para derribar.	Escolha um edifício para demolir.	Wybierz budynek do zburzenia.
+That building is no longer in the city.	Dieses Gebäude gibt es in der Stadt nicht mehr.	Ce bâtiment n’est plus dans la ville.	Ese edificio ya no está en la ciudad.	Esse edifício já não está na cidade.	Tego budynku nie ma już w mieście.
+This building is locked. Unlock it to pull it down.	Dieses Gebäude ist gesperrt. Entsperre es, um es abzureißen.	Ce bâtiment est verrouillé. Déverrouillez-le pour le démolir.	Este edificio está bloqueado. Desbloquéalo para derribarlo.	Este edifício está bloqueado. Desbloqueie-o para o demolir.	Ten budynek jest zablokowany. Odblokuj go, aby go zburzyć.
+A landmark needs an outline of three or more corners that does not cross itself.	Ein Wahrzeichen braucht einen Umriss mit mindestens drei Ecken, der sich nicht selbst kreuzt.	Un monument demande un contour d’au moins trois coins qui ne se croise pas.	Un monumento necesita un contorno de tres o más esquinas que no se cruce.	Um marco precisa de um contorno com três ou mais cantos que não se cruze.	Budowla potrzebuje obrysu z co najmniej trzema narożnikami, który się nie przecina.
+Sewers	Kanäle	Égouts	Alcantarillas	Esgotos	Kanały
+Catacombs	Katakomben	Catacombes	Catacumbas	Catacumbas	Katakumby
+Smugglers’ tunnels	Schmugglertunnel	Tunnels de contrebandiers	Túneles de contrabandistas	Túneis de contrabandistas	Tunele przemytników
+Manhole	Einstiegsschacht	Regard	Pozo de registro	Caixa de visita	Właz
+Outfall	Auslauf	Exutoire	Desagüe	Descarga	Wylot
+the lake	den See	le lac	el lago	o lago	jeziora
+a ditch beyond the town	einen Graben vor der Stadt	un fossé hors de la ville	una zanja fuera del pueblo	uma vala fora da vila	rowu za miastem
+Inn	Gasthaus	Auberge	Posada	Estalagem	Gospoda
+Guild hall	Gildenhalle	Maison de guilde	Sede gremial	Casa da guilda	Dom cechowy
+Shop	Laden	Boutique	Tienda	Loja	Sklep
+Market places	Marktplätze	Places du marché	Plazas de mercado	Praças do mercado	Rynki
+Temples	Tempel	Temples	Templos	Templos	Świątynie
+Inns	Gasthäuser	Auberges	Posadas	Estalagens	Gospody
+Shops	Läden	Boutiques	Tiendas	Lojas	Sklepy
+Temple or church	Tempel oder Kirche	Temple ou église	Templo o iglesia	Templo ou igreja	Świątynia lub kościół
+Hall or guildhall	Halle oder Gildenhalle	Halle ou maison de guilde	Salón o sede gremial	Salão ou casa da guilda	Hala lub dom cechowy
+Warehouse	Lagerhaus	Entrepôt	Almacén	Armazém	Magazyn
+Workshop	Werkstatt	Atelier	Taller	Oficina	Warsztat
+L-shaped	L-förmig	En L	En forma de L	Em L	W kształcie L
+Octagon	Achteck	Octogone	Octógono	Octógono	Ośmiokąt
+Draw its outline	Umriss zeichnen	Dessiner son contour	Dibujar su contorno	Desenhar o contorno	Narysuj obrys
+Grocer	Krämer	Épicier	Tendero	Merceeiro	Kramarz
+Draper	Tuchhändler	Drapier	Pañero	Fanqueiro	Sukiennik
+Mercer	Seidenhändler	Mercier	Mercero	Mercador de sedas	Kupiec bławatny
+Baker	Bäcker	Boulanger	Panadero	Padeiro	Piekarz
+Chandler	Krämer für Schiffsbedarf	Chandelier	Cerero	Cerieiro	Kupiec korabny
+Apothecary	Apotheker	Apothicaire	Boticario	Boticário	Aptekarz
+Fishmonger	Fischhändler	Poissonnier	Pescadero	Peixeiro	Handlarz ryb
+Spicer	Gewürzhändler	Épicier en épices	Especiero	Especieiro	Korzennik
+Cooper	Böttcher	Tonnelier	Tonelero	Tanoeiro	Bednarz
+Weaver	Weber	Tisserand	Tejedor	Tecelão	Tkacz
+Cobbler	Schuster	Cordonnier	Zapatero	Sapateiro	Szewc
+Potter	Töpfer	Potier	Alfarero	Oleiro	Garncarz
+Carpenter	Zimmermann	Charpentier	Carpintero	Carpinteiro	Cieśla
+Tailor	Schneider	Tailleur	Sastre	Alfaiate	Krawiec
+Candlemaker	Kerzenzieher	Chandelier de suif	Velero	Fabricante de velas	Świecarz
+Glover	Handschuhmacher	Gantier	Guantero	Luveiro	Rękawicznik
+Saddler	Sattler	Sellier	Talabartero	Seleiro	Siodlarz
+Smith	Schmied	Forgeron	Herrero	Ferreiro	Kowal
+Farrier	Hufschmied	Maréchal-ferrant	Herrador	Ferrador	Podkuwacz
+Cutler	Messerschmied	Coutelier	Cuchillero	Cuteleiro	Nożownik
+Butcher	Metzger	Boucher	Carnicero	Talhante	Rzeźnik
+Tanner	Gerber	Tanneur	Curtidor	Curtidor	Garbarz
+Goldsmith	Goldschmied	Orfèvre	Orfebre	Ourives	Złotnik
+Scrivener	Schreiber	Écrivain public	Escribano	Escrivão	Pisarz
+Barber	Bader	Barbier	Barbero	Barbeiro	Cyrulik
+Bookseller	Buchhändler	Libraire	Librero	Livreiro	Księgarz
+Ropemaker	Seiler	Cordier	Cordelero	Cordoeiro	Powroźnik
+Sailmaker	Segelmacher	Voilier	Velero de barcos	Veleiro	Żaglomistrz
+Find a street, place, address or keeper	Straße, Ort, Adresse oder Inhaber finden	Trouver une rue, un lieu, une adresse ou un tenancier	Buscar una calle, un lugar, una dirección o un encargado	Procurar uma rua, um lugar, uma morada ou um proprietário	Znajdź ulicę, miejsce, adres lub właściciela
+CSV	CSV	CSV	CSV	CSV	CSV
+Underground	Unterwelt	Souterrains	Subsuelo	Subterrâneo	Podziemia
+The level beneath the streets: sewers that fall to the water, cisterns under the squares, catacombs under the old churches and smugglers’ tunnels.	Die Ebene unter den Straßen: Kanäle mit Gefälle zum Wasser, Zisternen unter den Plätzen, Katakomben unter den alten Kirchen und Schmugglertunnel.	Le niveau sous les rues : égouts qui descendent vers l’eau, citernes sous les places, catacombes sous les vieilles églises et tunnels de contrebandiers.	El nivel bajo las calles: alcantarillas que bajan hacia el agua, cisternas bajo las plazas, catacumbas bajo las iglesias antiguas y túneles de contrabandistas.	O nível por baixo das ruas: esgotos que descem até à água, cisternas sob as praças, catacumbas sob as igrejas antigas e túneis de contrabandistas.	Poziom pod ulicami: kanały spadające ku wodzie, cysterny pod placami, katakumby pod starymi kościołami i tunele przemytników.
+Save as a dungeon level	Als Dungeon-Ebene speichern	Enregistrer comme niveau de donjon	Guardar como nivel de mazmorra	Guardar como nível de masmorra	Zapisz jako poziom lochu
+Open the level	Ebene öffnen	Ouvrir le niveau	Abrir el nivel	Abrir o nível	Otwórz poziom
+Show the level beneath the streets: sewers, cisterns, catacombs and tunnels	Die Ebene unter den Straßen zeigen: Kanäle, Zisternen, Katakomben und Tunnel	Montrer le niveau sous les rues : égouts, citernes, catacombes et tunnels	Mostrar el nivel bajo las calles: alcantarillas, cisternas, catacumbas y túneles	Mostrar o nível por baixo das ruas: esgotos, cisternas, catacumbas e túneis	Pokaż poziom pod ulicami: kanały, cysterny, katakumby i tunele
+A Scene Studio scene of this area’s streets, and the level beneath it as a scene of its own, with manholes, stairs and trapdoors leading between them	Eine Scene-Studio-Szene der Straßen dieses Gebiets und die Ebene darunter als eigene Szene, mit Einstiegsschächten, Treppen und Falltüren dazwischen	Une scène Scene Studio des rues de cette zone, et le niveau en dessous comme scène à part, reliés par des regards, des escaliers et des trappes	Una escena de Scene Studio de las calles de esta zona y el nivel de debajo como escena propia, unidos por pozos, escaleras y trampillas	Uma cena do Scene Studio das ruas desta área e o nível por baixo como cena própria, ligados por caixas de visita, escadas e alçapões	Scena Scene Studio ulic tego obszaru i poziom pod nią jako osobna scena, połączone włazami, schodami i klapami

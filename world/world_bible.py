@@ -173,8 +173,14 @@ def _author_sections(world_dir, lang):
                 author_lore.append((str(row["title"]), body))
     except (OSError, ValueError, TypeError):
         pass
+    # Each saved city's streets, places and addresses (web/city-gazetteer.js).
+    from .city_document import gazetteers
+    try:
+        cities = gazetteers(world_dir)
+    except (OSError, ValueError):
+        cities = []
     return [("Compendium", places), ("Timeline", [("", history)] if history else []),
-            ("Peoples", peoples), ("Realm handbooks", handbooks),
+            ("Peoples", peoples), ("Cities", cities), ("Realm handbooks", handbooks),
             ("Your lore", author_lore),
             ("Tongues", tongues), ("Calendars", calendars)]
 

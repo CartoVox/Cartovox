@@ -142,6 +142,12 @@
 <details id="city-plan-notes" class="city-districts" hidden><summary data-i18n="Notes on the plan">Notes on the plan</summary><ul id="city-plan-note-list" class="city-plan-notes"></ul></details>
 <details id="city-districts" class="city-districts" hidden><summary data-i18n="Districts">Districts</summary><ul id="city-district-list" class="city-district-list"></ul></details>
 </section>
+<details id="city-gazetteer" class="city-fold city-gazetteer" hidden><summary data-i18n="Gazetteer">Gazetteer</summary>
+<label data-i18n="Find a street, place, address or keeper">Find a street, place, address or keeper<input id="city-gazetteer-search" type="search" autocomplete="off"></label>
+<p id="city-gazetteer-note" class="city-note" aria-live="polite"></p>
+<ul id="city-gazetteer-list" class="city-district-list city-gazetteer-list"></ul>
+<div class="city-actions"><button id="city-gazetteer-md" class="btn btn-ghost" type="button" data-i18n="Markdown">Markdown</button><button id="city-gazetteer-csv" class="btn btn-ghost" type="button" data-i18n="CSV">CSV</button></div>
+</details>
 <section id="city-supply" class="city-supply" data-depth="advanced" aria-labelledby="city-supply-title" hidden><h2 id="city-supply-title" data-i18n="Food and water">Food and water</h2>
 <details id="city-food" class="city-fold"><summary data-i18n="Food and fields">Food and fields</summary>
 <dl id="city-food-stats" class="city-stats"></dl><p id="city-food-note" class="city-note" aria-live="polite"></p>
@@ -174,6 +180,9 @@
 <div class="city-bar-group" role="group" aria-label="History" data-i18n-attrs="aria-label">
 <button id="city-undo" type="button" disabled title="Undo (Ctrl+Z)" data-i18n="Undo" data-i18n-attrs="title">Undo</button><button id="city-redo" type="button" disabled title="Redo (Ctrl+Shift+Z)" data-i18n="Redo" data-i18n-attrs="title">Redo</button>
 </div>
+<div class="city-bar-group" role="group" aria-label="Level" data-i18n-attrs="aria-label" data-depth="advanced">
+<button id="city-underground-toggle" class="city-tool city-underground-toggle" type="button" aria-pressed="false" disabled title="Show the level beneath the streets: sewers, cisterns, catacombs and tunnels" data-i18n="Underground" data-i18n-attrs="title">Underground</button>
+</div>
 <div class="city-bar-group" role="group" aria-label="Map zoom controls" data-i18n-attrs="aria-label">
 <button id="city-zoom-out" type="button" aria-label="Zoom out" title="Zoom out" data-i18n-attrs="aria-label title">−</button><button id="city-fit" type="button" disabled title="Show the whole city" data-i18n="Fit city" data-i18n-attrs="title">Fit city</button><button id="city-zoom-in" type="button" aria-label="Zoom in" title="Zoom in" data-i18n-attrs="aria-label title">+</button>
 </div>
@@ -191,6 +200,13 @@
 <div id="city-welcome-sizes" class="city-choices" role="group" aria-label="Plan a city of this size" data-i18n-attrs="aria-label"></div>
 <p class="city-note" data-i18n="Then paint its districts and draw roads, walls, squares and landmarks with the tools above the map.">Then paint its districts and draw roads, walls, squares and landmarks with the tools above the map.</p>
 <p class="city-note" data-i18n="Show its map key, tilt it, export it as a picture or a PDF, and save it to come back to.">Show its map key, tilt it, export it as a picture or a PDF, and save it to come back to.</p>
+</section>
+<section id="city-underground" class="city-underground" data-depth="advanced" aria-labelledby="city-underground-title" hidden><h2 id="city-underground-title" data-i18n="Underground">Underground</h2>
+<p class="city-note" data-i18n="The level beneath the streets: sewers that fall to the water, cisterns under the squares, catacombs under the old churches and smugglers’ tunnels.">The level beneath the streets: sewers that fall to the water, cisterns under the squares, catacombs under the old churches and smugglers’ tunnels.</p>
+<ul id="city-underground-parts" class="city-underground-parts"></ul>
+<dl id="city-underground-stats" class="city-stats"></dl>
+<div class="city-actions"><button id="city-underground-save" class="btn btn-secondary" type="button" title="A Scene Studio scene of this area’s streets, and the level beneath it as a scene of its own, with manholes, stairs and trapdoors leading between them" data-i18n="Save as a dungeon level" data-i18n-attrs="title">Save as a dungeon level</button><a id="city-underground-open" class="btn btn-ghost" hidden data-i18n="Open the level">Open the level</a></div>
+<p id="city-underground-note" class="city-note" role="status"></p>
 </section>
 <section id="city-tool-section" aria-labelledby="city-tool-title"><h2 id="city-tool-title" data-i18n-live hidden><span data-i18n="Select">Select</span></h2><div id="city-tool-options" class="city-tool-options" aria-live="polite"></div></section>
 <section id="city-inspector-section" aria-labelledby="city-inspector-title"><h2 id="city-inspector-title" data-i18n="Inspector">Inspector</h2><div id="city-inspector" class="city-inspector"></div></section>

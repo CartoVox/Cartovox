@@ -31,7 +31,7 @@ VERSION = 1
 #: The most features one request names.
 MAX_FEATURES = 20_000
 MAX_FEATURE_ID = 120
-KINDS = ('street', 'district', 'gate', 'landmark', 'bridge', 'square', 'quay', 'water')
+KINDS = ('street', 'district', 'gate', 'landmark', 'bridge', 'square', 'quay', 'water', 'inn', 'keeper')
 
 # What the map prints round a name, by what the feature is. A street's
 # class picks its words; a stepped street is Steps whatever its class.
@@ -80,6 +80,11 @@ WATER_WORDS = {
     # A salt flat (web/cartovox-city-terrain.js SALT_KIND): dry crust, named as a pan.
     'salt': ('Flats', 'Pan', 'Salt Pan'),
 }
+# An inn's sign (The Crown, The Swan and Anchor), or its keeper's family's arms.
+INN_SIGNS = ('Crown', 'Anchor', 'Swan', 'Bell', 'Plough', 'Lamb', 'Bull', 'Stag', 'Boar', 'Lion',
+             'Wheatsheaf', 'Ship', 'Rose', 'Star', 'Harp', 'Mitre', 'Cock', 'Hart', 'Lantern', 'Barley Mow',
+             'Pelican', 'Green Man', 'Black Horse', 'Three Cups', 'Fleece')
+INN_WORDS = ('Arms', 'Inn', 'Tavern')
 # Streets a town names for what stood or was sold on them, not for a word of
 # its own tongue: about one street in six.
 TRADE_PLACES = ('Mill', 'Well', 'Market', 'Church', 'Castle', 'Tanners', 'Smiths', 'Weavers',
@@ -224,7 +229,8 @@ def _clean_features(features: Any) -> List[Dict[str, str]]:
             raise ValueError('Each feature to name has an id of 1-120 characters')
         kind = row.get('kind')
         if kind not in KINDS:
-            raise ValueError(f'Name streets, districts, gates, landmarks, bridges, squares, quays or water, not {kind!r}')
+            raise ValueError(f'Name streets, districts, gates, landmarks, bridges, squares, quays, water, inns '
+                             f'or keepers, not {kind!r}')
         if ident in seen:
             continue
         seen.add(ident)
@@ -256,6 +262,10 @@ def _words(row: Mapping[str, str]) -> tuple:
         return QUAY_WORDS
     if kind == 'gate':
         return ('Gate',)
+    if kind == 'inn':
+        return INN_WORDS
+    if kind == 'keeper':
+        return ('',)
     if kind == 'water':
         return WATER_WORDS.get(str(row.get('class') or '').lower(), WATER_WORDS['lake'])
     return ('Bridge',)
@@ -283,6 +293,24 @@ class _Namer:
         words = _words(row)
         word = words[int(rng.integers(0, len(words)))]
         kind, roll = row['kind'], float(rng.random())
+        if kind == 'keeper':
+            # A shopkeeper or an innkeeper: a given name and a family name of the tongue.
+            given = self.lang.mark(self.lang.stem(rng, 'person')[0])
+            family = self.lang.mark(self.lang.stem(rng, 'person')[0])
+            readable, ipa = self.lang.say(f'{given} {family}')
+            return {'name': f'{given} {family}', 'stem': family, 'gloss': None, 'say': readable, 'ipa': ipa}
+        if kind == 'inn':
+            sign = INN_SIGNS[int(rng.integers(0, len(INN_SIGNS)))]
+            if roll < 0.5:
+                return {'name': f'The {sign}', 'stem': sign, 'gloss': None, 'say': None, 'ipa': None}
+            if roll < 0.75:
+                other = INN_SIGNS[int(rng.integers(0, len(INN_SIGNS)))]
+                if other != sign:
+                    return {'name': f'The {sign} and {other}', 'stem': sign, 'gloss': None, 'say': None, 'ipa': None}
+            # The arms of a family of the town.
+            person = self.lang.mark(self.lang.stem(rng, 'person')[0])
+            readable, ipa = self.lang.say(person)
+            return {'name': f'The {person} {word}', 'stem': person, 'gloss': None, 'say': readable, 'ipa': ipa}
         # Roads and gates are named for where they lead, when the plan says.
         toward = row.get('toward')
         if toward and kind in ('gate', 'street') and roll < 0.7:
