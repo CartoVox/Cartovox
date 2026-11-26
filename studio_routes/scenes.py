@@ -24,9 +24,9 @@ POST = {'map-documents': world_actions.post_map_document,
         'render-studio/preview': world_actions.post_render_studio_preview,
         'render-studio/preview-layers': world_actions.post_render_studio_preview_layers,
         'render-studio/render': jobs.post_render_studio_render}
-SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import'), ('POST', '/api/scenes/import-tree'), ('POST', '/api/scenes/import-atlas'), ('GET', '/api/scenes/targets')]
+SCENE_ROUTES = [('GET', '/api/scenes'), ('POST', '/api/scenes'), ('POST', '/api/scenes/import'), ('POST', '/api/scenes/import-tree'), ('POST', '/api/scenes/import-atlas'), ('GET', '/api/scenes/targets'), ('POST', '/api/scenes/site')]
 SCENE_ROUTES += [(method, '/api/scenes/{scene_id}/' + suffix) for method, suffixes in
-    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'atlas-source', 'fog', 'views', 'thumbnail', 'tabletop', 'tabletop/player', 'tabletop/context', 'tabletop/ambience', 'tabletop/invite', 'tabletop/npc', 'tabletop/hold-picture', 'ground', 'room-key', 'room-key/export']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'underground', 'fog', 'views', 'tabletop', 'tabletop/render', 'tabletop/invite', 'tabletop/npc', 'room-key'])] for suffix in suffixes]
+    [('GET', [*GET, 'backup', 'tree-backup', 'link', 'hierarchy', 'hotspots', 'settlement-source', 'atlas-source', 'fog', 'views', 'thumbnail', 'tabletop', 'tabletop/player', 'tabletop/context', 'tabletop/ambience', 'tabletop/invite', 'tabletop/npc', 'tabletop/hold-picture', 'ground', 'room-key', 'room-key/export', 'one-page']), ('POST', [*POST, 'trash', 'restore', 'link', 'hierarchy', 'hotspots', 'interior', 'underground', 'fog', 'views', 'tabletop', 'tabletop/render', 'tabletop/invite', 'tabletop/npc', 'room-key'])] for suffix in suffixes]
 
 #: Thumbnails drawn this session, by (scene, map, saved version). A version
 #: never changes once saved, so a picture of it never goes stale.
@@ -115,6 +115,18 @@ def dispatch_scene_route(
             if not body.get('scene_path'):
                 return JsonResponse(atlas_vtt_import.inspect(body.get('archive')))
             return JsonResponse({'scene': atlas_vtt_import.import_scene(body.get('archive'), body.get('scene_path'), link=body.get('link'))}, 201)
+        if path == '/api/scenes/site' and method == 'POST':
+            # A ship, an airship or a built dungeon as linked levels
+            # (world/site_builder.py): reviewed first, then made.
+            from world import site_builder
+            try:
+                if body.get('action') == 'preview':
+                    return JsonResponse(site_builder.preview(body))
+                if body.get('action') == 'create':
+                    return JsonResponse(site_builder.create(body), 201)
+            except site_builder.Changed as error:
+                return JsonResponse(error_body(error), 409)
+            return JsonResponse(error_body(Text("Choose preview or create")), 400)
         if path == '/api/scenes/targets' and method == 'GET':
             return JsonResponse(scene_links.targets((query.get('world_id') or [None])[0]))
         match = re.fullmatch(r'/api/scenes/(scene_[0-9a-f]{32})/(.+)', path)
@@ -188,6 +200,12 @@ def dispatch_scene_route(
             from world import scene_fog
             if method == 'GET': return JsonResponse(scene_fog.read(identifier, (query.get('document') or ['composition'])[0]))
             if method == 'POST': return JsonResponse(scene_fog.save(identifier, body))
+        if suffix == 'one-page' and method == 'GET':
+            # The whole site, or this scene, on one page (world/one_page_dungeon.py).
+            from world import one_page_dungeon
+            paper = (query.get('paper') or ['a4'])[0]
+            players = (query.get('players') or ['0'])[0] == '1'
+            return BinaryResponse(one_page_dungeon.pdf(identifier, paper, players), content_type='application/pdf')
         if suffix.startswith('room-key'):
             # A dungeon's numbered rooms and the game master's key (world/room_key.py).
             from world import room_key

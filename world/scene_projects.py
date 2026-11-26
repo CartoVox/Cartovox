@@ -365,6 +365,9 @@ def _export_folder(world_dir):
         raise ValueError('Scene is missing its cave source')
     if cave is not None:
         paths.append(folder / 'cave-source.json')
+    from .site_builder import read as read_site, FILENAME as SITE_SOURCE
+    if read_site(folder) is not None:
+        paths.append(folder / SITE_SOURCE)
     from .atlas_vtt_import import read as read_atlas, FILENAME as ATLAS_SOURCE
     atlas = read_atlas(folder)
     if bool(metadata(folder).get('atlas_vtt_source')) != (atlas is not None):
@@ -413,7 +416,7 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None, nested=F
                 raise ValueError('Scene backup exceeds its supported contents')
             for item in items:
                 name = item.filename
-                valid = name in ('scene.json', 'hotspots.json', 'views.json', 'tabletop.json', 'room_key.json', 'settlement-source.json', 'cave-source.json', 'atlas-vtt-source.json') or re.fullmatch(r'map_documents/(?:map-[a-zA-Z0-9_-]{1,80}\.json|snapshot-[0-9a-f]{64}\.json|(?:art|document|original)-[0-9a-f]{64}\.png)', name)
+                valid = name in ('scene.json', 'hotspots.json', 'views.json', 'tabletop.json', 'room_key.json', 'settlement-source.json', 'cave-source.json', 'atlas-vtt-source.json', 'site-source.json') or re.fullmatch(r'map_documents/(?:map-[a-zA-Z0-9_-]{1,80}\.json|snapshot-[0-9a-f]{64}\.json|(?:art|document|original)-[0-9a-f]{64}\.png)', name)
                 if not valid or (item.external_attr >> 16) & 0o170000 == 0o120000:
                     raise ValueError('Scene backup contains an unsafe path or link')
                 target = staged / name
@@ -428,6 +431,8 @@ def import_backup(encoded, *, destination_root=None, world_rebind=None, nested=F
         from .cave_scenes import read as read_cave
         if bool(item.get('cave_source')) != (read_cave(staged) is not None):
             raise ValueError('Scene backup is missing its cave source')
+        from .site_builder import read as read_site
+        read_site(staged)
         from .atlas_vtt_import import read as read_atlas
         if bool(item.get('atlas_vtt_source')) != (read_atlas(staged) is not None):
             raise ValueError('Scene backup is missing its Atlas VTT source')

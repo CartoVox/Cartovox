@@ -1,0 +1,197 @@
+"""Ships, airships and built dungeons as linked scene levels (world/site_builder.py),
+and the one-page dungeon sheet that prints them (world/one_page_dungeon.py)."""
+import io
+import json
+
+import pytest
+
+from world import one_page_dungeon, site_builder as sites
+from world.map_objects import clean_objects
+
+
+@pytest.fixture
+def library(tmp_path, monkeypatch):
+    monkeypatch.setenv('CARTOVOX_DATA_DIR', str(tmp_path / 'data'))
+    from world import scene_projects
+    return scene_projects
+
+
+def _reachable(level):
+    """Rooms reached from the first through doors (and passages)."""
+    rooms = level.room_cells()
+    through = {edge for edge, _state in level.doors}
+    start = sorted(rooms)[0]
+    seen, stack = {start}, [start]
+    while stack:
+        room = stack.pop()
+        for cell in rooms[room]:
+            for other in sites._neighbours(cell):
+                owner = level.cells.get(other)
+                if owner and owner not in seen and (owner == room or sites._edge(cell, other) in through):
+                    seen.add(owner)
+                    stack.append(owner)
+    return seen, set(rooms)
+
+
+@pytest.mark.parametrize('kind', sites.KINDS)
+def test_every_kind_is_the_same_each_time_and_every_room_is_reached(kind):
+    site = sites.plan({'kind': kind})
+    assert sites.fingerprint(site) == sites.fingerprint(sites.plan({'kind': kind}))
+    assert sites.fingerprint(site) != sites.fingerprint(sites.plan({'kind': kind, 'variant': 2}))
+    names = [level.name for level in site['levels']]
+    for index, level in enumerate(site['levels']):
+        seen, rooms = _reachable(level)
+        assert seen == rooms, (kind, level.name, rooms - seen)
+        # Every object is one the scene editor accepts.
+        objects = sites.level_objects(level, sites.look_of(kind), site['links'], index, names)
+        clean_objects(objects)
+        assert any(item['id'].startswith('roomfloor-') for item in objects)
+        assert any(item['id'].startswith('roomwall-') and item['height'] > 0 for item in objects)
+        assert site['keys'][index], (kind, level.name)
+    # Each stair stands on floor on both of the levels it joins, and no
+    # square holds two of them.
+    squares = {}
+    for link in site['links']:
+        for index in (link['a'], link['b']):
+            assert (link['c'], link['r']) in site['levels'][index].cells
+            assert (index, link['c'], link['r']) not in squares
+            squares[(index, link['c'], link['r'])] = link['id']
+    assert len(site['wandering']) == 8
+
+
+def test_dungeons_have_loops_and_a_way_that_skips_a_level():
+    for kind in sites.DUNGEONS:
+        site = sites.plan({'kind': kind})
+        pairs = [(link['a'], link['b']) for link in site['links']]
+        # More than one way between some pair of levels, or a way past one.
+        assert len(pairs) > len(set(pairs)) or any(b - a > 1 for a, b in pairs), kind
+        assert any(b - a > 1 for a, b in pairs) or kind == 'prison', kind
+    keep = sites.plan({'kind': 'keep'})
+    doors = sum(len(level.doors) for level in keep['levels'])
+    rooms = sum(len([room for room in level.room_cells() if room != 'hall']) for level in keep['levels'])
+    assert doors >= rooms  # a tree would have one fewer door than rooms on every floor
+
+
+def test_vessels_name_their_travel_mode_and_their_decks():
+    galleon = sites.plan({'kind': 'galleon'})
+    assert [level.name for level in galleon['levels']] == ['Main deck', 'Gun deck', 'Lower hold']
+    assert galleon['mode']['key'] == 'ship'
+    assert sites.plan({'kind': 'airship'})['mode']['key'] == 'airship'
+    assert sites.plan({'kind': 'barge'})['mode']['key'] == 'riverboat'
+    uses = {use for level in galleon['levels'] for use in level.uses.values()}
+    assert {'captain', 'gundeck', 'hold', 'magazine'} <= uses
+
+
+def test_bad_choices_are_refused():
+    for body in ({'kind': 'spaceship'}, {'kind': 'keep', 'variant': 0}, {'kind': 'keep', 'feature_id': 'x'},
+                 {'kind': 'keep', 'name': 'x' * 61}):
+        with pytest.raises(ValueError):
+            sites.plan(body)
+
+
+def test_a_site_is_made_as_linked_scenes_with_keys_and_prints_on_one_page(library):
+    from pypdf import PdfReader
+    from world import map_documents, room_key, scene_hotspots
+    proposal = sites.preview({'kind': 'keep', 'name': 'Greyhold'})
+    with pytest.raises(sites.Changed):
+        sites.create({'kind': 'keep', 'name': 'Greyhold', 'token': 'stale'})
+    made = sites.create({'kind': 'keep', 'name': 'Greyhold', 'token': proposal['token']})
+    assert [level['name'] for level in made['levels']] == ['Battlements', "Lord's floor", 'Great hall floor', 'Cellars']
+    root = made['scene']
+    assert root['name'] == 'Greyhold: Great hall floor'
+    listed = {row['id']: row for row in library.listing()['scenes']}
+    assert len(listed) == 4
+    children = [row for row in listed.values() if row['id'] != root['id']]
+    assert all(row['parent']['id'] == root['id'] for row in children)
+    assert sites.read(library.resolve(root['id']))['name'] == 'Greyhold'
+    for level in made['levels']:
+        folder = library.resolve(level['id'])
+        key = room_key.read(level['id'])
+        assert key['rooms'] and key['numbers_shown']
+        assert all(room['edited'] for room in key['rooms'])  # the generator's words
+        objects = map_documents.read_document(folder, 'composition')['settings']['appearance']['objects']
+        stairs = [item for item in objects if item['kind'] in ('stairs', 'trapdoor') and item['id'].startswith('site-stair-')]
+        pins = scene_hotspots.read_folder(folder)['pins']
+        assert len(stairs) == len(pins) > 0
+        assert all(pin['target']['id'] in listed for pin in pins)
+    # The same stair is at the same place on both levels it joins.
+    by_pin = {}
+    for level in made['levels']:
+        for pin in scene_hotspots.read_folder(library.resolve(level['id']))['pins']:
+            by_pin.setdefault(pin['id'], []).append((pin['x'], pin['y'], pin['label'].split()[0]))
+    assert by_pin and all(len(rows) == 2 and rows[0][:2] == rows[1][:2] and {rows[0][2], rows[1][2]} == {'Down', 'Up'}
+                          for rows in by_pin.values())
+    for paper in ('a4', 'letter'):
+        data = one_page_dungeon.pdf(made['levels'][0]['id'], paper)
+        reader = PdfReader(io.BytesIO(data))
+        assert len(reader.pages) == 1
+        text = reader.pages[0].extract_text()
+        assert 'Greyhold' in text and 'Wandering (d8)' in text and 'GM:' in text
+    players = PdfReader(io.BytesIO(one_page_dungeon.pdf(root['id'], 'a4', players=True))).pages[0].extract_text()
+    assert 'GM:' not in players and 'Wandering' not in players
+    with pytest.raises(ValueError):
+        one_page_dungeon.pdf(root['id'], 'tabloid')
+
+
+def test_any_scene_prints_on_one_page_and_a_site_backup_keeps_its_record(library):
+    from pypdf import PdfReader
+    plain = library.create('Empty room')
+    assert len(PdfReader(io.BytesIO(one_page_dungeon.pdf(plain['id']))).pages) == 1
+    proposal = sites.preview({'kind': 'caravel'})
+    made = sites.create({'kind': 'caravel', 'token': proposal['token']})
+    import base64
+    import zipfile
+    archive = library.export_backup(made['scene']['id'])
+    assert 'site-source.json' in zipfile.ZipFile(io.BytesIO(archive)).namelist()
+    copy = library.import_backup(base64.b64encode(archive).decode())
+    assert sites.read(library.resolve(copy['id']))['kind'] == 'caravel'
+
+
+def test_the_routes_preview_create_and_print(library):
+    from studio_routes.scenes import dispatch_scene_route
+    preview = dispatch_scene_route('POST', '/api/scenes/site', body={'kind': 'mine', 'action': 'preview'})
+    assert preview.status == 200 and len(preview.body['levels']) == 3 and preview.body['levels'][0]['svg'].startswith('<svg')
+    stale = dispatch_scene_route('POST', '/api/scenes/site', body={'kind': 'mine', 'action': 'create', 'token': 'x'})
+    assert stale.status == 409
+    made = dispatch_scene_route('POST', '/api/scenes/site',
+                                body={'kind': 'mine', 'action': 'create', 'token': preview.body['token']})
+    assert made.status == 201
+    sheet = dispatch_scene_route('GET', f"/api/scenes/{made.body['scene']['id']}/one-page",
+                                 query={'paper': ['letter'], 'players': ['0']})
+    assert sheet.status == 200 and sheet.body.startswith(b'%PDF')
+    assert dispatch_scene_route('POST', '/api/scenes/site', body={'kind': 'mine'}).status == 400
+
+
+def test_a_tampered_site_record_is_refused(library, tmp_path):
+    folder = tmp_path / 'scene'
+    folder.mkdir()
+    (folder / sites.FILENAME).write_text(json.dumps({'format': sites.FORMAT, 'version': 1, 'kind': 'starship',
+                                                     'levels': [], 'wandering': []}))
+    with pytest.raises(ValueError):
+        sites.read(folder)
+    assert sites.read(tmp_path) is None
+
+
+def test_a_place_in_a_world_seeds_the_site_and_its_scenes_link_to_it(tmp_path, monkeypatch):
+    from professionalization_world import build_professionalization_world
+    from world import scene_projects as scenes
+    from world.manifest import read_json, record_revision
+    monkeypatch.setattr(scenes, 'data_root', lambda: str(tmp_path))
+    world = build_professionalization_world(tmp_path / 'worlds')
+    summary = json.loads((world / 'world_summary.json').read_text())
+    summary['names']['etymology'] = {'cities': {'C1': {'name': 'Westhaven', 'lang': 'motu'}}}
+    (world / 'world_summary.json').write_text(json.dumps(summary))
+    record_revision(str(world), kind='generate', label='fixture',
+                    resolved_config=read_json(str(world / 'world_config.json'), {}))
+    body = {'kind': 'keep', 'world_id': world.name, 'feature_id': 'C1'}
+    site = sites.plan(body)
+    assert site['place']['name'] == 'Westhaven' and site['place']['tongue'] == 'motu'
+    assert site['name'] == 'Keep of Westhaven'
+    # Another place in the same world is another keep.
+    assert sites.fingerprint(site) != sites.fingerprint(sites.plan({**body, 'feature_id': 's1'}))
+    assert sites.plan({**body, 'kind': 'auto'})['kind'] in sites.KINDS
+    made = sites.create({**body, 'token': sites.fingerprint(site)})
+    root = scenes.metadata(scenes.resolve(made['scene']['id']))
+    assert root['link']['world_id'] == world.name and root['link']['feature_id'] == 'C1'
+    child = scenes.metadata(scenes.resolve(made['levels'][0]['id']))
+    assert child['link']['world_id'] == world.name  # the levels follow the entrance level's place
