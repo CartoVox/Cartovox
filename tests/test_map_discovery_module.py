@@ -113,3 +113,16 @@ def test_search_reads_keywords_and_synonyms_from_the_start_of_words():
     """)
     # "rain" finds the rainfall map, not every view whose group says Terrain.
     assert result == [['rain'], ['rain'], ['vents'], ['vents'], ['relief', 'atlas', 'vents']]
+
+
+def test_a_search_lists_the_maps_its_words_name_before_description_matches():
+    # "snow" names Winter snow; Physical relief only mentions snow in its
+    # description and sits in an earlier category, so Enter must not open it.
+    result = run("""
+      state.mapCatalog[0].description='Peaks under snow and ice';
+      search('snow'); const selected=app.filter(state.mapCatalog);
+      const ordered=app.orderEntries(selected.map(view=>({views:[view]}))).map(entry=>entry.views[0].id);
+      search(''); const all=app.orderEntries(state.mapCatalog.map(view=>({views:[view]}))).map(entry=>entry.views[0].id);
+      process.stdout.write(JSON.stringify({ordered,all}));
+    """)
+    assert result == {'ordered': ['snow', 'relief'], 'all': ['relief', 'snow', 'atlas']}

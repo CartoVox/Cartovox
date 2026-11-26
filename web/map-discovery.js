@@ -68,7 +68,18 @@
       return result;
     }
     function orderEntries(entries) {
-      if (list !== 'recent') return entries;
+      if (list !== 'recent') {
+        // A map whose title the search names comes first, so "biomes" then
+        // Enter opens Biomes rather than Underworld, whose description
+        // mentions subterranean biomes and whose category is listed earlier.
+        const terms = words(query);
+        if (!terms.length) return entries;
+        const titled = entry => entry.views.some(view => {
+          const tokens = words(`${view.title || ''} ${globalThis.AtlasInterfaceLanguage?.t?.(view.title || '') || ''}`);
+          return terms.every(term => tokens.some(token => token.startsWith(term)));
+        });
+        return [...entries.filter(titled), ...entries.filter(entry => !titled(entry))];
+      }
       const recent = preferences().recent;
       const rank = entry => Math.min(...entry.views.map(view => recent.indexOf(view.id)).filter(index => index >= 0));
       return [...entries].sort((a, b) => rank(a) - rank(b));
