@@ -1489,3 +1489,45 @@ def test_the_reveal_holds_still_for_reduced_motion():
     # reduced-motion setting reaches them too.
     assert "transition: opacity calc(var(--dur-3) * 4) var(--ease)" in css
     assert "animation: reveal-settle calc(var(--dur-3) * 25)" in css
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_region_frame_lies_under_the_next_only_while_the_build_keeps_it():
+    """A region build keeps the two frames before its newest
+    (live_preview.numbered_picture). The frame on screen goes under the next
+    one only when it is the one just before: a poll that skipped a frame
+    (2, then 4) asked for 2 again after 4 had removed it, a 404."""
+    result = _run("""
+      for (const id of ['generation-preview','generation-preview-image','generation-preview-under'])
+        nodes[id]=node(id);
+      const image=nodes['generation-preview-image'];
+      const under=nodes['generation-preview-under'];
+      for (const picture of [image,under]) {
+        picture.removeAttribute=name=>picture.setAttribute(name,'');
+        Object.defineProperty(picture,'src',{
+          get:()=>picture.getAttribute('src') || '',
+          set:src=>picture.setAttribute('src',src),
+        });
+      }
+      elements.generationModal.classList.remove('hidden');
+      const frame=n=>({status:'running',world_id:'w1',live_preview:{stage:'relief',file:`previews/region-${n}.png`}});
+      const answers=[frame(2),frame(4),frame(5)];
+      const controller=generationRunner.create({document,state:{activeWorldId:'w1',savedWorlds:[]},elements,
+        fetch:async()=>({ok:true,json:async()=>({kind:'region_map',logs:[],...answers.shift()})}),
+        interactionState:{setDisabled(){}},setInterval,clearInterval,showDock(){},
+        loadArchive:async()=>{},loadWorldIntoStudio:async()=>{},logError(){}});
+      controller.init();controller.poll('w1',{kind:'region_map'});
+      (async()=>{
+        const poll=timerCallbacks.get(2);
+        const seen=[];
+        for (let k=0;k<3;k+=1) {
+          await poll();
+          seen.push([image.src,under.hidden ? '' : under.src]);
+        }
+        process.stdout.write(JSON.stringify(seen));
+      })();
+    """)
+    (two, _), (four, skipped), (five, kept) = result
+    assert "/previews/region-2.png?frame=" in two
+    assert "/previews/region-4.png?frame=" in four and skipped == ""
+    assert "/previews/region-5.png?frame=" in five and kept == four

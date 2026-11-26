@@ -502,3 +502,19 @@ def test_publication_and_every_end_of_a_build_settle_its_pictures():
     rebuild = override[override.index("hold.close()\n        # Its stage pictures"):]
     assert rebuild.index("_settle_pictures(world_dir, cancel=True)") < rebuild.index(
         "discard_pictures(world_dir)")
+
+
+def test_numbered_pictures_keep_the_two_before_the_newest(tmp_path):
+    """The build window lays the frame it shows under the next one, which
+    asks for it again (web/generation-runner.js): the one before the newest
+    must outlast the next frame landing, and every older one goes."""
+    from PIL import Image
+    from world.live_preview import discard_numbered, numbered_picture
+    picture = Image.new("RGB", (4, 4))
+    written = [numbered_picture(str(tmp_path), "region", picture) for _ in range(5)]
+    assert written[-1] == f"{PREVIEW_DIRNAME}/region-5.png"
+    previews = tmp_path / PREVIEW_DIRNAME
+    assert sorted(path.name for path in previews.iterdir()) == [
+        "region-3.png", "region-4.png", "region-5.png"]
+    discard_numbered(str(tmp_path), "region")
+    assert not list(previews.iterdir())

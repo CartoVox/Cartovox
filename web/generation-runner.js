@@ -114,6 +114,17 @@
       function isRegionFrame(path) {
         return /^(?:\/api\/worlds\/[^/]+\/file\/)?previews\/region-\d+\.png/.test(path || '');
       }
+      function regionFrameNumber(path) {
+        const found = /previews\/region-(\d+)\.png/.exec(path || '');
+        return found ? Number(found[1]) : NaN;
+      }
+      /* Whether the region frame `before` is still on disk under `src`.
+         Laying it under the new one asks for it again, and the build keeps
+         only the two frames before its newest (live_preview.numbered_picture):
+         a poll that skipped a frame (2, then 4) finds the one it showed gone. */
+      function keepsRegionFrame(before, src) {
+        return regionFrameNumber(before) === regionFrameNumber(src) - 1;
+      }
       function isRebuildFrame(path) {
         return /^(?:\/api\/worlds\/[^/]+\/file\/)?previews\/rebuild-/.test(path || '') || isRegionFrame(path);
       }
@@ -133,8 +144,10 @@
         if (under) {
           // Rebuild frames can be deleted before the status poll sees completion.
           // A region's numbered frame is kept while the next one loads
-          // (live_preview.numbered_picture), but not under what follows its build.
-          const kept = !isRebuildFrame(before) || (isRegionFrame(before) && isRegionFrame(src));
+          // (live_preview.numbered_picture), but not under what follows its build,
+          // nor under a frame drawn after one this window never showed.
+          const kept = !isRebuildFrame(before)
+            || (isRegionFrame(before) && isRegionFrame(src) && keepsRegionFrame(before, src));
           if (before && kept && !figure.classList?.contains('hidden')) {
             under.src = before;
             under.hidden = false;

@@ -398,9 +398,10 @@ def test_a_region_build_shows_its_tiles_as_they_land_and_builds_the_same(tmp_pat
     assert stages[0] == "relief" and stages[-1] == "biomes", stages
     for frame in frames:
         assert frame["provisional"] and frame["file"].startswith(f"{PREVIEW_DIRNAME}/region-")
-    # The last two pictures are kept: the newest, and the one under it.
+    # The last three pictures are kept: the newest, the one under it, and
+    # the one before that while the window may still be asking for it.
     kept = sorted(os.listdir(watched / PREVIEW_DIRNAME))
-    assert kept == sorted(os.path.basename(frame["file"]) for frame in frames[-2:])
+    assert kept == sorted(os.path.basename(frame["file"]) for frame in frames[-3:])
     with Image.open(watched / frames[-1]["file"]) as image:
         assert image.mode == "RGBA" and min(image.size) >= 1
 

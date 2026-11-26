@@ -271,11 +271,15 @@ def _write(world_dir: str, name: str, image) -> Optional[str]:
 
 def numbered_picture(world_dir: str, stem: str, image) -> str:
     """Write ``image`` as ``previews/<stem>-<n>.png``, ``n`` one past the
-    last of that stem, and remove all of them but the one before it.
+    last of that stem, and remove all of them but the two before it.
 
     For a build that redraws its picture as it goes (a region's tiles
     landing): the page loads a picture again only when its name changes,
-    and the one before stays on screen under it until it has loaded."""
+    and the one before stays on screen under it until it has loaded
+    (web/generation-runner.js asks for it again to lay it there). The one
+    before that is kept too: a poll that reports ``n`` can be answered just
+    before ``n + 1`` lands, and ``n - 1`` must still be there when the
+    page asks for it a moment later."""
     import re
     directory = os.path.join(world_dir, PREVIEW_DIRNAME)
     os.makedirs(directory, exist_ok=True)
@@ -285,7 +289,7 @@ def numbered_picture(world_dir: str, stem: str, image) -> str:
     number = max(numbers, default=0) + 1
     path = _write(world_dir, f"{stem}-{number}.png", image)
     for old in numbers:
-        if old < number - 1:
+        if old < number - 2:
             try:
                 os.remove(os.path.join(directory, f"{stem}-{old}.png"))
             except OSError:
