@@ -346,12 +346,11 @@
       win.setTimeout(() => observer.disconnect(), 10000);
     }
 
-    /* Whether the example opens in place: built already, or shipped
-       built and only to be unpacked. Then the menu stays, saying so, until
-       its map shows (watchNavigation leaves); a build leaves at once. */
+    /* Whether the example opens in place: built already. Then the menu
+       stays, saying so, until its map shows (watchNavigation leaves); a
+       build leaves at once for its progress. */
     function exampleOpensHere() {
-      const state = context.exampleState?.();
-      return Boolean(state && (state.status === 'ready' || (state.status === 'absent' && state.bundled)));
+      return context.exampleState?.()?.status === 'ready';
     }
 
     /* The example's door says it is opening until the work is done: the

@@ -824,12 +824,6 @@ def _kept_picture(world_dir: str, query: Query, view: str, parts: tuple,
         query_value(query, "rev") if named == saved else None, current,
         volatile=render_cache.is_volatile(view))
     cache_key = key_for(saved)
-    if view == "relief" and query_flag(query, "opening_frame", False):
-        from world.map_tiles import revision as tile_revision
-        frame_key = render_cache.key("opening-relief", cache_key, tile_revision(world_dir, view))
-        frame = render_cache.lookup(world_dir, frame_key)
-        if frame is not None:
-            return answer(frame, frame_key, render_cache.REVALIDATE)
     if transformed:
         body = render_cache.lookup(world_dir, cache_key)
         if body is not None:

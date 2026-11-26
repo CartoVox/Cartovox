@@ -504,8 +504,6 @@ services/delta-service/node_modules/
 !/docs/scientific-evidence/v1-38-local-rebuild-2026-11-19/README.md
 !/docs/scientific-evidence/v1-41-local-rebuild-2026-11-19/README.md
 
-# The packed example world (tools/build_example_world.py), only ever built.
-assets/example-world/
 
 !/docs/scientific-evidence/v1-33-city-plans-2026-11-19/README.md
 !/docs/scientific-evidence/v1-39-portable-math-2026-11-19/README.md

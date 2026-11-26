@@ -232,22 +232,6 @@ def test_a_ready_example_opens_instead_of_building_a_second_one():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_the_installed_example_opens_before_missing_plates_start():
-    result = _run("""
-      answers = [
-        { ok: true, body: { status: 'absent', bundled: true } },
-        { ok: true, body: { status: 'installed', world_id: 'new-world', plates: 'missing' } }
-      ];
-      await controller.refresh();
-      await controller.activate();
-      console.log(JSON.stringify({ opened, requests }));
-    """)
-    assert result["opened"] == ["new-world"]
-    assert result["requests"][-1] == {
-        "url": "/api/worlds/new-world/atlas/render-variants", "method": "POST", "opened": ["new-world"]}
-
-
-@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_an_accepted_build_joins_the_standard_generation_job_ui():
     result = _run("""
       answers = [

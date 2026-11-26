@@ -72,7 +72,6 @@
         return window.CartoVoxExampleWorld.create({
           document,
           fetch: (...args) => window.fetch(...args),
-          prepareWorld: () => services.workspaceAssets.prepareGroup('world'),
           openWorld: (worldId, options) => loadWorldIntoStudio(worldId, { fresh: true, ...options }),
           startJob: (worldId, options) => services.generationRunnerDomain.attach(worldId, options),
           reviewUnusable: () => {

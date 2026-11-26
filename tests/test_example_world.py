@@ -165,135 +165,15 @@ def test_the_recipe_is_fixed_so_every_install_sees_the_same_world(field):
     assert RECIPE["atlas_options"]["quality"] == "draft"
 
 
-# --- the example the installer ships ----------------------------------------
+# --- built here, never shipped ---------------------------------------------
 
-def _built_example(root):
-    """A finished example world with a cache, a revision and a drawn plate."""
-    import json
-    import numpy as np
-    directory = _world(root, "eofordal-1234abcd", example=True)
-    update_manifest(str(directory), {"name": "Eofordal"})
-    np.savez_compressed(directory / "world_data.npz", land=np.ones((4, 8), bool))
-    (directory / "world_config.json").write_text(json.dumps(
-        {"seed": RECIPE["seed"], "out_dir": str(directory)}))
-    (directory / "world_summary.json").write_text(json.dumps(
-        {"atlas_plates": [{"file": "00-world", "path": "plates/00-world.webp"}]}))
-    (directory / "plates").mkdir()
-    (directory / "plates" / "00-world.webp").write_bytes(b"plate")
-    (directory / "atlas-provenance.json").write_text("{}")
-    (directory / ".stage-cache").mkdir()
-    (directory / ".stage-cache" / "products.json").write_text("{}")
-    (directory / "revisions").mkdir()
-    (directory / "revisions" / "r0001.json").write_text("{}")
-    return directory
-
-
-def test_the_packed_example_leaves_caches_history_and_plates_behind(tmp_path):
-    import zipfile
-    from world.example_world import ARCHIVE_RECORD, pack_example
-    built = _built_example(tmp_path / "build")
-    archive = tmp_path / "example-world.zip"
-    record = pack_example(str(built), str(archive))
-    names = set(zipfile.ZipFile(archive).namelist())
-    assert {"world.json", "world_data.npz", "world_config.json", ARCHIVE_RECORD} <= names
-    assert not any(name.startswith((".stage-cache/", "revisions/", "plates/")) for name in names)
-    # Provenance would vouch for plates that are not there.
-    assert "atlas-provenance.json" not in names
-    assert record["archive_bytes"] == archive.stat().st_size
-    with_plates = pack_example(str(built), str(tmp_path / "with-plates.zip"), plates=True)
-    assert "plates/00-world.webp" in zipfile.ZipFile(tmp_path / "with-plates.zip").namelist()
-    assert with_plates["files"] > record["files"]
-
-
-def test_only_a_finished_example_is_packed(tmp_path):
-    from world.example_world import pack_example
-    ordinary = _world(tmp_path, "world_a")
-    with pytest.raises(ValueError):
-        pack_example(str(ordinary), str(tmp_path / "x.zip"))
-
-
-def test_the_shipped_example_opens_as_a_world_of_the_authors_own(tmp_path, monkeypatch):
-    # Its collection card is kept with the author's data, not the library.
-    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "data"))
-    from world.example_world import install_example, pack_example, plates_missing
-    archive = tmp_path / "example-world.zip"
-    pack_example(str(_built_example(tmp_path / "build")), str(archive))
-    library = tmp_path / "library"
-    world_id = install_example(str(library), str(archive))
-    world = library / world_id
-    manifest = load_manifest(str(world))
-    assert world_id.startswith("eofordal-") and manifest["id"] == world_id
-    assert manifest[MANIFEST_KEY] is True and manifest["project_status"] == "completed"
-    # A first revision of its own: the build machine's history stayed behind.
-    assert manifest["active_revision"]
-    assert any((world / "revisions").iterdir())
-    assert example_state(str(library))["status"] == "ready"
-    # Its plates are drawn after it opens.
-    assert plates_missing(str(world))
-    assert not any(name.endswith(".unpacking") for name in __import__("os").listdir(library))
-
-
-@pytest.mark.parametrize("compatible_ink", [True, False])
-def test_install_rebinds_the_opening_picture_and_readings_to_the_new_world(tmp_path, monkeypatch, compatible_ink):
-    from world import example_world, kept_answers, render_cache
-    from world.presentation import look, viewing_projection
-
-    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path))
-    monkeypatch.setattr(example_world, "_packed_catalog", lambda *_: {
-        "views": [{"id": "relief", "resolution": {"tiles": {"size": 512}}}]
-    })
-    built = _built_example(tmp_path / "build")
-    archive = tmp_path / "example.zip"
-    example_world.pack_example(str(built), str(archive), opening_map=b"rendered relief",
-                               opening_frame=b"vector relief",
-                               opening_reads={"calendars": {"cultures": []}})
-    library = tmp_path / "worlds"
-    from world import map_tiles
-    if not compatible_ink:
-        monkeypatch.setattr(map_tiles, "VERSION", "changed-ink")
-    ident = example_world.install_example(str(library), str(archive))
-    world = str(library / ident)
-    assert ident != built.name
-    key = render_cache.picture_key("relief", ("scaled", 1, None), look(world),
-                                   render_cache.view_records(world, "relief"),
-                                   viewing_projection(world), True, 0.0, False, False)
-    assert render_cache.lookup(world, key) == b"rendered relief"
-    from studio_routes.world_map_reads import _kept_picture
-    catalog = kept_answers.kept(world, "maps", lambda: pytest.fail("cold catalog"), parts=ident)
-    assert bool(catalog["views"][0].get("opening_frame")) == compatible_ink
-    assert not (library / ident / example_world.OPENING_FRAME).exists()
-    query = {"projection": ["world"], "opening_frame": ["1"]}
-    def serve():
-        return _kept_picture(world, query, "relief", ("scaled", 1, None),
-                             lambda: pytest.fail("unnecessary redraw")).body
-    assert serve() == (b"vector relief" if compatible_ink else b"rendered relief")
-    monkeypatch.setattr(map_tiles, "revision", lambda *_: "edited-ground")
-    assert serve() == b"rendered relief"
-    query.pop("opening_frame")
-    assert serve() == b"rendered relief"
-    assert kept_answers.kept(world, "calendars", lambda: pytest.fail("cold read"),
-                             parts=ident) == {"cultures": []}
-    (library / ident / "world_lore.json").write_text('{"cultures": []}')
-    assert not kept_answers.held(world, "calendars", parts=ident)
-
-
-def test_the_route_installs_the_example_and_reports_missing_plates(tmp_path, monkeypatch):
-    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path / "data"))
-    from world.example_world import pack_example
-    archive = tmp_path / "example-world.zip"
-    pack_example(str(_built_example(tmp_path / "build")), str(archive))
-    library = tmp_path / "library"
-    library.mkdir()
-    with patch("world.example_world.bundled_archive", return_value=str(archive)), \
-            patch("studio_routes.jobs.post_atlas_render_variants") as plates, \
-            patch("studio_routes.jobs.post_generate") as generate:
-        response = post_example_world({}, _context(library))
-    assert response.status == 200 and response.body["status"] == "installed"
-    assert response.body["plates"] == "missing"
-    generate.assert_not_called()
-    plates.assert_not_called()
-    assert find_example(str(library)) == response.body["world_id"]
-
-
-def test_a_copy_without_the_archive_says_so(tmp_path):
-    assert example_state(str(tmp_path))["bundled"] is False
+def test_the_installer_carries_no_built_example():
+    """CartoVox 1.0.2 builds the example on the author's computer; the
+    packed archive (71 MB in the Mac bundle) left the installer."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    spec = (root / "desktop" / "build" / "cartovox.spec").read_text(encoding="utf-8")
+    build = (root / "desktop" / "build" / "build.py").read_text(encoding="utf-8")
+    assert "example" not in spec.lower()
+    assert "example" not in build.lower()
+    assert not (root / "tools" / "build_example_world.py").exists()

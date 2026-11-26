@@ -88,9 +88,9 @@ def test_the_example_world_is_the_first_door_and_opens_under_the_menu():
     assert doors[:3] == ["continue", "example", "new"]
     assert re.search(r'data-title-action="example" hidden', section)
     script = (WEB / "title-screen.js").read_text(encoding="utf-8")
-    # Built or shipped built, it opens in place and the menu leaves with the
-    # map; only a build leaves at once.
-    assert "state.status === 'ready' || (state.status === 'absent' && state.bundled)" in script
+    # Built already, it opens in place and the menu leaves with the map; a
+    # build (the installer carries no built example) leaves at once.
+    assert "return context.exampleState?.()?.status === 'ready';" in script
     assert "openExample: () => exampleWorldDomain.activate()" in (WEB / "app.js").read_text(encoding="utf-8")
     # Esc closes the welcome first; its close button never leaves the menu.
     assert "if (event.key === 'Escape' && welcoming())" in script

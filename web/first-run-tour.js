@@ -50,7 +50,7 @@
    build, then the Library again. Now the welcome is one card on the title
    screen itself (#title-welcome in index.html, title-screen.css): the map
    to ask why, three short sentences that say what panels two to five said,
-   and the three ways on that are always in view -- open the example world,
+   and the three ways on that are always in view -- build the example world,
    start my own world, or the guided first world -- with its close beside
    them. Its markup is static and the head's bootstrap shows it from first
    paint for a newcomer (data-title-welcome), so nothing pops in; this

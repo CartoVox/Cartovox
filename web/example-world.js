@@ -1,12 +1,13 @@
 /* CartoVox example world: the finished world a newcomer can look at.
 
    Three states, one control. The example is absent until the author asks for
-   it, because it spends their disk (and, in a copy without the shipped
-   archive, a minute and a half of building) -- neither of which is ours to
-   spend quietly. An installer ships it built, so asking unpacks and opens it
-   in seconds; the title screen's first door and its welcome card are where
-   a newcomer asks (title-screen.js). While it builds the control reports
-   progress; once it exists the control opens it.
+   it, because it spends their disk and a minute or more of building on this
+   computer -- neither of which is ours to spend quietly, so the cost is
+   stated before the click. Installers do not carry it built (CartoVox
+   1.0.2 dropped the packed copy to keep the download small). The title
+   screen's first door and its welcome card are where a newcomer asks
+   (title-screen.js). While it builds the control reports progress through
+   the ordinary build progress; once it exists the control opens it.
 
    The server owns the recipe, the cost and the answer to "does one exist"; this
    module only asks and renders. That keeps the disclosed cost and the recipe in
@@ -121,16 +122,10 @@
             && (Date.now() - startedAt) < SETTLE_MS) {
           status = 'building';
         }
-        /* An installer ships the example built: opening it is the whole
-           cost, and its plates arrive while the author looks around. */
-        const copy = COPY[status] || (state?.bundled ? {
-          label: 'Open the example world',
-          note: 'Opens in a few seconds. Its illustrated plates are drawn while you look around.',
-          disabled: false,
-        } : {
+        const copy = COPY[status] || {
           label: 'Build the example world',
           disabled: false,
-        });
+        };
         /* The cost is stated before the click, not after it. */
         const note = copy.note === undefined ? costNote(state?.cost) : t(copy.note);
         buttons().forEach(action => {
@@ -194,14 +189,11 @@
           action.textContent = t('Starting…');
         });
         try {
-          const installation = request('/api/example-world', {
+          const response = await request('/api/example-world', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: '{}',
           });
-          // Start the unpack first, then get the World workspace ready in parallel.
-          if (state?.bundled) context.prepareWorld?.().catch(() => {});
-          const response = await installation;
           const body = await response.json().catch(() => ({}));
           if (!response.ok) {
             startedAt = 0;
@@ -210,24 +202,6 @@
               message.textContent = body.error
                 || t('The example world could not be started just now.');
             });
-            return;
-          }
-          if (body.status === 'installed' && body.world_id) {
-            /* Unpacked already: open it, as a finished example opens. */
-            startedAt = 0;
-            render({ ...state, ...body, status: 'ready' });
-            await trackWork(() => openWorld(body.world_id, { installedExample: true }), {
-              control: buttons(), working: 'Opening…',
-              notice: { title: 'Still opening the example world', detail: 'Its maps and dossier are being read from the library.' },
-            });
-            if (body.plates === 'missing') {
-              // Drawing shares the CPU with the first map. The Atlas also
-              // offers missing plates when a build could not be admitted.
-              await request(`/api/worlds/${encodeURIComponent(body.world_id)}/atlas/render-variants`, {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ label_output: 'both', missing_only: true }),
-              }).catch(() => {});
-            }
             return;
           }
           if (!body.world_id) {
