@@ -88,10 +88,11 @@
             return opened;
           },
           copyText: text => navigator.clipboard.writeText(text),
+          openContinuityReview: page => services.continuityReviewDomain.open(page),
           FileReader,
           setTimeout: (callback, delay) => window.setTimeout(callback, delay),
           clearTimeout: timer => window.clearTimeout(timer),
-        }), {view: {returnSource: null}, flush: () => Promise.resolve(true)});
+        }), {view: {returnSource: null}, flush: () => Promise.resolve(true), adoptChapters: () => false});
       }
 
       function composeManuscriptHandoffDomain() {
@@ -156,6 +157,28 @@
           fetch: (...args) => window.fetch(...args),
           escapeHtml: actions.escapeHtml,
           host: () => elements.dossierContent,
+          openReview: (page, options) => services.continuityReviewDomain.open(page, options),
+        });
+      }
+
+      /* Review across all chapters: renamed places and outdated embedded
+         maps (web/continuity-review.js). The open chapter is saved before
+         anything is read or written, and the chapters rewritten are handed
+         back to the editor. */
+      function composeContinuityReviewDomain() {
+        const manuscriptLoaded = () => services.workspaceAssets.isLoaded('manuscript');
+        return window.AtlasContinuityReview.create({
+          document,
+          state,
+          fetch: (...args) => window.fetch(...args),
+          escapeHtml: actions.escapeHtml,
+          announceInteraction: actions.announceInteraction,
+          beforeWrite: () => (manuscriptLoaded() ? services.manuscriptDomain.flush() : Promise.resolve(true)),
+          afterWrite: rows => {
+            if (!manuscriptLoaded()) return;
+            services.manuscriptDomain.adoptChapters(rows);
+            services.manuscriptDomain.load({force: true});
+          },
         });
       }
 
@@ -259,6 +282,7 @@
         composeManuscriptHandoffDomain,
         composeReaderPacketDomain,
         composeNarrativeImpactDomain,
+        composeContinuityReviewDomain,
         composeGeologicHistoryDomain,
         historySnapshot,
         formatHistoryMetric,

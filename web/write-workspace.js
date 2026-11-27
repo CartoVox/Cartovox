@@ -52,7 +52,8 @@
        out. They belong above the page they act on, not in the column. */
     const BOOK_CONTROLS = Object.freeze([
       'manuscript-brew-toggle', 'manuscript-read-toggle', 'manuscript-outline-toggle',
-      'manuscript-insights-toggle', 'manuscript-export',
+      'manuscript-insights-toggle', 'manuscript-rename-review', 'manuscript-refresh-maps',
+      'manuscript-export',
     ]);
     /* Chapter tools, first half: what can be done to the chapter being
        written. These were only at the foot of the Chapter panel, which had

@@ -144,6 +144,7 @@ Object.defineProperties(appServices, {
   relationsGraphDomain: { get: () => relationsGraphDomain },
   readerPacketDomain: { get: () => readerPacketDomain },
   narrativeImpactDomain: { get: () => narrativeImpactDomain },
+  continuityReviewDomain: { get: () => continuityReviewDomain },
   marketEditorDomain: { get: () => marketEditorDomain },
   landsBrowserDomain: { get: () => landsBrowserDomain },
   codexContentDomain: { get: () => codexContentDomain },
@@ -376,6 +377,11 @@ const readerPacketDomain = workspaceAssets.defer('world', () => appActions.compo
 
 // Where the books still use a name the world has changed (web/narrative-impact.js).
 const narrativeImpactDomain = workspaceAssets.defer('world', () => appActions.composeNarrativeImpactDomain());
+
+// Review across all chapters: renamed places and outdated embedded maps
+// (web/continuity-review.js), opened from the Compendium, Checks and the
+// Manuscript's Book tools, so it loads on its own.
+const continuityReviewDomain = workspaceAssets.defer('continuity', () => appActions.composeContinuityReviewDomain());
 
 // The chosen realm's markets and their goods, changed as lore edits.
 const marketEditorDomain = workspaceAssets.defer('world', () => appActions.composeMarketEditorDomain());

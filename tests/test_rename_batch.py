@@ -120,3 +120,22 @@ def test_a_scene_set_in_a_past_year_starts_unticked(world):
     _save_manifest(book_dir, manifest)
     rows = update_manuscript(world, {"action": "rename_review"})["review"]["occurrences"]
     assert rows[0]["year"] == -40 and rows[0]["checked"] is False and rows[0]["hold"] == "year"
+
+
+def test_the_review_groups_by_name_and_sends_only_ticked_starts():
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    module = Path(__file__).resolve().parents[1] / "web" / "continuity-review.js"
+    rows = [{"old": "A", "new": "B", "book": "b1", "book_title": "One", "chapter": "c1", "chapter_title": "I", "start": 4},
+            {"old": "A", "new": "B", "book": "b2", "book_title": "Two", "chapter": "c1", "chapter_title": "I", "start": 9},
+            {"old": "C", "new": "D", "book": "b1", "book_title": "One", "chapter": "c1", "chapter_title": "I", "start": 1}]
+    script = (f"const m=require({json.dumps(str(module))});const rows={json.dumps(rows)};"
+              "const ticked=new Map([['b1\\u0000c1\\u00004',true],['b2\\u0000c1\\u00009',false],['b1\\u0000c1\\u00001',true]]);"
+              "process.stdout.write(JSON.stringify({groups:m.groupOccurrences(rows).map(g=>[g.old,g.count,g.chapters.length]),"
+              "accept:m.acceptedStarts(rows,ticked)}));")
+    out = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
+    assert out["groups"] == [["A", 2, 2], ["C", 1, 1]]
+    assert out["accept"] == {"b1": {"c1": [4, 1]}}

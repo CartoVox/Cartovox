@@ -29,6 +29,7 @@
 
   function create(context) {
     const {document: doc, state, escapeHtml, host} = context;
+    const openReview = context.openReview || null;
     const request = context.fetch;
     let review = null, loadedFor = null, busy = false, status = '';
     const url = () => `/api/worlds/${encodeURIComponent(state.activeWorldId)}/manuscript`;
@@ -88,6 +89,9 @@
         <section class="impact-view" aria-label="Old names in your books" data-i18n-attrs="aria-label">
           <h2 data-i18n="Old names in your books">Old names in your books</h2>
           <p class="side-note" data-i18n="Renamed places your chapters still call by the old name.">Renamed places your chapters still call by the old name.</p>
+          ${openReview ? `<p class="impact-review-actions">
+            <button type="button" class="btn btn-ghost btn-sm" data-impact-review="names">${escapeHtml(t('Review and change across all chapters…'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-impact-review="maps">${escapeHtml(t('Refresh embedded maps…'))}</button></p>` : ''}
           ${review.error ? `<p class="side-note" data-keep-note>${escapeHtml(review.error)}</p>` : ''}
           ${rows.length ? rows.map((row, index) => `
             <article class="impact-row">
@@ -99,6 +103,17 @@
             : `<p class="side-note" id="impact-none" data-keep-note>${escapeHtml(review.renamed ? t('Your books use none of the names this world has changed.') : t('This world has changed none of its names.'))}</p>`}
           <p id="impact-status" class="side-note" role="status">${escapeHtml(status)}</p>
         </section>`;
+      // Every occurrence in every book in one review, and the maps the
+      // chapters embed (web/continuity-review.js); the list reads again
+      // when it closes, as the review may have changed the books.
+      target.querySelectorAll('[data-impact-review]').forEach(button =>
+        button.addEventListener('click', () => openReview(button.dataset.impactReview, {
+          onClose: () => {
+            if (!host()?.querySelector('.impact-view')) return;
+            loadedFor = null;
+            render();
+          },
+        })));
       target.querySelectorAll('[data-impact-change]').forEach(button =>
         button.addEventListener('click', () => change(rows[Number(button.dataset.impactChange)])));
     }

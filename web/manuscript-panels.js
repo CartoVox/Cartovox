@@ -749,6 +749,9 @@
 
     function actionButtons(issue) {
       const buttons = [];
+      if (issue.kind === 'renamed' && typeof deps.openContinuityReview === 'function') {
+        buttons.push(`<button type="button" class="ms-check-action" data-check-renames title="${escapeHtml(t('Every renamed place in every chapter of every book, to change in one step'))}">${escapeHtml(t('Review across all chapters'))}</button>`);
+      }
       for (const action of issue.actions || []) {
         if (view.checks?.fresh === false && ['add_days', 'accept'].includes(action.kind)) continue;
         if (action.kind === 'route' && typeof deps.showRoute === 'function') {
@@ -760,6 +763,15 @@
         }
       }
       return buttons.length ? `<p class="ms-check-actions">${buttons.join('')}</p>` : '';
+    }
+
+    /* The renamed places in every chapter of every book, or the embedded
+       maps older than the world, in one review; the chapter on screen is
+       saved first. */
+    async function openContinuityReview(page) {
+      if (typeof deps.openContinuityReview !== 'function' || !await flush()) return false;
+      try { return await deps.openContinuityReview(page); }
+      catch (error) { announceInteraction('unavailable', t('The review could not open'), error.message); return false; }
     }
 
     function sceneLabel(chapter, issue) {
@@ -1030,6 +1042,7 @@
     async function onChecksClick(event) {
       const target = event?.target;
       if (target?.closest?.('[data-check-retry]')) { await runChecks(); return; }
+      if (target?.closest?.('[data-check-renames]')) { await openContinuityReview('names'); return; }
       const history = target?.closest?.('[data-check-history-year]');
       if (history) {
         if (!await flush() || typeof deps.openChronicleYear !== 'function') return;
@@ -1104,6 +1117,9 @@
         listen(trashShortcut, 'click', () => { setSideTab('trash'); });
       }
       listen(el(ids.sideClose), 'click', () => { setSideOpen(false); });
+      // Review across all chapters (web/continuity-review.js), from Book tools.
+      listen(el(ids.renameReview), 'click', () => { openContinuityReview('names'); });
+      listen(el(ids.refreshMaps), 'click', () => { openContinuityReview('maps'); });
       listen(el(ids.zoomOut), 'click', () => { stepEditorZoom(-1); });
       listen(el(ids.zoomIn), 'click', () => { stepEditorZoom(1); });
       listen(el(ids.zoomReset), 'click', () => { setEditorZoom(100); });

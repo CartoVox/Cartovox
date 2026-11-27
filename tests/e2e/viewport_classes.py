@@ -337,6 +337,7 @@ LOGIC = frozenset({
     "test_compound_ring_handles_flow.py",
     "test_continent_count_flow.py",
     "test_continent_zoom_seamless_flow.py",
+    "test_continuity_review_flow.py",
     "test_county_lens_flow.py",
     "test_create_author_control_flow.py",
     "test_create_build_account_flow.py",

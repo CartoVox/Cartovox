@@ -228,3 +228,36 @@ body.manuscript-fullscreen #write-status { display: none; }
 .ms-name-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
 .ms-name-foot small { color: var(--ink-3); font-size: var(--text-xs); }
 }
+
+
+/* Review across all chapters (web/continuity-review.js): renamed places in
+   every book, and the embedded maps older than the world. */
+.continuity-review { width: min(820px, calc(100vw - 24px)); max-height: 88vh; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4) 20px; color: var(--ink); background: var(--bg-raised); border: 1px solid var(--line-strong); border-radius: var(--r-lg); box-shadow: var(--shadow-3); }
+.continuity-review:not([open]) { display: none; }
+.continuity-review::backdrop { background: var(--overlay-scrim); }
+.continuity-review h2 { margin: 0; font: 600 var(--text-lg)/1.3 var(--display); }
+.continuity-review-pages { display: flex; flex-wrap: wrap; gap: var(--space-1); border-bottom: 1px solid var(--line); }
+.continuity-review-pages button { padding: var(--space-1) var(--space-3); border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ink-2); font: inherit; cursor: pointer; }
+.continuity-review-pages button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.continuity-review-body { min-height: 120px; overflow: auto; }
+.continuity-review-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); color: var(--ink-2); }
+.continuity-review-summary span { margin-right: auto; }
+.continuity-name { border-top: 1px solid var(--line); padding: var(--space-2) 0; }
+.continuity-name h3 { margin: 0 0 var(--space-1); font-size: var(--text-lg); }
+.continuity-name h4 { margin: var(--space-2) 0 var(--space-1); font-size: var(--text-sm); color: var(--ink-2); font-weight: 600; }
+.continuity-hits, .continuity-maps, .continuity-reasons { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); }
+.continuity-hit label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); align-items: start; padding: var(--space-1) var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm); font-size: var(--text-sm); line-height: 1.4; cursor: pointer; }
+.continuity-hit.is-skipped label { color: var(--ink-3); }
+.continuity-context { overflow-wrap: anywhere; }
+.continuity-context del { color: var(--danger); }
+.continuity-context ins { color: var(--ok); text-decoration: none; font-weight: 600; }
+.continuity-hit.is-skipped ins { color: var(--ink-3); text-decoration: line-through; }
+.continuity-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: var(--space-1) 0 0 var(--space-5); font-size: var(--text-sm); color: var(--ink-2); }
+.continuity-tags span { padding: 0 var(--space-1); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.continuity-map { padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-sunken); }
+.continuity-map h3 { margin: 0; font-size: var(--text-base); }
+.continuity-map .continuity-reasons li { color: var(--ink-2); font-size: var(--text-sm); }
+.continuity-path { margin: 2px 0 var(--space-1); font: var(--text-sm)/1.4 var(--mono); color: var(--ink-3); overflow-wrap: anywhere; }
+.continuity-review-status { margin: 0; min-height: 1.4em; }
+.continuity-review-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+.impact-review-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }

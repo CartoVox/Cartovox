@@ -330,6 +330,15 @@
       return count;
     }
 
+    /* Chapters of any book the server rewrote (a change of names across
+       every book, or its undo): those of the open chapter's book go on to
+       adoptChapters. Each row names its book. */
+    function adoptBookChapters(rows) {
+      const book = view.chapter?.book;
+      adoptChapters((rows || []).filter(row => row.book === book));
+      return true;
+    }
+
     /* Chapters the server rewrote (a replace or its undo): the open one is
        taken up by the editor as saved, the rest are only listed again. */
     function adoptChapters(rows) {
@@ -1550,7 +1559,7 @@
     }
 
     const tools = {
-      findPattern, findNext, replaceOne, replaceAllInChapterWithOptions, replaceInBook,
+      findPattern, findNext, replaceOne, replaceAllInChapterWithOptions, replaceInBook, adoptBookChapters,
       applyReplace, skipMatch, closeReplacePreview, undoReplace,
       addNote, deleteNote, saveNote, resolveNote, replyToNote, removeReply, renderNotes, liveCommentCount,
       renderVersions, nameVersion, openDiff, compareVersions, setDiffOpen, renderDiffState, diffMarkdown,
