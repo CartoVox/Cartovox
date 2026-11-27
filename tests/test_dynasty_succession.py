@@ -7,6 +7,7 @@ from pathlib import Path
 
 from world import dynasty, manifest as world_manifest, precommit_hold, storage as world_storage
 from world.manuscript import books, characters, check_report
+from studio_routes.society import get_dynasty
 
 
 def _make_world(tmp_path: Path) -> str:
@@ -72,6 +73,12 @@ def test_dynasty_branches_reigns_and_all_five_succession_laws(tmp_path):
     })
     assert updated["thrones"][0]["current_heir"]["id"] == "Corvin"
     assert all(r["id"] != "Bram" for r in updated["thrones"][0]["line_of_succession"])
+    # The heir's reason reaches the Dynasty studio as a message it can say
+    # in the reader's language, not English alone.
+    answer = get_dynasty("w1", wdir, {}, {}).body
+    heir = answer["thrones"][0]["current_heir"]
+    assert heir["reason"] == "eldest eligible child"
+    assert heir["i18n"]["reason"]["key"] == "eldest eligible child"
 
     # 2. Absolute cognatic: Elara (born 422) ahead of Corvin (born 425).
     updated = dynasty.update(wdir, {

@@ -16,6 +16,8 @@
   'use strict';
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+  // The heir's reason is the server's Text: said in the reader's language.
+  const say = (sidecar, english) => globalThis.AtlasInterfaceLanguage?.say?.(sidecar, english) ?? english;
 
   function esc(value) {
     return String(value ?? '').replace(/[&<>"']/g, ch => ({
@@ -272,7 +274,7 @@
         const heir = throne.current_heir;
         const line = (throne.line_of_succession || []).slice(0, 5).map((r, i) => `${i + 1}. ${r.name}`).join(' → ');
         heirEl.textContent = heir
-          ? t('Current heir: {name} ({reason}). Line: {line}', { name: heir.name, reason: heir.reason, line })
+          ? t('Current heir: {name} ({reason}). Line: {line}', { name: heir.name, reason: say(heir.i18n?.reason, heir.reason), line })
           : data.members.length ? t('Save the dynasty to work out the heir under this law.')
             : t('No eligible living heir calculated yet.');
       }

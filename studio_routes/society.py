@@ -9,7 +9,7 @@ from collections.abc import Mapping
 
 from studio_routes.parsers import BinaryResponse, JsonResponse, RouteResponse, query_value
 from studio_routes.world_read_common import Query
-from world.ui_text import error_body
+from world.ui_text import error_body, sidecars
 
 
 def _error(exc: BaseException) -> JsonResponse:
@@ -311,7 +311,7 @@ def get_dynasty(_world_id: str, world_dir: str, _query: Query,
     """Dynasty members, family links, house arms, thrones and calculated succession."""
     from world import dynasty
     try:
-        return JsonResponse(dynasty.read(world_dir))
+        return JsonResponse(sidecars(dynasty.read(world_dir)))
     except (OSError, LookupError, ValueError, KeyError) as exc:
         return _error(exc)
 
@@ -321,6 +321,6 @@ def patch_dynasty(_world_id: str, world_dir: str, payload: Mapping[str, Any],
     """Save dynasty member overlays (branches, regnal numbers, reigns) and thrones."""
     from world import dynasty
     try:
-        return JsonResponse(dynasty.update(world_dir, payload))
+        return JsonResponse(sidecars(dynasty.update(world_dir, payload)))
     except (OSError, LookupError, ValueError, KeyError) as exc:
         return _error(exc)

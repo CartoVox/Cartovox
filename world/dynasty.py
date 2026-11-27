@@ -177,11 +177,11 @@ def calculate_succession(members: Sequence[Mapping[str, Any]], throne: Mapping[s
                 add_candidate(child, label)
             else:
                 seen.add(cid)
-            walk_descendants(cid, "descendant in line", depth + 1)
+            walk_descendants(cid, Text("descendant in line"), depth + 1)
 
     if law in ("primogeniture", "agnatic", "absolute"):
         if ruler:
-            walk_descendants(ruler["id"], "eldest eligible child" if not line else "child in line")
+            walk_descendants(ruler["id"], Text("eldest eligible child") if not line else Text("child in line"))
             # Walk up parents for collateral siblings/uncles/aunts if needed.
             ancestors = list(ruler.get("parents") or ())
             visited_anc = {ruler["id"]}
@@ -194,13 +194,13 @@ def calculate_succession(members: Sequence[Mapping[str, Any]], throne: Mapping[s
                     if str(sib["id"]) == ruler["id"]:
                         continue
                     if _is_living(sib):
-                        add_candidate(sib, "collateral kin")
-                    walk_descendants(str(sib["id"]), "collateral descendant", 1)
+                        add_candidate(sib, Text("collateral kin"))
+                    walk_descendants(str(sib["id"]), Text("collateral descendant"), 1)
                 ancestors.extend(by_id[parent_id].get("parents") or ())
         else:
             # No ruler chosen yet: sort all eligible living main/cadet members by birth.
             for m in sorted(members, key=_birth_sort_key):
-                add_candidate(m, "senior eligible member")
+                add_candidate(m, Text("senior eligible member"))
 
     elif law == "tanistry":
         # Designated tanist first, then senior living adult kin of the house (siblings/uncles before children).
@@ -208,7 +208,7 @@ def calculate_succession(members: Sequence[Mapping[str, Any]], throne: Mapping[s
         if elective_id and elective_id in by_id and elective_id != ruler_id:
             cand = by_id[elective_id]
             if _is_living(cand) and eligible_branch(cand):
-                add_candidate(cand, "designated tanist")
+                add_candidate(cand, Text("designated tanist"))
         same_house = [
             m for m in members
             if str(m["id"]) != ruler_id and _is_living(m) and eligible_branch(m)
@@ -217,15 +217,15 @@ def calculate_succession(members: Sequence[Mapping[str, Any]], throne: Mapping[s
         # Seniority: older kin first (siblings/uncles before younger offspring).
         same_house.sort(key=lambda m: (1 if ruler_id in (m.get("parents") or ()) else 0, _birth_sort_key(m)))
         for m in same_house:
-            add_candidate(m, "senior house kin")
+            add_candidate(m, Text("senior house kin"))
         if ruler:
-            walk_descendants(ruler["id"], "descendant")
+            walk_descendants(ruler["id"], Text("descendant"))
 
     elif law == "elective":
         if elective_id and elective_id in by_id and elective_id != ruler_id:
             cand = by_id[elective_id]
             if _is_living(cand):
-                add_candidate(cand, "elected heir")
+                add_candidate(cand, Text("elected heir"))
         house = str((ruler or {}).get("house") or throne.get("house") or "").casefold()
         pool = [
             m for m in members
@@ -233,7 +233,7 @@ def calculate_succession(members: Sequence[Mapping[str, Any]], throne: Mapping[s
         ]
         pool.sort(key=lambda m: (0 if house and str(m.get("house") or "").casefold() == house else 1, _birth_sort_key(m)))
         for m in pool:
-            add_candidate(m, "eligible elector candidate")
+            add_candidate(m, Text("eligible elector candidate"))
 
     current_heir = line[0] if line else None
     return {
