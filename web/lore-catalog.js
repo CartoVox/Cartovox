@@ -1249,6 +1249,8 @@
         openStructured(structured);
         context.openView?.('lore');
         render();
+        // The redraw replaced the field openStructured focused.
+        doc.getElementById?.('ls-title')?.focus?.();
         return;
       }
       highlight = String(entry || '');

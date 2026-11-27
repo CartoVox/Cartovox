@@ -366,7 +366,7 @@
             : `<button type="button" class="ms-chip" data-wikilink="${esc(item.name)}">${esc(item.name)}${item.kind_label ? `<small>${esc(item.kind_label)}</small>` : ''}</button>`
         ).join('')}</div></div>`);
       }
-      if (!parts.length) return `<p class="side-note">${esc(t('Add sources, rules, costs or practitioners to build this magic system.'))}</p>`;
+      if (!parts.length) return `<p class="side-note" data-keep-note>${esc(t('Add sources, rules, costs or practitioners to build this magic system.'))}</p>`;
       return `<div class="lore-magic-grid" data-structured-view="magic_system">${parts.join('')}</div>`;
     }
 
@@ -374,7 +374,7 @@
       const deities = structured.deities || [];
       const roots = structured.tree || buildTree(deities, 'parent');
       if (!roots.length) {
-        return `<p class="side-note">${esc(t('Add deities to draw the pantheon tree.'))}</p>`;
+        return `<p class="side-note" data-keep-note>${esc(t('Add deities to draw the pantheon tree.'))}</p>`;
       }
       const renderBranch = (node, depth) => {
         const domains = (node.domains || []).length
@@ -405,7 +405,7 @@
     const offices = structured.offices || [];
     const roots = structured.tree || buildTree(offices, 'reports_to');
     if (!roots.length) {
-      return `<p class="side-note">${esc(t('Add ranks and offices to draw the org chart.'))}</p>`;
+      return `<p class="side-note" data-keep-note>${esc(t('Add ranks and offices to draw the org chart.'))}</p>`;
     }
     const renderOffice = (node, depth) => {
       const children = (node.children || []).length
