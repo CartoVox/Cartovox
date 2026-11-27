@@ -21192,6 +21192,7 @@
     "Simulate a geological history first": "Simular primeiro uma história geológica",
     "Simulate plate history, then keep an era.": "Simule a história das placas e depois fique com uma era.",
     "Simulate the cycle": "Simular o ciclo",
+    "Simulate the cycle can’t start yet. {reason}": "«Simular o ciclo» ainda não pode começar. {reason}",
     "Simulate the cycle can’t start yet: {reason}": "«Simular o ciclo» ainda não pode começar: {reason}",
     "Simulate this working map again on a finer grid, nested in the world: its terrain eroded at the finer size, its rivers routed on that ground, its rainfall, temperature and biomes downscaled, its towns placed on the refined ground. The world itself is not changed.": "Simule de novo este mapa de trabalho numa grelha mais fina, aninhada no mundo: o terreno erodido ao tamanho mais fino, os rios traçados nesse solo, a chuva, temperatura e biomas reescalados, as cidades colocadas no terreno refinado. O mundo em si não muda.",
     "Simulated": "Simulado",

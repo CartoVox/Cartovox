@@ -21192,6 +21192,7 @@
     "Simulate a geological history first": "Simulate a geological history first",
     "Simulate plate history, then keep an era.": "Simulate plate history, then keep an era.",
     "Simulate the cycle": "Simulate the cycle",
+    "Simulate the cycle can’t start yet. {reason}": "Simulate the cycle can’t start yet. {reason}",
     "Simulate the cycle can’t start yet: {reason}": "Simulate the cycle can’t start yet: {reason}",
     "Simulate this working map again on a finer grid, nested in the world: its terrain eroded at the finer size, its rivers routed on that ground, its rainfall, temperature and biomes downscaled, its towns placed on the refined ground. The world itself is not changed.": "Simulate this working map again on a finer grid, nested in the world: its terrain eroded at the finer size, its rivers routed on that ground, its rainfall, temperature and biomes downscaled, its towns placed on the refined ground. The world itself is not changed.",
     "Simulated": "Simulated",

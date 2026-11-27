@@ -1136,8 +1136,11 @@
           const blocked = Boolean(reason) && !historyRunning;
           if (runBlocked) runBlocked.hidden = !blocked;
           if (runBlockedText) {
+            // Each reason is a sentence of its own (the button's disabled
+            // reason too), so it follows a full stop, not a colon that left
+            // "yet: It needs" mid-sentence.
             runBlockedText.textContent = blocked
-              ? say('Simulate the cycle can’t start yet: {reason}', { reason: say(reason) }) : '';
+              ? say('Simulate the cycle can’t start yet. {reason}', { reason: say(reason) }) : '';
           }
           // Nothing drawn is the one reason with two ways out, both one click.
           if (runFixes) runFixes.hidden = !(blocked && maskSource === 'empty' && !state.historyMaskDirty);
