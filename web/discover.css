@@ -62,6 +62,16 @@
   .discover-detail-pictures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: var(--space-3); min-width: 0; }
   .discover-detail-pictures img { display: block; width: 100%; height: auto; }
   #discover-detail-map { grid-column: 1 / -1; order: 3; border: 1px solid var(--rule); }
+  /* Beside a wide window the plate and its words share the first view, so
+     Build this world is in sight on opening rather than a whole picture's
+     height below it; the globe, the card and the map follow as one row,
+     each column as wide as its picture's shape so the three stand level. */
+  @media (min-width: 761px) {
+    .discover-detail-plate { grid-column: 1; }
+    .discover-detail-text { grid-column: 2; }
+    .discover-detail-pictures { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, .74fr) minmax(0, 1.5fr); align-items: start; }
+    #discover-detail-map { grid-column: auto; }
+  }
 
   @media (max-width: 760px) {
     #discover { padding: var(--space-4); }
