@@ -491,7 +491,7 @@ def test_campaign_and_chronicle_persist_across_reload(atlas_page):
         has_text="Historical era saved.").wait_for(state="visible")
     page.locator("#chronicle-sync").click()
     page.locator("#chronicle-status").filter(
-        has_text="Lore timeline events synchronized").wait_for(state="visible")
+        has_text="Lore timeline events synchronised").wait_for(state="visible")
 
     atlas_page.reload()
     atlas_page.open_workspace("world", "studio")
