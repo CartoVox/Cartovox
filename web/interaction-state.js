@@ -356,7 +356,9 @@
     // At most a few messages stand at once, so the column never climbs over
     // the controls above it: the oldest that is not a task still running
     // goes first. Every message stays in the session's log either way.
-    let excess = standing().length - NOTICE_LIMIT;
+    // A phone's column is the screen's width: two stand there.
+    const limit = (doc.defaultView?.innerWidth || 1024) <= 820 ? NOTICE_LIMIT - 1 : NOTICE_LIMIT;
+    let excess = standing().length - limit;
     for (const old of standing()) {
       if (excess <= 0) break;
       if (old !== row && !old.classList.contains('is-loading')) { old.remove(); excess -= 1; }
