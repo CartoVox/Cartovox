@@ -47,6 +47,8 @@ ROOT = Path(__file__).resolve().parents[1]
     # A Universal VTT map is JSON, sent as such, under its own extension.
     ("Harbour.dd2vtt", "application/json", "Harbour.dd2vtt"),
     ("ashen.atlas-collection.zip", "application/zip", "ashen.atlas-collection.zip"),
+    # A style pack keeps its own extension, not "Vellmora.cvxstyle.zip".
+    ("Vellmora.cvxstyle", "application/zip", "Vellmora.cvxstyle"),
     # A type that says nothing leaves the name as it is.
     ("notes", "application/octet-stream", "notes"),
     ("notes", "", "notes"),

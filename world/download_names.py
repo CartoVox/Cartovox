@@ -74,6 +74,9 @@ FILE_TYPES = (
     ("dd2vtt", None),
     # A Fantasy Grounds Unity module is a ZIP archive under .mod (world/vtt_exporters.py).
     ("mod", None),
+    # A style pack is a ZIP archive under .cvxstyle (world/style_packs.py);
+    # without it here the page saved "Vellmora.cvxstyle.zip".
+    ("cvxstyle", None),
     ("mp4", "video/mp4"),
     ("webm", "video/webm"),
 )
