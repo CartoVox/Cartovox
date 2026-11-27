@@ -628,7 +628,9 @@
   margin-bottom: var(--space-4);
 }
 #app .library-shelf-tools label { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--ink-2); }
-#app .library-shelf-tools .library-search { flex: 1 1 220px; }
+/* The search keeps room for its hint at every text size (it grows with the
+   text; "Name, Startwert oder Geschichte" was cut at the largest). */
+#app .library-shelf-tools .library-search { flex: 1 1 calc(240px * var(--text-scale, 1)); }
 #app .library-shelf-tools :is(input, select) { width: 100%; min-width: 0; min-height: var(--control-h); }
 #app .library-shelf-tools > .text-btn { min-height: var(--control-h); }
 /* The count sits on the controls' line, not level with their labels. */

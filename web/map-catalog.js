@@ -1073,6 +1073,20 @@
         return line ? `<span class="layer-line">${escapeHtml(t(line))}</span>` : '';
       }
 
+      /* Why a map is not available: the server's English (world/map_catalog.py
+         availability_contract) is its reason's sentences, then the map's
+         description. Each is said in the reader's language; words the
+         catalogue does not hold stay as sent. */
+      function availabilityText(view) {
+        const message = String(view.contract?.availability?.message || '');
+        if (!message) return '';
+        const description = String(view.description || '').trim();
+        const head = description && message.endsWith(` ${description}`)
+          ? message.slice(0, -description.length - 1) : message;
+        const sentences = head.split(/(?<=\.)\s+(?=[A-Z])/).map(sentence => t(sentence));
+        return [...sentences, ...(head === message ? [] : [t(description)])].join(' ');
+      }
+
       function renderMapLibraryEntry(entry) {
         if (!entry.variantGroup) {
           const view = entry.views[0];
@@ -1082,7 +1096,7 @@
             !view.available && view.create_action?.endpoint);
           const unavailable = (view.available || canCreate) ? '' : 'disabled';
           const title = (!view.available
-            && view.contract?.availability?.message)
+            && availabilityText(view))
             || (view.description && t(view.description)) || (view.available
               ? name
               : t('{map} is not present in this saved world. Re-simulate it with the current version to create this view.', { map: name }));
@@ -1114,7 +1128,7 @@
         const unavailable = (primary.available || canCreatePrimary)
           ? '' : 'disabled';
         const title = (!primary.available
-          && primary.contract?.availability?.message)
+          && availabilityText(primary))
           || (primary.description && t(primary.description)) || t(entry.title);
         const variants = entry.views.map(view => {
           const selected = view.id === state.activeLayer;
@@ -1123,7 +1137,7 @@
           const disabled = (view.available || canCreate) ? '' : 'disabled';
           const label = view.variant === 'unlabelled' ? t('No labels') : t('Labelled');
           const variantTitle = (!view.available
-            && view.contract?.availability?.message)
+            && availabilityText(view))
             || (view.description && t(view.description)) || t(view.title);
           return `<button type="button"
                           class="map-atlas-variant ${selected ? 'active' : ''} ${canCreate ? 'can-create' : ''}"

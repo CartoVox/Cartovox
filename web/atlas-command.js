@@ -428,6 +428,8 @@
         const located = row.kind !== 'species' && Number.isFinite(row.lat) && Number.isFinite(row.lon);
         return {
           id: `place:${row.id}`, group: row.kind === 'species' ? 'Species' : 'Place', label: row.name,
+          // A species' name is the catalogue's ("Wolves"), a place's its own.
+          ...(row.kind === 'species' ? { said: uiText(row.name) } : {}),
           purpose: row.subtitle || '',
           hint: row.kind_label || '',
           keywords: row.search || '',
@@ -889,7 +891,7 @@
         if (cmd.purpose) {
           const purpose = doc.createElement('small');
           purpose.className = 'cmdk-purpose';
-          purpose.textContent = cmd.purpose;
+          purpose.textContent = uiText(cmd.purpose);
           label.appendChild(purpose);
         }
         const hint = doc.createElement('span');

@@ -275,7 +275,9 @@
 @media (min-width: 900px) {
 @layer workspaces {
 
-  #app #tab-dossier[data-compendium-ready] .dossier-layout { grid-template-columns: 260px minmax(0, 1fr); }
+  /* The rail grows with the text size, so its finder's hint and its section
+     names keep their room at the largest text. */
+  #app #tab-dossier[data-compendium-ready] .dossier-layout { grid-template-columns: calc(260px * var(--text-scale, 1)) minmax(0, 1fr); }
   #app #tab-dossier[data-compendium-ready] .dossier-layout > .side-panel { order: 0; max-height: none; border-top: 0; }
   #app #tab-dossier[data-compendium-ready] .compendium-desk { order: 1; }
   #app #tab-dossier[data-compendium-ready] .dossier-layout.has-collapsed-sidebar { grid-template-columns: var(--collapse-rail-w) minmax(0, 1fr); }
