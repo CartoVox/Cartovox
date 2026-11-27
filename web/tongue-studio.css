@@ -4,6 +4,10 @@
    Tables scroll inside their own box on a narrow window; nothing clips. */
 @layer workspaces {
 
+/* One height for all three tabs, so switching tab does not move the tabs
+   themselves up and down the screen as the dialog re-centres. */
+.tongue-studio { height: min(860px, calc(100dvh - 48px)); }
+.tongue-studio-body { padding-top: var(--space-3); }
 .tongue-studio-tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: 0 var(--space-4) var(--space-2);
   border-bottom: 1px solid var(--rule); }
 .tongue-studio-tabs [role="tab"] { min-height: var(--control-h); padding: 0 var(--space-3); border: 1px solid var(--rule);

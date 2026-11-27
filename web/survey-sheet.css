@@ -338,10 +338,12 @@ body {
 /* Pill choices: the same size as small buttons, so a row of them lines up with
    the button next to it. Active is brass; everything else is quiet. */
 
-/* Form controls: one recipe. */
-#app select:not([multiple]),
-#app input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),
-#app textarea {
+/* Form controls: one recipe. It reaches the dialogs scripts mount on the
+   page body (the Tongue studio, continuity review, city export and the
+   like) as well as #app, or their fields drew as bare browser controls. */
+:is(#app, body > dialog) select:not([multiple]),
+:is(#app, body > dialog) input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),
+:is(#app, body > dialog) textarea {
   min-height: var(--control-h-sm);
   /* Fields that carry a leading icon set --field-pad-left; the :not() chain
      above outranks any plain class rule, so padding must be a variable
@@ -357,7 +359,7 @@ body {
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--shadow-ink) 20%, transparent);
   transition: border-color var(--dur-1), box-shadow var(--dur-1);
 }
-#app select[multiple] {
+:is(#app, body > dialog) select[multiple] {
   border: 1px solid var(--line-strong);
   border-radius: var(--r);
   background: var(--bg-sunken);
@@ -365,7 +367,7 @@ body {
   font: 400 var(--text-base)/1.4 var(--sans);
   padding: var(--space-1);
 }
-#app select:not([multiple]) {
+:is(#app, body > dialog) select:not([multiple]) {
   appearance: none;
   -webkit-appearance: none;
   padding-right: 28px;
@@ -375,12 +377,12 @@ body {
   background-position: right 9px center;
   background-size: 13px 13px;
 }
-#app select option { background: var(--bg-panel); color: var(--ink); }
-#app textarea { min-height: 84px; resize: vertical; line-height: 1.5; padding: var(--space-2) 10px; }
-#app :is(select, input, textarea):focus { border-color: var(--accent-line); outline: none; box-shadow: 0 0 0 3px var(--accent-dim); }
-#app :is(select, input, textarea):disabled { opacity: .5; cursor: not-allowed; }
-#app input[type=number]::-webkit-outer-spin-button,
-#app input[type=number]::-webkit-inner-spin-button { appearance: none; margin: 0; }
+:is(#app, body > dialog) select option { background: var(--bg-panel); color: var(--ink); }
+:is(#app, body > dialog) textarea { min-height: 84px; resize: vertical; line-height: 1.5; padding: var(--space-2) 10px; }
+:is(#app, body > dialog) :is(select, input, textarea):focus { border-color: var(--accent-line); outline: none; box-shadow: 0 0 0 3px var(--accent-dim); }
+:is(#app, body > dialog) :is(select, input, textarea):disabled { opacity: .5; cursor: not-allowed; }
+:is(#app, body > dialog) input[type=number]::-webkit-outer-spin-button,
+:is(#app, body > dialog) input[type=number]::-webkit-inner-spin-button { appearance: none; margin: 0; }
 
 /* Field captions are sentence case now. Uppercase tracking on every label was
    the loudest thing on the sheet. */
@@ -1243,10 +1245,10 @@ body {
 
 @layer components {
 
-#app select:not([multiple]),
-#app input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),
-#app textarea,
-#app select[multiple],
+:is(#app, body > dialog) select:not([multiple]),
+:is(#app, body > dialog) input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),
+:is(#app, body > dialog) textarea,
+:is(#app, body > dialog) select[multiple],
 #app .composer { background-color: var(--field-bg); box-shadow: var(--field-shadow); }
 #app .composer-field select,
 #app .composer-field input:not([type=range]) { background-color: transparent; box-shadow: none; }
@@ -3670,20 +3672,20 @@ body {
 
 
 /* Form controls sit in a well; focus is a brass rule, not a glow. */
-#app select:not([multiple]),
-#app input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),
-#app textarea,
-#app select[multiple] {
+:is(#app, body > dialog) select:not([multiple]),
+:is(#app, body > dialog) input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),
+:is(#app, body > dialog) textarea,
+:is(#app, body > dialog) select[multiple] {
   border-radius: var(--r);
   border-color: var(--control-border);
   background-color: var(--control-bg);
   color: var(--control-ink);
   box-shadow: none;
 }
-#app :is(select, input, textarea):focus { border-color: var(--control-focus); box-shadow: 0 1px 0 var(--control-focus); }
+:is(#app, body > dialog) :is(select, input, textarea):focus { border-color: var(--control-focus); box-shadow: 0 1px 0 var(--control-focus); }
 /* A search field's clear button: a quiet cross in the theme's ink, not
    the platform's bright white one, the same in every search field. */
-#app input[type=search]::-webkit-search-cancel-button {
+:is(#app, body > dialog) input[type=search]::-webkit-search-cancel-button {
   -webkit-appearance: none;
   appearance: none;
   width: 14px;
@@ -3693,24 +3695,24 @@ body {
   mask: var(--icn-clear) center / contain no-repeat;
   cursor: pointer;
 }
-#app input[type=search]::-webkit-search-cancel-button:hover { background: var(--ink); }
-#app :is(select, select[multiple]) option {
+:is(#app, body > dialog) input[type=search]::-webkit-search-cancel-button:hover { background: var(--ink); }
+:is(#app, body > dialog) :is(select, select[multiple]) option {
   background-color: var(--control-bg);
   color: var(--control-ink);
 }
-#app :is(select, select[multiple]) option:checked {
+:is(#app, body > dialog) :is(select, select[multiple]) option:checked {
   background-color: var(--control-bg-selected);
   color: var(--control-ink);
 }
-#app :is(select, input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea):disabled {
+:is(#app, body > dialog) :is(select, input:not([type=checkbox]):not([type=radio]):not([type=range]), textarea):disabled {
   border-color: var(--control-border);
   background-color: var(--control-bg-disabled);
   color: var(--control-ink-muted);
   opacity: 1;
   cursor: not-allowed;
 }
-#app textarea::placeholder { color: var(--control-ink-muted); font-family: var(--serif); font-style: italic; font-size: var(--text-md); }
-#app input::placeholder { color: var(--control-ink-muted); }
+:is(#app, body > dialog) textarea::placeholder { color: var(--control-ink-muted); font-family: var(--serif); font-style: italic; font-size: var(--text-md); }
+:is(#app, body > dialog) input::placeholder { color: var(--control-ink-muted); }
 input[type=checkbox], input[type=radio] { accent-color: var(--brass); }
 
 /* Stamps: the choice chips. Square, a marker square, brass when chosen. */
