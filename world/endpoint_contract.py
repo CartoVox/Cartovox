@@ -215,6 +215,7 @@ SERVICE_OWNER_RULES = (
     ("/api/structure-library", "world.structure_library"),
     ("/api/style-library", "world.style_library"),
     ("/style-pack", "world.style_packs"),
+    ("/api/stamp-sketches", "world.stamp_sketches"),
     ("/api/scenes", "world.scene_projects"),
     ("/map-documents", "world.map_documents"),
     ("/render-studio", "world.render_studio"),
@@ -473,7 +474,7 @@ READ_COMPUTE_POSTS = frozenset({
     "/api/import-workshop/psd",
     "/api/recipe/inspect", "/api/region-world/plan", "/api/brief/reading", "/api/brief/placement", "/api/brief/sizing", "/api/government/preview",
     "/api/world-canvas/detect-outline",
-    "/api/world-canvas/export",
+    "/api/world-canvas/export", "/api/stamp-sketches/preview",
 })
 RENDER_PREVIEW_READ_SUFFIXES = ("/render-studio/preview", "/render-studio/preview-layers")
 

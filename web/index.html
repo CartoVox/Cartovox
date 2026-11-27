@@ -4462,6 +4462,7 @@
                     <label title="Cast shadows and sky openness measured from the saved elevation. The hillshade alone knows the angle of each slope and nothing about what stands in front of it." data-i18n-attrs="title" data-i18n="Relief depth">Relief depth <select id="render-relief-depth"><option value="off" data-i18n="Hillshade only">Hillshade only</option><option value="subtle" data-i18n="Shadows, subtle">Shadows, subtle</option><option value="full" data-i18n="Shadows and sky">Shadows and sky</option></select></label>
                     <label title="How the Illustrated mountains, forests and painting stamps are made: inked glyphs, or small paintings lit from the west with soft edges and brush marks." data-i18n-attrs="title" data-i18n="Stamp style">Stamp style <select id="render-stamp-style"><option value="drawn" data-i18n="Drawn (ink outlines)">Drawn (ink outlines)</option><option value="painted" data-i18n="Painted">Painted</option><option value="line_art" data-i18n="Line art (pen and ink)">Line art (pen and ink)</option></select></label>
                     <label title="Draw the mountains and forests with one of your own symbol packs, wherever it has pictures of them. Import packs under Artwork › Draw and arrange › Custom art library › Your symbol packs." data-i18n-attrs="title"><span data-i18n="Symbol pack">Symbol pack</span> <select id="render-symbol-pack"><option value="" data-i18n="None (the stamp style's own)">None (the stamp style's own)</option></select></label>
+                    <button type="button" class="text-btn" data-stamp-sketcher-open data-i18n="Sketch a symbol…">Sketch a symbol…</button>
                     <label data-i18n="Contour interval (m)">Contour interval (m) <input id="render-contour-interval" type="number" min="100" max="5000" step="100" value="500"></label>
                     <label data-i18n="Coordinate grid spacing (°)">Coordinate grid spacing (°) <input id="render-grid-step" type="number" min="5" max="90" step="5" value="30"></label>
                     <label data-i18n="Scale bar units">Scale bar units <select id="render-scale-unit"><option value="km" data-i18n="Kilometres">Kilometres</option><option value="mi" data-i18n="Miles">Miles</option><option value="nmi" data-i18n="Nautical miles">Nautical miles</option></select></label>
@@ -6687,6 +6688,9 @@
                         <option value="line_art" data-i18n="Line art (pen and ink)">Line art (pen and ink)</option>
                       </select>
                     </label>
+                    <!-- Draw a symbol of your own into a symbol pack (stamp-sketcher.js). -->
+                    <button type="button" class="text-btn map-stamp-sketcher-open" data-stamp-sketcher-open
+                            title="Draw a peak, a standing stone, a tower or anything else on a small grid and keep it in one of your symbol packs" data-i18n="Sketch a symbol…" data-i18n-attrs="title">Sketch a symbol…</button>
                     <label class="map-detail-control" for="map-style-select">
                       <span data-i18n="Map look">Map look</span>
                       <select id="map-style-select" aria-describedby="map-style-note" disabled>
@@ -12350,6 +12354,7 @@
   <script src="compass-designer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-look-gallery.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="style-packs.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="stamp-sketcher.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="flat-world-map.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="continent-maps.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="continent-sculpt.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

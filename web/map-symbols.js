@@ -275,11 +275,12 @@
       for (const part of drawing.layers) {
         if (part.lod > lod) continue;
         if (part.href) {
-          // A picture from the author's symbol pack, centred on its place.
+          // A picture from the author's symbol pack, its anchor (a sketched
+          // stamp's baseline, a Wonderdraft offset) on its place, else its centre.
           const picture = doc.createElementNS(SVG, 'image');
           picture.setAttribute('href', part.href);
-          picture.setAttribute('x', String(-part.w / 2));
-          picture.setAttribute('y', String(-part.h / 2));
+          picture.setAttribute('x', String(-part.w * (part.anchor_x ?? 0.5)));
+          picture.setAttribute('y', String(-part.h * (part.anchor_y ?? 0.5)));
           picture.setAttribute('width', String(part.w));
           picture.setAttribute('height', String(part.h));
           group.appendChild(picture);

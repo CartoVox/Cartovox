@@ -212,6 +212,8 @@
     "data:button:data-sketch-picture=": "button",
     "data:button:data-sketch-redo=": "button",
     "data:button:data-sketch-undo=": "button",
+    "data:button:data-stamp-sketcher-open=|occurrence:1": "button",
+    "data:button:data-stamp-sketcher-open=|occurrence:2": "button",
     "data:button:data-start-capability-tour=": "button",
     "data:button:data-start-tutorial=first-world|occurrence:1": "button",
     "data:button:data-start-tutorial=first-world|occurrence:2": "button",

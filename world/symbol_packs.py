@@ -929,6 +929,11 @@ def world_library(library: Dict[str, Any], pack_id: str, map_style: Optional[str
             draw_mode = symbol.get("draw_mode") or ("sample_color" if symbol.get("tint") else "normal")
             if symbol.get("tint") or draw_mode in ("sample_color", "custom_colors"):
                 href += f"&tint={tint[1:]}"
+            if isinstance(symbol.get("sketch"), dict):
+                # A sketch redrawn under the same id is a new picture to the
+                # browser, which keeps pack pictures for an hour.
+                import hashlib
+                href += "&rev=" + hashlib.sha1(json.dumps(symbol["sketch"], sort_keys=True).encode()).hexdigest()[:10]
             layer: Dict[str, Any] = {
                 "role": "image", "lod": 0, "href": href,
                 "w": round(w, 4), "h": round(w * aspect, 4),
@@ -1067,3 +1072,48 @@ def restore(name: Any, entries: List[Tuple[Dict[str, Any], bytes]],
                                   size=MAX_STORE_BYTES // (1024 * 1024)))
         _save(folder, manifest)
     return _summary(manifest)
+
+
+def put_picture(pack_id: str, record: Dict[str, Any], image: Image.Image, symbol_id: Optional[str] = None,
+                base: Optional[str] = None) -> Tuple[Dict[str, Any], str]:
+    """Add one picture with its record to a pack, or put it in place of the
+    sketched picture ``symbol_id`` (world/stamp_sketches.py): only a picture
+    drawn in CartoVox is replaced, never one the author brought in."""
+    image = image.convert("RGBA")
+    if max(image.size) > STORED_SIDE:
+        raise ValueError(Text("Pictures can be at most {side} pixels a side", side=STORED_SIDE))
+    kept = _carried_record(record, image)
+    out = io.BytesIO()
+    image.save(out, format="PNG", optimize=False, compress_level=6)
+    data = out.getvalue()
+    with LOCK:
+        folder = _folder(pack_id, base)
+        manifest = load(pack_id, base)
+        if symbol_id is not None:
+            index = next((i for i, item in enumerate(manifest["symbols"]) if item["id"] == symbol_id), None)
+            if index is None:
+                raise FileNotFoundError(Text("That symbol is not in the pack"))
+            if not isinstance(manifest["symbols"][index].get("sketch"), dict):
+                raise ValueError(Text("Only a stamp sketched in CartoVox can be redrawn here"))
+            path = folder / f"{symbol_id}.png"
+            manifest["bytes"] = manifest.get("bytes", 0) - (path.stat().st_size if path.is_file() else 0) + len(data)
+            path.write_bytes(data)
+            manifest["symbols"][index] = {"id": symbol_id, **kept}
+        else:
+            totals = listing(base)
+            if len(manifest["symbols"]) >= MAX_PACK_SYMBOLS or totals["symbols"] >= MAX_SYMBOLS:
+                raise ValueError(Text("{path}: the pack is full ({count} pictures)", path=manifest["name"],
+                                      count=Figure(MAX_PACK_SYMBOLS, ",")))
+            if totals["bytes"] + len(data) > MAX_STORE_BYTES:
+                raise ValueError(Text("{path}: your symbol packs are full ({size} MiB)", path=manifest["name"],
+                                      size=MAX_STORE_BYTES // (1024 * 1024)))
+            number = max([int(item["id"][1:]) for item in manifest["symbols"]] or [0]) + 1
+            if number > 9999:
+                raise ValueError(Text("{path}: the pack is full", path=manifest["name"]))
+            symbol_id = f"s{number:04d}"
+            (folder / f"{symbol_id}.png").write_bytes(data)
+            manifest["symbols"].append({"id": symbol_id, **kept})
+            manifest["bytes"] = manifest.get("bytes", 0) + len(data)
+        _save(folder, manifest)
+    _picture.cache_clear()
+    return _summary(manifest), symbol_id
