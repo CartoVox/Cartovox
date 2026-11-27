@@ -2353,7 +2353,10 @@
       }
       renderStampChoices();
       const ids = new Set(objects().map(item => item.id));
-      if (!ids.has(selected)) selected = objects().at(-1)?.id || '';
+      // An object removed hands the selection to the last one; nothing
+      // selected stays so. A scene or sheet opens with nothing selected,
+      // not with its last-drawn wall, and a redraw no longer undoes Deselect.
+      if (selected && !ids.has(selected)) selected = objects().at(-1)?.id || '';
       for (const id of selection) if (!ids.has(id)) selection.delete(id);
       if (selected && !selection.size) selection.add(selected);
       renderDrawingLayers();
