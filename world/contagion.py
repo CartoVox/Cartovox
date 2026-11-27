@@ -81,7 +81,8 @@ LIMITS = {"spread": (0.1, 12.0), "incubation": (0.0, 400.0), "contagious": (0.5,
           "horizon": (7, 36500), "strictness": (0.0, 100.0)}
 
 #: The people a place of each tier holds when the build saved none.
-TIER_PEOPLE = {"Capital": 12000.0, "Regional centre": 3000.0, "Town": 800.0}
+TIER_PEOPLE = {"Capital": 12000.0, "City": 6000.0, "Regional centre": 3000.0, "Town": 800.0,
+               "Village": 220.0, "Hamlet": 60.0, "Castle": 180.0}
 #: Traffic between two towns falls by e for every this many days apart.
 DECAY_DAYS = 20.0
 #: The most steps a run takes; a longer horizon steps several days at once.
@@ -113,6 +114,25 @@ def _number(value: Any, default: float, name: str) -> float:
     return float(min(max(number, low), high))
 
 
+def clean_subject(raw: Any) -> str:
+    """Optional closer-map subject: ``""`` (whole planet), ``"continent:<N>"``,
+    ``"region"`` (region world's home map), or ``"region:<id>:<level>"``."""
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    if text == "region":
+        return "region"
+    parts = text.split(":")
+    if parts[0] == "continent" and len(parts) == 2 and parts[1].isdigit():
+        return f"continent:{int(parts[1])}"
+    if parts[0] == "region" and len(parts) in (2, 3):
+        rid = parts[1].strip()
+        level = (parts[2].strip() if len(parts) == 3 else "standard") or "standard"
+        if rid and all(c.isalnum() or c in "_-" for c in rid) and all(c.isalnum() or c in "_-" for c in level):
+            return f"region:{rid}:{level}"
+    return ""
+
+
 def settings(values: Mapping[str, Any]) -> Dict[str, Any]:
     """A run's settings from the panel's, each checked and kept in bounds;
     what is left out is the kind's own."""
@@ -142,7 +162,8 @@ def settings(values: Mapping[str, Any]) -> Dict[str, Any]:
         raise ValueError(Text("The starting date must be a year and a day")) from exc
     out = {"kind": kind, "origin": origin, "season": season, "carrier": carrier, "closing": closing,
            "year": max(-10_000_000, min(10_000_000, year)), "day": max(1, day),
-           "quarantine": sorted({str(name).strip() for name in quarantine if str(name).strip()})[:200]}
+           "quarantine": sorted({str(name).strip() for name in quarantine if str(name).strip()})[:200],
+           "subject": clean_subject(values.get("subject"))}
     for name in ("spread", "incubation", "contagious", "mortality", "maritime", "traffic"):
         out[name] = round(_number(values.get(name), preset[name], name), 3)
     out["horizon"] = int(round(_number(values.get("horizon"), preset["horizon"], "horizon")))
@@ -354,7 +375,247 @@ def _people(world_dir: str) -> Dict[str, float]:
     return out
 
 
-def network(world_dir: str, carrier: str = "caravan", season: str = "annual") -> Dict[str, Any]:
+_REGION_CARRIER_MODE = {
+    "foot": "foot",
+    "horse": "horse",
+    "caravan": "cart",
+    "courier": "horse",
+    "march": "foot",
+    "riverboat": "boat",
+}
+
+_REGION_TIER_LABEL = {
+    "capital": "Capital", "city": "City", "town": "Town",
+    "village": "Village", "hamlet": "Hamlet", "castle": "Castle",
+}
+
+
+def _haversine_km(lat0: float, lon0: float, lat1: float, lon1: float, radius_km: float = 6371.0) -> float:
+    p0, p1 = math.radians(lat0), math.radians(lat1)
+    dp, dl = p1 - p0, math.radians(lon1 - lon0)
+    s = math.sin(dp / 2.0) ** 2 + math.cos(p0) * math.cos(p1) * math.sin(dl / 2.0) ** 2
+    return 2.0 * radius_km * math.asin(math.sqrt(min(max(s, 0.0), 1.0)))
+
+
+def _resolve_region_subject(world_dir: str, subject: str) -> Optional[Tuple[str, str]]:
+    if subject == "region":
+        try:
+            from .region_travel import home_region
+            return home_region(world_dir)
+        except (FileNotFoundError, KeyError, OSError):
+            return None
+    parts = subject.split(":")
+    if len(parts) == 3 and parts[0] == "region":
+        return parts[1], parts[2]
+    return None
+
+
+def _region_network(world_dir: str, rid: str, level: str, carrier: str, season: str) -> Dict[str, Any]:
+    """Contagion town & link network built from a region map's own places,
+    roads, harbours, and regional travel speeds (world/region_travel.py)."""
+    from . import region_peoples as rp
+    from . import region_travel as rt
+    from .region_views import _frame_fields
+
+    record = rp.read(world_dir, rid, level, build_missing=False)
+    raw_places = record.get("places") or []
+    if not raw_places:
+        raise LookupError(Text("This region has no settled towns or villages for a contagion map."))
+
+    rmode = _REGION_CARRIER_MODE.get(carrier, "foot")
+    mode_spec = rt.MODES.get(rmode, rt.MODES["foot"])
+    sky = rt.world_sky(world_dir)
+    always = rt.always_day(world_dir)
+
+    towns: List[Dict[str, Any]] = []
+    by_id: Dict[str, int] = {}
+    for idx, p in enumerate(raw_places):
+        cls = str(p.get("class") or p.get("tier") or "village").lower()
+        tier = _REGION_TIER_LABEL.get(cls, cls.title())
+        pop = float(p.get("population") or 0.0)
+        if not (pop > 0 and math.isfinite(pop)):
+            pop = TIER_PEOPLE.get(tier, 220.0)
+        div = p.get("division")
+        realm = str(div.get("name") if isinstance(div, Mapping) else (p.get("realm") or div or "")).strip() or None
+        pid = str(p["id"])
+        by_id[pid] = idx
+        towns.append({
+            "id": pid,
+            "name": str(p.get("name") or pid),
+            "tier": tier,
+            "realm": realm,
+            "lat": float(p["lat"]),
+            "lon": float(p["lon"]),
+            "at": list(p["at"]) if isinstance(p.get("at"), (list, tuple)) and len(p["at"]) == 2 else None,
+            "port": bool(p.get("port")),
+            "modes": ["ship"] if p.get("port") else [],
+            "population": pop,
+        })
+
+    mean_lat = sum(t["lat"] for t in towns) / max(1, len(towns))
+    land_hours = max(4.0, float(rt.hours_per_day(rmode if rmode in ("foot", "horse", "cart") else "foot",
+                                                 mean_lat, season, sky, always)))
+    speeds = mode_spec.get("speeds") or rt.MODES["foot"]["speeds"]
+    open_kph = float(speeds.get("open", 3.4))
+    boat_kph = float(rt.MODES["boat"]["still"])
+    ship_kph = float(rt.MODES["ship"]["speed"])
+    ship_hours = max(6.0, float(rt.hours_per_day("ship", mean_lat, season, sky, always)))
+
+    land_links: Dict[Tuple[int, int], float] = {}
+    for road in record.get("roads") or []:
+        ends = road.get("endpoints") or []
+        if len(ends) != 2:
+            continue
+        ia, ib = by_id.get(str(ends[0])), by_id.get(str(ends[1]))
+        if ia is None or ib is None or ia == ib:
+            continue
+        pair = (min(ia, ib), max(ia, ib))
+        rank = str(road.get("rank") or "track")
+        kph = float(speeds.get(rank, open_kph)) if rmode != "boat" else boat_kph
+        km = float(road.get("length_km") or 0.0)
+        if not (km > 0 and math.isfinite(km)):
+            km = _haversine_km(towns[ia]["lat"], towns[ia]["lon"], towns[ib]["lat"], towns[ib]["lon"])
+        days = max(SAME_CELL_DAYS, km / max(0.5, kph * land_hours))
+        land_links[pair] = min(days, land_links.get(pair, math.inf))
+
+    # Connect any off-road villages/hamlets to their nearest neighbour over open ground.
+    connected = {i for pair in land_links for i in pair}
+    if len(towns) >= 2:
+        for i in range(len(towns)):
+            if i in connected:
+                continue
+            best_j, best_km = -1, math.inf
+            for j in range(len(towns)):
+                if i == j:
+                    continue
+                km = _haversine_km(towns[i]["lat"], towns[i]["lon"], towns[j]["lat"], towns[j]["lon"])
+                if km < best_km:
+                    best_km, best_j = km, j
+            if best_j >= 0:
+                pair = (min(i, best_j), max(i, best_j))
+                days = max(SAME_CELL_DAYS, best_km / max(0.5, open_kph * land_hours))
+                land_links[pair] = min(days, land_links.get(pair, math.inf))
+
+    sea_links: Dict[Tuple[int, int], float] = {}
+    ports = [i for i, t in enumerate(towns) if t["port"]]
+    for pi in range(len(ports)):
+        for pj in range(pi + 1, len(ports)):
+            ia, ib = ports[pi], ports[pj]
+            km = _haversine_km(towns[ia]["lat"], towns[ia]["lon"], towns[ib]["lat"], towns[ib]["lon"])
+            days = max(SAME_CELL_DAYS, (km * 1.15) / max(1.0, ship_kph * ship_hours))
+            sea_links[(min(ia, ib), max(ia, ib))] = days
+
+    frame_meta = None
+    try:
+        from . import region_maps as rm
+        spec = rm.read_spec(world_dir, rid)
+        plan = rm.plan_level(world_dir, spec, level)
+        frame_meta = _frame_fields(plan["steps"][-1].frame)
+    except Exception:  # noqa: BLE001
+        pass
+
+    links = [(a, b, days, "land") for (a, b), days in sorted(land_links.items())]
+    links += [(a, b, days, "sea") for (a, b), days in sorted(sea_links.items())]
+    return {"towns": towns, "links": links, "carrier": carrier, "season": season,
+            "scope": "region", "subject": f"region:{rid}:{level}", "frame": frame_meta}
+
+
+def _continent_network(world_dir: str, number: int, carrier: str, season: str) -> Dict[str, Any]:
+    """Contagion town & link network restricted to a continent map's own towns
+    and travel links (using the continent's LAEA frame and saved places)."""
+    from . import continent_generation as gen
+    from . import continent_peoples as cp
+    from . import continents as cn
+    from .manifest import read_json
+
+    analysis = cn.analyse(world_dir)
+    frame = cn._find(analysis, number)["frames"][gen.LEVEL].frame
+
+    def on_continent(lat: float, lon: float) -> bool:
+        if hasattr(frame, "forward_km") and hasattr(frame, "x_min_km") and hasattr(frame, "y_max_km"):
+            x, y = frame.forward_km(lat, lon)
+            if not (math.isfinite(float(x)) and math.isfinite(float(y))):
+                return False
+            col = (float(x) - float(frame.x_min_km)) / float(frame.cell_km)
+            row = (float(frame.y_max_km) - float(y)) / float(frame.cell_km)
+            return 0.0 <= row < float(frame.h) and 0.0 <= col < float(frame.w)
+        return True
+
+    full = network(world_dir, carrier, season, subject="")
+    kept_indices = [i for i, t in enumerate(full["towns"]) if on_continent(t["lat"], t["lon"])]
+    if not kept_indices:
+        raise LookupError(Text("This continent map has no settled towns for a contagion map."))
+
+    remap = {old: new for new, old in enumerate(kept_indices)}
+    towns = [dict(full["towns"][old]) for old in kept_indices]
+    links = [
+        (remap[a], remap[b], days, by)
+        for a, b, days, by in full["links"]
+        if a in remap and b in remap
+    ]
+
+    # Incorporate any extra settlements from the continent's saved places.json.
+    try:
+        rec = read_json(cp.record_path(world_dir, number), {}) or {}
+        seen_names = {t["name"].casefold() for t in towns}
+        walk_km_day = float(MODES.get(carrier, MODES["foot"])["speed_km_day"])
+        for p in rec.get("places") or []:
+            if not isinstance(p, Mapping):
+                continue
+            pname = str(p.get("name") or "").strip()
+            if not pname or pname.casefold() in seen_names or p.get("lat") is None or p.get("lon") is None:
+                continue
+            plat, plon = float(p["lat"]), float(p["lon"])
+            if not (math.isfinite(plat) and math.isfinite(plon)) or not on_continent(plat, plon):
+                continue
+            seen_names.add(pname.casefold())
+            idx = len(towns)
+            towns.append({
+                "id": str(p.get("id") or f"c{number}_{idx}"),
+                "name": pname,
+                "tier": str(p.get("class") or p.get("tier") or "Village").title(),
+                "realm": str(p.get("realm") or "") or None,
+                "lat": plat,
+                "lon": plon,
+                "port": bool(p.get("port")),
+                "modes": [],
+                "population": float(p.get("population") or 220.0),
+            })
+            best_j = min(range(idx), key=lambda j: _haversine_km(plat, plon, towns[j]["lat"], towns[j]["lon"]))
+            km = _haversine_km(plat, plon, towns[best_j]["lat"], towns[best_j]["lon"])
+            links.append((best_j, idx, max(SAME_CELL_DAYS, km / max(5.0, walk_km_day)), "land"))
+    except Exception:  # noqa: BLE001
+        pass
+
+    return {"towns": towns, "links": links, "carrier": carrier, "season": season,
+            "scope": "continent", "subject": f"continent:{number}", "frame": None}
+
+
+def closer_places(world_dir: str, subject: str = "") -> Dict[str, Any]:
+    """Return the selectable towns/villages, modes, seasons, and scope for
+    starting a contagion on the planet or on a continent/region map."""
+    subj = clean_subject(subject)
+    seasons = [{"id": key, "label": label} for key, label in SEASONS.items()]
+    modes = [{"id": key, "label": MODES[key]["label"]} for key in CARRIERS]
+    if not subj:
+        from .travel_reach import kept_places
+        cat = kept_places(world_dir)
+        return {"scope": "planet", "subject": "", "places": cat["places"], "modes": modes, "seasons": seasons}
+    net = network(world_dir, "caravan", "annual", subject=subj)
+    return {
+        "scope": net.get("scope") or "planet",
+        "subject": net.get("subject") or subj,
+        "frame": net.get("frame"),
+        "places": [
+            {k: row.get(k) for k in ("id", "name", "tier", "realm", "lat", "lon", "at", "port")}
+            for row in net["towns"]
+        ],
+        "modes": modes,
+        "seasons": seasons,
+    }
+
+
+def network(world_dir: str, carrier: str = "caravan", season: str = "annual", subject: str = "") -> Dict[str, Any]:
     """The towns and the links between them, by land for ``carrier`` and by
     sea: ``links`` rows of (town a, town b, days, "land" or "sea")."""
     from .travel import load_ground
@@ -363,11 +624,25 @@ def network(world_dir: str, carrier: str = "caravan", season: str = "annual") ->
         raise ValueError(Text("Unknown travel mode"))
     if season not in SEASONS:
         raise ValueError(Text("Unknown travel season"))
-    key = (os.path.realpath(world_dir), _stamp(world_dir), carrier, season)
+    subj = clean_subject(subject)
+    key = (os.path.realpath(world_dir), _stamp(world_dir), carrier, season, subj)
     with _LOCK:
         if key in _KEPT:
             _KEPT.move_to_end(key)
             return _KEPT[key]
+    if subj:
+        reg = _resolve_region_subject(world_dir, subj)
+        if reg is not None:
+            found = _region_network(world_dir, reg[0], reg[1], carrier, season)
+        elif subj.startswith("continent:"):
+            found = _continent_network(world_dir, int(subj.split(":")[1]), carrier, season)
+        else:
+            found = network(world_dir, carrier, season, subject="")
+        with _LOCK:
+            _KEPT[key] = found
+            while len(_KEPT) > 6:
+                _KEPT.popitem(last=False)
+        return found
     catalog = kept_places(world_dir)
     people = _people(world_dir)
     towns = []
@@ -379,10 +654,11 @@ def network(world_dir: str, carrier: str = "caravan", season: str = "annual") ->
     ground = load_ground(world_dir, season)
     links = [(a, b, days, "land") for (a, b), days in sorted(_land_links(ground, towns, carrier, season).items())]
     links += [(a, b, days, "sea") for (a, b), days in sorted(_sea_links(ground, towns).items())]
-    found = {"towns": towns, "links": links, "carrier": carrier, "season": season}
+    found = {"towns": towns, "links": links, "carrier": carrier, "season": season,
+             "scope": "planet", "subject": "", "frame": None}
     with _LOCK:
         _KEPT[key] = found
-        while len(_KEPT) > 3:
+        while len(_KEPT) > 6:
             _KEPT.popitem(last=False)
     return found
 
@@ -448,7 +724,7 @@ def simulate(world_dir: str, values: Mapping[str, Any]) -> Dict[str, Any]:
     scrubber plays (each town's share infectious and share reached)."""
     chosen = settings(values)
     preset = KINDS[chosen["kind"]]
-    net = network(world_dir, chosen["carrier"], chosen["season"])
+    net = network(world_dir, chosen["carrier"], chosen["season"], subject=chosen.get("subject", ""))
     towns, links = net["towns"], net["links"]
     by_id = {town["id"]: index for index, town in enumerate(towns)}
     if chosen["origin"] not in by_id:
@@ -564,6 +840,7 @@ def simulate(world_dir: str, values: Mapping[str, Any]) -> Dict[str, Any]:
         link = int(brought[index])
         row = {"id": town["id"], "name": town["name"], "realm": town.get("realm"), "tier": town.get("tier"),
                "lat": town["lat"], "lon": town["lon"], "port": bool(town.get("port")),
+               **({"at": town["at"]} if town.get("at") is not None else {}),
                "population": int(round(people[index])), "day": came if came >= 0 else None,
                "date": when(came)[2] if came >= 0 else None,
                "from": towns[int(source[link])]["id"] if link >= 0 else None,
@@ -589,6 +866,8 @@ def simulate(world_dir: str, values: Mapping[str, Any]) -> Dict[str, Any]:
     town = towns[origin]
     return {
         "settings": chosen, "key": run_key(chosen), "kind": chosen["kind"], "kind_label": preset["label"],
+        "scope": net.get("scope") or "planet", "subject": net.get("subject") or chosen.get("subject") or "",
+        "frame": net.get("frame"),
         "carrier_label": MODES[chosen["carrier"]]["label"], "season_label": SEASONS[chosen["season"]],
         "origin": {name: town.get(name) for name in ("id", "name", "realm", "lat", "lon")},
         "start_date": when(0)[2], "step_days": step, "year_days": year_days,

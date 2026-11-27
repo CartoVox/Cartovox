@@ -52,7 +52,7 @@
         'btn-erosion-lab', 'btn-coast-lab'] },
       { title: 'Peoples', ids: ['btn-nations', 'btn-political-hierarchy', 'btn-name-forge', 'btn-trade-flows'] },
       { title: 'Simulation', ids: ['btn-climate-adjust', 'btn-climate-lab', 'btn-weather-year',
-        'btn-planet-advisor', 'btn-cataclysm-lab'] },
+        'btn-planet-advisor', 'btn-cataclysm-lab', 'btn-contagion-map'] },
       { title: 'Artwork', ids: ['btn-open-render', 'world-sketch-toggle'] },
     ].map(group => Object.freeze({ ...group, ids: Object.freeze(group.ids) })));
     /* Reporting a fault with the map is help, not a way of inspecting it:

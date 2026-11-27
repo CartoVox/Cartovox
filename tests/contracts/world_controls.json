@@ -104,6 +104,7 @@
     "btn-coast-lab": "MODE:tools",
     "btn-coast-lab-apply": "NESTED:btn-coast-lab",
     "btn-coast-lab-try": "NESTED:btn-coast-lab",
+    "btn-contagion-map": "MODE:tools",
     "btn-continents": "MODE:tools",
     "btn-curve-remove": "MODE:render",
     "btn-curve-smooth": "MODE:render",

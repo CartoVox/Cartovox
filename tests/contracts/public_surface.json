@@ -627,6 +627,7 @@
     "id:btn-coast-lab": "button",
     "id:btn-coast-lab-apply": "button",
     "id:btn-coast-lab-try": "button",
+    "id:btn-contagion-map": "button",
     "id:btn-continents": "button",
     "id:btn-continue-history": "button",
     "id:btn-copy-chosen-seed": "button",

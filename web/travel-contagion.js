@@ -77,8 +77,20 @@
     if (el) el.textContent = text;
   }
 
+  function activeSubject() {
+    const closer = ownMap()?.subjectKey?.();
+    if (closer) return closer;
+    if (!planetShown()) {
+      const cat = appState().travelCatalog;
+      if (cat?.scope === 'region' && cat.region) return `region:${cat.region}:${cat.level || 'standard'}`;
+      return 'region';
+    }
+    return '';
+  }
+
   function catalog() {
-    return appState().travelCatalog || view?.catalog || { places: [], modes: [], seasons: [] };
+    if (view?.catalog) return view.catalog;
+    return appState().travelCatalog || { places: [], modes: [], seasons: [] };
   }
 
   function numberField([field, label, step, low, high]) {
@@ -222,6 +234,7 @@
       kind: value('kind') || 'plague', origin: value('origin'), season: value('season') || 'annual',
       carrier: value('carrier'), year: value('year'), day: value('day'), strictness: value('strictness'),
       closing: value('closing') || 'start', quarantine: chosenRealms().join('|'),
+      subject: view?.subject || activeSubject(),
     };
     for (const [field] of NUMBERS) out[field] = value(field);
     return out;
@@ -256,7 +269,18 @@
     return svg;
   }
 
-  function fraction(row) {
+  function regionBox(frame) {
+    if (!frame || !(frame.width > 0) || !(frame.height > 0)) return { left: 0, top: 0, width: 1, height: 1 };
+    const aspect = (frame.width / frame.height) / 2;
+    return aspect <= 1 ? { left: (1 - aspect) / 2, top: 0, width: aspect, height: 1 }
+      : { left: 0, top: (1 - 1 / aspect) / 2, width: 1, height: 1 / aspect };
+  }
+
+  function fraction(row, frame) {
+    if (!planetShown() && Array.isArray(row.at) && row.at.length === 2) {
+      const box = regionBox(frame || appState().travelCatalog?.frame);
+      return { x: (box.left + Number(row.at[0]) * box.width) * 1000, y: (box.top + Number(row.at[1]) * box.height) * 500 };
+    }
     const projection = String(appState().mapPresentation?.projection || 'equal-earth');
     const lens = globalThis.AtlasMapProjection;
     const lon = Number(row.lon);
@@ -270,7 +294,7 @@
   }
 
   /* A continent or region map open in the World workspace gets the reached
-     towns as points, as the reach map's bands go there too. */
+     towns and transmission links directly on its frame. */
   function ownMap() {
     const maps = globalThis.AtlasContinentMaps?.instance;
     return maps?.isOpen?.() ? maps : null;
@@ -279,48 +303,74 @@
   function hideLayer() {
     const svg = doc?.getElementById?.('travel-contagion-overlay');
     if (svg) svg.innerHTML = '';
-    ownMap()?.setToolLayer?.('travel-contagion', null);
+    globalThis.AtlasContinentMaps?.instance?.setToolLayer?.('travel-contagion', null);
   }
 
   function drawLayer(index) {
     const data = view?.data;
-    const svg = overlay();
-    if (!data || !svg) return;
-    if (!planetShown()) { svg.innerHTML = ''; return; }
+    if (!data) return;
     const day = data.frames.days[index] ?? 0;
     const towns = view.byId;
     const biggest = Math.max(1, ...data.towns.map(row => row.population || 0));
     const hot = HOT[data.kind] || 'var(--accent)';
-    const lines = [];
-    const dots = [];
-    data.frames.order.forEach((id, position) => {
-      const row = towns.get(id);
-      const at = view.points.get(id);
-      if (!row || !at) return;
-      const reached = row.day != null && row.day <= day;
-      if (!reached) {
-        dots.push(`<circle class="travel-contagion-quiet" cx="${at.x.toFixed(1)}" cy="${at.y.toFixed(1)}" r="1.6"></circle>`);
-        return;
-      }
-      const from = row.from ? view.points.get(row.from) : null;
-      if (from && Math.abs(from.x - at.x) < 500) {
-        lines.push(`<line class="travel-contagion-link${row.by === 'sea' ? ' is-sea' : ''}" x1="${from.x.toFixed(1)}" y1="${from.y.toFixed(1)}" x2="${at.x.toFixed(1)}" y2="${at.y.toFixed(1)}"></line>`);
-      }
-      // Tenths of a percent infectious; a tenth of the town at once is a
-      // full colour.
-      const share = Math.min(1, (data.frames.infectious[index]?.[position] || 0) / 100);
-      const radius = 2.5 + 7 * Math.sqrt((row.population || 0) / biggest);
-      dots.push(`<circle class="travel-contagion-town" cx="${at.x.toFixed(1)}" cy="${at.y.toFixed(1)}" r="${radius.toFixed(1)}"
-        style="fill:color-mix(in srgb, ${hot} ${Math.round(20 + share * 80)}%, var(--sheet))"></circle>`);
-    });
-    const origin = view.points.get(data.origin.id);
-    const star = origin ? `<circle class="travel-contagion-origin" cx="${origin.x.toFixed(1)}" cy="${origin.y.toFixed(1)}" r="11"></circle>` : '';
-    svg.innerHTML = lines.join('') + dots.join('') + star;
+    const svg = overlay();
+    if (svg) {
+      const lines = [];
+      const dots = [];
+      data.frames.order.forEach((id, position) => {
+        const row = towns.get(id);
+        const at = view.points.get(id);
+        if (!row || !at) return;
+        const reached = row.day != null && row.day <= day;
+        if (!reached) {
+          dots.push(`<circle class="travel-contagion-quiet" cx="${at.x.toFixed(1)}" cy="${at.y.toFixed(1)}" r="1.6"></circle>`);
+          return;
+        }
+        const from = row.from ? view.points.get(row.from) : null;
+        if (from && Math.abs(from.x - at.x) < 500) {
+          lines.push(`<line class="travel-contagion-link${row.by === 'sea' ? ' is-sea' : ''}" x1="${from.x.toFixed(1)}" y1="${from.y.toFixed(1)}" x2="${at.x.toFixed(1)}" y2="${at.y.toFixed(1)}"></line>`);
+        }
+        const share = Math.min(1, (data.frames.infectious[index]?.[position] || 0) / 100);
+        const radius = 2.5 + 7 * Math.sqrt((row.population || 0) / biggest);
+        dots.push(`<circle class="travel-contagion-town" cx="${at.x.toFixed(1)}" cy="${at.y.toFixed(1)}" r="${radius.toFixed(1)}"
+          style="fill:color-mix(in srgb, ${hot} ${Math.round(20 + share * 80)}%, var(--sheet))"></circle>`);
+      });
+      const origin = view.points.get(data.origin.id);
+      const star = origin ? `<circle class="travel-contagion-origin" cx="${origin.x.toFixed(1)}" cy="${origin.y.toFixed(1)}" r="11"></circle>` : '';
+      svg.innerHTML = lines.join('') + dots.join('') + star;
+    }
     const maps = ownMap();
-    if (maps && !view.playing) {
+    if (maps) {
+      const spreadLines = [];
+      const spreadPoints = [];
+      const colour = data.kind === 'plague' ? '#c83d32' : data.kind === 'rumour' ? '#d98a2b' : '#d4a63a';
+      data.frames.order.forEach((id, position) => {
+        const row = towns.get(id);
+        if (!row) return;
+        const reached = row.day != null && row.day <= day;
+        if (!reached) return;
+        const fromRow = row.from ? towns.get(row.from) : null;
+        if (fromRow) {
+          spreadLines.push({
+            points: [[fromRow.lon, fromRow.lat], [row.lon, row.lat]],
+            colour: row.by === 'sea' ? '#3f86b8' : colour,
+            width: 2,
+            ...(row.by === 'sea' ? { dash: [6, 4] } : {}),
+          });
+        }
+        const share = Math.min(1, (data.frames.infectious[index]?.[position] || 0) / 100);
+        spreadPoints.push({
+          id: String(row.id),
+          lat: row.lat,
+          lon: row.lon,
+          colour,
+          radius: Math.round(4 + 5 * Math.sqrt((row.population || 0) / biggest) + share * 3),
+          label: row.name,
+        });
+      });
       maps.setToolLayer?.('travel-contagion', {
-        points: data.towns.filter(row => row.day != null && row.day <= day).slice(0, 400)
-          .map(row => ({ id: String(row.id), lat: row.lat, lon: row.lon, colour: '#c0473a', label: row.name })),
+        lines: spreadLines.slice(0, 600),
+        points: spreadPoints.slice(0, 400),
       });
     }
   }
@@ -443,7 +493,7 @@
       const data = globalThis.AtlasInterfaceLanguage?.sayAll?.(body) ?? body;
       view.data = data;
       view.byId = new Map(data.towns.map(row => [row.id, row]));
-      view.points = new Map(data.towns.map(row => [row.id, fraction(row)]).filter(([, at]) => at));
+      view.points = new Map(data.towns.map(row => [row.id, fraction(row, data.frame)]).filter(([, at]) => at));
       node('travel-contagion-body').innerHTML = markup(data);
       node('travel-contagion-csv').disabled = false;
       node('travel-contagion-log').disabled = false;
@@ -499,22 +549,26 @@
     }
   }
 
-  async function loadCatalog(worldId, fetcher) {
-    const response = await fetcher(`${base(worldId)}/places`);
+  async function loadCatalog(worldId, fetcher, subject = '') {
+    const endpoint = subject
+      ? `${base(worldId)}/contagion/places?${query({ subject })}`
+      : `${base(worldId)}/places`;
+    const response = await fetcher(endpoint);
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.error || t('The spread could not be reckoned'));
     return body;
   }
 
-  /* Opens the panel: { document, fetch, worldId, origin, kind }. */
+  /* Opens the panel: { document, fetch, worldId, origin, kind, subject }. */
   async function open(options = {}) {
     doc = options.document || globalThis.document;
     const worldId = options.worldId || appState().activeWorldId;
     if (!doc || !worldId) return null;
     const fetcher = options.fetch || ((...args) => globalThis.fetch(...args));
-    if (!view || view.worldId !== worldId) {
+    const subject = options.subject !== undefined ? String(options.subject || '') : activeSubject();
+    if (!view || view.worldId !== worldId || view.subject !== subject) {
       if (view) stopPlaying();
-      view = { worldId, fetch: fetcher, data: null, catalog: null, frame: 0, playing: false, timer: 0,
+      view = { worldId, subject, fetch: fetcher, data: null, catalog: null, frame: 0, playing: false, timer: 0,
         byId: new Map(), points: new Map() };
       if (panel) {
         node('travel-contagion-body').innerHTML = '';
@@ -524,12 +578,19 @@
       hideLayer();
     }
     buildPanel();
+    const onMapStudio = Boolean(doc.getElementById('tab-studio')?.classList?.contains('active'));
+    if (onMapStudio) panel.dataset.mapAnchored = '1';
+    else delete panel.dataset.mapAnchored;
     // The From-town sheets sit in the same place beside the map.
     globalThis.AtlasTravelReach?.close?.();
     if (options.kind && KINDS[options.kind]) node('travel-contagion-kind').value = options.kind;
     if (!panel.open) panel.show?.();
     try {
-      if (!appState().travelCatalog?.places?.length && !view.catalog) view.catalog = await loadCatalog(worldId, fetcher);
+      if (subject) {
+        view.catalog = await loadCatalog(worldId, fetcher, subject);
+      } else if (!appState().travelCatalog?.places?.length && !view.catalog) {
+        view.catalog = await loadCatalog(worldId, fetcher, '');
+      }
       fillControls(options.origin || doc.getElementById('travel-start')?.value || '');
       if (view.data) showFrame(view.frame);
     } catch (error) {
@@ -547,12 +608,25 @@
 
   function install(target = globalThis.document) {
     const group = target?.getElementById?.('travel-sheets');
-    if (!group || group.dataset.travelContagionBound) return;
-    group.dataset.travelContagionBound = '1';
-    group.addEventListener('click', event => {
-      const button = event.target.closest?.('[data-travel-contagion]');
-      if (button && !button.disabled) open({ document: target });
-    });
+    if (group && !group.dataset.travelContagionBound) {
+      group.dataset.travelContagionBound = '1';
+      group.addEventListener('click', event => {
+        const button = event.target.closest?.('[data-travel-contagion]');
+        if (button && !button.disabled) open({ document: target });
+      });
+    }
+    const toolBtn = target?.getElementById?.('btn-contagion-map');
+    if (toolBtn && !toolBtn.dataset.travelContagionBound) {
+      toolBtn.dataset.travelContagionBound = '1';
+      toolBtn.addEventListener('click', () => open({ document: target }));
+    }
+    if (target && !target.__atlasContagionOwnMapBound) {
+      target.__atlasContagionOwnMapBound = true;
+      target.addEventListener('cartovox:own-map', () => {
+        globalThis.AtlasContinentMaps?.instance?.setToolLayer?.('travel-contagion', null);
+        if (panel?.open && view?.data) drawLayer(view.frame);
+      });
+    }
   }
 
   if (globalThis.document) {

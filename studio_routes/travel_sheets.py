@@ -210,12 +210,25 @@ def get_travel_news(_world_id: str, world_dir: str, query: Query,
 
 #: The contagion map's settings, as the panel sends them (world/contagion.py settings).
 CONTAGION_FIELDS = ("kind", "origin", "season", "carrier", "closing", "quarantine", "year", "day", "spread",
-                    "incubation", "contagious", "mortality", "maritime", "traffic", "horizon", "strictness")
+                    "incubation", "contagious", "mortality", "maritime", "traffic", "horizon", "strictness",
+                    "subject")
 
 
 def _contagion(world_dir: str, query: Query):
     from world.contagion import simulate
     return simulate(world_dir, {name: query_value(query, name, "") for name in CONTAGION_FIELDS})
+
+
+def get_travel_contagion_places(_world_id: str, world_dir: str, query: Query,
+                                _params: Mapping[str, str]) -> JsonResponse:
+    """Towns, villages and realms available to start a contagion on the whole
+    planet or on a continent/region map."""
+    from world.contagion import closer_places
+    try:
+        subject = query_value(query, "subject", "") or ""
+        return JsonResponse(sidecars(closer_places(world_dir, subject)))
+    except (OSError, LookupError, ValueError, KeyError) as exc:
+        return _error(exc)
 
 
 def get_travel_contagion(_world_id: str, world_dir: str, query: Query,
