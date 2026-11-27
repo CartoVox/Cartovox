@@ -7394,6 +7394,7 @@
                  column beside it with its own scroll, and below 1100 px it
                  follows the map. -->
             <div class="travel-desk">
+            <div class="travel-desk-main">
             <div id="travel-map" class="travel-map" data-map-surface
                  data-map-label="Journey map">
               <div class="map-view-controls travel-map-bar" role="group" aria-label="Journey map view" data-i18n-attrs="aria-label">
@@ -7429,6 +7430,11 @@
                 <div id="travel-map-empty" class="travel-map-empty" data-i18n="Open a world to plan a journey.">Open a world to plan a journey.</div>
                 </div>
               </div>
+            </div>
+            <!-- The journey's elevation profile, under the map it follows
+                 (travel.js mapFoot): beside the result column the map is
+                 shorter than the desk, and the profile takes the rest. -->
+            <section id="travel-map-foot" class="travel-map-foot" aria-label="Elevation profile" hidden data-i18n-attrs="aria-label"></section>
             </div>
             <aside id="travel-result-column" class="travel-result-column"
                    aria-labelledby="travel-result-heading">

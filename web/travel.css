@@ -105,6 +105,10 @@
   border: 0; border-bottom: 1px solid var(--dock-line-strong); border-radius: 0; box-shadow: none;
 }
 #app .travel-map-frame { position: relative; min-width: 0; }
+/* The map and, under it, the journey's elevation profile. */
+#app .travel-desk-main { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; min-height: 0; }
+#app .travel-map-foot[hidden] { display: none; }
+#app .travel-map-foot > .travel-elevation-panel { margin-top: 0; }
 #app #tab-travel .travel-column-toggle { display: none; white-space: nowrap; }
 #app .travel-map-bar > * { flex: none; }
 #app .travel-column-toggle[aria-expanded="true"] { color: var(--dock-accent-hi); }
@@ -138,11 +142,21 @@
   #app .travel-layout.is-result-closed .travel-desk { grid-template-columns: minmax(0, 1fr); }
   #app .travel-layout.is-result-closed .travel-result-column { display: none; }
   /* The map is its bar and its drawing, no taller: the drawing keeps its
-     2:1 sheet, as wide as its column and no taller than the desk. */
-  #app .travel-desk > .travel-map { align-self: start; min-height: 0; max-height: 100%; }
+     2:1 sheet, as wide as its column and no taller than the desk, less the
+     elevation profile's least room when one is under it. The profile then
+     takes the rest of the column down to the desk's foot, so beside the
+     result column there is no empty floor under the map. */
+  #app .travel-desk-main { --travel-foot-h: 0px; }
+  #app .travel-desk-main:has(> .travel-map-foot:not([hidden])) { --travel-foot-h: calc(9rem + var(--space-3)); }
+  #app .travel-desk-main > .travel-map { flex: none; min-height: 0; max-height: 100%; }
   #app .travel-map-frame > .travel-map-canvas {
-    width: min(100%, calc((100cqh - var(--travel-bar-h, 44px) - 2px) * 2)); margin-inline: auto;
+    width: min(100%, calc((100cqh - var(--travel-bar-h, 44px) - var(--travel-foot-h) - 2px) * 2)); margin-inline: auto;
   }
+  #app .travel-map-foot { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  #app .travel-map-foot > .travel-elevation-panel { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  #app .travel-map-foot .travel-elevation-panel > div:first-child { align-self: center; }
+  #app .travel-map-foot .travel-elevation-figure { min-height: 0; }
+  #app .travel-map-foot .travel-elevation-chart { height: 100%; min-height: 4rem; }
   #app .travel-result-column { min-height: 0; overflow: auto; overscroll-behavior: contain; padding-right: var(--space-2); }
   #app #tab-travel .travel-column-toggle { display: inline-flex; }
   #app #tab-travel .travel-desk:has(#travel-overview[hidden]) #travel-result-toggle { display: none; }

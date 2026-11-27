@@ -257,6 +257,7 @@
         overview: doc.getElementById('travel-overview'),
         summary: doc.getElementById('travel-summary'),
         report: doc.getElementById('travel-report'),
+        foot: doc.getElementById('travel-map-foot'),
         resultState: doc.getElementById('travel-result-state'),
         writeScene: doc.getElementById('travel-write-scene'),
         downloadCsv: doc.getElementById('travel-download-csv'),
@@ -1265,6 +1266,7 @@
       if (el.overview) el.overview.hidden = true;
       if (el.summary) el.summary.innerHTML = '';
       if (el.report) el.report.innerHTML = '';
+      setMapFoot('');
       if (el.title) el.title.textContent = t('No journey selected');
       if (el.subtitle) el.subtitle.textContent = '';
       syncResultState();
@@ -1664,6 +1666,23 @@
       </div>`;
     }
 
+    /* The elevation profile: its climb and fall beside the drawing. */
+    function elevationPanel(elevation) {
+      return `<div class="travel-elevation-panel">
+          <div><span class="eyebrow" data-i18n="Elevation profile">Elevation profile</span><strong>${escapeHtml(t('{ascent} up · {descent} down', { ascent: displayUnit('length-m', elevation.ascent_m || 0, 0), descent: displayUnit('length-m', elevation.descent_m || 0, 0) }))}</strong></div>
+          ${travelElevationChart(elevation)}
+        </div>`;
+    }
+
+    /* The strip under the map (index.html #travel-map-foot): the journey's
+       elevation profile, or nothing, when the journey has none to show. */
+    function setMapFoot(markup) {
+      const foot = travelElements().foot;
+      if (!foot) return;
+      foot.innerHTML = markup;
+      foot.hidden = !markup;
+    }
+
     /* A journey another workspace asks to see -- the Manuscript's "Show the
        route" -- solved between two settlements by their ids. */
     async function showTravelJourney(route = {}) {
@@ -1914,15 +1933,12 @@
       const elevation = result.elevation_profile;
       if (el.report) el.report.innerHTML = `
         <section id="travel-route-details" class="travel-report-section" tabindex="-1" aria-label="Route details and options" data-i18n-attrs="aria-label">
-        ${elevation ? `<div class="travel-elevation-panel">
-          <div><span class="eyebrow" data-i18n="Elevation profile">Elevation profile</span><strong>${escapeHtml(t('{ascent} up · {descent} down', { ascent: displayUnit('length-m', elevation.ascent_m || 0, 0), descent: displayUnit('length-m', elevation.descent_m || 0, 0) }))}</strong></div>
-          ${travelElevationChart(elevation)}
-        </div>` : ''}
         <div class="travel-analysis">
           ${kinds ? `<article><span class="eyebrow" data-i18n="The way">The way</span><ul>${kinds}</ul></article>` : ''}
           <article><span class="eyebrow" data-i18n="River crossings">River crossings</span><ul>${crossings || `<li><strong>${escapeHtml(t('No river to cross'))}</strong></li>`}</ul></article>
         </div>
         </section>`;
+      setMapFoot(elevation ? elevationPanel(elevation) : '');
       syncResultState();
       el.overview?.closest?.('.travel-result-column')?.scrollTo?.({ top: 0 });
       loadRouteWeather();
@@ -2028,6 +2044,7 @@
           <button type="button" class="btn btn-ghost btn-sm" data-travel-itinerary-md data-i18n="Download the itinerary (Markdown)">Download the itinerary (Markdown)</button>
         </section>
         ${journalMarkup(result.journal)}`;
+      setMapFoot('');
       syncResultState();
       el.overview?.closest?.('.travel-result-column')?.scrollTo?.({ top: 0 });
       if (el.departure && Number(result.departure_day) >= 1) el.departure.value = String(Math.round(Number(result.departure_day) - 1));
@@ -2117,11 +2134,7 @@
         <div class="travel-elevation-panel">
           <div><span class="eyebrow" data-i18n="Nautical exposure">Nautical exposure</span><strong>${escapeHtml(t('{calls} plausible port calls · {days} days longest interval', {
             calls: Number(nautical.port_calls?.length || 0), days: Number(nautical.longest_port_interval_days || 0) }))}</strong></div>
-        </div>` : `
-        <div class="travel-elevation-panel">
-          <div><span class="eyebrow" data-i18n="Elevation profile">Elevation profile</span><strong>${escapeHtml(t('{ascent} up · {descent} down', { ascent: displayUnit('length-m', elevation.ascent_m || 0, 0), descent: displayUnit('length-m', elevation.descent_m || 0, 0) }))}</strong></div>
-          ${travelElevationChart(elevation)}
-        </div>`;
+        </div>` : '';
       const logisticsPanel = isShip ? `
         <div class="travel-analysis travel-logistics">
           <article><span class="eyebrow" data-tip="Assumes a modest sailing vessel; an authoring estimate">${escapeHtml(t('Vessel capacity · {count} travellers', { count: Number(result.party_size || 4) }))}</span><ul>
@@ -2188,6 +2201,7 @@
         </div>`}
         </section>
         ${journalHtml}`;
+      setMapFoot(isShip ? '' : elevationPanel(elevation));
       syncResultState();
       // The result column, beside the map, and the page below it, start at the top.
       el.overview?.closest?.('.travel-result-column')?.scrollTo?.({ top: 0 });
@@ -2249,7 +2263,7 @@
             });
           return { response: answer, result: await answer.json() };
         }, {
-          control: el.solve, working: t('Calculating…'), region: [el.results, el.report],
+          control: el.solve, working: t('Calculating…'), region: [el.results, el.report, el.foot],
           notice: { title: t('Still calculating the journey'),
             detail: t('Long routes take a while to solve across the saved grid. The journey is still being worked out.') },
         });
