@@ -20,7 +20,12 @@
 .voxel-settings label { display: flex; flex-direction: column; gap: 6px; color: var(--ink-2); font-size: var(--text-sm); }
 .voxel-settings select { width: 100%; min-height: 34px; border-radius: 6px; }
 .voxel-settings input[type="range"] { width: 100%; }
-.voxel-settings output { float: right; font-family: var(--mono); color: var(--ink); }
+.voxel-settings output { font-family: var(--mono); color: var(--ink); }
+/* A slider's value on its name's line, at the right: in the column a
+   label lays out, the old float did nothing and each value took a line
+   of its own between the name and the slider. */
+.voxel-settings label:has(> output) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; }
+.voxel-settings label:has(> output) > input { grid-column: 1 / -1; }
 .voxel-setting-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .voxel-note { margin: 0; color: var(--ink-3); font-size: var(--text-xs); line-height: 1.5; }
 .voxel-checks { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
@@ -48,7 +53,18 @@
 @layer components {
 
 
-.voxel-settings select { background: var(--bg-panel); color: var(--ink); border: 1px solid var(--line-strong); padding: 6px; }
+/* The 3D terrain and oblique camera dialogs stand outside #app, so the
+   app's select (survey-sheet.css) never reached them and theirs were the
+   platform's own: drawn the same way here, chevron and all. */
+.voxel-settings select,
+#oblique-dialog select {
+  appearance: none; -webkit-appearance: none;
+  background-color: var(--bg-panel); color: var(--ink); border: 1px solid var(--line-strong);
+  padding: var(--space-1) var(--space-2); padding-right: 28px;
+  background-image: var(--select-chevron); background-repeat: no-repeat;
+  background-position: right 9px center; background-size: 13px 13px;
+  font: 400 var(--text-base)/1.4 var(--sans); cursor: pointer;
+}
 
 .voxel-compass { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); }
 #voxel-north-arrow { display: inline-block; font-size: 28px; line-height: 1; }

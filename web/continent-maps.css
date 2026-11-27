@@ -365,9 +365,13 @@ body:not(.continent-map-open) #app .continent-note { display: none; }
 #app .continent-export-field select,
 #app .continent-export-field input {
   min-width: 0; padding: 2px var(--space-1);
-  border: 1px solid var(--dock-line); background: var(--dock-bg-sunken); color: var(--dock-ink);
+  border: 1px solid var(--dock-line); background-color: var(--dock-bg-sunken); color: var(--dock-ink);
   font: 400 var(--text-xs)/1.3 var(--sans);
 }
+/* The fill alone, so a select keeps its chevron: with the whole
+   background reset, Large map's and the closer maps' choices read as
+   plain text boxes. */
+#app .continent-export-field select { padding-right: 28px; }
 #app .continent-export-layers {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   gap: var(--space-1) var(--space-2); margin: 0; padding: 0; border: 0;
