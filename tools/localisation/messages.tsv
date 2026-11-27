@@ -3949,7 +3949,7 @@ New book	Neues Buch	Nouveau livre	Nuevo libro	Novo livro	Nowa książka
 Import book	Buch importieren	Importer un livre	Importar libro	Importar livro	Importuj książkę
 Import Scrivener	Scrivener importieren	Importer Scrivener	Importar Scrivener	Importar Scrivener	Importuj Scrivener
 Trash book	Buch in den Papierkorb	Mettre le livre à la corbeille	Mover libro a la papelera	Mover livro para o lixo	Przenieś książkę do kosza
-Brew	Brew	Brew	Brew	Brew	Brew
+Rulebook preview	Regelwerk-Vorschau	Aperçu du livre de règles	Vista previa del reglamento	Pré-visualização do livro de regras	Podgląd podręcznika
 Outline	Gliederung	Structure	Esquema	Esquema	Konspekt
 Word document (.docx)	Word-Dokument (.docx)	Document Word (.docx)	Documento de Word (.docx)	Documento Word (.docx)	Dokument Word (.docx)
 Word + Insights report (.docx)	Word + Einblicke-Bericht (.docx)	Word + rapport d’analyse (.docx)	Word + informe de análisis (.docx)	Word + relatório de análise (.docx)	Word + raport analizy (.docx)
@@ -3979,7 +3979,7 @@ Lenses	Hervorhebungen	Surlignages	Resaltados	Realces	Wyróżnienia
 This chapter changed since you opened it.	Dieses Kapitel hat sich geändert, seit du es geöffnet hast.	Ce chapitre a changé depuis que vous l’avez ouvert.	Este capítulo cambió desde que lo abriste.	Este capítulo mudou desde que o abriu.	Ten rozdział zmienił się od chwili otwarcia.
 Keep mine	Meine behalten	Garder la mienne	Conservar la mía	Manter a minha	Zachowaj moją
 Take saved copy	Gespeicherte übernehmen	Prendre la copie enregistrée	Usar la copia guardada	Usar a cópia guardada	Weź zapisaną kopię
-Brew · Markdown + preview	Brew · Markdown + Vorschau	Brew · Markdown + aperçu	Brew · Markdown + vista previa	Brew · Markdown + pré-visualização	Brew · Markdown + podgląd
+Rulebook · Markdown + preview	Regelwerk · Markdown + Vorschau	Livre de règles · Markdown + aperçu	Reglamento · Markdown + vista previa	Livro de regras · Markdown + pré-visualização	Podręcznik · Markdown + podgląd
 Show preview	Vorschau zeigen	Afficher l’aperçu	Mostrar vista previa	Mostrar pré-visualização	Pokaż podgląd
 Choose a snippet	Baustein wählen	Choisir un extrait	Elige un fragmento	Escolher um excerto	Wybierz fragment
 Adventure starter	Abenteuer-Einstieg	Amorce d’aventure	Inicio de aventura	Início de aventura	Początek przygody
@@ -4290,9 +4290,8 @@ Close chapter beside	Kapitel daneben schließen	Fermer le chapitre d’à côté
 Chapter text, beside	Kapiteltext, daneben	Texte du chapitre, à côté	Texto del capítulo, al lado	Texto do capítulo, ao lado	Tekst rozdziału, obok
 Vault pages	Vault-Seiten	Pages du coffre	Páginas de la bóveda	Páginas do cofre	Strony repozytorium
 Chapter editor viewport	Ansichtsbereich des Kapiteleditors	Zone d’affichage de l’éditeur de chapitre	Área visible del editor de capítulos	Área visível do editor de capítulos	Obszar widoku edytora rozdziału
-Brew snippet	Brew-Baustein	Extrait Brew	Fragmento de Brew	Excerto Brew	Fragment Brew
-Brew paper	Brew-Papier	Papier Brew	Papel de Brew	Papel Brew	Papier Brew
-Insert world map in brew	Weltkarte in Brew einfügen	Insérer une carte du monde dans Brew	Insertar mapa del mundo en Brew	Inserir mapa do mundo no Brew	Wstaw mapę świata do Brew
+Rulebook snippet	Regelwerk-Baustein	Extrait du livre de règles	Fragmento del reglamento	Excerto do livro de regras	Fragment podręcznika
+Insert a world map in the rulebook	Weltkarte ins Regelwerk einfügen	Insérer une carte du monde dans le livre de règles	Insertar un mapa del mundo en el reglamento	Inserir um mapa do mundo no livro de regras	Wstaw mapę świata do podręcznika
 Chapter text	Kapiteltext	Texte du chapitre	Texto del capítulo	Texto do capítulo	Tekst rozdziału
 Begin the chapter.	Beginne das Kapitel.	Commencez le chapitre.	Empieza el capítulo.	Comece o capítulo.	Zacznij rozdział.
 Manuscript panel	Manuskript-Bereich	Panneau du manuscrit	Panel del manuscrito	Painel do manuscrito	Panel rękopisu
