@@ -29,6 +29,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 import time
 from typing import Any
 
@@ -712,15 +713,41 @@ RETENTION_INTERVAL_SECONDS = 3600.0
 
 def maybe_enforce_retention(worlds_root: str | None = None,
                             data_root: str | None = None, *,
-                            now: float | None = None) -> dict[str, Any] | None:
+                            now: float | None = None,
+                            background: bool = False) -> dict[str, Any] | None:
     """Run retention at most once an hour per process, never in a request
-    that cannot afford it twice."""
+    that cannot afford it twice.
+
+    ``background`` runs it on its own thread, once the server has had a
+    quiet second (at most half a minute on), and returns at once. The
+    Library's listing asks so: retention classifies every file of every
+    world (0.7 s for thirteen Sketch and Quick worlds, far longer for a
+    shelf of Full worlds with continent maps), and the session's first
+    listing, which the Library paints from, waited for all of it."""
 
     global _LAST_RETENTION_RUN
     now = time.time() if now is None else now
     if now - _LAST_RETENTION_RUN < RETENTION_INTERVAL_SECONDS:
         return None
     _LAST_RETENTION_RUN = now
+    if background:
+        threading.Thread(target=_retain, args=(worlds_root, data_root, now, True),
+                         name="cartovox-retention", daemon=True).start()
+        return None
+    return _retain(worlds_root, data_root, now)
+
+
+#: How long the server is quiet before background retention starts, and the
+#: longest it waits for that.
+RETENTION_QUIET_SECONDS = 1.0
+RETENTION_QUIET_LIMIT_SECONDS = 30.0
+
+
+def _retain(worlds_root: str | None, data_root: str | None,
+            now: float, after_quiet: bool = False) -> dict[str, Any] | None:
+    if after_quiet:
+        from . import server_activity
+        server_activity.wait_for_quiet(RETENTION_QUIET_SECONDS, RETENTION_QUIET_LIMIT_SECONDS)
     try:
         return enforce_retention(worlds_root, data_root, now=now)
     except OSError:

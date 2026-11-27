@@ -213,10 +213,11 @@ def get_worlds(_world_id: str | None, _world_dir: str | None, _query: Query,
     from world.storage import maybe_enforce_retention
     _context(context, "reconcile")()
     # Bounded display cache: the retention preference is applied at most
-    # once an hour, on the listing every Library visit already makes.
+    # once an hour, on the listing every Library visit already makes, beside
+    # it rather than before it (world/storage.py maybe_enforce_retention).
     from world.manager import worlds_dir
     root = str(context.get("worlds_root", worlds_dir)())
-    maybe_enforce_retention(root, os.path.dirname(root))
+    maybe_enforce_retention(root, os.path.dirname(root), background=True)
     # Where the worlds are on disk, so the Library can show a world's folder
     # (each world's folder is its id inside this one).
     from world.manager import worlds_dir

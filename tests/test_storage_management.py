@@ -391,6 +391,28 @@ def test_storage_module_previews_before_removing_and_never_sends_project_categor
     assert "rebuild" in payload["status"]
 
 
+def test_the_librarys_retention_runs_beside_its_listing_once_an_hour(monkeypatch):
+    """The session's first Library listing waited for retention to classify
+    every file of every world before the Library could paint; it now runs
+    on its own thread once the server is quiet, at most once an hour."""
+    import threading
+    ran = threading.Event()
+    calls = []
+
+    def enforce(worlds_root, data_root, now=None):
+        calls.append((worlds_root, data_root))
+        ran.set()
+
+    monkeypatch.setattr(storage, "_LAST_RETENTION_RUN", 0)
+    monkeypatch.setattr(storage, "RETENTION_QUIET_SECONDS", 0.0)
+    monkeypatch.setattr(storage, "enforce_retention", enforce)
+    assert storage.maybe_enforce_retention("worlds", "data", background=True) is None
+    assert ran.wait(5)
+    assert calls == [("worlds", "data")]
+    assert storage.maybe_enforce_retention("worlds", "data", background=True) is None
+    assert calls == [("worlds", "data")]
+
+
 def test_a_world_with_map_folders_is_walked_whole_only_when_they_change(tmp_path):
     """Every world keeps its continents' outlines in continents/, so the
     Library walked each whole world on each listing to total it beside its
