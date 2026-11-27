@@ -202,13 +202,9 @@
       // The Tools menu's two columns, and each closer map's line by its tile.
       let toolColumns = null;
       const toolNotes = new Map();
-      /* The workspace focus's own section (workspace-focus.js): its tools
-         lead the menu, the task groups wait behind "Other tools". Each
-         group's section and its tools, kept to put tools back. */
-      let focusSection = null;
-      let focusHeading = null;
-      let focusMore = null;
-      let othersOpen = false;
+      // The workspace focus's section (workspace-focus.js) and each task
+      // group's section with its tools, to put them back.
+      let focusSection = null, focusHeading = null, focusMore = null, othersOpen = false;
       const groupSections = [];
       // Focus watchers for dialogs the dock's tools open.
       const observers = [];
@@ -709,8 +705,7 @@
         listen(toolList, 'click', handleActionChoice, true);
         listen(toolList, 'click', handleActionClick);
         listen(toolMenu, 'toggle', () => {
-          // Other tools shown under a focus are tucked again when the menu
-          // closes: the focus leads every time it opens.
+          // Closing tucks a focus's Other tools again.
           if (!toolMenu.open) { othersOpen = false; return; }
           userActionRevision += 1;
           syncToolSections();
@@ -729,14 +724,10 @@
         return true;
       }
 
-      /* The focus's section leads the first column; its last entry shows or
-         tucks the task groups. Built when a focus is first chosen, and
-         taken out again under Everything, so the menu is as it always was. */
+      /* A focus's section leads the first column; its last entry shows or
+         tucks the task groups. Under Everything it is taken out. */
       function buildFocusSection() {
-        if (focusSection) {
-          if (!focusSection.isConnected) toolColumns[0].prepend(focusSection);
-          return;
-        }
+        if (focusSection) return toolColumns[0].prepend(focusSection);
         focusSection = element('div', 'world-tool-section world-tool-focus');
         focusHeading = element('p', 'world-tool-group');
         focusHeading.id = 'world-tool-group-focus';
@@ -745,14 +736,11 @@
         focusMore = element('button', 'surface-more world-tool-others');
         focusMore.type = 'button';
         focusMore.setAttribute('data-focus-more', '');
-        focusMore.setAttribute('aria-expanded', 'false');
         focusSection.append(focusHeading, focusMore);
         toolColumns[0].prepend(focusSection);
-        listen(focusMore, 'click', event => {
-          event.preventDefault();
+        listen(focusMore, 'click', () => {
           othersOpen = !othersOpen;
           syncToolSections();
-          focusMore.focus?.({ preventScroll: true });
         });
       }
 
@@ -762,20 +750,18 @@
         if (line) section.insertBefore(line, before);
       }
 
-      /* Every tool back in its task group, then the focus's lead moved to
-         the focus section in the focus's order. Moved, never copied: each
-         stays its controller's own button. */
+      // Every tool back in its group, then the focus's lead moved (never
+      // copied) into the focus section, in the focus's order.
       function arrangeFocus() {
         if (!toolList || !toolColumns) return;
         const focus = win.AtlasWorkspaceFocus?.instance;
-        const leads = (focus?.current?.() || 'everything') === 'everything'
-          ? [] : (focus.lead?.('tools') || []);
-        const pinned = leads.filter(id => ACTIONS.tools.includes(id)).map(node).filter(Boolean);
+        const pinned = (focus?.lead?.('tools') || []).filter(id => ACTIONS.tools.includes(id))
+          .map(node).filter(Boolean);
         for (const { section, ids } of groupSections) {
           for (const control of ids.map(node).filter(Boolean)) {
             if (!pinned.includes(control)) placeTool(control, section);
           }
-          // Essentials' "More tools" (surface-depth.js) stays its place's last entry.
+          // Essentials' "More tools" stays last.
           const depthMore = section.querySelector(':scope > [data-depth-more]');
           if (depthMore) section.appendChild(depthMore);
         }
@@ -786,11 +772,9 @@
         }
         buildFocusSection();
         for (const control of pinned) placeTool(control, focusSection, focusMore);
-        const heading = focus?.heading?.() || '';
-        focusHeading.textContent = heading ? t(heading) : '';
-        if (heading) focusHeading.dataset.i18n = heading;
-        else delete focusHeading.dataset.i18n;
-        focusSection.dataset.focusPinned = String(pinned.length);
+        const heading = focus.heading();
+        focusHeading.textContent = t(heading);
+        focusHeading.dataset.i18n = heading;
         syncToolSections();
       }
 
@@ -851,9 +835,8 @@
           section.hidden = weight === 0;
           return weight;
         });
-        /* Under a focus whose tools are shown, the task groups are tucked
-           behind its "Other tools" entry until it is pressed: a tucked
-           section takes no room and no column. */
+        // Under a focus whose tools show, the groups are tucked behind
+        // Other tools until it is pressed, taking no room.
         const focusAt = sections.indexOf(focusSection);
         const tucking = focusAt >= 0 && raw[focusAt] > 0;
         let tuckedCount = 0;

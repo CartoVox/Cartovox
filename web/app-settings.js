@@ -61,9 +61,7 @@
      it changes nothing about how a world is simulated or saved, and every
      hidden thing is one click from being back. */
   const SURFACES = Object.freeze(['everything', 'essentials']);
-  /* What to put first (workspace-focus.js): the tools, exports, sections
-     and guides of one kind of work lead, the rest wait one click away.
-     Orthogonal to Tools shown: it orders and never hides. */
+  // What to put first (workspace-focus.js): orders, never hides.
   const FOCI = Object.freeze(['everything', 'novelist', 'gm', 'cartographer', 'worldbuilder']);
 
   /* Browser chrome follows the selected built-in palette. */

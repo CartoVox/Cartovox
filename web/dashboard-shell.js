@@ -205,8 +205,7 @@
       `.tab-btn[data-workspace="${workspaceId}"][data-tab="${remembered}"]`)) {
       return remembered;
     }
-    // A workspace focus may open Write on the Manuscript (workspace-focus.js);
-    // a section the author last used still wins.
+    // A workspace focus may choose the landing (workspace-focus.js).
     const focused = window.AtlasWorkspaceFocus?.instance?.landing?.(workspaceId, tab => Boolean(
       document.querySelector(`.tab-btn[data-workspace="${workspaceId}"][data-tab="${tab}"]`)));
     return focused || WORKSPACES[workspaceId]?.defaultTab;

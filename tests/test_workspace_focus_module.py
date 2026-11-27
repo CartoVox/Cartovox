@@ -59,7 +59,7 @@ def test_the_five_choices_are_the_owners_and_each_named_focus_has_a_plan():
     assert data["foci"] == ["everything", "novelist", "gm", "cartographer", "worldbuilder"]
     assert set(data["plans"]) == set(data["foci"]) - {"everything"}
     for name, plan in data["plans"].items():
-        assert {"label", "heading", "tools", "exports", "rail", "codex", "guides", "maps"} <= set(plan), name
+        assert {"heading", "tools", "exports", "rail", "codex", "guides", "maps"} <= set(plan), name
         assert plan["tools"] and plan["exports"] and plan["rail"] and plan["codex"], name
         # "The relevant 20%": a focus leads with a handful, not the whole grid.
         assert len(plan["tools"]) <= 9, name

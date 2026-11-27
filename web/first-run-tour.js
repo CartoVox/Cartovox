@@ -197,8 +197,7 @@
          writes it through these. Without them the offer is never made. */
       const toolsShown = context.toolsShown || null;
       const chooseToolsShown = context.chooseToolsShown || null;
-      /* The workspace focus is asked beside it, under the same once-only
-         offer, and is the preferences record's too. */
+      // The workspace focus is asked beside it, under the same offer.
       const focusShown = context.focus || null;
       const chooseFocus = context.chooseFocus || null;
       const request = context.fetch

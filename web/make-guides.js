@@ -93,8 +93,7 @@
         </div></div></li>`).join('');
       surface().dataset.guide = selected;
     }
-    /* The workspace focus (workspace-focus.js) leads with its own guide
-       and opens on it, until the author picks one this session. */
+    // A workspace focus leads with its guide, open until one is picked.
     let picked = false;
     function followFocus() {
       const focus = globalThis.AtlasWorkspaceFocus?.instance;

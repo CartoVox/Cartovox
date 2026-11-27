@@ -737,9 +737,8 @@
       // and tools (command-features.js weigh).
       const weigh = features()?.weigh || ((_query, _group, value) => value);
       let untriedShown = 0;
-      /* The workspace focus (workspace-focus.js) lifts its own sections,
-         tools, exports and maps a little among typed answers, and offers
-         five of them, after the recent ones, in an empty palette. */
+      // A workspace focus lifts its commands a little, and offers five in
+      // an empty palette after the recent ones.
       const focus = globalThis.AtlasWorkspaceFocus?.instance || null;
       const favoured = cmd => Boolean(focus?.favours?.(cmd.id));
       let focusShown = 0;
