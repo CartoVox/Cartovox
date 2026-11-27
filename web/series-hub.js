@@ -172,6 +172,16 @@
         else activeId = '';
       }
       const ser = activeSeries();
+      // With no series yet there is one thing to do, name the first: the
+      // series picker, rename, delete, add world, the diagram and its
+      // exports and the calendar anchors all wait for one, and on show they
+      // read as working controls over an empty diagram the dialog's height.
+      for (const control of [selectEl, renameEl].map(element => element?.closest?.('label'))
+        .concat([renameBtn, deleteBtn, addWorldSel?.closest?.('.series-row-inline')])) {
+        if (control) control.hidden = !ser;
+      }
+      const sections = Array.from(dialog?.querySelectorAll?.('.series-section') || []);
+      sections.slice(1).forEach(section => { section.hidden = !ser; });
       if (renameEl) renameEl.value = ser ? ser.name : '';
       if (styleSel && ser) styleSel.value = ser.style || 'star_sector';
 
