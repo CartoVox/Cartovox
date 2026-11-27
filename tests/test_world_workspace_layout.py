@@ -385,7 +385,7 @@ def test_map_aids_join_the_view_menu_so_tools_is_one_word(page):
     assert page.locator("#map-tools-menu #btn-deposits").count() == 1
     # The Planet switch leads the aids since Delta V5.
     assert page.locator("#world-view-aids #btn-toggle-planet").count() == 1
-    # Map aids fill the menu in four columns, with text/symbol options
+    # Map aids fill the menu in three columns, with text/symbol options
     # behind their own icon. No words on the cells; the name stays available
     # for assistive technology and is said
     # by the app's own tip, the pressed state kept for the toggles.
@@ -396,18 +396,18 @@ def test_map_aids_join_the_view_menu_so_tools_is_one_word(page):
           w: box.width, h: box.height, font: parseFloat(getComputedStyle(node).fontSize),
           glyph: parseFloat(before.width), clipped: node.scrollWidth > node.clientWidth + 1}; })""")
     # With room (the two-column menu, 1100 px and wider) the aids say
-    # their names under their icons; otherwise they are square icons whose
-    # names are in the tips.
+    # their names under their icons; otherwise they are icons in cells half
+    # as wide again as tall, whose names are in the tips.
     labelled = page.evaluate("() => matchMedia('(min-width: 1100px)').matches")
     # Nine in the app (True size joined them, 26 November 2026); this page
     # has no world, so Rivers is not drawn.
     assert len(cells) >= 8
-    assert len({cell["x"] for cell in cells}) == 4 and len({cell["y"] for cell in cells}) == 3
+    assert len({cell["x"] for cell in cells}) == 3 and len({cell["y"] for cell in cells}) == 3
     for cell in cells:
         if labelled:
             assert cell["h"] >= 60 and cell["font"] > 0 and not cell["clipped"], cell
         else:
-            assert 44 <= cell["w"] <= 48 and cell["w"] == cell["h"], cell
+            assert cell["h"] >= 44 and cell["w"] == pytest.approx(cell["h"] * 1.5, abs=1), cell
             assert cell["font"] == 0, cell
         assert cell["glyph"] == 24, cell
         assert cell["label"] and cell["tip"] == cell["label"], cell

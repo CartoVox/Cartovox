@@ -106,9 +106,10 @@ def test_lettering_aid_is_compact_and_preserves_map_choices(atlas_page, tmp_path
         right:Math.max(...cells.map(r=>r.right)), edge:box.right,
         touch:cells.every(r=>r.width >= 44 && r.height >= 44)};
     }''')
-    # Eight aids in two rows of four since Render Studio and Deposits moved
-    # to Tools (UI audit 1.2, 2.3).
-    assert geometry['count'] == 8 and geometry['columns'] == 4 and geometry['rows'] == 2, geometry
+    # Nine aids in three rows of three since True size joined them (UI
+    # follow-up 3.1); Render Studio and Deposits moved to Tools (UI audit
+    # 1.2, 2.3).
+    assert geometry['count'] == 9 and geometry['columns'] == 3 and geometry['rows'] == 3, geometry
     assert geometry['touch'] and abs(geometry['right'] - geometry['edge']) < 1, geometry
     panel.screenshot(path=str(tmp_path / f'map-aids-{theme}.png'))
     toggle.focus()
