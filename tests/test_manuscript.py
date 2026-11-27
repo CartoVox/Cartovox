@@ -691,14 +691,20 @@ def test_figures_list_only_sheets_plates_and_city_plans(tmp_path):
     (world / "plates" / ".hidden.png").write_bytes(b"png")
     (world / "city_plans").mkdir()
     (world / "city_plans" / "C1-zhargundbar.png").write_bytes(b"png")
+    (world / "city_plans" / "S5-iskawic-s-crossing.png").write_bytes(b"png")
+    (world / "city_plans" / "city_plans.json").write_text(json.dumps({"plans": [
+        {"file": "S5-iskawic-s-crossing.webp", "name": "Iskawic's Crossing"}]}), encoding="utf-8")
     rows = list_figures(str(world))["figures"]
+    # A map by the map library's title, a plan by its town; a file's own
+    # words only where nothing names it.
     assert [(row["path"], row["label"], row["kind"]) for row in rows] == [
-        ("01_relief.png", "Relief", "map"),
+        ("01_relief.png", "Physical relief", "map"),
         ("plates/00-world.png", "00 world", "plate"),
         ("city_plans/C1-zhargundbar.png", "C1 zhargundbar", "city plan"),
+        ("city_plans/S5-iskawic-s-crossing.png", "Iskawic's Crossing", "city plan"),
     ]
     served = _get(tmp_path, "manuscript/figures")
-    assert served.status == 200 and len(served.body["figures"]) == 3
+    assert served.status == 200 and len(served.body["figures"]) == 4
 
 
 def test_continuity_checks_explicit_references_and_reports_target_progress(tmp_path):

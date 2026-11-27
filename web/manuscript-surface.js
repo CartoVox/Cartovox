@@ -1481,13 +1481,14 @@
       const select = el(ids.figure);
       if (!select) return;
       const rows = view.figures || [];
-      select.innerHTML = '<option value="" data-i18n="Insert map">Insert map</option>' + rows.map(row =>
-        `<option value="${escapeHtml(row.path)}">${escapeHtml(row.label)} · ${escapeHtml(row.kind)}</option>`).join('');
+      // What each picture is, in the reader's language, not the list's id.
+      const KINDS = { map: 'Map', 'city plan': 'City plan', arms: 'Arms', plate: 'Atlas plate' };
+      const option = row => `<option value="${escapeHtml(row.path)}">${escapeHtml(row.kind === 'map' ? t(row.label) : row.label)} · ${escapeHtml(t(KINDS[row.kind] || row.kind))}</option>`;
+      select.innerHTML = '<option value="" data-i18n="Insert map">Insert map</option>' + rows.map(option).join('');
       select.disabled = rows.length === 0 || !view.chapter || Boolean(view.conflict || view.draftBusy);
       const cover = el('manuscript-cover-map');
       if (cover) {
-        cover.innerHTML = '<option value="" data-i18n="No image · typography only">No image · typography only</option>' + rows.map(row =>
-          `<option value="${escapeHtml(row.path)}">${escapeHtml(row.label)} · ${escapeHtml(row.kind)}</option>`).join('');
+        cover.innerHTML = '<option value="" data-i18n="No image · typography only">No image · typography only</option>' + rows.map(option).join('');
         cover.value = currentStyle().cover_image;
       }
     }

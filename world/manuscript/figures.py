@@ -13,7 +13,21 @@ def list_figures(world_dir: str) -> dict[str, Any]:
     """Maps and city plans an author can place in a chapter as ``![[path]]``."""
     root = os.path.realpath(world_dir)
     rows: list[dict[str, Any]] = []
-    label_for = figure_label
+    # Each map by the name the map library gives it ("Annual temperature",
+    # not "Temperature annual"), each city plan by its town ("Iskawic's
+    # Crossing", not "S5 iskawic s crossing"); the file's own words otherwise.
+    titles = _map_titles()
+    plans = _plan_names(root)
+
+    shown: set[str] = set()
+
+    def label_for(name: str) -> str:
+        label = titles.get(name) or plans.get(name) or figure_label(name)
+        # Two files of one map (rainfall bands and totals) keep apart.
+        if label in shown:
+            label = f"{label} · {figure_label(name)}"
+        shown.add(label)
+        return label
 
     for name in sorted(os.listdir(root)):
         if re.fullmatch(r"[0-9]{2}_[a-z0-9_]+\.png", name):
@@ -38,6 +52,38 @@ def list_figures(world_dir: str) -> dict[str, Any]:
             rows.append({"path": path, "label": f"Arms of {realm.get('name') or realm.get('id')}", "kind": "arms"})
     rows = [row for row in rows if FIGURE_RE.match(row["path"])]
     return {"schema_version": SCHEMA_VERSION, "figures": rows}
+
+
+def _map_titles() -> dict[str, str]:
+    """The map library's title for each saved map file."""
+    try:
+        from ..map_catalog import STATIC_MAP_VIEWS
+    except ImportError:  # pragma: no cover - the catalog ships with the app
+        return {}
+    titles: dict[str, str] = {}
+    for view in STATIC_MAP_VIEWS:
+        for name in (view.get("filename"), *(view.get("filenames") or ())):
+            if name and view.get("title"):
+                titles.setdefault(str(name), str(view["title"]))
+    return titles
+
+
+def _plan_names(root: str) -> dict[str, str]:
+    """The town each city plan sheet draws, by the sheet's file name."""
+    try:
+        import json
+        with open(os.path.join(root, "city_plans", "city_plans.json"), encoding="utf-8") as handle:
+            plans = json.load(handle).get("plans") or []
+    except (OSError, ValueError, AttributeError):
+        return {}
+    names: dict[str, str] = {}
+    for plan in plans:
+        if isinstance(plan, dict) and plan.get("file") and plan.get("name"):
+            stem = os.path.splitext(str(plan["file"]))[0]
+            # A plan is read under either sheet suffix (sheet_files.py).
+            for suffix in (".webp", ".png", ".jpg"):
+                names[stem + suffix] = str(plan["name"])
+    return names
 
 
 def figure_label(path: str) -> str:
