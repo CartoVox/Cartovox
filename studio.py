@@ -1419,6 +1419,12 @@ def warm_map_stack(delay: float = 0.0):
             server_activity.wait_for_quiet(MAP_STACK_QUIET_SECONDS,
                                            MAP_STACK_QUIET_LIMIT_SECONDS)
         try:
+            # What every kept answer and drawn picture is keyed by
+            # (world/render_cache.py): a world's first read worked it out,
+            # importing the renderers and, run from source, hashing every
+            # module under world/ (0.15 s), while the opening waited.
+            from world.render_cache import app_revision
+            app_revision()
             import world.map_catalog  # noqa: F401
             import world.override  # noqa: F401
             # Two requests importing it first at once can deadlock on each

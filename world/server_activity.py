@@ -34,21 +34,26 @@ def request_ended() -> None:
         _LAST_END = time.monotonic()
 
 
-def quiet_for() -> float:
-    """Seconds since the last request ended; 0 while one is running."""
+def quiet_for(besides: int = 0) -> float:
+    """Seconds since the last request ended; 0 while one is running.
+
+    ``besides``: how many running requests not to count -- a request that
+    waits for the others to finish counts itself."""
     with _LOCK:
-        if _RUNNING:
+        if _RUNNING > besides:
             return 0.0
         return max(0.0, time.monotonic() - _LAST_END)
 
 
-def wait_for_quiet(quiet_s: float, limit_s: float, *, poll_s: float = 0.05) -> bool:
+def wait_for_quiet(quiet_s: float, limit_s: float, *, poll_s: float = 0.05,
+                   besides: int = 0) -> bool:
     """Wait until the server has been quiet for ``quiet_s``, or ``limit_s``
     has passed; whether it went quiet. A page that never stops asking
-    (a long build's progress polls) gets the work after ``limit_s``."""
+    (a long build's progress polls) gets the work after ``limit_s``.
+    ``besides`` is as :func:`quiet_for`'s."""
     deadline = time.monotonic() + limit_s
     while True:
-        if quiet_for() >= quiet_s:
+        if quiet_for(besides) >= quiet_s:
             return True
         if time.monotonic() >= deadline:
             return False

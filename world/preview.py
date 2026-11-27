@@ -752,6 +752,11 @@ _PACE: Dict[str, float] = {}
 _PACE_LOCK = threading.Lock()
 
 
+def pace_measured() -> bool:
+    """Whether :func:`search_pace` has timed its card in this process."""
+    return "per_card" in _PACE
+
+
 def search_pace(width: int = 240, height: int = 120) -> Dict[str, Any]:
     """What a candidate search costs here, for Create's search-depth labels.
 

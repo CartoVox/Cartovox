@@ -156,11 +156,24 @@ def post_search(body: Body, _params: Mapping[str, str],
     return JsonResponse(wire_result(result))
 
 
+#: How long the server is quiet before a process's first search pace is
+#: timed, and the longest it waits for that.
+PACE_QUIET_SECONDS = 0.3
+PACE_QUIET_LIMIT_SECONDS = 8.0
+
+
 def post_search_pace(_body: Body, _params: Mapping[str, str],
                      _context: Context) -> JsonResponse:
     """What a candidate search costs on this machine (world/preview.py
     search_pace): Create's search-depth labels are worked out from it."""
-    from world.preview import search_pace
+    from world.preview import pace_measured, search_pace
+    if not pace_measured():
+        # Timed once the server is quiet: Create's sheet asks for it as the
+        # app starts, and its two cards (0.35-0.6 s of the interpreter)
+        # were drawn beside the reopened world's first reads, which waited
+        # for them. Timed on a quiet server, the labels are truer too.
+        from world.server_activity import wait_for_quiet
+        wait_for_quiet(PACE_QUIET_SECONDS, PACE_QUIET_LIMIT_SECONDS, besides=1)
     return JsonResponse(search_pace())
 
 

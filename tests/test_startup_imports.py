@@ -167,6 +167,35 @@ def test_quiet_means_no_request_running_and_none_for_a_while():
     assert time.monotonic() - began >= 0.025
 
 
+def test_a_request_waiting_for_quiet_does_not_count_itself():
+    from world import server_activity
+
+    server_activity.request_began()
+    try:
+        # Itself running: quiet once no other request is.
+        assert server_activity.wait_for_quiet(0.01, 2.0, besides=1) is True
+        server_activity.request_began()
+        assert server_activity.wait_for_quiet(0.01, 0.05, besides=1) is False
+        server_activity.request_ended()
+    finally:
+        server_activity.request_ended()
+
+
+def test_the_first_search_pace_waits_for_a_quiet_server(monkeypatch):
+    from studio_routes import actions
+    from world import preview, server_activity
+
+    waits = []
+    monkeypatch.setattr(preview, "_PACE", {})
+    monkeypatch.setattr(server_activity, "wait_for_quiet",
+                        lambda quiet, limit, **options: waits.append((quiet, limit, options)) or True)
+    monkeypatch.setattr(preview, "generate_preview", lambda *args, **kwargs: None)
+    actions.post_search_pace({}, {}, {})
+    actions.post_search_pace({}, {}, {})
+    # Once: the second is answered from the process's own timing.
+    assert waits == [(actions.PACE_QUIET_SECONDS, actions.PACE_QUIET_LIMIT_SECONDS, {"besides": 1})]
+
+
 def test_the_tile_source_is_not_kept_for_a_low_memory_world(tmp_path, monkeypatch):
     from world import kept_answers, map_tiles, server_activity
 
