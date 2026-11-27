@@ -41,7 +41,7 @@
   const PHONE_QUERY = '(max-width: 620px)';
   const TOOL_PANELS = '#editor-toolbar[open]:not(.is-minimized), #render-studio[open], .world-tool-drawer:not(.hidden)';
   function create(doc = document, win = window) {
-    let active = false, observer = null, timeline = null, phoneKeyOpen = null;
+    let active = false, observer = null, timeline = null;
     const el = id => doc.getElementById(id);
     const make = (tag, name) => {
       const node = doc.createElement(tag);
@@ -139,8 +139,9 @@
     }
     function writePref() {
       try {
-        if (pref.hidden || pref.legendCollapsed || Number.isFinite(pref.x)) win.localStorage.setItem(STORE, JSON.stringify(pref));
-        else win.localStorage.removeItem(STORE);
+        if (pref.hidden || pref.legendCollapsed || typeof pref.phoneKeyOpen === 'boolean' || Number.isFinite(pref.x)) {
+          win.localStorage.setItem(STORE, JSON.stringify(pref));
+        } else win.localStorage.removeItem(STORE);
       } catch (_error) { /* private mode: the bar still moves, it is just not remembered */ }
     }
     function floating() {
@@ -280,14 +281,14 @@
         toggle.dataset.i18nAttrs = 'aria-label';
         toggle.addEventListener('click', () => {
           if (phone()) {
-            phoneKeyOpen = legend.classList.contains('is-legend-collapsed');
+            pref.phoneKeyOpen = legend.classList.contains('is-legend-collapsed');
             keyStepsAside = false;
           } else {
             if (keyStepsAside) keyStepsAside = false;
             else if (pref.legendCollapsed) delete pref.legendCollapsed;
             else pref.legendCollapsed = true;
-            writePref();
           }
+          writePref();
           syncLegend();
           resize();
         });
@@ -297,7 +298,7 @@
       // filters opens with its controls until the reader chooses otherwise.
       const scaleOnly = Boolean(legend.querySelector('.map-property-head > [data-i18n="Scale"]'))
         && !legend.querySelector('.map-property-controls');
-      const expanded = phone() ? (phoneKeyOpen ?? !scaleOnly) : !pref.legendCollapsed;
+      const expanded = phone() ? (pref.phoneKeyOpen ?? !scaleOnly) : !pref.legendCollapsed;
       const collapsed = keyStepsAside || !expanded;
       if (legend.classList.contains('is-legend-collapsed') !== collapsed) {
         legend.classList.toggle('is-legend-collapsed', collapsed);
@@ -321,7 +322,7 @@
       if (open === panelOpen) return;
       panelOpen = open;
       const before = keyStepsAside;
-      keyStepsAside = open && pref.legendCollapsed !== true
+      keyStepsAside = open && (phone() ? pref.phoneKeyOpen !== false : pref.legendCollapsed !== true)
         && Boolean(win.matchMedia?.(SHORT_QUERY)?.matches);
       if (keyStepsAside === before) return;
       syncLegend();
