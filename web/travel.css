@@ -218,6 +218,11 @@
 .travel-contagion-panel .society-controls {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end;
 }
+/* On a phone one column, so a starting place and its realm ("Westhaven ·
+   Westreach") show whole in their menu. */
+@media (max-width: 620px) {
+  .travel-contagion-panel .society-controls { grid-template-columns: minmax(0, 1fr); }
+}
 .travel-contagion-panel .society-controls :is(input, select) { width: 100%; box-sizing: border-box; }
 /* One column the panel's width: after a run its wide timeline and table set
    the body's auto column wider than the panel, and every field, the run's

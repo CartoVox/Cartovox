@@ -8779,6 +8779,9 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
   display: flex; gap: 6px; align-items: center; flex-wrap: wrap;
 }
 .climate-lab-row select, .climate-lab-row input { flex: 1 1 96px; min-width: 0; }
+/* The layer menu keeps its chosen name whole ("Temperatura" was cut on a
+   phone at the largest text): it takes its own width and the slider wraps. */
+.climate-lab-row select { flex-basis: auto; }
 .climate-lab-row input[type="range"] { flex: 1 1 140px; }
 /* The parameter has a line of its own, so "Global temperature (± °C)" shows whole. */
 .climate-lab-row .climate-lab-parameter { flex-basis: 100%; }

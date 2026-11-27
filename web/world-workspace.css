@@ -1647,15 +1647,21 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
    present. The breakpoint follows interface text scaling as well as width. */
 @container world-readout (max-width: 30em) {
 @layer workspaces {
+  /* The middle row holds the tool's instruction ("Click the map where the
+     hotspot goes · Escape cancels"); in a narrow readout it wraps onto a
+     second line rather than ending in an ellipsis. */
   :where(body.world-workspace-ready) #tab-studio .world-readout-line {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: repeat(3, calc(var(--text-xs) * 1.35));
+    grid-template-rows: calc(var(--text-xs) * 1.35) minmax(calc(var(--text-xs) * 1.35), auto) calc(var(--text-xs) * 1.35);
   }
   :where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-distance-scale {
     grid-area: 1 / 1;
   }
   :where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-mouse-coords {
     grid-area: 2 / 1;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
   }
   :where(body.world-workspace-ready) #tab-studio .world-readout-line > #map-hover-reading {
     grid-area: 3 / 1;
