@@ -449,8 +449,9 @@ body:not(.continent-map-open) #app .continent-note { display: none; }
 #app .continent-reading-head { margin: var(--space-2) 0 var(--space-1); font: 600 var(--text-xs)/1.3 var(--sans); }
 
 /* The closer map has its own grid. Keep its controls below the navigation
-   rail and left of the centered Keyboard map disclosure. */
-body.continent-map-open #app #map-viewport > .map-grid-card:not(.continent-grid),
+   rail and left of the centered Keyboard map disclosure. True size borrows
+   the grid card's look but draws on closer maps too, so its card stays. */
+body.continent-map-open #app #map-viewport > .map-grid-card:not(.continent-grid, .true-size-card),
 body.continent-map-open #app #map-viewport > .map-grid-labels { display: none; }
 #app #map-viewport > .continent-grid[hidden] { display: none; }
 #app #map-viewport > .continent-grid {
@@ -462,8 +463,9 @@ body.continent-map-open #app #map-viewport > .map-grid-labels { display: none; }
 @media (max-width: 899px) {
   /* Compact navigation may occupy a third row when a closer map is open.
      Leave another control's height for that row and the Keyboard map pill. */
-  #app #map-viewport > .continent-grid {
-    top: calc(var(--world-drawer-top, 92px) + var(--control-h) + var(--space-3));
+  #app #map-viewport > .continent-grid,
+  body.continent-map-open #app #map-viewport > .true-size-card {
+    top: var(--true-size-top, calc(var(--world-drawer-top, 92px) + var(--control-h) + var(--space-3)));
   }
 }
 /* A disc world (docs/design/disc-worlds.md): the disc is the world, so its

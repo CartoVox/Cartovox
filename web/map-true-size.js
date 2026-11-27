@@ -474,7 +474,20 @@
       });
     }
 
+    /* Under the grid's card when both are out. Its height is only known
+       once it has laid out (a phone wraps it onto two rows), so it is
+       measured rather than guessed. */
+    function placeCard() {
+      const card = state.card;
+      if (!card) return;
+      const grid = [...(card.parentElement?.children || [])].find(node => node !== card
+        && node.classList?.contains('map-grid-card') && !node.hidden && node.offsetParent);
+      if (grid) card.style.setProperty('--true-size-top', `${grid.offsetTop + grid.offsetHeight + 6}px`);
+      else card.style.removeProperty('--true-size-top');
+    }
+
     function paint() {
+      placeCard();
       const maps = closer();
       const prepared = state.on ? shape() : null;
       if (!state.on || !prepared || !state.centre) {
@@ -695,6 +708,7 @@
       if (!button) return;
       started = true;
       button.addEventListener('click', () => setOn(!state.on));
+      el('btn-map-grid')?.addEventListener('click', () => { if (state.on) draw(); });
       // A continent's map opened or closed, the sheet reprojected or
       // turned, the map moved or a new picture laid: drawn again there.
       for (const type of ['cartovox:own-map', 'cartovox:projection-changed', 'cartovox:map-turned', 'cartovox:map-moved']) {

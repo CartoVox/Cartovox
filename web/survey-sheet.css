@@ -2421,9 +2421,10 @@ body.cmdk-open .ui-tip { display: none; }
 #app .true-size-overlay [data-true-size] { pointer-events: auto; cursor: grab; }
 #app .true-size-overlay [data-true-size="handle"] { cursor: crosshair; }
 #app .true-size-overlay .true-size-label { font: 600 var(--text-sm)/1 var(--sans); pointer-events: none; }
-/* Below the grid's card when both are out, so neither hides the other. */
-#app #map-viewport .true-size-card { top: 12px; left: 50%; right: auto; transform: translateX(-50%); }
-#app #map-viewport .map-grid-card:not([hidden]) ~ .true-size-card { top: 60px; }
+/* Below the grid's card when both are out, so neither hides the other
+   (map-true-size.js measures the grid card into --true-size-top). */
+#app #map-viewport .true-size-card { left: 50%; right: auto; transform: translateX(-50%); }
+#app #map-viewport > .map-grid-card.true-size-card { top: var(--true-size-top, var(--world-drawer-top, 56px)); }
 #app .map-grid-overlay { position: absolute; z-index: 2; pointer-events: none; overflow: visible; }
 #app .map-grid-overlay path, #app .map-grid-overlay polygon {
   fill: none; stroke: rgba(244, 236, 216, .42); stroke-width: 1; vector-effect: non-scaling-stroke;
@@ -2437,8 +2438,10 @@ body.cmdk-open .ui-tip { display: none; }
   box-shadow: var(--dock-shadow);
 }
 /* Top centre, clear of the Planet panel: at top right it sat behind it and
-   the grid's own controls were half hidden. */
-#app #map-viewport .map-grid-card { top: 12px; left: 50%; right: auto; transform: translateX(-50%); }
+   the grid's own controls were half hidden. Under the task row, not beside
+   it: at a laptop's width the row reaches past the middle and covered the
+   card's title and picker. */
+#app #map-viewport .map-grid-card { top: var(--world-drawer-top, 56px); left: 50%; right: auto; transform: translateX(-50%); }
 }
 
 @media (max-width: 899px) {
