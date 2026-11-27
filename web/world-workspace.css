@@ -2809,3 +2809,11 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   pointer-events: none;
 }
 }
+
+@layer workspaces {
+/* A workspace focus tucks the task groups behind its "Other tools" entry
+   (world-workspace.js arrangeFocus); tucked, a group takes no room. */
+:where(body.world-workspace-ready) #tab-studio .world-tool-section.is-focus-tucked {
+  display: none;
+}
+}

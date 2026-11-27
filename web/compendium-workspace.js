@@ -133,6 +133,59 @@
       if (event.key === 'Escape' && input.value) { input.value = ''; filter(); }
     });
 
+    /* The workspace focus's sections (workspace-focus.js), pinned above the
+       five groups as shortcuts to the sections themselves: each opens its
+       own link, which stays where it is. Under a focus the groups start
+       folded, the one holding the open section excepted, so the pins lead;
+       every section is still one click away and the finder reads them all. */
+    const pins = make('div', 'codex-nav-group compendium-focus');
+    pins.setAttribute('role', 'group');
+    pins.setAttribute('aria-labelledby', 'codex-group-focus');
+    const pinsHeading = make('span', 'side-label codex-nav-heading');
+    pinsHeading.id = 'codex-group-focus';
+    const pinsList = make('ul', 'toc-list compendium-focus-list');
+    pins.append(pinsHeading, pinsList);
+    pins.hidden = true;
+    nav.prepend(pins);
+    let pinnedFocus = null;
+    function renderFocus() {
+      const focus = win.AtlasWorkspaceFocus?.instance;
+      const current = focus?.current?.() || 'everything';
+      const views = current === 'everything' ? [] : focus.lead('codex');
+      pinsList.replaceChildren();
+      for (const view of views) {
+        const link = nav.querySelector(`.codex-nav-link[data-view="${view}"]`);
+        if (!link) continue;
+        const item = make('li');
+        // Essentials holds a pin back with its section.
+        const holder = link.closest('li');
+        for (const name of ['data-depth', 'data-depth-scope']) {
+          if (holder?.hasAttribute(name)) item.setAttribute(name, holder.getAttribute(name));
+        }
+        const pin = make('button', 'btn btn-ghost btn-sm compendium-focus-link');
+        pin.type = 'button';
+        pin.dataset.focusView = view;
+        const caption = make('span');
+        caption.textContent = link.textContent.trim();
+        pin.append(icon(sectionIcons[view] || 'lore'), caption);
+        pin.addEventListener('click', () => link.click());
+        item.appendChild(pin);
+        pinsList.appendChild(item);
+      }
+      pinsHeading.textContent = focus?.heading?.() ? t(focus.heading()) : '';
+      pins.hidden = !pinsList.children.length || Boolean(input.value.trim());
+      // A change of focus folds the groups again; a language change does not.
+      if (pinnedFocus !== current && current !== 'everything') {
+        for (const row of groups) row.details.open = Boolean(row.group.querySelector('.active'));
+      }
+      pinnedFocus = current;
+    }
+    say(renderFocus);
+    input.addEventListener('input', () => {
+      pins.hidden = !pinsList.children.length || Boolean(input.value.trim());
+    });
+    win.addEventListener('atlas:workspace-focus-changed', renderFocus);
+
     // Both tools stay at the foot. Their original forms open beside the
     // navigation, where controls and labels have useful width.
     const footer = make('div', 'compendium-side-actions');

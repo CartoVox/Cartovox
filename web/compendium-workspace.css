@@ -26,6 +26,19 @@
 .compendium-section .codex-authoring-link:hover { background: var(--sheet-3); color: var(--ink); }
 .compendium-section .codex-authoring-link > span { min-width: 0; overflow-wrap: anywhere; }
 .compendium-section .codex-nav-link.active > .icon { color: var(--accent); }
+/* The workspace focus's pinned sections (compendium-workspace.js): a short
+   list above the groups, each opening its own section. */
+.compendium-focus { padding-bottom: var(--space-2); border-bottom: 1px solid var(--rule); }
+.compendium-focus > .codex-nav-heading { display: block; padding: var(--space-2) var(--space-1) var(--space-1); }
+.compendium-focus .compendium-focus-link {
+  display: flex; align-items: start; gap: var(--space-2);
+  width: 100%; height: auto; min-height: 0; margin: 0; padding: var(--space-1) var(--space-2);
+  border: 0; border-radius: 0; background: transparent; color: var(--ink-2);
+  font: 400 var(--text-base)/1.3 var(--sans); text-align: left; white-space: normal; cursor: pointer;
+}
+.compendium-focus .compendium-focus-link:hover { background: var(--sheet-3); color: var(--ink); }
+.compendium-focus .compendium-focus-link > .icon { flex: none; width: 15px; height: 15px; margin-top: 1px; color: var(--accent); }
+.compendium-focus .compendium-focus-link > span { min-width: 0; overflow-wrap: anywhere; }
 .compendium-desk #dossier-content > :is(p, ul, ol, blockquote) { max-width: 75ch; }
 
 /* Import commands are a form; imported pages below keep their reading face. */

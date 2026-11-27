@@ -109,7 +109,8 @@
       if (summary) closeMenus(summary.parentElement);
       // A tool closes the menu; the menu's own "More tools" entry
       // (surface-depth.js) only shows more of it, so the menu stays open.
-      if (target?.closest?.('.map-dock-tool-list button:not([data-depth-more])')) closeMenus(null, true);
+      // The workspace focus's "Other tools" entry does the same.
+      if (target?.closest?.('.map-dock-tool-list button:not([data-depth-more]):not([data-focus-more])')) closeMenus(null, true);
     }
     function onKey(event) {
       // This listener runs in capture. A dialog over Layers gets the key

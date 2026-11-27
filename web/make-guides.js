@@ -93,8 +93,24 @@
         </div></div></li>`).join('');
       surface().dataset.guide = selected;
     }
+    /* The workspace focus (workspace-focus.js) leads with its own guide
+       and opens on it, until the author picks one this session. */
+    let picked = false;
+    function followFocus() {
+      const focus = globalThis.AtlasWorkspaceFocus?.instance;
+      const ids = GUIDES.map(row => row.id);
+      const ordered = focus?.order ? focus.order(ids, 'guides') : ids;
+      const choices = node('choices');
+      for (const id of ordered) {
+        const button = choices?.querySelector?.(`[data-make-guide="${id}"]`);
+        if (button) choices.appendChild(button);
+      }
+      const first = focus?.lead?.('guides')?.[0];
+      if (!picked) selected = ids.includes(first) ? first : 'region';
+    }
     function tabShown(tabId) {
       if (tabId !== 'make') return;
+      followFocus();
       generation += 1; busy = false; world = state.activeWorldId;
       node('notice').textContent = ''; render();
     }
@@ -135,7 +151,7 @@
         ${illustration(guide.id)}<span>${esc(t(guide.title))}</span><small>${esc(t(guide.subtitle))}</small></button>`).join('');
       listen(surface(), 'click', event => {
         const choice = event.target.closest('[data-make-guide]');
-        if (choice && !busy) { selected = choice.dataset.makeGuide; node('notice').textContent = ''; render(); }
+        if (choice && !busy) { selected = choice.dataset.makeGuide; picked = true; node('notice').textContent = ''; render(); }
         const chosen = event.target.closest('[data-make-route]');
         if (chosen && !busy) { route = chosen.dataset.makeRoute; node('notice').textContent = ''; render(); }
         const action = event.target.closest('[data-make-action]');
