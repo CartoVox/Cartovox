@@ -152,6 +152,21 @@
         });
       }
 
+      /* A child workspace opened from a menu or a button in the view it
+         replaces (Working maps from the World map's Tools, the gallery)
+         hid the control that had focus, which leaves a keyboard author on
+         the document. Focus goes to the new view's heading instead. Focus
+         already on nothing (the app starting) is left alone. */
+      function keepFocusInView(target, held) {
+        if (!target || !held || held === doc.body || target.contains(held)) return;
+        const left = held.closest?.('.tab-view');
+        if (!left || left.classList.contains('active')) return;
+        const heading = [...target.querySelectorAll('h1, h2')].find(node => node.getClientRects().length);
+        const place = heading || target;
+        if (!place.hasAttribute('tabindex')) place.setAttribute('tabindex', '-1');
+        place.focus({ preventScroll: true });
+      }
+
       function switchTab(tabId, options = {}) {
         const btn = doc.querySelector(
           `.tab-btn[data-tab="${tabId}"]`);
@@ -177,8 +192,10 @@
         elements.tabs.forEach(button => button.classList.remove('active'));
         elements.tabViews.forEach(view => view.classList.remove('active'));
         const target = doc.getElementById(`tab-${tabId}`);
+        const held = doc.activeElement;
         if (target) target.classList.add('active');
         onTabShown(tabId);
+        keepFocusInView(target, held);
         // Settlement Studio and the GM table both belong to Scenes.
         if (tabId === 'settlement' || tabId === 'tabletop') {
           doc.querySelector(

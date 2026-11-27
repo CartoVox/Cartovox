@@ -85,3 +85,29 @@ def test_a_dialog_opened_from_a_menu_gives_focus_back_to_the_menu(atlas_page):
     expect(canvas).to_be_hidden()
     # The story canvas button is in Book tools, which closed behind it.
     expect(page.locator('#write-book-menu > summary')).to_be_focused()
+
+
+def test_a_tool_that_opens_no_panel_leaves_focus_where_the_author_can_go_on(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    trigger = page.locator('#map-tools-menu > summary')
+
+    def choose(tool):
+        trigger.focus()
+        if not page.evaluate("document.getElementById('map-tools-menu').open"):
+            page.keyboard.press('Enter')
+        page.locator(tool).focus()
+        page.keyboard.press('Enter')
+
+    # A map mode: focus waits on Tools, not on the document.
+    choose('#btn-atlas-rectangle')
+    expect(trigger).to_be_focused()
+    page.keyboard.press('Escape')
+    # Render Studio opens at the far side of the map: its title row takes focus.
+    choose('#btn-open-render')
+    expect(page.locator('#render-studio-summary')).to_be_focused()
+    page.locator('#btn-close-render-studio').click()
+    # Working maps replaces the World map: focus goes to the new view.
+    choose('#btn-saved-child-maps')
+    page.locator('#tab-region-project.active').wait_for(state='visible')
+    page.wait_for_function("document.getElementById('tab-region-project').contains(document.activeElement)")

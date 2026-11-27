@@ -580,6 +580,18 @@
           panel.open = false;
           listen(button, 'click', () => {
             setWorkbenchOpen(panelId, !panel.open);
+            // Render Studio is chosen from the Tools menu, which closes
+            // behind the choice: focus was left on the menu's trigger while
+            // the studio opened at the other side of the map. Its own title
+            // row takes it, as a tool panel's does.
+            if (!panel.open) return;
+            context.setTimeout?.(() => {
+              const held = doc.activeElement;
+              const menu = held?.closest?.('details');
+              const stranded = !held || held === doc.body
+                || (held.matches?.('summary') && menu && !menu.open && !menu.contains(panel));
+              if (panel.open && stranded) panel.querySelector(':scope > summary')?.focus({ preventScroll: true });
+            }, 0);
           });
         }
         return controller;

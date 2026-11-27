@@ -446,7 +446,16 @@
         // Controllers run on the original control first, and the dock closes
         // its own menu. Reconcile on the next frame, after the requested
         // panel or map mode has opened.
-        win.requestAnimationFrame?.(() => syncFromPanels());
+        win.requestAnimationFrame?.(() => {
+          syncFromPanels();
+          // A tool that arms a map mode (an atlas frame's corners, a
+          // hotspot) or toggles a layer opens nothing to take the focus,
+          // and its button is now hidden in the closed menu: focus was
+          // left on the document. The Tools trigger stands where it was.
+          const held = doc.activeElement;
+          const lost = !held || held === doc.body || (toolMenu?.contains(held) && !toolMenu.open);
+          if (lost && toolMenu && !toolMenu.open) toolMenu.querySelector('summary')?.focus({ preventScroll: true });
+        });
       }
 
       function syncFromPanels() {
