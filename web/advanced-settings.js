@@ -129,6 +129,8 @@
       let settingsHelpTimer = null;
       let rebaseTimer = null;
       let loadedComposition = null;
+      // The last measured help and the request it answered (loadSettingsHelp).
+      let lastHelp = null;
 
       /* Undo for the sheet. Each step is a whole copy of the values before an
          edit made here -- a control on the sheet, a group applied by name,
@@ -426,20 +428,28 @@
         const preset = state.settingsPreset || 'balanced';
         const composition = compositionInputs() || {};
         try {
-          const res = await fetch('/api/settings-help', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              preset,
-              values: state.settingsValues || {},
-              brief: composition.brief ?? null,
-              planet_profile: composition.planet_profile ?? null,
-            }),
+          const request = JSON.stringify({
+            preset,
+            values: state.settingsValues || {},
+            brief: composition.brief ?? null,
+            planet_profile: composition.planet_profile ?? null,
           });
-          if (!res.ok) return;
+          // The help is the server's reading of exactly this request, and
+          // every world opened resets the sheet to the same one: each open
+          // asked again for the same 1.5 MB answer.
+          let answer = lastHelp?.request === request ? lastHelp.answer : null;
+          if (!answer) {
+            const res = await fetch('/api/settings-help', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: request,
+            });
+            if (!res.ok) return;
+            answer = await res.json();
+            lastHelp = { request, answer };
+          }
           // The help's sentences come with their messages (world/ui_text.py):
           // said here in the interface language, English when it is English.
-          const answer = await res.json();
           const data = globalThis.AtlasInterfaceLanguage?.sayAll?.(answer) ?? answer;
           const byField = {};
           (data.groups || []).forEach(group => {
