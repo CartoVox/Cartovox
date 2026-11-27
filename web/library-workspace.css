@@ -871,6 +871,9 @@
   #app .collection-tools > .btn { min-height: var(--control-h); }
   #app #collection-status { margin: var(--space-3) 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
   #app #collection-status:empty { display: none; }
+  /* The editions note ended 10 px above the first card's frame, so it read
+     as the card's caption; the shelf of cards starts a step lower. */
+  #app .world-collection > .side-note { margin-bottom: var(--space-4); }
   #app .collection-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); align-items: start; gap: var(--space-5) var(--space-4); }
   #app .collection-grid > p { grid-column: 1 / -1; margin: 0; color: var(--ink-2); font-size: var(--text-sm); }
   #app .collection-card { display: grid; gap: var(--space-2); min-width: 0; width: 100%; max-width: 300px; }
