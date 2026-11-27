@@ -274,6 +274,68 @@ def catalog(code: str) -> Dict[str, str]:
         return _CATALOGS[code]
 
 
+# A translation may choose a word by a number's plural category:
+# "{count|one:szczyt|few:szczyty|many:szczytów|other:szczytu}" (the client's
+# web/interface-language.js reads it with Intl.PluralRules; these are the
+# same CLDR rules for the six interface languages).
+_PLURAL = re.compile(r"\{([A-Za-z][A-Za-z0-9_]*)\|([^{}]*)\}")
+
+
+def _counted(value: Any) -> Optional[float]:
+    """A value as the number it says: 3, "1 234" or "1,234" (grouped), "2,5"."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    number = getattr(value, "number", None)
+    if isinstance(number, (int, float)):
+        return float(number)
+    text = re.sub(r"[\s\u00a0\u2009\u202f]", "", str(value))
+    if re.fullmatch(r"[+-]?\d{1,3}([.,'’]\d{3})+", text):
+        text = re.sub(r"[.,'’]", "", text)
+    try:
+        return float(text.replace(",", "."))
+    except ValueError:
+        return None
+
+
+def plural_category(number: float, code: str) -> str:
+    """The CLDR plural category of ``number`` in interface language ``code``."""
+    whole = float(number).is_integer()
+    i = int(abs(number)) if whole else None
+    lang = language(code)
+    if lang == "pl":
+        if not whole:
+            return "other"
+        if i == 1:
+            return "one"
+        if i % 10 in (2, 3, 4) and i % 100 not in (12, 13, 14):
+            return "few"
+        return "many"
+    if lang in ("fr", "pt"):
+        if int(abs(number)) in (0, 1):
+            return "one"
+        return "many" if whole and i and i % 1000000 == 0 else "other"
+    if lang == "es":
+        if number == 1:
+            return "one"
+        return "many" if whole and i and i % 1000000 == 0 else "other"
+    return "one" if whole and i == 1 else "other"
+
+
+def plural(pattern: str, values: Mapping[str, Any], code: str) -> str:
+    """``pattern`` with each plural choice made for its value's number."""
+    def choose(match: "re.Match[str]") -> str:
+        name, forms = match.group(1), match.group(2)
+        if name not in values:
+            return match.group(0)
+        table = dict(form.split(":", 1) for form in forms.split("|") if ":" in form)
+        number = _counted(values[name])
+        category = plural_category(number, code) if number is not None else "other"
+        return table.get(category, table.get("other", ""))
+    return _PLURAL.sub(choose, pattern) if "|" in pattern else pattern
+
+
 def say(value: Any, code: str) -> str:
     """``value`` in interface language ``code``, as the client's say()
     renders it: a message the catalogue lacks stays English, and author
@@ -293,6 +355,8 @@ def say(value: Any, code: str) -> str:
         if isinstance(item, Text):
             values = {name: said(part) for name, part in item.values.items()}
             pattern = messages_in.get(filed(item.key))
+            if pattern:
+                pattern = plural(pattern, item.values, code)
             if pattern and filed(item.key) != item.key:
                 values = {**values, **_SIGNS}
             pattern = pattern or plain(item.key)

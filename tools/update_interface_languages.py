@@ -21,6 +21,8 @@ LANGUAGES=('en','de','fr','es','pt','pl')
 LEAF=re.compile(r'<(h[1-6]|legend|label|summary|button|span|option|a|small|strong|p)(\s[^>]*|)>([^<>]*)</\1>',re.S)
 ATTR=re.compile(r'\b(aria-label|title|placeholder)="([^"]*)"')
 TOKENS=re.compile(r'\{([A-Za-z][A-Za-z0-9_]*)\}')
+PLURAL=re.compile(r'\{([A-Za-z][A-Za-z0-9_]*)\|([^{}]*)\}')
+CATEGORIES={'zero','one','two','few','many','other'}
 # One English word with two meanings has a message for each, its key ending
 # in the meaning's context: "Plates|tectonic" (web/interface-language.js,
 # world/ui_text.py and docs/localisation-glossary.md).
@@ -64,6 +66,12 @@ def validate_row(row):
     for language,text in zip(LANGUAGES,row):
         if Counter(TOKENS.findall(text))!=expected:
             raise ValueError(f'Placeholder mismatch in {language}: {key!r}')
+        # A plural choice ({count|one:…|few:…|other:…}) names a value of
+        # its key and only CLDR categories (web/interface-language.js).
+        for name,forms in PLURAL.findall(text):
+            if name not in expected or not all(form.split(':',1)[0] in CATEGORIES and ':' in form
+                                               for form in forms.split('|')):
+                raise ValueError(f'Bad plural choice in {language}: {key!r}')
 
 
 def catalogs(source_bytes=None):

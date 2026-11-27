@@ -573,3 +573,40 @@ def test_every_tooltip_written_in_the_page_is_said_in_the_readers_language():
       setTimeout(()=>process.stdout.write(JSON.stringify(tip.attrs['data-tip'])),50);
     """)
     assert result == 'Benannte Ebenen'
+
+
+def test_a_translation_chooses_its_plural_form_by_the_number():
+    # Polish has three forms where English has two ("1 szczyt", "3
+    # szczyty", "5 szczytów"): a translation chooses one by the number's
+    # CLDR category; a grouped or decimal figure is read as its number.
+    result=node("""
+      const ui=require('./web/interface-language.js');
+      const pl=ui.catalog({locale:'pl',messages:{'{count} peaks':'{count} {count|one:szczyt|few:szczyty|many:szczytów|other:szczytu}'}},'pl');
+      process.stdout.write(JSON.stringify([1,3,5,12,22,'1 234','2,5',112].map(count=>ui.message(pl,'{count} peaks',{count}))));
+    """)
+    assert result==['1 szczyt','3 szczyty','5 szczytów','12 szczytów','22 szczyty',
+                    '1 234 szczyty','2,5 szczytu','112 szczytów']
+    # A choice must name a value its key has, and only CLDR categories.
+    for bad in ['{count} {number|one:a|other:b}','{count} {count|singular:a|other:b}','{count} {count|a|b}']:
+        refused=node("""
+          const ui=require('./web/interface-language.js');
+          try{ui.catalog({locale:'pl',messages:{'{count} peaks':%s}},'pl');process.stdout.write('"kept"');}
+          catch(_){process.stdout.write('"refused"');}
+        """ % json.dumps(bad))
+        assert refused=='refused', bad
+        with pytest.raises(ValueError):
+            language_tool().validate_row(['{count} peaks','{count} Gipfel','{count} pics','{count} picos','{count} picos',bad])
+
+
+def test_the_server_chooses_plural_forms_as_the_browser_does():
+    import sys
+    sys.path.insert(0,str(ROOT))
+    from world.ui_text import plural_category
+    numbers=[0,1,2,3,4,5,11,12,14,21,22,25,101,102,112,1000000,1.5]
+    browser=node("""
+      const numbers=%s,out={};
+      for(const code of ['en','de','fr','es','pt','pl']) out[code]=numbers.map(n=>new Intl.PluralRules(code).select(n));
+      process.stdout.write(JSON.stringify(out));
+    """ % json.dumps(numbers))
+    for code,categories in browser.items():
+        assert [plural_category(n,code) for n in numbers]==categories, code

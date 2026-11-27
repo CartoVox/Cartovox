@@ -8,15 +8,45 @@
   const LANGUAGES=Object.freeze(['en','de','fr','es','pt','pl']);
   const normalize=value=>LANGUAGES.includes(value)?value:'en';
   const tokens=value=>[...value.matchAll(/\{([A-Za-z][A-Za-z0-9_]*)\}/g)].map(row=>row[1]).sort().join(',');
+  // A translation may choose a word by a number's plural category, as
+  // Polish needs three forms where English has two: "{count} {count|one:
+  // szczyt|few:szczyty|many:szczytów|other:szczytu}". Each form names a
+  // CLDR category (Intl.PluralRules); `other` is the fallback. The
+  // selector names a value its key has; it is never a token itself.
+  const PLURAL=/\{([A-Za-z][A-Za-z0-9_]*)\|([^{}]*)\}/g;
+  const CATEGORIES=new Set(['zero','one','two','few','many','other']);
+  const LOCALE=Symbol('locale');
+  const selectors=value=>[...value.matchAll(PLURAL)];
+  const chooses=(key,text)=>selectors(text).every(([,name,forms])=>tokens(key).split(',').includes(name)
+    && forms.split('|').every(form=>CATEGORIES.has(form.slice(0,form.indexOf(':')))));
   function catalog(value,language) {
     if(!value || value.locale!==language || !value.messages || typeof value.messages!=='object' || Array.isArray(value.messages)) throw Error('Unsupported interface language catalog');
     const messages=Object.create(null),entries=Object.entries(value.messages);
     if(entries.length>40000) throw Error('Interface language catalog is too large');
     for(const [key,text] of entries) {
-      if(typeof text!=='string' || !key || key.length>2000 || text.length>4000 || /[<>\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text) || tokens(key)!==tokens(text)) throw Error('Invalid interface message');
+      if(typeof text!=='string' || !key || key.length>2000 || text.length>4000 || /[<>\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text) || tokens(key)!==tokens(text) || !chooses(key,text)) throw Error('Invalid interface message');
       messages[key]=text;
     }
+    Object.defineProperty(messages,LOCALE,{value:language});
     return Object.freeze(messages);
+  }
+  // A value as the number it says: 3, "1 234" or "1.234" (grouped), "2,5".
+  function counted(value) {
+    if(typeof value==='number') return value;
+    const text=String(value).replace(/[\s\u00a0\u2009\u202f]/g,'');
+    const whole=/^[+-]?\d{1,3}([.,'’]\d{3})+$/.test(text)?text.replace(/[.,'’]/g,''):text.replace(',','.');
+    return Number(whole);
+  }
+  function plural(text,values,language) {
+    if(!text.includes('|')) return text;
+    return text.replace(PLURAL,(match,name,forms)=>{
+      if(!Object.hasOwn(values,name)) return match;
+      const table=Object.fromEntries(forms.split('|').map(form=>[form.slice(0,form.indexOf(':')),form.slice(form.indexOf(':')+1)]));
+      const number=counted(values[name]);
+      let category='other';
+      try{if(Number.isFinite(number)) category=new Intl.PluralRules(language||'en').select(number);}catch(_){}
+      return table[category] ?? table.other ?? '';
+    });
   }
   // A key may end in its context, "Plates|tectonic": one English word that
   // means two things has a message for each meaning, and the English shown
@@ -34,7 +64,7 @@
   const filed=key=>String(key).replace(/</g,'{lt}').replace(/>/g,'{gt}');
   function message(messages,key,values={}) {
     const id=filed(key),found=Object.hasOwn(messages,id);
-    const text=found?messages[id]:english(key);
+    const text=found?plural(messages[id],values,messages[LOCALE]):english(key);
     const given=found && id!==String(key)?{...values,...SIGNS}:values;
     return text.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g,(match,name)=>Object.hasOwn(given,name)?String(given[name]):match);
   }
