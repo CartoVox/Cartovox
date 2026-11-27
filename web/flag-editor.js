@@ -49,6 +49,13 @@
           <p id="le-flag-status" class="side-note realm-design-status" role="status"></p>
         </div></div>`;
       host.after(group);group.addEventListener('toggle',()=>{if(group.open)load();});
+      // A field reached by Tab under the footer that stays in view is
+      // scrolled clear of it (the desk's scroll-padding, compendium-workspace.css).
+      group.addEventListener('focusin',event=>{
+        const footer=group.querySelector('.realm-design-footer');
+        if(!footer||footer.contains(event.target))return;
+        if(event.target.getBoundingClientRect().bottom>footer.getBoundingClientRect().top)event.target.scrollIntoView({block:'nearest'});
+      });
       node('btn-open-flags')?.addEventListener('click',()=>{
         group.dispatchEvent(new Event('atlas:lore-section-request', {bubbles:true}));
         node('lore-editor').open=true;
