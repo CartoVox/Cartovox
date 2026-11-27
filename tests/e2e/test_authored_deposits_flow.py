@@ -94,10 +94,8 @@ def test_sculpt_minerals_rebuild_reload_inspect_and_export(atlas_page):
     authored = [row for row in result['deposits'] if row.get('origin') == 'authored']
     assert {row['mineral'] for row in authored} == {'amethyst', 'tin', 'silver'}
     assert all(row['lat'] == where['lat'] and row['lon'] == where['lon'] for row in authored)
-    menu = page.locator('#map-view-menu')
-    if not menu.evaluate('el=>el.open'):
-        menu.locator(':scope > summary').click()
-    page.locator('#btn-deposits').click()
+    # Tools › Inspect, beside Landmarks, since the UI audit (2.3).
+    atlas_page.open_world_tool('#btn-deposits')
     page.locator('#deposits-search').fill('Crown workings amethyst')
     page.locator('#deposits-results .deposits-result').first.click()
     expect(page.locator('#deposit-card')).to_contain_text('Author placed')

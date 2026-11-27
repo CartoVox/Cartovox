@@ -45,10 +45,8 @@ def test_edit_move_remove_restore_undo_and_add(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
     world = atlas_page.server.data_root / "worlds/world_professionalization"
-    view = page.locator("#map-view-menu")
-    if view.get_attribute("open") is None:
-        page.locator("#map-view-menu > summary").click()
-    page.locator("#map-view-menu #world-view-aids #btn-deposits").click()
+    # Tools › Inspect, beside Landmarks, since the UI audit (2.3).
+    atlas_page.open_world_tool("#btn-deposits")
     expect(page.locator("#deposits-summary")).to_contain_text("Showing", timeout=20_000)
     pins = page.locator("#deposit-map-overlay .deposit-pin")
     expect(pins.first).to_be_attached()
@@ -180,10 +178,11 @@ def _deposits_shown(page):
     add = page.locator('[data-deposit-edit="add"]')
     if add.is_visible():
         return
-    view = page.locator("#map-view-menu")
-    if view.get_attribute("open") is None:
-        page.locator("#map-view-menu > summary").click()
-    page.locator("#map-view-menu #world-view-aids #btn-deposits").click()
+    # Tools › Inspect, beside Landmarks, since the UI audit (2.3).
+    button = page.locator("#btn-deposits")
+    if not button.is_visible():
+        page.locator("#map-tools-menu > summary").click()
+    button.click()
     expect(add).to_be_visible()
 
 
@@ -226,10 +225,8 @@ def test_add_and_move_on_a_continent_its_sheet_and_a_region(atlas_page):
         page.get_by_role("button", name=f"Open {WORLD_NAME}", exact=True).click()
         page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
         atlas_page.wait_for_map_ready()
-        view = page.locator("#map-view-menu")
-        if view.get_attribute("open") is None:
-            page.locator("#map-view-menu > summary").click()
-        page.locator("#map-view-menu #world-view-aids #btn-deposits").click()
+        # Tools › Inspect, beside Landmarks, since the UI audit (2.3).
+        atlas_page.open_world_tool("#btn-deposits")
         expect(page.locator("#deposits-summary")).to_contain_text("Showing", timeout=60_000)
 
         # On the continent's own (equal-area) frame: the spot clicked.
