@@ -1548,6 +1548,26 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
         # Where the books still use a name the world has changed (impact.py).
         from .impact import review
         result = {"impact": review(world_dir)}
+    elif action == "rename_review":
+        # Every occurrence of every changed name, in every book (rename_batch.py).
+        from . import rename_batch
+        result = {"review": rename_batch.review(world_dir)}
+    elif action == "rename_apply":
+        from . import rename_batch
+        result = {"renamed": rename_batch.apply(world_dir, command.get("accept"), command.get("versions"))}
+    elif action == "rename_undo":
+        from . import rename_batch
+        result = {"undone": rename_batch.undo(world_dir)}
+    elif action == "figures_review":
+        # Embedded maps older than the world, drawn again from their recipes (figure_refresh.py).
+        from . import figure_refresh
+        result = {"figures": figure_refresh.review(world_dir)}
+    elif action == "figures_refresh":
+        from . import figure_refresh
+        result = {"refreshed": figure_refresh.refresh(world_dir, command.get("paths"))}
+    elif action == "figures_undo":
+        from . import figure_refresh
+        result = {"undone": figure_refresh.undo_refresh(world_dir)}
     else:
         raise ManuscriptError("Unknown manuscript action")
     if checks_inputs is not None and action in ('accept_finding', 'restore_finding'):

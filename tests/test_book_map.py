@@ -76,7 +76,11 @@ def test_a_figure_is_saved_for_the_chapter(world):
     assert saved["path"] == "renders/manuscript/figures/book-map-a5-single.png"
     assert saved["caption"] == "Map of The Long Road"
     after = {p for p in Path(world).rglob("*") if p.is_file()}
-    assert {str(p.relative_to(world)) for p in after - before} == {saved["path"]}
+    # Beside the picture, only how it was made (world/manuscript/figure_refresh.py);
+    # the display cache is the render's own.
+    assert {str(p.relative_to(world)) for p in after - before
+            if not str(p.relative_to(world)).startswith(".render-cache")} == {
+        saved["path"], "renders/manuscript/figure_recipes.json"}
 
 
 def test_the_window_holds_the_land_at_the_maps_shape(world):

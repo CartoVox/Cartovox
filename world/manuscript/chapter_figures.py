@@ -299,10 +299,11 @@ def weather_figure(world_dir: str, book: Any, chapter: Any) -> Dict[str, Any]:
 
 
 def chapter_figure(world_dir: str, kind: Any, book: Any, chapter: Any) -> Dict[str, Any]:
-    if kind == "journey":
-        return journey_figure(world_dir, book, chapter)
-    if kind == "calendar":
-        return calendar_figure(world_dir, book, chapter)
-    if kind == "weather":
-        return weather_figure(world_dir, book, chapter)
-    raise ManuscriptError("Choose a journey, calendar or weather figure")
+    makers = {"journey": journey_figure, "calendar": calendar_figure, "weather": weather_figure}
+    if kind not in makers:
+        raise ManuscriptError("Choose a journey, calendar or weather figure")
+    figure = makers[kind](world_dir, book, chapter)
+    # How it was made, so it can be drawn again when the world changes.
+    from .figure_refresh import remember
+    remember(world_dir, figure["path"], {"kind": kind, "book": str(book or ""), "chapter": str(chapter or "")})
+    return figure

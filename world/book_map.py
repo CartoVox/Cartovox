@@ -749,6 +749,9 @@ def save_figure(world_dir: str, request: Mapping[str, Any], language: str = "en"
         handle.write(body)
     replace_file(temporary, target)
     caption = say(Text("Map of {world}", world=_world_title(world_dir, request)), language)
+    from .manuscript.figure_refresh import remember
+    remember(world_dir, f"{FIGURES_DIR.replace(os.sep, '/')}/{name}",
+             {"kind": "book_map", "request": dict(request), "language": language})
     return {"path": f"{FIGURES_DIR.replace(os.sep, '/')}/{name}", "caption": caption,
             "trim": TRIMS[request["trim"]][2], "dpi": request["dpi"]}
 

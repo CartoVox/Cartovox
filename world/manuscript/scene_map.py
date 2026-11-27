@@ -16,8 +16,13 @@ SHEETS = ("01_relief.png", "00_relief.png", "02_biomes.png")
 MIN_KM, MAX_KM, DEFAULT_KM = 50, 4000, 400
 
 
-def scene_map(world_dir: str, location: Any, km: Any = DEFAULT_KM, sheet: Any = "") -> Dict[str, Any]:
-    """Crop the world's relief sheet around a gazetteer entry."""
+def scene_map(world_dir: str, location: Any, km: Any = DEFAULT_KM, sheet: Any = "", *,
+              file_name: str = "") -> Dict[str, Any]:
+    """Crop the world's relief sheet around a gazetteer entry.
+
+    ``file_name`` draws it again into a file it was saved under before
+    (world/manuscript/figure_refresh.py), so a place renamed since keeps
+    the path its chapters embed."""
     from PIL import Image, ImageDraw
     entry_id = str(location or "").strip()
     index = gz.build_gazetteer_index(world_dir)
@@ -71,12 +76,14 @@ def scene_map(world_dir: str, location: Any, km: Any = DEFAULT_KM, sheet: Any = 
         folder = os.path.join(root, FIGURES_DIR)
         os.makedirs(folder, exist_ok=True)
         slug = re.sub(r"[^A-Za-z0-9]+", "-", entry["name"]).strip("-").lower() or "place"
-        file_name = f"{slug}-{int(span)}km.png"
+        file_name = file_name or f"{slug}-{int(span)}km.png"
         target = os.path.realpath(os.path.join(folder, file_name))
         if not _inside(root, target):
             raise ManuscriptError("Figure path is outside the world")
         crop.save(target)
         size = list(crop.size)
     path = f"{FIGURES_DIR.replace(os.sep, '/')}/{file_name}"
+    from .figure_refresh import remember
+    remember(world_dir, path, {"kind": "scene", "location": entry["id"], "km": int(span), "sheet": name})
     return {"path": path, "caption": f"{entry['name']} and {int(span)} km around it",
             "entry": {"id": entry["id"], "name": entry["name"]}, "km": int(span), "size": size}
