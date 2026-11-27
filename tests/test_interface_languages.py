@@ -639,3 +639,13 @@ def test_dates_are_written_in_the_interface_language():
                for number,line in enumerate(path.read_text(encoding='utf-8').splitlines(),1)
                if device.search(line) and '??' not in line]
     assert not offenders, 'Dates written in the device locale: '+', '.join(offenders)
+
+
+def test_polish_counts_in_the_shipped_catalogue():
+    result = node("""
+      const ui = require('./web/interface-language.js');
+      const pl = ui.catalog(require('./web/locales/pl.json'), 'pl');
+      process.stdout.write(JSON.stringify([1, 2, 12, 22, 2.5].map(
+        count => ui.message(pl, '{count} cards', {count}))));
+    """)
+    assert result == ['1 karta', '2 karty', '12 kart', '22 karty', '2.5 karty']
