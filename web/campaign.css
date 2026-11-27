@@ -344,7 +344,9 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 .campaign-war-frame { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
 .campaign-war-day, .campaign-war-strength { display: grid; gap: var(--space-1); flex: 0 1 96px; min-width: 0; font-size: var(--text-xs); color: var(--ink-3); }
 .campaign-war-strength { flex-basis: 130px; }
-.campaign-war-frame-place { display: grid; flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+/* A 100 px start leaves Move and its × on the place's line in the editor's
+   ~300 px column; from 140 px the × dropped to a line of its own. */
+.campaign-war-frame-place { display: grid; flex: 1 1 100px; min-width: 0; overflow-wrap: anywhere; }
 .campaign-war-frame-place small, .campaign-war-check small { display: block; font-size: var(--text-xs); color: var(--ink-3); overflow-wrap: anywhere; }
 .campaign-war-frame-place small.is-late { color: var(--warning); }
 .campaign-war-shape-title { flex: 1 1 100%; overflow-wrap: anywhere; }
