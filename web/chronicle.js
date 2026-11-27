@@ -685,7 +685,9 @@ function chronicleEventGeometry(event, historical = false, change = '', labelled
       .filter(Boolean).join(' — ');
     return annotations.pointMarkup(lon, lat, {
       className: classes, colourVar: annotations.COLOUR_VARIABLES.event, colour: event.colour,
-      radius: 7, labelOffset: 11, label: labelled ? shownTitle(event) : '', badge: number ?? '',
+      // A shared spot's "1·2" needs a wider dot than one number does.
+      radius: 7 + Math.max(0, String(number ?? '').length - 2) * 2.5,
+      labelOffset: 11, label: labelled ? shownTitle(event) : '', badge: number ?? '',
       title: said, attributes: event.id ? {'data-chronicle-marker': event.id} : {},
     });
   }
@@ -711,6 +713,29 @@ function chronicleMarkerNumbers(rows = visibleChronicleEvents()) {
     if (!numbers.has(row.event.id)) numbers.set(row.event.id, numbers.size + 1);
   }
   return numbers;
+}
+
+/* Events placed on the same spot (a hearth founded, then a road opened
+   from it) draw one dot over another, and only the top number showed: the
+   Read list's event 1 had no dot to find. Each dot at a shared spot carries
+   every number there, "1·2", so the list's numbers can all be found. */
+function chronicleSharedBadges(rows, numbers) {
+  const at = new Map();
+  for (const row of rows) {
+    const number = numbers.get(row.event.id);
+    const [lon, lat] = row.event.geometry?.coordinates || [];
+    if (!number || !Number.isFinite(Number(lon)) || !Number.isFinite(Number(lat))) continue;
+    const spot = `${Number(lon).toFixed(2)},${Number(lat).toFixed(2)}`;
+    if (!at.has(spot)) at.set(spot, []);
+    at.get(spot).push(row.event.id);
+  }
+  const badges = new Map(numbers);
+  for (const ids of at.values()) {
+    if (ids.length < 2) continue;
+    const shared = ids.map(id => numbers.get(id)).sort((a, b) => a - b).join('·');
+    for (const id of ids) badges.set(id, shared);
+  }
+  return badges;
 }
 
 /* The selected event's whole title, and a short title on one line where
@@ -868,11 +893,12 @@ function renderChronicleMap() {
   // The run's political map replaces the realms-growing shading: both are
   // the realms in a year, and the run's is what happened.
   const numbers = chronicleMarkerNumbers(events);
+  const badges = chronicleSharedBadges(events, numbers);
   // The labels go under the marks: a label never covers a dot, and a
   // leader line from a label to its dot passes under the dots between.
   el.overlay.innerHTML = (political || growthMarkup()) + chronicleLabels(events, el.overlay, numbers)
     + events.map(row => chronicleEventGeometry(row.event, row.historical, row.change, false,
-      numbers.get(row.event.id))).join('') + chronicleDraftMarkup();
+      badges.get(row.event.id))).join('') + chronicleDraftMarkup();
   el.overlay.classList?.toggle('is-history', Boolean(political));
   renderGrowthNote();
 }
