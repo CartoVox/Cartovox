@@ -610,11 +610,16 @@ let renderStudioDomain;
       : said('From {count} worlds: {names}', {count: names.length, names: names.join(', ')})
         + (independent ? ' · ' + said('and independent scenes') : '');
   }
+  // Said again when the language arrives: the list is often read first.
+  function sayFilter() {
+    node('scene-filter').querySelector('span').textContent = t(scope.get('article_id') ? 'Showing scenes linked to this Compendium article.'
+      : scope.get('feature_id') ? 'Showing scenes linked to this place.' : scope.get('region_id') ? 'Showing scenes linked to this working map.' : 'Showing scenes linked to this world.');
+  }
+  addEventListener('atlas:interface-language-changed', sayFilter);
   async function refresh() {
     const data = await json(`/api/scenes?world_id=${encodeURIComponent(scope.get('world_id') || '')}&region_id=${encodeURIComponent(scope.get('region_id') || '')}&feature_id=${encodeURIComponent(scope.get('feature_id') || '')}&article_id=${encodeURIComponent(scope.get('article_id') || '')}`);
     node('scene-filter').hidden = !scope.get('world_id');
-    node('scene-filter').querySelector('span').textContent = t(scope.get('article_id') ? 'Showing scenes linked to this Compendium article.'
-      : scope.get('feature_id') ? 'Showing scenes linked to this place.' : scope.get('region_id') ? 'Showing scenes linked to this working map.' : 'Showing scenes linked to this world.');
+    sayFilter();
     arrange(data.scenes.length);
     showScope(data.scenes);
     const recent = (a, b) => (b.modified_at || b.created_at || 0) - (a.modified_at || a.created_at || 0);
@@ -881,7 +886,14 @@ let renderStudioDomain;
       chooseCanvas(values[(at + step + values.length) % values.length], true);
     });
     node('scene-canvas').addEventListener('change', renderCanvasTemplates);
-    addEventListener('atlas:interface-language-changed', renderCanvasTemplates);
+    // The size line and the suggested name are words of the page, said
+    // again in the reader's language; a name the author typed is kept.
+    let suggestedName = node('scene-name').value;
+    addEventListener('atlas:interface-language-changed', () => {
+      renderCanvasTemplates();
+      showSceneGrid();
+      if (node('scene-name').value === suggestedName) node('scene-name').value = suggestedName = said('My scene');
+    });
     for (const id of ['scene-width', 'scene-unit', 'scene-cell']) node(id).addEventListener('input', showSceneGrid);
     // A unit change keeps the scene's size: 200 ft becomes 61 m, on 1.5 m cells.
     let lastUnit = node('scene-unit').value;

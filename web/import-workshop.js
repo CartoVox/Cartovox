@@ -409,7 +409,7 @@
               <input type="number" min="1" step="1" value="${Number(region?.width) || 50}" data-import-region="width"></label>
             <label class="composer-field"><span data-i18n="Height">Height</span>
               <input type="number" min="1" step="1" value="${Number(region?.height) || 50}" data-import-region="height"></label>
-            <label class="composer-field"><span data-i18n="Unit">Unit</span>
+            <label class="composer-field"><span data-i18n="Unit|measure">Unit</span>
               <select data-import-region="unit">
                 <option value="mi" ${region?.unit === 'km' ? '' : 'selected'} data-i18n="miles">miles</option>
                 <option value="km" ${region?.unit === 'km' ? 'selected' : ''} data-i18n="km">km</option>
