@@ -5329,3 +5329,13 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
     outline-offset: var(--focus-offset);
   }
 }
+
+@layer overrides {
+  :is(#app, body > dialog, body) :is(textarea, select,
+      input:not([type]), input:is([type=text], [type=search], [type=number], [type=email],
+      [type=url], [type=tel], [type=password], [type=date], [type=time],
+      [type=datetime-local], [type=month], [type=week])):focus-visible {
+    outline: var(--focus-width) solid var(--focus-ring);
+    outline-offset: var(--focus-offset);
+  }
+}

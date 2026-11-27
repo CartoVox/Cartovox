@@ -292,3 +292,28 @@ def test_configurable_search_and_variations_reach_a_real_saved_world(atlas_page,
     assert page.locator('#candidate-dimension-mountains-strength').input_value()=='0.5'
     assert page.locator('#candidate-variation-amount-mode').input_value()=='relative'
     assert page.locator('#candidate-variation-relative-percent').input_value()=='10'
+
+
+def test_author_fields_keep_the_keyboard_ring_in_both_themes(atlas_page):
+    page = _describe(atlas_page)
+
+    def ring(selector):
+        field = page.locator(selector)
+        field.scroll_into_view_if_needed()
+        bounds = field.bounding_box()
+        field.focus()
+        page.keyboard.press("Shift+Tab")
+        page.keyboard.press("Tab")
+        assert field.evaluate("""el => el === document.activeElement
+          && getComputedStyle(el).outlineStyle === 'solid'
+          && parseFloat(getComputedStyle(el).outlineWidth) >= 2"""), selector
+        after = field.bounding_box()
+        assert (bounds["width"], bounds["height"]) == (after["width"], after["height"])
+
+    for theme in ("dark", "light"):
+        atlas_page.set_theme(theme)
+        page.locator('#brief-tab-story').click()
+        ring('#brief-thesis')
+        page.locator('#brief-tab-limits').click()
+        ring('#brief-limit-metric')
+        ring('#brief-limit-min')
