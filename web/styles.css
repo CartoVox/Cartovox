@@ -13095,7 +13095,17 @@ body.flat-sculpt-placing #app #map-viewport { cursor: crosshair; }
 .series-anchor-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
 .series-anchor-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-sm); }
 .series-crosslink-body { margin-top: var(--space-2); white-space: pre-wrap; font-size: var(--text-sm); line-height: 1.5; }
-.tok-dialog { max-width: 960px; width: min(94vw, 960px); }
+.tok-dialog {
+  width: min(1040px, 94vw); max-height: 90vh; padding: 0;
+  border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  background: var(--bg-panel); color: var(--ink);
+}
+.tok-dialog[open] { display: flex; flex-direction: column; }
+.tok-dialog .modal-body { flex: 1 1 auto; min-height: 0; }
+/* Each field is a caption over its control, as in the other studios. */
+.tok-controls label:not(.tok-check), .tok-print-row label { display: grid; gap: var(--space-1); font-size: var(--text-sm); min-width: 0; }
+.tok-controls input:not([type="checkbox"]), .tok-controls select, .tok-print-row input, .tok-print-row select { width: 100%; min-width: 0; }
+.tok-controls input[type="color"] { height: 32px; padding: 2px; }
 .tok-body { display: grid; grid-template-columns: 180px minmax(0, 1fr) 240px; gap: var(--space-4); align-items: start; }
 .tok-sidebar, .tok-controls, .tok-preview-col { display: grid; gap: var(--space-3); min-width: 0; }
 .tok-saved-list { display: grid; gap: var(--space-2); max-height: 360px; overflow: auto; }
@@ -13103,7 +13113,7 @@ body.flat-sculpt-placing #app #map-viewport { cursor: crosshair; }
 .tok-chip.is-active { border-color: var(--accent-line); background: var(--state-selected-tint); }
 .tok-chip img { border-radius: 50%; flex: none; }
 .tok-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--space-2); align-items: end; }
-.tok-check { display: inline-flex; align-items: center; gap: var(--space-2); }
+.tok-check { display: inline-flex; align-items: center; gap: var(--space-2); align-self: end; min-height: 32px; font-size: var(--text-sm); }
 .tok-stage { display: grid; place-items: center; padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--desk); }
 .tok-preview-img { width: 200px; height: 200px; object-fit: contain; }
 .tok-print-row { display: grid; grid-template-columns: 1fr 90px; gap: var(--space-2); }

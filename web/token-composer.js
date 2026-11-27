@@ -133,7 +133,9 @@
     else if (kind === 'creature') rows = (composer.data.creatures || []).map(c => ({ value: c.name, label: c.name }));
     else if (kind === 'realm') rows = (composer.data.realms || []).map(r => ({ value: r.name, label: r.name }));
     fillSelect(keySel, rows, 'Choose a subject');
-    keySel.hidden = kind === 'custom' || !rows.length;
+    // The caption goes with its list: a custom token has no entry to bind.
+    const holder = keySel.closest('label') || keySel;
+    holder.hidden = kind === 'custom' || !rows.length;
   }
 
   function updatePreview() {
@@ -413,6 +415,15 @@
         if (el('tok-subject-key')) el('tok-subject-key').value = val;
         if (el('tok-name') && (!el('tok-name').value || el('tok-name').value === t('New token'))) {
           el('tok-name').value = val;
+        }
+        /* A fresh token picks up its subject: a realm shows its arms, and
+           the seal's initials become the subject's own instead of "CV". */
+        const kind = el('tok-subject-kind')?.value;
+        if (kind === 'realm' && el('tok-content')?.value === 'monogram') el('tok-content').value = 'realm_arms';
+        const seal = el('tok-monogram');
+        if (seal && (!seal.value || seal.value === 'CV')) {
+          const words = val.split(/\s+/).filter(word => /^\p{Lu}/u.test(word));
+          seal.value = (words.length ? words : [val]).slice(0, 2).map(word => [...word][0]).join('').toUpperCase();
         }
       }
       schedulePreview();
