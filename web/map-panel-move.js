@@ -280,7 +280,8 @@
       panels.set(key, entry);
       const saved = places[key] || {};
       setFolded(entry, Boolean(saved.folded), false);
-      place(entry, { x: saved.x || 0, y: saved.y || 0 });
+      if (options.place === false) entry.wanted = { x: Number(saved.x) || 0, y: Number(saved.y) || 0 };
+      else place(entry, { x: saved.x || 0, y: saved.y || 0 });
       head.addEventListener('pointerdown', event => onPointerDown(entry, event));
       head.addEventListener('pointermove', onPointerMove);
       head.addEventListener('pointerup', onPointerUp);
@@ -345,8 +346,12 @@
     const host = doc.getElementById('map-viewport');
     for (const panel of host?.querySelectorAll(':scope > .world-tool-drawer') || []) {
       const head = panel.querySelector(':scope > .cell-inspector-head, :scope > .explorer-panel-head');
-      if (head) shared.attach(panel, { head });
+      // Placed together once all are attached: placed as each was, every
+      // panel's handle written in laid the page out again for the next
+      // one's box (seventeen layouts as the World workspace loaded).
+      if (head) shared.attach(panel, { head, place: false });
     }
+    shared.sync();
     return shared;
   }
 

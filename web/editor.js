@@ -686,7 +686,7 @@ class MapEditor {
       if (button) this.removeDrawnRealm(button.dataset.removeRealm);
     });
     // Overlays drawn in degrees follow a turned sheet (overlay-projection.js).
-    this.listen(document, 'cartovox:map-turned', () => this.syncPreviewOverlay());
+    this.listen(document, 'cartovox:map-turned', () => this.placePreviewOverlay());
     // A zoom or pan that comes to rest sharpens the live terrain for where
     // the map now is (app-world-maps.js scheduleAutoMapDetail).
     this.listen(document.getElementById('btn-sculpt-refine-here'), 'click', () => this.refineChildMapHere());
@@ -8805,7 +8805,29 @@ class MapEditor {
         + '<circle class="feature-selection-core" r="3"></circle>') + '</g>';
   }
 
+  /* The overlays placed at once while the Sculptor is open, where they
+     must follow a gesture; closed, at the next frame, once however often
+     they are asked for. A world's opening asked eleven times in one task,
+     each a layout of the whole page forced between other writes. */
+  placePreviewOverlay() {
+    if (this.currentWorldId && document.getElementById('editor-toolbar')?.open) {
+      this.syncPreviewOverlay();
+      return;
+    }
+    if (this._placeOverlayFrame) return;
+    this._placeOverlayFrame = this.nextFrame(() => {
+      this._placeOverlayFrame = 0;
+      this.syncPreviewOverlay();
+    });
+  }
+
   syncPreviewOverlay() {
+    if (this._placeOverlayFrame) {
+      // Placed now: the frame asked for would place them again.
+      window.cancelAnimationFrame(this._placeOverlayFrame);
+      this._frames?.delete(this._placeOverlayFrame);
+      this._placeOverlayFrame = 0;
+    }
     const svg = document.getElementById('sculpt-map-overlay');
     const delta = document.getElementById('sculpt-delta-overlay');
     const result = document.getElementById('sculpt-result-overlay');
@@ -9115,7 +9137,7 @@ class MapEditor {
     }
     // The settlement and feature overlays are held in degrees and re-warped
     // for the new lens by syncPreviewOverlay; nothing about them is lost.
-    this.syncPreviewOverlay();
+    this.placePreviewOverlay();
     this.scheduleCumulativePreview(0);
   }
 
@@ -9248,7 +9270,7 @@ class MapEditor {
 
   renderPreviewOverlays() {
     this.renderPendingList();
-    this.syncPreviewOverlay();
+    this.placePreviewOverlay();
     this.renderPreviewSummary();
     this.updateWorkflow();
   }

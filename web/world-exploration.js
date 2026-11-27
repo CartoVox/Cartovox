@@ -288,7 +288,6 @@
     function refreshLoreOverlayVisibility() {
       const view = currentMapView();
       if (renderedMapView !== view?.id && state.loreMapData) { renderLoreOverlay(); return; }
-      syncLoreOverlay();
       const canPlace = Boolean(
         view && view.layout === 'world-map' && view.inspectable !== false);
       const hotspots = (state.loreMapData?.features || []).some(row => row.category === 'hotspots')
@@ -315,7 +314,11 @@
             t('Choose an inspectable whole-world map to place these coordinates.');
         }
       }
-      declutterProvinceNames();
+      // Placed (and its names decluttered) once, last, and only when shown:
+      // a hidden overlay is placed afresh here when it next shows, and
+      // placing it before and decluttering it after laid the whole page out
+      // twice a call as a world opened.
+      if (visible) syncLoreOverlay();
     }
 
     /* One cartographic hierarchy for every name on the overlay, culled by
@@ -899,7 +902,8 @@
           ${draft.map(([lon, lat]) => `<g class="lore-draft-point" data-lat="${Number(lat)}" data-lon="${Number(lon)}"><circle class="lore-marker-body" r="4"></circle></g>`).join('')}
         </g>` : '';
       svg.innerHTML = tintMarkup + areaFills + routeMarkup + areaMarkup + markerMarkup + draftMarkup;
-      syncLoreOverlay();
+      // Placed by refreshLoreOverlayVisibility below, once it is shown;
+      // placed here as well, it was laid out twice for every drawing.
       syncOwnMap(visible, visibleRoutes, colour);
       // The server's note explains the overlay; the panel keeps the line
       // for the one state worth saying (a map it cannot place on).
@@ -1034,6 +1038,8 @@
       const svg = elements.loreMapOverlay;
       const image = elements.activeMapImg;
       if (!svg || !image) return;
+      // Hidden, it is placed when refreshLoreOverlayVisibility shows it.
+      if (svg.classList?.contains('hidden')) return;
       const plate = mapGeometry.geoRectInLayout?.(
         image, currentGeoFrame());
       if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
@@ -1131,6 +1137,7 @@
 
     function syncLetteringZoom() {
       if (!elements.loreMapOverlay) return;
+      if (elements.loreMapOverlay.classList?.contains('hidden')) return;
       const image = elements.activeMapImg;
       const plate = image && mapGeometry.geoRectInLayout?.(image, currentGeoFrame());
       if (plate && plate.width > 0 && plate.height > 0) fitLoreOverlay(plate);

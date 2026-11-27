@@ -384,9 +384,11 @@
           return;
         }
         const dot = marker();
-        const rect = plate();
+        // The plate's box last: read for a closed lab, it laid the whole
+        // page out as a world opened.
+        const rect = dot && lab.place && kindSpec().place && isOpen() ? plate() : null;
         const lens = win.AtlasMapProjection;
-        if (!dot || !rect || !lab.place || !kindSpec().place || !isOpen()) {
+        if (!rect) {
           dot?.classList.add('hidden');
           return;
         }

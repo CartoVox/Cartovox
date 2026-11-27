@@ -694,6 +694,7 @@
       function handleMapMoved() {
         const image = elements.activeMapImg;
         if (!image || (!state.mapMeasureEnabled && !measurements().length)) return;
+        if (elements.measureMapOverlay?.classList?.contains('hidden')) return;
         const plate = geometry.geoRectInLayout?.(image, currentGeoFrame());
         if (plate && plate.width > 0 && plate.height > 0) fitOverlay(plate);
       }
@@ -702,6 +703,10 @@
         const svg = elements.measureMapOverlay;
         const image = elements.activeMapImg;
         if (!svg || !image) return;
+        // Hidden while the tool is off (refreshVisibility), which draws it
+        // afresh when it shows it: reading the plate's box for a hidden
+        // layer laid the whole page out five times as a world opened.
+        if (svg.classList?.contains('hidden')) return;
         const plate = geometry.geoRectInLayout?.(image, currentGeoFrame());
         if (!plate || !(plate.width > 0) || !(plate.height > 0)) return;
         fitOverlay(plate);

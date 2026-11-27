@@ -36,7 +36,11 @@
           syncMapMeasurementOverlay: actions.syncMapMeasurementOverlay,
           renderPoliticalLayers: () => services.politicalLayersDomain?.render?.(),
           syncEditorOverlay: () => {
-            const synced = window.mapEditor?.syncPreviewOverlay();
+            // Placed at the next frame while the Sculptor is closed
+            // (editor.js placePreviewOverlay).
+            const editor = window.mapEditor;
+            const synced = editor?.placePreviewOverlay
+              ? editor.placePreviewOverlay() : editor?.syncPreviewOverlay();
             services.nationsPanel?.sync?.();
             services.regionsPanel?.sync?.();
             return synced;

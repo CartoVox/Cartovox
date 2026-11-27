@@ -131,9 +131,13 @@
     }
 
     function preview() {
-      const r = layout();
       const marks = current?.document?.marks || [];
-      canvas.hidden = !r?.width || !show.checked || (!drawing && !marks.length && toolbar.hidden);
+      // The plate's box only when the layer can show: a world opens with
+      // every layer empty and asked for it (a forced layout of the whole
+      // page) once a layer for nothing.
+      const shown = show.checked && (drawing || marks.length || !toolbar.hidden);
+      const r = shown ? layout() : null;
+      canvas.hidden = !shown || !r?.width;
       canvas.classList.toggle('is-drawing', !toolbar.hidden && show.checked
         && Boolean(current?.document && !current.busy && !current.stale));
       if (canvas.hidden) return;
