@@ -415,7 +415,7 @@
       for (const panel of [viewMenu?.querySelector('.map-dock-popover'), toolList, exportMenu()]) {
         if (panel && !popovers().some(([open]) => open === panel)) clearPlacement(panel);
       }
-      if (!active) return;
+      if (!active || !popovers().length) return;
       if (!floating()) {
         for (const [panel] of popovers()) clearPlacement(panel);
         const rail = el('world-task-rail')?.getBoundingClientRect();
@@ -472,8 +472,8 @@
       if (!active) return;
       const strip = host.querySelector('.map-timeline');
       if (strip && strip !== timeline) { timeline = strip; observer?.observe(strip); }
-      host.style.setProperty('--map-timeline-clearance', `${Math.ceil(timeline?.getBoundingClientRect().height || 0) + 24}px`);
       const compact = host.clientWidth < 800;
+      const timelineHeight = Math.ceil(timeline?.getBoundingClientRect().height || 0);
       // The map-first World shell owns task placement after initialization.
       // Do not pull Measure back into the legacy Tools menu on every resize;
       // that made a visible control jump between surfaces as the drawer or
@@ -490,12 +490,14 @@
       if (float && !dock.hidden) {
         box = frame();
         const room = box.stackedReadout ? READOUT_FOOTPRINT : Math.max(220, Math.floor(box.home - GAP));
-        hud.style.setProperty('--map-readout-room', `${room}px`);
-        hud.style.setProperty('--map-readout-bottom-gap', box.stackedReadout
-          ? `${box.height + box.rise + GAP}px` : '0px');
-        // The room above changes the stack's wrapping. Measure its final
-        // bounds before choosing the home position and workbench clearance.
-        box = frame();
+        const bottomGap = box.stackedReadout ? `${box.height + box.rise + GAP}px` : '0px';
+        if (hud.style.getPropertyValue('--map-readout-room') !== `${room}px`
+            || hud.style.getPropertyValue('--map-readout-bottom-gap') !== bottomGap) {
+          hud.style.setProperty('--map-readout-room', `${room}px`);
+          hud.style.setProperty('--map-readout-bottom-gap', bottomGap);
+          // Only a change to wrapping can invalidate the first measurement.
+          box = frame();
+        }
         if (!drag) apply(position(box));
       } else {
         dock.style.removeProperty('left');
@@ -511,20 +513,27 @@
           hud.style.removeProperty('--map-readout-room');
         }
       }
-      if (box) {
-        const bar = dock.getBoundingClientRect();
-        dock.dataset.opens = bar.top + bar.height / 2 < box.hostBox.top + box.hostBox.height / 2 ? 'down' : 'up';
-      } else {
-        delete dock.dataset.opens;
-      }
+      const dockBox = dock.getBoundingClientRect();
+      const opens = box && (dockBox.top + dockBox.height / 2 < box.hostBox.top + box.hostBox.height / 2 ? 'down' : 'up');
       // Right-edge tools clear only the stable command bar. The World card
       // also clears the variable reading stack. Keeping those measurements
       // separate prevents a class legend from resizing the map library.
       const layout = host.closest('.studio-layout');
       if (layout) {
-        const hostBox = host.getBoundingClientRect();
-        const dockBox = dock.getBoundingClientRect();
-        const hudBox = hud.getBoundingClientRect();
+        const hostBox = box?.hostBox || host.getBoundingClientRect();
+        const hudBox = box?.hudBox || hud.getBoundingClientRect();
+        const planet = el('world-planet')?.getBoundingClientRect();
+        const obstacles = planet?.width ? [readout, corner].map(part => part?.getBoundingClientRect()) : [];
+        const strip = el('untried-tools')?.getBoundingClientRect();
+        const row = resolution?.getBoundingClientRect();
+        const room = strip && row && strip.width > 0 && strip.top < row.top + GAP && strip.bottom > row.top
+          ? `${Math.max(120, Math.floor(row.right - strip.right - GAP))}px` : '';
+        let line = row;
+        if (resolution && resolution.style.getPropertyValue('--map-resolution-room') !== room) {
+          if (room) resolution.style.setProperty('--map-resolution-room', room);
+          else resolution.style.removeProperty('--map-resolution-room');
+          line = resolution.getBoundingClientRect();
+        }
         // A compact inspection can take the whole map surface and hide the
         // bar with it, and the author can hide it. A hidden bar has nothing
         // to clear; measuring its empty box would push every sheet off the
@@ -565,29 +574,13 @@
           '--world-readout-clearance', `${readoutClearance}px`);
         // The planet card clears only what stands under its own column: an
         // open map key at the other side of the map leaves it its height.
-        const planet = el('world-planet')?.getBoundingClientRect();
         const planetClearance = planet && planet.width > 0
-          ? [readout, corner].reduce((most, part) => {
-            const box = part?.getBoundingClientRect();
+          ? obstacles.reduce((most, box) => {
             return box && box.height > 0 && box.left < planet.right && box.right > planet.left
               ? Math.max(most, Math.ceil(hostBox.bottom - box.top) + GAP) : most;
           }, homeClearance)
           : readoutClearance;
         layout.style.setProperty('--world-planet-clearance', `${planetClearance}px`);
-        // The "Discover N tools" strip shares the line's row on narrower
-        // windows: the line wraps short of the strip rather than run under
-        // it (at 1024 px it lost its first words there).
-        const strip = el('untried-tools')?.getBoundingClientRect();
-        const row = resolution?.getBoundingClientRect();
-        const room = strip && row && strip.width > 0 && strip.top < row.top + GAP && strip.bottom > row.top
-          ? `${Math.max(120, Math.floor(row.right - strip.right - GAP))}px` : '';
-        if (resolution && resolution.style.getPropertyValue('--map-resolution-room') !== room) {
-          if (room) resolution.style.setProperty('--map-resolution-room', room);
-          else resolution.style.removeProperty('--map-resolution-room');
-        }
-        // The resolution line stands above the planet card's column; the
-        // card starts under it (world-workspace.css).
-        const line = resolution?.getBoundingClientRect();
         const lineClearance = line && line.height > 0 ? `${Math.ceil(line.height) + 6}px` : '0px';
         const lineBefore = layout.style.getPropertyValue?.('--map-resolution-clearance');
         layout.style.setProperty('--map-resolution-clearance', lineClearance);
@@ -605,6 +598,9 @@
             'atlas:map-readout-resized'));
         }
       }
+      host.style.setProperty('--map-timeline-clearance', `${timelineHeight + 24}px`);
+      if (opens) dock.dataset.opens = opens;
+      else delete dock.dataset.opens;
       placePopovers();
     }
     /* The "?" says on hover what its card says on a click: the sentence

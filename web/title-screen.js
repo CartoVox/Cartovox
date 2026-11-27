@@ -73,6 +73,7 @@
     /* Where the start screen was opened from, once the app is running: the
        workspace beneath it and the world open in it. Null at launch. */
     let returnTo = null;
+    let libraryListedAt = 0;
     let leaving = 0;
     let backdropLoading = false;
     let answered = null;
@@ -146,7 +147,11 @@
     }
 
     function library() {
-      context.switchTab('archive');
+      const state = doc.getElementById('tab-archive')?.dataset.libraryState;
+      const fresh = state === 'ready' && Date.now() - libraryListedAt < 60_000;
+      if (returnTo || context.activeTab() !== 'archive' || !(fresh || state === 'loading')) {
+        context.switchTab('archive');
+      }
       leave();
     }
 
@@ -455,6 +460,7 @@
       const read = () => {
         const outcome = tab?.dataset.libraryState;
         if (!['ready', 'error'].includes(outcome)) return false;
+        if (outcome === 'ready') libraryListedAt = Date.now();
         summary = outcome === 'ready' ? context.continueWorld() : null;
         // Read whether or not the menu is up: show() names it from here.
         if (shown()) renderContinue();

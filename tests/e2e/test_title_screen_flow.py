@@ -47,6 +47,9 @@ def wait_until_left(page) -> None:
 def test_the_menu_is_driven_from_the_keyboard_and_esc_goes_to_the_library(atlas_page):
     from playwright.sync_api import expect
 
+    requests = []
+    endpoints = ("/api/worlds", "/api/collection", "/api/trash")
+    atlas_page.page.on("request", lambda request: requests.append(request.url.split("?")[0]))
     page = launch(atlas_page)
     # The Library's list names the world Continue resumes, and Continue
     # takes the highlight before anything is touched.
@@ -85,6 +88,8 @@ def test_the_menu_is_driven_from_the_keyboard_and_esc_goes_to_the_library(atlas_
     wait_until_left(page)
     expect(page.locator("#tab-archive")).to_have_class(re.compile(r"\bactive\b"))
     assert page.evaluate("key => sessionStorage.getItem(key)", SEEN) == "1"
+    for endpoint in endpoints:
+        assert sum(url.endswith(endpoint) for url in requests) == 1, endpoint
     # Once per launch: a reload in the same window opens on the app.
     atlas_page.reload()
     assert page.evaluate("document.documentElement.dataset.titleScreen") is None
