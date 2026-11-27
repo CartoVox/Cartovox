@@ -138,8 +138,14 @@ def test_the_continue_band_reads_whole_in_a_narrow_library_column(atlas_page):
           const lead = box('.library-continue-lead');
           const details = box('.library-continue-details');
           const squeezed = [...el.querySelectorAll('h2, h3, dt, dd, .eyebrow')]
-            .filter(node => node.scrollWidth > node.clientWidth + 1
-                    || node.getBoundingClientRect().width < 40 && node.textContent.trim().length > 3)
+            .filter(node => {
+              if (node.scrollWidth > node.clientWidth + 1) return true;
+              if (node.clientWidth >= 40 || node.textContent.trim().length <= 3) return false;
+              // Short labels such as "Seed" fit in a narrow column on one line.
+              const text = document.createRange();
+              text.selectNodeContents(node);
+              return new Set([...text.getClientRects()].map(rect => rect.top)).size > 1;
+            })
             .map(node => node.textContent.trim().slice(0, 24));
           return {lead: lead.width, details: details ? details.width : null, squeezed};
         }""", width)

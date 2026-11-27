@@ -1403,8 +1403,10 @@ function syncChronicleSteps() {
   const value = Number(el.timeline.value);
   document.querySelectorAll?.('[data-chronicle-step]').forEach(button => {
     const back = Number(button.dataset.chronicleStep) < 0;
-    button.disabled = el.timeline.disabled
+    const disabled = el.timeline.disabled
       || (back ? value <= Number(el.timeline.min) : value >= Number(el.timeline.max));
+    InteractionState.setDisabled(button, disabled, back
+      ? 'There is no earlier point on this timeline.' : 'There is no later point on this timeline.');
   });
 }
 

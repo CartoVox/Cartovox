@@ -7,6 +7,9 @@ from urllib.parse import parse_qs, urlsplit
 
 
 def open_map_classes(legend):
+    key = legend.locator('#btn-map-legend[aria-expanded="false"]')
+    if key.is_visible():
+        key.click()
     show = legend.get_by_role("button", name="Show classes", exact=True)
     if show.is_visible():
         show.click()

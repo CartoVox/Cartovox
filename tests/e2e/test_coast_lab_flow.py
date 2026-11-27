@@ -11,6 +11,7 @@ says what is rebuilt and roughly how long it takes.
 import json
 
 import pytest
+from playwright.sync_api import expect
 
 pytestmark = pytest.mark.e2e
 
@@ -30,7 +31,8 @@ def test_the_coast_lab_reads_draws_tries_and_asks_before_rebuilding(atlas_page):
     assert 'per cell, single fjords and cays are drawn in closer maps' in \
         page.locator('#coast-lab-scale').inner_text()
     counts = page.locator('#coast-lab-counts')
-    assert 'Shoreline' in counts.inner_text() and 'As built' in counts.inner_text()
+    expect(counts.locator('tbody th').filter(has_text='Shoreline')).to_be_visible()
+    expect(counts.locator('thead th').filter(has_text='As built')).to_be_visible()
 
     # Lowering the sea redraws the depth view at the lowstand.
     page.evaluate("""() => {
@@ -81,7 +83,7 @@ def test_the_coast_lab_reads_draws_tries_and_asks_before_rebuilding(atlas_page):
     }""")
     page.locator('#btn-coast-lab-try').click()
     apply.wait_for(state='visible')
-    assert 'Tried' in counts.inner_text()
+    expect(counts.locator('thead th').filter(has_text='Tried')).to_be_visible()
     assert 'approximate' in page.locator('#coast-lab-counts-note').inner_text()
 
     launches = []

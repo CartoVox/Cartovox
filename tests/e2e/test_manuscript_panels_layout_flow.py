@@ -59,7 +59,13 @@ def test_optional_panels_are_direct_and_preserve_editing(atlas_page, tmp_path, a
         panel_id = 'manuscript-side-find' if target == 'search' else f'manuscript-side-{target}'
         expect(page.locator(f'#{panel_id}')).to_be_visible()
         expect(page.locator('#write-panel-toggle')).to_have_attribute('aria-expanded', 'true')
-        assert page.locator('#manuscript-side').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
+        side = page.locator('#manuscript-side')
+        assert side.evaluate('el => el.scrollWidth <= el.clientWidth + 1'), side.evaluate('''el => {
+          const right = el.getBoundingClientRect().left + el.clientWidth;
+          return [...el.querySelectorAll('*')].filter(node =>
+            node.getBoundingClientRect().right > right + 1).slice(0, 12)
+            .map(node => [node.id || node.className || node.tagName, node.getBoundingClientRect().width]);
+        }''')
         if target == 'search':
             page.locator('#manuscript-book-search').fill('lantern')
             expect(page.locator('#manuscript-search-results')).to_contain_text('lantern')

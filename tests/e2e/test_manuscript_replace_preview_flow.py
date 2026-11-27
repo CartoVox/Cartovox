@@ -35,6 +35,9 @@ def test_book_replace_previews_skips_and_undoes(atlas_page):
     assert (folder / 'Departure.md').read_text() == 'They left Saltmere behind.\n'
     prose = page.locator('#manuscript-editor-pane .manuscript-prose')
     expect(prose).to_contain_text('Saltmere at dawn. Westhaven wakes.')
+    notice = page.locator('#interaction-notices .interaction-notice').filter(has_text='2 replacements made')
+    if notice.is_visible():
+        notice.get_by_role('button', name='Dismiss status message').click()
     page.locator('#manuscript-replace-undo').click()
     expect(page.locator('#manuscript-replace-undo')).to_be_hidden()
     expect(prose).to_contain_text('Westhaven at dawn. Westhaven wakes.')

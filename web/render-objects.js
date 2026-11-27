@@ -496,10 +496,12 @@
     // entire scene's JSON into a new string on every edit and history step.
     const fingerprint = () => ({
       objects: objects().map(contentOf),
-      settings: JSON.stringify([assets().map(artTools.fingerprint), studio.appearance.scene, lighting(), studio.layers, drawingLayers(), groupFlags(), referenceFingerprint(), clipMasks(), studio.appearance.structure_links || []]),
+      visibleLayers: JSON.stringify(studio.layers),
+      settings: JSON.stringify([assets().map(artTools.fingerprint), studio.appearance.scene, lighting(), drawingLayers(), groupFlags(), referenceFingerprint(), clipMasks(), studio.appearance.structure_links || []]),
     });
-    const sameFingerprint = (before, after) => before === after
-      || (before?.settings === after.settings && before.objects.length === after.objects.length
+    const sameFingerprint = (before, after, compareLayers = true) => before === after
+      || (before?.settings === after.settings && (!compareLayers || before.visibleLayers === after.visibleLayers)
+        && before.objects.length === after.objects.length
         && before.objects.every((key, index) => key === after.objects[index]));
     function referenceFingerprint(){const list=referenceList();return list.length?list.map(ref=>[ref.name,ref.width,ref.height,ref.source_format,ref.x,ref.y,ref.width_percent,ref.rotation||0,ref.opacity,ref.visible,ref.export,artTools.fingerprint(ref).at(-1),ref.calibration||null,!!ref.locked]):null;}
 
@@ -2326,7 +2328,9 @@
     function render(known = null, list = true) {
       if (!studio.catalog || !studio.appearance || !node('render-object-list')) return;
       const next = known || fingerprint();
-      if (world !== state.activeWorldId || !sameFingerprint(signature, next) || groupOwner !== studio.appearance) {
+      // Enabling the captions layer keeps the selected artwork and its active ring.
+      // A gesture still checks the full layer list before it commits.
+      if (world !== state.activeWorldId || !sameFingerprint(signature, next, false) || groupOwner !== studio.appearance) {
         stylePreview=null;
         if(node('render-style-status'))node('render-style-status').textContent='';
         groupOwner = studio.appearance;
@@ -2349,8 +2353,8 @@
           node('render-object-bg-status').textContent = '';
         }
         world = state.activeWorldId;
-        signature = next;
       }
+      signature = next;
       renderStampChoices();
       const ids = new Set(objects().map(item => item.id));
       // An object removed hands the selection to the last one; nothing

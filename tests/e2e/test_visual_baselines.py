@@ -168,6 +168,10 @@ def _photograph_and_compare(atlas_page, screen, theme="dark"):
           const image = document.getElementById(id);
           return image?.complete && image.naturalWidth > 0;
         }""", arg=image_id, timeout=MAP_DRAW_TIMEOUT)
+    if name == "world-travel":
+        # The fixture's land route has a height profile. Wait for its result
+        # even on a narrow layout where the chart is below the visible map.
+        page.locator("#travel-map-foot .travel-elevation-chart").wait_for(state="attached")
     if needs == "scene":
         # Scene Studio is its own page. One new, empty scene: the list, the
         # canvas, the task rail and the inspector, and nothing drawn yet.
@@ -343,8 +347,9 @@ def _compare_screen(page, name, viewport, *, locator=None, transient_mask=False)
     # change every run; they are hidden in place (their space kept) so the
     # comparison is about the layout. The card's time fell inside the
     # tolerance while the card was a short row; the card grid shows it whole.
-    library_mask = (
-        ".library-continue-when, #archive-grid .card-activity time"
+    # Repair comparisons also display the local time their build began.
+    saved_time_mask = (
+        ".library-continue-when, #archive-grid .card-activity time, .rebuild-draft-card time"
         " { visibility: hidden !important; }")
     # The Compendium home features a different realm each UTC day (the
     # fixture has two, so it flips at midnight UTC), and its Recent changes
@@ -363,7 +368,7 @@ def _compare_screen(page, name, viewport, *, locator=None, transient_mask=False)
     globe_mask = (
         "#world-planet canvas, #globe-canvas, .planet-globe canvas, .globe-canvas, "
         "#globe-coords { visibility: hidden !important; }")
-    masks = (notice_mask, library_mask, compendium_mask, globe_mask)
+    masks = (notice_mask, saved_time_mask, compendium_mask, globe_mask)
     options = {"animations": "disabled", "caret": "hide"}
     if transient_mask:
         # The feature's functional journey continues after the snapshot.

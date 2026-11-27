@@ -41,7 +41,7 @@
   const PHONE_QUERY = '(max-width: 620px)';
   const TOOL_PANELS = '#editor-toolbar[open]:not(.is-minimized), #render-studio[open], .world-tool-drawer:not(.hidden)';
   function create(doc = document, win = window) {
-    let active = false, observer = null, timeline = null, phoneKeyOpen = false;
+    let active = false, observer = null, timeline = null, phoneKeyOpen = null;
     const el = id => doc.getElementById(id);
     const make = (tag, name) => {
       const node = doc.createElement(tag);
@@ -293,7 +293,12 @@
         });
         legend.prepend(toggle);
       }
-      const collapsed = keyStepsAside || (phone() ? !phoneKeyOpen : pref.legendCollapsed === true);
+      // Fold the phone's scale by default. A map with browsable classes or
+      // filters opens with its controls until the reader chooses otherwise.
+      const scaleOnly = Boolean(legend.querySelector('.map-property-head > [data-i18n="Scale"]'))
+        && !legend.querySelector('.map-property-controls');
+      const expanded = phone() ? (phoneKeyOpen ?? !scaleOnly) : !pref.legendCollapsed;
+      const collapsed = keyStepsAside || !expanded;
       if (legend.classList.contains('is-legend-collapsed') !== collapsed) {
         legend.classList.toggle('is-legend-collapsed', collapsed);
       }

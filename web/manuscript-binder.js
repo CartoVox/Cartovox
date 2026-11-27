@@ -935,7 +935,15 @@
       listen(el(ids.moveDown), 'click', () => { moveChapter(1); });
       listen(el(ids.chapterList), 'click', async event => {
         const beside = event?.target?.closest?.('[data-chapter-beside]');
-        if (beside && view.bookId) { hub.openChapterBeside?.(view.bookId, beside.dataset.chapterBeside); return; }
+        if (beside && view.bookId) {
+          const opened = await hub.openChapterBeside?.(view.bookId, beside.dataset.chapterBeside);
+          const chapters = el('write-chapters-toggle');
+          if (opened && chapters?.ownerDocument?.defaultView?.matchMedia?.('(max-width: 760px)').matches
+              && chapters?.getAttribute('aria-expanded') === 'true') {
+            chapters.click();
+          }
+          return;
+        }
         const scene = event?.target?.closest?.('[data-scene-jump]');
         if (scene && view.bookId) {
           const file = scene.dataset.sceneChapter;

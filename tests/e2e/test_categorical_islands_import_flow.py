@@ -62,10 +62,9 @@ def test_categorical_islands_are_reviewed_confirmed_and_prepared(atlas_page, tmp
     page.route("**/api/generate/status?*", lambda route: route.fulfill(json={
         "kind": "generation", "world_id": "categorical-islands-browser",
         "status": "queued", "progress": 0, "logs": [], "log_from": 0, "log_total": 0}))
+    page.get_by_label("Name this world").fill("The Island Strait")
     with page.expect_request("**/api/generate") as request:
         page.locator("#btn-generate-full").click()
-        page.locator("#text-input-value").fill("The Island Strait")
-        page.get_by_role("button", name="Build world", exact=True).click()
     upload = request.value.post_data_json["terrain_import"]
     assert upload["interpretation"]["confirmed"] is True
     assert upload["interpretation"]["requested_kind"] == "auto"

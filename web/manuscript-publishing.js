@@ -100,9 +100,7 @@
     function syncBetaImport() {
       if (!betaImportBtn) return;
       const ready = Boolean(betaFileInput?.files?.length);
-      betaImportBtn.disabled = !ready;
-      if (ready) delete betaImportBtn.dataset.disabledReason;
-      else betaImportBtn.dataset.disabledReason = t('Choose a returned .docx file first.');
+      globalThis.AtlasInteractionState.setDisabled(betaImportBtn, !ready, 'Choose a returned .docx file first.');
     }
     betaFileInput?.addEventListener('change', syncBetaImport);
 

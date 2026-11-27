@@ -50,7 +50,7 @@ def _describe(page, where, text):
         {shape: 'circle', lat: where.lat, lon: where.lon, radius_km: 550}); }""", where)
     page.locator("#text-input-modal:not(.hidden)").wait_for(state="visible")
     assert "What is here?" in page.locator("#text-input-title").inner_text()
-    assert "black volcanic sand" in page.locator("#text-input-description").inner_text()
+    assert page.locator("#text-input-modal").get_by_role("button", name="black volcanic sand", exact=True).is_visible()
     page.locator("#text-input-textarea").fill(text)
     page.locator("#text-input-submit").click()
     page.wait_for_function(

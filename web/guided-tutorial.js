@@ -154,8 +154,11 @@
           tab: 'studio',
           needsWorld: true,
           targets: ['#map-container'],
-          begin: probe => ({ shown: probe.visible('#cell-inspector'),
-                             title: probe.textOf('#cell-inspector-title') }),
+          prepare: probe => probe.revealPhoneMap?.(),
+          begin: probe => {
+            probe.revealPhoneMap?.();
+            return { shown: probe.visible('#cell-inspector'), title: probe.textOf('#cell-inspector-title') };
+          },
           done: (probe, memory) => probe.visible('#cell-inspector')
             && (!memory.shown || probe.textOf('#cell-inspector-title') !== memory.title),
         },
@@ -760,6 +763,11 @@
         clicked: selector => matches(clicks, selector),
         changed: selector => matches(changes, selector),
         click: selector => quietly(() => query(selector)?.click?.()),
+        revealPhoneMap: () => {
+          if (win.matchMedia?.('(max-width: 620px)')?.matches && shown(node('btn-close-map-library'))) {
+            quietly(() => node('btn-close-map-library').click());
+          }
+        },
         /* The World map's Export menu, opened by its own button so it
            closes the way it always does. */
         openExport: () => {

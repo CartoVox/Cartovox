@@ -241,10 +241,9 @@ def test_the_review_is_named_pages_and_guides_say_what_they_read(atlas_page, tmp
     page.locator("[data-import-continue]").click()
     page.locator("#create-stage-build").wait_for(state="visible")
     assert page.locator("#btn-create-back-build").inner_text() == "← Candidates"
+    page.get_by_label("Name this world").fill("Zoned World")
     with page.expect_request("**/api/generate") as request:
         page.locator("#btn-generate-full").click()
-        page.locator("#text-input-value").fill("Zoned World")
-        page.get_by_role("button", name="Build world", exact=True).click()
     payload = request.value.post_data_json["terrain_import"]
     assert payload["interpretation"]["confirmed"] is True
     assert payload["interpretation"]["complete_world"] is True

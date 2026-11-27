@@ -263,7 +263,13 @@
       if(prior && renderKeys.get(prior)===key) {content.append(prior); continue;}
       const card = document.createElement('details'); card.className = 'rebuild-draft-card'; card.dataset.id=row.id; renderKeys.set(card,key); card.open=prior?.open || row.id === openRepairId;
       const summary = document.createElement('summary'); summary.textContent = `${row.name} · ${row.status}${row.stale ? uiText(' · source changed') : ''}`; card.append(summary);
-      paragraph(card, uiText('Started {time}', {time:new Date(row.created_at*1000).toLocaleString(globalThis.AtlasInterfaceLanguage?.locale?.())}));
+      const created = new Date(row.created_at * 1000);
+      const started = document.createElement('p');
+      const time = document.createElement('time');
+      time.dateTime = created.toISOString();
+      time.textContent = uiText('Started {time}', {time:created.toLocaleString(globalThis.AtlasInterfaceLanguage?.locale?.())});
+      started.append(time);
+      card.append(started);
       if (row.error) paragraph(card, row.error);
       if (row.stale) paragraph(card, uiText('The source changed since this draft began. It cannot be accepted; build a fresh draft to compare the current world.'));
       if (['queued','building','saving'].includes(row.status)) paragraph(card, row.step || uiText('Building the isolated draft…'));

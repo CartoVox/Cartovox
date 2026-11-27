@@ -28,8 +28,7 @@ def test_old_report_reveals_dry_channel_and_view_opens_its_location(atlas_page, 
 
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    if not page.locator('#world-context-panel').is_visible():
-        page.get_by_role('button', name='World overview', exact=True).click()
+    atlas_page.open_world_panel()
     finding = page.locator('.health-check').filter(has_text='Some dry riverbeds climb uphill')
     finding.scroll_into_view_if_needed()
     expect(finding).to_be_visible()
@@ -66,8 +65,7 @@ def test_an_earthlike_report_shows_its_comparison_with_earth_apart(atlas_page, t
 
     page = atlas_page.page
     atlas_page.open_fixture_world()
-    if not page.locator('#world-context-panel').is_visible():
-        page.get_by_role('button', name='World overview', exact=True).click()
+    atlas_page.open_world_panel()
     fold = page.locator('.health-more').filter(has_text='Compared with Earth (4)')
     fold.locator('summary').click()
     checks = fold.locator('.health-check')

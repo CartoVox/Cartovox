@@ -45,11 +45,10 @@ def test_build_footer_returns_to_the_same_generation_without_library(
 
     page.route("**/api/generate", start)
     page.route("**/api/generate/status?*", lambda route: route.fulfill(json=job))
+    if foundation == "import":
+        page.get_by_label("Name this world").fill("The Glass Sea")
     with page.expect_response("**/api/generate"):
         page.locator("#btn-generate-full").click()
-        if foundation == "import":
-            page.locator("#text-input-value").fill("The Glass Sea")
-            page.get_by_role("button", name="Build world", exact=True).click()
     modal = page.locator("#generation-modal")
     expect(modal).to_be_visible()
     expect(page.locator("#generation-step-text")).to_have_text("Waiting for memory")

@@ -144,10 +144,9 @@ def test_a_plate_map_fills_the_tectonic_director_and_its_motions_reach_the_build
     page.route("**/api/generate/status?*", lambda route: route.fulfill(json={
         "kind": "generation", "world_id": "plate-map-browser", "status": "queued",
         "progress": 0, "logs": [], "log_from": 0, "log_total": 0}))
+    page.get_by_label("Name this world").fill("Three Plates")
     with page.expect_request("**/api/generate") as request:
         page.locator("#btn-generate-full").click()
-        page.locator("#text-input-value").fill("Three Plates")
-        page.get_by_role("button", name="Build world", exact=True).click()
     sent = request.value.post_data_json["tectonic_intent"]
     assert sorted(plate["guide_region"] for plate in sent["plates"]) == sorted([west["id"], middle["id"]])
     assert sent["cratons"] == []

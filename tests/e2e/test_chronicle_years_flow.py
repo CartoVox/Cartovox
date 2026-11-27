@@ -19,6 +19,7 @@ def open_chronicle_with_a_war(province_page):
       ?.includes('Province Test World')""")
     page.locator("#active-world-badge").wait_for(state="hidden")
     page.locator("#world-dashboard .eyebrow[data-active-revision='r0001']").wait_for(state="attached")
+    province_page.show_map_tasks()
     page.locator('#tab-studio [data-open-tab="chronicle"]').click()
     # Selecting the era being read opens its editor.
     province_page.open_chronicle_era_editor()

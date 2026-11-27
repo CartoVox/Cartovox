@@ -70,6 +70,8 @@ def test_critical_control_contract_is_complete_and_reachable(atlas_page):
         if control.count() != 1:
             problems.append(f"{contract.selector}: missing")
             continue
+        if contract.selector.startswith("#world-task-rail"):
+            atlas_page.show_map_tasks()
         if not control.is_visible() and contract.surface == "map":
             tools = page.locator("#map-tools-menu")
             if tools.count():
