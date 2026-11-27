@@ -176,7 +176,7 @@
       const isChar = curKind === 'wanted' && (node('props-studio-subject')?.value || '').startsWith('character:');
       const isCreat = curKind === 'wanted' && (node('props-studio-subject')?.value || '').startsWith('creature:');
       globalThis.AtlasTokenComposer.open({
-        worldId: activeWorld,
+        worldId: state?.worldId,
         subjectKind: isChar ? 'character' : isCreat ? 'creature' : 'realm',
         subjectName: (isChar || isCreat) ? subj : realmTxt,
       });
