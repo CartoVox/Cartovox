@@ -23,10 +23,11 @@ def launch(atlas_page, *, reduced: bool = False, first_run: bool = False):
     """Reload as a new launch of the app would open."""
     page = atlas_page.page
     page.emulate_media(reduced_motion="reduce" if reduced else "no-preference")
-    page.evaluate("""([seen, firstRun]) => {
-      sessionStorage.removeItem(seen);
-      if (firstRun) localStorage.removeItem('cartovox.tourSeenVersion.v1');
-    }""", [SEEN, first_run])
+    # The first run is a newcomer's: no worlds saved and no welcome seen
+    # (with worlds saved, the welcome steps aside).
+    if first_run:
+        atlas_page.as_newcomer()
+    page.evaluate("seen => sessionStorage.removeItem(seen)", SEEN)
     atlas_page.reload()
     page.locator("#title-screen").wait_for(state="visible")
     page.wait_for_function(

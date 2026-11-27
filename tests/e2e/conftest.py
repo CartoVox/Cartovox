@@ -220,6 +220,8 @@ class AtlasBrowserPage:
     viewport: dict[str, Any]
     server: AtlasServer
     failures: BrowserFailures
+    # Set by as_newcomer: the Library is answered empty from then on.
+    newcomer: bool = False
 
     def set_theme(self, theme: str) -> None:
         """Use canonical preference values and verify the applied theme."""
@@ -463,10 +465,28 @@ class AtlasBrowserPage:
             self.page.reload(wait_until="domcontentloaded")
         finally:
             self.failures.ignore_navigation_aborts = False
-        self.page.locator("#archive-grid article.world-card").first.wait_for(
-            state="visible")
+        if self.newcomer:
+            self.page.locator('#tab-archive[data-library-state="ready"]').wait_for(
+                state="attached")
+        else:
+            self.page.locator("#archive-grid article.world-card").first.wait_for(
+                state="visible")
         if wait_for_settled:
             self.wait_until_settled()
+
+    def as_newcomer(self) -> None:
+        """From the next load on, open as someone who never ran CartoVox:
+        the Library lists no worlds and no welcome has been seen.
+
+        The newcomer's welcome steps aside for anyone with saved worlds
+        (1.0.2, UI audit 3.5), and every journey's Library holds the
+        fixture world. Its list is answered empty instead; nothing on disk
+        is deleted."""
+        self.newcomer = True
+        self.page.route("**/api/worlds",
+                        lambda route: route.fulfill(json={"worlds": []}))
+        self.page.evaluate(
+            "() => localStorage.removeItem('cartovox.tourSeenVersion.v1')")
 
     def wait_until_settled(self) -> None:
         """Wait for atlas:ready: the Library, the world a reload reopens

@@ -1,7 +1,8 @@
 """The welcome's map: click a place on a finished world, read why.
 
 The suite's start-up script marks the welcome and the title screen as seen;
-this journey forgets both, so the first run is the first run again. Since 1.0
+this journey forgets both and lists the Library empty, so the first run is
+the first run again. Since 1.0
 the welcome is a card on the title screen.
 """
 
@@ -13,10 +14,9 @@ pytestmark = pytest.mark.e2e
 
 def _welcome(atlas_page):
     page = atlas_page.page
-    page.evaluate("""() => {
-      localStorage.removeItem('cartovox.tourSeenVersion.v1');
-      sessionStorage.removeItem('cartovox.titleScreenSeen');
-    }""")
+    # A newcomer: no worlds saved (with any, the welcome steps aside).
+    atlas_page.as_newcomer()
+    page.evaluate("() => sessionStorage.removeItem('cartovox.titleScreenSeen')")
     atlas_page.reload()
     page.locator("#title-welcome").wait_for(state="visible")
     # The readings are baked; the buttons wake as soon as they have arrived.
