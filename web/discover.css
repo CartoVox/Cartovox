@@ -12,6 +12,7 @@
   #discover .discover-tag[aria-pressed="true"] { border-color: var(--state-selected-line); background: var(--state-selected-tint); color: var(--state-selected-ink); }
   #discover .discover-rarity-filter { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink-2); font-size: var(--text-xs); }
   #discover .discover-count { margin-left: auto; color: var(--ink-3); font-size: var(--text-xs); }
+  #discover .discover-reset { font-size: var(--text-xs); }
   #discover-status:empty { display: none; }
   /* Fixed minimum columns: no column is ever sized by its picture (WebKit). */
   #discover .discover-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: var(--space-4); margin: 0; padding: 0; list-style: none; }

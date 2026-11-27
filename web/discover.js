@@ -146,6 +146,10 @@
         ? t('{count} worlds', { count: total })
         : t('{shown} of {count} worlds', { shown: worlds.length, count: total });
       node('discover-empty').hidden = worlds.length > 0;
+      // A narrowed shelf says how to see every world again beside its count,
+      // not only once nothing at all is left.
+      const reset = node('discover-reset');
+      if (reset) reset.hidden = !filters.tags.size && !filters.rarity;
     }
 
     function render() {
@@ -270,10 +274,13 @@
       }
       const card = event.target.closest?.('[data-discover-open]');
       if (card) { openDetail(card.dataset.discoverOpen); return; }
-      if (event.target.closest?.('#discover-clear')) {
+      const clear = event.target.closest?.('#discover-clear, #discover-reset');
+      if (clear) {
         filters.tags.clear();
         filters.rarity = '';
         render();
+        // The button just pressed hides itself; the filters keep the focus.
+        node('discover-tags')?.querySelector?.('[data-discover-tag]')?.focus?.();
       }
     }
 
