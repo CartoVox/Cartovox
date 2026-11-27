@@ -449,7 +449,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "calendar", "calendars", "calendars/sheet", "calendars/dates", "calendars/foundry",
         "calendars/calendarium", "sky-dates", "sky-dates/day", "natal-sky",
         "place-shortlists", "map-measurements", "edits", "sync-safety", "names", "lexicon",
-        "title-picture", "rebuild-drafts",
+        "title-picture", "rebuild-drafts", "story-canvases",
         "manuscript", "manuscript/chapter", "manuscript/history", "manuscript/search",
         "manuscript/text", "manuscript/export", "manuscript/ebook-check", "manuscript/links", "manuscript/glossary",
     }) | CLIMATE_READS | PEOPLE_READS | REGION_READS | NATION_READS | TRAVEL_READS
@@ -457,7 +457,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
     "world_exports": frozenset({"export/hexcrawl", "export/vtt-map", "export/foundry-module", "export/heightmap", "export/obj", "export/stl", "export/glb",
                                 "export/project_backup", "export/mbtiles",
                                 "export/xyz-tiles", "recipe",
-                                "codex/zip"}) | ATLAS_EXPORTS,
+                                "codex/zip", "export/story-canvas"}) | ATLAS_EXPORTS,
     "world_mutations": frozenset({
         "observatory", "observatory/constellations", "observatory/constellations/lore",
         "", "calendars", "bestiary", "wildlife", "food-web", "map-measurements", "presentation", "manuscript", "lore_overrides",
@@ -467,7 +467,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
     }) | NATION_MUTATIONS | frozenset({"history/pins"}) | ATLAS_MUTATIONS,
     # P4: the Climate Lab's comparison answers a flat world from its own
     # climate (world/flat_lab.py, through world/climate_lab.py).
-    "world_actions": frozenset({"place-shortlists", "sync-safety", "writing/import",
+    "world_actions": frozenset({"place-shortlists", "sync-safety", "writing/import", "story-canvases",
                                 "climate-compare"}) | NATION_ACTIONS | TRAVEL_ACTIONS
     | RENDER_ACTIONS,
     "world_tools": RENDER_TOOLS,

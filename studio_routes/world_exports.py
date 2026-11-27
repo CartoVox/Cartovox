@@ -14,6 +14,7 @@ from studio_routes.parsers import (
     BinaryResponse, FileResponse, JsonResponse, RouteResponse, error_text, query_flag,
 )
 from studio_routes.request import resolve_world_directory
+from studio_routes.story_canvas import get_story_canvas_export
 from world.world_ids import export_stem as _stem
 from world.manifest import load_manifest
 from world.ui_text import Text, error_body
@@ -1577,6 +1578,8 @@ WORLD_EXPORT_ROUTES = (
                  get_player_handout),
     _world_route("/api/worlds/{world_id}/export/campaign-board", "export/campaign-board",
                  get_campaign_board),
+    _world_route("/api/worlds/{world_id}/export/story-canvas", "export/story-canvas",
+                 get_story_canvas_export),
     _world_route("/api/worlds/{world_id}/export/session-sheet", "export/session-sheet",
                  get_session_sheet),
     _world_route("/api/worlds/{world_id}/export/player-vault", "export/player-vault",

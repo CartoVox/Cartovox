@@ -77,14 +77,14 @@ AUTHORED_FILES = frozenset({
     "naming_overrides.json", "nation_brief.json", "climate_review.json",
     "custom_pois.json", "historical_maps.json", "notes.md", "world_hotspots.json",
     "lexicon.json", "history_pins.json", "historical_map.json",
-    "map_measurements.json", "world_tour.json", "map_sketches.json", "deposit_edits.json",
+    "map_measurements.json", "world_tour.json", "map_sketches.json", "story_canvases.json", "deposit_edits.json",
     "atlas_label_edits.json", "own_regions.json", "atlas_plate_edits.json",
 })
 # ``cities`` holds the author's city documents (world/city_document.py), one
 # folder per place; they travel in the world's backup. ``render_sheets`` holds
 # a closer map's art direction, painting and artwork (world/closer_sheet.py).
 AUTHORED_DIRS = frozenset({"tester_reports", "writing", "map_documents", "history_states", ".sync-preserved",
-                           "cities", "render_sheets"})
+                           "cities", "render_sheets", "story_canvas_images"})
 AUTHORED_PREFIXES = ("codex/",)
 EXPORT_FILES = frozenset({
     "realm_handbooks.zip", "vectors_bundle.zip", "scientific_data.zip",
