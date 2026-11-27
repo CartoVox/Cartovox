@@ -289,6 +289,10 @@
       }
       function quoteRule(pattern, pick) {
         return new kit.InputRule(pattern, (editorState, match, start, end) => {
+          // A name typed inside an open [[link is a search for a page, not prose.
+          const $from = editorState.doc.resolve(start);
+          const before = $from.parent.textBetween(0, $from.parentOffset, undefined, LEAF);
+          if (before.lastIndexOf('[[') > before.lastIndexOf(']]')) return null;
           const mark = pick();
           if (!mark) return null;
           return editorState.tr.insertText(mark, start + match[0].length - 1, end);
@@ -1369,11 +1373,32 @@
       return regionTargets.get(gazetteer);
     }
 
+    /* A generated page is filed under a file-safe stem: Aeledor's Watch is
+       "Aeledors Watch.md". The gazetteer knows which page is whose, so the
+       menu shows, and the prose keeps, the place's own name, with the
+       stem as the link's target ([[Aeledors Watch|Aeledor's Watch]]). */
+    const namedTargets = new WeakMap();
+    function vaultTargets() {
+      const targets = view.linkTargets || [];
+      const entries = view.gazetteer?.entries;
+      if (!entries?.length || !targets.length) return targets;
+      const memo = namedTargets.get(targets);
+      if (memo?.gazetteer === view.gazetteer) return memo.rows;
+      const names = new Map();
+      for (const entry of entries) if (entry.page && entry.name) names.set(entry.page, String(entry.name));
+      const rows = targets.map(row => {
+        const name = !row.display_title && names.get(row.path);
+        return name && name !== row.title ? { ...row, display_title: name } : row;
+      });
+      namedTargets.set(targets, { gazetteer: view.gazetteer, rows });
+      return rows;
+    }
+
     function openLinkMenu(query, from) {
       linkMenu.open = true;
       linkMenu.query = query;
       linkMenu.from = from;
-      linkMenu.items = filterLinkTargets([...placeTargets(), ...(view.linkTargets || [])], query);
+      linkMenu.items = filterLinkTargets([...placeTargets(), ...vaultTargets()], query);
       linkMenu.index = Math.min(linkMenu.index, Math.max(0, linkMenu.items.length - 1));
       if ((!view.linkTargets || !view.gazetteer) && !linkMenu.loading) {
         // Asked once per menu: a read that fails is not asked again on

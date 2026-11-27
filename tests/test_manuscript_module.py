@@ -661,6 +661,10 @@ def test_link_query_ranking_and_target_resolution_are_pure():
           encoded: manuscript.encodePath('codex/_generated/lands/Mithiath (phys_0035).md'),
           // Prose and the menu show a region's name, not its page's id.
           named: targets.map(row => manuscript.linkTargetName(row.title)),
+          // A page filed without its apostrophe is found by the name typed with one.
+          apostrophe: ["Aeledor's", 'Aeledor’s', 'Aeledors'].map(query => manuscript.filterLinkTargets([
+            { title: 'Aeledors Watch', display_title: "Aeledor's Watch", kind: 'cities' },
+            { title: 'Abar', kind: 'cities' }], query).map(row => row.title)),
         };
     """)
     assert result["query"] == {"query": "Bar", "length": 5}
@@ -679,6 +683,7 @@ def test_link_query_ranking_and_target_resolution_are_pure():
     assert result["missing"] is None
     assert result["encoded"] == "codex/_generated/lands/Mithiath%20(phys_0035).md"
     assert result["named"] == ["Mithiath", "Baraziath", "Beorrik", "Ideas", "Abar"]
+    assert result["apostrophe"] == [["Aeledors Watch"]] * 3
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

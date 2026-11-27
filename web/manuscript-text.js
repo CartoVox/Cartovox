@@ -354,10 +354,13 @@
   /* Vault pages matching a query: prefix matches first, then anywhere in the
      title, then by the kind an author reaches for most. */
   function filterLinkTargets(targets, query, limit = LINK_MENU_LIMIT) {
-    const needle = String(query || '').trim().toLowerCase();
+    // Apostrophes are left out on both sides: a page filed as "Aeledors
+    // Watch" is found by typing "Aeledor's", "Aeledor’s" or "Aeledors".
+    const fold = value => String(value).toLowerCase().replace(/['’‘`]/g, '');
+    const needle = fold(String(query || '').trim());
     const rows = [];
     for (const row of targets || []) {
-      const titles = [row.display_title, row.title].filter(Boolean).map(title => title.toLowerCase());
+      const titles = [row.display_title, row.title].filter(Boolean).map(fold);
       if (!titles.length) continue;
       const scores = titles.map(title => {
         if (!needle) return 3;
