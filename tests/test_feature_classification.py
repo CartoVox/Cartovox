@@ -11,6 +11,7 @@ import pytest
 from PIL import Image
 
 from world.feature_classification import build_biome_feature_operation
+from world.ui_text import error_body
 
 
 def _world(tmp_path):
@@ -58,6 +59,9 @@ def test_biome_operation_rejects_stale_revision_and_stale_anchor(tmp_path):
     np.savez_compressed(
         tmp_path / "world_data.npz", elevation=np.zeros(biomes.shape),
         land=np.ones(biomes.shape, dtype=bool), biome_id=biomes)
-    with pytest.raises(ValueError, match="no longer present"):
+    with pytest.raises(ValueError, match="no longer present") as raised:
         build_biome_feature_operation(
             str(tmp_path), "ecology:biome:7:2-3", "shrink")
+    # The refusal reaches the author in their language.
+    assert error_body(raised.value)["i18n"]["error"]["key"] == (
+        "The selected biome is no longer present at its anchor")

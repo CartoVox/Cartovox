@@ -14,6 +14,7 @@ from PIL import Image
 from .biomes import BIOME_NAMES
 from .feature_edits import plan_biome_feature_change
 from .manifest import load_manifest
+from .ui_text import Text
 
 
 _CELL_KEY = re.compile(r"^(\d+)-(\d+)$")
@@ -60,22 +61,22 @@ def build_biome_feature_operation(
     data_path = os.path.join(world_dir, "world_data.npz")
     with np.load(data_path, allow_pickle=False) as saved:
         if "biome_id" not in saved.files or "land" not in saved.files:
-            raise ValueError("This world has no saved biome classification")
+            raise ValueError(Text("This world has no saved biome classification"))
         values = np.asarray(saved["biome_id"])
         land = np.asarray(saved["land"], dtype=bool)
     row, col = int(anchor.group(1)), int(anchor.group(2))
     if not (0 <= row < values.shape[0] and 0 <= col < values.shape[1]):
-        raise ValueError("Selected biome anchor is outside this world")
+        raise ValueError(Text("Selected biome anchor is outside this world"))
     if not land[row, col]:
-        raise ValueError("Only land biome patches can be reshaped")
+        raise ValueError(Text("Only land biome patches can be reshaped"))
     planned = plan_biome_feature_change(
         land, values, row, col, action, biome_id)
     if planned["status"] == "unmatched":
-        raise ValueError("The selected biome is no longer present at its anchor")
+        raise ValueError(Text("The selected biome is no longer present at its anchor"))
     if planned["status"] == "no_boundary":
-        raise ValueError("This biome already fills its available land boundary")
+        raise ValueError(Text("This biome already fills its available land boundary"))
     if planned["status"] == "no_replacement":
-        raise ValueError("This biome has no neighboring land biome to shrink into")
+        raise ValueError(Text("This biome has no neighbouring land biome to shrink into"))
 
     height, width = values.shape
     latitude = 90.0 - (row + 0.5) * 180.0 / height
