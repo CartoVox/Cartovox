@@ -1184,8 +1184,8 @@
           ...(state.mapEvidenceClasses || []).map(row => {
             const count = counts.get(row.id) || 0;
             return `<option value="${escapeHtml(row.id)}" ${count ? '' : 'disabled'}
-              title="${escapeHtml(row.description || '')}">
-              ${escapeHtml(row.label)} (${count})
+              title="${escapeHtml(t(row.description || ''))}">
+              ${escapeHtml(t(row.label))} (${count})
             </option>`;
           }),
         ].join('');
@@ -1194,7 +1194,8 @@
       }
 
       function renderActiveMapEvidence(view) {
-        const evidence = mapEvidence(view);
+        const raw = mapEvidence(view);
+        const evidence = globalThis.AtlasInterfaceLanguage?.sayAll?.(raw) ?? raw;
         const projection = view?.projection || view?.contract?.projection;
         if (elements.activeMapEvidenceClass) {
           elements.activeMapEvidenceClass.textContent = evidence?.primary_label
@@ -1554,7 +1555,12 @@
       function sayActiveMapNames() {
         if (!state.activeWorldId) return;
         const view = state.mapCatalog?.find?.(item => item.id === state.activeLayer);
-        if (view) sayMapViewNames(KeyView.display(state, view?.source_view || view));
+        if (view) {
+          const displayed = KeyView.display(state, view.source_view || view);
+          sayMapViewNames(displayed);
+          renderActiveMapEvidence(displayed);
+        }
+        renderEvidenceFilter();
       }
 
       function updateMapViewDetails(view, activeUrl = mapViewUrl(view)) {

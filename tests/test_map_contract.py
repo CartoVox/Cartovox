@@ -167,6 +167,10 @@ def test_every_map_exposes_class_scale_limitations_and_exportable_provenance(tmp
         assert evidence["primary_class"] in evidence["included_classes"]
         assert evidence["primary_label"].strip()
         assert evidence["classification_summary"].strip()
+        assert evidence["i18n"]["classification_summary"]["key"] == evidence["classification_summary"]
+        assert len(evidence["i18n"]["known_limitations"]) == len(evidence["known_limitations"])
+        assert all(evidence["i18n"]["known_limitations"])
+        assert evidence["scale"]["i18n"]["statement"]
         assert evidence["known_limitations"]
         assert evidence["scale"]["statement"].strip()
         assert evidence["provenance"]["source_kind"] in {

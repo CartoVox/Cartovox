@@ -33,6 +33,10 @@ def test_journal_map_controls_and_gallery_read_in_german(atlas_page):
     assert german_viewport != english_viewport
     expect(page.locator('#map-viewport')).to_have_attribute('aria-label', german_viewport)
 
+    evidence = page.locator('#active-map-evidence-definition')
+    expect(evidence).to_contain_text("Ein Wert, den Wetter")
+    expect(page.locator('#active-map-evidence-limitation')).to_contain_text("Im Simulationsraster gespeichert")
+
     # The journal's days are said from the messages the server sent.
     atlas_page.open_fixture_journey_setup()
     page.locator('#travel-start').select_option('C1')

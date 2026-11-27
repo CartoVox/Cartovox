@@ -17,6 +17,7 @@ from urllib.parse import quote
 import numpy as np
 from PIL import Image
 
+from .ui_text import Figure, Joined, Text, sidecars
 from . import sheet_density
 from world.dynamic_map_controls import dynamic_map_spec
 from .allocator import release_freed_blocks
@@ -2607,21 +2608,21 @@ def _evidence_scale(resolution: dict) -> dict:
     parts = []
     if simulation:
         parts.append(
-            f"{simulation['width']}×{simulation['height']} simulation")
+            Text("{width}×{height} simulation", width=simulation["width"], height=simulation["height"]))
     if km_per_cell is not None:
-        parts.append(f"~{float(km_per_cell):.1f} km/cell")
+        parts.append(Text("~{distance} km/cell", distance=Figure(float(km_per_cell), ".1f")))
     if resolution.get("mode") == "vector":
-        parts.append("vector drawing")
+        parts.append(Text("vector drawing"))
     elif render:
-        parts.append(f"{render['width']}×{render['height']} current drawing")
+        parts.append(Text("{width}×{height} current drawing", width=render["width"], height=render["height"]))
     if not parts:
-        parts.append("scale unavailable for this durable product")
+        parts.append(Text("scale unavailable for this durable product"))
     return {
         "simulation": simulation,
         "render": render,
         "km_per_simulation_cell": km_per_cell,
         "drawing_density_mode": resolution.get("mode"),
-        "statement": " · ".join(parts),
+        "statement": Joined(parts, " · "),
     }
 
 
@@ -2630,20 +2631,24 @@ def _evidence_contract(view: dict, field_names: tuple[str, ...]) -> dict:
     definitions = {
         row["id"]: row for row in MAP_EVIDENCE_CLASSES}
     primary = classes[0]
-    limitations = [EVIDENCE_CLASS_LIMITATIONS[primary]]
+    limitations = [Text(EVIDENCE_CLASS_LIMITATIONS[primary])]
     specific = MAP_SPECIFIC_LIMITATIONS.get(str(view.get("id") or ""))
     if specific:
-        limitations.insert(0, specific)
+        limitations.insert(0, Text(specific))
     resolution_notice = str(
         ((view.get("resolution") or {}).get("honesty") or {}).get(
             "notice") or "").strip()
     if resolution_notice:
-        limitations.append(resolution_notice)
-    return {
+        if resolution_notice.startswith(sheet_density.SHEET_NOTICE + " "):
+            sheet_note = resolution_notice.removeprefix(sheet_density.SHEET_NOTICE + " ")
+            limitations.append(Joined([Text(sheet_density.SHEET_NOTICE), Text(sheet_note)]))
+        else:
+            limitations.append(Text(resolution_notice))
+    return sidecars({
         "primary_class": primary,
-        "primary_label": definitions[primary]["label"],
+        "primary_label": Text(definitions[primary]["label"]),
         "included_classes": list(classes),
-        "classification_summary": definitions[primary]["description"],
+        "classification_summary": Text(definitions[primary]["description"]),
         "known_limitations": limitations,
         "scale": _evidence_scale(view.get("resolution") or {}),
         "provenance": {
@@ -2657,7 +2662,7 @@ def _evidence_contract(view: dict, field_names: tuple[str, ...]) -> dict:
                     'snow_reflection', 'saved evidence unavailable'))}
                if view.get('id') == 'uv_exposure' else {}),
         },
-    }
+    })
 
 
 def _map_contract(view: dict) -> dict:
