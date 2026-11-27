@@ -62,11 +62,20 @@ def _monthly_seasons(temp_monthly, precip_monthly):
     from .flat_ground import SEASON_MONTHS
     temp_monthly = np.asarray(temp_monthly, dtype=float)
     precip_monthly = np.asarray(precip_monthly, dtype=float)
+    rains = {name: precip_monthly[list(months)].mean(axis=0) * 12.0
+             for name, months in SEASON_MONTHS.items()}
+    # A cell whose four seasons are all dry still needs a pattern for its
+    # year's rain to be shared over (world/seasonal_rainfall.py refuses
+    # otherwise); a long narrow sheet left whole rows like that, and its
+    # build failed in the farming limits. Only those cells get an even
+    # trace, as the archive's seasonal frames already do
+    # (flat_world.seasonal_fields), so every other cell reads as before.
+    dry = np.all([rain <= 0.0 for rain in rains.values()], axis=0)
     out = {}
     for name, months in SEASON_MONTHS.items():
-        rain = precip_monthly[list(months)].mean(axis=0) * 12.0
+        rain = np.where(dry, 1e-3, rains[name]) if np.any(dry) else rains[name]
         out[name] = {"temperature": temp_monthly[list(months)].mean(axis=0),
-                     "precip_mm": rain, "precip_raw": rain}
+                     "precip_mm": rains[name], "precip_raw": rain}
     return out
 
 

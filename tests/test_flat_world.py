@@ -178,3 +178,20 @@ def test_the_sheet_route_starts_a_library_build(monkeypatch):
     assert overrides["flat_edge"] == "walled" and overrides["flat_sun"] == "fixed"
     # An unknown detail is a Sketch.
     assert flat_worlds.generate_body({"detail": "full", "seed": 1})["tier"] == "sketch"
+
+
+@pytest.mark.parametrize("width_km,height_km", [(40000.0, 500.0), (500.0, 20000.0)])
+def test_a_long_narrow_sheet_builds(tmp_path, width_km, height_km):
+    """A strip of a world built its climate on blocks so large the short
+    side fell to one row, and left rows with yearly rain but no seasonal
+    pattern, so the build failed. Both now hold."""
+    from world.flat_climate import MIN_SHORT_SIDE, climate_grid
+    from world.flat_world import build
+    cfg = _cfg(tmp_path, flat_width_km=width_km, flat_height_km=height_km)
+    grid = planar_grid_for(cfg)
+    coarse = climate_grid(grid, 80).grid
+    assert min(coarse.w, coarse.h) >= min(MIN_SHORT_SIDE, grid.w, grid.h)
+    world = build(cfg)
+    assert world["world_shape"] == "flat"
+    fields = np.load(os.path.join(cfg.out_dir, "flat_world.npz"))
+    assert np.isfinite(fields["temperature_c"]).all()

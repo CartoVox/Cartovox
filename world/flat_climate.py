@@ -279,12 +279,24 @@ class ClimateGrid:
         return top * (1.0 - fy) + bottom * fy
 
 
+#: The fewest cells the short side of a climate grid keeps. A long narrow
+#: sheet (40,000 x 500 km) brought its long side to the cell budget by
+#: blocks so large its short side fell to one row, which is no grid at all;
+#: at two rows the seasonal winds and rain had no room to differ, and the
+#: build failed on cells with yearly rain but no seasonal pattern.
+MIN_SHORT_SIDE = 6
+
+
 def climate_grid(grid, cells: Optional[int] = None) -> ClimateGrid:
     """The climate grid of a sheet: blocks of ``k`` cells, ``k`` the least
-    that brings the long side to ``cells`` (:data:`CLIMATE_CELLS`) or fewer."""
+    that brings the long side to ``cells`` (:data:`CLIMATE_CELLS`) or fewer,
+    but never so large that the short side keeps fewer than
+    :data:`MIN_SHORT_SIDE` cells (a long narrow sheet then has a longer
+    climate grid, not a flattened one)."""
     from .planar_grid import PlanarGrid
     cells = int(cells or CLIMATE_CELLS)
     k = max(1, int(math.ceil(max(grid.w, grid.h) / cells)))
+    k = max(1, min(k, min(grid.w, grid.h) // MIN_SHORT_SIDE))
     hc, wc = -(-grid.h // k), -(-grid.w // k)
     probe = ClimateGrid(fine=grid, k=k, grid=None, stencil=None)
     probe.grid = type("Size", (), {"h": hc, "w": wc})()
