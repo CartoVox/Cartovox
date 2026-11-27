@@ -231,3 +231,16 @@
 .tabletop-ambience-layers label { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(calc(var(--space-5) * 2), auto); align-items: center; gap: var(--space-2); font-size: var(--text-base); color: var(--ink-2); }
 .tabletop-ambience-layers label.is-chosen { color: var(--ink); }
 .tabletop-ambience-layers small { color: var(--ink-3); font-size: var(--text-sm); text-align: right; }
+/* "On the table" and its three controls wrapped word by word in the
+   inspector's 340 px ("On the / table", "Quick / NPC"); the controls now
+   move under the heading as a row of whole buttons instead. */
+.tabletop-section-head { flex-wrap: wrap; }
+.tabletop-section-head h2 { white-space: nowrap; }
+.tabletop-section-head .btn-row { flex-wrap: wrap; margin-left: auto; }
+.tabletop-section-head .btn { white-space: nowrap; }
+.tabletop-section-head .btn-row select { width: auto; }
+/* The players' window: the status line wears the map's dark cover, and is
+   gone while it has nothing to say, instead of a pale empty band under the
+   map. */
+.tabletop-player .tabletop-status-row { background: var(--tabletop-cover); color: var(--tabletop-map-ink); border-top-color: transparent; }
+.tabletop-player .tabletop-status-row:has(#tabletop-status:empty) { display: none; }
