@@ -45,7 +45,10 @@
 /* --- the backdrop ------------------------------------------------------- */
 
 /* Behind everything else on the screen, in its own stacking context. */
-.title-stage { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+/* Fixed, not absolute: on a phone the screen scrolls (a welcome or an
+   update card below the menu), and an absolute backdrop ended one window
+   down as a pale band across the card. */
+.title-stage { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
 /* A faint starfield behind the planet on the dark themes: two layers of
    points drawn by gradients (nothing to fetch), drifting a little with the
    pointer and breathing slowly out of step. */
@@ -1003,8 +1006,9 @@
 #title-screen.is-settled .update-card { animation: none; }
 @media (max-width: 760px) {
   /* The card's row grows to hold it, and the screen scrolls, rather than
-     the card spilling over the foot. */
-  :root[data-title-updated]:is([data-title-screen="shown"], [data-title-screen="leaving"]) #title-screen {
+     the card spilling over the foot. The newcomer's welcome is taller than
+     a phone's leftover row too, and its foot sat on it the same way. */
+  :root:is([data-title-updated], [data-title-welcome]):is([data-title-screen="shown"], [data-title-screen="leaving"]) #title-screen {
     grid-template-rows: auto auto auto auto;
   }
   #title-screen .update-card,
