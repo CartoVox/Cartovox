@@ -147,6 +147,12 @@
         <button type="button" class="btn btn-ghost btn-sm" id="travel-contagion-log" disabled data-i18n="Log it in the Chronicle">${escape(t('Log it in the Chronicle'))}</button>
         <p id="travel-contagion-status" role="status" aria-live="polite"></p></div>`;
     (doc.getElementById('app') || doc.body).append(panel);
+    // Not modal, so the browser's Escape does not reach it: closed here.
+    panel.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      close();
+    });
     panel.querySelector('[data-panel-close]').addEventListener('click', close);
     panel.addEventListener('close', () => { stopPlaying(); hideLayer(); });
     panel.addEventListener('change', event => {

@@ -111,6 +111,12 @@
         <button type="button" class="btn btn-ghost btn-sm" data-travel-sheet-file="csv" data-travel-sheet-only="reach news chart" data-i18n="Table as CSV">${escape(t('Table as CSV'))}</button>
         <p id="travel-sheet-status" role="status" aria-live="polite"></p></div>`;
     (doc.getElementById('app') || doc.body).append(panel);
+    // Not modal, so the browser's Escape does not reach it: closed here.
+    panel.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      close();
+    });
     panel.querySelector('[data-panel-close]').addEventListener('click', close);
     panel.addEventListener('close', () => hideLayer());
     panel.addEventListener('change', event => {
