@@ -228,7 +228,7 @@ def get_engine_pack(world_id: str, world_dir: str, query: Query,
                         content_type="application/zip", remove_after=True)
 
 
-def print_tiles_response(ground, world_dir: str, read: Callable[[str], Any]) -> RouteResponse:
+def print_tiles_response(ground: Any, world_dir: str, read: Callable[[str], Any]) -> RouteResponse:
     """Interlocking map tiles of ``ground`` (world/print_tiles.py): with
     ``plan=1`` what the set would be, as JSON; otherwise the zip. ``read``
     reads one query value. Shared by the World, continent and region maps."""

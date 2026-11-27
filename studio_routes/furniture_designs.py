@@ -16,7 +16,7 @@ def get_furniture_designs(_world_id: str, world_dir: str, _query: Mapping,
 
 
 def get_furniture_design_preview(_world_id: str, _world_dir: str, query: Mapping,
-                                 _params: Mapping):
+                                 _params: Mapping) -> BinaryResponse | JsonResponse:
     """One design as SVG: ``kind`` (compass or border) and ``params``, its
     choices as JSON."""
     try:
