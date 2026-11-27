@@ -21,6 +21,8 @@
   display: grid; grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr); gap: var(--space-3); align-items: start;
 }
 .food-web-picture { background: var(--page-paper); border: 1px solid var(--line); padding: var(--space-2); }
+/* Notes on the picture's paper, which is light in every theme. */
+.food-web-picture .side-note { color: var(--page-ink-3); }
 .food-web-picture svg { display: block; }
 .food-web-link { stroke: var(--line-strong); stroke-width: 1; opacity: 0.45; }
 .food-web-link[data-relation="depends_on"] { stroke-dasharray: 4 3; }

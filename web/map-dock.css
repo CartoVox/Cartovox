@@ -734,7 +734,8 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 .props-studio-figure img { display: block; width: 100%; height: auto; }
 .props-studio-waiting {
   display: grid; place-items: center; aspect-ratio: 1 / 1.414; padding: var(--space-4);
-  color: var(--ink-3); font-size: var(--text-sm); text-align: center;
+  /* On the figure's paper, which is light in every theme. */
+  color: var(--page-ink-3); font-size: var(--text-sm); text-align: center;
 }
 .props-studio-waiting[hidden] { display: none; }
 .props-studio-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }

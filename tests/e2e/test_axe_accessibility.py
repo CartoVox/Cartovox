@@ -532,3 +532,39 @@ def test_late_v16_surfaces_keep_the_keyboard_focus(atlas_page):
     first = page.locator('#gazetteer-more-items [role="menuitem"]').first
     expect(first).to_be_focused()
     assert first.get_attribute('tabindex') == '-1'
+
+
+#: The 1.0.2 studios, labs and dialogs, each opened where an author meets it.
+V102_SURFACES = {
+    'realm-dashboard': ("AtlasRealmDashboard.open({document, worldId: state.activeWorldId, realm: 'C1', name: 'Westreach'})",
+                        '#realm-dashboard'),
+    'food-web': ("AtlasFoodWeb.open({document, worldId: state.activeWorldId})", '#food-web'),
+    'props-studio': ("AtlasPropsStudio.open({document, worldId: state.activeWorldId, kind: 'broadsheet'})", '#props-studio'),
+    'sky-dates': ("AtlasSkyDates.open({document, worldId: state.activeWorldId, mode: 'convert'})", '#sky-dates'),
+    'print-tiles': ("AtlasPrintTiles.open({document, worldId: state.activeWorldId, scope: 'world'})", '#print-tiles'),
+    'style-packs': ("document.querySelector('.map-style-packs-open').click()", '#style-packs'),
+    'stamp-sketcher': ("document.querySelector('.map-stamp-sketcher-open').click()", '#stamp-sketcher'),
+    'cataclysm-lab': ("document.getElementById('btn-cataclysm-lab').click()", '#cataclysm-lab-panel'),
+    'contagion-map': ("document.getElementById('btn-contagion-map').click()", '#travel-contagion'),
+}
+
+
+@pytest.mark.viewports('desktop', reason='the 1.0.2 dialogs are audited at one layout')
+@pytest.mark.parametrize('surface', sorted(V102_SURFACES))
+@pytest.mark.parametrize('theme', ['dark', 'light'])
+def test_the_1_0_2_dialogs_have_no_wcag_aa_axe_violations(atlas_page, surface, theme, request):
+    page = atlas_page.page
+    opener, selector = V102_SURFACES[surface]
+    atlas_page.set_theme(theme)
+    atlas_page.open_fixture_world()
+    page.wait_for_function('Boolean(globalThis.AtlasRealmDashboard && globalThis.AtlasSkyDates)')
+    page.evaluate(f'() => {{ {opener}; }}')
+    page.locator(selector).wait_for(state='visible')
+    page.wait_for_function("""selector => {
+      const layer = document.querySelector(selector);
+      return layer && !layer.querySelector('.cell-loading, [aria-busy="true"]');
+    }""", arg=selector)
+    _settle(page)
+    directory = Path(os.environ.get('ATLAS_E2E_ARTIFACTS', 'out/test-artifacts/e2e'))
+    name = re.sub(r'[^a-zA-Z0-9_.-]+', '-', request.node.nodeid)
+    audit(page, directory / name / 'axe.json', include=selector)
