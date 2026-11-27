@@ -221,6 +221,14 @@ def test_the_create_roster_sets_a_realms_claim_with_the_panels_sliders(atlas_pag
         slider = row.locator(f'input[data-realm-field="{name}"]')
         assert slider.is_visible() and slider.get_attribute("step") == "0.25"
         assert label in row.locator(f'label[for$="-{name}"]').inner_text()
+    strength = row.locator('[data-realm-field="strength"]')
+    for theme in ("dark", "light"):
+        atlas_page.set_theme(theme)
+        strength.focus()
+        strength.press("Shift+Tab")
+        page.keyboard.press("Tab")
+        assert strength.evaluate("el => el === document.activeElement")
+        assert strength.evaluate("el => getComputedStyle(el).outlineStyle") == "solid"
     assert "At 0 it claims nothing overseas." in row.inner_text()
     for name, value in (("strength", "2.5"), ("naval_reach", "0")):
         row.locator(f'input[data-realm-field="{name}"]').evaluate("""(input, value) => {

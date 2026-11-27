@@ -346,7 +346,7 @@ COLOUR_LITERAL_BUDGET = {
     # map's ink and paper from tokens (--name-ink, --glyph-paper); only an
     # author-coloured pin keeps its literal ring and white drawing.
     "scene-studio.css": 6, "styles.css": 308,
-    "survey-sheet.css": 38, "voxels.css": 13, "world-workspace.css": 9,
+    "survey-sheet.css": 36, "voxels.css": 13, "world-workspace.css": 9,
 }
 
 #: What a colour literal is allowed to paint. The audit kept literals only

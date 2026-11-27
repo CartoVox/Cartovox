@@ -1020,7 +1020,7 @@ a { color: inherit; text-decoration: none; }
 #history-timeline::-webkit-slider-runnable-track {
   height: 9px;
   border: 1px solid var(--line-strong);
-  border-radius: var(--r-pill);
+  border-radius: 0;
   background: var(--bg-active);
 }
 #history-timeline::-webkit-slider-thumb {
@@ -1029,29 +1029,31 @@ a { color: inherit; text-decoration: none; }
   margin-top: -8px;
   appearance: none;
   border: 3px solid var(--bg-raised);
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--accent);
   box-shadow: 0 0 0 1px var(--accent-line), 0 3px 10px color-mix(in srgb, var(--shadow-ink) 38%, transparent);
 }
 #history-timeline::-moz-range-track {
   height: 9px;
   border: 1px solid var(--line-strong);
-  border-radius: var(--r-pill);
+  border-radius: 0;
   background: var(--bg-active);
 }
 #history-timeline::-moz-range-thumb {
   width: 19px;
   height: 19px;
   border: 3px solid var(--bg-raised);
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--accent);
   box-shadow: 0 0 0 1px var(--accent-line), 0 3px 10px color-mix(in srgb, var(--shadow-ink) 38%, transparent);
 }
-#history-timeline:focus-visible { outline: none; }
+#history-timeline:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 #history-timeline:focus-visible::-webkit-slider-thumb {
+  border-radius: 0;
   box-shadow: 0 0 0 3px var(--bg-panel), 0 0 0 5px var(--accent-hi);
 }
 #history-timeline:focus-visible::-moz-range-thumb {
+  border-radius: 0;
   box-shadow: 0 0 0 3px var(--bg-panel), 0 0 0 5px var(--accent-hi);
 }
 /* Deep Time viewer (web/deep-time-viewer.js): the views, plate motions,
@@ -3039,8 +3041,8 @@ a { color: inherit; text-decoration: none; }
 input[type=range] {
   width: 108px;
   appearance: none;
-  height: 3px;
-  border-radius: 2px;
+  height: 16px;
+  border-radius: 0;
   /* The rail is painted on the track pseudo-element, not on the input's own
      box. A slider whose rail lives in its background disappears the moment
      any later sheet flattens inputs to a transparent field -- which is how
@@ -3051,26 +3053,26 @@ input[type=range] {
 }
 input[type=range]::-webkit-slider-runnable-track {
   height: 3px;
-  border-radius: 2px;
-  background: var(--bg-active);
+  border-radius: 0;
+  background: var(--line-strong);
 }
 input[type=range]::-moz-range-track {
   height: 3px;
-  border-radius: 2px;
-  background: var(--bg-active);
+  border-radius: 0;
+  background: var(--line-strong);
 }
 input[type=range]::-webkit-slider-thumb {
   appearance: none;
   width: 13px; height: 13px;
   /* Styling the track makes WebKit stop centring the thumb for us. */
-  margin-top: -4px;
-  border-radius: 50%;
+  margin-top: calc((3px - 13px) / 2);
+  border-radius: 0;
   background: var(--accent);
   border: 0;
 }
 input[type=range]::-moz-range-thumb {
   width: 13px; height: 13px;
-  border-radius: 50%;
+  border-radius: 0;
   background: var(--accent);
   border: 0;
 }

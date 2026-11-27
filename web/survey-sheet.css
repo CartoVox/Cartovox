@@ -1875,10 +1875,10 @@ body.cmdk-open .ui-tip { display: none; }
   position: absolute; left: 0; right: 0; top: 4px; width: 100%; height: 20px; margin: 0;
   background: transparent; box-shadow: none; border: 0; min-height: 0; padding: 0; appearance: none; -webkit-appearance: none; cursor: pointer; z-index: 2;
 }
-#app .map-timeline-range::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: var(--dock-line-strong); }
-#app .map-timeline-range::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--dock-accent-hi); border: 2px solid #0a0c10; box-shadow: 0 0 0 3px var(--dock-accent-dim); }
-#app .map-timeline-range::-moz-range-track { height: 3px; border-radius: 2px; background: var(--dock-line-strong); }
-#app .map-timeline-range::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--dock-accent-hi); border: 2px solid #0a0c10; }
+#app .map-timeline-range::-webkit-slider-runnable-track { height: 3px; border-radius: 0; background: var(--dock-line-strong); }
+#app .map-timeline-range::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 0; background: var(--dock-accent-hi); border: 2px solid var(--dock-bg); box-shadow: 0 0 0 3px var(--dock-accent-dim); }
+#app .map-timeline-range::-moz-range-track { height: 3px; border-radius: 0; background: var(--dock-line-strong); }
+#app .map-timeline-range::-moz-range-thumb { width: 14px; height: 14px; border-radius: 0; background: var(--dock-accent-hi); border: 2px solid var(--dock-bg); }
 #app .map-timeline-ticks { position: absolute; left: 0; right: 0; top: 0; height: 100%; }
 #app .map-timeline-tick {
   position: absolute; top: 0; transform: translateX(-50%);
@@ -2694,15 +2694,17 @@ body.cmdk-open .ui-tip { display: none; }
   height: 6px; border-radius: 0; background: var(--accent);
 }
 #app .import-range::-webkit-slider-thumb {
+  border-radius: 0;
   width: 16px; height: 16px; margin-top: -6px;
   background: var(--accent-hi);
   box-shadow: 0 0 0 1px var(--line-strong), 0 1px 3px color-mix(in srgb, var(--shadow-ink) 45%, transparent);
 }
 #app .import-range::-moz-range-thumb {
+  border-radius: 0;
   width: 14px; height: 14px; background: var(--accent-hi);
   box-shadow: 0 0 0 1px var(--line-strong);
 }
-#app .import-range:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+#app .import-range:focus-visible { outline: var(--focus-width) solid var(--focus-ring); outline-offset: var(--focus-offset); }
 /* Name on the left, value on the right, and the value never clipped: it
    wraps to its own line before it loses a character. */
 #app .import-range-field > span {
@@ -5319,4 +5321,11 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
 #app :is(.place-climate-tabs, .realm-dashboard-tabs, .tongue-studio-tabs, .travel-sheet-tabs) [role="tab"][aria-selected="true"] {
   border-bottom-color: var(--accent); background: transparent; color: var(--ink);
 }
+}
+
+@layer overrides {
+  :is(#app, body > dialog) input[type=range]:focus-visible {
+    outline: var(--focus-width) solid var(--focus-ring);
+    outline-offset: var(--focus-offset);
+  }
 }
