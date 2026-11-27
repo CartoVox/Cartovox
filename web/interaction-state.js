@@ -295,6 +295,7 @@
      and its zoom corner can stand too (map-dock.js marks them
      data-notices-clear): a message that would cover one rises above it. */
   const NOTICE_GAP = 8;
+  const NOTICE_LIMIT = 3;
   function clearOfMapBars(doc, host) {
     const win = doc.defaultView;
     if (!win?.getComputedStyle) return;
@@ -336,11 +337,30 @@
       + `${state.title ? `<strong${named(state.title)}>${escapeHtml(said(state.title))}</strong>` : ''}`
       + `${state.detail ? `<p${named(state.detail)}>${escapeHtml(said(state.detail))}</p>` : ''}`
       + `${state.recovery ? `<p class="interaction-state-recovery"${named(state.recovery)}>${escapeHtml(said(state.recovery))}</p>` : ''}</div>`
-      + '<button type="button" data-i18n="Dismiss" data-i18n-attrs="aria-label"'
+      + '<button type="button" class="interaction-notice-close" data-i18n-attrs="aria-label"'
       + ` data-i18n-aria-label="Dismiss status message" aria-label="${escapeHtml(t('Dismiss status message'))}">`
-      + `${escapeHtml(t('Dismiss'))}</button>`;
+      + '&times;</button>';
     row.querySelector('button')?.addEventListener('click', () => row.remove());
+    // The same words said again replace the earlier message rather than
+    // stack a copy over it (a loading message belongs to its own task, so
+    // each keeps its own).
+    const key = `${state.kind}|${state.title}|${state.detail}|${state.recovery}`;
+    row.setAttribute('data-notice-key', key);
+    const standing = () => [...(host.querySelectorAll?.('.interaction-notice') || [])];
+    if (state.kind !== 'loading') {
+      standing().forEach(other => {
+        if (other.getAttribute('data-notice-key') === key) other.remove();
+      });
+    }
     host.appendChild(row);
+    // At most a few messages stand at once, so the column never climbs over
+    // the controls above it: the oldest that is not a task still running
+    // goes first. Every message stays in the session's log either way.
+    let excess = standing().length - NOTICE_LIMIT;
+    for (const old of standing()) {
+      if (excess <= 0) break;
+      if (old !== row && !old.classList.contains('is-loading')) { old.remove(); excess -= 1; }
+    }
     clearOfMapBars(doc, host);
     noticeLog.push({
       kind: state.kind, label: t(state.label), at: Date.now(),
@@ -350,7 +370,20 @@
     });
     if (noticeLog.length > NOTICE_LOG_LIMIT) noticeLog.splice(0, noticeLog.length - NOTICE_LOG_LIMIT);
     const duration = Number(options.duration ?? (state.kind === 'failed' ? 0 : 7000));
-    if (duration > 0) setTimeout(() => row.remove(), duration);
+    if (duration > 0) {
+      // A message being read -- under the pointer or holding the focus --
+      // waits; it goes its full time after the reader leaves it.
+      let timer = setTimeout(() => row.remove(), duration);
+      const hold = () => { clearTimeout(timer); timer = 0; };
+      const release = () => {
+        if (timer || row.matches?.(':hover') || row.contains(doc.activeElement)) return;
+        timer = setTimeout(() => row.remove(), duration);
+      };
+      row.addEventListener?.('pointerenter', hold);
+      row.addEventListener?.('focusin', hold);
+      row.addEventListener?.('pointerleave', release);
+      row.addEventListener?.('focusout', () => setTimeout(release, 0));
+    }
     return row;
   }
 

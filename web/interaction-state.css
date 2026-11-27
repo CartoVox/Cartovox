@@ -63,15 +63,18 @@
 .interaction-notice > div { display: grid; gap: var(--space-1); min-width: 0; flex: 1 1 auto; }
 .interaction-notice strong { color: var(--ink); font-size: var(--text-base); }
 .interaction-notice p { color: var(--ink-2); font-size: var(--text-sm); line-height: 1.45; overflow-wrap: anywhere; }
-.interaction-notice > button {
-  flex: 0 0 auto;
-  border: 0;
-  background: transparent;
-  color: var(--ink-3);
-  font: 600 var(--text-xs)/1 var(--sans);
+/* A message's dismiss is the app's one close: a small square ×, as on
+   every dialog and panel (survey-sheet.css .close-modal) and Create's
+   run advice. */
+.interaction-notice > .interaction-notice-close {
+  display: inline-grid; place-items: center; flex: 0 0 auto;
+  width: var(--control-h-sm); height: var(--control-h-sm); margin: calc(var(--space-1) * -1) calc(var(--space-1) * -1) 0 0; padding: 0;
+  border: 1px solid transparent; border-radius: var(--r);
+  background: transparent; color: var(--ink-3);
+  font: 400 var(--text-lg)/1 var(--sans);
   cursor: pointer;
 }
-.interaction-notice > button:hover { color: var(--ink); }
+.interaction-notice > .interaction-notice-close:hover { background: var(--bg-hover); border-color: var(--line-strong); color: var(--ink); }
 
 .disabled-action-tooltip {
   position: fixed;

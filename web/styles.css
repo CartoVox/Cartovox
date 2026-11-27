@@ -10977,16 +10977,14 @@ div.manuscript-checks-item p { margin: 0; }
 .preflight-notice strong { color: var(--accent-hi); margin-right: var(--space-1); }
 .preflight-notice .btn { flex: 0 0 auto; }
 .preflight-notice-close {
-  flex: 0 0 auto;
-  padding: 0 2px;
-  border: 0;
-  background: none;
-  color: var(--ink-3);
-  font-size: var(--text-md);
-  line-height: 1;
+  display: inline-grid; place-items: center; flex: 0 0 auto;
+  width: var(--control-h-sm); height: var(--control-h-sm); padding: 0;
+  border: 1px solid transparent; border-radius: var(--r);
+  background: transparent; color: var(--ink-3);
+  font-size: var(--text-lg); line-height: 1;
   cursor: pointer;
 }
-.preflight-notice-close:hover { color: var(--ink); }
+.preflight-notice-close:hover { background: var(--bg-hover); border-color: var(--line-strong); color: var(--ink); }
 
 /* Focus is a temporary presentation state, not an editor reset. Keep this
    after the responsive workspace rules so the hidden reading key cannot be
