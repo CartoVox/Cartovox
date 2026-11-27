@@ -736,10 +736,27 @@ def archive(world_dir: str, size_km: float, bounds: Any = None,
     # The keyed booklet: the author's notes on each hex and what the world
     # puts there (world/hex_key.py), and a copy safe to hand to players.
     from .hex_key import booklet, booklet_pdf, whats_here
+    from .print_text import MAX_PAGES as MAX_PRINTED_PAGES
     here = whats_here(world_dir, sheet)
     note += ("key.md is the keyed booklet: each hex's notes and what the world puts in it; key-players.md "
              "leaves out the keys marked GM only and keeps towns, ground and crossing times. key.pdf and "
              "key-players.pdf are the same booklets printed on A4 pages.\n")
+    # A whole world at the default hex size keys thousands of hexes: past
+    # the printer's page cap a booklet stays Markdown only, rather than the
+    # whole sheet being refused for its printed copy.
+    printed, too_long = [], []
+    for name, players in (("key.pdf", False), ("key-players.pdf", True)):
+        try:
+            printed.append((name, booklet_pdf(world_dir, sheet, players=players, here=here)))
+        except ValueError as error:
+            if "pages" not in str(error):
+                raise
+            too_long.append(name)
+    if too_long:
+        note += (f"{' and '.join(too_long)} {'is' if len(too_long) == 1 else 'are'} left out: printed, "
+                 f"{'it' if len(too_long) == 1 else 'they'} would run past {MAX_PRINTED_PAGES} pages. "
+                 "The Markdown booklets hold every hex in full; export a smaller region or larger hexes "
+                 "to print them.\n")
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w", zipfile.ZIP_DEFLATED) as bundle:
         bundle.writestr("hexes.csv", table.getvalue())
@@ -747,8 +764,8 @@ def archive(world_dir: str, size_km: float, bounds: Any = None,
         bundle.writestr("hexmap.svg", svg(sheet))
         bundle.writestr("key.md", booklet(world_dir, sheet, here=here))
         bundle.writestr("key-players.md", booklet(world_dir, sheet, players=True, here=here))
-        bundle.writestr("key.pdf", booklet_pdf(world_dir, sheet, here=here))
-        bundle.writestr("key-players.pdf", booklet_pdf(world_dir, sheet, players=True, here=here))
+        for name, body in printed:
+            bundle.writestr(name, body)
         if fine is not None:
             rows = io.StringIO()
             writer = csv.writer(rows, lineterminator="\r\n")

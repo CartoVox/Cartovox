@@ -73,6 +73,28 @@ def test_the_archive_holds_the_table_the_map_and_how_it_was_read(world):
     assert "600 km across" in note and "10.0° latitude" in note
 
 
+def test_a_sheet_too_long_to_print_still_downloads_with_its_markdown_key(world, monkeypatch):
+    """A whole world at the dialog's default 100 km keys tens of thousands of
+    hexes; the printed booklet's 400-page cap refused the whole sheet, so the
+    Export menu's default hexcrawl failed every time on a real world."""
+    from world import hex_key
+
+    def too_long(*_args, players=False, **_kwargs):
+        if players:
+            return b"%PDF-players"
+        raise ValueError("That would print more than 400 pages")
+
+    monkeypatch.setattr(hex_key, "booklet_pdf", too_long)
+    data, _sheet = hexcrawl.archive(str(world), 600, {"north": 40, "south": -20, "west": -20, "east": 80})
+    with zipfile.ZipFile(io.BytesIO(data)) as bundle:
+        names = set(bundle.namelist())
+        note = bundle.read("README.txt").decode()
+    assert {"hexes.csv", "hexmap.svg", "key.md", "key-players.md"} <= names
+    # The players' booklet, shorter, still prints.
+    assert "key.pdf" not in names and "key-players.pdf" in names
+    assert "key.pdf is left out" in note
+
+
 def test_the_route_serves_the_archive(world):
     from studio_routes.parsers import FileResponse, JsonResponse
     from studio_routes.world_exports import dispatch_world_export_route
