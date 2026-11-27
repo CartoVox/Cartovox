@@ -397,10 +397,15 @@
       if (!state().activeWorldId) return;
       returnFocus = trigger || doc.activeElement;
       build();
-      session.status = '';
-      try { await load(true); } catch (_error) { session.status = t('The colour ramps could not be read.'); }
+      // An unsaved draft of this world's ramps is picked up where it was
+      // left (close() says so); anything else is read afresh.
+      const draft = session.dirty && session.worldId === state().activeWorldId;
+      session.status = draft ? t('Not saved yet.') : '';
+      if (!draft) {
+        try { await load(true); } catch (_error) { session.status = t('The colour ramps could not be read.'); }
+        session.dirty = false;
+      }
       session.chosen = Math.min(session.chosen, Math.max(0, session.ramps.length - 1));
-      session.dirty = false;
       render();
       if (!host.open) host.showModal?.();
     }
