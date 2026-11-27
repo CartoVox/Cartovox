@@ -362,7 +362,14 @@ def test_the_keyboard_opens_moves_through_and_leaves_the_menu(
     assert FAILED_ID not in ids
     start = ids.index("world_professionalization")
     page.keyboard.press("ArrowDown")
-    assert page.evaluate(focused) == ids[start + 1]
+    # The library lists the newest first and worlds saved in the same
+    # second tie, so the open world may be the last row: ArrowDown then
+    # moves on to the foot's first way out, as the menu's own order says.
+    assert page.evaluate("""at => {
+      const items = [...document.querySelectorAll(
+        '.world-chip-row:not(:disabled), .world-chip-foot .btn:not(:disabled)')];
+      return document.activeElement === items[at + 1];
+    }""", start)
     # Escape closes and hands focus back to the chip.
     page.keyboard.press("Escape")
     expect(page.locator(".world-chip-menu")).to_be_hidden()
@@ -376,7 +383,10 @@ def test_the_keyboard_opens_moves_through_and_leaves_the_menu(
     expect(page.locator('.world-chip-foot [data-chip-action="create"]')).to_be_focused()
     page.keyboard.press("Home")
     page.keyboard.press("ArrowDown")
-    target = ids[1]
+    # The second row, or the third where the open world is second.
+    target = ids[1] if ids[1] != "world_professionalization" else ids[2]
+    if target != ids[1]:
+        page.keyboard.press("ArrowDown")
     assert page.evaluate(focused) == target
     page.keyboard.press("Enter")
     name = page.evaluate(
