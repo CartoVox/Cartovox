@@ -101,6 +101,9 @@
     const day = node('sky-dates-day');
     const month = rows.find(row => row.value === select.value) || rows[0];
     if (day && month) day.max = String(month.days || 400);
+    // The day is required: opened on the first, as the year is, so Convert
+    // answers at once rather than being stopped by an empty field.
+    if (day && !day.value) day.value = '1';
   }
 
   function clearChoice() {
