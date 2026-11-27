@@ -69,6 +69,14 @@
 
   function actionCommands(context) {
     const { doc, win, go, after, click, advanced, revealBrief, showCheat, showMessages } = context;
+    /* A studio whose module loads with the World workspace: the workspace
+       is opened, then its module waited for (a few seconds at most). */
+    const openWorldStudio = (name, act, tries = 40) => {
+      const loaded = globalThis[name]?.instance;
+      if (loaded) { act(loaded); return; }
+      if (tries === 40) go('studio');
+      if (tries > 0) after(() => openWorldStudio(name, act, tries - 1), 100);
+    };
     const settingsTab = name => () => {
       click('app-settings-launcher');
       after(() => {
@@ -226,6 +234,19 @@
         hint: 'An endless board of clues, characters and map crops tied with red string',
         keywords: 'whiteboard investigation mystery corkboard red string clues plot board canvas',
         run: () => click('campaign-story-canvas') },
+      /* The author's own colour ramps, and compass roses and borders
+         (colour-ramp-studio.js, compass-designer.js), kept with the world.
+         Both load with the World workspace, which is opened first. */
+      { id: 'act:colour-ramps', group: 'Action', label: 'Colour ramps',
+        hint: 'Your own colour gradients for heights, temperature, rain and any map, kept with this world',
+        keywords: 'colour color ramp gradient palette scale stops elevation bathymetry temperature precipitation realm preset',
+        needsWorld: true,
+        run: () => openWorldStudio('AtlasColourRampStudio', studio => studio.open()) },
+      { id: 'act:compass-designer', group: 'Action', label: 'Compass and border designer',
+        hint: 'Your own compass roses and borders for Render Studio and atlas plates',
+        keywords: 'compass rose wind rose north fleur de lis border frame greek key rope chequer vine furniture',
+        needsWorld: true,
+        run: () => openWorldStudio('AtlasCompassDesigner', designer => designer.open()) },
       { id: 'act:keys', group: 'Action', label: 'Keyboard shortcuts', hint: 'Press ?',
         run: () => showCheat(true) },
       { id: 'act:messages', group: 'Action', label: 'Messages from this session',
