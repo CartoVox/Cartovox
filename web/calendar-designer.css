@@ -47,8 +47,13 @@
 .calendar-designer-festival input[data-festival-field="name"] { flex: 1 1 12rem; min-width: 0; }
 .calendar-designer-festival input[type="number"] { width: 5rem; }
 .calendar-designer-festival-notes { flex: 1 1 100%; min-width: 0; }
-.calendar-designer-foot { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
-.calendar-designer-files { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
+/* Two rows from the left edge: the calendar's own actions with Convert a
+   date at the far end, then the year and its files. Right-aligned, the
+   wrapped second row started part-way across the dialog. */
+.calendar-designer-foot { display: flex; flex-wrap: wrap; align-items: end; justify-content: flex-start; gap: var(--space-2); }
+.calendar-designer-foot [data-sky-dates="convert"] { margin-inline-start: auto; }
+.calendar-designer-files { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); flex-basis: 100%; order: 1; }
+.calendar-designer-foot p { order: 2; }
 .calendar-designer-files input { width: 6rem; }
 .calendar-designer-foot p { flex-basis: 100%; margin: 0; color: var(--ink-2); font-size: var(--text-sm); }
 

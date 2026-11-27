@@ -353,6 +353,9 @@
     session.draft = clone(row);
     session.dirty = false;
     host.querySelector('#calendar-designer-choice').value = row.id;
+    // Convert a date starts in the calendar being designed.
+    const convert = host.querySelector('[data-sky-dates="convert"]');
+    if (convert) convert.dataset.skyDatesCalendar = row.id;
     render();
     status('');
     // The constellations' risings at this culture's hearth, for its festivals.

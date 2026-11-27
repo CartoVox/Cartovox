@@ -261,7 +261,7 @@
   }
 
   /* Opens the dialog: {document, fetch, worldId, mode: 'convert' | 'natal',
-     character?, characterName?, scene?: {year, day, hour}}. */
+     character?, characterName?, calendar?, scene?: {year, day, hour}}. */
   async function open(options = {}) {
     const doc = options.document || globalThis.document;
     if (!doc || !options.worldId) return null;
@@ -280,6 +280,10 @@
       session.list = await fetchJson('sky-dates');
       const select = node('sky-dates-calendar');
       select.innerHTML = session.list.calendars.map(row => `<option value="${escape(row.id)}">${escape(sayAll(row).name)}</option>`).join('');
+      // Opened from a calendar (the Calendars dialog), it starts there.
+      if (options.calendar && session.list.calendars.some(row => row.id === options.calendar)) {
+        select.value = options.calendar;
+      }
       months();
       if (options.scene) {
         // A scene's day and year are the world's own reckoning.
@@ -306,7 +310,8 @@
       if (!button) return;
       const worldId = button.dataset.skyDatesWorld || win.AtlasHelpers?.appState?.()?.activeWorldId || '';
       const mode = button.dataset.skyDates;
-      const options = {document: win.document, worldId, mode: mode === 'natal' ? 'natal' : 'convert'};
+      const options = {document: win.document, worldId, mode: mode === 'natal' ? 'natal' : 'convert',
+        calendar: button.dataset.skyDatesCalendar || ''};
       if (mode === 'natal') {
         options.character = button.dataset.skyDatesCharacter || '';
         options.characterName = button.dataset.skyDatesName || '';
