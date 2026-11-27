@@ -293,9 +293,10 @@ def test_fit_fills_the_stage_and_enlarges_a_small_plate_up_to_the_zoom_cap():
       controller.dispose();
       return { small, wide, large, narrowed, disconnected: observed[0].gone === true };
     """)
-    assert result["small"] == ["600px", "Fit"]      # capped at 3x
-    assert result["wide"] == ["1000px", "Fit"]      # fills the width
-    assert result["large"] == ["1000px", "Fit"]     # still shrinks to fit
+    # The readout is the zoom itself; "Fit" is the button beside it.
+    assert result["small"] == ["600px", "300%"]     # capped at 3x
+    assert result["wide"] == ["1000px", "250%"]     # fills the width
+    assert result["large"] == ["1000px", "25%"]     # still shrinks to fit
     assert result["narrowed"] == "500px"            # follows the stage
     assert result["disconnected"] is True
 

@@ -366,7 +366,7 @@
     });
     /* Past this many sheets a name search earns its place. */
     const SEARCH_FROM = 12;
-    const sheetView = { worldId: null, kind: 'all', query: '', review: false, lettering: 'named', sheets: [], current: null, canRefresh: false };
+    const sheetView = { worldId: null, kind: 'all', query: '', review: false, lettering: 'named', sheets: [], current: null, canRefresh: false, railRefresh: false };
     /* What the reader opened themselves on this world: a sheet's source or a
        style's address. A list read again (the atlas finishing, say) keeps it
        on screen rather than jumping back to the lead sheet. */
@@ -405,7 +405,12 @@
       if (text) text.textContent = status
         ? `${sheetPlate(sheet).variant === 'unlabelled' ? t('No labels') : t('Labelled')} · ${t(status)}. ${freshness.reason ? t(freshness.reason) : ''}` : '';
       if (refresh) {
-        refresh.hidden = !sheetView.canRefresh || !sheet || !needsReview(sheet);
+        // Refresh atlas labels has one place: the rail's card offers it for
+        // every labelled sheet when it shows, so the strip offers only the
+        // no-label refresh then (renderAtlasFreshnessCard).
+        const labelled = sheet && sheetPlate(sheet).variant !== 'unlabelled';
+        refresh.hidden = !sheetView.canRefresh || !sheet || !needsReview(sheet)
+          || Boolean(labelled && sheetView.railRefresh);
         refresh.textContent = sheet && sheetPlate(sheet).variant === 'unlabelled'
           ? t('Refresh no-label sheets') : t('Refresh atlas labels');
       }
@@ -747,6 +752,8 @@
           freshness: plate.freshness || (plate.variant !== 'unlabelled' ? namedProof.get(plate.file) : null),
         })));
         sheetView.canRefresh = Boolean(data.atlas_generation_available || data.atlas_freshness?.can_refresh);
+        sheetView.railRefresh = Boolean(data.atlas_freshness?.can_refresh
+          && ['older', 'unknown'].includes(data.atlas_freshness.status));
         sheetView.current = null;
         showSheetStatus(null);
         // A filter belongs to the world it was typed for; the lettering is
@@ -1377,10 +1384,8 @@
       const zoom = atlasView.zoom || fit;
       image.style.width = Math.round(atlasView.naturalW * zoom) + 'px';
       image.style.height = 'auto';
-      if (label) {
-        label.textContent = Math.abs(zoom - fit) < 0.012
-          ? t('Fit') : `${Math.round(zoom * 100)}%`;
-      }
+      // The readout is the zoom, fitted or not: "Fit" is the button beside it.
+      if (label) label.textContent = `${Math.round(zoom * 100)}%`;
       detail?.layout(zoom, fit);
     }
 

@@ -34,7 +34,10 @@ def test_review_filter_and_selected_proof_follow_each_sheet(atlas_page, tmp_path
     expect(review).to_have_text('Needs review · 2')
     expect(notice).to_contain_text('Labelled · Needs refresh.')
     expect(notice).to_contain_text('saved names have changed')
-    expect(refresh).to_have_text('Refresh atlas labels')
+    # Refresh atlas labels is offered once, on the rail's card, not again
+    # in the strip above the sheet.
+    expect(page.locator('#btn-refresh-atlas-labels')).to_be_visible()
+    expect(refresh).to_be_hidden()
     review.click()
     expect(review).to_have_attribute('aria-pressed', 'true')
     expect(cards).to_have_count(2)
@@ -50,7 +53,7 @@ def test_review_filter_and_selected_proof_follow_each_sheet(atlas_page, tmp_path
     cards.first.get_by_role('button').click()
     expect(notice).to_contain_text('Labelled · Unverified.')
     expect(notice).to_contain_text('no verified saved-input record')
-    expect(refresh).to_be_visible()
+    expect(refresh).to_be_hidden()
     # Review and category filters compose, and can be cleared directly.
     page.locator('[data-atlas-sheet-kind="world"]').click()
     expect(cards).to_have_count(0)

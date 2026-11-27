@@ -22,8 +22,10 @@
         examined += 1;
         if (plate.status === 'current') continue;
         const label = {older: 'Needs refresh', unknown: 'Unverified', not_drawn: 'Optional sheet'}[plate.status] || 'Unverified';
-        items.push({source: 'atlas', title: plate.title || plate.file, label: t(label), optional: plate.status === 'not_drawn',
-          detail: `${variant === 'named' ? 'Labelled' : 'No labels'} · ${plate.reason || 'Open the sheet to review its saved inputs.'}`,
+        const lettering = variant === 'named' ? t('Labelled') : t('No labels');
+        const title = t('{title} · {name}', {title: plate.title || plate.file, name: lettering});
+        items.push({source: 'atlas', title, label: t(label), optional: plate.status === 'not_drawn',
+          detail: t(plate.reason || 'Open the sheet to review its saved inputs.'),
           action: plate.status === 'not_drawn' ? 'Drawing options' : 'Review sheet',
           target: {file: plate.file, variant, missing: plate.status === 'not_drawn'}});
       }
