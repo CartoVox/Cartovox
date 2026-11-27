@@ -40,6 +40,10 @@
   let timer = null;
   let request = null;
   let lastPlan = null;
+  let cutting = null;
+  /* The base the server raised for the magnets ({base, size}), told while
+     the dialog still shows it. */
+  let raised = null;
 
   /* The address of the open map's tiles, with ``query`` appended. */
   function tilesUrl(map, query) {
@@ -144,6 +148,8 @@
   function schedule() {
     syncFields();
     clearTimeout(timer);
+    cutting?.abort?.();
+    cutting = null;
     node('download').disabled = true;
     timer = setTimeout(() => readPlan(), PLAN_DELAY_MS);
   }
@@ -194,7 +200,17 @@
         return null;
       }
       lastPlan = body;
-      status.textContent = describe(body);
+      const base = node('base-mm');
+      if (body.base_raised_from != null) {
+        base.value = String(body.base_mm);
+        raised = {base: body.base_mm, size: body.magnet_d_mm};
+      } else if (!(body.joint === 'magnet' && raised && Number(base.value) === raised.base
+        && body.magnet_d_mm === raised.size)) {
+        raised = null;
+      }
+      const note = raised ? t('The base is raised to {base} mm, the least that holds magnets {size} mm across.', {
+        base: number(raised.base), size: number(raised.size)}) : '';
+      status.textContent = [note, describe(body)].filter(Boolean).join(' ');
       const ready = body.fits_bed && body.within_limit;
       status.classList.toggle('is-error', !ready);
       node('download').disabled = !ready;
@@ -210,21 +226,47 @@
   function close() {
     clearTimeout(timer);
     request?.abort?.();
+    cutting?.abort?.();
+    cutting = null;
     if (host?.open) host.close();
     const opener = target?.opener;
     const shown = opener?.isConnected && opener.getClientRects?.().length;
     (shown ? opener : target?.menuButton)?.focus?.();
   }
 
-  function download(doc) {
-    if (!target || !lastPlan) return;
-    const link = doc.createElement('a');
-    link.href = tilesUrl(target, query(choices()));
-    link.download = `${target.stem || 'map'}_map_tiles_${lastPlan.shape}_${lastPlan.tiles}.zip`;
-    doc.body.appendChild(link);
-    link.click();
-    link.remove();
-    node('plan').textContent = t('Cutting the tiles: the zip saves as soon as it is ready.');
+  /* Cuts the tiles and saves the zip, saying so once it has saved. */
+  async function download(doc) {
+    if (!target || !lastPlan || cutting) return;
+    const name = `${target.stem || 'map'}_map_tiles_${lastPlan.shape}_${lastPlan.tiles}.zip`;
+    const status = node('plan');
+    const button = node('download');
+    const controller = typeof AbortController === 'function' ? new AbortController() : {};
+    cutting = controller;
+    button.disabled = true;
+    status.classList.remove('is-error');
+    status.textContent = t('Cutting the tiles: the zip saves as soon as it is ready.');
+    try {
+      const response = await globalThis.fetch(tilesUrl(target, query(choices())),
+        controller.signal ? {signal: controller.signal} : {});
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(globalThis.AtlasInterfaceLanguage?.say?.(body.i18n?.error, body.error)
+          || body.error || t('The tiles could not be cut.'));
+      }
+      const blob = await response.blob();
+      if (cutting !== controller) return;
+      globalThis.AtlasHelpers.saveBlob(blob, name, {document: doc});
+      status.textContent = t('The zip has saved: {name}.', {name});
+    } catch (error) {
+      if (error?.name === 'AbortError' || cutting !== controller) return;
+      status.textContent = error?.message || t('The tiles could not be cut.');
+      status.classList.add('is-error');
+    } finally {
+      if (cutting === controller) {
+        cutting = null;
+        button.disabled = !(lastPlan?.fits_bed && lastPlan?.within_limit);
+      }
+    }
   }
 
   /* Opens the dialog for a map: {document, worldId, scope ('world',
@@ -243,6 +285,7 @@
       region: t('This region’s ground, cut into numbered tiles that lock together.'),
     }[target.scope] || '';
     lastPlan = null;
+    raised = null;
     if (!host.open) host.showModal?.();
     node('shape')?.focus?.();
     schedule();

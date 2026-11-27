@@ -126,7 +126,23 @@ def settings(values: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
         out[key] = raw
     if values.get("threemf") not in (None, ""):
         out["threemf"] = str(values["threemf"]).lower() not in ("0", "false", "no", "off")
+    # A magnet's socket sits in the base's wall, so a base thinner than the
+    # magnet is raised to the least that holds it rather than refused; the
+    # plan says it did (``base_raised_from``).
+    out["base_raised_from"] = None
+    if out["joint"] == "magnet":
+        need = magnet_base_mm(out)
+        if out["base_mm"] < need:
+            out["base_raised_from"] = out["base_mm"]
+            out["base_mm"] = need
     return out
+
+
+def magnet_base_mm(cfg: Mapping[str, Any]) -> float:
+    """The thinnest base whose wall holds ``cfg``'s magnet socket, to the
+    tenth of a millimetre above it."""
+    need = cfg["magnet_d_mm"] + cfg["clearance_mm"] + 2.0 * MAGNET_WALL_MM + BAND_GAP_MM
+    return math.ceil(round(need * 10, 6)) / 10
 
 
 def _nice(value: float) -> float:
@@ -931,11 +947,6 @@ def plan(ground, values: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     their sizes against the bed, the relief and the files' sizes."""
     cfg = settings(values)
     relief = Relief(ground, cfg)
-    if cfg["joint"] == "magnet":
-        need = cfg["magnet_d_mm"] + cfg["clearance_mm"] + 2.0 * MAGNET_WALL_MM + BAND_GAP_MM
-        if cfg["base_mm"] < need:
-            raise ValueError(Text("Magnets {size} mm across need a base at least {base} mm thick",
-                                  size=f"{cfg['magnet_d_mm']:g}", base=f"{math.ceil(need * 10) / 10:g}"))
     tiles = layout(relief.width_mm, relief.depth_mm, cfg)
     if len(tiles) > MAX_TILES:
         raise ValueError(Text("That makes {count} tiles; the most is {most}. Choose larger tiles or a narrower print",
@@ -968,7 +979,8 @@ def plan(ground, values: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
         "tile_mm": cfg["tile_mm"], "map_mm": [round(relief.width_mm, 1), round(relief.depth_mm, 1)],
         "largest_mm": [round(float(largest[0]), 1), round(float(largest[1]), 1)],
         "height_mm": round(relief.top_mm, 1), "relief_mm": round(relief.relief_mm, 1),
-        "base_mm": cfg["base_mm"], "exaggeration": relief.exaggeration,
+        "base_mm": cfg["base_mm"], "base_raised_from": cfg["base_raised_from"],
+        "magnet_d_mm": cfg["magnet_d_mm"], "exaggeration": relief.exaggeration,
         "exaggeration_auto": relief.auto, "km_per_mm": round(km_per_mm, 4),
         "relief_m": [round(relief.low), round(relief.high)],
         "sample_mm": round(spacing, 3), "cell_mm": round(relief.cell_mm, 3),

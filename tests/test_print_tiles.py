@@ -246,8 +246,14 @@ def test_the_plan_checks_the_bed_the_height_and_the_magnets():
     tall = pt.plan(ground, {"width_mm": 600, "exaggeration": 1000, "bed_z_mm": 100})
     assert tall["too_tall"] and not tall["fits_bed"]
     assert tall["height_mm"] == pytest.approx(5 + 1000 * 600 / (200 * 5000.0) * (tall["relief_m"][1] - tall["relief_m"][0]), rel=1e-3)
-    with pytest.raises(ValueError, match="need a base at least"):
-        pt.plan(ground, {"joint": "magnet", "magnet_d_mm": 8, "base_mm": 5})
+    # A base too thin for the magnet is raised to the least that holds it,
+    # and the plan says from what; a thick enough base is left alone.
+    raised = pt.plan(ground, {"joint": "magnet", "magnet_d_mm": 8, "base_mm": 5})
+    assert raised["base_mm"] == 10.3 and raised["base_raised_from"] == 5
+    assert pt.plan(ground, {"joint": "magnet"})["base_mm"] == 8.3
+    kept = pt.plan(ground, {"joint": "magnet", "base_mm": 9})
+    assert kept["base_mm"] == 9 and kept["base_raised_from"] is None
+    assert fits["base_raised_from"] is None
     with pytest.raises(ValueError, match="the most is 400"):
         pt.plan(ground, {"width_mm": 5000, "tile_mm": 60})
     hexes = pt.plan(ground, {"width_mm": 600, "shape": "hex"})
