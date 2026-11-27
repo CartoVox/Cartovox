@@ -434,6 +434,10 @@ html.embedded-page .scene-page main { box-shadow: none; }
 .scene-card-identity h3 { margin: 0 0 var(--space-1); font-family: var(--serif); font-weight: 500; font-size: var(--heading-work); overflow-wrap: anywhere; }
 .scene-card-identity p { overflow-wrap: anywhere; }
 .scene-card .btn-row { flex-wrap: wrap; }
+/* Move to trash keeps to the card's far edge: the fixed indent apart from
+   Open and Play left it hanging out of line once it wrapped to a row of
+   its own. */
+.scene-card .btn-row .action-apart { margin-inline-start: auto; }
 .scene-library-empty {
   margin: 0; padding: calc(var(--space-5) + var(--space-4)) var(--space-4);
   border: 1px dashed var(--line-strong); border-radius: var(--r); text-align: center;
