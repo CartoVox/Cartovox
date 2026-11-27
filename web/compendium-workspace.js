@@ -74,6 +74,16 @@
     const status = make('p', 'compendium-section-status');
     status.setAttribute('role', 'status'); status.hidden = true; nav.after(status);
     const importLink = transfer.querySelector('.codex-nav-link');
+    /* In the Import & export menu, Import lore is a button like the exports
+       under it, not a plain link that reads as a subheading. */
+    const importCaption = make('span');
+    importCaption.append(...importLink.childNodes);
+    if (importLink.hasAttribute('data-i18n')) {
+      importCaption.setAttribute('data-i18n', importLink.getAttribute('data-i18n'));
+      importLink.removeAttribute('data-i18n');
+    }
+    importLink.classList.add('btn', 'btn-ghost', 'btn-block');
+    importLink.append(icon('folder'), importCaption);
     const importResult = make('button', 'btn btn-ghost compendium-transfer-result');
     importResult.type = 'button'; importResult.hidden = true;
     importResult.append(icon('download'), importLink.textContent.trim()); status.after(importResult);

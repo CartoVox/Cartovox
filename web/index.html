@@ -8397,13 +8397,13 @@
             </details>
             <div class="codex-nav-group codex-transfer-group" data-codex-group="transfer" role="group" aria-labelledby="codex-group-transfer">
               <span class="side-label codex-nav-heading" id="codex-group-transfer" data-i18n="Import &amp; export">Import &amp; export</span>
+              <!-- Bringing pages in first, then taking the world out, each
+                   under its own label (compendium-workspace.css). -->
+              <span class="codex-transfer-label" data-i18n="Import">Import</span>
               <ul class="toc-list">
                 <li><a href="#" class="codex-nav-link" data-view="lore_import" data-i18n="Import lore">Import lore</a></li>
               </ul>
               <div class="side-actions codex-export-actions">
-                <button id="btn-export-obsidian-zip" class="btn btn-ghost btn-block" data-i18n="Illustrated Obsidian vault (.zip)">
-                  <svg class="icon"><use href="#i-download"/></svg> Illustrated Obsidian vault (.zip)
-                </button>
                 <div class="writing-transfer vault-sync" id="vault-sync">
                   <label for="btn-vault-sync-folder" data-i18n="Bring your edited vault back">Bring your edited vault back</label>
                   <div class="writing-transfer-row">
@@ -8415,6 +8415,36 @@
                   <p id="vault-sync-status" class="side-note" role="status" data-i18n="You review each change before it is saved.">You review each change before it is saved.</p>
                   <div id="vault-sync-kept" class="vault-sync-kept" hidden></div>
                 </div>
+                <div class="writing-transfer">
+                  <label for="writing-import-source" data-i18n="Bring writing back into CartoVox">Bring writing back into CartoVox</label>
+                  <div class="writing-transfer-row">
+                    <select id="writing-import-source" aria-label="Writing app source" data-i18n-attrs="aria-label">
+                      <option value="scrivener" data-i18n="From Scrivener">From Scrivener</option>
+                      <option value="ellipsus" data-i18n="From Ellipsus">From Ellipsus</option>
+                    </select>
+                    <button id="btn-import-writing" class="btn btn-ghost btn-sm" data-i18n="Choose file">Choose file</button>
+                  </div>
+                  <input id="writing-import-file" type="file" hidden
+                         accept=".docx,.md,.markdown,.opml,.rtf,.txt,.scriv,.zip">
+                  <p id="writing-import-status" class="side-note" role="status" data-i18n="Originals are kept.">Originals are kept.</p>
+                </div>
+                <details id="notes-inbox-panel" class="writing-transfer">
+                  <summary data-i18n="Notes inbox from your phone">Notes inbox from your phone</summary>
+                  <p class="side-note" data-keep-note data-i18n="Sync a dedicated folder of Markdown or text notes to this device. Watching announces changes; each import is reviewed. Source notes are kept.">Sync a dedicated folder of Markdown or text notes to this device. Watching announces changes; each import is reviewed. Source notes are kept.</p>
+                  <p id="notes-inbox-path" class="side-note"></p>
+                  <div class="writing-transfer-row">
+                    <button type="button" id="notes-inbox-create" class="btn btn-ghost btn-sm" data-i18n="Create default inbox">Create default inbox</button>
+                    <button type="button" id="notes-inbox-choose" class="btn btn-ghost btn-sm" data-i18n="Choose inbox folder">Choose inbox folder</button>
+                    <button type="button" id="notes-inbox-open" class="btn btn-ghost btn-sm" data-i18n="Open inbox folder">Open inbox folder</button>
+                  </div>
+                  <label data-i18n="Watch this inbox for the open world"><input type="checkbox" id="notes-inbox-watch"> Watch this inbox for the open world</label>
+                  <div class="writing-transfer-row"><button type="button" id="notes-inbox-check" class="btn btn-ghost btn-sm" data-i18n="Check inbox">Check inbox</button><button type="button" id="notes-inbox-review" class="btn btn-ghost btn-sm" data-i18n="Review inbox notes">Review inbox notes</button></div>
+                  <p id="notes-inbox-status" class="side-note" role="status" data-i18n="Open a saved world to review captures.">Open a saved world to review captures.</p>
+                </details>
+                <span class="codex-transfer-label" data-i18n="Export">Export</span>
+                <button id="btn-export-obsidian-zip" class="btn btn-ghost btn-block" data-i18n="Illustrated Obsidian vault (.zip)">
+                  <svg class="icon"><use href="#i-download"/></svg> Illustrated Obsidian vault (.zip)
+                </button>
                 <button id="btn-export-scrivener" class="btn btn-ghost btn-block" data-i18n="Scrivener transfer (.zip)">
                   <svg class="icon"><use href="#i-download"/></svg> Scrivener transfer (.zip)
                 </button>
@@ -8432,36 +8462,10 @@
                 <button id="btn-compendium-world-bible" type="button" class="btn btn-ghost btn-block" data-i18n="World Bible (PDF or EPUB)">
                   <svg class="icon"><use href="#i-download"/></svg> World Bible (PDF or EPUB)
                 </button>
-                <div class="writing-transfer">
-                  <label for="writing-import-source" data-i18n="Bring writing back into CartoVox">Bring writing back into CartoVox</label>
-                  <div class="writing-transfer-row">
-                    <select id="writing-import-source" aria-label="Writing app source" data-i18n-attrs="aria-label">
-                      <option value="scrivener" data-i18n="From Scrivener">From Scrivener</option>
-                      <option value="ellipsus" data-i18n="From Ellipsus">From Ellipsus</option>
-                    </select>
-                    <button id="btn-import-writing" class="btn btn-ghost btn-sm" data-i18n="Choose file">Choose file</button>
-                  </div>
-                  <input id="writing-import-file" type="file" hidden
-                         accept=".docx,.md,.markdown,.opml,.rtf,.txt,.scriv,.zip">
-                  <p id="writing-import-status" class="side-note" role="status" data-i18n="Originals are kept.">Originals are kept.</p>
-                </div>
                 <details id="sync-safety-panel" class="writing-transfer">
                   <summary data-i18n="Project sync safety">Project sync safety</summary>
                   <p class="side-note" data-keep-note data-i18n="Review visible Dropbox, iCloud or Syncthing copies before editing. Finish syncing before switching devices; offline writers cannot observe each other’s session markers.">Review visible Dropbox, iCloud or Syncthing copies before editing. Finish syncing before switching devices; offline writers cannot observe each other’s session markers.</p>
                   <div id="sync-safety-content"></div>
-                </details>
-                <details id="notes-inbox-panel" class="writing-transfer">
-                  <summary data-i18n="Notes inbox from your phone">Notes inbox from your phone</summary>
-                  <p class="side-note" data-keep-note data-i18n="Sync a dedicated folder of Markdown or text notes to this device. Watching announces changes; each import is reviewed. Source notes are kept.">Sync a dedicated folder of Markdown or text notes to this device. Watching announces changes; each import is reviewed. Source notes are kept.</p>
-                  <p id="notes-inbox-path" class="side-note"></p>
-                  <div class="writing-transfer-row">
-                    <button type="button" id="notes-inbox-create" class="btn btn-ghost btn-sm" data-i18n="Create default inbox">Create default inbox</button>
-                    <button type="button" id="notes-inbox-choose" class="btn btn-ghost btn-sm" data-i18n="Choose inbox folder">Choose inbox folder</button>
-                    <button type="button" id="notes-inbox-open" class="btn btn-ghost btn-sm" data-i18n="Open inbox folder">Open inbox folder</button>
-                  </div>
-                  <label data-i18n="Watch this inbox for the open world"><input type="checkbox" id="notes-inbox-watch"> Watch this inbox for the open world</label>
-                  <div class="writing-transfer-row"><button type="button" id="notes-inbox-check" class="btn btn-ghost btn-sm" data-i18n="Check inbox">Check inbox</button><button type="button" id="notes-inbox-review" class="btn btn-ghost btn-sm" data-i18n="Review inbox notes">Review inbox notes</button></div>
-                  <p id="notes-inbox-status" class="side-note" role="status" data-i18n="Open a saved world to review captures.">Open a saved world to review captures.</p>
                 </details>
               </div>
             </div>
