@@ -741,7 +741,7 @@
             <button type="button" class="btn btn-ghost btn-sm" data-i18n-live data-token-restock="${escapeHtml(token.id)}" title="${escapeHtml(t('Buys a week of rations and water at the inns and markets of a town within 25 km'))}">${escapeHtml(t('Restock in town'))}</button>
           </div>
           <button type="button" class="btn btn-danger btn-sm action-apart" data-i18n-live data-token-delete="${escapeHtml(token.id)}">${escapeHtml(t('Remove {name}', {name: shownName(token.name)}))}</button>
-        </div>`).join('');
+        </div>`).join('') || '<p class="side-note" data-i18n="No tokens yet. Place one for the party or a force; each day&#x27;s move is kept as a trail.">No tokens yet. Place one for the party or a force; each day\'s move is kept as a trail.</p>';
       node('campaign-quests').innerHTML = (current?.quests || []).map(quest => `
         <div class="campaign-table-row" data-quest="${escapeHtml(quest.id)}">
           <input maxlength="160" value="${escapeHtml(quest.title)}" data-quest-field="title" aria-label="Quest" data-i18n-attrs="aria-label">
@@ -753,7 +753,7 @@
           <textarea rows="2" maxlength="2000" data-quest-field="notes" aria-label="${escapeHtml(t('Your notes on {title}', {title: quest.title}))}" placeholder="Your notes" data-i18n-attrs="placeholder">${escapeHtml(quest.notes || '')}</textarea>
           <span class="side-note">${escapeHtml(questDays(quest))}</span>
           <button type="button" class="btn btn-danger btn-sm action-apart" data-i18n-live data-quest-delete="${escapeHtml(quest.id)}">${escapeHtml(t('Remove {name}', {name: quest.title}))}</button>
-        </div>`).join('');
+        </div>`).join('') || '<p class="side-note" data-i18n="No quests yet. Name one above; the players learn of it only when you tick it.">No quests yet. Name one above; the players learn of it only when you tick it.</p>';
       node('campaign-operations').innerHTML = (current?.operations || []).map(operation => `
         <div class="campaign-table-row" data-operation="${escapeHtml(operation.id)}">
           <input maxlength="120" value="${escapeHtml(shownName(operation.title))}" data-operation-field="title" aria-label="Operation" data-i18n-attrs="aria-label">
@@ -763,7 +763,7 @@
           </div>
           <span class="side-note">${escapeHtml(t('Day {day}', {day: operation.day + 1}))}</span>
           <button type="button" class="btn btn-danger btn-sm action-apart" data-i18n-live data-operation-delete="${escapeHtml(operation.id)}">${escapeHtml(t('Remove {name}', {name: shownName(operation.title)}))}</button>
-        </div>`).join('');
+        </div>`).join('') || '<p class="side-note" data-i18n="No operation arrows yet. Draw one to show a march or a fleet&#x27;s course.">No operation arrows yet. Draw one to show a march or a fleet\'s course.</p>';
       const realmPick = node('campaign-territory-realm'), realmChosen = realmPick.value;
       realmPick.innerHTML = realmOptions(realmChosen);
       node('campaign-territory').innerHTML = (current?.territory || []).map(change => {
@@ -788,7 +788,7 @@
             <button type="button" class="btn btn-danger btn-sm action-apart" data-territory-delete="${escapeHtml(change.id)}">${escapeHtml(t('Remove {name}', {name: shownName(change.title)}))}</button>
           </div>
         </div>`;
-      }).join('');
+      }).join('') || '<p class="side-note" data-i18n="No territory changes yet. Draw an area a realm holds from today.">No territory changes yet. Draw an area a realm holds from today.</p>';
       const territoryButton = node('campaign-territory-draw');
       territoryButton.setAttribute('aria-pressed', String(tool === 'territory'));
       territoryButton.textContent = tool === 'territory'

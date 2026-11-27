@@ -47,6 +47,8 @@
 .society-people .society-person { font-weight: 600; }
 .society-figure { margin: 0; background: var(--page-paper); border: 1px solid var(--line); }
 .society-figure img { display: block; width: 100%; height: auto; }
+/* A world that trades nothing shows only the sentence that says so. */
+.trade-flows-panel.is-empty :is(.society-controls, #trade-flows-sheet-box, .society-actions) { display: none; }
 /* Trade flows: a panel beside the map, not over it, and the flows drawn on
    the map's own plate (web/trade-flows.js). */
 .society-dialog.trade-flows-panel {

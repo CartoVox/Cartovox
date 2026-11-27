@@ -276,8 +276,14 @@
     try {
       if (fresh || !view.sheet) await loadSheet();
       const good = options.good || view.good || view.sheet?.goods?.[0]?.id || '';
+      // With nothing traded there is no good to choose, no sheet and no
+      // file to save: the panel says so in its body instead of offering
+      // an empty picker over two downloads that cannot be made.
+      panel.classList.toggle('is-empty', !good);
       if (!good) {
-        status(t('No market in this world trades anything yet.'));
+        node('trade-flows-summary').textContent = `${t('No market in this world trades anything yet.')} ${t('Trade flows show where each good is made and where it sells once the world has towns with markets.')}`;
+        node('trade-flows-detail').innerHTML = '';
+        status('');
         return panel;
       }
       node('trade-flows-good').value = good;
