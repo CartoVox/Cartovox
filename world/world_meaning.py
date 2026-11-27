@@ -43,7 +43,7 @@ from .decision_maps import (
     irrigation_credit, moisture_provenance_fields, physical_barrier_fields,
     season_weights_for, seasonal_precip_rates,
 )
-from .manifest import read_json
+from .manifest import read_json, read_shared_json
 from .ui_text import Figure, Text
 
 
@@ -972,7 +972,7 @@ def world_meaning(world_dir: str) -> dict[str, Any]:
     fields = _read_fields(data_path, needed_fields())
     if "land" not in fields:
         raise ValueError("world_data.npz has no land grid")
-    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    summary = read_shared_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     physiography = read_json(
         os.path.join(world_dir, "physiography.json"), {}) or {}
     config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}

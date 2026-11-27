@@ -562,7 +562,8 @@ def realm_contexts(world_dir: str, lore: Optional[Mapping[str, Any]] = None,
     if lore is None:
         lore = _read(os.path.join(world_dir, "world_lore.json"), {}) or {}
     if summary is None:
-        summary = _read(os.path.join(world_dir, "world_summary.json"), {}) or {}
+        from .manifest import read_shared_json
+        summary = read_shared_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     # The realm's map colour, the author's where they chose one, so the
     # arms' principal tincture and the realm on the map agree.
     author = author_colours(world_dir, lore=lore, summary=summary)

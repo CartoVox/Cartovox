@@ -526,7 +526,9 @@ class _World:
 
     @cached_property
     def summary(self) -> dict:
-        return self._json("world_summary.json", {}) or {}
+        # Only read: the shared, frozen parse every route opening a world reads.
+        from .manifest import read_shared_json
+        return read_shared_json(os.path.join(self.dir, "world_summary.json"), {}) or {}
 
     @cached_property
     def tongue_specs(self) -> Dict[str, Any]:

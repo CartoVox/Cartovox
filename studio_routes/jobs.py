@@ -2278,7 +2278,10 @@ def realms_setting(world_dir: str) -> dict:
 
 def _realm_counts(world_dir: str) -> dict:
     """How many realms the saved world has, and how many the author described."""
-    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    # The shared parse the world record has just read (read_shared_json):
+    # counting its realms parsed the whole summary a second time.
+    from world.manifest import read_shared_json
+    summary = read_shared_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
     names = summary.get("names") if isinstance(summary, Mapping) else None
     realms = (names or {}).get("realms") if isinstance(names, Mapping) else None
     brief = read_json(os.path.join(world_dir, "nation_brief.json"), {}) or {}

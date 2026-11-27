@@ -13,7 +13,7 @@ from PIL import Image
 
 from .biomes import BIOME_NAMES
 from .lore_map import build_lore_overlay
-from .manifest import load_json
+from .manifest import load_json, read_shared_json
 from .planar_grid import Sheet, sheet_of
 from .resources import RESOURCE_NAMES
 
@@ -194,7 +194,7 @@ def _mode(values: np.ndarray, names: list[str] | None = None) -> str | None:
 
 
 def region_catalog(world_dir: str) -> Dict[str, Any]:
-    summary = _json(os.path.join(world_dir, "world_summary.json"), {})
+    summary = read_shared_json(os.path.join(world_dir, "world_summary.json"), {})
     if not summary:
         raise FileNotFoundError("This world has no saved summary")
     sheet = sheet_of(world_dir)

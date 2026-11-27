@@ -13,7 +13,7 @@ import time
 from collections.abc import Mapping
 
 from . import annotations as anno
-from .manifest import load_json, load_manifest
+from .manifest import load_json, load_manifest, read_shared_json
 
 LIMITS = ('Saved military scenario suggestions or authored canon, copied for this campaign. '
           'Placement and movement do not command the force or update the saved military record.')
@@ -115,7 +115,8 @@ def catalog(world_dir):
 def _catalog(world_dir):
     origin = identity(world_dir)
     lore = _json(os.path.join(world_dir, 'world_lore.json'))
-    summary = _json(os.path.join(world_dir, 'world_summary.json'))
+    summary = read_shared_json(os.path.join(world_dir, 'world_summary.json'))
+    summary = summary if isinstance(summary, Mapping) else None
     if lore is None:
         return {'sources': [], 'notice': 'Saved military lore is missing or unreadable. Open or rebuild its lore before placing a force.', 'identity': origin}
     if not origin['world_created_at']:

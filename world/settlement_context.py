@@ -16,7 +16,7 @@ from .decision_maps import (GROWING_FIELDS, GROWING_OPTIONAL_FIELDS, GROWING_WIN
                             OASIS_MIN_YIELD_M3_DAY, OASIS_WATER_TABLE_M,
                             growing_scores_at, season_weights_for, well_yield_m3_day)
 from .hydrology import CHANNEL_MORPHOLOGY_IDS, CHANNEL_REGIME_NAMES, LAKE_REGIME_NAMES
-from .manifest import read_json
+from .manifest import read_json, read_shared_json
 
 CHANNEL_FORMS = {value: key for key, value in CHANNEL_MORPHOLOGY_IDS.items()}
 
@@ -47,7 +47,8 @@ def _number(value):
 
 
 def _records(folder, features=None):
-    summary = _json(folder, 'world_summary.json', {})
+    # The shared, frozen parse (read_shared_json): every row below is a copy.
+    summary = read_shared_json(os.path.join(folder, 'world_summary.json'), {})
     names = (summary.get('names') or {}).get('cities') or {}
     rows = []
     for group, prefix, tier in [('cradles', 'C', 'Capital'), ('secondary_centres', 's', 'Regional centre'), ('towns', 't', 'Town'), ('villages', 'v', 'Village'), ('settlements', 'u', 'Settlement')]:
