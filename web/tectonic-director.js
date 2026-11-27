@@ -1805,7 +1805,9 @@
             ${[['seed', 'Seed'], ['n_plates', 'Plates asked for'],
               ['n_cratons', 'Old continental cores asked for'], ['n_hotspots', 'Hotspots asked for']]
               .filter(([key]) => finite(settings[key])).map(([key, label]) =>
-                `<div><dt>${escapeHtml(t(label))}</dt><dd>${number(settings[key])}</dd></div>`).join('')}
+                // A seed is a name for the world, typed back as it reads:
+                // never grouped ("4,242" is not the seed 4242).
+                `<div><dt>${escapeHtml(t(label))}</dt><dd>${key === 'seed' ? escapeHtml(String(settings[key])) : number(settings[key])}</dd></div>`).join('')}
           </dl>
           ${boundaries.length ? `<h4>${escapeHtml(t('Where the plates meet'))}</h4>
             <p class="director-boundary-lead">${escapeHtml(t('Each kind of meeting shapes the ground its own way. Earth’s plates move 2 to 10 centimetres a year, about as fast as fingernails grow.'))}</p>
