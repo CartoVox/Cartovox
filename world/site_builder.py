@@ -1194,7 +1194,7 @@ DESCRIPTIONS = {
     'empty': '{size}. Bare walls and a dusty floor.',
 }
 TRAPS = ['A pressure plate near the door looses darts from the walls.',
-         'A rotten board gives way into the deck below.' ,
+         'Rotten boards over an old shaft give way into the dark below.',
          'A tripwire across the doorway rings a bell somewhere close.',
          'The floor tilts and drops the careless into a pit ten feet deep.',
          'A false lock: picking it breaks a vial of choking gas.',
