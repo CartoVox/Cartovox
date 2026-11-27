@@ -351,7 +351,32 @@ def forage(world_dir, lat, lon, randbelow=secrets.randbelow):
     draw with the table's title and the days of supplies it restocks.
     """
     chosen = table_at(world_dir, 'foraging', lat, lon, ground_first=True)
+    made = False
+    if chosen is None:
+        # The first forage of a world makes the suggested foraging table for
+        # the ground underfoot, as Roll tables' Create suggested table would,
+        # rather than sending the game master there mid-session.
+        chosen = _suggested_table(world_dir, 'foraging', lat, lon)
+        made = chosen is not None
     if chosen is None:
         raise ValueError('Create a foraging roll table first: Roll tables, kind Foraging.')
     result = draw(chosen, randbelow)
-    return {**result, 'table': chosen['title'], 'table_id': chosen['id']}
+    return {**result, 'table': chosen['title'], 'table_id': chosen['id'], 'made': made}
+
+
+def _suggested_table(world_dir, kind, lat, lon):
+    """Make and keep the suggested table of a kind for the biome at a point;
+    None when the point has no biome."""
+    import numpy as np
+    with np.load(Path(world_dir) / 'world_data.npz', allow_pickle=False) as data:
+        biome = data['biome_id']
+        h, w = biome.shape
+        row = min(h - 1, max(0, int((90 - float(lat)) / 180 * h)))
+        col = int((float(lon) + 180) % 360 / 360 * w) % w
+        index = int(biome[row, col])
+    if not 0 <= index < len(BIOMES):
+        return None
+    before = {table['id'] for table in read(world_dir)['tables']}
+    value = update(world_dir, {'action': 'generate', 'kind': kind, 'scope': f'biome:{BIOMES[index][0]}',
+                               'revision': read(world_dir)['revision']})
+    return next((table for table in value['tables'] if table['id'] not in before), None)

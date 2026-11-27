@@ -1317,7 +1317,8 @@
             {control: foraging, working: t('Foraging…')});
           if (result?.forage && token) status(t('{name} forages: {result} (+{days} days of rations; {total} in all).',
             {name: shownName(token.name), result: result.forage.text, days: result.forage.days, total: result.forage.supplies_days})
-            + (result.forage.water && result.forage.water_days !== null ? ' ' + t('Water skins filled at the river: {days} days of water.', {days: result.forage.water_days}) : ''));
+            + (result.forage.water && result.forage.water_days !== null ? ' ' + t('Water skins filled at the river: {days} days of water.', {days: result.forage.water_days}) : '')
+            + (result.forage.made ? ' ' + t('A foraging table for this ground, {table}, is now in Roll tables to edit.', {table: result.forage.table}) : ''));
           return;
         }
         const restocking = event.target.closest('[data-token-restock]');

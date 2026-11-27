@@ -139,10 +139,24 @@
         : 'Unsaved draft retained. Compare with or restore the saved edition before saving.');
     }
 
+    /* Biomes, realms and regions each under their own heading, rather than
+       a raw "· biome" after every name (English in every language); a biome
+       is named in the reader's language. */
+    function scopeOptions(scopes) {
+      const groups = [['biome', t('Biomes')], ['realm', t('Realms')], ['region', t('Regions')]];
+      const option = row => `<option value="${escape(row.id)}">${escape(row.id.startsWith('biome:') ? t(row.name) : row.name)}</option>`;
+      const known = new Set(groups.map(([kind]) => kind));
+      const grouped = groups.map(([kind, label]) => {
+        const rows = scopes.filter(row => row.id.split(':')[0] === kind);
+        return rows.length ? `<optgroup label="${escape(label)}">${rows.map(option).join('')}</optgroup>` : '';
+      }).join('');
+      return grouped + scopes.filter(row => !known.has(row.id.split(':')[0])).map(option).join('');
+    }
+
     function display() {
       if (!current()) selected = data.tables[0]?.id || '';
       const scope = node('scope').value || current()?.scope.id;
-      node('scope').innerHTML = (data.scopes || []).map(row => `<option value="${escape(row.id)}">${escape(row.name)} · ${row.id.split(':')[0]}</option>`).join('');
+      node('scope').innerHTML = scopeOptions(data.scopes || []);
       if ((data.scopes || []).some(row => row.id === scope)) node('scope').value = scope;
       node('select').innerHTML = data.tables.map(row => `<option value="${row.id}">${escape(row.title)}${drafts.has(key(row.id)) ? ` · ${escape(t('draft'))}` : ''}</option>`).join('');
       node('select').value = selected;

@@ -768,6 +768,7 @@
     "A food web holds at most {count} links of your own.": "Ein Nahrungsnetz hält höchstens {count} eigene Verbindungen.",
     "A food web link either eats or depends on its partner.": "Eine Verbindung im Nahrungsnetz frisst ihren Partner oder braucht ihn.",
     "A food web link joins two different species.": "Eine Verbindung im Nahrungsnetz verbindet zwei verschiedene Arten.",
+    "A foraging table for this ground, {table}, is now in Roll tables to edit.": "Eine Sammeltabelle für dieses Gelände, {table}, liegt jetzt zum Bearbeiten unter Würfeltabellen.",
     "A fort opens as its walled garrison town. For the castle alone, choose Plan › Fort or castle, then Generate castle.": "Ein Fort öffnet sich als ummauerte Garnisonsstadt. Für die Burg allein wähle Plan › Fort oder Burg und dann Burg erzeugen.",
     "A frame that groups cards; it moves what it holds": "Ein Rahmen, der Karten gruppiert; er bewegt, was er enthält",
     "A framed title block with title, subtitle, author and date.": "Ein gerahmter Titelblock mit Titel, Untertitel, Autor und Datum.",

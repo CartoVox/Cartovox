@@ -251,10 +251,18 @@ def test_a_realm_holding_every_biome_class_saves_and_reads_back(saved):
     assert len(table['scope']['biomes']) == len(BIOMES)
 
 
+def test_the_first_forage_makes_the_suggested_table_for_the_ground_underfoot(saved):
+    first = tables.forage(saved, 0, 0)
+    (table,) = tables.read(saved)['tables']
+    assert first['made'] and first['table_id'] == table['id']
+    assert table['kind'] == 'foraging' and table['scope']['id'].startswith('biome:')
+    again = tables.forage(saved, 0, 0)
+    assert not again['made'] and again['table_id'] == table['id']
+    assert len(tables.read(saved)['tables']) == 1
+
+
 def test_foraging_restocks_a_campaign_tokens_supplies_from_the_ground_it_stands_on(saved):
     from world import campaign as campaigns
-    with pytest.raises(ValueError, match='foraging roll table'):
-        tables.forage(saved, 0, 0)
     table = generate(saved, kind='foraging')['tables'][0]
     assert all(type(row.get('days')) is int for row in table['entries'])
     assert table['entries'][-1]['days'] == 0  # "replace this suggestion" restocks nothing
