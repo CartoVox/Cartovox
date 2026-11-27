@@ -253,6 +253,11 @@
         event.preventDefault();
         act(session.cursor.slice());
       } else if (event.key === 'Escape') {
+        // With a path or a drag in hand, Escape puts it down; with nothing
+        // in hand it closes the sketcher, as Escape does every dialog. It
+        // never did: focus opens on the grid, so the dialog could only be
+        // left with the mouse.
+        if (session.current < 0 && !session.dragging) return;
         event.preventDefault();
         event.stopPropagation();
         session.dragging = null;
