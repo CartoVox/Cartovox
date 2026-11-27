@@ -211,7 +211,11 @@
       button.addEventListener('click', event => { event.preventDefault(); open(select, button); });
       // After the select's label, not inside it: a button in the label
       // would become part of the select's name ("Map look Browse looks").
-      (select.closest('label') || select).insertAdjacentElement('afterend', button);
+      // Where the page keeps a row of links for this select (Map appearance:
+      // Browse looks beside Style packs), it leads that row.
+      const links = doc.querySelector?.(`[data-look-links-for="${select.id}"]`);
+      if (links) links.prepend(button);
+      else (select.closest('label') || select).insertAdjacentElement('afterend', button);
       return button;
     }
 

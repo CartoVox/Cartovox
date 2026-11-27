@@ -22,6 +22,16 @@
 .lore-map-overlay.is-fixed-lettering .lore-marker circle,
 .lore-map-overlay.is-fixed-lettering .lore-marker-glyph path { vector-effect:none; }
 .map-appearance-control { display: grid; gap: var(--space-1); max-width: 24rem; }
+/* Short text buttons that belong together stand on one row: Browse looks
+   beside Style packs, Sketch a symbol beside Map symbols (owner, 27 Nov). */
+.map-appearance-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  min-width: 0;
+}
+.map-appearance-links.map-symbols-row { justify-content: space-between; }
 .map-style-swatches { display: inline-flex; overflow: hidden; border-radius: 4px; border: 1px solid currentColor; opacity: .9; }
 .map-style-swatches i { width: .85rem; height: 1rem; background: var(--swatch); }
 .map-style-note { font-size: var(--text-xs); line-height: 1.35; opacity: .8; }

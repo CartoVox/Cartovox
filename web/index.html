@@ -6714,8 +6714,16 @@
                       <label class="map-lettering-size"><span data-i18n="Text size">Text size</span><input id="map-lettering-textSize" type="range" min="0.6" max="1.8" step="0.1" value="1"></label>
                       <label class="map-lettering-size"><span data-i18n="Symbol size">Symbol size</span><input id="map-lettering-iconSize" type="range" min="0.6" max="1.8" step="0.1" value="1"></label>
                     </fieldset>
-                    <label class="map-detail-control map-symbols-control"
-                           title="Mountains, forests, marshes, dunes and the rest drawn as symbols that stay sharp at every zoom; zooming in adds smaller ones between them" data-i18n-attrs="title"><input type="checkbox" id="map-symbols-toggle" disabled><span data-i18n="Map symbols">Map symbols</span></label>
+                    <!-- Map symbols and Sketch a symbol share a row, as Browse looks
+                         and Style packs do under Map look, so the menu is not a column
+                         of short lines with empty space beside them (owner, 27 Nov). -->
+                    <div class="map-appearance-links map-symbols-row">
+                      <label class="map-detail-control map-symbols-control"
+                             title="Mountains, forests, marshes, dunes and the rest drawn as symbols that stay sharp at every zoom; zooming in adds smaller ones between them" data-i18n-attrs="title"><input type="checkbox" id="map-symbols-toggle" disabled><span data-i18n="Map symbols">Map symbols</span></label>
+                      <!-- Draw a symbol of your own into a symbol pack (stamp-sketcher.js). -->
+                      <button type="button" class="text-btn map-stamp-sketcher-open" data-stamp-sketcher-open
+                              title="Draw a peak, a standing stone, a tower or anything else on a small grid and keep it in one of your symbol packs" data-i18n="Sketch a symbol" data-i18n-attrs="title">Sketch a symbol</button>
+                    </div>
                     <label class="map-detail-control map-symbols-drawing-control" for="map-symbols-drawing"
                            title="Draw the symbols in the look's own colours, or as black-and-white pen line art" data-i18n-attrs="title">
                       <span data-i18n="Symbol drawing">Symbol drawing</span>
@@ -6724,9 +6732,6 @@
                         <option value="line_art" data-i18n="Line art (pen and ink)">Line art (pen and ink)</option>
                       </select>
                     </label>
-                    <!-- Draw a symbol of your own into a symbol pack (stamp-sketcher.js). -->
-                    <button type="button" class="text-btn map-stamp-sketcher-open" data-stamp-sketcher-open
-                            title="Draw a peak, a standing stone, a tower or anything else on a small grid and keep it in one of your symbol packs" data-i18n="Sketch a symbol" data-i18n-attrs="title">Sketch a symbol</button>
                     <label class="map-detail-control" for="map-style-select">
                       <span data-i18n="Map look">Map look</span>
                       <select id="map-style-select" aria-describedby="map-style-note" disabled>
@@ -6735,9 +6740,12 @@
                       <span id="map-style-swatches" class="map-style-swatches" aria-hidden="true"></span>
                     </label>
                     <span id="map-style-note" class="map-style-note" role="status" aria-live="polite"></span>
-                    <!-- The whole style as one file, and the built-in styles (style-packs.js). -->
-                    <button type="button" class="text-btn map-style-packs-open" data-style-packs-open
-                            title="Apply a built-in style or a .cvxstyle file to this world, or share its style" data-i18n="Style packs" data-i18n-attrs="title">Style packs</button>
+                    <!-- Browse looks (map-look-gallery.js puts it first in this row) and
+                         the whole style as one file, the built-in styles (style-packs.js). -->
+                    <div class="map-appearance-links" data-look-links-for="map-style-select">
+                      <button type="button" class="text-btn map-style-packs-open" data-style-packs-open
+                              title="Apply a built-in style or a .cvxstyle file to this world, or share its style" data-i18n="Style packs" data-i18n-attrs="title">Style packs</button>
+                    </div>
                     <!-- The Satellite look's clouds, night side and edge glow (map-satellite.js), shown only in that look. -->
                     <fieldset id="map-satellite-controls" class="map-satellite-controls" hidden>
                       <legend data-i18n="Satellite">Satellite</legend>
