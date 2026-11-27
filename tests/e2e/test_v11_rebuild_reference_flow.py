@@ -148,7 +148,7 @@ def test_fjord_search_insert_save_reload_open_and_check(atlas_page):
     page.locator('#manuscript-book-select').select_option('Coastal journey')
     page.locator('#manuscript-title').filter(has_text='Arrival').wait_for()
     editor = page.locator('#manuscript-editor-pane .manuscript-prose')
-    editor.click()
+    editor.get_by_text('We sailed toward', exact=True).click()
     page.keyboard.press('ControlOrMeta+End')
     open_panel(page, 'world')
     page.locator('#manuscript-side-search').fill('fjord')
