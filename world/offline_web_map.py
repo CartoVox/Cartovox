@@ -194,6 +194,8 @@ def build(world_dir, *, for_players=False, campaign_id=None, language="en", asse
     lang = language if language in {"de", "fr", "es", "pt", "pl"} else "en"
     locale = json.loads(_asset(assets, f"locales/{lang}.json"))
     words = locale.get("messages", locale)
+    if campaign is not None and title == "The known world":
+        title = words.get(title, title)
     labels = {key: words.get(key, key) for key in UI_TEXT}
     from .dynamic_map_controls import dynamic_map_spec
     layer_rows = []

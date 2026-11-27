@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 from zipfile import ZipFile
 
+import pytest
 from PIL import Image
 
 from studio_routes.world_exports import get_offline_web_map
@@ -13,9 +14,11 @@ def _data(archive):
     return json.loads(script.removeprefix("globalThis.cartovoxMap = ").rstrip().removesuffix(";"))
 
 
-def test_player_archive_has_only_visible_places_layers_and_pixels(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("title", "exported"), [("Known coast", "Known coast"),
+                                                ("The known world", "Die bekannte Welt")])
+def test_player_archive_has_only_visible_places_layers_and_pixels(tmp_path, monkeypatch, title, exported):
     author = "GM-world-name"
-    campaign = {"id": "a", "player_title": "Known coast", "visible_map_views": ["relief", "realms"],
+    campaign = {"id": "a", "player_title": title, "visible_map_views": ["relief", "realms"],
                 "visible_lore_categories": ["capitals", "story_pins"], "revealed_feature_ids": [],
                 "fog": {"enabled": True, "steps": [{"kind": "circle", "op": "reveal",
                     "radius_km": 900, "points": [[-1, 0]]}]}}
@@ -39,12 +42,13 @@ def test_player_archive_has_only_visible_places_layers_and_pixels(tmp_path, monk
     (tmp_path / "world_lore.json").write_text(json.dumps({"timeline": [
         {"era": "GM era", "events": [{"event": "GM ambush", "year": "2024"}]}]}))
     assert get_offline_web_map("fixture", str(tmp_path), {"estimate": ["1"], "players": ["1"]}, {}).body["tiles"] == 10
-    result = get_offline_web_map("fixture", str(tmp_path), {"players": ["1"]}, {})
+    result = get_offline_web_map("fixture", str(tmp_path), {"players": ["1"], "language": ["de"]}, {})
     assert result.download_name == "player-web-map.zip" and result.remove_after
     try:
         with ZipFile(result.path) as archive:
             data = _data(archive)
-            assert data["title"] == "Known coast" and data["timeline"] == []
+            assert data["language"] == "de" and data["ui"]["Search places"] == "Orte suchen"
+            assert data["title"] == exported and data["timeline"] == []
             assert [row["name"] for row in data["places"]] == ["Known port"]
             assert len(calls) == 10 and {row[1] for row in calls} == {"relief"}
             assert all(name.startswith("tiles/relief/") for name in archive.namelist() if name.startswith("tiles/"))
@@ -57,3 +61,13 @@ def test_player_archive_has_only_visible_places_layers_and_pixels(tmp_path, monk
             assert tile.getpixel((509, 256)) == (250, 30, 40)
     finally:
         Path(result.path).unlink()
+
+
+def test_offline_map_controls_and_legends_have_translations_in_every_language():
+    texts = {*offline_web_map.UI_TEXT, "The known world"}
+    for title, legend in offline_web_map.LAYERS.values():
+        texts.update((title, legend))
+    assets = offline_web_map.WebAssets.default()
+    for language in ("de", "fr", "es", "pt", "pl"):
+        messages = json.loads(assets.read(f"locales/{language}.json")[0])["messages"]
+        assert not texts.difference(messages), language
