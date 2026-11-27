@@ -672,15 +672,13 @@ def _shade(col, f):
 # Painterly helpers
 # ---------------------------------------------------------------------------
 
-def _value_noise(rng, shape, scale, octaves=4, gain=0.5):
-    """
-    Cheap fBm by upsampling white noise at halving scales.
+def _value_noise_compact(rng, shape, scale, octaves=4, gain=0.5):
+    """Build fBm at its reduced working resolution and return ``(small, shape)``.
 
-    Octaves are summed at a reduced working size and the sum is enlarged once
-    at the end. Enlarging every octave to the full supersampled plate first --
-    which is what this used to do -- allocated four buffers the size of the
-    sheet to produce one, and on a continent plate that was gigabytes of
-    transient for a field whose finest detail is several pixels across anyway.
+    Callers that need the field again in a later stage (``canvas.drift``) can
+    keep the tiny ``small`` plane between stages and expand it on demand with
+    :func:`_expand_noise` to obtain bit-identical pixels without holding a full
+    supersampled float32 plane across unrelated stages.
     """
     H, W = shape
     # Work at a resolution that still resolves the smallest octave.
@@ -694,20 +692,46 @@ def _value_noise(rng, shape, scale, octaves=4, gain=0.5):
         hh = max(2, int(wh / max(sc, 1)))
         wl = max(2, int(ww_ / max(sc, 1)))
         lay = rng.normal(0, 1, (hh, wl)).astype(np.float32)
-        # PIL hands back a read-only view of its own buffer, so the scaling
-        # has to go through the accumulate rather than in place on `lay`.
-        lay = np.asarray(Image.fromarray(lay, mode="F")
-                         .resize((ww_, wh), Image.BICUBIC))
-        total += lay * amp
-        del lay
+        # Accumulated a band at a time: fine noise works at the plate's own
+        # size, where a whole ``lay * amp`` temporary is another full plane.
+        im_lay = Image.fromarray(lay, mode="F").resize((ww_, wh), Image.BICUBIC)
+        lay = np.asarray(im_lay, dtype=np.float32)
+        im_lay.close()
+        if amp == 1.0:
+            total += lay
+        else:
+            for y0 in range(0, wh, 512):
+                y1 = min(wh, y0 + 512)
+                total[y0:y1] += lay[y0:y1] * amp
+        del lay, im_lay
         norm += amp
         amp *= gain
         sc *= 0.5
     total /= max(norm, 1e-6)
-    if (wh, ww_) == (H, W):
-        return total
-    return np.asarray(Image.fromarray(total, mode="F")
+    return total, (H, W)
+
+
+def _expand_noise(small, shape):
+    """Expand a compact noise plane from :func:`_value_noise_compact` to ``shape``."""
+    H, W = shape
+    if small.shape == (H, W):
+        return small
+    return np.asarray(Image.fromarray(small, mode="F")
                       .resize((W, H), Image.BICUBIC), np.float32)
+
+
+def _value_noise(rng, shape, scale, octaves=4, gain=0.5):
+    """
+    Cheap fBm by upsampling white noise at halving scales.
+
+    Octaves are summed at a reduced working size and the sum is enlarged once
+    at the end. Enlarging every octave to the full supersampled plate first --
+    which is what this used to do -- allocated four buffers the size of the
+    sheet to produce one, and on a continent plate that was gigabytes of
+    transient for a field whose finest detail is several pixels across anyway.
+    """
+    small, target = _value_noise_compact(rng, shape, scale, octaves=octaves, gain=gain)
+    return _expand_noise(small, target)
 
 
 def _brush(rng, shape, scale, angle_deg=38.0):
@@ -1847,12 +1871,16 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
                      realm_colours=author_colours(world_dir) if world_dir else None,
                      realm_palette=realm_palette_colours(world_dir, plate_pal_id))
 
-    # Raster run over: hand the canvas to Pillow for the vector work.
-    img = canvas.to_image()
+    # Raster run over: release the shoreline distance before allocating the
+    # RGBA Pillow image, then hand the float canvas back to the OS before
+    # hydrography allocates its lake planes.
+    from .allocator import release_freed_blocks
     drift = canvas.drift
-    canvas.rgb = None
     canvas.sd = None
     canvas.drift = None
+    img = canvas.to_image()
+    canvas.rgb = None
+    release_freed_blocks()
 
     with timer.stage("hydrography"):
         img = stage_hydrography(
@@ -1880,10 +1908,15 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     # This is the end of the expensive geometry, paint, and stamp pass.  Both
     # world variants are finalized from this one immutable base so asking for
     # the companion does not double the atlas-render cost.
-    base_img = img.convert("RGB").resize((W, H), Image.LANCZOS)
-    # The working-size image is finished with; let it go before the
-    # outline's planes are made.
+    # Convert RGBA -> RGB then release the full supersampled RGBA image before
+    # Lanczos allocates its working buffers; pixels are bit-identical to
+    # ``img.convert("RGB").resize((W, H), Image.LANCZOS)``.
+    rgb_img = img.convert("RGB")
     img = None
+    release_freed_blocks()
+    base_img = rgb_img.resize((W, H), Image.LANCZOS)
+    del rgb_img
+    release_freed_blocks()
     if subject is not None:
         with timer.stage("subject"):
             base_img = stage_subject(base_img, fields, geometry, window, cfg,

@@ -272,14 +272,21 @@ class Canvas:
                       lambda rows: self.band_rows(rows, centre, width, feather))
 
     def to_image(self) -> Image.Image:
-        """The finished raster as an RGBA image; the float canvas is let go."""
-        pixels = np.empty(self.rgb.shape, np.uint8)
-        for rows in row_bands(self.rgb.shape[0]):
-            pixels[rows] = np.clip(self.rgb[rows], 0, 255).astype(np.uint8)
+        """The finished raster as an RGBA image; the float canvas is let go.
+
+        Converted directly into the target RGBA image a band of rows at a time
+        so neither a full uint8 RGB array nor an intermediate RGB Pillow image
+        coexists with the float32 canvas.
+        """
+        hp, wp = self.rgb.shape[:2]
+        image = Image.new("RGBA", (wp, hp))
+        for rows in row_bands(hp):
+            band = np.empty((rows.stop - rows.start, wp, 4), np.uint8)
+            band[..., :3] = np.clip(self.rgb[rows], 0, 255).astype(np.uint8)
+            band[..., 3] = 255
+            image.paste(Image.fromarray(band, "RGBA"), (0, rows.start))
         self.rgb = None
-        image = Image.fromarray(pixels)
-        del pixels
-        return image.convert("RGBA")
+        return image
 
 
 # ---------------------------------------------------------------------------
@@ -468,14 +475,13 @@ def prepare_fields(resampler: Resampler, geometry: PlateGeometry, cfg: Any,
     Lf = _soft(Lf, max(1.0, px_per_cell * 0.28), exact=True)
     if cfg.atlas_coast_detail > 0:
         crink = _value_noise(rng, (Hp, Wp), max(3.0, px_per_cell * 0.85), 4)
-
-        def crinkled(rows: slice, ramp: np.ndarray = Lf) -> np.ndarray:
-            part = ramp[rows]
-            return part + crink[rows] * cfg.atlas_coast_detail * np.clip(
+        if not Lf.flags.writeable:
+            Lf = Lf.copy()
+        for rows in row_bands(Hp):
+            part = Lf[rows]
+            Lf[rows] = part + crink[rows] * cfg.atlas_coast_detail * np.clip(
                 4.0 * part * (1 - part), 0, 1)
-
-        Lf = banded(Hp, crinkled)
-        del crink, crinkled
+        del crink
     Lp = Lf > 0.5
     # Canopy and magic intensity at working size are only read by the symbol
     # stage, which lifts them itself rather than carrying two full planes
@@ -696,7 +702,7 @@ def _wash_sea_rows(canvas: Canvas, geometry: PlateGeometry, Lp: np.ndarray) -> N
 def stage_terrain_wash(canvas: Canvas, fields: PlateFields,
                        geometry: PlateGeometry,
                        rng: np.random.Generator) -> None:
-    from .atlas import INK, PLATE_STYLE, _brush, _value_noise
+    from .atlas import INK, PLATE_STYLE, _brush, _expand_noise, _value_noise, _value_noise_compact
 
     rgb = canvas.rgb
     Ep, Lp = fields.Ep, fields.Lp
@@ -717,9 +723,12 @@ def stage_terrain_wash(canvas: Canvas, fields: PlateFields,
 
     # Three separate things, because one noise field does not read as paint:
     # broad tonal drift, directional brush drag, and fine paper tooth.
-    drift = _value_noise(rng, (Hp, Wp), max(8, Wp / 26), octaves=4)
+    # Keep drift compact across subsequent stages; hydrography expands the same
+    # tiny plane on demand when lakes are painted.
+    drift_compact = _value_noise_compact(rng, (Hp, Wp), max(8, Wp / 26), octaves=4)
     tooth = _value_noise(rng, (Hp, Wp), 3.0, octaves=2)
     strokes = _brush(rng, (Hp, Wp), max(3.0, Wp / 900.0))
+    drift = _expand_noise(*drift_compact)
 
     contrast = {"world": 0.55, "continent": 0.72, "region": 0.90}[geometry.mode]
     # Kept deliberately faint. Brush texture is meant to be felt rather than
@@ -761,8 +770,8 @@ def stage_terrain_wash(canvas: Canvas, fields: PlateFields,
             canvas.tint_rows(rows, _engraved_rows(Ep, strip, inner, rows, shade, Lp,
                                                   interval, unit_px), (*INK, 235))
         del shade
-    del strokes, tooth
-    canvas.drift = drift
+    del drift, strokes, tooth
+    canvas.drift = drift_compact
     if relief == "hachure":
         _hachures(canvas, fields, geometry)
 
@@ -927,13 +936,21 @@ def signed_px(resampler: Resampler, geometry: PlateGeometry,
         return None
     far = up(depth_inside(cm, border_is_outside=False)
              - depth_inside(~cm, border_is_outside=False),
-             Image.BICUBIC) * px_per_cell
+             Image.BICUBIC)
+    # Scaled in place when that keeps the dtype ``far * px_per_cell`` would
+    # have; a second full plane otherwise.
+    if far.flags.writeable and np.result_type(far, px_per_cell) == far.dtype:
+        far *= px_per_cell
+    else:
+        far = far * px_per_cell
     if ramp is None:
         ramp = _soft(up(cm.astype(np.float32), Image.BICUBIC),
                      max(1.0, px_per_cell * 0.28), exact=True)
     lf = ramp
 
-    def rows_of(rows: slice) -> np.ndarray:
+    # Update ``far`` in place band-by-band: each band reads only ``far[rows]``
+    # (no halo) and ``lf[strip]``, avoiding a third full float32 plane.
+    for rows in row_bands(lf.shape[0]):
         strip, inner = with_halo(rows, lf.shape[0])
         gy_, gx_ = np.gradient(lf[strip])
         gy_, gx_ = gy_[inner], gx_[inner]
@@ -944,9 +961,8 @@ def signed_px(resampler: Resampler, geometry: PlateGeometry,
         # edge; well inside, the mask gradient is zero and its reciprocal is
         # meaningless.
         take *= (np.abs(far[rows]) < px_per_cell * 1.2)
-        return np.where(np.isfinite(near), near, 0.0) * take + far[rows] * (1 - take)
-
-    return banded(lf.shape[0], rows_of)
+        far[rows] = np.where(np.isfinite(near), near, 0.0) * take + far[rows] * (1 - take)
+    return far
 
 
 def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
@@ -1051,12 +1067,10 @@ def stage_coast_and_sea(canvas: Canvas, fields: PlateFields,
         od.ellipse([rx0 - rr, ry0 - rr, rx0 + rr, ry0 + rr],
                    outline=(*RHUMB, 20), width=max(1, int(unit_px)))
         del od
-        web = np.asarray(ov)
-        del ov
         for rows in row_bands(Hp):
-            canvas.over_rows(rows, np.where(Lp[rows, :, None], 0,
-                                            web[rows]).astype(np.uint8))
-        del web
+            band = np.asarray(ov.crop((0, rows.start, Wp, rows.stop)))
+            canvas.over_rows(rows, np.where(Lp[rows, :, None], 0, band).astype(np.uint8))
+        del ov
 
     if style["sea"] == "wash" and not (Lp.all() or not Lp.any()):
         _wash_sea_rows(canvas, geometry, Lp)
@@ -1137,12 +1151,11 @@ def _rhumb_web(canvas: "Canvas", fields: PlateFields, geometry: PlateGeometry,
         draw.ellipse([x0 - r, y0 - r, x0 + r, y0 + r], outline=(*RHUMB_WIND_INKS[2], 200),
                      width=width)
     del draw
-    web = np.asarray(layer)
-    del layer
     for rows in row_bands(Hp):
-        part = web[rows].copy()
+        part = np.array(layer.crop((0, rows.start, Wp, rows.stop)), dtype=np.uint8, copy=True)
         part[..., 3] = np.where(Lp[rows], part[..., 3] // 4, part[..., 3])
         canvas.over_rows(rows, part)
+    del layer
 
 
 # ---------------------------------------------------------------------------
@@ -1197,10 +1210,15 @@ def stage_realms(canvas: Canvas, fields: PlateFields, geometry: PlateGeometry,
         # A political line laid along a shore is just a second coastline.
         # Frontiers are drawn inland, where they say something the coast does
         # not.
-        bimg = np.zeros((Hp, Wp, 4), np.uint8)
-        for rid in [int(v) for v in np.unique(REALM) if v >= 0]:
+        # Frontier pixels are kept as a one-byte colour index rather than a
+        # full RGBA plane, and laid on through a lookup a band at a time.
+        rids = [int(v) for v in np.unique(REALM) if v >= 0]
+        bidx = np.zeros((Hp, Wp), np.uint8 if len(rids) < 255 else np.uint16)
+        blut = [(0, 0, 0, 0)]
+        for idx, rid in enumerate(rids, start=1):
             chosen = parse_colour((realm_colours or {}).get(rid)) if realm_colours else None
             col = chosen if chosen is not None else pal[rid % len(pal)]
+            blut.append((*(border_ink or col), 205))
             v = _soft(up((REALM == rid).astype(np.float32), Image.BICUBIC), rblur)
             # A band of rows at a time, the frontier's gradient reading one
             # row either side (``with_halo``).
@@ -1233,11 +1251,16 @@ def stage_realms(canvas: Canvas, fields: PlateFields, geometry: PlateGeometry,
                 a = (np.abs(dist) < wid) & inland & dash[rows]
                 del dist, inland
                 if a.any():
-                    bimg[rows][a] = (*(border_ink or col), 205)
+                    bidx[rows][a] = idx
                 del a
             del v
-        _over(bimg)
-        del bimg, dash
+        if borders and not band_edge and bidx.any():
+            lut = np.asarray(blut, dtype=np.uint8)
+            for rows in row_bands(Hp):
+                row_idx = bidx[rows]
+                if row_idx.any():
+                    canvas.over_rows(rows, lut[row_idx])
+        del bidx, dash
 
 
 # ---------------------------------------------------------------------------
@@ -1418,7 +1441,8 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
     # the individual circle edges showing along every shore. Their shores
     # are smoothed at the scale of the ground's own cells.
     px_per_cell = ground_px(fields, geometry)
-    from .atlas import LAKE_INKS
+    from .atlas import LAKE_INKS, _expand_noise
+    drift_full = None
     for m, shallow, deep, rim in (
             (LAKE_DRAW, *LAKE_INKS),
             (PAN_DRAW, (242, 238, 224), (206, 198, 176), (150, 140, 118))):
@@ -1434,32 +1458,30 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
         if lake_detail > 0.0:
             shore_noise = _value_noise(
                 rng, (Hp, Wp), max(3.0, px_per_cell * 0.68), octaves=3)
-
-            def detailed(rows: slice, ramp: np.ndarray = lake_ramp,
-                         noise: np.ndarray = shore_noise) -> np.ndarray:
-                part = ramp[rows]
+            if not lake_ramp.flags.writeable:
+                lake_ramp = lake_ramp.copy()
+            for rows in row_bands(Hp):
+                part = lake_ramp[rows]
                 uncertainty = np.clip(4.0 * part * (1.0 - part), 0, 1)
-                return part + noise[rows] * lake_detail * uncertainty
-
-            lake_ramp = banded(Hp, detailed)
-            del shore_noise, detailed
+                lake_ramp[rows] = part + shore_noise[rows] * lake_detail * uncertainty
+            del shore_noise
         sdl = signed_px(resampler, geometry, m, ramp=lake_ramp, cell_px=px_per_cell)
         del lake_ramp
+        release_freed_blocks()
         if sdl is None or not (sdl > 0).any():
             continue
-        # Depth from how far inside the shore a pixel is. A flat fill with a
-        # hard outline reads as a cut-out pasted over the painting; a body of
-        # water wants to darken toward the middle like everything else here.
-        # Coloured a band of rows at a time: as whole planes, the colour, the
-        # float layer and its clipped copy were eleven planes at once.
+        if drift_full is None:
+            drift_full = (_expand_noise(*drift) if isinstance(drift, tuple) else drift)
+        # Depth from how far inside the shore a pixel is. Composite each band
+        # directly into ``img`` in place so neither a full RGBA layer array nor
+        # a second full Pillow image is allocated at the plate's peak.
         rim_w = unit_px * cfg.atlas_coast_weight_px * 0.85
-        layer = np.empty((Hp, Wp, 4), np.uint8)
         for rows in row_bands(Hp):
             near = sdl[rows]
             prox = np.clip(near / max(px_per_cell * 2.2, unit_px * 8.0), 0, 1) ** 0.7
             col = (np.array(shallow, np.float32)[None, None, :] * (1 - prox[..., None])
                    + np.array(deep, np.float32)[None, None, :] * prox[..., None])
-            col *= (1.0 + 0.05 * drift[rows])[..., None]
+            col *= (1.0 + 0.05 * drift_full[rows])[..., None]
             lay = np.zeros((rows.stop - rows.start, Wp, 4), np.float32)
             lay[..., :3] = col
             lay[..., 3] = np.clip(near / max(unit_px, 1.0) + 0.5, 0, 1) * 255
@@ -1467,10 +1489,12 @@ def stage_hydrography(img: Image.Image, fields: PlateFields,
             lay[..., :3] = (lay[..., :3] * (1 - edge[..., None] * 0.85)
                             + np.array(rim, np.float32) * edge[..., None] * 0.85)
             lay[..., 3] = np.maximum(lay[..., 3], edge * 235)
-            layer[rows] = np.clip(lay, 0, 255).astype(np.uint8)
+            band = Image.fromarray(np.clip(lay, 0, 255).astype(np.uint8), "RGBA")
+            img.alpha_composite(band, (0, rows.start))
+            del lay, band
         del sdl
-        img = Image.alpha_composite(img, Image.fromarray(layer))
-        del layer
+        release_freed_blocks()
+    del drift_full
     return img
 
 
@@ -1688,10 +1712,18 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
 
     stamped = mode in ("continent", "region")
 
-    Bp = np.asarray(Image.fromarray(B.astype(np.int32), mode="I")
-                    .resize((Wp, Hp), Image.NEAREST), dtype=np.int32)
-    FIDp = np.asarray(Image.fromarray(FID.astype(np.int32), mode="I")
-                      .resize((Wp, Hp), Image.NEAREST), dtype=np.int32)
+    if B.size and 0 <= int(B.min()) and int(B.max()) <= 255:
+        Bp = np.asarray(Image.fromarray(B.astype(np.uint8), mode="L")
+                        .resize((Wp, Hp), Image.NEAREST), dtype=np.uint8)
+    else:
+        Bp = np.asarray(Image.fromarray(B.astype(np.int32), mode="I")
+                        .resize((Wp, Hp), Image.NEAREST), dtype=np.int32)
+    if FID.size and 0 <= int(FID.min()) and int(FID.max()) <= 255:
+        FIDp = np.asarray(Image.fromarray(FID.astype(np.uint8), mode="L")
+                          .resize((Wp, Hp), Image.NEAREST), dtype=np.uint8)
+    else:
+        FIDp = np.asarray(Image.fromarray(FID.astype(np.int32), mode="I")
+                          .resize((Wp, Hp), Image.NEAREST), dtype=np.int32)
     water_p = np.zeros((Hp, Wp), bool)
     for m in (RIV, LAKE, PAN):
         water_p |= np.asarray(Image.fromarray(m.astype(np.uint8) * 255)
@@ -1736,19 +1768,17 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
                                  max(3.0, ground_px(fields, geometry) * 0.85)), 0, 1)
             stipple = np.clip(_value_noise(rng, (Hp, Wp), max(3.0, Wp / 620.0), 3), -1, 1)
             del fmask
-            # Laid out a band of rows at a time, straight into the 8-bit
-            # layer: a float RGBA plane and its clipped copy were eight
-            # supersampled planes.
-            layer = np.empty((Hp, Wp, 4), np.uint8)
+            # Composite each band directly onto ``img`` in place instead of
+            # allocating a full RGBA layer array and a second full Pillow image.
             for rows in row_bands(Hp):
                 wash = np.zeros((rows.stop - rows.start, Wp, 4), np.float32)
                 wash[..., :3] = deep
                 wash[..., 3] = np.clip(body[rows] * (0.30 + 0.20 * Cp[rows]) * 255
                                        * (0.75 + 0.35 * stipple[rows]), 0, 150) * wash_share
-                layer[rows] = np.clip(wash, 0, 255).astype(np.uint8)
-            del body, stipple, wash
-            img = Image.alpha_composite(img, Image.fromarray(layer))
-            del layer
+                band = Image.fromarray(np.clip(wash, 0, 255).astype(np.uint8), "RGBA")
+                img.alpha_composite(band, (0, rows.start))
+                del wash, band
+            del body, stipple
             d = ImageDraw.Draw(img, "RGBA")
             release_freed_blocks()
 
@@ -1787,6 +1817,7 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
             if crest_p.any():
                 crest_px = (_soft(crest_p.astype(np.float32),
                                   max(1, int(unit * 0.35))) > 0.02) & mrange
+            del crest_p
         peaks = _ridge_points(Ep, mrange, rng, min_sep_px=crest_sep,
                               tiers=crest_tiers,
                               broad_px=max(8, int(unit * 5)),
@@ -1796,17 +1827,20 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
         cap = 110 if mode == "continent" else 420
         if len(peaks) > cap:
             peaks = peaks[:cap]
-        relief = np.clip((Ep - 850.0) / 2500.0, 0, 1)
+        # Each peak's relief is worked out on its own float32 height, the
+        # same arithmetic the whole-plane ``np.clip((Ep - 850) / 2500)`` did,
+        # without a supersampled plane for a few hundred lookups.
         for y, x, frac in peaks:
-            snow_raw = float(np.clip((Ep[y, x] - 2500.0) / 1800.0, 0, 1))
+            ev = Ep[y, x]
+            relief_val = np.clip((ev - 850.0) / 2500.0, 0, 1)
+            snow_raw = float(np.clip((ev - 2500.0) / 1800.0, 0, 1))
             snow = 0.0 if snow_raw < 0.18 else (0.6 if snow_raw < 0.62 else 1.0)
             warm = bool(Bp[y, x] in desert_ids)
             stamps.append((y, x, "mountain", (snow, warm),
-                           unit * (1.25 + 2.4 * relief[y, x]) * frac
+                           unit * (1.25 + 2.4 * relief_val) * frac
                            * (1.0 + (rng.random() - 0.5) * 0.5),
                            int(rng.integers(0, 999)), bool(rng.random() < 0.5),
                            None, "natural"))
-        del relief
 
         # --- hills as a foothill belt outside the range, not everywhere
         high = Ep > 1150.0
@@ -1830,6 +1864,7 @@ def stage_symbols(img: Image.Image, fields: PlateFields, geometry: PlateGeometry
                                      .resize((Wp, Hp), Image.NEAREST)).astype(np.float32) / 255.0,
                           max(2.0, unit * 1.5)) > 0.05
             vmask = plain & vnear & (Ep > 900.0)
+            del vnear
         else:
             vmask = plain & (Ep > 1500.0)
         add(_poisson(rng, vmask, even(0.30), unit * 6.0), "volcano", (),
