@@ -98,8 +98,11 @@
        the Sculptor's first click). */
     function onClick(event) {
       const target = event.target;
+      // The look gallery opens over Map appearance but lives outside it in
+      // the page (map-look-gallery.js): a look chosen there is a choice in
+      // the menu, which stays open as it does for the Map look select.
       const inside = target?.closest?.(
-        '.map-dock-popover, #export-dropdown-menu, #map-resolution-explanation');
+        '.map-dock-popover, #export-dropdown-menu, #map-resolution-explanation, .map-look-gallery');
       const trigger = target?.closest?.(
         '.map-dock-trigger, #btn-export-dropdown, #map-resolution-toggle');
       if (!inside && !trigger) closeMenus();
