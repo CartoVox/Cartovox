@@ -67,3 +67,13 @@ def post_discover_build(body: Mapping[str, Any],
         response.body["name"] = name
     return response
 
+
+def post_discover_share(body, context):
+    from world.discover_share import prepare, clean_manifest
+    from world.ui_text import Text, error_body
+    try:
+        if body.get("action") == "manifest":
+            return JsonResponse(clean_manifest(body.get("manifest")))
+        return JsonResponse(prepare(body, context["worlds_root"]()))
+    except (ValueError, TypeError, OSError, KeyError) as exc:
+        return JsonResponse(error_body(Text("Could not prepare the submission: {error}", error=Text(str(exc)))), 400)

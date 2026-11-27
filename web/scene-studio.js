@@ -937,6 +937,14 @@ let renderStudioDomain;
         }, {control: button, working: 'Creating…'});
       } catch (e) { status(e.message); }
     });
+    node('scene-discover-share').addEventListener('click', async event => {
+      const trigger = event.currentTarget;
+      const {share} = await import('./discover-share.js');
+      await share(async () => {
+        if (!await renderStudioDomain.flush()) throw Error(t('The scene has unsaved edits. Retry saving or export a recipe.'));
+        return {kind: 'scene', scene_id: state.activeWorldId};
+      }, trigger);
+    });
     node('scene-back').addEventListener('click', async () => {
       try {
         if(navigationBusy||hierarchyBusy||transferBusy)throw Error(t('Wait for the current scene operation to finish.'));

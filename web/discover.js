@@ -134,6 +134,7 @@
         <span class="discover-card-body">
           <span class="discover-card-head"><strong data-i18n-ignore>${esc(world.name)}</strong>
             <span class="discover-rarity" data-rarity="${esc(world.rarity)}">${esc(rarityLabel(world.rarity))}</span></span>
+          ${world.credit ? `<span>${esc(t('Shared by {name}', {name:world.credit}))}</span>` : ''}
           <span class="discover-card-pitch" data-i18n-ignore>${esc(t(world.pitch))}</span>
           <span class="discover-card-tags">${(world.tags || []).map(tag => `<span>${esc(tagLabel(tag))}</span>`).join('')}</span>
           <span class="discover-card-time">${esc(timeText(world.estimate))}</span>
@@ -148,6 +149,8 @@
       return `<li class="discover-card">
         <span class="discover-card-picture"><img src="${esc(row.picture)}" alt="" loading="lazy"></span>
         <div class="discover-card-body"><strong>${esc(t(row.name))}</strong><p>${esc(t(row.pitch))}</p>
+          ${row.credit ? `<span>${esc(t('Shared by {name}', {name:row.credit}))}</span>` : ''}
+          ${row.special ? `<p>${esc(t(row.special))}</p>` : ''}
           ${previews ? `<details><summary>${esc(t('Pictures'))}</summary>${previews}</details>` : ''}
           ${needsWorld ? `<p>${esc(t('Open a saved world first.'))}</p>` : ''}
           <button type="button" class="btn" data-discover-use="${esc(row.id)}">${esc(t(needsWorld ? 'Open the Library' : 'Use this'))}</button>
@@ -181,7 +184,7 @@
         } else if (row.kind === 'look' || row.kind === 'style') {
           await context.prepareWorld();
           if (row.kind === 'style') {
-            await globalThis.AtlasStylePacks.instance.open({trigger, preset: recipe.preset});
+            await globalThis.AtlasStylePacks.instance.open({trigger, preset: recipe.preset, discoverEntry: recipe.manifest ? row.id : ''});
           } else {
             const select = node('map-style-select');
             if (select.disabled || !Array.from(select.options).some(option => option.value === recipe.look)) {

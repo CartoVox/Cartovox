@@ -972,6 +972,9 @@
                 ` data-world-name="${escapeHtml(w.name)}"`)}
               ${item('show-world-folder', 'i-folder', t('Show folder'))}
               ${item('backup-world', 'i-download', t('Back up'))}
+              <button type="button" role="menuitem" tabindex="-1" data-share-world="${worldId}">
+                <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>${escapeHtml(t('Share to Discover'))}</span>
+              </button>
             </div>
           </div>`;
     }

@@ -506,6 +506,30 @@ def _prepare(body: dict, *, previous: dict | None) -> tuple[dict, dict]:
     return header, files
 
 
+def portable_save(body):
+    """Validate a complete city snapshot independently of its source library."""
+    import base64
+    import gzip
+    if not isinstance(body, dict) or set(body) != {"document", "names", "terrain", "chunks"}:
+        raise ValueError("A city save carries its document")
+    header, _files = _prepare(body, previous=None)
+    if header["frame"].get("site") or header.get("recipe", {}).get("worldContext"):
+        raise ValueError("This recipe refers to files or worlds outside the submission.")
+    # Re-encode compressed members from verified bytes; omit gzip comments and filenames.
+    def compress(value, limit):
+        raw = _gunzip(_base64(value, "City data", MAX_CHUNK_BYTES), limit, "City data")
+        return base64.b64encode(gzip.compress(raw, mtime=0)).decode("ascii")
+
+    terrain = body["terrain"]
+    shape = header["terrain"]
+    cells = 2 * shape["cols"] * shape["rows"]
+    return {"document": {**header, "id": "shared-city", "revision": 0},
+            "names": _names(body["names"]),
+            "terrain": {"height": compress(terrain["height"], cells), "water": _water(terrain["water"]),
+                        **({"base": compress(terrain["base"], cells)} if shape.get("base") else {})},
+            "chunks": {key: compress(value, MAX_RAW_CHUNK_BYTES) for key, value in body["chunks"].items()}}
+
+
 def _write(folder: Path, header: dict, files: dict[str, bytes], *, revision: int) -> dict:
     (folder / 'terrain').mkdir(parents=True, exist_ok=True)
     (folder / 'districts').mkdir(parents=True, exist_ok=True)

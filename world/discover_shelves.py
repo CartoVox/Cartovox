@@ -22,15 +22,18 @@ def check_recipe(kind, recipe):
         from .map_appearance import MAP_STYLES
         valid = recipe.get("look") in MAP_STYLES
     elif kind == "style":
-        from .style_packs import PRESETS
-        valid = recipe.get("preset") in PRESETS
+        from .style_packs import PRESETS, clean_manifest
+        valid = recipe.get("preset") in PRESETS or (
+            bool(recipe.get("manifest")) and bool(clean_manifest(recipe["manifest"])))
     elif kind in ("scene", "tabletop"):
         valid = SCENE_FILE.fullmatch(str(recipe.get("scene") or ""))
         if kind == "tabletop":
             valid = valid and isinstance(recipe.get("setup"), Mapping)
     else:
-        valid = type(recipe.get("seed")) is int and 0 <= recipe["seed"] < 2**31
-        if kind == "city":
+        valid = type(recipe.get("seed")) is int and 0 <= recipe["seed"] < (2**48 if kind in {"dungeon", "ship"} else 2**31)
+        if kind == "city" and "city" in recipe:
+            valid = valid and re.fullmatch(r"assets/discover/[a-z0-9-]+/city\.json", str(recipe["city"]))
+        elif kind == "city":
             valid = (valid and recipe.get("water") in {"none", "river", "coast", "island", "lake", "salt"}
                      and recipe.get("farming") in {"temperate", "mediterranean", "tropical", "desert", "steppe", "cold", "forest"}
                      and type(recipe.get("population")) is int and 1 <= recipe["population"] <= 2_000_000)

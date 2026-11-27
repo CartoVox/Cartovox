@@ -565,6 +565,7 @@ function controls(){
  for(const id of ['city-regenerate-unlocked','city-target-apply'])node(id).disabled=busy||!planned;
  // A castle on its own is planned from its walls inward: the city's drawing tools do not reach it.
  const castle=isCastleDoc(state.doc);
+ node('city-discover-share').disabled=busy||!open||sketch;
  for(const button of document.querySelectorAll('[data-tool]'))button.disabled=!open||(castle&&button.dataset.tool!=='select');
  node('city-plan').hidden=!planned;
  node('city-castle-plan').hidden=!castle;
@@ -1291,6 +1292,27 @@ for(const radio of document.querySelectorAll('input[name="city-start"]'))radio.a
 node('city-place').addEventListener('change',placeAboutShown);
 node('city-cancel').addEventListener('click',()=>cancel());
 node('city-save').addEventListener('click',save);
+node('city-discover-share').addEventListener('click',async event=>{
+ const trigger=event.currentTarget;
+ const {share}=await import('./discover-share.js');
+ await share(async()=>{
+  const {exportPng,exportArea}=await import('./city-export.js');
+  const area=exportArea(view,'whole');
+  const result=await exportPng(view,{area,mpp:Math.max(area[2]-area[0],area[3]-area[1])/700});
+  const reader=new FileReader();
+  const picture=await new Promise((resolve,reject)=>{
+   reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=()=>reject(reader.error);
+   reader.readAsDataURL(new Blob(result.parts));
+  });
+  const {packForSave}=await import('./cartovox-city-doc.js');
+  const snapshot=await packForSave(editor.doc);
+  snapshot.document=structuredClone(snapshot.document);
+  snapshot.document.id='shared-city';
+  snapshot.document.frame.site=null;
+  delete snapshot.document.recipe.worldContext;
+  return {kind:'city',title:editor.doc.header.name,picture,recipe:{snapshot}};
+ },trigger);
+});
 node('city-open').addEventListener('click',()=>{if(node('city-saved').value)open(node('city-saved').value);});
 node('city-saved').addEventListener('change',controls);
 node('city-zoom-in').addEventListener('click',()=>view.zoomBy(1.5));
@@ -1382,7 +1404,16 @@ const savedList=refreshSaved(params.get('city')||state.placeId);
 if(params.get('discover')&&!state.worldId){
  const catalogue=await (await fetch('/api/discover')).json();
  const entry=catalogue.entries?.find(row=>row.kind==='city'&&row.id===params.get('discover'));
- if(entry){
+ if(entry?.recipe.city){
+  const response=await fetch('/'+entry.recipe.city);
+  if(!response.ok)throw Error(t('Discover could not be read.'));
+  const saved=await fetch('/api/cities',{method:'POST',headers:{'Content-Type':'application/json',
+   'X-Atlas-Session':document.querySelector('meta[name="atlas-session-token"]')?.content||''},
+   body:JSON.stringify(await response.json())});
+  const result=await saved.json();
+  if(!saved.ok)throw Error(result.error||t('Discover could not be read.'));
+  await open(result.document.id);
+ }else if(entry){
   node('city-name').value=entry.name;
   for(const field of ['seed','population','water','farming'])node('city-'+field).value=String(entry.recipe[field]);
   await generate(recipeFromForm());

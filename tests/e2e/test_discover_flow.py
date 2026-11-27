@@ -93,3 +93,37 @@ def test_use_discover_shelves_with_and_without_an_open_world(atlas_page):
     frame = page.frame_locator('iframe[src*="city-builder.html"]')
     expect(frame.locator("#city-name")).to_have_value("Willow Ford")
     expect(frame.locator("#city-status")).to_contain_text("Planned", timeout=90_000)
+
+
+def test_export_world_submission_with_consent_and_credit(atlas_page, tmp_path):
+    from world.discover_share import unpack
+    page = atlas_page.page
+    card = page.locator('#archive-grid .world-card').first
+    card.locator('[data-card-more]').click()
+    card.locator('[data-share-world]').click()
+    dialog = page.locator('#discover-share')
+    expect(dialog).to_be_visible()
+    dialog.get_by_label("Title", exact=True).fill("The Test Sea")
+    dialog.get_by_label("Pitch", exact=True).fill("Ports around an inland sea.")
+    dialog.get_by_label("What makes it special?").fill("The sheltered northern coast.")
+    dialog.get_by_label("Credit name (optional)").fill("Finch")
+    dialog.get_by_text("Preview file contents").click()
+    expect(dialog.locator("figure")).to_have_count(4)
+    expect(dialog.get_by_role("button", name="Save .cvxshare file")).to_be_disabled()
+    dialog.get_by_role("checkbox").check()
+    with page.expect_download() as download:
+        dialog.get_by_role("button", name="Save .cvxshare file").click()
+    path = tmp_path / "test.cvxshare"
+    download.value.save_as(path)
+    submitted, pictures = unpack(path.read_bytes())
+    assert submitted["title"] == "The Test Sea" and submitted["credit"] == "Finch"
+    assert submitted["consent"] and len(pictures) == 4
+    dialog.get_by_role("button", name="Close Share to Discover").click()
+    def curated(route):
+        response = route.fetch()
+        catalogue = response.json()
+        catalogue["worlds"][0]["credit"] = submitted["credit"]
+        route.fulfill(response=response, json=catalogue)
+    page.route("**/api/discover", curated)
+    page.locator("#discover-open").click()
+    expect(page.locator("#discover-grid .discover-card").first.get_by_text("Shared by Finch")).to_be_visible()

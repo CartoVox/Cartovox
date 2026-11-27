@@ -786,6 +786,14 @@ const discoverDomain = workspaceAssets.defer('discover', () => window.AtlasDisco
   startJob: (worldId, options) => generationRunnerDomain.attach(worldId, options),
 }));
 discoverDomain.init();
+document.addEventListener('click', event => {
+  const trigger = event.target.closest?.('[data-share-world], [data-share-campaign], [data-share-style]');
+  if (!trigger) return;
+  const worldId = trigger.dataset.shareWorld || state.activeWorldId;
+  const kind = trigger.hasAttribute('data-share-style') ? 'style'
+    : trigger.hasAttribute('data-share-campaign') ? 'tabletop' : 'world';
+  import('./discover-share.js').then(module => module.share({kind, world_id: worldId}, trigger));
+});
 
 const atlasPlateBrowserDomain = workspaceAssets.defer('world', () => appActions.composeAtlasPlateBrowserDomain());
 

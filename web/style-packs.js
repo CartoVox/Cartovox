@@ -198,6 +198,7 @@
             <label class="style-packs-field"><span>${escape(t('Name'))}</span>
               <input type="text" maxlength="60" id="style-packs-name"></label>
             <div class="style-packs-actions">
+              <button type="button" class="btn btn-ghost btn-sm" data-share-style>${escape(t('Share to Discover'))}</button>
               <button type="button" class="btn btn-ghost btn-sm" data-style-action="export">${escape(t('Export style pack'))}</button>
             </div>
           </section>
@@ -377,7 +378,7 @@
       else if (action === 'export') exportFile();
     }
 
-    async function open({ trigger = null, focus = '', preset = '' } = {}) {
+    async function open({ trigger = null, focus = '', preset = '', discoverEntry = '' } = {}) {
       if (!state().activeWorldId) return;
       returnFocus = trigger || doc.activeElement;
       session.preview = null;
@@ -388,7 +389,8 @@
       try { await load(); } catch (error) { session.status = error.message; }
       render();
       if (!host.open) host.showModal?.();
-      if (preset) await previewOf({ preset });
+      if (discoverEntry) await previewOf({ discover_entry: discoverEntry });
+      else if (preset) await previewOf({ preset });
       if (focus === 'export') host.querySelector('#style-packs-name')?.focus();
     }
 

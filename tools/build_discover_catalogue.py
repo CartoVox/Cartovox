@@ -62,6 +62,7 @@ def arguments():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--only", nargs="*", default=[], help="rebuild only these entry ids or shelf kinds (world, flat, region, disc, city, dungeon, ship, scene, tabletop, style, look, theme)")
+    parser.add_argument("--catalogue-dir", type=Path, help="stage rebuilt entries in this catalogue folder")
     parser.add_argument("--port", type=int, default=8267)
     parser.add_argument("--sandbox", type=Path, help="the throwaway library (default: a new temporary folder)")
     parser.add_argument("--keep", action="store_true", help="keep each built world (for a look)")
@@ -299,13 +300,22 @@ def refresh(studio: Studio, row, keep: bool) -> dict:
 
 def main():
     from world.build_stamp import GENERATOR_EPOCH
+    global CATALOGUE, FOLDER
     args = arguments()
+    if args.catalogue_dir:
+        FOLDER = args.catalogue_dir.resolve()
+        CATALOGUE = FOLDER / "catalogue.json"
     catalogue = json.loads(CATALOGUE.read_text(encoding="utf-8"))
     sandbox = args.sandbox or Path(tempfile.mkdtemp(prefix="cvx-discover-"))
     sandbox.mkdir(parents=True, exist_ok=True)
     # The scene renderers in this process share the child server's throwaway library.
     os.environ["CARTOVOX_DATA_DIR"] = str(sandbox.resolve())
-    studio = Studio(sandbox, args.port)
+    selected = set(args.only)
+    server_kinds = {"world", "flat", "region", "disc", "city", "theme"}
+    needs_server = not selected or any(
+        row.get("kind", "world") in server_kinds and selected.intersection((row["id"], row.get("kind", "world")))
+        for row in catalogue["worlds"] + catalogue.get("entries", []))
+    studio = Studio(sandbox, args.port) if needs_server else None
     try:
         rows = []
         for row in catalogue["worlds"]:
@@ -327,7 +337,8 @@ def main():
         if unknown:
             raise ValueError("Unknown Discover selection: " + ", ".join(sorted(unknown)))
     finally:
-        studio.close()
+        if studio is not None:
+            studio.close()
         if not args.keep and not args.sandbox:
             shutil.rmtree(sandbox, ignore_errors=True)
     if not args.only:

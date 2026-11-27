@@ -33,7 +33,9 @@ def world_pictures(row, folder, world):
         from world.region_worlds import MANIFEST_KEY, card_paths
         record = load_manifest(str(world))[MANIFEST_KEY]
         picture = Path(card_paths(str(world), record["region"])[0])
-        files = {"map": picture, "globe": world / "03_globes.png", "plate": picture}
+        from world.region_atlas import plate_png
+        plate = plate_png(str(world), record["region"], record["level"], "region", thumb=True)
+        files = {"map": picture, "globe": world / "03_globes.png", "plate": Path(plate)}
     card = {"id": "card_" + str(row["recipe"]["seed"]).zfill(32), "edition": "common",
             "name": row["name"], "seed": row["recipe"]["seed"], "traits": [], "origin": "discover"}
     files["card"] = io.BytesIO(render_card(card, files["map"]))
@@ -69,12 +71,18 @@ def refresh_world(studio, row, folder, keep):
             shutil.rmtree(world)
 
 
-def browser_picture(studio, row):
+def browser_picture(studio, row, folder):
     from playwright.sync_api import sync_playwright
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         page = browser.new_page(viewport={"width": 1100, "height": 760}, reduced_motion="reduce")
         if row["kind"] == "city":
+            # A submission is photographed before it exists in the installed catalogue.
+            page.route("**/api/discover", lambda route: route.fulfill(json={"entries": [row]}))
+            if "city" in row["recipe"]:
+                city = row["recipe"]["city"]
+                page.route("**/" + city, lambda route: route.fulfill(
+                    content_type="application/json", body=(folder.parents[1] / city).read_bytes()))
             page.goto(studio.base + "/city-builder.html?discover=" + row["id"])
             page.wait_for_function("window.CartoVoxCityBuilder?.state.doc && !CartoVoxCityBuilder.state.busy",
                                    timeout=120_000)
@@ -109,13 +117,22 @@ def refresh_entry(studio, row, folder, keep=False):
     if kind in SHAPES:
         refresh_world(studio, row, folder, keep)
         return
+    if kind == "style" and "manifest" in row["recipe"]:
+        from world.web_assets import WebAssets
+        started = time.monotonic()
+        style = row["recipe"]["manifest"]
+        swatch = WebAssets.default().read("assets/map-looks/" + style["map_look"]["map_style"] + ".webp")
+        with Image.open(io.BytesIO(swatch[0])) as image:
+            save_picture(image, folder.parents[1] / row["picture"])
+        row["measured_seconds"] = round(time.monotonic() - started, 3)
+        return
     if kind in {"look", "style"}:
         if not (folder.parents[1] / row["picture"]).is_file():
             raise ValueError("Missing map look swatch: " + row["picture"])
         return
     started = time.monotonic()
     if kind in {"theme", "city"}:
-        data = browser_picture(studio, row)
+        data = browser_picture(studio, row, folder)
     else:
         from world import one_page_dungeon, scene_projects, site_builder
         if kind in {"ship", "dungeon"}:

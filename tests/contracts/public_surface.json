@@ -205,6 +205,7 @@
     "data:button:data-settings-section=releases": "button",
     "data:button:data-settings-section=updates": "button",
     "data:button:data-settings-section=workspace": "button",
+    "data:button:data-share-campaign=": "button",
     "data:button:data-side-tab=draft": "button",
     "data:button:data-side-tab=insights": "button",
     "data:button:data-side-tab=plan": "button",

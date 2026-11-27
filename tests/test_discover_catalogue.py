@@ -43,7 +43,7 @@ def test_the_whole_catalogue_stays_within_its_budget():
     expected = {"catalogue.json"} | {row["previews"][kind] for row in CATALOGUE["worlds"]
                                      for kind in discover.PREVIEW_KINDS}
     for entry in CATALOGUE.get("entries", []):
-        referenced = {entry["picture"], entry["recipe"].get("scene", "")}
+        referenced = {entry["picture"], entry["recipe"].get("scene", ""), entry["recipe"].get("city", "")}
         expected.update(path.removeprefix("assets/discover/") for path in referenced if path.startswith("assets/discover/"))
         expected.update(entry.get("previews", {}).values())
     assert names == expected, "a picture no entry uses, or one an entry names that is missing"

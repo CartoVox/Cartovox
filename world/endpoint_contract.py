@@ -472,7 +472,7 @@ READ_COMPUTE_POSTS = frozenset({
     "/api/import-workshop/labels", "/api/import-workshop/mosaic",
     "/api/import-workshop/merge-vectors", "/api/import-workshop/candidates",
     "/api/import-workshop/psd",
-    "/api/recipe/inspect", "/api/region-world/plan", "/api/brief/reading", "/api/brief/placement", "/api/brief/sizing", "/api/government/preview",
+    "/api/discover/share", "/api/recipe/inspect", "/api/region-world/plan", "/api/brief/reading", "/api/brief/placement", "/api/brief/sizing", "/api/government/preview",
     "/api/world-canvas/detect-outline",
     "/api/world-canvas/export", "/api/stamp-sketches/preview",
 })

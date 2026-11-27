@@ -1378,8 +1378,8 @@ def plan(body: Mapping[str, Any]) -> Dict[str, Any]:
                  kind, options['variant'])
     if 'seed' in body:
         seed = body['seed']
-        if type(seed) is not int or not 0 <= seed < 2**31:
-            raise ValueError('Choose a seed from 0 to 2147483647')
+        if type(seed) is not int or not 0 <= seed < 2**48:
+            raise ValueError('Choose a whole-number site seed.')
     rng = random.Random(seed)
     if kind in VESSELS:
         levels, links, entry = _vessel(kind, rng)
