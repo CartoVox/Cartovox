@@ -186,9 +186,17 @@
     return parts.join('');
   }
 
+  function seriesDatesHtml(rows) {
+    if (!rows || !rows.length) return '';
+    return `<h3>${escape(t('Same moment in the series’ other worlds'))}</h3>`
+      + `<table class="sky-dates-table"><thead><tr><th>${escape(t('World'))}</th><th>${escape(t('Date'))}</th><th>${escape(t('Series'))}</th></tr></thead><tbody>${
+        rows.map(row => `<tr><th scope="row">${escape(row.world_name || row.world_id || '')}</th><td>${escape(row.text || '')}</td><td>${escape(row.series_name || '')}</td></tr>`).join('')
+      }</tbody></table>`;
+  }
+
   function renderDay(body) {
     const box = node('sky-dates-body');
-    if (box) box.innerHTML = `${datesHtml(body.dates)}${skyHtml(body)}`;
+    if (box) box.innerHTML = `${datesHtml(body.dates)}${seriesDatesHtml(body.series_dates)}${skyHtml(body)}`;
   }
 
   function natalSrc(format) {

@@ -9366,6 +9366,7 @@
               <h1 data-i18n="World Library">World Library</h1>
             </div>
             <div class="library-head-actions">
+              <button id="btn-open-series" type="button" class="btn btn-ghost btn-sm" aria-controls="series-hub-dialog"><span data-i18n="Series">Series</span></button>
               <button id="btn-open-collection" type="button" class="btn btn-ghost btn-sm" aria-controls="world-collection"><span data-i18n="World collection">World collection</span><span id="library-collection-count"></span></button>
               <button id="btn-open-project-trash" type="button" class="btn btn-ghost btn-sm" aria-controls="trash-section"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span data-i18n="Trash">Trash<span id="library-trash-count"></span></span></button>
               <button id="btn-update-all-worlds" type="button" class="btn btn-ghost btn-sm" data-ui-action="update-all-worlds" hidden><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg><span data-i18n="Update all">Update all</span></button>
@@ -12131,6 +12132,77 @@
       <p id="vec-status" class="side-note" role="status" aria-live="polite"></p>
     </div>
   </dialog>
+  <dialog id="series-hub-dialog" class="series-dialog" aria-labelledby="series-hub-title">
+    <header class="panel-title-row">
+      <h3 id="series-hub-title" data-i18n="Series hub">Series hub</h3>
+      <button type="button" class="icon-btn" id="series-hub-close" data-panel-close aria-label="Close Series hub" data-i18n-attrs="aria-label">&times;</button>
+    </header>
+    <div class="series-layout">
+      <div class="series-bar">
+        <label><span data-i18n="Series">Series</span><select id="series-select"></select></label>
+        <label><span data-i18n="New series name">New series name</span><input id="series-new-name" type="text" maxlength="100" placeholder="Shared setting" data-i18n-attrs="placeholder"></label>
+        <button type="button" class="btn btn-primary btn-sm" id="series-create-btn" data-i18n="Create series">Create series</button>
+        <label><span data-i18n="Rename">Rename</span><input id="series-rename-input" type="text" maxlength="100"></label>
+        <button type="button" class="btn btn-ghost btn-sm" id="series-rename-btn" data-i18n="Save name">Save name</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="series-delete-btn" data-i18n="Delete series">Delete series</button>
+      </div>
+      <section class="series-section">
+        <div class="series-row-inline">
+          <label><span data-i18n="Add a world to this series">Add a world to this series</span><select id="series-add-world-select"></select></label>
+          <button type="button" class="btn btn-ghost btn-sm" id="series-add-world-btn" data-i18n="Add world">Add world</button>
+        </div>
+        <div id="series-world-cards" class="series-world-cards"></div>
+      </section>
+      <section class="series-section">
+        <div class="series-row-inline">
+          <label><span data-i18n="Diagram style">Diagram style</span>
+            <select id="series-diagram-style">
+              <option value="star_sector" data-i18n="Star sector">Star sector</option>
+              <option value="planar_transit" data-i18n="Planar transit">Planar transit</option>
+              <option value="sea_routes" data-i18n="Sea routes">Sea routes</option>
+            </select>
+          </label>
+          <button type="button" class="btn btn-ghost btn-sm" id="series-export-svg" data-i18n="Export SVG">Export SVG</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="series-export-pdf" data-i18n="Export PDF">Export PDF</button>
+        </div>
+        <div class="series-diagram-wrap">
+          <svg id="series-diagram-svg" class="series-diagram-svg" role="img" aria-label="Series transit diagram" data-i18n-attrs="aria-label"></svg>
+        </div>
+        <div class="series-row-inline">
+          <label><span data-i18n="From world">From world</span><select id="series-route-from"></select></label>
+          <label><span data-i18n="To world">To world</span><select id="series-route-to"></select></label>
+          <label><span data-i18n="Route name">Route name</span><input id="series-route-name" type="text" maxlength="80" placeholder="Jump lane" data-i18n-attrs="placeholder"></label>
+          <label><span data-i18n="Travel time">Travel time</span><input id="series-route-time" type="text" maxlength="60" placeholder="6 days" data-i18n-attrs="placeholder"></label>
+          <button type="button" class="btn btn-ghost btn-sm" id="series-route-add" data-i18n="Add route">Add route</button>
+        </div>
+      </section>
+      <section class="series-section">
+        <h4 data-i18n="Shared calendar anchors">Shared calendar anchors</h4>
+        <div class="series-row-inline">
+          <label><span data-i18n="World A">World A</span><select id="series-anchor-wa"></select></label>
+          <label><span data-i18n="Year A">Year A</span><input id="series-anchor-ya" type="number" value="1"></label>
+          <label><span data-i18n="Day A">Day A</span><input id="series-anchor-da" type="number" min="1" value="1"></label>
+          <label><span data-i18n="World B">World B</span><select id="series-anchor-wb"></select></label>
+          <label><span data-i18n="Year B">Year B</span><input id="series-anchor-yb" type="number" value="1"></label>
+          <label><span data-i18n="Day B">Day B</span><input id="series-anchor-db" type="number" min="1" value="1"></label>
+          <label><span data-i18n="Anchor label">Anchor label</span><input id="series-anchor-label" type="text" maxlength="80" placeholder="Shared epoch" data-i18n-attrs="placeholder"></label>
+          <button type="button" class="btn btn-ghost btn-sm" id="series-anchor-save" data-i18n="Save anchor">Save anchor</button>
+        </div>
+        <ul id="series-anchor-list" class="series-anchor-list"></ul>
+      </section>
+      <p id="series-hub-status" class="side-note" role="status" aria-live="polite"></p>
+    </div>
+  </dialog>
+  <dialog id="series-crosslink-dialog" class="series-crosslink-dialog" aria-labelledby="series-crosslink-title">
+    <header class="panel-title-row">
+      <div>
+        <span id="series-crosslink-world" class="eyebrow"></span>
+        <h3 id="series-crosslink-title"></h3>
+      </div>
+      <button type="button" class="icon-btn" id="series-crosslink-close" data-panel-close aria-label="Close linked world dossier" data-i18n-attrs="aria-label">&times;</button>
+    </header>
+    <div id="series-crosslink-body" class="series-crosslink-body"></div>
+  </dialog>
   <dialog id="project-review" aria-labelledby="review-title">
     <header class="review-head"><div><span class="eyebrow" id="review-world" data-i18n="Your world">Your world</span><h2 id="review-title" data-i18n="The unfinished threads">The unfinished threads</h2></div>
       <button type="button" id="review-close" class="icon-btn" data-panel-close aria-label="Close project review" data-i18n-attrs="aria-label">×</button></header>
@@ -12551,6 +12623,8 @@
   <script src="world-website.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="vtt-exporters.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="vector-editor.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="series-crosslinks.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="series-hub.js" defer type="application/x-cartovox-workspace" data-workspace-asset="series"></script>
   <script src="dynasty-studio.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lore-catalog.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="lore-import.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

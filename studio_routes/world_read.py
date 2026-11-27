@@ -325,6 +325,23 @@ def get_vector_edits(_world_id: str, world_dir: str,
         return JsonResponse(error_body(exc), 400)
 
 
+def get_series_crosslink(_world_id: str, world_dir: str,
+                         _params: Mapping[str, str],
+                         query: Mapping[str, str]) -> JsonResponse:
+    """Resolve a [[World name::Place]] cross-world link inside a shared Series."""
+    from world.series_hub import resolve_cross_link
+    target = str(query.get("target") or "").strip()
+    if not target:
+        return JsonResponse(error_body(Text("Give a World::Place link target.")), 400)
+    try:
+        res = resolve_cross_link(world_dir, target)
+        if res is None:
+            return JsonResponse(error_body(Text("Cross-world links use World name::Place syntax.")), 400)
+        return JsonResponse(res, 200 if res.get("resolved") else 404)
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/rebuild-drafts", "rebuild-drafts", get_rebuild_drafts),
     _world_route('/api/worlds/{world_id}/campaigns/invite', 'campaigns/invite', get_campaign_invite),
@@ -734,6 +751,8 @@ WORLD_READ_ROUTES = (
                  "manuscript/continuity", get_manuscript_continuity),
     _world_route("/api/worlds/{world_id}/manuscript/cover-spec",
                  "manuscript/cover-spec", get_manuscript_cover_spec),
+    _world_route("/api/worlds/{world_id}/series/resolve",
+                 "series/resolve", get_series_crosslink),
     _world_route("/api/worlds/{world_id}/manuscript/scene-context",
                  "manuscript/scene-context", get_manuscript_scene_context),
     _world_route("/api/worlds/{world_id}/manuscript/scene-start",

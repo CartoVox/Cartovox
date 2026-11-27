@@ -13047,6 +13047,35 @@ body.flat-sculpt-placing #app #map-viewport { cursor: crosshair; }
 .vec-footer { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
 .vec-rebuild-notice { padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm); }
 .vec-rebuild-notice.is-rebuild-needed { border-color: var(--warning); }
+
+/* Series hub & cross-world dossier (web/series-hub.js, web/series-crosslinks.js). */
+.series-dialog {
+  width: min(1060px, 94vw); max-height: 92vh; padding: var(--space-4);
+  border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  background: var(--bg-panel); color: var(--ink);
+}
+.series-crosslink-dialog {
+  width: min(560px, 92vw); max-height: 84vh; padding: var(--space-4);
+  border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  background: var(--bg-panel); color: var(--ink);
+}
+.series-layout { display: grid; gap: var(--space-3); margin-top: var(--space-2); }
+.series-bar, .series-row-inline { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
+.series-bar label, .series-row-inline label { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+.series-section { display: grid; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.series-world-cards { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.series-world-card { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg); }
+.series-diagram-wrap { border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: var(--bg); }
+.series-diagram-svg { display: block; width: 100%; height: auto; }
+.series-svg-bg { fill: var(--bg); }
+.series-svg-grid, .series-svg-ring { fill: none; stroke: var(--line); stroke-width: 1; }
+.series-svg-route { fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-dasharray: 6 4; }
+.series-svg-route-label, .series-svg-empty { fill: var(--ink-2); font-size: var(--text-sm); }
+.series-svg-node circle { fill: var(--bg-panel); stroke: var(--accent); stroke-width: 2.4; }
+.series-svg-node text { fill: var(--ink); font-size: var(--text-sm); font-weight: 600; }
+.series-anchor-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.series-anchor-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--text-sm); }
+.series-crosslink-body { margin-top: var(--space-2); white-space: pre-wrap; font-size: var(--text-sm); line-height: 1.5; }
 }
 
 @layer workspaces {

@@ -1479,6 +1479,11 @@
         ['collection-card-close', 'click', 'close'], ['collection-card-share', 'click', 'share'],
         ['collection-discover-open', 'click', 'discover'], ['header-seed-input', 'input', 'seed'],
       ]) collectionNode(id)?.[method](event, collectionHandlers[handler]);
+      if (add) collectionNode('btn-open-series')?.addEventListener('click', () => {
+        const w = doc?.defaultView; if (w?.AtlasSeriesHub) { w.AtlasSeriesHub.open(); return; }
+        const s = doc.createElement('script'); s.src = 'series-hub.js';
+        s.onload = () => w?.AtlasSeriesHub?.open?.(); doc.head.append(s);
+      });
       doc?.defaultView?.[method]?.('atlas:interface-language-changed', collectionHandlers.render);
     }
 

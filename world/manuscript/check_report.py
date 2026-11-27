@@ -244,6 +244,20 @@ def continuity_report(world_dir: str, book: Any) -> dict[str, Any]:
                         unresolved.append({"target": target, "kind": "figure"})
                     continue
                 target = match.group(2).split("#")[0].strip()
+                if "::" in target:
+                    from ..series_hub import resolve_cross_link
+                    cross = resolve_cross_link(world_dir, target)
+                    if cross and cross.get("resolved"):
+                        continue
+                    if target.casefold() not in seen:
+                        seen.add(target.casefold())
+                        unresolved.append({
+                            "target": target,
+                            "kind": "series_link",
+                            "reason": (cross or {}).get("reason", ""),
+                            "suggestions": [],
+                        })
+                    continue
                 lower = target.casefold().removesuffix(".md")
                 stem = lower.rsplit("/", 1)[-1]
                 resolved = (by_path.get(f"codex/{lower}") or by_path.get(f"codex/_generated/{lower}")

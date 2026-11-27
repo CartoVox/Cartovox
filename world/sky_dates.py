@@ -335,7 +335,10 @@ def day_report(world_dir: str, absolute: float) -> Dict[str, Any]:
     dates = [world_date(world_cal, absolute)]
     dates.extend(_plain(design, civil_date(design, world_cal, absolute)) for design in designs)
     season = date_for_day(world_cal, absolute % year_days).get("season")
+    from .series_hub import convert_series_moment
+    series_dates = convert_series_moment(world_dir, absolute)
     out: Dict[str, Any] = {"absolute_day": round(absolute, 4), "dates": dates,
+                           "series_dates": series_dates,
                            "season": ({"north": SEASON_WORDS[season], "south": SEASON_WORDS[SOUTHERN[season]]}
                                       if season in SEASON_WORDS else None)}
     sky = _sky(world_dir)

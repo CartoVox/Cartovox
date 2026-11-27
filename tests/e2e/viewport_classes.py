@@ -663,6 +663,7 @@ LOGIC = frozenset({
     "test_vault_sync_flow.py",
     "test_vector_map_flow.py",
     "test_vector_editor_journey.py",
+    "test_series_hub_journey.py",
     "test_village_kit_flow.py",
     "test_voxel_flow.py",
     "test_weather_extremes_flow.py",
