@@ -131,6 +131,9 @@ def test_the_studio_says_a_broken_ramp_before_it_saves_and_reads_only_its_own_fi
         preset: studio.readPreset(JSON.stringify(studio.presetOf([ok]))).ramps.length,
         stray: (() => {{ try {{ studio.readPreset('{{"ramps": []}}'); return 'read'; }} catch (e) {{ return 'refused'; }} }})(),
         added: studio.withStop([[0, '#000000'], [100, '#ffffff']]),
+        names: [studio.freshName('Colours by height', []),
+          studio.freshName('Colours by height', [{{name: 'Colours by height'}}]),
+          studio.freshName('Colours by height', [{{name: 'Colours by height'}}, {{name: 'Colours by height 2'}}])],
         rose: designer.complete('compass', {{points: 32, stray: 1}}),
       }};
       process.stdout.write(JSON.stringify(out));
@@ -142,6 +145,7 @@ def test_the_studio_says_a_broken_ramp_before_it_saves_and_reads_only_its_own_fi
     assert out["falling"] and out["unnamed"]
     assert out["preset"] == 1 and out["stray"] == "refused"
     assert out["added"] == [[0, "#000000"], [50, "#000000"], [100, "#ffffff"]]
+    assert out["names"] == ["Colours by height", "Colours by height 2", "Colours by height 3"]
     assert out["rose"]["points"] == 32 and "stray" not in out["rose"]
     # The studio's starting ramps pass the server's own rules.
     from world.colour_ramps import clean_ramp

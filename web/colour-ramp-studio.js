@@ -62,6 +62,16 @@
   }
 
   /* A new stop halfway up the widest gap, in the colour of the stop below. */
+  /* A new ramp's name: the kind's own name, numbered ("Colours by height 2")
+     once a ramp already has it. */
+  function freshName(label, ramps) {
+    const taken = new Set((ramps || []).map(ramp => String(ramp.name || '').trim()));
+    if (!taken.has(label)) return label;
+    let count = 2;
+    while (taken.has(`${label} ${count}`)) count += 1;
+    return `${label} ${count}`;
+  }
+
   function withStop(stops) {
     if (stops.length >= MAX_STOPS) return stops;
     let at = 0;
@@ -295,7 +305,7 @@
       if (action === 'new') {
         const kind = host.querySelector('#colour-ramp-kind').value;
         const label = t(KINDS.find(([key]) => key === kind)?.[1] || kind);
-        const row = { name: label, kind };
+        const row = { name: freshName(label, session.ramps), kind };
         if (kind === 'realms') row.colours = clone(STARTS.realms);
         else row.stops = clone(STARTS[kind]);
         session.ramps.push(row);
@@ -445,7 +455,7 @@
     return Object.freeze({ init, open, close, load, heightRamps, keep, isOpen: () => Boolean(host?.open) });
   }
 
-  const api = { create, gradient, bands, withStop, problem, readPreset, presetOf, KINDS, LIMITS, STARTS, PRESET_FORMAT };
+  const api = { create, gradient, bands, freshName, withStop, problem, readPreset, presetOf, KINDS, LIMITS, STARTS, PRESET_FORMAT };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     api.instance = create({ doc: document, win: window });
     api.instance.init();
