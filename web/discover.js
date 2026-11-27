@@ -76,6 +76,10 @@
     const esc = context.escapeHtml || (value => String(value ?? ''));
     const node = id => doc.getElementById(id);
     const filters = { tags: new Set(), rarity: '' };
+    let shelf = 'world';
+    const shelves = {world: 'Worlds', region: 'Regions', disc: 'Disc worlds', flat: 'Flat worlds',
+      city: 'Cities', dungeon: 'Dungeons', ship: 'Ships', scene: 'Scenes', tabletop: 'Tabletop',
+      style: 'Style packs', theme: 'Themes', look: 'Map looks'};
     let catalogue = null;
     let loading = null;
     let opened = null;
@@ -137,7 +141,91 @@
       </button></li>`;
     }
 
+    function shelfCard(row) {
+      const needsWorld = ['scene', 'tabletop', 'style', 'look'].includes(row.kind) && !context.activeWorld?.();
+      const previews = row.previews ? Object.values(row.previews).map(path =>
+        `<img src="${ASSETS}${esc(path)}" alt="" loading="lazy">`).join('') : '';
+      return `<li class="discover-card">
+        <span class="discover-card-picture"><img src="${esc(row.picture)}" alt="" loading="lazy"></span>
+        <div class="discover-card-body"><strong>${esc(t(row.name))}</strong><p>${esc(t(row.pitch))}</p>
+          ${previews ? `<details><summary>${esc(t('Pictures'))}</summary>${previews}</details>` : ''}
+          ${needsWorld ? `<p>${esc(t('Open a saved world first.'))}</p>` : ''}
+          <button type="button" class="btn" data-discover-use="${esc(row.id)}">${esc(t(needsWorld ? 'Open the Library' : 'Use this'))}</button>
+        </div></li>`;
+    }
+
+    async function useEntry(row, trigger) {
+      if (!row || building) return;
+      const worldId = context.activeWorld?.();
+      if (['scene', 'tabletop', 'style', 'look'].includes(row.kind) && !worldId) {
+        context.switchTab('archive');
+        return;
+      }
+      building = true;
+      trigger.disabled = true;
+      setStatus('');
+      const recipe = row.recipe;
+      async function post(path, value) {
+        const response = await request(path, {method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(value)});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || t('Discover could not be read.'));
+        return data;
+      }
+      try {
+        if (row.kind === 'theme') {
+          globalThis.atlasAppSettings.set({appearance: {theme: recipe.theme}});
+          setStatus(t(row.name));
+        } else if (row.kind === 'city') {
+          await context.openPage('/city-builder.html?discover=' + encodeURIComponent(row.id));
+        } else if (row.kind === 'look' || row.kind === 'style') {
+          await context.prepareWorld();
+          if (row.kind === 'style') {
+            await globalThis.AtlasStylePacks.instance.open({trigger, preset: recipe.preset});
+          } else {
+            const select = node('map-style-select');
+            if (select.disabled || !Array.from(select.options).some(option => option.value === recipe.look)) {
+              throw new Error(t('Map look unavailable.'));
+            }
+            select.value = recipe.look;
+            select.dispatchEvent(new Event('change', {bubbles: true}));
+            context.switchTab('studio');
+          }
+        } else if (row.kind === 'ship' || row.kind === 'dungeon') {
+          const body = {...recipe, name: row.name};
+          const preview = await post('/api/scenes/site', {...body, action: 'preview'});
+          const site = await post('/api/scenes/site', {...body, token: preview.token, action: 'create'});
+          await context.openPage(site.url);
+        } else {
+          const result = await post('/api/discover/build', {id: row.id, world_id: worldId || ''});
+          if (result.url) {
+            await context.openPage(result.url);
+          } else {
+            await context.prepareWorld();
+            const opts = {kind: 'generation', startText: t('Building {name} from Discover…', {name: row.name})};
+            if (row.kind === 'disc' || row.kind === 'region') {
+              opts.reveal = true;
+              opts.onComplete = async data => {
+                try {
+                  const id = data.world_id || result.world_id;
+                  const region = await post('/api/worlds/' + encodeURIComponent(id) + '/region-world', {...recipe, name: result.name || row.name});
+                  if (region.status !== 'ready') context.startJob(region.world_id || id, {kind: 'region_map'});
+                } catch (error) { setStatus(error.message); }
+              };
+            }
+            context.startJob(result.world_id, opts);
+          }
+        }
+      } catch (error) { setStatus(error.message); }
+      finally { building = false; trigger.disabled = false; }
+    }
+
     function renderGrid() {
+      if (shelf !== 'world') {
+        node('discover-grid').innerHTML = catalogue.entries.filter(row => row.kind === shelf).map(shelfCard).join('');
+        node('discover-empty').hidden = true;
+        return;
+      }
       const worlds = filtered(catalogue?.worlds, filters);
       const grid = node('discover-grid');
       grid.innerHTML = worlds.map(cardHtml).join('');
@@ -158,6 +246,12 @@
       // A catalogue made with another generator still builds, but its
       // pictures may not match what this version makes of the recipes.
       if (stale) stale.hidden = catalogue.current !== false;
+      const kinds = new Set((catalogue.entries || []).map(row => row.kind));
+      node('discover-shelf').innerHTML = Object.entries(shelves).filter(([id]) => id === 'world' || kinds.has(id))
+        .map(([id, label]) => `<option value="${id}">${esc(t(label))}</option>`).join('');
+      node('discover-shelf').value = shelf;
+      node('discover-world-intro').hidden = shelf !== 'world';
+      node('discover-tags').closest('.discover-filters').hidden = shelf !== 'world';
       renderFilters();
       renderGrid();
     }
@@ -264,6 +358,8 @@
     }
 
     function onClick(event) {
+      const use = event.target.closest?.('[data-discover-use]');
+      if (use) { useEntry(catalogue.entries.find(row => row.id === use.dataset.discoverUse), use); return; }
       const tag = event.target.closest?.('[data-discover-tag]');
       if (tag) {
         const value = tag.dataset.discoverTag;
@@ -288,6 +384,7 @@
       if (initialized) return;
       initialized = true;
       listen(node('tab-discover'), 'click', onClick);
+      listen(node('discover-shelf'), 'change', event => { shelf = event.target.value; setStatus(''); render(); });
       listen(node('discover-rarity'), 'change', event => {
         filters.rarity = event.target.value;
         renderGrid();

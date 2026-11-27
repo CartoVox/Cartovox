@@ -1379,7 +1379,15 @@ depthCount();
 controls();
 // A direct link can load its document or site while the list is reading.
 const savedList=refreshSaved(params.get('city')||state.placeId);
-if(params.get('city'))await open(params.get('city'));
+if(params.get('discover')&&!state.worldId){
+ const catalogue=await (await fetch('/api/discover')).json();
+ const entry=catalogue.entries?.find(row=>row.kind==='city'&&row.id===params.get('discover'));
+ if(entry){
+  node('city-name').value=entry.name;
+  for(const field of ['seed','population','water','farming'])node('city-'+field).value=String(entry.recipe[field]);
+  await generate(recipeFromForm());
+ }else status(t('Discover could not be read.'));
+}else if(params.get('city'))await open(params.get('city'));
 else if(state.worldId&&state.placeId)await openFromWorld();
 // The command palette's world search opens a city at one of its streets, inns or shops.
 if(params.get('find')&&state.doc)await gazetteer.show(params.get('find'),params.get('near')||'');

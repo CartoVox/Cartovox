@@ -508,7 +508,7 @@ def pdf(identifier: str, paper: str = 'a4', players: bool = False) -> bytes:
     return render(site, paper, players)
 
 
-def render(site: Mapping[str, Any], paper: str = 'a4', players: bool = False) -> bytes:
+def render(site: Mapping[str, Any], paper: str = 'a4', players: bool = False, *, thumbnail=False) -> bytes:
     import matplotlib
     matplotlib.use('Agg', force=False)
     import matplotlib.pyplot as plt
@@ -586,6 +586,10 @@ def render(site: Mapping[str, Any], paper: str = 'a4', players: bool = False) ->
                                 fontproperties=faces[face], color=colour)
                 figure.text(.5, fy(page_h - MARGIN_IN * .55), 'Made with CartoVox', fontsize=6, ha='center',
                             va='bottom', fontproperties=faces['regular'], color=SOFT)
+                if thumbnail:
+                    preview = io.BytesIO()
+                    figure.savefig(preview, format="png", dpi=96)
+                    return preview.getvalue()
                 document.savefig(figure)
             finally:
                 plt.close(figure)

@@ -1066,6 +1066,15 @@ def _update_campaigns(world_dir: str, command: Mapping[str, Any]) -> Dict[str, A
         campaign = _new_campaign(command.get("name") or "New campaign")
         data["campaigns"].append(campaign)
         data["active_id"] = campaign["id"]
+    elif action == "create_from_discover":
+        from .campaign_templates import from_setup
+        from .discover_catalogue import entry, load
+        row = entry(load(), command.get("entry_id"))
+        if row.get("kind") != "tabletop":
+            raise ValueError("Choose a tabletop starter")
+        campaign = _normalise_campaign(from_setup(row["recipe"]["setup"], world_dir, row["name"]))
+        data["campaigns"].append(campaign)
+        data["active_id"] = campaign["id"]
     elif action == "create_from_template":
         from .campaign_templates import campaign_from
         campaign = _normalise_campaign(campaign_from(str(command.get("template_id") or ""), world_dir,

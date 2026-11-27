@@ -71,3 +71,25 @@ def test_discover_filters_opens_a_world_and_starts_its_build(atlas_page, tmp_pat
     expect(page.locator("#generation-modal")).to_be_visible(timeout=15000)
     assert started == [{"id": chosen[0]["id"]}]
     expect(dialog).not_to_be_visible()
+
+
+def test_use_discover_shelves_with_and_without_an_open_world(atlas_page):
+    page = atlas_page.page
+    page.locator("#discover-open").click()
+    shelf = page.locator("#discover-shelf")
+    shelf.select_option("theme")
+    page.locator('[data-discover-use="theme-atlas-light"]').click()
+    expect(page.locator("html")).to_have_attribute("data-app-theme", "atlas-light")
+    shelf.select_option("scene")
+    page.get_by_role("button", name="Open the Library").click()
+    atlas_page.open_fixture_world()
+    page.locator("#discover-open").click()
+    shelf.select_option("style")
+    page.locator('[data-discover-use="style-portolan"]').click()
+    expect(page.locator("#style-packs-preview")).to_be_visible()
+    page.keyboard.press("Escape")
+    shelf.select_option("city")
+    page.locator('[data-discover-use="willow-ford"]').click()
+    frame = page.frame_locator('iframe[src*="city-builder.html"]')
+    expect(frame.locator("#city-name")).to_have_value("Willow Ford")
+    expect(frame.locator("#city-status")).to_contain_text("Planned", timeout=90_000)

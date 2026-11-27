@@ -1376,6 +1376,10 @@ def plan(body: Mapping[str, Any]) -> Dict[str, Any]:
     kind = options['kind'] if options['kind'] != 'auto' else suggest(place)
     seed = _seed('site', MODEL, place['world_id'], place['world_created_at'], options['feature_id'] or options['article_id'],
                  kind, options['variant'])
+    if 'seed' in body:
+        seed = body['seed']
+        if type(seed) is not int or not 0 <= seed < 2**31:
+            raise ValueError('Choose a seed from 0 to 2147483647')
     rng = random.Random(seed)
     if kind in VESSELS:
         levels, links, entry = _vessel(kind, rng)

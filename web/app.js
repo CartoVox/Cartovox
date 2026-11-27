@@ -779,6 +779,9 @@ const discoverDomain = workspaceAssets.defer('discover', () => window.AtlasDisco
   document,
   fetch: (...args) => window.fetch(...args),
   escapeHtml: appActions.escapeHtml,
+  activeWorld: () => state.activeWorldId !== state.quietWorldId && state.activeWorldId,
+  openPage: href => embeddedPagesDomain.open(href),
+  switchTab,
   prepareWorld: () => workspaceAssets.prepareGroup('world'),
   startJob: (worldId, options) => generationRunnerDomain.attach(worldId, options),
 }));

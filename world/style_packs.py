@@ -313,6 +313,20 @@ PRESETS: Dict[str, Dict[str, Any]] = {
         _border("Gilt rule", "plain", 2, "#f2c86d", "#8fd3ff", "#10141f", 1.0, 1.0),
         "", "night", {"design": "grain", "opacity": 0.2, "color": "#000000"}, "drawn",
         ("serif", "display")),
+    "adventure": _preset(
+        "Illustrated adventure atlas", "Luminous water, storybook terrain, warm ink and confident display lettering.",
+        "illustrated", "glow",
+        [{"name": "Adventure", "kind": "realms", "colours": ["#246b70", "#d8bd7d", "#6b9f4d", "#b45f42"]}],
+        _compass("Adventure", 8, 1, False, False, "N", "#4a3025", "#246b70", "#eadcb9", 1),
+        _border("Adventure frame", "rope", 1, "#4a3025", "#8b6241", "#eadcb9", 1, 1),
+        "", "adventure", {"design": "grain", "opacity": .4, "color": "#7a5c38"}, "drawn", ("serif", "display")),
+    "hydrographic": _preset(
+        "Admiralty chart", "Deep navy water and cool blue terrain for pale survey linework.",
+        "admiralty", "flat",
+        [{"name": "Depth", "kind": "relative", "stops": [[0, "#183249"], [50, "#638ca1"], [100, "#d9e8ea"]]}],
+        _compass("Admiralty", 16, 2, True, False, "NESW", "#243849", "#688891", "#e6e9de", 1),
+        _border("Chart frame", "chequer", 2, "#243849", "#688891", "#e6e9de", 1, 1),
+        "line_art", "engraved", {"design": "grain", "opacity": .15, "color": "#688891"}, "line_art", ("serif", "display")),
 }
 
 

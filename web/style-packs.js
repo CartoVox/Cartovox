@@ -377,7 +377,7 @@
       else if (action === 'export') exportFile();
     }
 
-    async function open({ trigger = null, focus = '' } = {}) {
+    async function open({ trigger = null, focus = '', preset = '' } = {}) {
       if (!state().activeWorldId) return;
       returnFocus = trigger || doc.activeElement;
       session.preview = null;
@@ -388,6 +388,7 @@
       try { await load(); } catch (error) { session.status = error.message; }
       render();
       if (!host.open) host.showModal?.();
+      if (preset) await previewOf({ preset });
       if (focus === 'export') host.querySelector('#style-packs-name')?.focus();
     }
 

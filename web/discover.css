@@ -5,6 +5,9 @@
   #discover h1 { margin: 0 0 var(--space-2); font: 500 var(--text-2xl)/1.2 var(--serif); }
   #discover .discover-head p { max-width: 75ch; margin: 0; color: var(--ink-2); }
   #discover .discover-stale:not([hidden]) { margin-top: var(--space-2); color: var(--warning); font-size: var(--text-xs); }
+  #discover .discover-filters[hidden] { display: none; }
+  #discover .discover-card details img { max-width: 100%; }
+  #discover > .discover-rarity-filter { margin-bottom: var(--space-3); }
   #discover .discover-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); margin-bottom: var(--space-4); }
   #discover .discover-tags { display: flex; flex-wrap: wrap; gap: var(--space-1); min-width: 0; }
   #discover .discover-tag { min-height: var(--control-h-sm); padding: var(--space-1) var(--space-3); border: 1px solid var(--rule); border-radius: var(--r-pill); background: var(--sheet-2); color: var(--ink-2); font: 550 var(--text-xs)/1.2 var(--sans); cursor: pointer; }

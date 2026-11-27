@@ -34,6 +34,26 @@ def post_discover_build(body: Mapping[str, Any],
         row = entry(load(), body.get("id"))
         worlds_root = str(context["worlds_root"]())
         name = unique_name(str(row["name"]), library_names(worlds_root))
+        kind = row.get("kind")
+        if kind == "flat":
+            from .flat_worlds import post_flat_world_build
+            return post_flat_world_build({**row["recipe"], "name": name}, context)
+        if kind in {"disc", "region"}:
+            from .jobs import post_region_world_host
+            response = post_region_world_host({**row["recipe"], "name": name}, context)
+            if response.status == 200:
+                response.body["name"] = name
+            return response
+        if kind in {"scene", "tabletop"}:
+            from .request import resolve_world_directory
+            from world.discover_shelves import use_scene
+            world_id = str(body.get("world_id") or "")
+            folder, error = resolve_world_directory(worlds_root, world_id)
+            if error:
+                return JsonResponse(error_body(Text("Open a saved world first.")), 400)
+            return JsonResponse(use_scene(row, world_id, folder), 201)
+        if kind:
+            raise ValueError("Open this item in its editor")
         # The simulation names the world as it named the catalogue's build;
         # a name is passed only to keep it apart from one already here.
         request = generation_body(row, name=None if name == row["name"] else name)

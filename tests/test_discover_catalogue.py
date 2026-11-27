@@ -42,6 +42,10 @@ def test_the_whole_catalogue_stays_within_its_budget():
              if path.is_file()}
     expected = {"catalogue.json"} | {row["previews"][kind] for row in CATALOGUE["worlds"]
                                      for kind in discover.PREVIEW_KINDS}
+    for entry in CATALOGUE.get("entries", []):
+        referenced = {entry["picture"], entry["recipe"].get("scene", "")}
+        expected.update(path.removeprefix("assets/discover/") for path in referenced if path.startswith("assets/discover/"))
+        expected.update(entry.get("previews", {}).values())
     assert names == expected, "a picture no entry uses, or one an entry names that is missing"
 
 
@@ -185,3 +189,52 @@ def test_whats_new_counts_the_worlds_discover_holds():
     tour = (ROOT / "web" / "whats-new.js").read_text(encoding="utf-8")
     said = re.findall(r"shows (\d+) hand-picked worlds", tour)
     assert said == [str(len(CATALOGUE["worlds"]))]
+
+
+def test_every_shelf_supplies_real_pictures_and_valid_editor_recipes():
+    from world.discover_shelves import KINDS, check_recipe
+    assert {entry["kind"] for entry in CATALOGUE["entries"]} == KINDS
+    public = discover.public(CATALOGUE)
+    for entry in public["entries"]:
+        assert (ROOT / "web" / entry["picture"]).is_file()
+        check_recipe(entry["kind"], entry["recipe"])
+        with pytest.raises((ValueError, KeyError)):
+            check_recipe(entry["kind"], {})
+        assert discover.entry(CATALOGUE, entry["id"])["name"] == entry["name"]
+
+
+def test_scene_and_tabletop_import_their_saved_objects_into_the_open_world(tmp_path, monkeypatch):
+    from world import campaign, discover_shelves, map_documents, scene_projects
+    monkeypatch.setenv("CARTOVOX_DATA_DIR", str(tmp_path))
+    world = tmp_path / "worlds" / "test-world"
+    world.mkdir(parents=True)
+    (world / "world_summary.json").write_text(json.dumps({"planet": {"name": "Test"}}))
+    (world / "world.json").write_text(json.dumps({"id": world.name, "name": "Test", "created_at": 1700000000, "active_revision": "r0001"}))
+    for row in CATALOGUE["entries"]:
+        if row["kind"] not in {"scene", "tabletop"}:
+            continue
+        result = discover_shelves.use_scene(row, world.name, str(world))
+        folder = scene_projects.resolve(result["scene"]["id"])
+        assert scene_projects.metadata(folder)["link"]["world_id"] == world.name
+        assert map_documents.read_document(folder, "composition")["settings"]["appearance"]["objects"]
+        if row["kind"] == "tabletop":
+            assert campaign.load_campaigns(str(world))["campaigns"][-1]["name"] == row["name"]
+
+
+@pytest.mark.parametrize("kind", ["flat", "region", "disc"])
+def test_shaped_discover_world_uses_the_create_route(kind, tmp_path, monkeypatch):
+    from studio_routes import discover as route, flat_worlds, jobs
+    from studio_routes.parsers import JsonResponse
+    calls = []
+
+    def start(request, context):
+        calls.append(request)
+        return JsonResponse({"world_id": "sample"})
+
+    owner, method = ((flat_worlds, "post_flat_world_build") if kind == "flat"
+                     else (jobs, "post_region_world_host"))
+    monkeypatch.setattr(owner, method, start)
+    row = next(r for r in CATALOGUE["entries"] if r["kind"] == kind)
+    reply = route.post_discover_build({"id": row["id"]}, {"worlds_root": lambda: tmp_path})
+    assert reply.body["world_id"] == "sample"
+    assert calls == [{**row["recipe"], "name": row["name"]}]

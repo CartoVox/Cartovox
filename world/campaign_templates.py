@@ -103,10 +103,14 @@ def campaign_from(template_id: str, world_dir: str, name: Optional[str] = None) 
     row = next((item for item in _read() if item["id"] == template_id), None)
     if row is None:
         raise KeyError("Campaign template not found")
-    setup = copy.deepcopy(row.get("setup") or {})
+    return from_setup(row.get("setup") or {}, world_dir, name or (row.get("setup") or {}).get("name") or row["title"])
+
+
+def from_setup(setup, world_dir, name):
+    setup = copy.deepcopy(setup)
     start = _first_capital(world_dir)
     return {
-        "name": " ".join(str(name or "").split())[:80] or setup.get("name") or row["title"],
+        "name": " ".join(str(name or "").split())[:80] or setup.get("name") or "Campaign",
         "player_title": setup.get("player_title"),
         "player_summary": setup.get("player_summary"),
         "base_map_view": setup.get("base_map_view"),

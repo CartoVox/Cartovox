@@ -57,7 +57,7 @@ def load(assets: Any = None) -> Dict[str, Any]:
 
 
 def entry(catalogue: Mapping[str, Any], entry_id: Any) -> Dict[str, Any]:
-    for row in catalogue.get("worlds") or []:
+    for row in [*catalogue.get("worlds", []), *catalogue.get("entries", [])]:
         if row.get("id") == entry_id:
             return dict(row)
     raise KeyError("No world in Discover has that id")
@@ -108,6 +108,19 @@ def validate(catalogue: Any) -> List[str]:
                 isinstance(estimate.get(key), list) and len(estimate[key]) == 2
                 for key in ("seconds", "bytes")):
             problems.append(f"Discover entry {label!r} has no build estimate")
+    from .discover_shelves import check_recipe
+    for row in catalogue.get("entries", []):
+        try:
+            if not isinstance(row, Mapping) or not ENTRY_ID.fullmatch(row["id"]) or row["id"] in seen:
+                raise ValueError("Invalid or repeated shelf entry id")
+            seen.add(row["id"])
+            if not all(isinstance(row[k], str) and row[k].strip() for k in ("name", "pitch")):
+                raise ValueError("Missing Discover card text")
+            if not re.fullmatch(r"assets/(?:discover/[a-z0-9-]+|map-looks)/[a-z0-9_-]+\.webp", row["picture"]):
+                raise ValueError("Invalid Discover card picture")
+            check_recipe(row["kind"], row["recipe"])
+        except (ValueError, TypeError, KeyError) as exc:
+            problems.append(f"Invalid Discover entry: {exc}")
     return problems
 
 
@@ -191,4 +204,4 @@ def public(catalogue: Mapping[str, Any], *, current_epoch: Optional[int] = None)
                          "preset": recipe.get("preset")})
     return {"generator_epoch": catalogue.get("generator_epoch"),
             "current": catalogue.get("generator_epoch") == epoch,
-            "worlds": worlds}
+            "worlds": worlds, "entries": catalogue.get("entries", [])}

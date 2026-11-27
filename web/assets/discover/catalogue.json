@@ -5061,5 +5061,556 @@
     "card": "mountain-spine/card.webp"
    }
   }
+ ],
+ "entries": [
+  {
+   "kind": "style",
+   "id": "style-portolan",
+   "name": "Portolan chart",
+   "pitch": "Warm vellum, a web of winds from a great rose, red and green inks and pen-drawn hills.",
+   "recipe": {
+    "preset": "portolan"
+   },
+   "picture": "assets/map-looks/portolan.webp"
+  },
+  {
+   "kind": "style",
+   "id": "style-pen-and-ink",
+   "name": "Pen and ink",
+   "pitch": "Black ink on rice paper: grey washes for height, fine ruled borders and line-art symbols.",
+   "recipe": {
+    "preset": "pen_and_ink"
+   },
+   "picture": "assets/map-looks/ink_wash.webp"
+  },
+  {
+   "kind": "style",
+   "id": "style-victorian-survey",
+   "name": "Victorian survey",
+   "pitch": "Hand-tinted districts on buff paper, a sixteen-point rose with degree ticks and a chequered frame.",
+   "recipe": {
+    "preset": "victorian_survey"
+   },
+   "picture": "assets/map-looks/vintage.webp"
+  },
+  {
+   "kind": "style",
+   "id": "style-orbital-telemetry",
+   "name": "Orbital telemetry",
+   "pitch": "The world seen from orbit, read in cold false colour, with a reticle for a compass.",
+   "recipe": {
+    "preset": "orbital_telemetry"
+   },
+   "picture": "assets/map-looks/satellite.webp"
+  },
+  {
+   "kind": "style",
+   "id": "style-woodcut",
+   "name": "Woodcut",
+   "pitch": "Bold black lines cut into cream paper, a red second ink and a vine running round the frame.",
+   "recipe": {
+    "preset": "woodcut"
+   },
+   "picture": "assets/map-looks/woodcut.webp"
+  },
+  {
+   "kind": "style",
+   "id": "style-night-atlas",
+   "name": "Night atlas",
+   "pitch": "Slate land on near-black water, gilt furniture and bright names for dark rooms and screens.",
+   "recipe": {
+    "preset": "night_atlas"
+   },
+   "picture": "assets/map-looks/night.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-natural",
+   "name": "Natural",
+   "pitch": "Sage lowlands, sandstone ridges and deep teal seas.",
+   "recipe": {
+    "look": "natural"
+   },
+   "picture": "assets/map-looks/natural.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-verdant",
+   "name": "Verdant",
+   "pitch": "Forest greens, golden uplands and luminous blue water.",
+   "recipe": {
+    "look": "verdant"
+   },
+   "picture": "assets/map-looks/verdant.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-graphical",
+   "name": "Graphical relief",
+   "pitch": "Rich landcover, carved terrain, dark ocean and luminous coasts from saved world fields.",
+   "recipe": {
+    "look": "graphical"
+   },
+   "picture": "assets/map-looks/graphical.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-parchment",
+   "name": "Parchment",
+   "pitch": "Warm paper, olive plains and muted ink-blue seas.",
+   "recipe": {
+    "look": "parchment"
+   },
+   "picture": "assets/map-looks/parchment.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-dusk",
+   "name": "Dusk",
+   "pitch": "Cool slate water, eucalyptus land and rose-tinted peaks.",
+   "recipe": {
+    "look": "dusk"
+   },
+   "picture": "assets/map-looks/dusk.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-tropical",
+   "name": "Tropical",
+   "pitch": "Vivid emerald plains, sunlit gold ridges and turquoise-to-cobalt seas.",
+   "recipe": {
+    "look": "tropical"
+   },
+   "picture": "assets/map-looks/tropical.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-ember",
+   "name": "Ember",
+   "pitch": "Golden grasslands and fiery copper mountains against rich sapphire water.",
+   "recipe": {
+    "look": "ember"
+   },
+   "picture": "assets/map-looks/ember.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-aurora",
+   "name": "Aurora",
+   "pitch": "Jade and mint lowlands, violet ridges and electric blue seas.",
+   "recipe": {
+    "look": "aurora"
+   },
+   "picture": "assets/map-looks/aurora.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-classic",
+   "name": "Classic",
+   "pitch": "The original CartoVox elevation colors and relief lighting.",
+   "recipe": {
+    "look": "classic"
+   },
+   "picture": "assets/map-looks/classic.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-tints",
+   "name": "Layer tints",
+   "pitch": "Stepped height and depth bands, flat, as in an atlas.",
+   "recipe": {
+    "look": "tints"
+   },
+   "picture": "assets/map-looks/tints.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-tints-fine",
+   "name": "Layer tints, fine",
+   "pitch": "Twice as many height and depth bands.",
+   "recipe": {
+    "look": "tints_fine"
+   },
+   "picture": "assets/map-looks/tints_fine.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-fantasy",
+   "name": "Pastel fantasy",
+   "pitch": "Mint plains, lemon uplands and peach peaks above soft blue seas.",
+   "recipe": {
+    "look": "fantasy"
+   },
+   "picture": "assets/map-looks/fantasy.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-paper",
+   "name": "Old paper",
+   "pitch": "Cream and sepia terrain with quiet parchment seas.",
+   "recipe": {
+    "look": "paper"
+   },
+   "picture": "assets/map-looks/paper.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-illustrated",
+   "name": "Illustrated",
+   "pitch": "Storybook greens, olive uplands and luminous cyan shallows over sapphire deeps.",
+   "recipe": {
+    "look": "illustrated"
+   },
+   "picture": "assets/map-looks/illustrated.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-satellite",
+   "name": "Satellite",
+   "pitch": "The world as photographed from orbit: forests, deserts, ice and seas in natural colour.",
+   "recipe": {
+    "look": "satellite"
+   },
+   "picture": "assets/map-looks/satellite.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-vintage",
+   "name": "Vintage atlas",
+   "pitch": "Hand-tinted greens, buff uplands and terracotta ranges over soft powder-blue seas.",
+   "recipe": {
+    "look": "vintage"
+   },
+   "picture": "assets/map-looks/vintage.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-ink-wash",
+   "name": "Ink and wash",
+   "pitch": "Rice-paper lowlands darkening to ink-grey peaks, with a pale grey wash for the sea.",
+   "recipe": {
+    "look": "ink_wash"
+   },
+   "picture": "assets/map-looks/ink_wash.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-minimal",
+   "name": "Modern minimal",
+   "pitch": "Quiet warm-grey land and pale blue-grey water that leave the names and lines to speak.",
+   "recipe": {
+    "look": "minimal"
+   },
+   "picture": "assets/map-looks/minimal.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-night",
+   "name": "Night atlas",
+   "pitch": "Slate land on near-black water, for dark rooms and bright names.",
+   "recipe": {
+    "look": "night"
+   },
+   "picture": "assets/map-looks/night.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-blueprint",
+   "name": "Blueprint",
+   "pitch": "Deep navy water and cool blue terrain for pale survey linework.",
+   "recipe": {
+    "look": "blueprint"
+   },
+   "picture": "assets/map-looks/blueprint.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-woodcut",
+   "name": "Woodcut",
+   "pitch": "Bare cream paper for land and a grey paper sea, for bold black linework.",
+   "recipe": {
+    "look": "woodcut"
+   },
+   "picture": "assets/map-looks/woodcut.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-watercolour",
+   "name": "Watercolour",
+   "pitch": "Soft sap-green and sienna washes, rose peaks and a cerulean sea that pales to the shore.",
+   "recipe": {
+    "look": "watercolour"
+   },
+   "picture": "assets/map-looks/watercolour.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-portolan",
+   "name": "Portolan vellum",
+   "pitch": "Warm vellum for land and sea alike, the interior left almost blank, as on a medieval sea chart.",
+   "recipe": {
+    "look": "portolan"
+   },
+   "picture": "assets/map-looks/portolan.webp"
+  },
+  {
+   "kind": "look",
+   "id": "look-admiralty",
+   "name": "Admiralty chart",
+   "pitch": "Buff land, white deep water and blue shallows, as a sea chart prints them.",
+   "recipe": {
+    "look": "admiralty"
+   },
+   "picture": "assets/map-looks/admiralty.webp"
+  },
+  {
+   "kind": "theme",
+   "id": "theme-atlas-dark",
+   "name": "Atlas Dark",
+   "pitch": "Deep charcoal · gold",
+   "recipe": {
+    "theme": "atlas-dark"
+   },
+   "picture": "assets/discover/theme-atlas-dark/map.webp",
+   "measured_seconds": 0.7
+  },
+  {
+   "kind": "theme",
+   "id": "theme-atlas-light",
+   "name": "Atlas Day",
+   "pitch": "Parchment · ink blue · paper map",
+   "recipe": {
+    "theme": "atlas-light"
+   },
+   "picture": "assets/discover/theme-atlas-light/map.webp",
+   "measured_seconds": 0.9
+  },
+  {
+   "kind": "theme",
+   "id": "theme-cartovox-dark",
+   "name": "Delta Dark",
+   "pitch": "Night blue · brass",
+   "recipe": {
+    "theme": "cartovox-dark"
+   },
+   "picture": "assets/discover/theme-cartovox-dark/map.webp",
+   "measured_seconds": 0.7
+  },
+  {
+   "kind": "theme",
+   "id": "theme-parchment-light",
+   "name": "Delta Light",
+   "pitch": "Parchment · ink · brass",
+   "recipe": {
+    "theme": "parchment-light"
+   },
+   "picture": "assets/discover/theme-parchment-light/map.webp",
+   "measured_seconds": 0.7
+  },
+  {
+   "kind": "theme",
+   "id": "theme-abyssal-cartographer",
+   "name": "Abyssal Cartographer",
+   "pitch": "Deep ocean · cyan · gold",
+   "recipe": {
+    "theme": "abyssal-cartographer"
+   },
+   "picture": "assets/discover/theme-abyssal-cartographer/map.webp",
+   "measured_seconds": 0.7
+  },
+  {
+   "kind": "theme",
+   "id": "theme-sage-observatory",
+   "name": "Sage Observatory",
+   "pitch": "Parchment · moss · bronze",
+   "recipe": {
+    "theme": "sage-observatory"
+   },
+   "picture": "assets/discover/theme-sage-observatory/map.webp",
+   "measured_seconds": 0.7
+  },
+  {
+   "kind": "theme",
+   "id": "theme-ember-forge",
+   "name": "Ember Forge",
+   "pitch": "Charcoal · ember · gold",
+   "recipe": {
+    "theme": "ember-forge"
+   },
+   "picture": "assets/discover/theme-ember-forge/map.webp",
+   "measured_seconds": 0.7
+  },
+  {
+   "kind": "city",
+   "id": "willow-ford",
+   "name": "Willow Ford",
+   "pitch": "River crossing",
+   "recipe": {
+    "seed": 318,
+    "population": 1800,
+    "water": "river",
+    "farming": "forest"
+   },
+   "picture": "assets/discover/willow-ford/map.webp",
+   "measured_seconds": 0.6
+  },
+  {
+   "kind": "dungeon",
+   "id": "the-watchtower",
+   "name": "The Watchtower",
+   "pitch": "Tower",
+   "recipe": {
+    "kind": "tower",
+    "variant": 3,
+    "seed": 318
+   },
+   "picture": "assets/discover/the-watchtower/map.webp",
+   "measured_seconds": 0.6
+  },
+  {
+   "kind": "ship",
+   "id": "the-grey-kestrel",
+   "name": "The Grey Kestrel",
+   "pitch": "Caravel",
+   "recipe": {
+    "kind": "caravel",
+    "variant": 4,
+    "seed": 241
+   },
+   "picture": "assets/discover/the-grey-kestrel/map.webp",
+   "measured_seconds": 0.2
+  },
+  {
+   "kind": "flat",
+   "id": "the-lantern-sea",
+   "name": "The Lantern Sea",
+   "pitch": "A sea without a horizon.",
+   "recipe": {
+    "name": "The Lantern Sea",
+    "detail": "sketch",
+    "seed": 174218,
+    "settings": {
+     "flat_outline": "rectangle",
+     "flat_width_km": 6000,
+     "flat_height_km": 3600
+    }
+   },
+   "picture": "assets/discover/the-lantern-sea/map.webp",
+   "previews": {
+    "map": "the-lantern-sea/map.webp",
+    "plate": "the-lantern-sea/plate.webp",
+    "globe": "the-lantern-sea/globe.webp",
+    "card": "the-lantern-sea/card.webp"
+   },
+   "measured_bytes": 35763726,
+   "measured_seconds": 7.3
+  },
+  {
+   "kind": "region",
+   "id": "the-salt-marches",
+   "name": "The Salt Marches",
+   "pitch": "Coast and hills",
+   "recipe": {
+    "seed": 3142,
+    "width": 180,
+    "height": 120,
+    "unit": "km",
+    "level": "standard",
+    "lat": 44,
+    "lon": -12
+   },
+   "picture": "assets/discover/the-salt-marches/map.webp",
+   "previews": {
+    "map": "the-salt-marches/map.webp",
+    "plate": "the-salt-marches/plate.webp",
+    "globe": "the-salt-marches/globe.webp",
+    "card": "the-salt-marches/card.webp"
+   },
+   "measured_bytes": 170675512,
+   "measured_seconds": 28.4
+  },
+  {
+   "kind": "disc",
+   "id": "the-gilded-rim",
+   "name": "The Gilded Rim",
+   "pitch": "Disc world",
+   "recipe": {
+    "seed": 6423,
+    "shape": "disc",
+    "level": "standard",
+    "disc": {},
+    "lat": 90,
+    "lon": 0
+   },
+   "picture": "assets/discover/the-gilded-rim/map.webp",
+   "previews": {
+    "map": "the-gilded-rim/map.webp",
+    "plate": "the-gilded-rim/plate.webp",
+    "globe": "the-gilded-rim/globe.webp",
+    "card": "the-gilded-rim/card.webp"
+   },
+   "measured_bytes": 681944686,
+   "measured_seconds": 36.2
+  },
+  {
+   "id": "the-sunken-vault",
+   "kind": "scene",
+   "name": "The Sunken Vault",
+   "pitch": "Room key",
+   "picture": "assets/discover/the-sunken-vault/map.webp",
+   "recipe": {
+    "scene": "assets/discover/the-sunken-vault/scene.json"
+   },
+   "measured_seconds": 0.2
+  },
+  {
+   "id": "the-harbour-watch",
+   "kind": "tabletop",
+   "name": "The Harbour Watch",
+   "pitch": "Campaign starter",
+   "picture": "assets/discover/the-harbour-watch/map.webp",
+   "recipe": {
+    "scene": "assets/discover/the-harbour-watch/scene.json",
+    "setup": {
+     "player_title": "The Harbour Watch",
+     "fog_enabled": true,
+     "quests": [
+      {
+       "title": "Find the missing harbour master",
+       "player_visible": true
+      }
+     ],
+     "tokens": [
+      {
+       "name": "The watch",
+       "kind": "party",
+       "colour": "#466a62",
+       "player_visible": true
+      }
+     ]
+    }
+   },
+   "measured_seconds": 0.1
+  },
+  {
+   "id": "style-adventure",
+   "kind": "style",
+   "name": "Illustrated adventure atlas",
+   "pitch": "Luminous water, storybook terrain, warm ink and confident display lettering.",
+   "picture": "assets/map-looks/illustrated.webp",
+   "recipe": {
+    "preset": "adventure"
+   }
+  },
+  {
+   "id": "style-hydrographic",
+   "kind": "style",
+   "name": "Admiralty chart",
+   "pitch": "Deep navy water and cool blue terrain for pale survey linework.",
+   "picture": "assets/map-looks/admiralty.webp",
+   "recipe": {
+    "preset": "hydrographic"
+   }
+  }
  ]
 }

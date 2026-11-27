@@ -1421,6 +1421,7 @@
     "id:discover-open": "button",
     "id:discover-rarity": "select",
     "id:discover-reset": "button",
+    "id:discover-shelf": "select",
     "id:drawing-draft-backup": "button",
     "id:drawing-draft-file": "input",
     "id:drawing-draft-name": "input",

@@ -9627,10 +9627,12 @@
       <section id="tab-discover" class="tab-view" aria-labelledby="discover-heading">
         <div id="discover">
           <header class="discover-head">
-            <h1 id="discover-heading" data-i18n="Discover worlds">Discover worlds</h1>
-            <p data-i18n="Hand-picked worlds that show what CartoVox can make. Each one is a recipe: building it makes the same world on this computer, ready to explore and change.">Hand-picked worlds that show what CartoVox can make. Each one is a recipe: building it makes the same world on this computer, ready to explore and change.</p>
+            <h1 id="discover-heading" data-i18n="Discover">Discover</h1>
+            <p id="discover-world-intro" data-i18n="Hand-picked worlds that show what CartoVox can make. Each one is a recipe: building it makes the same world on this computer, ready to explore and change.">Hand-picked worlds that show what CartoVox can make. Each one is a recipe: building it makes the same world on this computer, ready to explore and change.</p>
             <p id="discover-stale" class="discover-stale" hidden data-i18n="These pictures were made with an earlier version of the generator, so a world built now may differ from its picture.">These pictures were made with an earlier version of the generator, so a world built now may differ from its picture.</p>
           </header>
+          <label class="discover-rarity-filter"><span data-i18n="Browse">Browse</span>
+            <select id="discover-shelf" aria-controls="discover-grid"></select></label>
           <div class="discover-filters">
             <div id="discover-tags" class="discover-tags" role="group" aria-label="Show worlds with" data-i18n-attrs="aria-label"></div>
             <label class="discover-rarity-filter"><span data-i18n="Rarity">Rarity</span> <select id="discover-rarity" aria-controls="discover-grid"></select></label>

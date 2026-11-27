@@ -43,7 +43,6 @@ def test_every_preset_is_clean_and_made_of_existing_ingredients():
     from world.cartography import ART_DIRECTIONS
     from world.map_appearance import MAP_STYLES
     directions = {row["id"] for row in ART_DIRECTIONS}
-    assert 4 <= len(style_packs.PRESETS) <= 6
     looks = set()
     for key in style_packs.PRESETS:
         manifest = style_packs.preset(key)
@@ -56,7 +55,8 @@ def test_every_preset_is_clean_and_made_of_existing_ingredients():
         looks.add(manifest["map_look"]["map_style"])
     assert len(looks) == len(style_packs.PRESETS)
     names = [row["name"] for row in style_packs.presets()]
-    assert names == ["Portolan chart", "Pen and ink", "Victorian survey", "Orbital telemetry", "Woodcut", "Night atlas"]
+    assert names == ["Portolan chart", "Pen and ink", "Victorian survey", "Orbital telemetry", "Woodcut", "Night atlas",
+                     "Illustrated adventure atlas", "Admiralty chart"]
 
 
 def test_preview_changes_nothing_and_names_each_part(tmp_path):
