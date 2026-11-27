@@ -1161,6 +1161,21 @@ body {
 #app .app-settings-tab { min-height: var(--control-h); border-radius: var(--r); font-size: var(--text-base); font-weight: 500; }
 #app .app-settings-tab.is-current { background: var(--accent-dim); color: var(--accent-hi); }
 #app .app-settings-panels { padding: 18px 22px; }
+/* Workspace & layout's panel search sticks 8 px under the panel's top edge,
+   with the panel's own paper above it: sticky at 0 it stopped 18 px down
+   (the panel's padding) and the rows scrolled through the gap over it. */
+#app .app-settings-panels .layout-search-field { inset-block-start: -10px; }
+/* Its input is the field's text, not a second box inside the first: the
+   form-control recipe's :not() chain outranks the drawer's plain rule, so
+   the id answers it. */
+#app #layout-search { min-height: 0; padding: 0; border: 0; background: transparent; box-shadow: none; }
+#app .app-settings-panels .layout-search-field::before {
+  content: '';
+  position: absolute;
+  inset: auto -19px 100%;
+  height: 10px;
+  background: var(--bg-raised);
+}
 #app .app-settings-panel h3 { font-family: var(--display); font-weight: 500; font-size: var(--text-xl); letter-spacing: 0; }
 #app .settings-field > span,
 #app .settings-field > strong { display: inline-flex; align-items: center; gap: 6px; }
