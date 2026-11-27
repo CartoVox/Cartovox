@@ -243,7 +243,8 @@ def test_vector_map_routes_pass_the_choices_and_name_the_file(tmp_path):
         response = _dispatch(tmp_path, "export/vector-map/pdf", query={
             "projection": ["robinson"], "land": ["biomes"], "size": ["a2"],
             "layers": ["land,labels,winds"], "centre_lon": ["30"],
-            "wind_season": ["midsummer"], "graticule_step": ["1"], "edges": ["bleed"]})
+            "wind_season": ["midsummer"], "graticule_step": ["1"], "edges": ["bleed"],
+            "realm_palette": ["heraldic"]})
     assert isinstance(response, FileResponse)
     # A print-ready sheet is told apart by name, as the atlas's is.
     assert response.download_name == f"{WORLD_ID}_vector_map-print.pdf"
@@ -252,7 +253,9 @@ def test_vector_map_routes_pass_the_choices_and_name_the_file(tmp_path):
                     "land": "biomes", "layers": "land,labels,winds", "size": "a2",
                     "wind_season": "midsummer",
                     # The grid's step joined the choices in 6622388b5.
-                    "graticule_step": "1", "edges": "bleed"}
+                    "graticule_step": "1", "edges": "bleed",
+                    # The realm palette joined them in d0a312064.
+                    "realm_palette": "heraldic"}
 
 
 def test_heightmap_route_writes_a_16_bit_png_with_its_scale(tmp_path):
