@@ -73,7 +73,7 @@
 }
 #app button.world-facts-highlight { cursor: pointer; }
 #app button.world-facts-highlight:hover { border-color: var(--dock-accent-line); }
-#app .world-facts-figure { font: 600 var(--text-lg)/1.2 var(--mono); }
+#app .world-facts-figure { font: 600 var(--text-lg)/1.2 var(--sans); font-variant-numeric: lining-nums tabular-nums; }
 #app .world-facts-figure-label { color: var(--dock-ink-2); font-size: var(--text-xs); }
 #app .world-facts-highlight small { color: var(--dock-ink-3); font-size: var(--text-xs); overflow-wrap: anywhere; }
 
@@ -94,7 +94,7 @@
 }
 #app .world-facts-count {
   margin-left: var(--space-2); color: var(--dock-ink-3);
-  font: 500 var(--text-xs)/1 var(--mono);
+  font: 500 var(--text-xs)/1 var(--sans); font-variant-numeric: lining-nums tabular-nums;
 }
 #app .world-facts-empty { margin: 0; color: var(--dock-ink-3); font-size: var(--text-xs); }
 
@@ -139,7 +139,7 @@
 }
 #app .world-facts-scroll td.is-number {
   text-align: right; white-space: nowrap;
-  font-family: var(--mono); font-variant-numeric: tabular-nums;
+  font-family: var(--sans); font-variant-numeric: lining-nums tabular-nums;
 }
 #app .world-facts-scroll td:first-child { font-weight: 500; min-width: 8rem; }
 #app .world-facts-scroll tbody tr:hover td { background: var(--dock-bg-hover); }

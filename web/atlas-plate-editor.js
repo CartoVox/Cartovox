@@ -270,9 +270,6 @@
       } else if (event.key === 'PageDown' || event.key === 'PageUp') {
         event.preventDefault();
         stepSelection(event.key === 'PageDown' ? 1 : -1);
-      } else if (event.key === 'Escape') {
-        event.preventDefault();
-        select(null);
       }
     }
 
@@ -574,6 +571,21 @@
         view.frameDraft = null;
       }
       render();
+      if (view.editing) panel?.querySelector('[data-panel-close]')?.focus();
+      else toggle?.focus();
+    }
+
+    function editorKey(event) {
+      if (event.key !== 'Escape' || event.defaultPrevented || !view.editing
+          || !(event.target === toggle || panel?.contains(event.target) || layer?.contains(event.target))) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (view.selected) {
+        select(null);
+        panel?.querySelector('[data-panel-close]')?.focus();
+      } else {
+        setEditing(false);
+      }
     }
 
     function field(labelText, input) {
@@ -1138,6 +1150,7 @@
       const observer = new MutationObserver(() => load(picture.getAttribute('src')));
       observer.observe(picture, { attributes: true, attributeFilter: ['src'] });
       picture.parentElement?.addEventListener('click', pictureClick, true);
+      doc.getElementById('tab-atlas')?.addEventListener('keydown', editorKey);
       doc.addEventListener('atlas-plate-rectangle', event => addFromRectangle(event.detail));
       if (typeof ResizeObserver === 'function') {
         new ResizeObserver(() => { if (view.editing) renderLayer(); }).observe(picture);

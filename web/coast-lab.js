@@ -64,15 +64,12 @@
       'north-west': () => t('From inland out to sea, toward the north-west.'),
     });
     /* Why a step's change cannot be shown, by its state (world/coast_lab.py). */
-    const SOURCE_NOTES = Object.freeze({
-      'wear:missing': () => t('This world was built before wave wear was saved, so the coast before the waves cannot be shown.'),
-      'wear:off': () => t('Wave wear was off for this world.'),
-      'fjords:missing': () => t('This world was built before fjords were cut below the sea.'),
-      'forms:missing': () => t('This world was built before drowned valleys and estuaries were saved.'),
-      'deposits:missing': () => t('This world was built before coastal deposition was saved.'),
+    const MISSING_SOURCES = Object.freeze({
+      wear: 'wave wear', fjords: 'fjord depths', forms: 'drowned valleys and estuaries',
+      deposits: 'coastal deposition',
     });
     const FJORD_UNAVAILABLE = Object.freeze({
-      missing: () => t('This world was built before fjords were cut below the sea.'),
+      missing: () => t('Fjord depth is unavailable for this world.'),
       off: () => t('Fjords were off for this world, so there are no troughs to try.'),
       none: () => t('No outlet glacier reached this world’s sea, so no fjord depth cuts one here.'),
     });
@@ -336,9 +333,18 @@
         const host = el('coast-lab-sources');
         if (!host) return;
         const data = coast.summary;
-        const notes = (data.sources || [])
-          .map(source => SOURCE_NOTES[`${source.id}:${source.state}`]?.())
-          .filter(Boolean);
+        const sources = data.sources || [];
+        const missing = sources.filter(source => source.state === 'missing' && MISSING_SOURCES[source.id]);
+        const notes = [];
+        if (missing.length) {
+          const names = missing.map(source => t(MISSING_SOURCES[source.id]));
+          const list = new Intl.ListFormat(doc.documentElement?.lang || 'en').format(names);
+          notes.push(t('This world was built before these coast records were saved: {records}.', { records: list }));
+          if (missing.some(source => source.id === 'wear')) notes.push(t('The coast before wave wear cannot be shown.'));
+        }
+        if (sources.some(source => source.id === 'wear' && source.state === 'off')) {
+          notes.push(t('Wave wear was off for this world.'));
+        }
         if (data.held === 'everywhere') {
           notes.unshift(t('This world’s coast was imported or drawn, so the sea does not wear it.'));
         }

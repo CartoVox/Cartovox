@@ -61,7 +61,7 @@ HARNESS = """
   const counts = {shoreline_km:430030, box_dimension:1.1838, capes:807, bays:1587, islets:184,
     fjord_cells:9, land_share:0.30169};
   const summary = {exact:false, held:'none', default_divisor:1, divisors:[1, 2, 4],
-    sources:[{id:'wear', state:'missing'}, {id:'fjords', state:'saved'}],
+    sources:[{id:'wear', state:'missing'}, {id:'fjords', state:'missing'}, {id:'deposits', state:'missing'}],
     resolution:{km_per_cell:53.2, columns:720, rows:360, divisor:1},
     counts:{before:{...counts, capes:925, fjord_cells:0}, after:counts,
       change:{cells_cut:699, land_taken_km2:1388504, cliff_cells:51, tallest_cliff_m:74.9,
@@ -177,7 +177,8 @@ def test_what_happened_reads_the_world_and_says_what_it_was_built_before():
     assert result["calls"][0][0] == "/api/worlds/w1/coast-lab"
     assert result["scale"] == ("At 53.2 distance-km per cell, single fjords and cays "
                                "are drawn in closer maps.")
-    assert "built before wave wear was saved" in result["sources"]
+    assert result["sources"].count("This world was built before") == 1
+    assert "wave wear, fjord depths, and coastal deposition" in result["sources"]
     assert "<td>925</td><td>807</td>" in result["counts"]
     assert "699 shore cells" in result["change"] and "9 fjord cells" in result["change"]
     assert result["src"].startswith("/api/worlds/w1/coast-lab/image?mode=saved&sea_level=0")

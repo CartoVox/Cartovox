@@ -70,3 +70,29 @@ def test_atlas_single_category_mixed_categories_and_inline_heading(atlas_page):
     assert search.is_hidden()
     assert cards.count() == 1
     assert 'The world' in cards.first.inner_text()
+
+
+@pytest.mark.viewports('desktop', reason='Keyboard editing on the illustrated atlas sheet')
+def test_escape_deselects_a_stamp_then_closes_edit_plate(atlas_page, monkeypatch):
+    from playwright.sync_api import expect
+    from world import atlas_plate_edits
+
+    monkeypatch.setattr(atlas_plate_edits, 'read_stamps', lambda *_: {
+        'rows': [['mount:1', 'mountain', 'mountain', 90, 46, 16, 16, '']]})
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('world', 'atlas')
+    page = atlas_page.page
+    toggle = page.get_by_role('button', name='Edit plate', exact=True)
+    toggle.click()
+    stamp = page.locator('[data-stamp="mount:1"]')
+    stamp.focus()
+    stamp.press('Enter')
+    expect(stamp).to_have_attribute('aria-pressed', 'true')
+    page.keyboard.press('Escape')
+    expect(stamp).to_have_attribute('aria-pressed', 'false')
+    page.keyboard.press('Escape')
+    expect(toggle).to_have_attribute('aria-pressed', 'false')
+    expect(toggle).to_be_focused()
+    toggle.press('Enter')
+    page.keyboard.press('Escape')
+    expect(toggle).to_be_focused()
