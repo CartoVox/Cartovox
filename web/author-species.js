@@ -97,11 +97,15 @@
         <p id="wildlife-ecosystem-scope" class="side-note">${escape(t('Applies to every species in this world.'))}</p>
         <p class="side-note">${escape(t('Realistic requires overlapping partners. Balanced thins the range. Flexible uses habitat alone. These are static suitability maps.'))}</p>`;
       if (needsPreset()) {
-        fields.innerHTML = slider + preset;
+        fields.innerHTML = slider + preset + (globalThis.AtlasFoodWeb
+          ? `<button type="button" class="text-btn" data-wildlife-food-web
+              title="${escape(t('Who eats whom here, and what would follow if a species vanished or arrived'))}">${escape(t('Food web'))}</button>` : '');
         return;
       }
       if (!draft) {
-        fields.innerHTML = slider;
+        fields.innerHTML = slider + (globalThis.AtlasFoodWeb
+          ? `<button type="button" class="text-btn" data-wildlife-food-web
+              title="${escape(t('Who eats whom here, and what would follow if a species vanished or arrived'))}">${escape(t('Food web'))}</button>` : '');
         return;
       }
       const sea = draft.domain === 'sea';
@@ -155,6 +159,8 @@
             ${choice(t('Fruiting season'), 'fruiting', SEASONS(), draft.fruiting, true)}
             ${input(t('Fruit'), 'fruit', draft.fruit, 'maxlength="80"')}
           </details>` : ''}
+        ${globalThis.AtlasFoodWeb ? `<button type="button" class="text-btn" data-wildlife-food-web
+          title="${escape(t('Who eats whom here, and what would follow if a species vanished or arrived'))}">${escape(t('Food web'))}</button>` : ''}
         ${onBiome && existing && draft.domain === 'land' ? `<button type="button" class="text-btn"
           data-wildlife-make-biome>${escape(t('Make your own biome'))}</button>` : ''}
         ${existing ? `<button type="submit" name="remove" class="text-btn wildlife-delete"
@@ -276,6 +282,11 @@
       }
     });
     fields.addEventListener('click', event => {
+      if (event.target.closest('[data-wildlife-food-web]')) {
+        const species = draft && session?.data?.species?.some(row => row.id === draft.id) ? draft.id : '';
+        globalThis.AtlasFoodWeb?.open({ document: doc, fetch: request, worldId: session?.id || worldId(), species });
+        return;
+      }
       if (event.target.closest('[data-wildlife-make-biome]')) {
         const signature = draft.id;
         panel.close();

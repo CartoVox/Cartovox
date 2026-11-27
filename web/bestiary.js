@@ -34,7 +34,9 @@
       panel.innerHTML = `<summary>${escape(t('Bestiary'))}</summary>
         <p class="side-note">${escape(t('Your own creatures and the ground they live on. Each range is read from the world, and a creature joins the encounter tables wherever its range reaches.'))}</p>
         <div class="btn-row"><label>${escape(t('Creature'))} <select id="bestiary-select"></select></label>
-          <button type="button" id="bestiary-new" class="btn btn-ghost btn-sm">${escape(t('New creature'))}</button></div>
+          <button type="button" id="bestiary-new" class="btn btn-ghost btn-sm">${escape(t('New creature'))}</button>
+          <button type="button" id="bestiary-food-web" class="btn btn-ghost btn-sm"
+            title="${escape(t('Who eats whom here, and what would follow if a species vanished or arrived'))}">${escape(t('Food web'))}</button></div>
         <div id="bestiary-editor"></div>
         <div id="bestiary-species" hidden></div>
         <p id="bestiary-status" role="status" class="side-note"></p>`;
@@ -52,6 +54,10 @@
         if (!button || busy || state.campaignPlayerMode) return;
         if (button.id === 'bestiary-save') save();
         else if (button.id === 'bestiary-delete') remove();
+        else if (button.id === 'bestiary-food-web') {
+          const biome = current()?.biomes?.[0] || '';
+          globalThis.AtlasFoodWeb?.open({document: doc, fetch: request, worldId: world, biome});
+        }
         else if (button.dataset.bestiarySpecies) openSpecies?.(button.dataset.bestiarySpecies);
         // The creature on a printed prop (web/props-studio.js).
         else if (button.dataset.bestiaryProp && current()) {
