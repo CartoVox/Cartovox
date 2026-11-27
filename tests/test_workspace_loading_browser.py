@@ -85,8 +85,9 @@ def test_library_does_not_fetch_unopened_workspace_groups(page):
     assert page.evaluate('typeof AtlasManuscript') == 'undefined'
     assert page.evaluate('typeof AtlasRenderStudio') == 'undefined'
     page.wait_for_function("performance.getEntriesByName('cartovox.library.paint').length === 1")
-    # The budget is what the Library asked for before it painted. Create's
-    # sheet (the `brief` group) is fetched once it has, while the page is
+    # The budget is what the Library asked for before it painted. The top
+    # bar's focus switch (the `focus-switch` group, d37498469) and Create's
+    # sheet (the `brief` group) are fetched once it has, while the page is
     # idle (app-startup.js whenIdleAfterPaint), and nothing else may be.
     report = page.evaluate("""() => {
       const paint = performance.getEntriesByName('cartovox.library.paint')[0].startTime;
@@ -96,9 +97,9 @@ def test_library_does_not_fetch_unopened_workspace_groups(page):
         after: rows.filter(r=>r.startTime >= paint).map(r=>new URL(r.name).pathname)};
     }""")
     assert_library_budget(report['before'], "runtime decoded")
-    brief = set(re.findall(r'src="/?([^"]+\.js)"[^>]*data-workspace-asset="brief"', INDEX))
-    assert brief
-    assert [path for path in report['after'] if path.lstrip('/') not in brief] == []
+    idle = set(re.findall(r'src="/?([^"]+\.js)"[^>]*data-workspace-asset="(?:focus-switch|brief)"', INDEX))
+    assert 'focus-switch.js' in idle and len(idle) > 1
+    assert [path for path in report['after'] if path.lstrip('/') not in idle] == []
 
 
 def test_changing_display_units_in_library_keeps_world_tools_unloaded(page):
