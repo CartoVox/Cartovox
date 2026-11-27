@@ -79,6 +79,8 @@
         }
       }
 
+      // The catalogue's words are the server's English (world/tester_report.py),
+      // said here in the reader's language; the report itself stays English.
       function renderSections() {
         const host = doc.getElementById?.('report-sections');
         const catalog = report.catalog;
@@ -94,10 +96,10 @@
           box.dataset.reportSection = section.id;
           const text = doc.createElement('span');
           const strong = doc.createElement('strong');
-          strong.textContent = section.label;
+          strong.textContent = t(section.label);
           text.appendChild(strong);
           // What a section holds is its label; the note is the label's tip.
-          if (section.note && row.dataset) row.dataset.tip = section.note;
+          if (section.note && row.dataset) row.dataset.tip = t(section.note);
           row.append(box, text);
           host.appendChild(row);
         });
@@ -118,8 +120,8 @@
         if (!host || !report.catalog) return;
         const off = report.catalog.sections
           .filter(section => !report.share[section.id])
-          .map(section => section.label);
-        host.textContent = report.catalog.privacy
+          .map(section => t(section.label));
+        host.textContent = t(report.catalog.privacy)
           + (off.length ? ` ${t('Leaving out: {sections}.', { sections: off.join(', ') })}` : '');
       }
 
@@ -137,13 +139,13 @@
           catalog.checklists.forEach((entry) => {
             const option = doc.createElement('option');
             option.value = entry.id;
-            option.textContent = entry.label;
+            option.textContent = t(entry.label);
             select.appendChild(option);
           });
         }
         const chosen = catalog.checklists.find(
           entry => entry.id === select.value);
-        if (note) note.textContent = chosen ? chosen.note : '';
+        if (note) note.textContent = chosen ? t(chosen.note) : '';
         host.innerHTML = '';
         if (!chosen) return;
         chosen.items.forEach((item) => {
@@ -152,10 +154,10 @@
           row.dataset.item = item.id;
           const prompt = doc.createElement('div');
           prompt.className = 'report-check-prompt';
-          prompt.appendChild(doc.createTextNode(item.prompt));
+          prompt.appendChild(doc.createTextNode(t(item.prompt)));
           prompt.appendChild(doc.createElement('br'));
           const look = doc.createElement('small');
-          look.textContent = t('Look at: {target}', { target: item.look_at });
+          look.textContent = t('Look at: {target}', { target: t(item.look_at) });
           prompt.appendChild(look);
           const group = doc.createElement('div');
           group.className = 'report-check-answers';

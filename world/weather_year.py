@@ -569,7 +569,7 @@ def _revision(stamp):
 
 def _assert_stamp(world_dir, stamp):
     if _source_stamp(world_dir) != stamp:
-        raise ValueError("Saved weather inputs changed while reading; reopen Weather Year to refresh")
+        raise ValueError(Text("Saved weather inputs changed while reading; reopen Weather Year to refresh"))
 
 
 def assert_year_current(year):
@@ -580,10 +580,10 @@ def assert_year_current(year):
 def load_year(world_dir: str, *, revision: str | None = None) -> YearData:
     path = os.path.realpath(os.path.join(world_dir, "world_data.npz"))
     if not os.path.isfile(path):
-        raise FileNotFoundError("This world has no saved cell data")
+        raise FileNotFoundError(Text("This world has no saved cell data"))
     stamp = _source_stamp(os.path.dirname(path))
     if revision and revision != _revision(stamp):
-        raise ValueError("Saved weather inputs changed; reopen Weather Year to refresh")
+        raise ValueError(Text("Saved weather inputs changed; reopen Weather Year to refresh"))
     year = _year_data(path, stamp)
     assert_year_current(year)
     return year
