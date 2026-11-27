@@ -262,8 +262,10 @@ def test_export_menu_opens_closes_and_preserves_every_format(atlas_page):
     # Spinning globe; 50 in 1.0.2 with the World website (d5d901e4a) and the
     # Fantasy Grounds Unity, Owlbear Rodeo and Roll20 packs (e9934035a); 54
     # with the schematic network map and the props, GM screen and standees;
-    # 55 with the interlocking map tiles beside the terrain kit.
-    assert menu.locator("#export-all-formats .export-menu-columns").get_by_role("menuitem").count() == 55
+    # 55 with the interlocking map tiles beside the terrain kit, and 56 with
+    # the style pack (7593bb692).
+    assert menu.locator("#export-all-formats .export-menu-columns").get_by_role("menuitem").count() == 56
+    assert menu.locator("#btn-dl-style-pack").count() == 1
     assert menu.get_by_role("menuitemcheckbox", name="Greyscale").get_attribute(
         "aria-checked") == "false"
     assert not page.locator("#btn-dl-view-svg").is_visible()
