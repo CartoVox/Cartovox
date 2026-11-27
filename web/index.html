@@ -8376,8 +8376,17 @@
                 <button id="btn-export-ellipsus" class="btn btn-ghost btn-block" data-i18n="Ellipsus transfer (.zip)">
                   <svg class="icon"><use href="#i-download"/></svg> Ellipsus transfer (.zip)
                 </button>
-                <button id="btn-export-handbooks-zip" class="btn btn-ghost btn-block" data-i18n="Realm handbooks (.zip)">Realm handbooks (.zip)</button>
-                <button id="btn-export-markdown" class="btn btn-ghost btn-block">WORLDBOOK.md</button>
+                <button id="btn-export-handbooks-zip" class="btn btn-ghost btn-block" data-i18n="Realm handbooks (.zip)">
+                  <svg class="icon"><use href="#i-download"/></svg> Realm handbooks (.zip)
+                </button>
+                <button id="btn-export-markdown" class="btn btn-ghost btn-block">
+                  <svg class="icon"><use href="#i-download"/></svg> WORLDBOOK.md
+                </button>
+                <!-- The bound book of the world (World › Export's World Bible),
+                     where a writer keeps their other exports. -->
+                <button id="btn-compendium-world-bible" type="button" class="btn btn-ghost btn-block" data-i18n="World Bible (PDF or EPUB)">
+                  <svg class="icon"><use href="#i-download"/></svg> World Bible (PDF or EPUB)
+                </button>
                 <div class="writing-transfer">
                   <label for="writing-import-source" data-i18n="Bring writing back into CartoVox">Bring writing back into CartoVox</label>
                   <div class="writing-transfer-row">
@@ -11864,9 +11873,11 @@
       <label><span data-i18n="Format">Format</span>
         <select id="world-bible-format"><option value="pdf">PDF</option><option value="epub">EPUB</option></select>
       </label>
-      <label><span data-i18n="Player edition">Player edition</span><input id="world-bible-players" type="checkbox"></label>
-      <p class="side-note" data-keep-note data-i18n="The player edition uses the active campaign’s public maps, revealed places and published news.">The player edition uses the active campaign’s public maps, revealed places and published news.</p>
-      <button type="submit" class="btn btn-primary" id="world-bible-download" data-i18n="Download World Bible">Download World Bible</button>
+      <label class="world-bible-check"><input id="world-bible-players" type="checkbox"><span data-i18n="Player edition">Player edition</span></label>
+      <div class="flat-world-actions">
+        <p class="side-note" data-keep-note data-i18n="The player edition uses the active campaign’s public maps, revealed places and published news.">The player edition uses the active campaign’s public maps, revealed places and published news.</p>
+        <button type="submit" class="btn btn-primary" id="world-bible-download" data-i18n="Download World Bible">Download World Bible</button>
+      </div>
     </form>
   </dialog>
   <dialog id="multitrack-timeline-dialog" class="mt-dialog" aria-labelledby="mt-title">

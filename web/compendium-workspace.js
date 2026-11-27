@@ -361,6 +361,15 @@
       sayings.push(syncSections);
     }
     initLoreDesk();
+    // World Bible: the World workspace's export, whose dialog and script
+    // load with that workspace; a writer here need not have opened it.
+    doc.getElementById('btn-compendium-world-bible')?.addEventListener('click', async () => {
+      closeTools();
+      try {
+        if (typeof workspaceAssets !== 'undefined') await workspaceAssets.ensure('world');
+      } catch (error) { /* the button below says what failed */ }
+      doc.getElementById('btn-dl-world-bible')?.click();
+    });
     /* A Studios link (Arms, Flag maker, the trees, Magic system...) opens
        the Lore editor from the reference list. Focus goes into the desk, so
        Escape closes it, and comes back to that link afterwards. */
