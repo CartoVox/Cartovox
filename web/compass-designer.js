@@ -180,6 +180,10 @@
       shelf.innerHTML = mine.length ? mine.map(row => `<option value="${escape(row.id)}">${escape(row.name)}</option>`).join('')
         : `<option value="">${escape(t('None kept yet'))}</option>`;
       shelf.disabled = !mine.length;
+      // Nothing kept of this kind: nothing to open or delete.
+      for (const action of ['open', 'delete']) {
+        host.querySelector(`[data-design-action="${action}"]`).disabled = !mine.length;
+      }
     }
 
     function refreshPreview() {
