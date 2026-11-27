@@ -390,8 +390,10 @@
     const head = make('header', 'compendium-page-tools');
     const current = make('span', 'compendium-current-section');
     current.setAttribute('aria-live', 'polite');
+    // Find in page: words on the page shown, beside Find a section or page,
+    // which searches the whole Compendium.
     say(() => {
-      search.querySelector('input').placeholder = t('Search text in this view');
+      search.querySelector('input').placeholder = t('Find in page');
       search.querySelector('input').setAttribute('aria-label', t('Search text in the current Compendium view'));
     });
     // Any page on paper, or saved as a PDF from the print dialog (web/gazetteer.js printView).
