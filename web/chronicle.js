@@ -655,6 +655,13 @@ async function openEvent(id, branch = 'canon') {
   return opened;
 }
 
+/* An event's kind by its name in the reader's language ("Border change"),
+   not the id it is saved under ("border"). */
+function eventKindName(type) {
+  const row = (state.historicalMapData?.event_types || []).find(item => item.id === type);
+  return row ? t(row.label) : String(type || '');
+}
+
 function chronicleMapViews() {
   return (state.mapCatalog || []).filter(view =>
     view.available && view.layout === 'world-map' && view.url);
@@ -1136,7 +1143,7 @@ function renderChronicle() {
   // Refilled on every render; a kind already chosen for a draft survives it.
   const kind = el.eventType.value;
   el.eventType.innerHTML = (data.event_types || []).map(row =>
-    `<option value="${escapeHtml(row.id)}">${escapeHtml(row.label)}</option>`).join('');
+    `<option value="${escapeHtml(row.id)}">${escapeHtml(t(row.label))}</option>`).join('');
   if (kind && (data.event_types || []).some(row => row.id === kind)) el.eventType.value = kind;
   renderEventHeading();
   el.heading.textContent = era.title;
@@ -1209,13 +1216,13 @@ function renderChronicle() {
     const drag = orderable ? ` draggable="true" data-chronicle-order="${escapeHtml(event.id)}"` : '';
     const keys = orderable ? ' aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"' : '';
     return `
-    <article role="listitem"${selected ? ' class="is-selected"' : ''}${drag}><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}${keys}><i style="--event-colour:${escapeHtml(event.colour)}"></i>${marker}<span><strong>${escapeHtml(shownTitle(event))}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(event.type)}${escapeHtml(yearText(event))} · ${escapeHtml(event.geometry?.coordinates?.length ? t('on the map') : t('not on the map'))}${eventMeasure(event)}${event.persistent ? ` · ${escapeHtml(t('lasts into later eras'))}` : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="${escapeHtml(t('Places and writing for {title}', {title: event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></article>`;
+    <article role="listitem"${selected ? ' class="is-selected"' : ''}${drag}><button type="button" data-chronicle-edit-event="${escapeHtml(event.id)}"${selected ? ' aria-current="true"' : ''}${keys}><i style="--event-colour:${escapeHtml(event.colour)}"></i>${marker}<span><strong>${escapeHtml(shownTitle(event))}</strong><small><em class="chronicle-provenance" data-provenance="${from.kind}">${escapeHtml(from.label)}</em> · ${escapeHtml(eventKindName(event.type))}${escapeHtml(yearText(event))} · ${escapeHtml(event.geometry?.coordinates?.length ? t('on the map') : t('not on the map'))}${eventMeasure(event)}${event.persistent ? ` · ${escapeHtml(t('lasts into later eras'))}` : ''}</small></span></button><button type="button" class="text-btn chronicle-connect-event" data-chronicle-connect-event="${escapeHtml(event.id)}" aria-label="${escapeHtml(t('Places and writing for {title}', {title: event.title}))}" data-i18n="Places &amp; writing ↗">Places &amp; writing ↗</button></article>`;
   }).join('')
     : `<p class="side-note" data-keep-note>${escapeHtml(byYear() ? t('Nothing recorded in this year.') : t('No events in this era.'))}</p>`;
   renderReadLine(era);
   renderDrafts();
   el.legend.innerHTML = (data.event_types || []).map(row =>
-    `<span><i style="--event-colour:${escapeHtml(row.colour)}"></i>${escapeHtml(row.label)}</span>`).join('');
+    `<span><i style="--event-colour:${escapeHtml(row.colour)}"></i>${escapeHtml(t(row.label))}</span>`).join('');
   renderChronicleMap();
   const eventCount = data.eras.reduce((sum, row) => sum + row.events.length, 0);
   const eraText = data.eras.length === 1 ? t('1 era') : t('{count} eras', {count: data.eras.length});
