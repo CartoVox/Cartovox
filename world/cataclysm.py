@@ -135,6 +135,23 @@ def clean_event(raw: Mapping[str, Any]) -> Dict[str, Any]:
     return event
 
 
+def clean_subject(raw: Any) -> str:
+    """Optional closer-map subject: ``""`` (World map), ``"continent:<N>"``,
+    or ``"region:<id>:<level>"``."""
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    parts = text.split(":")
+    if parts[0] == "continent" and len(parts) == 2 and parts[1].isdigit():
+        return f"continent:{int(parts[1])}"
+    if parts[0] == "region" and len(parts) in (2, 3):
+        rid = parts[1].strip()
+        level = (parts[2].strip() if len(parts) == 3 else "standard") or "standard"
+        if rid and all(c.isalnum() or c in "_-" for c in rid) and all(c.isalnum() or c in "_-" for c in level):
+            return f"region:{rid}:{level}"
+    return ""
+
+
 def event_key(event: Mapping[str, Any]) -> str:
     return json.dumps(dict(event), sort_keys=True, separators=(",", ":"))
 
@@ -344,16 +361,200 @@ def _seed(world_dir: str, event: Mapping[str, Any]) -> int:
     return int.from_bytes(digest[:8], "little")
 
 
+class _CloserMap:
+    """Saved finer elevation, sea depths, and settlements from a generated
+    continent or region map."""
+
+    def __init__(self, subject: str, frame: Any, elevation: np.ndarray, land: np.ndarray,
+                 known: np.ndarray, extra_places: List[Dict[str, Any]]):
+        self.subject = subject
+        self.frame = frame
+        self.elevation = np.asarray(elevation, dtype=float)
+        self.land = np.asarray(land, dtype=bool)
+        self.known = np.asarray(known, dtype=bool)
+        self.extra_places = extra_places
+        self.h, self.w = self.elevation.shape
+
+    def _row_col(self, lat: float, lon: float) -> Optional[Tuple[int, int]]:
+        frame = self.frame
+        if hasattr(frame, "forward_km") and hasattr(frame, "x_min_km") and hasattr(frame, "y_max_km"):
+            x, y = frame.forward_km(lat, lon)
+            if not (math.isfinite(float(x)) and math.isfinite(float(y))):
+                return None
+            col = int(math.floor((float(x) - float(frame.x_min_km)) / float(frame.cell_km)))
+            row = int(math.floor((float(frame.y_max_km) - float(y)) / float(frame.cell_km)))
+            if 0 <= row < self.h and 0 <= col < self.w and self.known[row, col]:
+                return row, col
+            return None
+        lat_deg = getattr(frame, "lat_deg", None)
+        lon_deg = getattr(frame, "lon_deg", None)
+        if lat_deg is None or lon_deg is None:
+            return None
+        dlat = np.asarray(lat_deg, dtype=float) - float(lat)
+        dlon = ((np.asarray(lon_deg, dtype=float) - float(lon) + 180.0) % 360.0) - 180.0
+        dist2 = np.where(self.known & np.isfinite(dlat) & np.isfinite(dlon), dlat * dlat + dlon * dlon, np.inf)
+        flat = int(np.argmin(dist2))
+        if not math.isfinite(float(dist2.ravel()[flat])) or float(dist2.ravel()[flat]) > 4.0:
+            return None
+        row, col = divmod(flat, self.w)
+        return row, col
+
+    def contains(self, lat: float, lon: float) -> bool:
+        return self._row_col(lat, lon) is not None
+
+    def sample(self, lat: float, lon: float) -> Optional[Tuple[float, bool]]:
+        rc = self._row_col(lat, lon)
+        if rc is None:
+            return None
+        r, c = rc
+        val = float(self.elevation[r, c])
+        if not math.isfinite(val):
+            return None
+        return val, bool(self.land[r, c])
+
+    def blend_into(self, world: "World") -> None:
+        """Overlay finer saved elevation & sea depths onto the solve grid cells
+        covered by this closer map."""
+        lat_deg = getattr(self.frame, "lat_deg", None)
+        lon_deg = getattr(self.frame, "lon_deg", None)
+        if lat_deg is None or lon_deg is None:
+            return
+        lat = np.asarray(lat_deg, dtype=float)
+        lon = np.asarray(lon_deg, dtype=float)
+        # Subsample huge frames smoothly so blending stays fast (< 250k cells).
+        step = max(1, int(math.ceil(math.sqrt(max(1, self.h * self.w) / 250_000.0))))
+        lat_s = lat[::step, ::step]
+        lon_s = lon[::step, ::step]
+        elev_s = self.elevation[::step, ::step]
+        land_s = self.land[::step, ::step]
+        known_s = self.known[::step, ::step]
+        valid = known_s & np.isfinite(lat_s) & np.isfinite(lon_s) & np.isfinite(elev_s)
+        if not valid.any():
+            return
+        hc, wc = world.grid.h, world.grid.w
+        rows = np.clip(((90.0 - lat_s[valid]) / 180.0 * hc).astype(int), 0, hc - 1)
+        cols = np.floor(((lon_s[valid] + 180.0) / 360.0 * wc)).astype(int) % wc
+        idx = rows * wc + cols
+        n = hc * wc
+        counts = np.bincount(idx, minlength=n)
+        hit = counts > 0
+        if not hit.any():
+            return
+        elev_vals = elev_s[valid]
+        land_vals = land_s[valid].astype(float)
+        sum_e = np.bincount(idx, weights=elev_vals, minlength=n)
+        sum_l = np.bincount(idx, weights=land_vals, minlength=n)
+        min_e = np.full(n, np.inf, dtype=float)
+        np.minimum.at(min_e, idx, elev_vals)
+
+        hit_2d = hit.reshape(hc, wc)
+        mean_e = (sum_e / np.maximum(counts, 1)).reshape(hc, wc)
+        mean_l = (sum_l / np.maximum(counts, 1)).reshape(hc, wc)
+        min_2d = min_e.reshape(hc, wc)
+
+        world.elevation = np.where(hit_2d, mean_e, world.elevation)
+        world.lowest = np.where(hit_2d, np.minimum(min_2d, mean_e), world.lowest)
+        world.land_share = np.where(hit_2d, mean_l, world.land_share)
+        world.sea = world.land_share < 0.5
+        world.depth = np.where(world.sea, np.maximum(-world.elevation, MIN_DEPTH_M), 0.0)
+
+
+def _extract_saved_places(raw: Any) -> List[Dict[str, Any]]:
+    rows: List[Dict[str, Any]] = []
+    if not isinstance(raw, Mapping):
+        return rows
+    items = raw.get("places") or raw.get("settlements") or []
+    for item in items:
+        if not isinstance(item, Mapping):
+            continue
+        name = str(item.get("name") or item.get("label") or "").strip()
+        lat = item.get("lat")
+        lon = item.get("lon")
+        if not name or lat is None or lon is None:
+            continue
+        try:
+            lat_f, lon_f = float(lat), float(lon)
+        except (TypeError, ValueError):
+            continue
+        if not (math.isfinite(lat_f) and math.isfinite(lon_f)):
+            continue
+        rows.append({
+            "label": name,
+            "lat": lat_f,
+            "lon": ((lon_f + 180.0) % 360.0) - 180.0,
+            "kind": str(item.get("kind") or item.get("tier") or item.get("class") or "village"),
+        })
+    return rows
+
+
+def _closer_map_for(world_dir: str, subject: str) -> Optional[_CloserMap]:
+    """Load saved finer ground/sea depths and local settlements for a generated
+    continent or region map, or None when not generated."""
+    subject = clean_subject(subject)
+    if not subject:
+        return None
+    parts = subject.split(":")
+    try:
+        if parts[0] == "continent":
+            number = int(parts[1])
+            from . import continent_generation as gen
+            from . import continent_peoples as cp
+            from . import continent_views as cv
+            from . import continents as cn
+            record = cn.continent_record(world_dir, number)
+            if record.get("status") != "generated":
+                return None
+            analysis = cn.analyse(world_dir)
+            frame = cn._find(analysis, number)["frames"][gen.LEVEL].frame
+            arrs = cv.arrays(world_dir, number, ["elevation", "land"])
+            elev = np.asarray(arrs["elevation"], dtype=float)
+            land = np.asarray(arrs.get("land", elev > 0.0), dtype=bool)
+            known = np.isfinite(elev)
+            extra: List[Dict[str, Any]] = []
+            try:
+                saved_places = read_json(cp.record_path(world_dir, number), {})
+                extra = _extract_saved_places(saved_places)
+            except Exception:  # noqa: BLE001
+                extra = []
+            return _CloserMap(subject, frame, elev, land, known, extra)
+        if parts[0] == "region":
+            rid, level = parts[1], parts[2]
+            from . import region_generation as rgen
+            from . import region_maps as rm
+            from . import region_peoples as rp
+            from . import region_sculpt as rsc
+            spec = rm.read_spec(world_dir, rid)
+            plan = rm.plan_level(world_dir, spec, level)
+            if rgen.level_status(world_dir, spec, level, plan).get("status") != "generated":
+                return None
+            steps = plan["steps"]
+            sf = steps[rsc.paint_step(steps)]
+            frame = sf.frame
+            elev, known = rsc.stored_ground(world_dir, rid, level, sf, (0, frame.h, 0, frame.w))
+            land = elev > 0.0
+            extra: List[Dict[str, Any]] = []
+            try:
+                peoples_rec = rp.read(world_dir, rid, level, build_missing=False)
+                extra = _extract_saved_places(peoples_rec)
+            except Exception:  # noqa: BLE001
+                pass
+            return _CloserMap(subject, frame, elev, land, known, extra)
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
 class World:
     """The saved fields an event reads, on the solve grid."""
 
-    def __init__(self, world_dir: str):
+    def __init__(self, world_dir: str, subject: str = ""):
         from .craters import world_gravity_ms2
         from .grid_for import is_flat
         if is_flat(world_dir):
             raise ValueError(Text("The Cataclysm Lab plays on round worlds; a flat world has no globe for waves and winds to cross."))
         config = _config(world_dir)
         self.world_dir = world_dir
+        self.subject = clean_subject(subject)
         self.fields = _read_fields(world_dir)
         self.elevation_full = np.asarray(self.fields["elevation"], dtype=float)
         self.land_full = np.asarray(self.fields["land"], dtype=bool)
@@ -379,13 +580,21 @@ class World:
         self.fine_cols = np.minimum((np.arange(w) * wc) // w, wc - 1)
         self.full_area_km2 = _Grid(h, w, self.radius_km).area_km2
         self._farm = None
+        self.closer = _closer_map_for(world_dir, self.subject) if self.subject else None
+        if self.closer is not None:
+            self.closer.blend_into(self)
 
     def to_full(self, values: np.ndarray) -> np.ndarray:
         """A solve-grid field on the world's own grid, each cell its solve cell's."""
         return np.asarray(values)[self.fine_rows][:, self.fine_cols]
 
     def depth_at(self, lat: float, lon: float) -> float:
-        """Sea depth under a point on the world's own grid, metres (0 on land)."""
+        """Sea depth under a point on the finer map (if open) or world grid, metres (0 on land)."""
+        if self.closer is not None:
+            sampled = self.closer.sample(lat, lon)
+            if sampled is not None:
+                elev_val, is_land = sampled
+                return 0.0 if is_land else max(0.0, -elev_val)
         h, w = self.full_shape
         row = int(min(h - 1, max(0, (90.0 - lat) / 180.0 * h)))
         col = int(((lon + 180.0) / 360.0 * w) % w)
@@ -394,6 +603,10 @@ class World:
         return max(0.0, -float(self.elevation_full[row, col]))
 
     def height_at(self, lat: float, lon: float) -> float:
+        if self.closer is not None:
+            sampled = self.closer.sample(lat, lon)
+            if sampled is not None:
+                return sampled[0]
         h, w = self.full_shape
         row = int(min(h - 1, max(0, (90.0 - lat) / 180.0 * h)))
         col = int(((lon + 180.0) / 360.0 * w) % w)
@@ -430,15 +643,15 @@ class World:
                 _area_mean(np.nan_to_num(np.asarray(v, dtype=float)), g.h, g.w))
 
 
-@lru_cache(maxsize=2)
-def _world_cached(world_dir: str, stamp: tuple) -> World:
+@lru_cache(maxsize=4)
+def _world_cached(world_dir: str, stamp: tuple, subject: str) -> World:
     del stamp
-    return World(world_dir)
+    return World(world_dir, subject=subject)
 
 
-def world_for(world_dir: str) -> World:
+def world_for(world_dir: str, subject: str = "") -> World:
     real = os.path.realpath(world_dir)
-    return _world_cached(real, saved_world_stamp(real))
+    return _world_cached(real, saved_world_stamp(real), clean_subject(subject))
 
 
 # ---------------------------------------------------------------------------
@@ -859,12 +1072,23 @@ def _flood(world: World, event: Mapping[str, Any]) -> Dict[str, Any]:
 # Reading
 # ---------------------------------------------------------------------------
 
-def _places(world_dir: str) -> List[Dict[str, Any]]:
+def _places(world_dir: str, closer: Optional[_CloserMap] = None) -> List[Dict[str, Any]]:
     from .atlas_scenarios import places
     try:
-        return places(world_dir)
+        base = list(places(world_dir))
     except (OSError, ValueError, TypeError, KeyError):
-        return []
+        base = []
+    if closer is None or not closer.extra_places:
+        return base
+    seen = {(str(p.get("label") or "").casefold(), round(float(p["lat"]), 2), round(float(p["lon"]), 2))
+            for p in base if "lat" in p and "lon" in p}
+    merged = list(base)
+    for row in closer.extra_places:
+        key = (row["label"].casefold(), round(row["lat"], 2), round(row["lon"], 2))
+        if key not in seen:
+            seen.add(key)
+            merged.append(row)
+    return merged
 
 
 def _place_rows(world: World, result: Mapping[str, Any], places: Sequence[Mapping[str, Any]]
@@ -876,9 +1100,13 @@ def _place_rows(world: World, result: Mapping[str, Any], places: Sequence[Mappin
     ash = (result.get("ash") or {}).get("final_m")
     drowns = result.get("drowns")
     for place in places:
+        if world.closer is not None and not world.closer.contains(place["lat"], place["lon"]):
+            continue
         row, col = g.cell(place["lat"], place["lon"])
         entry: Dict[str, Any] = {"name": place["label"], "lat": round(place["lat"], 3),
                                  "lon": round(place["lon"], 3)}
+        if place.get("kind"):
+            entry["kind"] = str(place["kind"])
         score = 0.0
         if wave is not None:
             near = [(row + dr, (col + dc) % g.w) for dr in (-1, 0, 1) for dc in (-1, 0, 1)
@@ -898,6 +1126,10 @@ def _place_rows(world: World, result: Mapping[str, Any], places: Sequence[Mappin
             fine_row = int(min(h - 1, max(0, (90.0 - place["lat"]) / 180.0 * h)))
             fine_col = int(((place["lon"] + 180.0) / 360.0 * w) % w)
             level = float(drowns[fine_row, fine_col])
+            if world.closer is not None:
+                sampled = world.closer.sample(place["lat"], place["lon"])
+                if sampled is not None and sampled[1]:
+                    level = max(level, sampled[0]) if math.isfinite(level) else sampled[0]
             if level < result["end"]:
                 entry["drowned_at_m"] = round(max(level, 0.0), 1)
                 score = max(score, 1000.0 - level)
@@ -908,11 +1140,11 @@ def _place_rows(world: World, result: Mapping[str, Any], places: Sequence[Mappin
     return rows[:12]
 
 
-@lru_cache(maxsize=3)
-def _simulate_cached(world_dir: str, stamp: tuple, key: str) -> Dict[str, Any]:
+@lru_cache(maxsize=4)
+def _simulate_cached(world_dir: str, stamp: tuple, key: str, subject: str) -> Dict[str, Any]:
     del stamp
     event = json.loads(key)
-    world = world_for(world_dir)
+    world = world_for(world_dir, subject=subject)
     if event["kind"] == "flood":
         result = _flood(world, event)
     elif event["kind"] == "impact":
@@ -924,16 +1156,16 @@ def _simulate_cached(world_dir: str, stamp: tuple, key: str) -> Dict[str, Any]:
     result["event"] = event
     end = float(result["end"])
     result["times"] = [end * index / (FRAMES - 1) for index in range(FRAMES)]
-    result["places"] = _place_rows(world, result, _places(world_dir))
+    result["places"] = _place_rows(world, result, _places(world_dir, closer=world.closer))
     return result
 
 
-def simulate(world_dir: str, event: Mapping[str, Any]) -> Dict[str, Any]:
-    """The event played over the saved world: its fields, frame times and
-    the places it reaches. Cached per world state and event."""
+def simulate(world_dir: str, event: Mapping[str, Any], subject: str = "") -> Dict[str, Any]:
+    """The event played over the saved world (or a closer continent/region map):
+    its fields, frame times and the places it reaches."""
     cleaned = clean_event(event)
     real = os.path.realpath(world_dir)
-    return _simulate_cached(real, saved_world_stamp(real), event_key(cleaned))
+    return _simulate_cached(real, saved_world_stamp(real), event_key(cleaned), clean_subject(subject))
 
 
 def _rounded(facts: Mapping[str, Any]) -> Dict[str, Any]:
@@ -946,18 +1178,21 @@ def _rounded(facts: Mapping[str, Any]) -> Dict[str, Any]:
     return out
 
 
-def reading(world_dir: str, event: Mapping[str, Any]) -> Dict[str, Any]:
+def reading(world_dir: str, event: Mapping[str, Any], subject: str = "") -> Dict[str, Any]:
     """What the panel shows: the event's numbers, its frames' times, the
     places it reaches and the edits that would keep it."""
-    result = simulate(world_dir, event)
-    world = world_for(world_dir)
+    subj = clean_subject(subject)
+    result = simulate(world_dir, event, subject=subj)
+    world = world_for(world_dir, subject=subj)
     winter = result.get("winter")
     layers = ["event"]
     if winter is not None:
         layers += ["winter", "harvest"]
-    return {
+    out = {
         "event": result["event"],
         "kind": result["event"]["kind"],
+        "subject": subj,
+        "finer_ground": world.closer is not None,
         "unit": result["unit"],
         "times": [round(value, 3) for value in result["times"]],
         "frames": FRAMES,
@@ -972,6 +1207,9 @@ def reading(world_dir: str, event: Mapping[str, Any]) -> Dict[str, Any]:
         "solve_grid": [world.grid.w, world.grid.h],
         "area": _event_area(world, result),
     }
+    if world.closer is not None:
+        out["finer_cells"] = [world.closer.w, world.closer.h]
+    return out
 
 
 def _event_area(world: World, result: Mapping[str, Any]) -> Optional[List[List[float]]]:
@@ -1108,11 +1346,13 @@ def _edge(mask: np.ndarray) -> np.ndarray:
 
 
 def frame_image(world_dir: str, event: Mapping[str, Any], index: int, layer: str = "event",
-                width: Optional[int] = None):
-    """One frame as an equirectangular RGBA picture of the whole world."""
+                width: Optional[int] = None, subject: str = ""):
+    """One frame as an equirectangular RGBA picture of the whole world (using
+    a closer map's finer saved ground when ``subject`` names one)."""
     from PIL import Image
-    result = simulate(world_dir, event)
-    world = world_for(world_dir)
+    subj = clean_subject(subject)
+    result = simulate(world_dir, event, subject=subj)
+    world = world_for(world_dir, subject=subj)
     if layer not in ("event", "winter", "harvest"):
         raise ValueError(Text("Choose the event, its volcanic winter or its harvest."))
     rgba = _layer_rgba(world, result, layer, index)
@@ -1215,8 +1455,9 @@ def keep_in_chronicle(world_dir: str, body: Mapping[str, Any]) -> Dict[str, Any]
     year = _year(body.get("year"))
     if year is None:
         raise ValueError(Text("Give the year it happened as a whole number."))
-    result = simulate(world_dir, event)
-    area = _event_area(world_for(world_dir), result)
+    subject = clean_subject(body.get("subject"))
+    result = simulate(world_dir, event, subject=subject)
+    area = _event_area(world_for(world_dir, subject=subject), result)
     if area:
         geometry = {"type": "area", "coordinates": area}
     elif "lat" in event:

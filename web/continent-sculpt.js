@@ -2233,6 +2233,28 @@
       setTool: id => { if (toolSpec(id)) { tool = id; dropGesture(); sync(); } },
       settings: () => ({ ...settings }),
       configure: values => { Object.assign(settings, values || {}); sync(); },
+      /* Stage a Cataclysm Lab crater or caldera through this closer map's
+         own sculpt path (continent-sculpt / region-sculpt). Returns false
+         when this map is not generated or cannot sculpt yet. */
+      addCrater: async terrain => {
+        const open = current();
+        if (!open || !terrain || !Number.isFinite(Number(terrain.lat)) || !Number.isFinite(Number(terrain.lon))) return false;
+        const edit = {
+          tool: 'crater',
+          path: [{ lat: Number(terrain.lat), lon: Number(terrain.lon) }],
+          radius_km: Number(terrain.radius_km) || 30,
+          crater_kind: terrain.crater_kind === 'caldera' ? 'caldera' : 'impact',
+          ...(terrain.depth_share != null ? { depth_share: Number(terrain.depth_share) } : {}),
+          keep_lake: Boolean(terrain.keep_lake),
+        };
+        show();
+        try {
+          const ok = await measure(edit, {});
+          return Boolean(ok);
+        } catch (_err) {
+          return false;
+        }
+      },
     });
   }
 

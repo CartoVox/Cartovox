@@ -119,6 +119,11 @@
 
       const node = id => doc.getElementById?.(id) || null;
       const kindSpec = () => KINDS.find(kind => kind.id === lab.kind) || KINDS[0];
+      const ownMap = () => {
+        const maps = win.AtlasContinentMaps?.instance || globalThis.AtlasContinentMaps?.instance;
+        return maps?.isOpen?.() ? maps : null;
+      };
+      const activeSubject = () => ownMap()?.subjectKey?.() || '';
 
       function listen(target, type, handler, options) {
         if (!target || typeof target.addEventListener !== 'function') return;
@@ -260,7 +265,12 @@
         lab.picking = !lab.picking;
         node('map-viewport')?.classList.toggle('is-cataclysm-picking', lab.picking);
         syncPlace();
-        if (lab.picking) status(t('Click where it happens on the World map. Esc cancels.'));
+        syncCloserLayer();
+        if (lab.picking) {
+          status(ownMap()
+            ? t('Click where it happens on this map. Esc cancels.')
+            : t('Click where it happens on the World map. Esc cancels.'));
+        }
       }
 
       function stopPicking() {
@@ -268,6 +278,16 @@
         lab.picking = false;
         node('map-viewport')?.classList.remove('is-cataclysm-picking');
         syncPlace();
+        syncCloserLayer();
+      }
+
+      function handleCloserPlace(lat, lon) {
+        if (!lab.picking || !isOpen()) return;
+        lab.place = { lat: Number(lat), lon: Number(lon) };
+        stopPicking();
+        drawMarker();
+        status(t('Chosen: {lat}°, {lon}°. Play it to see what happens.', {
+          lat: decimal(lab.place.lat, 2), lon: decimal(lab.place.lon, 2) }));
       }
 
       function pickOnMap(event) {
@@ -339,7 +359,30 @@
         return dot;
       }
 
+      function syncCloserLayer(url = '') {
+        const maps = ownMap();
+        if (!maps) return;
+        if (!isOpen()) {
+          maps.setToolLayer?.('cataclysm', null);
+          return;
+        }
+        const points = lab.place && kindSpec().place
+          ? [{ id: 'cataclysm-origin', lat: lab.place.lat, lon: lab.place.lon, colour: '#e04f3e', radius: 6 }]
+          : [];
+        const activeUrl = url || (lab.reading && lab.worldId === state.activeWorldId ? frameUrl(lab.frame, true) : '');
+        const spec = {};
+        if (activeUrl) spec.picture = { url: activeUrl, opacity: 1 };
+        if (points.length) spec.points = points;
+        if (lab.picking) spec.onPlace = handleCloserPlace;
+        maps.setToolLayer?.('cataclysm', Object.keys(spec).length ? spec : null);
+      }
+
       function drawMarker() {
+        if (ownMap()) {
+          node('cataclysm-marker')?.classList.add('hidden');
+          syncCloserLayer();
+          return;
+        }
         const dot = marker();
         const rect = plate();
         const lens = win.AtlasMapProjection;
@@ -359,6 +402,10 @@
       }
 
       function fit() {
+        if (ownMap()) {
+          syncCloserLayer();
+          return;
+        }
         const layer = node('cataclysm-overlay-img');
         const rect = plate();
         if (layer && rect) {
@@ -368,12 +415,14 @@
         drawMarker();
       }
 
-      function frameUrl(index) {
+      function frameUrl(index, forCloser = false) {
         const lens = win.AtlasMapProjection;
+        const subject = lab.subject || activeSubject();
         const parameters = eventParameters(lab.event, {
           frame: index, layer: lab.layer,
-          projection: lens?.activeId?.() || 'equirectangular',
-          centre_lon: lens?.centreLongitude?.() || 0,
+          projection: forCloser ? 'equirectangular' : (lens?.activeId?.() || 'equirectangular'),
+          centre_lon: forCloser ? 0 : (lens?.centreLongitude?.() || 0),
+          ...(subject ? { subject } : {}),
         });
         return `/api/worlds/${encodeURIComponent(lab.worldId)}/cataclysm/frame?${parameters}`;
       }
@@ -391,14 +440,21 @@
               ? t('The coldest year')
               : t('The year of the worst harvest');
         }
+        if (ownMap()) {
+          node('cataclysm-overlay-img')?.classList.add('hidden');
+          syncCloserLayer(frameUrl(lab.frame, true));
+          return;
+        }
         const layer = overlay();
-        const url = frameUrl(lab.frame);
+        const url = frameUrl(lab.frame, false);
         if (layer.getAttribute('src') !== url) layer.setAttribute('src', url);
       }
 
       function hideOverlay() {
         node('cataclysm-overlay-img')?.classList.add('hidden');
         node('cataclysm-marker')?.classList.add('hidden');
+        const maps = win.AtlasContinentMaps?.instance || globalThis.AtlasContinentMaps?.instance;
+        maps?.setToolLayer?.('cataclysm', null);
       }
 
       function refreshOverlay() {
@@ -454,6 +510,7 @@
           status(t('Choose a place on the map first.'));
           return;
         }
+        const subject = activeSubject();
         const version = ++runVersion;
         pause();
         stopPicking();
@@ -461,17 +518,20 @@
         const button = node('btn-cataclysm-run');
         if (button) button.disabled = true;
         try {
-          const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/cataclysm?${eventParameters(event)}`);
+          const response = await request(`/api/worlds/${encodeURIComponent(worldId)}/cataclysm?${eventParameters(event, subject ? { subject } : {})}`);
           const data = await response.json();
           if (!response.ok) throw new Error(data.error || t('The event could not be played.'));
           if (version !== runVersion || worldId !== state.activeWorldId || !initialized) return;
           lab.reading = data;
           lab.event = data.event;
           lab.worldId = worldId;
+          lab.subject = data.subject || subject;
           lab.layer = 'event';
           renderResult();
           showFrame(0);
-          status(t('Played. Scrub or play it through; nothing has changed in the world.'));
+          status(data.finer_ground
+            ? t('Played using this map’s finer ground and sea depths. Scrub or play it through; nothing has changed in the world.')
+            : t('Played. Scrub or play it through; nothing has changed in the world.'));
           play();
         } catch (error) {
           if (version === runVersion) status(error.message);
@@ -612,6 +672,7 @@
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               event: reading.event, title, year, description: description(reading),
+              subject: lab.subject || activeSubject(),
               era_title: t('Cataclysms'),
               evidence: factRows(reading).slice(0, 12).map(([label, value]) => ({ label, value })),
             }),
@@ -621,8 +682,18 @@
           if (worldId !== state.activeWorldId) return;
           const said = [t('Kept in the Chronicle under {era}, year {year}. Undo in the Chronicle takes it back.', {
             era: data.era_title || t('Cataclysms'), year: data.year })];
-          if (reading.terrain && node('cataclysm-keep-terrain')?.checked && addCrater(reading.terrain)) {
-            said.push(t('The crater is waiting in Sculpt terrain: apply it there to rebuild the ground.'));
+          if (reading.terrain && node('cataclysm-keep-terrain')?.checked) {
+            const maps = ownMap();
+            if (maps) {
+              const staged = await maps.sculpt?.()?.addCrater?.(reading.terrain);
+              if (staged) {
+                said.push(t('The crater is staged on this map’s Sculpt panel: apply it there to rebuild the ground.'));
+              } else {
+                said.push(t('Keep the crater on the World map.'));
+              }
+            } else if (addCrater(reading.terrain)) {
+              said.push(t('The crater is waiting in Sculpt terrain: apply it there to rebuild the ground.'));
+            }
           }
           status(said.join(' '));
         } catch (error) {
@@ -713,6 +784,11 @@
         listen(doc, 'cartovox:projection-changed', hideOverlay);
         listen(doc, 'cartovox:map-turned', hideOverlay);
         listen(doc, 'cartovox:map-moved', fit);
+        listen(doc, 'cartovox:own-map', () => {
+          const maps = win.AtlasContinentMaps?.instance || globalThis.AtlasContinentMaps?.instance;
+          maps?.setToolLayer?.('cataclysm', null);
+          refreshOverlay();
+        });
         listen(win, 'resize', fit);
         if (win.ResizeObserver) {
           resizeObserver = new win.ResizeObserver(fit);

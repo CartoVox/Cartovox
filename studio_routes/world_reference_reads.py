@@ -979,7 +979,8 @@ def get_cataclysm(_world_id: str, world_dir: str, query: Query,
     times and the places it reaches (world/cataclysm.py). Nothing is written."""
     from world.cataclysm import reading
     try:
-        return JsonResponse(reading(world_dir, _cataclysm_event(query)))
+        subject = query_value(query, "subject", "") or ""
+        return JsonResponse(reading(world_dir, _cataclysm_event(query), subject=subject))
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, TypeError, ValueError) as exc:
@@ -997,7 +998,8 @@ def get_cataclysm_frame(_world_id: str, world_dir: str, query: Query,
         centre = _finite_query(query, "centre_lon", "0")
         index = _integer_query(query, "frame", "0")
         layer = query_value(query, "layer", "event") or "event"
-        image = frame_image(world_dir, _cataclysm_event(query), index, layer)
+        subject = query_value(query, "subject", "") or ""
+        image = frame_image(world_dir, _cataclysm_event(query), index, layer, subject=subject)
         image = project_image(turn_source(image, centre), projection)
         output = io.BytesIO()
         image.save(output, format="PNG")
