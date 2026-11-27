@@ -67,7 +67,22 @@ def test_secondary_buttons_and_the_disabled_look_read_the_state_tokens():
     assert "var(--state-available-ink)" in rule("design-system.css", ".btn-ghost, #app .btn-ghost")
     disabled = css("styles.css")[css("styles.css").index(":is(button, select, textarea):disabled"):]
     disabled = disabled[:disabled.index("}")]
-    assert "var(--state-disabled-ink)" in disabled and "var(--state-disabled-fill)" in disabled
+    assert "var(--state-disabled-ink)" in disabled
+    # Disabled is the quieter look: it never adds an edge or a fill a
+    # control did not have (it used to give every disabled control a
+    # bordered box, louder than its enabled neighbours).
+    assert "border:" not in disabled and "background" not in disabled
+    filled = rule("styles.css", '.btn-primary[aria-disabled="true"]')
+    assert "var(--state-disabled-fill)" in filled and "border-color: transparent" in filled
+    quiet = rule("styles.css", '.text-btn[aria-disabled="true"]')
+    assert "background-color: transparent" in quiet
+
+
+def test_a_disabled_select_keeps_the_shared_chevron():
+    # Only the fill colour changes, so the field recipe's chevron survives
+    # (a disabled select used to draw a solid gradient triangle instead).
+    body = css("styles.css")
+    assert "linear-gradient(45deg, transparent 50%, var(--state-disabled-ink)" not in body
 
 
 @pytest.mark.parametrize("sheet,selector", [

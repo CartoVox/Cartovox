@@ -360,7 +360,7 @@ body.has-generation-dock[data-active-workspace="create"]:has(.generation-dock.is
   --state-selected-line: var(--dock-accent-line);
   --state-available-ink: var(--dock-ink);
   --state-disabled-ink: var(--dock-ink-3);
-  --state-disabled-fill: var(--dock-bg-panel);
+  --state-disabled-fill: color-mix(in srgb, var(--dock-bg-hover) 55%, transparent);
   --remove-ink: var(--dock-danger);
   --remove-line: color-mix(in srgb, var(--dock-danger) 45%, transparent);
   --remove-tint: color-mix(in srgb, var(--dock-danger) 12%, transparent);

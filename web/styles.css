@@ -4032,7 +4032,7 @@ g.plate-mark * { vector-effect: none; }
   --state-selected-line: var(--dock-accent-line);
   --state-available-ink: var(--dock-ink);
   --state-disabled-ink:  var(--dock-ink-3);
-  --state-disabled-fill: var(--dock-bg-panel);
+  --state-disabled-fill: color-mix(in srgb, var(--dock-bg-hover) 55%, transparent);
   --state-expand-mark:   var(--dock-ink-2);
   --remove-ink:          var(--dock-danger);
   --remove-line:         color-mix(in srgb, var(--dock-danger) 45%, transparent);
@@ -12847,10 +12847,13 @@ body.has-beside-build #map-build-preview { display: none; }
 }
 
 @layer overrides {
-  /* Disabled describes availability, not legibility. A shared neutral fill
-     and a plain muted edge survive theme, hover and workspace button variants;
-     fading the whole control used to fade its explanation too. Native
-     checks and sliders retain their platform's checked/track rendering. */
+  /* Disabled describes availability, not legibility, and it is always the
+     quieter of the two looks: the control keeps its own shape (no edge it
+     did not have), its ink drops to the muted ink, and a filled button's
+     fill becomes a faint neutral tone. Fading the whole control used to fade
+     its explanation too; giving every disabled control a bordered box made
+     it louder than its enabled neighbours. Native checks and sliders retain
+     their platform's checked/track rendering. */
   :is(button, select, textarea):disabled,
   input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):disabled,
   .btn.disabled,
@@ -12858,8 +12861,6 @@ body.has-beside-build #map-build-preview { display: none; }
     opacity: 1;
     color: var(--state-disabled-ink);
     -webkit-text-fill-color: currentColor;
-    background: var(--state-disabled-fill);
-    border: 1px solid var(--control-border);
     box-shadow: none;
     text-decoration: none;
     cursor: not-allowed;
@@ -12876,9 +12877,59 @@ body.has-beside-build #map-build-preview { display: none; }
     background-size: 13px 13px;
     background-repeat: no-repeat;
   }
-  /* A text button has no padding of its own; given the disabled edge it
-     needs room inside it, or its words touch the border ("Edit this era"). */
-  .text-btn:disabled { padding: 0 var(--space-1); border-radius: var(--r-sm); }
+  /* Filled kinds keep a fill, in the neutral disabled tone; the brass of a
+     primary and a hover's lift both give way to it. */
+  .btn:disabled,
+  .btn.disabled,
+  .btn[aria-disabled="true"],
+  .btn-primary:disabled,
+  .btn-primary.disabled,
+  .btn-primary[aria-disabled="true"],
+  .btn-secondary:disabled,
+  .btn-secondary.disabled,
+  .btn-secondary[aria-disabled="true"],
+  .btn-ghost:disabled,
+  .btn-ghost.disabled,
+  .btn-ghost[aria-disabled="true"] {
+    background-color: var(--state-disabled-fill);
+    border-color: transparent;
+  }
+  /* Quiet kinds stay bare: no fill arrives, and an edge they draw (removal,
+     stamps) drops to the faint rule. */
+  .btn-quiet:disabled,
+  .btn-quiet.disabled,
+  .btn-quiet[aria-disabled="true"],
+  .text-btn:disabled,
+  .text-btn.disabled,
+  .text-btn[aria-disabled="true"],
+  .icon-btn:disabled,
+  .icon-btn.disabled,
+  .icon-btn[aria-disabled="true"],
+  .btn-danger:disabled,
+  .btn-danger.disabled,
+  .btn-danger[aria-disabled="true"],
+  .pill-btn:disabled,
+  .pill-btn.disabled,
+  .pill-btn[aria-disabled="true"] {
+    background-color: transparent;
+  }
+  .btn-quiet:disabled,
+  .btn-quiet.disabled,
+  .btn-quiet[aria-disabled="true"],
+  .icon-btn:disabled,
+  .icon-btn.disabled,
+  .icon-btn[aria-disabled="true"] { border-color: transparent; }
+  .btn-danger:disabled,
+  .btn-danger.disabled,
+  .btn-danger[aria-disabled="true"],
+  .pill-btn:disabled,
+  .pill-btn.disabled,
+  .pill-btn[aria-disabled="true"] { border-color: var(--line); }
+  /* Fields keep their edge and their chevron; only the fill and ink change. */
+  :is(select, textarea):disabled,
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):disabled {
+    background-color: var(--control-bg-disabled);
+  }
 
   /* Status notes must keep their meaning even when a workspace gives its
      ordinary helper text a more specific secondary-text selector. */

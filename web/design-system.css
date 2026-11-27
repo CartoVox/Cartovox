@@ -195,7 +195,7 @@
   --state-edge-width:     2px;
   --state-available-ink:  var(--ink);
   --state-disabled-ink:   var(--control-ink-muted);
-  --state-disabled-fill:  var(--control-bg-disabled);
+  --state-disabled-fill:  color-mix(in srgb, var(--sheet-3) 55%, transparent);
   --state-expand-mark:    var(--ink-2);
 
   /* --- removal: quiet but plainly destructive, and never navigation -----

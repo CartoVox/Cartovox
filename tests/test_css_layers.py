@@ -127,7 +127,11 @@ def test_readable_type_and_disabled_warning_states_keep_their_contrast(page, the
     report = page.locator('#readability-proof').evaluate('''async host => {
       await Promise.all([...host.querySelectorAll('*')].flatMap(el => el.getAnimations()
         .map(animation => animation.finished.catch(() => {}))));
-      const rgb = text => text.match(/[\\d.]+/g).map(Number);
+      // color-mix() computes to color(srgb r g b / a), channels 0..1.
+      const rgb = text => {
+        const values = text.match(/[\\d.]+/g).map(Number);
+        return text.startsWith('color(') ? values.map((v, i) => i < 3 ? v * 255 : v) : values;
+      };
       const mix = (over, under) => under.map((v,i) => over[i]*(over[3]??1)+v*(1-(over[3]??1)));
       const luminance = rgb => rgb.map(v => {v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;})
         .reduce((sum,v,i) => sum+v*[.2126,.7152,.0722][i],0);
@@ -146,10 +150,10 @@ def test_readable_type_and_disabled_warning_states_keep_their_contrast(page, the
       });
     }''')
     assert all(row['font'] >= 11 * scale for row in report), report
-    assert all(row['opacity'] == 1 and row['contrast'] >= 4.5 for row in report), report
+    assert all(row['opacity'] == 1 and row['contrast'] >= 4.5 for row in report), [(r['text'], round(r['contrast'], 2)) for r in report]
     for note in report[1:3]:
         assert note['colour'] != report[0]['colour'], report
         assert note['edge'] == note['colour'] and note['width'] == '2px', report
-    # Disabled is a solid, muted edge: a dashed outline means a drop zone or an
+    # Disabled never wears a dashed edge: a dashed outline means a drop zone or an
     # empty state, never an action.
-    assert all(row['border'] == 'solid' for row in report[3:]), report
+    assert all(row['border'] != 'dashed' for row in report[3:]), report
