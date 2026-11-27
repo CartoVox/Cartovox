@@ -359,7 +359,10 @@ export function createPanels(ctx){
   range.value=String(step+1);
   const s=growth.steps[step],last=step===growth.steps.length-1;
   node('city-growth-title').textContent=t('{n} of {count} · {title}',{n:step+1,count:growth.steps.length,title:growth.kind==='phases'?t(s.title):s.title});
-  const parts=[t('{standing} of {total} buildings standing, about {people} people.',{standing:number(s.buildings),total:number(growth.total),people:number(s.people)})];
+  // "About" reads as a round figure: 97,001 people was the sum of every
+  // house's share, said to the person.
+  const about=Math.abs(s.people)>=1000?Number(Number(s.people).toPrecision(3)):Math.round(s.people);
+  const parts=[t('{standing} of {total} buildings standing, about {people} people.',{standing:number(s.buildings),total:number(growth.total),people:number(about)})];
   if(s.walls.length)parts.push(s.walls.length===1?t('1 wall circuit stands.'):t('{count} wall circuits stand.',{count:s.walls.length}));
   // The years the world's history gives the step, and the history's events in them.
   if(s.years){
