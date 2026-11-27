@@ -279,7 +279,10 @@ def read(identifier: str) -> Dict[str, Any]:
         listed.append({**room, **draft, **edits, 'draft': draft, 'edited': sorted(edits)})
     captions = [row for row in appearance.get('page_labels') or []
                 if str(row.get('source') or '').startswith(CAPTION_SOURCE)]
-    return {'revision': stored['revision'], 'seed': stored['seed'], 'rooms': listed,
+    # Whether the scene has a world at all, so the key can say which is
+    # missing: the link, or the world's roll tables.
+    linked = bool(scene_projects.metadata(folder).get('link'))
+    return {'revision': stored['revision'], 'seed': stored['seed'], 'rooms': listed, 'linked': linked,
             'numbers_shown': bool(captions), 'tables': sorted(row['title'] for row in tables.values())}
 
 

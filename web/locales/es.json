@@ -31895,6 +31895,7 @@
     "{count} roads": "{count} caminos",
     "{count} roads routed on it": "{count} caminos trazados sobre él",
     "{count} rooms. Game-master lines are drawn from {tables}.": "{count} salas. Las líneas del máster se sacan de {tables}.",
+    "{count} rooms. Its world has no encounter, loot or hazard roll tables yet: make them under Campaign › Roll tables and press New draws. Until then the lines are dungeon prompts.": "{count} salas. Su mundo aún no tiene tablas de tiradas de encuentros, botín o peligros: créalas en Campaña › Tablas de tiradas y pulsa Nuevas tiradas. Hasta entonces, las líneas son sugerencias de mazmorra.",
     "{count} rooms. Link the scene to a world with encounter, loot and hazard roll tables to draw from them; until then the lines are dungeon prompts.": "{count} salas. Enlaza la escena a un mundo con tablas de encuentros, botín y peligros para sacar de ellas; hasta entonces, las líneas son ideas de mazmorra.",
     "{count} roots": "{count} raíces",
     "{count} route legs · {distance}": "{count} tramos · {distance}",

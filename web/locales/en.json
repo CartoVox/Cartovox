@@ -31895,6 +31895,7 @@
     "{count} roads": "{count} roads",
     "{count} roads routed on it": "{count} roads routed on it",
     "{count} rooms. Game-master lines are drawn from {tables}.": "{count} rooms. Game-master lines are drawn from {tables}.",
+    "{count} rooms. Its world has no encounter, loot or hazard roll tables yet: make them under Campaign › Roll tables and press New draws. Until then the lines are dungeon prompts.": "{count} rooms. Its world has no encounter, loot or hazard roll tables yet: make them under Campaign › Roll tables and press New draws. Until then the lines are dungeon prompts.",
     "{count} rooms. Link the scene to a world with encounter, loot and hazard roll tables to draw from them; until then the lines are dungeon prompts.": "{count} rooms. Link the scene to a world with encounter, loot and hazard roll tables to draw from them; until then the lines are dungeon prompts.",
     "{count} roots": "{count} roots",
     "{count} route legs · {distance}": "{count} route legs · {distance}",

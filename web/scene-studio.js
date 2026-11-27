@@ -1175,6 +1175,7 @@ let renderStudioDomain;
       }
       if (empty) roomKeyStatus('This scene has no rooms yet. Lay rooms with the room tool, or generate a dungeon.');
       else if (value.tables.length) roomKeyStatus('{count} rooms. Game-master lines are drawn from {tables}.', {count: value.rooms.length, tables: value.tables.join(', ')});
+      else if (value.linked) roomKeyStatus('{count} rooms. Its world has no encounter, loot or hazard roll tables yet: make them under Campaign › Roll tables and press New draws. Until then the lines are dungeon prompts.', {count: value.rooms.length});
       else roomKeyStatus('{count} rooms. Link the scene to a world with encounter, loot and hazard roll tables to draw from them; until then the lines are dungeon prompts.', {count: value.rooms.length});
     }
     async function roomKeyCommand(command) {

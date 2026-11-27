@@ -31895,6 +31895,7 @@
     "{count} roads": "{count} Straßen",
     "{count} roads routed on it": "{count} Straßen darauf geführt",
     "{count} rooms. Game-master lines are drawn from {tables}.": "{count} Räume. Die Zeilen für die Spielleitung werden aus {tables} gezogen.",
+    "{count} rooms. Its world has no encounter, loot or hazard roll tables yet: make them under Campaign › Roll tables and press New draws. Until then the lines are dungeon prompts.": "{count} Räume. Ihre Welt hat noch keine Würfeltabellen für Begegnungen, Beute oder Gefahren: Lege sie unter Kampagne › Würfeltabellen an und drücke Neu ziehen. Bis dahin sind die Zeilen Dungeon-Anregungen.",
     "{count} rooms. Link the scene to a world with encounter, loot and hazard roll tables to draw from them; until then the lines are dungeon prompts.": "{count} Räume. Verknüpfe die Szene mit einer Welt, die Zufallstabellen für Begegnungen, Beute und Gefahren hat, um daraus zu ziehen; bis dahin sind die Zeilen Dungeon-Anregungen.",
     "{count} roots": "{count} Wurzeln",
     "{count} route legs · {distance}": "{count} Wegabschnitte · {distance}",
