@@ -2157,17 +2157,17 @@
                       <option value="fixed" data-i18n="A sun that stands still">A sun that stands still</option>
                       <option value="twin" data-i18n="Two suns circling">Two suns circling</option>
                     </select></label>
-                  <label><span data-i18n="Sun height, km">Sun height, km</span>
+                  <label title="How high the sun rides over the plane. A low sun warms the ground beneath it far more than the rest; a high one lights the world evenly." data-i18n-attrs="title"><span data-i18n="Sun height, km">Sun height, km</span>
                     <input type="number" id="flat-world-flat-sun-height-km" name="flat_sun_height_km" min="100" max="40000" step="100" value="3000" inputmode="decimal"></label>
-                  <label><span data-i18n="How far the light reaches">How far the light reaches</span>
+                  <label title="How far the sunlight falls, as a share of half the sheet's diagonal. Past it is night; a short reach makes long nights and cold edges." data-i18n-attrs="title"><span data-i18n="How far the light reaches">How far the light reaches</span>
                     <input type="number" id="flat-world-flat-sun-reach" name="flat_sun_reach" min="0.3" max="4" step="0.1" value="1.2" inputmode="decimal"></label>
-                  <label><span data-i18n="Season swing">Season swing</span>
+                  <label title="How far the circling sun moves in and out over the year: 0 has no seasons, 0.9 sweeps from the middle almost to the edges." data-i18n-attrs="title"><span data-i18n="Season swing">Season swing</span>
                     <input type="number" id="flat-world-flat-season-swing" name="flat_season_swing" min="0" max="0.9" step="0.05" value="0.35" inputmode="decimal"></label>
-                  <label><span data-i18n="Wind turn, degrees">Wind turn, degrees</span>
+                  <label title="The spin you give a world with no turning globe: how far its winds are turned from blowing straight from high pressure to low. 0 does not spin; positive turns them clockwise." data-i18n-attrs="title"><span data-i18n="Wind turn, degrees">Wind turn, degrees</span>
                     <input type="number" id="flat-world-flat-wind-turn-deg" name="flat_wind_turn_deg" min="-90" max="90" step="5" value="0" inputmode="decimal"></label>
                   <label title="How much the spin strengthens toward the top of the sheet. 0 keeps it even, so the gyres turn evenly; higher crowds the strongest currents against the western shores; past 1 the spin turns the other way toward the foot. Read only when the winds are turned." data-i18n-attrs="title"><span data-i18n="Spin gradient">Spin gradient</span>
                     <input type="number" id="flat-world-flat-spin-gradient" name="flat_spin_gradient" min="0" max="2" step="0.1" value="0.5" inputmode="decimal"></label>
-                  <label><span data-i18n="Land share">Land share</span>
+                  <label title="The share of the world that is land, from 0.05 to 0.9." data-i18n-attrs="title"><span data-i18n="Land share">Land share</span>
                     <input type="number" id="flat-world-target-land-fraction" name="target_land_fraction" min="0.05" max="0.9" step="0.05" value="0.3" inputmode="decimal"></label>
                   <label><span data-i18n="Detail">Detail</span>
                     <select id="flat-world-detail" name="detail">
@@ -2175,9 +2175,9 @@
                       <option value="quick" data-i18n="Quick">Quick</option>
                     </select></label>
                   <label><span data-i18n="Seed">Seed</span>
-                    <input type="number" id="flat-world-seed" name="seed" min="0" step="1" value="" inputmode="numeric"></label>
+                    <input type="number" id="flat-world-seed" name="seed" min="0" step="1" value="" inputmode="numeric" placeholder="Leave blank for a random seed" data-i18n-attrs="placeholder"></label>
                   <label><span data-i18n="Name">Name</span>
-                    <input type="text" id="flat-world-name" name="name" maxlength="120" value="" autocomplete="off"></label>
+                    <input type="text" id="flat-world-name" name="name" maxlength="120" value="" autocomplete="off" placeholder="Leave blank for a generated name" data-i18n-attrs="placeholder"></label>
                   <div class="flat-world-actions">
                     <button type="submit" class="btn btn-primary btn-sm" id="flat-world-build" data-i18n="Build the flat world">Build the flat world</button>
                     <p id="flat-world-status" class="side-note" role="status" aria-live="polite"></p>
