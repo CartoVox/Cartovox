@@ -152,6 +152,11 @@
 /* The dock stays dark in the light theme: a text button in it takes the
    dock's accent, not the page's (Add terrain detail read 2.3:1 there). */
 #app #tab-studio .map-dock-popover .text-btn { color: var(--dock-accent-hi); }
+/* Browse looks, Sketch a symbol and Style packs are small text buttons
+   between other controls: each keeps a 24px target (WCAG target size). */
+#app #tab-studio .map-dock-popover .map-look-browse,
+#app #tab-studio .map-dock-popover .map-stamp-sketcher-open,
+#app #tab-studio .map-dock-popover .map-style-packs-open { min-height: 24px; flex: none; }
 #app #tab-studio .map-dock-popover .map-detail-control {
   display: flex; order: 0; justify-content: space-between; gap: var(--space-3); height: auto; min-height: 36px;
   padding: 0; border: 0; background: transparent; white-space: normal;
