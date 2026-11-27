@@ -532,3 +532,58 @@ def test_an_empty_palette_offers_the_tools_not_yet_tried(playwright_browser):
         assert page.evaluate('window.__went') == ['decision_maps']
     finally:
         page.close()
+
+
+def test_the_top_bar_shows_the_workspace_focus_and_changes_it_in_one_choice(playwright_browser):
+    """Changing the focus took App settings › Workspace & layout (UI
+    follow-up 4.1). The bar beside the world chip says the focus and is one
+    choice to change it; a focus set elsewhere is shown at once."""
+    page = playwright_browser.new_page(viewport={'width': 1280, 'height': 800})
+    try:
+        page.set_content('''<!doctype html><html><body><div id="app">
+          <div class="context-nav-row"><div class="context-nav-slot"></div></div>
+        </div></body></html>''')
+        page.evaluate('''() => {
+          const values = new Map();
+          Object.defineProperty(window, 'localStorage', {value:{
+            getItem:k=>values.get(k)||null, setItem:(k,v)=>values.set(k,v), removeItem:k=>values.delete(k)}});
+          let saved = {workspace: {focus: 'everything'}};
+          window.atlasAppSettings = {get: () => saved, set: patch => {
+            saved = {...saved, workspace: {...saved.workspace, ...patch.workspace}};
+            window.dispatchEvent(new CustomEvent('atlas:preferences-changed', {detail: {preferences: saved}}));
+          }};
+          window.state = {activeWorldId: null, savedWorlds: []};
+        }''')
+        for name in ('styles.css', 'survey-sheet.css', 'map-discovery.css'):
+            page.add_style_tag(content=(ROOT / 'web' / name).read_text())
+        for name in ('shared-helpers.js', 'workspace-focus.js', 'manuscript-design.js',
+                     'command-features.js', 'command-actions.js', 'atlas-command.js',
+                     'focus-switch.js'):
+            page.add_script_tag(content=(ROOT / 'web' / name).read_text())
+        # The app mounts it in the idle moment after the Library paints.
+        page.locator('.context-nav-slot > .world-chip').wait_for(state='attached')
+        page.evaluate('AtlasFocusSwitch.mount()')
+        switch = page.locator('.context-nav-slot > .focus-switch')
+        switch.wait_for(state='visible')
+        order = page.evaluate("[...document.querySelector('.context-nav-slot').children].map(n => n.classList[0])")
+        assert order.index('ask-bar') < order.index('focus-switch') < order.index('world-chip')
+        select = page.locator('#focus-switch')
+        assert select.get_attribute('aria-label') == 'Workspace focus'
+        assert [o.strip() for o in select.locator('option').all_inner_texts()] == [
+            'Everything', 'Novelist', 'Game master', 'Cartographer', 'Worldbuilder']
+        assert select.input_value() == 'everything'
+        # As wide as the name it shows, and the name is whole.
+        page.wait_for_function("document.getElementById('focus-switch').style.width !== ''")
+        assert page.evaluate("(s => s.scrollWidth <= s.clientWidth + 1)(document.getElementById('focus-switch'))")
+        select.select_option('gm')
+        assert page.evaluate('AtlasWorkspaceFocus.instance.current()') == 'gm'
+        assert page.evaluate('atlasAppSettings.get().workspace.focus') == 'gm'
+        assert page.locator('#app').get_attribute('data-focus') == 'gm'
+        page.evaluate("atlasAppSettings.set({workspace: {focus: 'novelist'}})")
+        page.wait_for_function("document.getElementById('focus-switch').value === 'novelist'")
+        assert 'Novelist' in switch.get_attribute('data-tip-name')
+        # A narrow window keeps the focus in App settings and the palette.
+        page.set_viewport_size({'width': 1100, 'height': 800})
+        assert not switch.is_visible()
+    finally:
+        page.close()

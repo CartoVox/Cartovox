@@ -213,6 +213,9 @@
         }
         // Ready means the sheet is restored too, as it always did.
         await whenIdleAfterPaint();
+        // The top bar's workspace focus (focus-switch.js), beside the chip.
+        await services.workspaceAssets.ensure('focus-switch')
+          .then(() => window.AtlasFocusSwitch?.mount(), () => null);
         await services.workspaceAssets.ensure('brief');
         // Create's route controller follows in the same idle moment, so the
         // sheet's way in is settled (not left "loading") before anyone opens
