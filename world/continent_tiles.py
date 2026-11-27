@@ -91,6 +91,7 @@ def coordinate_fbm(seed: int, y_km: np.ndarray, x_km: np.ndarray, start_km: floa
     lattice is the continent's, not the window's, so any two windows agree
     where they overlap, and a finer level reads the same lattice.
     """
+    from . import tile_kernel
     rows = -np.asarray(y_km, dtype=np.float64)
     cols = np.asarray(x_km, dtype=np.float64)
     total = np.zeros((rows.size, cols.size))
@@ -108,9 +109,12 @@ def coordinate_fbm(seed: int, y_km: np.ndarray, x_km: np.ndarray, start_km: floa
         layer = lattice_normal(seed, octave, ys[:, None], xs[None, :])
         a = iy0 - ys[0]
         b = ix0 - xs[0]
-        top = layer[np.ix_(a, b)] * (1 - fx) + layer[np.ix_(a, b + 1)] * fx
-        bottom = layer[np.ix_(a + 1, b)] * (1 - fx) + layer[np.ix_(a + 1, b + 1)] * fx
-        total += (top * (1 - fy) + bottom * fy) * amplitude
+        # The compiled octave (world/tile_kernel.py) is the blend below, cell
+        # for cell; the lattice's normal numbers stay NumPy's.
+        if not tile_kernel.fbm_octave(layer, a, fy[:, 0], b, fx[0, :], amplitude, total):
+            top = layer[np.ix_(a, b)] * (1 - fx) + layer[np.ix_(a, b + 1)] * fx
+            bottom = layer[np.ix_(a + 1, b)] * (1 - fx) + layer[np.ix_(a + 1, b + 1)] * fx
+            total += (top * (1 - fy) + bottom * fy) * amplitude
         norm += amplitude
         amplitude *= 0.5 ** hurst
         spacing /= 2.0
@@ -215,6 +219,12 @@ class WorldCrop:
             # (a finer step's cells, region_steps.LevelCrop): the same
             # corners and weights, worked out once a row and once a column.
             fy, fx = fy[:, 0], fx[0, :]
+        from . import tile_kernel
+        # The compiled read (world/tile_kernel.py) is the NumPy below, cell
+        # for cell; it refuses what it does not read the same way.
+        compiled = tile_kernel.bilinear(field, fy, fx, self.full, apart)
+        if compiled is not None:
+            return compiled
         y0 = np.floor(fy).astype(np.int64)
         x0 = np.floor(fx).astype(np.int64)
         ty = np.clip(fy - y0, 0.0, 1.0)

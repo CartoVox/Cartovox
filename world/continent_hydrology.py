@@ -411,6 +411,16 @@ def accumulate_many(weights: Sequence[np.ndarray], receiver: np.ndarray, order: 
     each of ``weights`` at once. Where ``clamp`` is set, a cell left with
     less than nothing (its losses beyond the water reaching it) passes
     nothing on."""
+    from . import tile_kernel
+    # The compiled sweeps (world/tile_kernel.py) are the loop below, one
+    # weight at a time (each weight's total reads only its own); without
+    # the library the loop runs.
+    weights, clamp = list(weights), list(clamp)
+    if len(weights) == len(clamp):
+        swept = [tile_kernel.accumulate(weight, receiver, order, kept=bool(clamped))
+                 for weight, clamped in zip(weights, clamp)]
+        if all(total is not None for total in swept):
+            return [total.reshape(receiver.shape) for total in swept]
     totals = [np.asarray(w, dtype=float).ravel().tolist() for w in weights]
     target = receiver.ravel().tolist()
     plain = [t for t, c in zip(totals, clamp) if not c]

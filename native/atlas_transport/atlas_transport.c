@@ -4695,3 +4695,387 @@ CVX_EXPORT int cvx_plate_rays(const double *surface, int64_t h, int64_t w, const
     args.horizon = horizon;
     return cvx_run_bands(cvx_ray_band, &args, h, threads, 1 + CVX_MIN_BAND_CELLS / w);
 }
+
+/* ======================================================================
+ * Continent and region tiles (CartoVox 1.0.2): world/tile_kernel.py
+ * ======================================================================
+ *
+ * A tile of a continent or a region (world/continent_terrain.py
+ * tile_ground, world/region_steps.py) spends most of its time outside the
+ * library in four places a profile of a Sketch world's 300 km region found:
+ * keeping every parent cell's mean by room (regional_refinement_geometry
+ * conserve_by_room's sixty bisection steps), the river corridors
+ * (regional_refinement_hydrology._segment_closeness, once per link of every
+ * course), the crop's bilinear reads (continent_tiles.WorldCrop.bilinear)
+ * and the plane's noise (continent_tiles.coordinate_fbm). Each routine is
+ * the NumPy expression term by term in the written order. The exponentials
+ * of the room's ease stay NumPy's (the caller takes np.exp between the
+ * passes below), so no libm stands in for them; the corridors' distance is
+ * libm's hypot, which is what np.hypot calls, and tile_kernel asks NumPy
+ * once a process whether the two agree.
+ *
+ * Tiles are built one to a worker process on every core, so these run on
+ * the calling thread: threads inside a tile would only contend with the
+ * other tiles' workers. */
+
+#define CVX_TILE_VERSION 1
+
+CVX_EXPORT int cvx_tile_version(void) {
+    return CVX_TILE_VERSION;
+}
+
+/* Coordinates past this are refused (the Python's int(floor()) of them
+ * stays exact and every product below stays an exact double). */
+#define CVX_TILE_COORD_MAX 1.0e12
+
+static int cvx_tile_sign_set(double v) {
+    uint64_t bits;
+    memcpy(&bits, &v, sizeof bits);
+    return (int)(bits >> 63);
+}
+
+static int cvx_tile_coordinate_bad(double v) {
+    return !(v == v) || v > CVX_TILE_COORD_MAX || v < -CVX_TILE_COORD_MAX;
+}
+
+/* np.clip(x, lo, hi) of a finite x, keeping x when it equals a bound (so a
+ * -0.0 against lo = +0.0 stays -0.0, as NumPy 2's clip leaves it). Every
+ * caller below is indifferent to that zero's sign; see each. */
+static inline double cvx_tile_clip(double x, double lo, double hi) {
+    return x < lo ? lo : (x > hi ? hi : x);
+}
+
+/* --- regional_refinement_hydrology._segment_closeness ---------------- */
+
+/* For each of `count` segments (ay, ax, by, bx, weight; `pad` added to the
+ * four coordinates when `padded`), out = np.maximum(out, weight * clip(1 -
+ * distance / reach, 0, 1) ** 2) over the segment's box, as the Python lays
+ * them one after another. Only finite coordinates and finite weights
+ * without a sign bit are taken (else 1, nothing written), so every value is
+ * at least +0 and np.maximum's ties never meet a signed zero. The
+ * projection's clip may keep a -0.0 (t); t * v is then a zero added to a
+ * coordinate, which changes nothing either sign. */
+CVX_EXPORT int cvx_tile_closeness(double *out, int64_t h, int64_t w, const double *segments,
+                                  int64_t count, double pad, int padded, double reach) {
+    int64_t s;
+    if (!out || h < 0 || w < 0 || count < 0 || (count > 0 && !segments)) return 1;
+    if (!(reach > 0.0) || reach > CVX_TILE_COORD_MAX || cvx_tile_coordinate_bad(pad)) return 1;
+    for (s = 0; s < count; ++s) {
+        const double *g = segments + 5 * s;
+        int k;
+        for (k = 0; k < 4; ++k) {
+            if (cvx_tile_coordinate_bad(g[k])) return 1;
+        }
+        if (!(g[4] >= 0.0) || g[4] > 1.0e300 || cvx_tile_sign_set(g[4])) return 1;
+    }
+    for (s = 0; s < count; ++s) {
+        const double *g = segments + 5 * s;
+        const double ay = padded ? g[0] + pad : g[0];
+        const double ax = padded ? g[1] + pad : g[1];
+        const double by = padded ? g[2] + pad : g[2];
+        const double bx = padded ? g[3] + pad : g[3];
+        const double weight = g[4];
+        /* Python's min and max: the first unless the second is beyond it. */
+        const double low_y = by < ay ? by : ay, high_y = by > ay ? by : ay;
+        const double low_x = bx < ax ? bx : ax, high_x = bx > ax ? bx : ax;
+        int64_t top = (int64_t)floor(low_y - reach);
+        int64_t bottom = (int64_t)ceil(high_y + reach) + 1;
+        int64_t left = (int64_t)floor(low_x - reach);
+        int64_t right = (int64_t)ceil(high_x + reach) + 1;
+        double vy, vx, length;
+        int64_t r, c;
+        if (top < 0) top = 0;
+        if (bottom > h) bottom = h;
+        if (left < 0) left = 0;
+        if (right > w) right = w;
+        if (top >= bottom || left >= right) continue;
+        vy = by - ay;
+        vx = bx - ax;
+        length = vy * vy + vx * vx;
+        for (r = top; r < bottom; ++r) {
+            const double yy = (double)r + 0.5;
+            double *row = out + r * w;
+            for (c = left; c < right; ++c) {
+                const double xx = (double)c + 0.5;
+                double t = 0.0, near_y, near_x, distance, keep, value;
+                if (!(length <= 0.0)) {
+                    t = cvx_tile_clip(((yy - ay) * vy + (xx - ax) * vx) / length, 0.0, 1.0);
+                }
+                near_y = yy - (ay + t * vy);
+                near_x = xx - (ax + t * vx);
+                distance = hypot(near_y, near_x);
+                keep = cvx_tile_clip(1.0 - distance / reach, 0.0, 1.0);
+                value = weight * (keep * keep);
+                if (!(row[c] >= value)) row[c] = value;
+            }
+        }
+    }
+    return 0;
+}
+
+/* The libm hypot the corridors take, at `count` pairs, for tile_kernel's
+ * check that it is the one np.hypot calls. */
+CVX_EXPORT int cvx_tile_hypots(const double *y, const double *x, int64_t count, double *out) {
+    int64_t i;
+    if (!y || !x || !out || count < 0) return 1;
+    for (i = 0; i < count; ++i) out[i] = hypot(y[i], x[i]);
+    return 0;
+}
+
+/* --- continent_tiles.WorldCrop.bilinear ------------------------------ */
+
+/* One coordinate's corners and weight on an axis of `size` cells: y0 =
+ * floor(f), t = clip(f - y0, 0, 1), and the far corner wrapped (`wrap`:
+ * np.mod) or clipped with t zeroed where the two corners meet. A
+ * non-finite, huge or -0.0 coordinate is refused (1). */
+static int cvx_tile_axis(double f, int64_t size, int wrap, int64_t *near_index,
+                         int64_t *far_index, double *weight) {
+    int64_t a, b;
+    double t;
+    if (cvx_tile_coordinate_bad(f) || (f == 0.0 && cvx_tile_sign_set(f))) return 1;
+    a = (int64_t)floor(f);
+    t = cvx_tile_clip(f - (double)a, 0.0, 1.0);
+    if (wrap) {
+        b = cvx_floor_mod(a + 1, size);
+        a = cvx_floor_mod(a, size);
+    } else {
+        b = a + 1 < 0 ? 0 : (a + 1 > size - 1 ? size - 1 : a + 1);
+        a = a < 0 ? 0 : (a > size - 1 ? size - 1 : a);
+        if (a == b) t = 0.0;
+    }
+    *near_index = a;
+    *far_index = b;
+    *weight = t;
+    return 0;
+}
+
+static inline double cvx_tile_blend(const double *field, int64_t w, int64_t y0, int64_t y1,
+                                    double ty, int64_t x0, int64_t x1, double tx) {
+    const double top = field[y0 * w + x0] * (1 - tx) + field[y0 * w + x1] * tx;
+    const double bottom = field[y1 * w + x0] * (1 - tx) + field[y1 * w + x1] * tx;
+    return top * (1 - ty) + bottom * ty;
+}
+
+/* `count` points at (fy[i], fx[i]) of the h x w `field`. Rows repeat at the
+ * edges; columns wrap when `full`. */
+CVX_EXPORT int cvx_tile_bilinear(const double *field, int64_t h, int64_t w, const double *fy,
+                                 const double *fx, int64_t count, int full, double *out) {
+    int64_t i;
+    if (!field || !fy || !fx || !out || h <= 0 || w <= 0 || count < 0) return 1;
+    for (i = 0; i < count; ++i) {
+        int64_t y0, y1, x0, x1;
+        double ty, tx;
+        if (cvx_tile_axis(fy[i], h, 0, &y0, &y1, &ty)) return 1;
+        if (cvx_tile_axis(fx[i], w, full, &x0, &x1, &tx)) return 1;
+        out[i] = cvx_tile_blend(field, w, y0, y1, ty, x0, x1, tx);
+    }
+    return 0;
+}
+
+/* The same read when every row holds one coordinate (fy[r]) and every
+ * column one (fx[c]): `rows` x `cols` points, the corners and weights
+ * worked out once a row and once a column, as the NumPy's np.ix_ form. */
+CVX_EXPORT int cvx_tile_bilinear_apart(const double *field, int64_t h, int64_t w,
+                                       const double *fy, int64_t rows, const double *fx,
+                                       int64_t cols, int full, double *out) {
+    int64_t r, c, *x0, *x1;
+    double *tx;
+    if (!field || !fy || !fx || !out || h <= 0 || w <= 0 || rows < 0 || cols < 0) return 1;
+    if (cols == 0 || rows == 0) return 0;
+    x0 = (int64_t *)malloc((size_t)cols * sizeof(int64_t));
+    x1 = (int64_t *)malloc((size_t)cols * sizeof(int64_t));
+    tx = (double *)malloc((size_t)cols * sizeof(double));
+    if (!x0 || !x1 || !tx) {
+        free(x0);
+        free(x1);
+        free(tx);
+        return 1;
+    }
+    for (c = 0; c < cols; ++c) {
+        if (cvx_tile_axis(fx[c], w, full, x0 + c, x1 + c, tx + c)) {
+            free(x0);
+            free(x1);
+            free(tx);
+            return 1;
+        }
+    }
+    for (r = 0; r < rows; ++r) {
+        int64_t y0, y1;
+        double ty;
+        double *row = out + r * cols;
+        if (cvx_tile_axis(fy[r], h, 0, &y0, &y1, &ty)) {
+            free(x0);
+            free(x1);
+            free(tx);
+            return 1;
+        }
+        for (c = 0; c < cols; ++c) {
+            row[c] = cvx_tile_blend(field, w, y0, y1, ty, x0[c], x1[c], tx[c]);
+        }
+    }
+    free(x0);
+    free(x1);
+    free(tx);
+    return 0;
+}
+
+/* --- continent_tiles.coordinate_fbm, one octave ----------------------- */
+
+/* total += (top * (1 - fy) + bottom * fy) * amplitude, where top and
+ * bottom blend the lattice `layer` (lh x lw) at rows a[r], a[r] + 1 and
+ * columns b[c], b[c] + 1 by fx[c]: the octave's bilinear read, the
+ * lattice's normal numbers (a logarithm and a cosine) drawn by NumPy. */
+CVX_EXPORT int cvx_tile_fbm_octave(const double *layer, int64_t lh, int64_t lw,
+                                   const int64_t *a, const double *fy, int64_t rows,
+                                   const int64_t *b, const double *fx, int64_t cols,
+                                   double amplitude, double *total) {
+    int64_t r, c;
+    if (!layer || !a || !fy || !b || !fx || !total || rows < 0 || cols < 0) return 1;
+    for (r = 0; r < rows; ++r) {
+        if (a[r] < 0 || a[r] + 1 >= lh) return 1;
+    }
+    for (c = 0; c < cols; ++c) {
+        if (b[c] < 0 || b[c] + 1 >= lw) return 1;
+    }
+    for (r = 0; r < rows; ++r) {
+        const double *upper = layer + a[r] * lw;
+        const double *lower = upper + lw;
+        const double down = fy[r];
+        double *row = total + r * cols;
+        for (c = 0; c < cols; ++c) {
+            const double across = fx[c];
+            const int64_t k = b[c];
+            const double top = upper[k] * (1 - across) + upper[k + 1] * across;
+            const double bottom = lower[k] * (1 - across) + lower[k + 1] * across;
+            row[c] = row[c] + (top * (1 - down) + bottom * down) * amplitude;
+        }
+    }
+    return 0;
+}
+
+/* --- regional_refinement_geometry.conserve_by_room -------------------- */
+
+/* A correction's value at `count` cells, in three passes with NumPy's
+ * np.exp between them (tile_kernel.RoomCells):
+ *
+ * 1. tt = t + base[owner] (or t itself without `base`); for each cell that
+ *    reads the shrink of _room_after (bounded, not plain, and pressed
+ *    toward its bound: side * tt < 0) its exponent min(side * tt, 0) /
+ *    scale, packed in cell order; `*taken` says how many;
+ * 2. with those exponents' exp, in the same order: moved = room * shrink
+ *    toward the bound, room + side * tt away; out = start + tt (plain) or
+ *    bound + side * moved; and, for each floored cell that reads the
+ *    floor's ease (h = out - floor below `band`, _above_floor), its
+ *    exponent (min(h, band) - band) / band, packed the same way;
+ * 3. with that one's exp: a floored cell's out = floor + (h < band ? band
+ *    * eased : h); value = free ? out : start; each block's mean, the
+ *    values summed in cell order as np.bincount sums them and divided by
+ *    max(cells, 1).
+ *
+ * The NumPy takes both exponentials at every cell and reads each where its
+ * np.where picks it; an exponential of a value is the same wherever it
+ * stands in the plane, so only the cells that read one are given it here.
+ * Every input is finite (the wrapper holds them to that), so np.minimum's
+ * NaN rule never applies, and min(side * tt, 0) is taken only below zero. */
+CVX_EXPORT int cvx_tile_room_exponent(int64_t count, const double *t, const double *base,
+                                      const int64_t *owner, int64_t blocks, const double *side,
+                                      const double *scale, const uint8_t *plain, double *tt,
+                                      double *exponent, int64_t *taken) {
+    int64_t i, m = 0;
+    if (!t || !side || !scale || !plain || !tt || !exponent || !taken || count < 0) return 1;
+    if (base && !owner) return 1;
+    for (i = 0; i < count; ++i) {
+        double shift;
+        if (base) {
+            if (owner[i] < 0 || owner[i] >= blocks) return 1;
+            tt[i] = t[i] + base[owner[i]];
+        } else {
+            tt[i] = t[i];
+        }
+        shift = side[i] * tt[i];
+        if (!plain[i] && shift < 0.0) exponent[m++] = shift / scale[i];
+    }
+    *taken = m;
+    return 0;
+}
+
+CVX_EXPORT int cvx_tile_room_out(int64_t count, const double *tt, const double *side,
+                                 const double *room, const double *shrink, int64_t shrunk,
+                                 const uint8_t *plain, const double *start, const double *bound,
+                                 const uint8_t *floored, const double *floor_at, double band,
+                                 double *out, double *exponent, int64_t *taken) {
+    int64_t i, m = 0, k = 0;
+    if (!tt || !side || !room || !shrink || !plain || !start || !bound || !out || !taken) return 1;
+    if (floored && (!floor_at || !exponent)) return 1;
+    for (i = 0; i < count; ++i) {
+        double value;
+        if (plain[i]) {
+            value = start[i] + tt[i];
+        } else {
+            const double shift = side[i] * tt[i];
+            double moved;
+            if (shift < 0.0) {
+                if (k >= shrunk) return 1;
+                moved = room[i] * shrink[k++];
+            } else {
+                moved = room[i] + shift;
+            }
+            value = bound[i] + side[i] * moved;
+        }
+        out[i] = value;
+        if (floored && floored[i]) {
+            const double height = value - floor_at[i];
+            if (height < band) exponent[m++] = (height - band) / band;
+        }
+    }
+    *taken = m;
+    return k == shrunk ? 0 : 1;
+}
+
+CVX_EXPORT int cvx_tile_room_mean(int64_t count, double *out, const uint8_t *floored,
+                                  const double *floor_at, const double *eased, int64_t easings,
+                                  double band, const uint8_t *free_cell, const double *start,
+                                  const int64_t *owner, int64_t blocks, const double *cells,
+                                  double *mean) {
+    int64_t i, k, m = 0;
+    if (!out || !free_cell || !start || !owner || !cells || !mean || blocks < 0) return 1;
+    if (floored && (!floor_at || !eased)) return 1;
+    for (i = 0; i < count; ++i) {
+        if (owner[i] < 0 || owner[i] > blocks) return 1;
+    }
+    for (k = 0; k <= blocks; ++k) mean[k] = 0.0;
+    for (i = 0; i < count; ++i) {
+        double value = out[i];
+        if (floored && floored[i]) {
+            const double height = value - floor_at[i];
+            if (height < band) {
+                if (m >= easings) return 1;
+                value = floor_at[i] + band * eased[m++];
+            } else {
+                value = floor_at[i] + height;
+            }
+        }
+        value = free_cell[i] ? value : start[i];
+        out[i] = value;
+        mean[owner[i]] += value;
+    }
+    for (k = 0; k < blocks; ++k) {
+        mean[k] = mean[k] / (cells[k] >= 1.0 ? cells[k] : 1.0);
+    }
+    return m == easings ? 0 : 1;
+}
+
+/* --- regional_refinement_hydrology.accumulate's clamped form ----------- */
+
+/* continent_hydrology.accumulate_many for a clamped weight: each of `count`
+ * cells in `order` hands its water to its receiver (none below zero) only
+ * when it holds more than nothing. The plain form is cvx_accumulate. */
+CVX_EXPORT void cvx_tile_accumulate_kept(const int64_t *order, int64_t count,
+                                         const int64_t *receiver, double *accumulation) {
+    int64_t i;
+    for (i = 0; i < count; ++i) {
+        const int64_t cell = order[i], target = receiver[cell];
+        const double value = accumulation[cell];
+        if (target >= 0 && value > 0.0) accumulation[target] += value;
+    }
+}

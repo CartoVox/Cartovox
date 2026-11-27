@@ -304,6 +304,12 @@ def prune_stubs(rivers: np.ndarray, receiver: np.ndarray, drainage: np.ndarray,
 def accumulate(weight: np.ndarray, receiver: np.ndarray, order: np.ndarray,
                land: np.ndarray) -> np.ndarray:
     """Pass every cell's water to its receiver, upstream cells first."""
+    from . import tile_kernel
+    # The compiled sweep (world/tile_kernel.py) is the loop below, cell for
+    # cell; without the library the loop runs.
+    swept = tile_kernel.accumulate(weight, receiver, order)
+    if swept is not None:
+        return np.where(land, swept.reshape(land.shape), 0.0)
     total = np.asarray(weight, dtype=float).ravel().tolist()
     target = receiver.ravel().tolist()
     for index in order[::-1].tolist():
@@ -620,10 +626,16 @@ def corridor_depth(shape, segments, factor: int, detail_amplitude: np.ndarray,
     reach = max(1.0, CORRIDOR_HALF_WIDTH_CELLS * factor)
     padding = int(math.ceil(factor * 0.4)) + 1
     grown = (shape[0] + 2 * padding, shape[1] + 2 * padding)
-    closeness = np.zeros(grown)
-    for (ay, ax), (by, bx), weight in segments:
-        _segment_closeness(grown, (ay + padding, ax + padding),
-                           (by + padding, bx + padding), reach, weight, closeness)
+    from . import tile_kernel
+    # The compiled corridors (world/tile_kernel.py) lay the links below one
+    # after another, cell for cell; without the library the loop runs.
+    segments = list(segments)
+    closeness = tile_kernel.closeness(grown, segments, reach, padding) if segments else None
+    if closeness is None:
+        closeness = np.zeros(grown)
+        for (ay, ax), (by, bx), weight in segments:
+            _segment_closeness(grown, (ay + padding, ax + padding),
+                               (by + padding, bx + padding), reach, weight, closeness)
     start = max(2, int(round(max(shape) / max(factor, 1))))
     warp = CORRIDOR_WARP_CELLS * factor
     spread = np.ones(shape[0]) if spread is None else spread
@@ -636,9 +648,12 @@ def corridor_depth(shape, segments, factor: int, detail_amplitude: np.ndarray,
     cols = np.clip(np.round(cols).astype(int), 0, grown[1] - 1)
     closeness = closeness[rows, cols]
     if fixed:
-        laid = np.zeros(shape)
-        for a, b, weight in fixed:
-            _segment_closeness(shape, a, b, reach, weight, laid)
+        fixed = list(fixed)
+        laid = tile_kernel.closeness(shape, fixed, reach)
+        if laid is None:
+            laid = np.zeros(shape)
+            for a, b, weight in fixed:
+                _segment_closeness(shape, a, b, reach, weight, laid)
         closeness = np.maximum(closeness, laid)
     return closeness * (CORRIDOR_DEPTH_DETAIL * detail_amplitude + CORRIDOR_DEPTH_FLOOR_M)
 

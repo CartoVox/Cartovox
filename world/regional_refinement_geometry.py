@@ -496,12 +496,24 @@ def conserve_by_room(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np
         return np.bincount(c["block"], weights=values, minlength=count + 1)[:count] \
             / np.maximum(cells, 1.0)
 
+    # The compiled passes (world/tile_kernel.py) are ``mean(value(t))``
+    # cell for cell, NumPy's own exponentials between them; without the
+    # library, or for cells they refuse, NumPy computes it.
+    from . import tile_kernel
+    compiled = tile_kernel.RoomCells.take(every, count, cells, FLOOR_BAND_M)
+
+    def mean_value(t, c=every, rooms=compiled, base=None):
+        held = None if rooms is None else rooms.mean(t, base)
+        if held is not None:
+            return held
+        return mean(value(t if base is None else t + base[c["block"]], c), c)
+
     # The smooth passes spread each block's residual as ``conserve`` does;
     # a block whose cells are pressed toward their bounds moves less than
     # its residual and is finished by the exact step.
     t = np.zeros(start.size)
     for _ in range(int(iterations)):
-        residual = np.where(present, goal - mean(value(t)), 0.0)
+        residual = np.where(present, goal - mean_value(t), 0.0)
         step = np.asarray(spread(residual), dtype=float).ravel()
         if taper is not None:
             step = step * np.asarray(taper, dtype=float).ravel()
@@ -525,9 +537,10 @@ def conserve_by_room(z: np.ndarray, block: np.ndarray, goal: np.ndarray, low: np
                           + 60.0 * widest[:count] + 1.0, 1e12)
         lower, upper = -span, span
         owner = some["block"]
+        rooms = tile_kernel.RoomCells.take(some, count, cells, FLOOR_BAND_M)
         for _ in range(60):
             middle = 0.5 * (lower + upper)
-            short = mean(value(t_at + middle[owner], some), some) < goal
+            short = mean_value(t_at, some, rooms, middle) < goal
             lower = np.where(short, middle, lower)
             upper = np.where(short, upper, middle)
         result[at] = value(t_at + (0.5 * (lower + upper))[owner], some)

@@ -388,6 +388,94 @@ s. A Quick build with a Draft world plate saves every field, file and
 archive member byte for byte as main does (1,660 entries; only timings,
 paths and the caches' code stamps differ).
 
+## Continent and region tiles (CartoVox 1.0.2)
+
+A family of its own, `cvx_tile_version` (`world/tile_kernel.py`,
+`ATLAS_TILE_KERNEL=0` forces NumPy and Python), for the tile builders of
+continents, regions and disc worlds (world/continent_terrain.py
+`tile_ground`, world/region_steps.py `run_nested_tile`). The globe's own
+build is already compiled wherever it is heavy: a Sketch build's simulation
+phases take 3.9 s of its 11.4 s, and its erosion and water routing (the
+`hydrology` phase) 0.6 s, already in the flood family. A region's tiles were
+not. One worker building a Sketch world's 300 km region (two simulated tiles
+and sixteen procedural ones) spent 28% of its time keeping every parent
+cell's mean by room, 16% laying river corridors, 9% in the crop's bilinear
+reads, 8% in the plane's noise and 5% in the water's upstream sweeps:
+
+- `cvx_tile_room_exponent`, `cvx_tile_room_out` and `cvx_tile_room_mean`:
+  `regional_refinement_geometry.conserve_by_room`'s `mean(value(t))`, which
+  its six smooth passes and sixty bisection steps take over every cell of
+  the tile. The two exponentials of the room's ease (`_room_after`,
+  `_above_floor`) stay NumPy's: the wrapper calls `np.exp` between the
+  passes, into fresh planes as the reference does, so no libm stands in for
+  it. Each block's values are summed in cell order, as `np.bincount` sums
+  them.
+- `cvx_tile_closeness`: `regional_refinement_hydrology._segment_closeness`
+  for every link of every course in turn. Its distance is libm's `hypot`,
+  which is what `np.hypot` calls; `tile_kernel.hypot_agrees` compares the
+  library's `cvx_tile_hypots` with `np.hypot` once a process and leaves the
+  corridors to NumPy if they ever differ. (CPython's `math.hypot` is its own
+  algorithm and is not the same function.)
+- `cvx_tile_bilinear` and `cvx_tile_bilinear_apart`:
+  `continent_tiles.WorldCrop.bilinear`, point by point or a row and a column
+  at a time.
+- `cvx_tile_fbm_octave`: one octave of `continent_tiles.coordinate_fbm`'s
+  blend; the lattice's normal numbers (a logarithm and a cosine) stay
+  NumPy's.
+- `cvx_tile_accumulate_kept`: `continent_hydrology.accumulate_many`'s
+  clamped sweep; its plain sweep and `regional_refinement_hydrology.accumulate`
+  take the flood family's `cvx_accumulate`.
+
+Signed zeros are where NumPy is least settled (NumPy 2.5's `np.clip` keeps a
+`-0.0` against a `+0.0` bound, and `np.maximum` and `np.minimum` order the
+two zeros on arm64), so each routine either cannot meet one or refuses it:
+a corridor's weights must be finite without a sign bit, a crop read's
+coordinates may not be `-0.0`, and the room's `min(side * t, 0)` only feeds
+an exponential, where either zero is 1. Non-finite inputs and coordinate
+types the Python would compute in other than double arithmetic (a float32
+course point) are refused too, and the reference runs.
+
+Measured on the M5 Pro (18 cores), seed 822666382's Sketch world, each run
+a fresh process, main (996e32233) against this source:
+
+| | main | compiled |
+|---|---:|---:|
+| 300 km region at Standard, one worker (2 simulated + 16 procedural tiles) | 58.4 s | **32.9 s** |
+| of which the tiles' ground (`tile_ground`) | 35.9 s | 14.3 s |
+| means by room (`conserve_by_room`) | 16.6 s | 6.7 s |
+| river corridors (`corridor_depth`) | 9.3 s | 0.7 s |
+| crop reads (`WorldCrop.bilinear`) | 5.3 s | 0.2 s |
+| plane noise (`coordinate_fbm`) | 4.9 s | 1.8 s |
+| upstream sweeps (`accumulate`, `accumulate_many`) | 2.8 s | 0.06 s |
+| Continent 1 at Standard (6 tiles on 6 workers), whole job | 21.1 s | **15.5 s** |
+| of which the tiles' ground, geology and climate | 8.4 s | 4.7 s |
+
+Every one of the region's 2,255 saved tile arrays is byte-identical between
+main, the compiled path and `ATLAS_TILE_KERNEL=0` (60.99 s, main's time),
+and the continent's 689 between main and the compiled path; the build
+records differ only in their timings. A Sketch and a Quick globe build
+(17.5 and 32.7 s on main) do not reach these loops and take the same time;
+every saved array and decoded map of both is unchanged (343 of 357 and 340
+of 354 fingerprints; the rest are the stage caches' code stamps, which hash
+the source). What is left of a procedural tile is spread thin: the carried
+rivers' own streams and hollows (`region_steps.carry_water`), the channel
+wander's cosines and the plane's lattice draws.
+
+The moisture kernel already carries every transport solve: the globe's
+seasons (a disc world's hidden globe among them) and a local rebuild's
+climate window (world/climate_window.py). A continent or region tile reads
+the world's moisture and moves it about inside each world cell
+(world/continent_climate.py) without solving transport again, and a flat
+sheet's climate (world/flat_climate.py) is an implicit BiCGSTAB solve of
+its own, not this transport.
+
+Tiles are built one to a worker process on every core, so these run on the
+calling thread. `tests/test_tile_kernel.py` holds each to NumPy on random
+inputs, edges and the refusals, and `tile_kernel.self_check` is part of the
+library's self-check, so a build bundles only a library whose tiles match.
+A library from older source lacks `cvx_tile_version` and fails the
+self-check: the Windows DLL must be built again.
+
 ## Build
 
 `desktop/build/build.py` compiles it for the build host before freezing, into
@@ -436,7 +524,7 @@ link /nologo /DLL /OUT:cartovox_transport.dll /IMPLIB:%TEMP%\cartovox_transport.
 ```
 
 then check it from the checkout root with
-`python -m pytest -q tests/test_moisture_transport_kernel.py tests/test_ground_kernel.py tests/test_plate_kernel.py` and
+`python -m pytest -q tests/test_moisture_transport_kernel.py tests/test_ground_kernel.py tests/test_plate_kernel.py tests/test_tile_kernel.py` and
 `python -c "from world.transport_kernel import self_check; print(self_check())"`,
 which must print `'ok': True, ... 'threads': 4`. The threads are Win32 threads
 from `kernel32`, which every DLL links, so no extra library or flag is needed.
