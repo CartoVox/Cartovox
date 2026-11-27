@@ -152,3 +152,32 @@ def test_a_question_asked_from_a_dialog_is_drawn_above_it_and_answered_from_the_
     assert page.evaluate('window.__answer.then(value => value)') is False
     expect(dialog).to_be_visible()
     expect(opener).to_be_focused()
+
+
+def test_enter_on_the_map_cursor_clicks_the_map_there(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    trigger = page.locator('#map-tools-menu > summary')
+    trigger.focus()
+    page.keyboard.press('Enter')
+    page.locator('#btn-atlas-rectangle').focus()
+    page.keyboard.press('Enter')
+    expect(trigger).to_be_focused()
+    rectangle = page.locator('#btn-atlas-rectangle')
+    expect(rectangle).to_have_attribute('aria-pressed', 'true')
+    # Reach the map cursor from the map, as test_keyboard_map_flow does.
+    page.locator('#map-viewport').focus()
+    summary = page.locator('#keyboard-map-control > summary')
+    page.keyboard.press('Tab')
+    expect(summary).to_be_focused()
+    page.keyboard.press('Enter')
+    page.locator('#keyboard-map-start').focus()
+    page.keyboard.press('Enter')
+    surface = page.locator('#keyboard-map-surface')
+    expect(surface).to_be_focused()
+    expect(page.locator('#keyboard-map-reading')).to_contain_text('Elevation:', timeout=15000)
+    # The first corner, chosen with Enter; the frame then asks for the other.
+    page.keyboard.press('Enter')
+    expect(rectangle).to_have_text('Choose opposite atlas corner')
+    expect(surface).to_be_focused()
+    page.keyboard.press('Escape')

@@ -195,6 +195,34 @@
       }
     }
 
+    /* Enter (or Space) at the cursor is a click on the map there, so what
+       waits for a click on the map -- an atlas frame's corners, a
+       measurement's points, a hotspot, the Cataclysm Lab's place, the cell
+       inspector -- can be done from the keyboard. Whatever the pointer
+       would have hit at that spot is clicked. */
+    function press(event) {
+      if ((event.key !== 'Enter' && event.key !== ' ') || event.altKey || event.ctrlKey
+          || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      const maps = start();
+      const at = point && position(maps, point);
+      const box = viewport.getBoundingClientRect();
+      if (!at || at.x < box.left || at.x > box.right || at.y < box.top || at.y > box.bottom) {
+        reader.textContent = t('Move the map cursor onto the map first.');
+        return;
+      }
+      const hit = document.elementFromPoint(at.x, at.y);
+      const target = hit && !control.contains(hit) && viewport.contains(hit)
+        ? hit : document.getElementById('active-map-img');
+      if (!target) return;
+      const View = document.defaultView?.MouseEvent || root.MouseEvent;
+      target.dispatchEvent(new View('click', {
+        bubbles: true, cancelable: true, view: document.defaultView, clientX: at.x, clientY: at.y,
+      }));
+      // The cursor keeps the keyboard, whatever the click opened.
+      if (document.activeElement === document.body) surface.focus({ preventScroll: true });
+    }
+
     function hide() {
       delete control.dataset.keyboardRevealed;
       control.open = false;
@@ -223,6 +251,7 @@
     listen(button, 'click', () => surface.focus({preventScroll: true}));
     listen(surface, 'focus', () => { start(); repaint(); });
     listen(surface, 'keydown', step);
+    listen(surface, 'keydown', press);
     listen(document.getElementById('keyboard-map-previous'), 'click', () => { void jump(-1); });
     listen(document.getElementById('keyboard-map-next'), 'click', () => { void jump(1); });
     listen(control, 'toggle', () => {
