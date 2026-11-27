@@ -951,6 +951,13 @@ def atlas_page(
             # Each inspected cell disposes the last one's rock editor, which
             # cancels its rock catalogue read (rock-editor.js AbortController).
             return
+        if (request_.method == "GET" and "/omni-search?" in request_.url
+                and "ERR_ABORTED" in detail):
+            # The command palette searches the open world as the author
+            # types and cancels the search still on its way at each new
+            # letter and when the palette closes (atlas-command.js askWorld),
+            # so choosing a row before the answer comes cancels it.
+            return
         if request_.method == "GET" and "ERR_ABORTED" in detail:
             path = urlsplit(request_.url).path
             # The Create summary replaces its land-shape thumbnail with the
