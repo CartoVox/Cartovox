@@ -217,7 +217,7 @@
     const coverStatus = doc.getElementById('cover-builder-status');
 
     let specCache = null;
-    // Your fonts can change while the builder is open (its Manage your fonts…).
+    // Your fonts can change while the builder is open (its Manage your fonts).
     let fontsStale = false;
     doc.defaultView?.addEventListener?.('atlas:fonts-changed', () => {
       fontsStale = true;

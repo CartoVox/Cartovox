@@ -91,7 +91,7 @@
           <p class="side-note" data-i18n="Renamed places your chapters still call by the old name.">Renamed places your chapters still call by the old name.</p>
           ${openReview ? `<p class="impact-review-actions">
             <button type="button" class="btn btn-ghost btn-sm" data-impact-review="names">${escapeHtml(t('Review and change across all chapters…'))}</button>
-            <button type="button" class="btn btn-ghost btn-sm" data-impact-review="maps">${escapeHtml(t('Refresh embedded maps…'))}</button></p>` : ''}
+            <button type="button" class="btn btn-ghost btn-sm" data-impact-review="maps">${escapeHtml(t('Refresh embedded maps'))}</button></p>` : ''}
           ${review.error ? `<p class="side-note" data-keep-note>${escapeHtml(review.error)}</p>` : ''}
           ${rows.length ? rows.map((row, index) => `
             <article class="impact-row">
