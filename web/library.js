@@ -778,8 +778,9 @@
               <img src="help/world.webp" alt="" width="720" height="270" loading="lazy" decoding="async">
             </picture>
             <div class="library-example-copy">
-              <p>${escapeHtml(t('No worlds yet.'))}</p>
-              <button type="button" class="btn btn-ghost btn-sm"
+              <p class="library-example-title">${escapeHtml(t('No worlds yet.'))}</p>
+              <p class="library-example-lede">${escapeHtml(t('A finished world to look around'))}</p>
+              <button type="button" class="btn btn-primary"
                       data-example-world-action data-i18n="Build the example world">Build the example world</button>
               <p class="side-note" data-example-world-note aria-live="polite"></p>
             </div>
