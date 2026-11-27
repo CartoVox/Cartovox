@@ -202,3 +202,85 @@ def test_the_export_routes_answer_the_plan_and_the_file(tmp_path):
     assert response.download_name.endswith("_schematic_map.pdf")
     refused = get_schematic_map("w", str(world), {"network": ["nothing"]}, {})
     assert refused.status == 400
+
+
+def _save_city_with_arterials(world_dir: Path, place_id: str = "C1", name: str = "Aldmoor") -> Path:
+    folder = world_dir / "cities" / place_id
+    folder.mkdir(parents=True, exist_ok=True)
+    header = {
+        "format": "cartovox-city",
+        "version": 1,
+        "id": place_id,
+        "name": name,
+        "seed": 7,
+        "engine": {"id": "cartovox-city", "version": "1.0.0"},
+        "population": {"target": 12000, "placed": 12000},
+        "frame": {"units": "m", "axes": "x-east-y-south", "extent": [-400, -400, 800, 800], "site": None},
+        "terrain": {"cell_m": 10.0, "origin": [-400, -400], "cols": 80, "rows": 80,
+                    "height": "terrain/height.i16.gz", "water": "terrain/water.json"},
+        "intent": {},
+        "revision": 1,
+        "plan": {
+            "districts": [],
+            "gates": [
+                {"id": "gate:north", "point": [0, -240]},
+                {"id": "gate:east", "point": [260, 0]},
+                {"id": "gate:south", "point": [0, 240]},
+                {"id": "gate:west", "point": [-250, 0]},
+            ],
+            "squares": [{"id": "square-1", "point": [0, 0]}],
+            "bridges": [{"id": "arterials:bridge:0", "a": [120, 0], "b": [180, 0]}],
+            "arterials": {
+                "nodes": [{"id": "core", "point": [0, 0], "kind": "centre"}],
+                "edges": [
+                    {"id": "e1", "kind": "radial", "class": "royal", "points": [[0, 0], [0, -240]]},
+                    {"id": "e2", "kind": "radial", "class": "royal", "points": [[0, 0], [120, 0]]},
+                    {"id": "e3", "kind": "bridge", "class": "royal", "points": [[120, 0], [180, 0]]},
+                    {"id": "e4", "kind": "radial", "class": "royal", "points": [[180, 0], [260, 0]]},
+                    {"id": "e5", "kind": "radial", "class": "royal", "points": [[0, 0], [0, 240]]},
+                    {"id": "e6", "kind": "radial", "class": "royal", "points": [[0, 0], [-250, 0]]},
+                    {"id": "e7", "kind": "ring", "class": "main", "points": [[0, -240], [120, -120], [260, 0]]},
+                    {"id": "e8", "kind": "ring", "class": "main", "points": [[260, 0], [120, 120], [0, 240]]},
+                    {"id": "e9", "kind": "ring", "class": "main", "points": [[0, 240], [-120, 120], [-250, 0]]},
+                ],
+            },
+        },
+        "districts": [],
+    }
+    (folder / "city.json").write_text(json.dumps(header), encoding="utf-8")
+    (folder / "names.json").write_text(json.dumps({
+        "names": {
+            "gate:north": "Northgate",
+            "gate:east": "Harbour Gate",
+            "gate:south": "Rivergate",
+            "gate:west": "Old West Gate",
+            "square-1": "Market Cross",
+            "arterials:bridge:0": "Stone Bridge",
+        }
+    }), encoding="utf-8")
+    return folder
+
+
+def test_city_arterial_streets_render_as_octilinear_svg_and_pdf(tmp_path):
+    world = _world(tmp_path / "w")
+    _save_city_with_arterials(world, "C1", "Aldmoor")
+
+    cities = sm.city_scopes(str(world))
+    assert cities == [{"id": "city:C1", "place_id": "C1", "name": "Aldmoor", "streets": 9}]
+
+    city_plan = sm.plan(str(world), scope="city:C1", stations="all")
+    assert city_plan["lines"] >= 6
+    assert city_plan["stations"] >= 5
+    assert city_plan["cities"] == cities
+
+    svg_res = sm.export_schematic_map(str(world), scope="city:C1", fmt="svg", stations="all", pace="foot")
+    svg = Path(svg_res["path"]).read_text(encoding="utf-8")
+    assert svg_res["content_type"] == "image/svg+xml"
+    segments = _segments(svg, "layer-lines")
+    assert segments and all(_octilinear(a, b) for a, b in segments)
+    for label in ("Aldmoor", "Arterial streets", "Market Cross", "Northgate"):
+        assert label in svg
+
+    pdf_res = sm.export_schematic_map(str(world), network="city_streets", fmt="pdf", stations="hubs", pace="foot")
+    payload = Path(pdf_res["path"]).read_bytes()
+    assert payload.startswith(b"%PDF") and b"/Font" in payload

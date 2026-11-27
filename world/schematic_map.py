@@ -42,10 +42,11 @@ from .windows_safe import replace_file
 
 FORMATS = ("svg", "pdf")
 #: Which network the sheet draws.
-NETWORKS = ("all", "roads", "railways", "sea_lanes", "trade", "ley")
+NETWORKS = ("all", "roads", "railways", "sea_lanes", "trade", "ley", "city_streets")
 NETWORK_LABELS = {"all": "Roads, railways and sea lanes", "roads": "Roads",
                   "railways": "Railways", "sea_lanes": "Sea lanes",
-                  "trade": "Trade routes", "ley": "Ley lines"}
+                  "trade": "Trade routes", "ley": "Ley lines",
+                  "city_streets": "City arterial streets"}
 #: Every station, or only the interchanges and the ends of lines (a run of
 #: stations between two is folded into one line with their count).
 STATIONS = ("all", "hubs")
@@ -62,8 +63,12 @@ RAIL_COLOURS = {"mainline": "#dc241f", "branch": "#9b0056"}
 SEA_COLOUR = "#0098d4"
 LEY_COLOUR = "#7c3aed"
 TRADE_COLOURS = {"road": "#b36305", "railway": "#dc241f", "sea_lane": "#0098d4"}
+CITY_STREET_COLOURS = {"city_high": "#dc241f", "city_avenue": "#00782a",
+                       "city_bridge": "#0098d4", "city_street": "#e1a100"}
+CITY_STREET_LABELS = {"city_high": "High street", "city_avenue": "Avenue / ring road",
+                      "city_bridge": "Bridge", "city_street": "Connector street"}
 #: Drawing order and key order of the kinds of line.
-KIND_ORDER = {"railway": 0, "road": 1, "sea_lane": 2, "ley": 3}
+KIND_ORDER = {"street": 0, "railway": 0, "road": 1, "sea_lane": 2, "ley": 3}
 
 #: The lattice: the median line is this many lattice steps long before
 #: straightening, and no line is shorter than MIN_STEPS.
@@ -93,7 +98,11 @@ def _clean(options: Mapping[str, Any]) -> Dict[str, str]:
             raise ValueError(f"Unknown schematic map {name}: {value}")
         return value
     scope = str(options.get("scope") or "world").strip()
-    if scope != "world" and not (scope.startswith("L") and scope[1:].isdigit()):
+    if scope.startswith("city:"):
+        from .city_document import PLACE_ID
+        if not PLACE_ID.fullmatch(scope[5:]):
+            raise ValueError(f"Unknown schematic map area: {scope}")
+    elif scope != "world" and not (scope.startswith("L") and scope[1:].isdigit()):
         raise ValueError(f"Unknown schematic map area: {scope}")
     return {"fmt": pick("fmt", FORMATS, "svg"), "network": pick("network", NETWORKS, "all"),
             "stations": pick("stations", STATIONS, "hubs"), "pace": pick("pace", PACES, "horse"),
@@ -280,14 +289,245 @@ def _ley_network(world: _World) -> Tuple[Dict[str, Dict[str, Any]], List[Dict[st
     return stations, lines
 
 
+def city_scopes(world_dir: str) -> List[Dict[str, Any]]:
+    """Saved world cities that carry an arterial street graph."""
+    from . import city_document as documents
+    rows: List[Dict[str, Any]] = []
+    root = documents.world_root(world_dir)
+    if not root.is_dir() or root.is_symlink():
+        return rows
+    for entry in sorted(root.iterdir()):
+        if not entry.is_dir() or entry.is_symlink() or not documents.PLACE_ID.fullmatch(entry.name):
+            continue
+        try:
+            header = documents.read_header(entry)
+        except (OSError, ValueError):
+            continue
+        edges = ((header.get("plan") or {}).get("arterials") or {}).get("edges") or []
+        valid = [e for e in edges if isinstance(e, Mapping)
+                 and isinstance(e.get("points"), list) and len(e["points"]) >= 2]
+        if not valid:
+            continue
+        rows.append({
+            "id": f"city:{entry.name}",
+            "place_id": entry.name,
+            "name": str(header.get("name") or entry.name),
+            "streets": len(valid),
+        })
+    rows.sort(key=lambda item: (-item["streets"], item["name"].lower(), item["id"]))
+    return rows
+
+
+def _city_arterial_network(world_dir: str, place_id: str, *, stations: str = "hubs",
+                           pace: str = "foot") -> Dict[str, Any]:
+    """Build a schematic station-and-line network from a saved world city's arterial street graph."""
+    from . import city_document as documents
+    from . import city_world
+    folder = city_world.city_folder(world_dir, place_id)
+    if folder is None or not (folder / "city.json").is_file():
+        raise FileNotFoundError("That saved city was not found in this world")
+    header = documents.read_header(folder)
+    names_map = city_world._names(folder)
+    plan_data = header.get("plan") or {}
+    arterials = plan_data.get("arterials") or {}
+    raw_edges = [e for e in (arterials.get("edges") or [])
+                 if isinstance(e, Mapping) and isinstance(e.get("points"), list) and len(e["points"]) >= 2]
+    non_outline = [e for e in raw_edges if e.get("kind") != "outline"]
+    chosen_edges = non_outline if non_outline else raw_edges
+
+    city_name = str(header.get("name") or place_id).strip()
+    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    config = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
+    world_name = str((summary.get("names") or {}).get("world") or config.get("world_name") or "").strip()
+
+    if not chosen_edges:
+        return {"stations": {}, "lines": [], "network": "city_streets", "scope": f"city:{place_id}",
+                "scope_name": city_name, "world_name": world_name, "city_name": city_name,
+                "pace": pace, "plane": True}
+
+    # Collect named reference points (gates, squares, bridges, arterial nodes, districts).
+    landmarks: List[Tuple[float, float, str, bool, bool]] = []
+    for index, gate in enumerate(plan_data.get("gates") or []):
+        if not isinstance(gate, Mapping):
+            continue
+        pt = gate.get("point") or gate.get("pos")
+        if isinstance(pt, (list, tuple)) and len(pt) >= 2:
+            gid = str(gate.get("id") or "")
+            gname = names_map.get(gid) or str(gate.get("name") or f"Gate {index + 1}")
+            landmarks.append((float(pt[0]), float(pt[1]), gname, True, False))
+    for index, sq in enumerate(plan_data.get("squares") or []):
+        if not isinstance(sq, Mapping):
+            continue
+        pt = sq.get("point") or sq.get("centre") or sq.get("center")
+        if not (isinstance(pt, (list, tuple)) and len(pt) >= 2):
+            poly = sq.get("polygon") or sq.get("ring")
+            if isinstance(poly, list) and poly:
+                pt = [sum(float(p[0]) for p in poly) / len(poly),
+                      sum(float(p[1]) for p in poly) / len(poly)]
+        if isinstance(pt, (list, tuple)) and len(pt) >= 2:
+            sid = str(sq.get("id") or "")
+            sname = names_map.get(sid) or str(sq.get("name") or f"Square {index + 1}")
+            landmarks.append((float(pt[0]), float(pt[1]), sname, True, index == 0))
+    for index, bridge in enumerate(plan_data.get("bridges") or []):
+        if not isinstance(bridge, Mapping):
+            continue
+        a, b = bridge.get("a"), bridge.get("b")
+        if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)) and len(a) >= 2 and len(b) >= 2:
+            bid = str(bridge.get("id") or "")
+            bname = names_map.get(bid) or str(bridge.get("name") or f"Bridge {index + 1}")
+            landmarks.append(((float(a[0]) + float(b[0])) / 2.0, (float(a[1]) + float(b[1])) / 2.0,
+                              bname, True, False))
+    for node in arterials.get("nodes") or []:
+        if not isinstance(node, Mapping):
+            continue
+        pt = node.get("point")
+        if isinstance(pt, (list, tuple)) and len(pt) >= 2:
+            nid = str(node.get("id") or "")
+            kind = str(node.get("kind") or "")
+            nname = names_map.get(nid) or str(node.get("name") or "")
+            if not nname and kind in ("centre", "center", "hub", "core"):
+                nname = "City Centre"
+            elif not nname and kind == "gate":
+                nname = "Gate"
+            if nname:
+                landmarks.append((float(pt[0]), float(pt[1]), nname, True, kind in ("centre", "center", "core")))
+
+    # District centroids as fallback names for unnamed junctions.
+    district_centres: List[Tuple[float, float, str]] = []
+    for district in plan_data.get("districts") or []:
+        if not city_world.is_quarter(district):
+            continue
+        did = str(district.get("id") or "")
+        dname = names_map.get(did) or str(district.get("name") or "").strip()
+        if not dname:
+            continue
+        poly = district.get("boundary")
+        if isinstance(poly, list) and poly:
+            cx = sum(float(p[0]) for p in poly) / len(poly)
+            cy = sum(float(p[1]) for p in poly) / len(poly)
+            district_centres.append((cx, cy, dname))
+        else:
+            box = district.get("bbox")
+            if isinstance(box, list) and len(box) == 4:
+                district_centres.append(((float(box[0]) + float(box[2])) / 2.0,
+                                         (float(box[1]) + float(box[3])) / 2.0, dname))
+
+    # Cluster endpoints into schematic stations (within 15 m).
+    cluster_tol = 15.0
+    clusters: List[Dict[str, Any]] = []
+
+    def snap_node(x: float, y: float) -> str:
+        for item in clusters:
+            if math.hypot(item["x"] - x, item["y"] - y) <= cluster_tol:
+                return item["id"]
+        role = f"n{len(clusters) + 1}"
+        # Match nearest landmark within 35 m.
+        best_lm = None
+        for lx, ly, lname, lmajor, lcap in landmarks:
+            dist = math.hypot(lx - x, ly - y)
+            if dist <= 35.0 and (best_lm is None or dist < best_lm[0]):
+                best_lm = (dist, lname, lmajor, lcap)
+        if best_lm is not None:
+            _, label, major, capital = best_lm
+        else:
+            label, major, capital = "", False, False
+        clusters.append({"id": role, "x": x, "y": y, "name": label, "major": major, "capital": capital})
+        return role
+
+    lines: List[Dict[str, Any]] = []
+    for index, edge in enumerate(chosen_edges):
+        pts = [[float(p[0]), float(p[1])] for p in edge["points"]
+               if isinstance(p, (list, tuple)) and len(p) >= 2]
+        if len(pts) < 2:
+            continue
+        a_id = snap_node(pts[0][0], pts[0][1])
+        b_id = snap_node(pts[-1][0], pts[-1][1])
+        if a_id == b_id:
+            continue
+        length_m = sum(math.hypot(p1[0] - p0[0], p1[1] - p0[1]) for p0, p1 in zip(pts, pts[1:]))
+        km = max(0.01, length_m / 1000.0)
+        ekind = str(edge.get("kind") or "")
+        ecls = str(edge.get("class") or "")
+        if ekind == "bridge" or edge.get("bridge"):
+            scls = "city_bridge"
+        elif ecls in ("royal", "high") or ekind == "radial":
+            scls = "city_high"
+        elif ecls in ("main", "avenue") or ekind == "ring":
+            scls = "city_avenue"
+        else:
+            scls = "city_street"
+        eid = str(edge.get("id") or f"street_{index + 1}")
+        lines.append({
+            "id": f"street_{index + 1}",
+            "kind": "street",
+            "class": scls,
+            "pace_class": "trunk",
+            "a": a_id,
+            "b": b_id,
+            "km": km,
+            "days": _travel_days("road", "trunk", km, pace),
+            "via": 0,
+            "name": names_map.get(eid) or None,
+        })
+
+    # Name any remaining unnamed stations deterministically (nearest district or Junction N).
+    used_names: Dict[str, int] = {}
+    places: Dict[str, Dict[str, Any]] = {}
+    for item in clusters:
+        label = item["name"]
+        if not label and district_centres:
+            near = min(district_centres, key=lambda d: math.hypot(d[0] - item["x"], d[1] - item["y"]))
+            if math.hypot(near[0] - item["x"], near[1] - item["y"]) <= 350.0:
+                label = near[2]
+        if not label:
+            label = f"Junction {item['id'][1:]}"
+        count = used_names.get(label, 0) + 1
+        used_names[label] = count
+        if count > 1:
+            label = f"{label} {count}"
+        places[item["id"]] = {
+            "id": item["id"],
+            "name": label,
+            "cell": (item["y"], item["x"]),
+            "lat": 0.0,
+            "lon": 0.0,
+            "major": bool(item["major"]),
+            "capital": bool(item["capital"]),
+        }
+
+    # Ensure at least one station is marked capital (the highest-degree central hub).
+    if places and not any(p["capital"] for p in places.values()):
+        cx = sum(p["cell"][1] for p in places.values()) / len(places)
+        cy = sum(p["cell"][0] for p in places.values()) / len(places)
+        central = min(places.values(), key=lambda p: math.hypot(p["cell"][1] - cx, p["cell"][0] - cy))
+        central["capital"] = True
+        central["major"] = True
+
+    lines = _merge_parallel(lines)
+    if stations == "hubs":
+        places, lines = _fold_runs(places, lines)
+    _mark_hubs(places, lines)
+    return {"stations": places, "lines": lines, "network": "city_streets", "scope": f"city:{place_id}",
+            "scope_name": city_name, "world_name": world_name, "city_name": city_name,
+            "pace": pace, "plane": True}
+
+
 def build_network(world_dir: str, *, network: str = "all", scope: str = "world",
                   stations: str = "hubs", pace: str = "horse", world: Optional[_World] = None
                   ) -> Dict[str, Any]:
     """The stations and lines the sheet draws, before any layout.
 
     Each line: ``a``, ``b`` (station ids), ``kind`` (road, railway,
-    sea_lane, ley), ``class`` (its colour's key), ``km``, ``days`` and
+    sea_lane, ley, street), ``class`` (its colour's key), ``km``, ``days`` and
     ``via`` (the stations folded into it when only hubs are kept)."""
+    if scope.startswith("city:"):
+        return _city_arterial_network(world_dir, scope[5:], stations=stations, pace=pace)
+    if network == "city_streets":
+        saved_cities = city_scopes(world_dir)
+        if not saved_cities:
+            return {"stations": {}, "lines": [], "network": "city_streets", "scope": "world",
+                    "scope_name": "", "world_name": "", "pace": pace, "plane": True}
+        return _city_arterial_network(world_dir, saved_cities[0]["place_id"], stations=stations, pace=pace)
     world = world or _World(world_dir)
     if network == "ley":
         places, lines = _ley_network(world)
@@ -691,9 +931,11 @@ def _offset(points: np.ndarray, by: float) -> np.ndarray:
     return np.asarray(out)
 
 
-def _days_text(days: Optional[float]) -> str:
+def _days_text(days: Optional[float], *, street: bool = False) -> str:
     if days is None:
         return ""
+    if street and days * 24.0 < 1.0:
+        return f"{max(1, int(round(days * 24.0 * 60.0)))} min"
     if days < 1.0:
         return f"{max(1, int(round(days * 24)))} h"
     if days < 10.0:
@@ -704,6 +946,8 @@ def _days_text(days: Optional[float]) -> str:
 
 def line_colour(line: Mapping[str, Any]) -> str:
     kind, cls = line["kind"], line["class"]
+    if kind == "street":
+        return CITY_STREET_COLOURS.get(cls, CITY_STREET_COLOURS["city_street"])
     if cls.startswith("trade_"):
         return TRADE_COLOURS.get(kind, "#b36305")
     if kind == "railway":
@@ -718,6 +962,8 @@ def line_colour(line: Mapping[str, Any]) -> str:
 def line_key_label(line: Mapping[str, Any]) -> str:
     from .route_kinds import RAIL_KIND_LABELS, ROAD_KIND_LABELS
     kind, cls = line["kind"], line["class"]
+    if kind == "street":
+        return CITY_STREET_LABELS.get(cls, "Street")
     if cls.startswith("trade_"):
         return {"road": "Trade by road", "railway": "Trade by rail",
                 "sea_lane": "Trade by sea"}.get(kind, "Trade")
@@ -893,8 +1139,12 @@ def build_document(world_dir: str, **options: Any) -> Tuple[VectorMap, Dict[str,
     for course, group in timed:
         times.extend(_time_labels(sheet, course, group, width, ids))
 
-    title = (network["world_name"] or "The world")
-    subtitle = NETWORK_LABELS[chosen["network"]] + (f" · {network['scope_name']}" if network["scope_name"] else "")
+    if network.get("city_name"):
+        title = network["city_name"]
+        subtitle = "Arterial streets" + (f" · {network['world_name']}" if network["world_name"] else "")
+    else:
+        title = (network["world_name"] or "The world")
+        subtitle = NETWORK_LABELS[chosen["network"]] + (f" · {network['scope_name']}" if network["scope_name"] else "")
     furniture = _furniture(sheet, title, subtitle, keyed, chosen, network)
     layers = [
         Layer("layer-paper", "Paper", [Mark(id="paper", label="Paper", shape="square",
@@ -959,7 +1209,8 @@ def _place_name(sheet: _Sheet, text: str, x: float, y: float, radius: float, siz
 def _time_labels(sheet: _Sheet, course: np.ndarray, group: Sequence[Mapping[str, Any]],
                  width: float, ids) -> List[Label]:
     """The time on a course's longest leg, beside the lines that share it."""
-    text = " / ".join(part for part in (_days_text(line.get("days")) for line in group) if part)
+    text = " / ".join(part for part in (_days_text(line.get("days"), street=line.get("kind") == "street")
+                                        for line in group) if part)
     if not text:
         return []
     legs = np.diff(course, axis=0)
@@ -1013,7 +1264,12 @@ def _furniture(sheet: _Sheet, title: str, subtitle: str, keyed: Mapping[str, str
                       stroke_width=sheet.line_width * 0.42))
     items.append(Label(id="key-interchange-text", text="Interchange or capital", x=margin + 24, y=y + 3.5,
                        size=8.5, fill=INK, sans=True))
-    if chosen["network"] != "ley":
+    if network.get("city_name"):
+        pace = MODES[chosen["pace"]]["label"].lower()
+        note = f"City arterial streets at the pace of {pace} (minutes and hours)."
+        if chosen["stations"] == "hubs":
+            note += " Minor junctions along a street are folded into the line."
+    elif chosen["network"] != "ley":
         pace = MODES[chosen["pace"]]["label"].lower()
         note = (f"Travel times in hours (h) and days (d): roads at the pace of {pace} on a made road, "
                 "railways at their line's pace, sea lanes under sail.")
@@ -1037,13 +1293,26 @@ def plan(world_dir: str, **options: Any) -> Dict[str, Any]:
     """What a sheet with these choices holds, and the areas it could show,
     before anything is laid out."""
     chosen = _clean(options)
+    cities = city_scopes(world_dir)
+    if chosen["scope"].startswith("city:") or chosen["network"] == "city_streets":
+        try:
+            world = _World(world_dir)
+            landmasses = scopes(world_dir, world)
+        except FileNotFoundError:
+            landmasses = []
+        network = build_network(world_dir, network=chosen["network"], scope=chosen["scope"],
+                                stations=chosen["stations"], pace=chosen["pace"])
+        places = network["stations"].values()
+        return {"stations": len(network["stations"]), "interchanges": sum(1 for p in places if p["hub"]),
+                "lines": len(network["lines"]), "network": network["network"], "scope": network["scope"],
+                "scope_name": network["scope_name"], "scopes": landmasses, "cities": cities}
     world = _World(world_dir)
     network = build_network(world_dir, network=chosen["network"], scope=chosen["scope"],
                             stations=chosen["stations"], pace=chosen["pace"], world=world)
     places = network["stations"].values()
     return {"stations": len(network["stations"]), "interchanges": sum(1 for p in places if p["hub"]),
             "lines": len(network["lines"]), "network": chosen["network"], "scope": chosen["scope"],
-            "scope_name": network["scope_name"], "scopes": scopes(world_dir, world)}
+            "scope_name": network["scope_name"], "scopes": scopes(world_dir, world), "cities": cities}
 
 
 def export_schematic_map(world_dir: str, **options: Any) -> Dict[str, Any]:

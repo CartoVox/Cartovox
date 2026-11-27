@@ -1623,7 +1623,7 @@
          transit diagram, every line at 0, 45 or 90 degrees. The server says
          how many stations and lines the choices hold, and which landmasses
          the Area list offers, before anything is drawn. */
-      const SCHEMATIC_NETWORKS = Object.freeze(['all', 'roads', 'railways', 'sea_lanes', 'trade', 'ley']);
+      const SCHEMATIC_NETWORKS = Object.freeze(['all', 'roads', 'railways', 'sea_lanes', 'trade', 'ley', 'city_streets']);
       const SCHEMATIC_PACES = Object.freeze(['foot', 'horse', 'wagon', 'courier']);
       let schematicPlanAsked = 0;
 
@@ -1632,10 +1632,11 @@
         const network = value('schematic-map-network');
         const pace = value('schematic-map-pace');
         const scope = String(value('schematic-map-scope') || 'world');
+        const validScope = /^L\d+$/.test(scope) || /^city:[A-Za-z0-9_.-]{1,80}$/.test(scope);
         return {
           format: value('schematic-map-format') === 'pdf' ? 'pdf' : 'svg',
           network: SCHEMATIC_NETWORKS.includes(network) ? network : 'all',
-          scope: /^L\d+$/.test(scope) ? scope : 'world',
+          scope: validScope ? scope : 'world',
           stations: value('schematic-map-stations') === 'all' ? 'all' : 'hubs',
           pace: SCHEMATIC_PACES.includes(pace) ? pace : 'horse',
           size: ['a4', 'a2'].includes(value('schematic-map-size')) ? value('schematic-map-size') : 'a3',
@@ -1657,9 +1658,9 @@
         });
       }
 
-      /* The Area list: the whole world, then each landmass with places on it,
-         by its name. Kept as it is while the same world's setup is open. */
-      function fillSchematicScopes(scopes, worldId) {
+      /* The Area list: the whole world, each landmass with places on it, and
+         any saved world cities (their arterial streets). */
+      function fillSchematicScopes(scopes, worldId, cities = []) {
         const select = node('schematic-map-scope');
         if (!select || !Array.isArray(scopes) || select.dataset?.worldId === worldId) return;
         const picked = select.value;
@@ -1675,7 +1676,20 @@
           option.textContent = String(row.name);
           select.appendChild(option);
         }
-        select.value = scopes.some(row => row.id === picked) ? picked : 'world';
+        const cityList = Array.isArray(cities) ? cities : [];
+        if (cityList.length) {
+          const group = doc.createElement('optgroup');
+          group.label = t('Saved cities (arterial streets)');
+          for (const row of cityList) {
+            const option = doc.createElement('option');
+            option.value = String(row.id);
+            option.textContent = String(row.name);
+            group.appendChild(option);
+          }
+          select.appendChild(group);
+        }
+        const allIds = [...scopes, ...cityList].map(row => row.id);
+        select.value = allIds.includes(picked) ? picked : 'world';
         if (select.dataset) select.dataset.worldId = worldId;
       }
 
@@ -1684,7 +1698,9 @@
         const button = node('btn-schematic-map-export');
         if (button) button.textContent = t('Download {format}', { format: choices.format.toUpperCase() });
         const pace = node('schematic-map-pace');
-        if (pace) pace.disabled = choices.network === 'ley';
+        if (pace) pace.disabled = choices.network === 'ley' && !choices.scope.startsWith('city:');
+        const networkSelect = node('schematic-map-network');
+        if (networkSelect) networkSelect.disabled = choices.scope.startsWith('city:');
         const note = node('schematic-map-note');
         const worldId = node('schematic-map-modal')?.dataset?.worldId || state.activeWorldId;
         if (!worldId || typeof request !== 'function') return choices;
@@ -1695,7 +1711,7 @@
           const plan = response.ok ? await response.json() : null;
           // A later change asked again; its answer is the one to show.
           if (asked !== schematicPlanAsked) return choices;
-          if (plan) fillSchematicScopes(plan.scopes, worldId);
+          if (plan) fillSchematicScopes(plan.scopes, worldId, plan.cities);
           if (note) note.textContent = schematicNote(plan);
           if (button) button.disabled = Boolean(plan) && !plan.lines;
           return { ...choices, plan };
