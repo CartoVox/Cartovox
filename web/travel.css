@@ -213,6 +213,17 @@
 .travel-contagion-overlay .travel-contagion-link { stroke: var(--ink-2); stroke-width: .9; opacity: .7; }
 .travel-contagion-overlay .travel-contagion-link.is-sea { stroke-dasharray: 4 3; }
 .travel-contagion-overlay .travel-contagion-origin { fill: none; stroke: var(--sheet); stroke-width: 2; }
+/* Its many settings in two even columns, each field under its name: as
+   free-wrapping 8rem fields they fell into rows of two or three that never
+   lined up. A long name wraps; its field still sits on the row's line. */
+.travel-contagion-panel .society-controls {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end;
+}
+.travel-contagion-panel .society-controls :is(input, select) { width: 100%; box-sizing: border-box; }
+/* One column the panel's width: after a run its wide timeline and table set
+   the body's auto column wider than the panel, and every field, the run's
+   summary and the right half of the form ran off its edge. */
+.travel-contagion-panel .society-body { grid-template-columns: minmax(0, 1fr); }
 .travel-contagion-run { padding: var(--space-2) 0; }
 .travel-contagion-timeline { display: flex; align-items: center; gap: var(--space-2); }
 .travel-contagion-timeline > input[type="range"] { flex: 1; min-width: 0; }
