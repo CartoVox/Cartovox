@@ -179,6 +179,9 @@
     function render({ repaintDraft = false } = {}) {
       const target = host();
       if (!target) return;
+      // A background Compendium refresh must keep both pointer endpoints mounted.
+      const moving = target.querySelector('.relations-edge.is-drawing');
+      if (!repaintDraft && moving && moving.dataset.world === state.activeWorldId) return;
       if (pending && pending.world !== state.activeWorldId) {
         pending = null;
         drawing = false;
@@ -287,14 +290,17 @@
       let drag = null, tie = null, drew = false;
       svg?.addEventListener('pointerdown', event => {
         const from = event.target.closest?.('.relations-node');
+        if (tie) return;
         if (from && drawing) {
           // A tie starts at this name and follows the pointer to the next.
           const start = svgPoint(svg, event);
           const line = doc.createElementNS('http://www.w3.org/2000/svg', 'line');
           line.setAttribute('class', 'relations-edge is-drawing');
           for (const [name, value] of [['x1', start.x], ['y1', start.y], ['x2', start.x], ['y2', start.y]]) line.setAttribute(name, value.toFixed(1));
+          line.dataset.world = state.activeWorldId;
           svg.appendChild(line);
-          tie = {from: from.dataset.relationsNode, line};
+          tie = {from: from.dataset.relationsNode, pointerId: event.pointerId, line};
+          svg.setPointerCapture?.(event.pointerId);
           event.preventDefault();
           return;
         }
@@ -304,6 +310,7 @@
       });
       svg?.addEventListener('pointermove', event => {
         if (tie) {
+          if (event.pointerId !== tie.pointerId) return;
           const at = svgPoint(svg, event);
           tie.line.setAttribute('x2', at.x.toFixed(1));
           tie.line.setAttribute('y2', at.y.toFixed(1));
@@ -317,16 +324,26 @@
       });
       svg?.addEventListener('pointerup', event => {
         drag = null;
-        if (!tie) return;
+        if (!tie || event.pointerId !== tie.pointerId) return;
         const under = doc.elementFromPoint?.(event.clientX, event.clientY)?.closest?.('.relations-node')
           || event.target.closest?.('.relations-node');
         const to = under?.dataset?.relationsNode;
+        const from = tie.from;
         tie.line.remove();
-        if (to && to !== tie.from) {
-          drew = true;
-          askForTie(tie.from, to);
-        }
         tie = null;
+        if (to && to !== from) {
+          drew = true;
+          askForTie(from, to);
+        } else {
+          render();
+        }
+      });
+      svg?.addEventListener('lostpointercapture', event => {
+        drag = null;
+        if (!tie || event.pointerId !== tie.pointerId) return;
+        tie.line.remove();
+        tie = null;
+        render();
       });
       bindEditor(target);
       target.querySelectorAll('.relations-node[data-gazetteer-id]').forEach(item => {

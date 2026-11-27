@@ -28,6 +28,10 @@ def test_a_tie_is_drawn_named_and_removed(province_page):
     # after Playwright has scrolled them into view and checked stability.
     first = realms.nth(0).locator("circle")
     second = realms.nth(1).locator("circle")
+    # The open world's background refresh can arrive between the two pointer events.
+    web.evaluate('''svg => svg.addEventListener('pointerdown', () => {
+        relationsGraphDomain.render();
+    }, {once: true})''')
     first.drag_to(second)
     label = page.locator("#relations-pending-label")
     label.fill("sworn to")
