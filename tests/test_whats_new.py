@@ -117,14 +117,15 @@ def test_the_tour_is_offered_once_per_edition():
 
 
 def test_every_label_names_the_version_the_tour_is_written_for():
-    """The tour is rewritten for each version (owner 2026-11-26): its cards,
-    the update card's offer, Help, the palette and the desktop menu all
-    name the running version. A version bump that leaves the tour behind
-    fails here: write its cards, or move the edition on with them."""
+    """The tour names the version its cards were written for: the update
+    card's offer, Help, the palette and the desktop menu all read it. A
+    smaller release may keep the last release's cards (owner 2026-11-26),
+    so the edition may trail the running version but never pass it."""
     from desktop.version import APP_VERSION
     tour = (WEB / "first-run-tour.js").read_text(encoding="utf-8")
     edition = re.search(r"WHATS_NEW_EDITION = '([\d.]+)'", tour).group(1)
-    assert edition == APP_VERSION
+    as_tuple = lambda text: tuple(int(part) for part in text.split("."))  # noqa: E731
+    assert as_tuple(edition) <= as_tuple(APP_VERSION)
     menu = (ROOT / "desktop" / "app_menu.py").read_text(encoding="utf-8")
     assert f'item("What’s New in CartoVox {edition}", "page:act:whats-new")' in menu
     assert "WHATS_NEW_EDITION" in (WEB / "command-actions.js").read_text(encoding="utf-8")
