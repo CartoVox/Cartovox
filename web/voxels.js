@@ -339,14 +339,15 @@
       const detail = Number($('detail').value);
       const cells = data ? data.width * data.height : Math.min(detail * Math.ceil(detail / 2), geometry.LIMITS.samples);
       // A cost worth weighing above Ultra; otherwise only what loaded.
-      let note = detail > 512 ? `About ${geometryEstimate(cells)} of geometry in memory, plus ${Math.max(1, Math.round(cells * 19 / 1048576))} MB of samples.`
+      let note = detail > 512 ? t('About {geometry} of geometry in memory, plus {samples} MB of samples.',
+        { geometry: geometryEstimate(cells), samples: Math.max(1, Math.round(cells * 19 / 1048576)) })
         : '';
       if (data) {
         const native = data.window_width && data.window_height
           && data.width === data.window_width && data.height === data.window_height;
         // The stats line below already gives the loaded sample count.
-        if (native) note += ' Every source cell is shown.';
-        else if (Math.max(data.width, data.height) < detail) note += ' Limited by the sample budget.';
+        if (native) note += ` ${t('Every source cell is shown.')}`;
+        else if (Math.max(data.width, data.height) < detail) note += ` ${t('Limited by the sample budget.')}`;
       }
       $('detail-note').textContent = note.trim();
     }

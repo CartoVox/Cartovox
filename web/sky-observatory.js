@@ -377,14 +377,15 @@
     [['Apparent magnitude',other.apparent_magnitude],['Share of the light',`${decimalText(unsignedZero((other.share_of_light*100).toFixed(1)))}%`],['Angular diameter',`${other.angular_diameter_deg}°`]]):'';
    report.innerHTML=metrics([['Daylight',`${decimalText(Number(data.local_daylight_hours).toFixed(1))} h`],['Sun altitude',`${data.local_sun_altitude_deg}°`]])+twin+binary+poleReading+history+showers+hostReading+
     data.moons.map((moon,index)=>moon.geometry_available===false?`<article class="sky-body-reading"><strong>${escape(moon.name)}</strong><p>${escape(moon.note)}</p></article>`:
-     reading(`moon-${index}`,moon.name,`${Math.round(moon.illuminated_fraction*100)}% ${t('illuminated')}`,[['Altitude',`${moon.altitude_deg}°`],['Angular diameter',`${moon.angular_diameter_deg}°`],['Orbital period',`${moon.period_local_days} ${t('local days')}`],['Apparent magnitude',moon.apparent_magnitude],['Solar eclipse',moon.local_solar_eclipse],['Lunar eclipse',moon.lunar_eclipse]])).join('')+
+     reading(`moon-${index}`,t(moon.name),`${Math.round(moon.illuminated_fraction*100)}% ${t('illuminated')}`,[['Altitude',`${moon.altitude_deg}°`],['Angular diameter',`${moon.angular_diameter_deg}°`],['Orbital period',`${moon.period_local_days} ${t('local days')}`],['Apparent magnitude',moon.apparent_magnitude],['Solar eclipse',moon.local_solar_eclipse],['Lunar eclipse',moon.lunar_eclipse]])).join('')+
     data.planets.map((planet,index)=>planet.warning?`<article class="sky-body-reading"><strong>${escape(planet.name)}</strong><p>${escape(planet.warning)}</p></article>`:
      reading(`planet-${index}`,planet.name,`${t('Apparent magnitude')}: ${planet.apparent_magnitude}`,[['Distance',`${planet.distance_au} AU`],
       ...(planet.altitude_deg!==undefined?[['Altitude',`${planet.altitude_deg}°`]]:[])])).join('');
    if(focus)report.querySelector(`[data-sky-reading="${focus}"] > summary`)?.focus({preventScroll:true});
    if(data.flat_sheet&&!data.flat_sheet.inside)report.textContent=t('Outside the world');
    node('sky-warnings').textContent=data.screen.warnings.join(' · ');
-   node('sky-limits').textContent=data.limits;
+   // The server's English limits (world/sky_observatory.py), a sentence at a time.
+   node('sky-limits').textContent=String(data.limits||'').split(/(?<=\.)\s+(?=[A-Z])/).map(sentence=>t(sentence)).join(' ');
    node('sky-moon-study').hidden=Boolean(data.flat_sheet||data.disc||(!data.host&&!data.moons.length));
    if(study&&study.revision!==data.revision)resetStudy();
    renderStudy();

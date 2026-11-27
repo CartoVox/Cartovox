@@ -114,12 +114,12 @@
 
   function cradleLine(cradle) {
     const bits = [];
-    if (cradle.biome) bits.push(cradle.biome);
+    if (cradle.biome) bits.push(t(cradle.biome));
     if (Number.isFinite(cradle.precip_mm)) bits.push(`${Math.round(cradle.precip_mm)} mm`);
     if (Number.isFinite(cradle.temp_annual_c)) bits.push(`${cradle.temp_annual_c.toFixed(0)} °C`);
     // The world's own coastal line (civilization.COASTAL_KM), not a number of its own.
-    if (cradle.coastal) bits.push('coastal');
-    if (cradle.port) bits.push('harbour');
+    if (cradle.coastal) bits.push(t('coastal'));
+    if (cradle.port) bits.push(t('harbour'));
     return bits.join(' · ');
   }
 
