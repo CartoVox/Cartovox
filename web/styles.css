@@ -3937,6 +3937,11 @@ g.plate-mark * { vector-effect: none; }
 /* A panel's title wraps rather than losing its end: a translated title runs
    longer than the English (no clipped text, 2026-10-02). */
 .explorer-panel-head strong { display: block; margin-top: 2px; overflow-wrap: anywhere; text-wrap: balance; }
+/* A one-word compound ("Planetenberater") is wider than a narrow panel's
+   title column once its controls take their room: it breaks where the
+   language's own hyphenation allows (the catalogue sets lang on it). */
+:is(.explorer-panel-head, .cell-inspector-head) :is(.eyebrow, strong) { hyphens: auto; }
+:is(.explorer-panel-head, .cell-inspector-head) .eyebrow { overflow-wrap: anywhere; }
 .lore-overlay-panel, .lore-feature-card, .region-explorer, .place-canon-drawer {
   position: absolute;
   z-index: 7;
@@ -5913,6 +5918,8 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .brief-genres { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: var(--space-2) 0 var(--space-3); }
 .brief-genres[hidden] { display: none; }
 .brief-genres-label { font-size: var(--text-sm); color: var(--ink-3); }
+.brief-language-note { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--ink-3); }
+html[lang="en"] .brief-language-note { display: none; }
 .brief-genre-list { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
 .brief-genre-chip { font: inherit; font-size: var(--text-sm); padding: var(--space-1) var(--space-3); border-radius: var(--r-pill); border: 1px solid var(--line); background: transparent; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
 .brief-genre-chip:hover, .brief-genre-chip:focus-visible { border-color: var(--accent-line); color: var(--accent-hi); }

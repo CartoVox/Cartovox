@@ -35,9 +35,11 @@
     const holder = doc?.getElementById?.('brief-genres');
     const list = doc?.getElementById?.('brief-genre-list');
     if (!holder || !list) return;
+    // The tip says the genre in the reader's language; choosing it still
+    // writes the English the reading acts on (world/brief.py GENRE_STARTS).
     holder.hidden = !genres().length;
     list.innerHTML = genres().map(genre => `<button type="button" class="brief-genre-chip"
-        data-brief-genre="${escapeHtml(genre.id)}" data-tip="${escapeHtml(genre.thesis)}">${
+        data-brief-genre="${escapeHtml(genre.id)}" data-tip="${escapeHtml(t(genre.thesis))}">${
         escapeHtml(t(genre.name))}</button>`).join('');
   }
 

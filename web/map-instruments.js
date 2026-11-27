@@ -132,7 +132,9 @@
         return;
       }
       const node = ensureRow();
-      const nextKey = `${opened.join(',')}/${current}`;
+      // The language is part of the key, so a switch says the tabs again.
+      const language = globalThis.__atlasInterfaceLanguage?.language?.() || 'en';
+      const nextKey = `${opened.join(',')}/${current}/${language}`;
       if (nextKey !== renderKey) {
         renderKey = nextKey;
         node.replaceChildren();
@@ -150,10 +152,10 @@
           name.setAttribute('role', 'tab');
           name.setAttribute('aria-selected', String(isCurrent));
           name.tabIndex = isCurrent ? 0 : -1;
-          name.textContent = tool.label;
+          name.textContent = uiText(tool.label);
           if (!isCurrent) {
             name.setAttribute('aria-keyshortcuts', 'Delete Backspace');
-            name.setAttribute('data-tip', uiText('Back to {tool}. Delete removes it from recent tools.', { tool: tool.label }));
+            name.setAttribute('data-tip', uiText('Back to {tool}. Delete removes it from recent tools.', { tool: uiText(tool.label) }));
           }
           tab.appendChild(name);
           if (!isCurrent) {
@@ -230,6 +232,7 @@
           subtree: true, attributes: true, attributeFilter: ['class', 'hidden'],
         });
       }
+      win.addEventListener?.('atlas:interface-language-changed', scheduleRender);
       render();
     }
 
@@ -238,6 +241,7 @@
       active = false;
       observer?.disconnect();
       observer = null;
+      win.removeEventListener?.('atlas:interface-language-changed', scheduleRender);
       win.cancelAnimationFrame?.(frame);
       frame = 0;
       row?.remove();

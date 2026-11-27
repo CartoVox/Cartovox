@@ -164,6 +164,16 @@
         const action = event.target.closest('[data-make-action]');
         if (action) return follow(action.dataset.makeAction);
       });
+      // The choices are drawn once, often before the reader's language has
+      // loaded, so they say their words again when it arrives or changes.
+      listen(doc.defaultView, 'atlas:interface-language-changed', () => {
+        for (const button of node('choices').querySelectorAll('[data-make-guide]')) {
+          const guide = GUIDES.find(row => row.id === button.dataset.makeGuide);
+          button.querySelector('span').textContent = t(guide.title);
+          button.querySelector('small').textContent = t(guide.subtitle);
+        }
+        render();
+      });
       return controller;
     }
     function dispose() {

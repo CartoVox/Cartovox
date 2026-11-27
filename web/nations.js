@@ -1573,7 +1573,7 @@
         <button type="button" class="nations-row-main" data-nations-action="select" data-nation="${row.value}" aria-expanded="${selected}">
           ${swatch(row.colour)}
           <span class="nations-name"><strong>${escape(row.name)}</strong><small>${escape(capital)} · ${escape(shareText(row.share))}</small></span>
-          <span class="nations-origin is-${escape(row.origin)}">${escape(row.origin_label)}</span>
+          <span class="nations-origin is-${escape(row.origin)}">${escape(t(row.origin_label))}</span>
         </button>
         ${selected ? `<div class="nations-row-actions">
           <div class="nations-row-buttons">

@@ -170,7 +170,11 @@
       if (undoBtn) undoBtn.disabled = !(localUndo.length || data.can_undo);
       if (redoBtn) redoBtn.disabled = !(localRedo.length || data.can_redo);
       if (rebuildEl) {
-        rebuildEl.textContent = data.rebuild_notice || '';
+        // The server's notice is English (world/vector_edits.py): each of
+        // its fixed sentences is said from the catalogue.
+        const reasons = Array.isArray(data.rebuild_reasons) && data.rebuild_reasons.length
+          ? data.rebuild_reasons : [data.rebuild_notice].filter(Boolean);
+        rebuildEl.textContent = reasons.map(reason => t(reason)).join(' ');
         rebuildEl.classList.toggle('is-rebuild-needed', Boolean(data.needs_rebuild));
       }
       if (!metricsEl) return;

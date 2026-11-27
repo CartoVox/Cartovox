@@ -307,7 +307,7 @@
         } else if (view && lostDetail()) {
           summary.textContent = `${t('{width} × {height} simulation', { width: simulation?.width, height: simulation?.height })} · ${lostDetail()}`;
         }
-        explanation.textContent = resolution.honesty?.notice
+        explanation.textContent = sayNotice(resolution.honesty?.notice)
           || t('This product does not claim detail below the saved simulation grid.');
         sayDetailOnDemand();
         if (drawn) {
@@ -355,9 +355,17 @@
           ? t('part of the view could not be sharpened') : '';
       }
 
+      /* The server's notice is English (world/map_catalog.py): a sheet's
+         is its general sentence and then its own note, so each sentence is
+         said from the catalogue, and one it does not hold stays as sent. */
+      function sayNotice(notice) {
+        if (!notice) return '';
+        return String(notice).split(/(?<=\.)\s+(?=[A-Z])/).map(sentence => t(sentence)).join(' ');
+      }
+
       function unavailableCopy(view) {
-        if (view?.source_issue) return `${view.source_issue} The saved picture remains available; redraw is disabled.`;
-        if (view?.resolution?.note) return view.resolution.note;
+        if (view?.source_issue) return t('{issue} The saved picture remains available; redraw is disabled.', { issue: view.source_issue });
+        if (view?.resolution?.note) return sayNotice(view.resolution.note);
         const reasons = {
           dynamic_view_not_yet_supported: 'This filterable view is currently available only at its original drawing density.',
           composite_sheet: 'This composite sheet is available only at its authored resolution.',
@@ -372,8 +380,8 @@
           static_product_not_rerenderable: 'This saved sheet is available only at its original resolution.',
           not_rerenderable: 'This saved product is available only at its original resolution.',
         };
-        return reasons[view?.resolution?.reason]
-          || 'This saved product is available only at its original resolution.';
+        return t(reasons[view?.resolution?.reason]
+          || 'This saved product is available only at its original resolution.');
       }
 
       function setStatus(message = '', kind = '') {
