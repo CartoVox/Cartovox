@@ -35,7 +35,7 @@ def test_reference_full_dimensions_place_save_backup_and_recipe(atlas_page,tmp_p
     spec=read_recipe(page,tmp_path)['reference'];assert spec['rotation']==37
     assert (spec['width'],spec['height'])==(1200,600) and spec['export'] is False
     expect(page.locator('#render-reference-info')).to_contain_text('1200 × 600 pixels retained')
-    reveal(page,'#btn-reference-place');page.get_by_role('button',name='Place reference center',exact=True).click()
+    reveal(page,'#btn-reference-place');page.get_by_role('button',name='Place reference centre',exact=True).click()
     canvas=page.locator('#render-object-canvas');box=canvas.bounding_box()
     canvas.click(position={'x':box['width']*.4,'y':box['height']*.6})
     moved=read_recipe(page,tmp_path,'placed.json')['reference']
@@ -79,7 +79,7 @@ def test_jpeg_replacement_undo_fit_invalid_and_remove(atlas_page,tmp_path):
     bad=tmp_path/'bad.png';bad.write_bytes(b'not an image');page.locator('#render-reference-import').set_input_files(bad)
     expect(page.locator('#render-reference-status')).not_to_contain_text('Reading')
     assert read_recipe(page,tmp_path,'bad.json')['reference']==fitted
-    reveal(page,'#btn-reference-place');page.get_by_role('button',name='Place reference center',exact=True).click();page.keyboard.press('Escape')
+    reveal(page,'#btn-reference-place');page.get_by_role('button',name='Place reference centre',exact=True).click();page.keyboard.press('Escape')
     expect(page.locator('#render-reference-status')).to_contain_text('cancelled')
     panel(page);reveal(page,'#btn-reference-remove');page.get_by_role('button',name='Remove reference',exact=True).click()
     assert read_recipe(page,tmp_path,'removed.json')['reference'] is None
