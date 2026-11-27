@@ -125,3 +125,30 @@ def test_a_tool_that_opens_no_panel_leaves_focus_where_the_author_can_go_on(atla
     choose('#btn-saved-child-maps')
     page.locator('#tab-region-project.active').wait_for(state='visible')
     page.wait_for_function("document.getElementById('tab-region-project').contains(document.activeElement)")
+
+
+def test_a_question_asked_from_a_dialog_is_drawn_above_it_and_answered_from_the_keyboard(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.wait_for_function('Boolean(globalThis.AtlasRealmDashboard)')
+    page.evaluate("""AtlasRealmDashboard.open({document, worldId: state.activeWorldId,
+      realm: 'C1', name: 'Westreach'})""")
+    dialog = page.locator('#realm-dashboard')
+    expect(dialog).to_be_visible()
+    opener = dialog.locator('[data-realm-dashboard-file]').first
+    opener.focus()
+    # The calendar designer asks this way when it closes with unsaved changes.
+    page.evaluate("() => { window.__answer = requestConfirmation({title: 'Discard?', description: 'Unsaved'}); }")
+    submit = page.locator('#text-input-submit')
+    expect(submit).to_be_focused()
+    # Drawn above the dialog's top layer, not behind it.
+    assert submit.evaluate("""el => { const r = el.getBoundingClientRect();
+      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el; }""")
+    for _ in range(6):
+        page.keyboard.press('Tab')
+        assert page.evaluate("document.getElementById('text-input-modal').contains(document.activeElement)")
+    page.keyboard.press('Escape')
+    expect(page.locator('#text-input-modal')).to_be_hidden()
+    assert page.evaluate('window.__answer.then(value => value)') is False
+    expect(dialog).to_be_visible()
+    expect(opener).to_be_focused()

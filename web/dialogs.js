@@ -44,6 +44,49 @@ let textInputMode = 'text';
 let textInputSecond = false;
 let assistButton = null;
 let assistedName = null;
+// Where the question lives while it is not asked from inside a native
+// modal <dialog>, and that dialog's own content made inert meanwhile.
+let textInputHome = null;
+let textInputLifted = [];
+
+/* The native modal <dialog> a question is asked over: the one holding its
+   opener, or else the newest one open. */
+function nativeDialogOver(opener) {
+  const isModal = dialog => {
+    try { return Boolean(dialog?.open && dialog.matches(':modal')); } catch (_error) { return false; }
+  };
+  const holder = opener?.closest?.('dialog');
+  if (isModal(holder)) return holder;
+  const open = [...(document.querySelectorAll?.('dialog[open]') || [])].filter(isModal);
+  return open[open.length - 1] || null;
+}
+
+/* A native modal dialog sits in the browser's top layer, above every
+   z-index, and makes the rest of the page inert: a question asked from one
+   (the calendar designer's unsaved changes, a book tool's confirmation)
+   was drawn behind it, where nothing could reach it, and focus fell to the
+   document. While it is asked it lives inside that dialog instead, and the
+   dialog's own content waits inert behind it. */
+function liftOverNativeDialog(opener) {
+  const modal = elements.textInputModal;
+  const dialog = nativeDialogOver(opener);
+  if (!modal || !dialog || dialog.contains(modal)) return;
+  textInputHome = { parent: modal.parentNode, next: modal.nextSibling };
+  for (const child of [...dialog.children]) {
+    if (child.inert) continue;
+    child.inert = true;
+    textInputLifted.push(child);
+  }
+  dialog.appendChild(modal);
+}
+
+function settleTextInputHome() {
+  for (const child of textInputLifted) child.inert = false;
+  textInputLifted = [];
+  const home = textInputHome;
+  textInputHome = null;
+  if (home?.parent) home.parent.insertBefore(elements.textInputModal, home.next?.parentNode === home.parent ? home.next : null);
+}
 
 function showAssist(assist) {
   assistButton?.remove?.();
@@ -122,6 +165,7 @@ function closeTextInputModal(value = null) {
   showContent(null);
   elements.textInputModal.classList.add('hidden');
   elements.textInputModal.setAttribute('aria-hidden', 'true');
+  settleTextInputHome();
   resolve(textInputMode === 'confirm'
     ? (value === 'alternative' ? 'alternative' : value === true) : value);
   if (textInputUnderlay) {
@@ -241,6 +285,7 @@ function requestConfirmation({ title, description, confirmLabel = 'Continue',
   // A confirmation that lists things (an update's generator changes) is
   // wider and taller, so the list reads without scrolling on a laptop.
   elements.textInputModal.classList.toggle('text-input-wide', Boolean(wide));
+  liftOverNativeDialog(opener);
   elements.textInputModal.classList.remove('hidden');
   elements.textInputModal.setAttribute('aria-hidden', 'false');
   focusWhenShown(elements.textInputSubmit);
@@ -286,6 +331,7 @@ function requestTextInput({ title, description, initial = '', confirmLabel = 'Sa
   showAssist(assist);
   showAlternative('');
   elements.textInputModal.classList.remove('text-input-wide');
+  liftOverNativeDialog(opener);
   elements.textInputModal.classList.remove('hidden');
   elements.textInputModal.setAttribute('aria-hidden', 'false');
   focusWhenShown(control, true);

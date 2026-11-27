@@ -120,7 +120,7 @@
       // Tab stops only: a menu item or a roving toolbar button is focusable
       // but out of the Tab order, and wrapping on it let Tab slip past.
       return [...modal.querySelectorAll(FOCUSABLE)].filter(element =>
-        element.tabIndex >= 0
+        element.tabIndex >= 0 && !element.closest('[inert]')
         && !element.closest('[hidden], .hidden') && element.getClientRects().length > 0);
     }
 
@@ -143,7 +143,9 @@
       }
       if (!top || !host) return;
       for (const child of host.children) {
-        if (child === top || madeInert.has(child) || child.inert) continue;
+        // `contains`: the shared question asked over a native dialog lives
+        // inside that dialog while it is asked (dialogs.js).
+        if (child === top || child.contains(top) || madeInert.has(child) || child.inert) continue;
         if (child.classList.contains('modal') && isOpen(child)) continue;
         if (isLiveRegion(child)) continue;
         child.inert = true;
@@ -337,8 +339,13 @@
     function onKeyDown(event) {
       const modal = active();
       if (!modal || !isOpen(modal)) {
-        const dialog = event.key === 'Tab' && !event.defaultPrevented ? nativeModal() : null;
-        if (dialog && dialog.getAttribute('data-modal-manager') !== 'off') wrapTab(event, dialog);
+        if (event.key !== 'Tab' || event.defaultPrevented) return;
+        // A modal that manages its own focus (the shared question) still
+        // keeps Tab: off its last button it fell to the document. It comes
+        // before a native dialog it may be asked over.
+        const asked = inertTop();
+        const dialog = asked && isOpen(asked) ? asked : nativeModal();
+        if (dialog && (dialog === asked || dialog.getAttribute('data-modal-manager') !== 'off')) wrapTab(event, dialog);
         return;
       }
       if (event.key === 'Tab') {
