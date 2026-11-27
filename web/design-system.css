@@ -36,6 +36,9 @@
   --desk-grid:   rgba(160, 178, 205, .075);
   /* registration crosses at 160px, the desk's only ornament */
   --desk-tile:   url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><path d='M80 73v14M73 80h14' stroke='rgba(160,178,205,.16)' stroke-width='1'/></svg>");
+  /* A select's chevron, one shape enabled or disabled (survey-sheet.css
+     and the disabled grammar in styles.css both draw it). */
+  --select-chevron: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%239299a6' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M4 6l4 4 4-4'/></svg>");
   --sheet:       #12161e;
   --sheet-2:     #171c26;
   --sheet-3:     #1e2431;

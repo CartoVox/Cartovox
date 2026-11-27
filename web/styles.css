@@ -12858,14 +12858,16 @@ body.has-beside-build #map-build-preview { display: none; }
     text-decoration: none;
     cursor: not-allowed;
   }
-  /* A disabled select keeps its chevron, in the disabled ink, so it still
-     reads as a choice that waits rather than a box of text (the Vector
-     map dialog's Page edges and Winds, fresh-eyes walkthrough). */
+  /* A disabled select keeps its chevron, so it still reads as a choice
+     that waits rather than a box of text (the Vector map dialog's Page
+     edges and Winds, fresh-eyes walkthrough). It is the enabled select's
+     own chevron: a filled triangle beside the line chevrons of its
+     neighbours read as a different kind of control (Map appearance's
+     Realm palette, overnight polish). */
   #app select:not([multiple]):disabled {
-    background-image: linear-gradient(45deg, transparent 50%, var(--state-disabled-ink) 50%),
-      linear-gradient(135deg, var(--state-disabled-ink) 50%, transparent 50%);
-    background-position: right 14px center, right 10px center;
-    background-size: 4px 4px, 4px 4px;
+    background-image: var(--select-chevron);
+    background-position: right 9px center;
+    background-size: 13px 13px;
     background-repeat: no-repeat;
   }
   /* A text button has no padding of its own; given the disabled edge it
@@ -13060,7 +13062,10 @@ body.flat-sculpt-placing #app #map-viewport { cursor: crosshair; }
 }
 .vec-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); margin-top: var(--space-2); }
 .vec-toolbar label { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
-.vec-snap-check { display: inline-flex; align-items: center; gap: var(--space-1); padding-bottom: var(--space-1); }
+/* Beside its label, as every checkbox: `.vec-toolbar label` stacks a
+   field's name over its control and outranked the plain class, so the
+   box floated above its words. */
+.vec-toolbar .vec-snap-check { display: inline-flex; align-items: center; gap: var(--space-1); padding-bottom: var(--space-2); }
 .vec-canvas-wrap {
   margin-top: var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm);
   background: var(--bg); overflow: hidden;
