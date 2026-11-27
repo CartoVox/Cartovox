@@ -6891,7 +6891,9 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .campaign-player-mode { grid-template-columns: minmax(0, 1fr); }
 .campaign-player-mode .campaign-author-tools { display: none; }
 body.campaign-player-presenting .app-header { display: none; }
-body.campaign-player-presenting #app { grid-template-rows: minmax(0, 1fr); padding: 0; }
+/* The rail is hidden with the header; its column goes too, or the players'
+   screen kept an empty 72 px strip down its left edge. */
+body.campaign-player-presenting #app { grid-template-columns: 0 minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); padding: 0; }
 }
 
 @layer overrides {
