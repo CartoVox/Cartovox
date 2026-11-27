@@ -1140,7 +1140,7 @@ function renderChronicle() {
   if (el.eraHeading) el.eraHeading.textContent = editing.title;
   const views = chronicleMapViews();
   el.baseMap.innerHTML = views.map(view =>
-    `<option value="${escapeHtml(view.id)}" ${view.id === data.base_map_view ? 'selected' : ''}>${escapeHtml(view.title)}</option>`).join('');
+    `<option value="${escapeHtml(view.id)}" ${view.id === data.base_map_view ? 'selected' : ''}>${escapeHtml(t(view.title))}</option>`).join('');
   // Refilled on every render; a kind already chosen for a draft survives it.
   const kind = el.eventType.value;
   el.eventType.innerHTML = (data.event_types || []).map(row =>
@@ -1381,7 +1381,7 @@ function renderChronicleBranches() {
       : t('Edits change only “{title}”; canon is not touched.', {title: line?.title || t('this branch')});
   }
   if (el.branch) {
-    el.branch.innerHTML = lines.map(row => `<option value="${escapeHtml(row.id)}"${row.id === data.branch_id ? ' selected' : ''}>${escapeHtml(row.title)}${row.id === 'canon' ? '' : ` · ${escapeHtml(t('{count} events', {count: row.event_count}))}`}</option>`).join('');
+    el.branch.innerHTML = lines.map(row => `<option value="${escapeHtml(row.id)}"${row.id === data.branch_id ? ' selected' : ''}>${escapeHtml(row.id === 'canon' ? t(row.title) : row.title)}${row.id === 'canon' ? '' : ` · ${escapeHtml(t('{count} events', {count: row.event_count}))}`}</option>`).join('');
   }
   const canon = !data || data.branch_id === 'canon';
   if (el.branchAdopt) el.branchAdopt.disabled = canon;
