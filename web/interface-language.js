@@ -82,6 +82,11 @@
     let said=new Map();
     function saying(key,values) {
       const result=message(messages,key,values);
+      // Words that are no message, said back as they were shown (a tip
+      // ui-hints says when it opens: "Hide Atlas plates"), never replace
+      // the message that made them, or a switch could not say them again.
+      const known=said.get(result);
+      if(known && known[0]!==key && String(key)===result && !Object.hasOwn(messages,filed(key))) return result;
       if(said.size>=SAID_LIMIT) said.delete(said.keys().next().value);
       said.set(result,[key,values]);
       return result;

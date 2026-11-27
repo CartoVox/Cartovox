@@ -348,6 +348,9 @@ def test_a_label_filled_with_another_saying_is_said_whole_after_a_switch():
       const api=ui.install(win);
       setTimeout(async()=>{
         toggle.setAttribute('aria-label',api.t('Hide {panel}',{panel:api.t('Atlas plates')}));
+        // The tooltip layer says the shown words back when its tip opens;
+        // that is no message and must not replace the one that made them.
+        api.t('Hide Atlas plates');
         author.setAttribute('aria-label',api.t('Hide {panel}',{panel:'Ostmark'}));
         await api.set('pl');
         process.stdout.write(JSON.stringify([toggle.attrs['aria-label'],author.attrs['aria-label']]));

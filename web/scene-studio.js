@@ -703,6 +703,8 @@ let renderStudioDomain;
       }
       if (!data[key].length) {
         const empty = document.createElement('p'); empty.className = 'scene-library-empty';
+        // Said again when the language arrives (interface-language.js resay).
+        empty.dataset.i18nLive = '';
         empty.textContent = key === 'scenes' ? t('No scenes yet. Create a canvas above.') : t('Scene trash is empty.');
         host.append(empty);
       }

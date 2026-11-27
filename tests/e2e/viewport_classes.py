@@ -448,6 +448,7 @@ LOGIC = frozenset({
     "test_kill_during_save.py",
     "test_large_map_download_flow.py",
     "test_large_rebuild_flow.py",
+    "test_language_at_launch_flow.py",
     "test_lexicon_flow.py",
     "test_life_culture_maps_flow.py",
     "test_limits_workshop_flow.py",
