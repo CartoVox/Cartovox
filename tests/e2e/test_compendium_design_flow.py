@@ -40,7 +40,11 @@ def test_section_finder_preserves_all_routes_and_the_original_text_search(atlas_
     page.locator('#dossier-content h1').filter(has_text='Search results for').wait_for(state='visible')
     finder.fill('Import lore')
     assert page.locator('.compendium-section-status').inner_text() == '1 section found'
-    page.locator('.compendium-transfer-result').click()
+    # Beside the section it found, the one box offers to search every page
+    # for the same words (1.0.2, UI audit 3.9).
+    every_page = page.locator('.compendium-every-page')
+    assert every_page.is_visible() and 'Import lore' in every_page.inner_text()
+    page.locator('.compendium-transfer-result:not(.compendium-every-page)').click()
     page.get_by_label('Choose lore files').wait_for(state='visible')
     assert finder.input_value() == ''
 
