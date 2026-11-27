@@ -1100,6 +1100,9 @@ body {
     gap: 0;
   }
   #app #tab-studio .map-hud-tools .hud-action::before { width: 16px; height: 16px; opacity: .9; }
+  /* 3D terrain and Render Studio carry a drawn icon rather than a mask:
+     the same 16 px, so their names line up with the rest of the menu. */
+  #app #tab-studio .map-hud-tools .map-dock-tool-list button > svg.icon:first-child { width: 16px; height: 16px; opacity: .9; }
   #app #tab-studio .map-hud-view .map-detail-control > span { text-transform: none; letter-spacing: 0; font-size: var(--text-sm); }
 }
 
