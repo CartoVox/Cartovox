@@ -82,7 +82,10 @@
 /* Under 760 px the head stacks (styles.css .page-head.compact), where a
    28rem basis became 28rem of empty height above the bar. */
 @media (max-width: 760px) { #app .chronicle-head > div:first-child { flex-basis: auto; } }
-#app .chronicle-head .chronicle-playback-controls { flex-wrap: wrap; }
+#app .chronicle-head .chronicle-playback-controls { flex-wrap: wrap; column-gap: var(--space-2); }
+/* The views, playback and Read by share one row at 1280 px: Multi-track
+   timeline and Design calendars on the bar left Read by a row of its own. */
+#app .chronicle-head .chronicle-playback-controls .btn-sm { padding-inline: var(--space-2); }
 #app .chronicle-playback-controls label { white-space: nowrap; }
 #app .chronicle-head h1 { font-family: var(--serif); font-weight: 500; letter-spacing: 0; }
 #app .chronicle-head #chronicle-summary { max-width: 72ch; margin-top: var(--space-1); color: var(--ink-2); font: var(--text-base)/1.5 var(--serif); }
