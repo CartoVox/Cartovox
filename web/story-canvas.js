@@ -692,6 +692,10 @@
     node('story-canvas-player').setAttribute('aria-pressed', String(Boolean(s.playerView || s.forced)));
     const name = node('story-canvas-name');
     if (host.ownerDocument.activeElement !== name) name.value = s.work?.title || '';
+    // With no canvas yet the picker and the name are two empty boxes; the
+    // board's own message says how to begin.
+    name.hidden = !s.boards.length;
+    node('story-canvas-board').hidden = !s.boards.length;
     applyView();
     if (inspector) drawInspector();
     // A redraw replaces the cards; focus on one that went goes back to the board.
