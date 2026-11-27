@@ -399,6 +399,7 @@ LOGIC = frozenset({
     "test_omni_search_flow.py",
     "test_flythrough_flow.py",
     "test_focus_through_work_flow.py",
+    "test_focus_tour_flow.py",
     "test_framed_import_flow.py",
     "test_gazetteer_reveal_flow.py",
     "test_generation_return_flow.py",

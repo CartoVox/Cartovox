@@ -106,6 +106,11 @@ STATE_OWNERSHIP = {
         "whether the welcome's last panel has offered Tools shown "
         "(Essentials or Everything). A preference reset is a request to be "
         "treated as a newcomer again, so the next welcome offers it again"),
+    "cartovox.focusTourOffered.v1": (
+        "first-run-tour.js", CLEAR,
+        "whether the welcome has offered the one-minute tour for the "
+        "workspace focus just chosen. A preference reset is a request to be "
+        "treated as a newcomer again, so the next welcome offers it again"),
     "cartovox.tourSeenVersion.v1": (
         "first-run-tour.js", CLEAR,
         "which version's welcome tour has been dismissed. A preference reset "

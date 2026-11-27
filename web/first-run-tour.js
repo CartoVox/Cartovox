@@ -110,6 +110,10 @@
        Everything). Offered once, ever: a later version's welcome does not
        ask again, because the answer is already in Layout. */
     const TOOLS_OFFERED_KEY = 'cartovox.toolsShownOffered.v1';
+    /* Whether the welcome has offered the minute's tour of the focus just
+       put first (guided-tutorial.js, its focus tours). Offered once, ever:
+       Help and the command palette start it again ("Tour for my focus"). */
+    const FOCUS_TOUR_KEY = 'cartovox.focusTourOffered.v1';
     /* What's new (whats-new.js) is written for one version, its edition:
        the cards say what that version brought. The key holds the edition
        whose tour has been shown ("1.0" from the 1.0 tour, which was keyed by
@@ -383,6 +387,32 @@
         const showing = open && offering && typeof chooseFocus === 'function';
         row.classList.toggle('hidden', !showing);
         if (showing) select.value = typeof focusShown === 'function' ? focusShown() : 'everything';
+        renderFocusTour(showing ? select.value : 'everything');
+      }
+
+      /* Right after a focus other than Everything is put first, the welcome
+         offers a minute's tour of it. Once offered it stays while this card
+         shows, and is not offered by a later welcome. */
+      let focusTourShown = false;
+      function renderFocusTour(focus) {
+        const button = node('tour-focus-tour');
+        if (!button) return;
+        const chosen = Boolean(focus) && focus !== 'everything';
+        const showing = open && chosen && (focusTourShown || !hasOfferedFocusTour());
+        button.classList.toggle('hidden', !showing);
+        if (!showing || focusTourShown) return;
+        focusTourShown = true;
+        if (!storage) return;
+        try {
+          storage.setItem(FOCUS_TOUR_KEY, 'true');
+        } catch (_error) { /* a blocked store only means it is offered again */ }
+      }
+
+      function hasOfferedFocusTour() {
+        if (!storage) return false;
+        try {
+          return storage.getItem(FOCUS_TOUR_KEY) === 'true';
+        } catch (_error) { return false; }
       }
 
       function hasOffered() {
@@ -506,7 +536,11 @@
         card.addEventListener('keydown', () => { touched = true; });
         card.addEventListener('change', event => {
           const input = event.target;
-          if (input?.name === 'tour-focus') { chooseFocus?.(input.value); return; }
+          if (input?.name === 'tour-focus') {
+            chooseFocus?.(input.value);
+            renderFocusTour(input.value);
+            return;
+          }
           if (input?.name !== 'tour-tools-shown' || !input.checked) return;
           chooseToolsShown?.(input.value);
         });
@@ -566,6 +600,6 @@
                ask, askSuggested, loadWhy, asked: () => asked };
     }
 
-    return { create, SEEN_KEY, TOOLS_OFFERED_KEY, WHATS_NEW_KEY, WHATS_NEW_EDITION, offersTour,
+    return { create, SEEN_KEY, TOOLS_OFFERED_KEY, FOCUS_TOUR_KEY, WHATS_NEW_KEY, WHATS_NEW_EDITION, offersTour,
              WELCOME_ATTRIBUTE, WHY_URL, whyLines, plainName, welcomeFor, isNewer, markWhatsNewSeen };
   }));

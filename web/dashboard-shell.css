@@ -821,6 +821,8 @@ body[data-world-state="preview"] .codex-export-actions { opacity: .52; }
 .guided-tutorial-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
 .guided-tutorial-actions #guided-tutorial-show,
 .guided-tutorial-actions #guided-tutorial-done { flex: 1 1 auto; }
+/* A focus tour's step that needs a world offers the example under its buttons. */
+.guided-tutorial-example { width: 100%; margin-top: var(--space-2); }
 .guided-tutorial .guided-tutorial-status { margin-top: var(--space-2); color: var(--ok); font-size: var(--text-xs); }
 .guided-tutorial .guided-tutorial-status:empty { display: none; }
 .guided-tutorial-note { display: block; margin-top: var(--space-2); color: var(--ink-3); font-size: var(--text-xs); line-height: 1.4; }
@@ -1377,6 +1379,19 @@ body.has-map-surface-fallback { overflow: hidden; }
 
   #app #tab-dossier[data-compendium-ready] .side-panel:not(.is-panel-collapsed) {
     position: relative; overflow: visible; padding: var(--space-4) var(--space-3);
+  }
+}
+
+}
+
+/* Below 820 px the workspaces' bar is fixed along the bottom: a guided
+   tutorial's card in a bottom corner stands above it, never under it. */
+@media (max-width: 820px) {
+@layer components {
+
+  .guided-tutorial:not([data-corner^="top"]) {
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    max-height: calc(100vh - 136px - env(safe-area-inset-bottom, 0px));
   }
 }
 

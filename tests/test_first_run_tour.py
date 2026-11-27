@@ -394,6 +394,32 @@ def test_the_welcome_asks_what_to_put_first_under_the_same_once_only_offer():
                       "again": False}
 
 
+def test_putting_a_focus_first_offers_its_minute_tour_once():
+    """UI follow-up 4.3: right after a focus other than Everything is put
+    first, the welcome offers its tour; Everything offers none, and a later
+    welcome never offers it again."""
+    result = _run("""
+      nodes['tour-focus-tour'] = node('tour-focus-tour');
+      nodes['tour-focus-tour'].classList.add('hidden');
+      offering.init();
+      offering.offer('1.0.2');
+      const button = nodes['tour-focus-tour'];
+      const before = !button.classList.contains('hidden');
+      nodes['title-welcome'].fire('change', { target: { name: 'tour-focus', value: 'novelist' } });
+      const offered = !button.classList.contains('hidden');
+      nodes['title-welcome'].fire('change', { target: { name: 'tour-focus', value: 'everything' } });
+      const everything = !button.classList.contains('hidden');
+      nodes['title-welcome'].fire('change', { target: { name: 'tour-focus', value: 'gm' } });
+      const back = !button.classList.contains('hidden');
+      offering.setOpen(false);
+      const closed = !button.classList.contains('hidden');
+      process.stdout.write(JSON.stringify({ before, offered, everything, back, closed,
+        key: records.get(tour.FOCUS_TOUR_KEY) }));
+    """, extra=FOCUS_EXTRA)
+    assert result == {"before": False, "offered": True, "everything": False, "back": True,
+                      "closed": False, "key": "true"}
+
+
 def test_a_welcome_without_the_preferences_store_never_offers_it():
     result = _run("""
       nodes['tour-tools-shown'] = node('tour-tools-shown');

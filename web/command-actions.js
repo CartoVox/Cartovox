@@ -67,6 +67,17 @@
       run: () => doc.querySelector('[data-open-whats-new]')?.click() };
   }
 
+  /* The minute's tour of the workspace focus put first (guided-tutorial.js);
+     Help's button starts it. Everything puts nothing first: no command. */
+  function focusTourCommands({ doc }) {
+    const focus = globalThis.AtlasWorkspaceFocus?.instance?.current?.() || 'everything';
+    if (focus === 'everything') return [];
+    return [{ id: 'act:focus-tour', group: 'Action', label: 'Tour for my focus',
+      hint: 'A minute’s walk through where your kind of work is',
+      keywords: `tour walkthrough focus show me round onboarding ${FOCUS_WORDS[focus] || ''}`,
+      run: () => doc.querySelector('#manual-modal [data-start-tutorial="focus"]')?.click() }];
+  }
+
   function actionCommands(context) {
     const { doc, win, go, after, click, advanced, revealBrief, showCheat, showMessages } = context;
     /* A studio whose module loads with the World workspace: the workspace
@@ -217,6 +228,7 @@
         run: () => doc.querySelector('[data-open-start-screen]')?.click() },
       /* What this version brought (whats-new.js); Help's button opens it. */
       whatsNewCommand(context),
+      ...focusTourCommands(context),
       { id: 'act:tutorial-resume', group: 'Action', label: 'Resume the tutorial',
         keywords: 'tutorial guide continue',
         run: () => doc.querySelector('[data-start-tutorial="resume"]')?.click() },

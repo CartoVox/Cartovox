@@ -623,6 +623,10 @@
             <option value="worldbuilder" data-i18n="Worldbuilding">Worldbuilding</option>
           </select>
         </label>
+        <!-- Offered once, right after a focus is put first: a minute's tour
+             of where that work is (guided-tutorial.js, its focus tours). -->
+        <button type="button" id="tour-focus-tour" class="text-btn title-welcome-focus-tour hidden"
+                data-start-tutorial="focus" data-i18n="Show me round it in a minute">Show me round it in a minute</button>
       </div>
       <!-- On a wide screen: the example world's own illustrated plate of the
            same continent, as the door to it. -->
@@ -825,10 +829,18 @@
         <button type="button" id="guided-tutorial-back" class="btn btn-ghost btn-sm" data-i18n="Back">Back</button>
         <button type="button" id="guided-tutorial-show" class="btn btn-primary btn-sm" data-i18n="Show me">Show me</button>
         <button type="button" id="guided-tutorial-skip" class="btn btn-ghost btn-sm" data-i18n="Skip step">Skip step</button>
+        <!-- A focus tour's own steps: it shows each place itself, so Next
+             goes on and Skip leaves the tour. -->
+        <button type="button" id="guided-tutorial-next" class="btn btn-primary btn-sm hidden" data-i18n="Next">Next</button>
+        <button type="button" id="guided-tutorial-end" class="btn btn-ghost btn-sm hidden" data-i18n="Skip">Skip</button>
         <button type="button" id="guided-tutorial-done" class="btn btn-primary btn-sm hidden" data-i18n="Close">Close</button>
       </div>
+      <!-- A step that needs a world, with none open: build the example here
+           (example-world.js owns this button's label and click). -->
+      <button type="button" id="guided-tutorial-example" class="btn btn-secondary btn-sm guided-tutorial-example hidden"
+              data-example-world-action data-i18n="Build the example world">Build the example world</button>
       <p id="guided-tutorial-status" class="guided-tutorial-status" role="status" aria-live="polite"></p>
-      <small class="guided-tutorial-note" data-i18n="Close at any time. Help and the command palette resume where you left off.">Close at any time. Help and the command palette resume where you left off.</small>
+      <small id="guided-tutorial-note" class="guided-tutorial-note" data-i18n="Close at any time. Help and the command palette resume where you left off.">Close at any time. Help and the command palette resume where you left off.</small>
     </aside>
 
     <!-- ============================================== App settings ==== -->
@@ -11377,6 +11389,9 @@
               <button type="button" class="btn btn-ghost btn-sm" data-start-tutorial="game-master" data-i18n="For game masters">For game masters</button>
               <button type="button" class="btn btn-ghost btn-sm" data-start-tutorial="novelist" data-i18n="For novelists">For novelists</button>
               <button type="button" class="btn btn-ghost btn-sm" data-start-tutorial="map-maker" data-i18n="For map-makers">For map-makers</button>
+              <!-- A minute's tour of the workspace focus put first; hidden at
+                   Everything, which puts nothing first. -->
+              <button type="button" class="btn btn-ghost btn-sm" data-start-tutorial="focus" data-focus-tour hidden data-i18n="Tour for my focus">Tour for my focus</button>
               <button type="button" class="btn btn-ghost btn-sm" data-open-whats-new data-i18n="What’s new">What’s new</button>
             </div>
           </section>

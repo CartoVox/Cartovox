@@ -390,7 +390,237 @@
       ]),
     });
 
-    const TUTORIALS = Object.freeze([FIRST_WORLD, GAME_MASTER, NOVELIST, MAP_MAKER]);
+    /* --- the focus tours ------------------------------------------------
+       A minute's walk through where one kind of work is, offered once as a
+       newcomer puts a workspace focus first (first-run-tour.js) and started
+       again from Help and the command palette ("Tour for my focus"). Unlike
+       the tutorials above, a focus tour does nothing but show: each step
+       opens the real place (`tab`, `prepare`), outlines the control and
+       says what it is for in a sentence. Next goes on and Skip leaves it.
+       No step is ever done by itself, and the place is not kept: started
+       again, it starts from its first step. Every step works on the world
+       that is open; with none, it says so and offers the example world. */
+    const NEVER = () => false;
+
+    const FOCUS_NOVELIST = Object.freeze({
+      id: 'focus-novelist',
+      focus: 'novelist',
+      spotlight: true,
+      name: 'A minute for novelists',
+      next: 'novelist',
+      steps: Object.freeze([
+        {
+          id: 'place-page',
+          title: 'Every place has a page',
+          text: 'The Compendium keeps a page for each realm, town, river and people, linked to the others. Its history, its peoples and your own notes are on it.',
+          tab: 'dossier',
+          needsWorld: true,
+          targets: ['#dossier-content > h2', '#codex-category-list [data-view="realms"]'],
+          prepare: probe => {
+            if (!probe.pressed('#codex-category-list [data-view="realms"]')) {
+              probe.click('#codex-category-list [data-view="realms"]');
+            }
+          },
+          done: NEVER,
+        },
+        {
+          id: 'manuscript',
+          title: 'Write beside the world',
+          text: 'Write › Manuscript holds your books chapter by chapter, with the world’s map and facts at hand. New book starts one.',
+          tab: 'manuscript',
+          needsWorld: true,
+          targets: ['#manuscript-editor-pane', '[data-manuscript-empty-action]', '#manuscript-new-book'],
+          done: NEVER,
+        },
+        {
+          id: 'link',
+          title: 'Link a place with [[',
+          text: 'In a chapter, type [[ and choose a place. Its name becomes a link to its page, and the scene knows where it happens.',
+          tab: 'manuscript',
+          needsWorld: true,
+          targets: ['#manuscript-editor-pane', '[data-manuscript-empty-action]', '#manuscript-new-book'],
+          done: NEVER,
+        },
+        {
+          id: 'checks',
+          title: 'Check the continuity',
+          text: 'Insights › Run checks reads the book against the world: broken links, names spelled two ways, journeys too fast and scene days that clash.',
+          tab: 'manuscript',
+          needsWorld: true,
+          targets: ['#manuscript-checks-run', '#manuscript-side-tabs [data-side-tab="insights"]'],
+          prepare: probe => {
+            if (!probe.visible('#manuscript-checks-run')) probe.click('#manuscript-side-tabs [data-side-tab="insights"]');
+          },
+          done: NEVER,
+        },
+      ]),
+    });
+
+    const FOCUS_GM = Object.freeze({
+      id: 'focus-gm',
+      focus: 'gm',
+      spotlight: true,
+      name: 'A minute for game masters',
+      next: 'game-master',
+      steps: Object.freeze([
+        {
+          id: 'starter',
+          title: 'Start from a campaign starter',
+          text: 'World › Campaign offers campaigns seeded from this world: a hexcrawl, an intrigue, a quest, a voyage or a one-shot. Start one, or begin with New campaign.',
+          tab: 'campaign',
+          needsWorld: true,
+          targets: ['#campaign-starters [data-campaign-starter]', '#campaign-empty-action', '#campaign-new'],
+          done: NEVER,
+        },
+        {
+          id: 'tabletop',
+          title: 'Play on the tabletop',
+          text: 'Open tabletop puts the map on a table of its own. There, Invite players gives each player a link for their phone, and Ambience plays the day’s weather and the time of day.',
+          tab: 'campaign',
+          needsWorld: true,
+          targets: ['#campaign-open-tabletop', '#campaign-desk-toggle'],
+          // On a narrow window the campaign desk is a drawer, opened here.
+          prepare: probe => {
+            if (!probe.visible('#campaign-open-tabletop')
+                && probe.attribute('#campaign-desk-toggle', 'aria-expanded') === 'false') {
+              probe.click('#campaign-desk-toggle');
+            }
+          },
+          done: NEVER,
+        },
+        {
+          id: 'props',
+          title: 'Print a broadsheet',
+          text: 'Export › In-world props opens the Props Studio: a town’s broadsheet with its news, weather and prices, a royal charter or a wanted poster, on A4 or Letter.',
+          tab: 'studio',
+          needsWorld: true,
+          targets: ['#btn-dl-props', '#btn-export-dropdown'],
+          prepare: probe => probe.openExport(),
+          done: NEVER,
+        },
+      ]),
+    });
+
+    const FOCUS_CARTOGRAPHER = Object.freeze({
+      id: 'focus-cartographer',
+      focus: 'cartographer',
+      spotlight: true,
+      name: 'A minute for map-makers',
+      next: 'map-maker',
+      steps: Object.freeze([
+        {
+          id: 'look',
+          title: 'Choose a map look',
+          text: 'Map appearance › Map look draws the same world in another style: parchment, ink and wash, a night atlas and more. The world itself does not change.',
+          tab: 'studio',
+          needsWorld: true,
+          targets: ['#map-style-select', '#map-view-menu > summary'],
+          prepare: probe => probe.unfold('#map-view-menu'),
+          done: NEVER,
+        },
+        {
+          id: 'ramps',
+          title: 'Colour ramps of your own',
+          text: 'On a map drawn as a gradient, such as Temperature, the map key’s Edit colour ramps… makes gradients of your own. They are kept with this world.',
+          tab: 'studio',
+          needsWorld: true,
+          targets: ['#map-layer-legend [data-colour-ramps-open]', '#map-layer-legend'],
+          // A map with a colour gradient, if the one open has none.
+          prepare: probe => {
+            if (!probe.visible('#map-layer-legend [data-colour-ramps-open]')) probe.selectMapView('temperature');
+          },
+          done: NEVER,
+        },
+        {
+          id: 'vectors',
+          title: 'Reshape the geography',
+          text: 'Tools › Geography holds Edit vectors: drag the nodes of a border, a coast, a river, a road or a sea lane to reshape it on the map.',
+          tab: 'studio',
+          needsWorld: true,
+          targets: ['#btn-vector-editor', '#map-tools-menu > summary'],
+          prepare: probe => probe.unfold('#map-tools-menu'),
+          done: NEVER,
+        },
+        {
+          id: 'export',
+          title: 'Export the map',
+          text: 'Export has every format: a PNG in any projection, a Large map up to 16K, a bound atlas PDF, and SVG for an illustration program.',
+          tab: 'studio',
+          needsWorld: true,
+          targets: ['#export-dropdown-menu .export-chooser', '#btn-export-dropdown'],
+          prepare: probe => probe.openExport(),
+          done: NEVER,
+        },
+      ]),
+    });
+
+    const FOCUS_WORLDBUILDER = Object.freeze({
+      id: 'focus-worldbuilder',
+      focus: 'worldbuilder',
+      spotlight: true,
+      name: 'A minute for worldbuilders',
+      next: 'first-world',
+      steps: Object.freeze([
+        {
+          id: 'inspect',
+          title: 'Ask any place why',
+          text: 'Click any land on the map. The inspector says what is there and why: its rainfall against its latitude, its strongest cause and where the air came from.',
+          tab: 'studio',
+          needsWorld: true,
+          targets: ['#cell-inspector', '#map-container'],
+          done: NEVER,
+        },
+        {
+          id: 'cataclysm',
+          title: 'Play a cataclysm',
+          text: 'Tools › Simulation › Cataclysm Lab plays a supervolcano, an asteroid, an earthquake or a rising sea over your world. Nothing changes until you keep it.',
+          tab: 'studio',
+          needsWorld: true,
+          targets: ['#btn-cataclysm-lab', '#map-tools-menu > summary'],
+          prepare: probe => {
+            probe.unfold('#map-tools-menu');
+            // Under a focus that leads with other tools, it waits behind
+            // the menu's Other tools, which only shows more of the menu.
+            if (!probe.visible('#btn-cataclysm-lab')) {
+              probe.click('#map-tools-menu [data-focus-more][aria-expanded="false"]');
+            }
+          },
+          done: NEVER,
+        },
+        {
+          id: 'studios',
+          title: 'The Compendium’s studios',
+          text: 'Under Studios: arms and flags, dynasties, tongues with their scripts, a magic system, a pantheon and factions, each made from this world.',
+          tab: 'dossier',
+          needsWorld: true,
+          targets: ['#codex-category-list [data-codex-group="studios"]'],
+          done: NEVER,
+        },
+        {
+          id: 'search',
+          title: 'Jump anywhere',
+          text: 'Ctrl or ⌘ K searches everything as you type: places, characters, lore, Chronicle events and your manuscript. Enter goes there.',
+          needsWorld: false,
+          targets: ['#ask-bar', '#rail-search'],
+          done: NEVER,
+        },
+      ]),
+    });
+
+    const FOCUS_TOURS = Object.freeze({
+      novelist: FOCUS_NOVELIST,
+      gm: FOCUS_GM,
+      cartographer: FOCUS_CARTOGRAPHER,
+      worldbuilder: FOCUS_WORLDBUILDER,
+    });
+
+    /* The tour for a focus; Everything puts nothing first, so has none. */
+    function focusTour(focus) {
+      return FOCUS_TOURS[String(focus || '')]?.id || null;
+    }
+
+    const TUTORIALS = Object.freeze([FIRST_WORLD, GAME_MASTER, NOVELIST, MAP_MAKER,
+      FOCUS_NOVELIST, FOCUS_GM, FOCUS_CARTOGRAPHER, FOCUS_WORLDBUILDER]);
     /* What the last card of any tutorial offers next. */
     const NEXT_STEPS = Object.freeze(['game-master', 'novelist', 'map-maker']);
 
@@ -403,7 +633,7 @@
       try {
         const saved = JSON.parse(storage.getItem(PROGRESS_KEY) || 'null');
         const tutorial = tutorialNamed(saved?.tutorial);
-        if (!tutorial) return null;
+        if (!tutorial || tutorial.spotlight) return null;
         const step = Math.max(0, Math.min(Number(saved.step) || 0, tutorial.steps.length - 1));
         return { tutorial: tutorial.id, step };
       } catch (_error) { return null; }
@@ -415,6 +645,7 @@
       const storage = context.storage || null;
       const appState = context.state || (() => null);
       const go = context.go || (() => {});
+      const selectMapView = context.selectMapView || (() => {});
       const onProgress = context.onProgress || (() => {});
       const later = context.setTimeout || ((callback, delay) => setTimeout(callback, delay));
       const every = context.setInterval || ((callback, delay) => setInterval(callback, delay));
@@ -520,16 +751,23 @@
         /* Opened here, a menu or panel is folded again with the step
            unless the reader used it. */
         unfold: selector => openDetails(query(selector)),
+        selectMapView: view => quietly(() => selectMapView(view)),
       });
 
       function step() { return tutorial?.steps[index] || null; }
+      /* A focus tour, which shows each place itself (see the focus tours). */
+      function spotlight() { return Boolean(tutorial?.spotlight); }
+      /* The step a focus tour last showed, so a world that opens while a
+         step waits for one is shown at once. */
+      let shownStep = -1;
 
       function hasWorld() { return Boolean(appState()?.activeWorldId); }
 
       function targetsOf(current) {
         if (!current) return [];
         if (current.needsWorld && !hasWorld()) {
-          return ['#btn-dock-open', '#archive-grid [data-ui-action="open-world"]'];
+          return ['#btn-dock-open', '#archive-grid [data-ui-action="open-world"]',
+                  '#archive-grid [data-example-world-action]'];
         }
         const rows = typeof current.targets === 'function' ? current.targets(probe) : current.targets;
         return Array.isArray(rows) ? rows : [];
@@ -559,7 +797,9 @@
       }
 
       function save() {
-        if (!storage) return;
+        // A focus tour is a minute long and starts again from its start;
+        // the tutorial a reader closed keeps its place.
+        if (!storage || spotlight()) return;
         try {
           if (tutorial && !finished) {
             storage.setItem(PROGRESS_KEY, JSON.stringify({ tutorial: tutorial.id, step: index }));
@@ -672,7 +912,14 @@
         card.dataset.step = finished ? 'finished' : step().id;
         setText('guided-tutorial-name', t(tutorial.name));
         const paths = node('guided-tutorial-paths');
-        if (finished) {
+        const tour = spotlight();
+        const needsWorld = !finished && step().needsWorld && !hasWorld();
+        if (finished && tour) {
+          setText('guided-tutorial-progress', t('Done'));
+          setText('guided-tutorial-title', t('That was the minute'));
+          setText('guided-tutorial-text', t('Everything it showed works on any world you open, and the rest of CartoVox is one click away. For steps you do yourself, try a guided tutorial, or close this card.'));
+          setText('guided-tutorial-status', '');
+        } else if (finished) {
           setText('guided-tutorial-progress', t('Done'));
           setText('guided-tutorial-title', t(tutorial.id === FIRST_WORLD.id
             ? 'Your first world is made' : 'That is the path'));
@@ -680,12 +927,20 @@
             ? 'That is the whole loop: describe, build, read, change, name, write and export. Choose a next step for what you make, or close this card.'
             : 'Every step of it works on any world you open. Try another path, or close this card.'));
           setText('guided-tutorial-status', '');
+        } else if (tour) {
+          const current = step();
+          setText('guided-tutorial-progress', t('Step {number} of {count}',
+            { number: index + 1, count: tutorial.steps.length }));
+          setText('guided-tutorial-title', t(current.title));
+          setText('guided-tutorial-text', needsWorld
+            ? t('This step shows a place in a world. Build the example world, or open one of yours from the Library, and the tour goes on there.')
+            : t(current.text));
+          setText('guided-tutorial-status', '');
         } else {
           const current = step();
           setText('guided-tutorial-progress', t('Step {number} of {count}',
             { number: index + 1, count: tutorial.steps.length }));
           setText('guided-tutorial-title', t(current.title));
-          const needsWorld = current.needsWorld && !hasWorld();
           setText('guided-tutorial-text', needsWorld
             ? t('Open a world first: choose Open generated world when a build finishes, or open one from the Library.')
             : t(current.text, { review: t('Review & re-simulate') }));
@@ -698,9 +953,29 @@
         }
         const back = node('guided-tutorial-back');
         if (back) back.disabled = finished || index === 0;
-        node('guided-tutorial-show')?.classList.toggle('hidden', finished);
-        node('guided-tutorial-skip')?.classList.toggle('hidden', finished);
+        /* A focus tour shows each place itself: Show me is there only to
+           go to the Library when a step needs a world and none is open. */
+        const show = node('guided-tutorial-show');
+        if (show) show.textContent = tour && needsWorld ? t('Go to my worlds') : t('Show me');
+        show?.classList.toggle('hidden', finished || (tour && !needsWorld));
+        node('guided-tutorial-skip')?.classList.toggle('hidden', finished || tour);
+        node('guided-tutorial-next')?.classList.toggle('hidden', finished || !tour);
+        node('guided-tutorial-end')?.classList.toggle('hidden', finished || !tour);
         node('guided-tutorial-done')?.classList.toggle('hidden', !finished);
+        const example = node('guided-tutorial-example');
+        const offerExample = tour && needsWorld;
+        if (example && offerExample && example.classList.contains('hidden')) {
+          // example-world.js says what this button does now (build or open).
+          example.classList.remove('hidden');
+          if (typeof win.CustomEvent === 'function') {
+            doc.dispatchEvent?.(new win.CustomEvent('cartovox:example-world-mount'));
+          }
+        } else if (example && !offerExample) {
+          example.classList.add('hidden');
+        }
+        setText('guided-tutorial-note', t(tour
+          ? 'About a minute. Close or skip at any time; Help and the command palette start it again.'
+          : 'Close at any time. Help and the command palette resume where you left off.'));
         place();
       }
 
@@ -714,7 +989,19 @@
           advance();
           return;
         }
-        outline(target());
+        // A world opened while the step waited for one: show it there.
+        if (spotlight() && shownStep !== index && !(current.needsWorld && !hasWorld())) {
+          showMe();
+          render();
+          return;
+        }
+        const found = target();
+        /* A focus tour's control that came on screen only after its menu
+           drew (the Export menu's long list) is brought into view. */
+        if (spotlight() && found && found !== outlined) {
+          found.scrollIntoView?.({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+        }
+        outline(found);
         render();
       }
 
@@ -733,6 +1020,7 @@
         save();
         outline(target());
         render();
+        if (spotlight()) showMe();
       }
 
       function startTimer() {
@@ -752,12 +1040,18 @@
         finished = false;
         status = '';
         open = true;
+        shownStep = -1;
         begin();
         save();
         outline(target());
         render();
         startTimer();
-        node('guided-tutorial-show')?.focus?.({ preventScroll: true });
+        if (spotlight()) {
+          node('guided-tutorial-next')?.focus?.({ preventScroll: true });
+          showMe();
+        } else {
+          node('guided-tutorial-show')?.focus?.({ preventScroll: true });
+        }
         return true;
       }
 
@@ -791,17 +1085,26 @@
         save();
         outline(target());
         render();
+        if (spotlight()) showMe();
       }
 
       /* The guided path: open the workspace the step happens in, whatever
          menu or panel holds its control, and bring the control into view. */
-      function showMe() {
+      function showMe({ asked = false } = {}) {
         const current = step();
         if (!current || finished) return;
         const needsWorld = current.needsWorld && !hasWorld();
         const tab = typeof current.tab === 'function' ? current.tab(probe) : current.tab;
+        /* A focus tour shows each step by itself, but a step waiting for a
+           world goes to the Library only when the reader asks (its button
+           reads Go to my worlds); the step is shown once a world opens. */
+        if (spotlight() && needsWorld) {
+          if (asked) go('archive');
+          return;
+        }
         if (needsWorld) go('archive');
         else if (tab && !probe.tabActive(tab)) go(tab);
+        shownStep = index;
         later(() => {
           if (!needsWorld) current.prepare?.(probe);
           later(reveal, 60);
@@ -853,7 +1156,14 @@
         outline(visibleTarget);
         if (typeof visibleTarget?.focus === 'function') visibleTarget.focus({ preventScroll: true });
         render();
-        later(place, 520);
+        later(() => {
+          /* A menu that scrolls itself back as it opens (the Export menu)
+             can stop a smooth scroll short: a focus tour looks again. */
+          if (spotlight() && outlined && outlined === visibleTarget) {
+            outlined.scrollIntoView?.({ block: 'nearest', behavior: 'auto' });
+          }
+          place();
+        }, 520);
       }
 
       function init() {
@@ -866,8 +1176,11 @@
           if (event.target?.closest?.('[data-panel-close]')
               || event.target?.closest?.('#guided-tutorial-done')) { close(); return; }
           if (event.target?.closest?.('#guided-tutorial-back')) { back(); return; }
-          if (event.target?.closest?.('#guided-tutorial-skip')) { skip(); return; }
-          if (event.target?.closest?.('#guided-tutorial-show')) showMe();
+          if (event.target?.closest?.('#guided-tutorial-skip')
+              || event.target?.closest?.('#guided-tutorial-next')) { skip(); return; }
+          // Skip, in a focus tour, leaves it.
+          if (event.target?.closest?.('#guided-tutorial-end')) { close(); return; }
+          if (event.target?.closest?.('#guided-tutorial-show')) showMe({ asked: true });
         });
         card?.addEventListener('keydown', event => {
           if (event.key !== 'Escape') return;
@@ -897,5 +1210,6 @@
       };
     }
 
-    return { create, TUTORIALS, NEXT_STEPS, PROGRESS_KEY, readProgress, hasTwoLinesAndLink };
+    return { create, TUTORIALS, NEXT_STEPS, FOCUS_TOURS, PROGRESS_KEY, readProgress, focusTour,
+             hasTwoLinesAndLink };
   }));

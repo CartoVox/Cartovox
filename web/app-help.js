@@ -267,6 +267,18 @@
         document.querySelectorAll('[data-resume-tutorial]').forEach(control => {
           control.hidden = !saved;
         });
+        renderFocusTour();
+      }
+
+      /* Help's "Tour for my focus": the minute's tour of the workspace focus
+         put first (guided-tutorial.js). Everything puts nothing first, so
+         there is none to offer. */
+      const currentFocus = () => window.AtlasWorkspaceFocus?.instance?.current?.() || 'everything';
+      function renderFocusTour() {
+        const none = currentFocus() === 'everything';
+        document.querySelectorAll('[data-focus-tour]').forEach(control => {
+          control.hidden = none;
+        });
       }
 
       async function openTutorial(id) {
@@ -278,10 +290,14 @@
           storage: localStorage,
           state: () => state,
           go: tab => actions.switchTab(tab),
+          selectMapView: view => actions.selectMapView(view),
           onProgress: renderTutorialResume,
         });
         if (id === 'resume') tutorial.resume();
-        else tutorial.start(id);
+        else if (id === 'focus') {
+          const tour = window.CartoVoxTutorial.focusTour(currentFocus());
+          if (tour) tutorial.start(tour);
+        } else tutorial.start(id);
       }
 
       function setupGuidedTutorials() {
@@ -340,6 +356,9 @@
           });
         });
         renderTutorialResume();
+        window.addEventListener(window.AtlasWorkspaceFocus?.CHANGE_EVENT || 'atlas:workspace-focus-changed',
+          renderFocusTour);
+        window.addEventListener('atlas:preferences-changed', renderFocusTour);
       }
 
       function setupCapabilityTour() {

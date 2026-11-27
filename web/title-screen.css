@@ -752,6 +752,8 @@
   color: var(--ink);
   font: inherit;
 }
+/* The minute's tour of the focus just put first, offered under it. */
+.title-welcome-focus-tour { align-self: flex-start; padding: 0; font-size: var(--text-xs); }
 /* The example's own plate, as its door: only where there is room for it. */
 .title-welcome-plate { display: none; }
 @media (min-width: 1521px) {

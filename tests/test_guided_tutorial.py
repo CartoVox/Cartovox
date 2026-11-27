@@ -111,6 +111,7 @@ def _run(script):
 def _tutorials():
     return _run("""
       out.tutorials = api.TUTORIALS.map(row => ({ id: row.id, name: row.name,
+        spotlight: Boolean(row.spotlight), focus: row.focus || null,
         steps: row.steps.map(step => ({ id: step.id, title: step.title, text: step.text })) }));
       out.next = api.NEXT_STEPS;
     """)
@@ -128,7 +129,7 @@ def test_the_first_world_walks_the_nine_things_a_newcomer_does_first():
 def test_three_short_next_steps_follow_it():
     data = _tutorials()
     assert data["next"] == ["game-master", "novelist", "map-maker"]
-    rest = {row["id"]: row for row in data["tutorials"][1:]}
+    rest = {row["id"]: row for row in data["tutorials"][1:] if not row["spotlight"]}
     assert set(rest) == set(data["next"])
     for row in rest.values():
         assert 4 <= len(row["steps"]) <= 6, row["id"]
@@ -429,7 +430,9 @@ def test_the_card_has_a_close_its_own_path_and_a_guided_path():
 def test_help_the_welcome_the_palette_and_the_menu_all_offer_it():
     starts = set(re.findall(r'data-start-tutorial="([a-z-]+)"', INDEX))
     data = _tutorials()
-    assert {row["id"] for row in data["tutorials"]} | {"resume"} == starts
+    # The focus tours start from one control, "focus", for the focus put first.
+    hands_on = {row["id"] for row in data["tutorials"] if not row["spotlight"]}
+    assert hands_on | {"resume", "focus"} == starts
     assert re.search(r'data-resume-tutorial[^>]*hidden', INDEX)
     welcome = INDEX[INDEX.index('id="title-welcome"'):]
     welcome = welcome[:welcome.index("</aside>")]
@@ -441,3 +444,115 @@ def test_help_the_welcome_the_palette_and_the_menu_all_offer_it():
     menu = (ROOT / "desktop" / "app_menu.py").read_text(encoding="utf-8")
     assert '"page:act:tutorial"' in menu and '"page:act:tutorial-resume"' in menu
 
+
+
+# --- the focus tours ---------------------------------------------------------
+# A minute's walk for the workspace focus put first: it shows each place
+# itself, Next goes on, Skip leaves, and nothing is kept to resume.
+
+FOCUS_CARD = """
+  for (const id of ['guided-tutorial-next', 'guided-tutorial-end', 'guided-tutorial-example',
+                    'guided-tutorial-note']) card[id] = element(['#' + id]);
+  card['guided-tutorial-example'].classList.add('hidden');
+  for (const id of ['guided-tutorial-next', 'guided-tutorial-end']) card[id].classList.add('hidden');
+"""
+
+
+def test_every_focus_but_everything_has_a_tour_of_three_or_four_steps():
+    data = _tutorials()
+    tours = {row["focus"]: row for row in data["tutorials"] if row["spotlight"]}
+    assert set(tours) == {"novelist", "gm", "cartographer", "worldbuilder"}
+    for row in tours.values():
+        assert 3 <= len(row["steps"]) <= 4, row["id"]
+    out = _run("""
+      out.ids = ['everything', 'novelist', 'gm', 'cartographer', 'worldbuilder', 'nonsense']
+        .map(focus => api.focusTour(focus));
+    """)
+    assert out["ids"] == [None, "focus-novelist", "focus-gm", "focus-cartographer",
+                          "focus-worldbuilder", None]
+    # A focus tour shows the places in the order the work goes there.
+    assert [step["id"] for step in tours["novelist"]["steps"]] == [
+        "place-page", "manuscript", "link", "checks"]
+    assert [step["id"] for step in tours["gm"]["steps"]] == ["starter", "tabletop", "props"]
+    assert [step["id"] for step in tours["cartographer"]["steps"]] == [
+        "look", "ramps", "vectors", "export"]
+    assert [step["id"] for step in tours["worldbuilder"]["steps"]] == [
+        "inspect", "cataclysm", "studios", "search"]
+
+
+def test_a_focus_tour_shows_each_place_itself_and_next_back_and_skip_never_trap():
+    out = _run(FOCUS_CARD + """
+      state.activeWorldId = 'w1';
+      element(['#campaign-starters [data-campaign-starter]']);
+      tutorial.start('focus-gm');
+      out.first = [...visited];
+      out.outlined = registry.get('#campaign-starters [data-campaign-starter]').classList.contains('tutorial-target');
+      out.show = card['guided-tutorial-show'].classList.contains('hidden');
+      out.skipStep = card['guided-tutorial-skip'].classList.contains('hidden');
+      out.next = !card['guided-tutorial-next'].classList.contains('hidden');
+      out.end = !card['guided-tutorial-end'].classList.contains('hidden');
+      out.note = card['guided-tutorial-note'].textContent;
+      tutorial.tick();
+      out.stillFirst = tutorial.current().index;
+      card['guided-tutorial'].fire('click', { target: card['guided-tutorial-next'] });
+      out.second = tutorial.current().step;
+      card['guided-tutorial'].fire('click', { target: card['guided-tutorial-back'] });
+      out.backTo = tutorial.current().step;
+      card['guided-tutorial'].fire('click', { target: card['guided-tutorial-next'] });
+      card['guided-tutorial'].fire('click', { target: card['guided-tutorial-next'] });
+      out.third = [...visited];
+      card['guided-tutorial'].fire('click', { target: card['guided-tutorial-next'] });
+      out.finished = tutorial.current().finished;
+      out.title = card['guided-tutorial-title'].textContent;
+      out.saved = storage.getItem(api.PROGRESS_KEY);
+      tutorial.start('focus-gm');
+      card['guided-tutorial'].fire('click', { target: card['guided-tutorial-end'] });
+      out.closed = card['guided-tutorial'].classList.contains('hidden');
+    """)
+    assert out["first"] == ["campaign"] and out["outlined"]
+    assert out["show"] and out["skipStep"] and out["next"] and out["end"]
+    assert out["note"].startswith("About a minute")
+    # Nothing is ever done by itself: only Next moves it on.
+    assert out["stillFirst"] == 0
+    assert out["second"] == "tabletop" and out["backTo"] == "starter"
+    assert out["third"][-1] == "studio"
+    assert out["finished"] and out["title"] == "That was the minute"
+    # A minute's tour starts again from its start; nothing is kept.
+    assert out["saved"] is None
+    assert out["closed"]
+
+
+def test_a_focus_tour_step_without_a_world_offers_one_and_goes_on_when_it_opens():
+    out = _run(FOCUS_CARD + """
+      tutorial.start('focus-novelist');
+      out.visited = [...visited];
+      out.text = card['guided-tutorial-text'].textContent;
+      out.show = card['guided-tutorial-show'].textContent;
+      out.showHidden = card['guided-tutorial-show'].classList.contains('hidden');
+      out.example = !card['guided-tutorial-example'].classList.contains('hidden');
+      card['guided-tutorial'].fire('click', { target: card['guided-tutorial-show'] });
+      out.asked = [...visited];
+      state.activeWorldId = 'w1';
+      tutorial.tick();
+      out.opened = [...visited];
+      out.exampleAfter = card['guided-tutorial-example'].classList.contains('hidden');
+    """)
+    assert out["visited"] == []
+    assert out["text"].startswith("This step shows a place in a world")
+    assert out["show"] == "Go to my worlds" and not out["showHidden"] and out["example"]
+    assert out["asked"] == ["archive"]
+    assert out["opened"] == ["archive", "dossier"] and out["exampleAfter"]
+
+
+def test_the_welcome_offers_the_focus_tour_once_and_help_and_the_palette_start_it():
+    welcome = INDEX[INDEX.index('id="title-welcome"'):]
+    welcome = welcome[:welcome.index("</aside>")]
+    assert re.search(r'id="tour-focus-tour"[^>]*hidden[^>]*data-start-tutorial="focus"', welcome)
+    manual = INDEX[INDEX.index('class="manual-tutorials"'):]
+    assert re.search(r'data-start-tutorial="focus" data-focus-tour hidden', manual)
+    command = (WEB / "command-actions.js").read_text(encoding="utf-8")
+    assert "id: 'act:focus-tour'" in command and "label: 'Tour for my focus'" in command
+    tour = (WEB / "first-run-tour.js").read_text(encoding="utf-8")
+    assert "'cartovox.focusTourOffered.v1'" in tour
+    reset = (WEB / "app-settings.js").read_text(encoding="utf-8")
+    assert "'cartovox.focusTourOffered.v1'" in reset
