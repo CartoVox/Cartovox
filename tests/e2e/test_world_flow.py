@@ -5,6 +5,7 @@ from __future__ import annotations
 from tests.e2e.map_shell import open_world_export_formats
 from e2e.map_shell import show_tasks
 import pytest
+from playwright.sync_api import expect
 
 from test_sculptor_keeps_view_flow import MIDDLE
 
@@ -456,6 +457,8 @@ def test_campaign_and_chronicle_persist_across_reload(atlas_page):
     page.wait_for_function(
         "document.body.classList.contains('campaign-player-presenting')")
     page.locator("#campaign-player-unavailable").wait_for(state="hidden")
+    expect(page.locator("#campaign-exit-present")).to_be_in_viewport()
+    expect(page.locator("#campaign-workspace .campaign-author-tools")).to_be_hidden()
     page.locator("#campaign-exit-present").click()
     page.wait_for_function(
         "!document.body.classList.contains('campaign-player-presenting')")

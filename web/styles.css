@@ -6922,13 +6922,14 @@ html[lang="en"] .brief-language-note { display: none; }
 .campaign-player-mode { grid-template-columns: minmax(0, 1fr); }
 .campaign-player-mode .campaign-author-tools { display: none; }
 body.campaign-player-presenting .app-header { display: none; }
-/* The rail is hidden with the header; its column goes too, or the players'
-   screen kept an empty 72 px strip down its left edge. */
-body.campaign-player-presenting #app { grid-template-columns: 0 minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); padding: 0; }
 }
 
 @layer overrides {
 
+/* Player presentation occupies the viewport even when the Library is the
+   remembered workspace and the normal shell puts its content in another row. */
+body.campaign-player-presenting #app { grid-template: minmax(0, 1fr) / minmax(0, 1fr); padding: 0; }
+body.campaign-player-presenting #app > .main-content { grid-area: 1 / 1; margin: 0; }
 body.campaign-player-presenting .tab-view:not(#tab-campaign) { display: none; }
 body.campaign-player-presenting #tab-campaign { display: block; }
 }
