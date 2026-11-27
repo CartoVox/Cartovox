@@ -58,13 +58,24 @@
     }
     // Repeat a previously rendered message in the new language. A live-text
     // marker belongs only on generated leaf text, never on a field or draft.
+    // A value that was itself a saying ("Hide {panel}" filled with what
+    // t('Atlas plates') said) is said again too, so a label built before
+    // the catalogue loaded does not keep its English inside a translation.
+    function again(previous,[key,values]) {
+      const filled={};
+      for(const [name,value] of Object.entries(values||{})) {
+        const inner=typeof value==='string'?previous.get(value):null;
+        filled[name]=inner && inner[0]!==key?message(messages,inner[0],inner[1]):value;
+      }
+      return saying(key,filled);
+    }
     function resay(previous) {
       if(!previous.size) return;
       for(const element of doc.querySelectorAll('[data-i18n-live]')) {
         if(element.children.length || element.closest('[data-i18n-ignore], [contenteditable]:not([contenteditable="false"]), pre, code')) continue;
         const spoken=previous.get(element.textContent);
         if(spoken) {
-          element.textContent=saying(spoken[0],spoken[1]);
+          element.textContent=again(previous,spoken);
           element.lang=language;
         }
       }
@@ -74,7 +85,7 @@
         for(const name of SAID_ATTRIBUTES) {
           if(marked.includes(name) || !element.hasAttribute(name)) continue;
           const spoken=previous.get(element.getAttribute(name));
-          if(spoken) element.setAttribute(name,saying(spoken[0],spoken[1]));
+          if(spoken) element.setAttribute(name,again(previous,spoken));
         }
       }
     }

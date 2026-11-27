@@ -327,6 +327,35 @@ def test_a_label_a_card_was_built_with_follows_a_language_switch():
     assert result==[['Mini-carte','Afficher 66°','Minikarte','Startwert'],'Minimap','Show 66°']
 
 
+def test_a_label_filled_with_another_saying_is_said_whole_after_a_switch():
+    # "Hide {panel}" filled with what t('Atlas plates') said before the
+    # catalogue loaded read "Ukryj: Atlas plates" once Polish arrived: the
+    # value is said again too. A value that was never a saying (an author's
+    # name) stays as it is.
+    result=node("""
+      const ui=require('./web/interface-language.js');
+      const element=attrs=>({nodeType:1,childNodes:[],children:[],attrs,closest:()=>null,
+        hasAttribute(name){return name in this.attrs;},getAttribute(name){return name in this.attrs?this.attrs[name]:null;},
+        setAttribute(name,value){this.attrs[name]=String(value);},removeAttribute(name){delete this.attrs[name];}});
+      const toggle=element({}),author=element({}),all=[toggle,author],body=element({});
+      body.querySelectorAll=()=>all;
+      const doc={documentElement:{},body,getElementById:()=>null,querySelectorAll:selector=>selector==='[data-i18n-live]'?[]:all};
+      const catalogs={pl:{'Hide {panel}':'Ukryj: {panel}','Atlas plates':'Plansze atlasu'}};
+      const win={document:doc,localStorage:{},queueMicrotask,
+        AtlasAppSettings:{STORAGE_KEY:'k',read:()=>({appearance:{language:'en'}})},
+        fetch:async url=>{const locale=url.match(/(\\w+)\\.json$/)[1];return {ok:true,text:async()=>JSON.stringify({locale,messages:catalogs[locale]})};},
+        MutationObserver:class{observe(){}},addEventListener(){},dispatchEvent(){},CustomEvent:class{}};
+      const api=ui.install(win);
+      setTimeout(async()=>{
+        toggle.setAttribute('aria-label',api.t('Hide {panel}',{panel:api.t('Atlas plates')}));
+        author.setAttribute('aria-label',api.t('Hide {panel}',{panel:'Ostmark'}));
+        await api.set('pl');
+        process.stdout.write(JSON.stringify([toggle.attrs['aria-label'],author.attrs['aria-label']]));
+      },50);
+    """)
+    assert result==['Ukryj: Plansze atlasu','Ukryj: Ostmark']
+
+
 def test_english_with_a_sign_is_filed_under_its_sign_placeholder():
     # A message holds no markup, so "Very low (<5%)" is the catalogue's
     # "Very low ({lt}5%)": the reader sees the sign, English is unchanged,
