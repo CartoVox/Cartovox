@@ -1421,12 +1421,14 @@
     function pageActionsHtml(dossier) {
       // Out of the Tab order: the arrows walk the menu (moreKeys).
       const item = 'role="menuitem" tabindex="-1" class="gazetteer-more-item"';
+      const RULE = '<hr class="gazetteer-more-rule" role="separator">';
       const more = [
         dossier.edit && typeof editEntry === 'function' ? `<button type="button" ${item} data-gazetteer-action="edit" title="${escapeHtml(dossier.edit.lore_new ? t('Write lore that applies to the whole world') : dossier.edit.lore ? t('Change this entry’s category or what it applies to') : t('Change what the world wrote here, or write what it left blank; kept through regeneration'))}">${escapeHtml(dossier.edit.lore_new ? t('Write world lore') : t('Edit'))}</button>` : '',
         loreTarget(dossier) ? `<button type="button" ${item} data-gazetteer-action="write-lore" title="Start a page in Your lore that applies to this entry" data-i18n="Write lore about it" data-i18n-attrs="title">Write lore about it</button>` : '',
         view.worldId ? `<button type="button" ${item} data-gazetteer-action="pin" title="${escapeHtml(t('Pinned pages are listed on the Compendium’s front page'))}">${escapeHtml(pinsFor(view.worldId).some(row => row.id === dossier.id) ? t('Unpin this page') : t('Pin this page'))}</button>` : '',
         `<button type="button" ${item} data-gazetteer-action="copy" title="Copy the summary as Markdown" data-i18n="Copy summary" data-i18n-attrs="title">Copy summary</button>`,
         `<button type="button" ${item} data-gazetteer-action="print" title="${escapeHtml(t('Print this page, or save it as a PDF from the print dialog'))}">${escapeHtml(t('Print or PDF'))}</button>`,
+        RULE,
         /^continents:L\d+$/.test(view.entryId || '') ? `<button type="button" ${item} data-open-continent-map="${escapeHtml(view.entryId.slice(12))}" title="This continent as its own detailed map (Tools › Continents)" data-i18n="Open continent map" data-i18n-attrs="title">Open continent map</button>` : '',
         dossier.child_map && typeof openChildMap === 'function' ? `<button type="button" ${item} data-gazetteer-action="child-map" title="${escapeHtml(t('A working map framed on {name}, its borders drawn in', { name: dossier.child_map.name }))}">${escapeHtml(t('Open a working map of {name}', { name: dossier.child_map.name }))}</button>` : '',
         view.worldId && dossier.location && dossier.site_map ? `<a ${item} href="/scene-studio.html?${escapeHtml(new URLSearchParams({world_id: view.worldId, article_id: dossier.id, site: dossier.site_map, name: dossier.name}).toString())}">${escapeHtml(t('Generate site map'))}</a>` : '',
@@ -1434,6 +1436,7 @@
         // seeded from this place (Scene Studio, web/site-builder.js).
         view.worldId && dossier.location && (dossier.site_map || /^cities:/.test(dossier.id || '')) ? `<a ${item} href="/scene-studio.html?${escapeHtml(new URLSearchParams({generate: 'site', world_id: view.worldId, article_id: dossier.id, name: dossier.name}).toString())}" title="${escapeHtml(t('Levels of battle maps seeded from this place: a ship in a port, a keep, tower, catacomb or temple at a site'))}">${escapeHtml(t('Generate a ship or dungeon'))}</a>` : '',
         view.worldId ? `<a ${item} href="/scene-studio.html?world_id=${encodeURIComponent(view.worldId)}&amp;article_id=${encodeURIComponent(dossier.id)}" title="Scene maps whose link names this article" data-i18n="Linked scene maps" data-i18n-attrs="title">Linked scene maps</a>` : '',
+        RULE,
         dossier.location && (!dossier.region_map || dossier.disc_climate) && view.worldId && globalThis.AtlasPlaceClimate ? `<button type="button" ${item} data-gazetteer-action="climate-chart" title="${escapeHtml(t('This place’s months: temperature, rain, the dry season and its climate class'))}">${escapeHtml(t('Climate chart'))}</button>
           <button type="button" ${item} data-gazetteer-action="almanac" title="${escapeHtml(t('This place’s year of sunrise and sunset, moons, eclipses and tides'))}">${escapeHtml(t('Almanac'))}</button>` : '',
         /^(biomes|species):/.test(dossier.id || '') && view.worldId && globalThis.AtlasFoodWeb ? `<button type="button" ${item} data-gazetteer-action="food-web" title="${escapeHtml(t('Who eats whom here, and what would follow if a species vanished or arrived'))}">${escapeHtml(t('Food web'))}</button>` : '',
@@ -1442,8 +1445,14 @@
           <button type="button" ${item} data-gazetteer-action="foodways" data-format="pdf" title="${escapeHtml(t('What it eats, burns, wears and builds with, read from the world'))}">${escapeHtml(t('Cuisine sheet (PDF)'))}</button>` : '',
         /^(characters|cities):/.test(dossier.id || '') && view.worldId && globalThis.AtlasPropsStudio ? `<button type="button" ${item} data-gazetteer-action="props" title="${escapeHtml(dossier.id.startsWith('characters:') ? t('A wanted poster or a warrant for this character, printed from the world') : t('A broadsheet, charter or GM screen for this town, printed from the world'))}">${escapeHtml(t('Make a prop'))}</button>` : '',
         /^(characters|realms):/.test(dossier.id || '') && view.worldId && globalThis.AtlasTokenComposer ? `<button type="button" ${item} data-gazetteer-action="token-composer" title="${escapeHtml(t('Compose a round token or wax-seal medallion for this page'))}">${escapeHtml(t('Token & medallion'))}</button>` : '',
+        RULE,
         `<button type="button" ${item} data-gazetteer-action="back" data-i18n="Back to the index">Back to the index</button>`,
-      ].filter(Boolean).join('');
+      ].filter(Boolean)
+        // Rules part the page's own actions, its maps, its sheets and the way
+        // back; a rule with nothing on one side of it is dropped.
+        .filter((entry, index, all) => entry !== RULE
+          || (index > 0 && all[index - 1] !== RULE && index < all.length - 1))
+        .join('');
       return `<div class="manuscript-side-page-actions">
         ${typeof openInManuscript === 'function' ? '<button type="button" class="btn btn-primary btn-sm" data-gazetteer-action="manuscript" title="Open this dossier beside the chapter you are writing" data-i18n="Write with it" data-i18n-attrs="title">Write with it</button>' : ''}
         ${dossier.species_map && showSpecies
