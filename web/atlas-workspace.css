@@ -279,7 +279,7 @@
 #app .atlas-stamp-grid { grid-template-columns: minmax(0, 1fr) minmax(5rem, 30%); }
 #app .atlas-plate-modes { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 #app .atlas-plate-modes > button { height: auto; min-height: var(--control-h-sm); white-space: normal; }
-#app .atlas-plate-modes > button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-dim); }
+#app .atlas-plate-modes > button[aria-pressed="true"] { border-color: var(--state-selected-line); background: var(--state-selected-tint); color: var(--state-selected-ink); }
 #app .atlas-plate-list li > span.current { font-weight: 600; }
 /* A long plate name keeps its words whole: the row's buttons drop under it
    rather than "Khazshathurb / ar" breaking letter by letter. */

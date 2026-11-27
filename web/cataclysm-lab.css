@@ -24,9 +24,12 @@
   border: 1px solid var(--line); background: transparent; color: var(--dock-ink);
   font: inherit; cursor: pointer; white-space: normal;
 }
+/* The chosen kind wears the app's one selected look (the map's own,
+   like Split view's modes): accent tint, line and ink. */
 #app .cataclysm-kind[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  border-color: var(--dock-accent-line);
+  background: var(--dock-accent-dim);
+  color: var(--dock-accent-hi);
 }
 
 #app .cataclysm-place { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; }
