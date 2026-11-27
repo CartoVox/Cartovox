@@ -113,10 +113,13 @@
   function levelModel(level) {
     const estimate = level?.estimate || {};
     const refused = estimate.fits === false;
+    // Each fact holds together and the line breaks only between them: the
+    // card's narrow column read "10 MB on / disk".
     let text = refused ? (estimate.refusal?.message || t('Too large for this machine'))
       : t('{time} · {disk} on disk · {memory} memory', {
         time: timeText(level?.total_seconds), disk: bytesText(estimate.disk_bytes),
-        memory: bytesText(estimate.peak_bytes) });
+        memory: bytesText(estimate.peak_bytes) })
+        .split(' · ').map(fact => fact.replace(/ /g, '\u00a0')).join(' · ');
     const seconds = Number(estimate.seconds) || 0;
     const fast = Number(estimate.seconds_unlimited) || seconds;
     if (!refused && estimate.memory_limited && seconds >= SLOW_SHARE * fast) {

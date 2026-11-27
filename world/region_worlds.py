@@ -937,6 +937,16 @@ def search_fields(fields: Mapping[str, np.ndarray], size: Mapping[str, Any],
     middle = {"coast": 0.6, "islands": 0.3, "island": 0.55}.get(aim.get("coast"))
     tie = (-np.abs(stats["land_share"] - middle) if middle is not None
            else stats["land_share"])
+    if sheet is None and not any(kind in aim for kind in ("latitude", "temperature")):
+        # Nothing asked of where it lies or how warm: "good land anywhere"
+        # is land people can live on. Every all-land window tied at 100
+        # and the scan runs from the south pole, so a brief left at Any
+        # offered nine places at 81-83 degrees south, all ice at -12 C.
+        # Within that, the mildest first rather than the coldest that
+        # passes, which the same southward scan would put first again.
+        tie = tie + (1.0 - np.maximum(_ramp(stats["temp"], 8.0, -10.0),
+                                      _ramp(stats["temp"], 24.0, 32.0))) \
+            + 0.01 * (1.0 - np.clip(np.abs(stats["temp"] - 15.0) / 40.0, 0.0, 1.0))
     order = np.argsort(-(score + 0.5 * tie), kind="stable")
     apart_km = max(1.5 * side, 2.5 * cell_km)
     centres = np.stack([np.cos(np.deg2rad(lat)) * np.cos(np.deg2rad(lon)),

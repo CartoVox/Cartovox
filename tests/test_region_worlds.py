@@ -60,6 +60,25 @@ def test_a_cold_coastal_brief_finds_a_cold_coast():
                 assert _km(a, b) >= 1.5 * SIZE_100["width_km"] - 1.0
 
 
+def test_a_brief_left_at_any_offers_land_people_can_live_on():
+    """Every all-land window tied at 100 and the scan starts at the south
+    pole, so Any offered nine places on the polar ice."""
+    rows, cols = 180, 360
+    lat = 90.0 - (np.arange(rows) + 0.5) * 180.0 / rows
+    la = np.repeat(lat[:, None], cols, axis=1)
+    land = (np.abs(la) > 60) | ((np.abs(la) > 20) & (np.abs(la) < 50))
+    planet = {"elevation": np.where(land, 300.0, -3000.0).astype(np.float32),
+              "land": land.astype(np.float32),
+              "temp_annual": (28.0 - 0.55 * np.abs(la)).astype(np.float32),
+              "precip_annual": np.full((rows, cols), 800.0, np.float32)}
+    found = rw.search_fields(planet, SIZE_100, rw.read_aim("", None, {}), count=6)
+    assert found and all(20 < abs(row["lat"]) < 50 for row in found), \
+        [row["lat"] for row in found]
+    # A latitude asked for still wins over the preference.
+    polar = rw.search_fields(planet, SIZE_100, rw.read_aim("", "polar"), count=3)
+    assert all(abs(row["lat"]) > 60 for row in polar)
+
+
 def test_a_chosen_latitude_band_and_an_interior_brief_are_kept():
     reading = rw.read_aim("a dry land far from the sea", "subtropical")
     assert reading["aim"]["coast"] == "interior" and reading["latitude_chosen"]
