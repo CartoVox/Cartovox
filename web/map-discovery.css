@@ -314,10 +314,18 @@ body.cmdk-open #app .context-nav-slot > .ask-bar { border-color: var(--accent-li
 }
 
 /* The ask bar in the section bar is the way into search on wider screens, so
-   the rail's own Search button stands down there; below 821px, where the
-   section bar hides the ask bar, the rail button is the way in. */
+   the rail's own Search button stands down there; below 821px the section
+   bar carries the ask bar too in every workspace but the Library's (which
+   has no section bar) unless the author hides that bar, and the header's
+   Search button stood above a second search field. It is the way in only
+   where the ask bar is not. */
 @media (min-width: 821px) {
 @layer workspaces {
   #app .header-actions #rail-search { display: none; }
+}
+}
+@media (max-width: 820px) {
+@layer workspaces {
+  body:not([data-active-workspace="home"]):not(.layout-hide-submenu) #app .header-actions #rail-search { display: none; }
 }
 }
