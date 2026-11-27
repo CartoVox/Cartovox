@@ -1304,6 +1304,8 @@
       n.range.max = String(Math.max(0, lane.steps.length - 1));
       if (time.index < 0 || time.index >= lane.steps.length) time.index = 0;
       n.range.value = String(time.index);
+      // Each name may take the room to its neighbour (survey-sheet.css).
+      n.ticks.style.setProperty('--tick-gaps', String(Math.max(1, lane.steps.length - 1)));
       lane.steps.forEach((step, index) => {
         const tick = make('button', 'map-timeline-tick', { type: 'button', 'data-step': String(index), 'data-tip': `${step.title}${step.caption ? ' · ' + step.caption : ''}` });
         if (step.present) tick.classList.add('is-present');
