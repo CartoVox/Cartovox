@@ -1275,7 +1275,7 @@ async function listWorlds(){
   worlds=answer.worlds||[];
  }catch(_error){return;}
  if(!worlds.length)return;
- const prompt=new Option(t('Choose a world…'),'');
+ const prompt=new Option(t('Choose a world'),'');
  prompt.disabled=true;prompt.selected=true;
  select.replaceChildren(prompt,...worlds.map(row=>new Option(row.name,row.id)));
  node('city-world-row').hidden=false;
