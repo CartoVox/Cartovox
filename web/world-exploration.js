@@ -1535,6 +1535,13 @@
           event.preventDefault();
           cancelRegionSelection();
         }
+        // Explain climate waits for a click as the Close-up does, and is
+        // put down the same way; it stayed armed under Escape, the only
+        // pick-a-point tool that did.
+        if (event.key === 'Escape' && state.climateExplainArmed && !event.defaultPrevented) {
+          event.preventDefault();
+          setClimateExplainArmed(false);
+        }
       });
       listen(doc.getElementById('btn-move-region-lens'), 'click', () => setRegionLensArmed(true));
       // Detail preview takes the next drag on the map, so it disarms the

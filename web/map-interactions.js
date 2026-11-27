@@ -135,7 +135,14 @@
         listen(doc, 'visibilitychange', handleOverlaySync);
         listen(surface, 'mousedown', handleMouseDown);
         listen(surface, 'contextmenu', handleContextMenu);
-        listen(win, 'keydown', event => trackSpace(event, true));
+        listen(win, 'keydown', event => {
+          trackSpace(event, true);
+          // Escape puts Turn view down, as it does every other map tool.
+          if (event.key === 'Escape' && state.mapTurnArmed && !event.defaultPrevented) {
+            event.preventDefault?.();
+            setTurnArmed(false);
+          }
+        });
         listen(win, 'keyup', event => trackSpace(event, false));
         listen(win, 'blur', () => {
           spaceDown = false;
