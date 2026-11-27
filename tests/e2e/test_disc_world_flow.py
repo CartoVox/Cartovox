@@ -60,11 +60,8 @@ def _tools_read_the_disc(atlas_page):
     assert width == height, (width, height)
     _shot(page, "03c-disc-coast-lab")
     page.locator("#btn-close-coast-lab").click()
-    # Deposits are pinned on the disc itself.
-    view = page.locator("#map-view-menu")
-    if view.get_attribute("open") is None:
-        page.locator("#map-view-menu > summary").click()
-    page.locator("#map-view-menu #btn-deposits").click()
+    # Deposits are pinned on the disc itself (Tools › Inspect since the UI audit).
+    atlas_page.open_world_tool("#btn-deposits")
     page.locator("#deposits-summary").filter(has_text="deposit").wait_for(timeout=60_000)
     if "Showing 0 " not in page.locator("#deposits-summary").inner_text() \
             and "holds no deposit" not in page.locator("#deposits-summary").inner_text():
