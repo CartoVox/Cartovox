@@ -34,7 +34,7 @@ def is_known(key, world_dir=None):
     if key.startswith(AUTHOR_PREFIX) and world_dir:
         from . import colour_ramps
         ramp = colour_ramps.find(world_dir, key[len(AUTHOR_PREFIX):])
-        return bool(ramp and ramp['kind'] in ('temperature', 'precipitation', 'relative'))
+        return bool(ramp and ramp['kind'] in ('temperature', 'precipitation', 'relative', 'height'))
     return False
 
 
@@ -47,6 +47,6 @@ def colormap(key, world_dir=None, minimum=None, maximum=None, unit=''):
     if key.startswith(AUTHOR_PREFIX) and world_dir:
         from . import colour_ramps
         ramp = colour_ramps.find(world_dir, key[len(AUTHOR_PREFIX):])
-        if ramp and ramp['kind'] in ('temperature', 'precipitation', 'relative'):
+        if ramp and ramp['kind'] in ('temperature', 'precipitation', 'relative', 'height'):
             return colour_ramps.colormap(ramp, minimum, maximum, unit)
     raise ValueError('Unknown colour gradient')

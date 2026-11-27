@@ -231,7 +231,7 @@
       const ramp = session.ramps[session.chosen];
       if (!ramp) { editor.innerHTML = ''; return; }
       const where = {
-        height: 'Use it in Render Studio, under Colours by height.',
+        height: 'Use it in Render Studio, under Colours by height; its sea half joins the Colour gradient choices of the Ocean depth map.',
         temperature: 'It joins the Colour gradient choices of this world’s temperature maps.',
         precipitation: 'It joins the Colour gradient choices of this world’s maps measured in millimetres.',
         relative: 'It joins the Colour gradient choices of every map with a colour scale.',

@@ -9,7 +9,7 @@ A ramp is one of five kinds, each with its stops in its own units:
 * ``height``: colours by height above the sea and depth below it, in metres,
   as Render Studio's colours by height (``map_appearance.clean_custom_ramp``
   holds the rules; a height ramp is exactly that value, so a composition can
-  take one as its own);
+  take one as its own); its sea half also paints the sea-depth map;
 * ``temperature``: degrees Celsius, for the temperature maps;
 * ``precipitation``: millimetres a year, for the maps measured in mm;
 * ``relative``: 0 to 100 per cent of whatever range a map shows, for any
@@ -222,6 +222,11 @@ def realm_palette_colours(world_dir: str | None,
     return colours or None
 
 
+#: The map unit each value kind is measured in (``unit_kind``): a height
+#: ramp's sea half paints the sea-depth maps.
+MEASURES = {"temperature": "temperature", "precipitation": "precipitation", "height": "depth"}
+
+
 def unit_kind(unit: str) -> str | None:
     """Which value kind a map's unit is measured in, if any."""
     text = str(unit or "").strip().lower()
@@ -229,18 +234,28 @@ def unit_kind(unit: str) -> str | None:
         return "temperature"
     if text.startswith("mm"):
         return "precipitation"
+    if text == "m below sea level":
+        return "depth"
     return None
 
 
 def fits(ramp: dict, units) -> bool:
     """Whether a scalar map whose ranges are in ``units`` can be painted
     with ``ramp``: a relative ramp fits any; a temperature or rain ramp the
-    maps measured in its units."""
+    maps measured in its units; a height ramp the sea-depth maps."""
     if ramp["kind"] == "relative":
         return True
-    if ramp["kind"] in ("temperature", "precipitation"):
-        return any(unit_kind(unit) == ramp["kind"] for unit in units)
+    if ramp["kind"] in MEASURES:
+        return any(unit_kind(unit) == MEASURES[ramp["kind"]] for unit in units)
     return False
+
+
+def value_stops(ramp: dict) -> list[list]:
+    """The ramp's stops as (value, colour) rising in the map's units: a
+    height ramp's sea half turned into depths below the sea."""
+    if ramp["kind"] == "height":
+        return [[-float(value), colour] for value, colour in reversed(ramp["stops"]["sea"])]
+    return ramp["stops"]
 
 
 def positions(ramp: dict, minimum: float | None, maximum: float | None,
@@ -250,8 +265,8 @@ def positions(ramp: dict, minimum: float | None, maximum: float | None,
     map is in its units, held at the range's ends past them; otherwise, and
     for a relative ramp, it spans the range from its first stop to its
     last."""
-    stops = ramp["stops"]
-    anchored = (ramp["kind"] in ("temperature", "precipitation") and unit_kind(unit) == ramp["kind"]
+    stops = value_stops(ramp)
+    anchored = (ramp["kind"] in MEASURES and unit_kind(unit) == MEASURES[ramp["kind"]]
                 and minimum is not None and maximum is not None and float(maximum) > float(minimum))
     if anchored:
         low, high = float(minimum), float(maximum)

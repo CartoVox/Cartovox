@@ -92,6 +92,23 @@ def test_world_ramps_join_the_gradient_choices_where_their_units_fit(tmp_path):
     assert map_palettes.is_known("ramp:any", world) and not map_palettes.is_known("ramp:missing", world)
 
 
+def test_a_height_ramps_sea_half_colours_the_ocean_depth_map(tmp_path):
+    world = str(tmp_path)
+    height = {"name": "Sea and land", "kind": "height", "stops": {
+        "land": [[0, "#5b8a4a"], [5000, "#f4f1ea"]],
+        "sea": [[-6000, "#0b2a52"], [-1000, "#1f5a92"], [0, "#7fb6dc"]]}}
+    colour_ramps.save(world, [height])
+    ramp = colour_ramps.load(world)[0]
+    # Depths rise from the shore: 1,000 m down is a sixth of 0..6,000 m.
+    placed = colour_ramps.positions(ramp, 0.0, 6000.0, "m below sea level")
+    assert placed == [(0.0, "#7fb6dc"), (pytest.approx(1 / 6), "#1f5a92"), (1.0, "#0b2a52")]
+    depth = [row["key"] for row in map_palettes.options(world, ["m below sea level"], 0, None)]
+    assert depth[-1] == "ramp:sea-and-land"
+    assert "ramp:sea-and-land" not in [row["key"] for row in map_palettes.options(world, ["°C"])]
+    assert map_palettes.is_known("ramp:sea-and-land", world)
+    assert map_palettes.colormap("ramp:sea-and-land", world, 0, 6000, "m below sea level")(0.0)[2] > 0.8
+
+
 def test_the_server_paints_a_temperature_map_in_the_authors_ramp(tmp_path):
     world = str(tmp_path)
     colour_ramps.save(world, [COLD_WARM])
