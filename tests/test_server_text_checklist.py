@@ -205,7 +205,7 @@ def test_the_client_says_the_plan_in_the_reader_language(tmp_path, tight_machine
     result = json.loads(subprocess.run(["node", "-e", script], cwd=ROOT, capture_output=True, text=True,
                                        check=True).stdout)
     assert result["step"] == "Wähle, wie du beginnst"
-    assert result["summary"] == "Neue Welt erzeugen"
+    assert result["summary"] == "Eine Welt erzeugen"
     assert result["output"] == "Datenkarten"
     assert "Knapper Arbeitsspeicher" in result["warnings"]
     assert result["time"] == "Nicht gemessen" and result["memory"].startswith("etwa ")
