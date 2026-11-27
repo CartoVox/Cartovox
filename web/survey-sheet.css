@@ -2359,7 +2359,9 @@ body.cmdk-open .ui-tip { display: none; }
 }
 #app .world-canvas-hd-banner strong { color: var(--dock-accent-hi); font-weight: 650; white-space: nowrap; }
 #app .world-canvas-hd-banner span { color: var(--dock-ink-2); }
-#app .world-canvas-hd-toggle[aria-pressed="true"] { border-color: var(--dock-accent); color: var(--dock-accent-hi); }
+/* The toggle sits on the canvas's paper bar, not the dark dock: the dock's
+   pale gold on paper left "Fold back" all but unreadable. */
+#app .world-canvas-hd-toggle[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-dim); color: var(--ink); }
 
 /* =========================================================================
    Planet Advisor
@@ -3280,14 +3282,20 @@ body.cmdk-open .ui-tip { display: none; }
   }
   #app .wc-desk .world-canvas-status { flex: 0 1 auto; min-width: 0; overflow-wrap: break-word; }
   #app .wc-desk #world-canvas-save-status:empty { flex: 0 0 0; }
+  /* It keeps two lines' height so the foot holds still when it speaks;
+     its one line sits level with the other notes, not above them. */
+  #app .wc-desk #world-canvas-save-status { display: flex; align-items: center; }
   #app .wc-desk #world-canvas-apply { min-width: 15.5rem; font-variant-numeric: tabular-nums; }
 }
 
 }
 /* A laptop's foot has no room for the notes beside the buttons: the hint
    was squeezed to "[ ] brus/h". There the buttons always take a row of
-   their own under the notes -- always, so the foot never changes shape. */
-@media (min-width: 900px) and (max-width: 1400px) {
+   their own under the notes -- always, so the foot never changes shape.
+   That held to 1400 px until the status learnt to count rivers and labels:
+   at 1440 x 900 "Drag to move" and "Draft saved" then stood two letters to
+   a line and the foot grew over the drawing, so the band runs to 1520. */
+@media (min-width: 900px) and (max-width: 1520px) {
 @layer components {
 
   #app .wc-desk .world-canvas-foot { flex-wrap: wrap; row-gap: var(--space-1); }
@@ -3297,13 +3305,12 @@ body.cmdk-open .ui-tip { display: none; }
 }
 
 }
-/* Larger text widens the buttons too, and above 1400 px they left the notes
-   no room again. At 125% the hint had none at 1440 px and stood a letter to
-   a line, so the foot grew from 45 to 208 px with the tool in hand and lay
-   over the south of the drawing; at 110% Islands' hint took three lines at
-   1401 px. The buttons keep their own row there: to 1520 px at 110%, and at
-   every width at 125%, where the hint still wrapped at 1521 px. */
-@media (min-width: 1401px) and (max-width: 1520px) {
+/* Larger text widens the buttons too, and above that band they left the
+   notes no room again. At 125% the hint had none at 1440 px and stood a
+   letter to a line, so the foot grew from 45 to 208 px with the tool in hand
+   and lay over the south of the drawing; at 110% Islands' hint took three
+   lines at 1401 px. The buttons keep their own row there at every width. */
+@media (min-width: 1521px) {
 @layer components {
 
   :root[data-text-scale="1.1"] #app .wc-desk .world-canvas-foot { flex-wrap: wrap; row-gap: var(--space-1); }

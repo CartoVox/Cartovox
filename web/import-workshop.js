@@ -2232,7 +2232,10 @@
               ? t('Use the sheet of paper')
               : t('Use detected map area'))}</span>
           </label>` : ''}
-          ${renderMapRivers(data.map_rivers)}
+          ${/* A drawing's rivers are its own lines (the strip under the
+               preview counts them); reading the picture for blue lines said
+               "No rivers were found" beside "1 hand-drawn river". */
+            upload?.drawn ? '' : renderMapRivers(data.map_rivers)}
           <p class="workshop-boundary" data-import-boundary><strong data-i18n="Kept:">Kept:</strong> ${escapeHtml(t('the coastline shown above{heights}{cover}.', {
             heights: data.guides?.layers?.height ? t(', the heights from your heightmap guide')
               : guidedHeights(data) ? t(' and the shape of your heights')

@@ -109,7 +109,15 @@
         if (undoButton) undoButton.disabled = !state.history.length;
         const redoButton = node('world-canvas-redo');
         if (redoButton) redoButton.disabled = !state.future.length;
-        const summary = state.field ? fieldSummary(actions.shownField()) : { land_share: 0 };
+        const shown = state.field ? fieldSummary(actions.shownField()) : { land_share: 0 };
+        // In Sculpt finer the canvas is the patch, but Use this drawing folds
+        // it back and takes the whole world: a patch of interior read "Leave
+        // some ocean first" and refused a world a sixth land.
+        const hd = state.hd;
+        const summary = hd && Number.isFinite(hd.outsideLand) && hd.parent?.width
+          ? { land_share: (hd.outsideLand + shown.land_share * hd.w * hd.h)
+              / (hd.parent.width * hd.parent.height) }
+          : shown;
         const usable = summary.land_share >= MIN_LAND_SHARE
           && summary.land_share <= MAX_LAND_SHARE;
         const apply = node('world-canvas-apply');

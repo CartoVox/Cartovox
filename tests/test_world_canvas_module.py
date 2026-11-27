@@ -1586,6 +1586,34 @@ def test_hd_region_refines_the_zoomed_view_and_folds_edits_back_into_the_world()
     assert abs(result["undone"] - result["parentSum"]) < 1e-3, "undo restores the world as it was"
 
 
+def test_use_this_drawing_counts_the_whole_world_while_sculpting_finer():
+    """Use this drawing folds the patch back and takes the whole world, so
+    its land share stays the world's: a patch of interior read "Leave some
+    ocean first" and refused a world mostly sea."""
+    result = _run("""
+      const m=canvasModule;
+      const controller=m.create({...base});
+      controller.open();flush();controller.scatterContinents(9021);flush();
+      const s=controller.state;
+      const share=()=>m.fieldSummary(s.field).land_share;
+      const before=share();
+      const label=()=>nodes['world-canvas-apply'].textContent;
+      const outside=label();
+      for(let i=0;i<6;i++)controller.setZoom(1.5,400,200);
+      controller.enterHd();
+      // Make the whole patch land, as an interior patch would read.
+      s.field.fill(0.8);s.shown=null;flush();
+      const patchLabel=label();
+      const disabled=nodes['world-canvas-apply'].disabled;
+      controller.leaveHd();flush();
+      process.stdout.write(JSON.stringify({before,outside,patchLabel,disabled,after:share(),afterLabel:label()}));
+    """)
+    assert "Leave some ocean" not in result["patchLabel"], result["patchLabel"]
+    assert result["disabled"] is False
+    # What the button promised inside the patch is what the folded world holds.
+    assert result["patchLabel"] == result["afterLabel"]
+
+
 def test_the_canvas_chooses_whose_rivers_its_world_gets():
     """The choice the map import offers, on the drawing surface too.
 

@@ -16,6 +16,8 @@
       amplifyDetail, conserveBlocks, cropField, enlargeField, foldRegion, hdFactor, resampleField,
     } = typeof module !== 'undefined' && module.exports
       ? require('./world-canvas-terrain.js') : globalThis.AtlasWorldCanvasTerrain;
+    const { fieldSummary } = typeof module !== 'undefined' && module.exports
+      ? require('./world-canvas-paint.js') : globalThis.AtlasWorldCanvasPaint;
     // Interface text in the reader's language (web/interface-language.js).
     const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
       ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
@@ -75,8 +77,14 @@
         const vectors = mapVectors(state.rivers, state.labels, state.outlines, map);
         const ranges = actions.cloneVectors(state.ranges).map(range => ({
           ...range, points: range.points.map(map), halfWidth: range.halfWidth * factor }));
+        // The world's land outside the patch, in its own cells: Use this
+        // drawing takes the whole world, so its count stays the world's
+        // while the canvas shows only the patch (world-canvas-controls.js).
+        const parentShare = fieldSummary(state.field).land_share;
+        const outsideLand = parentShare * state.width * state.height
+          - fieldSummary(coarse).land_share * w * h;
         state.hd = {
-          x0, y0, w, h, factor,
+          x0, y0, w, h, factor, outsideLand,
           parent: {
             width: state.width, height: state.height, snapshot: parentSnapshot,
             history: state.history, future: state.future, radius: state.radius,
