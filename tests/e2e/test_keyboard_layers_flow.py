@@ -181,3 +181,21 @@ def test_enter_on_the_map_cursor_clicks_the_map_there(atlas_page):
     expect(rectangle).to_have_text('Choose opposite atlas corner')
     expect(surface).to_be_focused()
     page.keyboard.press('Escape')
+
+
+def test_tab_from_a_dialog_body_given_focus_stays_in_the_dialog(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.wait_for_function('Boolean(globalThis.AtlasSkyDates)')
+    page.evaluate("AtlasSkyDates.open({document, worldId: state.activeWorldId, mode: 'convert'})")
+    dialog = page.locator('#sky-dates')
+    expect(dialog).to_be_visible()
+    # Dates and skies focuses its body, the last thing in it, to be read.
+    page.locator('#sky-dates-body').focus()
+    page.keyboard.press('Tab')
+    assert page.evaluate(INSIDE, '#sky-dates')
+    page.locator('#sky-dates-body').focus()
+    page.keyboard.press('Shift+Tab')
+    assert page.evaluate(INSIDE, '#sky-dates')
+    page.keyboard.press('Escape')
+    expect(dialog).to_be_hidden()

@@ -329,9 +329,18 @@
       if (!items.length) { event.preventDefault(); return; }
       const first = items[0];
       const last = items[items.length - 1];
-      if (event.shiftKey && (doc.activeElement === first || !modal.contains(doc.activeElement))) {
+      const held = doc.activeElement;
+      const inside = modal.contains(held);
+      // Focus on something that is not itself a Tab stop (a dialog's body,
+      // given focus to be read) is past the end if no stop follows it.
+      const FOLLOWING = 4;
+      const after = inside && !items.includes(held)
+        && !items.some(item => held.compareDocumentPosition(item) & FOLLOWING);
+      const before = inside && !items.includes(held)
+        && items.every(item => held.compareDocumentPosition(item) & FOLLOWING);
+      if (event.shiftKey && (held === first || !inside || before)) {
         event.preventDefault(); last.focus();
-      } else if (!event.shiftKey && (doc.activeElement === last || !modal.contains(doc.activeElement))) {
+      } else if (!event.shiftKey && (held === last || !inside || after)) {
         event.preventDefault(); first.focus();
       }
     }
