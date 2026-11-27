@@ -208,6 +208,9 @@ def test_every_tool_says_what_it_operates_on():
     assert "btn-cataclysm-lab" in result["grouped"]
     # Deposits left Map aids for Inspect (UI audit 2.3).
     assert "btn-deposits" in result["grouped"]
-    assert len(set(result["grouped"])) == result["tools"] == 30
+    # 1.0.2 adds the Contagion map to Simulation; it plays a spread over the
+    # map and writes nothing until the run is logged to the Chronicle.
+    assert "btn-contagion-map" in result["grouped"]
+    assert len(set(result["grouped"])) == result["tools"] == 31
     assert result["groups"] == ["Inspect", "Viewing", "Closer maps", "Geography",
                                 "Peoples", "Simulation", "Artwork"]
