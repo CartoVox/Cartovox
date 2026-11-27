@@ -437,6 +437,8 @@
           'change', handleProjectionChange);
         node('map-style-select')?.addEventListener?.('change', handleMapStyleChange);
         node('map-shallows-select')?.addEventListener?.('change', handleShallowsChange);
+        node('map-realm-palette-select')?.addEventListener?.('change', handleRealmPaletteChange);
+        doc.addEventListener?.('cartovox:colour-ramps-changed', handleColourRampsChanged);
         node('map-polyhedral-turn-select')?.addEventListener?.('change', handlePolyhedralTurnChange);
         node('map-meridian-range')?.addEventListener?.('input', handleMeridianInput);
         node('map-meridian-range')?.addEventListener?.('change', handleMeridianChange);
@@ -481,6 +483,8 @@
         elements.mapProjectionSelect?.removeEventListener?.('change', handleProjectionChange);
         node('map-style-select')?.removeEventListener?.('change', handleMapStyleChange);
         node('map-shallows-select')?.removeEventListener?.('change', handleShallowsChange);
+        node('map-realm-palette-select')?.removeEventListener?.('change', handleRealmPaletteChange);
+        doc.removeEventListener?.('cartovox:colour-ramps-changed', handleColourRampsChanged);
         node('map-polyhedral-turn-select')?.removeEventListener?.('change', handlePolyhedralTurnChange);
         node('map-meridian-range')?.removeEventListener?.('input', handleMeridianInput);
         node('map-meridian-range')?.removeEventListener?.('change', handleMeridianChange);
@@ -1878,6 +1882,15 @@
           shallowsSelect.disabled = disabled || Boolean(active?.tints || active?.own_water);
           shallowsSelect.value = presentation?.shallows || 'glow';
         }
+        const realmPaletteSelect = node('map-realm-palette-select');
+        if (realmPaletteSelect) {
+          const palettes = presentation?.realm_palette_options || [];
+          realmPaletteSelect.innerHTML = `<option value="">${escapeHtml(t('Default palette'))}</option>`
+            + palettes.map(row => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)}</option>`).join('');
+          const chosen = presentation?.realm_palette || '';
+          realmPaletteSelect.value = palettes.some(row => row.id === chosen) ? chosen : '';
+          realmPaletteSelect.disabled = disabled || !palettes.length;
+        }
         syncRiversControl();
         const swatches = node('map-style-swatches');
         if (swatches) swatches.innerHTML = (active?.swatches || [])
@@ -1910,6 +1923,8 @@
                 ? t('Opening the map at its new middle')
               : 'rivers' in updates
                 ? (updates.rivers ? t('Drawing the rivers back in') : t('Redrawing the map without its rivers'))
+              : 'realm_palette' in updates
+                ? t('Repainting realms in the new palette')
                 : t('Repainting the map in the new look');
             // True since the pictures are kept (world/render_cache.py and
             // the viewer's held images): it used to promise this and redraw
@@ -1920,7 +1935,7 @@
         }
         node('map-viewport')?.setAttribute?.('aria-busy', String(Boolean(busy)));
         for (const id of ['map-projection-select', 'map-polyhedral-turn-select', 'map-meridian-range', 'map-meridian-ocean',
-          'map-style-select', 'map-shallows-select', 'btn-map-rivers']) {
+          'map-style-select', 'map-shallows-select', 'map-realm-palette-select', 'btn-map-rivers']) {
           node(id)?.setAttribute?.('aria-busy', String(Boolean(busy)));
         }
       }
@@ -2007,6 +2022,10 @@
             option => option.id === state.mapPresentation?.map_style);
           if (shallowsSelect) {
             shallowsSelect.disabled = !state.mapPresentation || !state.activeWorldId || Boolean(look?.tints || look?.own_water);
+          }
+          const realmPaletteSelect = node('map-realm-palette-select');
+          if (realmPaletteSelect) {
+            realmPaletteSelect.disabled = !state.mapPresentation?.realm_palette_options?.length || !state.activeWorldId;
           }
           syncRiversControl();
           const note = node('map-style-note');
@@ -2110,6 +2129,20 @@
 
       function handleShallowsChange(event) {
         changeShallows(event.target?.value);
+      }
+
+      function changeRealmPalette(paletteId) {
+        return changePresentation({ realm_palette: String(paletteId || '') });
+      }
+
+      function handleRealmPaletteChange(event) {
+        changeRealmPalette(event.target?.value);
+      }
+
+      function handleColourRampsChanged(event) {
+        if (!state.activeWorldId) return;
+        if (event?.detail?.worldId && event.detail.worldId !== state.activeWorldId) return;
+        loadMapCatalog().then(() => { syncProjectionControl(); }).catch(() => {});
       }
 
       /* Rivers drawn or left off, saved with the world like the shallows. A

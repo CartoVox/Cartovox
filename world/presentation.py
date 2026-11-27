@@ -253,6 +253,13 @@ def load_presentation(world_dir: str) -> Dict[str, Any]:
     graticule = normalise_graticule(data.get("graticule"))
     if graticule:
         out["graticule"] = graticule
+    from .colour_ramps import clean_realm_palette_id
+    try:
+        realm_palette = clean_realm_palette_id(data.get("realm_palette"))
+    except ValueError:
+        realm_palette = ""
+    if realm_palette and realm_palette != "default":
+        out["realm_palette"] = realm_palette
     return out
 
 
@@ -489,6 +496,12 @@ def save_presentation(world_dir: str, updates: Mapping[str, Any]) -> Dict[str, A
         current.pop("home_view", None)
         if updates["home_view"] in HOME_VIEWS:
             current["home_view"] = updates["home_view"]
+    if "realm_palette" in updates:
+        from .colour_ramps import clean_realm_palette_id
+        current.pop("realm_palette", None)
+        palette = clean_realm_palette_id(updates["realm_palette"])
+        if palette and palette != "default":
+            current["realm_palette"] = palette
     os.makedirs(world_dir, exist_ok=True)
     atomic_write_json(os.path.join(world_dir, PRESENTATION_FILE),
                       {"schema_version": 2, **current})

@@ -639,6 +639,9 @@ DEFAULTS = {
     "symbol_pack": None,
     # The author's own land and sea colours by height; None uses the palette.
     "custom_ramp": None,
+    # A saved realm palette id (world/colour_ramps.py), "default" for the
+    # built-in tints, or None to follow the world's active realm palette.
+    "realm_palette": None,
     # `landmark_styles` styles one saved wonder, pass or story pin by its id.
     # `division_styles` does the same for one saved described region or one
     # political division, and adds the fill an area needs: a point marker has
@@ -811,6 +814,10 @@ def clean_appearance(value, layer_ids):
         raise ValueError("ocean_bands must be a whole number")
     from .map_appearance import clean_custom_ramp
     result["custom_ramp"] = clean_custom_ramp(result["custom_ramp"])
+    if result["realm_palette"] is not None:
+        from .colour_ramps import clean_realm_palette_id
+        cleaned_pal = clean_realm_palette_id(result["realm_palette"])
+        result["realm_palette"] = cleaned_pal or None
     styles = result["layer_styles"]
     if not isinstance(styles, dict) or set(styles) - set(layer_ids):
         raise ValueError("layer_styles must name known layers")
@@ -1033,16 +1040,31 @@ def filter_image(image, name):
 
 
 def realm_pixels(window):
+    from .colour_ramps import realm_palette_colours
     from .map_appearance import grade_colors
+    from .nations import author_colours
     from .render_studio import _rgba
+    from .styles import parse_colour
     import colorsys
+    world_dir = getattr(window.source, "world_dir", None)
+    author = author_colours(world_dir) if world_dir else {}
+    pal_id = (window.plan.get("appearance") or {}).get("realm_palette")
+    palette = realm_palette_colours(world_dir, pal_id) if world_dir else None
     ids = np.unique(window.source.realm)
     rgb = np.zeros(window.size[::-1] + (3,), dtype=float)
     # Stable ID colors: adding a realm cannot recolor every existing realm.
+    # Author per-nation colours always win over a realm palette, which wins
+    # over the built-in HSV tints.
     for identifier in ids:
         if identifier < 0:
             continue
-        tint = np.array(colorsys.hsv_to_rgb((int(identifier) * .61803398875) % 1, .3, .94)) * 255
+        chosen = parse_colour(author.get(int(identifier))) if author else None
+        if chosen is not None:
+            tint = np.array(chosen, dtype=float)
+        elif palette:
+            tint = np.array(palette[int(identifier) % len(palette)], dtype=float)
+        else:
+            tint = np.array(colorsys.hsv_to_rgb((int(identifier) * .61803398875) % 1, .3, .94)) * 255
         rgb[window.realm == identifier] = grade_colors(tint, window.plan["map_style"])
     alpha = window.land & (window.realm >= 0)
     return _rgba(rgb, alpha.astype(float))

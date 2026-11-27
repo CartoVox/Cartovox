@@ -1838,8 +1838,14 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
     # subject. Held to the end of the plate they were gigabytes for nothing.
     fields = dataclasses.replace(fields, Lf=None)
     with timer.stage("realms"):
+        world_dir = getattr(cfg, "out_dir", None)
+        from .colour_ramps import realm_palette_colours
+        from .nations import author_colours
+        plate_pal_id = look.realm_palette or None
         stage_realms(canvas, fields, geometry, resampler, cfg, settle, rng,
-                     wash=look.shows("realms"), borders=look.shows("borders"))
+                     wash=look.shows("realms"), borders=look.shows("borders"),
+                     realm_colours=author_colours(world_dir) if world_dir else None,
+                     realm_palette=realm_palette_colours(world_dir, plate_pal_id))
 
     # Raster run over: hand the canvas to Pillow for the vector work.
     img = canvas.to_image()

@@ -887,15 +887,28 @@ def patch_presentation(_world_id: str, world_dir: str, body: Body,
         except ValueError as exc:
             return JsonResponse(error_body(exc), 400)
         updates["graticule"] = body["graticule"]
+    if "realm_palette" in body:
+        from world.colour_ramps import clean_realm_palette_id, find as find_ramp
+        try:
+            palette_id = clean_realm_palette_id(body["realm_palette"])
+        except ValueError as exc:
+            return JsonResponse(error_body(exc), 400)
+        if palette_id and palette_id != "default":
+            ramp = find_ramp(world_dir, palette_id)
+            if not ramp or ramp.get("kind") != "realms":
+                return JsonResponse(error_body(Text("Unknown realm palette")), 400)
+        updates["realm_palette"] = "" if palette_id == "default" else palette_id
     try:
         current = save_presentation(world_dir, updates)
     except OSError as exc:
         return JsonResponse(error_body(exc), 400)
+    from world.colour_ramps import realm_palettes
     from world.map_appearance import shallows_options
     return JsonResponse({**current,
                          "projection_detail": describe(viewing_projection(world_dir, current)),
                          "options": projection_options(), "style_options": style_options(),
-                         "shallows_options": shallows_options()})
+                         "shallows_options": shallows_options(),
+                         "realm_palette_options": realm_palettes(world_dir)})
 
 
 def patch_history_pins(_world_id: str, world_dir: str, body: Body,

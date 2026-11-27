@@ -2485,9 +2485,15 @@ def _draw_dots(window: _Window, points: np.ndarray, colour: Tuple[int, int, int,
     return image
 
 
-def _realm_tint(identifier: int) -> Tuple[int, int, int]:
-    """A realm's edge colour: its fill's hue, deeper, as a colourist's wash
-    pools at the edge of a painted country."""
+def _realm_tint(identifier: int, author=None, palette=None) -> Tuple[int, int, int]:
+    """A realm's edge colour: the author's per-nation colour if set, else the
+    chosen realm palette, else a deeper wash hue."""
+    from .styles import parse_colour
+    chosen = parse_colour((author or {}).get(int(identifier))) if author else None
+    if chosen is not None:
+        return chosen
+    if palette:
+        return tuple(palette[int(identifier) % len(palette)])
     import colorsys
     tint = colorsys.hsv_to_rgb((int(identifier) * .61803398875) % 1, .62, .78)
     return tuple(int(round(value * 255)) for value in tint)
@@ -2498,6 +2504,12 @@ def _tint_bands(window: _Window, cache: Dict[str, Any], band_px: float,
     """A band of each realm's own colour along the inside of its border,
     strongest at the line: three nested strokes over the frontier, kept to the
     realm's own ground."""
+    from .colour_ramps import realm_palette_colours
+    from .nations import author_colours
+    world_dir = getattr(window.source, "world_dir", None)
+    author = author_colours(world_dir) if world_dir else {}
+    pal_id = (window.plan.get("appearance") or {}).get("realm_palette")
+    palette = realm_palette_colours(world_dir, pal_id) if world_dir else None
     image = Image.new("RGBA", window.size, (0, 0, 0, 0))
     realm = window.realm
     land = window.land
@@ -2515,7 +2527,7 @@ def _tint_bands(window: _Window, cache: Dict[str, Any], band_px: float,
         if not alpha.any():
             continue
         layer = np.zeros(window.size[::-1] + (4,), dtype=np.uint8)
-        layer[..., :3] = _realm_tint(identifier)
+        layer[..., :3] = _realm_tint(identifier, author, palette)
         layer[..., 3] = np.rint(alpha * 255).astype(np.uint8)
         image = Image.alpha_composite(image, Image.fromarray(layer, "RGBA"))
     return image

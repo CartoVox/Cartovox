@@ -282,7 +282,22 @@ def _plate(raw: Any) -> Dict[str, Any]:
     look = _look(raw.get("look"))
     if look:
         out["look"] = look
+    realm_palette = _realm_palette(raw.get("realm_palette"))
+    if realm_palette:
+        out["realm_palette"] = realm_palette
     return out
+
+
+def _realm_palette(raw: Any) -> str:
+    """A plate's own realm palette id (world/colour_ramps.py), ``"default"``
+    for the built-in colours, or ``""`` to follow the world."""
+    if not isinstance(raw, str) or not raw.strip():
+        return ""
+    from .colour_ramps import clean_realm_palette_id
+    try:
+        return clean_realm_palette_id(raw)
+    except ValueError:
+        return ""
 
 
 def _look(raw: Any) -> str:
@@ -572,6 +587,11 @@ class PlateLook:
     def cartouche(self) -> Optional[dict]:
         """The author's own parametric cartouche for the plate's title, or None for plain lettering."""
         return self.row.get("cartouche")
+
+    @property
+    def realm_palette(self) -> str:
+        """The plate's chosen realm palette id, ``"default"``, or ``""`` to follow the world."""
+        return str(self.row.get("realm_palette") or "")
 
     @property
     def palette(self) -> Optional[str]:
@@ -984,6 +1004,15 @@ def apply_change(doc: Mapping[str, Any], change: Mapping[str, Any]) -> Tuple[Dic
             row["look"] = look
         else:
             row.pop("look", None)
+    elif "realm_palette" in change:
+        raw_pal = change.get("realm_palette")
+        if raw_pal in (None, ""):
+            row.pop("realm_palette", None)
+        else:
+            pal = _realm_palette(raw_pal)
+            if not pal:
+                raise ValueError("Unknown realm palette")
+            row["realm_palette"] = pal
     elif "layers" in change:
         if not isinstance(change.get("layers"), Mapping):
             raise ValueError("Layers must be named with on or off")

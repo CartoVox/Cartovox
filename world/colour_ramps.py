@@ -176,6 +176,52 @@ def find(world_dir: str | None, ramp_id: str) -> dict | None:
     return next((row for row in load(world_dir) if row["id"] == ramp_id), None)
 
 
+def clean_realm_palette_id(value: Any) -> str:
+    """Validate a realm-palette selector: ``""`` (inherit/default), ``"default"``
+    (built-in palette), or a saved ramp id."""
+    if value in (None, ""):
+        return ""
+    text = str(value).strip()
+    if text == "default":
+        return "default"
+    if not _ID.fullmatch(text):
+        raise ValueError("Unknown realm palette")
+    return text
+
+
+def realm_palettes(world_dir: str | None) -> list[dict]:
+    """Saved realm palettes for this world, in shelf order."""
+    return [{"id": row["id"], "name": row["name"], "colours": list(row["colours"])}
+            for row in load(world_dir) if row["kind"] == "realms"]
+
+
+def realm_palette_colours(world_dir: str | None,
+                          palette_id: str | None = None) -> list[tuple[int, int, int]] | None:
+    """RGB tuples for the selected realm palette, or None for the built-in palette.
+
+    When ``palette_id`` is None, reads the world's active ``realm_palette``
+    from ``presentation.json`` (so choosing one for the world flows to
+    every map unless overridden). Passing ``"default"`` or ``""`` explicitly
+    returns None.
+    """
+    if not world_dir:
+        return None
+    if palette_id is None:
+        from .presentation import load_presentation
+        palette_id = str(load_presentation(world_dir).get("realm_palette") or "")
+    else:
+        palette_id = str(palette_id or "").strip()
+    if not palette_id or palette_id == "default":
+        return None
+    ramp = find(world_dir, palette_id)
+    if not ramp or ramp.get("kind") != "realms":
+        return None
+    from .styles import parse_colour
+    colours = [rgb for colour in ramp.get("colours") or ()
+               if (rgb := parse_colour(colour)) is not None]
+    return colours or None
+
+
 def unit_kind(unit: str) -> str | None:
     """Which value kind a map's unit is measured in, if any."""
     text = str(unit or "").strip().lower()

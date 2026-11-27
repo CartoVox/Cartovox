@@ -736,7 +736,7 @@ GRATICULE_STEP = 30.0
 def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = None,
                   layers: Any = None, size: Any = None, fmt: Any = "svg",
                   wind_season: Any = None, graticule_step: Any = None,
-                  edges: Any = None) -> Dict[str, Any]:
+                  edges: Any = None, realm_palette: Any = None) -> Dict[str, Any]:
     """Validated choices; raises ValueError with an author-facing reason."""
     fmt = str(fmt or "svg").strip().lower()
     edges = str(edges or "margins").strip().lower()
@@ -781,11 +781,14 @@ def clean_options(*, projection: Any = None, centre_lon: Any = 0.0, land: Any = 
     requested = None if projection in (None, "") else str(projection)
     if requested is not None and normalise_projection(requested) != requested.strip().lower().replace("_", "-"):
         raise ValueError(f"Unknown projection: {requested}")
+    from .colour_ramps import clean_realm_palette_id
+    chosen_palette = clean_realm_palette_id(realm_palette) if realm_palette not in (None, "") else None
     return {"projection": requested, "centre_lon": _wrap_lon(centre), "land": land,
             "layers": [layer for layer in LAYER_IDS if layer in set(chosen)],
             "size": size, "format": fmt, "wind_season": wind_season, "graticule_step": step,
             # Bleed is a printed page's; an SVG is a drawing.
-            "edges": edges if fmt == "pdf" else "margins"}
+            "edges": edges if fmt == "pdf" else "margins",
+            "realm_palette": chosen_palette}
 
 
 # ---------------------------------------------------------------------------
@@ -1073,14 +1076,18 @@ class _Builder:
         return self._realm_rows
 
     def realm_colour(self, row: Mapping[str, Any]) -> str:
-        """The realm's map colour: the author's if chosen, else the palette's."""
+        """The realm's map colour: the author's per-nation choice wins, else
+        the selected realm palette, else the built-in palette."""
         from .styles import realm_colour
         if not hasattr(self, "_author_colours"):
+            from .colour_ramps import realm_palette_colours
             from .nations import author_colours
             self._author_colours = author_colours(self.world_dir)
+            self._realm_palette = realm_palette_colours(
+                self.world_dir, self.options.get("realm_palette"))
         key = str(row.get("key") or "C1")
         number = int(key[1:]) if key[1:].isdigit() else 1
-        return _hex(realm_colour(number - 1, self._author_colours))
+        return _hex(realm_colour(number - 1, self._author_colours, self._realm_palette))
 
     def realm_fills(self) -> Layer:
         # Traced from the realm grid the way the borders are, between cell

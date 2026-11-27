@@ -1062,25 +1062,32 @@ def parse_colour(value):
         return None
 
 
-def realm_colour(realm_id, author=None):
+def realm_colour(realm_id, author=None, palette=None):
     """The one colour of realm ``realm_id`` (the realm map's value), as RGB.
 
     Every picture that colours realms asks here -- the realm sheet, its
     legend and the filtered in-app map, the vector export, the arms, the
     campaign table, Living History, the regional maps -- so a realm is the
-    same colour wherever it is drawn. The author's own colour wins
-    (``author``: realm value -> ``#rrggbb``, world/nations.author_colours);
-    otherwise the palette, by the realm's number.
+    same colour wherever it is drawn. The author's own per-nation colour
+    always wins (``author``: realm value -> ``#rrggbb``,
+    world/nations.author_colours); otherwise ``palette`` (a saved realm
+    palette from world/colour_ramps.py), or the built-in palette by the
+    realm's number.
     """
     chosen = parse_colour((author or {}).get(int(realm_id))) if author else None
     if chosen is not None:
         return chosen
+    if palette:
+        entry = palette[int(realm_id) % len(palette)]
+        parsed = parse_colour(entry) if isinstance(entry, str) else tuple(entry)
+        if parsed is not None:
+            return parsed
     return REALM_PALETTE[int(realm_id) % len(REALM_PALETTE)]
 
 
-def realm_colour_hex(realm_id, author=None):
+def realm_colour_hex(realm_id, author=None, palette=None):
     """:func:`realm_colour` as ``#rrggbb``."""
-    return "#%02x%02x%02x" % tuple(realm_colour(realm_id, author))
+    return "#%02x%02x%02x" % tuple(realm_colour(realm_id, author, palette))
 
 
 STYLE_LABEL_BOXES = "cartovox_style_label_boxes"
@@ -1113,11 +1120,13 @@ def _smooth_realm_ownership(realm, width, height):
 
 def render_realm_territory_style(grid, elev, land, hydro, names=None,
                                  width_px=1440, biome_id=None, canopy=None,
-                                 settle=None, realm_colours=None, **_kw):
+                                 settle=None, realm_colours=None,
+                                 realm_palette=None, **_kw):
     """Render the simulated polities separately from the clean authoring base.
 
     ``realm_colours`` is the author's own colour per realm value, if any
-    (:func:`realm_colour`); a world without one draws exactly as before.
+    (:func:`realm_colour`); ``realm_palette`` is a saved realm palette's RGB
+    list (world/colour_ramps.py); a world without either draws as before.
     """
     sh = _Sheet(grid, elev, land, hydro, width_px, biome_id, canopy,
                 prepared=_kw.get("_prepared"), anchor=_kw.get("_anchor"))
@@ -1130,7 +1139,7 @@ def render_realm_territory_style(grid, elev, land, hydro, names=None,
         owner = _smooth_realm_ownership(realm_source, sh.W, sh.H)
         owner = np.where(sh.mask, owner, -1)
         for realm_id in [int(value) for value in np.unique(owner) if value >= 0]:
-            colour = realm_colour(realm_id, realm_colours)
+            colour = realm_colour(realm_id, realm_colours, realm_palette)
             img = sh.tint(
                 img, ((owner == realm_id) & sh.mask).astype(np.float32),
                 (*colour, 122))
@@ -1452,11 +1461,14 @@ def _render_style(world_dir, style_key, grid, fields, hydro, width_px, prepared,
             grid, fields.elevation, fields.land, hydro, names=names,
             width_px=width_px, _prepared=prepared, _anchor=anchor)
     if style_key == "realms":
+        from .colour_ramps import realm_palette_colours
         from .nations import author_colours
         return render_realm_territory_style(
             grid, fields.elevation, fields.land, hydro, width_px=width_px,
             settle=SimpleNamespace(realm=fields.realm),
-            realm_colours=author_colours(world_dir), _prepared=prepared, _anchor=anchor)
+            realm_colours=author_colours(world_dir),
+            realm_palette=realm_palette_colours(world_dir, None),
+            _prepared=prepared, _anchor=anchor)
     return render_grimdark_style(
         grid, fields.elevation, fields.land, hydro, names=names, width_px=width_px,
         fantasy=SimpleNamespace(id_map=fields.fantasy_id, intensity=fields.fantasy_intensity),
@@ -1717,10 +1729,14 @@ def _style_source(world_dir, style_key=None):
     # world without one, stays current.
     if style_key != 'realms':
         return source
+    from .colour_ramps import realm_palette_colours
     from .nations import author_colours
     colours = author_colours(world_dir)
     if colours:
         source['realm_colours'] = {str(key): value for key, value in sorted(colours.items())}
+    palette = realm_palette_colours(world_dir, None)
+    if palette:
+        source['realm_palette'] = [list(rgb) for rgb in palette]
     return source
 
 

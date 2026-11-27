@@ -889,6 +889,20 @@
       looks.appendChild(field(t('Plate look'), selectInput('plate-look',
         PLATE_LOOKS.map(([key, label]) => [key, t(label)]), plateRow().look || '',
         value => save({ plate: view.plate.stem, look: value }))));
+      const realmPick = selectInput('plate-realm-palette',
+        [['', t('World default')], ['default', t('Built-in palette')]],
+        plateRow().realm_palette || '',
+        value => save({ plate: view.plate.stem, realm_palette: value || null }));
+      realmPick.setAttribute('aria-label', t('Realm palette'));
+      looks.appendChild(field(t('Realm palette'), realmPick));
+      globalThis.AtlasColourRampStudio?.instance?.load?.().then(ramps => {
+        for (const row of (ramps || []).filter(r => r.kind === 'realms')) {
+          const opt = el('option', '', row.name);
+          opt.value = row.id;
+          realmPick.appendChild(opt);
+        }
+        realmPick.value = plateRow().realm_palette || '';
+      }).catch(() => {});
       looks.appendChild(el('p', 'atlas-label-hint',
         t('Woodcut, watercolour, portolan and chart looks repaint this plate’s ground, sea, coast and paper.')));
       target.appendChild(looks);

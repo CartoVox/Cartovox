@@ -431,7 +431,8 @@ def get_vector_map(world_id: str, world_dir: str, query: Query,
             size=_query_value(query, "size") or None,
             wind_season=_query_value(query, "wind_season") or None,
             graticule_step=_query_value(query, "graticule_step") or None,
-            edges=_query_value(query, "edges") or None)
+            edges=_query_value(query, "edges") or None,
+            realm_palette=_query_value(query, "realm_palette") or None)
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 404)
     except (OSError, ValueError, KeyError) as exc:

@@ -142,6 +142,12 @@
     // The author's own symbol pack (world/symbol_packs.py), or none.
     if (appearance.symbol_pack != null && !/^pack_[0-9a-f]{16}$/.test(String(appearance.symbol_pack))) throw new Error(t('Choose a symbol pack on this computer.'));
     appearance.symbol_pack = appearance.symbol_pack ?? null;
+    // The author's own realm palette (world/colour_ramps.py), "default", or null (world default).
+    if (appearance.realm_palette != null && appearance.realm_palette !== '' && appearance.realm_palette !== 'default'
+        && !/^[a-z0-9][a-z0-9-]{0,39}$/.test(String(appearance.realm_palette))) {
+      throw new Error(t('Unknown realm palette.'));
+    }
+    appearance.realm_palette = appearance.realm_palette || null;
     appearance.relief_depth_strength = number(
       appearance.relief_depth_strength === undefined
         ? 1 : appearance.relief_depth_strength, 0, 1);
@@ -442,6 +448,22 @@
     function option(select, value, label) {
       const opt = doc.createElement('option'); opt.value = value; opt.textContent = label; select.appendChild(opt);
     }
+    function refreshRealmPalettes() {
+      const select = node('render-realm-palette');
+      if (!select) return;
+      const fill = ramps => {
+        const realms = (Array.isArray(ramps) ? ramps : []).filter(row => row.kind === 'realms');
+        select.replaceChildren();
+        option(select, '', t('World default'));
+        option(select, 'default', t('Built-in palette'));
+        realms.forEach(row => option(select, row.id, row.name));
+        const wanted = studio.appearance?.realm_palette || '';
+        select.value = ['', 'default', ...realms.map(r => r.id)].includes(wanted) ? wanted : '';
+      };
+      const rampsStudio = globalThis.AtlasColourRampStudio?.instance;
+      if (rampsStudio?.load) rampsStudio.load().then(fill).catch(() => {});
+      else fill([]);
+    }
     function render() {
       const catalog = studio.catalog;
       if (!catalog || !node('render-recipe')) return;
@@ -479,6 +501,7 @@
         ['render-settlement-density', 'settlement_density']]) node(id).value = studio.appearance[key];
       // The packs are listed by the symbol pack panel (render-artwork-library.js).
       if (node('render-symbol-pack')) node('render-symbol-pack').value = studio.appearance.symbol_pack || '';
+      refreshRealmPalettes();
       node('render-base').value = studio.base;
       node('render-base-note').textContent = t(catalog.bases.find(x => x.id === studio.base)?.note || '');
       node('render-detail').value = studio.detail;
@@ -1172,6 +1195,12 @@
       listen(node('render-symbol-pack'), 'change', e => {
         const before = settings();
         studio.appearance.symbol_pack = e.target.value || null; update();
+        history.record('change map appearance', before, settings());
+      });
+      listen(doc, 'cartovox:colour-ramps-changed', () => refreshRealmPalettes());
+      listen(node('render-realm-palette'), 'change', e => {
+        const before = settings();
+        studio.appearance.realm_palette = e.target.value || null; update();
         history.record('change map appearance', before, settings());
       });
       for (const [id, key] of [['render-palette', 'map_style'], ['render-filter', 'filter'],

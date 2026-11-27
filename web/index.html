@@ -4474,6 +4474,7 @@
                     <label title="Cast shadows and sky openness measured from the saved elevation. The hillshade alone knows the angle of each slope and nothing about what stands in front of it." data-i18n-attrs="title" data-i18n="Relief depth">Relief depth <select id="render-relief-depth"><option value="off" data-i18n="Hillshade only">Hillshade only</option><option value="subtle" data-i18n="Shadows, subtle">Shadows, subtle</option><option value="full" data-i18n="Shadows and sky">Shadows and sky</option></select></label>
                     <label title="How the Illustrated mountains, forests and painting stamps are made: inked glyphs, or small paintings lit from the west with soft edges and brush marks." data-i18n-attrs="title" data-i18n="Stamp style">Stamp style <select id="render-stamp-style"><option value="drawn" data-i18n="Drawn (ink outlines)">Drawn (ink outlines)</option><option value="painted" data-i18n="Painted">Painted</option><option value="line_art" data-i18n="Line art (pen and ink)">Line art (pen and ink)</option></select></label>
                     <label title="Draw the mountains and forests with one of your own symbol packs, wherever it has pictures of them. Import packs under Artwork › Draw and arrange › Custom art library › Your symbol packs." data-i18n-attrs="title"><span data-i18n="Symbol pack">Symbol pack</span> <select id="render-symbol-pack"><option value="" data-i18n="None (the stamp style's own)">None (the stamp style's own)</option></select></label>
+                    <label title="Colour realms with one of this world's saved realm palettes; per-nation colours set in Nations always win." data-i18n-attrs="title"><span data-i18n="Realm palette">Realm palette</span> <select id="render-realm-palette"><option value="" data-i18n="World default">World default</option><option value="default" data-i18n="Built-in palette">Built-in palette</option></select></label>
                     <button type="button" class="text-btn" data-stamp-sketcher-open data-i18n="Sketch a symbol…">Sketch a symbol…</button>
                     <label data-i18n="Contour interval (m)">Contour interval (m) <input id="render-contour-interval" type="number" min="100" max="5000" step="100" value="500"></label>
                     <label data-i18n="Coordinate grid spacing (°)">Coordinate grid spacing (°) <input id="render-grid-step" type="number" min="5" max="90" step="5" value="30"></label>
@@ -6746,6 +6747,13 @@
                         <option value="soft" data-i18n="Soft shallows">Soft shallows</option>
                         <option value="flat" data-i18n="Flat sea">Flat sea</option>
                         <option value="ripples" data-i18n="Ripple lines">Ripple lines</option>
+                      </select>
+                    </label>
+                    <label class="map-detail-control" for="map-realm-palette-select"
+                           title="Colour palette for realms on the political map; per-nation colours set in Nations always win" data-i18n-attrs="title">
+                      <span data-i18n="Realm palette">Realm palette</span>
+                      <select id="map-realm-palette-select" disabled>
+                        <option value="" data-i18n="Default palette">Default palette</option>
                       </select>
                     </label>
                   </div>
@@ -9805,6 +9813,12 @@
                 <option value="bands" selected data-i18n="Elevation bands">Elevation bands</option>
                 <option value="biomes" data-i18n="Biomes">Biomes</option>
                 <option value="flat" data-i18n="One flat colour">One flat colour</option>
+              </select>
+            </label>
+            <label><span data-i18n="Realm palette">Realm palette</span>
+              <select id="vector-map-realm-palette">
+                <option value="" selected data-i18n="World default">World default</option>
+                <option value="default" data-i18n="Built-in palette">Built-in palette</option>
               </select>
             </label>
             <label><span data-i18n="Paper width">Paper width</span>

@@ -86,6 +86,7 @@
     "GET /api/worlds/{world_id}/climate-why",
     "GET /api/worlds/{world_id}/codex/zip",
     "GET /api/worlds/{world_id}/coinage",
+    "GET /api/worlds/{world_id}/colour-ramps",
     "GET /api/worlds/{world_id}/continent-tile",
     "GET /api/worlds/{world_id}/deposits",
     "GET /api/worlds/{world_id}/downscale",

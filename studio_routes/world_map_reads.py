@@ -625,8 +625,12 @@ def _sharpened_style(world_dir: str, query: Query, style: str) -> RouteResponse:
     named = [style, styles.DERIVED_STYLE_VERSIONS.get(style, 0), styles.STYLE_RIVERS,
              styles.STYLE_WINDOW_VERSION]
     if style == "realms":
+        from world.colour_ramps import realm_palette_colours
         from world.nations import author_colours
         named.append(author_colours(world_dir))
+        palette = realm_palette_colours(world_dir, None)
+        if palette:
+            named.append(palette)
     digest = hashlib.sha256(json.dumps(named, sort_keys=True, default=str)
                             .encode("utf-8")).hexdigest()[:10]
     target = _downscale_cache(world_dir, query, f"_style_{style}_{digest}_{pixels}px.png")
@@ -1384,6 +1388,7 @@ def _projected(response: RouteResponse, world_dir: str, query: Query) -> RouteRe
 
 def get_presentation(_world_id: str, world_dir: str, _query: Query,
                      _params: Mapping[str, str]) -> JsonResponse:
+    from world.colour_ramps import realm_palettes
     from world.presentation import (describe, load_presentation, projection_options,
                                     viewing_projection)
     from world.map_appearance import shallows_options, style_options
@@ -1391,7 +1396,8 @@ def get_presentation(_world_id: str, world_dir: str, _query: Query,
     return JsonResponse({**current,
                          "projection_detail": describe(viewing_projection(world_dir, current)),
                          "options": projection_options(), "style_options": style_options(),
-                         "shallows_options": shallows_options()})
+                         "shallows_options": shallows_options(),
+                         "realm_palette_options": realm_palettes(world_dir)})
 
 
 def get_world_file(_world_id: str, world_dir: str, query: Query,

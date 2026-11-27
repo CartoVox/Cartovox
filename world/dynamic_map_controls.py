@@ -345,11 +345,13 @@ def _view_categories(world_dir: str, view_id: str,
         land = np.asarray(data["land"], dtype=bool)
         names = _read_realm_names(world_dir)
         # The realm sheet's own colours (world/styles.realm_colour), the
-        # author's where they chose one, so this map, its key, the sheet
-        # and the Nations panel all agree.
+        # author's where they chose one, else the world's active realm
+        # palette, so this map, its key, the sheet and the Nations panel agree.
+        from .colour_ramps import realm_palette_colours
         from .nations import author_colours
         from .styles import realm_colour
         author = author_colours(world_dir)
+        palette = realm_palette_colours(world_dir, None)
         rows = [_category("wilderness", "Unclaimed wilderness",
                           (112, 120, 105), -1)]
         for realm_id in sorted(int(value) for value in np.unique(realm[land])
@@ -357,7 +359,7 @@ def _view_categories(world_dir: str, view_id: str,
             rows.append(_category(
                 f"realm_{realm_id}",
                 str(names.get(f"C{realm_id + 1}") or f"Realm {realm_id + 1}"),
-                realm_colour(realm_id, author), realm_id))
+                realm_colour(realm_id, author, palette), realm_id))
         return rows
     if view_id == "river_regimes":
         return [
@@ -990,8 +992,12 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
     if view_id in OWN_COLOUR_VIEWS:
         authored = {row["key"] for row in spec.get("categories", [])}
     if view_id == "realms":
+        from .colour_ramps import realm_palette_colours
         from .nations import author_colours
         authored |= {f"realm_{value}" for value in author_colours(world_dir)}
+        if realm_palette_colours(world_dir, None):
+            authored |= {row["key"] for row in spec.get("categories", [])
+                         if str(row.get("key") or "").startswith("realm_")}
     for row in spec.get("categories", []):
         grade = grade_hex if row["key"] in authored else categorical_hex
         row["color"] = grade(row["color"], style)

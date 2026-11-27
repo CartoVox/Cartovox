@@ -19,7 +19,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass
 import time
-from typing import Any, Iterator
+from typing import Any, Dict, Iterator, Optional, Sequence, Tuple
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -1152,11 +1152,14 @@ def _rhumb_web(canvas: "Canvas", fields: PlateFields, geometry: PlateGeometry,
 def stage_realms(canvas: Canvas, fields: PlateFields, geometry: PlateGeometry,
                  resampler: Resampler, cfg: Any, settle: Any,
                  rng: np.random.Generator, wash: bool = True,
-                 borders: bool = True) -> None:
+                 borders: bool = True,
+                 realm_colours: Optional[Dict[int, str]] = None,
+                 realm_palette: Optional[Sequence[Tuple[int, int, int]]] = None) -> None:
     """Realm washes and frontiers; ``wash`` and ``borders`` False leave either
     off. The frontier's dash is drawn from the plate's stream either way, so
     turning a layer off moves no stamp drawn after it."""
     from .atlas import _soft, _value_noise
+    from .styles import parse_colour
 
     from .atlas import PLATE_STYLE
     _tint_rows, _over = canvas.tint_rows, canvas.over
@@ -1171,7 +1174,8 @@ def stage_realms(canvas: Canvas, fields: PlateFields, geometry: PlateGeometry,
     px_per_cell, unit_px = geometry.px_per_cell, geometry.unit_px
 
     if settle is not None and (REALM >= 0).any():
-        pal = [(158, 62, 54), (66, 92, 138), (108, 84, 140), (146, 106, 44),
+        pal = list(realm_palette) if realm_palette else [
+               (158, 62, 54), (66, 92, 138), (108, 84, 140), (146, 106, 44),
                (58, 110, 92), (128, 66, 100), (86, 96, 58), (94, 78, 132),
                (150, 92, 60), (72, 104, 112), (126, 110, 52), (110, 62, 74)]
         # A soft territorial wash plus a broken frontier line. A saturated
@@ -1195,7 +1199,8 @@ def stage_realms(canvas: Canvas, fields: PlateFields, geometry: PlateGeometry,
         # not.
         bimg = np.zeros((Hp, Wp, 4), np.uint8)
         for rid in [int(v) for v in np.unique(REALM) if v >= 0]:
-            col = pal[rid % len(pal)]
+            chosen = parse_colour((realm_colours or {}).get(rid)) if realm_colours else None
+            col = chosen if chosen is not None else pal[rid % len(pal)]
             v = _soft(up((REALM == rid).astype(np.float32), Image.BICUBIC), rblur)
             # A band of rows at a time, the frontier's gradient reading one
             # row either side (``with_halo``).

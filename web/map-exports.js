@@ -374,7 +374,7 @@
         listen(doc, 'click', closeMenu);
         listen(doc, 'keydown', onDocumentKey);
         listen(node('btn-dl-vector-map'), 'click', showVectorSetup);
-        for (const id of ['vector-map-format', 'vector-map-land', 'vector-map-size', 'vector-map-layers',
+        for (const id of ['vector-map-format', 'vector-map-land', 'vector-map-realm-palette', 'vector-map-size', 'vector-map-layers',
           'vector-map-themes', 'vector-map-wind-season', 'vector-map-edges']) {
           listen(node(id), 'change', renderVectorSetup);
         }
@@ -1116,6 +1116,7 @@
           ...vectorView(),
           format: node('vector-map-format')?.value === 'pdf' ? 'pdf' : 'svg',
           land: node('vector-map-land')?.value || 'bands',
+          realmPalette: node('vector-map-realm-palette')?.value || '',
           size: node('vector-map-size')?.value || 'a3',
           layers: boxes.length ? boxes.filter(box => box.checked).map(box => box.value) : null,
           windSeason: node('vector-map-wind-season')?.value || 'annual',
@@ -1126,6 +1127,7 @@
       function vectorQuery(choices) {
         let query = `projection=${encodeURIComponent(choices.projection)}`
           + `&land=${encodeURIComponent(choices.land)}&size=${encodeURIComponent(choices.size)}`;
+        if (choices.realmPalette) query += `&realm_palette=${encodeURIComponent(choices.realmPalette)}`;
         if (choices.centre) query += `&centre_lon=${Math.round(choices.centre * 100) / 100}`;
         // Bleed and crop marks are a printed page's; an SVG is a drawing.
         if (choices.format === 'pdf' && choices.edges === 'bleed') query += '&edges=bleed';
@@ -1203,10 +1205,32 @@
         modal.classList.remove('hidden');
         closeMenu();
         restoreVectorChoices();
+        populateVectorRealmPalettes(worldId);
         followViewInVectorSetup();
         const choices = renderVectorSetup();
         node('vector-map-format')?.focus?.();
         return choices;
+      }
+
+      function populateVectorRealmPalettes(worldId) {
+        const select = node('vector-map-realm-palette');
+        if (!select || !worldId) return;
+        const current = select.value || '';
+        const fill = ramps => {
+          const realms = (Array.isArray(ramps) ? ramps : []).filter(row => row.kind === 'realms');
+          select.innerHTML = `<option value="">${escapeHtml(t('World default'))}</option>`
+            + `<option value="default">${escapeHtml(t('Built-in palette'))}</option>`
+            + realms.map(row => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)}</option>`).join('');
+          select.value = ['', 'default', ...realms.map(r => r.id)].includes(current) ? current : '';
+        };
+        const studio = globalThis.AtlasColourRampStudio?.instance;
+        if (studio?.load) {
+          studio.load().then(fill).catch(() => {});
+        } else if (typeof request === 'function') {
+          request(`/api/worlds/${encodeURIComponent(worldId)}/colour-ramps`)
+            .then(r => (r.ok ? r.json() : { ramps: [] }))
+            .then(body => fill(body.ramps)).catch(() => {});
+        }
       }
 
       function closeVectorSetup() {
