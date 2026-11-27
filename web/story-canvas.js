@@ -283,7 +283,9 @@
         </section>
       </div>
       <p class="sc-status" id="story-canvas-status" role="status" data-panel-status></p>`;
-    doc.body.append(host);
+    // Inside the app, as Props Studio is, so its pickers and fields wear the
+    // app's field style rather than the browser's white boxes.
+    (doc.getElementById?.('app') || doc.body).append(host);
     wire(doc);
     return host;
   }
@@ -583,7 +585,9 @@
     const ref = refOf(card);
     const parts = [];
     if (card.type === 'note') {
-      parts.push(`<div class="sc-md">${markdown(card.text) || `<p class="sc-placeholder">${esc(t('Double-click to write'))}</p>`}</div>`);
+      // The prompt to write is the game master's; the players see a blank note.
+      const prompt = editable() ? `<p class="sc-placeholder">${esc(t('Double-click to write'))}</p>` : '';
+      parts.push(`<div class="sc-md">${markdown(card.text) || prompt}</div>`);
     } else if (card.type === 'entity' || card.type === 'faction') {
       const missing = ref?.missing;
       const name = missing || !ref ? (card.label || card.ref || '') : ref.name;
