@@ -1253,6 +1253,16 @@
         const chronicle = node('btn-map-chronicle');
         if (chronicle) savedTools.appendChild(chronicle);
         rail.appendChild(savedTools);
+        // On a phone the row sits under the rail and may wrap: the drawers
+        // start below however tall it is (map-saved-views.css).
+        if (typeof win.ResizeObserver === 'function') {
+          const measure = new win.ResizeObserver(() => {
+            const height = savedTools.getBoundingClientRect().height;
+            if (height > 0) layout.style.setProperty('--world-saved-tools-height', `${Math.ceil(height)}px`);
+            else layout.style.removeProperty('--world-saved-tools-height');
+          });
+          measure.observe(savedTools);
+        }
         const children = element('button', 'hud-action');
         children.id = 'btn-saved-child-maps';
         children.type = 'button';
