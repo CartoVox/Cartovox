@@ -718,7 +718,8 @@ def weather_at(world_dir: str, fm: FrameMap, fx: float, fy: float, step: Any = 0
     try:
         year = wy.load_year(world_dir)
     except LookupError as exc:
-        return {"available": False, "note": str(exc)}
+        from .ui_text import unavailable_note
+        return {"available": False, **unavailable_note(exc)}
     lat, lon = (float(v) for v in fm.frame.lonlat_at(fx, fy))
     phase = wy.step_phase(index, count)
     date = wy.step_date(year, index, count)

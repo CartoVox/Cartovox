@@ -29,6 +29,7 @@
 .place-climate-events { margin: 0; padding: 0; list-style: none; columns: 2 16rem; font-size: var(--text-sm); }
 .place-climate-events li { break-inside: avoid; padding: var(--space-1) 0; }
 .place-climate-events span { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.place-climate.is-unavailable .place-climate-foot { display: none; }
 .place-climate-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .place-climate-foot p { margin: 0 0 0 auto; color: var(--ink-2); font-size: var(--text-sm); }
 .cell-place-year { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }

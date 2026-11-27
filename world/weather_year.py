@@ -38,7 +38,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from .ui_text import Joined, Text, messages
+from .ui_text import Joined, Text, messages, unavailable_note
 # PHASE_ZERO_SOLAR_LONGITUDE_DEG: the climate solver counts the year from
 # northern midwinter; the calendar counts it from the northern spring equinox.
 from .orbit import PHASE_ZERO_SOLAR_LONGITUDE_DEG, fixed_orbital_state
@@ -368,10 +368,10 @@ def _year_data(path: str, source_stamp: tuple) -> YearData:
                 for field, key in keys.items()
             }
         if len(frames) != len(season_names):
-            raise LookupError(
+            raise LookupError(Text(
                 "This world lacks a complete set of saved seasonal frames. "
                 "Re-simulate it to watch its year; the annual maps are "
-                "unaffected.")
+                "unaffected."))
         from .seasonal_inputs import validate_seasonal_fields
         validate_seasonal_fields(data, [f"season_{name}_{field}" for name in season_names
                                        for field in SEASON_FIELDS])
@@ -1289,7 +1289,7 @@ def vectors(world_dir: str, kind: str = "wind", step: Any = 0,
             sea_only = True
     else:
         if year.current_u is None:
-            raise LookupError("This world has no saved ocean currents")
+            raise LookupError(Text("This world has no saved ocean currents"))
         u, v = year.current_u, year.current_v
         sea_only = True
     from .field_schema import CURRENT_UNITS, CURRENT_BASIS
@@ -1365,7 +1365,7 @@ def year_index(world_dir: str, steps: Any = DEFAULT_STEPS) -> Dict[str, Any]:
         return {
             "schema_version": WEATHER_YEAR_SCHEMA_VERSION,
             "available": False,
-            "note": str(exc),
+            **unavailable_note(exc),
         }
     calendar = year.calendar
     layers = []

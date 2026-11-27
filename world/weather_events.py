@@ -35,7 +35,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
-from .ui_text import Text
+from .ui_text import Text, unavailable_note
 from .weather_year import (
     DEFAULT_STEPS, PHASE_ZERO_SOLAR_LONGITUDE_DEG, YearData, blended_field, date_label,
     load_year, normalise_steps, season_blend, step_date, storm_index,
@@ -529,7 +529,7 @@ def weather_events(world_dir: str, seed: Any = None, steps: Any = DEFAULT_STEPS,
         year = load_year(world_dir, revision=revision)
     except LookupError as exc:
         return {"schema_version": WEATHER_EVENTS_SCHEMA_VERSION,
-                "available": False, "note": str(exc)}
+                "available": False, **unavailable_note(exc)}
 
     if initial_stamp != year.source_stamp:
         raise ValueError("Saved weather inputs changed while reading; reopen Weather Year to refresh")

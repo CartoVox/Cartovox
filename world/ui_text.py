@@ -200,6 +200,14 @@ def and_list(names: Iterable[Union[str, Text]]) -> Union[str, Text]:
     return joined
 
 
+def unavailable_note(error: BaseException) -> Dict[str, Any]:
+    """An answer's ``note`` for a reading it cannot give, from ``error``: the
+    English, with the message beside it in ``i18n`` when ``error`` was
+    raised with a ``Text``, so the client says it in the reader's language."""
+    said = error.args[0] if error.args and isinstance(error.args[0], (Text, Joined)) else None
+    return {"note": str(error), **({"i18n": {"note": said.message()}} if said is not None else {})}
+
+
 def error_body(error: Union[BaseException, Text, Joined], english: Optional[str] = None) -> Dict[str, Any]:
     """A route's error answer: ``english``, with the message ``error`` was
     raised with beside it when it was raised with a ``Text``.

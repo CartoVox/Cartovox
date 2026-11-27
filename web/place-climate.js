@@ -194,8 +194,10 @@
       const response = await place.fetch(place.view === 'chart' ? climographUrl(place) : almanacUrl(place));
       const data = await response.json();
       if (mine !== version) return;
-      if (!response.ok) throw new Error(data.error || t('Could not read this place’s year'));
+      if (!response.ok) throw new Error(globalThis.AtlasInterfaceLanguage?.say?.(data.i18n?.error, data.error) || data.error || t('Could not read this place’s year'));
       body.innerHTML = place.view === 'chart' ? renderChart(data) : renderAlmanac(data);
+      // A chart the world cannot draw has no file to download either.
+      host.classList.toggle('is-unavailable', data.available === false);
       // A place on a disc is where it lies from the hub, not its hidden
       // globe's degrees.
       const hub = data.place?.disc;
@@ -206,6 +208,7 @@
       status('');
     } catch (error) {
       if (mine !== version) return;
+      host.classList.add('is-unavailable');
       body.innerHTML = `<p class="cell-error">${escape(error.message)}</p>`;
     }
   }
@@ -217,7 +220,7 @@
       const response = await place.fetch(fileUrl(place, place.view, format));
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
-        throw new Error(body.error || t('The download could not be made'));
+        throw new Error(globalThis.AtlasInterfaceLanguage?.say?.(body.i18n?.error, body.error) || body.error || t('The download could not be made'));
       }
       const Helpers = globalThis.AtlasHelpers;
       const stem = `${place.name || `${decimalText(unsignedZero(place.lat.toFixed(2)))} ${decimalText(unsignedZero(place.lon.toFixed(2)))}`} — ${t(VIEWS[place.view])}`;

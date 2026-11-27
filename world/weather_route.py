@@ -31,7 +31,7 @@ from .weather_events import (
     DayClock, category_for, normalise_option, normalise_seed, storm_fuel,
     weather_events,
 )
-from .ui_text import Text, messages
+from .ui_text import Text, messages, unavailable_note
 from .weather_year import (
     DEFAULT_STEPS, YearData, assert_year_current, date_label, load_year, normalise_steps,
 )
@@ -573,7 +573,7 @@ def route_weather(world_dir: str, coordinates: Any, travel_days: Any,
         year = load_year(world_dir)
     except LookupError as exc:
         return {"schema_version": WEATHER_ROUTE_SCHEMA_VERSION,
-                "available": False, "note": str(exc)}
+                "available": False, **unavailable_note(exc)}
 
     radius_km = year.radius_km
     seed_value = normalise_seed(seed, year.world_seed)

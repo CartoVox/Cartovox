@@ -35,7 +35,7 @@ import io
 import math
 from typing import Any, Dict, List, Mapping, Optional
 
-from .ui_text import Figure, Joined, Text, messages, say
+from .ui_text import Figure, Joined, Text, messages, say, unavailable_note
 
 SCHEMA_VERSION = 1
 #: Days averaged inside each month.
@@ -198,7 +198,7 @@ def climograph(world_dir: str, lat: Any, lon: Any, name: Optional[str] = None) -
     try:
         year = load_year(world_dir)
     except LookupError as exc:
-        return {"schema_version": SCHEMA_VERSION, "available": False, "note": str(exc)}
+        return {"schema_version": SCHEMA_VERSION, "available": False, **unavailable_note(exc)}
     at = {"lat": lat, "lon": lon}
     rain = seasonal_frames(world_dir, "precip_raw", at=at)
     temperature = seasonal_frames(world_dir, "temperature", at=at)
