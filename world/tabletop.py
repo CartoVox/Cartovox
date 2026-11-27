@@ -1354,7 +1354,10 @@ def seat_party(identifier, campaign_id, document='composition'):
         reach = 0.0 if len(party) == 1 else PARTY_SPACING
         colour = row['color'] if re.fullmatch(r'#[0-9a-fA-F]{6}', str(row['color'])) else '#3a7bd5'
         name = str(row['name'] or 'Token')[:80]
+        # A party the players see on the campaign map they see on its
+        # battle map too; seated GM only, the players' window stayed black.
         seated = token(dict(name=name, label=name if row['visible'] else 'Token', kind='party',
+                            visible=bool(row['visible']),
                             color=colour, source=(campaign['id'] + ':' + row['id'])[:240],
                             source_world=dict(world),
                             x=round(50.0 + reach * math.cos(angle), 4),

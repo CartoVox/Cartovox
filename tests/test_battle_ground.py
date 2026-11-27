@@ -176,13 +176,15 @@ def test_a_battle_map_opens_with_the_campaign_s_party_at_its_middle(tmp_path, mo
     monkeypatch.setattr(battle_ground, "_finer", lambda *_: None)
     monkeypatch.setattr(cell_inspector, "inspect_world_cell", lambda *_: cell())
     campaigns.update_campaigns(str(world), {"action": "create", "name": "Road"})
-    for name in ("Ana", "Bo"):
+    for name, shown in (("Ana", True), ("Bo", False)):
         campaigns.update_campaigns(str(world), {"action": "save_token", "token": {
-            "name": name, "kind": "party", "lat": 10, "lon": 20}})
+            "name": name, "kind": "party", "lat": 10, "lon": 20, "player_visible": shown}})
     made = battle_ground.make_for_campaign("w1", None)
     assert made["party_tokens"] == 2
     state = tabletop.read(made["scene"]["id"])["state"]
     party = [row for row in state["tokens"] if row["kind"] == "party"]
     assert sorted(row["name"] for row in party) == ["Ana", "Bo"]
+    # The players see on the battle map whom they see on the campaign map.
+    assert {row["name"]: row["visible"] for row in party} == {"Ana": True, "Bo": False}
     assert all(abs(row["x"] - 50) < 8 and abs(row["y"] - 50) < 8 for row in party)
     assert state["campaign"] == campaigns.load_campaigns(str(world))["active_id"]
