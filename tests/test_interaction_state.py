@@ -343,7 +343,7 @@ async function overlap(firstToEnd, focused, originallyDisabled) {{
             "btn-group-move": "Select a complete group, then choose a destination.",
             "btn-clip-objects": "Choose a saved mask and select unlocked objects.",
             "render-place-fields": "Choose a place first.",
-            "render-place-x": "Choose Exact text center under Placement to set coordinates.",
+            "render-place-x": "Choose Exact text centre under Placement to set coordinates.",
             "render-feature-label-group": "No saved feature is available in this group.",
         }
         found = {}
