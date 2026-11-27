@@ -862,6 +862,7 @@ window.AtlasEditorBridge = Object.freeze({
   // A rebuilt draft adopted in place (or put back) changes the open world's
   // files under it; the draft panel reopens it from disk.
   pauseMapDrawing: () => mapDetailDomain.pause(),
+  changeMapPresentation: u => mapCatalogDomain.changePresentation(u),
   holdWorldDrawing: worldId => generationRunnerDomain.holdDrawing(worldId),
   reloadWorld: worldId => loadWorldIntoStudio(worldId),
   // A shape finer than the world's cells is sculpted on a refined child

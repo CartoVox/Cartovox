@@ -944,3 +944,126 @@ def world_library(library: Dict[str, Any], pack_id: str, map_style: Optional[str
             drawings[identifier] = {**drawing, "layers": [layer]}
     out["symbols"] = drawings
     return out
+
+
+# ---------------------------------------------------------------------------
+# Carrying a pack whole (a style pack, world/style_packs.py)
+# ---------------------------------------------------------------------------
+
+#: The fields of a picture's record that travel with it, each with its check.
+_CARRIED_FLOATS = {"anchor_x": (-0.5, 1.5), "anchor_y": (-0.5, 1.5), "radius": (0.0, 4096.0),
+                   "radius_ratio": (0.0, 2.0), "offset_x": (-8192.0, 8192.0),
+                   "offset_y": (-8192.0, 8192.0)}
+
+
+def carried(pack_id: str, base: Optional[str] = None) -> Tuple[str, List[Tuple[Dict[str, Any], bytes]]]:
+    """A pack as ``(name, [(record, png bytes)])``: everything a copy on
+    another computer needs, its pictures exactly as kept here."""
+    manifest = load(pack_id, base)
+    out = []
+    for record in manifest["symbols"]:
+        out.append((dict(record), picture_path(pack_id, record["id"], base).read_bytes()))
+    return manifest["name"], out
+
+
+def content_digest(entries: Iterable[Tuple[Dict[str, Any], bytes]]) -> str:
+    """The same pictures with the same records give the same digest,
+    whatever their ids, so a pack carried back home is known."""
+    import hashlib
+    digest = hashlib.sha256()
+    for record, raw in entries:
+        kept = {key: value for key, value in record.items() if key != "id"}
+        digest.update(json.dumps(kept, sort_keys=True).encode("utf-8"))
+        digest.update(hashlib.sha256(raw).digest())
+    return digest.hexdigest()[:32]
+
+
+def find_same(digest: str, base: Optional[str] = None) -> Optional[str]:
+    """The id of a pack on this computer holding exactly these pictures."""
+    for pack in listing(base)["packs"]:
+        try:
+            if content_digest(carried(pack["id"], base)[1]) == digest:
+                return pack["id"]
+        except (OSError, ValueError, KeyError):
+            continue
+    return None
+
+
+def _carried_record(record: Any, image: Image.Image) -> Dict[str, Any]:
+    if not isinstance(record, dict):
+        raise ValueError(Text("A carried symbol is a record"))
+    kind = record.get("kind")
+    if kind not in KINDS:
+        raise ValueError(Text("Unknown symbol kind"))
+    out: Dict[str, Any] = {
+        "kind": kind,
+        "group": " ".join(str(record.get("group") or "").split())[:40],
+        "name": " ".join(str(record.get("name") or "symbol").split())[:80] or "symbol",
+        "tint": bool(record.get("tint")), "w": image.width, "h": image.height,
+    }
+    mode = record.get("draw_mode")
+    if mode is not None:
+        if mode not in DRAW_MODES.values():
+            raise ValueError(Text("Unknown symbol drawing mode"))
+        out["draw_mode"] = mode
+    for key, (low, high) in _CARRIED_FLOATS.items():
+        value = _finite_float(record.get(key), low, high) if key in record else None
+        if value is not None:
+            out[key] = value
+    if record.get("sketch") is not None:
+        from .stamp_sketches import clean_sketch
+        out["sketch"] = clean_sketch(record["sketch"])
+    return out
+
+
+def restore(name: Any, entries: List[Tuple[Dict[str, Any], bytes]],
+            base: Optional[str] = None) -> Dict[str, Any]:
+    """A new pack holding carried pictures with their records, each picture
+    checked and kept at most ``STORED_SIDE`` pixels a side."""
+    if not entries:
+        raise ValueError(Text("No PNG, WebP or SVG pictures were found"))
+    if len(entries) > MAX_PACK_SYMBOLS:
+        raise ValueError(Text("{path}: the pack is full ({count} pictures)", path=_clean_name(name),
+                              count=Figure(MAX_PACK_SYMBOLS, ",")))
+    kept = []
+    for record, raw in entries:
+        if len(raw) > MAX_FILE_BYTES:
+            raise ValueError(Text("Pictures can be at most {size} MiB", size=MAX_FILE_BYTES // (1024 * 1024)))
+        try:
+            with Image.open(io.BytesIO(raw)) as probe:
+                if probe.format != "PNG" or max(probe.size) > STORED_SIDE or min(probe.size) < 1:
+                    raise ValueError(Text("This file could not be read as a picture"))
+                probe.load()
+                image = probe.convert("RGBA")
+        except Image.DecompressionBombError as error:
+            raise ValueError(Text("This picture declares far more pixels than a symbol can have")) from error
+        except (OSError, SyntaxError) as error:
+            raise ValueError(Text("This file could not be read as a picture")) from error
+        kept.append((_carried_record(record, image), image))
+    with LOCK:
+        totals = listing(base)
+        if len(totals["packs"]) >= MAX_PACKS:
+            raise ValueError(Text("You can keep at most {count} symbol packs; remove one first", count=MAX_PACKS))
+        if totals["symbols"] + len(kept) > MAX_SYMBOLS:
+            raise ValueError(Text("{path}: your symbol packs are full ({count} pictures)", path=_clean_name(name),
+                                  count=Figure(MAX_SYMBOLS, ",")))
+        pack_id = f"pack_{uuid.uuid4().hex[:16]}"
+        folder = root(base) / pack_id
+        folder.mkdir()
+        manifest = {"format": "cartovox-symbol-pack", "version": 1, "id": pack_id,
+                    "name": _clean_name(name), "symbols": [], "bytes": 0}
+        for number, (record, image) in enumerate(kept, start=1):
+            out = io.BytesIO()
+            image.save(out, format="PNG", optimize=False, compress_level=6)
+            data = out.getvalue()
+            identifier = f"s{number:04d}"
+            (folder / f"{identifier}.png").write_bytes(data)
+            manifest["symbols"].append({"id": identifier, **record})
+            manifest["bytes"] += len(data)
+        if manifest["bytes"] + totals["bytes"] > MAX_STORE_BYTES:
+            from .windows_safe import remove_tree
+            remove_tree(folder)
+            raise ValueError(Text("{path}: your symbol packs are full ({size} MiB)", path=manifest["name"],
+                                  size=MAX_STORE_BYTES // (1024 * 1024)))
+        _save(folder, manifest)
+    return _summary(manifest)

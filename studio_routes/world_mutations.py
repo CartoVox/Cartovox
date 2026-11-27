@@ -13,6 +13,7 @@ from studio_routes.parsers import JsonResponse, error_text
 from studio_routes.world_read_common import unreadable_project_file
 from studio_routes.map_measurements import patch_map_measurements
 from studio_routes.colour_ramps import patch_colour_ramps
+from studio_routes.style_packs import patch_style_pack
 from studio_routes.furniture_designs import patch_furniture_designs
 from studio_routes.observatory import patch_constellation_lore, patch_constellations, patch_observatory
 from studio_routes.society import patch_dynasty, patch_family_gedcom, patch_given_names
@@ -987,6 +988,7 @@ WORLD_MUTATION_ROUTES = (
     _world_route('/api/worlds/{world_id}/map-measurements', 'map-measurements', patch_map_measurements),
     _world_route('/api/worlds/{world_id}/colour-ramps', 'colour-ramps', patch_colour_ramps),
     _world_route('/api/worlds/{world_id}/furniture-designs', 'furniture-designs', patch_furniture_designs),
+    _world_route('/api/worlds/{world_id}/style-pack', 'style-pack', patch_style_pack),
     _world_route('/api/worlds/{world_id}/vector-edits', 'vector-edits', patch_vector_edits),
     _world_route('/api/worlds/{world_id}/roll-tables', 'roll-tables', patch_roll_tables),
     _world_route('/api/worlds/{world_id}/drawn-relations', 'drawn-relations', patch_relations),

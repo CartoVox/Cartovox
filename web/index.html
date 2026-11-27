@@ -4368,6 +4368,13 @@
                       <p class="side-note" data-i18n="Images, labels, geometry and world data stay as they are.">Images, labels, geometry and world data stay as they are.</p>
                     </details>
                     <p id="render-art-direction-status" class="side-note" role="status"></p>
+                    <!-- The world's style (style-packs.js): taken into this composition, or kept from it. -->
+                    <div class="render-row render-world-style">
+                      <button type="button" id="btn-render-world-style-use" class="btn btn-ghost btn-sm"
+                              title="Lay the world's style over this composition: its art direction, paper, stamps, symbol pack, faces and compass and border" data-i18n="Use this world’s style" data-i18n-attrs="title">Use this world’s style</button>
+                      <button type="button" id="btn-render-world-style-keep" class="btn btn-ghost btn-sm"
+                              title="Keep this composition's art direction, paper, stamps, symbol pack and faces as the world's style, so a style pack carries them" data-i18n="Keep as this world’s style" data-i18n-attrs="title">Keep as this world’s style</button>
+                    </div>
                   </section>
                   <details id="render-showcase-review-panel" class="render-showcase-review">
                     <summary><strong data-i18n="Showcase quality review">Showcase quality review</strong><span data-i18n="Compare one map in all three visual directions and retain the evidence">Compare one map in all three visual directions and retain the evidence</span></summary>
@@ -6643,6 +6650,10 @@
                                 </span>
                                 <span class="export-badge">CARTOVOX</span>
                               </a>
+                              <a href="#" id="btn-dl-style-pack" class="export-item" role="menuitem" data-style-packs-open="export"
+                                 data-tip="Download this world's map look, colour ramps, compass and border designs, symbols and Render Studio style as one file to use on another world." data-i18n-attrs="data-tip">
+                                <span class="export-item-text"><span class="export-item-title" data-i18n="Style pack">Style pack</span></span><span class="export-badge">CVXSTYLE</span>
+                              </a>
                               <a href="#" id="btn-dl-rebuild-map" class="export-item" role="menuitem"
                                  data-tip="Download saved terrain, edits, rivers, settlements and lore to recreate this world through Import a map.">
                                 <span class="export-item-text"><span class="export-item-title" data-i18n="Rebuild map">Rebuild map</span></span><span class="export-badge">NPZ</span>
@@ -6684,6 +6695,9 @@
                       <span id="map-style-swatches" class="map-style-swatches" aria-hidden="true"></span>
                     </label>
                     <span id="map-style-note" class="map-style-note" role="status" aria-live="polite"></span>
+                    <!-- The whole style as one file, and the built-in styles (style-packs.js). -->
+                    <button type="button" class="text-btn map-style-packs-open" data-style-packs-open
+                            title="Apply a built-in style or a .cvxstyle file to this world, or share its style" data-i18n="Style packs…" data-i18n-attrs="title">Style packs…</button>
                     <!-- The Satellite look's clouds, night side and edge glow (map-satellite.js), shown only in that look. -->
                     <fieldset id="map-satellite-controls" class="map-satellite-controls" hidden>
                       <legend data-i18n="Satellite">Satellite</legend>
@@ -12335,6 +12349,7 @@
   <script src="colour-ramp-studio.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="compass-designer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="map-look-gallery.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="style-packs.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="flat-world-map.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="continent-maps.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="continent-sculpt.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

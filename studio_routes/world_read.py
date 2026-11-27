@@ -72,6 +72,7 @@ from studio_routes.living_world import (
     get_campaign_heard, get_campaign_living, get_campaign_market, get_campaign_since,
 )
 from studio_routes.colour_ramps import get_colour_ramps
+from studio_routes.style_packs import get_style_pack, get_style_pack_file
 from studio_routes.furniture_designs import get_furniture_design_preview, get_furniture_designs
 from studio_routes.map_measurements import (
     get_beacon_chain, get_cutaway_block, get_map_measurements, get_terrain_profile, get_viewshed,
@@ -332,6 +333,9 @@ WORLD_READ_ROUTES = (
     _world_route('/api/worlds/{world_id}/colour-ramps', 'colour-ramps', get_colour_ramps),
     # The author's own compass roses and borders (world/furniture_designs.py).
     _world_route('/api/worlds/{world_id}/furniture-designs', 'furniture-designs', get_furniture_designs),
+    # The world's whole style as one shareable file (world/style_packs.py).
+    _world_route('/api/worlds/{world_id}/style-pack', 'style-pack', get_style_pack),
+    _world_route('/api/worlds/{world_id}/style-pack/file', 'style-pack/file', get_style_pack_file),
     _world_route('/api/worlds/{world_id}/furniture-designs/preview', 'furniture-designs/preview',
                  get_furniture_design_preview),
     # A flat world's card on the World map (studio_routes/flat_worlds.py).

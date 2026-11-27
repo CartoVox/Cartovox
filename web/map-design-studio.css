@@ -97,3 +97,41 @@
 }
 }
 
+/* Style packs (web/style-packs.js): the built-in styles as pictures, what
+   applying one would change, and the world's own style to share. */
+@layer workspaces {
+.style-packs {
+  width: min(880px, calc(100vw - 32px)); max-width: none;
+  max-height: calc(100dvh - 48px);
+  padding: 0; box-sizing: border-box; overflow: hidden;
+  color: var(--ink); background: var(--bg-raised);
+  border: 1px solid var(--line-strong); border-radius: 0;
+  box-shadow: 0 0 0 100vmax var(--overlay-scrim), var(--shadow-3);
+}
+.style-packs[open] { display: flex; flex-direction: column; }
+.style-packs::backdrop { background: transparent; }
+.style-packs .modal-head h2 { margin: 0; }
+.style-packs-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; gap: var(--space-4); }
+.style-packs-section { display: grid; gap: var(--space-2); align-content: start; min-width: 0; }
+.style-packs-section h3 { margin: 0; font-size: var(--text-sm); color: var(--ink-2); }
+.style-packs-section .side-note { margin: 0; }
+.style-packs-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--space-2); }
+.style-packs-preset {
+  display: grid; gap: var(--space-1); align-content: start; min-width: 0;
+  padding: var(--space-1); text-align: left; cursor: pointer;
+  color: var(--ink); background: var(--bg-sunken); border: 1px solid var(--line); border-radius: 0;
+}
+.style-packs-preset:hover { border-color: var(--accent); }
+.style-packs-preset strong { font-size: var(--text-sm); overflow-wrap: anywhere; }
+.style-packs-preset small { color: var(--ink-3); font-size: var(--text-xs); line-height: 1.35; overflow-wrap: anywhere; }
+.style-packs-file { justify-self: start; cursor: pointer; }
+.style-packs-preview { padding: var(--space-2); background: var(--bg-sunken); border: 1px solid var(--accent); }
+.style-packs-changes { margin: 0; padding-left: var(--space-4); display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+.style-packs-changes li { overflow-wrap: anywhere; }
+.style-packs-field { display: grid; gap: var(--space-1); max-width: 24rem; font-size: var(--text-sm); color: var(--ink-2); }
+.style-packs-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.style-packs .modal-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.style-packs .modal-foot p { margin: 0; color: var(--ink-2); font-size: var(--text-sm); }
+.map-style-packs-open { justify-self: start; font-size: var(--text-xs); }
+.render-world-style { flex-wrap: wrap; }
+}

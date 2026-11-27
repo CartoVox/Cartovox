@@ -261,6 +261,8 @@ ROUTE_NAMES = {
     ("world_tools.py", "get_render_download"): ["f'{export_stem(world_dir)}_{name}.zip'"],
     ("world_tools.py", "get_render_psd"): ["f'{export_stem(world_dir)}_{name}.{suffix}'"],
     ("world_tools.py", "get_tester_download"): ["f'{name}.zip'"],
+    # A world's style as a .cvxstyle file (world/style_packs.py download_name).
+    ("style_packs.py", "get_style_pack_file"): ["name"],
 }
 
 
@@ -333,6 +335,7 @@ COMPUTED_PAGE_NAMES = {
     ("render-artwork-library.js", "name"): "'cartovox-artwork-library.json'",
     ("render-structure-library.js", "name"): "'cartovox-structure-library.json' and '.structure-library.json'",
     ("colour-ramp-studio.js", "name"): "'<world>-colour-ramps.json'",
+    ("style-packs.js", "filename"): "'<name>.cvxstyle'",
     ("scene-iso-view.js", "name"): "ends ' isometric <width>px.png'",
     ("scene-hotspots.js", "destination.name"): "an imported attachment's own file name",
     ("tabletop.js", "destination.name"): "an imported attachment's own file name",

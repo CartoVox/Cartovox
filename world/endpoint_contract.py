@@ -214,6 +214,7 @@ SERVICE_OWNER_RULES = (
     ("/api/fonts", "world.author_fonts"),
     ("/api/structure-library", "world.structure_library"),
     ("/api/style-library", "world.style_library"),
+    ("/style-pack", "world.style_packs"),
     ("/api/scenes", "world.scene_projects"),
     ("/map-documents", "world.map_documents"),
     ("/render-studio", "world.render_studio"),
@@ -519,7 +520,7 @@ def _side_effect(method: str, pattern: str) -> str:
                 "/export/vector-map/svg", "/export/vector-map/pdf",
                 "/export/offline-web-map", "/export/world-bible", "/manuscript/export", "/manuscript/ebook-check",
                 "/render-studio/download", "/render-studio/psd",
-                "/render-studio/view", "/tester-report/download")):
+                "/render-studio/view", "/tester-report/download", "/style-pack/file")):
             return "derived-artifact-write"
         if any(marker in pattern for marker in (
                 "/scaled-map", "/map-tile", "/map-thumbnail", "/styles/", "/deposits", "/continents",

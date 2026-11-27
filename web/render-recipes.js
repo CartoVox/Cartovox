@@ -1137,6 +1137,36 @@
         try { apply(recipe); current = id; render(); message(definition?.note || t('Loaded {name}.', {name: recipe.name})); }
         catch (error) { message(error.message); }
       });
+      /* The world's style (style-packs.js), loaded with the World workspace:
+         laid over the composition as one step Undo takes back, or kept from it. */
+      async function stylePacks() {
+        await globalThis.AtlasEditorBridge?.ensureWorkspace?.('world');
+        const packs = globalThis.AtlasStylePacks;
+        if (!packs?.instance) throw Error(t('Style packs are unavailable.'));
+        return packs;
+      }
+      listen(node('btn-render-world-style-use'), 'click', async () => {
+        try {
+          const packs = await stylePacks();
+          const style = await packs.instance.worldStyle();
+          if (!style?.studio || !Object.values(style.studio).some(value => value && (typeof value !== 'object' || Object.keys(value).length))) {
+            message(t('This world has no Render Studio style yet. Apply a style pack, or keep this composition as its style.'));
+            return;
+          }
+          const designs = await globalThis.AtlasCompassDesigner?.instance?.designs?.('compass') || [];
+          const borders = await globalThis.AtlasCompassDesigner?.instance?.designs?.('border') || [];
+          applyDirectionSettings(packs.compositionSettings(settings(), style, studio.catalog, [...designs, ...borders]),
+            'use the world style');
+          message(t('This composition now follows {name}.', {name: style.name ? t(style.name) : t('this world’s style')}));
+        } catch (error) { message(error.message); }
+      });
+      listen(node('btn-render-world-style-keep'), 'click', async () => {
+        try {
+          const packs = await stylePacks();
+          await packs.instance.keepStudio(studio.appearance);
+          message(t('Kept as this world’s style. A style pack exported from this world carries it.'));
+        } catch (error) { message(error.message); }
+      });
       listen(node('render-symbol-pack'), 'change', e => {
         const before = settings();
         studio.appearance.symbol_pack = e.target.value || null; update();
