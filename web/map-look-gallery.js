@@ -192,11 +192,15 @@
       button.setAttribute('aria-controls', `${select.id}-gallery`);
       button.textContent = t('Browse looks');
       button.dataset.i18n = 'Browse looks';
+      // Greyed out until its select has looks to offer (interaction-state.js).
+      button.dataset.disabledHint = t('The looks can be chosen once this map has loaded.');
       const sync = () => { button.disabled = select.disabled || !select.options.length; };
       sync();
       new win.MutationObserver(sync).observe(select, { attributes: true, attributeFilter: ['disabled'], childList: true });
       button.addEventListener('click', event => { event.preventDefault(); open(select, button); });
-      select.insertAdjacentElement('afterend', button);
+      // After the select's label, not inside it: a button in the label
+      // would become part of the select's name ("Map look Browse looks").
+      (select.closest('label') || select).insertAdjacentElement('afterend', button);
       return button;
     }
 

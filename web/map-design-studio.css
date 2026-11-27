@@ -72,7 +72,8 @@
 /* The Map look gallery (web/map-look-gallery.js): each look as a picture
    of a real world, in a grid that opens under its look select. */
 @layer components {
-.map-look-browse { justify-self: start; font-size: var(--text-xs); }
+/* A 24 px target however close the next control sits (axe target-size). */
+.map-look-browse { justify-self: start; min-height: 24px; font-size: var(--text-xs); }
 .map-look-gallery {
   position: fixed; inset: auto; margin: 0; z-index: 30;
   width: min(34rem, calc(100vw - 32px)); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
