@@ -143,6 +143,34 @@
       picture.src = src;
     }
 
+    /* The picture an export draws on. The campaign's map on screen is
+       sized for its frame (a Sketch world's is a few hundred pixels across),
+       so a 1080p frame magnified it into blur. A map the saved world can
+       redraw denser (world/map_catalog.py, the scaled-map route) is drawn
+       again at the density the export's frame asks for; any other map, or
+       one that will not load, is the picture already shown. */
+    async function exportPicture(width, view) {
+      const base = image;
+      if (!base?.naturalWidth || !imageSrc) return base;
+      const shown = (state.mapCatalog || []).find(row => row.id === node('campaign-player-map')?.value);
+      const capability = shown?.resolution;
+      const scales = (capability?.supported_scales || []).map(Number).filter(Number.isInteger).sort((a, b) => a - b);
+      const density = win.AtlasMapDensity || globalThis.AtlasMapDensity;
+      if (!capability?.endpoint || !scales.length || !density?.scaledUrl) return base;
+      let current = 1;
+      try { current = Number(new win.URL(imageSrc, 'http://atlas.local').searchParams.get('scale')) || 1; } catch (_error) { current = 1; }
+      const scale = exportScale({have: base.naturalWidth, current, width, plateShare: view.w / 1000, scales});
+      if (scale <= current) return base;
+      const url = density.scaledUrl(capability.endpoint, capability.view || shown.id, scale, null, imageSrc);
+      if (!url) return base;
+      return new Promise(resolve => {
+        const picture = new win.Image();
+        picture.onload = () => resolve(picture.naturalWidth > base.naturalWidth ? picture : base);
+        picture.onerror = () => resolve(base);
+        picture.src = url;
+      });
+    }
+
     // ------------------------------------------------------------ saving and reading
 
     function scheduleSave() {
@@ -724,12 +752,15 @@
         canvas.height = format.height;
         const ctx = canvas.getContext('2d');
         const view = timeline().theatre(ready, project, format.width / format.height, {whole: wholeMap, pixel: pixelRatio()});
+        exportStatus(t('Drawing the map at the export’s size…'));
+        const picture = await exportPicture(format.width, view);
+        if (run.stopped) return null;
         const titleFrames = timeline().titleFrameCount(frames, fps, ready.title_card);
         const battleDays = timeline().clashDays((ready.end_day - ready.start_day) / Math.max(1, (frames - titleFrames) / fps));
         for (let index = 0; index < frames; index += 1) {
           if (run.stopped) break;
           const at = timeline().frameDay(ready, index, frames, titleFrames);
-          timeline().drawFrame(ctx, {plan: ready, day: at, image, project, crop: view, width: format.width,
+          timeline().drawFrame(ctx, {plan: ready, day: at, image: picture, project, crop: view, width: format.width,
             height: format.height, title: timeline().titleWeight(index, titleFrames, fps), battleDays});
           const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9));
           if (!blob) throw new Error(t('The war map could not draw this frame.'));
@@ -1078,5 +1109,15 @@
       plan: () => plan, draft: () => draft, setDay, stagePixel, refresh: () => refreshPlan({now: true})});
   }
 
-  return {create, blankWar, ARMY, FLEET, SHAPES, FORMATS};
+  /* The density a war export's map is drawn at: the smallest of `scales`
+     whose picture puts a pixel under every pixel of a `width`-wide frame
+     that shows `plateShare` of the map's width, else the densest there is.
+     `have` is the shown picture's width, drawn at density `current`. */
+  function exportScale({have, current = 1, width, plateShare = 1, scales = []}) {
+    const wanted = width / Math.max(0.01, plateShare);
+    const needed = Math.ceil(wanted / Math.max(1, have / Math.max(1, current)));
+    return scales.find(value => value >= needed) || scales[scales.length - 1] || current;
+  }
+
+  return {create, blankWar, exportScale, ARMY, FLEET, SHAPES, FORMATS};
 }));
