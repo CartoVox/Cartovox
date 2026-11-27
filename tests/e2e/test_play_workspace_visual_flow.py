@@ -34,9 +34,13 @@ def test_campaign_actions_reveals_battle_and_board_fit(atlas_page, tmp_path, the
     assert 0 <= exports['x'] and exports['x'] + exports['width'] <= app.viewport['width']
     page.locator('#campaign-player-exports > summary').click()
     if app.viewport['width'] < 621:
-        board = page.locator('#campaign-board-open').bounding_box()
-        battle = page.locator('#campaign-battle-open').bounding_box()
-        assert abs(board['y'] - battle['y']) < 1
+        # Two columns of map tools: the board beside the story canvas
+        # (8bbd9689d), the battle simulator beside the war animator.
+        for left, right in (('#campaign-board-open', '#campaign-story-canvas'),
+                            ('#campaign-battle-open', '#campaign-war-open')):
+            first = page.locator(left).bounding_box()
+            second = page.locator(right).bounding_box()
+            assert abs(first['y'] - second['y']) < 1, (left, first, right, second)
     else:
         title = page.locator('#campaign-title')
         assert title.bounding_box()['height'] <= title.evaluate('el => parseFloat(getComputedStyle(el).lineHeight)') + 1
