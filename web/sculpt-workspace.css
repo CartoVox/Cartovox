@@ -6,7 +6,7 @@
   /* The inner panes scroll; focusing a preview control must not
      scroll the outer workbench and move its persistent actions away. */
   overflow: clip; scrollbar-gutter: auto;
-  border-radius: 12px;
+  border-radius: var(--r-lg);
   border-color: var(--dock-line-strong);
   background: radial-gradient(ellipse at 0 0, var(--dock-accent-dim), transparent 65%), var(--dock-bg);
 }
@@ -175,7 +175,7 @@
 #editor-toolbar .sculpt-tool-group .editor-tool-btn {
   display: flex; flex-direction: column; justify-content: center;
   gap: var(--space-1); min-width: 0; min-height: 64px; padding: var(--space-2) 2px;
-  border: 1px solid transparent; border-radius: 8px;
+  border: 1px solid transparent; border-radius: var(--r);
   background: color-mix(in srgb, var(--sculpt-pigment) 6%, var(--dock-bg-sunken));
   color: var(--dock-ink-2); font-size: var(--text-2xs); line-height: 1.2;
   /* Names wrap at their spaces only; the columns are sized so the

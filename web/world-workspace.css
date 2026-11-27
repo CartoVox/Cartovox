@@ -2776,7 +2776,7 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
   max-width: calc(100% - 2 * var(--space-3));
   margin-inline: var(--space-3) auto;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--r);
   background: var(--dock-bg);
   color: var(--dock-ink);
 }

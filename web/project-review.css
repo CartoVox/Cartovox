@@ -4,7 +4,7 @@
   box-sizing: border-box; width: min(850px, calc(100vw - var(--space-5)));
   max-height: calc(100dvh - var(--space-5)); margin: auto;
   padding: var(--space-4); overflow: auto; border: 1px solid var(--rule-2);
-  border-radius: 12px 12px 4px 4px; background: var(--sheet-2); color: var(--ink);
+  border-radius: var(--r-lg); background: var(--sheet-2); color: var(--ink);
   box-shadow: var(--shadow-3); font: var(--text-sm)/1.45 var(--sans);
 }
 #project-review[open] { display: flex; flex-direction: column; }
@@ -19,7 +19,7 @@
   --thread-color: var(--info);
   display: flex; align-items: center; gap: var(--space-2); text-align: left; min-width: 0;
   padding: var(--space-3); border: 1px solid var(--rule); border-top: 3px solid var(--thread-color);
-  border-radius: 6px 6px 0 0; background: var(--sheet); color: var(--ink); font: inherit; cursor: pointer;
+  border-radius: var(--r) var(--r) 0 0; background: var(--sheet); color: var(--ink); font: inherit; cursor: pointer;
 }
 #project-review .review-source:nth-child(2) { --thread-color: var(--accent); }
 #project-review .review-source:nth-child(3) { --thread-color: var(--success); }

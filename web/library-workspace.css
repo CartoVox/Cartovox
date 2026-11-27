@@ -144,7 +144,7 @@
 }
 #app .library-continue-when { margin: 0; font-size: var(--text-sm); color: var(--ink-3); }
 #app .library-continue-actions .btn {
-  min-width: 150px; min-height: 36px; border-radius: 5px;
+  min-width: 150px; min-height: 36px; border-radius: var(--r);
   display: inline-flex; justify-content: space-between; gap: var(--space-5);
 }
 #app .library-continue-actions .btn-primary::after { content: '↗'; font-size: var(--text-lg); }
@@ -360,7 +360,7 @@
   min-height: 34px;
   padding: var(--space-2) var(--space-3);
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--r);
   background: transparent;
   color: var(--ink);
   font-size: var(--text-sm);
@@ -893,7 +893,7 @@
   #collection-card-dialog {
     box-sizing: border-box; width: min(600px, calc(100vw - var(--space-5)));
     max-height: calc(100dvh - var(--space-5)); overflow: auto; padding: var(--space-3);
-    color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--space-3);
+    color: var(--ink); background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-lg);
   }
   #collection-card-dialog::backdrop { background: color-mix(in srgb, var(--dock-bg) 45%, transparent); }
   #collection-card-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-3); }

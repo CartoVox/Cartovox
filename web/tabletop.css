@@ -163,7 +163,7 @@
 #tabletop-turn-list .tabletop-turn-row.is-defeated .tabletop-turn-name { text-decoration: line-through; color: var(--ink-3); }
 #tabletop-turn-list .tabletop-turn-row.is-grouped { border-left-style: dotted; }
 .tabletop-condition-chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: var(--space-1); }
-.tabletop-condition-chip { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-1) 0 var(--space-2); border: 1px solid var(--line); border-radius: 999px; background: var(--bg-raised); color: var(--ink-2); font-size: var(--text-sm); }
+.tabletop-condition-chip { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-1) 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--r-stamp); background: var(--bg-raised); color: var(--ink-2); font-size: var(--text-sm); }
 .tabletop-condition-chip button { background: none; border: 0; padding: 0 var(--space-1); color: inherit; font: inherit; cursor: pointer; }
 .tabletop-template-row input[type="color"] { inline-size: 28px; block-size: 24px; padding: 0; border: 0; background: none; }
 .tabletop-turn-name { display: grid; justify-items: start; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; overflow-wrap: anywhere; }

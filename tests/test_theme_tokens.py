@@ -1147,3 +1147,24 @@ class DesignSystemTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+#: Corners rounder than the controls' 2px (``--r``), counted over every
+#: sheet. The design is square: 0 on sheets and dialogs, 2px on controls,
+#: 1px on stamps. What is left is drawn content -- map keys and swatches,
+#: story-canvas cards, tabletop tokens and pins -- plus a few cards not yet
+#: folded. A ratchet: lower it when one goes, never raise it for chrome
+#: (Find places, Saved views and the oblique and voxel dialogs used to
+#: round 8-16px, their chips were pills).
+ROUNDED_CORNER_BUDGET = 31
+
+
+def test_chrome_corners_stay_square():
+    rounded = 0
+    for sheet in sorted(WEB.glob("*.css")):
+        source = _without_comments(sheet.read_text(encoding="utf-8"))
+        for value in re.findall(r"border-radius:\s*([^;}]+)", source):
+            if re.match(r"(var\(--space-[1-9]\)|[3-9]px|[1-9]\d+px)", value.strip()):
+                rounded += 1
+    assert rounded <= ROUNDED_CORNER_BUDGET, (
+        f"{rounded} rounded corners; chrome uses var(--r), var(--r-stamp) or var(--r-lg)")
