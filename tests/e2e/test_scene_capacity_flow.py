@@ -162,6 +162,9 @@ def test_five_thousand_objects_stay_under_fifty_milliseconds(atlas_page, tmp_pat
     reveal(page, '#btn-object-add')
     page.locator('#btn-object-add').click()
     page.get_by_text('A composition can contain up to 5000 objects.', exact=True).wait_for()
+    # Scene Studio opens with no selection. Select a real object before duplicating it.
+    reveal(page, '#render-object-list')
+    page.locator('#render-object-list').select_option('o-1')
     reveal(page, '#btn-object-copy')
     page.locator('#btn-object-copy').click()
     page.get_by_text('Copying this selection would exceed 5000 objects.', exact=True).wait_for()
