@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PIL import Image, UnidentifiedImageError
 
-KINDS = {"world", "flat", "region", "disc", "city", "ship", "dungeon", "scene", "tabletop", "style"}
+KINDS = {"world", "flat", "region", "disc", "city", "ship", "dungeon", "scene", "tabletop"}
 PICTURES = ("map", "plate", "globe", "card")
 MAX_FILE = 6 * 1024**2
 MAX_JSON = 3 * 1024**2
@@ -87,12 +87,6 @@ def recipe_for(kind, recipe):
                 raise ValueError("Choose a campaign template for this submission.")
             result["setup"] = setup
         return result
-    if kind == "style":
-        from .style_packs import clean_manifest
-        manifest = clean_manifest(recipe)
-        if manifest["fonts"] or manifest["symbol_packs"]:
-            raise ValueError("Choose a style that uses built-in fonts and symbols.")
-        return manifest
     allowed = {"city": {"seed", "population", "water", "farming"}, "dungeon": {"seed", "variant", "kind"},
                "ship": {"seed", "variant", "kind"}, "flat": {"seed", "detail", "settings"},
                "region": {"seed", "width", "height", "unit", "level", "lat", "lon", "brief", "choices", "orbit", "latitude_band"},
@@ -275,14 +269,6 @@ def prepare(body, worlds_root):
             raise ValueError("Open a saved world first.")
         if kind == "world":
             kind, title, recipe, pictures = world_source(folder)
-        elif kind == "style":
-            from . import style_packs
-            from .web_assets import WebAssets
-            raw, _summary = style_packs.export_bytes(folder)
-            recipe, _packs, _fonts = style_packs.read_pack(raw)
-            title = recipe["name"]
-            picture = WebAssets.default().read("assets/map-looks/" + recipe["map_look"]["map_style"] + ".webp")
-            pictures = views(picture[0])
         elif kind == "tabletop":
             from . import campaign, campaign_templates, map_documents, scene_projects, one_page_dungeon
             saved = campaign.load_campaigns(folder, create_default=False)

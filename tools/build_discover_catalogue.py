@@ -61,7 +61,7 @@ CARD_PX = 400
 def arguments():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--only", nargs="*", default=[], help="rebuild only these entry ids or shelf kinds (world, flat, region, disc, city, dungeon, ship, scene, tabletop, style, look, theme)")
+    parser.add_argument("--only", nargs="*", default=[], help="rebuild only these entry ids or shelf kinds (world, flat, region, disc, city, dungeon, ship, scene, tabletop)")
     parser.add_argument("--catalogue-dir", type=Path, help="stage rebuilt entries in this catalogue folder")
     parser.add_argument("--port", type=int, default=8267)
     parser.add_argument("--sandbox", type=Path, help="the throwaway library (default: a new temporary folder)")
@@ -311,7 +311,7 @@ def main():
     # The scene renderers in this process share the child server's throwaway library.
     os.environ["CARTOVOX_DATA_DIR"] = str(sandbox.resolve())
     selected = set(args.only)
-    server_kinds = {"world", "flat", "region", "disc", "city", "theme"}
+    server_kinds = {"world", "flat", "region", "disc", "city"}
     needs_server = not selected or any(
         row.get("kind", "world") in server_kinds and selected.intersection((row["id"], row.get("kind", "world")))
         for row in catalogue["worlds"] + catalogue.get("entries", []))

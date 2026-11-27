@@ -41,9 +41,6 @@ def curatable(manifest, identifier, stage):
         saved = entry["recipe"]["snapshot"]
         (path / "city.json").write_text(json.dumps(saved, ensure_ascii=False, separators=(",", ":")) + "\n")
         entry["recipe"] = {"city": f"assets/discover/{identifier}/city.json", "seed": saved["document"]["seed"]}
-    elif kind == "style":
-        style = entry["recipe"]
-        entry["recipe"] = {"manifest": style}
     return entry
 
 

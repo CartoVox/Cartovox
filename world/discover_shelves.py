@@ -6,9 +6,7 @@ import re
 from collections.abc import Mapping
 
 SHAPES = {"flat", "region", "disc"}
-KINDS = SHAPES | {"city", "ship", "dungeon", "scene", "tabletop", "style", "theme", "look"}
-THEMES = {"atlas-dark", "atlas-light", "cartovox-dark", "parchment-light", "abyssal-cartographer",
-          "ember-forge", "sage-observatory"}
+KINDS = SHAPES | {"city", "ship", "dungeon", "scene", "tabletop"}
 SCENE_FILE = re.compile(r"assets/discover/[a-z0-9-]+/scene\.json")
 
 
@@ -16,16 +14,7 @@ def check_recipe(kind, recipe):
     """Reject recipes that cannot be handed to the named editor."""
     if kind not in KINDS or not isinstance(recipe, Mapping):
         raise ValueError("Unknown Discover shelf or missing recipe")
-    if kind == "theme":
-        valid = recipe.get("theme") in THEMES
-    elif kind == "look":
-        from .map_appearance import MAP_STYLES
-        valid = recipe.get("look") in MAP_STYLES
-    elif kind == "style":
-        from .style_packs import PRESETS, clean_manifest
-        valid = recipe.get("preset") in PRESETS or (
-            bool(recipe.get("manifest")) and bool(clean_manifest(recipe["manifest"])))
-    elif kind in ("scene", "tabletop"):
+    if kind in ("scene", "tabletop"):
         valid = SCENE_FILE.fullmatch(str(recipe.get("scene") or ""))
         if kind == "tabletop":
             valid = valid and isinstance(recipe.get("setup"), Mapping)

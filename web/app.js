@@ -787,11 +787,10 @@ const discoverDomain = workspaceAssets.defer('discover', () => window.AtlasDisco
 }));
 discoverDomain.init();
 document.addEventListener('click', event => {
-  const trigger = event.target.closest?.('[data-share-world], [data-share-campaign], [data-share-style]');
+  const trigger = event.target.closest?.('[data-share-world], [data-share-campaign]');
   if (!trigger) return;
   const worldId = trigger.dataset.shareWorld || state.activeWorldId;
-  const kind = trigger.hasAttribute('data-share-style') ? 'style'
-    : trigger.hasAttribute('data-share-campaign') ? 'tabletop' : 'world';
+  const kind = trigger.hasAttribute('data-share-campaign') ? 'tabletop' : 'world';
   import('./discover-share.js').then(module => module.share({kind, world_id: worldId}, trigger));
 });
 

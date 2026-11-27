@@ -78,8 +78,7 @@
     const filters = { tags: new Set(), rarity: '' };
     let shelf = 'world';
     const shelves = {world: 'Worlds', region: 'Regions', disc: 'Disc worlds', flat: 'Flat worlds',
-      city: 'Cities', dungeon: 'Dungeons', ship: 'Ships', scene: 'Scenes', tabletop: 'Tabletop',
-      style: 'Style packs', theme: 'Themes', look: 'Map looks'};
+      city: 'Cities', dungeon: 'Dungeons', ship: 'Ships', scene: 'Scenes', tabletop: 'Tabletop'};
     let catalogue = null;
     let loading = null;
     let opened = null;
@@ -143,7 +142,7 @@
     }
 
     function shelfCard(row) {
-      const needsWorld = ['scene', 'tabletop', 'style', 'look'].includes(row.kind) && !context.activeWorld?.();
+      const needsWorld = ['scene', 'tabletop'].includes(row.kind) && !context.activeWorld?.();
       const previews = row.previews ? Object.values(row.previews).map(path =>
         `<img src="${ASSETS}${esc(path)}" alt="" loading="lazy">`).join('') : '';
       return `<li class="discover-card">
@@ -160,7 +159,7 @@
     async function useEntry(row, trigger) {
       if (!row || building) return;
       const worldId = context.activeWorld?.();
-      if (['scene', 'tabletop', 'style', 'look'].includes(row.kind) && !worldId) {
+      if (['scene', 'tabletop'].includes(row.kind) && !worldId) {
         context.switchTab('archive');
         return;
       }
@@ -176,24 +175,8 @@
         return data;
       }
       try {
-        if (row.kind === 'theme') {
-          globalThis.atlasAppSettings.set({appearance: {theme: recipe.theme}});
-          setStatus(t(row.name));
-        } else if (row.kind === 'city') {
+        if (row.kind === 'city') {
           await context.openPage('/city-builder.html?discover=' + encodeURIComponent(row.id));
-        } else if (row.kind === 'look' || row.kind === 'style') {
-          await context.prepareWorld();
-          if (row.kind === 'style') {
-            await globalThis.AtlasStylePacks.instance.open({trigger, preset: recipe.preset, discoverEntry: recipe.manifest ? row.id : ''});
-          } else {
-            const select = node('map-style-select');
-            if (select.disabled || !Array.from(select.options).some(option => option.value === recipe.look)) {
-              throw new Error(t('Map look unavailable.'));
-            }
-            select.value = recipe.look;
-            select.dispatchEvent(new Event('change', {bubbles: true}));
-            context.switchTab('studio');
-          }
         } else if (row.kind === 'ship' || row.kind === 'dungeon') {
           const body = {...recipe, name: row.name};
           const preview = await post('/api/scenes/site', {...body, action: 'preview'});
