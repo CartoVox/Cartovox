@@ -244,3 +244,7 @@
    map. */
 .tabletop-player .tabletop-status-row { background: var(--tabletop-cover); color: var(--tabletop-map-ink); border-top-color: transparent; }
 .tabletop-player .tabletop-status-row:has(#tabletop-status:empty) { display: none; }
+/* The floor box keeps its width: a shorter label ("Etage") let it shrink to
+   a sliver that cut its number off. */
+.tabletop-head > label:has(#tabletop-floor) { flex: none; }
+.tabletop-head #tabletop-floor { width: 62px; min-width: 62px; }
