@@ -5351,6 +5351,17 @@ def _underworld_dossier(world: _World, fid: str) -> Dict[str, Any]:
     if row.get("sink_portal") in by_id:
         link(by_id[row["sink_portal"]], Text("goes underground at"))
     _landmark_common(world, dossier, lat, lon, name=name, radius_km=200.0)
+    # The cell's weather, its year and what a character would notice there
+    # are the ground's, hundreds of metres overhead: no rain on roofs and no
+    # daylight reach a cavern. The year and the senses go; the climate,
+    # water and ground stay, named for the surface they describe.
+    dossier["seasons"] = []
+    dossier["senses"] = {}
+    above = {"climate": Text("Climate at the surface above"), "water": Text("Water at the surface above"),
+             "ground": Text("Ground at the surface above")}
+    for section in dossier["sections"]:
+        if section and section.get("id") in above:
+            section["title"] = above[section["id"]]
     dossier["caveats"].append(Text(
         "Read by rules from the saved rock, karst, rifts, heat, aquifers and drainage; "
         "the underworld is placed, not surveyed, and a place is one cell of many kilometres."))
