@@ -3,6 +3,7 @@
    script paints (the same in every theme and in the exports); the chrome
    around them takes the theme's tokens. */
 
+@layer workspaces {
 .story-canvas {
   width: calc(100vw - 32px); height: calc(100dvh - 32px);
   max-width: none; max-height: none;
@@ -170,4 +171,5 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .sc-knob { transition: none; }
+}
 }
