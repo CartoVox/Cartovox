@@ -68,7 +68,6 @@
 .sky-dates-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
 .sky-dates-table th, .sky-dates-table td { padding: var(--space-1) var(--space-2); text-align: start;
   border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-.sky-dates-table thead th { color: var(--ink-3); font-weight: 500; }
 .sky-dates-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); font-size: var(--text-sm); }
 .sky-dates-list li { display: flex; align-items: center; gap: var(--space-2); }
 .sky-dates-moon { flex: none; }

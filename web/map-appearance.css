@@ -276,7 +276,6 @@
 .sky-earth-table { width: 100%; border-collapse: collapse; font-size: var(--text-xs); font-variant-numeric: tabular-nums; }
 .sky-earth-table th, .sky-earth-table td { padding: var(--space-1) var(--space-1); border-bottom: 1px solid var(--line); text-align: right; vertical-align: baseline; }
 .sky-earth-table th[scope="row"], .sky-earth-table thead th:first-child { text-align: left; font-weight: 400; color: var(--ink-2); }
-.sky-earth-table thead th { color: var(--ink-3); font-weight: 600; }
 /* The Weather drawer's way in: an ordinary action, not a bar. */
 #weather-year-panel .weather-year-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 #weather-year-panel .weather-year-sky { display: inline-flex; align-items: center; gap: var(--space-2); }

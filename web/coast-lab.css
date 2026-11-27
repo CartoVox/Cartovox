@@ -21,16 +21,17 @@
 }
 #app .coast-lab-body h5 { margin: var(--space-2) 0 0; }
 
-#app .coast-lab-modes { display: flex; gap: var(--space-1); flex-wrap: wrap; }
+/* The two views of the Lab are tabs, in the app's one tab look
+   (survey-sheet.css): quiet words over a hairline, the current one on
+   the accent underline. */
+#app .coast-lab-modes { display: flex; gap: var(--space-1); flex-wrap: wrap; border-bottom: 1px solid var(--dock-line); }
 #app .coast-lab-mode {
-  flex: 1 1 auto; padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--line); background: transparent; color: var(--dock-ink);
-  font: inherit; cursor: pointer; white-space: normal;
+  min-height: var(--control-h); margin-bottom: -1px; padding: var(--space-1) var(--space-3);
+  border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--dock-ink-2);
+  font: 500 var(--text-sm)/1.3 var(--sans); cursor: pointer; white-space: normal;
 }
-#app .coast-lab-mode[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-}
+#app .coast-lab-mode:hover { color: var(--dock-ink); }
+#app .coast-lab-mode[aria-pressed="true"] { border-bottom-color: var(--dock-accent-hi); color: var(--dock-ink); }
 
 #app .coast-lab-sources { padding-left: var(--space-2); border-left: 2px solid var(--warning); }
 

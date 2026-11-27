@@ -196,7 +196,6 @@
   min-height: var(--control-h); padding: var(--space-1) var(--space-3); border: 1px solid var(--line);
   background: transparent; color: var(--ink-2); white-space: normal;
 }
-.travel-sheet-tabs > button[aria-selected="true"] { background: var(--accent-dim); color: var(--accent-hi); border-color: var(--accent); }
 .travel-sheet-panel [hidden] { display: none; }
 .travel-reach-bands { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); }
 .travel-reach-bands li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }

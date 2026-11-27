@@ -15,7 +15,6 @@
 .place-climate::backdrop { background: transparent; }
 .place-climate .modal-head h2 { margin: 0; }
 .place-climate-tabs { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: 0 var(--space-4); }
-.place-climate-tabs [aria-selected="true"] { background: var(--control-bg-selected); color: var(--state-selected-ink); }
 .place-climate-body {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
   display: grid; align-content: start; gap: var(--space-3);

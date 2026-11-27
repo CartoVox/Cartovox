@@ -5260,3 +5260,48 @@ body { --lift-edge: rgba(255, 255, 255, .09); --lift-shadow: 0 1px 0 rgba(0, 0, 
 .cmdk-sheet-body { display: grid; gap: var(--space-3); }
 
 }
+
+@layer theme {
+/* Data tables: one look wherever the app lays out figures. A column's
+   heading is a small muted capital over the rows; rows are divided by
+   hairlines, never striped; figures are tabular so their digits line up.
+   Each table keeps its own widths, padding and alignment. Prose tables in
+   pages and the rulebook, World facts (its headings are sort buttons) and
+   the Manuscript's planning grids are not data tables. */
+#app :is(.society-table, .chart-values, .place-climate-box, .coast-lab-counts, .cataclysm-winter,
+  .sky-earth-table, .sky-dates-table, .campaign-battle-losses, .tongue-grammar-table, .ms-table,
+  .ms-session-table, .ms-rating-table, .ms-seasons, .bulk-rename-table, .lexicon-table) thead th {
+  color: var(--ink-3);
+  font: 600 var(--text-xs)/1.3 var(--sans);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  vertical-align: bottom;
+}
+#app :is(.society-table, .chart-values, .place-climate-box, .coast-lab-counts, .cataclysm-winter,
+  .sky-earth-table, .sky-dates-table, .campaign-battle-losses, .tongue-grammar-table, .ms-table,
+  .ms-session-table, .ms-rating-table, .ms-seasons, .bulk-rename-table, .lexicon-table) td {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tabs: one look. A row of tabs switches the view of the panel it heads
+   (World facts, the Chronicle's context, the Manuscript's panels and these
+   four, which wore filled or boxed buttons): quiet words over a hairline,
+   the current one in full ink on the accent underline. */
+#app :is(.place-climate-tabs, .realm-dashboard-tabs, .tongue-studio-tabs, .travel-sheet-tabs) {
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--line);
+}
+#app :is(.place-climate-tabs, .realm-dashboard-tabs, .tongue-studio-tabs, .travel-sheet-tabs) [role="tab"] {
+  min-height: var(--control-h); height: auto;
+  margin-bottom: -1px; padding: var(--space-1) var(--space-3);
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  background: transparent; box-shadow: none; color: var(--ink-2);
+  font: 500 var(--text-sm)/1.3 var(--sans); white-space: normal;
+}
+#app :is(.place-climate-tabs, .realm-dashboard-tabs, .tongue-studio-tabs, .travel-sheet-tabs) [role="tab"]:hover {
+  background: transparent; color: var(--ink);
+}
+#app :is(.place-climate-tabs, .realm-dashboard-tabs, .tongue-studio-tabs, .travel-sheet-tabs) [role="tab"][aria-selected="true"] {
+  border-bottom-color: var(--accent); background: transparent; color: var(--ink);
+}
+}

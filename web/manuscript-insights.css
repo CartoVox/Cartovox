@@ -36,7 +36,6 @@
 /* Tables are the accessible view of every chart. */
 .ms-table { width: 100%; border-collapse: collapse; margin: 0 0 var(--space-2); font-variant-numeric: tabular-nums; }
 .ms-table th, .ms-table td { padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-.ms-table th { color: var(--ink-3); font-weight: 600; font-size: var(--text-xs); letter-spacing: 0.02em; text-transform: uppercase; }
 .ms-table td.num, .ms-table th.num { text-align: right; }
 .ms-table tbody tr:hover { background: var(--bg-hover); }
 /* An aside beside a row's label: the band a score falls in, and what it
