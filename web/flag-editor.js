@@ -9,7 +9,12 @@
     const node=id=>doc.getElementById(id);
     let mounted=false,data=null,realm=null,epoch=0,previewEpoch=0,vector=null,valid=false;
     const status=(text,values)=>{node('le-flag-status').textContent=t(text,values);};
-    const options=(values,current,blank='')=>(blank?`<option value="">${esc(blank)}</option>`:'')+values.map(v=>`<option value="${esc(v)}" ${v===current?'selected':''}>${esc(v.replaceAll('_',' '))}</option>`).join('');
+    // The saved values are ids (world/flags.py); each list shows their names.
+    // "Key" alone is a map's key, and "Centre" or "Fly" alone read as verbs.
+    const LABELS={plain:'Plain|flag',horizontal:'Horizontal stripes',vertical:'Vertical stripes',nordic:'Nordic cross',
+      diagonal:'Diagonal|flag',quartered:'Quartered',key:'Key|object',centre:'In the centre',hoist:'At the hoist',fly:'At the fly'};
+    const label=v=>t(LABELS[v]||(v.charAt(0).toUpperCase()+v.slice(1)).replaceAll('_',' '));
+    const options=(values,current,blank='')=>(blank?`<option value="">${esc(blank)}</option>`:'')+values.map(v=>`<option value="${esc(v)}" ${v===current?'selected':''}>${esc(/^\d+:\d+$/.test(v)?v:label(v))}</option>`).join('');
     function mount(){
       if(mounted)return true;const host=node('le-arms');if(!host)return false;mounted=true;
       const group=doc.createElement('details');group.id='le-flags';group.className='le-group authoring-tool realm-design';
