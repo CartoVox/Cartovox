@@ -50,13 +50,17 @@ class StylesheetStackTests(unittest.TestCase):
                       (WEB / "scene-studio.html").read_text(encoding="utf-8"))
         body = _without_comments(SURVEY)
         self.assertNotIn(":root {", body)
-        # The icon masks moved to web/icons.css (tools/build_icons.py), which
-        # carries the same guard; the desk's remaining token blocks stay here.
+        # The desk's remaining token blocks stay here, guarded.
         self.assertGreaterEqual(
             body.count(":where(:root):not(:has(> .scene-page)) {"), 2)
+        # The icon masks (web/icons.css, tools/build_icons.py) are only
+        # --icn-* pictures, which restyle nothing by themselves, so since
+        # 2026-11-26 they reach Scene Studio too (its rail wears them). They
+        # still add no specificity and are not a bare token block.
         icons = _without_comments((WEB / "icons.css").read_text(encoding="utf-8"))
-        self.assertIn(":where(:root):not(:has(> .scene-page)) {", icons)
+        self.assertIn(":where(:root) {", icons)
         self.assertNotIn(":root {", icons)
+        self.assertNotRegex(icons, r"--(?!icn-)[\w-]+\s*:")
         # The desk's own tokens moved to the design system with the guard.
         design = _without_comments((WEB / "design-system.css").read_text(encoding="utf-8"))
         self.assertIn(":where(:root):not(:has(> .scene-page)) {", design)
