@@ -26,15 +26,20 @@
   const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
     ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c]));
-  /* world/furniture_designs.py COMPASS_DEFAULT and BORDER_DEFAULT. */
+  /* world/furniture_designs.py COMPASS_DEFAULT, BORDER_DEFAULT and CARTOUCHE_DEFAULT. */
   const DEFAULTS = Object.freeze({
     compass: Object.freeze({ points: 8, rings: 1, ticks: false, fleur: false, letters: 'N',
       ink: '#28261f', accent: '#8a3b2a', fill: '#f6f1e2', weight: 1 }),
     border: Object.freeze({ pattern: 'plain', rules: 2, ink: '#28261f', accent: '#8a3b2a', fill: '#f6f1e2',
       band: 1, weight: 1 }),
+    cartouche: Object.freeze({ frame: 'scroll', font: 'display', arms: false,
+      ink: '#28261f', accent: '#8a3b2a', fill: '#f6f1e2', weight: 1 }),
   });
   const PATTERNS = Object.freeze([['plain', 'Plain rules'], ['rope', 'Rope'], ['greek_key', 'Greek key'],
     ['chequer', 'Chequer'], ['vine', 'Vine']]);
+  const FRAMES = Object.freeze([['scroll', 'Scroll'], ['shield', 'Shield'],
+    ['banner', 'Banner'], ['strapwork', 'Strapwork']]);
+  const FONTS = Object.freeze([['display', 'Display capitals'], ['serif', 'Serif'], ['italic', 'Italic serif']]);
   const LETTERS = Object.freeze([['none', 'No letters'], ['N', 'North only'], ['NESW', 'N, E, S and W']]);
 
   /* The controls each kind shows: [key, label, type, choices or range]. */
@@ -53,6 +58,13 @@
       ['rules', 'Rules', 'select', [[1, 'One rule'], [2, 'Two rules']]],
       ['ink', 'Ink', 'colour'], ['accent', 'Second ink', 'colour'], ['fill', 'Paper', 'colour'],
       ['band', 'Band width', 'range', [0.5, 3, 0.1]],
+      ['weight', 'Line weight', 'range', [0.5, 3, 0.1]],
+    ],
+    cartouche: [
+      ['frame', 'Frame', 'select', FRAMES],
+      ['font', 'Font', 'select', FONTS],
+      ['arms', 'Show heraldic arms', 'check'],
+      ['ink', 'Ink', 'colour'], ['accent', 'Second ink', 'colour'], ['fill', 'Paper', 'colour'],
       ['weight', 'Line weight', 'range', [0.5, 3, 0.1]],
     ],
   });
@@ -107,7 +119,7 @@
         <div class="modal-body compass-designer-body">
           <div class="compass-designer-side">
             <label class="compass-designer-field"><span>${escape(t('Design a'))}</span>
-              <select id="compass-designer-kind"><option value="compass">${escape(t('Compass rose'))}</option><option value="border">${escape(t('Border'))}</option></select></label>
+              <select id="compass-designer-kind"><option value="compass">${escape(t('Compass rose'))}</option><option value="border">${escape(t('Border'))}</option><option value="cartouche">${escape(t('Cartouche'))}</option></select></label>
             <div class="compass-designer-grid" id="compass-designer-fields"></div>
             <label class="compass-designer-field"><span>${escape(t('Name'))}</span>
               <input type="text" maxlength="60" id="compass-designer-name"></label>
@@ -155,6 +167,11 @@
         const [min, max, step] = extra;
         return `<label>${name}<input type="range" data-design-key="${key}" min="${min}" max="${max}" step="${step}" value="${escape(value)}"></label>`;
       }).join('');
+      const fontSelect = box.querySelector('select[data-design-key="font"]');
+      if (fontSelect) {
+        globalThis.AtlasAuthorFonts?.populateSelect?.(fontSelect, { doc });
+        fontSelect.value = session.params.font;
+      }
     }
 
     function renderShelf() {
@@ -178,7 +195,8 @@
           if (previewUrl) win.URL.revokeObjectURL(previewUrl);
           previewUrl = win.URL.createObjectURL(blob);
           picture.src = previewUrl;
-          picture.alt = session.kind === 'compass' ? t('Your compass rose') : t('Your border');
+          picture.alt = session.kind === 'compass' ? t('Your compass rose')
+            : session.kind === 'cartouche' ? t('Your cartouche') : t('Your border');
         } catch (_error) {
           say(t('The preview could not be drawn.'));
         }
@@ -225,7 +243,8 @@
           session.use({ ...session.params });
           close();
         } else if (action === 'keep') {
-          const name = session.name.trim() || (session.kind === 'compass' ? t('My compass rose') : t('My border'));
+          const name = session.name.trim() || (session.kind === 'compass' ? t('My compass rose')
+            : session.kind === 'cartouche' ? t('My cartouche') : t('My border'));
           const kept = session.designs.filter(row => !(row.name === name && row.kind === session.kind));
           await persist([...kept, { name, kind: session.kind, params: session.params }]);
           session.status = t('Kept on this world’s shelf as {name}.', { name });
@@ -247,7 +266,7 @@
     async function open({ kind = 'compass', params = null, use = null, trigger = null } = {}) {
       if (!state().activeWorldId) return;
       returnFocus = trigger || doc.activeElement;
-      session.kind = kind === 'border' ? 'border' : 'compass';
+      session.kind = ['compass', 'border', 'cartouche'].includes(kind) ? kind : 'compass';
       session.fixedKind = Boolean(use);
       session.params = complete(session.kind, params);
       session.use = typeof use === 'function' ? use : null;
@@ -285,7 +304,7 @@
     return Object.freeze({ init, open, close, designs, isOpen: () => Boolean(host?.open) });
   }
 
-  const api = { create, complete, DEFAULTS, FIELDS, PATTERNS };
+  const api = { create, complete, DEFAULTS, FIELDS, PATTERNS, FRAMES, FONTS };
   if (typeof document !== 'undefined' && typeof window !== 'undefined') {
     api.instance = create({ doc: document, win: window });
     api.instance.init();

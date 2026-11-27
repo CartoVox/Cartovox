@@ -257,6 +257,18 @@ def _plate(raw: Any) -> Dict[str, Any]:
             out["compass_rose"] = clean_params("compass", raw["compass_rose"])
         except ValueError:
             pass
+    if isinstance(raw.get("plate_border"), dict):
+        from .furniture_designs import clean_params
+        try:
+            out["plate_border"] = clean_params("border", raw["plate_border"])
+        except ValueError:
+            pass
+    if isinstance(raw.get("cartouche"), dict):
+        from .furniture_designs import clean_params
+        try:
+            out["cartouche"] = clean_params("cartouche", raw["cartouche"])
+        except ValueError:
+            pass
     frame = _frame(raw.get("frame"))
     if frame:
         out["frame"] = frame
@@ -550,6 +562,16 @@ class PlateLook:
     def compass_rose(self) -> Optional[dict]:
         """The author's own rose for the plate's compass, or None for the atlas's."""
         return self.row.get("compass_rose")
+
+    @property
+    def plate_border(self) -> Optional[dict]:
+        """The author's own border design for the plate's neatline, or None for the atlas's."""
+        return self.row.get("plate_border")
+
+    @property
+    def cartouche(self) -> Optional[dict]:
+        """The author's own parametric cartouche for the plate's title, or None for plain lettering."""
+        return self.row.get("cartouche")
 
     @property
     def palette(self) -> Optional[str]:
@@ -935,6 +957,18 @@ def apply_change(doc: Mapping[str, Any], change: Mapping[str, Any]) -> Tuple[Dic
             row.pop("compass_rose", None)
         else:
             row["compass_rose"] = clean_params("compass", change["compass_rose"])
+    elif "plate_border" in change:
+        from .furniture_designs import clean_params
+        if change["plate_border"] is None:
+            row.pop("plate_border", None)
+        else:
+            row["plate_border"] = clean_params("border", change["plate_border"])
+    elif "cartouche" in change:
+        from .furniture_designs import clean_params
+        if change["cartouche"] is None:
+            row.pop("cartouche", None)
+        else:
+            row["cartouche"] = clean_params("cartouche", change["cartouche"])
     elif "compass_scale" in change:
         if type(change["compass_scale"]) is not bool:
             raise ValueError("Compass and scale bar must be on or off")

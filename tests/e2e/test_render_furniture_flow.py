@@ -15,7 +15,7 @@ def test_cartouche_and_legend_designs_save_and_export(atlas_page, tmp_path):
     style = '[data-layer-style="cartouche"]'
     reach(page, page.locator('[data-layer-id="cartouche"] > details > summary')).click()
     design = reach(page, page.locator(style + '[data-style-key="design"]'))
-    assert design.locator('option').count() == 5
+    assert design.locator('option').count() == 6
     design.select_option('scroll')
     title = reach(page, page.locator(style + '[data-style-key="title"]'))
     title.fill('The Northmarch'); title.press('Tab')
@@ -38,3 +38,14 @@ def test_cartouche_and_legend_designs_save_and_export(atlas_page, tmp_path):
     assert saved['appearance']['layer_styles']['cartouche'] == {'design': 'scroll', 'title': 'The Northmarch'}
     assert saved['appearance']['layer_styles']['legend'] == {'columns': 2}
     assert {'cartouche', 'legend'} <= set(saved['layers'])
+
+    # Parametric cartouche designer opens from the cartouche layer and applies its design.
+    reach(page, page.locator('[data-furniture-layer="cartouche"]')).click()
+    dialog = page.locator('#compass-designer[open]')
+    dialog.wait_for(state='visible')
+    assert dialog.locator('#compass-designer-kind').input_value() == 'cartouche'
+    dialog.locator('[data-design-key="frame"]').select_option('strapwork')
+    dialog.locator('[data-design-key="arms"]').check()
+    dialog.locator('#compass-designer-use').click()
+    dialog.wait_for(state='hidden')
+    assert reach(page, page.locator(style + '[data-style-key="design"]')).input_value() == 'custom'

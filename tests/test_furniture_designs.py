@@ -96,3 +96,69 @@ def test_an_atlas_plate_change_sets_and_clears_its_rose():
     assert "compass_rose" not in json.dumps(doc)
     with pytest.raises(ValueError):
         edits.apply_change(doc, {"plate": "12-n", "compass_rose": {"points": 7}})
+
+
+def test_cartouche_choices_are_checked_and_all_frames_draw():
+    assert fd.clean_params("cartouche", None) == fd.CARTOUCHE_DEFAULT
+    assert fd.clean_params("cartouche", {"frame": "strapwork", "arms": True, "font": "italic"}) == {
+        **fd.CARTOUCHE_DEFAULT, "frame": "strapwork", "arms": True, "font": "italic"}
+    imported = "font:font_0123456789abcdef"
+    assert fd.clean_params("cartouche", {"font": imported})["font"] == imported
+    for bad in [{"frame": "baroque"}, {"font": "comic"}, {"arms": "yes"}, {"weight": 9}, {"ink": "blue"}]:
+        with pytest.raises(ValueError):
+            fd.clean_params("cartouche", bad)
+
+    for frame in fd.CARTOUCHE_FRAMES:
+        ops = fd.cartouche_ops(200, 120, 260, 110, {"frame": frame, "font": "serif", "arms": False},
+                               title="The Reach", subtitle="A survey")
+        text_ops = [op for op in ops if op["kind"] == "text"]
+        assert [op["text"] for op in text_ops] == ["The Reach", "A survey"]
+        assert text_ops[0]["face"] == "serif" and text_ops[1]["face"] == "italic"
+        with_arms = fd.cartouche_ops(200, 120, 260, 110, {"frame": frame, "arms": True}, title="The Reach")
+        assert len(with_arms) > len(fd.cartouche_ops(200, 120, 260, 110, {"frame": frame, "arms": False}, title="The Reach"))
+
+    svg = ET.fromstring(fd.preview_svg("cartouche", {"frame": "shield", "arms": True}))
+    assert svg.tag.endswith("svg") and len(list(svg)) > 8
+
+
+def test_render_studio_and_shelf_support_custom_cartouches(tmp_path):
+    clean = mf.clean_style("cartouche", {"design": "custom", "custom": {"frame": "banner", "arms": True}})
+    assert clean["design"] == "custom" and clean["custom"]["frame"] == "banner" and clean["custom"]["arms"] is True
+    assert "custom" in mf.DESIGNS["cartouche"]
+    world = str(tmp_path)
+    saved = patch_furniture_designs("w", world, {"designs": [
+        {"name": "Royal banner", "kind": "cartouche", "params": {"frame": "banner", "arms": True}}]}, {}).body
+    assert saved["designs"][0]["id"] == "royal-banner"
+    assert saved["designs"][0]["params"]["arms"] is True
+    preview = get_furniture_design_preview("w", world, {"kind": ["cartouche"],
+                                                        "params": [json.dumps({"frame": "strapwork"})]}, {})
+    assert preview.content_type == "image/svg+xml" and b"<text" in preview.body
+
+
+def test_atlas_plate_border_and_cartouche_persist_and_paint():
+    from PIL import Image
+    from world import atlas_plate_edits as edits
+
+    border = fd.clean_params("border", {"pattern": "vine", "ink": "#104080"})
+    cartouche = fd.clean_params("cartouche", {"frame": "strapwork", "arms": True, "ink": "#802010"})
+    doc, _ = edits.apply_change({}, {"plate": "01-world", "plate_border": border})
+    doc, _ = edits.apply_change(doc, {"plate": "01-world", "cartouche": cartouche})
+    look = edits.PlateLook(doc, "01-world")
+    assert look.plate_border["pattern"] == "vine"
+    assert look.cartouche["frame"] == "strapwork" and look.cartouche["arms"] is True
+    doc, _ = edits.apply_change(doc, {"plate": "01-world", "plate_border": None})
+    doc, _ = edits.apply_change(doc, {"plate": "01-world", "cartouche": None})
+    assert "plate_border" not in json.dumps(doc) and "cartouche" not in json.dumps(doc)
+    with pytest.raises(ValueError):
+        edits.apply_change(doc, {"plate": "01-world", "plate_border": {"pattern": "plaid"}})
+    with pytest.raises(ValueError):
+        edits.apply_change(doc, {"plate": "01-world", "cartouche": {"frame": "oval"}})
+
+    image = Image.new("RGB", (320, 200), (255, 255, 255))
+    fd.paint_border(image, 12, 12, 308, 188, 10, 1.2, border)
+    fd.paint_cartouche(image, 160, 100, 220, 96, cartouche, title="Aethel", subtitle="World sheet")
+    pixels = np.asarray(image)
+    assert (pixels < 240).any()
+    # Border region near top edge received paint, and cartouche centre received ink.
+    assert (pixels[10:26, 40:280] < 240).any()
+    assert (pixels[60:140, 80:240] < 240).any()

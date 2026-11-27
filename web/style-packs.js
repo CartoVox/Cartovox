@@ -84,7 +84,7 @@
     if (studio.stamp_style) appearance.stamp_style = studio.stamp_style;
     if (studio.symbol_pack) appearance.symbol_pack = String(studio.symbol_pack).replace(/^pack:/, '');
     for (const [layer, face] of Object.entries(studio.fonts || {})) layers[layer] = { ...(layers[layer] || {}), font: face };
-    for (const kind of ['compass', 'border']) {
+    for (const kind of ['compass', 'border', 'cartouche']) {
       const design = designs.find(row => row.kind === kind && row.name === studio[kind]);
       if (design) layers[kind] = { ...(layers[kind] || {}), design: 'custom', custom: { ...design.params } };
     }

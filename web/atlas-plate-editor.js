@@ -628,17 +628,18 @@
       return label;
     }
 
-    /* The plate's compass: the atlas's own, or a rose from the world's
-       shelf or designed now (compass-designer.js, world/furniture_designs.py). */
-    function roseControls() {
+    /* The plate's compass, border or cartouche: the atlas's own, or a design
+       from the world's shelf or designed now (compass-designer.js,
+       world/furniture_designs.py). */
+    function furnitureControls({ kind, key, focus, label, defaultLabel, ownLabel, buttonLabel }) {
       const box = el('div', 'atlas-label-actions');
       const designer = globalThis.AtlasCompassDesigner?.instance;
-      const own = plateRow().compass_rose || null;
-      const pick = selectInput('compass-rose', [['', t('The atlas’s compass')], ...(own ? [['own', t('This plate’s own rose')]] : [])],
-        own ? 'own' : '', value => { if (!value) save({ plate: view.plate.stem, compass_rose: null }); });
-      pick.setAttribute('aria-label', t('Compass rose'));
-      box.appendChild(field(t('Compass rose'), pick));
-      designer?.designs('compass').then(rows => {
+      const own = plateRow()[key] || null;
+      const pick = selectInput(focus, [['', defaultLabel], ...(own ? [['own', ownLabel]] : [])],
+        own ? 'own' : '', value => { if (!value) save({ plate: view.plate.stem, [key]: null }); });
+      pick.setAttribute('aria-label', label);
+      box.appendChild(field(label, pick));
+      designer?.designs(kind).then(rows => {
         for (const row of rows) {
           const option = el('option', '', row.name);
           option.value = `shelf:${row.id}`;
@@ -646,14 +647,38 @@
         }
         pick.addEventListener('change', () => {
           const chosen = rows.find(row => `shelf:${row.id}` === pick.value);
-          if (chosen) save({ plate: view.plate.stem, compass_rose: chosen.params });
+          if (chosen) save({ plate: view.plate.stem, [key]: chosen.params });
         });
       });
       if (designer) {
-        box.appendChild(button(t('Design your own rose…'), () => designer.open({ kind: 'compass', params: own,
-          use: params => save({ plate: view.plate.stem, compass_rose: params }) })));
+        box.appendChild(button(buttonLabel, () => designer.open({ kind, params: own,
+          use: params => save({ plate: view.plate.stem, [key]: params }) })));
       }
       return box;
+    }
+
+    function roseControls() {
+      return furnitureControls({
+        kind: 'compass', key: 'compass_rose', focus: 'compass-rose',
+        label: t('Compass rose'), defaultLabel: t('The atlas’s compass'),
+        ownLabel: t('This plate’s own rose'), buttonLabel: t('Design your own rose…'),
+      });
+    }
+
+    function borderControls() {
+      return furnitureControls({
+        kind: 'border', key: 'plate_border', focus: 'plate-border',
+        label: t('Plate border'), defaultLabel: t('The atlas’s border'),
+        ownLabel: t('This plate’s own border'), buttonLabel: t('Design your own border…'),
+      });
+    }
+
+    function cartoucheControls() {
+      return furnitureControls({
+        kind: 'cartouche', key: 'cartouche', focus: 'plate-cartouche',
+        label: t('Title cartouche'), defaultLabel: t('Plain plate title'),
+        ownLabel: t('This plate’s own cartouche'), buttonLabel: t('Design your own cartouche…'),
+      });
     }
 
     function section(title) {
@@ -777,12 +802,14 @@
         field(t('Subtitle'), textInput('plate-subtitle', plateRow().subtitle || '', value =>
           save({ plate: view.plate.stem, subtitle: value }))));
       if (record.title) titles.appendChild(el('p', 'atlas-label-hint', t('Left empty, the plate keeps its own: {title}', { title: record.title })));
+      titles.appendChild(cartoucheControls());
       const resetTitles = button(t('Reset title and subtitle'), () => save({ plate: view.plate.stem, reset: 'titles' }, { reload: true }));
       resetTitles.disabled = !plateRow().title && !plateRow().subtitle;
       titles.appendChild(resetTitles);
       target.appendChild(titles);
 
       const framing = section(t('Frame'));
+      framing.appendChild(borderControls());
       if (isWorld()) {
         framing.appendChild(el('p', 'atlas-label-hint', view.data?.sheet_km
           ? t('A flat world’s world sheet is the whole sheet; its title and layers can still change.')

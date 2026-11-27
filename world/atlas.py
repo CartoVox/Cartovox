@@ -2087,11 +2087,18 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
 
         # ---- thin frame and optional named apparatus -------------------
         pad = frame_pad
-        d.rectangle([0, 0, W - 1, sheet_height - 1],
-                    outline=LETTERING["frame"], width=pad)
-        d.rectangle([pad, pad, W - pad - 1, sheet_height - pad - 1],
-                    outline=LETTERING["frame_inner"],
-                    width=frame_widths(W, H + band)[1] - pad)
+        plate_border = getattr(look, "plate_border", None)
+        if plate_border:
+            from .furniture_designs import paint_border
+            border_band = max(6.0, pad * 2.2)
+            paint_border(img, 0, 0, W - 1, sheet_height - 1, border_band,
+                         max(1.0, pad * 0.35), plate_border)
+        else:
+            d.rectangle([0, 0, W - 1, sheet_height - 1],
+                        outline=LETTERING["frame"], width=pad)
+            d.rectangle([pad, pad, W - pad - 1, sheet_height - pad - 1],
+                        outline=LETTERING["frame_inner"],
+                        width=frame_widths(W, H + band)[1] - pad)
 
         f = _legend_font(W)
         if band or navigation:
@@ -2171,10 +2178,20 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
             tx = pad * 3
             ty = ((sheet_height - band + int(band * 0.30))
                   if band else pad * 3)
-            d.text((tx, ty), head.upper(), font=ft, anchor="lm", fill=INK)
-            if sub:
-                d.text((tx, ty + int(cap * 0.26)), sub, font=fs,
-                       anchor="lm", fill=LETTERING["subtitle"])
+            plate_cartouche = getattr(look, "cartouche", None)
+            if plate_cartouche:
+                from .furniture_designs import paint_cartouche
+                cw = min(W * (0.36 if all_legend_entries else 0.44), max(220.0, title_width))
+                ch = max(48.0, (band * 0.80) if band else (cap * 0.85))
+                cx = tx + cw / 2.0
+                cy = (sheet_height - band / 2.0) if band else (pad * 3 + ch / 2.0)
+                paint_cartouche(img, cx, cy, cw, ch, plate_cartouche,
+                                title=head.upper(), subtitle=sub)
+            else:
+                d.text((tx, ty), head.upper(), font=ft, anchor="lm", fill=INK)
+                if sub:
+                    d.text((tx, ty + int(cap * 0.26)), sub, font=fs,
+                           anchor="lm", fill=LETTERING["subtitle"])
 
         save_sheet(img, target_path)
         return img

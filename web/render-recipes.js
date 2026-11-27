@@ -189,9 +189,9 @@
           clean[key] = rows.filter(row => value.includes(row));
         } else if (id === 'border' && key === 'inset') {
           clean[key] = number(value, catalog.furniture?.border_inset?.min ?? 0, catalog.furniture?.border_inset?.max ?? 12);
-        } else if ((id === 'compass' || id === 'border') && key === 'custom') {
-          // The author's own rose or border (compass-designer.js); the
-          // server checks each choice (world/furniture_designs.py).
+        } else if ((id === 'compass' || id === 'border' || id === 'cartouche') && key === 'custom') {
+          // The author's own rose, border or cartouche (compass-designer.js);
+          // the server checks each choice (world/furniture_designs.py).
           if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(t('Unknown layer style option.'));
           clean[key] = {...value};
         } else if (catalog.line_styles?.[id]?.[key]) {
@@ -608,14 +608,15 @@
           }
           field.append(input); controls.append(field);
         });
-        if (id === 'compass' || id === 'border') {
-          // A rose or border of the author's own (compass-designer.js).
+        if (id === 'compass' || id === 'border' || id === 'cartouche') {
+          // A rose, border or cartouche of the author's own (compass-designer.js).
           const own = doc.createElement('button');
           own.type = 'button';
           own.className = 'btn btn-ghost btn-sm';
           own.dataset.compassDesignerOpen = 'routed';
           own.dataset.furnitureLayer = id;
-          own.textContent = id === 'compass' ? t('Design your own rose…') : t('Design your own border…');
+          own.textContent = id === 'compass' ? t('Design your own rose…')
+            : id === 'cartouche' ? t('Design your own cartouche…') : t('Design your own border…');
           controls.append(own);
         }
         if (id === 'legend') {
@@ -1155,7 +1156,8 @@
           }
           const designs = await globalThis.AtlasCompassDesigner?.instance?.designs?.('compass') || [];
           const borders = await globalThis.AtlasCompassDesigner?.instance?.designs?.('border') || [];
-          applyDirectionSettings(packs.compositionSettings(settings(), style, studio.catalog, [...designs, ...borders]),
+          const cartouches = await globalThis.AtlasCompassDesigner?.instance?.designs?.('cartouche') || [];
+          applyDirectionSettings(packs.compositionSettings(settings(), style, studio.catalog, [...designs, ...borders, ...cartouches]),
             'use the world style');
           message(t('This composition now follows {name}.', {name: style.name ? t(style.name) : t('this world’s style')}));
         } catch (error) { message(error.message); }
@@ -1267,7 +1269,8 @@
         designer.open({kind: id, params: spec.design === 'custom' ? spec.custom : null, trigger: opener, use: params => {
           const before = settings();
           Object.assign(studio.appearance.layer_styles[id] ||= {}, {design: 'custom', custom: params});
-          history.record(id === 'compass' ? 'use your own compass rose' : 'use your own border', before, settings());
+          history.record(id === 'compass' ? 'use your own compass rose'
+            : id === 'cartouche' ? 'use your own cartouche' : 'use your own border', before, settings());
           renderLayers(); update();
         }});
       });

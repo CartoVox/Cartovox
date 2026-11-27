@@ -35,7 +35,7 @@ DESIGNS: Dict[str, Tuple[str, ...]] = {
     "compass": ("simple", "sixteen", "fleur", "nautical", "arrow", "star", "engraved", "wind_rose",
                 "chart", "custom"),
     "scale_bar": ("line", "blocks", "ticks", "dual"),
-    "cartouche": ("atlas", "engraved", "scroll", "ribbon", "shield"),
+    "cartouche": ("atlas", "engraved", "scroll", "ribbon", "shield", "custom"),
     "legend": ("box", "plain", "engraved"),
     "border": ("single", "double", "atlas", "rope", "greek_key", "corners", "custom"),
     "inset": ("globe", "world"),
@@ -148,8 +148,8 @@ def clean_style(layer: str, spec: Mapping[str, Any]) -> Dict[str, Any]:
             raise ValueError("a legend has one or two columns")
         clean["columns"] = int(spec["columns"])
     if "custom" in spec:
-        if layer not in ("compass", "border"):
-            raise ValueError("only the compass and the border take a design of your own")
+        if layer not in ("compass", "border", "cartouche"):
+            raise ValueError("only the compass, the border and the cartouche take a design of your own")
         from .furniture_designs import clean_params
         clean["custom"] = clean_params(layer, spec["custom"])
     if "inset" in spec:
@@ -1000,6 +1000,21 @@ def cartouche(look: Look, source: Any, cache: Dict[str, Any]) -> List[Dict[str, 
     w = max(max(widths) + 2 * pad, 14 * u)
     h = sum(heights) + 1.4 * pad
     design = look.design
+    if design == "custom":
+        from .furniture_designs import CARTOUCHE_DEFAULT, cartouche_ops, clean_params
+        params = clean_params("cartouche", look.spec.get("custom") or CARTOUCHE_DEFAULT)
+        frame = params["frame"]
+        cw = max(w * (1.28 if frame in ("scroll", "banner") else 1.15), 18 * u)
+        ch = max(h * (1.35 if frame == "shield" else 1.15), 8 * u)
+        if frame == "shield":
+            ch = max(ch, cw * 0.85)
+        above = ch * 0.22 if params["arms"] and frame != "shield" else 0.0
+        look.settle(-cw / 2.0, -ch / 2.0 - above, cw / 2.0, ch / 2.0)
+        title_text = look.spec.get("title") or world_title(source)
+        sub_text = look.spec.get("subtitle") or ""
+        extras = [look.spec[k] for k in ("author", "date") if look.spec.get(k)]
+        return cartouche_ops(look.x, look.y, cw, ch, params,
+                             title=title_text, subtitle=sub_text, extra_lines=extras, cache=cache)
     top_room = 0.0
     if design == "shield":
         top_room = 1.6 * u
