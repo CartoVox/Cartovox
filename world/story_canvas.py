@@ -39,7 +39,7 @@ from typing import Any, Dict, List, Mapping, Optional
 from .manifest import atomic_write_json
 from .map_documents import DocumentConflict, synchronized
 from .ui_text import Text
-from .windows_safe import open_shared
+from .windows_safe import atomic_write_bytes, open_shared
 
 FILENAME = "story_canvases.json"
 IMAGE_DIR = "story_canvas_images"
@@ -460,9 +460,7 @@ def add_image(world_dir: str, data: Any) -> Dict[str, Any]:
     name = f"{hashlib.sha256(body).hexdigest()[:20]}.{suffix}"
     target = folder / name
     if not target.exists():
-        temporary = folder / f".{name}.tmp"
-        temporary.write_bytes(body)
-        os.replace(temporary, target)
+        atomic_write_bytes(target, body)
     return {"image": f"{IMAGE_DIR}/{name}", "width": picture.width, "height": picture.height}
 
 

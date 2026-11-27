@@ -33,6 +33,7 @@ from .manifest import atomic_write_json, read_json
 from .map_documents import synchronized
 from .paths import resource_path
 from .ui_text import Text
+from .windows_safe import atomic_write_bytes
 
 TOKENS_FILE = "tokens.json"
 PORTRAIT_DIR = "token_portraits"
@@ -164,9 +165,7 @@ def upload_portrait(world_dir: str, data: Any) -> Dict[str, Any]:
     fname = f"{hashlib.sha256(body).hexdigest()[:20]}.{ext}"
     target = folder / fname
     if not target.exists():
-        tmp = folder / f".{fname}.tmp"
-        tmp.write_bytes(body)
-        os.replace(tmp, target)
+        atomic_write_bytes(target, body)
     return {"portrait": f"{PORTRAIT_DIR}/{fname}", "width": pic.width, "height": pic.height}
 
 
