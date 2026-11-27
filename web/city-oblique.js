@@ -14,6 +14,15 @@ import {WorkerPool} from './cartovox-city-pool.js';
 import {faceColours,DEFAULT_PITCH,MAX_PITCH,SUPERSAMPLE,SKIES,SKY_IDS} from './cartovox-city-oblique.js';
 import {SEASONS,seasonOf,withSeason} from './cartovox-city-art-styles.js';
 import {exportArea,saveBlob} from './city-export.js';
+
+/* The area the tilted view draws, never past the city's ground: only the
+   ground has heights to tilt, so the screen's margins beyond it stood flat
+   and upright beside the tilted city. */
+function tiltedArea(view,which){
+ const box=exportArea(view,which),[x,y,w,h]=view.header.frame.extent;
+ const clipped=[Math.max(box[0],x),Math.max(box[1],y),Math.min(box[2],x+w),Math.min(box[3],y+h)];
+ return clipped[2]>clipped[0]&&clipped[3]>clipped[1]?clipped:[x,y,x+w,y+h];
+}
 // A figure from toFixed in the reader's decimal mark (web/formatting.js).
 const decimalText = figure => globalThis.AtlasFormatting?.localDecimal?.(figure) ?? figure;
 
@@ -199,7 +208,7 @@ export function openObliqueDialog(view,{opener=null}={}){
  async function sheet(){
   const box=stage.getBoundingClientRect(),dpr=Math.max(1,Math.min(3,globalThis.devicePixelRatio||1));
   const side=Math.min(PREVIEW_MAX,Math.max(512,Math.round(Math.max(box.width,box.height)*dpr)));
-  const target=exportArea(view,area.value),labels=names.checked;
+  const target=tiltedArea(view,area.value),labels=names.checked;
   const style=styleShown();
   const key=JSON.stringify([target,side,style,labels,view.header.revision,(view.header.plan?.districts||[]).map(d=>`${d.id}@${d.revision}`)]);
   stage.setAttribute('aria-busy','true');
@@ -254,7 +263,7 @@ export function openObliqueDialog(view,{opener=null}={}){
   const started=performance.now(),side=Number(size.value);
   note.textContent=t('Drawing the picture…');
   try{
-   const target=exportArea(view,area.value),key=`${state.key}|save|${side}`;
+   const target=tiltedArea(view,area.value),key=`${state.key}|save|${side}`;
    const drawn=await drawSheet(view,{area:target,side,labels:names.checked,signal:state.signal,style:styleShown()});
    await holdSheet(key,drawn,'save');
    const {bytes,width,height}=await cameraWorker().run('png',{key,...values(),over:SUPERSAMPLE});
