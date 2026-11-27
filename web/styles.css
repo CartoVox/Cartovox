@@ -6521,7 +6521,13 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .travel-elevation-chart line { stroke: var(--line-strong); stroke-width: 1; }
 .travel-elevation-chart polygon { fill: rgba(216,177,99,.14); }
 .travel-elevation-chart polyline { fill: none; stroke: var(--accent-hi); stroke-width: 2.2; vector-effect: non-scaling-stroke; }
-.travel-elevation-chart text { fill: var(--ink-3); font-size: var(--text-2xs); }
+.travel-elevation-figure { position: relative; }
+.travel-elevation-figure > span {
+  position: absolute; left: var(--space-1); color: var(--ink-3);
+  font: 400 var(--text-2xs)/1 var(--sans); font-variant-numeric: tabular-nums; pointer-events: none;
+}
+.travel-elevation-high { top: 0; }
+.travel-elevation-low { bottom: 0; }
 .travel-logistics article > p { margin: 10px 0 0; color: var(--ink-3); font-size: var(--text-2xs); line-height: 1.5; }
 }
 

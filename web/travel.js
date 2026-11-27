@@ -1650,12 +1650,18 @@
         const y = 122 - (Number(row.elevation_m) - low) / span * 104;
         return `${x.toFixed(1)},${y.toFixed(1)}`;
       }).join(' ');
-      return `<svg class="travel-elevation-chart" viewBox="0 0 700 140" preserveAspectRatio="none" role="img" aria-label="${escapeHtml(t('Elevation profile from {low} to {high}', { low: displayUnit('length-m', low, 0), high: displayUnit('length-m', high, 0) }))}">
+      // The heights stand beside the drawing, in the page's own text: as SVG
+      // text in a viewBox stretched to the panel (preserveAspectRatio none)
+      // they were squeezed to half their width and could not be read.
+      return `<div class="travel-elevation-figure">
+        <svg class="travel-elevation-chart" viewBox="0 0 700 140" preserveAspectRatio="none" role="img" aria-label="${escapeHtml(t('Elevation profile from {low} to {high}', { low: displayUnit('length-m', low, 0), high: displayUnit('length-m', high, 0) }))}">
         <line x1="0" y1="122" x2="700" y2="122"></line>
         <polygon points="0,122 ${points} 700,122"></polygon>
         <polyline points="${points}"></polyline>
-        <text x="4" y="14">${escapeHtml(displayUnit('length-m', high, 0))}</text><text x="4" y="136">${escapeHtml(displayUnit('length-m', low, 0))}</text>
-      </svg>`;
+      </svg>
+        <span class="travel-elevation-high" aria-hidden="true">${escapeHtml(displayUnit('length-m', high, 0))}</span>
+        <span class="travel-elevation-low" aria-hidden="true">${escapeHtml(displayUnit('length-m', low, 0))}</span>
+      </div>`;
     }
 
     /* A journey another workspace asks to see -- the Manuscript's "Show the
