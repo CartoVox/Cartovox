@@ -234,17 +234,21 @@ def test_original_actions_fill_the_dock_tools_menu_and_open_the_shared_slot(page
     # screen, so Tab walks the bar in the order it is drawn.
     assert page.locator("#map-view-menu + #btn-open-sculptor + .dropdown-container").count() == 1
     assert page.locator("[data-world-edit-map]").count() == 1
-    # The groups read as three columns at this width (UI audit 3.2):
-    # Inspect and Viewing, Closer maps and Geography, then the three short
-    # groups (Peoples is the Nations panel, nations.js).
+    # The groups read as three columns of ten tiles at this width (UI audit
+    # 3.2; owner, 27 Nov): Inspect and Closer maps; Viewing, Artwork and
+    # Geography; Peoples (the Nations panel, nations.js) and Simulation.
     columns = page.evaluate("""() => [...document.querySelectorAll(
         '#map-tools-menu .world-tool-group')].map(group => [
           group.textContent.trim(), Math.round(group.getBoundingClientRect().x)])""")
     assert [name for name, _ in columns] == [
-        "Inspect", "Viewing", "Closer maps", "Geography", "Peoples", "Simulation", "Artwork"]
+        "Inspect", "Closer maps", "Viewing", "Artwork", "Geography", "Peoples", "Simulation"]
     assert columns[0][1] == columns[1][1]
-    assert columns[1][1] < columns[2][1] == columns[3][1]
-    assert columns[3][1] < columns[4][1] == columns[5][1] == columns[6][1]
+    assert columns[1][1] < columns[2][1] == columns[3][1] == columns[4][1]
+    assert columns[4][1] < columns[5][1] == columns[6][1]
+    # No column stands short beside the others: the menu hugs them.
+    heights = page.evaluate("""() => [...document.querySelectorAll('#map-tools-menu .world-tool-column')]
+      .filter(column => !column.hidden).map(column => column.getBoundingClientRect().height)""")
+    assert len(heights) == 3 and max(heights) - min(heights) <= 48, heights
     # Report is help, in the foot under every group (UI audit 2.4).
     assert page.locator("#map-tools-menu .world-tool-footer > #btn-report-map").count() == 1
     assert page.locator("#map-tools-menu > .map-dock-popover #btn-nations").count() == 1
@@ -252,7 +256,7 @@ def test_original_actions_fill_the_dock_tools_menu_and_open_the_shared_slot(page
     # tiles since Climate joined Simulation, Delta V15, and fourteen since
     # the Name forge and Trade flows joined Peoples, Delta V16).
     box = _rect(page, "#map-tools-menu > .map-dock-popover")
-    assert box["height"] < 660
+    assert box["height"] < 580
     assert box["x"] + box["width"] <= 1440 and box["y"] >= 0
     dock = _rect(page, '.map-dock')
     assert box['y'] + box['height'] <= dock['y']

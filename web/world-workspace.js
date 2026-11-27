@@ -39,21 +39,24 @@
        terrain, the one tool that changes the saved world, is its own dock
        button (a tester asked). Deposits and Hotspot read places off the map
        beside Landmarks; Edit vectors reshapes borders, coasts and rivers, so
-       it is Geography, not Artwork (UI audit 2.3, 2.4). */
+       it is Geography, not Artwork (UI audit 2.3, 2.4). Closer maps follow
+       Inspect, which they were split from, and Artwork follows Viewing, the
+       two ways of looking at the map: three columns of ten tiles each, so
+       the menu has no tall gap under a short column (owner, 27 Nov). */
     const TOOL_GROUPS = Object.freeze([
       { title: 'Inspect', ids: [
         'btn-map-measure', 'btn-lore-overlay', 'btn-add-hotspot', 'btn-deposits',
         'btn-climate-explain', 'btn-world-facts',
       ] },
-      { title: 'Viewing', ids: ['btn-day-night', 'btn-turn-world', 'btn-open-voxels'] },
       { title: 'Closer maps', ids: ['btn-continents', 'btn-region-lens', 'btn-atlas-rectangle',
         'btn-saved-child-maps'] },
+      { title: 'Viewing', ids: ['btn-day-night', 'btn-turn-world', 'btn-open-voxels'] },
+      { title: 'Artwork', ids: ['btn-open-render', 'world-sketch-toggle'] },
       { title: 'Geography', ids: ['btn-regions', 'btn-vector-editor', 'btn-director-audit',
         'btn-erosion-lab', 'btn-coast-lab'] },
       { title: 'Peoples', ids: ['btn-nations', 'btn-political-hierarchy', 'btn-name-forge', 'btn-trade-flows'] },
       { title: 'Simulation', ids: ['btn-climate-adjust', 'btn-climate-lab', 'btn-weather-year',
         'btn-planet-advisor', 'btn-cataclysm-lab', 'btn-contagion-map'] },
-      { title: 'Artwork', ids: ['btn-open-render', 'world-sketch-toggle'] },
     ].map(group => Object.freeze({ ...group, ids: Object.freeze(group.ids) })));
     /* Reporting a fault with the map is help, not a way of inspecting it:
        it stands in the menu's foot, under every group. */
@@ -801,25 +804,32 @@
 
       /* The split of `weights` into at most `count` runs in reading order
          that leaves the tallest run shortest, each run holding something
-         shown: the index each run after the first starts at. */
+         shown: the index each run after the first starts at. Between splits
+         as tall, the one whose runs are most alike wins, so no column is
+         left short beside two full ones (owner, 27 Nov). */
       function balancedSplits(weights, count) {
-        let best = { tallest: Infinity, starts: [] };
-        const place = (from, left, starts, tallest) => {
+        let best = { tallest: Infinity, spread: Infinity, starts: [] };
+        const place = (from, left, starts, runs) => {
           const rest = weights.slice(from).reduce((sum, weight) => sum + weight, 0);
           if (left === 1 || !rest) {
-            const worst = Math.max(tallest, rest);
-            if (worst < best.tallest) best = { tallest: worst, starts };
+            const all = rest ? [...runs, rest] : runs;
+            const tallest = Math.max(0, ...all);
+            const spread = all.reduce((sum, run) => sum + run * run, 0);
+            if (tallest < best.tallest - 1e-9
+              || (tallest < best.tallest + 1e-9 && spread < best.spread - 1e-9)) {
+              best = { tallest, spread, starts };
+            }
             return;
           }
           let run = 0;
           for (let end = from + 1; end < weights.length; end += 1) {
             run += weights[end - 1];
-            if (run) place(end, left - 1, [...starts, end], Math.max(tallest, run));
+            if (run) place(end, left - 1, [...starts, end], [...runs, run]);
           }
           // Fewer runs than columns when there is too little to share.
-          place(weights.length, 1, starts, Math.max(tallest, rest));
+          place(weights.length, 1, starts, rest ? [...runs, rest] : runs);
         };
-        place(0, count, [], 0);
+        place(0, count, [], []);
         return best.starts;
       }
 
@@ -864,11 +874,14 @@
         const moved = sections.some((section, index) =>
           section.parentElement !== toolColumns[column(index)]);
         if (moved) sections.forEach((section, index) => toolColumns[column(index)].appendChild(section));
-        // A column with nothing shown in it takes no room.
+        // A column with nothing shown in it takes no room, and the menu
+        // narrows to the columns left (world-workspace.css).
         for (const holder of toolColumns) {
           holder.hidden = ![...holder.children].some(section => !section.hidden
             && !section.classList.contains('is-focus-tucked'));
         }
+        const shownColumns = toolColumns.filter(holder => !holder.hidden).length;
+        toolList.style.setProperty('--world-tool-shown', String(Math.max(1, shownColumns)));
       }
 
       // What puts a tool away: a class or attribute on the body or the app

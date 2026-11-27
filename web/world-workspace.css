@@ -663,11 +663,17 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
    world-workspace.js deals the groups out in order, as evenly as they go,
    over as many columns as --world-tool-columns says: two, or three where
    the window is wide enough that two columns would run off a laptop's
-   height (UI audit 3.2). Report stands in the foot across them. */
+   height (UI audit 3.2). Report stands in the foot across them. The
+   menu is as wide as the columns it shows (--world-tool-shown, written by
+   world-workspace.js): a focus that tucks the groups away leaves one
+   column, and the menu narrows to it rather than standing two empty
+   columns wide (owner, 27 Nov). */
 :where(body.world-workspace-ready) #tab-studio #map-tools-menu > .map-dock-tool-list {
   --world-tool-columns: 2;
+  --world-tool-shown: var(--world-tool-columns);
   display: grid;
-  grid-template-columns: repeat(var(--world-tool-columns), minmax(0, 1fr));
+  grid-template-columns: repeat(var(--world-tool-shown), minmax(0, 1fr));
+  width: min(calc(var(--world-tool-shown) * 200px), calc(100vw - 32px));
   align-items: start;
   column-gap: var(--space-2);
 }
@@ -689,7 +695,6 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
 @media (min-width: 1100px) {
   :where(body.world-workspace-ready) #tab-studio #map-tools-menu > .map-dock-tool-list {
     --world-tool-columns: 3;
-    width: min(600px, calc(100vw - 32px));
   }
 }
 :where(body.world-workspace-ready) #tab-studio .world-tool-section > .world-task-action {

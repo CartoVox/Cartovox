@@ -66,6 +66,10 @@ def test_each_focus_leads_with_its_own_work_and_tucks_without_hiding(atlas_page)
         assert menu["heading"], focus
         assert menu["pinned"] and set(menu["pinned"]) <= set(leads), (focus, menu)
         assert menu["groups"] == 0 and menu["more"], (focus, menu)
+        # Tucked to one column, the menu narrows to it: no empty columns
+        # beside the focus's tools (owner, 27 Nov).
+        assert page.evaluate("""() => getComputedStyle(document.querySelector(
+          '#map-tools-menu > .map-dock-tool-list')).getPropertyValue('--world-tool-shown').trim()""") == "1"
         # Tucked, never gone: the same tools are in the menu, and one click
         # shows every group.
         assert page.evaluate("""() => [...document.querySelectorAll('#map-tools-menu .world-task-action')]

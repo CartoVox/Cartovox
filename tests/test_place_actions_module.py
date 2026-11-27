@@ -212,5 +212,7 @@ def test_every_tool_says_what_it_operates_on():
     # map and writes nothing until the run is logged to the Chronicle.
     assert "btn-contagion-map" in result["grouped"]
     assert len(set(result["grouped"])) == result["tools"] == 31
-    assert result["groups"] == ["Inspect", "Viewing", "Closer maps", "Geography",
-                                "Peoples", "Simulation", "Artwork"]
+    # Closer maps after Inspect and Artwork after Viewing, so the three
+    # columns hold ten tiles each (owner, 27 Nov).
+    assert result["groups"] == ["Inspect", "Closer maps", "Viewing", "Artwork",
+                                "Geography", "Peoples", "Simulation"]
