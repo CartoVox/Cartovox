@@ -1061,6 +1061,10 @@ body.create-workspace-ready {
   line-height: 1.25;
   text-align: left;
   white-space: normal;
+  /* A one-word shape name ("Zwillingshemisphären") is wider than its card:
+     it breaks where its language allows. */
+  hyphens: auto;
+  overflow-wrap: anywhere;
 }
 
 :where(body.create-workspace-ready) #tab-explorer #preset-pills > .pill-btn::before {

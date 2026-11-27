@@ -1917,7 +1917,7 @@
           <p class="thesis-vocabulary-intro">${escapeHtml(t('{count} phrase families. Click a descriptive phrase to preview its effect. Review numeric and geographic instructions before applying them.', { count: total }))}</p>
           ${VOCABULARY_SECTIONS.map(section).join('')}
           <ul class="thesis-vocabulary-notes">${(data.notes || []).map(note =>
-            `<li>${escapeHtml(note)}</li>`).join('')}</ul>`;
+            `<li>${escapeHtml(t(note))}</li>`).join('')}</ul>`;
       }
 
       function filterVocabulary(event) {

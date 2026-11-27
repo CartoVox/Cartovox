@@ -22,6 +22,9 @@
 
   const STATES = Object.freeze(['allowed', 'any', 'forbidden']);
   const STATE_LABELS = Object.freeze({ allowed: 'Allowed', any: 'Any', forbidden: 'Never' });
+  // Interface words in the reader's language (web/interface-language.js).
+  const t = (key, values = {}) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? String(key).replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 
   function escape(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({
@@ -50,7 +53,7 @@
 
   function list(labels) {
     if (labels.length <= 1) return labels.join('');
-    return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+    return t('{list} and {last}', { list: labels.slice(0, -1).join(', '), last: labels[labels.length - 1] });
   }
 
   /** What the world will do, in one sentence, and whether it can. */
@@ -64,23 +67,23 @@
     const pool = rows.filter(row => (explicit ? (allowed || []).includes(row.id) : !row.optional)
       && !forbid.includes(row.id)).map(row => row.id);
     if (!pool.length) {
-      return { text: 'Every family is ruled out: allow one, or take one off Never.', ok: false, pool };
+      return { text: t('Every family is ruled out: allow one, or take one off Never.'), ok: false, pool };
     }
     let text;
     if (explicit) {
-      text = `Names only in ${list(allow.map(label))}.`;
+      text = t('Names only in {families}.', { families: list(allow.map(label)) });
       const idle = rows.filter(row => stateOf(row.id, allow, forbid) === 'any').map(row => row.label);
-      if (idle.length) text += ` While any family is Allowed, the ones left on Any are not used.`;
+      if (idle.length) text += ` ${t('While any family is Allowed, the ones left on Any are not used.')}`;
     } else if (hasOptional) {
       text = rows.some(row => row.custom)
-        ? 'Classic families and your tongues (automatic).'
-        : 'Classic families (automatic).';
-      if (forbid.length) text += ` Never: ${list(forbid.map(label))}.`;
-      text += ' Optional styles need Allowed or a realm request.';
+        ? t('Classic families and your tongues (automatic).')
+        : t('Classic families (automatic).');
+      if (forbid.length) text += ` ${t('Never: {families}.', { families: list(forbid.map(label)) })}`;
+      text += ` ${t('Optional styles need Allowed or a realm request.')}`;
     } else if (forbid.length) {
-      text = `Any family except ${list(forbid.map(label))}.`;
+      text = t('Any family except {families}.', { families: list(forbid.map(label)) });
     } else {
-      text = 'Any family.';
+      text = t('Any family.');
     }
     return { text, ok: true, pool };
   }
@@ -99,14 +102,14 @@
             <button type="button" class="family-rule-state is-${each}"
                     data-family-rule="${escape(row.id)}" data-rule="${each}"
                     aria-pressed="${each === state ? 'true' : 'false'}"
-                    aria-label="${escape(row.label)}: ${STATE_LABELS[each]}">${STATE_LABELS[each]}</button>`).join('')}
+                    aria-label="${escape(row.label)}: ${escape(t(STATE_LABELS[each]))}" data-i18n="${STATE_LABELS[each]}">${escape(t(STATE_LABELS[each]))}</button>`).join('')}
           </span>
         </div>`;
     }).join('');
     return `<div class="family-rules" data-family-rules="${escape(name)}">
         <div class="family-rules-rows">${rows}</div>
         <p class="family-rules-summary${said.ok ? '' : ' is-error'}" role="status"
-           aria-live="polite">${escape(said.text)}</p>
+           aria-live="polite" data-i18n-live>${escape(said.text)}</p>
       </div>`;
   }
 
