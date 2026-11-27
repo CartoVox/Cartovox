@@ -326,14 +326,17 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 #campaign-war-status:empty { display: none; }
 #campaign-war-status.is-error { color: var(--danger); }
 .campaign-war-body { display: grid; grid-template-columns: minmax(280px, 2fr) minmax(0, 3fr); gap: var(--space-3); align-items: start; }
-.campaign-war-editor { display: grid; gap: var(--space-2); min-width: 0; align-content: start; }
-.campaign-war-part { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-raised); min-width: 0; }
+/* One shrinkable column each: an auto track took the widest row's width,
+   so a unit card, New fleet and the shape buttons ran past the column. */
+.campaign-war-editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); min-width: 0; align-content: start; }
+.campaign-war-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg-raised); min-width: 0; }
+.campaign-war-part .btn-row { flex-wrap: wrap; }
 .campaign-war-part > summary { cursor: pointer; font-weight: 600; }
 .campaign-war-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .campaign-war-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); min-width: 0; }
 .campaign-war-row > input:not([type="color"]), .campaign-war-row > select { flex: 1 1 120px; min-width: 0; }
 .campaign-war-row > .travel-field { flex: 1 1 140px; min-width: 0; }
-.campaign-war-row :is(.travel-field, .campaign-war-day, .campaign-war-strength) :is(input, select) { width: 100%; min-width: 0; }
+:is(.campaign-war-row, .campaign-war-frame) :is(.travel-field, .campaign-war-day, .campaign-war-strength) :is(input, select) { width: 100%; min-width: 0; }
 .campaign-war-unit { display: grid; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg-panel); min-width: 0; }
 .campaign-war-frames { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .campaign-war-frame { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }

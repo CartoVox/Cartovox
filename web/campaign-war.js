@@ -228,10 +228,27 @@
       node('campaign-war-delete').disabled = !draft;
     }
 
+    function sideColour(side) {
+      return side.colour || plan?.sides?.find(row => row.id === side.id)?.colour || '#888888';
+    }
+
+    /* The plan names the colour of every side the author has not painted.
+       It arrives while New war has the title focused, when the editor holds
+       its full redraw until the author leaves the field; the swatches still
+       take their colours then, so they never sit grey beside a legend that
+       is already red and blue. */
+    function syncSideColours() {
+      if (!draft) return;
+      node('campaign-war-editor')?.querySelectorAll('input[type="color"][data-side-field="colour"]').forEach(input => {
+        const side = draft.sides[Number(input.dataset.side)];
+        if (side && doc.activeElement !== input) input.value = sideColour(side);
+      });
+    }
+
     function sidesMarkup() {
       const realmRows = [['', t('No realm')], ...realms().map(row => [row.key, row.name])];
       return draft.sides.map((side, index) => {
-        const colour = side.colour || plan?.sides?.find(row => row.id === side.id)?.colour || '#888888';
+        const colour = sideColour(side);
         return `<li class="campaign-war-row">
           <input data-side-field="name" data-side="${index}" maxlength="80" value="${escapeHtml(side.name)}"
                  placeholder="${escapeHtml(t('Side {number}', {number: index + 1}))}" aria-label="${escapeHtml(t('Side {number} name', {number: index + 1}))}">
@@ -353,12 +370,13 @@
 
     function renderEditor({force = false} = {}) {
       if (!mounted || !isOpen() || playerMode()) return;
-      if (!force && typing()) { pendingRender = true; renderScrubber(); return; }
+      if (!force && typing()) { pendingRender = true; renderScrubber(); syncSideColours(); return; }
       pendingRender = false;
       renderWarPicker();
       const host = node('campaign-war-editor');
       if (!draft) {
         host.innerHTML = `<p class="side-note">${escapeHtml(t('Start a war, give it its sides, then place its units on the map on the days they stand there.'))}</p>`;
+        renderScrubber();
         drawStage();
         return;
       }
