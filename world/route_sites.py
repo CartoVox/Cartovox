@@ -385,6 +385,12 @@ def _bare(name: str) -> str:
     return name[4:] if name.lower().startswith("the ") else name
 
 
+def _within(name: str) -> str:
+    """A name inside a sentence: "deep in the Awakohatu Lava Tube", its
+    article not capitalised mid-sentence."""
+    return "the " + name[4:] if name.startswith("The ") else name
+
+
 def _sea_hazards(world_dir: str, shape: tuple) -> Dict[str, np.ndarray]:
     """Where a ship comes to grief, each as a mask of sea cells: reefs, shoal
     water, narrow straits, and storm-prone sea or gales (the weather year's
@@ -513,7 +519,7 @@ def _hoards(world_dir: str, features: Sequence[Mapping[str, Any]]) -> List[Dict[
                         continue
                 sites.append(_site("hoard", f"lair_{creature['id']}_{len(sites)}", lat, lon,
                                    f"The {_bare(creature['name'])}'s Hoard",
-                                   f"Where the {creature['name']} makes its lair"
+                                   f"Where the {_bare(creature['name'])} makes its lair"
                                    + (f" at {lair}" if place is not None else "")
                                    + ": coin, bones and whatever it took from travellers on the road."))
     for row in features:
@@ -524,7 +530,7 @@ def _hoards(world_dir: str, features: Sequence[Mapping[str, Any]]) -> List[Dict[
             continue
         sites.append(_site("hoard", f"cave_{row.get('id') or row['name']}", row["lat"], row["lon"],
                            f"The {_bare(row['name'])} Hoard",
-                           f"Deep in {row['name']}: a cache buried by someone who never came back for it."))
+                           f"Deep in {_within(row['name'])}: a cache buried by someone who never came back for it."))
     history = read_json(os.path.join(world_dir, "historical_map.json"), {}) or {}
     try:
         from .historical_maps import _lines

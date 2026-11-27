@@ -436,8 +436,10 @@ def render(world_dir: str, request: Mapping[str, Any]) -> bytes:
             scale = min(0.012, 2.4 / max(width, 1.0))
             left, top = sheet_w - MARGIN_IN - 0.15 - width * scale, sheet_h - MARGIN_IN - 0.55
             for line in strokes:
+                # Haloed like the clues: drawn bare over the hills' ink
+                # the script could not be told from the mountains.
                 sheet.plot(left + line[:, 0] * scale, top - line[:, 1] * scale, color="#2b2118",
-                           linewidth=1.3, solid_capstyle="round", zorder=20)
+                           linewidth=1.3, solid_capstyle="round", zorder=20, path_effects=halo)
     if not request["players"]:
         where = f"{abs(lat):.2f}° {'N' if lat >= 0 else 'S'}, {abs(lon):.2f}° {'E' if lon >= 0 else 'W'}"
         note = where + (f" · {buried}" if buried else "")

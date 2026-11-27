@@ -108,3 +108,10 @@ def test_sites_are_stable_between_reads(tmp_path):
     first = route_sites.route_sites(world, FEATURES, [ROAD])
     assert first == route_sites.route_sites(world, FEATURES, [ROAD])
     assert len({site["id"] for site in first}) == len(first)
+
+
+def test_a_named_place_inside_a_sentence_keeps_its_article_lower_case():
+    """A treasure map's line read "Deep in The Awakohatu Lava Tube"."""
+    assert route_sites._within("The Awakohatu Lava Tube") == "the Awakohatu Lava Tube"
+    assert route_sites._within("Tholrond Caves") == "Tholrond Caves"
+    assert route_sites._within("Thebes Grotto") == "Thebes Grotto"
