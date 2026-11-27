@@ -431,6 +431,16 @@ def test_map_aids_join_the_view_menu_so_tools_is_one_word(page):
     # the window is wide (UI audit 3.3).
     assert page.evaluate("""() => document.querySelector(
         '#map-view-menu > .map-dock-popover > .world-view-side').lastElementChild.id""") == "map-political-layers"
+    # Detail and Sharpen as I zoom stand under the aids, so the two parts
+    # are of a height at 1280 x 800 (owner, 27 Nov); Sketch a symbol shares
+    # Map symbols' row and Style packs the row Browse looks leads.
+    assert page.locator(
+        "#map-view-menu .world-view-side > .world-view-detail > #map-detail-control").count() == 1
+    assert page.locator("#map-view-menu .world-view-detail > .map-sharpen-control").count() == 1
+    assert page.locator(
+        "#map-view-menu .map-symbols-row > .map-symbols-control + .map-stamp-sketcher-open").count() == 1
+    assert page.locator(
+        '#map-view-menu [data-look-links-for="map-style-select"] > .map-style-packs-open').count() == 1
     columns = page.evaluate("""() => [...document.querySelectorAll(
         '#map-view-menu > .map-dock-popover > :is(.world-view-main, .world-view-side)')]
         .map(part => Math.round(part.getBoundingClientRect().x))""")

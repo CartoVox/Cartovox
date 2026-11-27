@@ -474,11 +474,17 @@ body.world-map-focused.world-workspace-ready #app #tab-studio .untried-tools {
 :where(body.world-workspace-ready) #tab-studio #map-view-menu > .map-dock-popover {
   max-height: min(86dvh, 760px);
 }
-:where(body.world-workspace-ready) #tab-studio #map-view-menu :is(.world-view-main, .world-view-side) {
+:where(body.world-workspace-ready) #tab-studio #map-view-menu :is(.world-view-main, .world-view-side, .world-view-detail) {
   display: grid;
   align-content: start;
   gap: var(--space-3);
   min-width: 0;
+}
+/* Detail and Sharpen as I zoom stand under the aids, ruled off from them
+   as the aids are from the drawing choices. */
+:where(body.world-workspace-ready) #tab-studio #map-view-menu .world-view-detail {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--dock-line);
 }
 /* The detail status keeps its line while empty (map-dock.css), tucked under
    Detail rather than a full gap below it (UI audit 3.3). */

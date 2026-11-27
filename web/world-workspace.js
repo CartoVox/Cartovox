@@ -635,17 +635,29 @@
           group.appendChild(row);
           if (lettering) group.appendChild(lettering);
           /* Two columns where the window is wide (world-workspace.css): how
-             the map is drawn on the left, the aids with Borders and places
-             folded at their foot on the right, so a laptop sees all of it
-             without scrolling (UI audit 3.3). One column, in that order,
-             elsewhere. The menu has no title bar: its trigger, just below,
-             already says Map appearance, as Tools' does. */
-          // Found while it is still in the page, before the moves below.
+             the map is drawn on the left; on the right the aids, then how
+             finely it is drawn (Detail and Sharpen as I zoom, beside the
+             aids' Detail preview), then Borders and places folded at the
+             foot, so at 1280 x 800 the two columns are of a height and all
+             of it shows without scrolling (UI audit 3.3; owner, 27 Nov).
+             One column, in that order, elsewhere. The menu has no title
+             bar: its trigger, just below, already says Map appearance, as
+             Tools' does. */
+          // Found while they are still in the page, before the moves below.
           const political = node('map-political-layers');
+          const detail = [
+            node('map-detail-control'), node('map-detail-status-line'),
+            viewPanel.querySelector(':scope > .map-sharpen-control'),
+          ].filter(Boolean);
           const main = element('div', 'world-view-main');
           main.append(...viewPanel.children);
           const side = element('div', 'world-view-side');
           side.appendChild(group);
+          if (detail.length) {
+            const fineness = element('div', 'world-view-detail');
+            fineness.append(...detail);
+            side.appendChild(fineness);
+          }
           if (political) side.appendChild(political);
           viewPanel.append(main, side);
         }

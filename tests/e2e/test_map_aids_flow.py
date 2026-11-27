@@ -190,7 +190,8 @@ def test_lettering_aid_is_compact_and_preserves_map_choices(atlas_page, tmp_path
 
 
 POPOVER_TOPS = """() => [...document.querySelectorAll(
-  '#map-view-menu > .map-dock-popover > * > :not(#map-detail-status-line)')]
+  '#map-view-menu > .map-dock-popover > * > :not(#map-detail-status-line),'
+  + ' #map-view-menu .world-view-detail > :not(#map-detail-status-line)')]
   .filter(el => el.getClientRects().length)
   .map(el => [el.id || el.className, Math.round(el.getBoundingClientRect().top * 2) / 2])"""
 
@@ -218,6 +219,35 @@ def test_the_detail_status_coming_and_going_moves_no_control(atlas_page):
     line = page.locator('#map-detail-status-line').bounding_box()
     detail = page.locator('#map-detail-control').bounding_box()
     assert line['y'] >= detail['y'] + detail['height'] - 0.5 and line['height'] >= 10, (line, detail)
+
+
+def test_map_appearance_fits_a_laptop_without_scrolling(atlas_page):
+    """Browse looks and Style packs share a row, Sketch a symbol stands beside
+    Map symbols, and Detail with Sharpen as I zoom sits under the aids, so at
+    1280 x 800 the two columns are of a height and nothing is below the fold
+    (owner, 27 Nov)."""
+    page = atlas_page.page
+    page.set_viewport_size({"width": 1280, "height": 800})
+    atlas_page.open_fixture_world()
+    page.locator('#map-view-menu > summary').click()
+    browse = page.locator('#map-view-menu .map-look-browse')
+    expect(browse).to_be_visible()
+    fit = page.evaluate("""() => {
+      const menu = document.querySelector('#map-view-menu > .map-dock-popover');
+      const top = selector => Math.round(document.querySelector(selector).getBoundingClientRect().top);
+      const sharpen = document.querySelector('#map-view-menu .map-sharpen-control').getBoundingClientRect();
+      const box = menu.getBoundingClientRect();
+      return { scroll: menu.scrollHeight - menu.clientHeight,
+        browse: top('#map-view-menu .map-look-browse'), packs: top('#map-view-menu .map-style-packs-open'),
+        sketch: top('#map-view-menu .map-stamp-sketcher-open'), symbols: top('#map-view-menu .map-symbols-control'),
+        sharpenInside: sharpen.bottom <= box.bottom && sharpen.top >= box.top,
+        detailSide: Boolean(document.querySelector('#map-view-menu .world-view-side #map-detail-control')),
+        parts: [...menu.children].map(part => Math.round(part.getBoundingClientRect().height)) };
+    }""")
+    assert fit["scroll"] <= 1 and fit["sharpenInside"] and fit["detailSide"], fit
+    assert abs(fit["browse"] - fit["packs"]) <= 2 and abs(fit["sketch"] - fit["symbols"]) <= 8, fit
+    assert abs(fit["parts"][0] - fit["parts"][1]) <= 120, fit
+    page.keyboard.press('Escape')
 
 
 def test_the_time_strip_is_not_covered_by_the_dock_or_the_readings(atlas_page):
