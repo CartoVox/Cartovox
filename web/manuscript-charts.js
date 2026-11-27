@@ -33,10 +33,16 @@
     return step * power;
   }
 
-  function ticks(max, count = 4) {
+  /* Gridlines from 0 to a round top. Counts of whole things (sentences,
+     scenes) step in whole numbers: a top of 5 read 1.25, 2.5, 3.75. */
+  function ticks(max, count = 4, whole = false) {
     const top = nice(max);
+    let step = top / count;
+    if (whole && !Number.isInteger(step)) {
+      step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find(size => top % size === 0 && top / size <= count + 1) || 1;
+    }
     const rows = [];
-    for (let i = 0; i <= count; i += 1) rows.push(top * i / count);
+    for (let value = 0; value <= top + 1e-9; value += step) rows.push(value);
     return { top, rows };
   }
 
@@ -58,7 +64,8 @@
     const plotW = width - pad.left - pad.right;
     const plotH = height - pad.top - pad.bottom;
     const max = Math.max(0, ...rows.map(row => Number(row[valueKey]) || 0));
-    const { top, rows: gridRows } = ticks(max);
+    const whole = format === 'number' && rows.every(row => Number.isInteger(Number(row[valueKey]) || 0));
+    const { top, rows: gridRows } = ticks(max, 4, whole);
     const slot = rows.length ? plotW / rows.length : plotW;
     const barW = Math.max(6, Math.min(48, slot * 0.6));
     const parts = [];
