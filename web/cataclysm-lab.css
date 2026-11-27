@@ -5,10 +5,6 @@
    pictures the server draws, so nothing here restates a map colour. */
 @layer workspaces {
 
-#app #btn-cataclysm-lab {
-  --icn: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'><path d='M3 20h18l-6-9h-6z' vector-effect='non-scaling-stroke'/><path d='M10 11c0-3-2-4-1-7M14 11c0-2 2-3 1-6M12 9V3' vector-effect='non-scaling-stroke'/></svg>");
-}
-
 @media (min-width: 900px) {
   :where(body.world-workspace-ready) #tab-studio #map-viewport > #cataclysm-lab-panel {
     width: min(26rem, calc(100% - var(--world-workspace-inset) * 2));

@@ -11308,6 +11308,7 @@ details > summary .side-note { margin-left: auto; color: var(--ink-3); font-size
 #btn-climate-adjust { --icn: var(--icn-thermo); }
 #btn-climate-lab { --icn: var(--icn-lab); }
 #btn-weather-year { --icn: var(--icn-weather); }
+#btn-cataclysm-lab { --icn: var(--icn-cataclysm); }
 #btn-day-night { --icn: var(--icn-daynight); }
 #btn-director-audit { --icn: var(--icn-tectonics); }
 #btn-erosion-lab { --icn: var(--icn-erosion); }
