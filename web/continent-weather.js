@@ -363,6 +363,14 @@
       const text = parts.join(' ');
       if (line.textContent !== text) line.textContent = text;
       line.hidden = !text;
+      // Above the zoom corner, whatever its height: a fixed 32px put the
+      // date across Fit and Fullscreen. The locator then stands above this.
+      const corner = doc.getElementById('map-dock-corner');
+      const stage = line.parentElement;
+      if (text && corner?.offsetParent && stage) {
+        const gap = stage.getBoundingClientRect().bottom - corner.getBoundingClientRect().top;
+        line.style.bottom = `${Math.max(8, Math.round(gap + 8))}px`;
+      }
     }
 
     // -- the weather year's day at a point --------------------------------

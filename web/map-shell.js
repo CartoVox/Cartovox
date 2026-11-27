@@ -69,6 +69,11 @@
       if (!route || typeof shown[route.verb] !== 'function') return;
       event.preventDefault();
       event.stopImmediatePropagation();
+      // A tool chosen from the dock's Tools menu closes the menu, as it does
+      // on the World map; the dock never hears this click, so on a closer
+      // map Render Studio and Measure opened under a menu left standing.
+      const menu = route.control.closest?.('.map-dock-tool-list')?.closest?.('details[open]');
+      if (menu) menu.open = false;
       shown[route.verb](route.control);
     }
 
