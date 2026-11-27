@@ -496,9 +496,25 @@ html.embedded-page .scene-page main { box-shadow: none; }
   /* Two ways in under the canvases, each its picture beside its words. */
   .scene-starter { display: grid; grid-template-columns: minmax(160px, .9fr) minmax(0, 1fr); }
   .scene-starter > .scene-starter-picture { height: 100%; aspect-ratio: auto; object-fit: cover; border-bottom: 0; border-inline-end: 1px solid var(--rule); }
+  /* Two to a row, a third takes the whole row rather than half of it. */
+  .scene-starter:last-child:nth-child(odd) { grid-column: 1 / -1; grid-template-columns: minmax(160px, .45fr) minmax(0, 1fr); }
   .scene-page main { padding: calc(var(--space-5) + var(--space-2)) calc(2 * var(--space-4)); }
   .scene-page .studio-head h1 { font-size: var(--heading-page); letter-spacing: -.01em; }
   html.embedded-page #scene-filter-back { display: none; }
+}
+}
+
+/* Three ways in on one row once there is room: two columns left Ship or
+   dungeon alone beside an empty half (UI follow-up 3.5). Each stands its
+   picture over its words. */
+@media (min-width: 1100px) {
+@layer workspaces {
+  .scene-starters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .scene-starter, .scene-starter:last-child:nth-child(odd) { display: flex; flex-direction: column; grid-column: auto; }
+  .scene-starter > .scene-starter-picture {
+    height: auto; aspect-ratio: 420 / 180;
+    border-inline-end: 0; border-bottom: 1px solid var(--rule);
+  }
 }
 }
 
