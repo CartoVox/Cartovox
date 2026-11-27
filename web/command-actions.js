@@ -68,7 +68,7 @@
   }
 
   function actionCommands(context) {
-    const { doc, go, after, click, advanced, revealBrief, showCheat, showMessages } = context;
+    const { doc, win, go, after, click, advanced, revealBrief, showCheat, showMessages } = context;
     const settingsTab = name => () => {
       click('app-settings-launcher');
       after(() => {
