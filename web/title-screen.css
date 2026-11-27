@@ -741,6 +741,17 @@
 .title-welcome-tools legend { float: left; margin-right: var(--space-1); padding: 0; color: var(--ink-2); }
 .title-welcome-tools label { display: inline-flex; align-items: center; gap: var(--space-1); cursor: pointer; }
 .title-welcome-tools input { margin: 0; accent-color: var(--accent); }
+/* The workspace focus, asked on the line under it. */
+.title-welcome-focus { gap: var(--space-2); cursor: pointer; }
+.title-welcome-focus select {
+  max-width: 100%;
+  padding: 0 var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-panel);
+  color: var(--ink);
+  font: inherit;
+}
 /* The example's own plate, as its door: only where there is room for it. */
 .title-welcome-plate { display: none; }
 @media (min-width: 1521px) {

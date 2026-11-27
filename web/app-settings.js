@@ -61,6 +61,10 @@
      it changes nothing about how a world is simulated or saved, and every
      hidden thing is one click from being back. */
   const SURFACES = Object.freeze(['everything', 'essentials']);
+  /* What to put first (workspace-focus.js): the tools, exports, sections
+     and guides of one kind of work lead, the rest wait one click away.
+     Orthogonal to Tools shown: it orders and never hides. */
+  const FOCI = Object.freeze(['everything', 'novelist', 'gm', 'cartographer', 'worldbuilder']);
 
   /* Browser chrome follows the selected built-in palette. */
   const THEME_COLORS = Object.freeze({
@@ -91,6 +95,7 @@
       startup: 'library',
       rememberWorkspaceTabs: true,
       surface: 'everything',
+      focus: 'everything',
       // The title screen at launch, and its menu's sounds (off until asked for).
       titleScreen: true,
       titleSounds: false,
@@ -111,6 +116,7 @@
     'workspace.startup': STARTUPS,
     'workspace.rememberWorkspaceTabs': Object.freeze([true, false]),
     'workspace.surface': SURFACES,
+    'workspace.focus': FOCI,
     'workspace.titleScreen': Object.freeze([true, false]),
     'workspace.titleSounds': Object.freeze([false, true]),
     'workspace.sounds': Object.freeze([true, false]),
@@ -718,7 +724,7 @@
           appearance: { appearance: ['theme', 'density', 'units', 'language'] },
           accessibility: { appearance: ['textScale', 'motion'] },
           workspace: { workspace: ['startup', 'rememberWorkspaceTabs',
-                                   'surface', 'titleScreen', 'titleSounds', 'sounds'] },
+                                   'surface', 'focus', 'titleScreen', 'titleSounds', 'sounds'] },
         };
         const owned = OWNS[name];
         if (!owned) return controller.get();
@@ -1436,6 +1442,7 @@
       set('startup', prefs.workspace.startup);
       set('remember-tabs', prefs.workspace.rememberWorkspaceTabs ? 'on' : 'off');
       set('surface', prefs.workspace.surface);
+      set('workspace-focus', prefs.workspace.focus);
       set('title-screen', prefs.workspace.titleScreen ? 'on' : 'off');
       set('title-sounds', prefs.workspace.titleSounds ? 'on' : 'off');
       set('sounds', prefs.workspace.sounds ? 'on' : 'off');
@@ -1871,6 +1878,7 @@
         explanations: () => ({ appearance: { explanations: input.value } }),
         'startup': () => ({ workspace: { startup: input.value } }),
         'surface': () => ({ workspace: { surface: input.value } }),
+        'workspace-focus': () => ({ workspace: { focus: input.value } }),
         'remember-tabs': () => ({
           workspace: { rememberWorkspaceTabs: input.value === 'on' } }),
         'title-screen': () => ({ workspace: { titleScreen: input.value === 'on' } }),
@@ -1965,6 +1973,7 @@
     UNIT_SYSTEMS,
     STARTUPS,
     SURFACES,
+    FOCI,
     THEME_COLORS,
     DEFAULTS,
     FIELDS,

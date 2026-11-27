@@ -610,6 +610,18 @@
                  name="tour-tools-shown" value="everything"> Everything</label>
           <small data-i18n="You can change this later in App settings.">You can change this later in App settings.</small>
         </fieldset>
+        <!-- Asked beside it, once: what to put first (workspace-focus.js).
+             Leaving it is Everything, CartoVox as it always was. -->
+        <label id="tour-focus-row" class="title-welcome-tools title-welcome-focus hidden">
+          <span data-i18n="Put first">Put first</span>
+          <select id="tour-focus" name="tour-focus">
+            <option value="everything" data-i18n="Everything">Everything</option>
+            <option value="novelist" data-i18n="Writing a book">Writing a book</option>
+            <option value="gm" data-i18n="Running games">Running games</option>
+            <option value="cartographer" data-i18n="Making maps">Making maps</option>
+            <option value="worldbuilder" data-i18n="Worldbuilding">Worldbuilding</option>
+          </select>
+        </label>
       </div>
       <!-- On a wide screen: the example world's own illustrated plate of the
            same continent, as the door to it. -->
@@ -12624,6 +12636,7 @@
   <script src="interaction-state.js" defer></script>
   <script src="guide-placement.js" defer></script>
   <script src="surface-depth.js" defer></script>
+  <script src="workspace-focus.js" defer></script>
   <script src="voxel-geometry.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="terrain-geometry.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="terrain-materials.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

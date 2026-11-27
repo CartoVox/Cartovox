@@ -737,19 +737,29 @@
       // and tools (command-features.js weigh).
       const weigh = features()?.weigh || ((_query, _group, value) => value);
       let untriedShown = 0;
+      /* The workspace focus (workspace-focus.js) lifts its own sections,
+         tools, exports and maps a little among typed answers, and offers
+         five of them, after the recent ones, in an empty palette. */
+      const focus = globalThis.AtlasWorkspaceFocus?.instance || null;
+      const favoured = cmd => Boolean(focus?.favours?.(cmd.id));
+      let focusShown = 0;
+      const focusOffers = new Set();
       // A place the world's search found is listed once, as it found it.
       const answered = typed ? foundCommands().map(said) : [];
       const shadowed = new Set(answered.filter(cmd => cmd.gazetteerId).map(cmd => `place:${cmd.gazetteerId}`));
       const pool = shadowed.size ? all.filter(cmd => !shadowed.has(cmd.id)) : all;
       const scored = [...pool, ...answered].map(cmd => {
         let value = typed ? weigh(query, cmd.group, cmd.found ?? rank(query, cmd)) : 0;
+        if (typed && value > 0 && favoured(cmd)) value *= 1.15;
         if (!typed) {
           const idx = recent.indexOf(cmd.id);
+          const lifted = idx < 0 && focusShown < 5 && (hasWorld || !cmd.needsWorld) && favoured(cmd);
+          if (lifted) { focusShown += 1; focusOffers.add(cmd.id); }
           // Three tools not yet tried lead an empty palette after the recent
           // ones: the ask bar is where the map's old "Discover" line went.
-          const offer = cmd.group === 'Not tried yet' && untriedShown < 3;
+          const offer = !lifted && cmd.group === 'Not tried yet' && untriedShown < 3;
           if (offer) untriedShown += 1;
-          value = idx >= 0 ? 200 - idx : offer ? 100 - untriedShown
+          value = idx >= 0 ? 200 - idx : lifted ? 150 - focusShown : offer ? 100 - untriedShown
             : (cmd.group === 'Go to' ? 5 : cmd.group === 'Action' ? 4 : cmd.group === 'Open world' ? 3 : 0.5);
         }
         if (cmd.needsWorld && !hasWorld) value *= 0.35;
@@ -759,7 +769,8 @@
       const kept = scored.slice(0, typed ? 60 : 18);
       // One heading per group: groups appear in order of their best match,
       // and each keeps its own matches together under it.
-      const groupOf = row => (!typed && recent.includes(row.cmd.id) ? 'Recent' : row.cmd.group);
+      const groupOf = row => (!typed && recent.includes(row.cmd.id) ? 'Recent'
+        : focusOffers.has(row.cmd.id) ? 'For your focus' : row.cmd.group);
       const order = [];
       for (const row of kept) {
         if (!order.includes(groupOf(row))) order.push(groupOf(row));

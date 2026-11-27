@@ -318,6 +318,10 @@ body {
   .context-nav-row .tab-btn.active::after { display: none; }
   .context-nav-row .tab-btn .icon { width: 15px; height: 15px; }
   .context-nav-row .tab-btn.active .icon { color: var(--accent); opacity: 1; }
+  /* A workspace focus (workspace-focus.js) leads each strip with its own
+     sections and gives them a little more ink than the rest. */
+  #app[data-focus] .context-nav-row .tab-btn[data-focus-lead]:not(.active) { color: var(--ink-2); }
+  #app[data-focus] .context-nav-row .tab-btn[data-focus-lead]:not(.active) .icon { color: var(--accent); }
 }
 
 }

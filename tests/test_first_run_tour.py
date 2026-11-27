@@ -365,6 +365,35 @@ def test_the_welcome_offers_tools_shown_once_and_it_is_a_choice_not_a_step():
                       "again": False, "offered": "true"}
 
 
+FOCUS_EXTRA = TOOLS_SHOWN_EXTRA.replace(
+    "chooseToolsShown: value => chosen.push(value) });",
+    """chooseToolsShown: value => chosen.push(value),
+          focus: () => 'everything', chooseFocus: value => focused.push(value) });""").replace(
+    "const chosen = [];", """const chosen = [];
+        const focused = [];
+        nodes['tour-focus-row'] = node('tour-focus-row');
+        nodes['tour-focus'] = node('tour-focus');""")
+
+
+def test_the_welcome_asks_what_to_put_first_under_the_same_once_only_offer():
+    """Owner idea #15: the workspace focus is asked beside Tools shown,
+    starts on Everything, and is the preference itself when answered."""
+    result = _run("""
+      offering.init();
+      offering.offer('1.0.2');
+      const row = nodes['tour-focus-row'];
+      const shown = !row.classList.contains('hidden');
+      const start = nodes['tour-focus'].value;
+      nodes['title-welcome'].fire('change', { target: { name: 'tour-focus', value: 'gm' } });
+      offering.setOpen(false);
+      offering.offer('1.0.3');
+      process.stdout.write(JSON.stringify({ shown, start, focused, chosen,
+        again: !row.classList.contains('hidden') }));
+    """, extra=FOCUS_EXTRA)
+    assert result == {"shown": True, "start": "everything", "focused": ["gm"], "chosen": [],
+                      "again": False}
+
+
 def test_a_welcome_without_the_preferences_store_never_offers_it():
     result = _run("""
       nodes['tour-tools-shown'] = node('tour-tools-shown');

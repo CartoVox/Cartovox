@@ -197,6 +197,10 @@
          writes it through these. Without them the offer is never made. */
       const toolsShown = context.toolsShown || null;
       const chooseToolsShown = context.chooseToolsShown || null;
+      /* The workspace focus is asked beside it, under the same once-only
+         offer, and is the preferences record's too. */
+      const focusShown = context.focus || null;
+      const chooseFocus = context.chooseFocus || null;
       const request = context.fetch
         || (typeof win.fetch === 'function' ? url => win.fetch(url) : null);
 
@@ -362,12 +366,22 @@
         if (!box) return;
         const showing = open && offering;
         box.classList.toggle('hidden', !showing);
-        if (!showing) return;
+        if (!showing) { renderFocus(); return; }
         markOffered();
         const current = typeof toolsShown === 'function' ? toolsShown() : 'everything';
         for (const input of box.querySelectorAll?.('input[name="tour-tools-shown"]') || []) {
           input.checked = input.value === current;
         }
+        renderFocus();
+      }
+
+      function renderFocus() {
+        const row = node('tour-focus-row');
+        const select = node('tour-focus');
+        if (!row || !select) return;
+        const showing = open && offering && typeof chooseFocus === 'function';
+        row.classList.toggle('hidden', !showing);
+        if (showing) select.value = typeof focusShown === 'function' ? focusShown() : 'everything';
       }
 
       function hasOffered() {
@@ -500,6 +514,7 @@
         card.addEventListener('keydown', () => { touched = true; });
         card.addEventListener('change', event => {
           const input = event.target;
+          if (input?.name === 'tour-focus') { chooseFocus?.(input.value); return; }
           if (input?.name !== 'tour-tools-shown' || !input.checked) return;
           chooseToolsShown?.(input.value);
         });

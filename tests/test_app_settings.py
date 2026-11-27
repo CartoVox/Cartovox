@@ -508,7 +508,7 @@ class PreferenceSchemaTests(unittest.TestCase):
                            "textScale": 1.25, "motion": "reduced",
                            "units": "imperial", "explanations": "always"},
             "workspace": {"startup": "create", "rememberWorkspaceTabs": False,
-                          "surface": "essentials", "titleScreen": False,
+                          "surface": "essentials", "focus": "gm", "titleScreen": False,
                           "titleSounds": True, "sounds": False},
         }
         result = _run_settings(f"""

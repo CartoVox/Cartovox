@@ -39,7 +39,22 @@
     ['Motion', 'appearance', 'motion', 'reduced', 'Reduced'],
     ['Tools shown', 'workspace', 'surface', 'essentials', 'Essentials'],
     ['Tools shown', 'workspace', 'surface', 'everything', 'Everything'],
+    ['Workspace focus', 'workspace', 'focus', 'everything', 'Everything'],
+    ['Workspace focus', 'workspace', 'focus', 'novelist', 'Novelist'],
+    ['Workspace focus', 'workspace', 'focus', 'gm', 'Game master'],
+    ['Workspace focus', 'workspace', 'focus', 'cartographer', 'Cartographer'],
+    ['Workspace focus', 'workspace', 'focus', 'worldbuilder', 'Worldbuilder'],
   ]);
+
+  /* What else a focus answers to in the palette: "writer" finds Novelist,
+     "dm" Game master. */
+  const FOCUS_WORDS = Object.freeze({
+    everything: 'all tools no focus role',
+    novelist: 'writer author book novel role mode',
+    gm: 'dm dungeon master gamemaster tabletop ttrpg campaign role mode',
+    cartographer: 'map maker mapmaker artist role mode',
+    worldbuilder: 'world builder hobbyist planet simulation role mode',
+  });
 
   function actionCommands(context) {
     const { doc, go, after, click, advanced, revealBrief, showCheat, showMessages } = context;
@@ -235,7 +250,7 @@
       return {
         id: `pref:${section}.${field}=${value}`, group: 'Settings', label,
         hint: current ? uiText('In use') : uiText('App settings'),
-        keywords: `${legend} ${option} preference app settings`,
+        keywords: `${legend} ${option} preference app settings ${field === 'focus' ? FOCUS_WORDS[value] : ''}`,
         run: () => {
           if (current) return;
           settings.set({ [section]: { [field]: value } });

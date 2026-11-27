@@ -159,6 +159,8 @@
              setting, the same one Layout and App settings carry. */
           toolsShown: () => window.atlasAppSettings?.get?.()?.workspace?.surface || 'everything',
           chooseToolsShown: surface => window.atlasAppSettings?.set?.({ workspace: { surface } }),
+          focus: () => window.atlasAppSettings?.get?.()?.workspace?.focus || 'everything',
+          chooseFocus: focus => window.atlasAppSettings?.set?.({ workspace: { focus } }),
         });
       }
 
