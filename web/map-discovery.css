@@ -330,9 +330,11 @@ body.cmdk-open #app .context-nav-slot > .ask-bar { border-color: var(--accent-li
 }
 }
 
+@layer overrides {
 /* Where the section bar's right end does not fit beside the tabs
    (atlas-command.js fitSlot), the focus switch steps out first, then the
    ask bar keeps its icon and key; its accessible name stays whole. */
 #app .context-nav-slot.is-tight > .focus-switch { display: none; }
 #app .context-nav-slot.is-tighter > .ask-bar { width: auto; }
 #app .context-nav-slot.is-tighter .ask-bar-text { display: none; }
+}

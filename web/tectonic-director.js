@@ -1446,7 +1446,7 @@
         });
 
         const note = doc.getElementById?.('director-note');
-        if (note) note.textContent = t(catalog.note);
+        if (note) note.textContent = catalog.note ? t(catalog.note) : '';
         updateStages();
         count();
         renderMap();

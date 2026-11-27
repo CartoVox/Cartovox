@@ -75,7 +75,7 @@ SECTIONS: Tuple[Dict[str, Any], ...] = (
      "default": True,
      "note": "The simulation's own warnings about that spot."},
     {"id": "checklist", "label": "Checklist answers", "default": True,
-     "note": "Whatever the tester filled in."},
+     "note": "The answers you entered in the checklist."},
     {"id": "names", "label": "Generated place names", "default": False,
      "sensitive": True,
      "note": "Realm and settlement names are part of your world's writing. "
