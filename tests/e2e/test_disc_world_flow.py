@@ -209,6 +209,11 @@ def _journey(atlas_page, monkeypatch):
     assert page.evaluate("() => AtlasContinentMaps.instance.isOpen()")
     choose_view(page, "natural_colour")
     _stage_ready(page, "natural_colour")
+    # Under a loaded machine the open can outlast its notice delay, and a
+    # held "Still opening …" notice would sit over the stage in the picture.
+    page.wait_for_function("""() => ![...document.querySelectorAll('#interaction-notices > *')]
+      .some(note => note.checkVisibility() && /Still opening/.test(note.textContent))""",
+                           timeout=60_000)
     _shot(page, "03-disc-natural")
     compare_feature(atlas_page, "world-disc-natural", locator=page.locator("#continent-stage"))
 
