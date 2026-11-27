@@ -3940,7 +3940,7 @@ g.plate-mark * { vector-effect: none; }
 /* A one-word compound ("Planetenberater") is wider than a narrow panel's
    title column once its controls take their room: it breaks where the
    language's own hyphenation allows (the catalogue sets lang on it). */
-:is(.explorer-panel-head, .cell-inspector-head) :is(.eyebrow, strong) { hyphens: auto; }
+:root:not([lang="en"]) :is(.explorer-panel-head, .cell-inspector-head) :is(.eyebrow, strong) { hyphens: auto; }
 :is(.explorer-panel-head, .cell-inspector-head) .eyebrow { overflow-wrap: anywhere; }
 .lore-overlay-panel, .lore-feature-card, .region-explorer, .place-canon-drawer {
   position: absolute;
