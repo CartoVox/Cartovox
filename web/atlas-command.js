@@ -328,11 +328,20 @@
        are a select's options: a label wrapping its select read as "Paint
        tool BrushEraserScatter stamps". Nor is a dock button's narrow-screen
        short name ("Map appearanceAppearance"). */
+    const NOT_CAPTION = '.hint-mark, .ui-tip, select, datalist, textarea, .world-dock-label-short';
+    /* Read from the control itself, not a copy: a deep copy of a section
+       holding pictures fetched them, and the first ⌘K fetched seven of
+       Create's "What to make" pictures from its keywords' copy. */
     function plainCaption(node) {
-      const copy = node.cloneNode(true);
-      copy.querySelectorAll?.('.hint-mark, .ui-tip, select, datalist, textarea, .world-dock-label-short')
-        .forEach(mark => mark.remove());
-      return String(copy.textContent || '').replace(/\s+/g, ' ').trim();
+      const parts = [];
+      const read = parent => {
+        for (const child of parent?.childNodes || []) {
+          if (child.nodeType === 3) parts.push(child.nodeValue);
+          else if (child.nodeType === 1 && !child.matches?.(NOT_CAPTION)) read(child);
+        }
+      };
+      read(node);
+      return parts.join('').replace(/\s+/g, ' ').trim();
     }
 
     const aliasesOf = key => features()?.aliases(key) || [];
