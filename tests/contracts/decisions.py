@@ -586,8 +586,8 @@ RENAMED: dict[str, tuple[str, str]] = {
         "id:manuscript-trash-open",
         "V7 consolidates the sidebar shortcut and visible Trash tab into one control with its count."),
     "label:a:Scenes and encounter maps": (
-        "label:a:Scene maps and settlements",
-        "The same Scene Studio links distinguish visual maps from Manuscript chapter scenes; destinations and saved scene formats are unchanged.",
+        "label:a:Scene Studio",
+        "The same Scene Studio links distinguish visual maps from Manuscript chapter scenes (first as Scene maps and settlements, then Scene Studio after UI audit 4.2); destinations and saved scene formats are unchanged.",
     ),
     "label:summary:Event views · timeline, Gantt & calendar": (
         "label:summary:Event views · timeline, Gantt, calendar & lifelines",
