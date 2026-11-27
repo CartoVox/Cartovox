@@ -287,7 +287,7 @@ PEOPLE_READS = frozenset({
     # and the features' names at every zoom.
     "lore-map", "map-names",
     # The gazetteer's dossiers and hover cards, the Compendium's lore.
-    "gazetteer", "gazetteer/entry", "gazetteer/cards", "lore-detail", "settlement-catalog",
+    "gazetteer", "gazetteer/entry", "gazetteer/cards", "omni-search", "lore-detail", "settlement-catalog",
     "arms", "flags", "coinage", "relations-graph",
     # The Naming studio and the Lexicon's tools.
     "names/by-meaning", "name-forge", "name-forge/file", "tongues/figure", "tongues/say",

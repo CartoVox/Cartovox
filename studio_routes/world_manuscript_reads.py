@@ -112,6 +112,33 @@ def get_gazetteer(_world_id: str, world_dir: str, query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
+def get_omni_search(_world_id: str, world_dir: str, query: Query,
+                    _params: Mapping[str, str]) -> JsonResponse:
+    """The command palette's search of everything the open world holds:
+    places, the Underworld, its cities' streets and shops, characters, lore,
+    the Chronicle, the manuscript, saved views and story canvases
+    (world/omni_search.py), ranked, grouped and capped, with a snippet each."""
+    import time
+    from world.manifest import shared_reads
+    from world.omni_search import search, shards
+
+    started = time.perf_counter()
+    try:
+        groups = [part for part in str(query_value(query, "groups", "") or "").split(",") if part]
+        with shared_reads():
+            if query_value(query, "warm", "") == "1":
+                # The palette asks this as it opens, so the first word typed
+                # does not wait for the world's search to be read.
+                shards(world_dir)
+            answer = search(world_dir, query_value(query, "q", ""),
+                            limit=query_value(query, "limit", "40") or "40",
+                            per_group=query_value(query, "per_group", "6") or "6", groups=groups)
+        answer["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 2)
+        return JsonResponse(answer)
+    except (OSError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 @document_snapshot_read
 def get_gazetteer_entry(_world_id: str, world_dir: str, query: Query,
                         _params: Mapping[str, str]) -> JsonResponse:

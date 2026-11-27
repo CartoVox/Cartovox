@@ -104,6 +104,7 @@ from studio_routes.world_climate_reads import (
 )
 from studio_routes.world_manuscript_reads import (
     get_gazetteer,
+    get_omni_search,
     get_gazetteer_cards,
     get_gazetteer_entry,
     get_tongue_figure,
@@ -697,6 +698,8 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/gazetteer/cards", "gazetteer/cards",
                  get_gazetteer_cards),
     _world_route("/api/worlds/{world_id}/gazetteer", "gazetteer", get_gazetteer),
+    # The command palette's search of the whole open world (world/omni_search.py).
+    _world_route("/api/worlds/{world_id}/omni-search", "omni-search", get_omni_search),
     # A tongue's script sheet and the tree of tongues (world/tongue_script.py).
     _world_route("/api/worlds/{world_id}/tongues/figure", "tongues/figure", get_tongue_figure),
     # An English line said in a tongue, and written in its script.
