@@ -354,3 +354,22 @@ def test_layout_is_a_section_of_app_settings_not_a_panel_of_its_own():
     settings = (WEB / "app-settings.html").read_text(encoding="utf-8")
     assert 'id="settings-layout-host"' in settings
 
+
+
+def test_no_dialog_is_written_inside_another():
+    """A dialog left open in the markup swallows every dialog after it.
+
+    The token composer went in before the linked-world dossier's closing
+    tag, so Find places, Saved views, Project review and the composer sat
+    inside a dialog that is never shown: their buttons opened nothing.
+    """
+    nested = []
+    for node in Tree(INDEX).root.walk():
+        if node.tag != "dialog":
+            continue
+        up = node.parent
+        while up is not None and up.tag != "dialog":
+            up = up.parent
+        if up is not None:
+            nested.append(f"{node.attrs.get('id')} inside {up.attrs.get('id')}")
+    assert nested == []
