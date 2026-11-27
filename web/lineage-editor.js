@@ -53,13 +53,13 @@
           </div>
           <figure class="lineage-preview">
             <figcaption><span data-i18n="Origins &amp; branches">Origins &amp; branches</span><span id="le-tree-count" class="side-note"></span></figcaption>
-            <div id="le-tree-diagram" class="lineage-diagram" role="region" tabindex="0" aria-label="Scrollable hierarchy diagram" data-i18n-attrs="aria-label"></div>
             <div class="lineage-view-tools" role="group" aria-label="Tree view" data-i18n-attrs="aria-label">
               <span class="side-note" data-i18n="Select a branch to edit it.">Select a branch to edit it.</span>
               <button type="button" class="btn btn-ghost btn-sm" data-tree-zoom="out" aria-label="Zoom out of tree" data-i18n-attrs="aria-label">−</button>
               <button type="button" class="btn btn-ghost btn-sm" data-tree-zoom="in" aria-label="Zoom into tree" data-i18n-attrs="aria-label">+</button>
               <button type="button" class="btn btn-ghost btn-sm" data-tree-zoom="fit" data-i18n="Fit tree">Fit tree</button>
             </div>
+            <div id="le-tree-diagram" class="lineage-diagram" role="region" tabindex="0" aria-label="Scrollable hierarchy diagram" data-i18n-attrs="aria-label"></div>
           </figure>
           <section class="lineage-inspector" aria-labelledby="le-tree-heading">
             <header class="lineage-inspector-head"><h4 id="le-tree-heading" data-i18n="Edit branch">Edit branch</h4><button type="button" id="le-tree-new" class="btn btn-ghost btn-sm" data-i18n="Add branch">Add branch</button></header>
