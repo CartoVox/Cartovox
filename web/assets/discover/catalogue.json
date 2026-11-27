@@ -5064,83 +5064,25 @@
  ],
  "entries": [
   {
-   "kind": "city",
-   "id": "willow-ford",
-   "name": "Willow Ford",
-   "pitch": "River crossing",
-   "recipe": {
-    "seed": 318,
-    "population": 1800,
-    "water": "river",
-    "farming": "forest"
-   },
-   "picture": "assets/discover/willow-ford/map.webp",
-   "measured_seconds": 0.6
-  },
-  {
-   "kind": "dungeon",
-   "id": "the-watchtower",
-   "name": "The Watchtower",
-   "pitch": "Tower",
-   "recipe": {
-    "kind": "tower",
-    "variant": 3,
-    "seed": 318
-   },
-   "picture": "assets/discover/the-watchtower/map.webp",
-   "measured_seconds": 0.6
-  },
-  {
-   "kind": "ship",
-   "id": "the-grey-kestrel",
-   "name": "The Grey Kestrel",
-   "pitch": "Caravel",
-   "recipe": {
-    "kind": "caravel",
-    "variant": 4,
-    "seed": 241
-   },
-   "picture": "assets/discover/the-grey-kestrel/map.webp",
-   "measured_seconds": 0.2
-  },
-  {
-   "kind": "flat",
-   "id": "the-lantern-sea",
-   "name": "The Lantern Sea",
-   "pitch": "A sea without a horizon.",
-   "recipe": {
-    "name": "The Lantern Sea",
-    "detail": "sketch",
-    "seed": 174218,
-    "settings": {
-     "flat_outline": "rectangle",
-     "flat_width_km": 6000,
-     "flat_height_km": 3600
-    }
-   },
-   "picture": "assets/discover/the-lantern-sea/map.webp",
-   "previews": {
-    "map": "the-lantern-sea/map.webp",
-    "plate": "the-lantern-sea/plate.webp",
-    "globe": "the-lantern-sea/globe.webp",
-    "card": "the-lantern-sea/card.webp"
-   },
-   "measured_bytes": 35763726,
-   "measured_seconds": 7.3
-  },
-  {
    "kind": "region",
    "id": "the-salt-marches",
    "name": "The Salt Marches",
-   "pitch": "Coast and hills",
+   "pitch": "A mild, wooded coast of low hills, ponds and small lakes.",
+   "special": "A hundred and eighty kilometres of temperate shore. Low wooded hills, dotted with ponds and little lakes, run down to a ragged coast: good country for border towns, and easy to fight over.",
    "recipe": {
     "seed": 3142,
     "width": 180,
     "height": 120,
     "unit": "km",
     "level": "standard",
-    "lat": 44,
-    "lon": -12
+    "choices": {
+     "climate": "temperate",
+     "wetness": "moderate",
+     "terrain": "hills",
+     "coast": "coastal"
+    },
+    "lat": -36.7618,
+    "lon": -55.7746
    },
    "picture": "assets/discover/the-salt-marches/map.webp",
    "previews": {
@@ -5149,14 +5091,174 @@
     "globe": "the-salt-marches/globe.webp",
     "card": "the-salt-marches/card.webp"
    },
-   "measured_bytes": 170675512,
-   "measured_seconds": 28.4
+   "measured_bytes": 178624631,
+   "measured_seconds": 50.5
+  },
+  {
+   "kind": "region",
+   "id": "the-fjordmark",
+   "name": "The Fjordmark",
+   "pitch": "Ice-bound mountains plunging into a cold sea.",
+   "special": "Peaks of three and four thousand metres rise from the shore under ice and snow, and the coast breaks into inlets and islands. Life clings to the few sheltered valleys by the water.",
+   "recipe": {
+    "seed": 52817,
+    "width": 300,
+    "height": 300,
+    "unit": "km",
+    "level": "standard",
+    "choices": {
+     "climate": "cold",
+     "terrain": "mountains",
+     "coast": "coastal",
+     "water": "fjords",
+     "polity": "kingdom"
+    },
+    "lat": -48.9483,
+    "lon": -78.0258
+   },
+   "picture": "assets/discover/the-fjordmark/map.webp",
+   "previews": {
+    "map": "the-fjordmark/map.webp",
+    "plate": "the-fjordmark/plate.webp",
+    "globe": "the-fjordmark/globe.webp",
+    "card": "the-fjordmark/card.webp"
+   },
+   "measured_seconds": 54.0,
+   "measured_bytes": 199883016
+  },
+  {
+   "kind": "region",
+   "id": "the-reedmouth",
+   "name": "The Reedmouth",
+   "pitch": "A hot, flat, rain-soaked coast where the forest meets a shallow sea.",
+   "special": "Barely a hill in two hundred kilometres. Rivers wander across a warm, wet plain, a dark belt of swamp forest lines the shore and the sea beyond is shallow and calm. Free cities hold what dry ground there is.",
+   "recipe": {
+    "seed": 71933,
+    "width": 200,
+    "height": 200,
+    "unit": "km",
+    "level": "standard",
+    "choices": {
+     "climate": "warm",
+     "wetness": "wet",
+     "terrain": "flat",
+     "coast": "coastal",
+     "water": "delta",
+     "polity": "free_cities"
+    },
+    "lat": 17.0618,
+    "lon": 151.8584
+   },
+   "picture": "assets/discover/the-reedmouth/map.webp",
+   "previews": {
+    "map": "the-reedmouth/map.webp",
+    "plate": "the-reedmouth/plate.webp",
+    "globe": "the-reedmouth/globe.webp",
+    "card": "the-reedmouth/card.webp"
+   },
+   "measured_seconds": 55.1,
+   "measured_bytes": 189883912
+  },
+  {
+   "kind": "region",
+   "id": "the-ochre-waste",
+   "name": "The Ochre Waste",
+   "pitch": "Bare desert ranges and stony basins far from any sea.",
+   "special": "Hardly any rain falls in a year. Broken ranges stand over dry basins, and the few streams die in salt pans and sinks. The tribes who live here know every well.",
+   "recipe": {
+    "seed": 40551,
+    "width": 400,
+    "height": 300,
+    "unit": "km",
+    "level": "standard",
+    "choices": {
+     "climate": "arid",
+     "wetness": "dry",
+     "terrain": "mixed",
+     "coast": "inland",
+     "polity": "tribes"
+    },
+    "lat": -31.6403,
+    "lon": -10.5469
+   },
+   "picture": "assets/discover/the-ochre-waste/map.webp",
+   "previews": {
+    "map": "the-ochre-waste/map.webp",
+    "plate": "the-ochre-waste/plate.webp",
+    "globe": "the-ochre-waste/globe.webp",
+    "card": "the-ochre-waste/card.webp"
+   },
+   "measured_seconds": 49.5,
+   "measured_bytes": 230198136
+  },
+  {
+   "kind": "region",
+   "id": "the-cinnamon-isles",
+   "name": "The Cinnamon Isles",
+   "pitch": "A rainforest coast and scattered islands on a warm equatorial sea.",
+   "special": "Rainforest runs down to a ragged shore, and small islands lie scattered off it across a warm, shallow sea: short crossings for traders, smugglers and pirates.",
+   "recipe": {
+    "seed": 88127,
+    "width": 300,
+    "height": 300,
+    "unit": "km",
+    "level": "standard",
+    "choices": {
+     "climate": "tropical",
+     "wetness": "wet",
+     "coast": "archipelago"
+    },
+    "lat": -1.2179,
+    "lon": 92.0339
+   },
+   "picture": "assets/discover/the-cinnamon-isles/map.webp",
+   "previews": {
+    "map": "the-cinnamon-isles/map.webp",
+    "plate": "the-cinnamon-isles/plate.webp",
+    "globe": "the-cinnamon-isles/globe.webp",
+    "card": "the-cinnamon-isles/card.webp"
+   },
+   "measured_seconds": 37.7,
+   "measured_bytes": 178351443
+  },
+  {
+   "kind": "region",
+   "id": "the-long-water",
+   "name": "The Long Water",
+   "pitch": "Cool, wet forest round a great lake.",
+   "special": "A hundred and fifty kilometres of rainy, wooded hill country far from the sea. A great lake reaches into it in long arms, with smaller lakes scattered through the woods, so the easiest road is often by boat.",
+   "recipe": {
+    "seed": 23609,
+    "width": 150,
+    "height": 150,
+    "unit": "km",
+    "level": "standard",
+    "choices": {
+     "climate": "temperate",
+     "wetness": "wet",
+     "terrain": "hills",
+     "coast": "inland",
+     "water": "lakes"
+    },
+    "lat": -49.9638,
+    "lon": -76.5789
+   },
+   "picture": "assets/discover/the-long-water/map.webp",
+   "previews": {
+    "map": "the-long-water/map.webp",
+    "plate": "the-long-water/plate.webp",
+    "globe": "the-long-water/globe.webp",
+    "card": "the-long-water/card.webp"
+   },
+   "measured_seconds": 46.6,
+   "measured_bytes": 219597108
   },
   {
    "kind": "disc",
    "id": "the-gilded-rim",
    "name": "The Gilded Rim",
-   "pitch": "Disc world",
+   "pitch": "A disc world from an icy hub to a warm rim, where the sea falls off the edge.",
+   "special": "The disc's middle is polar ice, and the climate warms outward ring by ring to dry subtropics at the rim. Beyond it the ocean pours over the edge of the world.",
    "recipe": {
     "seed": 6423,
     "shape": "disc",
@@ -5176,22 +5278,638 @@
    "measured_seconds": 36.2
   },
   {
-   "id": "the-sunken-vault",
-   "kind": "scene",
-   "name": "The Sunken Vault",
-   "pitch": "Room key",
-   "picture": "assets/discover/the-sunken-vault/map.webp",
+   "kind": "disc",
+   "id": "the-ember-hearth",
+   "name": "The Ember Hearth",
+   "pitch": "A disc with a sun standing for ever over its hub and an ice wall at its rim.",
+   "special": "The sun never moves from above the middle, so the hub bakes into desert ringed by forest, and the land cools outward until ice runs along the rim, where a wall of ice holds back the sea.",
    "recipe": {
-    "scene": "assets/discover/the-sunken-vault/scene.json"
+    "seed": 30418,
+    "shape": "disc",
+    "level": "standard",
+    "disc": {
+     "size": "3000km",
+     "sun": "hub",
+     "span": "wide",
+     "edge": "ice"
+    },
+    "lat": 90,
+    "lon": 0
    },
+   "picture": "assets/discover/the-ember-hearth/map.webp",
+   "previews": {
+    "map": "the-ember-hearth/map.webp",
+    "plate": "the-ember-hearth/plate.webp",
+    "globe": "the-ember-hearth/globe.webp",
+    "card": "the-ember-hearth/card.webp"
+   },
+   "measured_seconds": 100.4,
+   "measured_bytes": 665671475
+  },
+  {
+   "kind": "disc",
+   "id": "the-summer-ring",
+   "name": "The Summer Ring",
+   "pitch": "A disc that is cold at its hub and cold at its rim, with a warm ring between.",
+   "special": "The warmest country lies in a ring halfway out from the hub. Inward the land turns to ice, outward it cools again toward the falls at the rim, so every journey from the warm ring is a journey into winter.",
+   "recipe": {
+    "seed": 58821,
+    "shape": "disc",
+    "level": "standard",
+    "disc": {
+     "size": "3000km",
+     "sun": "rim",
+     "span": "wide",
+     "edge": "falls",
+     "warm": "middle"
+    },
+    "lat": 90,
+    "lon": 0
+   },
+   "picture": "assets/discover/the-summer-ring/map.webp",
+   "previews": {
+    "map": "the-summer-ring/map.webp",
+    "plate": "the-summer-ring/plate.webp",
+    "globe": "the-summer-ring/globe.webp",
+    "card": "the-summer-ring/card.webp"
+   },
+   "measured_seconds": 113.2,
+   "measured_bytes": 699186388
+  },
+  {
+   "kind": "disc",
+   "id": "the-frost-girdle",
+   "name": "The Frost Girdle",
+   "pitch": "A disc with warm lands at its hub and rim, split by a ring of cold.",
+   "special": "A belt of cold country circles the disc halfway out. Inside it and outside it the land is warm, so the hub and the rim are two worlds kept apart by a frozen girdle.",
+   "recipe": {
+    "seed": 12759,
+    "shape": "disc",
+    "level": "standard",
+    "disc": {
+     "size": "3000km",
+     "sun": "rim",
+     "span": "wide",
+     "edge": "falls",
+     "cold": "middle"
+    },
+    "lat": 90,
+    "lon": 0
+   },
+   "picture": "assets/discover/the-frost-girdle/map.webp",
+   "previews": {
+    "map": "the-frost-girdle/map.webp",
+    "plate": "the-frost-girdle/plate.webp",
+    "globe": "the-frost-girdle/globe.webp",
+    "card": "the-frost-girdle/card.webp"
+   },
+   "measured_seconds": 82.5,
+   "measured_bytes": 682745903
+  },
+  {
+   "kind": "disc",
+   "id": "the-pale-cap",
+   "name": "The Pale Cap",
+   "pitch": "A cold disc of tundra and dark forest under a low sun.",
+   "special": "A narrow disc that spans few climates, all of them cold: ice at the hub, tundra and boreal forest toward the rim, and a wall of ice at the edge.",
+   "recipe": {
+    "seed": 77204,
+    "shape": "disc",
+    "level": "standard",
+    "disc": {
+     "size": "3000km",
+     "sun": "rim",
+     "span": "narrow",
+     "edge": "ice"
+    },
+    "lat": 90,
+    "lon": 0
+   },
+   "picture": "assets/discover/the-pale-cap/map.webp",
+   "previews": {
+    "map": "the-pale-cap/map.webp",
+    "plate": "the-pale-cap/plate.webp",
+    "globe": "the-pale-cap/globe.webp",
+    "card": "the-pale-cap/card.webp"
+   },
+   "measured_seconds": 72.2,
+   "measured_bytes": 464596494
+  },
+  {
+   "kind": "disc",
+   "id": "lampwick",
+   "name": "Lampwick",
+   "pitch": "A small disc, warm from hub to rim under a sun that never moves.",
+   "special": "Only two thousand kilometres across. The sun stands over the hub for good, and the whole disc stays warm, growing only a little cooler toward the falls at its edge.",
+   "recipe": {
+    "seed": 46633,
+    "shape": "disc",
+    "level": "standard",
+    "disc": {
+     "size": "2000km",
+     "sun": "hub",
+     "span": "narrow",
+     "edge": "falls"
+    },
+    "lat": 90,
+    "lon": 0
+   },
+   "picture": "assets/discover/lampwick/map.webp",
+   "previews": {
+    "map": "lampwick/map.webp",
+    "plate": "lampwick/plate.webp",
+    "globe": "lampwick/globe.webp",
+    "card": "lampwick/card.webp"
+   },
+   "measured_seconds": 41.0,
+   "measured_bytes": 376735800
+  },
+  {
+   "kind": "flat",
+   "id": "the-lantern-sea",
+   "name": "The Lantern Sea",
+   "pitch": "A sea without a horizon.",
+   "special": "A rectangular world on an open sea, under a sun that circles above it. Its climate follows the sun's path rather than any latitude, and the sea goes on past every shore.",
+   "recipe": {
+    "name": "The Lantern Sea",
+    "detail": "sketch",
+    "seed": 174218,
+    "settings": {
+     "flat_outline": "rectangle",
+     "flat_width_km": 6000,
+     "flat_height_km": 3600
+    }
+   },
+   "picture": "assets/discover/the-lantern-sea/map.webp",
+   "previews": {
+    "map": "the-lantern-sea/map.webp",
+    "plate": "the-lantern-sea/plate.webp",
+    "globe": "the-lantern-sea/globe.webp",
+    "card": "the-lantern-sea/card.webp"
+   },
+   "measured_bytes": 35763712,
+   "measured_seconds": 8.6
+  },
+  {
+   "kind": "flat",
+   "id": "the-worlds-wall",
+   "name": "The World's Wall",
+   "pitch": "An oval world closed in by a wall at the world's end.",
+   "special": "More land than sea, all of it held inside one great wall at the edge of the world that no ship or traveller can pass.",
+   "recipe": {
+    "name": "The World's Wall",
+    "detail": "sketch",
+    "seed": 31871,
+    "settings": {
+     "flat_outline": "ellipse",
+     "flat_width_km": 5000,
+     "flat_height_km": 4000,
+     "flat_edge": "walled",
+     "target_land_fraction": 0.55
+    }
+   },
+   "picture": "assets/discover/the-worlds-wall/map.webp",
+   "previews": {
+    "map": "the-worlds-wall/map.webp",
+    "plate": "the-worlds-wall/plate.webp",
+    "globe": "the-worlds-wall/globe.webp",
+    "card": "the-worlds-wall/card.webp"
+   },
+   "measured_seconds": 10.3,
+   "measured_bytes": 42320244
+  },
+  {
+   "kind": "flat",
+   "id": "the-twin-lamps",
+   "name": "The Twin Lamps",
+   "pitch": "A flat world under two circling suns.",
+   "special": "Two suns circle above the sheet on their own paths, so days, seasons and the warm country follow their light rather than any line of latitude.",
+   "recipe": {
+    "name": "The Twin Lamps",
+    "detail": "sketch",
+    "seed": 52230,
+    "settings": {
+     "flat_outline": "rectangle",
+     "flat_width_km": 7000,
+     "flat_height_km": 4000,
+     "flat_sun": "twin"
+    }
+   },
+   "picture": "assets/discover/the-twin-lamps/map.webp",
+   "previews": {
+    "map": "the-twin-lamps/map.webp",
+    "plate": "the-twin-lamps/plate.webp",
+    "globe": "the-twin-lamps/globe.webp",
+    "card": "the-twin-lamps/card.webp"
+   },
+   "measured_seconds": 8.3,
+   "measured_bytes": 39609885
+  },
+  {
+   "kind": "flat",
+   "id": "the-still-noon",
+   "name": "The Still Noon",
+   "pitch": "A round world under a sun that never moves.",
+   "special": "The sun stands still over the middle of the disc. Its heart lies under endless noon, and the light thins toward the edges until the far shores lie in a cold, unending dusk.",
+   "recipe": {
+    "name": "The Still Noon",
+    "detail": "sketch",
+    "seed": 64417,
+    "settings": {
+     "flat_outline": "ellipse",
+     "flat_width_km": 5000,
+     "flat_height_km": 5000,
+     "flat_sun": "fixed",
+     "flat_sun_reach": 0.9
+    }
+   },
+   "picture": "assets/discover/the-still-noon/map.webp",
+   "previews": {
+    "map": "the-still-noon/map.webp",
+    "plate": "the-still-noon/plate.webp",
+    "globe": "the-still-noon/globe.webp",
+    "card": "the-still-noon/card.webp"
+   },
+   "measured_seconds": 8.3,
+   "measured_bytes": 33740823
+  },
+  {
+   "kind": "flat",
+   "id": "the-wrapping-sea",
+   "name": "The Wrapping Sea",
+   "pitch": "A sea that wraps round: sail off one edge and come back on the other.",
+   "special": "The sheet has no edge at all. East joins west and north joins south, so a world of scattered islands has no end and no far side.",
+   "recipe": {
+    "name": "The Wrapping Sea",
+    "detail": "sketch",
+    "seed": 27709,
+    "settings": {
+     "flat_outline": "rectangle",
+     "flat_width_km": 8000,
+     "flat_height_km": 4000,
+     "flat_edge": "wrap",
+     "target_land_fraction": 0.3
+    }
+   },
+   "picture": "assets/discover/the-wrapping-sea/map.webp",
+   "previews": {
+    "map": "the-wrapping-sea/map.webp",
+    "plate": "the-wrapping-sea/plate.webp",
+    "globe": "the-wrapping-sea/globe.webp",
+    "card": "the-wrapping-sea/card.webp"
+   },
+   "measured_seconds": 9.4,
+   "measured_bytes": 40334941
+  },
+  {
+   "kind": "flat",
+   "id": "the-dry-sheet",
+   "name": "The Dry Sheet",
+   "pitch": "A flat world that is nearly all land, with only a rim of sea.",
+   "special": "Nine-tenths of the sheet is dry ground: long mountain chains, wandering rivers and only a thin margin of sea round the edge, so most of the country lies very far from any coast.",
+   "recipe": {
+    "name": "The Dry Sheet",
+    "detail": "sketch",
+    "seed": 15520,
+    "settings": {
+     "flat_outline": "rectangle",
+     "flat_width_km": 6000,
+     "flat_height_km": 4000,
+     "target_land_fraction": 0.9
+    }
+   },
+   "picture": "assets/discover/the-dry-sheet/map.webp",
+   "previews": {
+    "map": "the-dry-sheet/map.webp",
+    "plate": "the-dry-sheet/plate.webp",
+    "globe": "the-dry-sheet/globe.webp",
+    "card": "the-dry-sheet/card.webp"
+   },
+   "measured_seconds": 11.5,
+   "measured_bytes": 68112926
+  },
+  {
+   "kind": "city",
+   "id": "willow-ford",
+   "name": "Willow Ford",
+   "pitch": "A market village where the road fords a wooded river.",
+   "special": "About eighteen hundred people, a church by the water and a patchwork of fields cut from the old forest: a quiet place to begin a story.",
+   "recipe": {
+    "seed": 318,
+    "population": 1800,
+    "water": "river",
+    "farming": "forest"
+   },
+   "picture": "assets/discover/willow-ford/map.webp",
+   "measured_seconds": 0.7
+  },
+  {
+   "kind": "city",
+   "id": "skerryhaven",
+   "name": "Skerryhaven",
+   "pitch": "A cold northern fishing harbour on a grey sea.",
+   "special": "Six thousand people live by the boats. The town packs itself round its harbour, and its short-seasoned fields are thin, so the sea feeds it.",
+   "recipe": {
+    "seed": 4127,
+    "population": 6000,
+    "water": "coast",
+    "farming": "cold"
+   },
+   "picture": "assets/discover/skerryhaven/map.webp",
+   "measured_seconds": 0.8
+  },
+  {
+   "kind": "city",
+   "id": "corvanta",
+   "name": "Corvanta",
+   "pitch": "An island capital joined to the mainland by a single causeway.",
+   "special": "The sea closes round it on every side but one, where a causeway carries the road across. Forty-five thousand people crowd the island.",
+   "recipe": {
+    "seed": 2981,
+    "population": 45000,
+    "water": "island",
+    "farming": "mediterranean"
+   },
+   "picture": "assets/discover/corvanta/map.webp",
+   "measured_seconds": 1.4
+  },
+  {
+   "kind": "city",
+   "id": "tamsa-wells",
+   "name": "Tamsa Wells",
+   "pitch": "A desert town gathered round its oasis lake.",
+   "special": "Gardens and streets all lean toward the water. Past the last watered field the desert begins, and the caravan roads strike out across it.",
+   "recipe": {
+    "seed": 7710,
+    "population": 5000,
+    "water": "lake",
+    "farming": "desert"
+   },
+   "picture": "assets/discover/tamsa-wells/map.webp",
+   "measured_seconds": 0.8
+  },
+  {
+   "kind": "city",
+   "id": "ashkel",
+   "name": "Ashkel",
+   "pitch": "A caravan stop beside a seasonal salt pan.",
+   "special": "The pan fills in the wet months and dries to a white crust in the rest. Herders and salt traders meet here on the open steppe.",
+   "recipe": {
+    "seed": 5534,
+    "population": 2500,
+    "water": "salt",
+    "farming": "steppe"
+   },
+   "picture": "assets/discover/ashkel/map.webp",
+   "measured_seconds": 0.7
+  },
+  {
+   "kind": "city",
+   "id": "aurenmark",
+   "name": "Aurenmark",
+   "pitch": "A great city astride a broad river.",
+   "special": "A hundred and twenty thousand people, districts on both banks, bridges, markets and churches by the dozen: a capital to get lost in.",
+   "recipe": {
+    "seed": 9043,
+    "population": 120000,
+    "water": "river",
+    "farming": "temperate"
+   },
+   "picture": "assets/discover/aurenmark/map.webp",
+   "measured_seconds": 2.0
+  },
+  {
+   "kind": "dungeon",
+   "id": "the-watchtower",
+   "name": "The Watchtower",
+   "pitch": "A wizard's tower, floor upon floor.",
+   "special": "A spiral stair climbs from the entrance through study, library and laboratory to the sanctum at the top. Every floor is its own battle map with a room key.",
+   "recipe": {
+    "kind": "tower",
+    "variant": 3,
+    "seed": 318
+   },
+   "picture": "assets/discover/the-watchtower/map.webp",
+   "measured_seconds": 0.9
+  },
+  {
+   "kind": "dungeon",
+   "id": "castle-greyhallow",
+   "name": "Castle Greyhallow",
+   "pitch": "A castle keep, from the cellar cells to the battlements.",
+   "special": "A great hall and kitchens, a chapel and the lord's rooms above, a treasury kept locked, and cells below for guests nobody invited.",
+   "recipe": {
+    "kind": "keep",
+    "variant": 2,
+    "seed": 51407
+   },
+   "picture": "assets/discover/castle-greyhallow/map.webp",
+   "measured_seconds": 0.4
+  },
+  {
+   "kind": "dungeon",
+   "id": "the-bone-galleries",
+   "name": "The Bone Galleries",
+   "pitch": "Catacombs of crypts and ossuaries under a forgotten city.",
+   "special": "Crypts, shrines and an embalming room on the upper level, ossuaries and sealed tombs below. The dead are stacked to the ceiling, and not all of them rest.",
+   "recipe": {
+    "kind": "catacombs",
+    "variant": 5,
+    "seed": 66019
+   },
+   "picture": "assets/discover/the-bone-galleries/map.webp",
+   "measured_seconds": 0.4
+  },
+  {
+   "kind": "dungeon",
+   "id": "blackvein-mine",
+   "name": "Blackvein Mine",
+   "pitch": "A worked-out mine, its lower drifts half flooded.",
+   "special": "The adit, the winch room and the miners' bunks near the surface; ore faces, a flooded drift and a deep vein below, and somewhere a strongroom the miners forgot.",
+   "recipe": {
+    "kind": "mine",
+    "variant": 3,
+    "seed": 30872
+   },
+   "picture": "assets/discover/blackvein-mine/map.webp",
+   "measured_seconds": 0.4
+  },
+  {
+   "kind": "dungeon",
+   "id": "saltgate-gaol",
+   "name": "Saltgate Gaol",
+   "pitch": "A gaol of cell blocks above and oubliettes beneath.",
+   "special": "Guard posts, cells and an interrogation room on the block, and under a hatch the pits where the warden keeps the prisoners who are never to be seen again.",
+   "recipe": {
+    "kind": "prison",
+    "variant": 4,
+    "seed": 47226
+   },
+   "picture": "assets/discover/saltgate-gaol/map.webp",
+   "measured_seconds": 0.4
+  },
+  {
+   "kind": "dungeon",
+   "id": "the-drowned-temple",
+   "name": "The Drowned Temple",
+   "pitch": "A temple sunk into the ground, each level wetter than the last.",
+   "special": "A flooded nave and cloister at the top, a reliquary and drowned crypts beneath, and at the bottom a sanctum long under water.",
+   "recipe": {
+    "kind": "temple",
+    "variant": 2,
+    "seed": 81655
+   },
+   "picture": "assets/discover/the-drowned-temple/map.webp",
+   "measured_seconds": 0.3
+  },
+  {
+   "kind": "ship",
+   "id": "the-grey-kestrel",
+   "name": "The Grey Kestrel",
+   "pitch": "A quick two-decked caravel.",
+   "special": "The captain's cabin aft, an open main deck and the forecastle, with berths, hold and stores below. Small, handy and fast in a crosswind.",
+   "recipe": {
+    "kind": "caravel",
+    "variant": 4,
+    "seed": 241
+   },
+   "picture": "assets/discover/the-grey-kestrel/map.webp",
    "measured_seconds": 0.2
   },
   {
-   "id": "the-harbour-watch",
+   "kind": "ship",
+   "id": "the-sovereigns-mercy",
+   "name": "The Sovereign's Mercy",
+   "pitch": "A three-decked galleon with a gun deck.",
+   "special": "The captain's cabin and chart room aft, the wardroom, guns and galley on the deck below, and a powder magazine, a brig and the hold at the bottom: a floating fortress.",
+   "recipe": {
+    "kind": "galleon",
+    "variant": 6,
+    "seed": 712044
+   },
+   "picture": "assets/discover/the-sovereigns-mercy/map.webp",
+   "measured_seconds": 0.3
+  },
+  {
+   "kind": "ship",
+   "id": "wave-wolf",
+   "name": "Wave-Wolf",
+   "pitch": "A raiders' longship, open to the sky.",
+   "special": "One deck from steering oar to carved prow, with the rowing benches between: no cabins, no hold and nowhere to hide.",
+   "recipe": {
+    "kind": "longship",
+    "variant": 2,
+    "seed": 40391
+   },
+   "picture": "assets/discover/wave-wolf/map.webp",
+   "measured_seconds": 0.1
+  },
+  {
+   "kind": "ship",
+   "id": "the-patient-heron",
+   "name": "The Patient Heron",
+   "pitch": "A slow river barge with a cabin and a hold.",
+   "special": "The bargee's cabin and an open cargo deck above, berths and the hold below. It travels at a river boat's pace, and much can happen on the way.",
+   "recipe": {
+    "kind": "barge",
+    "variant": 3,
+    "seed": 18826
+   },
+   "picture": "assets/discover/the-patient-heron/map.webp",
+   "measured_seconds": 0.2
+  },
+  {
+   "kind": "ship",
+   "id": "the-cloud-lark",
+   "name": "The Cloud Lark",
+   "pitch": "An airship with a promenade deck and an engine gondola.",
+   "special": "A bridge and a promenade on top, crew, cargo and galley below, and at the bottom the engine room, workshop and stores, hanging under the clouds.",
+   "recipe": {
+    "kind": "airship",
+    "variant": 5,
+    "seed": 99310
+   },
+   "picture": "assets/discover/the-cloud-lark/map.webp",
+   "measured_seconds": 0.2
+  },
+  {
+   "kind": "scene",
+   "id": "the-sunken-vault",
+   "name": "The Sunken Vault",
+   "pitch": "A crypt of sarcophagi and braziers under the ground.",
+   "special": "Pillared halls, an altar and the stacked dead, with a stair up to the surface: one level ready to run in Scene Studio, its lights already lit.",
+   "recipe": {
+    "scene": "assets/discover/the-sunken-vault/scene.json"
+   },
+   "picture": "assets/discover/the-sunken-vault/map.webp",
+   "measured_seconds": 0.2
+  },
+  {
+   "kind": "scene",
+   "id": "the-drowned-lantern",
+   "name": "The Drowned Lantern",
+   "pitch": "A dockside inn, its common room, kitchen and back door.",
+   "special": "Round tables, a long bar, a hearth and a stair to the guest rooms, with a snug, the landlord's locked room and a trapdoor to the cellar. Every tavern brawl needs a map.",
+   "recipe": {
+    "scene": "assets/discover/the-drowned-lantern/scene.json"
+   },
+   "picture": "assets/discover/the-drowned-lantern/map.webp",
+   "measured_seconds": 0.2
+  },
+  {
+   "kind": "scene",
+   "id": "st-orrins-ruin",
+   "name": "St Orrin's Ruin",
+   "pitch": "A ruined chapel, its aisle fallen in and a tree grown through it.",
+   "special": "Pillars march down the open nave to a broken altar. The vestry still stands, and a secret door leads from the nave into the charnel chapel.",
+   "recipe": {
+    "scene": "assets/discover/st-orrins-ruin/scene.json"
+   },
+   "picture": "assets/discover/st-orrins-ruin/map.webp",
+   "measured_seconds": 0.2
+  },
+  {
+   "kind": "scene",
+   "id": "thornwood-clearing",
+   "name": "Thornwood Clearing",
+   "pitch": "A forest road where the trees close in: made for an ambush.",
+   "special": "A wagon lies overturned on the road and a felled tree blocks the way on. Thickets and boulders give cover all round the clearing.",
+   "recipe": {
+    "scene": "assets/discover/thornwood-clearing/scene.json"
+   },
+   "picture": "assets/discover/thornwood-clearing/map.webp",
+   "measured_seconds": 0.1
+  },
+  {
+   "kind": "scene",
+   "id": "gull-quay",
+   "name": "Gull Quay",
+   "pitch": "A stone quay with warehouses, a pier and the harbour beyond.",
+   "special": "Two warehouses, one of them locked, a harbourmaster's office, a fish stall and a pier on piles into deep water: for smugglers, dockside chases and arrivals by sea.",
+   "recipe": {
+    "scene": "assets/discover/gull-quay/scene.json"
+   },
+   "picture": "assets/discover/gull-quay/map.webp",
+   "measured_seconds": 0.2
+  },
+  {
+   "kind": "scene",
+   "id": "the-hall-of-crowns",
+   "name": "The Hall of Crowns",
+   "pitch": "A long throne room flanked by pillars, guards and a treasury.",
+   "special": "A carpet runs between two rows of pillars to the throne on its dais. Side doors lead to the guardroom, the chapel, the king's withdrawing room and a locked treasury.",
+   "recipe": {
+    "scene": "assets/discover/the-hall-of-crowns/scene.json"
+   },
+   "picture": "assets/discover/the-hall-of-crowns/map.webp",
+   "measured_seconds": 0.2
+  },
+  {
    "kind": "tabletop",
+   "id": "the-harbour-watch",
    "name": "The Harbour Watch",
-   "pitch": "Campaign starter",
-   "picture": "assets/discover/the-harbour-watch/map.webp",
+   "pitch": "A watch house at the harbour and a missing harbour master.",
+   "special": "The watch's hall and storerooms as the first scene, fog of war on, the watch as your party and one quest to begin: find the missing harbour master.",
    "recipe": {
     "scene": "assets/discover/the-harbour-watch/scene.json",
     "setup": {
@@ -5213,7 +5931,207 @@
      ]
     }
    },
+   "picture": "assets/discover/the-harbour-watch/map.webp",
    "measured_seconds": 0.1
+  },
+  {
+   "kind": "tabletop",
+   "id": "the-long-crossing",
+   "name": "The Long Crossing",
+   "pitch": "A sea voyage aboard a galleon, with trouble in the hold.",
+   "special": "The galleon's main deck as the first scene, the passengers and the ship on the map, and two quests: reach the far isles before the storms, and find who is broaching the water casks.",
+   "recipe": {
+    "scene": "assets/discover/the-long-crossing/scene.json",
+    "setup": {
+     "player_title": "The Long Crossing",
+     "player_summary": "Six weeks at sea, if the weather holds.",
+     "fog_enabled": false,
+     "quests": [
+      {
+       "title": "Reach the far isles before the autumn storms",
+       "player_visible": true
+      },
+      {
+       "title": "Find out who is broaching the water casks",
+       "player_visible": true
+      }
+     ],
+     "tokens": [
+      {
+       "name": "The passengers",
+       "kind": "party",
+       "colour": "#466a62",
+       "player_visible": true
+      },
+      {
+       "name": "The galleon",
+       "kind": "fleet",
+       "colour": "#6b4a2b",
+       "player_visible": true
+      }
+     ]
+    }
+   },
+   "picture": "assets/discover/the-long-crossing/map.webp",
+   "measured_seconds": 0.2
+  },
+  {
+   "kind": "tabletop",
+   "id": "the-last-gate",
+   "name": "The Last Gate",
+   "pitch": "A siege: hold the gatehouse until the relief army comes.",
+   "special": "The gate passage with its murder holes, both gate towers and the barricaded ward behind. The besieging host is already on the map, and the defenders must hold for three nights.",
+   "recipe": {
+    "scene": "assets/discover/the-last-gate/scene.json",
+    "setup": {
+     "player_title": "The Last Gate",
+     "player_summary": "The relief army is three nights away. The gate must hold until it comes.",
+     "fog_enabled": false,
+     "quests": [
+      {
+       "title": "Hold the gate for three nights",
+       "player_visible": true
+      },
+      {
+       "title": "Find the traitor who opened the postern",
+       "player_visible": false
+      }
+     ],
+     "tokens": [
+      {
+       "name": "The defenders",
+       "kind": "party",
+       "colour": "#466a62",
+       "player_visible": true
+      },
+      {
+       "name": "The besieging host",
+       "kind": "army",
+       "colour": "#8a2a1e",
+       "player_visible": true
+      }
+     ]
+    }
+   },
+   "picture": "assets/discover/the-last-gate/map.webp",
+   "measured_seconds": 0.2
+  },
+  {
+   "kind": "tabletop",
+   "id": "the-gilded-ledger",
+   "name": "The Gilded Ledger",
+   "pitch": "A heist: a merchant bank and its strongroom.",
+   "special": "A banking hall, the clerks' room, the factor's office, a guarded strongroom and a forgotten coal door from the back yard, under fog of war. The job: in and out of the strongroom unseen.",
+   "recipe": {
+    "scene": "assets/discover/the-gilded-ledger/scene.json",
+    "setup": {
+     "player_title": "The Gilded Ledger",
+     "player_summary": "The richest strongroom in the city, and one night to empty it.",
+     "fog_enabled": true,
+     "quests": [
+      {
+       "title": "Get into the strongroom and out again unseen",
+       "player_visible": true
+      },
+      {
+       "title": "Find the bank's second set of books",
+       "player_visible": false
+      }
+     ],
+     "tokens": [
+      {
+       "name": "The crew",
+       "kind": "party",
+       "colour": "#466a62",
+       "player_visible": true
+      },
+      {
+       "name": "The bank",
+       "kind": "marker",
+       "colour": "#b08a3a",
+       "player_visible": true
+      }
+     ]
+    }
+   },
+   "picture": "assets/discover/the-gilded-ledger/map.webp",
+   "measured_seconds": 0.2
+  },
+  {
+   "kind": "tabletop",
+   "id": "the-wolfpine-trail",
+   "name": "The Wolfpine Trail",
+   "pitch": "A wilderness trek: a mountain trail and a night's camp.",
+   "special": "A camp by a mountain tarn under old waystones, with the forest pressing in and fog of war over the road ahead. Reach the pass before the snow, and learn what follows the camp at night.",
+   "recipe": {
+    "scene": "assets/discover/the-wolfpine-trail/scene.json",
+    "setup": {
+     "player_title": "The Wolfpine Trail",
+     "player_summary": "Over the mountains before the snow closes the pass.",
+     "fog_enabled": true,
+     "quests": [
+      {
+       "title": "Reach the high pass before the first snow",
+       "player_visible": true
+      },
+      {
+       "title": "Learn what follows the camp at night",
+       "player_visible": true
+      }
+     ],
+     "tokens": [
+      {
+       "name": "The expedition",
+       "kind": "party",
+       "colour": "#466a62",
+       "player_visible": true
+      }
+     ]
+    }
+   },
+   "picture": "assets/discover/the-wolfpine-trail/map.webp",
+   "measured_seconds": 0.1
+  },
+  {
+   "kind": "tabletop",
+   "id": "the-velvet-court",
+   "name": "The Velvet Court",
+   "pitch": "Court intrigue at a duke's banquet.",
+   "special": "A banqueting hall set for sixteen, a long gallery, the library, a chapel and the duchess's locked rooms, with a secret door between gallery and bedchamber. Someone at the table means the duke harm.",
+   "recipe": {
+    "scene": "assets/discover/the-velvet-court/scene.json",
+    "setup": {
+     "player_title": "The Velvet Court",
+     "player_summary": "A banquet at the duke's palace. Smile, listen and trust no one.",
+     "fog_enabled": false,
+     "quests": [
+      {
+       "title": "Learn who means to poison the duke",
+       "player_visible": true
+      },
+      {
+       "title": "Win the duchess's favour",
+       "player_visible": true
+      }
+     ],
+     "tokens": [
+      {
+       "name": "The guests",
+       "kind": "party",
+       "colour": "#466a62",
+       "player_visible": true
+      },
+      {
+       "name": "The ducal palace",
+       "kind": "marker",
+       "colour": "#6b2f5a",
+       "player_visible": true
+      }
+     ]
+    }
+   },
+   "picture": "assets/discover/the-velvet-court/map.webp",
+   "measured_seconds": 0.2
   }
  ]
 }

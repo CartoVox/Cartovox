@@ -194,6 +194,11 @@ def test_whats_new_counts_the_worlds_discover_holds():
 def test_every_shelf_supplies_real_pictures_and_valid_editor_recipes():
     from world.discover_shelves import KINDS, check_recipe
     assert {entry["kind"] for entry in CATALOGUE["entries"]} == KINDS
+    # A shelf of one is not a choice: each holds five or six different entries.
+    for kind in KINDS:
+        rows = [entry for entry in CATALOGUE["entries"] if entry["kind"] == kind]
+        assert 5 <= len(rows) <= 6, (kind, len(rows))
+        assert len({json.dumps(entry["recipe"], sort_keys=True) for entry in rows}) == len(rows), kind
     public = discover.public(CATALOGUE)
     for entry in public["entries"]:
         assert (ROOT / "web" / entry["picture"]).is_file()
@@ -238,3 +243,35 @@ def test_shaped_discover_world_uses_the_create_route(kind, tmp_path, monkeypatch
     reply = route.post_discover_build({"id": row["id"]}, {"worlds_root": lambda: tmp_path})
     assert reply.body["world_id"] == "sample"
     assert calls == [{**row["recipe"], "name": row["name"]}]
+
+
+def test_every_shelf_text_reads_in_every_interface_language():
+    # Shelf cards look their pitch and special up by their English
+    # (web/discover.js shelfCard), as the worlds' pages do.
+    source = (ROOT / "web/discover.js").read_text(encoding="utf-8")
+    assert "t(row.pitch)" in source and "t(row.special)" in source
+    texts = {entry[field] for entry in CATALOGUE["entries"] for field in ("pitch", "special")}
+    for language in ("de", "fr", "es", "pt", "pl"):
+        messages = json.loads((ROOT / "web/locales" / f"{language}.json").read_text(encoding="utf-8"))["messages"]
+        missing = sorted(text for text in texts if text not in messages)
+        assert not missing, f"{language} has no translation of {missing[:3]}"
+        untranslated = sorted(text for text in texts if messages[text] == text)
+        assert not untranslated, f"{language} repeats the English of {untranslated[:3]}"
+
+
+def test_validate_checks_each_shelf_entry_by_its_kind():
+    broken = json.loads(json.dumps(CATALOGUE))
+    rows = {row["kind"]: row for row in broken["entries"]}
+    rows["city"]["special"] = " "
+    rows["region"]["previews"].pop("globe")
+    rows["dungeon"]["picture"] = "assets/map-looks/woodcut.webp"
+    rows["ship"]["recipe"]["kind"] = "tower"
+    problems = discover.validate(broken)
+    assert any(rows["city"]["id"] in line and "special" in line for line in problems)
+    assert any(rows["region"]["id"] in line and "globe" in line for line in problems)
+    assert any(rows["dungeon"]["id"] in line and "picture" in line for line in problems)
+    assert any("Invalid ship recipe" in line for line in problems)
+    for kind in ("theme", "look", "style"):
+        stale = json.loads(json.dumps(CATALOGUE))
+        stale["entries"][0]["kind"] = kind
+        assert any("Unknown Discover shelf" in line for line in discover.validate(stale)), kind

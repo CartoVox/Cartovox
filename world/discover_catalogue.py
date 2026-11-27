@@ -33,8 +33,10 @@ CATALOGUE_SCHEMA_VERSION = 1
 CATALOGUE_PATH = "assets/discover/catalogue.json"
 RARITIES = ("common", "uncommon", "rare", "legendary", "mythic")
 PREVIEW_KINDS = ("globe", "map", "plate", "card")
-#: The whole folder (catalogue.json and every picture) stays under this.
-MAX_CATALOGUE_BYTES = 6 * 1024 * 1024
+#: The whole folder (catalogue.json and every picture) stays under this:
+#: 7.5 MiB since the eight shelves beside the worlds grew from one entry
+#: each to five or six (their pictures card-sized, 640 px).
+MAX_CATALOGUE_BYTES = 15 * 1024 * 1024 // 2
 ENTRY_ID = re.compile(r"[a-z0-9][a-z0-9-]{1,47}")
 MAX_TAGS = 4
 MANIFEST_KEY = "discover_entry"
@@ -108,16 +110,19 @@ def validate(catalogue: Any) -> List[str]:
                 isinstance(estimate.get(key), list) and len(estimate[key]) == 2
                 for key in ("seconds", "bytes")):
             problems.append(f"Discover entry {label!r} has no build estimate")
-    from .discover_shelves import check_recipe
+    from .discover_shelves import SHAPES, check_recipe
     for row in catalogue.get("entries", []):
         try:
             if not isinstance(row, Mapping) or not ENTRY_ID.fullmatch(row["id"]) or row["id"] in seen:
                 raise ValueError("Invalid or repeated shelf entry id")
             seen.add(row["id"])
-            if not all(isinstance(row[k], str) and row[k].strip() for k in ("name", "pitch")):
-                raise ValueError("Missing Discover card text")
-            if not re.fullmatch(r"assets/(?:discover/[a-z0-9-]+|map-looks)/[a-z0-9_-]+\.webp", row["picture"]):
-                raise ValueError("Invalid Discover card picture")
+            if not all(isinstance(row.get(k), str) and row[k].strip() for k in ("name", "pitch", "special")):
+                raise ValueError(f"{row['id']} lacks its name, pitch or what makes it special")
+            if row["picture"] != f"assets/discover/{row['id']}/map.webp":
+                raise ValueError(f"{row['id']} has no picture of its own")
+            if row["kind"] in SHAPES and row.get("previews") != {
+                    kind: f"{row['id']}/{kind}.webp" for kind in ("map", "plate", "globe", "card")}:
+                raise ValueError(f"{row['id']} lacks its map, plate, globe and card")
             check_recipe(row["kind"], row["recipe"])
         except (ValueError, TypeError, KeyError) as exc:
             problems.append(f"Invalid Discover entry: {exc}")
