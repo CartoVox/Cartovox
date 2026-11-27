@@ -214,6 +214,21 @@ def test_the_inventory_found_every_kind_of_panel():
     assert len(PANELS) >= 30
 
 
+def test_no_dialog_is_written_inside_another():
+    """A dialog missing its end tag swallows every dialog after it.
+
+    The series cross-link dialog once lost its `</dialog>`; the token
+    composer, project review, the place finder and saved map views then sat
+    inside a closed dialog, so `showModal()` opened them with no box at all.
+    """
+    nested = [
+        f"{node.attrs.get('id')} inside {parent.attrs.get('id')}"
+        for parent in Tree(INDEX).root.walk() if parent.tag == "dialog"
+        for node in parent.walk() if node is not parent and node.tag == "dialog"
+    ]
+    assert not nested, nested
+
+
 @pytest.mark.parametrize("panel_id", sorted(set(PANELS) - set(SCRIPTED)))
 def test_every_panel_has_a_title_row_with_one_close_last(panel_id):
     panel = PANELS[panel_id]
@@ -231,8 +246,11 @@ def test_every_panel_has_a_title_row_with_one_close_last(panel_id):
         f"{panel_id}: the title row is not the panel's first row")
     # Title on the left, close last on the right.
     order = list(row.walk())
+    # A heading a script fills (the linked world's page name) is still the
+    # title: it has an id to be written into, and no words until it is.
     titles = [index for index, node in enumerate(order)
-              if node is not close and node.full_text()
+              if node is not close
+              and (node.full_text() or (node.tag in {"h2", "h3"} and node.attrs.get("id")))
               and (node.tag in {"h1", "h2", "h3", "h4", "strong", "b"}
                    or node.classes() & {"eyebrow", "custom-theme-picker-title"})]
     assert titles and titles[0] < order.index(close), (
