@@ -79,6 +79,17 @@
     /* Below the button, inside the window: fixed, so a scrolling side panel
        never clips it. */
     function place(button) {
+      // Opened from the map's Map appearance menu, the gallery lies over
+      // that menu, within its box: dropped to the window's foot it covered
+      // the map's own bar and the menu's Map aids, and Style packs with them.
+      const menu = button.closest?.('.map-dock-popover')?.getBoundingClientRect?.();
+      if (menu && menu.width > 0 && menu.height > 0) {
+        popup.style.left = `${Math.round(menu.left)}px`;
+        popup.style.top = `${Math.round(menu.top)}px`;
+        popup.style.width = `${Math.round(menu.width)}px`;
+        popup.style.height = `${Math.max(160, Math.round(menu.height))}px`;
+        return;
+      }
       const box = button.getBoundingClientRect();
       const width = Math.min(popup.offsetWidth || 480, win.innerWidth - 32);
       const left = Math.max(16, Math.min(box.left, win.innerWidth - width - 16));
