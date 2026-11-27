@@ -68,7 +68,8 @@ def post_discover_build(body: Mapping[str, Any],
     return response
 
 
-def post_discover_share(body, context):
+def post_discover_share(body: Mapping[str, Any],
+                        context: Mapping[str, Callable[..., Any]]) -> JsonResponse:
     from world.discover_share import prepare, clean_manifest
     from world.ui_text import Text, error_body
     try:
