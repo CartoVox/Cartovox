@@ -238,8 +238,13 @@
         <button type="button" data-tour-step="end" data-i18n="End tour">${escape(t('End tour'))}</button></div>`;
     stage.appendChild(card);
     const keys = event => {
-      if (event.key === 'Escape') { event.preventDefault(); stopPlaying(); }
-      else if (event.key === 'ArrowRight' || event.key === ' ' || event.key === 'PageDown') { event.preventDefault(); showStop(1); }
+      if (event.key === 'Escape') { event.preventDefault(); stopPlaying(); return; }
+      // Space on the card's own Pause or End tour presses it, and a field
+      // keeps its arrows and spaces; the keys only steer the tour elsewhere.
+      const target = event.target;
+      if (target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      if (event.key === ' ' && target?.closest?.('button, a[href], summary')) return;
+      if (event.key === 'ArrowRight' || event.key === ' ' || event.key === 'PageDown') { event.preventDefault(); showStop(1); }
       else if (event.key === 'ArrowLeft' || event.key === 'PageUp') { event.preventDefault(); showStop(-1); }
     };
     player = {index: -1, timer: null, card, keys, playing: true, frame: 0, held: {}};

@@ -163,3 +163,22 @@ def test_a_rising_sea_needs_no_place_and_an_impact_waits_for_one():
     assert result["waiting"] is True and result["ready"] is False
     assert result["placeHidden"] is True
     assert result["event"] == {"kind": "flood", "rise_m": 60}
+
+
+def test_with_reduced_motion_the_frames_wait_on_the_outcome_and_the_scrubber_says_the_time():
+    result = _run(HARNESS + """
+      nodes['cataclysm-frame'].setAttribute = function (name, value) { this.attributes[name] = String(value); };
+      doc.documentElement = {getAttribute: name => (name === 'data-motion' ? 'reduced' : null)};
+      nodes['btn-cataclysm-lab'].handlers.click();
+      lab.setKind('impact');
+      lab.setPlace(10, 20);
+      await lab.run();
+      return {frame: nodes['cataclysm-frame'].value, pressed: nodes['btn-cataclysm-play'].attributes['aria-pressed'] ?? null,
+              said: nodes['cataclysm-frame'].attributes['aria-valuetext'],
+              live: nodes['cataclysm-time'].attributes['aria-live'] ?? null};
+    """)
+    # The last frame, the outcome; nothing plays by itself.
+    assert result["frame"] == "23"
+    assert result["pressed"] in (None, "false")
+    assert result["said"] == "23 min after the impact"
+    assert result["live"] is None

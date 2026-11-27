@@ -433,13 +433,16 @@
         const scrub = node('cataclysm-frame');
         if (scrub && Number(scrub.value) !== lab.frame) scrub.value = String(lab.frame);
         const label = node('cataclysm-time');
-        if (label) {
-          label.textContent = lab.layer === 'event'
-            ? timeLabel(lab.reading.unit, lab.reading.times[lab.frame])
-            : lab.layer === 'winter'
-              ? t('The coldest year')
-              : t('The year of the worst harvest');
-        }
+        const text = lab.layer === 'event'
+          ? timeLabel(lab.reading.unit, lab.reading.times[lab.frame])
+          : lab.layer === 'winter'
+            ? t('The coldest year')
+            : t('The year of the worst harvest');
+        if (label) label.textContent = text;
+        // The scrubber says the time, not the frame's number. The label
+        // beside it is not a live region: playing, it changed every fifth
+        // of a second and a screen reader read every one.
+        scrub?.setAttribute('aria-valuetext', text);
         if (ownMap()) {
           node('cataclysm-overlay-img')?.classList.add('hidden');
           syncCloserLayer(frameUrl(lab.frame, true));
@@ -528,11 +531,17 @@
           lab.subject = data.subject || subject;
           lab.layer = 'event';
           renderResult();
-          showFrame(0);
           status(data.finer_ground
             ? t('Played using this map’s finer ground and sea depths. Scrub or play it through; nothing has changed in the world.')
             : t('Played. Scrub or play it through; nothing has changed in the world.'));
-          play();
+          // With reduced motion the frames do not run by themselves: the
+          // last one, the outcome, is shown and Play is still there.
+          if (doc.documentElement?.getAttribute('data-motion') === 'reduced') {
+            showFrame(lab.reading.frames - 1);
+          } else {
+            showFrame(0);
+            play();
+          }
         } catch (error) {
           if (version === runVersion) status(error.message);
         } finally {

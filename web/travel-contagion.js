@@ -431,11 +431,12 @@
     if (slider && Number(slider.value) !== at) slider.value = String(at);
     const total = data.frames.totals[at] || {};
     const when = node('travel-contagion-when');
-    if (when) {
-      when.textContent = t('Day {day}: {towns} towns reached, {sick} carrying it, {toll}', {
-        day: data.frames.days[at], towns: total.towns || 0, sick: count(total.sick),
-        toll: data.kind === 'plague' ? t('{dead} dead', { dead: count(total.dead) }) : t('{people} people', { people: count(total.cases) }) });
-    }
+    const reading = t('Day {day}: {towns} towns reached, {sick} carrying it, {toll}', {
+      day: data.frames.days[at], towns: total.towns || 0, sick: count(total.sick),
+      toll: data.kind === 'plague' ? t('{dead} dead', { dead: count(total.dead) }) : t('{people} people', { people: count(total.cases) }) });
+    if (when) when.textContent = reading;
+    // The slider says the day and the toll, not the frame's number.
+    slider?.setAttribute('aria-valuetext', reading);
     const now = node('travel-contagion-now');
     if (now) {
       const x = (at / Math.max(1, last) * 300).toFixed(1);

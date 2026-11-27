@@ -177,7 +177,7 @@
 .stamp-sketcher-group legend { padding: 0 var(--space-1); font-size: var(--text-sm); color: var(--ink-2); }
 .stamp-sketcher-group label { display: grid; grid-template-columns: minmax(0, 7rem) minmax(0, 1fr); gap: var(--space-1); align-items: center; font-size: var(--text-sm); }
 .stamp-sketcher-group label.is-check,
-.stamp-sketcher .modal-foot label.is-check { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); }
+.stamp-sketcher .modal-foot label.is-check { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); min-height: 24px; }
 .stamp-sketcher-preview { margin: 0; display: grid; gap: var(--space-1); }
 .stamp-sketcher-preview img { width: 100%; height: auto; border: 1px solid var(--line); }
 .stamp-sketcher-preview figcaption { margin: 0; }
