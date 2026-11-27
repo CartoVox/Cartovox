@@ -1048,10 +1048,12 @@
         throw new Error(t('The export returned no verified animation download.'));
       }
       const link = $('download');
-      const stem = String(subject.title || subject.kind).toLowerCase().normalize('NFKD')
-        .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || subject.kind;
+      const stem = String(subject.title || subject.kind).toLowerCase().normalize('NFC')
+        .replace(/[^\p{L}\p{N}\p{M}]+/gu, '-').replace(/^-+|-+$/g, '') || subject.kind;
       const name = `${stem}-flight.${url.endsWith('webm') ? 'webm' : 'mp4'}`;
-      link.href = url;
+      // The server names the file (its Content-Disposition outranks this
+      // link's download name), so the name goes with the address.
+      link.href = `${url}&name=${encodeURIComponent(name)}`;
       link.download = name;
       link.textContent = t('Download {name}', { name });
       link.hidden = false;

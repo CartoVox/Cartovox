@@ -177,7 +177,7 @@ def test_download_formats_are_named_by_the_apps_table_not_the_platforms(monkeypa
 ROUTE_NAMES = {
     # A flat world's features in km (world/flat_library.py).
     ("flat_worlds.py", "_geojson"): ["f'{export_stem(world_dir)}_features.geojson'"],
-    ("animation_exports.py", "get_animation"): ["animation_id + path.suffix"],
+    ("animation_exports.py", "get_animation"): ["_saved_as(path, query_value(query, 'name', ''))"],
     # Named with its extension when made (world/large_maps.py run_export).
     ("large_maps.py", "_download"): ["name"],
     # A large PNG map printed as a tiled poster; the walk finds it in the

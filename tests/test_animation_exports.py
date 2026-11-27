@@ -194,6 +194,10 @@ def test_routes_launch_the_actual_job_and_download_only_published_artifacts(sour
     download = dispatch_library_route('GET', '/api/animations/download', worlds_root=str(sources[0]),
         query={"id": [job_id], "file": ["animation.gif"]}, context=context)
     assert download.content_type == "image/gif" and Path(download.path).is_file()
+    assert download.download_name == "weather-year.gif"
+    named = dispatch_library_route('GET', '/api/animations/download', worlds_root=str(sources[0]),
+        query={"id": [job_id], "file": ["animation.gif"], "name": ["Żurawie.gif"]}, context=context)
+    assert named.download_name == "Żurawie.gif" and named.path == download.path
     bad = dispatch_library_route('GET', '/api/animations/download', worlds_root=str(sources[0]),
         query={"id": ["../world_animated"], "file": ["world_data.npz"]}, context=context)
     assert bad.status == 400

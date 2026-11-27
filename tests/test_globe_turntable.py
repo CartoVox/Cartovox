@@ -227,7 +227,7 @@ def test_the_loop_is_seamless_and_the_panel_sends_every_frame_once():
         }
         return reply({});
       };
-      const panel = api.createPanel({doc, win, host, globe: () => globe, worldId: () => 'world_x', request});
+      const panel = api.createPanel({doc, win, host, globe: () => globe, worldId: () => 'world_x', worldName: () => 'Łąka', request});
       const element = panel.open();
       element.nodes['[data-turntable="seconds"]'].value = '4';
       element.nodes['[data-turntable="fps"]'].value = '24';
@@ -236,6 +236,7 @@ def test_the_loop_is_seamless_and_the_panel_sends_every_frame_once():
       const outputs = await panel.start();
       return {frames, step, spread: Math.max(...steps) - Math.min(...steps), seam, west,
               turns: turns.length, first: turns[0], last: turns[turns.length - 1], sent, finished,
+              download: element.nodes['[data-turntable-download]'].href,
               outputs, choice: api.normalise({format: 'mp4', background: 'transparent', size: '4k'}),
               gif4k: api.normalise({format: 'gif', size: '4k'}).size};
     ''')
@@ -246,5 +247,6 @@ def test_the_loop_is_seamless_and_the_panel_sends_every_frame_once():
     assert math.isclose(result["last"] + result["step"], 2 * math.pi)
     assert result["sent"] == list(range(96))
     assert result["finished"] >= 1 and result["outputs"]["frames"] == 96
+    assert result["download"].endswith("&name=%C5%81%C4%85ka-spinning-globe.gif")
     assert result["choice"]["background"] == "space" and result["choice"]["size"] == "4k"
     assert result["gif4k"] == "1080p"

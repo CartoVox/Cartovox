@@ -798,8 +798,10 @@
         throw new Error(t('The export returned no verified animation download.'));
       }
       const link = node('campaign-war-download');
-      const name = `${String(ready.title || 'war').replace(/[^\w.-]+/g, '-')}.${format}`;
-      link.href = url;
+      const name = `${String(ready.title || 'war').replace(/[^\p{L}\p{N}._-]+/gu, '-')}.${format}`;
+      // The server names the file (its Content-Disposition outranks this
+      // link's download name), so the name goes with the address.
+      link.href = `${url}&name=${encodeURIComponent(name)}`;
       link.download = name;
       link.textContent = t('Download {name}', {name});
       link.hidden = false;

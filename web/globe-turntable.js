@@ -89,7 +89,7 @@
 
   /* `globe()` is the Planet card's PlanetGlobe; `worldId()` the open world;
      `request` is fetch. */
-  function createPanel({ doc, win, host, globe, worldId, request, id = 'globe-turntable' }) {
+  function createPanel({ doc, win, host, globe, worldId, worldName, request, id = 'globe-turntable' }) {
     let panel = null;
     let running = null;
     let downloadUrl = '';
@@ -239,6 +239,7 @@
     async function start() {
       if (running) return null;
       const world = worldId();
+      const title = worldName?.() || world;
       const planet = globe();
       if (!world || !planet?.turntable) {
         status(t('Open a saved world with its Planet card before exporting a spinning globe.'));
@@ -293,7 +294,7 @@
         if (run.stopped) return null;
         for (;;) {
           const body = await jobStatus(run.job);
-          if (body.status === 'completed') return finished(body.outputs, picked, world);
+          if (body.status === 'completed') return finished(body.outputs, picked, title);
           if (['failed', 'cancelled', 'idle'].includes(body.status)) throw failed(body);
           progress(0.9 + 0.1 * (Number(body.progress) || 0));
           status(t('Checking the animation…'));
@@ -317,8 +318,10 @@
         throw new Error(t('The export returned no verified animation download.'));
       }
       const link = el('[data-turntable-download]');
-      const name = `${String(world).replace(/[^\w.-]+/g, '-')}-spinning-globe.${picked.format}`;
-      link.href = url;
+      const name = `${String(world).replace(/[^\p{L}\p{N}._-]+/gu, '-')}-spinning-globe.${picked.format}`;
+      // The server names the file (its Content-Disposition outranks this
+      // link's download name), so the name goes with the address.
+      link.href = `${url}&name=${encodeURIComponent(name)}`;
       link.download = name;
       link.textContent = t('Download {name}', { name });
       link.hidden = false;

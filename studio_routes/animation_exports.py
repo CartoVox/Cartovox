@@ -97,4 +97,25 @@ def get_animation(_world_id: str | None, _world_dir: str | None,
         return JsonResponse(error_body(Text("This animation is not available. Start a fresh export.")), 404)
     content_type = {"gif": "image/gif", "webp": "image/webp", "mp4": "video/mp4", "webm": "video/webm",
                     "json": "application/json"}[path.suffix[1:]]
-    return FileResponse(str(path), download_name=animation_id + path.suffix, content_type=content_type)
+    return FileResponse(str(path), download_name=_saved_as(path, query_value(query, "name", "")),
+                        content_type=content_type)
+
+
+def _saved_as(path: Path, asked: str) -> str:
+    """The name an animation downloads as: the one its page asked for
+    ("Vellmora-spinning-globe"), else what it shows ("weather-year"), and
+    never its job id. The server's Content-Disposition outranks a link's
+    download attribute, so every animation used to save as
+    "animation_<32 hex digits>.mp4" whatever its page called it."""
+    from world.download_names import clean_name
+    from world.manifest import read_json
+
+    stem = clean_name(asked)[:120]
+    if stem.lower().endswith(path.suffix.lower()):
+        stem = stem[:-len(path.suffix)]
+    if not stem.strip(" .-_"):
+        metadata = path.parent / "animation.json"
+        record = read_json(str(metadata), {}) if metadata.resolve().parent == path.parent.resolve() else {}
+        kind = str(record.get("kind") or "") if isinstance(record, dict) else ""
+        stem = kind if re.fullmatch(r"[a-z][a-z-]{1,40}", kind) else "animation"
+    return stem + path.suffix

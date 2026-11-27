@@ -1491,7 +1491,7 @@
         if (!turntable) {
           turntable = maker.createPanel({
             doc, win: globalThis, host, globe: () => globalThis.planetGlobe,
-            worldId: () => state.activeWorldId, request,
+            worldId: () => state.activeWorldId, worldName: () => state.activeWorldData?.name, request,
           });
         }
         const panel = turntable.open();

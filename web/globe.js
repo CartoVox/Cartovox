@@ -1055,8 +1055,8 @@ class PlanetGlobe {
     // A globe of a world not open (Create's, the title screen's) names its
     // own (options.postcardName).
     const named = this.options.postcardName?.();
-    const opened = named || (typeof state !== 'undefined' ? state?.activeWorldId : null);
-    const world = String(opened || 'planet').replace(/[^\w.-]+/g, '-');
+    const opened = named || (typeof state !== 'undefined' ? state.activeWorldData?.name || state.activeWorldId : null);
+    const world = String(opened || 'planet').replace(/[^\p{L}\p{N}._-]+/gu, '-');
     const link = document.createElement('a');
     const url = URL.createObjectURL(blob);
     link.href = url;
