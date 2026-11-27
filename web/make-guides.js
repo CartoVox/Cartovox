@@ -70,10 +70,18 @@
     let selected = 'region', route = 'region', world = null, generation = 0, busy = false, initialized = false;
     const listeners = [];
     function listen(target, type, handler) { target?.addEventListener(type, handler); if (target) listeners.push([target,type,handler]); }
+    /* The world the author chose. The app's quiet reopen of the last one
+       at launch is not a choice (app-library.js quietWorldId): the world
+       menu says "Choose a world" until the author opens one, and Make
+       names nothing and asks for a world the same way. */
+    function chosenWorld() {
+      const id = state.activeWorldId || null;
+      return id && state.quietWorldId === id ? null : id;
+    }
     function render() {
       const guide = GUIDES.find(row => row.id === selected);
       const chosen = guide.routes?.find(row => row.id === route) || guide.routes?.[0] || null;
-      node('world').textContent = state.activeWorldData?.name || t('Start with a saved world');
+      node('world').textContent = (world && state.activeWorldData?.name) || t('Start with a saved world');
       node('prerequisite').hidden = Boolean(world);
       node('intro').textContent = t(chosen ? chosen.note : guide.note);
       for (const button of node('choices').querySelectorAll('[data-make-guide]')) {
@@ -110,13 +118,13 @@
     function tabShown(tabId) {
       if (tabId !== 'make') return;
       followFocus();
-      generation += 1; busy = false; world = state.activeWorldId;
+      generation += 1; busy = false; world = chosenWorld();
       node('notice').textContent = ''; render();
     }
     async function follow(action) {
       if (busy || !visible() || !actions.has(action)) return;
       const requiresWorld = !['library','create'].includes(action);
-      if (requiresWorld && (!world || world !== state.activeWorldId)) {
+      if (requiresWorld && (!world || world !== chosenWorld())) {
         tabShown('make');
         node('notice').textContent = t('The active world changed. Choose a step for this world.'); return;
       }

@@ -121,3 +121,16 @@ def test_failed_save_after_leaving_make_does_not_reopen_it():
     run('''let finish;flush=()=>new Promise(resolve=>{finish=resolve;});
       const pending=follow('chapter-open');leave();finish(false);await pending;
       assert.equal(targets.length,0);assert.equal(node('tab-make').active,false);''')
+
+
+def test_the_quietly_reopened_world_is_not_named_until_the_author_chooses_it():
+    # The world menu says "Choose a world" while the launch reopen is out of
+    # sight; Make named that world and offered its steps.
+    run('''leave();state.quietWorldId='one';enter();
+      assert.equal(node('make-world').textContent,'Start with a saved world');
+      assert.equal(node('make-prerequisite').hidden,false);
+      await follow('region-pick');assert.equal(targets.length,0);
+      await follow('library');assert.deepEqual(targets,[['library',null]]);
+      state.quietWorldId=null;enter();
+      assert.equal(node('make-world').textContent,'First');
+      assert.equal(node('make-prerequisite').hidden,true);''')
