@@ -45,15 +45,22 @@ def test_the_route_map_and_its_bar_are_in_view_beside_the_result(atlas_page, tmp
         # The page does not scroll; the result column does, on its own.
         assert page.evaluate("document.querySelector('#tab-travel .travel-stage').scrollHeight "
                              "<= document.querySelector('#tab-travel .travel-stage').clientHeight + 1")
-        width = canvas['width']
-        # Closing the result gives the map the desk; the bar brings it back.
+        column_width = _box(page, '.travel-desk-main')['width']
+        # Closing the result gives its width back to the map and elevation profile.
         page.locator('#travel-result-close').click()
         expect(page.locator('#travel-result-column')).to_be_hidden()
         expect(page.locator('#travel-result-toggle')).to_be_focused()
         expect(page.locator('#travel-result-toggle')).to_have_attribute('aria-expanded', 'false')
         page.wait_for_function(
-            "width => document.getElementById('travel-map-canvas').getBoundingClientRect().width > width + 100",
-            arg=width)
+            "width => document.querySelector('.travel-desk-main').getBoundingClientRect().width > width + 100",
+            arg=column_width)
+        # A short window can already be using the full available sheet height.
+        expanded = _box(page, '#travel-map-canvas')
+        assert expanded['width'] >= canvas['width'] - 1
+        assert abs(expanded['width'] / expanded['height'] - 2) < 0.02
+        profile = _box(page, '#travel-map-foot')
+        assert profile['y'] >= expanded['y'] + expanded['height'] - 1
+        assert profile['y'] + profile['height'] <= viewport['height'] + 1
         page.locator('#travel-result-toggle').click()
         expect(page.locator('#travel-result-column')).to_be_visible()
         if viewport['width'] <= 1520:
