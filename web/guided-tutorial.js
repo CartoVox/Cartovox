@@ -96,14 +96,26 @@
           title: 'Pick a candidate',
           text: 'Choose Search candidates. When the worlds come back, click the one you like and choose Continue.',
           tab: 'explorer',
+          /* Search candidates waits on the chooser beside the brief, which
+             this card used to sit over while asking for a search that could
+             not start: the chooser is outlined first, and said, until it
+             has its answers. */
           targets: probe => {
+            const asking = probe.createAsking();
+            if (asking === 'path') return ['#create-start-choices [data-route-choice="generate"]', '#create-start-choices'];
+            if (asking === 'purpose') return ['#create-start-choices'];
             const chosen = probe.state()?.candidateSelected;
             return chosen !== null && chosen !== undefined
               ? ['#btn-create-to-choose']
               : ['.candidate-card .candidate-pick', '#btn-roll-batch', '#btn-create-to-candidates'];
           },
           done: probe => probe.createView() === 'build',
-          waiting: probe => (probe.state()?.isScanning ? 'Finding candidates…' : ''),
+          waiting: probe => {
+            const asking = probe.createAsking();
+            if (asking === 'path') return 'First choose Generate a world on the right.';
+            if (asking === 'purpose') return 'Then choose what this world is for, or Skip.';
+            return probe.state()?.isScanning ? 'Finding candidates…' : '';
+          },
         },
         {
           id: 'sketch',
@@ -722,6 +734,13 @@
         textOf: selector => String(query(selector)?.textContent || '').trim(),
         tabActive: id => Boolean(node(`tab-${id}`)?.classList?.contains('active')),
         createView: () => node('tab-explorer')?.dataset?.createView || '',
+        /* What Create's chooser beside the brief still asks before Search
+           candidates answers: 'path' (how to begin), 'purpose' (what the
+           world is for), or '' once it has been answered. */
+        createAsking: () => {
+          const start = query('#tab-explorer .create-start');
+          return shown(start) ? String(start.dataset?.createQuestion || '') : '';
+        },
         worldIds: () => (appState()?.savedWorlds || [])
           .map(world => world?.id ?? world?.world_id).filter(Boolean).map(String),
         pending: () => pendingEdits(win),

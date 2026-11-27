@@ -556,3 +556,25 @@ def test_the_welcome_offers_the_focus_tour_once_and_help_and_the_palette_start_i
     assert "'cartovox.focusTourOffered.v1'" in tour
     reset = (WEB / "app-settings.js").read_text(encoding="utf-8")
     assert "'cartovox.focusTourOffered.v1'" in reset
+
+
+def test_the_search_step_points_at_the_chooser_until_it_is_answered():
+    """Search candidates waits on Create's chooser (how to begin, then what
+    the world is for). The step asked for a search that could not start and
+    its card sat over that chooser; it now outlines and names the chooser
+    while it still asks."""
+    data = _run("""
+      const step = api.TUTORIALS[0].steps.find(row => row.id === 'candidate');
+      const probe = asking => ({ createAsking: () => asking, state: () => ({}) });
+      out.rows = ['path', 'purpose', ''].map(asking => ({
+        targets: step.targets(probe(asking)), waiting: step.waiting(probe(asking)) }));
+    """)
+    path, purpose, answered = data["rows"]
+    assert path["targets"][0] == '#create-start-choices [data-route-choice="generate"]'
+    assert path["waiting"] == "First choose Generate a world on the right."
+    assert purpose["targets"] == ["#create-start-choices"]
+    assert purpose["waiting"] == "Then choose what this world is for, or Skip."
+    assert "#btn-create-to-candidates" in answered["targets"] and answered["waiting"] == ""
+    for language in ("de", "fr", "es", "pt", "pl"):
+        messages = json.loads((WEB / "locales" / f"{language}.json").read_text(encoding="utf-8"))["messages"]
+        assert path["waiting"] in messages and purpose["waiting"] in messages
