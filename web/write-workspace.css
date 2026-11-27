@@ -1221,7 +1221,15 @@ body.manuscript-focus #app #manuscript-main.side-open .manuscript-body { grid-te
      specialised rows (the Outline owns the page, manuscript-scenes.css). */
   #app #manuscript-layout:not(.has-collapsed-sidebar):not(.ms-brew-open):not(.ms-reading):not(
     :has(#manuscript-main.ms-outline-open)) {
-    grid-template-rows: minmax(150px, 22vh) minmax(0, 1fr);
+    grid-template-rows: minmax(200px, 30vh) minmax(0, 1fr);
+  }
+  /* The tab already names the Manuscript: its heading gave that row to a
+     title, and on a phone the chapters began below the row's edge, under
+     the panel bar. The row now opens on the book and its chapters. */
+  #app #manuscript-layout:not(.has-collapsed-sidebar) .manuscript-rail > .side-head .eyebrow,
+  #app #manuscript-layout:not(.has-collapsed-sidebar) .manuscript-rail > .side-head h2,
+  #app #manuscript-layout:not(.has-collapsed-sidebar) .manuscript-rail > .side-head::after {
+    display: none;
   }
   /* An open panel uses the space below its tabs, including the toolbar's
      area. Its close action and the writing status stay visible. */
