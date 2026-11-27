@@ -48,6 +48,7 @@ FILE_TYPES = (
     ("cartovox", "application/zip"),
     ("atlas-scene", "application/zip"),
     ("atlas-scene-tree", "application/zip"),
+    ("cvxshare", "application/zip"),
     ("md", "text/markdown"),
     ("txt", "text/plain"),
     ("gpl", "text/plain"),

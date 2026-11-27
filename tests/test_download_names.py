@@ -83,7 +83,7 @@ def test_the_page_uses_the_same_table_and_rule_as_the_server():
     cases = [
         ["Ashen Reach - Relief", "image/png"], ["map.jpg", "image/png"],
         ["Map v1.5", "image/png"], ["40.5° E", "image/png"], ["archive", "application/x-zip-compressed"],
-        ["scene.atlas-scene", "application/zip"], ["notes", "application/octet-stream"],
+        ["scene.atlas-scene", "application/zip"], ["Lantern Ruin.cvxshare", "application/zip"], ["notes", "application/octet-stream"],
         ["Ashen", "text/markdown; charset=utf-8"], ["", "application/pdf"], ["map.", "image/png"],
         ["journey", "application/gpx+xml"], ["Ashen", "model/obj"],
     ]
