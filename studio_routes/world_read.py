@@ -10,6 +10,7 @@ from studio_routes.map_views import get_map_views
 from studio_routes.wildlife import get_food_web, get_food_web_cascade, get_foodways_file, get_wildlife
 from studio_routes.map_sketches import get_map_sketches
 from studio_routes.story_canvas import get_story_canvases
+from studio_routes.realm_dashboard import get_realm_dashboard, get_realm_dashboard_file
 from studio_routes.world_tour import get_world_tour, get_world_tour_page
 from studio_routes.cities import get_city_site
 from studio_routes.city_world import get_place_city
@@ -595,6 +596,9 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/food-web/cascade", "food-web/cascade", get_food_web_cascade),
     _world_route("/api/worlds/{world_id}/food-web", "food-web", get_food_web),
     _world_route("/api/worlds/{world_id}/foodways/file", "foodways/file", get_foodways_file),
+    _world_route("/api/worlds/{world_id}/realm-dashboard/file", "realm-dashboard/file",
+                 get_realm_dashboard_file),
+    _world_route("/api/worlds/{world_id}/realm-dashboard", "realm-dashboard", get_realm_dashboard),
     _world_route("/api/worlds/{world_id}/erosion-lab/overlay",
                  "erosion-lab/overlay", get_erosion_overlay),
     _world_route("/api/worlds/{world_id}/erosion-lab/settings",

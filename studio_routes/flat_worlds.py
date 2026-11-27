@@ -445,7 +445,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "file/{path}", "presentation", "annotations", "lore_overrides", "lore_entry_history",
         "observatory", "observatory/constellations", "observatory/constellations/lore",
         "observatory/eclipses", "star-chart", "map-symbols", "bestiary", "bestiary/range", "wildlife",
-        "food-web", "food-web/cascade", "foodways/file",
+        "food-web", "food-web/cascade", "foodways/file", "realm-dashboard", "realm-dashboard/file",
         "calendar", "calendars", "calendars/sheet", "calendars/dates", "calendars/foundry",
         "calendars/calendarium", "sky-dates", "sky-dates/day", "natal-sky",
         "place-shortlists", "map-measurements", "edits", "sync-safety", "names", "lexicon",

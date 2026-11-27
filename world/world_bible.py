@@ -185,8 +185,15 @@ def _author_sections(world_dir, lang):
         cuisine = bible_rows(world_dir, lang)
     except (OSError, ValueError, KeyError):
         cuisine = []
+    # Each realm's people, harvest and arms, and trade (world/realm_dashboard.py).
+    from .realm_dashboard import bible_rows as dashboard_rows
+    try:
+        dashboards = dashboard_rows(world_dir, lang)
+    except (OSError, ValueError, KeyError):
+        dashboards = []
     return [("Compendium", places), ("Timeline", [("", history)] if history else []),
-            ("Peoples", peoples), ("Cuisine and material culture", cuisine), ("Cities", cities), ("Realm handbooks", handbooks),
+            ("Peoples", peoples), ("Realm dashboards", dashboards), ("Cuisine and material culture", cuisine),
+            ("Cities", cities), ("Realm handbooks", handbooks),
             ("Your lore", author_lore),
             ("Tongues", tongues), ("Calendars", calendars)]
 

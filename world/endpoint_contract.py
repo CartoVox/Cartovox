@@ -193,6 +193,7 @@ SERVICE_OWNER_RULES = (
     ('/wildlife', 'world.author_species'),
     ('/food-web', 'world.food_web'),
     ('/foodways', 'world.foodways'),
+    ('/realm-dashboard', 'world.realm_dashboard'),
     ('/cave-scene', 'world.cave_scenes'),
     ('/export/vtt-map', 'world.vtt_maps'),
     ('/roll-table', 'world.roll_tables'),

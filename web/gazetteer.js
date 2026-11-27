@@ -1400,6 +1400,7 @@
         dossier.location && (!dossier.region_map || dossier.disc_climate) && view.worldId && globalThis.AtlasPlaceClimate ? `<button type="button" ${item} data-gazetteer-action="climate-chart" title="${escapeHtml(t('This place’s months: temperature, rain, the dry season and its climate class'))}">${escapeHtml(t('Climate chart'))}</button>
           <button type="button" ${item} data-gazetteer-action="almanac" title="${escapeHtml(t('This place’s year of sunrise and sunset, moons, eclipses and tides'))}">${escapeHtml(t('Almanac'))}</button>` : '',
         /^(biomes|species):/.test(dossier.id || '') && view.worldId && globalThis.AtlasFoodWeb ? `<button type="button" ${item} data-gazetteer-action="food-web" title="${escapeHtml(t('Who eats whom here, and what would follow if a species vanished or arrived'))}">${escapeHtml(t('Food web'))}</button>` : '',
+        /^realms:/.test(dossier.id || '') && view.worldId && globalThis.AtlasRealmDashboard ? `<button type="button" ${item} data-gazetteer-action="realm-dashboard" title="${escapeHtml(t('Its people, harvest and army, trade, and how its speech shifts from town to town'))}">${escapeHtml(t('Realm dashboard'))}</button>` : '',
         /^(realms|cities):/.test(dossier.id || '') && view.worldId ? `<button type="button" ${item} data-gazetteer-action="foodways" data-format="md" title="${escapeHtml(t('What it eats, burns, wears and builds with, read from the world'))}">${escapeHtml(t('Cuisine sheet (Markdown)'))}</button>
           <button type="button" ${item} data-gazetteer-action="foodways" data-format="pdf" title="${escapeHtml(t('What it eats, burns, wears and builds with, read from the world'))}">${escapeHtml(t('Cuisine sheet (PDF)'))}</button>` : '',
         /^(characters|cities):/.test(dossier.id || '') && view.worldId && globalThis.AtlasPropsStudio ? `<button type="button" ${item} data-gazetteer-action="props" title="${escapeHtml(dossier.id.startsWith('characters:') ? t('A wanted poster or a warrant for this character, printed from the world') : t('A broadsheet, charter or GM screen for this town, printed from the world'))}">${escapeHtml(t('Make a prop'))}</button>` : '',
@@ -1862,6 +1863,11 @@
           globalThis.AtlasFoodWeb?.open({
             document: doc, fetch: request, worldId: view.worldId,
             ...(entryKind === 'biomes' ? { biome: entryId } : { species: entryId }),
+          });
+        } else if (kind === 'realm-dashboard' && view.dossier && view.worldId) {
+          globalThis.AtlasRealmDashboard?.open({
+            document: doc, fetch: request, worldId: view.worldId,
+            realm: String(view.dossier.id).split(':')[1], name: view.dossier.name || '',
           });
         } else if (kind === 'foodways' && view.dossier && view.worldId) {
           downloadFoodways(action.dataset.format === 'md' ? 'md' : 'pdf');

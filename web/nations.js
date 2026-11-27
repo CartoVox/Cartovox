@@ -1583,6 +1583,7 @@
             ${row.author_colour ? `<button type="button" class="btn btn-ghost btn-sm" data-nations-action="reset-colour" data-nation="${row.value}" data-i18n="Map colour">Map colour</button>` : ''}
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="describe" data-nation="${row.value}" data-i18n="Describe">Describe</button>
             <button type="button" class="btn btn-ghost btn-sm" data-nations-action="show" data-nation="${row.value}" data-i18n="Show on the map">Show on the map</button>
+            ${globalThis.AtlasRealmDashboard ? `<button type="button" class="btn btn-ghost btn-sm" data-nations-action="dashboard" data-nation="${row.value}" data-i18n="Dashboard">Dashboard</button>` : ''}
           </div>
           <p class="nations-row-group" data-i18n="Waits for the rebuild">Waits for the rebuild</p>
           <div class="nations-row-buttons">
@@ -1736,6 +1737,13 @@
         const row = nation(value);
         if (row?.capital?.lat !== null && row?.capital?.lat !== undefined) {
           context.focusMap?.(row.capital.lat, row.capital.lon, row.name);
+        }
+      } else if (action === 'dashboard') {
+        const row = nation(value);
+        if (row) {
+          globalThis.AtlasRealmDashboard?.open({
+            document: doc, fetch: transport.fetch, worldId: worldId(), realm: row.key || `C${row.value + 1}`, name: row.name,
+          });
         }
       } else if (action === 'paint') startPaint(value);
       else if (action === 'shape') {

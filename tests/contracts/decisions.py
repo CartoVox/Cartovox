@@ -37,6 +37,12 @@ paste here, the decisions those tables made that inference does not.
 
 from __future__ import annotations
 
+# 1.0.2 realm dashboards: two read-only routes are added. GET realm-dashboard
+# (a realm's people, ages and classes, grain and army, trade ledger and
+# dialects as JSON, world/realm_dashboard.py) and GET realm-dashboard/file
+# (the dashboard or one part of it as SVG, PNG or PDF, or Markdown). Nothing
+# is renamed or removed.
+
 # 1.0.2 food webs and cuisine sheets: four routes are added. GET food-web
 # (one biome's species and who eats whom, the world's biomes and the species
 # that could be brought in; ``extra`` draws one arrival in), GET
