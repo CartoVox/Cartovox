@@ -241,7 +241,7 @@
         const waiting = data?.status === 'queued'
           ? globalThis.AtlasJobPresentation?.queueText?.(data, duration) : null;
         if (waiting) return `${waiting.step} · ${waiting.clock}`;
-        if (data?.status === 'queued') return t('Waiting for the current build to finish…');
+        if (data?.status === 'queued') return t('Starting…');
         return '';
       }
 
