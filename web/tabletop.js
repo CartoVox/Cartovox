@@ -22,6 +22,22 @@
   }
   const channel = /^[a-f0-9]{32}$/.test(params.get('channel') || '') ? params.get('channel') : makeId();
   const channelKey = `cartovox.tabletop.display.${channel}`;
+  /* The scene each campaign's table was last run on, so Open tabletop from
+     the campaign resumes it instead of asking for a scene every session. */
+  const LAST_TABLE_KEY = 'cartovox.tabletopLastScene.v1';
+  function lastTable(campaign) {
+    try {return String(JSON.parse(localStorage.getItem(LAST_TABLE_KEY) || '{}')[campaign] || '');} catch (_) {return '';}
+  }
+  function keepLastTable(campaign, id) {
+    if (!campaign || player) return;
+    try {
+      const kept = JSON.parse(localStorage.getItem(LAST_TABLE_KEY) || '{}');
+      delete kept[campaign];
+      // The newest last, and no more than fifty campaigns remembered.
+      const rows = Object.entries({...kept, [campaign]: id}).slice(-50);
+      localStorage.setItem(LAST_TABLE_KEY, JSON.stringify(Object.fromEntries(rows)));
+    } catch (_) { /* the table still opens; it is only not remembered */ }
+  }
   const displayBus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('cartovox-tabletop-' + channel) : null;
   let displayTarget = null;
   /* The desk tells the player window the moment the table changes, and
@@ -946,6 +962,7 @@
       node('tabletop-scene').value = scene; node('tabletop-floor').value = floor;
       sync(); relatedContext(); await render(version, true); announceDisplay(); followInvite(); readAmbience(version);
       status('Table ready. Changes save as you finish each action.');
+      keepLastTable(data.state.campaign || params.get('campaign') || '', scene);
       const url = new URL(location.href); url.searchParams.set('scene', scene); url.searchParams.set('document', map); url.searchParams.set('floor', floor); url.searchParams.set('channel', channel);
       url.searchParams.delete('campaign'); history.replaceState(null, '', url);
     } catch (error) {status('{error}. Use Reload saved table to retry.', {error: error.message});}
@@ -1617,7 +1634,9 @@
     try {
       const all = await json('/api/scenes' + (world ? '?world_id=' + encodeURIComponent(world) : ''));
       sceneRows = all.scenes; choices(node('tabletop-scene'), sceneRows, scene, 'Choose a saved scene');
+      const resumed = !goodScene(scene) && battleCampaign ? lastTable(battleCampaign) : '';
       if (goodScene(scene)) await load(scene, map, floor);
+      else if (resumed && sceneRows.some(row => row.id === resumed)) await load(resumed);
       else if (world && battleCampaign) status(sceneRows.length ? 'Choose a saved scene, or make a battle map of where the party stands.' : 'No saved scene yet: make a battle map of where the party stands, or create one in Scene Studio.');
       else status(sceneRows.length ? 'Choose a saved scene to start or resume a table.' : 'Create or import a scene in Scene Studio, then return here.');
     } catch (error) {status(error.message);}

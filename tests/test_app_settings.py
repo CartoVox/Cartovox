@@ -74,6 +74,9 @@ STATE_OWNERSHIP = {
     "cartovox.layoutPreferences.v1": ("dashboard-shell.js", CLEAR, ""),
     "cartovox.collapsedPanels.v1": ("dashboard-shell.js", CLEAR, ""),
     "cartovox.campaignDesk.v1": ("campaign.js", CLEAR, ""),
+    "cartovox.tabletopLastScene.v1": (
+        "tabletop.js", RETAIN,
+        "the scene each campaign's table was last run on; resetting preferences must not lose the table in play"),
     "cartovox.workspaceTabs.v1": ("dashboard-shell.js", CLEAR, ""),
     "cartovox.worldPanelCollapsed": (
         "workspace-navigation.js", CLEAR, ""),

@@ -3173,6 +3173,7 @@
     "cartovox.stagedEdits.v1",
     "cartovox.tablePlayer",
     "cartovox.tabletop.display.*",
+    "cartovox.tabletopLastScene.v1",
     "cartovox.tectonicIntent",
     "cartovox.tectonicIntentDraft",
     "cartovox.titleScreenSeen",
