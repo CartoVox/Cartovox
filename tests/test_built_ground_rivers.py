@@ -91,9 +91,10 @@ def test_every_example_the_region_prompt_offers_is_read_in_full():
     import re
     from pathlib import Path
     editor = (Path(__file__).resolve().parents[1] / "web" / "editor.js").read_text()
-    start = editor.index("'What is here?'")
-    prompt = editor[start:editor.index("confirmLabel", start)]
-    examples = re.findall(r'"([^"]+)"', prompt)
+    # The phrases are chips under the answer, listed once in this constant.
+    start = editor.index("const REGION_BRIEF_PHRASES")
+    table = editor[start:editor.index("]);", start)]
+    examples = re.findall(r"\['([^']+)', '", table)
     assert "a walled stone city" in examples and len(examples) >= 4
     for example in examples:
         reading = region_briefs.read_description(example)

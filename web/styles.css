@@ -5374,6 +5374,9 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .text-input-body input:focus,
 .text-input-body textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
 .text-input-foot { gap: var(--space-2); }
+/* Phrases a question understands, as chips under the answer (dialogs.js). */
+.text-input-suggestions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.text-input-suggestions .pill-btn { white-space: normal; text-align: left; }
 /* The rebuild review under its lead sentence: the facts that size the
    change, then everything technical folded away (editor.js). */
 .rebuild-review-content { display: grid; gap: var(--space-3); min-width: 0; }

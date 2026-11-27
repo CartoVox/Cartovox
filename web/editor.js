@@ -27,6 +27,23 @@ const STAMP_BLEND_NAMES = Object.freeze({
 });
 /* How many of the impact history's craters the Crater tool offers. */
 const CRATER_HISTORY_ROWS = 30;
+/* Describe a region: the phrases its reading understands, each with what it
+   does, offered as chips under the answer. */
+const REGION_BRIEF_PHRASES = Object.freeze([
+  ['a walled stone city', 'Built ground that no river runs over.'],
+  ['a desert', 'Dries the region.'],
+  ['white gypsum sand', 'Says what the ground is made of.'],
+  ['black volcanic sand', 'Says what the ground is made of.'],
+  ['hills', 'Adds modest relief.'],
+  ['a deep lake', 'Digs a basin whose water the climate settles.'],
+  ['delta', 'Makes low, marshy ground.'],
+  ['mountains', 'Raises the ground.'],
+  ['a built island 6 m', 'Makes a paved stone platform behind a sea wall.'],
+  ['a great wall', 'Draws a wall round the region, or along a long shape.'],
+  ['amethyst deposit', 'Pins a deposit you place at the centre, on land.'],
+  ['metal-rich mountains', 'Raises the ground and places rich metal deposits inside it.'],
+  ['do not change this', 'Keeps the ground as it is.'],
+]);
 
 function editorAppBridge() {
   return window.AtlasEditorBridge || {};
@@ -10904,15 +10921,18 @@ class MapEditor {
     try {
       const text = await app.requestTextInput({
         title: editorText('What is here?'),
-        // The quoted words are the English ones the reading understands
-        // (world/region_briefs.py), so they stay English in every language.
-        description: editorText('{shape}, centred at {lat}°, {lon}°. Say what is here in plain words: "a walled stone city" is built ground no river runs over, "a desert" dries it, "white gypsum sand" or "black volcanic sand" says what its ground is made of, "hills" add modest relief, "a deep lake" digs a basin whose water the climate settles, "delta" makes low marshy ground, "mountains" raise it, "a built island 6 m" makes it a paved stone platform behind a sea wall, "a great wall" draws a wall round it or along a long shape, "amethyst deposit" pins an author-placed deposit at the centre on land, "metal-rich mountains" raise ground and place rich metal deposits inside it, "do not change this" keeps it. After rebuilding, turn on Deposits to see the mineral pins.',
+        // The phrases were a paragraph of thirteen quotations; they are
+        // chips now, each saying what it does when pointed at.
+        description: editorText('{shape}, centred at {lat}°, {lon}°. Say what is here in plain words, or add phrases below; point at one to see what it does. After rebuilding, turn on Deposits to see the mineral pins.',
           // The question shows the centre to 0.01° (about a kilometre); the
           // shape keeps six places.
           { shape: shapeText, lat: editorDecimal(editorUnsignedZero(lat.toFixed(2))), lon: editorDecimal(editorUnsignedZero(lon.toFixed(2))) }),
         initial: '',
         confirmLabel: editorText('Read it'),
         multiline: true,
+        // The phrases are the English ones the reading understands
+        // (world/region_briefs.py), so they stay English in every language.
+        suggestions: REGION_BRIEF_PHRASES.map(([phrase, hint]) => ({ phrase, hint: editorText(hint) })),
       });
       if (!this.isCurrent(lifecycle)) return;
       if (!text || !String(text).trim()) return;

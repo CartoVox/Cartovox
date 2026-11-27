@@ -111,6 +111,40 @@ function showAssist(assist) {
   assistButton = button;
 }
 
+/* Phrases the question understands, offered as chips under the answer: a
+   click adds one, so the author need not copy them out of a paragraph.
+   Each is said as given (the region reader's own English words). */
+let suggestionRow = null;
+
+function showSuggestions(suggestions, control) {
+  suggestionRow?.remove?.();
+  suggestionRow = null;
+  const phrases = Array.isArray(suggestions) ? suggestions.filter(Boolean) : [];
+  if (!phrases.length || !document.createElement) return;
+  const row = document.createElement('div');
+  row.className = 'text-input-suggestions';
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', t('Phrases it understands'));
+  for (const entry of phrases) {
+    const phrase = typeof entry === 'string' ? entry : String(entry.phrase || '');
+    if (!phrase) continue;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'pill-btn';
+    button.textContent = phrase;
+    if (entry.hint) button.title = said(entry.hint);
+    button.addEventListener('click', () => {
+      const current = control.value.replace(/[\s,]+$/, '');
+      control.value = current ? `${current}, ${phrase}` : phrase;
+      control.focus();
+      control.setSelectionRange?.(control.value.length, control.value.length);
+    });
+    row.appendChild(button);
+  }
+  control.after?.(row);
+  suggestionRow = row;
+}
+
 function secondControls() {
   return { label: document.getElementById?.('text-input-second-label') || null,
            input: document.getElementById?.('text-input-second') || null };
@@ -161,6 +195,7 @@ function closeTextInputModal(value = null) {
   textInputResolver = null;
   assistedName = null;
   showAssist(null);
+  showSuggestions(null);
   showAlternative('');
   showContent(null);
   elements.textInputModal.classList.add('hidden');
@@ -280,6 +315,7 @@ function requestConfirmation({ title, description, confirmLabel = 'Continue',
   elements.textInputTextarea.classList.add('hidden');
   showSecond(null);
   showAssist(null);
+  showSuggestions(null);
   showAlternative(alternativeLabel);
   showContent(content);
   // A confirmation that lists things (an update's generator changes) is
@@ -311,7 +347,8 @@ function focusWhenShown(control, select = false) {
   if (document.activeElement !== control) requestFrame(apply);
 }
 
-function requestTextInput({ title, description, initial = '', confirmLabel = 'Save', multiline = false, second = null, assist = null }) {
+function requestTextInput({ title, description, initial = '', confirmLabel = 'Save', multiline = false, second = null, assist = null,
+                            suggestions = null }) {
   if (!elements.textInputModal) return Promise.resolve(null);
   const opener = textInputOpener();
   if (textInputResolver) closeTextInputModal(null);
@@ -329,6 +366,7 @@ function requestTextInput({ title, description, initial = '', confirmLabel = 'Sa
   control.value = initial || '';
   showSecond(second);
   showAssist(assist);
+  showSuggestions(suggestions, control);
   showAlternative('');
   elements.textInputModal.classList.remove('text-input-wide');
   liftOverNativeDialog(opener);

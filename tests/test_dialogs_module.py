@@ -211,6 +211,56 @@ def test_text_dialog_can_ask_a_second_question_and_hides_it_after():
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_text_dialog_offers_phrases_that_add_themselves_to_the_answer():
+    """Describe a region listed thirteen phrases in a paragraph; they are chips."""
+    result = _run_dialogs("""
+        return (async () => {
+          const make = id => ({ id, value: '', textContent: '', hidden: new Set(['hidden']),
+            attrs: {}, handlers: {}, classList: null, children: [],
+            addEventListener(type, fn) { this.handlers[type] = fn; },
+            setAttribute(n, v) { this.attrs[n] = v; }, removeAttribute() {},
+            getAttribute() { return null; }, focus() {}, setSelectionRange() {},
+            appendChild(child) { this.children.push(child); },
+            after(node) { placed.push(node); }, remove() { removed.push(this); } });
+          const placed = [], removed = [];
+          const controls = {};
+          for (const id of ['modal','form','eyebrow','title','description','value',
+                            'textarea','submit']) {
+            const c = make(id);
+            c.classList = { add: n => c.hidden.add(n), remove: n => c.hidden.delete(n),
+              contains: n => c.hidden.has(n),
+              toggle: (n, on) => on ? c.hidden.add(n) : c.hidden.delete(n) };
+            controls[id] = c;
+          }
+          controls.modal.querySelectorAll = () => [];
+          const document = { activeElement: null, addEventListener() {},
+            removeEventListener() {}, getElementById: () => null,
+            createElement: tag => make(tag) };
+          const controller = dialogs.create({ document, requestAnimationFrame: fn => fn(),
+            elements: {
+              textInputModal: controls.modal, textInputEyebrow: controls.eyebrow,
+              textInputForm: controls.form, textInputTitle: controls.title,
+              textInputDescription: controls.description, textInputValue: controls.value,
+              textInputTextarea: controls.textarea, textInputSubmit: controls.submit } });
+          controller.init();
+          const asked = controller.text({ title: 'What is here?', multiline: true,
+            suggestions: [{ phrase: 'hills', hint: 'Adds modest relief.' }, 'a desert'] });
+          const row = placed[0];
+          const chips = row.children.map(chip => [chip.textContent, chip.title || '']);
+          row.children[0].handlers.click();
+          row.children[1].handlers.click();
+          const value = controls.textarea.value;
+          controls.form.handlers.submit({ preventDefault() {} });
+          return { chips, value, answer: await asked, cleared: removed.includes(row) };
+        })();
+    """)
+    assert result["chips"] == [["hills", "Adds modest relief."], ["a desert", ""]]
+    assert result["value"] == "hills, a desert"
+    assert result["answer"] == "hills, a desert"
+    assert result["cleared"] is True
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
 def test_a_confirmation_can_offer_a_second_way_to_go_ahead():
     """The rebuild review's "Rebuild the whole world instead" (web/editor.js)."""
     result = _run_dialogs("""
