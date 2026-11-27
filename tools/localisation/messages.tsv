@@ -33430,3 +33430,38 @@ Keep the crater on the World map.	Behalte den Krater auf der Weltkarte.	Conserve
 Let a plague, a heresy, the printing press, gunpowder or a rumour spread across this map’s towns	Lass eine Seuche, eine Häresie, den Buchdruck, das Schießpulver oder ein Gerücht über die Städte dieser Karte ziehen	Laissez une peste, une hérésie, l’imprimerie, la poudre ou une rumeur se propager à travers les villes de cette carte	Deja que una plaga, una herejía, la imprenta, la pólvora o un rumor se propague por las ciudades de este mapa	Deixe uma praga, uma heresia, a prensa, a pólvora ou um rumor espalhar-se pelas cidades deste mapa	Pozwól zarazie, herezji, drukowi, prochowi lub plotce rozprzestrzeniać się po miastach tej mapy
 This region has no settled towns or villages for a contagion map.	Diese Region hat keine besiedelten Städte oder Dörfer für eine Ausbreitungskarte.	Cette région ne compte aucune ville ni aucun village habité pour une carte de contagion.	Esta región no tiene ciudades ni aldeas pobladas para un mapa de contagio.	Esta região não tem cidades nem aldeias povoadas para um mapa de contágio.	Ten region nie ma zasiedlonych miast ani wsi dla mapy rozprzestrzeniania.
 This continent map has no settled towns for a contagion map.	Diese Kontinentkarte hat keine besiedelten Städte für eine Ausbreitungskarte.	Cette carte de continent ne compte aucune ville habitée pour une carte de contagion.	Este mapa de continente no tiene ciudades pobladas para un mapa de contagio.	Este mapa de continente não tem cidades povoadas para um mapa de contágio.	Ta mapa kontynentu nie ma zasiedlonych miast dla mapy rozprzestrzeniania.
+Unknown waterworks action.	Unbekannte Wasserbau-Aktion.	Action d’ouvrages hydrauliques inconnue.	Acción de obras hidráulicas desconocida.	Ação de obras hidráulicas desconhecida.	Nieznana akcja budowli wodnych.
+Give the canal or dam a name.	Gib dem Kanal oder Damm einen Namen.	Donnez un nom au canal ou au barrage.	Dale un nombre al canal o la presa.	Dê um nome ao canal ou à barragem.	Nadaj kanałowi lub zaporze nazwę.
+No saved canal or dam with that identity.	Kein gespeicherter Kanal oder Damm mit dieser Kennung.	Aucun canal ni barrage enregistré avec cet identifiant.	No hay ningún canal o presa guardado con esa identidad.	Nenhum canal ou barragem salvo com essa identificação.	Brak zapisanego kanału ani zapory o tym identyfikatorze.
+Ship canal	Schiffskanal	Canal maritime	Canal de navegación	Canal navegável	Kanał żeglowny
+Cut across land	Landdurchstich	Tranchée terrestre	Corte en tierra	Corte em terra	Przekop lądowy
+Sea lanes routed through it	Seewege hindurchgeführt	Routes maritimes empruntant le canal	Rutas marítimas que pasan por él	Rotas marítimas que passam por ele	Szlaki morskie poprowadzone kanałem
+Greatest distance saved	Größte eingesparte Strecke	Plus grande distance économisée	Mayor distancia ahorrada	Maior distância economizada	Największa zaoszczędzona odległość
+New sea connections opened	Neue Seeverbindungen eröffnet	Nouvelles liaisons maritimes ouvertes	Nuevas conexiones marítimas abiertas	Novas ligações marítimas abertas	Nowe połączenia morskie otwarte
+The canal	Der Kanal	Le canal	El canal	O canal	Kanał
+The dam	Der Damm	Le barrage	La presa	A barragem	Zapora
+The reservoir	Der Stausee	Le réservoir	El embalse	O reservatório	Zbiornik
+Crest elevation	Kronenhöhe	Altitude de crête	Cota de coronación	Cota de coroamento	Wysokość korony
+Riverbed elevation	Flussbetthöhe	Altitude du lit	Cota del cauce	Cota do leito	Wysokość koryta
+Reservoir area	Stauseefläche	Surface du réservoir	Área del embalse	Área do reservatório	Powierzchnia zbiornika
+Reservoir volume	Stauseevolumen	Volume du réservoir	Volumen del embalse	Volume do reservatório	Objętość zbiornika
+Drowned towns	Überflutete Städte	Villes submergées	Pueblos sumergidos	Cidades submersas	Zatopione miasta
+Dry-season flow change	Abflussänderung in der Trockenzeit	Variation du débit en saison sèche	Cambio del caudal en estación seca	Mudança de vazão na estação seca	Zmiana przepływu w porze suchej
+High-water peak change	Änderung der Hochwasserspitze	Variation du pic de crue	Cambio del pico de crecida	Mudança do pico de cheia	Zmiana szczytu wezbrania
+Time to fill	Füllzeit	Temps de remplissage	Tiempo de llenado	Tempo de enchimento	Czas napełniania
+held back by	aufgestaut von	retenu par	represado por	represado por	piętrzony przez
+impounds	staut auf	retient	embalsa	represa	piętrzy
+Monthly flow below dam (m³/s)	Monatlicher Abfluss unterhalb des Damms (m³/s)	Débit mensuel en aval du barrage (m³/s)	Caudal mensual aguas abajo de la presa (m³/s)	Vazão mensal abaixo da barragem (m³/s)	Miesięczny przepływ poniżej zapory (m³/s)
+Peak {peak} m³/s	Spitze {peak} m³/s	Pic {peak} m³/s	Pico {peak} m³/s	Pico {peak} m³/s	Szczyt {peak} m³/s
+Monthly river flow before and after the dam	Monatlicher Flussabfluss vor und nach dem Damm	Débit mensuel du fleuve avant et après le barrage	Caudal mensual del río antes y después de la presa	Vazão mensal do rio antes e depois da barragem	Miesięczny przepływ rzeki przed i po budowie zapory
+Before dam	Vor dem Damm	Avant le barrage	Antes de la presa	Antes da barragem	Przed zaporą
+After dam	Nach dem Damm	Après le barrage	Después de la presa	Depois da barragem	Po zaporze
+Monthly river flow	Monatlicher Flussabfluss	Débit mensuel du fleuve	Caudal mensual del río	Vazão mensal do rio	Miesięczny przepływ rzeki
+Sea lanes rerouted	Umgeleitete Seewege	Routes maritimes déviées	Rutas marítimas desviadas	Rotas marítimas desviadas	Przekierowane szlaki morskie
+Waterwork name	Name des Wasserbaus	Nom de l’ouvrage hydraulique	Nombre de la obra hidráulica	Nome da obra hidráulica	Nazwa budowli wodnej
+Saving name…	Name wird gespeichert…	Enregistrement du nom…	Guardando nombre…	Salvando nome…	Zapisywanie nazwy…
+Could not rename waterwork.	Wasserbau konnte nicht umbenannt werden.	Impossible de renommer l’ouvrage hydraulique.	No se pudo renombrar la obra hidráulica.	Não foi possível renomear a obra hidráulica.	Nie udało się zmienić nazwy budowli wodnej.
+Name saved.	Name gespeichert.	Nom enregistré.	Nombre guardado.	Nome salvo.	Nazwa zapisana.
+Marked for withdrawal in Sculpt terrain: click Apply to rebuild.	Zum Zurückziehen in Gelände formen vorgemerkt: klicke auf Anwenden für den Neuaufbau.	Marqué pour retrait dans Sculpter le terrain : cliquez sur Appliquer pour reconstruire.	Marcado para retirar en Esculpir terreno: haz clic en Aplicar para reconstruir.	Marcado para retirada em Esculpir terreno: clique em Aplicar para reconstruir.	Oznaczono do wycofania w rzeźbieniu terenu: kliknij Zastosuj, aby przebudować.
+Open Sculpt terrain to withdraw this applied edit.	Öffne Gelände formen, um diese angewendete Bearbeitung zurückzuziehen.	Ouvrez Sculpter le terrain pour retirer cette modification appliquée.	Abre Esculpir terreno para retirar esta edición aplicada.	Abra Esculpir terreno para retirar esta edição aplicada.	Otwórz rzeźbienie terenu, aby wycofać tę zastosowaną zmianę.
+Maximum depth	Maximale Tiefe	Profondeur maximale	Profundidad máxima	Profundidade máxima	Maksymalna głębokość

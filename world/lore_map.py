@@ -436,10 +436,15 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
     # The author's canals, as drawn, with the lanes that sail them (world/canals.py).
     from .canals import saved_canals
     for row in saved_canals(world_dir):
+        edit_id = str(row.get("edit_id") or "")
         routes.append({
-            "id": str(row["id"]), "name": str(row.get("name") or "Canal"),
+            "id": str(row["id"]), "edit_id": edit_id, "name": str(row.get("name") or "Canal"),
             "category": "canals", "kind": "canal",
             "segments": wall_segments(row["points"]), "length_km": row.get("length_km"),
+            "cut_km": row.get("cut_km"), "status": row.get("status"),
+            "lanes": len(row.get("lanes") or []), "lanes_new": row.get("lanes_new", 0),
+            "km_saved": row.get("km_saved_most", 0.0), "days_saved": row.get("days_saved_most", 0.0),
+            "gazetteer_id": f"waterworks:canal:{edit_id}" if edit_id else "",
             "endpoints": [], "source": "author",
         })
 
@@ -447,10 +452,16 @@ def build_lore_overlay(world_dir: str, *, prepare: bool = True) -> Dict[str, Any
     from .dams import saved_dams
     dams = saved_dams(world_dir)
     for row in dams:
+        edit_id = str(row.get("edit_id") or "")
         routes.append({
-            "id": str(row["id"]), "name": str(row.get("name") or "Dam"),
+            "id": str(row["id"]), "edit_id": edit_id, "name": str(row.get("name") or "Dam"),
             "category": "dams", "kind": "dam",
             "segments": wall_segments(row["points"]), "length_km": None,
+            "status": row.get("status"), "crest_m": row.get("crest_m"), "bed_m": row.get("bed_m"),
+            "reservoir_name": row.get("reservoir_name"), "area_km2": row.get("area_km2"),
+            "volume_km3": row.get("volume_km3"), "max_depth_m": row.get("max_depth_m"),
+            "submerged": list(row.get("submerged") or []), "flow": row.get("flow"),
+            "gazetteer_id": f"waterworks:dam:{edit_id}" if edit_id else "",
             "endpoints": [], "source": "author",
         })
 

@@ -999,6 +999,21 @@ def patch_tokens(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc), 400)
 
 
+def patch_waterworks(_world_id: str, world_dir: str, body: Body,
+                     _params: Mapping[str, str]) -> JsonResponse:
+    """Rename a saved canal or dam (world/dams.py rename_waterwork)."""
+    from world.dams import rename_waterwork
+    action = str((body or {}).get("action") or "rename").strip().lower()
+    if action != "rename":
+        return JsonResponse(error_body(Text("Unknown waterworks action.")), 400)
+    try:
+        return JsonResponse(rename_waterwork(world_dir, body.get("id") or "", body.get("name") or ""))
+    except LookupError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, ValueError, TypeError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 WORLD_MUTATION_ROUTES = (
     _world_route("/api/worlds/{world_id}/wildlife", "wildlife", patch_wildlife),
     _world_route("/api/worlds/{world_id}/food-web", "food-web", patch_food_web),
@@ -1063,6 +1078,8 @@ WORLD_MUTATION_ROUTES = (
                  patch_atlas_labels),
     _world_route("/api/worlds/{world_id}/atlas-plate-edits", "atlas-plate-edits",
                  patch_atlas_plate_edits),
+    _world_route("/api/worlds/{world_id}/waterworks", "waterworks",
+                 patch_waterworks),
     _world_route("/api/worlds/{world_id}", None, patch_world),
 )
 

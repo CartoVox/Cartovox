@@ -446,18 +446,91 @@ def dam_features(world_dir: str) -> List[dict]:
 
 def waterworks(world_dir: str) -> Dict[str, Any]:
     """What the last build made of each canal and dam the author drew, by the
-    edit that drew it, for the Sculptor's Applied edits."""
+    edit that drew it, for the Sculptor's Applied edits and World map card."""
     from .canals import saved_canals
     canals = [{"id": row.get("edit_id"), "name": row.get("name"), "status": row.get("status"),
+               "length_km": row.get("length_km"), "cut_km": row.get("cut_km"),
                "lanes": len(row.get("lanes") or []), "lanes_new": row.get("lanes_new", 0),
                "km_saved": row.get("km_saved_most", 0.0), "days_saved": row.get("days_saved_most", 0.0)}
               for row in saved_canals(world_dir)]
     dams = [{"id": row.get("edit_id"), "name": row.get("name"), "status": row.get("status"),
-             "reservoir": row.get("reservoir_name"), "crest_m": row.get("crest_m"),
+             "reservoir": row.get("reservoir_name"), "crest_m": row.get("crest_m"), "bed_m": row.get("bed_m"),
              "area_km2": row.get("area_km2"), "volume_km3": row.get("volume_km3"),
+             "max_depth_m": row.get("max_depth_m"),
              "submerged": list(row.get("submerged") or []), "flow": row.get("flow")}
             for row in saved_dams(world_dir)]
     return {"schema_version": 1, "canals": canals, "dams": dams}
+
+
+def rename_waterwork(world_dir: str, edit_id: str, new_name: str) -> Dict[str, Any]:
+    """Rename a saved canal or dam (and its matching applied edit in
+    ``world_edits.json`` so rebuilds keep the author's chosen name)."""
+    from . import canals as canals_mod
+    from .map_documents import synchronized
+    from .ui_text import Text
+
+    target_id = str(edit_id or "").strip()
+    clean_name = " ".join(str(new_name or "").split()).strip()[:120]
+    if not target_id or not clean_name:
+        raise ValueError(Text("Give the canal or dam a name."))
+
+    @synchronized
+    def _apply(_world_dir: str) -> Dict[str, Any]:
+        found = False
+        # 1. Check canals.json
+        cpath = os.path.join(_world_dir, canals_mod.SAVED_FILE)
+        cdata = read_json(cpath, None)
+        if isinstance(cdata, Mapping) and isinstance(cdata.get("canals"), list):
+            changed = False
+            rows = []
+            for row in cdata["canals"]:
+                item = dict(row)
+                if str(item.get("edit_id") or "") == target_id or str(item.get("id") or "") == target_id:
+                    item["name"] = clean_name
+                    target_key = str(item.get("edit_id") or target_id)
+                    changed = True
+                    found = True
+                rows.append(item)
+            if changed:
+                atomic_write_json(cpath, {**dict(cdata), "canals": rows}, compact=True)
+        # 2. Check dams.json
+        dpath = os.path.join(_world_dir, SAVED_FILE)
+        ddata = read_json(dpath, None)
+        if isinstance(ddata, Mapping) and isinstance(ddata.get("dams"), list):
+            changed = False
+            rows = []
+            for row in ddata["dams"]:
+                item = dict(row)
+                if str(item.get("edit_id") or "") == target_id or str(item.get("id") or "") == target_id:
+                    item["name"] = clean_name
+                    item["reservoir_name"] = (
+                        clean_name[:-4].strip() + " Reservoir" if clean_name.endswith(" Dam")
+                        else f"{clean_name} Reservoir"
+                    )
+                    changed = True
+                    found = True
+                rows.append(item)
+            if changed:
+                atomic_write_json(dpath, {**dict(ddata), "dams": rows}, compact=True)
+        if not found:
+            raise LookupError(Text("No saved canal or dam with that identity."))
+        # 3. Mirror the name onto world_edits.json so future rebuilds preserve it.
+        epath = os.path.join(_world_dir, "world_edits.json")
+        edata = read_json(epath, None)
+        if isinstance(edata, Mapping) and isinstance(edata.get("operations"), list):
+            ops = []
+            touched = False
+            for op in edata["operations"]:
+                if isinstance(op, Mapping) and str(op.get("id") or "") == target_id:
+                    ops.append({**dict(op), "name": clean_name})
+                    touched = True
+                else:
+                    ops.append(op)
+            if touched:
+                atomic_write_json(epath, {**dict(edata), "operations": ops})
+        return {**waterworks(_world_dir), "renamed": {"id": target_id, "name": clean_name}}
+
+    return _apply(world_dir)
 
 
 def footprint(world_dir: str, grid, operation: Mapping[str, Any]) -> np.ndarray:

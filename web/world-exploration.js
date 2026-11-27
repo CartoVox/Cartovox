@@ -801,7 +801,7 @@
           routeParts(route).map(extra =>
           `<path class="lore-route is-${escapeHtml(route.category)} is-kind-${escapeHtml(route.kind || '')}${extra}"
                data-lore-route="${escapeHtml(route.id)}"
-               data-route-segment="${index}"
+               data-route-segment="${index}"${['canals', 'dams'].includes(route.category) && !extra ? ' tabindex="0" role="button"' : ''}
                style="--marker-colour:${escapeHtml(colour.get(route.category) || '#c0956d')}">
              <title>${escapeHtml(route.name)}</title>
            </path>`))).join('')
@@ -1561,12 +1561,107 @@
       });
       listen(elements.loreMapOverlay, 'pointerdown',
         event => event.stopPropagation());
+      function waterworksFlowSvg(flow) {
+        if (!flow || !Array.isArray(flow.before_m3s) || !Array.isArray(flow.after_m3s) || flow.before_m3s.length < 2) return '';
+        const before = flow.before_m3s.map(Number);
+        const after = flow.after_m3s.map(Number);
+        const n = Math.min(before.length, after.length);
+        const peak = Math.max(1e-3, ...before.slice(0, n), ...after.slice(0, n));
+        const w = 260, h = 84, padL = 8, padR = 8, padT = 8, padB = 18;
+        const plotW = w - padL - padR, plotH = h - padT - padB;
+        const pts = arr => arr.slice(0, n).map((val, idx) => {
+          const x = padL + (idx / Math.max(1, n - 1)) * plotW;
+          const y = padT + plotH - (Math.max(0, val) / peak) * plotH;
+          return `${x.toFixed(1)},${y.toFixed(1)}`;
+        }).join(' ');
+        const months = [t('Midwinter'), t('Spring'), t('Midsummer'), t('Autumn')];
+        const labels = [0, 3, 6, 9].map((m, idx) => {
+          const x = padL + (m / Math.max(1, n - 1)) * plotW;
+          return `<text x="${x.toFixed(1)}" y="${h - 3}" text-anchor="${idx === 0 ? 'start' : idx === 3 ? 'end' : 'middle'}" class="ww-flow-axis">${escapeHtml(months[idx])}</text>`;
+        }).join('');
+        const peakText = peak >= 100 ? Math.round(peak).toLocaleString() : peak.toFixed(1);
+        return `<div class="ww-flow-chart">
+          <div class="ww-flow-head"><span>${escapeHtml(t('Monthly flow below dam (m³/s)'))}</span><span class="side-note">${escapeHtml(t('Peak {peak} m³/s', { peak: peakText }))}</span></div>
+          <svg viewBox="0 0 ${w} ${h}" class="ww-flow-svg" role="img" aria-label="${escapeHtml(t('Monthly river flow before and after the dam'))}">
+            <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" class="ww-flow-grid"></line>
+            <polyline points="${pts(before)}" class="ww-flow-before"></polyline>
+            <polyline points="${pts(after)}" class="ww-flow-after"></polyline>
+            ${labels}
+          </svg>
+          <div class="ww-flow-legend">
+            <span class="ww-flow-key is-before">${escapeHtml(t('Before dam'))}</span>
+            <span class="ww-flow-key is-after">${escapeHtml(t('After dam'))}</span>
+          </div>
+        </div>`;
+      }
+
+      function openWaterworksRoute(route) {
+        if (!route || !elements.loreFeatureCard) return;
+        state.activeLoreFeatureId = '';
+        state.activeWaterworkRouteId = route.id;
+        const isDam = route.category === 'dams';
+        doc.getElementById('lore-feature-kind').textContent = isDam ? t('Dam') : t('Canal');
+        doc.getElementById('lore-feature-name').textContent = route.name || (isDam ? t('Dam') : t('Canal'));
+        const facts = [];
+        if (isDam) {
+          if (route.crest_m != null) facts.push([t('Crest elevation'), `${route.crest_m} m`]);
+          if (route.area_km2 != null) facts.push([t('Reservoir area'), `${route.area_km2} km²`]);
+          if (route.volume_km3 != null) facts.push([t('Reservoir volume'), `${route.volume_km3} km³`]);
+          const drowned = Array.isArray(route.submerged) ? route.submerged : [];
+          facts.push([t('Drowned towns'), drowned.length ? drowned.join(', ') : t('None')]);
+          if (route.flow?.low_change != null) {
+            facts.push([t('Dry-season flow change'), `${Math.round(route.flow.low_change * 100) >= 0 ? '+' : ''}${Math.round(route.flow.low_change * 100)}%`]);
+          }
+        } else {
+          if (route.length_km != null) facts.push([t('Length'), `${route.length_km} km`]);
+          if (route.cut_km != null) facts.push([t('Cut across land'), `${route.cut_km} km`]);
+          facts.push([t('Sea lanes rerouted'), String(route.lanes || 0)]);
+          if (route.km_saved) {
+            facts.push([t('Greatest distance saved'), `${route.km_saved} km (${route.days_saved || 0} d)`]);
+          }
+        }
+        const factHtml = facts.map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd>${escapeHtml(v)}</dd>`).join('');
+        doc.getElementById('lore-feature-body').innerHTML = `
+          <div class="ww-name-row">
+            <input id="waterworks-name-input" type="text" maxlength="120" value="${escapeHtml(route.name || '')}" aria-label="${escapeHtml(t('Waterwork name'))}">
+            <button type="button" class="btn btn-secondary btn-sm" data-lore-action="waterworks-rename">${escapeHtml(t('Save name'))}</button>
+          </div>
+          <dl class="ww-facts">${factHtml}</dl>
+          ${isDam ? waterworksFlowSvg(route.flow) : ''}
+          <p id="waterworks-card-status" class="side-note" role="status" aria-live="polite"></p>
+          <div class="lore-feature-actions">
+            ${route.gazetteer_id ? `<button type="button" class="btn btn-ghost btn-sm" data-lore-action="waterworks-dossier">${escapeHtml(t('Open dossier'))}</button>` : ''}
+            <button type="button" class="btn btn-danger btn-sm" data-lore-action="waterworks-withdraw">${escapeHtml(t('Withdraw'))}</button>
+          </div>`;
+        claimWorldPanel('lore-feature-card');
+        elements.cellInspector?.classList.add('hidden');
+        elements.loreFeatureCard.classList.remove('hidden');
+      }
+
       const activateMarker = event => {
         const marker = event.target.closest('[data-lore-feature]');
-        if (!marker) return;
-        // In Sculpt a marker is chosen for editing, not opened as lore.
-        if (context.sculptActivate?.(marker.dataset.loreFeature)) return;
-        openLoreFeature(marker.dataset.loreFeature);
+        if (marker) {
+          // In Sculpt a marker is chosen for editing, not opened as lore.
+          if (context.sculptActivate?.(marker.dataset.loreFeature)) return;
+          openLoreFeature(marker.dataset.loreFeature);
+          return;
+        }
+        const routeEl = event.target.closest('[data-lore-route]');
+        if (routeEl) {
+          const route = (state.loreMapData?.routes || []).find(r => r.id === routeEl.dataset.loreRoute);
+          if (route && ['canals', 'dams'].includes(route.category)) {
+            openWaterworksRoute(route);
+            return;
+          }
+        }
+        const areaEl = event.target.closest('[data-lore-area]');
+        if (areaEl) {
+          const area = (state.loreMapData?.areas || []).find(a => a.id === areaEl.dataset.loreArea);
+          if (area && area.category === 'reservoirs') {
+            const dam = (state.loreMapData?.routes || []).find(r => r.category === 'dams' && r.reservoir_name === area.name);
+            if (dam) openWaterworksRoute(dam);
+          }
+        }
       };
       listen(elements.loreMapOverlay, 'click', activateMarker);
       listen(elements.loreMapOverlay, 'keydown', event => {
@@ -1575,12 +1670,56 @@
           activateMarker(event);
         }
       });
-      listen(elements.loreFeatureCard, 'click', event => {
+      listen(elements.loreFeatureCard, 'click', async event => {
         const action = event.target.closest(
           '[data-lore-action]')?.dataset.loreAction;
+        if (!action) return;
+        if (action.startsWith('waterworks-')) {
+          const route = (state.loreMapData?.routes || []).find(r => r.id === state.activeWaterworkRouteId);
+          if (!route) return;
+          const statusEl = doc.getElementById('waterworks-card-status');
+          if (action === 'waterworks-rename') {
+            const nextName = String(doc.getElementById('waterworks-name-input')?.value || '').trim();
+            if (!nextName) { if (statusEl) statusEl.textContent = t('Give the canal or dam a name.'); return; }
+            if (statusEl) statusEl.textContent = t('Saving name…');
+            try {
+              const resp = await request(`/api/worlds/${encodeURIComponent(state.activeWorldId)}/waterworks`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'rename', id: route.edit_id || route.id, name: nextName }),
+              });
+              const body = await resp.json().catch(() => ({}));
+              if (!resp.ok) throw new Error(body.error || t('Could not rename waterwork.'));
+              route.name = nextName;
+              doc.getElementById('lore-feature-name').textContent = nextName;
+              renderLoreOverlay();
+              if (statusEl) statusEl.textContent = t('Name saved.');
+            } catch (err) {
+              if (statusEl) statusEl.textContent = err.message || t('Could not rename waterwork.');
+            }
+            return;
+          }
+          if (action === 'waterworks-dossier' && route.gazetteer_id && context.openGazetteer) {
+            context.openGazetteer(route.gazetteer_id);
+            return;
+          }
+          if (action === 'waterworks-withdraw') {
+            const editId = String(route.edit_id || '');
+            const editor = globalThis.mapEditor || win?.mapEditor;
+            if (editor?.removeAppliedEdit && editId) {
+              editor.removeAppliedEdit(editId);
+              const toolbar = doc.getElementById('editor-toolbar');
+              if (toolbar && !toolbar.open) doc.getElementById('btn-open-sculptor')?.click?.();
+              if (statusEl) statusEl.textContent = t('Marked for withdrawal in Sculpt terrain: click Apply to rebuild.');
+            } else if (statusEl) {
+              statusEl.textContent = t('Open Sculpt terrain to withdraw this applied edit.');
+            }
+            return;
+          }
+        }
         const feature = state.loreMapData?.features?.find(
           row => row.id === state.activeLoreFeatureId);
-        if (!action || !feature) return;
+        if (!feature) return;
         if (action === 'hotspot-open') { context.openHotspot?.(feature.target, feature.available !== false); return; }
         if (action === 'hotspot-edit') { context.editHotspot?.(feature.hotspot_id); return; }
         if (action === 'write') { context.writeAbout?.(feature); return; }

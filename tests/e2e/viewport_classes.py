@@ -667,6 +667,7 @@ LOGIC = frozenset({
     "test_token_composer_journey.py",
     "test_cataclysm_continent_journey.py",
     "test_contagion_closer_map_journey.py",
+    "test_waterworks_card_journey.py",
     "test_village_kit_flow.py",
     "test_voxel_flow.py",
     "test_weather_extremes_flow.py",

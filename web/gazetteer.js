@@ -572,6 +572,40 @@
         `<li><a href="${esc(fileSrc(row.path))}" download="${esc(row.name)}">${esc(row.name)}</a> <small>${esc(size(row.bytes))}</small></li>`).join('')}</ul></details>`;
     }
 
+    function waterworksFlowChartHtml(flow) {
+      if (!flow || !Array.isArray(flow.before_m3s) || !Array.isArray(flow.after_m3s) || flow.before_m3s.length < 2) return '';
+      const before = flow.before_m3s.map(Number);
+      const after = flow.after_m3s.map(Number);
+      const n = Math.min(before.length, after.length);
+      const peak = Math.max(1e-3, ...before.slice(0, n), ...after.slice(0, n));
+      const w = 280, h = 84, padL = 8, padR = 8, padT = 8, padB = 18;
+      const plotW = w - padL - padR, plotH = h - padT - padB;
+      const pts = arr => arr.slice(0, n).map((val, idx) => {
+        const x = padL + (idx / Math.max(1, n - 1)) * plotW;
+        const y = padT + plotH - (Math.max(0, val) / peak) * plotH;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(' ');
+      const months = [t('Midwinter'), t('Spring'), t('Midsummer'), t('Autumn')];
+      const labels = [0, 3, 6, 9].map((m, idx) => {
+        const x = padL + (m / Math.max(1, n - 1)) * plotW;
+        return `<text x="${x.toFixed(1)}" y="${h - 3}" text-anchor="${idx === 0 ? 'start' : idx === 3 ? 'end' : 'middle'}" class="ww-flow-axis">${esc(months[idx])}</text>`;
+      }).join('');
+      const peakText = peak >= 100 ? Math.round(peak).toLocaleString() : peak.toFixed(1);
+      return `<div class="ww-flow-chart">
+        <div class="ww-flow-head"><span>${esc(t('Monthly flow below dam (m³/s)'))}</span><span class="side-note">${esc(t('Peak {peak} m³/s', { peak: peakText }))}</span></div>
+        <svg viewBox="0 0 ${w} ${h}" class="ww-flow-svg" role="img" aria-label="${esc(t('Monthly river flow before and after the dam'))}">
+          <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" class="ww-flow-grid"></line>
+          <polyline points="${pts(before)}" class="ww-flow-before"></polyline>
+          <polyline points="${pts(after)}" class="ww-flow-after"></polyline>
+          ${labels}
+        </svg>
+        <div class="ww-flow-legend">
+          <span class="ww-flow-key is-before">${esc(t('Before dam'))}</span>
+          <span class="ww-flow-key is-after">${esc(t('After dam'))}</span>
+        </div>
+      </div>`;
+    }
+
     function pagesHtml(pages) {
       if (!pages?.length) return '';
       return `<details class="ms-section" data-ms-section="pages"><summary data-i18n="Pages">Pages</summary><div class="ms-chips">${pages.map(row => `<button type="button" class="ms-chip" data-open-page="${esc(row.path)}">${esc(row.title)}<small>${esc(t(row.label || 'Page'))}</small></button>`).join('')}</div></details>`;
@@ -596,6 +630,9 @@
       const place = () => {
         if (placed) return;
         placed = true;
+        if (dossier.waterworks_flow) {
+          parts.push(`<details class="ms-section" data-ms-section="waterworks-flow" open><summary>${esc(t('Monthly river flow'))}</summary>${waterworksFlowChartHtml(dossier.waterworks_flow)}</details>`);
+        }
         parts.push(seasonsHtml(dossier.seasons));
         parts.push(sensesHtml(dossier.senses));
       };

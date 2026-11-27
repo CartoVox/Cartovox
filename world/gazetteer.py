@@ -101,6 +101,8 @@ KINDS: Tuple[Tuple[str, str, str], ...] = (
     ("underworld", "Underworld place", "lands"),
     # A wall the author drew with the Wall tool (world/walls.py).
     ("walls", "Wall", "places"),
+    # Canals, dams and reservoirs built by the author (world/canals.py, world/dams.py).
+    ("waterworks", "Waterworks", "waters"),
     # A region world's own towns, villages, hamlets and castles, and its
     # baronies, shires or provinces (world/region_peoples.py).
     ("regionplaces", "Town, village or castle", "places"),
@@ -124,7 +126,7 @@ KIND_RANK = {
     "characters": 0, "cities": 0, "world": 1, "extremes": 1, "realms": 1, "continents": 2, "ranges": 2, "rivers": 2,
     "powers": 2, "built": 2, "divisions": 3, "cultures": 3, "religions": 3, "tongues": 3, "deserts": 3, "lakes": 3, "oceans": 3,
     "waters": 3, "biomes": 4, "lands": 5, "volcanoes": 3, "coasts": 3, "caves": 4,
-    "springs": 4, "vents": 4, "glacial": 4, "walls": 3, "regionplaces": 1, "regiondivisions": 2,
+    "springs": 4, "vents": 4, "glacial": 4, "walls": 3, "waterworks": 3, "regionplaces": 1, "regiondivisions": 2,
     "cityplaces": 3, "sky": 3, "underworld": 4,
 }
 KIND_GROUPS = {kind: group for kind, _label, group in KINDS}
@@ -1124,7 +1126,7 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
                                "codex/_generated", "city_plans/city_plans.json",
                                "codex/characters", "divisions.json", "lore_overrides.json",
                                "world_config.json", "world_features.geojson", "transport_source.json",
-                               "walls.json", "own_regions.json", "sky_constellations.json",
+                               "walls.json", "canals.json", "dams.json", "own_regions.json", "sky_constellations.json",
                                "sky_scenario.json", "world_brief.json", "historical_map.json",
                                *([_region_peoples_file(*home)] if home else [])))
     from .city_world import index_stamp as _city_stamp
@@ -1385,6 +1387,37 @@ def build_gazetteer_index(world_dir: str, *, write_cache: bool = True) -> Dict[s
         lat, lon = _wall_middle(row)
         entries.append(_entry("walls", str(row["edit_id"]), str(row["name"]), _wall_subtitle(row),
                               lat, lon, aliases=(str(row.get("kind_label") or ""), "wall")))
+
+    # Canals, dams and reservoirs built by the author (world/canals.py, world/dams.py).
+    from .canals import saved_canals
+    from .dams import saved_dams
+    for row in saved_canals(world_dir):
+        lat, lon = _wall_middle(row)
+        eid = str(row.get("edit_id") or row.get("id") or "")
+        if not eid:
+            continue
+        sub = f"canal · {_km(row.get('length_km'))}"
+        if row.get("km_saved_most"):
+            sub += f" · saves up to {_km(row['km_saved_most'])}"
+        entries.append(_entry("waterworks", f"canal:{eid}", str(row.get("name") or "Canal"), sub,
+                              lat, lon, aliases=("canal", "ship canal", "waterworks")))
+    for row in saved_dams(world_dir):
+        lat, lon = _wall_middle(row)
+        eid = str(row.get("edit_id") or row.get("id") or "")
+        if not eid:
+            continue
+        sub = f"dam · crest {_m(row.get('crest_m'))}" if row.get("crest_m") is not None else "dam"
+        if row.get("area_km2"):
+            sub += f" · {_km2(row['area_km2'])} reservoir"
+        entries.append(_entry("waterworks", f"dam:{eid}", str(row.get("name") or "Dam"), sub,
+                              lat, lon, aliases=("dam", "waterworks")))
+        if row.get("status") == "applied" and row.get("area_km2"):
+            res_name = str(row.get("reservoir_name") or f"{row.get('name') or 'Dam'} Reservoir")
+            res_sub = f"reservoir · {_km2(row.get('area_km2'))}"
+            if row.get("volume_km3") is not None:
+                res_sub += f" · {row['volume_km3']} km³"
+            entries.append(_entry("waterworks", f"reservoir:{eid}", res_name, res_sub,
+                                  lat, lon, aliases=("reservoir", "lake", "waterworks", str(row.get("name") or ""))))
 
     # A region world's own places and divisions (world/region_peoples.py).
     entries.extend(_region_entries(root))
@@ -6280,6 +6313,86 @@ def _wall_subtitle(row: Mapping[str, Any]) -> Joined:
     return Joined(bits, " · ")
 
 
+def _waterworks_dossier(world: _World, fid: str) -> Dict[str, Any]:
+    """A canal, dam or reservoir built by the author (world/canals.py, world/dams.py)."""
+    from .canals import saved_canals
+    from .dams import saved_dams
+
+    part, _, key = str(fid).partition(":")
+    if part == "canal":
+        row = next((r for r in saved_canals(world.dir) if str(r.get("edit_id") or r.get("id")) == key), None)
+        if row is None:
+            raise KeyError(f"No canal {fid!r} in this world")
+        lat, lon = _wall_middle(row)
+        sub = f"canal · {_km(row.get('length_km'))}"
+        dossier = _base("waterworks", fid, str(row.get("name") or "Canal"), sub, lat, lon)
+        facts = [
+            _fact(Text("Kind"), Text("Ship canal"), AUTHORED),
+            _fact(Text("Length"), _km(row.get("length_km")), DERIVED),
+        ]
+        if row.get("cut_km"):
+            facts.append(_fact(Text("Cut across land"), _km(row.get("cut_km")), DERIVED))
+        lanes = row.get("lanes") or []
+        facts.append(_fact(Text("Sea lanes routed through it"), str(len(lanes)), DERIVED))
+        if row.get("km_saved_most"):
+            facts.append(_fact(Text("Greatest distance saved"),
+                               f"{_km(row['km_saved_most'])} ({row.get('days_saved_most', 0)} days under sail)", DERIVED))
+        if row.get("lanes_new"):
+            facts.append(_fact(Text("New sea connections opened"), str(row["lanes_new"]), DERIVED))
+        dossier["sections"].append(_section("waterworks", Text("The canal"), facts))
+        return _finish(world, dossier)
+
+    if part in ("dam", "reservoir"):
+        row = next((r for r in saved_dams(world.dir) if str(r.get("edit_id") or r.get("id")) == key), None)
+        if row is None:
+            raise KeyError(f"No dam or reservoir {fid!r} in this world")
+        lat, lon = _wall_middle(row)
+        is_res = part == "reservoir"
+        title = str(row.get("reservoir_name") or f"{row.get('name') or 'Dam'} Reservoir") if is_res else str(row.get("name") or "Dam")
+        sub = (f"reservoir · {_km2(row.get('area_km2'))}" if is_res
+               else (f"dam · crest {_m(row.get('crest_m'))}" if row.get("crest_m") is not None else "dam"))
+        dossier = _base("waterworks", fid, title, sub, lat, lon)
+        facts = [_fact(Text("Kind"), Text("Reservoir" if is_res else "Dam"), AUTHORED)]
+        if row.get("crest_m") is not None:
+            facts.append(_fact(Text("Crest elevation"), _m(row["crest_m"]), DERIVED))
+        if row.get("bed_m") is not None and not is_res:
+            facts.append(_fact(Text("Riverbed elevation"), _m(row["bed_m"]), DERIVED))
+        if row.get("area_km2") is not None:
+            facts.append(_fact(Text("Reservoir area"), _km2(row["area_km2"]), DERIVED))
+        if row.get("volume_km3") is not None:
+            facts.append(_fact(Text("Reservoir volume"), f"{row['volume_km3']} km³", DERIVED))
+        if row.get("max_depth_m") is not None:
+            facts.append(_fact(Text("Maximum depth"), _m(row["max_depth_m"]), DERIVED))
+        drowned = list(row.get("submerged") or [])
+        facts.append(_fact(Text("Drowned towns"), ", ".join(drowned) if drowned else Text("None"), DERIVED))
+        flow = row.get("flow")
+        if isinstance(flow, Mapping) and flow.get("before_m3s") and flow.get("after_m3s"):
+            low_ch = flow.get("low_change")
+            high_ch = flow.get("high_change")
+            if low_ch is not None:
+                facts.append(_fact(Text("Dry-season flow change"), f"{low_ch * 100:+.0f}%", DERIVED))
+            if high_ch is not None:
+                facts.append(_fact(Text("High-water peak change"), f"{high_ch * 100:+.0f}%", DERIVED))
+            if flow.get("fill_years") is not None:
+                facts.append(_fact(Text("Time to fill"), f"{flow['fill_years']} years", DERIVED))
+            dossier["waterworks_flow"] = dict(flow)
+        if is_res:
+            dossier["related"].append({
+                "id": f"waterworks:dam:{key}", "name": str(row.get("name") or "Dam"),
+                "kind": "waterworks", "relation": Text("held back by"),
+            })
+        elif row.get("status") == "applied" and row.get("area_km2"):
+            dossier["related"].append({
+                "id": f"waterworks:reservoir:{key}",
+                "name": str(row.get("reservoir_name") or f"{row.get('name') or 'Dam'} Reservoir"),
+                "kind": "waterworks", "relation": Text("impounds"),
+            })
+        dossier["sections"].append(_section("waterworks", Text("The reservoir" if is_res else "The dam"), facts))
+        return _finish(world, dossier)
+
+    raise KeyError(f"Unknown waterworks entry {fid!r}")
+
+
 def _wall_dossier(world: _World, fid: str) -> Dict[str, Any]:
     """A wall the author drew: what it is, how long, over what, through whose land."""
     import numpy as np
@@ -6928,6 +7041,8 @@ def build_gazetteer_entry(world_dir: str, entry_id: str, *,
         return _character_dossier(world, fid)
     if kind == "walls":
         return _wall_dossier(world, fid)
+    if kind == "waterworks":
+        return _waterworks_dossier(world, fid)
     if kind == "regionplaces":
         return _region_place_dossier(world, fid)
     if kind == "regiondivisions":
