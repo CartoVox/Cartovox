@@ -94,6 +94,9 @@
         : 'Checks added. Review the list and any conflicting requests below.', saved === false);
       return true;
     }
+    // The server's notes are English (world/brief_limits.py): each sentence
+    // is said from the catalogue.
+    const said = note => String(note || '').split(/(?<=\.)\s+(?=[A-Z])/).map(sentence => t(sentence)).join(' ');
     function metricHint() {
       const metric = catalog?.metrics.find(row => row.id === node('brief-limit-metric')?.value);
       if (!metric) return;
@@ -102,7 +105,7 @@
         input.min = metric.min; input.max = metric.max; input.step = metric.integer ? 1 : 'any';
         input.value = ''; input.placeholder = metric.unit || t('count');
       }
-      const hint = node('brief-limit-metric-note'); if (hint) hint.textContent = metric.note;
+      const hint = node('brief-limit-metric-note'); if (hint) hint.textContent = said(metric.note);
     }
     function featureHint() {
       const feature = catalog?.features.find(row => row.id === node('brief-limit-feature')?.value);
@@ -112,7 +115,7 @@
       const hint = node('brief-limit-feature-note');
       const metric = catalog.metrics.find(row => row.id === feature.metric);
       if (hint) hint.textContent = `${t('{mode} checks {target}.', { mode: t(MODES[mode.value]), target: feature.targets[mode.value] })}${
-        metric ? ' ' + metric.note : ''}${feature.note ? ' ' + t('Avoid is unavailable: {reason}', { reason: feature.note }) : ''}`;
+        metric ? ' ' + said(metric.note) : ''}${feature.note ? ' ' + t('Avoid is unavailable: {reason}', { reason: t(feature.note) }) : ''}`;
       importanceHint();
     }
     function importanceHint() {
@@ -127,7 +130,7 @@
       const bound = key => rule?.[key]==null?'':String(rule[key]*scale);
       return `<details class="brief-limit-editor" data-limit-editor><summary data-i18n="Edit check">Edit check</summary>
         <label class="brief-field"><span data-i18n="Check wording">Check wording</span><input type="text" data-limit-edit-field="label" value="${escape(words(rule))}" maxlength="2000"></label>
-        ${metric?`<p class="side-note">${escape(metric.label)}${metric.unit?' ('+escape(metric.unit)+')':''} · ${escape(metric.note)}</p><div class="brief-limit-bounds">
+        ${metric?`<p class="side-note">${escape(t(metric.label))}${metric.unit?' ('+escape(metric.unit)+')':''} · ${escape(said(metric.note))}</p><div class="brief-limit-bounds">
           ${[['min','Minimum'],['max','Maximum']].map(([key,label])=>`<label class="brief-field"><span data-i18n="${label}">${label}</span><input type="number" data-limit-edit-field="${key}" value="${bound(key)}" min="${metric.min}" max="${metric.max}" step="${metric.integer?1:'any'}"></label>`).join('')}</div>`:''}
         <p class="brief-message error" data-limit-edit-error role="alert" hidden></p>
         <div class="brief-limit-edit-actions"><button type="button" class="btn btn-ghost btn-sm" data-limit-save="${mode}" data-limit-index="${index}" data-i18n="Save check">Save check</button>
@@ -171,12 +174,12 @@
           catalog = data;
           const feature = node('brief-limit-feature');
           if (feature) feature.innerHTML = [...new Set(data.features.map(row => row.group))].map(group =>
-            `<optgroup label="${escape(group)}">${data.features.filter(row => row.group === group).map(row =>
-              `<option value="${escape(row.id)}">${escape(row.label)}</option>`).join('')}</optgroup>`).join('');
+            `<optgroup label="${escape(t(group))}">${data.features.filter(row => row.group === group).map(row =>
+              `<option value="${escape(row.id)}" data-i18n="${escape(row.label)}">${escape(t(row.label))}</option>`).join('')}</optgroup>`).join('');
           const metric = node('brief-limit-metric');
-          if (metric) metric.innerHTML = data.metrics.map(row => `<option value="${escape(row.id)}">${escape(row.label)}${row.unit ? ' (' + escape(row.unit) + ')' : ''}</option>`).join('');
+          if (metric) metric.innerHTML = data.metrics.map(row => `<option value="${escape(row.id)}">${escape(t(row.label))}${row.unit ? ' (' + escape(row.unit) + ')' : ''}</option>`).join('');
           const presets = node('brief-limit-presets');
-          if (presets) presets.innerHTML = data.presets.map(row => `<button type="button" class="btn btn-ghost btn-sm" data-limit-preset="${escape(row.id)}">${escape(row.label)}</button>`).join('');
+          if (presets) presets.innerHTML = data.presets.map(row => `<button type="button" class="btn btn-ghost btn-sm" data-limit-preset="${escape(row.id)}" data-i18n="${escape(row.label)}">${escape(t(row.label))}</button>`).join('');
           for (const id of ['brief-limit-add-feature', 'brief-limit-add-range']) if (node(id)) node(id).disabled = false;
           if (node('brief-limit-retry')) node('brief-limit-retry').hidden = true;
           for (const kind of ['feature','range']) {
