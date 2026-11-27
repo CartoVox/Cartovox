@@ -663,7 +663,7 @@
         </p>
         <!-- The planet behind the menu as a picture, once it turns. -->
         <button type="button" class="title-postcard" id="title-postcard" hidden
-                data-tip="The planet as it turns behind the menu, at 4K on a starfield"><svg class="icon"
+                data-tip="The planet as it turns behind the menu, at 4K on a starfield" data-i18n-attrs="data-tip"><svg class="icon"
                 aria-hidden="true"><use href="#i-download"/></svg><span data-i18n="Planet picture">Planet picture</span></button>
         <label class="title-start-option"><input type="checkbox" id="title-screen-start" checked> <span data-i18n="Start with the title screen">Start with the title screen</span></label>
         <span class="title-version" id="title-version" data-i18n-ignore></span>
@@ -1890,9 +1890,9 @@
                          preset, which Clear overrides already does. -->
                     <div class="advanced-recipe-actions">
                       <button id="btn-settings-save-recipe" class="btn btn-ghost btn-sm"
-                              data-tip="Saves the whole Create sheet, not just these settings" data-i18n="Save as recipe">Save as recipe</button>
+                              data-tip="Saves the whole Create sheet, not just these settings" data-i18n-attrs="data-tip" data-i18n="Save as recipe">Save as recipe</button>
                       <button id="btn-settings-import-recipe" class="btn btn-ghost btn-sm"
-                              data-tip="A recipe exported from Create or from a saved world" data-i18n="Import from file">Import from file</button>
+                              data-tip="A recipe exported from Create or from a saved world" data-i18n-attrs="data-tip" data-i18n="Import from file">Import from file</button>
                       <button id="btn-settings-export-recipe" class="btn btn-ghost btn-sm" hidden data-i18n="Export recipe">Export recipe</button>
                       <button id="btn-settings-delete-recipe" class="btn btn-danger btn-sm action-apart" hidden data-i18n="Delete this recipe">Delete this recipe</button>
                       <input type="file" id="settings-recipe-file" accept="application/json,.json"
@@ -1918,7 +1918,7 @@
                   <!-- Shown with The planet's group: the year follows the
                        orbit until a year is typed. -->
                   <div class="settings-link-year-row" data-settings-extra="THE PLANET" hidden>
-                    <label class="settings-link-year" data-tip="Typing a year yourself turns this off">
+                    <label class="settings-link-year" data-tip="Typing a year yourself turns this off" data-i18n-attrs="data-tip">
                       <input type="checkbox" id="settings-link-year" checked>
                       <span data-i18n="Keep the year in step with the orbit">Keep the year in step with the orbit</span>
                     </label>
@@ -1978,7 +1978,7 @@
                much the brief asks for, and the search's depth. -->
           <aside id="brief-reading" class="brief-reading create-frame-side" aria-labelledby="brief-reading-title">
             <span id="brief-reading-title" class="eyebrow"
-                  data-tip="What CartoVox understood, and what the search will check" data-i18n="Your world so far">Your world so far</span>
+                  data-tip="What CartoVox understood, and what the search will check" data-i18n-attrs="data-tip" data-i18n="Your world so far">Your world so far</span>
             <div class="brief-reading-pictures">
               <button type="button" id="btn-brief-go-land" class="brief-reading-picture brief-reading-land"
                       data-brief-go="land" aria-label="Shape of the land" data-i18n-attrs="aria-label"><img
@@ -2189,7 +2189,7 @@
                     <option value="seed" data-i18n="Seed number">Seed number</option>
                   </select>
                 </label>
-                <label class="candidate-head-field" data-tip="How much favourites and rejections steer the next search"><span data-i18n="Taste">Taste</span>
+                <label class="candidate-head-field" data-tip="How much favourites and rejections steer the next search" data-i18n-attrs="data-tip"><span data-i18n="Taste">Taste</span>
                   <select id="candidate-taste-influence">
                     <option value="off" data-i18n="Off">Off</option>
                     <option value="gentle" data-i18n="Gentle">Gentle</option>
@@ -2304,7 +2304,7 @@
                 </figure>
                 <div class="candidate-rail-group candidate-rail-actions">
                   <button type="button" id="btn-roll-similar" class="btn btn-ghost btn-sm candidate-rail-action"
-                          data-tip="Keep this world's seed, explore the selected terrain dimensions, and rank the requested variations. Each choice keeps its own settings. Time depends on trial depth and detail."><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg> <span id="candidate-variations-label" data-i18n="Find 24 variations">Find 24 variations</span></button>
+                          data-tip="Keep this world's seed, explore the selected terrain dimensions, and rank the requested variations. Each choice keeps its own settings. Time depends on trial depth and detail." data-i18n-attrs="data-tip"><svg class="icon" aria-hidden="true"><use href="#i-shuffle"/></svg> <span id="candidate-variations-label" data-i18n="Find 24 variations">Find 24 variations</span></button>
                   <button type="button" id="btn-variation-controls" class="btn btn-ghost btn-sm candidate-rail-action"
                           data-depth="advanced" aria-controls="candidate-variation-panel" aria-expanded="false"
                           data-i18n="Variation controls">Variation controls</button>
@@ -2435,7 +2435,7 @@
                             data-i18n-attrs="aria-label"></canvas>
                     <!-- The World map's Planet picture, of the planet this one is. -->
                     <button type="button" id="create-choose-postcard" class="create-choose-postcard"
-                            aria-label="Save a planet picture" data-i18n-attrs="aria-label"
+                            aria-label="Save a planet picture" data-i18n-attrs="aria-label data-tip"
                             data-tip="The planet as this globe shows it, turned and lit as it is, at 4K on a starfield"><svg
                             class="icon" aria-hidden="true"><use href="#i-download"/></svg></button>
                   </div>
@@ -2508,7 +2508,7 @@
                        size; then it is that world's own close-up
                        (candidate-view.js paintTierArt). -->
                   <fieldset id="create-make" class="create-make">
-                    <legend data-tip="Any world can be rebuilt finer later" data-i18n="What to make">What to make</legend>
+                    <legend data-tip="Any world can be rebuilt finer later" data-i18n-attrs="data-tip" data-i18n="What to make">What to make</legend>
                     <label class="create-make-option">
                       <input type="radio" name="create-make" id="create-make-sketch" value="sketch">
                       <span class="create-make-art"><img src="assets/create/make-sketch.webp" alt="" width="400" height="200" loading="lazy"><img class="is-light" src="assets/create/make-sketch-light.webp" alt="" width="400" height="200" loading="lazy"></span>
@@ -2533,7 +2533,7 @@
                       <span class="create-make-cost" data-make-cost="full" data-i18n="about 80 s">about 80 s</span>
                       <span class="create-make-memory" data-make-memory="full"></span>
                     </label>
-                    <label class="create-make-option" data-tip="Stop after any plate and finish later">
+                    <label class="create-make-option" data-tip="Stop after any plate and finish later" data-i18n-attrs="data-tip">
                       <input type="radio" name="create-make" id="create-make-atlas" value="atlas">
                       <span class="create-make-art"><img src="assets/create/make-atlas.webp" alt="" width="400" height="200" loading="lazy"></span>
                       <strong data-i18n="Publication atlas">Publication atlas</strong>
@@ -2588,7 +2588,7 @@
                         <img src="assets/create/plate-continents.webp" alt="" width="300" height="150" loading="lazy"><span data-i18n="Continent plates">Continent plates</span></label>
                       <label class="create-plate"><input id="header-atlas-regions" type="checkbox" checked>
                         <img src="assets/create/plate-regions.webp" alt="" width="300" height="150" loading="lazy"><span data-i18n="Regional plates">Regional plates</span></label>
-                      <label class="create-plate" data-tip="One plate per drawn realm and kept working map, not per city"><input id="header-atlas-follow-regions" type="checkbox">
+                      <label class="create-plate" data-tip="One plate per drawn realm and kept working map, not per city" data-i18n-attrs="data-tip"><input id="header-atlas-follow-regions" type="checkbox">
                         <img src="assets/create/plate-follow.webp" alt="" width="300" height="150" loading="lazy"><span data-i18n="Follow my regions">Follow my regions</span></label>
                     </fieldset>
                     <div class="create-atlas-finish">
@@ -2609,7 +2609,7 @@
                           <option value="publication" selected data-i18n="Publication">Publication</option>
                         </select>
                       </label>
-                      <label data-tip="Plates only; names and lore are still made">
+                      <label data-tip="Plates only; names and lore are still made" data-i18n-attrs="data-tip">
                         <span data-i18n="Lettering">Lettering</span>
                         <select id="header-atlas-label-output">
                           <option value="named" data-i18n="Labelled only">Labelled only</option>
@@ -2625,21 +2625,21 @@
                           <option value="reference" data-i18n="Reference · dense">Reference · dense</option>
                         </select>
                       </label>
-                      <label data-tip="Fit each regional plate to all of its region, or keep the closer view around its capital">
+                      <label data-tip="Fit each regional plate to all of its region, or keep the closer view around its capital" data-i18n-attrs="data-tip">
                         <span data-i18n="Region frame">Region frame</span>
                         <select id="header-atlas-region-frame">
                           <option value="whole" selected data-i18n="Whole region">Whole region</option>
                           <option value="close" data-i18n="Around capital">Around capital</option>
                         </select>
                       </label>
-                      <label data-tip="Outline each regional plate's own region and fade the land beyond it">
+                      <label data-tip="Outline each regional plate's own region and fade the land beyond it" data-i18n-attrs="data-tip">
                         <span data-i18n="Region border">Region border</span>
                         <select id="header-atlas-region-outline">
                           <option value="drawn" selected data-i18n="Drawn">Drawn</option>
                           <option value="none" data-i18n="None">None</option>
                         </select>
                       </label>
-                      <label data-tip="Binds the drawn plates into a print-ready PDF book">
+                      <label data-tip="Binds the drawn plates into a print-ready PDF book" data-i18n-attrs="data-tip">
                         <span data-i18n="Bound book">Bound book</span>
                         <select id="header-atlas-edition">
                           <option value="none" selected data-i18n="Plates only">Plates only</option>
@@ -2698,7 +2698,7 @@
                   </summary>
                   <div class="popover">
                     <div id="header-map-options" class="atlas-generation-options">
-                      <label data-tip="Drawing only; lake data stays complete">
+                      <label data-tip="Drawing only; lake data stays complete" data-i18n-attrs="data-tip">
                         <span data-i18n="Lake detail">Lake detail</span>
                         <select id="header-lake-display-profile">
                           <option value="scientific" data-i18n="Scientific · show every solved lake">Scientific · show every solved lake</option>
@@ -2706,7 +2706,7 @@
                           <option value="major" data-i18n="Major · landmarks only">Major · landmarks only</option>
                         </select>
                       </label>
-                      <label data-tip="Display only; change it later under Maps">
+                      <label data-tip="Display only; change it later under Maps" data-i18n-attrs="data-tip">
                         <span data-i18n="Map projection">Map projection</span>
                         <select id="header-map-projection">
                           <option value="equirectangular" data-i18n="Stretched grid · the simulation&#x27;s own sheet">Stretched grid · the simulation's own sheet</option>
@@ -3273,10 +3273,10 @@
               <summary><span data-i18n="Rebuild settings">Rebuild settings</span><small id="world-rebuild-mode" data-i18n="Original recipe">Original recipe</small></summary>
               <div class="world-rebuild-actions" role="group" aria-label="Rebuild settings" data-i18n-attrs="aria-label">
                 <button type="button" id="btn-keep-current-terrain" class="btn btn-ghost btn-sm"
-                        data-tip="Keep saved heights, coastline and applied Sculpt edits. Climate, rivers, settlements and generated lore are simulated again."
+                        data-tip="Keep saved heights, coastline and applied Sculpt edits. Climate, rivers, settlements and generated lore are simulated again." data-i18n-attrs="data-tip"
                         data-i18n="Keep terrain only">Keep terrain only</button>
                 <button type="button" id="btn-keep-current-world" class="btn btn-ghost btn-sm"
-                        data-tip="Keep the saved terrain, rivers, settlements, names and lore. Future rebuilds redraw these records."
+                        data-tip="Keep the saved terrain, rivers, settlements, names and lore. Future rebuilds redraw these records." data-i18n-attrs="data-tip"
                         data-i18n="Keep world features">Keep world features</button>
               </div>
             </details>
@@ -3563,7 +3563,7 @@
                     <button type="button" class="text-btn" data-terrain-workshop="coasts" data-i18n="Tune coasts">Tune coasts</button>
                     <button type="button" class="text-btn" data-terrain-workshop="climate" data-i18n="Rain and warmth">Rain and warmth</button>
                     <button type="button" id="btn-apply-plate-map" class="text-btn"
-                            data-tip="Choose and review a plate map for this world. Saved heights, coastline and applied Sculpt edits are kept."
+                            data-tip="Choose and review a plate map for this world. Saved heights, coastline and applied Sculpt edits are kept." data-i18n-attrs="data-tip"
                             data-i18n="Apply a plate map">Apply a plate map</button>
                   </div>
                 </details>
@@ -4153,7 +4153,7 @@
                       <section id="feature-selection-players-actions"
                            class="object-panel-group feature-selection-reshape-actions" hidden>
                         <span class="object-panel-group-title" data-i18n="Players&#x27; copies">Players' copies</span>
-                        <label data-i18n="Players" data-tip="Ticked, players' copies of the hex map and player mode show this story pin before your campaign reveals it. Unticked, your campaign's reveals decide."><input type="checkbox" id="feature-selection-players"> Players</label>
+                        <label data-i18n="Players" data-tip="Ticked, players' copies of the hex map and player mode show this story pin before your campaign reveals it. Unticked, your campaign's reveals decide." data-i18n-attrs="data-tip"><input type="checkbox" id="feature-selection-players"> Players</label>
                         <button type="button" id="feature-selection-pin-symbol" class="btn btn-ghost btn-sm"
                                 title="The symbol and colour this pin is drawn with on the map" data-i18n="Pin symbol" data-i18n-attrs="title">Pin symbol</button>
                       </section>
@@ -4161,8 +4161,8 @@
                            class="object-panel-group feature-selection-reshape-actions" hidden>
                         <span class="object-panel-group-title" data-i18n="Kind of place">Kind of place</span>
                         <div role="group" aria-label="Kind of story pin" data-i18n-attrs="aria-label">
-                          <label data-i18n="Landmark" data-tip="Written as an ordinary place in your words. It takes none of this world's magic."><input type="radio" name="feature-selection-nature" id="feature-selection-landmark" value="landmark"> Landmark</label>
-                          <label data-i18n="Place of magic" data-tip="Also takes this world's magic: its source, cost and limits are suggested for it."><input type="radio" name="feature-selection-nature" id="feature-selection-magic" value="magic"> Place of magic</label>
+                          <label data-i18n="Landmark" data-tip="Written as an ordinary place in your words. It takes none of this world's magic." data-i18n-attrs="data-tip"><input type="radio" name="feature-selection-nature" id="feature-selection-landmark" value="landmark"> Landmark</label>
+                          <label data-i18n="Place of magic" data-tip="Also takes this world's magic: its source, cost and limits are suggested for it." data-i18n-attrs="data-tip"><input type="radio" name="feature-selection-nature" id="feature-selection-magic" value="magic"> Place of magic</label>
                         </div>
                       </section>
                       <section id="feature-selection-naming-actions"
@@ -6348,7 +6348,7 @@
                                   <a href="#" id="btn-dl-mercator" class="export-chip" role="menuitem"
                                      data-projection="web-mercator"
                                      aria-label="Current map as a Web Mercator PNG, a square sheet to 85 degrees"
-                                     data-tip="The square sheet web maps use, to 85°. The Mercator on screen is a 3:2 sheet to 76°; Mercator (as shown) saves that one." data-i18n-attrs="aria-label" data-i18n="Web Mercator (square)">Web Mercator (square)</a>
+                                     data-tip="The square sheet web maps use, to 85°. The Mercator on screen is a 3:2 sheet to 76°; Mercator (as shown) saves that one." data-i18n-attrs="aria-label data-tip" data-i18n="Web Mercator (square)">Web Mercator (square)</a>
                                   <a href="#" id="btn-dl-gott" class="export-chip" role="menuitem"
                                      data-projection="gott"
                                      aria-label="Current map as a Gott double disk PNG (two hemispheres)" data-i18n="Gott disks" data-i18n-attrs="aria-label">Gott disks</a>
@@ -6365,11 +6365,11 @@
                                           role="menuitemcheckbox" aria-checked="false" data-i18n="Greyscale">Greyscale</button>
                                   <a href="#" id="btn-dl-view-svg" class="export-chip hidden" role="menuitem"
                                      aria-label="This map as a vector layer (SVG, PDF)"
-                                     data-tip="Opens the vector map with this view ticked" data-i18n-attrs="aria-label">SVG</a>
+                                     data-tip="Opens the vector map with this view ticked" data-i18n-attrs="aria-label data-tip">SVG</a>
                                 </span>
                               </div>
                               <button type="button" id="btn-dl-planet-picture" class="export-item" role="menuitem"
-                                      data-tip="The planet as the Planet card shows it, turned and lit as it is, at 4K on a starfield">
+                                      data-tip="The planet as the Planet card shows it, turned and lit as it is, at 4K on a starfield" data-i18n-attrs="data-tip">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Planet picture">Planet picture</span>
                                 </span>
@@ -6379,63 +6379,63 @@
                             <section class="export-group" role="group" aria-labelledby="export-group-vector">
                               <h3 class="export-group-title" id="export-group-vector" role="presentation" data-i18n="Vector and print">Vector and print</h3>
                               <a href="#" id="btn-dl-vector-map" class="export-item is-featured" role="menuitem"
-                                 data-tip="Named layers, editable paths and live text names">
+                                 data-tip="Named layers, editable paths and live text names" data-i18n-attrs="data-tip">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Vector map">Vector map</span>
                                 </span>
                                 <span class="export-badge">SVG · PDF</span>
                               </a>
                               <a href="#" id="btn-dl-large-map" class="export-item" role="menuitem"
-                                 data-tip="The whole world at up to 16K, drawn tile by tile in any of the World map's projections">
+                                 data-tip="The whole world at up to 16K, drawn tile by tile in any of the World map's projections" data-i18n-attrs="data-tip">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Large map">Large map</span>
                                 </span>
                                 <span class="export-badge">PNG · SVG · PDF</span>
                               </a>
                               <a href="#" id="btn-dl-polyhedral-map" class="export-item" role="menuitem"
-                                 data-tip="The world on an icosahedron's twenty faces with a hex grid, to print, cut out and fold">
+                                 data-tip="The world on an icosahedron's twenty faces with a hex grid, to print, cut out and fold" data-i18n-attrs="data-tip">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Polyhedral world map">Polyhedral world map</span>
                                 </span>
                                 <span class="export-badge">PNG · SVG · PDF</span>
                               </a>
                               <a href="#" id="btn-dl-globe-gores" class="export-item" role="menuitem"
-                                 data-tip="The world as 12 or 24 orange-peel strips with glue tabs, to print, cut out and glue into a globe">
+                                 data-tip="The world as 12 or 24 orange-peel strips with glue tabs, to print, cut out and glue into a globe" data-i18n-attrs="data-tip">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Paper globe gores">Paper globe gores</span>
                                 </span>
                                 <span class="export-badge">PDF · SVG</span>
                               </a>
                               <a href="#" id="btn-dl-schematic-map" class="export-item" role="menuitem"
-                                 data-tip="The roads, railways and sea lanes as a transit diagram: lines at 45 degrees, interchanges and travel times">
+                                 data-tip="The roads, railways and sea lanes as a transit diagram: lines at 45 degrees, interchanges and travel times" data-i18n-attrs="data-tip">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Schematic network map">Schematic network map</span>
                                 </span>
                                 <span class="export-badge">SVG · PDF</span>
                               </a>
                               <a href="#" id="btn-dl-svg" class="export-item" role="menuitem"
-                                 data-tip="One SVG of the world sheet at A3, land in height bands, at once: no layers to choose">
+                                 data-tip="One SVG of the world sheet at A3, land in height bands, at once: no layers to choose" data-i18n-attrs="data-tip">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Vector map, quick">Vector map, quick</span>
                                 </span>
                                 <span class="export-badge">SVG</span>
                               </a>
                               <a href="#" id="btn-dl-atlas-pdf-quick" class="export-item" role="menuitem"
-                                 data-tip="The illustrated plates bound as an A4 PDF with their names, without choosing anything first">
+                                 data-tip="The illustrated plates bound as an A4 PDF with their names, without choosing anything first" data-i18n-attrs="data-tip">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Bound atlas, quick A4">Bound atlas, quick A4</span>
                                 </span>
                                 <span class="export-badge" data-i18n="PDF">PDF</span>
                               </a>
                               <a href="#" id="btn-dl-atlas-pdf" class="export-item" role="menuitem"
-                                 data-tip="Choose the page size, names, edges and colour, then bind the illustrated plates as a PDF">
+                                 data-tip="Choose the page size, names, edges and colour, then bind the illustrated plates as a PDF" data-i18n-attrs="data-tip">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Bound atlas">Bound atlas</span>
                                 </span>
                                 <span class="export-badge" data-i18n="PDF">PDF</span>
                               </a>
                               <a href="#" id="btn-dl-vector-zip" class="export-item" role="menuitem"
-                                 data-tip="The flat world sheet as SVG, with GeoJSON">
+                                 data-tip="The flat world sheet as SVG, with GeoJSON" data-i18n-attrs="data-tip">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Vector bundle">Vector bundle</span>
                                 </span>
@@ -6482,7 +6482,7 @@
                                 <span class="export-badge">PDF · EPUB</span>
                               </a>
                               <button type="button" id="btn-dl-planet-turntable" class="export-item" role="menuitem"
-                                 data-tip="The planet turning once round as the Planet card shows it, a loop without a seam">
+                                 data-tip="The planet turning once round as the Planet card shows it, a loop without a seam" data-i18n-attrs="data-tip">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Spinning globe">Spinning globe</span>
                                   <span class="export-item-note" data-i18n="The planet turning once, as a looping video">The planet turning once, as a looping video</span>
@@ -6543,12 +6543,12 @@
                             <section class="export-group" role="group" aria-labelledby="export-group-3d">
                               <h3 class="export-group-title" id="export-group-3d" role="presentation" data-i18n="3D and terrain">3D and terrain</h3>
                               <a href="#" id="btn-dl-terrain-kit" class="export-item" role="menuitem"
-                                 data-tip="Native heights, coastline, water masks and available climate and natural-colour pictures, with scale information">
+                                 data-tip="Native heights, coastline, water masks and available climate and natural-colour pictures, with scale information" data-i18n-attrs="data-tip">
                                 <span class="export-item-text"><span class="export-item-title" data-i18n="Terrain kit">Terrain kit</span></span>
                                 <span class="export-badge">ZIP</span>
                               </a>
                               <a href="#" id="btn-dl-print-tiles" class="export-item" role="menuitem"
-                                 data-tip="The map cut into numbered square or hex tiles that lock together, to 3D-print a relief far larger than the printer's bed">
+                                 data-tip="The map cut into numbered square or hex tiles that lock together, to 3D-print a relief far larger than the printer's bed" data-i18n-attrs="data-tip">
                                 <span class="export-item-text"><span class="export-item-title" data-i18n="Interlocking map tiles">Interlocking map tiles</span></span>
                                 <span class="export-badge" data-i18n="STL · 3MF">STL · 3MF</span>
                               </a>
@@ -6574,16 +6574,16 @@
                                 <span class="export-chips" role="none">
                                   <a href="#" id="btn-dl-heightmap-16" class="export-chip" role="menuitem"
                                      aria-label="Heightmap, 16-bit greyscale PNG"
-                                     data-tip="Scale in the PNG text: metres per grey step" data-i18n-attrs="aria-label">16-bit</a>
+                                     data-tip="Scale in the PNG text: metres per grey step" data-i18n-attrs="aria-label data-tip">16-bit</a>
                                   <a href="#" id="btn-dl-heightmap-8" class="export-chip" role="menuitem"
                                      aria-label="Heightmap, 8-bit greyscale PNG" data-i18n-attrs="aria-label">8-bit</a>
                                   <a href="#" id="btn-dl-heightmap-bed" class="export-chip hidden" role="menuitem"
                                      aria-label="Heightmap of the ground under the ice sheets, 16-bit greyscale PNG"
-                                     data-tip="16-bit, of the rock under any ice sheet rather than the top of the ice" data-i18n="Under the ice" data-i18n-attrs="aria-label">Under the ice</a>
+                                     data-tip="16-bit, of the rock under any ice sheet rather than the top of the ice" data-i18n="Under the ice" data-i18n-attrs="aria-label data-tip">Under the ice</a>
                                 </span>
                               </div>
                               <a href="#" id="btn-dl-engine-pack" class="export-item" role="menuitem"
-                                 data-tip="A RAW heightmap at an engine's size, splatmaps, water and trees, river splines and settlements, with the scale and import steps">
+                                 data-tip="A RAW heightmap at an engine's size, splatmaps, water and trees, river splines and settlements, with the scale and import steps" data-i18n-attrs="data-tip">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Game engine pack">Game engine pack</span>
                                 </span>
@@ -6635,7 +6635,7 @@
                                 <span class="export-badge">ZIP</span>
                               </a>
                               <a href="#" id="btn-dl-map-pack" class="export-item" role="menuitem"
-                                 data-tip="Relief and biome pictures, the vector map as SVG and PDF, GeoJSON, GeoPackage, KML, map tiles and a 16-bit heightmap in one zip">
+                                 data-tip="Relief and biome pictures, the vector map as SVG and PDF, GeoJSON, GeoPackage, KML, map tiles and a 16-bit heightmap in one zip" data-i18n-attrs="data-tip">
                                 <span class="export-item-text">
                                   <span class="export-item-title" data-i18n="Map pack, everything at once">Map pack, everything at once</span>
                                 </span>
@@ -6669,7 +6669,7 @@
                                 <span class="export-item-text"><span class="export-item-title" data-i18n="Style pack">Style pack</span></span><span class="export-badge">CVXSTYLE</span>
                               </a>
                               <a href="#" id="btn-dl-rebuild-map" class="export-item" role="menuitem"
-                                 data-tip="Download saved terrain, edits, rivers, settlements and lore to recreate this world through Import a map.">
+                                 data-tip="Download saved terrain, edits, rivers, settlements and lore to recreate this world through Import a map." data-i18n-attrs="data-tip">
                                 <span class="export-item-text"><span class="export-item-title" data-i18n="Rebuild map">Rebuild map</span></span><span class="export-badge">NPZ</span>
                               </a>
                             </section>
@@ -6908,25 +6908,25 @@
                        and the View menu gather them at startup. -->
                   <button id="btn-map-minimap" class="hud-action" type="button" aria-pressed="false"
                           data-tip="The whole world with your view on it" aria-label="Minimap"
-                          data-i18n="Minimap" data-i18n-attrs="aria-label">Minimap</button>
+                          data-i18n="Minimap" data-i18n-attrs="aria-label data-tip">Minimap</button>
                   <button id="btn-map-split" class="hud-action" type="button" aria-pressed="false"
                           data-tip="A second map view, divided where you drag" aria-label="Split view"
-                          data-i18n="Split view" data-i18n-attrs="aria-label">Split view</button>
+                          data-i18n="Split view" data-i18n-attrs="aria-label data-tip">Split view</button>
                   <button id="btn-map-timeline" class="hud-action" type="button" aria-pressed="false"
                           data-tip="Scrub Chronicle eras and Deep Time frames" aria-label="Time strip"
-                          data-i18n="Time strip" data-i18n-attrs="aria-label">Time strip</button>
+                          data-i18n="Time strip" data-i18n-attrs="aria-label data-tip">Time strip</button>
                   <button id="btn-map-hd" class="hud-action" type="button" aria-pressed="false"
                           data-tip="Finer ground re-simulated for a rectangle you draw, up to 8×, while you look; nothing is kept" aria-label="Detail preview"
-                          data-i18n="Detail preview" data-i18n-attrs="aria-label">Detail preview</button>
+                          data-i18n="Detail preview" data-i18n-attrs="aria-label data-tip">Detail preview</button>
                   <button id="btn-map-grid" class="hud-action" type="button" aria-pressed="false"
                           data-tip="Square graticule, hex grid in kilometres, or none" aria-label="Grid"
-                          data-i18n="Grid" data-i18n-attrs="aria-label">Grid</button>
+                          data-i18n="Grid" data-i18n-attrs="aria-label data-tip">Grid</button>
                   <button id="btn-map-true-size" class="hud-action" type="button" aria-pressed="false"
                           data-tip="Europe, Britain, Japan, Texas and more at their real size on this world, to drag and turn" aria-label="True size"
-                          data-i18n="True size" data-i18n-attrs="aria-label">True size</button>
+                          data-i18n="True size" data-i18n-attrs="aria-label data-tip">True size</button>
                   <button id="btn-map-rivers" class="hud-action" type="button" aria-pressed="true"
                           data-tip="Show or hide the rivers on every map of this world. Lakes and the sea stay; the rivers stay in the world."
-                          aria-label="Rivers" data-i18n="Rivers" data-i18n-attrs="aria-label">Rivers</button>
+                          aria-label="Rivers" data-i18n="Rivers" data-i18n-attrs="aria-label data-tip">Rivers</button>
                   <div class="zoom-controls">
                     <button id="btn-zoom-out" title="Zoom out" aria-label="Zoom out" data-i18n-attrs="title aria-label">−</button>
                     <button id="btn-zoom-reset" title="Fit the world and restore its original meridian (0)" aria-label="Fit and recentre the world" data-i18n="Fit" data-i18n-attrs="title aria-label">Fit</button>
@@ -7106,13 +7106,13 @@
                   <button id="atlas-choose-rectangle" type="button" class="btn btn-ghost btn-sm" data-i18n="Choose two corners on map">Choose two corners on map</button>
                   <small data-i18n="West greater than east crosses the date line.">West greater than east crosses the date line.</small>
                 </fieldset>
-                <label data-tip="Fit each regional plate to all of its region, or keep the closer view around its capital" data-i18n="Region frame">Region frame
+                <label data-tip="Fit each regional plate to all of its region, or keep the closer view around its capital" data-i18n-attrs="data-tip" data-i18n="Region frame">Region frame
                   <select id="atlas-generate-region-frame" disabled>
                     <option value="whole" selected data-i18n="Whole region">Whole region</option>
                     <option value="close" data-i18n="Around capital">Around capital</option>
                   </select>
                 </label>
-                <label data-tip="Outline each regional plate's own region and fade the land beyond it" data-i18n="Region border">Region border
+                <label data-tip="Outline each regional plate's own region and fade the land beyond it" data-i18n-attrs="data-tip" data-i18n="Region border">Region border
                   <select id="atlas-generate-region-outline" disabled>
                     <option value="drawn" selected data-i18n="Drawn">Drawn</option>
                     <option value="none" data-i18n="None">None</option>
@@ -7826,7 +7826,7 @@
                 <div id="campaign-regions" class="campaign-link-list"></div>
               </section>
               <section>
-                <span class="eyebrow" data-tip="Drag a journey's gold handles on the map to reshape it" data-i18n="Known journeys">Known journeys</span>
+                <span class="eyebrow" data-tip="Drag a journey's gold handles on the map to reshape it" data-i18n-attrs="data-tip" data-i18n="Known journeys">Known journeys</span>
                 <div id="campaign-tracks" class="campaign-link-list"></div>
               </section>
             </div>
@@ -7994,12 +7994,12 @@
                 </section>
               </div>
               <div class="chronicle-seed-actions">
-                <button type="button" id="chronicle-initialize" class="btn btn-primary btn-block" data-tip="Brings in the Compendium's History, with the realms’ foundings, borders, faiths and places of power, as eras you can edit" data-i18n="Begin from the world’s history">Begin from the world’s history</button>
+                <button type="button" id="chronicle-initialize" class="btn btn-primary btn-block" data-tip="Brings in the Compendium's History, with the realms’ foundings, borders, faiths and places of power, as eras you can edit" data-i18n-attrs="data-tip" data-i18n="Begin from the world’s history">Begin from the world’s history</button>
                 <button type="button" id="chronicle-add-era"
                         class="btn btn-ghost btn-sm" aria-label="Add historical era" data-i18n-attrs="aria-label" data-i18n="Add authored era">
                   <span aria-hidden="true">＋</span> Add authored era
                 </button>
-                <button type="button" id="chronicle-sync" class="btn btn-ghost btn-sm" data-tip="Brings in new Compendium History events; your drawings stay" data-i18n="Bring in new Compendium events">Bring in new Compendium events</button>
+                <button type="button" id="chronicle-sync" class="btn btn-ghost btn-sm" data-tip="Brings in new Compendium History events; your drawings stay" data-i18n-attrs="data-tip" data-i18n="Bring in new Compendium events">Bring in new Compendium events</button>
               </div>
             </section>
             <p id="chronicle-status" class="side-note" role="status"></p>
@@ -8053,7 +8053,7 @@
                   <p id="chronicle-empty-detail" hidden></p>
                   <div id="chronicle-empty-actions" class="chronicle-empty-actions hidden">
                     <button type="button" id="chronicle-empty-initialize"
-                            class="btn btn-primary" data-tip="Brings in the Compendium's History, with the realms’ foundings, borders, faiths and places of power, as eras you can edit" data-i18n="Begin from the world’s history">Begin from the world’s history</button>
+                            class="btn btn-primary" data-tip="Brings in the Compendium's History, with the realms’ foundings, borders, faiths and places of power, as eras you can edit" data-i18n-attrs="data-tip" data-i18n="Begin from the world’s history">Begin from the world’s history</button>
                     <button type="button" id="chronicle-empty-add-era"
                             class="btn btn-ghost" data-i18n="Write the first era">Write the first era</button>
                     <button type="button" id="chronicle-empty-run-history"
@@ -9770,7 +9770,7 @@
         </div>
         <div class="modal-foot">
           <button type="button" id="btn-atlas-pdf-cancel" class="btn btn-ghost" data-i18n="Close">Close</button>
-          <button type="button" id="btn-atlas-pdf-review" class="btn btn-ghost" data-i18n="Check again" data-tip="Read the saved plates again, after drawing them elsewhere">Check again</button>
+          <button type="button" id="btn-atlas-pdf-review" class="btn btn-ghost" data-i18n="Check again" data-tip="Read the saved plates again, after drawing them elsewhere" data-i18n-attrs="data-tip">Check again</button>
           <button type="button" id="btn-atlas-pdf-stop" class="btn btn-ghost hidden" data-i18n="Stop export">Stop export</button>
           <button type="button" id="btn-atlas-pdf-refresh" class="btn btn-primary hidden" data-i18n="Refresh sheets and export">Refresh sheets and export</button>
           <button type="button" id="btn-atlas-pdf-export" class="btn btn-primary" disabled data-i18n="Download PDF">
@@ -10237,7 +10237,7 @@
         </div>
         <div class="modal-body atlas-pdf-body">
           <div class="atlas-pdf-fields">
-            <label><span data-tip="Flat side to flat side" data-i18n="Hex width, km">Hex width, km</span>
+            <label><span data-tip="Flat side to flat side" data-i18n-attrs="data-tip" data-i18n="Hex width, km">Hex width, km</span>
               <input id="hexcrawl-size" type="number" min="1" max="2000" step="any" value="100"
                      aria-describedby="hexcrawl-plan"></label>
             <label><span data-i18n="Region">Region</span>
@@ -10283,7 +10283,7 @@
             </select></label>
           </div>
           <div id="hexcrawl-sheet-options" class="atlas-pdf-fields">
-            <label><span data-tip="Every hex read again at a finer size, keyed to the hex it lies in" data-i18n="Nested sheets">Nested sheets</span><select id="hexcrawl-nest">
+            <label><span data-tip="Every hex read again at a finer size, keyed to the hex it lies in" data-i18n-attrs="data-tip" data-i18n="Nested sheets">Nested sheets</span><select id="hexcrawl-nest">
               <option value="0" selected data-i18n="None">None</option>
               <option value="3" data-i18n="3 hexes across each hex">3 hexes across each hex</option>
               <option value="4" data-i18n="4 hexes across each hex">4 hexes across each hex</option>
@@ -10304,7 +10304,7 @@
           </div>
           <div id="hexcrawl-illustrated" class="hexmap-options" hidden>
             <div class="atlas-pdf-fields">
-              <label><span data-tip="Long side" data-i18n="Picture size">Picture size</span>
+              <label><span data-tip="Long side" data-i18n-attrs="data-tip" data-i18n="Picture size">Picture size</span>
                 <select id="hexcrawl-pixels">
                   <option value="2048">2K (2,048 px)</option>
                   <option value="4096" selected>4K (4,096 px)</option>
@@ -10325,7 +10325,7 @@
               <label data-i18n="Hex numbers"><input id="hexcrawl-numbers" type="checkbox" checked> Hex numbers</label>
               <label data-i18n="Realm borders"><input id="hexcrawl-borders" type="checkbox"> Realm borders</label>
               <label data-i18n="Compass rose"><input id="hexcrawl-compass" type="checkbox" checked> Compass rose</label>
-              <label data-tip="The pins this map shows: your landmarks, hotspots and working-map pins, and its volcanoes and springs" data-i18n="Pins"><input id="hexcrawl-pins" type="checkbox" checked> Pins</label>
+              <label data-tip="The pins this map shows: your landmarks, hotspots and working-map pins, and its volcanoes and springs" data-i18n-attrs="data-tip" data-i18n="Pins"><input id="hexcrawl-pins" type="checkbox" checked> Pins</label>
               <label data-i18n="Pin names"><input id="hexcrawl-pin-names" type="checkbox" checked> Pin names</label>
             </div>
             <figure class="hexmap-preview">
@@ -10334,7 +10334,7 @@
             </figure>
           </div>
           <div id="hexcrawl-player-option" class="hexmap-toggles" hidden>
-            <label data-tip="Leaves out pins marked GM only, hotspots, and story pins and places of power your active campaign has not revealed, including their exported notes. Your own copy, unticked, shows everything. VTT notes remain GM-facing until reviewed and shared." data-i18n="Players&#x27; copy"><input id="hexcrawl-players" type="checkbox"> Players' copy</label>
+            <label data-tip="Leaves out pins marked GM only, hotspots, and story pins and places of power your active campaign has not revealed, including their exported notes. Your own copy, unticked, shows everything. VTT notes remain GM-facing until reviewed and shared." data-i18n-attrs="data-tip" data-i18n="Players&#x27; copy"><input id="hexcrawl-players" type="checkbox"> Players' copy</label>
           </div>
           <div id="hexcrawl-world-material-option" class="hexmap-toggles" hidden>
             <label data-i18n="Include world maps, places and lore (GM)"><input id="hexcrawl-world-material" type="checkbox" checked> Include world maps, places and lore (GM)</label>

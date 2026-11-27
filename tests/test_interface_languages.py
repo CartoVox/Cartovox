@@ -509,3 +509,38 @@ def test_added_panels_mark_every_visible_and_spoken_word():
     template = _markup_tree(fieldset.replace("${cleanup.preserve_world ? 'checked' : ''}", ''))
     offenders += [f'preserved world: {row}' for row in _unmarked(template.root)]
     assert offenders == [], 'mark these with data-i18n / data-i18n-attrs and add them to messages.tsv'
+
+
+def test_every_tooltip_written_in_the_page_is_said_in_the_readers_language():
+    """A data-tip in index.html is spoken only when data-i18n-attrs names it.
+
+    Sixty-two did not, Export's every format note and Map aids' True size
+    among them, so their tooltips stayed English in every language although
+    the catalogue held each one.
+    """
+    import html
+    source = (ROOT / 'web/index.html').read_text(encoding='utf-8')
+    unmarked = []
+    for tag in re.findall(r'<[a-zA-Z][^<>]*\bdata-tip="[^"]*"[^<>]*>', source):
+        marked = re.search(r'data-i18n-attrs="([^"]*)"', tag)
+        if marked and 'data-tip' in marked.group(1).split():
+            continue
+        unmarked.append(html.unescape(re.search(r'\bdata-tip="([^"]*)"', tag).group(1))[:60])
+    assert unmarked == []
+    # ...and the translator speaks a marked data-tip, as it does a title.
+    result = node("""
+      const ui=require('./web/interface-language.js');
+      const element=(attrs)=>({nodeType:1,childNodes:[],attrs,closest:()=>null,
+        hasAttribute(name){return name in this.attrs;},getAttribute(name){return name in this.attrs?this.attrs[name]:null;},
+        setAttribute(name,value){this.attrs[name]=String(value);},removeAttribute(name){delete this.attrs[name];}});
+      const tip=element({'data-i18n-attrs':'data-tip','data-tip':'Named layers'});
+      const all=[tip],body=element({});body.querySelectorAll=()=>all;
+      const doc={documentElement:{},body,getElementById:()=>null,querySelectorAll:()=>all};
+      const win={document:doc,localStorage:{},queueMicrotask,
+        AtlasAppSettings:{STORAGE_KEY:'k',read:()=>({appearance:{language:'de'}})},
+        fetch:async()=>({ok:true,text:async()=>JSON.stringify({locale:'de',messages:{'Named layers':'Benannte Ebenen'}})}),
+        MutationObserver:class{observe(){}},addEventListener(){},dispatchEvent(){},CustomEvent:class{}};
+      ui.install(win);
+      setTimeout(()=>process.stdout.write(JSON.stringify(tip.attrs['data-tip'])),50);
+    """)
+    assert result == 'Benannte Ebenen'

@@ -108,7 +108,7 @@
     function attributes(element) {
       let record=records.get(element);if(!record) {record={attrs:new Map()};records.set(element,record);}
       for(const name of (element.getAttribute('data-i18n-attrs')||'').split(' ')) {
-        if(!['aria-label','title','placeholder','alt'].includes(name) || !element.hasAttribute(name)) continue;
+        if(!['aria-label','title','placeholder','alt','data-tip'].includes(name) || !element.hasAttribute(name)) continue;
         const current=element.getAttribute(name),saved=record.attrs.get(name);
         const declared=element.getAttribute('data-i18n-'+name);
         const legacy=saved && [...history.values()].some(values=>values[saved.key]===current);

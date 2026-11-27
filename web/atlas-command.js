@@ -1918,6 +1918,14 @@
       win.addEventListener('atlas:interface-language-changed', () => {
         chip?.querySelector('.world-chip-button')?.setAttribute('data-tip', uiText('Switch world'));
         sayAskBar();
+        // The map tools' tips were given their keys before the language
+        // loaded, in English; the next pass says them again (from the same
+        // base) in the reader's language. Map aids kept "The whole world
+        // with your view on it  ·  key I" in German until now.
+        MAP_TOOLS.forEach(([id]) => {
+          const button = doc.getElementById(id);
+          if (button) delete button.dataset.keyDecorated;
+        });
         tick();
       });
     }
