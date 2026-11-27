@@ -1220,3 +1220,38 @@ def test_unreadable_book_is_reported_in_listing_coverage(tmp_path):
     assert listing['unavailable_books'] == [
         {'id': 'Damaged', 'reason': 'Book metadata could not be read.'}]
     assert path.read_text() == '{broken'
+
+
+def test_empty_text_replaces_a_written_chapter_only_when_the_author_cleared_it(tmp_path):
+    """An editor that lost its text must not save the loss: the empty save is
+    refused like a stale one, with the written text to choose from, unless
+    the author emptied the chapter themselves."""
+    world = str(_world(tmp_path))
+    create_book(world, "Book")
+    create_chapter(world, "Book", "Two", markdown="Words that matter.\n")
+    path = Path(world) / "codex/novels/Book/Two.md"
+    version = read_chapter(world, "Book", "Two")["version"]
+    for empty in ("", "  \n"):
+        with pytest.raises(ManuscriptConflict) as refused:
+            save_chapter(world, "Book", "Two", empty, base_version=version)
+        assert refused.value.current["markdown"] == "Words that matter.\n"
+        assert error_body(refused.value)["i18n"]["error"]["key"] == (
+            "Saving would empty this chapter. Choose which text to keep.")
+    assert path.read_text(encoding="utf-8") == "Words that matter.\n"
+    # The route answers 409 with the text, as the editor's conflict view expects.
+    answer = update_manuscript_route(world, {"action": "save_chapter", "book": "Book",
+                                             "chapter": "Two", "markdown": ""})
+    assert answer.status == 409 and answer.body["conflict"]["markdown"] == "Words that matter.\n"
+    cleared = update_manuscript(world, {"action": "save_chapter", "book": "Book", "chapter": "Two",
+                                        "markdown": "", "base_version": version, "clear": True})
+    assert cleared["saved"]["changed"] is True
+    assert path.read_text(encoding="utf-8") == ""
+    kept = read_history(world, "Book", "Two", read_chapter(world, "Book", "Two")["history"][0]["stamp"])
+    assert kept["markdown"] == "Words that matter.\n"
+    # An empty chapter takes empty text without asking.
+    assert save_chapter(world, "Book", "Two", "")["changed"] is False
+
+
+def update_manuscript_route(world, body):
+    from studio_routes.world_mutations import patch_manuscript
+    return patch_manuscript(WORLD_ID, world, body, {})

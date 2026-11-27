@@ -1326,6 +1326,8 @@
 
     function pushTextToSurface(pane = ctx.activePane()) {
       if (!pane.surface) return;
+      // The chapter the surface now shows (manuscript.js handleTextChange).
+      pane.surfaceChapter = pane.slot.chapter || null;
       if (pane.text === pane.slot.text) return;
       pane.text = pane.slot.text;
       pane.surface.setText(pane.slot.text);

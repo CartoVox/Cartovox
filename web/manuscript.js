@@ -764,6 +764,10 @@
     function handleTextChange(text, pane = activePane) {
       const slot = pane.slot;
       if (!slot.chapter) return;
+      // The surface still shows the chapter it was last given while the
+      // pane's next one loads or asks about a draft. A change it reports
+      // then is that chapter's text, never this one's.
+      if (pane.surfaceChapter !== undefined && pane.surfaceChapter !== slot.chapter) return;
       let next = String(text ?? '');
       // The rich editor renumbers a pasted scene as it arrives; the plain
       // textarea has no such hook, so the text is put right after the fact.
@@ -776,6 +780,9 @@
         }
       }
       slot.text = next;
+      // Emptied by the author's own edit: the one empty save the server takes
+      // over a written chapter (world/manuscript/books.py save_chapter).
+      slot.authorCleared = !next.trim();
       store.writeDraft(slot);
       store.setStatus(store.isDirty(slot) ? 'unsaved' : 'saved', '', slot);
       if (pane === activePane) {

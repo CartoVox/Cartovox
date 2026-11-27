@@ -117,7 +117,9 @@ def keep_darling(world_dir: str, book: Any, chapter: Any, markdown: Any,
     row["annotations"] = [item for item in current.get("annotations", []) if item["id"] in note_ids]
     row["scenes"] = [item for item in current.get("scenes", []) if item["id"] in scene_ids]
     atomic_write_json(_path(book_dir, row["id"]), row)
-    saved = save_chapter(world_dir, book, chapter, after, base_version=base_version)
+    # A whole chapter kept as a darling is emptied on purpose: its text is
+    # the darling just written.
+    saved = save_chapter(world_dir, book, chapter, after, base_version=base_version, clear=True)
     return {"darling": row, "saved": {**saved, "markdown": after}}
 
 

@@ -8,6 +8,7 @@ import re
 import time
 from typing import Any, Iterable, Mapping
 from ..manifest import atomic_write_json, read_json
+from ..ui_text import Text
 from .base import (
     HISTORY_DIR,
     HISTORY_KEEP,
@@ -632,12 +633,18 @@ def purge_trash(world_dir: str, item: Any = None) -> dict[str, Any]:
 
 @locked_write
 def save_chapter(world_dir: str, book: Any, chapter: Any, markdown: Any, *,
-                 base_version: Any = None) -> dict[str, Any]:
+                 base_version: Any = None, clear: Any = False) -> dict[str, Any]:
     """Replace a chapter's text, refusing to overwrite an unseen change.
 
     ``base_version`` is the version the client last loaded. When it is given
     and no longer matches the file, the save is refused and the current text
     travels back with the error so the author can choose.
+
+    Empty text never replaces a written chapter unless ``clear`` says the
+    author emptied it themselves. An editor that lost its text, or a save
+    sent for the wrong chapter, is refused the same way as a stale one, and
+    the author chooses; a chapter emptied on purpose keeps its last text in
+    Versions like any other save.
     """
     book_dir = _book_dir(world_dir, book)
     manifest = _load_manifest(book_dir)
@@ -652,6 +659,11 @@ def save_chapter(world_dir: str, book: Any, chapter: Any, markdown: Any, *,
     if base_version and str(base_version) != current_version:
         raise ManuscriptConflict(
             "This chapter changed since you opened it",
+            {"markdown": previous, "version": current_version,
+             "words": count_words(previous), "updated_at": row["updated_at"]})
+    if not markdown.strip() and previous.strip() and clear is not True:
+        raise ManuscriptConflict(
+            Text("Saving would empty this chapter. Choose which text to keep."),
             {"markdown": previous, "version": current_version,
              "words": count_words(previous), "updated_at": row["updated_at"]})
     if markdown != previous:
@@ -1533,7 +1545,7 @@ def update_manuscript(world_dir: str, command: Mapping[str, Any]) -> dict[str, A
     elif action == "save_chapter":
         result = {"saved": save_chapter(
             world_dir, book, chapter, command.get("markdown"),
-            base_version=command.get("base_version"))}
+            base_version=command.get("base_version"), clear=command.get("clear") is True)}
     elif action == "add_travel_days":
         result = {"travel_days": add_travel_days(
             world_dir, book, chapter, command.get("scene"), command.get("days"))}

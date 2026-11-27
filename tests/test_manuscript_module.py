@@ -1907,3 +1907,94 @@ def test_any_two_versions_compare_side_by_side_from_the_named_ones():
     assert result["readsAfterTwo"] == 2 and result["readsAfterNow"] == 2
     assert "ms-diff-row" not in result["inline"] and 'class="ms-diff-change"' in result["inline"]
     assert result["open"] is True
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_typing_while_the_next_chapter_loads_is_saved_to_the_chapter_left():
+    # The words reached a browser draft only, and the chapter they belonged
+    # to offered them back later as "unsaved writing".
+    result = _run(SAVING_HARNESS + """
+        delayed = true;
+        server.chapter = { markdown: 'One text', version: 'v1' };
+        await controller.openChapter('Book', 'One');
+        let releaseRead;
+        beforeRead = url => url.includes('chapter=Two')
+          ? new Promise(resolve => { releaseRead = resolve; }) : undefined;
+        const navigation = controller.openChapter('Book', 'Two');
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+        controller.onInput({ target: { value: 'One text typed late' } });
+        server.chapter = { markdown: 'Two text', version: 'v2' };
+        releaseRead();
+        await navigation;
+        const saves = calls.filter(row => row.body?.action === 'save_chapter');
+        return { opened: controller.view.chapter.chapter, text: controller.view.text,
+                 saved: saves.map(row => [row.body.chapter, row.body.markdown]),
+                 draft: store.has(manuscript.draftKey('w1', 'Book', 'One')) };
+    """)
+    assert result["opened"] == "Two"
+    assert result["saved"] == [["One", "One text typed late"]]
+    assert result["draft"] is False
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_a_draft_answered_after_the_pane_moved_on_is_not_applied_to_the_new_chapter():
+    result = _run(HARNESS.replace(
+        "requestConfirmation: async () => confirmAnswer,",
+        "requestConfirmation: () => new Promise(resolve => { answer = resolve; }),",
+    ).replace("const controller", "let answer; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
+        server.books = [{ id: 'Book', title: 'Book', words: 0, target_words: 0,
+          chapters: ['One', 'Two'].map(file => ({ file, title: file, status: 'draft', words: 0, target_words: 0 })) }];
+        server.chapter = { markdown: 'One text', version: 'v1' };
+        store.set(manuscript.draftKey('w1', 'Book', 'One'),
+                  JSON.stringify({ text: 'One draft', version: 'v1', at: 1 }));
+        controller.init();
+        const loading = controller.load();
+        for (let i = 0; i < 20 && !answer; i++) await new Promise(resolve => setImmediate(resolve));
+        const asking = answer;
+        answer = null;
+        server.chapter = { markdown: 'Two text', version: 'v2' };
+        await controller.openChapter('Book', 'Two');
+        asking(true);
+        await loading;
+        await runTimers();
+        const saves = calls.filter(row => row.body?.action === 'save_chapter');
+        return { opened: controller.view.chapter.chapter, text: controller.view.text,
+                 saved: saves.map(row => [row.body.chapter, row.body.markdown]),
+                 kept: store.has(manuscript.draftKey('w1', 'Book', 'One')) };
+    """)
+    assert result["opened"] == "Two"
+    assert result["text"] == "Two text"
+    assert result["saved"] == []
+    assert result["kept"] is True  # Offered again when One opens.
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_empty_draft_is_not_offered_over_a_written_chapter():
+    result = _run(HARNESS.replace("const controller", "let confirmAnswer = true; const announcements = []; const state = { activeWorldId: 'w1' }; const controller") + """
+        server.books = [{ id: 'Book', title: 'Book', words: 0, target_words: 0,
+          chapters: [{ file: 'One', title: 'One', status: 'draft', words: 0, target_words: 0 }] }];
+        server.chapter = { markdown: 'Saved text', version: 'v1' };
+        store.set(manuscript.draftKey('w1', 'Book', 'One'),
+                  JSON.stringify({ text: '', version: 'v1', at: 1 }));
+        controller.init();
+        await controller.load();
+        await runTimers();
+        const saves = calls.filter(row => row.body?.action === 'save_chapter');
+        return { text: controller.view.text, saves: saves.length,
+                 draft: store.has(manuscript.draftKey('w1', 'Book', 'One')) };
+    """)
+    assert result == {"text": "Saved text", "saves": 0, "draft": False}
+
+
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_only_an_author_emptied_chapter_asks_the_server_to_clear_it():
+    result = _run(SAVING_HARNESS + """
+        delayed = true;
+        server.chapter = { markdown: 'One text', version: 'v1' };
+        await controller.openChapter('Book', 'One');
+        controller.onInput({ target: { value: '' } });
+        await controller.save();
+        const saves = calls.filter(row => row.body?.action === 'save_chapter');
+        return saves.map(row => [row.body.markdown, row.body.clear === true]);
+    """)
+    assert result == [["", True]]

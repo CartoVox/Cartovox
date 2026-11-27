@@ -88,7 +88,7 @@
 
     function writeDraft(slot = activeSlot()) {
       if (!storage || !view.worldId || !slot.chapter) return;
-      const key = draftKey(view.worldId, view.bookId, slot.chapter.chapter);
+      const key = draftKey(view.worldId, slot.chapter.book || view.bookId, slot.chapter.chapter);
       try {
         if (slot.text === slot.savedText) {
           storage.removeItem(key);
@@ -515,6 +515,7 @@
       slot.chapter = body;
       slot.savedText = body.markdown || '';
       slot.text = slot.savedText;
+      slot.authorCleared = false;
       slot.version = body.version || null;
       slot.sessionStartWords = wordCount(slot.text);
     }
@@ -524,6 +525,13 @@
     async function restoreDraft(slot, bookId, chapterId) {
       const draft = readDraft(view.worldId, bookId, chapterId);
       if (!draft || draft.text === slot.savedText) return;
+      // An empty draft over a written chapter is never the author's lost
+      // work: offering "0 words" back would only let one click empty it.
+      if (!draft.text.trim() && slot.savedText.trim()) {
+        clearDraft(view.worldId, bookId, chapterId);
+        return;
+      }
+      const chapter = slot.chapter;
       const restore = await requestConfirmation({
         eyebrow: t('Unsaved draft'),
         title: t('Restore unsaved writing in “{title}”?', { title: slot.chapter?.title || chapterId }),
@@ -531,6 +539,10 @@
           { draft: formatWords(wordCount(draft.text)), saved: formatWords(wordCount(slot.savedText)) }),
         confirmLabel: t('Restore draft'),
       });
+      // The pane may hold another chapter by the time the author answers
+      // (a second click, another book): this draft is not its text. It
+      // stays kept, and is offered again when its own chapter opens.
+      if (slot.chapter !== chapter) return;
       if (restore) {
         slot.text = draft.text;
         setStatus('unsaved', '', slot);
@@ -555,15 +567,28 @@
         hub.dropSplit?.();
       }
       const slot = activeSlot();
-      if (slot.chapter && (slot.chapter.chapter !== chapterId || view.bookId !== bookId)) {
-        if (!await flushActive()) return null;
-      }
+      // The chapter already open is saved first too: fetched while its save
+      // was in flight, it came back without the words being saved, and the
+      // editor showed them gone.
+      if (slot.chapter && !await flushActive()) return null;
       if (view.reading) {
         scrollReadToChapter(chapterId);
       }
       const sequence = ++loadSequence;
-      const result = await fetchChapter(bookId, chapterId);
+      let result = await fetchChapter(bookId, chapterId);
       if (sequence !== loadSequence) return null;
+      // Words typed into the chapter being left while the next one loaded
+      // are saved to it before it closes, not dropped into a draft. When
+      // that chapter is the one being opened, the copy just fetched is from
+      // before that save, and is fetched again.
+      if (result.ok && slot.chapter && (isDirty(slot) || slot.saving)) {
+        if (!await flushActive()) return null;
+        if (sequence !== loadSequence) return null;
+        if (slot.chapter.chapter === chapterId && (slot.chapter.book || view.bookId) === bookId) {
+          result = await fetchChapter(bookId, chapterId);
+          if (sequence !== loadSequence) return null;
+        }
+      }
       if (!result.ok) {
         setStatus('error', result.body?.error || t('The chapter could not be opened'));
         render();
@@ -573,7 +598,13 @@
       view.bookId = bookId;
       installChapter(slot, result.body);
       rememberSelection();
+      // The editor shows this chapter before anything is asked: a draft
+      // question left open over the last chapter's text let that text be
+      // taken for this one's.
+      render();
+      const installed = slot.chapter;
       await restoreDraft(slot, bookId, chapterId);
+      if (slot.chapter !== installed) return null;
       if (slot.text === slot.savedText) setStatus('saved', '', slot);
       render();
       hub.scrollEditorToTop?.();
@@ -608,8 +639,10 @@
       }
       if (slot.conflict && !force) return Promise.resolve(null);
       const worldId = view.worldId;
-      const bookId = view.bookId;
       const chapter = slot.chapter;
+      // The chapter's own book: a path that has already moved the view to
+      // another book must not save this text over a same-named chapter there.
+      const bookId = chapter.book || view.bookId;
       const chapterId = chapter.chapter;
       const stillOpen = () => view.worldId === worldId && view.bookId === bookId
         && slot.chapter === chapter;
@@ -619,13 +652,16 @@
         do {
           const text = slot.text;
           const baseVersion = force ? (slot.conflict?.version || slot.version) : slot.version;
+          // The server keeps a written chapter from being emptied unless the
+          // author emptied it: their own edit, or Keep mine on a conflict.
+          const clear = !text.trim() && (Boolean(slot.authorCleared) || force);
           force = false;
           setStatus('saving', '', slot);
           let result;
           try {
             result = await command({
               action: 'save_chapter', book: bookId, chapter: chapterId,
-              markdown: text, base_version: baseVersion,
+              markdown: text, base_version: baseVersion, ...(clear ? { clear: true } : {}),
             }, { keepalive });
           } catch (error) {
             result = { ok: false, status: 0, body: { error: error.message } };
@@ -635,8 +671,15 @@
               if (result.status === 409) {
                 slot.conflict = result.body.conflict || null;
                 setStatus('conflict', '', slot);
-                announceInteraction('failed', t('Chapter changed elsewhere'),
-                  t('The saved copy differs from the one you opened. Choose which to keep.'));
+                // An empty save over a written chapter is held back the same
+                // way (world/manuscript/books.py save_chapter).
+                if (!text.trim()) {
+                  announceInteraction('failed', t('Chapter not emptied'),
+                    t('Saving would empty this chapter. Choose which text to keep.'));
+                } else {
+                  announceInteraction('failed', t('Chapter changed elsewhere'),
+                    t('The saved copy differs from the one you opened. Choose which to keep.'));
+                }
               } else {
                 setStatus('error', result.body?.error || t('The chapter could not be saved'), slot);
                 if (reason !== 'idle') {
