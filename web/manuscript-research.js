@@ -129,7 +129,7 @@
               : `<textarea class="ms-research-clipping" data-research-text="${escapeHtml(row.file)}" maxlength="100000" aria-label="${escapeHtml(t('Clipping text'))}" spellcheck="true"></textarea>`;
           box.innerHTML = `<div class="manuscript-pane-head ms-research-head"><strong>${escapeHtml(row.title)}</strong><small>${escapeHtml(kindLabel(row.kind))}</small>
               <button type="button" class="btn btn-ghost btn-sm" data-research-link="${escapeHtml(row.file)}" title="${escapeHtml(t('Link it from the chapter at the cursor, as [[its title]]'))}"${view.chapter ? '' : ' disabled'}>${escapeHtml(t('Link'))}</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-panel-close aria-label="${escapeHtml(t('Close research'))}" data-research-close>×</button></div>
+              <button type="button" class="icon-btn" data-panel-close aria-label="${escapeHtml(t('Close research'))}" data-research-close>×</button></div>
             <div class="ms-research-body">${body}</div>`;
           if (row.kind === 'text') loadClipping(row);
         }

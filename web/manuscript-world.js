@@ -483,7 +483,7 @@
       node.setAttribute('role', 'dialog');
       node.setAttribute('aria-label', t('Suggest a name'));
       node.innerHTML = `<div class="ms-name-head"><strong>${escapeHtml(title || t('Suggest a name'))}</strong>
-          <button type="button" class="btn btn-ghost btn-sm" data-panel-close data-name-close aria-label="${escapeHtml(t('Close name suggestions'))}">×</button></div>
+          <button type="button" class="icon-btn" data-panel-close data-name-close aria-label="${escapeHtml(t('Close name suggestions'))}">×</button></div>
         <div class="ms-name-choices">
           <label><span>${escapeHtml(t('Kind'))}</span><select data-name-kind>${NAME_KINDS.map(([id, label]) => `<option value="${id}"${id === kind ? ' selected' : ''}>${escapeHtml(t(label))}</option>`).join('')}</select></label>
           <label><span>${escapeHtml(t('Spoken by'))}</span><select data-name-speakers>${speakersOptions(null, '')}</select></label>

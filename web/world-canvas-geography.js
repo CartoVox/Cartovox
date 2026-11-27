@@ -82,7 +82,7 @@
         const escape = value => String(value).replace(/[&<>"]/g, char => (
           { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]);
         panel.innerHTML = `<div class="world-canvas-checks-head"><strong data-i18n="Geography notes">Geography notes</strong>
-            <button type="button" class="btn btn-ghost btn-sm" data-geo-close data-panel-close aria-label="Close geography notes" data-i18n-attrs="aria-label">×</button></div>
+            <button type="button" class="icon-btn" data-geo-close data-panel-close aria-label="Close geography notes" data-i18n-attrs="aria-label">×</button></div>
           ${count ? `<ol>${geoResult.notes.map((note, index) => `
             <li class="is-${note.kind}"><span class="geo-kind">${escape(note.kind === 'mistake' ? t('Mistake') : t('Tip'))}</span>
               <strong>${escape(t(note.title))}</strong><p>${escape(t(note.detail))}</p>

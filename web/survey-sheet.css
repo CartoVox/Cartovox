@@ -1210,11 +1210,19 @@ body {
 }
 #app .manual-body > .manual-find::before { left: 31px; }
 #app .modal-foot { padding: var(--space-3) 22px; border-top: 1px solid var(--line); }
-#app .close-modal {
+/* A dialog's close is the icon button (design-system.css .icon-btn): the
+   same square, radius and hover as every other panel's close, in the
+   dialogs scripts mount on the page body too. It was a circle inside #app
+   and a bare 34px glyph on a body-level dialog. */
+:is(#app, body > dialog) .close-modal {
   display: inline-grid; place-items: center;
-  width: var(--control-h-sm); height: var(--control-h-sm); padding: 0; border-radius: 50%;
+  width: var(--control-h-sm); height: var(--control-h-sm); padding: 0;
+  border: 1px solid transparent; border-radius: var(--r);
+  background: transparent; color: var(--ink-3);
   font-size: min(var(--text-xl), calc(var(--control-h-sm) * 0.75)); line-height: 1;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
+:is(#app, body > dialog) .close-modal:hover { background: var(--bg-hover); border-color: var(--line-strong); color: var(--ink); }
 #app .manual-section h3,
 #app .manual-limits h3 { font-family: var(--display); font-weight: 500; font-size: var(--text-xl); letter-spacing: 0; }
 
