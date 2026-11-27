@@ -1180,6 +1180,12 @@ body {
 #app .settings-field > span,
 #app .settings-field > strong { display: inline-flex; align-items: center; gap: 6px; }
 #app .settings-option { min-height: var(--control-h-sm); border-radius: var(--r-pill); padding: 0 var(--space-3) 0 var(--space-2); font-size: var(--text-sm); }
+/* A labelled select (First build's Simulation detail, the plates' memory
+   Allowance) fills its pill to the right edge behind one divider, rather
+   than a bordered box inside the pill's border with the pill's padding
+   left empty after it. */
+#app .settings-option:has(> select) { padding-right: 0; overflow: hidden; }
+#app .settings-option > select { align-self: stretch; border-width: 0 0 0 1px; border-radius: 0; box-shadow: none; }
 #app .theme-choice { border-radius: var(--r-md); padding: var(--space-2) 10px; }
 #app .theme-choice:has(input:checked) { border-color: var(--accent-line); background: var(--accent-dim); }
 #app .theme-swatch { border-radius: var(--r-sm); }
