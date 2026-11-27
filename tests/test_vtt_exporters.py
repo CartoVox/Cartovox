@@ -190,6 +190,9 @@ def test_world_and_scene_vtt_routes(tmp_path):
     ):
         resp = handler("vtt_world", world_dir, {}, {})
         assert resp.status == 200
+        # Saved under the world's own name, not one generic name for every
+        # world ("world-fgu.mod" was all a table of three worlds could tell).
+        assert resp.download_name.startswith("Valoria_")
         with zipfile.ZipFile(io.BytesIO(resp.body), "r") as zf:
             assert expected_member in zf.namelist()
 
@@ -209,3 +212,21 @@ def test_world_and_scene_vtt_routes(tmp_path):
         assert resp.status == 200
         assert resp.body["name"].endswith(suffix)
         assert resp.body["bytes"] > 100
+
+
+def test_a_built_worlds_relief_and_name_are_what_the_vtt_packs_carry(tmp_path):
+    """A build writes its plain relief to projection_sources/01_relief.png and
+    its name to world.json; the exporters looked only for files no build
+    writes, so every FGU, Owlbear and Roll20 export of a real world was
+    refused with "Complete and save the world map"."""
+    world_dir = tmp_path / "built"
+    (world_dir / "projection_sources").mkdir(parents=True)
+    (world_dir / "world.json").write_text(json.dumps({"name": "Vellmora"}), encoding="utf-8")
+    (world_dir / "world_config.json").write_text(json.dumps({"seed": 4242}), encoding="utf-8")
+    (world_dir / "projection_sources" / "01_relief.png").write_bytes(_sample_png(360, 180))
+
+    resp = get_owlbear_pack("built", str(world_dir), {}, {})
+    assert resp.status == 200
+    assert resp.download_name == "Vellmora_owlbear.zip"
+    with zipfile.ZipFile(io.BytesIO(resp.body)) as zf:
+        assert json.loads(zf.read("scene.json"))["name"] == "Vellmora"

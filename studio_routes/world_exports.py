@@ -1483,7 +1483,8 @@ def get_beta_docx_export(_world_id: str, world_dir: str, query: Query,
             _query_value(query, "book", ""),
             _query_value(query, "chapter", ""),
         )
-        return BinaryResponse(res["bytes"], res["content_type"], cache_control="no-store")
+        return BinaryResponse(res["bytes"], res["content_type"], cache_control="no-store",
+                              download_name=res["download_name"])
     except (OSError, ValueError, TypeError, KeyError) as error:
         return JsonResponse(error_body(error), 400)
 
@@ -1514,7 +1515,8 @@ def get_full_wrap_cover(_world_id: str, world_dir: str, query: Query,
         }
         dpi_val = int(_query_value(query, "dpi", "300") or "300")
         res = cover_builder.render_cover_pdf(world_dir, opts, dpi=dpi_val)
-        return BinaryResponse(res["bytes"], res["content_type"], cache_control="no-store")
+        return BinaryResponse(res["bytes"], res["content_type"], cache_control="no-store",
+                              download_name=res["download_name"])
     except (OSError, ValueError, TypeError, KeyError) as error:
         return JsonResponse(error_body(error), 400)
 def get_fgu_module(_world_id: str, world_dir: str, _query: Query,
@@ -1523,7 +1525,8 @@ def get_fgu_module(_world_id: str, world_dir: str, _query: Query,
     from world.vtt_exporters import export_world_vtt
     try:
         res = export_world_vtt(world_dir, "fgu")
-        return BinaryResponse(res["bytes"], res["content_type"], cache_control="no-store")
+        return BinaryResponse(res["bytes"], res["content_type"], cache_control="no-store",
+                              download_name=res["download_name"])
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 409)
     except (OSError, ValueError, TypeError, KeyError) as exc:
@@ -1536,7 +1539,8 @@ def get_owlbear_pack(_world_id: str, world_dir: str, _query: Query,
     from world.vtt_exporters import export_world_vtt
     try:
         res = export_world_vtt(world_dir, "owlbear")
-        return BinaryResponse(res["bytes"], res["content_type"], cache_control="no-store")
+        return BinaryResponse(res["bytes"], res["content_type"], cache_control="no-store",
+                              download_name=res["download_name"])
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 409)
     except (OSError, ValueError, TypeError, KeyError) as exc:
@@ -1549,7 +1553,8 @@ def get_roll20_pack(_world_id: str, world_dir: str, _query: Query,
     from world.vtt_exporters import export_world_vtt
     try:
         res = export_world_vtt(world_dir, "roll20")
-        return BinaryResponse(res["bytes"], res["content_type"], cache_control="no-store")
+        return BinaryResponse(res["bytes"], res["content_type"], cache_control="no-store",
+                              download_name=res["download_name"])
     except FileNotFoundError as exc:
         return JsonResponse(error_body(exc), 409)
     except (OSError, ValueError, TypeError, KeyError) as exc:

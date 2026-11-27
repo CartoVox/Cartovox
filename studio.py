@@ -509,6 +509,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                 options["cache_control"] = response.cache_control
             if etag is not None:
                 options["etag"] = etag
+            if response.download_name:
+                options["extra_headers"] = {"Content-Disposition": self._attachment_header(
+                    response.download_name, response.content_type)}
             args = [response.body, response.content_type]
             if response.status != 200:
                 args.append(response.status)
@@ -791,6 +794,28 @@ class StudioHandler(BaseHTTPRequestHandler):
             warm_start_reads()
         return sent
 
+    @staticmethod
+    def _attachment_header(download_name: str, mime_type: str) -> str:
+        """The ``Content-Disposition`` that saves a download as ``download_name``."""
+        # send_header does not reject controls; the name is made safe
+        # for every desktop, and given the extension its content type
+        # needs, before it is encoded. The quoted legacy fallback must
+        # also be printable ASCII for Python's header encoder.
+        clean_name = downloaded_as(download_name, mime_type)
+        # A name with no ASCII letters keeps its extension there:
+        # "download.pdf", never ".pdf", which a Mac hides.
+        stem, dot, extension = (clean_name.rpartition(".")
+                                if download_extension(clean_name)
+                                else (clean_name, "", ""))
+        safe_name = "".join(
+            char for char in stem
+            if 32 <= ord(char) < 127 and char not in '"\\'
+        ).strip(" .") or "download"
+        safe_name += dot + extension
+        encoded_name = urllib.parse.quote(clean_name, safe="")
+        return (f'attachment; filename="{safe_name}"; '
+                f"filename*=UTF-8''{encoded_name}")
+
     def _send_file(self, file_path: str, status: int = 200,
                    download_name: str | None = None,
                    content_type: str | None = None, *,
@@ -844,26 +869,8 @@ class StudioHandler(BaseHTTPRequestHandler):
             if sandboxed:
                 self.send_header("Content-Security-Policy", "sandbox")
             if download_name:
-                # send_header does not reject controls; the name is made safe
-                # for every desktop, and given the extension its content type
-                # needs, before it is encoded. The quoted legacy fallback must
-                # also be printable ASCII for Python's header encoder.
-                clean_name = downloaded_as(download_name, mime_type)
-                # A name with no ASCII letters keeps its extension there:
-                # "download.pdf", never ".pdf", which a Mac hides.
-                stem, dot, extension = (clean_name.rpartition(".")
-                                        if download_extension(clean_name)
-                                        else (clean_name, "", ""))
-                safe_name = "".join(
-                    char for char in stem
-                    if 32 <= ord(char) < 127 and char not in '"\\'
-                ).strip(" .") or "download"
-                safe_name += dot + extension
-                encoded_name = urllib.parse.quote(clean_name, safe="")
-                self.send_header(
-                    "Content-Disposition",
-                    f'attachment; filename="{safe_name}"; '
-                    f"filename*=UTF-8''{encoded_name}")
+                self.send_header("Content-Disposition",
+                                 self._attachment_header(download_name, mime_type))
             self.end_headers()
             if body is not None:
                 self.wfile.write(body)

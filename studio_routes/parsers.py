@@ -32,6 +32,8 @@ class BinaryResponse:
     cache_control: str | None = "no-cache"
     body_etag: bool = False
     etag: str | None = None
+    #: The name a download saves as (``Content-Disposition``); None shows it.
+    download_name: str | None = None
 
 
 @dataclass(frozen=True)

@@ -369,6 +369,8 @@ COMPUTED_PAGE_NAMES = {
         "format is pdf or png (the handout menu)",
     ("world-website.js", "attachmentName(res, 'world-website.zip')"):
         "Content-Disposition filename or world-website.zip",
+    ("vtt-exporters.js", "attachmentName(res, FALLBACK_NAMES[kind] || 'world-roll20.zip')"):
+        "Content-Disposition filename (`<world>_fgu.mod`, `_owlbear.zip`, `_roll20.zip`) or its fallback",
     ("dynasty-studio.js", "`dynasty-poster.${format}`"):
         "format is svg or pdf",
     ("campaign-war.js", "name"):
@@ -401,3 +403,15 @@ def test_every_name_the_page_gives_a_download_ends_in_an_extension():
         else:
             computed.add((file, expression))
     assert computed == set(COMPUTED_PAGE_NAMES)
+
+
+def test_an_in_memory_download_is_sent_under_its_name():
+    """A BinaryResponse with a download name is an attachment like a file:
+    the VTT packs were built named and then sent with no name at all."""
+    from studio_routes.parsers import BinaryResponse
+
+    handler = _Recorder()
+    handler._send_registered_response(BinaryResponse(
+        b"PK", "application/zip", cache_control="no-store", download_name="Valoria_owlbear.zip"))
+    assert handler.sent["Content-Disposition"] == (
+        'attachment; filename="Valoria_owlbear.zip"; filename*=UTF-8\'\'Valoria_owlbear.zip')

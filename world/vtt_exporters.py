@@ -695,10 +695,26 @@ def roll20_pack(image_png: bytes, *, name: str = "CartoVox Map",
 def _world_map_and_pins(world_dir: str) -> Tuple[bytes, str, List[Dict[str, Any]]]:
     from .manifest import read_json
     cfg = read_json(os.path.join(world_dir, "world_config.json"), {}) or {}
-    world_name = str(cfg.get("name") or os.path.basename(os.path.realpath(world_dir)) or "CartoVox World")
+    manifest = read_json(os.path.join(world_dir, "world.json"), {}) or {}
+    # A built world's name is in its manifest; its config holds only the
+    # settings it was built with.
+    world_name = str(manifest.get("name") or cfg.get("name")
+                     or os.path.basename(os.path.realpath(world_dir)) or "CartoVox World")
 
+    # The pins below are placed by longitude and latitude, so the picture is
+    # the whole world drawn plain (equirectangular), as the Foundry module's
+    # is: a flat world's own sheet, or a globe's saved relief source. None
+    # of the names this used to look for is written by a build, so every
+    # VTT export of a real world was refused.
+    from .planar_grid import sheet_of
+    if not sheet_of(world_dir) and not os.path.isfile(
+            os.path.join(world_dir, "projection_sources", "01_relief.png")) and os.path.isfile(
+            os.path.join(world_dir, "world_data.npz")):
+        from .projection import render_saved_projection_source
+        render_saved_projection_source(world_dir, "relief")
     img_bytes: Optional[bytes] = None
-    for candidate in ("world_map.png", "maps/relief.png", "relief.png", "political.png", "parchment.png"):
+    for candidate in ("world_map.png", "maps/relief.png", "projection_sources/01_relief.png",
+                      "01_relief.png"):
         p = os.path.join(world_dir, candidate)
         if os.path.isfile(p):
             with open(p, "rb") as fh:
@@ -724,7 +740,9 @@ def _world_map_and_pins(world_dir: str) -> Tuple[bytes, str, List[Dict[str, Any]
         pins.append({
             "id": str(row.get("id") or f"gz_{len(pins) + 1}"),
             "label": str(row.get("name") or "Place"),
-            "body": str(row.get("summary") or row.get("kind") or row.get("name") or ""),
+            # "Capital · Hold of Mearhawald · Tropical savanna", not the
+            # index's category id ("cities").
+            "body": str(row.get("subtitle") or row.get("kind_label") or row.get("name") or ""),
             "x": round(px, 2),
             "y": round(py, 2),
         })
