@@ -444,7 +444,9 @@
     }
 
     function init() {
-      host = doc.getElementById('app');
+      // The app's page keeps everything in #app; a page of its own (the
+      // City builder, the Scene Studio) has only its body.
+      host = doc.getElementById('app') || doc.body;
       if (!host || observer || !view.MutationObserver) return api;
       observer = new view.MutationObserver(sync);
       for (const modal of [...modals(), ...panels()]) watch(modal);
