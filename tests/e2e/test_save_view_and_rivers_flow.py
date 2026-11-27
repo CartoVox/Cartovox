@@ -95,6 +95,9 @@ def _download(page, control_id, tmp_path):
     download = caught.value
     target = tmp_path / download.suggested_filename
     download.save_as(target)
+    notice = page.locator('#interaction-notices .interaction-notice').filter(has_text=download.suggested_filename)
+    if notice.is_visible():
+        notice.get_by_role('button', name='Dismiss status message').click()
     return download.suggested_filename, _rgb(target)
 
 
