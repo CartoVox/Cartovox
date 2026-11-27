@@ -77,11 +77,7 @@ body {
 
 :where(body:not(.scene-page)) :is(h1, h2, h3, h4) { letter-spacing: 0; }
 
-/* Thin, quiet scrollbars everywhere the sheet scrolls. */
-* { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
-*::-webkit-scrollbar { width: 8px; height: 8px; }
-*::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 0; border: 2px solid transparent; background-clip: padding-box; }
-*::-webkit-scrollbar-track { background: transparent; }
+/* Scrollbars are defined once, in styles.css. */
 
 :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
@@ -3380,11 +3376,6 @@ body {
 
 :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 0; }
 
-/* Thin, quiet scrollbars everywhere the sheet scrolls. */
-* { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) transparent; }
-*::-webkit-scrollbar { width: 8px; height: 8px; }
-*::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 0; border: 2px solid transparent; background-clip: padding-box; }
-*::-webkit-scrollbar-thumb:hover { background-color: var(--scroll-thumb-hover); background-clip: padding-box; }
 }
 
 
