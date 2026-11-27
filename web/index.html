@@ -11184,14 +11184,16 @@
       <form id="text-input-form" class="modal-content text-input-content">
         <div class="modal-head">
           <div>
-            <span class="eyebrow" id="text-input-eyebrow" data-i18n="Author input">Author input</span>
-            <h2 id="text-input-title" data-i18n="Add a note">Add a note</h2>
+            <!-- Every line here is the caller's, written by web/dialogs.js as it
+                 opens: a fixed catalog key would disagree with the words shown. -->
+            <span class="eyebrow" id="text-input-eyebrow"></span>
+            <h2 id="text-input-title"></h2>
           </div>
           <button type="button" class="close-modal" data-cancel-text-input data-panel-close
                   aria-label="Cancel" data-i18n-attrs="aria-label">&times;</button>
         </div>
         <div class="modal-body text-input-body">
-          <label for="text-input-value" id="text-input-description" data-i18n="Enter a value">Enter a value</label>
+          <label for="text-input-value" id="text-input-description"></label>
           <input id="text-input-value" type="text" autocomplete="off">
           <textarea id="text-input-textarea" rows="5" class="hidden" aria-labelledby="text-input-description"></textarea>
           <!-- A second, optional answer some questions carry: a name's meaning. -->
@@ -11202,7 +11204,7 @@
           <button type="button" class="btn btn-ghost" data-cancel-text-input data-i18n="Cancel">Cancel</button>
           <!-- A confirmation's second way to go ahead; its label is the caller's. -->
           <button type="button" id="text-input-alternative" class="btn btn-ghost hidden" data-i18n-ignore></button>
-          <button type="submit" id="text-input-submit" class="btn btn-primary" data-i18n="Save">Save</button>
+          <button type="submit" id="text-input-submit" class="btn btn-primary"></button>
         </div>
       </form>
     </div>
