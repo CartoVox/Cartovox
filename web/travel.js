@@ -2147,8 +2147,8 @@
       const keyFacts = isShip
         ? t('{days} days on the longest open-water leg · {calls} plausible port calls', {
           days: Number(nautical.longest_open_water_leg_days || 0), calls: Number(nautical.port_calls?.length || 0) })
-        : dated ? t('{share}% recorded road · {crossings} river crossings · {borders} known realm borders', crossings)
-          : t('{share}% established road · {crossings} river crossings · {borders} mapped realm borders', crossings);
+        : dated ? t('{share}% recorded road · river crossings: {crossings} · known realm borders: {borders}', crossings)
+          : t('{share}% established road · river crossings: {crossings} · mapped realm borders: {borders}', crossings);
       if (el.summary) el.summary.innerHTML = `
         <div class="travel-metrics travel-summary-metrics">
           <article><span data-i18n="Estimated time">Estimated time</span><strong>${escapeHtml(t('{days} days', { days: deviceNumber(result.travel_days) }))}</strong></article>
