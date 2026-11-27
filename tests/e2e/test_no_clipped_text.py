@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from tests.e2e.map_shell import open_world_export_formats
 import os
+import re
 from pathlib import Path
 from typing import Callable
 
@@ -464,24 +465,50 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
 
     def tour():
         # The welcome: a card on the title screen (1.0), before and after
-        # the map is asked why.
+        # the map is asked why. It is a newcomer's, so since 1a5bec3e5 it
+        # steps aside over a Library with worlds: the Library answers empty
+        # here, as it does on a first run.
         _wait_for_saved_world(atlas_page)
-        page.evaluate("""() => {
+        opened = page.evaluate("""() => {
+          const opened = localStorage.getItem('fantasymap.activeWorldId');
+          localStorage.removeItem('fantasymap.activeWorldId');
           localStorage.removeItem('cartovox.tourSeenVersion.v1');
           sessionStorage.removeItem('cartovox.titleScreenSeen');
+          return opened;
         }""")
-        atlas_page.reload()
-        page.locator("#title-welcome").wait_for(state="visible")
-        sweep.scan("welcome")
-        page.wait_for_function(
-            "() => !document.querySelector('[data-tour-why-pick=\"dry\"]').disabled")
-        page.locator('[data-tour-why-pick="dry"]').click()
-        sweep.scan("welcome-asked")
-        page.locator("#title-welcome-close").click()
-        page.keyboard.press("Escape")
-        page.evaluate("version => localStorage.setItem("
-                      "'cartovox.tourSeenVersion.v1', version)",
-                      atlas_page.server.version)
+
+        def no_worlds(route):
+            response = route.fetch()
+            body = response.json()
+            body["worlds"] = []
+            route.fulfill(response=response, json=body)
+
+        listing = re.compile(r".*/api/worlds$")
+        page.route(listing, no_worlds)
+        try:
+            # Not atlas_page.reload(): it waits for a world card the empty
+            # Library does not show.
+            atlas_page.failures.ignore_navigation_aborts = True
+            try:
+                page.reload(wait_until="domcontentloaded")
+            finally:
+                atlas_page.failures.ignore_navigation_aborts = False
+            page.locator("#title-welcome").wait_for(state="visible")
+            sweep.scan("welcome")
+            page.wait_for_function(
+                "() => !document.querySelector('[data-tour-why-pick=\"dry\"]').disabled")
+            page.locator('[data-tour-why-pick="dry"]').click()
+            sweep.scan("welcome-asked")
+            page.locator("#title-welcome-close").click()
+            page.keyboard.press("Escape")
+        finally:
+            # Back to the author's Library and world for the next surface.
+            page.unroute(listing)
+            page.evaluate("""([version, opened]) => {
+              localStorage.setItem('cartovox.tourSeenVersion.v1', version);
+              if (opened) localStorage.setItem('fantasymap.activeWorldId', opened);
+            }""", [atlas_page.server.version, opened])
+            atlas_page.reload()
 
     def title_screen():
         # What CartoVox opens on: each item highlighted in turn, which is
