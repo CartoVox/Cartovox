@@ -83,11 +83,15 @@
       // that menu, within its box: dropped to the window's foot it covered
       // the map's own bar and the menu's Map aids, and Style packs with them.
       const menu = button.closest?.('.map-dock-popover')?.getBoundingClientRect?.();
+      // A compact menu (Map appearance fits a laptop in about 450 px) would
+      // show barely three rows of looks, so the gallery may stand taller
+      // than it, upward from the menu's foot, while the window has room.
       if (menu && menu.width > 0 && menu.height > 0) {
+        const height = Math.max(160, Math.round(menu.height), Math.min(560, Math.round(menu.bottom - 16)));
         popup.style.left = `${Math.round(menu.left)}px`;
-        popup.style.top = `${Math.round(menu.top)}px`;
+        popup.style.top = `${Math.round(menu.bottom - height)}px`;
         popup.style.width = `${Math.round(menu.width)}px`;
-        popup.style.height = `${Math.max(160, Math.round(menu.height))}px`;
+        popup.style.height = `${height}px`;
         return;
       }
       const box = button.getBoundingClientRect();
@@ -126,8 +130,30 @@
       popup = doc.createElement('div');
       popup.className = 'map-look-gallery';
       popup.id = `${select.id}-gallery`;
-      popup.setAttribute('role', 'radiogroup');
-      popup.setAttribute('aria-label', t('Map looks'));
+      popup.setAttribute('role', 'dialog');
+      // A compact title and the app's standard close, so the gallery says
+      // what it is and closes by a click as well as by Escape or a click
+      // outside (owner, 27 Nov).
+      const head = doc.createElement('div');
+      head.className = 'map-look-head';
+      const title = doc.createElement('strong');
+      title.className = 'map-look-title';
+      title.id = `${select.id}-gallery-title`;
+      title.textContent = t('Map looks');
+      const shut = doc.createElement('button');
+      shut.type = 'button';
+      shut.className = 'close-modal map-look-close';
+      shut.setAttribute('data-panel-close', '');
+      shut.setAttribute('aria-label', t('Close Map looks'));
+      shut.textContent = '\u00d7';
+      shut.addEventListener('click', () => close());
+      head.append(title, shut);
+      popup.setAttribute('aria-labelledby', title.id);
+      const grid = doc.createElement('div');
+      grid.className = 'map-look-grid';
+      grid.setAttribute('role', 'radiogroup');
+      grid.setAttribute('aria-labelledby', title.id);
+      popup.append(head, grid);
       for (const look of choices(select)) {
         const radio = doc.createElement('button');
         radio.type = 'button';
@@ -157,7 +183,7 @@
         name.textContent = look.label;
         radio.append(frame, name);
         radio.addEventListener('click', () => choose(select, look.id));
-        popup.append(radio);
+        grid.append(radio);
       }
       if (!radios().some(radio => radio.tabIndex === 0) && radios()[0]) radios()[0].tabIndex = 0;
       popup.addEventListener('keydown', onKey);
@@ -177,7 +203,8 @@
       const all = radios();
       const index = all.indexOf(doc.activeElement);
       // The grid's column count, so up and down move a row.
-      const across = Math.max(1, Math.round((popup.clientWidth || 1) / Math.max(1, all[0]?.offsetWidth || 1)));
+      const grid = popup.querySelector('.map-look-grid') || popup;
+      const across = Math.max(1, Math.round((grid.clientWidth || 1) / Math.max(1, all[0]?.offsetWidth || 1)));
       const moves = { ArrowRight: 1, ArrowDown: across, ArrowLeft: -1, ArrowUp: -across };
       if (event.key in moves) {
         event.preventDefault();
@@ -185,8 +212,14 @@
       } else if (event.key === 'Home' || event.key === 'End') {
         event.preventDefault();
         focusRadio(event.key === 'Home' ? 0 : all.length - 1);
-      } else if (event.key === 'Tab') {
-        close({ focus: false });
+      } else if (event.key === 'Tab' && index >= 0) {
+        // Shift+Tab from the looks reaches the close button; Tab on leaves.
+        if (event.shiftKey) {
+          event.preventDefault();
+          popup.querySelector('.map-look-close')?.focus();
+        } else {
+          close({ focus: false });
+        }
       }
     }
 

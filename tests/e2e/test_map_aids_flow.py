@@ -247,6 +247,18 @@ def test_map_appearance_fits_a_laptop_without_scrolling(atlas_page):
     assert fit["scroll"] <= 1 and fit["sharpenInside"] and fit["detailSide"], fit
     assert abs(fit["browse"] - fit["packs"]) <= 2 and abs(fit["sketch"] - fit["symbols"]) <= 8, fit
     assert abs(fit["parts"][0] - fit["parts"][1]) <= 120, fit
+    # Browse looks names itself and closes by its own x as well as by Esc.
+    browse.click()
+    gallery = page.locator('#map-style-select-gallery')
+    expect(gallery.locator('.map-look-title')).to_have_text('Map looks')
+    shut = gallery.locator('[data-panel-close]')
+    assert shut.get_attribute('aria-label') == 'Close Map looks'
+    shut.click()
+    expect(gallery).to_have_count(0)
+    browse.click()
+    expect(gallery).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(gallery).to_have_count(0)
     page.keyboard.press('Escape')
 
 
