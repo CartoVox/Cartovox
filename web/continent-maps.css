@@ -47,8 +47,13 @@
   gap: var(--space-1) var(--space-2); margin: 0;
 }
 #app .continent-card-facts div { display: grid; gap: 1px; min-width: 0; }
+/* An odd last fact (the estimate) takes the card's width, not half of it. */
+#app .continent-card-facts div:last-child:nth-child(odd) { grid-column: 1 / -1; }
 #app .continent-card-facts dt { color: var(--dock-ink-3); font-size: var(--text-2xs); }
-#app .continent-card-facts dd { margin: 0; font: 500 var(--text-xs)/1.35 var(--mono); overflow-wrap: anywhere; }
+/* The app's reading face with even figures: in the monospace a card's two
+   columns broke "13.3 km cells · 1 tile" and "about 9 s · 2.5 MB on disk"
+   onto a second line under their last word. */
+#app .continent-card-facts dd { margin: 0; font: 500 var(--text-sm)/1.35 var(--sans); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 #app .continent-card-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 #app .continent-card-actions .btn { white-space: normal; }
 
