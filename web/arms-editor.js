@@ -132,6 +132,14 @@
         if (editing) editMore(editing.dataset.armsGroup, editing.dataset.editArms);
       });
       group.addEventListener('change', event => { if (event.target.tagName === 'SELECT') changed(); });
+      // A field reached by Tab under the footer that stays in view is
+      // scrolled clear of it (the desk's scroll-padding, compendium-workspace.css),
+      // as the Flag maker's are.
+      group.addEventListener('focusin', event => {
+        const footer = group.querySelector('.realm-design-footer');
+        if (!footer || footer.contains(event.target) || node('le-arms-more')?.contains(event.target)) return;
+        if (event.target.getBoundingClientRect().bottom > footer.getBoundingClientRect().top) event.target.scrollIntoView({ block: 'nearest' });
+      });
       node('le-realm-select').addEventListener('change', show);
       node('le-arms-keep').addEventListener('click', keep);
       node('le-arms-world').addEventListener('click', useWorlds);
