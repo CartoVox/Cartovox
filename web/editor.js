@@ -980,7 +980,7 @@ class MapEditor {
           eyebrow: editorText('Discard terrain draft'),
           title: changed === 1 ? editorText('Discard 1 unsaved terrain change?')
             : editorText('Discard {count} unsaved terrain changes?', { count: changed }),
-          description: editorText('Pending edits will be removed and applied-edit changes will return to the last saved baseline. The committed world and its saved history stay untouched.'),
+          description: editorText('Everything you changed since the last rebuild is put back as it was. The world as last built, and its saved versions, stay as they are.'),
           confirmLabel: editorText('Discard terrain draft'),
         });
         if (!this.isCurrent(lifecycle)) return;
