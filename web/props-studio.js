@@ -224,6 +224,21 @@
       groups(doc, subject, [[t('Characters'), people], [t('Creatures'), beasts]]);
     }
     if ([...subject.options].some(option => option.value === keep)) subject.value = keep;
+    // A poster or warrant needs someone to name. With no character page or
+    // creature to choose, the empty picker says so and the prop waits,
+    // rather than printing a refusal after Preview is pressed.
+    const nobody = wanted.has('subject') && !subject.options.length;
+    if (nobody) {
+      subject.append(el(doc, 'option', { value: '', text: kind === 'decree'
+        ? t('No character pages have been written yet.') : t('No character pages or bestiary creatures yet') }));
+    }
+    subject.disabled = nobody;
+    if (state?.data) {
+      for (const id of ['props-studio-show', 'props-studio-download']) node(id).disabled = nobody;
+      node('props-studio-status').textContent = !nobody ? '' : kind === 'decree'
+        ? t('No character pages have been written yet.')
+        : t('Write a character page or add a bestiary creature in the Compendium first.');
+    }
     const met = host.querySelector('[data-props-check="props-studio-met"]');
     if (met) met.hidden = !data.campaign;
     const script = node('props-studio-script');
@@ -326,8 +341,6 @@
       state.data = data;
       options_(doc, data, options);
       arrange();
-      status.textContent = '';
-      for (const id of ['props-studio-show', 'props-studio-download']) node(id).disabled = false;
     } catch (error) {
       status.textContent = error.message;
     }
