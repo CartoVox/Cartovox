@@ -1262,7 +1262,7 @@ def draw_words(figure, box, value, lang):
 
 DRAWERS = {"people": draw_people, "ages": draw_ages, "classes": draw_classes, "grain": draw_grain,
            "trade": draw_trade, "speech": draw_speech, "words": draw_words}
-PART_SIZES = {"people": (6.4, 3.0), "ages": (6.4, 4.0), "classes": (6.4, 3.4), "grain": (6.4, 3.6),
+PART_SIZES = {"people": (6.4, 2.4), "ages": (6.4, 4.0), "classes": (6.4, 3.4), "grain": (6.4, 3.6),
               "trade": (6.4, 4.2), "speech": (7.2, 5.0), "words": (6.4, 3.4)}
 
 
