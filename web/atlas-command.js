@@ -392,6 +392,9 @@
           .filter(Boolean).join(' · '),
         keywords: [view.keywords, view.search_terms, view.description].filter(Boolean).join(' '),
         thumb: thumbnail?.(activeWorld(), view) || '',
+        // A map with no picture of its own shows its key's colours, as the
+        // Map layers drawer does, so its row lines up with the rest.
+        bands: globalThis.AtlasMapCatalog?.keyColours?.(view) || [],
         needsWorld: true,
         run: () => { go('studio'); after(() => g('selectMapView')?.(view.id), 60); },
       }));
@@ -854,19 +857,28 @@
         row.dataset.cmdIndex = String(index);
         row.dataset.cmdId = cmd.id;
         row.setAttribute('role', 'option');
-        // A map shows itself: this world's own picture of it.
-        if (cmd.thumb && hasWorld) {
+        // A map shows itself: this world's own picture of it, or, for a map
+        // without one, its key's colours in the same frame. A row with no
+        // frame at all started its name a column early and broke the list.
+        if ((cmd.thumb || cmd.bands) && hasWorld) {
           row.classList.add('has-thumb');
           const frame = doc.createElement('span');
           frame.className = 'cmdk-thumb';
           frame.setAttribute('aria-hidden', 'true');
-          const picture = doc.createElement('img');
-          picture.alt = '';
-          picture.loading = 'lazy';
-          picture.decoding = 'async';
-          picture.addEventListener('error', () => frame.classList.add('is-missing'), { once: true });
-          picture.src = cmd.thumb;
-          frame.appendChild(picture);
+          const colours = cmd.bands || [];
+          if (colours.length > 1) {
+            frame.style.background = `linear-gradient(90deg, ${colours.map((colour, at) =>
+              `${colour} ${Math.round(at * 100 / colours.length)}% ${Math.round((at + 1) * 100 / colours.length)}%`).join(', ')})`;
+          }
+          if (cmd.thumb) {
+            const picture = doc.createElement('img');
+            picture.alt = '';
+            picture.loading = 'lazy';
+            picture.decoding = 'async';
+            picture.addEventListener('error', () => frame.classList.add('is-missing'), { once: true });
+            picture.src = cmd.thumb;
+            frame.appendChild(picture);
+          }
           row.appendChild(frame);
         }
         const label = doc.createElement('span');
