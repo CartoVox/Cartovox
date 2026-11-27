@@ -220,8 +220,24 @@
   </script>
   <!-- The Library's Continue thesis is the first italic serif on screen and
        arrives with the world list; fetched only then, its face swapped in a
-       frame later and moved the whole Continue block. -->
-  <link rel="preload" href="vendor/fonts/Newsreader-Italic-Variable-UI.woff2" as="font" type="font/woff2" crossorigin>
+       frame later and moved the whole Continue block. Only an author with a
+       world to continue sees it: a newcomer's empty Library never uses the
+       face, and preloading it there only earned a console warning. -->
+  <script data-continue-font-preload>
+    (function () {
+      'use strict';
+      try {
+        if (!window.localStorage.getItem('cartovox.titleWorld.v1')) return;
+      } catch (_error) { return; /* no storage: nothing remembered to continue */ }
+      var link = document.createElement('link');
+      link.rel = 'preload';
+      link.href = 'vendor/fonts/Newsreader-Italic-Variable-UI.woff2';
+      link.as = 'font';
+      link.type = 'font/woff2';
+      link.crossOrigin = 'anonymous';
+      document.head.appendChild(link);
+    }());
+  </script>
   <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="map-art-directions.css">
   <!-- The icon family's masks (tools/build_icons.py writes them). -->
   <link rel="stylesheet" href="icons.css">
