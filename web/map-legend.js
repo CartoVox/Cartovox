@@ -145,7 +145,7 @@
     function rampLink(parameter, escape, t) {
       if (parameter?.key !== 'palette') return '';
       return `<button type="button" class="text-btn map-ramp-link" data-colour-ramps-open
-        data-tip="${escape(t('Make colour ramps of your own: they join these choices on this world’s maps.'))}">${escape(t('Edit colour ramps…'))}</button>`;
+        data-tip="${escape(t('Make colour ramps of your own: they join these choices on this world’s maps.'))}">${escape(t('Edit colour ramps'))}</button>`;
     }
 
     function create(context = {}) {

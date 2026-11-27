@@ -104,7 +104,7 @@
         row.append(pick, element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-use': ''}, t('Use this ramp')));
       }
       if (ramp) row.append(element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-keep': ''}, t('Keep in this world’s ramps')));
-      row.append(element('button', {type: 'button', class: 'text-btn', 'data-colour-ramps-open': ''}, t('Edit colour ramps…')));
+      row.append(element('button', {type: 'button', class: 'text-btn', 'data-colour-ramps-open': ''}, t('Edit colour ramps')));
       return row;
     }
     let libraryAsked = false;

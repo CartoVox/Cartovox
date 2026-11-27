@@ -533,7 +533,7 @@
         {
           id: 'ramps',
           title: 'Colour ramps of your own',
-          text: 'On a map drawn as a gradient, such as Temperature, the map key’s Edit colour ramps… makes gradients of your own. They are kept with this world.',
+          text: 'On a map drawn as a gradient, such as Temperature, the map key’s Edit colour ramps makes gradients of your own. They are kept with this world.',
           tab: 'studio',
           needsWorld: true,
           targets: ['#map-layer-legend [data-colour-ramps-open]', '#map-layer-legend'],
