@@ -42,6 +42,12 @@ def _declared_tokens():
     for pattern in TOKEN_SOURCES:
         for path in sorted(WEB.glob(pattern)):
             text = path.read_text(encoding="utf-8")
+            # A page that loads none of the shared sheets keeps its tokens to
+            # itself: free-reader.html's own `--border` hid that the brief's
+            # Place your key features box had no border at all.
+            if path.suffix == ".html" and not re.search(
+                    r"(styles|design-system)\.css", text):
+                continue
             if path.suffix == ".css":
                 text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
             declared |= set(re.findall(r"(--[A-Za-z0-9_-]+)\s*:", text))
