@@ -6839,6 +6839,9 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .campaign-table-row > textarea { width: 100%; }
 .campaign-table-row .side-note { margin: 0; }
 .campaign-table-row > .btn { justify-self: start; }
+/* In a stacked row, Remove is set apart by a gap above it rather than an
+   indent that left it hanging out of line with the buttons over it. */
+.campaign-table-row > .action-apart { margin-inline-start: 0; margin-top: var(--space-2); }
 .campaign-table-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .campaign-table-line select { width: auto; }
 .campaign-table-line label { display: inline-flex; align-items: center; gap: 6px; }

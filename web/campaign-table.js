@@ -735,9 +735,11 @@
           <span class="side-note" data-i18n-live>${escapeHtml(token.trail.length > 1 ? t(token.trail.length === 2 ? '1 move since day {day}' : '{count} moves since day {day}', {count: token.trail.length - 1, day: token.trail[0].day + 1}) : t('placed on day {day}', {day: token.trail[0]?.day + 1 || 1}))}</span>
           ${militaryMarkup(token)}
           ${fleetRealmMarkup(token)}
-          <button type="button" class="btn btn-ghost btn-sm" data-token-undo="${escapeHtml(token.id)}" ${token.trail.length > 1 ? '' : 'disabled'} data-i18n="Undo last recorded move">Undo last recorded move</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-i18n-live data-token-forage="${escapeHtml(token.id)}" title="${escapeHtml(t('Draws from the foraging roll table for the ground where it stands and adds the days of rations it finds; by a river or lake it fills its water too'))}">${escapeHtml(t('Forage'))}</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-i18n-live data-token-restock="${escapeHtml(token.id)}" title="${escapeHtml(t('Buys a week of rations and water at the inns and markets of a town within 25 km'))}">${escapeHtml(t('Restock in town'))}</button>
+          <div class="campaign-table-line">
+            <button type="button" class="btn btn-ghost btn-sm" data-token-undo="${escapeHtml(token.id)}" ${token.trail.length > 1 ? '' : 'disabled'} data-i18n="Undo last recorded move">Undo last recorded move</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-i18n-live data-token-forage="${escapeHtml(token.id)}" title="${escapeHtml(t('Draws from the foraging roll table for the ground where it stands and adds the days of rations it finds; by a river or lake it fills its water too'))}">${escapeHtml(t('Forage'))}</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-i18n-live data-token-restock="${escapeHtml(token.id)}" title="${escapeHtml(t('Buys a week of rations and water at the inns and markets of a town within 25 km'))}">${escapeHtml(t('Restock in town'))}</button>
+          </div>
           <button type="button" class="btn btn-danger btn-sm action-apart" data-i18n-live data-token-delete="${escapeHtml(token.id)}">${escapeHtml(t('Remove {name}', {name: shownName(token.name)}))}</button>
         </div>`).join('');
       node('campaign-quests').innerHTML = (current?.quests || []).map(quest => `

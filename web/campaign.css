@@ -485,7 +485,8 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 }
 
 @layer workspaces {
-#app #campaign-table-panel .campaign-table-row > .btn {
+#app #campaign-table-panel .campaign-table-row > .btn,
+#app #campaign-table-panel .campaign-table-row > .campaign-table-line > .btn {
   min-height: var(--control-h-sm);
   height: auto;
   max-width: 100%;
