@@ -4978,7 +4978,7 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
    balanced at every width, and they fit the column the chooser stands in. */
 :where(body.create-workspace-ready) #tab-explorer .create-start .create-start-choices {
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
 :where(body.create-workspace-ready) #tab-explorer .create-start .create-choice {
@@ -4992,18 +4992,23 @@ body.create-workspace-ready #app #tab-explorer.create-doors-open > .create-works
   text-align: left;
 }
 
+/* The picture runs the card's full height and the name keeps a margin
+   above it: a two-line description outgrew the 48 px picture and the name
+   touched the card's top edge. The tighter gap between cards pays for the
+   margin, so all seven and Skip still fit a 1280 x 800 window. */
 :where(body.create-workspace-ready) #tab-explorer .create-start .create-choice::before {
   grid-row: 1 / 3;
+  align-self: stretch;
   width: 72px;
-  height: 48px;
-  min-height: 0;
+  height: auto;
+  min-height: 48px;
   margin: 0;
   aspect-ratio: auto;
 }
 
 :where(body.create-workspace-ready) #tab-explorer .create-start .create-choice > strong {
   align-self: end;
-  padding: 0;
+  padding: var(--space-1) 0 0;
   font-size: var(--text-base);
 }
 
