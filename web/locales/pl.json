@@ -33487,7 +33487,7 @@
     "{world} sketches": "Szkice {world}",
     "{world} world · {continent} continent · {region} regional": "Świat: {world} · kontynent: {continent} · regionalne: {region}",
     "{world} · no-label world plate only": "{world} · tylko plansza świata bez etykiet",
-    "{world} · {series} (read-only)": "{world} · {series} (tylko do odczytu)",
+    "{world} · {series}": "{world} · {series}",
     "{written} of {count} settlements described.": "Opisane osady: {written} z {count}.",
     "{yearly} m/s a year, {decade} m/s a decade": "{yearly} m/s w roku, {decade} m/s w dekadzie",
     "{years} million years before this era": "{years} milionów lat przed tą erą",

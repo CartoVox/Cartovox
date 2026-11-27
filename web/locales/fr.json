@@ -33487,7 +33487,7 @@
     "{world} sketches": "Croquis de {world}",
     "{world} world · {continent} continent · {region} regional": "{world} monde · {continent} continent · {region} régionales",
     "{world} · no-label world plate only": "{world} · planche du monde sans étiquettes uniquement",
-    "{world} · {series} (read-only)": "{world} · {series} (lecture seule)",
+    "{world} · {series}": "{world} · {series}",
     "{written} of {count} settlements described.": "{written} localités décrites sur {count}.",
     "{yearly} m/s a year, {decade} m/s a decade": "{yearly} m/s par an, {decade} m/s par décennie",
     "{years} million years before this era": "{years} millions d’années avant cette ère",

@@ -38,7 +38,7 @@
     async function openTarget(target) {
       const worldId = activeWorldId();
       if (!worldId || !target || !String(target).includes('::')) return;
-      if (worldBadge) worldBadge.textContent = t('Series cross-reference (read-only)');
+      if (worldBadge) worldBadge.textContent = '';
       if (titleEl) titleEl.textContent = target;
       if (bodyEl) bodyEl.textContent = t('Loading linked world page…');
       if (!dialog.open) dialog.showModal();
@@ -50,7 +50,7 @@
           return;
         }
         if (worldBadge) {
-          worldBadge.textContent = t('{world} · {series} (read-only)', {
+          worldBadge.textContent = t('{world} · {series}', {
             world: data.world_name || data.world_id,
             series: data.series_name || '',
           });
