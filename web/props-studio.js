@@ -145,7 +145,11 @@
     const blurb = el(doc, 'p', { id: 'props-studio-blurb', className: 'side-note' });
     const picture = el(doc, 'img', { id: 'props-studio-preview', alt: t('Preview of the first page') });
     picture.hidden = true;
-    const figure = el(doc, 'figure', { className: 'props-studio-figure' }, [picture]);
+    // Until a preview is drawn the figure says what will appear there,
+    // rather than standing as an empty box beside the choices.
+    const waiting = el(doc, 'figcaption', { id: 'props-studio-waiting', className: 'props-studio-waiting',
+      text: t('Press Preview to see the first page here.') });
+    const figure = el(doc, 'figure', { className: 'props-studio-figure' }, [picture, waiting]);
     const body = el(doc, 'div', { className: 'modal-body props-studio-body' }, [blurb, fields, figure]);
     const show = el(doc, 'button', { type: 'button', id: 'props-studio-show', className: 'btn btn-ghost btn-sm', text: t('Preview') });
     const tokenBtn = el(doc, 'button', { type: 'button', id: 'props-studio-token', className: 'btn btn-ghost btn-sm', text: t('Token & medallion') });
@@ -158,6 +162,7 @@
     // A preview of another kind is put away when the kind changes.
     const changed = () => {
       picture.hidden = true;
+      waiting.hidden = false;
       arrange();
     };
     kind.addEventListener('change', changed);
@@ -276,6 +281,7 @@
         const picture = node('props-studio-preview');
         picture.src = href;
         picture.hidden = false;
+        node('props-studio-waiting').hidden = true;
         status.textContent = t('Preview of the first page.');
       } else {
         try {
@@ -306,6 +312,7 @@
     const picture = node('props-studio-preview');
     picture.hidden = true;
     picture.removeAttribute('src');
+    node('props-studio-waiting').hidden = false;
     const status = node('props-studio-status');
     status.textContent = t('Reading the world…');
     for (const id of ['props-studio-show', 'props-studio-download']) node(id).disabled = true;

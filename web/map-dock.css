@@ -713,13 +713,29 @@ body[data-world-state="preview"] #map-tools-menu { display: none; }
 .props-studio-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); align-content: start; }
 .props-studio-field, .props-studio-check { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; font-size: var(--text-sm); color: var(--ink-2); }
 .props-studio-field select, .props-studio-field input, .props-studio-field textarea { flex: 1 1 auto; min-width: 0; }
+/* The labels share one column, so every picker starts at the same edge
+   (each label's own width set them ragged). */
+@supports (grid-template-columns: subgrid) {
+  .props-studio-fields { grid-template-columns: max-content minmax(0, 1fr); column-gap: var(--space-3); }
+  .props-studio-fields > * { grid-column: 1 / -1; }
+  .props-studio-fields > .props-studio-field { display: grid; grid-template-columns: subgrid; align-items: center; }
+  .props-studio-fields > .props-studio-field[hidden] { display: none; }
+  .props-studio-field > :is(select, input, textarea) { width: 100%; }
+}
 .props-studio-sets { display: grid; gap: var(--space-1); }
 .props-studio-figure { margin: 0; background: var(--page-paper); border: 1px solid var(--line); align-self: start; }
 .props-studio-figure img { display: block; width: 100%; height: auto; }
+.props-studio-waiting {
+  display: grid; place-items: center; aspect-ratio: 1 / 1.414; padding: var(--space-4);
+  color: var(--ink-3); font-size: var(--text-sm); text-align: center;
+}
+.props-studio-waiting[hidden] { display: none; }
 .props-studio-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
-.props-studio-foot p { margin: 0; font-size: var(--text-sm); color: var(--ink-2); }
+/* The status reads on the left, so the buttons hold still when it appears. */
+.props-studio-foot p { order: -1; flex: 1 1 12em; margin: 0; font-size: var(--text-sm); color: var(--ink-2); }
 @media (max-width: 760px) {
   .props-studio-body { grid-template-columns: minmax(0, 1fr); }
+  .props-studio-waiting { aspect-ratio: auto; min-height: 6em; }
 }
 }
 
