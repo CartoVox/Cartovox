@@ -213,9 +213,9 @@
       close.textContent = '×';
       say(() => { title.textContent = t('Lore editor'); close.setAttribute('aria-label', t('Close lore editor')); });
       close.dataset.panelClose = ''; close.dataset.lorePresentation = '';
-      close.addEventListener('click', () => {
-        editor.open = false; editor.querySelector(':scope > summary').focus();
-      });
+      close.addEventListener('click', () => closeTools(true));
+      // The desk is entered at its title, so Escape and Tab start inside it.
+      title.tabIndex = -1;
       titleRow.append(title, close);
       const commands = make('div', 'lore-desk-commands');
       const label = make('label', 'lore-desk-jump');
@@ -361,11 +361,30 @@
       sayings.push(syncSections);
     }
     initLoreDesk();
+    /* A Studios link (Arms, Flag maker, the trees, Magic system...) opens
+       the Lore editor from the reference list. Focus goes into the desk, so
+       Escape closes it, and comes back to that link afterwards. */
+    let opener = null;
+    editor.addEventListener('toggle', () => {
+      if (!editor.open) return;
+      const from = doc.activeElement?.closest?.('.codex-authoring-link');
+      if (!from) return;
+      opener = from;
+      win.requestAnimationFrame(() => {
+        if (editor.open && !editor.contains(doc.activeElement)) {
+          editor.querySelector('.lore-desk-title-row h3')?.focus({ preventScroll: true });
+        }
+      });
+    });
     function closeTools(restore = false) {
       for (const menu of [editor, transfers]) if (menu.open) {
         menu.open = false;
-        if (restore) menu.querySelector(':scope > summary').focus();
+        if (!restore) continue;
+        const back = menu === editor && opener?.isConnected && opener.offsetParent ? opener
+          : menu.querySelector(':scope > summary');
+        back.focus();
       }
+      opener = null;
     }
     doc.addEventListener('click', event => {
       // Authoring links open one of these tools from the reference list.
