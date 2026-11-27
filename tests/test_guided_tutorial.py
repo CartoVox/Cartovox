@@ -524,6 +524,12 @@ def test_a_focus_tour_shows_each_place_itself_and_next_back_and_skip_never_trap(
 
 def test_a_focus_tour_step_without_a_world_offers_one_and_goes_on_when_it_opens():
     out = _run(FOCUS_CARD + """
+      // No world saved: nothing to go to, so Build the example world is the
+      // way on and Go to my worlds stands down.
+      tutorial.start('focus-novelist');
+      out.noneHidden = card['guided-tutorial-show'].classList.contains('hidden');
+      tutorial.close?.();
+      state.savedWorlds = [{ id: 'w1', name: 'Saved' }];
       tutorial.start('focus-novelist');
       out.visited = [...visited];
       out.text = card['guided-tutorial-text'].textContent;
@@ -537,7 +543,7 @@ def test_a_focus_tour_step_without_a_world_offers_one_and_goes_on_when_it_opens(
       out.opened = [...visited];
       out.exampleAfter = card['guided-tutorial-example'].classList.contains('hidden');
     """)
-    assert out["visited"] == []
+    assert out["noneHidden"] and out["visited"] == []
     assert out["text"].startswith("This step shows a place in a world")
     assert out["show"] == "Go to my worlds" and not out["showHidden"] and out["example"]
     assert out["asked"] == ["archive"]

@@ -976,7 +976,10 @@
            go to the Library when a step needs a world and none is open. */
         const show = node('guided-tutorial-show');
         if (show) show.textContent = tour && needsWorld ? t('Go to my worlds') : t('Show me');
-        show?.classList.toggle('hidden', finished || (tour && !needsWorld));
+        // With no worlds saved there is nothing to go to: the card offers
+        // Build the example world instead, as the one way on.
+        const nowhere = tour && needsWorld && !probe.worldIds().length;
+        show?.classList.toggle('hidden', finished || (tour && !needsWorld) || nowhere);
         node('guided-tutorial-skip')?.classList.toggle('hidden', finished || tour);
         node('guided-tutorial-next')?.classList.toggle('hidden', finished || !tour);
         node('guided-tutorial-end')?.classList.toggle('hidden', finished || !tour);
