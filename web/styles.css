@@ -3509,9 +3509,10 @@ g.plate-mark * { vector-effect: none; }
 }
 .sculpt-preview-panel.is-applying { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
 .sculpt-preview-head { display: grid; gap: var(--space-2); margin-bottom: var(--space-2); }
+/* One row of three: two columns left Map alone on a second row. */
 .sculpt-preview-switch {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 2px;
   padding: 2px;
   border-radius: var(--r-sm);
@@ -3777,10 +3778,13 @@ g.plate-mark * { vector-effect: none; }
   pointer-events: none;
 }
 /* The Sculptor's messages: over the map's top edge, wrapped rather than
-   clipped, so a refusal can be read on any screen width. */
+   clipped, so a refusal can be read on any screen width. The World task
+   rail (z 19) lies over that edge at every width and hid the middle of
+   each message ("Added pending stamp at …" read as "d … °, 70.04°"), so
+   the message stands over the rail for its few seconds; it has its close. */
 .map-editor-feedback {
   position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
-  z-index: 6; box-sizing: border-box;
+  z-index: 20; box-sizing: border-box;
   display: flex; align-items: flex-start; gap: 10px;
   width: max-content; max-width: min(60ch, calc(100% - 24px));
   padding: var(--space-2) 10px var(--space-2) 14px;
@@ -3789,12 +3793,6 @@ g.plate-mark * { vector-effect: none; }
   box-shadow: var(--shadow-2);
   font-size: var(--text-base); line-height: 1.4;
   white-space: normal; overflow-wrap: anywhere;
-}
-/* In a narrow window the World task rail (z 19) lies over the map's top
-   edge, and it hid the start of every message ("Built island · 3 corners").
-   The message stands over the rail for its few seconds; it has its close. */
-@media (max-width: 899px) {
-  .map-editor-feedback { z-index: 20; }
 }
 .map-editor-feedback.is-problem { border-color: var(--warning); }
 .map-editor-feedback-text { flex: 1 1 auto; }
