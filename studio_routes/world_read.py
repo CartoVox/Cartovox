@@ -342,6 +342,17 @@ def get_series_crosslink(_world_id: str, world_dir: str,
         return JsonResponse(error_body(exc), 400)
 
 
+def get_tokens(_world_id: str, world_dir: str,
+               _params: Mapping[str, str],
+               _query: Mapping[str, str]) -> JsonResponse:
+    """List saved tokens/medallions, presets, and selectable characters/creatures/realms."""
+    from world.token_composer import list_tokens
+    try:
+        return JsonResponse(list_tokens(world_dir))
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/rebuild-drafts", "rebuild-drafts", get_rebuild_drafts),
     _world_route('/api/worlds/{world_id}/campaigns/invite', 'campaigns/invite', get_campaign_invite),
@@ -687,6 +698,7 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/relations-graph/file", "relations-graph/file", get_relations_graph_file),
     _world_route("/api/worlds/{world_id}/family-tree/gedcom", "family-tree/gedcom", get_family_gedcom),
     _world_route("/api/worlds/{world_id}/dynasty", "dynasty", get_dynasty),
+    _world_route("/api/worlds/{world_id}/tokens", "tokens", get_tokens),
     _world_route("/api/worlds/{world_id}/multitrack-timeline", "multitrack-timeline", get_multitrack_timeline),
     _world_route("/api/worlds/{world_id}/travel/reach/file", "travel/reach/file", get_travel_reach_file),
     _world_route("/api/worlds/{world_id}/travel/reach", "travel/reach", get_travel_reach),

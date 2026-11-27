@@ -90,15 +90,19 @@ def token(value):
                     x=50, y=50, size=1, visible=False, vision=0, hp=None, max_hp=None,
                     initiative=None, initiative_bonus=0, defeated=False, conditions=[], notes='', source='',
                     source_world=None, temp_hp=None, group='', show_health=False,
-                    aura=0, aura_color=AURA_COLOUR, elevation=None, facing=None)
+                    aura=0, aura_color=AURA_COLOUR, elevation=None, facing=None, token_image='')
     if not isinstance(value, dict) or set(value) - set(defaults):
         raise ValueError('Invalid tabletop token')
     result = {**defaults, **value}
     _world_identity(result['source_world'])
     if not isinstance(result['id'], str) or not ID.fullmatch(result['id']):
         raise ValueError('Invalid token identity')
-    for key, limit in [('name', 80), ('label', 80), ('notes', 2000), ('source', 240), ('group', 40)]:
+    for key, limit in [('name', 80), ('label', 80), ('notes', 2000), ('source', 240), ('group', 40), ('token_image', 320)]:
         _text(result[key], limit, empty=key not in ('name', 'label'))
+    img_url = result['token_image'].strip()
+    if img_url and (not img_url.startswith('/api/worlds/') or '/export/token-png' not in img_url or '..' in img_url):
+        raise ValueError('Invalid tabletop token image')
+    result['token_image'] = img_url
     result['conditions'] = conditions(result['conditions'])
     if result['kind'] not in ('party', 'npc', 'marker') or type(result['visible']) is not bool \
             or type(result['defeated']) is not bool or type(result['show_health']) is not bool \
@@ -457,6 +461,8 @@ def _player_token(row):
             result[key] = row[key]
     if row['show_health'] and row['hp'] is not None and row['max_hp']:
         result['health'] = max(0, min(100, round(row['hp'] / row['max_hp'] * 100)))
+    if row.get('token_image'):
+        result['token_image'] = row['token_image']
     return result
 
 
@@ -1387,5 +1393,17 @@ def context(identifier):
             from .bestiary import read as read_bestiary
             result['creatures'] = [dict(id=row['id'], name=row['name'], danger=row['danger'])
                                    for row in read_bestiary(str(world))['creatures']]
+            from .token_composer import list_tokens as list_composed_tokens
+            wid = link['world_id']
+            result['composed_tokens'] = [
+                dict(
+                    id=tok['id'],
+                    name=tok['name'],
+                    subject_kind=tok['subject_kind'],
+                    subject_key=tok['subject_key'],
+                    image_url=f"/api/worlds/{wid}/export/token-png?id={tok['id']}&size=140",
+                )
+                for tok in list_composed_tokens(str(world)).get('tokens', [])
+            ]
         except (OSError, ValueError): pass
     return result

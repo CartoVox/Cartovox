@@ -57,6 +57,9 @@
         else if (button.dataset.bestiaryProp && current()) {
           globalThis.AtlasPropsStudio?.open({document: doc, worldId: world, kind: button.dataset.bestiaryProp,
             subject: `creature:${current().id}`});
+        } else if (button.dataset.bestiaryToken && current()) {
+          globalThis.AtlasTokenComposer?.open({worldId: world, subjectKind: 'creature',
+            subjectName: current().name, contentKind: 'creature'});
         }
       });
       render();
@@ -93,7 +96,8 @@
         <div class="btn-row"><button type="button" id="bestiary-save" class="btn btn-secondary btn-sm">${escape(t('Save creature'))}</button>
           ${row ? `<button type="button" id="bestiary-delete" class="btn btn-ghost btn-sm">${escape(t('Delete creature'))}</button>` : ''}
           ${row && globalThis.AtlasPropsStudio ? `<button type="button" class="btn btn-ghost btn-sm" data-bestiary-prop="field_plate">${escape(t('Field plate'))}</button>
-          <button type="button" class="btn btn-ghost btn-sm" data-bestiary-prop="wanted">${escape(t('Wanted poster'))}</button>` : ''}</div>`;
+          <button type="button" class="btn btn-ghost btn-sm" data-bestiary-prop="wanted">${escape(t('Wanted poster'))}</button>` : ''}
+          ${row && globalThis.AtlasTokenComposer ? `<button type="button" class="btn btn-ghost btn-sm" data-bestiary-token="1">${escape(t('Token & medallion'))}</button>` : ''}</div>`;
     }
 
     function display() {

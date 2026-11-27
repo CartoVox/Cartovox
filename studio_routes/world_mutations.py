@@ -982,6 +982,23 @@ def patch_vector_edits(_world_id: str, world_dir: str, body: Body,
         return JsonResponse(error_body(exc), 400)
 
 
+def patch_tokens(_world_id: str, world_dir: str, body: Body,
+                 _params: Mapping[str, str]) -> JsonResponse:
+    """Save or delete a composed token/medallion, or upload an EXIF-stripped portrait."""
+    from world import token_composer
+    try:
+        action = str((body or {}).get("action") or "save").strip().lower()
+        if action == "upload_portrait":
+            return JsonResponse(token_composer.upload_portrait(world_dir, body.get("data")))
+        if action == "delete":
+            return JsonResponse(token_composer.delete_token(world_dir, body.get("id")))
+        if action == "save":
+            return JsonResponse(token_composer.save_token(world_dir, body))
+        raise ValueError(Text("Unknown token composer action."))
+    except (OSError, KeyError, TypeError, ValueError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 WORLD_MUTATION_ROUTES = (
     _world_route("/api/worlds/{world_id}/wildlife", "wildlife", patch_wildlife),
     _world_route("/api/worlds/{world_id}/food-web", "food-web", patch_food_web),
@@ -994,6 +1011,7 @@ WORLD_MUTATION_ROUTES = (
     _world_route('/api/worlds/{world_id}/drawn-relations', 'drawn-relations', patch_relations),
     _world_route('/api/worlds/{world_id}/family-tree/gedcom', 'family-tree/gedcom', patch_family_gedcom),
     _world_route('/api/worlds/{world_id}/dynasty', 'dynasty', patch_dynasty),
+    _world_route('/api/worlds/{world_id}/tokens', 'tokens', patch_tokens),
     _world_route('/api/worlds/{world_id}/multitrack-timeline', 'multitrack-timeline', patch_multitrack_timeline),
     _world_route('/api/worlds/{world_id}/given-names', 'given-names', patch_given_names),
     _world_route("/api/worlds/{world_id}/historical-map", "historical-map",

@@ -33361,3 +33361,65 @@ World added to series.	Welt zur Reihe hinzugefügt.	Monde ajouté à la série.	
 Year A	Jahr A	Année A	Año A	Ano A	Rok A
 Year B	Jahr B	Année B	Año B	Ano B	Rok B
 {world} · {series} (read-only)	{world} · {series} (schreibgeschützt)	{world} · {series} (lecture seule)	{world} · {series} (solo lectura)	{world} · {series} (só de leitura)	{world} · {series} (tylko do odczytu)
+Unknown token composer action.	Unbekannte Aktion im Spielstein-Komponisten.	Action inconnue du compositeur de jetons.	Acción desconocida del compositor de fichas.	Ação desconhecida do compositor de fichas.	Nieznana akcja kreatora żetonów.
+Token & medallion	Spielstein & Medaillon	Jeton et médaillon	Ficha y medallón	Ficha e medalhão	Żeton i medalion
+Compose a round token or wax-seal medallion for this page	Einen runden Spielstein oder ein Wachssiegel-Medaillon für diese Seite gestalten	Composer un jeton rond ou un médaillon en sceau de cire pour cette page	Componer una ficha redonda o un medallón de sello de lacre para esta página	Compor uma ficha redonda ou um medalhão de selo de cera para esta página	Utwórz okrągły żeton lub medalion pieczęci lakowej dla tej strony
+Token preview	Spielsteinvorschau	Aperçu du jeton	Vista previa de la ficha	Pré-visualização da ficha	Podgląd żetonu
+Close token composer	Spielstein-Komponisten schließen	Fermer le compositeur de jetons	Cerrar el compositor de fichas	Fechar o compositor de fichas	Zamknij kreator żetonów
+Angle (°)	Winkel (°)	Angle (°)	Ángulo (°)	Ângulo (°)	Kąt (°)
+Bound entry	Verknüpfter Eintrag	Entrée liée	Entrada vinculada	Entrada vinculada	Powiązany wpis
+Copies	Exemplare	Exemplaires	Copias	Cópias	Kopie
+Facing arrow	Blickrichtungs-Pfeil	Flèche d’orientation	Flecha de orientación	Seta de orientação	Strzałka kierunku
+Interior	Innenmotiv	Intérieur	Interior	Interior	Wnętrze
+Monogram initials	Monogramm-Initialen	Initiales du monogramme	Iniciales del monograma	Iniciais do monograma	Inicjały monogramu
+Name banner	Namensbanner	Bannière de nom	Estandarte de nombre	Faixa de nome	Wstęga z nazwą
+Print diameter	Druckdurchmesser	Diamètre d’impression	Diámetro de impresión	Diâmetro de impressão	Średnica wydruku
+Printable sheet (PDF)	Druckbogen (PDF)	Planche imprimable (PDF)	Hoja imprimible (PDF)	Folha imprimível (PDF)	Arkusz do druku (PDF)
+Realm ring colour	Reichsringfarbe	Couleur de l’anneau du royaume	Color del anillo del reino	Cor do anel do reino	Kolor pierścienia krainy
+Ring style	Ringstil	Style d’anneau	Estilo de anillo	Estilo do anel	Styl pierścienia
+Script font	Schriftart	Police d’écriture	Fuente caligráfica	Fonte caligráfica	Czcionka pisma
+Status colour	Statusfarbe	Couleur d’état	Color de estado	Cor de estado	Kolor statusu
+Status ring	Statusring	Anneau d’état	Anillo de estado	Anel de estado	Pierścień statusu
+Subject key	Motivschlüssel	Clé du sujet	Clave del sujeto	Chave do assunto	Klucz podmiotu
+Token & medallion composer	Spielstein- & Medaillon-Komponist	Compositeur de jetons et médaillons	Compositor de fichas y medallones	Compositor de fichas e medalhões	Kreator żetonów i medalionów
+Tokens & medallions	Spielsteine & Medaillons	Jetons et médaillons	Fichas y medallones	Fichas e medalhões	Żetony i medaliony
+Upload portrait	Porträt hochladen	Importer un portrait	Subir retrato	Enviar retrato	Prześlij portret
+VTT size	VTT-Größe	Taille VTT	Tamaño VTT	Tamanho VTT	Rozmiar VTT
+Optional banner text	Optionaler Bannertext	Texte de bannière facultatif	Texto de estandarte opcional	Texto da faixa opcional	Opcjonalny napis na wstędze
+Composed token art	Gestalteter Spielstein	Illustration de jeton composée	Arte de ficha compuesta	Arte de ficha composta	Utworzona grafika żetonu
+Initials disc (default)	Initialenscheibe (Standard)	Disque d’initiales (par défaut)	Disco de iniciales (predeterminado)	Disco de iniciais (padrão)	Krążek z inicjałami (domyślny)
+Composed token	Gestalteter Spielstein	Jeton composé	Ficha compuesta	Ficha composta	Utworzony żeton
+Could not export printable token sheet.	Druckbarer Spielsteinbogen konnte nicht exportiert werden.	Impossible d’exporter la planche de jetons imprimable.	No se pudo exportar la hoja imprimible de fichas.	Não foi possível exportar a folha imprimível de fichas.	Nie udało się wyeksportować arkusza żetonów do druku.
+Could not export token PNG.	Spielstein-PNG konnte nicht exportiert werden.	Impossible d’exporter le jeton en PNG.	No se pudo exportar la ficha en PNG.	Não foi possível exportar a ficha em PNG.	Nie udało się wyeksportować pliku PNG żetonu.
+Could not read the chosen file.	Die gewählte Datei konnte nicht gelesen werden.	Impossible de lire le fichier choisi.	No se pudo leer el archivo elegido.	Não foi possível ler o arquivo escolhido.	Nie udało się odczytać wybranego pliku.
+Could not read tokens.	Spielsteine konnten nicht gelesen werden.	Impossible de lire les jetons.	No se pudieron leer las fichas.	Não foi possível ler as fichas.	Nie udało się wczytać żetonów.
+Could not remove token.	Spielstein konnte nicht entfernt werden.	Impossible de supprimer le jeton.	No se pudo eliminar la ficha.	Não foi possível remover a ficha.	Nie udało się usunąć żetonu.
+Could not save token.	Spielstein konnte nicht gespeichert werden.	Impossible d’enregistrer le jeton.	No se pudo guardar la ficha.	Não foi possível salvar a ficha.	Nie udało się zapisać żetonu.
+Could not upload portrait.	Porträt konnte nicht hochgeladen werden.	Impossible d’importer le portrait.	No se pudo subir el retrato.	Não foi possível enviar o retrato.	Nie udało się przesłać portretu.
+Loading saved tokens…	Gespeicherte Spielsteine werden geladen…	Chargement des jetons enregistrés…	Cargando fichas guardadas…	Carregando fichas salvas…	Wczytywanie zapisanych żetonów…
+No tokens saved yet. Compose one and save it to use in Props Studio, Tabletop and VTT exports.	Noch keine Spielsteine gespeichert. Gestalte und speichere einen, um ihn im Requisiten-Studio, am Spieltisch und bei VTT-Exporten zu verwenden.	Aucun jeton enregistré pour l’instant. Composez-en un et enregistrez-le pour l’utiliser dans l’atelier d’accessoires, la table de jeu et les exports VTT.	Aún no hay fichas guardadas. Compón una y guárdala para usarla en el taller de atrezo, el tablero y las exportaciones VTT.	Nenhuma ficha salva ainda. Componha uma e salve-a para usar no estúdio de adereços, na mesa e nas exportações VTT.	Nie zapisano jeszcze żetonów. Utwórz i zapisz żeton, aby używać go w pracowni rekwizytów, na stole i w eksportach VTT.
+Open a world first to compose tokens and medallions.	Öffne zuerst eine Welt, um Spielsteine und Medaillons zu gestalten.	Ouvrez d’abord un monde pour composer des jetons et des médaillons.	Abre primero un mundo para componer fichas y medallones.	Abra primeiro um mundo para compor fichas e medalhões.	Otwórz najpierw świat, aby tworzyć żetony i medaliony.
+Portrait uploaded (EXIF stripped).	Porträt hochgeladen (EXIF entfernt).	Portrait importé (EXIF supprimées).	Retrato subido (EXIF eliminado).	Retrato enviado (EXIF removido).	Portret przesłany (usunięto EXIF).
+Preparing printable token sheet…	Druckbarer Spielsteinbogen wird vorbereitet…	Préparation de la planche de jetons imprimable…	Preparando la hoja imprimible de fichas…	Preparando a folha imprimível de fichas…	Przygotowywanie arkusza żetonów do druku…
+Printable token sheet downloaded.	Druckbarer Spielsteinbogen heruntergeladen.	Planche de jetons imprimable téléchargée.	Hoja imprimible de fichas descargada.	Folha imprimível de fichas baixada.	Pobrano arkusz żetonów do druku.
+Removing token…	Spielstein wird entfernt…	Suppression du jeton…	Eliminando ficha…	Removendo ficha…	Usuwanie żetonu…
+Saving token…	Spielstein wird gespeichert…	Enregistrement du jeton…	Guardando ficha…	Salvando ficha…	Zapisywanie żetonu…
+Token PNG downloaded.	Spielstein-PNG heruntergeladen.	PNG du jeton téléchargé.	PNG de la ficha descargado.	PNG da ficha baixado.	Pobrano plik PNG żetonu.
+Uploading portrait…	Porträt wird hochgeladen…	Importation du portrait…	Subiendo retrato…	Enviando retrato…	Przesyłanie portretu…
+At most {limit} tokens can be saved per world.	Pro Welt können höchstens {limit} Spielsteine gespeichert werden.	Au maximum {limit} jetons peuvent être enregistrés par monde.	Se pueden guardar como máximo {limit} fichas por mundo.	No máximo {limit} fichas podem ser salvas por mundo.	W jednym świecie można zapisać najwyżej {limit} żetonów.
+Invalid portrait folder.	Ungültiger Porträtordner.	Dossier de portraits invalide.	Carpeta de retratos no válida.	Pasta de retratos inválida.	Nieprawidłowy folder portretów.
+Portrait images can be at most 12 MB.	Porträtbilder dürfen höchstens 12 MB groß sein.	Les portraits peuvent peser au plus 12 Mo.	Las imágenes de retrato pueden pesar como máximo 12 MB.	As imagens de retrato podem ter no máximo 12 MB.	Obrazy portretowe mogą mieć maksymalnie 12 MB.
+Save at least one token before exporting a printable sheet.	Speichere mindestens einen Spielstein, bevor du einen Druckbogen exportierst.	Enregistrez au moins un jeton avant d’exporter une planche imprimable.	Guarda al menos una ficha antes de exportar una hoja imprimible.	Salve pelo menos uma ficha antes de exportar uma folha imprimível.	Zapisz przynajmniej jeden żeton przed wyeksportowaniem arkusza do druku.
+This portrait could not be read. Use a PNG, JPEG or WebP image.	Dieses Porträt konnte nicht gelesen werden. Verwende eine PNG-, JPEG- oder WebP-Datei.	Ce portrait est illisible. Utilisez une image PNG, JPEG ou WebP.	No se pudo leer este retrato. Usa una imagen PNG, JPEG o WebP.	Não foi possível ler este retrato. Use uma imagem PNG, JPEG ou WebP.	Nie udało się odczytać tego portretu. Użyj obrazu PNG, JPEG lub WebP.
+This portrait image is too large.	Dieses Porträtbild ist zu groß.	Cette image de portrait est trop grande.	Esta imagen de retrato es demasiado grande.	Esta imagem de retrato é grande demais.	Ten obraz portretowy jest zbyt duży.
+Token not found.	Spielstein nicht gefunden.	Jeton introuvable.	Ficha no encontrada.	Ficha não encontrada.	Nie znaleziono żetonu.
+Display serif	Anzeige-Serifenschrift	Serif d’affichage	Serif de exhibición	Serifa de exibição	Szeryfowa nagłówkowa
+Uploaded portrait	Hochgeladenes Porträt	Portrait importé	Retrato subido	Retrato enviado	Przesłany portret
+House arms	Hauswappen	Armoiries de maison	Armas de la casa	Armas da casa	Herb rodu
+Realm arms	Reichswappen	Armoiries du royaume	Armas del reino	Armas do reino	Herb krainy
+Coin silhouette	Münzsilhouette	Silhouette de pièce	Silueta de moneda	Silhueta de moeda	Sylwetka monety
+Wax-seal monogram	Wachssiegel-Monogramm	Monogramme de sceau de cire	Monograma de sello de lacre	Monograma de selo de cera	Monogram pieczęci lakowej
+Creature silhouette	Kreatursilhouette	Silhouette de créature	Silueta de criatura	Silhueta de criatura	Sylwetka stworzenia
+Silver	Silber	Argent	Plata	Prata	Srebro
+Bronze	Bronze	Bronze	Bronce	Bronze	Brąz
+Painted (realm colour)	Bemalt (Reichsfarbe)	Peint (couleur du royaume)	Pintado (color del reino)	Pintado (cor do reino)	Malowany (kolor krainy)

@@ -148,9 +148,10 @@
     const figure = el(doc, 'figure', { className: 'props-studio-figure' }, [picture]);
     const body = el(doc, 'div', { className: 'modal-body props-studio-body' }, [blurb, fields, figure]);
     const show = el(doc, 'button', { type: 'button', id: 'props-studio-show', className: 'btn btn-ghost btn-sm', text: t('Preview') });
+    const tokenBtn = el(doc, 'button', { type: 'button', id: 'props-studio-token', className: 'btn btn-ghost btn-sm', text: t('Token & medallion') });
     const download = el(doc, 'button', { type: 'button', id: 'props-studio-download', className: 'btn btn-primary btn-sm', text: t('Download') });
     const status = el(doc, 'p', { id: 'props-studio-status', role: 'status', 'aria-live': 'polite' });
-    const foot = el(doc, 'div', { className: 'modal-foot props-studio-foot' }, [show, download, status]);
+    const foot = el(doc, 'div', { className: 'modal-foot props-studio-foot' }, [show, tokenBtn, download, status]);
     host.append(head, body, foot);
     (doc.getElementById?.('app') || doc.body).append(host);
     close.addEventListener('click', () => host.close());
@@ -162,6 +163,19 @@
     kind.addEventListener('change', changed);
     decree.addEventListener('change', changed);
     show.addEventListener('click', () => run(true));
+    tokenBtn.addEventListener('click', () => {
+      if (!globalThis.AtlasTokenComposer) return;
+      const curKind = node('props-studio-kind')?.value || '';
+      const subj = node('props-studio-subject')?.selectedOptions?.[0]?.textContent || '';
+      const realmTxt = node('props-studio-realm')?.selectedOptions?.[0]?.textContent || '';
+      const isChar = curKind === 'wanted' && (node('props-studio-subject')?.value || '').startsWith('character:');
+      const isCreat = curKind === 'wanted' && (node('props-studio-subject')?.value || '').startsWith('creature:');
+      globalThis.AtlasTokenComposer.open({
+        worldId: activeWorld,
+        subjectKind: isChar ? 'character' : isCreat ? 'creature' : 'realm',
+        subjectName: (isChar || isCreat) ? subj : realmTxt,
+      });
+    });
     download.addEventListener('click', () => run(false));
     host.addEventListener('close', () => {
       if (preview) globalThis.URL?.revokeObjectURL?.(preview);

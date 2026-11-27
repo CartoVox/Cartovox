@@ -1349,17 +1349,20 @@ def _decree(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
     gap = max(0.0, min(0.6, (bottom - end) / max(1, len(paragraphs) + 1)))
     _decree_text(sheet, paragraphs, given, margin, top, width, points, bottom + 0.3, gap)
     # Signatures and seals.
+    from .token_composer import token_image_for
     sig_y = h - inset - 1.25
     if kind == "treaty":
         half = (w - 2 * margin - 0.6) / 2
         _signature(sheet, world, realm, margin, sig_y, half, request["script"])
         _signature(sheet, world, other, margin + half + 0.6, sig_y, half, request["script"])
         for index, owner in enumerate((realm, other)):
-            seal = _seal(world.arms.get(str(owner["id"])), int(sheet.px(1.05)), seed + index)
+            seal = token_image_for(world.dir, "realm", str(owner.get("name") or owner["id"]), int(sheet.px(1.05))) \
+                or _seal(world.arms.get(str(owner["id"])), int(sheet.px(1.05)), seed + index)
             sheet.paste(seal, w / 2 - 1.25 + index * 1.4, h - inset - 1.15, 1.1, 1.1)
     else:
         _signature(sheet, world, realm, margin, sig_y, 3.2, request["script"])
-        seal = _seal(world.arms.get(str(realm["id"])), int(sheet.px(1.3)), seed)
+        seal = token_image_for(world.dir, "realm", str(realm.get("name") or realm["id"]), int(sheet.px(1.3))) \
+            or _seal(world.arms.get(str(realm["id"])), int(sheet.px(1.3)), seed)
         # A ribbon under the seal.
         rx, ry = w - margin - 0.9, h - inset - 1.55
         sheet.draw.polygon([(sheet.px(rx - 0.25), sheet.px(ry)), (sheet.px(rx + 0.05), sheet.px(ry)),
@@ -1464,7 +1467,11 @@ def _wanted(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
     box_w, box_h = w - 2 * margin - 1.4, min(4.2, h * 0.36)
     bx = (w - box_w) / 2
     _hatched(sheet, bx, y, box_w, box_h)
-    picture = _arms_picture(portrait, int(sheet.px(1.6))) if portrait else None
+    from .token_composer import token_image_for
+    subject_tag = "creature" if kind == "creature" else "character"
+    picture = token_image_for(world.dir, subject_tag, name, int(sheet.px(1.8)))
+    if picture is None and portrait:
+        picture = _arms_picture(portrait, int(sheet.px(1.6)))
     if picture is not None:
         sheet.paste(picture, bx + box_w / 2 - 0.9, y + 0.4, 1.8, box_h - 0.8)
     else:
@@ -1503,7 +1510,8 @@ def _wanted(world: _World, request: Mapping[str, Any], dpi: int) -> List[Any]:
         + (f" · {date['text']}" if date["text"] else "")
     sheet.para(margin + 1.2, y, w - 2 * margin - 2.4, issued, 9, "italic", align="center")
     if realm:
-        seal = _seal(world.arms.get(str(realm["id"])), int(sheet.px(0.9)), seed)
+        seal = token_image_for(world.dir, "realm", str(realm.get("name") or realm["id"]), int(sheet.px(0.9))) \
+            or _seal(world.arms.get(str(realm["id"])), int(sheet.px(0.9)), seed)
         sheet.paste(seal, w - margin - 1.05, h - margin - 1.05, 0.95, 0.95)
     return [sheet]
 

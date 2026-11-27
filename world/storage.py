@@ -71,6 +71,7 @@ AUTHORED_FILES = frozenset({
     "dynasties.json",
     "timeline_links.json",
     "vector_edits.json",
+    "tokens.json",
     "bestiary.json",
     "world_lore.json", "lore_overrides.json", "campaigns.json",
     "chronicle.json", "regional_projects.json", "world_edits.json",
@@ -84,7 +85,7 @@ AUTHORED_FILES = frozenset({
 # folder per place; they travel in the world's backup. ``render_sheets`` holds
 # a closer map's art direction, painting and artwork (world/closer_sheet.py).
 AUTHORED_DIRS = frozenset({"tester_reports", "writing", "map_documents", "history_states", ".sync-preserved",
-                           "cities", "render_sheets", "story_canvas_images"})
+                           "cities", "render_sheets", "story_canvas_images", "token_portraits"})
 AUTHORED_PREFIXES = ("codex/",)
 EXPORT_FILES = frozenset({
     "realm_handbooks.zip", "vectors_bundle.zip", "scientific_data.zip",

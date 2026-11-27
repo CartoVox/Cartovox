@@ -1555,6 +1555,56 @@ def get_roll20_pack(_world_id: str, world_dir: str, _query: Query,
         return JsonResponse(error_body(exc), 400)
 
 
+def get_token_png(_world_id: str, world_dir: str, query: Query,
+                  _params: Mapping[str, str]) -> RouteResponse:
+    """Render a transparent PNG token or medallion by saved id or live preview params."""
+    from world import token_composer
+    try:
+        tid = _query_value(query, "id", "")
+        size_raw = _query_value(query, "size_px", "") or _query_value(query, "size", "")
+        size_px = int(size_raw) if size_raw else None
+        if tid:
+            data = token_composer.render_token_png(world_dir, tid, size_px=size_px)
+        else:
+            spec = {
+                "name": _query_value(query, "name", "Token"),
+                "subject_kind": _query_value(query, "subject_kind", "custom"),
+                "subject_key": _query_value(query, "subject_key", ""),
+                "content": _query_value(query, "content", "monogram"),
+                "portrait": _query_value(query, "portrait", ""),
+                "monogram": _query_value(query, "monogram", "CV"),
+                "font": _query_value(query, "font", ""),
+                "ring": _query_value(query, "ring", "gold"),
+                "ring_color": _query_value(query, "ring_color", "#8c3b2f"),
+                "bg_color": _query_value(query, "bg_color", "#1d2432"),
+                "banner_text": _query_value(query, "banner_text", ""),
+                "facing_deg": _query_value(query, "facing_deg", ""),
+                "status_color": _query_value(query, "status_color", ""),
+                "size_px": size_px or 256,
+            }
+            data = token_composer.render_token_png(world_dir, spec, size_px=size_px or 256)
+        return BinaryResponse(data, "image/png", cache_control="no-store")
+    except FileNotFoundError as exc:
+        return JsonResponse(error_body(exc), 404)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
+def get_composed_token_sheet(_world_id: str, world_dir: str, query: Query,
+                             _params: Mapping[str, str]) -> RouteResponse:
+    """Export a 300 DPI printable PDF sheet of saved round tokens."""
+    from world import token_composer
+    try:
+        ids_raw = _query_value(query, "ids", "")
+        ids = [i.strip() for i in ids_raw.split(",") if i.strip()] if ids_raw else None
+        size_mm = int(_query_value(query, "size_mm", "32") or "32")
+        copies = int(_query_value(query, "copies", "1") or "1")
+        data = token_composer.render_token_sheet_pdf(world_dir, ids, size_mm=size_mm, copies=copies)
+        return BinaryResponse(data, "application/pdf", cache_control="no-store")
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        return JsonResponse(error_body(exc), 400)
+
+
 WORLD_EXPORT_ROUTES = (
     _world_route('/api/worlds/{world_id}/export/terrain-kit', 'export/terrain-kit', get_terrain_kit),
     _world_route('/api/worlds/{world_id}/export/vtt-map', 'export/vtt-map', get_vtt_map),
@@ -1605,6 +1655,8 @@ WORLD_EXPORT_ROUTES = (
                  get_world_website),
     _world_route("/api/worlds/{world_id}/export/world-bible", "export/world-bible", get_world_bible),
     _world_route("/api/worlds/{world_id}/export/dynasty-poster", "export/dynasty-poster", get_dynasty_poster),
+    _world_route("/api/worlds/{world_id}/export/token-png", "export/token-png", get_token_png),
+    _world_route("/api/worlds/{world_id}/export/composed-token-sheet", "export/composed-token-sheet", get_composed_token_sheet),
     _world_route("/api/worlds/{world_id}/export/beta-docx", "export/beta-docx", get_beta_docx_export),
     _world_route("/api/worlds/{world_id}/export/full-wrap-cover", "export/full-wrap-cover", get_full_wrap_cover),
     _world_route("/api/worlds/{world_id}/export/player-handout", "export/player-handout",

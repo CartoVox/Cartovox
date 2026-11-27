@@ -601,6 +601,10 @@ def build(world_dir):
     calendars = _calendars(str(root), name, journals)
     for key, data in calendars.items():
         assets[key] = data
+    from .token_composer import export_vtt_tokens
+    bundled_tokens = export_vtt_tokens(str(root), size_px=140)
+    for tok in bundled_tokens:
+        assets[tok['filename']] = tok['bytes']
     after = _world_stamp(root)
     current_linked = scene_projects.listing(world_id=identity[0])['scenes']
     if before != after or linked != current_linked or any(

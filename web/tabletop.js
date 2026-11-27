@@ -562,7 +562,16 @@
       el.style.setProperty('--token-color', row.color);
       el.classList.toggle('is-hidden', !player && !row.visible); el.classList.toggle('is-selected', !player && row.id === selected); el.classList.toggle('is-active', row.id === data.state.active);
       const name = player ? row.label : row.name;
-      el.textContent = name.split(/\s+/).map(word => word[0]).slice(0, 2).join('');
+      if (row.token_image) {
+        el.classList.add('has-token-image');
+        const img = document.createElement('img');
+        img.className = 'tabletop-token-img';
+        img.src = row.token_image;
+        img.alt = '';
+        el.append(img);
+      } else {
+        el.textContent = name.split(/\s+/).map(word => word[0]).slice(0, 2).join('');
+      }
       el.title = name + (row.conditions.length ? ' · ' + conditionText(row.conditions) : ''); el.setAttribute('aria-label', name);
       const label = document.createElement('span'); label.className = 'tabletop-token-label'; label.textContent = name;
       el.classList.toggle('is-defeated', Boolean(row.defeated));
@@ -814,6 +823,7 @@
     const keys = ['name', 'label', 'kind', 'color', 'x', 'y', 'size', 'vision', 'hp', 'max_hp', 'temp_hp', 'initiative', 'initiative_bonus', 'group', 'notes', 'aura', 'aura_color', 'elevation', 'facing'];
     keys.forEach(key => {node('tabletop-token-' + key.replaceAll('_', '-')).value = row[key] ?? '';});
     node('tabletop-token-aura').value = row.aura || 0; node('tabletop-token-aura-color').value = row.aura_color || '#f6ce74';
+    if (node('tabletop-token-image')) node('tabletop-token-image').value = row.token_image || '';
     node('tabletop-token-conditions').value = conditionText(row.conditions || [], true);
     node('tabletop-token-visible').checked = row.visible || false;
     node('tabletop-token-show-health').checked = row.show_health || false;
@@ -894,6 +904,14 @@
     const select = node('tabletop-source'); select.replaceChildren(new Option(t('Choose a character or campaign token'), ''));
     for (const row of context.characters) select.add(new Option(row.name + ' · ' + t('Character'), 'character:' + row.id));
     for (const row of campaign?.tokens || []) select.add(new Option(row.name + ' · ' + t('Campaign token'), 'campaign:' + row.id));
+    for (const row of context.composed_tokens || []) select.add(new Option(row.name + ' · ' + t('Composed token'), 'composed:' + row.id));
+    const imgSel = node('tabletop-token-image');
+    if (imgSel) {
+      const prevImg = imgSel.value;
+      imgSel.replaceChildren(new Option(t('Initials disc (default)'), ''));
+      for (const row of context.composed_tokens || []) imgSel.add(new Option(row.name, row.image_url));
+      if ([...imgSel.options].some(o => o.value === prevImg)) imgSel.value = prevImg;
+    }
     // The linked world's bestiary, strongest last.
     const creatures = node('tabletop-encounter-creature'), chosen = creatures.value;
     // A linked world with no creatures of the author's was told to link a
@@ -1185,6 +1203,7 @@
     row.group = row.group.trim();
     ['x', 'y', 'size', 'vision', 'aura'].forEach(key => {row[key] = Number(node('tabletop-token-' + key).value);});
     row.aura_color = node('tabletop-token-aura-color').value;
+    if (node('tabletop-token-image')) row.token_image = node('tabletop-token-image').value || '';
     ['hp', 'max_hp', 'temp_hp', 'initiative', 'elevation', 'facing'].forEach(key => {const value = node('tabletop-token-' + key.replace('_', '-')).value; row[key] = value === '' ? null : Number(value);});
     if (row.facing !== null) row.facing = ((row.facing % 360) + 360) % 360;
     if (row.temp_hp === 0) row.temp_hp = null;
@@ -1241,7 +1260,14 @@
   node('tabletop-add-source').addEventListener('click', () => {
     const value = node('tabletop-source').value, campaign = context.campaigns.find(row => row.id === node('tabletop-campaign').value);
     if (value.startsWith('character:')) {
-      const row = context.characters.find(row => 'character:' + row.id === value); if (row) newToken({name: row.name.slice(0, 80), label: campaign?.known.includes(row.id) ? row.name.slice(0, 80) : t('Character'), kind: 'party', source: row.id, source_world: worldIdentity()});
+      const row = context.characters.find(row => 'character:' + row.id === value);
+      if (row) {
+        const composed = (context.composed_tokens || []).find(tok => tok.subject_kind === 'character' && (tok.subject_key.toLowerCase() === row.name.toLowerCase() || tok.name.toLowerCase() === row.name.toLowerCase()));
+        newToken({name: row.name.slice(0, 80), label: campaign?.known.includes(row.id) ? row.name.slice(0, 80) : t('Character'), kind: 'party', source: row.id, source_world: worldIdentity(), token_image: composed?.image_url || ''});
+      }
+    } else if (value.startsWith('composed:')) {
+      const row = (context.composed_tokens || []).find(tok => 'composed:' + tok.id === value);
+      if (row) newToken({name: row.name.slice(0, 80), label: row.name.slice(0, 80), kind: row.subject_kind === 'character' ? 'party' : 'npc', token_image: row.image_url, source_world: worldIdentity()});
     } else if (value.startsWith('campaign:')) {
       const row = campaign?.tokens.find(row => 'campaign:' + row.id === value); if (row) newToken({name: row.name, label: row.visible ? row.name : t('Token'), color: row.color, kind: row.kind === 'party' ? 'party' : 'marker', source: campaign.id + ':' + row.id, source_world: worldIdentity()});
     } else status('Choose a token source first. Link this scene to a world in Scene Studio to use its characters.');

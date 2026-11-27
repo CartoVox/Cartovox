@@ -40,7 +40,7 @@
       companion: 'brief-story', impact: 'search', notes: 'library', names: 'wc-annotate',
       lexicon: 'brief-tongues', renames: 'shuffle', descriptions: 'lore', lore_import: 'download' };
     const authoringIcons = { 'btn-open-world-facts': 'library', 'btn-open-lineages': 'disks', 'btn-open-flags': 'wc-territory',
-      'btn-open-arms': 'sc-realm', 'btn-open-dynasty': 'brief-peoples', 'btn-open-tongue-studio': 'brief-tongues',
+      'btn-open-arms': 'sc-realm', 'btn-open-dynasty': 'brief-peoples', 'btn-open-token-composer': 'target', 'btn-open-tongue-studio': 'brief-tongues',
       'btn-open-magic': 'generate', 'btn-open-pantheon': 'star', 'btn-open-factions': 'disks' };
     for (const link of nav.querySelectorAll('.codex-nav-link, .codex-authoring-link')) {
       const caption = make('span'); caption.append(...link.childNodes);

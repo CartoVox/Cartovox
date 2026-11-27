@@ -748,26 +748,28 @@ def _world_map_and_pins(world_dir: str) -> Tuple[bytes, str, List[Dict[str, Any]
 
 
 def export_world_vtt(world_dir: str, platform: str) -> Dict[str, Any]:
-    """Export a saved world map and its story pins for FGU (.mod), Owlbear Rodeo, or Roll20."""
+    """Export a saved world map, its story pins, and any composed character/creature tokens
+    for FGU (.mod), Owlbear Rodeo, or Roll20."""
+    from .token_composer import export_vtt_tokens
     kind = str(platform or "").strip().lower()
     img_bytes, world_name, pins = _world_map_and_pins(world_dir)
     slug = _slug(world_name)
     if kind == "fgu":
-        return {
-            "bytes": fgu_module(img_bytes, name=world_name, grid_px=DEFAULT_GRID_PX, pins=pins),
-            "download_name": f"{slug}_fgu.mod",
-            "content_type": "application/zip",
-        }
-    if kind == "owlbear":
-        return {
-            "bytes": owlbear_pack(img_bytes, name=world_name, grid_px=DEFAULT_GRID_PX, pins=pins),
-            "download_name": f"{slug}_owlbear.zip",
-            "content_type": "application/zip",
-        }
-    if kind == "roll20":
-        return {
-            "bytes": roll20_pack(img_bytes, name=world_name, grid_px=DEFAULT_GRID_PX, pins=pins),
-            "download_name": f"{slug}_roll20.zip",
-            "content_type": "application/zip",
-        }
-    raise ValueError(f"Unsupported VTT target: {platform}")
+        raw = fgu_module(img_bytes, name=world_name, grid_px=DEFAULT_GRID_PX, pins=pins)
+        dl = f"{slug}_fgu.mod"
+    elif kind == "owlbear":
+        raw = owlbear_pack(img_bytes, name=world_name, grid_px=DEFAULT_GRID_PX, pins=pins)
+        dl = f"{slug}_owlbear.zip"
+    elif kind == "roll20":
+        raw = roll20_pack(img_bytes, name=world_name, grid_px=DEFAULT_GRID_PX, pins=pins)
+        dl = f"{slug}_roll20.zip"
+    else:
+        raise ValueError(f"Unsupported VTT target: {platform}")
+    vtt_tokens = export_vtt_tokens(world_dir, size_px=ROLL20_GRID_PX * 2 if kind == "roll20" else DEFAULT_GRID_PX)
+    if vtt_tokens:
+        buf = io.BytesIO(raw)
+        with zipfile.ZipFile(buf, "a", zipfile.ZIP_DEFLATED) as zf:
+            for tok in vtt_tokens:
+                zf.writestr(tok["filename"], tok["bytes"])
+        raw = buf.getvalue()
+    return {"bytes": raw, "download_name": dl, "content_type": "application/zip"}

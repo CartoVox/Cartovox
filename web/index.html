@@ -8153,6 +8153,7 @@
                   <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-arms" data-i18n="Arms">Arms</button></li>
                   <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-flags" data-i18n="Flag maker">Flag maker</button></li>
                   <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-dynasty" data-i18n="Dynasty &amp; succession">Dynasty &amp; succession</button></li>
+                  <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-token-composer" data-i18n="Token &amp; medallion composer">Token &amp; medallion composer</button></li>
                   <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-lineages" data-i18n="Religion &amp; language trees">Religion &amp; language trees</button></li>
                   <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-tongue-studio" data-i18n="Tongue studio">Tongue studio</button></li>
                   <li><button type="button" class="btn btn-ghost btn-sm codex-authoring-link" id="btn-open-magic" data-lore-structured="magic_system" data-i18n="Magic system">Magic system</button></li>
@@ -12202,6 +12203,80 @@
       <button type="button" class="icon-btn" id="series-crosslink-close" data-panel-close aria-label="Close linked world dossier" data-i18n-attrs="aria-label">&times;</button>
     </header>
     <div id="series-crosslink-body" class="series-crosslink-body"></div>
+  <dialog id="token-composer-dialog" class="tok-dialog" aria-labelledby="tok-title">
+    <header class="modal-head">
+      <div>
+        <span class="eyebrow" data-i18n="Tokens &amp; medallions">Tokens &amp; medallions</span>
+        <h2 id="tok-title" data-i18n="Token &amp; medallion composer">Token &amp; medallion composer</h2>
+      </div>
+      <button type="button" id="tok-close" class="icon-btn" data-panel-close aria-label="Close token composer" data-i18n-attrs="aria-label">×</button>
+    </header>
+    <div class="modal-body tok-body">
+      <div class="tok-sidebar">
+        <div class="btn-row">
+          <button type="button" id="tok-new" class="btn btn-ghost btn-sm" data-i18n="New token">New token</button>
+          <button type="button" id="tok-delete" class="btn btn-ghost btn-sm" hidden data-i18n="Delete">Delete</button>
+        </div>
+        <div id="tok-saved-list" class="tok-saved-list"></div>
+      </div>
+      <div class="tok-controls">
+        <label><span data-i18n="Name">Name</span><input id="tok-name" type="text" maxlength="80"></label>
+        <div class="tok-row">
+          <label><span data-i18n="Subject">Subject</span>
+            <select id="tok-subject-kind">
+              <option value="character" data-i18n="Character">Character</option>
+              <option value="creature" data-i18n="Creature">Creature</option>
+              <option value="realm" data-i18n="Realm">Realm</option>
+              <option value="custom" data-i18n="Custom">Custom</option>
+            </select>
+          </label>
+          <label><span data-i18n="Bound entry">Bound entry</span>
+            <select id="tok-subject-select"></select>
+          </label>
+          <label><span data-i18n="Subject key">Subject key</span><input id="tok-subject-key" type="text" maxlength="120"></label>
+        </div>
+        <div class="tok-row">
+          <label><span data-i18n="Interior">Interior</span><select id="tok-content"></select></label>
+          <label><span data-i18n="Ring style">Ring style</span><select id="tok-ring"></select></label>
+          <label><span data-i18n="Background">Background</span><input id="tok-bg-color" type="color" value="#1d2432"></label>
+        </div>
+        <div class="tok-row" id="tok-row-portrait" hidden>
+          <label><span data-i18n="Upload portrait">Upload portrait</span><input id="tok-portrait-file" type="file" accept="image/png,image/jpeg,image/webp"></label>
+        </div>
+        <div class="tok-row" id="tok-row-monogram">
+          <label><span data-i18n="Monogram initials">Monogram initials</span><input id="tok-monogram" type="text" maxlength="4" value="CV"></label>
+          <label><span data-i18n="Script font">Script font</span><select id="tok-font"></select></label>
+        </div>
+        <div class="tok-row" id="tok-row-ring-color" hidden>
+          <label><span data-i18n="Realm ring colour">Realm ring colour</span><input id="tok-ring-color" type="color" value="#8c3b2f"></label>
+        </div>
+        <div class="tok-row">
+          <label><span data-i18n="Name banner">Name banner</span><input id="tok-banner" type="text" maxlength="48" placeholder="Optional banner text" data-i18n-attrs="placeholder"></label>
+          <label><span data-i18n="VTT size">VTT size</span><select id="tok-size-px"></select></label>
+        </div>
+        <div class="tok-row">
+          <label class="tok-check"><input id="tok-facing-on" type="checkbox"><span data-i18n="Facing arrow">Facing arrow</span></label>
+          <label><span data-i18n="Angle (°)">Angle (°)</span><input id="tok-facing-deg" type="number" min="0" max="359" value="0" disabled></label>
+          <label class="tok-check"><input id="tok-status-on" type="checkbox"><span data-i18n="Status ring">Status ring</span></label>
+          <label><span data-i18n="Status colour">Status colour</span><input id="tok-status-color" type="color" value="#4fd18b" disabled></label>
+        </div>
+      </div>
+      <div class="tok-preview-col">
+        <div class="tok-stage">
+          <img id="tok-preview" class="tok-preview-img" width="220" height="220" alt="Token preview" data-i18n-attrs="alt">
+        </div>
+        <div class="tok-print-row">
+          <label><span data-i18n="Print diameter">Print diameter</span><select id="tok-print-mm"></select></label>
+          <label><span data-i18n="Copies">Copies</span><input id="tok-print-copies" type="number" min="1" max="12" value="1"></label>
+        </div>
+      </div>
+    </div>
+    <footer class="modal-foot tok-foot">
+      <button type="button" id="tok-save" class="btn btn-primary btn-sm" data-i18n="Save token">Save token</button>
+      <button type="button" id="tok-export-png" class="btn btn-secondary btn-sm" data-i18n="Export PNG">Export PNG</button>
+      <button type="button" id="tok-export-sheet" class="btn btn-ghost btn-sm" data-i18n="Printable sheet (PDF)">Printable sheet (PDF)</button>
+      <p id="tok-status" class="side-note" role="status" aria-live="polite"></p>
+    </footer>
   </dialog>
   <dialog id="project-review" aria-labelledby="review-title">
     <header class="review-head"><div><span class="eyebrow" id="review-world" data-i18n="Your world">Your world</span><h2 id="review-title" data-i18n="The unfinished threads">The unfinished threads</h2></div>
@@ -12542,6 +12617,7 @@
   <script src="bestiary.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="living-world.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="props-studio.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
+  <script src="token-composer.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="story-canvas.js" defer type="application/x-cartovox-workspace" data-workspace-asset="story-canvas"></script>
   <script src="campaign-table.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>
   <script src="campaign-board.js" defer type="application/x-cartovox-workspace" data-workspace-asset="world"></script>

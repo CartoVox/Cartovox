@@ -1404,6 +1404,7 @@
         /^(realms|cities):/.test(dossier.id || '') && view.worldId ? `<button type="button" ${item} data-gazetteer-action="foodways" data-format="md" title="${escapeHtml(t('What it eats, burns, wears and builds with, read from the world'))}">${escapeHtml(t('Cuisine sheet (Markdown)'))}</button>
           <button type="button" ${item} data-gazetteer-action="foodways" data-format="pdf" title="${escapeHtml(t('What it eats, burns, wears and builds with, read from the world'))}">${escapeHtml(t('Cuisine sheet (PDF)'))}</button>` : '',
         /^(characters|cities):/.test(dossier.id || '') && view.worldId && globalThis.AtlasPropsStudio ? `<button type="button" ${item} data-gazetteer-action="props" title="${escapeHtml(dossier.id.startsWith('characters:') ? t('A wanted poster or a warrant for this character, printed from the world') : t('A broadsheet, charter or GM screen for this town, printed from the world'))}">${escapeHtml(t('Make a prop'))}</button>` : '',
+        /^(characters|realms):/.test(dossier.id || '') && view.worldId && globalThis.AtlasTokenComposer ? `<button type="button" ${item} data-gazetteer-action="token-composer" title="${escapeHtml(t('Compose a round token or wax-seal medallion for this page'))}">${escapeHtml(t('Token & medallion'))}</button>` : '',
         `<button type="button" ${item} data-gazetteer-action="back" data-i18n="Back to the index">Back to the index</button>`,
       ].filter(Boolean).join('');
       return `<div class="manuscript-side-page-actions">
@@ -1878,6 +1879,14 @@
             kind: character ? 'wanted' : 'broadsheet',
             ...(character ? { subject: `character:${String(view.dossier.id).slice(11)}` }
               : { place: String(view.dossier.id).replace(/^cities:/, '') }),
+          });
+        } else if (kind === 'token-composer' && view.dossier && view.worldId) {
+          const isRealm = String(view.dossier.id).startsWith('realms:');
+          globalThis.AtlasTokenComposer?.open({
+            worldId: view.worldId,
+            subjectKind: isRealm ? 'realm' : 'character',
+            subjectName: view.dossier.name || '',
+            contentKind: isRealm ? 'realm_arms' : 'monogram',
           });
         } else if (kind === 'city-ground') {
           refreshCityGround(action);
