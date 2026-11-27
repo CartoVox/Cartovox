@@ -327,8 +327,10 @@
         shown = {battle, setup: body.setup};
         status(t('Fought with seed {seed}. Keep it in the log to apply its losses or show it to the players.', {seed: battle.seed}));
         render();
-        node('campaign-battle-result')?.scrollIntoView?.({block: 'nearest'});
-        node('campaign-battle-result-heading')?.focus?.();
+        // The result opens at its head, who won, rather than its last line:
+        // "nearest" brought a tall result in by its bottom edge.
+        node('campaign-battle-result')?.scrollIntoView?.({block: 'start'});
+        node('campaign-battle-result-heading')?.focus?.({preventScroll: true});
       } catch (error) { status(error.message, true); }
     }
 

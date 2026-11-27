@@ -268,7 +268,7 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 .campaign-battle-force { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--bg-panel); }
 .campaign-battle-force-text { display: grid; flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
 .campaign-battle-force-text small, .campaign-battle-modifiers small, .campaign-battle-log small,
-.campaign-battle-losses small { display: block; font-size: var(--text-xs); color: var(--ink-3); overflow-wrap: anywhere; }
+.campaign-battle-losses small { display: block; font-size: var(--text-xs); color: var(--ink-3); overflow-wrap: break-word; }
 .campaign-battle-none { font-size: var(--text-sm); color: var(--ink-3); }
 .campaign-battle-add { display: grid; gap: var(--space-2); }
 .campaign-battle-add select { width: 100%; min-width: 0; }
@@ -291,7 +291,9 @@ body.campaign-player-presenting .campaign-export-menu { display: none; }
 .campaign-battle-narrative { margin: 0; overflow-wrap: anywhere; }
 .campaign-battle-losses { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
 .campaign-battle-losses caption { text-align: left; font-weight: 600; padding-bottom: var(--space-1); }
-.campaign-battle-losses :is(th, td) { padding: var(--space-1) var(--space-2); border-top: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+/* break-word, not anywhere: "anywhere" let the table squeeze the Side
+   column below a word's width, so it read "Attack / ed". */
+.campaign-battle-losses :is(th, td) { padding: var(--space-1) var(--space-2); border-top: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: break-word; }
 .campaign-battle-losses ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
 .campaign-battle-why { display: grid; gap: var(--space-2); }
 .campaign-battle-why h4 { margin: 0; font-size: var(--text-md); }
