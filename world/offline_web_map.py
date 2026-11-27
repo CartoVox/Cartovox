@@ -1,6 +1,8 @@
 """Publish a bounded, offline tile pyramid with no Studio runtime or URLs."""
 from __future__ import annotations
 
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 import io
 import json
 import os
@@ -140,6 +142,40 @@ def _raster(path, level, x, y, fog, radius):
     return output.getvalue()
 
 
+def tile_files(world_dir, layers, top, fog, radius, suffix):
+    """Every tile of the pyramid, as (path in the archive, encoded bytes),
+    in a fixed order.
+
+    Tiles are drawn side by side, as many as the live map draws
+    (map_tiles.RENDER_WORKERS), and handed back in order, so the archive is
+    the same whichever finishes first. Drawn one at a time, a Sketch world's
+    4,092 tiles took over ten minutes.
+    """
+    jobs = [(layer, revision, level, x, y)
+            for layer, revision in layers.items()
+            for level in range(top + 1)
+            for y in range(2 ** level)
+            for x in range(2 ** (level + 1))]
+
+    def draw(job):
+        layer, revision, level, x, y = job
+        path = map_tiles.render_tile(world_dir, layer, level, x, y,
+                                     expected_revision=revision, projection="equirectangular")
+        return f"tiles/{layer}/{level}/{x}/{y}.{suffix}", _raster(path, level, x, y, fog, radius)
+
+    workers = max(1, map_tiles.RENDER_WORKERS)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        # A bounded window ahead of the writer, so finished tiles do not
+        # pile up in memory while the archive catches up.
+        pending = deque()
+        for job in jobs:
+            pending.append(pool.submit(draw, job))
+            if len(pending) >= workers * 4:
+                yield pending.popleft().result()
+        while pending:
+            yield pending.popleft().result()
+
+
 def build(world_dir, *, for_players=False, campaign_id=None, language="en", assets=None, max_level=None):
     assets = assets or WebAssets.default()
     campaign = _campaign(world_dir, campaign_id) if for_players else None
@@ -185,14 +221,8 @@ def build(world_dir, *, for_players=False, campaign_id=None, language="en", asse
             for name in ("index.html", "viewer.js", "viewer.css"):
                 archive.writestr(name, _asset(assets, f"offline-web-map/{name}"))
             archive.writestr("map-data.js", f"globalThis.cartovoxMap = {encoded};\n")
-            for layer, revision in layers.items():
-                for level in range(top + 1):
-                    for y in range(2 ** level):
-                        for x in range(2 ** (level + 1)):
-                            path = map_tiles.render_tile(world_dir, layer, level, x, y,
-                                expected_revision=revision, projection="equirectangular")
-                            archive.writestr(f"tiles/{layer}/{level}/{x}/{y}.{suffix}",
-                                             _raster(path, level, x, y, fog, radius), ZIP_STORED)
+            for name, body in tile_files(world_dir, layers, top, fog, radius, suffix):
+                archive.writestr(name, body, ZIP_STORED)
         if campaign is not None:
             current = _campaign(world_dir, campaign["id"])
             if current != campaign or _places(world_dir, current)[0] != places:

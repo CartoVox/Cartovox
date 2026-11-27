@@ -997,16 +997,9 @@ def build(world_dir: str, *, players: bool = False, campaign_id: Optional[str] =
                     theme=chosen_theme, lang=lang, body=article_body, root="../"))
                 tick("wiki")
 
-            for layer, revision in layers.items():
-                for level in range(top + 1):
-                    for y in range(2 ** level):
-                        for x in range(2 ** (level + 1)):
-                            path = map_tiles.render_tile(
-                                world_dir, layer, level, x, y,
-                                expected_revision=revision, projection="equirectangular")
-                            archive.writestr(f"tiles/{layer}/{level}/{x}/{y}.{suffix}",
-                                             owm._raster(path, level, x, y, fog, radius), ZIP_STORED)
-                            tick("tiles")
+            for name, body in owm.tile_files(world_dir, layers, top, fog, radius, suffix):
+                archive.writestr(name, body, ZIP_STORED)
+                tick("tiles")
 
         if campaign is not None:
             current = owm._campaign(world_dir, campaign["id"])
