@@ -1327,6 +1327,36 @@
           renderPlateSpeed();
         };
 
+        /* The card's picture of the drawing is the drawing's own mask, white
+           land on near-black: read as a sea and a continent instead, in the
+           colours of the blank canvas. The mask m (0 sea, 1 land) becomes
+           m x land + (1 - m) x sea, on the GPU, so a stroke stays cheap. */
+        const START_LAND = '#7b9a5a';
+        const START_SEA = '#14365f';
+        let seaMask;
+        const tintStartPreview = (preview, context) => {
+          const sea = seaMask ??= doc.createElement('canvas');
+          if (sea.width !== preview.width) sea.width = preview.width;
+          if (sea.height !== preview.height) sea.height = preview.height;
+          const seaContext = sea.getContext?.('2d');
+          if (!seaContext) return;
+          seaContext.globalCompositeOperation = 'copy';
+          seaContext.drawImage(preview, 0, 0);
+          seaContext.globalCompositeOperation = 'difference';
+          seaContext.fillStyle = '#ffffff';
+          seaContext.fillRect(0, 0, sea.width, sea.height);
+          seaContext.globalCompositeOperation = 'multiply';
+          seaContext.fillStyle = START_SEA;
+          seaContext.fillRect(0, 0, sea.width, sea.height);
+          context.save();
+          context.globalCompositeOperation = 'multiply';
+          context.fillStyle = START_LAND;
+          context.fillRect(0, 0, preview.width, preview.height);
+          context.globalCompositeOperation = 'lighter';
+          context.drawImage(sea, 0, 0);
+          context.restore();
+        };
+
         const analyseDrawing = (message = '') => {
           analysePlateDrawing();
           const preview = doc.getElementById('history-start-preview');
@@ -1335,6 +1365,7 @@
             previewContext.imageSmoothingEnabled = true;
             previewContext.imageSmoothingQuality = 'high';
             previewContext.drawImage(canvas, 0, 0, preview.width, preview.height);
+            tintStartPreview(preview, previewContext);
           }
           if (!editor) {
             maskValid = true;
