@@ -305,7 +305,7 @@
       let saved = '';
       if (stamp) {
         try {
-          saved = `${uiText('Saved')} ${new Date(stamp * 1000).toLocaleDateString(undefined, { dateStyle: 'medium' })}`;
+          saved = `${uiText('Saved')} ${new Date(stamp * 1000).toLocaleDateString(globalThis.AtlasInterfaceLanguage?.locale?.(), { dateStyle: 'medium' })}`;
         } catch (_error) { saved = ''; }
       }
       const seed = world?.seed === null || world?.seed === undefined ? '' : `#${world.seed}`;
@@ -1837,7 +1837,7 @@
         const stamp = doc.createElement('time');
         const at = new Date(row.at);
         stamp.dateTime = at.toISOString();
-        stamp.textContent = at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+        stamp.textContent = at.toLocaleTimeString(globalThis.AtlasInterfaceLanguage?.locale?.(), { hour: '2-digit', minute: '2-digit' });
         head.append(kind, stamp);
         item.appendChild(head);
         [['strong', row.title], ['p', row.detail], ['p', row.recovery]].forEach(([tag, text]) => {

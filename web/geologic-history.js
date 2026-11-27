@@ -371,7 +371,7 @@
         // its list at laptop width (no text is ever cut off).
         const saved = row.modified_at ? new Date(Number(row.modified_at) * 1000) : null;
         const when = saved
-          ? saved.toLocaleDateString(undefined, saved.getFullYear() === new Date().getFullYear()
+          ? saved.toLocaleDateString(globalThis.AtlasInterfaceLanguage?.locale?.(), saved.getFullYear() === new Date().getFullYear()
             ? { month: 'short', day: 'numeric' }
             : { year: 'numeric', month: 'short', day: 'numeric' })
           : '';

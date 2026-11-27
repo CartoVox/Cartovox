@@ -796,7 +796,7 @@ function renderRegionalProjectLedger(project) {
   // (world/rebuild_follow.py), until the author dismisses it.
   const changes = project.rebuild_changes;
   if (changes?.lines?.length) {
-    const when = changes.at ? new Date(changes.at * 1000).toLocaleDateString() : '';
+    const when = changes.at ? new Date(changes.at * 1000).toLocaleDateString(globalThis.AtlasInterfaceLanguage?.locale?.()) : '';
     el.inherited.insertAdjacentHTML('afterbegin', `<div class="regional-missing-note regional-rebuild-note">
 <strong>${escapeHtml(when ? t('Changed by the rebuild on {date}', { date: when }) : t('Changed by the rebuild'))}</strong>
 ${changes.lines.map(line => `<p>${escapeHtml(line)}</p>`).join('')}

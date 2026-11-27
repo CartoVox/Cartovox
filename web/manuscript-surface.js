@@ -53,7 +53,7 @@
       const what = sayHere(SUGGESTION_KINDS[type]?.[kind] || 'Suggestion');
       const when = attrs?.at ? new Date(attrs.at) : null;
       const time = when && !Number.isNaN(when.getTime())
-        ? when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' }) : '';
+        ? when.toLocaleString(globalThis.AtlasInterfaceLanguage?.locale?.(), { dateStyle: 'medium', timeStyle: 'medium' }) : '';
       if (attrs?.by && time) return sayHere('{what}, suggested by {name}, {time}', { what, name: attrs.by, time });
       if (attrs?.by) return sayHere('{what}, suggested by {name}', { what, name: attrs.by });
       if (time) return sayHere('{what}, suggested {time}', { what, time });

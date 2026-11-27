@@ -613,3 +613,29 @@ def test_the_server_chooses_plural_forms_as_the_browser_does():
     """ % json.dumps(numbers))
     for code,categories in browser.items():
         assert [plural_category(n,code) for n in numbers]==categories, code
+
+
+def test_dates_are_written_in_the_interface_language():
+    # A German interface on an English Mac wrote "Nov 27, 2026" wherever a
+    # script asked the device for its own locale. Dates go through the
+    # interface language's locale (interface-language.js locale(), or
+    # web/formatting.js dateLocale in the main window).
+    result=node("""
+      const ui=require('./web/interface-language.js');
+      const said=[];
+      for (const [language, device] of [['de','en-GB'],['en','en-GB'],['pl','pl-PL'],['fr','de-DE']]) {
+        globalThis.__atlasInterfaceLanguage={language:()=>language};
+        Object.defineProperty(globalThis,'navigator',{value:{language:device},configurable:true});
+        said.push(ui.locale());
+      }
+      process.stdout.write(JSON.stringify(said));
+    """)
+    assert result==['de','en-GB','pl-PL','fr']
+    device=re.compile(r"\.toLocale(?:Date|Time)String\((?:undefined)?[,)]"
+                      r"|new Date\([^()]*(?:\([^()]*\)[^()]*)*\)\.toLocaleString\((?:undefined)?[,)]"
+                      r"|\b(?:when|date|saved|at)\.toLocaleString\((?:undefined)?[,)]")
+    offenders=[f"{path.name}:{number}" for path in sorted((ROOT/'web').glob('*.js'))
+               if path.name not in {'formatting.js'}
+               for number,line in enumerate(path.read_text(encoding='utf-8').splitlines(),1)
+               if device.search(line) and '??' not in line]
+    assert not offenders, 'Dates written in the device locale: '+', '.join(offenders)

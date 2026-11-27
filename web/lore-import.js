@@ -462,7 +462,7 @@
       if(!batches.length)main.append(element('p',t('No imported lore batches yet.')));
       for(const row of batches){const line=element('article',null);line.append(element('strong',row.trash?t('Trash · {title}',{title:row.title||row.id}):(row.title||row.id)));
         if(row.error)line.append(element('p',row.error));
-        else line.append(element('p',t('{count} pages · {date}',{count:row.count,date:new Date(row.created*1000).toLocaleString()})),button(t('Open {title}',{title:row.title}),()=>openBatch(row)),button(row.trash?t('Restore lore batch'):t('Move lore batch to trash'),()=>move(row)));
+        else line.append(element('p',t('{count} pages · {date}',{count:row.count,date:new Date(row.created*1000).toLocaleString(globalThis.AtlasInterfaceLanguage?.locale?.())})),button(t('Open {title}',{title:row.title}),()=>openBatch(row)),button(row.trash?t('Restore lore batch'):t('Move lore batch to trash'),()=>move(row)));
         main.append(line);
       }
       if(opened){const panel=element('section',null,{'aria-label':t('Imported lore batch')});panel.append(element('h3',opened.trash?t('Trashed batch: {name}',{name:opened.report.files[0].name}):t('Imported batch: {name}',{name:opened.report.files[0].name})));summary(opened.report,panel);

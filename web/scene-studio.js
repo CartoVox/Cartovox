@@ -589,7 +589,7 @@ let renderStudioDomain;
   const said = (key, values) => window.AtlasInterfaceLanguage?.t?.(key, values) ?? key;
   function edited(seconds) {
     if (!Number.isFinite(seconds)) return '';
-    try { return new Date(seconds * 1000).toLocaleString(undefined, {dateStyle: 'medium', timeStyle: 'short'}); }
+    try { return new Date(seconds * 1000).toLocaleString(globalThis.AtlasInterfaceLanguage?.locale?.(), {dateStyle: 'medium', timeStyle: 'short'}); }
     catch (_error) { return ''; }
   }
   function arrange(count) {

@@ -715,7 +715,7 @@
       function stamp(seconds) {
         if (!Number.isFinite(seconds)) return '';
         try {
-          return new Date(seconds * 1000).toLocaleString(undefined,
+          return new Date(seconds * 1000).toLocaleString(globalThis.AtlasInterfaceLanguage?.locale?.(),
             { dateStyle: 'medium', timeStyle: 'short' });
         } catch (_error) {
           return new Date(seconds * 1000).toISOString();

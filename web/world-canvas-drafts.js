@@ -300,7 +300,7 @@
       node('drawing-drafts-modal')?.classList.add('hidden');
       const confirmed = context.requestConfirmation ? await context.requestConfirmation({
         eyebrow: 'Drawings & drafts', title: t('Delete {name}?', {name: row.name}),
-        description: t('{kind} saved {date}. It is removed from this computer and cannot be restored. Your other drawings and copies are kept.', {kind, date: new Date(row.saved_at).toLocaleString()}),
+        description: t('{kind} saved {date}. It is removed from this computer and cannot be restored. Your other drawings and copies are kept.', {kind, date: new Date(row.saved_at).toLocaleString(globalThis.AtlasInterfaceLanguage?.locale?.())}),
         confirmLabel: 'Delete drawing',
       }) : true;
       let note = null;
@@ -333,7 +333,7 @@
           item.className = 'drawing-draft-item';
           const button = doc.createElement('button');
           button.type = 'button'; button.className = 'btn btn-ghost tracing-draft-row';
-          button.textContent = `${row.name} · ${t(KIND_LABELS[row.kind] || 'Drawing')} · ${new Date(row.saved_at).toLocaleString()} · ${row.width} × ${row.height}`;
+          button.textContent = `${row.name} · ${t(KIND_LABELS[row.kind] || 'Drawing')} · ${new Date(row.saved_at).toLocaleString(globalThis.AtlasInterfaceLanguage?.locale?.())} · ${row.width} × ${row.height}`;
           button.addEventListener('click', async () => {
             button.disabled = true;
             try {

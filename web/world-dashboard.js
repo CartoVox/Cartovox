@@ -1226,7 +1226,7 @@
         let finished = '';
         try {
           finished = day && row.finished_at
-            ? new Date(Number(row.finished_at) * 1000).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '';
+            ? new Date(Number(row.finished_at) * 1000).toLocaleDateString(globalThis.AtlasInterfaceLanguage?.locale?.(), { dateStyle: 'medium' }) : '';
         } catch (_error) { finished = ''; }
         // Said as the Library's card says it (web/formatting.js).
         const took = globalThis.AtlasFormatting?.duration?.(Number(row.seconds)) ?? formatSeconds(row.seconds);

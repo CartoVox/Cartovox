@@ -1386,7 +1386,7 @@
       text: t('Roll {roll} · {who}', {roll: rollText(row), who: t(row.public ? 'Shared' : 'GM only')})}));
     const rows = [...events, ...rolls].sort((a, b) => a.at - b.at);
     const name = context?.scene?.name || data.name;
-    const lines = [`# ${t('Session recap')} · ${name}`, '', new Date().toLocaleString(), '', `## ${t('What happened')}`, ''];
+    const lines = [`# ${t('Session recap')} · ${name}`, '', new Date().toLocaleString(globalThis.AtlasInterfaceLanguage?.locale?.()), '', `## ${t('What happened')}`, ''];
     /* Each round is a heading over what happened in it, so a line does not
        say its round again, and the round's own "began" line is the heading.
        The same thing said twice running (initiative rolled again, a door

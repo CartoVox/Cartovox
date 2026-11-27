@@ -284,6 +284,15 @@
   // are literal t('…') calls, which tools/update_interface_languages.py checks.
   const EMPTY=Object.freeze(Object.create(null));
   const t=(key,values={})=>{const live=globalThis.__atlasInterfaceLanguage;return live?live.t(key,values):message(EMPTY,key,values);};
+  // The locale a date or time is written in: the interface language, in the
+  // device's own regional form when the device speaks it (en-GB on a British
+  // Mac), so a German interface on an English Mac writes "27. Nov. 2026"
+  // (web/formatting.js dateLocale says the same for the main window).
+  const locale=()=>{
+    const chosen=globalThis.__atlasInterfaceLanguage?.language?.()||'en';
+    const device=String(globalThis.navigator?.language||'');
+    return device.toLowerCase().split('-')[0]===chosen?(device||undefined):chosen;
+  };
   // Text the server wrote, from the message it sent beside its English
   // (world/ui_text.py): {key, values}, whose values may be messages too, or
   // pieces said in turn, {join, separator}. Without one, that English.
@@ -331,5 +340,5 @@
   function blazon(arms, fallback = arms.blazon) {
     return arms.blazons?.[globalThis.__atlasInterfaceLanguage?.language?.()] || fallback;
   }
-  return Object.freeze({LANGUAGES,normalize,catalog,message,english,install,t,say,sayAll,blazon});
+  return Object.freeze({LANGUAGES,normalize,catalog,message,english,install,t,say,sayAll,blazon,locale});
 }));

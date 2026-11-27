@@ -623,7 +623,7 @@
     function noteByline(by, seconds) {
       const when = Number(seconds) > 0 ? new Date(Number(seconds) * 1000) : null;
       const time = when && !Number.isNaN(when.getTime())
-        ? when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' }) : '';
+        ? when.toLocaleString(globalThis.AtlasInterfaceLanguage?.locale?.(), { dateStyle: 'medium', timeStyle: 'medium' }) : '';
       return [String(by || ''), time].filter(Boolean).join(' · ');
     }
 

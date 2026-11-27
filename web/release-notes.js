@@ -63,7 +63,7 @@
       const date = new Date(note.published_at);
       meta.textContent = [t(LABELS[note.status] || 'Release'),
         note.prerelease ? t('Prerelease') : '',
-        Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(),
+        Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(globalThis.AtlasInterfaceLanguage?.locale?.()),
       ].filter(Boolean).join(' · ');
       renderMarkdown(context, body, note.body);
     }

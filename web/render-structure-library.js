@@ -55,7 +55,7 @@
       }
       node('structure-library-info').textContent=entry
         ? t(entry.source.kind==='selection'?'{count} objects · {images} images · Selection from {source} · saved {date}. Preview omits hidden objects.':'{count} objects · {images} images · Loaded structure: {source} · saved {date}. Preview omits hidden objects.',
-          {count:entry.objects,images:entry.images,source:entry.source.name,date:new Date(entry.created_at*1000).toLocaleDateString()})
+          {count:entry.objects,images:entry.images,source:entry.source.name,date:new Date(entry.created_at*1000).toLocaleDateString(globalThis.AtlasInterfaceLanguage?.locale?.())})
         : ready?t('No matching saved structures. Save a selection, or load a file above and save it to the library.'):t('Open this library to read saved structures.');
       sync();
     }

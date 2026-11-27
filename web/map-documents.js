@@ -118,7 +118,7 @@
       if (node('map-document-name')) node('map-document-name').value = session.name;
       options(node('map-document-select'), session.rows.map(row => ({value: row.id, label: row.name})), session.id);
       options(node('map-document-history'), [...session.history].reverse().map(row => ({
-        value: String(row.revision), label: t('Version {revision} · {date}', { revision: row.revision, date: new Date(row.saved_at * 1000).toLocaleString() }),
+        value: String(row.revision), label: t('Version {revision} · {date}', { revision: row.revision, date: new Date(row.saved_at * 1000).toLocaleString(globalThis.AtlasInterfaceLanguage?.locale?.()) }),
       })), String(session.revision));
     }
     function accept(session, document) {

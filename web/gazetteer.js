@@ -2225,7 +2225,7 @@
       const recent = revisions.length ? `<section class="compendium-home-recent"><h3>${escapeHtml(t('Recent changes'))}</h3><ol>${revisions.map(row => {
         // The date as a reader of the interface language writes it (web/formatting.js).
         const when = row.created_at ? (globalThis.AtlasFormatting?.dateText(row.created_at, { day: 'numeric', month: 'short', year: 'numeric' })
-          ?? new Date(row.created_at * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })) : '';
+          ?? new Date(row.created_at * 1000).toLocaleDateString(globalThis.AtlasInterfaceLanguage?.locale?.(), { day: 'numeric', month: 'short', year: 'numeric' })) : '';
         return `<li><span>${escapeHtml(row.i18n?.label ? sayAll(row).label : t(row.label || row.kind || ''))}</span>${when ? `<small>${escapeHtml(when)}</small>` : ''}</li>`;
       }).join('')}</ol></section>` : '';
       const shelves = (view.index?.kinds || []).filter(kind => kind.count && kind.id !== 'world' && kind.group !== 'world')

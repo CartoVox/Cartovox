@@ -171,7 +171,7 @@
     const logError = context.logError || (() => {});
     const formatDate = context.formatDate || (seconds => {
       const date = new Date(Number(seconds) * 1000);
-      return Number.isFinite(date.getTime()) ? date.toLocaleDateString() : '';
+      return Number.isFinite(date.getTime()) ? date.toLocaleDateString(globalThis.AtlasInterfaceLanguage?.locale?.()) : '';
     });
     const ownedListeners = [];
     const filters = { world: '', kind: '', lettering: '', sort: 'newest' };

@@ -50,7 +50,7 @@
         if(entry)preview.src=`/api/artwork-library/preview?id=${encodeURIComponent(entry.id)}&revision=${entry.revision}`;
         else preview.removeAttribute('src');
       }
-      node('artwork-library-info').textContent=entry?t('From {source} · saved {date}.',{source:entry.source.name,date:new Date(entry.created_at*1000).toLocaleDateString()}):
+      node('artwork-library-info').textContent=entry?t('From {source} · saved {date}.',{source:entry.source.name,date:new Date(entry.created_at*1000).toLocaleDateString(globalThis.AtlasInterfaceLanguage?.locale?.())}):
         ready?t('No matching artwork. Import an image above, select it, then save it here.'):t('Open this library to read saved artwork.');
       sync();
     }

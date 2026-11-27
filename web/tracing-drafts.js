@@ -191,7 +191,7 @@
           const button = doc.createElement('button');
           button.type = 'button'; button.className = 'btn btn-ghost tracing-draft-row';
           const held = describe(row.contents);
-          button.textContent = `${row.name} · ${new Date(row.saved_at).toLocaleString()} · ${
+          button.textContent = `${row.name} · ${new Date(row.saved_at).toLocaleString(globalThis.AtlasInterfaceLanguage?.locale?.())} · ${
             held || t('nothing traced or corrected yet')}`;
           button.addEventListener('click', async () => {
             button.disabled = true;
