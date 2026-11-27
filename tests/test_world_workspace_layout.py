@@ -371,7 +371,7 @@ def test_every_dock_popover_opens_clear_of_the_dock(page):
 
 def test_map_aids_join_the_view_menu_so_tools_is_one_word(page):
     for aid in ("btn-map-minimap", "btn-map-split", "btn-map-timeline",
-                "btn-map-hd", "btn-map-grid"):
+                "btn-map-hd", "btn-map-grid", "btn-map-true-size"):
         assert page.locator(f"#map-view-menu > .map-dock-popover #world-view-aids #{aid}").count() == 1
         assert page.locator(f"#map-tools-menu #{aid}").count() == 0
     page.locator("#map-view-menu > summary").click()
@@ -399,9 +399,10 @@ def test_map_aids_join_the_view_menu_so_tools_is_one_word(page):
     # their names under their icons; otherwise they are square icons whose
     # names are in the tips.
     labelled = page.evaluate("() => matchMedia('(min-width: 1100px)').matches")
-    # Eight in the app; this page has no world, so Rivers is not drawn.
-    assert len(cells) >= 7
-    assert len({cell["x"] for cell in cells}) == 4 and len({cell["y"] for cell in cells}) == 2
+    # Nine in the app (True size joined them, 26 November 2026); this page
+    # has no world, so Rivers is not drawn.
+    assert len(cells) >= 8
+    assert len({cell["x"] for cell in cells}) == 4 and len({cell["y"] for cell in cells}) == 3
     for cell in cells:
         if labelled:
             assert cell["h"] >= 60 and cell["font"] > 0 and not cell["clipped"], cell

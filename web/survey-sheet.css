@@ -2410,6 +2410,16 @@ body.cmdk-open .ui-tip { display: none; }
 #app {
 }
 #app #btn-map-rivers { --icn: var(--icn-rivers); }
+/* --- true size: a silhouette at its real size, dragged and turned -------- */
+#app #btn-map-true-size { --icn: var(--icn-true-size); }
+#app .true-size-overlay { position: absolute; z-index: 3; pointer-events: none; overflow: hidden; }
+#app .true-size-overlay path, #app .true-size-overlay line { vector-effect: non-scaling-stroke; }
+#app .true-size-overlay [data-true-size] { pointer-events: auto; cursor: grab; }
+#app .true-size-overlay [data-true-size="handle"] { cursor: crosshair; }
+#app .true-size-overlay .true-size-label { font: 600 var(--text-sm)/1 var(--sans); pointer-events: none; }
+/* Below the grid's card when both are out, so neither hides the other. */
+#app #map-viewport .true-size-card { top: 12px; left: 50%; right: auto; transform: translateX(-50%); }
+#app #map-viewport .map-grid-card:not([hidden]) ~ .true-size-card { top: 60px; }
 #app .map-grid-overlay { position: absolute; z-index: 2; pointer-events: none; overflow: visible; }
 #app .map-grid-overlay path, #app .map-grid-overlay polygon {
   fill: none; stroke: rgba(244, 236, 216, .42); stroke-width: 1; vector-effect: non-scaling-stroke;

@@ -94,6 +94,8 @@
     ['btn-map-timeline', 'Time strip', 'h'],
     ['btn-map-hd', 'Detail preview', 'd', 'add terrain detail finer hd region'],
     ['btn-map-grid', 'Map grid', 'g'],
+    ['btn-map-true-size', 'True size: real places at their real size', null,
+      'true size real scale compare earth europe britain japan mediterranean usa america texas australia india france italy how big'],
     // R is the Close-up; U was the free letter nearest at hand.
     ['btn-map-rivers', 'Rivers shown or hidden', 'u', 'hide rivers show rivers streams'],
     ['btn-planet-advisor', 'Planet Advisor', 'a'],

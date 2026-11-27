@@ -1297,7 +1297,8 @@
 
          points  [{ id, lat, lon, colour, shape?, radius?, label? }], a
                  `shape` an SVG path (a deposit's cut) round the place;
-         lines   [{ points: [[lon, lat], ...], colour, width?, dash? }];
+         lines   [{ points: [[lon, lat], ...], colour, width?, dash?, fill? }],
+                 a `fill` colour filling the closed ring under its line;
          picture { url, opacity? }, an equirectangular picture of the whole
                  globe, laid on the frame;
          framePicture { canvas, rect, opacity? }, a picture already on this
@@ -1385,6 +1386,25 @@
         }
         for (const line of layer.lines || []) {
           ctx.save();
+          if (line.fill) {
+            // A filled line (True size's silhouette) is filled through every
+            // point the frame can project, held to the map's own rectangle,
+            // so a shape half off the map is still filled where it shows.
+            ctx.beginPath();
+            ctx.rect(view.frame.x, view.frame.y, view.frame.width, view.frame.height);
+            ctx.clip();
+            ctx.beginPath();
+            let started = false;
+            for (const [lon, lat] of line.points || []) {
+              const at = view.project(lon, lat);
+              if (!at) continue;
+              if (started) ctx.lineTo(at[0], at[1]); else ctx.moveTo(at[0], at[1]);
+              started = true;
+            }
+            ctx.closePath();
+            ctx.fillStyle = line.fill;
+            ctx.fill('evenodd');
+          }
           ctx.strokeStyle = line.colour || 'rgba(120, 82, 44, 0.85)';
           ctx.lineWidth = line.width || 1.4;
           ctx.setLineDash(line.dash || []);

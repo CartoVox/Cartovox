@@ -845,6 +845,7 @@
     "id:btn-map-rivers": "button",
     "id:btn-map-split": "button",
     "id:btn-map-timeline": "button",
+    "id:btn-map-true-size": "button",
     "id:btn-map-views": "button",
     "id:btn-mask-clear": "button",
     "id:btn-measure-clear": "button",
