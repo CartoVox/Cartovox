@@ -9,6 +9,13 @@ something else sets them as the menus would.
 """
 
 
+def show_tasks(page):
+    """Reveal the phone's task rail before using one of its controls."""
+    toggle = page.locator('.world-task-fold[aria-expanded="false"]')
+    if toggle.is_visible():
+        toggle.click()
+
+
 def choose_view(page, view, season=None):
     """The open map's view, as a click in Map layers chooses it."""
     page.evaluate("([view, season]) => AtlasContinentMaps.instance.setView(view, season)", [view, season])

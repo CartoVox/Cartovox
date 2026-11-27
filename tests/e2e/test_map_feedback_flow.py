@@ -3,6 +3,7 @@ import json
 import re
 from urllib.parse import parse_qs, urlsplit
 import numpy as np
+from e2e.map_shell import show_tasks
 import pytest
 from playwright.sync_api import expect
 
@@ -19,6 +20,7 @@ def select_layer(app,layer):
     page.locator(f'#layer-bar [data-layer="{layer}"]').click()
     app.wait_for_map_ready()
     if 'is-panel-collapsed' not in page.locator('#generated-map-library').get_attribute('class'):
+        show_tasks(page)
         page.locator('.world-task-button[data-world-task="maps"]').click()
 
 
@@ -104,6 +106,7 @@ def test_camera_gradients_hover_lettering_and_moving_lens(atlas_page,tmp_path):
     page.locator('#map-lettering-text').uncheck()
     page.locator('#map-lettering-textSize').fill('1.4');page.locator('#map-lettering-textSize').dispatch_event('input')
     page.locator('#map-view-menu > summary').click()
+    show_tasks(page)
     page.locator('#btn-map-views').click()
     page.locator('#saved-map-name').fill('Independent lettering')
     page.locator('#saved-map-save').click()
@@ -117,6 +120,7 @@ def test_camera_gradients_hover_lettering_and_moving_lens(atlas_page,tmp_path):
     page.locator('#map-view-menu > summary').click()
     app.failures.ignore_navigation_aborts=True
     page.reload();app.open_fixture_world()
+    show_tasks(page)
     page.locator('#btn-map-views').click();page.locator('[data-view-action="open"]').click()
     expect(page.locator('#saved-map-views')).to_be_hidden(timeout=45000)
     app.wait_for_map_ready()

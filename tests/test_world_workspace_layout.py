@@ -712,6 +712,7 @@ def test_compact_workspace_stays_inside_the_application_viewport(page):
     assert popover["x"] + popover["width"] <= 390
     assert popover["y"] + popover["height"] <= dock["y"]
     page.keyboard.press("Escape")
+    page.locator('.world-task-fold').click()
     page.locator('button[data-world-task="world"]').click()
     page.evaluate("AtlasMapDock.instance.resize()")
     sheet = _rect(page, "#world-context-panel")

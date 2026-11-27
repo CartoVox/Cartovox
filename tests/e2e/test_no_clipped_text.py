@@ -24,6 +24,7 @@ import re
 from pathlib import Path
 from typing import Callable
 
+from e2e.map_shell import show_tasks
 import pytest
 
 from clipped_text import CANDIDATES, USER_TEXT, format_rows, scan
@@ -229,6 +230,7 @@ def _sweep(atlas_page, theme: str, everything: bool) -> Sweep:
         sweep.scan("world-export-menu")
         page.keyboard.press("Escape")
         page.evaluate("window.AtlasMapExtras?.instance?.setGrid('off')")
+        show_tasks(page)
         for task in ("world", "maps"):
             button = page.locator(f'.world-task-button[data-world-task="{task}"]').first
             button.click()

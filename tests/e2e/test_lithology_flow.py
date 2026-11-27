@@ -1,6 +1,7 @@
 """Real map controls, geology authoring, recovery and compact reachability."""
 import json
 import numpy as np
+from e2e.map_shell import show_tasks
 import pytest
 from e2e.browser_helpers import open_map_classes
 
@@ -40,6 +41,7 @@ def test_named_rocks_authoring_cover_and_reopen(atlas_page,tmp_path):
     # Collapse the Maps drawer before opening the cell inspector on a phone.
     library = page.locator('#generated-map-library')
     if 'is-panel-collapsed' not in (library.get_attribute('class') or ''):
+        show_tasks(page)
         page.locator('.world-task-button[data-world-task="maps"]').click()
     page.evaluate('() => inspectMapCell(0,-45)')
     editor=page.locator('.rock-editor')
@@ -93,6 +95,7 @@ def test_named_rocks_authoring_cover_and_reopen(atlas_page,tmp_path):
     # Collapse the Maps drawer before opening the cell inspector on a phone.
     library = page.locator('#generated-map-library')
     if 'is-panel-collapsed' not in (library.get_attribute('class') or ''):
+        show_tasks(page)
         page.locator('.world-task-button[data-world-task="maps"]').click()
     page.evaluate('() => inspectMapCell(0,-45)')
     page.wait_for_function("document.querySelector('[data-rock-reading]')?.textContent.includes('Author region')")

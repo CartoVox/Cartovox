@@ -10,6 +10,7 @@ first in Layout, is the same setting App settings carries.
 
 from __future__ import annotations
 
+from e2e.map_shell import show_tasks
 import pytest
 from playwright.sync_api import expect
 
@@ -122,6 +123,7 @@ def test_map_overview_layers_and_planet_have_reachable_close_controls(atlas_page
         ('world', 'world-context-panel', 'btn-close-world-overview'),
         ('maps', 'generated-map-library', 'btn-close-map-library'),
     ):
+        show_tasks(page)
         opener = page.locator(f'[data-world-task="{task}"]')
         panel = page.locator(f'#{panel_id}')
         if not panel.is_visible():

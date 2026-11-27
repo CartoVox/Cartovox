@@ -295,6 +295,10 @@ class AtlasBrowserPage:
         button.click()
         return button
 
+    def show_map_tasks(self):
+        from e2e.map_shell import show_tasks
+        show_tasks(self.page)
+
     def open_world_panel(self):
         """Open the World drawer, where the dashboard and its actions live.
 
@@ -304,6 +308,7 @@ class AtlasBrowserPage:
         """
         layout = self.page.locator("#tab-studio .studio-layout")
         if "world-panel-collapsed" in (layout.get_attribute("class") or ""):
+            self.show_map_tasks()
             self.page.locator(
                 '.world-task-button[data-world-task="world"]').click()
         self.page.locator("#world-context-panel").wait_for(state="visible")
@@ -318,6 +323,7 @@ class AtlasBrowserPage:
         """
         library = self.page.locator("#generated-map-library")
         if "is-panel-collapsed" in (library.get_attribute("class") or ""):
+            self.show_map_tasks()
             self.page.locator(
                 '.world-task-button[data-world-task="maps"]').click()
         library.wait_for(state="visible")

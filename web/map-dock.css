@@ -145,6 +145,8 @@
   background: linear-gradient(to bottom, transparent, var(--dock-bg) 80%);
   pointer-events: none;
 }
+/* The Tools footer is an action and stays legible right to its edge. */
+#app #tab-studio #map-tools-menu > .map-dock-popover.can-scroll-down::after { content: none; }
 #app #tab-studio #map-view-menu > .map-dock-popover {
   left: 0; right: auto;
   width: min(max(300px, calc(var(--text-sm) * 22)), calc(100vw - 32px));

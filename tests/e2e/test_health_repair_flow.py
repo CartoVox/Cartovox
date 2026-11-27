@@ -17,6 +17,7 @@ import json
 import shutil
 from pathlib import Path
 
+from e2e.map_shell import show_tasks
 import pytest
 
 from e2e.browser_helpers import wait_for_saved
@@ -93,6 +94,7 @@ def _finding(atlas_page, words):
     # A repair's preview opens the Sculptor over the World overview; the
     # World task brings the overview back, as an author would ask for it.
     if page.evaluate("window.AtlasWorldWorkspaceController?.activeTask?.() === 'tools'"):
+        show_tasks(page)
         page.locator('.world-task-button[data-world-task="world"]').click()
     atlas_page.open_world_panel()
     finding = page.locator(".simulation-health .health-check").filter(has_text=words)

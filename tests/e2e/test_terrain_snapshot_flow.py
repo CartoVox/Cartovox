@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+from e2e.map_shell import show_tasks
 import pytest
 from PIL import Image
 from playwright.sync_api import expect
@@ -23,6 +24,7 @@ def exports(page):
 def rebuild_settings(atlas_page):
     # The World drawer may still be visible behind an active workbench.
     # Select its task, just as an author does, to close that competing tool.
+    show_tasks(atlas_page.page)
     task = atlas_page.page.locator('.world-task-button[data-world-task="world"]')
     if task.get_attribute('aria-pressed') != 'true':
         task.click()
@@ -135,6 +137,7 @@ def test_saved_plates_export_import_and_rebuild(atlas_page, tmp_path):
     page.locator('#map-lettering-iconSize').fill('1.4')
     page.locator('#map-lettering-iconSize').dispatch_event('input')
     page.locator('#map-view-menu > summary').click()
+    show_tasks(page)
     page.locator('#btn-map-views').click()
     page.locator('#saved-map-name').fill('Edited coast before archiving')
     page.locator('#saved-map-save').click()
@@ -244,6 +247,7 @@ def test_saved_plates_export_import_and_rebuild(atlas_page, tmp_path):
     atlas_page.wait_for_map_ready()
     assert signature(directory) == expected
     assert all((directory/name).read_bytes() == data for name, data in kept.items())
+    show_tasks(page)
     page.locator('#btn-map-views').click()
     page.locator('[data-view-action="open"]').click()
     expect(page.locator('#saved-map-views')).to_be_hidden(timeout=45000)

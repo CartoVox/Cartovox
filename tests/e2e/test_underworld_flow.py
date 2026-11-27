@@ -1,4 +1,5 @@
 """The Underworld map view and finding one of its places (world/underworld.py)."""
+from e2e.map_shell import show_tasks
 import pytest
 from playwright.sync_api import expect
 
@@ -24,6 +25,7 @@ def test_open_the_underworld_view_and_find_one_of_its_halls(atlas_page):
     expect(legend).to_contain_text("Underground rivers")
     # The fixture's halls lie under its hot eastern ground, named for the
     # nearest town (the fixture has no tongues of its own).
+    show_tasks(page)
     page.locator("#btn-place-finder").click()
     expect(page.locator("#finder-status")).to_contain_text("named places to search", timeout=30000)
     page.locator("#finder-query").fill("Halls of Eastmere")

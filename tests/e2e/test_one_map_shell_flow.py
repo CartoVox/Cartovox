@@ -13,6 +13,7 @@ Sculpt terrain its own Sculpt. On a disc the Sculpt panel names the disc.
 """
 import shutil
 
+from e2e.map_shell import show_tasks
 import pytest
 
 from tests.e2e.test_continent_map_flow import WORLD_ID, WORLD_NAME, _build_world
@@ -243,6 +244,7 @@ def _journey(atlas_page):
     page.locator("#tab-studio.active").wait_for(state="visible", timeout=240_000)
     atlas_page.wait_for_map_ready()
 
+    show_tasks(page)
     world = _boxes(page)
     world_right = _resolution_right(page)
     assert all(world.values()), world
@@ -289,6 +291,7 @@ def _journey(atlas_page):
     if page.locator("#btn-dock-dismiss").is_visible():
         page.locator("#btn-dock-dismiss").click()
         page.locator("#generation-dock").wait_for(state="hidden")
+    show_tasks(page)
     _same_places(page, world, "disc")
     assert page.locator("#continent-scope-world").is_hidden()
     assert page.locator("#btn-map-minimap").is_hidden()

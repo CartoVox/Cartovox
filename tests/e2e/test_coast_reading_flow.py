@@ -1,6 +1,7 @@
 """One town is on the coast and not a port in Find places, its dossier and Travel."""
 import json
 
+from e2e.map_shell import show_tasks
 import pytest
 from playwright.sync_api import expect
 
@@ -21,6 +22,7 @@ def test_find_places_the_dossier_and_travel_give_one_coast_reading(atlas_page):
     name = summary['names']['cities']['C1']
 
     atlas_page.open_fixture_world()
+    show_tasks(page)
     page.locator('#btn-place-finder').click()
     expect(page.locator('#finder-status')).to_contain_text('named places to search', timeout=30000)
     if page.locator('#finder-filter-toggle').is_visible():

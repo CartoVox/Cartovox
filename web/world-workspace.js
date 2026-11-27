@@ -940,6 +940,22 @@
           if (control) line.appendChild(control);
         }
         readout.appendChild(line);
+        /* "Hover for coordinates" asks for a pointer a touch screen does
+           not have: marked here, it stands down on coarse pointers
+           (world-workspace.css), while coordinates, readings and a tool's
+           instruction in the same chip still show (owner, 27 Nov). */
+        const coords = node('map-mouse-coords');
+        if (coords && win.MutationObserver) {
+          const markHint = () => {
+            const text = coords.textContent.trim();
+            const hint = text.endsWith(t('Hover for coordinates')) || text.endsWith('Hover for coordinates');
+            if (coords.classList.contains('is-hover-hint') !== hint) coords.classList.toggle('is-hover-hint', hint);
+          };
+          const hintWatch = new win.MutationObserver(markHint);
+          hintWatch.observe(coords, { childList: true, characterData: true, subtree: true });
+          observers.push(hintWatch);
+          markHint();
+        }
         // The hover reading is created on first use and prepended to the
         // readout; it belongs on the line beside the coordinates.
         if (win.MutationObserver) {
@@ -1266,9 +1282,26 @@
         const panel = layout?.querySelector('.map-panel');
         if (!layout || !panel) return false;
 
-        rail = element('nav', 'world-task-rail');
+        rail = element('nav', 'world-task-rail is-folded');
         rail.id = 'world-task-rail';
         rail.setAttribute('aria-label', t('World workspace modes'));
+        /* On a phone the rail and its row of saved tools took two rows over
+           the map; they fold behind this one button, one tap away, and stay
+           available until folded again (owner, 27 Nov). Wider, the button is
+           not drawn and the rail shows as it always has (world-workspace.css). */
+        const fold = element('button', 'world-task-button world-task-fold');
+        fold.type = 'button';
+        fold.setAttribute('aria-expanded', 'false');
+        fold.setAttribute('aria-controls', rail.id);
+        const foldLabel = element('span', '', t('Map tasks'));
+        foldLabel.dataset.i18n = 'Map tasks';
+        fold.append(icon('i-more'), foldLabel);
+        const setFolded = folded => {
+          rail.classList.toggle('is-folded', folded);
+          fold.setAttribute('aria-expanded', String(!folded));
+        };
+        listen(fold, 'click', () => setFolded(!rail.classList.contains('is-folded')));
+        rail.appendChild(fold);
         for (const task of TASKS) rail.appendChild(taskButton(task));
         const savedViews = node('btn-map-views');
         const finder = node('btn-place-finder');

@@ -219,6 +219,8 @@ body.world-workspace-ready[data-world-state="empty"] #app #tab-studio :is(
   cursor: pointer;
 }
 
+:where(body.world-workspace-ready) #tab-studio .world-task-fold { display: none; }
+
 :where(body.world-workspace-ready) #tab-studio .world-task-button .icon {
   width: 15px;
   height: 15px;
@@ -1985,6 +1987,14 @@ body.world-map-focused.world-workspace-ready #app #tab-studio #map-viewport #map
 @media (max-width: 620px) {
 @layer workspaces {
 
+  :where(body.world-workspace-ready) #tab-studio .world-task-fold { display: inline-flex; }
+  :where(body.world-workspace-ready) #tab-studio .world-task-rail.is-folded > :not(.world-task-fold) { display: none; }
+  :where(body.world-workspace-ready) #tab-studio .world-task-rail:not(.is-folded) .world-task-fold span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  :where(body.world-workspace-ready) #tab-studio .studio-layout:has(.world-task-rail.is-folded) {
+    --world-drawer-top: calc(var(--world-workspace-top) + var(--world-task-rail-height) + var(--space-2));
+  }
   :where(body.world-workspace-ready) #tab-studio .world-task-button span {
     font-size: var(--text-2xs);
   }
@@ -2845,4 +2855,10 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 :where(body.world-workspace-ready) #tab-studio .world-tool-section.is-focus-tucked {
   display: none;
 }
+}
+
+@layer workspaces {
+  @media (pointer: coarse) {
+    #app #tab-studio .world-readout-line > #map-mouse-coords.is-hover-hint { display: none; }
+  }
 }

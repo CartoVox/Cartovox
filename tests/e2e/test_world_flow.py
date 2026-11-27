@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tests.e2e.map_shell import open_world_export_formats
+from e2e.map_shell import show_tasks
 import pytest
 
 from test_sculptor_keeps_view_flow import MIDDLE
@@ -83,6 +84,7 @@ def test_map_travel_and_fullscreen_controls(atlas_page):
     assert "scale(1)" in map_stage.evaluate(
         "element => element.style.transform")
 
+    show_tasks(page)
     maps_task = page.locator(
         '#world-task-rail button[data-world-task="maps"]')
     maps_task.click()
@@ -289,6 +291,7 @@ def test_world_panel_dock_and_focus_restore_workspace(atlas_page):
     # The library and tools all own the same workbench slot. Opening a new
     # task makes the previous surface leave without destroying either tool.
     library = page.locator("#generated-map-library")
+    show_tasks(page)
     maps_task = page.locator(
         '#world-task-rail button[data-world-task="maps"]')
     maps_task.click()

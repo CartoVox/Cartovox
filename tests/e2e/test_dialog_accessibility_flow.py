@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 
+from e2e.map_shell import show_tasks
 import pytest
 from playwright.sync_api import expect
 from e2e.browser_helpers import search_entry
@@ -104,6 +105,7 @@ def test_go_anywhere_is_a_reachable_dialog(atlas_page):
 def test_find_places_is_a_reachable_dialog(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
+    show_tasks(page)
     button = page.locator('#btn-place-finder')
     if not button.is_visible():
         page.locator('#map-tools-menu > summary').click()

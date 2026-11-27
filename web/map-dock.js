@@ -35,9 +35,13 @@
      the key folds to its header for as long as the panel stays, and its
      own toggle opens it again. The author's saved choice is not touched. */
   const SHORT_QUERY = '(max-height: 900px)';
+  /* On a phone the key starts folded to its toggle beside the distance
+     scale, so the map keeps the height (owner, 27 Nov); the toggle opens
+     it for the visit without changing the saved choice. */
+  const PHONE_QUERY = '(max-width: 620px)';
   const TOOL_PANELS = '#editor-toolbar[open]:not(.is-minimized), #render-studio[open], .world-tool-drawer:not(.hidden)';
   function create(doc = document, win = window) {
-    let active = false, observer = null, timeline = null;
+    let active = false, observer = null, timeline = null, phoneKeyOpen = false;
     const el = id => doc.getElementById(id);
     const make = (tag, name) => {
       const node = doc.createElement(tag);
@@ -263,6 +267,7 @@
     /* The whole key folds independently of its existing class-list toggle.
        Keep the original controls alive, including their selections and focus;
        legend renderers may replace their content when the map changes. */
+    const phone = () => Boolean(win.matchMedia?.(PHONE_QUERY)?.matches);
     function syncLegend() {
       const legend = el('map-layer-legend');
       if (!legend || !legend.childElementCount) return;
@@ -274,16 +279,21 @@
         toggle.setAttribute('aria-controls', legend.id);
         toggle.dataset.i18nAttrs = 'aria-label';
         toggle.addEventListener('click', () => {
-          if (keyStepsAside) keyStepsAside = false;
-          else if (pref.legendCollapsed) delete pref.legendCollapsed;
-          else pref.legendCollapsed = true;
-          writePref();
+          if (phone()) {
+            phoneKeyOpen = legend.classList.contains('is-legend-collapsed');
+            keyStepsAside = false;
+          } else {
+            if (keyStepsAside) keyStepsAside = false;
+            else if (pref.legendCollapsed) delete pref.legendCollapsed;
+            else pref.legendCollapsed = true;
+            writePref();
+          }
           syncLegend();
           resize();
         });
         legend.prepend(toggle);
       }
-      const collapsed = pref.legendCollapsed === true || keyStepsAside;
+      const collapsed = keyStepsAside || (phone() ? !phoneKeyOpen : pref.legendCollapsed === true);
       if (legend.classList.contains('is-legend-collapsed') !== collapsed) {
         legend.classList.toggle('is-legend-collapsed', collapsed);
       }
@@ -768,6 +778,8 @@
         }
       }
       syncResolutionTip();
+      // Turned to or from a phone's width, the key folds or opens again.
+      win.matchMedia?.(PHONE_QUERY)?.addEventListener?.('change', () => { syncLegend(); resize(); });
       if (win.ResizeObserver) {
         observer = new win.ResizeObserver(resize);
         observer.observe(host);

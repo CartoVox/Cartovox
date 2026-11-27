@@ -1,6 +1,7 @@
 """Saved map views are visible, portable across reloads, and restore real owners."""
 import json
 
+from e2e.map_shell import show_tasks
 import pytest
 from playwright.sync_api import expect
 
@@ -13,6 +14,7 @@ def test_save_return_rename_replace_and_delete_view(atlas_page, theme):
     atlas_page.failures.ignore_navigation_aborts = True  # This journey deliberately reloads the app.
     atlas_page.set_theme(theme)
     atlas_page.open_fixture_world()
+    show_tasks(page)
     # The new entry must leave the existing discovery control on screen.
     for selector in ('#btn-map-views', '#untried-tools-toggle', '#untried-tools-dismiss'):
         control = page.locator(selector)
@@ -41,6 +43,7 @@ def test_save_return_rename_replace_and_delete_view(atlas_page, theme):
     page.keyboard.press('Escape')
     expect(page.locator('#btn-map-views')).to_be_focused()
     page.reload(); atlas_page.open_fixture_world()
+    show_tasks(page)
     page.locator('#btn-zoom-reset').click()
     page.locator('#btn-map-views').click()
     page.locator('[data-view-action="open"]').click()
@@ -75,6 +78,7 @@ def test_save_return_rename_replace_and_delete_view(atlas_page, theme):
 def test_view_restores_projection_dynamic_filters_and_borders(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
+    show_tasks(page)
     atlas_page.open_map_library()
     page.locator('#map-layer-search').fill('biomes')
     page.locator('#map-layer-search').press('Enter')
@@ -131,6 +135,7 @@ def test_view_restores_projection_dynamic_filters_and_borders(atlas_page):
 def test_timeline_does_not_reappear_over_reopened_main_map(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
+    show_tasks(page)
     page.locator('#btn-map-views').click()
     page.locator('#saved-map-name').fill('Present-day map')
     page.locator('#saved-map-save').click()

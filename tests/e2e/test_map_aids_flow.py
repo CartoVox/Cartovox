@@ -398,3 +398,21 @@ def test_the_grid_curves_with_the_two_hemispheres(atlas_page, tmp_path):
     page.evaluate("document.querySelector('#map-viewport .map-grid-mode').click()")
     clip = page.evaluate("document.querySelectorAll('#map-container .map-grid-overlay clipPath polygon').length")
     assert clip == 2
+
+
+@pytest.mark.viewports('compact', reason='the map rail and key initially fold at phone widths')
+def test_phone_tasks_and_scale_open_on_request(atlas_page):
+    atlas_page.open_fixture_world()
+    page = atlas_page.page
+    fold = page.locator('.world-task-fold')
+    expect(fold).to_have_attribute('aria-expanded', 'false')
+    expect(page.locator('#btn-place-finder')).to_be_hidden()
+    fold.click()
+    expect(page.locator('#btn-place-finder')).to_be_visible()
+    fold.click()
+    key = page.locator('#btn-map-legend')
+    expect(key).to_have_attribute('aria-expanded', 'false')
+    key.click()
+    expect(key).to_have_attribute('aria-expanded', 'true')
+    key.click()
+    expect(key).to_have_attribute('aria-expanded', 'false')

@@ -4,6 +4,7 @@ from tests.e2e.map_shell import open_world_export_formats
 import json
 import shutil
 
+from e2e.map_shell import show_tasks
 import pytest
 
 
@@ -56,6 +57,7 @@ def test_generated_tectonics_and_weather_icon(atlas_page):
 def test_many_classes_wrap_without_horizontal_scrolling(atlas_page):
     page = atlas_page.page
     atlas_page.open_fixture_world()
+    show_tasks(page)
     page.locator(
         '#world-task-rail button[data-world-task="maps"]').click()
     page.evaluate("selectMapView('biomes')")
@@ -94,6 +96,7 @@ def test_map_library_and_hover_reading_survive_class_legend_changes(atlas_page):
     atlas_page.open_fixture_world()
     library = page.locator("#generated-map-library")
     if not library.is_visible():
+        show_tasks(page)
         page.locator(
             '#world-task-rail button[data-world-task="maps"]').click()
         library.wait_for(state="visible")

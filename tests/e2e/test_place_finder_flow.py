@@ -1,6 +1,7 @@
 """Visible combined search, portable lists and existing map/dossier handoffs."""
 import json
 
+from e2e.map_shell import show_tasks
 import pytest
 from playwright.sync_api import expect
 
@@ -12,11 +13,13 @@ def test_find_keep_reload_update_and_delete_places(atlas_page, theme):
     page = atlas_page.page
     atlas_page.failures.ignore_navigation_aborts = True
     atlas_page.set_theme(theme); atlas_page.open_fixture_world()
+    show_tasks(page)
     for selector in ('#btn-place-finder', '#btn-map-views', '#untried-tools-toggle'):
         control = page.locator(selector)
         if control.is_visible():
             bounds = control.bounding_box()
             assert bounds['x'] >= 0 and bounds['x'] + bounds['width'] <= atlas_page.viewport['width'] + 1
+    show_tasks(page)
     page.locator('#btn-place-finder').click()
     expect(page.locator('#finder-status')).to_contain_text('named places to search', timeout=30000)
     # Finding starts with typing: the name field holds the focus when shown,
@@ -54,7 +57,9 @@ def test_find_keep_reload_update_and_delete_places(atlas_page, theme):
     page.locator('#finder-saved').select_option(saved['id'])
     assert page.locator('#place-finder').evaluate('el => el.scrollWidth <= el.clientWidth + 1')
     page.keyboard.press('Escape'); expect(page.locator('#btn-place-finder')).to_be_focused()
-    page.reload(); atlas_page.open_fixture_world(); page.locator('#btn-place-finder').click()
+    page.reload(); atlas_page.open_fixture_world()
+    show_tasks(page)
+    page.locator('#btn-place-finder').click()
     expect(page.locator('#finder-status')).to_contain_text('named places to search', timeout=30000)
     page.locator('#finder-shortlist-tab').click()
     page.locator('#finder-saved').select_option(saved['id'])
@@ -87,6 +92,7 @@ def test_find_keep_reload_update_and_delete_places(atlas_page, theme):
     assert page.locator('#map-container').get_attribute('style') == camera
     assert len(json.loads(path.read_text())['shortlists'][0]['places']) == 1
     # The inspector's own close also removes its located-point marker.
+    show_tasks(page)
     page.locator('#btn-place-finder').click()
     page.locator('#finder-shortlist-tab').click()
     page.locator('[data-place-action="map"]').click()
@@ -94,6 +100,7 @@ def test_find_keep_reload_update_and_delete_places(atlas_page, theme):
     page.locator('#btn-close-cell-inspector').click()
     expect(page.locator('.map-focus-marker')).to_have_count(0)
     expect(page.locator('#map-focus-status')).not_to_be_visible()
+    show_tasks(page)
     page.locator('#btn-place-finder').click()
     expect(page.locator('#finder-status')).to_contain_text('named places to search')
     page.locator('#finder-shortlist-tab').click()
@@ -104,6 +111,7 @@ def test_find_keep_reload_update_and_delete_places(atlas_page, theme):
     page.locator('.workspace-btn[data-workspace="world"]').click()
     if not page.locator('#tab-studio').is_visible():
         page.locator('.tab-btn[data-tab="studio"]').click()
+    show_tasks(page)
     page.locator('#btn-place-finder').click()
     expect(page.locator('#finder-status')).to_contain_text('named places to search')
     page.locator('#finder-shortlist-tab').click()
@@ -116,7 +124,9 @@ def test_find_keep_reload_update_and_delete_places(atlas_page, theme):
 
 def test_unknown_evidence_and_shortlist_conflict_preserve_selection(atlas_page):
     page = atlas_page.page
-    atlas_page.open_fixture_world(); page.locator('#btn-place-finder').click()
+    atlas_page.open_fixture_world()
+    show_tasks(page)
+    page.locator('#btn-place-finder').click()
     expect(page.locator('#finder-status')).to_contain_text('named places to search', timeout=30000)
     if page.locator('#finder-filter-toggle').is_visible():
         page.locator('#finder-filter-toggle').click()
@@ -149,6 +159,7 @@ def test_pagination_starts_at_top_and_missing_saved_places_stay_reviewable(atlas
         value['entries'] = [{**place, 'id': f'cities:example{i}', 'name': f'Example {i:02d}'} for i in range(35)]
         route.fulfill(json=value)
     page.route('**/place-finder', many)
+    show_tasks(page)
     page.locator('#btn-place-finder').click()
     expect(page.locator('#finder-count')).to_have_text('35 matches')
     page.locator('#finder-results .finder-place').last.locator('input').check()
@@ -161,6 +172,7 @@ def test_pagination_starts_at_top_and_missing_saved_places_stay_reviewable(atlas
     path = atlas_page.server.world_dir / 'place_shortlists.json'
     path.write_text(json.dumps({'version': 1, 'revision': 1, 'shortlists': [
         {'id': 'older', 'name': 'Older places', 'criteria': {}, 'places': [{'id': 'cities:gone', 'name': '<Old town>'}]}]}))
+    show_tasks(page)
     page.locator('#btn-place-finder').click(); page.locator('#finder-shortlist-tab').click()
     page.locator('#finder-saved').select_option('older')
     expect(page.locator('#finder-results')).to_contain_text('<Old town>')
@@ -175,6 +187,7 @@ def test_dock_highlights_follow_panel_state_and_differ_from_focus(atlas_page):
     atlas_page.failures.ignore_navigation_aborts = True
     atlas_page.open_fixture_world()
 
+    show_tasks(page)
     finder_btn = page.locator('#btn-place-finder')
     expect(finder_btn).to_have_attribute('aria-expanded', 'false')
     assert not finder_btn.evaluate("el => el.classList.contains('is-active')")
