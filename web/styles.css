@@ -6458,6 +6458,10 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
   background: var(--bg-sunken) var(--graticule);
 }
 
+/* An empty map that has a way in: its sentence over the one action. */
+.travel-map-empty-start { display: grid; justify-items: center; gap: var(--space-3); }
+.travel-map-empty-start p { margin: 0; }
+
 .travel-route-shadow,
 .travel-route-line { fill: none; stroke-linecap: round; stroke-linejoin: round; }
 .travel-route-shadow { stroke: rgba(8, 10, 14, .82); stroke-width: 7; }

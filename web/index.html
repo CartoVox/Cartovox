@@ -7048,7 +7048,7 @@
                 <p id="region-sculpt-note" class="side-note"></p>
               </div>
             </div>
-            <p id="region-project-status" class="side-note" role="status" data-i18n="Choose a close-up in World, then open it as a working map.">Choose a close-up in World, then open it as a working map.</p>
+            <p id="region-project-status" class="side-note" role="status"></p>
           </aside>
 
           <div class="regional-project-stage">
@@ -7069,7 +7069,12 @@
               <img id="region-project-image" alt="Editable working map" data-i18n-attrs="alt">
               <svg id="region-project-overlay" viewBox="0 0 1000 500" preserveAspectRatio="none"
                    role="img" aria-label="Parent features, authored pins and regional routes" data-i18n-attrs="aria-label"></svg>
-              <div id="region-project-empty" class="travel-map-empty" data-i18n="Create a working map from an open close-up.">Create a working map from an open close-up.</div>
+              <div id="region-project-empty" class="travel-map-empty">
+                <div class="travel-map-empty-start">
+                  <p data-i18n="Create a working map from an open close-up.">Create a working map from an open close-up.</p>
+                  <button type="button" class="btn btn-primary btn-sm" data-region-project-start data-i18n="Create from close-up">Create from close-up</button>
+                </div>
+              </div>
             </div>
             <div class="regional-project-ledger">
               <section><span class="eyebrow" data-i18n="Inherited from parent">Inherited from parent</span><div id="region-project-inherited" class="regional-project-list"></div></section>

@@ -184,6 +184,7 @@
     "data:button:data-plate-motion-preset=fast": "button",
     "data:button:data-plate-motion-preset=slow": "button",
     "data:button:data-plate-motion-preset=typical": "button",
+    "data:button:data-region-project-start=": "button",
     "data:button:data-region-project-tool=county": "button",
     "data:button:data-region-project-tool=hotspot": "button",
     "data:button:data-region-project-tool=inspect": "button",

@@ -830,14 +830,17 @@ function composeProjectLibrary() {
   header.before(trail);
   listen(library, 'click', navigateProjectLibrary);
   listen(trail, 'click', navigateProjectLibrary);
+  // The empty map's own way in: the same as the saved list's button.
+  listen(document.getElementById('region-project-empty'), 'click', navigateProjectLibrary);
 }
 
 async function navigateProjectLibrary(event) {
-  const control = event.target.closest('[data-open-child-map], [data-child-map-world], #region-project-new');
+  const control = event.target.closest('[data-open-child-map], [data-child-map-world], #region-project-new, [data-region-project-start]');
   if (!control) return;
-  if (control.hasAttribute('data-child-map-world') || control.id === 'region-project-new') {
+  const start = control.id === 'region-project-new' || control.hasAttribute('data-region-project-start');
+  if (control.hasAttribute('data-child-map-world') || start) {
     await switchTab('studio');
-    if (control.id === 'region-project-new') {
+    if (start) {
       const lens = document.getElementById('btn-region-lens');
       if (lens?.getAttribute('aria-pressed') !== 'true') lens?.click();
     }
@@ -1035,10 +1038,15 @@ function renderRegionalProjectStudio() {
     renderRegionalProjectLedger(null);
     renderRegionalHotspotList(null);
     renderBackButton(null);
-    setRegionalProjectStatus('Choose a close-up in World, then open it as a working map.');
+    // The map's own empty state and the saved-maps list already say how to
+    // start; a third line here, and four "Nothing mapped yet." cards under
+    // a map that is not there, said it again.
+    setRegionalProjectStatus('');
+    document.querySelector('#tab-region-project .regional-project-ledger')?.classList.add('hidden');
     updateRegionalRouteDraftControls();
     return;
   }
+  document.querySelector('#tab-region-project .regional-project-ledger')?.classList.remove('hidden');
   el.editor?.classList.remove('hidden');
   el.select.innerHTML = state.regionalProjectData.projects.map(row =>
     `<option value="${escapeHtml(row.id)}" ${row.id === project.id ? 'selected' : ''}>${escapeHtml(row.title)}</option>`).join('');
