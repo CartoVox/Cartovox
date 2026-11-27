@@ -82,9 +82,10 @@
     win.addEventListener(focus.CHANGE_EVENT, sync);
     win.addEventListener('atlas:preferences-changed', sync);
     win.addEventListener('atlas:interface-language-changed', say);
-    // A switch drawn while hidden (a narrow window) is measured once it
-    // shows; each workspace's tabs leave the bar a different width.
-    win.addEventListener('resize', () => (host.dataset.width ? fit() : sync()));
+    // Measured again on every resize, not only the first that shows it: the
+    // app's type grows with the window (12.9 px at 2560 against 12 at 1280),
+    // and a width read at the smaller size cut "Everything" short.
+    win.addEventListener('resize', sync);
     if (win.MutationObserver) {
       new win.MutationObserver(() => win.requestAnimationFrame(fit))
         .observe(doc.body, { attributes: true, attributeFilter: ['data-active-workspace'] });
