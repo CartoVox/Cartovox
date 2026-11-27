@@ -172,7 +172,9 @@
   /* A saved moment as a reader of the interface language writes it. */
   function dateText(seconds, options = { dateStyle: 'medium' }, locale = dateLocale()) {
     const value = Number(seconds || 0);
-    if (!value) return '';
+    // A saved moment before 1973 is a missing one (an unset field read as a
+    // few seconds after 1970 showed "31 Dec 1969"), not a date to print.
+    if (!(value >= 1e8)) return '';
     const date = new Date(value * 1000);
     try {
       return new Intl.DateTimeFormat(locale, options).format(date);
