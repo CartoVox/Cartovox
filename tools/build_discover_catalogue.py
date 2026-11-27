@@ -153,6 +153,62 @@ def landiest_globe(path: Path):
     return best
 
 
+#: The globe sheet's views look down from this latitude (world/render.py
+#: ``render_globes``), so an equatorial ring is an ellipse this flat.
+GLOBE_VIEW_LAT_DEG = 20.0
+
+
+def ringed_globe(globe, spec):
+    """The globe shrunk into the sky and girdled by its rings.
+
+    The globe sheet does not draw rings, so a ringed world's picture adds
+    them: an ellipse round the equator as seen from the views' latitude,
+    the far half hidden behind the planet and the near half across it.
+    """
+    import math
+    import numpy as np
+    from PIL import Image, ImageDraw
+    size = globe.width
+    pixels = np.asarray(globe.convert("RGB"), dtype=np.float32)
+    sky = pixels[2, 2].copy()
+    planet_px = math.sqrt(float(np.count_nonzero(pixels.sum(-1) > 90)) / math.pi)
+    outer, inner = float(spec["outer_radii"]), float(spec["inner_radii"])
+    radius = 0.48 * size / outer
+    shrunk = globe.convert("RGB").resize(
+        (max(1, round(size * radius / planet_px)),) * 2, Image.LANCZOS)
+    canvas = Image.new("RGB", (size, size), tuple(int(v) for v in sky))
+    mask = Image.new("L", shrunk.size, 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, shrunk.width - 1, shrunk.height - 1), fill=255)
+    canvas.paste(shrunk, ((size - shrunk.width) // 2, (size - shrunk.height) // 2), mask)
+    out = np.asarray(canvas, dtype=np.float32)
+    flat = math.sin(math.radians(GLOBE_VIEW_LAT_DEG))
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
+    x = (xx - size / 2) / radius
+    y = (yy - size / 2) / radius
+    rho = np.sqrt(x * x + (y / flat) ** 2)
+    across = (rho - inner) / max(outer - inner, 1e-6)
+    ring = (across >= 0) & (across <= 1)
+    behind = (y < 0) & (x * x + y * y < 1.0)
+    # Bands of differing thickness and one dark gap, as Saturn's rings show.
+    bands = 0.78 + 0.22 * np.sin(across * 19.0) * np.sin(across * 5.0 + 1.0)
+    bands = np.where(np.abs(across - 0.68) < 0.035, 0.12, bands)
+    opacity = 1.0 - math.exp(-float(spec["optical_depth"]) / flat)
+    alpha = np.where(ring & ~behind, opacity * bands, 0.0)[..., None]
+    colour = np.array([int(spec["colour"][i:i + 2], 16) for i in (1, 3, 5)], dtype=np.float32)
+    out = out * (1 - alpha) + colour * alpha
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+
+
+def ring_spec(row):
+    """The entry's rings (world/planetary_system.py ``rings``), or None."""
+    from world.brief import normalize_brief
+    from world.composition import compose
+    from world.planetary_system import rings
+    body = generation_body(row)
+    cfg = compose(normalize_brief(body["brief"]), body["planet_profile"], body["overrides"])["config"]
+    return rings(cfg)
+
+
 def first(world: Path, *names: str) -> Path:
     for name in names:
         if (world / name).is_file():
@@ -176,6 +232,9 @@ def pictures(row, world: Path, traits) -> dict:
             side = min(image.size)
             left = (image.width - side) // 2
             globe = image.crop((left, 0, left + side, side)).copy()
+    spec = ring_spec(row)
+    if spec:
+        globe = ringed_globe(globe, spec)
     webp(globe, FOLDER / previews["globe"], GLOBE_PX, 74)
     with Image.open(map_source) as image:
         webp(image, FOLDER / previews["map"], MAP_PX, 76)

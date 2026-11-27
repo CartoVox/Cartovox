@@ -3106,6 +3106,1960 @@
     "plate": "drowned-continents/plate.webp",
     "card": "drowned-continents/card.webp"
    }
+  },
+  {
+   "id": "ringed-world",
+   "name": "Uzbadnyxil",
+   "pitch": "A planet girdled by broad bright rings whose shadow darkens every winter.",
+   "special": "Rings of ice and dust circle the equator. Each winter their shadow falls across that hemisphere, so its days are shorter and dimmer and its winters colder than the sun alone would make them, and they arch across the night sky.",
+   "tags": [
+    "sky",
+    "seasons"
+   ],
+   "rarity": "legendary",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Uzbadnyxil",
+    "seed": 863915095,
+    "preset": "balanced",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {
+     "rings_enabled": true,
+     "ring_inner_radii": 1.3,
+     "ring_outer_radii": 2.2,
+     "ring_optical_depth": 1.0
+    },
+    "planet_profile": null,
+    "brief": {
+     "schema_version": 3,
+     "thesis": "",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "balanced",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "auto",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "auto",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 5,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 18,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 29.9,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 6900,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 41.6,
+    "measured_bytes": 267813721
+   },
+   "previews": {
+    "globe": "ringed-world/globe.webp",
+    "map": "ringed-world/map.webp",
+    "plate": "ringed-world/plate.webp",
+    "card": "ringed-world/card.webp"
+   }
+  },
+  {
+   "id": "two-suns",
+   "name": "Ulnbar",
+   "pitch": "A world circling a close pair of stars, with two suns rising every morning.",
+   "special": "The planet orbits two stars that whirl round each other, a yellow sun and a smaller orange one. Their combined light warms the whole world, and every day brings a double sunrise, a double sunset and two shadows.",
+   "tags": [
+    "sky",
+    "climate"
+   ],
+   "rarity": "rare",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Ulnbar",
+    "seed": 1663497718,
+    "preset": "balanced",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {
+     "star_system": "circumbinary",
+     "binary_separation_au": 0.12,
+     "companion_mass_solar": 0.7,
+     "companion_luminosity_solar": 0.25
+    },
+    "planet_profile": null,
+    "brief": {
+     "schema_version": 3,
+     "thesis": "",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "balanced",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "auto",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "auto",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 8,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 57,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 29.9,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 6006,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 33.1,
+    "measured_bytes": 244257880
+   },
+   "previews": {
+    "globe": "two-suns/globe.webp",
+    "map": "two-suns/map.webp",
+    "plate": "two-suns/plate.webp",
+    "card": "two-suns/card.webp"
+   }
+  },
+  {
+   "id": "hothouse",
+   "name": "Hrafnonorn",
+   "pitch": "A greenhouse planet of broad continents, forested from pole to pole, with no ice sheets.",
+   "special": "Heavy, steamy air and a strong greenhouse hold the heat and carry it to the poles, so no ice sheet can form. Unlike a greenhouse ocean world it keeps wide continents, and forest covers most of them, from equatorial jungle to warm woods at the poles, broken only by high ranges.",
+   "tags": [
+    "forests",
+    "climate"
+   ],
+   "rarity": "uncommon",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Hrafnonorn",
+    "seed": 1871423451,
+    "preset": "balanced",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {
+     "target_land_fraction": 0.32,
+     "continental_crust_fraction": 0.42
+    },
+    "planet_profile": "greenhouse",
+    "brief": {
+     "schema_version": 3,
+     "thesis": "",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "balanced",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "auto",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "lush",
+      "seasonality": "auto",
+      "forests": "abundant"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 5,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 15,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 32.2,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 7093,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 30.0,
+    "measured_bytes": 254462465
+   },
+   "previews": {
+    "globe": "hothouse/globe.webp",
+    "map": "hothouse/map.webp",
+    "plate": "hothouse/plate.webp",
+    "card": "hothouse/card.webp"
+   }
+  },
+  {
+   "id": "cold-steppe",
+   "name": "Anorevan",
+   "pitch": "Cold, dry continents of endless grassland, steppe and frozen desert.",
+   "special": "A cool planet with little rain. Forests cling to the wettest coasts while the interiors roll out as open steppe and grassland, turning to cold desert and tundra toward the poles: horse country, made for nomads.",
+   "tags": [
+    "desert",
+    "climate"
+   ],
+   "rarity": "common",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Anorevan",
+    "seed": 911974505,
+    "preset": "balanced",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {},
+    "planet_profile": null,
+    "brief": {
+     "schema_version": 3,
+     "thesis": "",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "balanced",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "auto",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "cold",
+      "wetness": "arid",
+      "seasonality": "auto",
+      "forests": "open"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 5,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 13,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 30.2,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 6492,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 41.3,
+    "measured_bytes": 263234140
+   },
+   "previews": {
+    "globe": "cold-steppe/globe.webp",
+    "map": "cold-steppe/map.webp",
+    "plate": "cold-steppe/plate.webp",
+    "card": "cold-steppe/card.webp"
+   }
+  },
+  {
+   "id": "hotspot-chains",
+   "name": "Brithion",
+   "pitch": "A wide ocean crossed by long chains of volcanic islands.",
+   "special": "Dozens of hotspots burn through the moving sea floor, and each leaves a line of volcanic islands behind it, young and fiery at one end and old and worn at the other, as Hawaii does. Small continents stand between the chains.",
+   "tags": [
+    "islands",
+    "volcanic"
+   ],
+   "rarity": "uncommon",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Brithion",
+    "seed": 189562476,
+    "preset": "balanced",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {
+     "target_land_fraction": 0.12,
+     "n_hotspots": 26,
+     "hotspot_chain_length": 10,
+     "hotspot_island_km": 120.0,
+     "hotspot_swell_m": 900.0,
+     "volcanism": 1.6
+    },
+    "planet_profile": null,
+    "brief": {
+     "schema_version": 3,
+     "thesis": "",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "balanced",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "auto",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "auto",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 4,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 36,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 11.8,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 5833,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 24.6,
+    "measured_bytes": 213934409
+   },
+   "previews": {
+    "globe": "hotspot-chains/globe.webp",
+    "map": "hotspot-chains/map.webp",
+    "plate": "hotspot-chains/plate.webp",
+    "card": "hotspot-chains/card.webp"
+   }
+  },
+  {
+   "id": "great-rivers",
+   "name": "Amajima",
+   "pitch": "Broad, wet continents drained by a few mighty rivers and their deltas.",
+   "special": "Rain is plentiful and the continents are wide, so a few great rivers gather the water of whole lands and carry it thousands of kilometres. Their flood plains are wide and fertile and their mouths spread into great deltas.",
+   "tags": [
+    "rivers",
+    "continents"
+   ],
+   "rarity": "common",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Amajima",
+    "seed": 588927283,
+    "preset": "balanced",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {
+     "craton_radius_km": 1900.0,
+     "floodplain_development": 2.2,
+     "delta_reach_km": 320.0,
+     "sediment_supply_scale": 1.6
+    },
+    "planet_profile": null,
+    "brief": {
+     "schema_version": 3,
+     "thesis": "",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "balanced",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "auto",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "lush",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "few"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 6,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 15,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 30.0,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 7008,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 35.1,
+    "measured_bytes": 268031429
+   },
+   "previews": {
+    "globe": "great-rivers/globe.webp",
+    "map": "great-rivers/map.webp",
+    "plate": "great-rivers/plate.webp",
+    "card": "great-rivers/card.webp"
+   }
+  },
+  {
+   "id": "worn-world",
+   "name": "Skirnorn",
+   "pitch": "An old, low, worn-down world of marshes, fens and wandering rivers.",
+   "special": "Its mountains were worn away long ago. The land lies low and gentle, rivers wander slowly across it, and where the ground can barely drain the rain it turns to bog, fen, marsh and swamp forest.",
+   "tags": [
+    "rivers",
+    "lakes"
+   ],
+   "rarity": "uncommon",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Skirnorn",
+    "seed": 1981276078,
+    "preset": "balanced",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {
+     "relief_scale": 0.45
+    },
+    "planet_profile": null,
+    "brief": {
+     "schema_version": 3,
+     "thesis": "",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "balanced",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "old",
+      "coasts": "auto",
+      "mountains": "subtle"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "lush",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "many"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 10,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 54,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 29.8,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 3145,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 28.7,
+    "measured_bytes": 255224774
+   },
+   "previews": {
+    "globe": "worn-world/globe.webp",
+    "map": "worn-world/map.webp",
+    "plate": "worn-world/plate.webp",
+    "card": "worn-world/card.webp"
+   }
+  },
+  {
+   "id": "retrograde",
+   "name": "Yamano",
+   "pitch": "A world that spins backwards, where the sun rises in the west.",
+   "special": "The planet turns against its orbit. The sun rises in the west and sets in the east, the trade winds and westerlies blow the other way round, and so the rainy coasts, the deserts and the rain shadows fall on the opposite sides from ours.",
+   "tags": [
+    "sky",
+    "climate"
+   ],
+   "rarity": "rare",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Yamano",
+    "seed": 94263959,
+    "preset": "balanced",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {
+     "rotation_direction": "retrograde"
+    },
+    "planet_profile": null,
+    "brief": {
+     "schema_version": 3,
+     "thesis": "",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "balanced",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "auto",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "auto",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 7,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 22,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 30.2,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 6539,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 36.1,
+    "measured_bytes": 271841544
+   },
+   "previews": {
+    "globe": "retrograde/globe.webp",
+    "map": "retrograde/map.webp",
+    "plate": "retrograde/plate.webp",
+    "card": "retrograde/card.webp"
+   }
+  },
+  {
+   "id": "spice-islands",
+   "name": "Ulnrond",
+   "pitch": "Warm green islands scattered across tropical seas.",
+   "special": "A warm, wet world of many islands and small continents. Rainforest runs down to every shore and short crossings link one island to the next: spice islands for traders, pirates and sea kings.",
+   "tags": [
+    "islands",
+    "tropics"
+   ],
+   "rarity": "common",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Ulnrond",
+    "seed": 1879529460,
+    "preset": "archipelago",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {},
+    "planet_profile": "tropical",
+    "brief": {
+     "schema_version": 3,
+     "thesis": "",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "archipelago",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "broken",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "lush",
+      "seasonality": "auto",
+      "forests": "abundant"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 7,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 39,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 23.0,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 6742,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 27.2,
+    "measured_bytes": 232902867
+   },
+   "previews": {
+    "globe": "spice-islands/globe.webp",
+    "map": "spice-islands/map.webp",
+    "plate": "spice-islands/plate.webp",
+    "card": "spice-islands/card.webp"
+   }
+  },
+  {
+   "id": "super-earth",
+   "name": "Hanaejima",
+   "pitch": "A planet half again Earth's size, with heavier gravity and continents an ocean apart.",
+   "special": "A super-Earth with a radius of 9,500 km and gravity half again ours. On a globe this large even a great continent is a small part of the whole, and each stands far across open ocean from the next, a world of its own a long voyage away.",
+   "tags": [
+    "continents",
+    "ocean"
+   ],
+   "rarity": "rare",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Hanaejima",
+    "seed": 22083841,
+    "preset": "balanced",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {
+     "radius_km": 9500.0,
+     "gravity": 14.5
+    },
+    "planet_profile": null,
+    "brief": {
+     "schema_version": 3,
+     "thesis": "",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "balanced",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "auto",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "auto",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 5,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 22,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 30.2,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 7264,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 34.8,
+    "measured_bytes": 268797589
+   },
+   "previews": {
+    "globe": "super-earth/globe.webp",
+    "map": "super-earth/map.webp",
+    "plate": "super-earth/plate.webp",
+    "card": "super-earth/card.webp"
+   }
+  },
+  {
+   "id": "lake-country",
+   "name": "Naralhunion",
+   "pitch": "Continents dotted with great lakes and inland seas.",
+   "special": "The continents sag into many deep basins, and the rain fills them: great lakes, chains of lakes spilling one into the next and a few inland seas, a country of shores far from any ocean.",
+   "tags": [
+    "lakes",
+    "continents"
+   ],
+   "rarity": "uncommon",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Naralhunion",
+    "seed": 360073767,
+    "preset": "balanced",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {
+     "n_interior_basins": 28,
+     "interior_basin_flood_chance": 0.85,
+     "interior_basin_km": 520.0,
+     "interior_basin_depth_m": 1200.0
+    },
+    "planet_profile": null,
+    "brief": {
+     "schema_version": 3,
+     "thesis": "",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "balanced",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "auto",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "lush",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 4,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 30,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 30.2,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 7483,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 31.9,
+    "measured_bytes": 272585625
+   },
+   "previews": {
+    "globe": "lake-country/globe.webp",
+    "map": "lake-country/map.webp",
+    "plate": "lake-country/plate.webp",
+    "card": "lake-country/card.webp"
+   }
+  },
+  {
+   "id": "no-seasons",
+   "name": "Aelanoril",
+   "pitch": "An upright planet with no seasons: every day of the year is the same.",
+   "special": "With no axial tilt and a round orbit, the sun stands over the equator all year. There are no summers and no winters, so the climate falls into sharp, steady belts, from a heat that never breaks to polar ice that never thaws.",
+   "tags": [
+    "seasons",
+    "climate"
+   ],
+   "rarity": "rare",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Aelanoril",
+    "seed": 758628747,
+    "preset": "balanced",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {
+     "axial_tilt_deg": 0.0,
+     "orbital_eccentricity": 0.0
+    },
+    "planet_profile": null,
+    "brief": {
+     "schema_version": 3,
+     "thesis": "",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "balanced",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "auto",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "auto",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 5,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 12,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 30.3,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 6602,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 31.4,
+    "measured_bytes": 232636404
+   },
+   "previews": {
+    "globe": "no-seasons/globe.webp",
+    "map": "no-seasons/map.webp",
+    "plate": "no-seasons/plate.webp",
+    "card": "no-seasons/card.webp"
+   }
+  },
+  {
+   "id": "high-magic",
+   "name": "Ngaromarae",
+   "pitch": "A world where magic shapes the land: dead lands, ash wastes, old woods and drowned seas.",
+   "special": "Magic here is world-defining. Every kind of place of power appears, each large enough to shape the country round it and each sited where the physical world explains it: a blight spreads downwind through good country, ash wastes lie in the lee of volcanoes and ruined cities sleep under shallow seas.",
+   "tags": [
+    "magic",
+    "continents"
+   ],
+   "rarity": "legendary",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Ngaromarae",
+    "seed": 907197979,
+    "preset": "balanced",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {},
+    "planet_profile": null,
+    "brief": {
+     "schema_version": 3,
+     "thesis": "",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "balanced",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "auto",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "auto",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "world_defining",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {},
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 4,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 15,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 30.0,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 6781,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 34.3,
+    "measured_bytes": 254626160
+   },
+   "previews": {
+    "globe": "high-magic/globe.webp",
+    "map": "high-magic/map.webp",
+    "plate": "high-magic/plate.webp",
+    "card": "high-magic/card.webp"
+   }
+  },
+  {
+   "id": "mountain-spine",
+   "name": "Kagurano",
+   "pitch": "One great snow-capped cordillera running the length of a continent.",
+   "special": "A single mountain chain thousands of kilometres long runs end to end across the northern continent, with parallel ranges, high valleys and foothills, and divides wet country from rain-shadow dryland. Everywhere else the ranges stand low, so this one rules the map.",
+   "tags": [
+    "mountains",
+    "continents"
+   ],
+   "rarity": "uncommon",
+   "recipe": {
+    "kind": "cartovox-world-recipe",
+    "schema_version": 1,
+    "world_name": "Kagurano",
+    "seed": 1734375014,
+    "preset": "balanced",
+    "tier": "quick",
+    "memory_profile": "standard",
+    "atlas": true,
+    "atlas_options": {
+     "projection": "equal-earth",
+     "quality": "draft",
+     "include_world": true,
+     "include_continents": false,
+     "include_regions": false,
+     "label_output": "named",
+     "label_profile": "balanced",
+     "lake_profile": "balanced",
+     "edition": "none"
+    },
+    "overrides": {},
+    "planet_profile": null,
+    "brief": {
+     "schema_version": 3,
+     "thesis": "",
+     "story_frame": "epic",
+     "topology": {
+      "archetype": "balanced",
+      "land_fraction": null,
+      "ocean_divide": "none"
+     },
+     "geology": {
+      "age": "auto",
+      "coasts": "auto",
+      "mountains": "auto"
+     },
+     "climate": {
+      "temperature": "auto",
+      "wetness": "auto",
+      "seasonality": "auto",
+      "forests": "natural"
+     },
+     "hydrology": {
+      "great_rivers": "auto"
+     },
+     "civilisation": {
+      "density": "balanced",
+      "realms": "generated",
+      "lore": "suggestions",
+      "maritime": "mixed",
+      "overseas_contact": "connected",
+      "use_domestication_hearths": false
+     },
+     "magic": {
+      "prevalence": "rare",
+      "source": "geological",
+      "cost": "high"
+     },
+     "naming": {
+      "max_syllables": 4,
+      "apostrophes": "rare",
+      "family_relation": "related_cluster",
+      "tongues": [],
+      "family_count": [
+       2,
+       6
+      ],
+      "allowed_families": [],
+      "forbidden_families": []
+     },
+     "must_have": [],
+     "prefer": [],
+     "avoid": [],
+     "region_briefs": [],
+     "climate_zones": [],
+     "mountain_guide": {
+      "strokes": [
+       {
+        "points": [
+         {
+          "lat": 27.5,
+          "lon": -115.0
+         },
+         {
+          "lat": 34.0,
+          "lon": -95.0
+         },
+         {
+          "lat": 40.0,
+          "lon": -75.0
+         },
+         {
+          "lat": 46.0,
+          "lon": -55.0
+         },
+         {
+          "lat": 54.0,
+          "lon": -35.0
+         },
+         {
+          "lat": 60.0,
+          "lon": -15.0
+         },
+         {
+          "lat": 65.0,
+          "lon": 7.5
+         }
+        ],
+        "width_km": 320.0,
+        "strength": "high"
+       }
+      ],
+      "own_ranges": false
+     },
+     "dismissed": []
+    },
+    "nation_brief": null,
+    "tectonic_intent": null,
+    "terrain_import": null,
+    "variation_choices": null
+   },
+   "traits": [
+    {
+     "label": "Continents",
+     "value": 5,
+     "unit": ""
+    },
+    {
+     "label": "Islands",
+     "value": 16,
+     "unit": ""
+    },
+    {
+     "label": "Land",
+     "value": 30.1,
+     "unit": "%"
+    },
+    {
+     "label": "Highest peak",
+     "value": 6515,
+     "unit": " m"
+    }
+   ],
+   "estimate": {
+    "seconds": [
+     15,
+     60
+    ],
+    "bytes": [
+     127254720,
+     256410240
+    ],
+    "measured_seconds": 31.6,
+    "measured_bytes": 269995658
+   },
+   "previews": {
+    "globe": "mountain-spine/globe.webp",
+    "map": "mountain-spine/map.webp",
+    "plate": "mountain-spine/plate.webp",
+    "card": "mountain-spine/card.webp"
+   }
   }
  ]
 }

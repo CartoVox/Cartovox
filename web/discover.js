@@ -34,6 +34,7 @@
       ocean: t('Ocean'), sky: t('Strange skies'), shape: t('Odd shapes'), seasons: t('Seasons'),
       tides: t('Tides'), mountains: t('Mountains'), rivers: t('Rivers'), tropics: t('Tropics'),
       volcanic: t('Volcanic'), coasts: t('Coasts'), climate: t('Climate'),
+      forests: t('Forests'), lakes: t('Lakes'), magic: t('Magic'),
     }[tag] || tag;
   }
 

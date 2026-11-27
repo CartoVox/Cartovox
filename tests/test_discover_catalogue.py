@@ -25,7 +25,7 @@ def test_the_catalogue_was_made_with_this_generator():
 
 def test_the_catalogue_is_sound_and_every_picture_is_there():
     assert discover.validate(CATALOGUE) == []
-    assert 20 <= len(CATALOGUE["worlds"]) <= 30
+    assert 30 <= len(CATALOGUE["worlds"]) <= 45
     folder = FOLDER.parent
     for row in CATALOGUE["worlds"]:
         for kind in discover.PREVIEW_KINDS:
@@ -42,6 +42,31 @@ def test_the_whole_catalogue_stays_within_its_budget():
     expected = {"catalogue.json"} | {row["previews"][kind] for row in CATALOGUE["worlds"]
                                      for kind in discover.PREVIEW_KINDS}
     assert names == expected, "a picture no entry uses, or one an entry names that is missing"
+
+
+def test_every_tag_has_a_label_on_the_page():
+    # A tag without one would show its raw id, in English, on every shelf.
+    source = (ROOT / "web/discover.js").read_text(encoding="utf-8")
+    labels = source.split("function tagLabel", 1)[1].split("}[tag]", 1)[0]
+    for tag in {tag for row in CATALOGUE["worlds"] for tag in row["tags"]}:
+        assert f"{tag}: t('" in labels, tag
+
+
+def test_a_ringed_world_shows_its_rings_on_its_globe():
+    import importlib.util
+    from PIL import Image
+    spec = importlib.util.spec_from_file_location(
+        "build_discover_catalogue", ROOT / "tools/build_discover_catalogue.py")
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    rings = {row["id"]: tool.ring_spec(row) for row in CATALOGUE["worlds"]}
+    assert rings["ringed-world"] and not rings["supercontinent"]
+    globe = Image.open(FOLDER.parent / "ice-age" / "globe.webp")
+    ringed = tool.ringed_globe(globe, rings["ringed-world"])
+    assert ringed.size == globe.size
+    # The rings reach out past the planet on either side.
+    sky = ringed.getpixel((2, 2))
+    assert ringed.getpixel((globe.width // 2 - round(0.44 * globe.width), globe.width // 2)) != sky
 
 
 def test_every_recipe_reads_as_a_build_request():
