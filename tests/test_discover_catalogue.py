@@ -1,5 +1,6 @@
 """Discover's bundled catalogue, and the build it starts from a recipe."""
 import json
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -176,3 +177,11 @@ def test_the_page_filters_by_every_chosen_tag_and_rarity():
     """
     result = subprocess.run([NODE, "-e", script], text=True, capture_output=True, timeout=20)
     assert result.returncode == 0, result.stderr
+
+
+def test_whats_new_counts_the_worlds_discover_holds():
+    """The What's new tour named 23 worlds while Discover held 37: its
+    number is hand-written prose, so it is checked against the catalogue."""
+    tour = (ROOT / "web" / "whats-new.js").read_text(encoding="utf-8")
+    said = re.findall(r"shows (\d+) hand-picked worlds", tour)
+    assert said == [str(len(CATALOGUE["worlds"]))]
