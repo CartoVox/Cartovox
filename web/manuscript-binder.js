@@ -937,11 +937,7 @@
         const beside = event?.target?.closest?.('[data-chapter-beside]');
         if (beside && view.bookId) {
           const opened = await hub.openChapterBeside?.(view.bookId, beside.dataset.chapterBeside);
-          const chapters = el('write-chapters-toggle');
-          if (opened && chapters?.ownerDocument?.defaultView?.matchMedia?.('(max-width: 760px)').matches
-              && chapters?.getAttribute('aria-expanded') === 'true') {
-            chapters.click();
-          }
+          if (opened) hub.makeRoomForBeside?.();
           return;
         }
         const scene = event?.target?.closest?.('[data-scene-jump]');

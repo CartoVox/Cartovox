@@ -819,7 +819,13 @@
       }
     }
 
-    Object.assign(hub, { render, renderStatus, renderWords, renderSelectionWords, renderEditor, handleTextChange, onInput });
+    function makeRoomForBeside() {
+      const chapters = el('write-chapters-toggle');
+      if (deps.window?.matchMedia?.('(max-width: 760px)').matches
+          && chapters?.getAttribute('aria-expanded') === 'true') chapters.click();
+    }
+
+    Object.assign(hub, { render, renderStatus, renderWords, renderSelectionWords, renderEditor, handleTextChange, onInput, makeRoomForBeside });
 
     function init() {
       if (initialized) return controller;

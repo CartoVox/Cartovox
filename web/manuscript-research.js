@@ -158,6 +158,7 @@
       view.research = { path: row.path, file: row.file };
       // On a narrow window the panel would lie over the item: it steps aside.
       if (deps.window?.matchMedia?.('(max-width: 1099px)').matches) hub.setSideOpen?.(false);
+      hub.makeRoomForBeside?.();
       renderResearch();
       return true;
     }
