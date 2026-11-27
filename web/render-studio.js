@@ -711,8 +711,15 @@
           return;
         }
         stage.classList.toggle('is-overlay-stage', !beside);
+        // Beside the panel the sheet starts under the World map's task rail
+        // when the rail reaches over it: laid from the map's top it hid the
+        // rail's right half (Find places, Chronicle) mid-button.
+        const rail = doc.getElementById('world-task-rail')?.getBoundingClientRect?.();
+        const stageLeft = beside ? left : map.left;
+        const top = rail?.height && rail.right > stageLeft && rail.bottom > map.top
+          ? rail.bottom + 8 : map.top;
         Object.assign(stage.style, {
-          left: `${Math.round(beside ? left : map.left)}px`, top: `${Math.round(map.top)}px`,
+          left: `${Math.round(stageLeft)}px`, top: `${Math.round(top)}px`,
           right: `${Math.max(0, Math.round(win.innerWidth - map.right))}px`,
           bottom: `${Math.max(0, Math.round(win.innerHeight - map.bottom))}px`,
         });
