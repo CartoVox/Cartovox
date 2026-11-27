@@ -274,8 +274,34 @@
         };
       }
 
+      /* Typed quotes become the book language's own: “…” in English and
+         Portuguese, „…“ in German, „…” in Polish, «…» in Spanish and
+         French; an apostrophe after a letter is always ’. Backspace right
+         after one gives the straight mark back (undoInputRule). */
+      const QUOTES = {
+        en: ['“', '”', '‘'], pt: ['“', '”', '‘'], de: ['„', '“', '‚'],
+        pl: ['„', '”', ''], es: ['«', '»', ''], fr: ['«\u00a0', '\u00a0»', ''],
+      };
+      function quotes() {
+        const language = text.bookLanguage?.(currentStyle?.() || {},
+          globalThis.AtlasInterfaceLanguage?.language?.()) || 'en';
+        return QUOTES[language] || QUOTES.en;
+      }
+      function quoteRule(pattern, pick) {
+        return new kit.InputRule(pattern, (editorState, match, start, end) => {
+          const mark = pick();
+          if (!mark) return null;
+          return editorState.tr.insertText(mark, start + match[0].length - 1, end);
+        });
+      }
+
       function buildInputRules() {
+        const opens = /(?:^|[\s{[(<'"‘“„«‚])/.source;
         const rules = [
+          quoteRule(new RegExp(`${opens}"$`), () => quotes()[0]),
+          quoteRule(/"$/, () => quotes()[1]),
+          quoteRule(/[\p{L}\p{N}.,!?;:]'$/u, () => '’'),
+          quoteRule(new RegExp(`${opens}'$`), () => quotes()[2]),
           kit.textblockTypeInputRule(/^(#{1,6})\s$/, schema.nodes.heading,
             match => ({ level: match[1].length })),
           kit.wrappingInputRule(/^\s*>\s$/, schema.nodes.blockquote),
@@ -297,6 +323,8 @@
           'Mod-b': toggleMarkLikeWord(schema.marks.strong),
           'Mod-i': toggleMarkLikeWord(schema.marks.em),
           'Mod-s': () => { flush(); return true; },
+          // A curled quote taken back gives the straight mark typed.
+          Backspace: kit.undoInputRule,
           Escape: () => {
             if (linkMenu.open) { closeLinkMenu(); return true; }
             return false;
