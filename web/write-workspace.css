@@ -1158,6 +1158,12 @@ body.write-workspace-ready {
   color: var(--ink-2); border-bottom-color: transparent;
 }
 #app .write-panel-bar [aria-pressed="true"] { background: var(--bg-active); color: var(--ink); }
+/* Chapters opens a drawer; it is not one of the tabs beside it. Open, it
+   keeps a quiet filled surface and no outline, so the gold stays the
+   current tab's (UI follow-up 3.7). */
+#app .write-panel-bar #write-chapters-toggle[aria-pressed="true"] {
+  border-color: transparent; background: var(--bg-active); color: var(--ink-2);
+}
 #app .manuscript-rail > * { flex-shrink: 0; }
 #app .write-rail .manuscript-chapter-actions > .btn {
   height: auto; min-height: var(--control-h); white-space: normal; line-height: 1.4;
