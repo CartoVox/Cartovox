@@ -333,6 +333,8 @@ def main():
             known.update((row["id"], row["kind"]))
             if not args.only or set(args.only).intersection((row["id"], row["kind"])):
                 refresh_entry(studio, row, FOLDER, args.keep)
+                CATALOGUE.write_text(json.dumps(catalogue, indent=1, ensure_ascii=False) + "\n",
+                                     encoding="utf-8")
         unknown = set(args.only) - known
         if unknown:
             raise ValueError("Unknown Discover selection: " + ", ".join(sorted(unknown)))

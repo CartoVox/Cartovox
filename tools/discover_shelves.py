@@ -44,10 +44,16 @@ def world_pictures(row, folder, world):
             save_picture(image, folder / row["previews"][part])
 
 
+#: Shelf pictures are card-sized: 47 entries share the catalogue's budget
+#: with the 37 worlds (world/discover_catalogue.py MAX_CATALOGUE_BYTES).
+SHELF_PX = 640
+SHELF_QUALITY = 72
+
+
 def save_picture(image, path):
     path.parent.mkdir(parents=True, exist_ok=True)
-    image.thumbnail((800, 800), Image.Resampling.LANCZOS)
-    image.convert("RGB").save(path, "WEBP", quality=76, method=6)
+    image.thumbnail((SHELF_PX, SHELF_PX), Image.Resampling.LANCZOS)
+    image.convert("RGB").save(path, "WEBP", quality=SHELF_QUALITY, method=6)
 
 
 def refresh_world(studio, row, folder, keep):
@@ -68,7 +74,7 @@ def refresh_world(studio, row, folder, keep):
         row["measured_bytes"] = sum(p.stat().st_size for p in world.rglob("*") if p.is_file())
     finally:
         if not keep:
-            shutil.rmtree(world)
+            shutil.rmtree(world, ignore_errors=True)
 
 
 def city_picture(studio, row, folder):
