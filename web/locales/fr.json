@@ -21642,6 +21642,7 @@
     "Squares are degrees of latitude and longitude; hexes are sized in kilometres on this world.": "Les carrés sont des degrés de latitude et de longitude ; les hexagones sont mesurés en kilomètres sur ce monde.",
     "Squares for hearths and circles for towns at their saved positions.": "Carrés pour les foyers et cercles pour les villes, à leurs positions enregistrées.",
     "Squares of {metres} m on the plan, lettered from the west and numbered from the north.": "Carrés de {metres} m sur le plan, lettrés depuis l’ouest et numérotés depuis le nord.",
+    "Squares|town": "Places",
     "Squid": "Calmars",
     "Stable colors for saved realm IDs; unclaimed land remains transparent.": "Couleurs stables pour les identifiants de royaume enregistrés ; les terres non revendiquées restent transparentes.",
     "Stable ground": "Sol stable",

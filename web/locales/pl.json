@@ -21642,6 +21642,7 @@
     "Squares are degrees of latitude and longitude; hexes are sized in kilometres on this world.": "Kwadraty to stopnie szerokości i długości geograficznej; heksy mają rozmiar w kilometrach tego świata.",
     "Squares for hearths and circles for towns at their saved positions.": "Kwadraty dla ognisk osadnictwa i koła dla miast w ich zapisanych położeniach.",
     "Squares of {metres} m on the plan, lettered from the west and numbered from the north.": "Kwadraty po {metres} m na planie, oznaczone literami od zachodu i cyframi od północy.",
+    "Squares|town": "Place",
     "Squid": "Kałamarnice",
     "Stable colors for saved realm IDs; unclaimed land remains transparent.": "Stałe kolory dla zapisanych identyfikatorów państw; niezajęty ląd pozostaje przezroczysty.",
     "Stable ground": "Stabilny grunt",

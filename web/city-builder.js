@@ -56,7 +56,7 @@ const CASTLE_STYLE_NAMES={motte:'Motte and bailey',keep:'Stone keep castle',conc
 const node=id=>document.getElementById(id);
 const t=(key,values={})=>{
  const live=globalThis.__atlasInterfaceLanguage;
- return live?live.t(key,values):key.replace(/\{(\w+)\}/g,(whole,name)=>name in values?String(values[name]):whole);
+ return live?live.t(key,values):key.replace(/\|[a-z][a-z0-9-]*$/,'').replace(/\{(\w+)\}/g,(whole,name)=>name in values?String(values[name]):whole);
 };
 const number=value=>Number(value).toLocaleString(document.documentElement.lang||undefined);
 const status=text=>{
@@ -340,7 +340,7 @@ function plotMode(options){
  setTool('plot');
  overlay.drawDraft();
 }
-const TOOL_NAMES={select:()=>t('Select'),district:()=>t('Districts'),arterial:()=>t('Arterials'),walls:()=>t('Walls'),plaza:()=>t('Squares'),landmark:()=>t('Landmarks'),terrain:()=>t('Terrain'),plot:()=>t('Plot')};
+const TOOL_NAMES={select:()=>t('Select'),district:()=>t('Districts'),arterial:()=>t('Arterials'),walls:()=>t('Walls'),plaza:()=>t('Squares|town'),landmark:()=>t('Landmarks'),terrain:()=>t('Terrain'),plot:()=>t('Plot')};
 const TOOL_HINTS={
  select:()=>t('Click anything to inspect it, drawn water and ground too. Drag a square, a landmark, a selected point or selected ground to move it.'),
 };

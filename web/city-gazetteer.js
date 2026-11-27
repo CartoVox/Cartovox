@@ -17,7 +17,7 @@ import {parseFeatureId} from './cartovox-city-doc.js';
 export const KIND_LABELS={street:'Street',square:'Square',market:'Market place',bridge:'Bridge',gate:'Gate',harbour:'Harbour',
  landmark:'Landmark',temple:'Temple',inn:'Inn',guild:'Guild hall',shop:'Shop'};
 /** The headings of the Markdown file, by kind, in its order. */
-const SECTION_LABELS={street:'Streets',square:'Squares',market:'Market places',bridge:'Bridges',gate:'Gates',harbour:'Harbours',
+const SECTION_LABELS={street:'Streets',square:'Squares|town',market:'Market places',bridge:'Bridges',gate:'Gates',harbour:'Harbours',
  landmark:'Landmarks',temple:'Temples',inn:'Inns',guild:'Guild halls',shop:'Shops'};
 /* The most rows the panel lists at once: a metropolis is searched, not scrolled. */
 const SHOWN_MAX=400;
