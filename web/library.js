@@ -691,7 +691,9 @@
       const worldId = escapeHtml(world.id);
       const name = escapeHtml(world.name || world.id);
       const saved = when(lastActivity(world));
-      const openNow = state.activeWorldId === world.id;
+      // The launch's quiet reopen is not the author's open: the world chip
+      // stays empty until they choose it (app-library.js), and so does this.
+      const openNow = state.activeWorldId === world.id && state.quietWorldId !== world.id;
       const facts = continueFacts(world);
       // The last world's picture shape goes with it; this one's is read as it draws.
       section.style?.removeProperty?.('--continue-aspect');

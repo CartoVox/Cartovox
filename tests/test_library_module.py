@@ -342,13 +342,16 @@ def test_continue_leads_with_the_world_last_open_or_last_saved():
         };
         const latest = run({});
         const open = run({activeWorldId: 'old'});
+        // The launch's quiet reopen: open underneath, not yet chosen.
+        const quiet = run({activeWorldId: 'old', quietWorldId: 'old'});
         const empty = section();
         library.create({
           document: {getElementById: id => id === 'library-continue' ? empty : null},
           state: {}, elements: {},
         }).render([]);
         return {latest: latest.innerHTML, latestHidden: latest.hidden,
-                desk: latest.style.v, open: open.innerHTML, emptyHidden: empty.hidden};
+                desk: latest.style.v, open: open.innerHTML, quiet: quiet.innerHTML,
+                emptyHidden: empty.hidden};
     """)
     assert result["latestHidden"] is False
     assert "New &lt;one&gt;" in result["latest"] and "Busy" not in result["latest"]
@@ -357,6 +360,9 @@ def test_continue_leads_with_the_world_last_open_or_last_saved():
     # No map drifts behind the greeting any more (user, 2026-10-02).
     assert not result.get("desk")
     assert 'data-world-id="old">Resume' in result["open"] and "Open now" in result["open"]
+    # The world chip says "Choose a world" until the author picks the quietly
+    # reopened world, so Continue must not call it open either.
+    assert 'data-world-id="old">Resume' in result["quiet"] and "Open now" not in result["quiet"]
     assert result["emptyHidden"] is True
 
 
