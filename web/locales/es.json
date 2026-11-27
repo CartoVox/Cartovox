@@ -33962,6 +33962,7 @@
     "“Ancient” here is the age of what was built and of its history, not of the land, so it does not make the terrain old or eroded. Keep the buildings in your lore, or place them on the map with a story pin.": "Aquí «antiguo» es la edad de lo construido y de su historia, no la de la tierra, así que no vuelve el terreno viejo ni erosionado. Guarda los edificios en tu trasfondo o colócalos en el mapa con un marcador de historia.",
     "“{clause}” asks for this, but your own {current} wins.": "«{clause}» lo pide, pero tu propio {current} prevalece.",
     "“{meaning}”": "«{meaning}»",
+    "“{name}” becomes the world again. The current version is kept as a checkpoint first, then every map and the lore are rebuilt from it.": "«{name}» vuelve a ser el mundo. La versión actual se guarda antes como punto de control y luego todos los mapas y el trasfondo se reconstruyen a partir de ella.",
     "“{name}” was open.": "«{name}» estaba abierto.",
     "“{said}” asks for {label}, but “{total}” says how many continents there are, so the land shape was not suggested. Keep the one you mean.": "«{said}» pide {label}, pero «{total}» dice cuántos continentes hay, así que no se sugirió la forma de la tierra. Deja lo que quieres decir.",
     "“{said}” asks for {label}, but “{won}” comes first in your description, so that is the one used": "«{said}» pide {label}, pero «{won}» aparece antes en tu descripción, así que es el que se usa",

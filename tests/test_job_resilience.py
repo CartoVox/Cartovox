@@ -565,6 +565,32 @@ def test_a_damaged_revision_is_refused_before_the_world_is_checkpointed(tmp_path
     assert load_manifest(str(world)) == before
 
 
+def test_a_restore_names_the_version_it_brings_back(tmp_path):
+    """The revision rows said "Restored r0001"; they say the version's name."""
+    _root, world = _resimulate_world(tmp_path)
+    manifest = load_manifest(str(world))
+    manifest["revisions"] = [{"id": "r0001", "kind": "generation", "label": "Initial generation"}]
+    (world / "world.json").write_text(json.dumps(manifest))
+    labels = []
+
+    def record(_world_dir, *, kind, label, **_rest):
+        labels.append((kind, str(label), label.message()))
+
+    handle = _StubHandle()
+    with patch("world.world_update_job_runners.check_revision"), \
+            patch("world.world_update_job_runners.record_revision", record), \
+            patch("world.world_update_job_runners.restore_revision_files",
+                  lambda *_args: {"files": []}), \
+            patch("world.override.resimulate_with_overrides"):
+        world_update_job_runners.run_restore(handle, world_update_job_runners.RestoreSpec(
+            world.name, str(world), 5, "balanced", "r0001"))
+    assert [row[:2] for row in labels] == [
+        ("pre_restore", "Before restoring Initial generation"),
+        ("restore", "Restored Initial generation")]
+    # The name stays a message of its own, so it is said in the reader's language.
+    assert labels[1][2]["values"]["revision"] == {"key": "Initial generation", "values": {}}
+
+
 def test_a_rebuild_abandoned_by_a_force_quit_is_reconciled_on_next_start(
         tmp_path):
     root, world = _resimulate_world(tmp_path, "world_killed")

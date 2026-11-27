@@ -7723,9 +7723,12 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 .revision-picker { margin-top: 10px; }
 .revision-picker > summary { color: var(--ink-3); font-size: var(--text-xs); cursor: pointer; }
 .revision-picker > div { display: flex; flex-direction: column; gap: var(--space-1); margin-top: 6px; }
+/* A revision's name ("Terrain sculpt", "Initial generation") leads the row;
+   a 48px column for it, sized for a short id, broke every name in two. */
 .revision-picker button {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-2);
   border: 0;
@@ -7739,7 +7742,8 @@ polygon.chronicle-event { fill: var(--event-colour); fill-opacity: .22; stroke: 
 }
 .revision-picker button:hover:not(:disabled) { background: var(--bg-hover); color: var(--ink); }
 .revision-picker button:disabled { opacity: .45; cursor: default; }
-.revision-picker button strong { color: var(--accent); font-family: var(--mono); font-size: var(--text-2xs); }
+.revision-picker button strong { color: var(--accent); font-weight: 600; overflow-wrap: anywhere; }
+.revision-picker button > span:not(.revision-health) { color: var(--ink-3); }
 .revision-picker button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .revision-picker .revision-health {
   align-self: center;

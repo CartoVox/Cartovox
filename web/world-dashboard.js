@@ -1766,9 +1766,15 @@
       async function restoreRevision(revisionId) {
         if (!initialized || !state.activeWorldId || state.isGenerating) return;
         const worldId = state.activeWorldId;
+        // The version by the name its row showed, so the question says which.
+        const chosen = (state.activeWorldData?.manifest?.revisions || [])
+          .find(revision => revision.id === revisionId);
+        const chosenName = revisionName(chosen) || chosen?.kind || '';
         if (!await context.requestConfirmation?.({
           title: 'Restore this saved version?',
-          description: t('The current canon is checkpointed first, then all dependent maps and lore are rebuilt from that revision.'),
+          description: chosenName
+            ? t('“{name}” becomes the world again. The current version is kept as a checkpoint first, then every map and the lore are rebuilt from it.', { name: chosenName })
+            : t('The current canon is checkpointed first, then all dependent maps and lore are rebuilt from that revision.'),
           confirmLabel: 'Restore revision',
         })) return;
         if (state.activeWorldId !== worldId) return;
@@ -1790,7 +1796,10 @@
           if (!initialized || version !== commandVersion
               || state.activeWorldId !== worldId) return;
           if (!response.ok) throw new Error(result.error || t('restore failed'));
+          // A restore rebuilds the whole world, so it gets a build's reveal,
+          // opening on the world as it stands until the restored one forms.
           context.pollGenerationLogs?.(worldId, {
+            kind: 'restore', reveal: true,
             doneText: t('Saved version restored and rebuilt.'),
           });
         } catch (error) {

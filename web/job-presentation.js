@@ -43,18 +43,20 @@
   const DISC_MAP = ['Building the disc map', 'Disc map ready', 'Disc map failed', 'Disc map stopped'];
   /* Jobs that build a world. Queued, they have not begun simulating, so the
      title says they are waiting to build rather than naming a phase. */
-  const BUILDS = new Set(['generation', 'resimulate', 'world_recovery', 'version_update', 'resolution_upgrade']);
+  const BUILDS = new Set(['generation', 'resimulate', 'world_recovery', 'version_update', 'resolution_upgrade',
+    'restore']);
 
   /* Jobs whose window is the full-screen reveal: the world (or its disc,
      region or continent map) forming stage by stage, rather than a dialog
      with a log. Everything else (an atlas, a render, an export) keeps the
      compact window. */
   const REVEALS = new Set(['generation', 'resimulate', 'world_recovery', 'version_update',
-    'resolution_upgrade', 'erosion', 'climate', 'civilisation', 'region_map', 'continent_map']);
+    'resolution_upgrade', 'erosion', 'climate', 'civilisation', 'region_map', 'continent_map',
+    'restore']);
   /* Of those, the ones that end on a world opened on its map, where the
      reveal offers the three first things to do with it. */
   const NEXT_STEPS = new Set(['generation', 'resimulate', 'world_recovery', 'version_update',
-    'resolution_upgrade', 'erosion', 'climate', 'civilisation']);
+    'resolution_upgrade', 'erosion', 'climate', 'civilisation', 'restore']);
 
   /* The stages a world passes through as the reveal tells them. The first
      six are the ladder under the picture; the last three are said in the

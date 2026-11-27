@@ -58,6 +58,26 @@ class RestoreSpec:
     expected_revision: str | None = None
 
 
+def _revision_name(world_dir: str, revision_id: str) -> str:
+    """A revision by the name its row shows ("Terrain sculpt"), not its id.
+
+    "Restored r0001" sent the author to work out which version r0001 was.
+    A name saved as a plain message stays translatable; one with values of
+    its own is said as it was saved.
+    """
+    rows = (load_manifest(world_dir) or {}).get("revisions") or []
+    row = next((item for item in rows if isinstance(item, Mapping)
+                and item.get("id") == revision_id), None)
+    if not row:
+        return revision_id
+    said = (row.get("i18n") or {}).get("label") if isinstance(row.get("i18n"), Mapping) else None
+    if isinstance(said, Mapping):
+        return Text(str(said["key"])) if said.get("key") and not said.get("values") \
+            else str(row.get("label") or revision_id)
+    # A plain saved name ("Initial generation") is its own message.
+    return Text(str(row["label"])) if row.get("label") else revision_id
+
+
 def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
     from .override import resimulate_with_overrides
 
@@ -75,10 +95,11 @@ def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
         handle.fail(exc)
         return
     _set_project_status(world_dir, "editing")
+    name = _revision_name(world_dir, revision_id)
     try:
         record_revision(
             world_dir, kind="pre_restore",
-            label=Text("Before restoring {revision}", revision=revision_id),
+            label=Text("Before restoring {revision}", revision=name),
             resolved_config=_saved_config(world_dir),
         )
         restored = restore_revision_files(world_dir, revision_id)
@@ -89,12 +110,12 @@ def run_restore(handle: JobHandle, spec: RestoreSpec) -> None:
             log_callback=handle.log, progress_callback=handle.progress,
             cancel_callback=handle.cancel)
         record_revision(
-            world_dir, kind="restore", label=Text("Restored {revision}", revision=revision_id),
+            world_dir, kind="restore", label=Text("Restored {revision}", revision=name),
             resolved_config=_saved_config(world_dir),
             extra={"restored_from": revision_id},
         )
         _set_project_status(world_dir, "completed")
-        handle.complete(Text("Restored {revision_id}", revision_id=revision_id), eta=None,
+        handle.complete(Text("Restored {revision_id}", revision_id=name), eta=None,
                         clear_atlas_phase=False)
     except GenerationCancelled as exc:
         # Revision files already changed; the archive may still describe the
