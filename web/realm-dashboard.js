@@ -107,8 +107,69 @@
     const realm = current;
     const data = sayAll(realm.data);
     const [label, parts] = VIEWS[view];
-    const pictures = parts.map(part => `<figure class="realm-dashboard-figure"><img alt="${escape(t('{chart} of {realm}', { chart: t(label), realm: realm.name }))}" src="${escape(fileUrl(realm, 'svg', part))}"></figure>`).join('');
+    const name = escape(t('{chart} of {realm}', { chart: t(label), realm: realm.name }));
+    const pictures = parts.map(part => `<figure class="realm-dashboard-figure" data-realm-dashboard-part="${part}" role="img" aria-label="${name}"><p class="cell-loading">${escape(t('Reading the realm…'))}</p></figure>`).join('');
     return pictures + details(view, data);
+  }
+
+  /* The dialog's own surface and inks as #rrggbb, so the server draws the
+     charts in the reader's theme instead of on a sheet of white paper. */
+  function themeColours() {
+    const doc = host.ownerDocument;
+    const hex = value => {
+      const [r, g, b] = (String(value).match(/[\d.]+/g) || []).map(Number);
+      return [r, g, b].every(Number.isFinite)
+        ? `#${[r, g, b].map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}` : '';
+    };
+    const probe = doc.createElement('span');
+    host.append(probe);
+    probe.style.color = 'var(--ink)';
+    const ink = hex(getComputedStyle(probe).color);
+    probe.style.color = 'var(--ink-2)';
+    const muted = hex(getComputedStyle(probe).color);
+    probe.remove();
+    const paper = hex(getComputedStyle(host).backgroundColor);
+    return paper && ink && muted ? { paper, ink, muted } : null;
+  }
+
+  /* A chart placed in the page rather than as a picture, so its text is
+     drawn in the app's own type. Its ids are made the part's own, since
+     two charts may name the same clip. Only the server's SVG arrives here;
+     anything that could run is still left out. */
+  function inline(figure, part, text) {
+    const prefixed = text.replace(/id="([^"]+)"/g, `id="rd-${part}-$1"`)
+      .replace(/url\(#([^)]+)\)/g, `url(#rd-${part}-$1)`)
+      .replace(/href="#([^"]+)"/g, `href="#rd-${part}-$1"`);
+    const svg = new DOMParser().parseFromString(prefixed, 'image/svg+xml').documentElement;
+    if (!svg || svg.nodeName !== 'svg') return false;
+    for (const node of svg.querySelectorAll('script, foreignObject')) node.remove();
+    for (const node of [svg, ...svg.querySelectorAll('*')]) {
+      for (const attribute of [...node.attributes]) {
+        if (/^on/i.test(attribute.name)) node.removeAttribute(attribute.name);
+      }
+    }
+    svg.removeAttribute('width');
+    svg.removeAttribute('height');
+    svg.setAttribute('aria-hidden', 'true');
+    figure.replaceChildren(figure.ownerDocument.importNode(svg, true));
+    return true;
+  }
+
+  async function draw(realm, mine) {
+    const colours = themeColours();
+    for (const figure of host.querySelectorAll('[data-realm-dashboard-part]')) {
+      const part = figure.dataset.realmDashboardPart;
+      const look = colours ? `&${new URLSearchParams(colours)}` : '';
+      try {
+        const response = await realm.fetch(fileUrl(realm, 'svg', part) + look);
+        const text = response.ok ? await response.text() : '';
+        if (mine !== version || !figure.isConnected) return;
+        if (text && inline(figure, part, text)) continue;
+      } catch {
+        if (mine !== version || !figure.isConnected) return;
+      }
+      figure.innerHTML = `<img alt="" src="${escape(fileUrl(realm, 'svg', part))}">`;
+    }
   }
 
   async function show(view) {
@@ -136,6 +197,7 @@
     }
     body.innerHTML = render(realm.view);
     status('');
+    draw(realm, ++version);
   }
 
   async function download(format) {

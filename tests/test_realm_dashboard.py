@@ -177,3 +177,25 @@ def test_routes_answer_json_and_files(world):
     assert md.status == 200 and md.body.startswith(b"# Ridgeland")
     bad = routes.get_realm_dashboard_file("dash", str(world), {"realm": ["C1"], "format": ["gif"]}, {})
     assert bad.status == 400
+
+
+def test_a_part_drawn_in_the_readers_theme_for_the_dialog(world):
+    # The dialog used to show cream paper sheets in a generic face inside a
+    # dark (or parchment) dialog; it now asks for each part in its own
+    # surface and inks, set in the app's interface face.
+    from studio_routes import realm_dashboard as routes
+    value = realm_dashboard.dashboard(str(world), "C1")
+    paper = realm_dashboard.draw(value, "svg", part="grain").decode()
+    assert realm_dashboard.PAPER in paper and "Archivo" not in paper
+    look = realm_dashboard.screen_look("#171c26", "#e9ecf1", "#b6bdc9")
+    assert look["lift"] > 0 and realm_dashboard.screen_look("#efe6d2", "#2b2418", "#5f5849")["lift"] == 0
+    themed = realm_dashboard.draw(value, "svg", part="grain", look=look).decode()
+    assert "'Archivo'" in themed and realm_dashboard.PAPER not in themed
+    assert realm_dashboard.INK not in themed and "#e9ecf1" in themed
+    answer = routes.get_realm_dashboard_file("dash", str(world), {
+        "realm": ["C1"], "format": ["svg"], "part": ["ages"],
+        "paper": ["#171c26"], "ink": ["#e9ecf1"], "muted": ["#b6bdc9"]}, {})
+    assert answer.status == 200 and b"'Archivo'" in answer.body
+    bad = routes.get_realm_dashboard_file("dash", str(world), {
+        "realm": ["C1"], "format": ["svg"], "part": ["ages"], "paper": ["red"], "ink": ["#fff"], "muted": [""]}, {})
+    assert bad.status == 400

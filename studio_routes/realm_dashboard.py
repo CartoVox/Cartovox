@@ -3,7 +3,9 @@
 ``GET /api/worlds/<id>/realm-dashboard?realm=C3`` answers its figures as
 JSON for the panel; ``/realm-dashboard/file`` draws it, or one part of it
 (``part``), as SVG, PNG or PDF, or writes it as Markdown, in the reader's
-language (``lang``). Nothing is written.
+language (``lang``). A part asked for with ``paper``, ``ink`` and ``muted``
+(``#rrggbb``) is drawn in the reader's theme, for the dialog; the downloads
+keep the paper look. Nothing is written.
 """
 from __future__ import annotations
 
@@ -53,11 +55,15 @@ def get_realm_dashboard_file(_world_id: str, world_dir: str, query: Query,
             raise ValueError(Text("The realm dashboard downloads as SVG, PNG, PDF or Markdown."))
         lang = language(query_value(query, "lang", "en"))
         part = (query_value(query, "part", "") or "").strip() or None
+        look = None
+        if part and query_value(query, "paper", ""):
+            look = realm_dashboard.screen_look(query_value(query, "paper", ""), query_value(query, "ink", ""),
+                                               query_value(query, "muted", ""))
         value = realm_dashboard.dashboard(world_dir, realm)
         if fmt == "md":
             body = realm_dashboard.markdown(value, lang).encode("utf-8")
         else:
-            body = realm_dashboard.draw(value, fmt, part=part, lang=lang)
+            body = realm_dashboard.draw(value, fmt, part=part, lang=lang, look=look)
         return BinaryResponse(body, realm_dashboard.FORMATS[fmt], cache_control="no-store")
     except (OSError, KeyError, ValueError) as exc:
         return _error(exc)

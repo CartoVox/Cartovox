@@ -136,6 +136,8 @@ _PALETTE_DIALECTS = ("#c0563c", "#3f74b8", "#5a9a4a", "#c89a3c", "#8a5cc0", "#2f
 PAPER = "#fbf8f1"
 INK = "#2a2620"
 FADED = "#6b6256"
+#: The chart furniture (spines, zero lines) in the paper look.
+RULE = "#9a9286"
 
 
 # ---------------------------------------------------------------------------
@@ -947,7 +949,7 @@ def _style(axes) -> None:
     axes.set_facecolor(PAPER)
     for name, spine in axes.spines.items():
         spine.set_visible(name in ("left", "bottom"))
-        spine.set_color("#9a9286")
+        spine.set_color(RULE)
         spine.set_linewidth(0.6)
     axes.tick_params(colors=INK, labelsize=6.5, length=2)
 
@@ -1019,7 +1021,7 @@ def draw_ages(figure, box, value, lang):
     axes.set_yticks(y)
     axes.set_yticklabels([row["label"] for row in bands], fontsize=5.6)
     axes.xaxis.set_major_formatter(_percent_formatter(lang))
-    axes.axvline(0, color="#9a9286", linewidth=0.5)
+    axes.axvline(0, color=RULE, linewidth=0.5)
     axes.text(0.02, 0.98, _plain(say(Text("Men"), lang)), transform=axes.transAxes, fontsize=6.5, color="#3f74b8",
               va="top")
     axes.text(0.98, 0.98, _plain(say(Text("Women"), lang)), transform=axes.transAxes, fontsize=6.5, color="#c0563c",
@@ -1080,7 +1082,7 @@ def draw_grain(figure, box, value, lang):
         colours.append("#3d7a3a" if campaign["left"] >= 0 else "#b8322a")
     y = np.arange(len(numbers))[::-1]
     axes.barh(y, numbers, color=colours, height=0.7)
-    axes.axvline(0, color="#9a9286", linewidth=0.5)
+    axes.axvline(0, color=RULE, linewidth=0.5)
     axes.set_yticks(y)
     axes.set_yticklabels([_plain(_wrap(say(label, lang), 28)) for label in labels], fontsize=6)
     from matplotlib.ticker import FuncFormatter
@@ -1117,7 +1119,7 @@ def draw_trade(figure, box, value, lang):
         y = np.arange(len(rows))[::-1]
         axes.barh(y, [row["export_value"] for row in rows], color="#3d7a3a", height=0.7)
         axes.barh(y, [-row["import_value"] for row in rows], color="#b8322a", height=0.7)
-        axes.axvline(0, color="#9a9286", linewidth=0.6)
+        axes.axvline(0, color=RULE, linewidth=0.6)
         axes.set_yticks(y)
         axes.set_yticklabels([_plain(say(row["label"], lang)) for row in rows], fontsize=6.2)
         reach = max(max(row["export_value"], row["import_value"]) for row in rows) * 1.15 or 1.0
@@ -1291,16 +1293,129 @@ def _pages(value, lang) -> List[Any]:
     return pages
 
 
-def draw(value: Mapping[str, Any], fmt: str = "svg", *, part: Optional[str] = None, lang: str = "en") -> bytes:
-    """The dashboard (or one ``part`` of it) as SVG, PNG or PDF."""
+# ---------------------------------------------------------------------------
+# The screen look: the dashboard drawn in the reader's theme
+# ---------------------------------------------------------------------------
+
+#: The app's interface face, then the face every chart here was laid out in
+#: for any character it lacks. An SVG keeps its text as text, so once the
+#: dialog places it in the page the page's own Archivo draws it.
+SCREEN_FONT = ["Archivo", "DejaVu Sans"]
+ARCHIVO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                       "web", "vendor", "fonts", "Archivo-Variable.ttf")
+_FONT_READY = threading.Lock()
+_font_registered = False
+
+
+def screen_look(paper: str, ink: str, muted: str) -> Dict[str, Any]:
+    """The reader's theme for one drawing: its surface, its ink and its
+    secondary ink, each a ``#rrggbb`` colour the dialog read from the page.
+    A dark surface lifts the paper palette's series colours toward the ink,
+    which the paper look's deep reds and blues need to read on it."""
+    from matplotlib.colors import to_rgb
+    colours = {}
+    for name, colour in (("paper", paper), ("ink", ink), ("muted", muted)):
+        text = str(colour or "").strip()
+        if len(text) != 7 or not text.startswith("#"):
+            raise ValueError(Text("The realm dashboard's colours must be written as #rrggbb."))
+        try:
+            colours[name] = to_rgb(text)
+        except ValueError:
+            raise ValueError(Text("The realm dashboard's colours must be written as #rrggbb.")) from None
+    luminance = sum(weight * channel for weight, channel in zip((0.2126, 0.7152, 0.0722), colours["paper"]))
+    colours["lift"] = 0.32 if luminance < 0.4 else 0.0
+    return colours
+
+
+def _register_font() -> None:
+    global _font_registered
+    with _FONT_READY:
+        if not _font_registered and os.path.exists(ARCHIVO):
+            from matplotlib import font_manager
+            font_manager.fontManager.addfont(ARCHIVO)
+        _font_registered = True
+
+
+def _restyle(figure, look: Mapping[str, Any]) -> None:
+    """Redraw a paper-look figure in the reader's theme: paper becomes the
+    dialog's own surface, the paper ink and grey its inks, the furniture a
+    rule of the ink, and on a dark surface every other colour is lifted."""
+    import numpy as np
+    from matplotlib.collections import Collection
+    from matplotlib.colors import to_hex, to_rgba
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+    from matplotlib.text import Text as Label
+
+    # Tick labels exist only once the figure has been laid out.
+    figure.canvas.draw()
+    paper, ink, muted, lift = look["paper"], look["ink"], look["muted"], look["lift"]
+    rule = tuple(0.45 * i + 0.55 * p for i, p in zip(ink, paper))
+    named = {PAPER: paper, INK: ink, FADED: muted, RULE: rule}
+
+    def colour(value):
+        if isinstance(value, str) and value.lower() == "none":
+            return value
+        rgba = to_rgba(value)
+        if rgba[3] == 0:
+            return rgba
+        known = named.get(to_hex(rgba, keep_alpha=False))
+        if known is not None:
+            return (*known, rgba[3])
+        return (*(c + (i - c) * lift for c, i in zip(rgba[:3], ink)), rgba[3])
+
+    def colours(values):
+        values = np.atleast_2d(values)
+        return [colour(tuple(row)) for row in values] if values.size else values
+
+    for surface in [figure.patch] + [axes.patch for axes in figure.axes]:
+        surface.set_facecolor("none")
+    for artist in figure.findobj():
+        if artist is figure.patch or any(artist is axes.patch for axes in figure.axes):
+            continue
+        if isinstance(artist, Label):
+            artist.set_color(colour(artist.get_color()))
+            artist.set_fontfamily(SCREEN_FONT)
+            box = artist.get_bbox_patch()
+            if box is not None:
+                face = box.get_facecolor()
+                if to_hex(face, keep_alpha=False) in named:
+                    box.set_facecolor(colour(face))
+                else:
+                    # A badge (Estimate): a wash of its own ink on the
+                    # surface, as the app's own badges are drawn.
+                    word = to_rgba(artist.get_color())
+                    box.set_facecolor((*(0.85 * p + 0.15 * w for p, w in zip(paper, word[:3])), face[3]))
+                box.set_edgecolor(colour(box.get_edgecolor()))
+        elif isinstance(artist, Line2D):
+            artist.set_color(colour(artist.get_color()))
+            artist.set_markeredgecolor(colour(artist.get_markeredgecolor()))
+            artist.set_markerfacecolor(colour(artist.get_markerfacecolor()))
+        elif isinstance(artist, Patch):
+            artist.set_facecolor(colour(artist.get_facecolor()))
+            artist.set_edgecolor(colour(artist.get_edgecolor()))
+        elif isinstance(artist, Collection):
+            artist.set_facecolor(colours(artist.get_facecolor()))
+            artist.set_edgecolor(colours(artist.get_edgecolor()))
+
+
+def draw(value: Mapping[str, Any], fmt: str = "svg", *, part: Optional[str] = None, lang: str = "en",
+         look: Optional[Mapping[str, Any]] = None) -> bytes:
+    """The dashboard (or one ``part`` of it) as SVG, PNG or PDF. ``look``
+    (:func:`screen_look`) draws one part in the reader's theme for the
+    dialog; the downloads keep the paper look."""
     from .climograph import figure_bytes
     if fmt not in ("svg", "png", "pdf"):
         raise ValueError(Text("The realm dashboard downloads as SVG, PNG, PDF or Markdown."))
     if part:
         if part not in DRAWERS:
             raise ValueError(Text("Unknown part of the realm dashboard."))
+        if look is not None:
+            _register_font()
         figure = _figure(*PART_SIZES[part])
         DRAWERS[part](figure, (0.0, 0.0, 1.0, 1.0), value, lang)
+        if look is not None:
+            _restyle(figure, look)
         return figure_bytes(figure, fmt, 160.0)
     if fmt != "pdf":
         # SVG and PNG: both pages' parts on one tall sheet.

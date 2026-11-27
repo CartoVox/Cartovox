@@ -23911,6 +23911,7 @@
     "The realm can still be magical by its own telling; the ground simply does not supply a reason.": "El reino puede seguir siendo mágico por su propio relato; el terreno simplemente no da un motivo.",
     "The realm dashboard could not be made.": "No se pudo crear el panel del reino.",
     "The realm dashboard downloads as SVG, PNG, PDF or Markdown.": "El panel del reino se descarga como SVG, PNG, PDF o Markdown.",
+    "The realm dashboard's colours must be written as #rrggbb.": "Los colores del panel del reino deben escribirse como #rrggbb.",
     "The realm map could not be read.": "No se pudo leer el mapa de reinos.",
     "The realm map is incomplete.": "El mapa de reinos está incompleto.",
     "The realm roster changed in another window since this one read it.": "La lista de reinos cambió en otra ventana desde que esta la leyó.",
