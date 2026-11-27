@@ -1186,7 +1186,9 @@ body.manuscript-focus #app #manuscript-main.side-open .manuscript-body { grid-te
 
 @media (min-width: 761px) and (max-width: 1400px) {
 @layer workspaces {
-  #app #manuscript-layout:not(.has-collapsed-sidebar) { grid-template-columns: 224px minmax(0, 1fr); }
+  /* The chapter rail grows with the text size, so its book menu ("Aucun
+     livre pour l’instant") shows whole at the largest text. */
+  #app #manuscript-layout:not(.has-collapsed-sidebar) { grid-template-columns: calc(224px * var(--text-scale, 1)) minmax(0, 1fr); }
 }
 }
 

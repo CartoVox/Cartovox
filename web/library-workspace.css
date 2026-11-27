@@ -337,18 +337,17 @@
     min-height: 0;
   }
 }
-/* One row at every width. Narrow windows scroll within this bar; keyboard
-   focus brings each complete, labelled action into view. */
+/* One row where it fits; where it does not, the actions wrap rather than
+   scroll: a sideways strip cut the last one mid-word with no sign that it
+   scrolled ("Dessins et bro" in French at 1024 px with the largest text). */
 #app .library-actions {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
   max-width: 100%;
-  overflow-x: auto;
   padding: var(--space-1);
-  scroll-padding-inline: var(--space-1);
 }
 #app .library-actions .btn {
   display: flex;
