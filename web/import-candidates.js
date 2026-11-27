@@ -556,7 +556,13 @@
         const little = current.plan?.variety === 'none';
         const findButton = node('btn-import-choices-find');
         if (findButton) {
-          findButton.disabled = busy || little || !confirmed();
+          const blocked = busy || little || !confirmed();
+          // Busy outranks the stock "confirm the coastline" reason: while the
+          // cards are being drawn the coastline is already confirmed.
+          const reason = !blocked ? '' : busy ? 'Wait for this search to finish, or stop it.' : '';
+          const states = globalThis.AtlasInteractionState;
+          if (states?.setDisabled) states.setDisabled(findButton, blocked, reason && t(reason));
+          else findButton.disabled = blocked;
           findButton.hidden = little;
         }
         const label = node('import-choices-find-label');

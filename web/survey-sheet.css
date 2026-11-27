@@ -3001,6 +3001,11 @@ body.cmdk-open .ui-tip { display: none; }
 }
 #app .import-source-name { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; color: var(--ink-2); }
 #app .import-source-actions .btn { flex: 0 0 auto; }
+/* The import side column is a reading, not a composer bar: its fields,
+   switches and readings share one left edge instead of three. */
+#app .import-workshop .import-controls :is(.composer-field, .switch) { padding-inline: 0; }
+#app .import-workshop .cell-reading > span { flex: 0 0 auto; max-width: 55%; }
+#app .import-workshop .workshop-boundary { border: 1px solid var(--line); }
 #app .import-workshop-head { flex-wrap: wrap; gap: 6px 14px; }
 #app .import-workshop-title { flex: 0 1 auto; min-width: 0; }
 #app .import-workshop-title h5 { margin: 0; }

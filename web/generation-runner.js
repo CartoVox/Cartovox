@@ -822,8 +822,12 @@
         // belongs to the build Create starts, and held the last world's name.
         const chosenName = typeof options.worldName === 'string'
           ? options.worldName.split(/\s+/).filter(Boolean).join(' ').slice(0, 120) : null;
-        if (imported?.drawn && nameField) {
-          imported.world_name = chosenName ?? typedName;
+        // An imported map's Build step carries the same field, so a name
+        // typed there (or left blank on purpose) is the answer; the dialog
+        // is for a build started where that field is out of sight.
+        const fieldInSight = Boolean(nameField && nameField.offsetParent);
+        if ((imported?.drawn || fieldInSight) && nameField) {
+          if (imported) imported.world_name = chosenName ?? typedName;
         } else if (imported && context.requestTextInput) {
           namingPending = true;
           let answer;

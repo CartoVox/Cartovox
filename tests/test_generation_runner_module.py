@@ -1014,6 +1014,28 @@ def test_a_world_takes_the_name_typed_on_the_build_step(typed, expected, drawn):
     assert result['requests'][0].get('name') == expected
 
 
+@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
+def test_an_imported_map_takes_the_name_on_the_build_step_without_asking_again():
+    """The import's Build step shows "Name this world"; a dialog repeated it."""
+    result = _run("""
+      const requests=[];
+      nodes['create-world-name']=node('create-world-name');
+      nodes['create-world-name'].value='The Glass Sea';
+      nodes['create-world-name'].offsetParent={};
+      const state={isGenerating:false,terrainImportUpload:{name:'coast.png',interpretation:{confirmed:true}}};
+      const controller=generationRunner.create({document,state,elements,
+        setInterval,clearInterval,seedValue:Number,
+        requestTextInput:()=>{throw new Error('the Build field already supplies the name');},
+        fetch:async(url,options)=>{requests.push(JSON.parse(options.body));
+          return {ok:true,json:async()=>({world_id:'named-world'})};}});
+      controller.init();
+      controller.start(17,'balanced').then(()=>{
+        controller.dispose();process.stdout.write(JSON.stringify({requests}));});
+    """)
+    assert len(result['requests']) == 1
+    assert result['requests'][0].get('name') == 'The Glass Sea'
+
+
 # --- the build reveal (1.0 polish 2C) ------------------------------------
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")

@@ -1821,7 +1821,8 @@
             </ul>
             <label class="switch import-guide-follow ${cover ? '' : 'hidden'}">
               <input type="checkbox" data-import-guide-follow ${guides.follow_biomes !== false ? 'checked' : ''}>
-              <span>${escapeHtml(cover === 'koppen' ? t('Follow the Köppen map') : t('Follow the biome map'))} <small data-i18n="On, its cover becomes the biomes, the kind chosen by the simulated climate. Off, it only leans rainfall and warmth.">On, its cover becomes the biomes, the kind chosen by the simulated climate. Off, it only leans rainfall and warmth.</small></span>
+              <span class="switch-track"><span class="switch-thumb"></span></span>
+              <span class="switch-text"><strong>${escapeHtml(cover === 'koppen' ? t('Follow the Köppen map') : t('Follow the biome map'))}</strong> <small data-i18n="On, its cover becomes the biomes, the kind chosen by the simulated climate. Off, it only leans rainfall and warmth.">On, its cover becomes the biomes, the kind chosen by the simulated climate. Off, it only leans rainfall and warmth.</small></span>
             </label>
             ${report?.summary ? `<p class="import-guide-summary" data-keep-note>${escapeHtml(report.summary)}</p>` : ''}
           </fieldset>`;
@@ -2254,6 +2255,7 @@
           <h5 data-i18n="Correct the reading">Correct the reading</h5>
           <label class="switch"><input type="checkbox" data-import-op="invert"
             ${cleanup.invert ? 'checked' : ''}>
+            <span class="switch-track"><span class="switch-thumb"></span></span>
             <span class="switch-text"><strong data-i18n="Invert">Invert</strong></span></label>
           ${data.source?.vector
             /* A GeoJSON or shapefile has no stray marks: the cleanup took a
@@ -2262,6 +2264,7 @@
             ? `<p class="side-note" data-keep-note data-import-vector-kept data-i18n="Every polygon in the file is kept as drawn, however thin or small.">Every polygon in the file is kept as drawn, however thin or small.</p>`
             : `<label class="switch"><input type="checkbox" data-import-op="despeckle"
             ${cleanup.despeckle ? 'checked' : ''}>
+            <span class="switch-track"><span class="switch-thumb"></span></span>
             <span class="switch-text"><strong data-i18n="Remove small artifacts">Remove small artifacts</strong></span></label>
             ${cleanup.despeckle ? `<label class="composer-field import-speck-size"><span data-i18n="Clear islands and lakes smaller than">Clear islands and lakes smaller than</span>
               <select data-import-speck-size>${SPECK_SIZES.map(row =>
