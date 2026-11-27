@@ -1079,6 +1079,7 @@
         if (regionView) abandonRegionView = abandon;
         const token = pollVersion;
         state.isGenerating = true;
+        if (doc.body?.dataset) doc.body.dataset.buildActive = '1';
         state.activeJobId = worldId;
         state.generationJobKind = options.kind || 'generation';
         context.resetDockDismissal?.();
@@ -1112,6 +1113,7 @@
           if (activeTimers === timers) {
             activeTimers = { tick: null, poll: null };
             translateProgress = null;
+            if (doc.body?.dataset) delete doc.body.dataset.buildActive;
           }
         };
 

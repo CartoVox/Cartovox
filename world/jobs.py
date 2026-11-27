@@ -25,6 +25,7 @@ import errno
 import json
 import os
 import re
+import sys
 import threading
 import time
 import traceback
@@ -340,51 +341,53 @@ class Checkpoint:
         self.world_dir = world_dir
         self._last_write = 0.0
         self._last_stage = None
+        self._write_lock = threading.Lock()
 
     def write(self, job: Mapping[str, Any], *, force: bool = False) -> None:
         if not self.world_dir or not os.path.isdir(self.world_dir):
             return
-        now = time.time()
-        stage = job.get("current_step")
-        if (not force and stage == self._last_stage
-                and now - self._last_write < CHECKPOINT_WRITE_INTERVAL_SECONDS):
-            return
-        self._last_write = now
-        self._last_stage = stage
-        state = (output_state(self.world_dir)
-                 if job.get("status") != "running" else None)
-        payload = {
-            "schema_version": JOB_SCHEMA_VERSION,
-            "kind": self.kind,
-            "world_id": self.world_id,
-            "status": job.get("status"),
-            "stage": stage,
-            "progress": job.get("progress"),
-            "started_at": job.get("started_at"),
-            "updated_at": now,
-            "atlas": {
-                "phase": bool(job.get("atlas_phase")),
-                "completed": job.get("atlas_completed"),
-                "total": job.get("atlas_total"),
-                "active_plate": job.get("atlas_active_plate"),
-            },
-            "cancellable": bool(job.get("cancellable")),
-            "failure": job.get("failure"),
-            # The error itself, so a failed run can still say what went wrong
-            # after CartoVox restarts and the in-memory job is gone.
-            "error": (_bounded_error(job.get("error")) if job.get("status") == "failed"
-                      and job.get("error") else None),
-            "output_state": state,
-            "resume": _resume_action(
-                self.kind, self.world_id, state or {}),
-        }
-        try:
-            # Beside the English, the messages it was written in, so a run
-            # explained after a restart is said in the reader's language.
-            atomic_write_json(checkpoint_path(self.world_dir), sidecars(payload))
-        except OSError:
-            # A checkpoint is explanatory metadata; never let it fail a run.
-            pass
+        with self._write_lock:
+            now = time.time()
+            stage = job.get("current_step")
+            if (not force and stage == self._last_stage
+                    and now - self._last_write < CHECKPOINT_WRITE_INTERVAL_SECONDS):
+                return
+            self._last_write = now
+            self._last_stage = stage
+            state = (output_state(self.world_dir)
+                     if job.get("status") != "running" else None)
+            payload = {
+                "schema_version": JOB_SCHEMA_VERSION,
+                "kind": self.kind,
+                "world_id": self.world_id,
+                "status": job.get("status"),
+                "stage": stage,
+                "progress": job.get("progress"),
+                "started_at": job.get("started_at"),
+                "updated_at": now,
+                "atlas": {
+                    "phase": bool(job.get("atlas_phase")),
+                    "completed": job.get("atlas_completed"),
+                    "total": job.get("atlas_total"),
+                    "active_plate": job.get("atlas_active_plate"),
+                },
+                "cancellable": bool(job.get("cancellable")),
+                "failure": job.get("failure"),
+                # The error itself, so a failed run can still say what went wrong
+                # after CartoVox restarts and the in-memory job is gone.
+                "error": (_bounded_error(job.get("error")) if job.get("status") == "failed"
+                          and job.get("error") else None),
+                "output_state": state,
+                "resume": _resume_action(
+                    self.kind, self.world_id, state or {}),
+            }
+            try:
+                # Beside the English, the messages it was written in, so a run
+                # explained after a restart is said in the reader's language.
+                atomic_write_json(checkpoint_path(self.world_dir), sidecars(payload))
+            except OSError:
+                # A checkpoint is explanatory metadata; never let it fail a run.
+                pass
 
 
 def _bounded_error(error: Any) -> str:
@@ -481,28 +484,85 @@ def memory_budget(estimate_bytes: int | None) -> dict[str, Any]:
 
 
 _MACHINE_MEMORY_CACHE: tuple[float, tuple[int, int]] = (0.0, (0, 0))
+_MACHINE_MEMORY_LOCK = threading.Lock()
+_MACHINE_MEMORY_REFRESHING = False
 _MACHINE_MEMORY_TTL_SECONDS = 2.0
+
+
+def _read_machine_memory() -> tuple[int, int]:
+    from .plate_memory import machine_memory
+    try:
+        return tuple(int(v) for v in machine_memory())  # type: ignore[return-value]
+    except Exception:  # platform readers are best-effort by design
+        return (0, 0)
+
+
+def _refresh_machine_memory_bg() -> None:
+    global _MACHINE_MEMORY_CACHE, _MACHINE_MEMORY_REFRESHING
+    try:
+        reading = _read_machine_memory()
+        with _MACHINE_MEMORY_LOCK:
+            _MACHINE_MEMORY_CACHE = (time.time(), reading)
+    finally:
+        with _MACHINE_MEMORY_LOCK:
+            _MACHINE_MEMORY_REFRESHING = False
 
 
 def _machine_memory_cached() -> tuple[int, int]:
     """``(available, total)`` bytes, re-read at most every couple of seconds.
 
-    Reading free memory on macOS runs ``vm_stat``; the status route is polled
-    about once a second by every open dashboard, so the reading is shared.
+    Reading free memory on macOS runs ``vm_stat``; once a first reading exists,
+    refreshes run on a background thread so status polls and progress callbacks
+    never stall waiting on a subprocess.
     """
-    global _MACHINE_MEMORY_CACHE
+    global _MACHINE_MEMORY_CACHE, _MACHINE_MEMORY_REFRESHING
     now = time.time()
-    stamp, reading = _MACHINE_MEMORY_CACHE
-    if now - stamp < _MACHINE_MEMORY_TTL_SECONDS:
-        return reading
-    from .plate_memory import machine_memory
-
-    try:
-        reading = tuple(int(v) for v in machine_memory())  # type: ignore[assignment]
-    except Exception:  # platform readers are best-effort by design
-        reading = (0, 0)
-    _MACHINE_MEMORY_CACHE = (now, reading)
+    with _MACHINE_MEMORY_LOCK:
+        stamp, reading = _MACHINE_MEMORY_CACHE
+        if now - stamp < _MACHINE_MEMORY_TTL_SECONDS:
+            return reading
+        if reading != (0, 0):
+            if not _MACHINE_MEMORY_REFRESHING:
+                _MACHINE_MEMORY_REFRESHING = True
+                threading.Thread(target=_refresh_machine_memory_bg,
+                                 name="cartovox-machine-memory", daemon=True).start()
+            return reading
+    reading = _read_machine_memory()
+    with _MACHINE_MEMORY_LOCK:
+        _MACHINE_MEMORY_CACHE = (time.time(), reading)
     return reading
+
+
+_SWITCH_LOCK = threading.Lock()
+_ACTIVE_JOBS = 0
+_SAVED_SWITCH_INTERVAL: float | None = None
+_ACTIVE_JOB_SWITCH_INTERVAL = 0.001
+
+
+def _enter_background_job() -> None:
+    """Shorten the GIL switch interval while a heavy job runs beside the HTTP
+    server so /api/* requests never sit behind long pure-Python stretches."""
+    global _ACTIVE_JOBS, _SAVED_SWITCH_INTERVAL
+    with _SWITCH_LOCK:
+        if _ACTIVE_JOBS == 0:
+            _SAVED_SWITCH_INTERVAL = sys.getswitchinterval()
+            try:
+                sys.setswitchinterval(_ACTIVE_JOB_SWITCH_INTERVAL)
+            except (ValueError, RuntimeError):
+                pass
+        _ACTIVE_JOBS += 1
+
+
+def _leave_background_job() -> None:
+    global _ACTIVE_JOBS, _SAVED_SWITCH_INTERVAL
+    with _SWITCH_LOCK:
+        _ACTIVE_JOBS = max(0, _ACTIVE_JOBS - 1)
+        if _ACTIVE_JOBS == 0 and _SAVED_SWITCH_INTERVAL is not None:
+            try:
+                sys.setswitchinterval(_SAVED_SWITCH_INTERVAL)
+            except (ValueError, RuntimeError):
+                pass
+            _SAVED_SWITCH_INTERVAL = None
 
 
 def worker_health(job: Mapping[str, Any]) -> dict[str, Any]:
@@ -712,6 +772,8 @@ class JobHandle:
     def complete(self, current_step: str, *, outputs: Mapping[str, Any] | None = None,
                  progress: float = 100, eta: int | None = 0,
                  clear_atlas_phase: bool = True) -> None:
+        cp_snapshot: dict[str, Any] | None = None
+        state = output_state(self.checkpoint.world_dir)
         with self.lock:
             job = self.job()
             if job is None:
@@ -724,15 +786,19 @@ class JobHandle:
                 job["atlas_phase"] = False
             job["current_step"] = current_step
             job["outputs"] = dict(outputs or {})
-            job["outputs"]["state"] = output_state(self.checkpoint.world_dir)
+            job["outputs"]["state"] = state
             # Status last: a poller reading without the lock must never see a
             # terminal status before its outputs exist.
             job["status"] = "completed"
-            self.checkpoint.write(job, force=True)
+            cp_snapshot = dict(job)
+        if cp_snapshot is not None:
+            self.checkpoint.write(cp_snapshot, force=True)
         self.registry.release(self.world_id)
 
     def cancelled(self, error: BaseException, current_step: str,
                   log_line: str, *, eta: int | None = None) -> None:
+        cp_snapshot: dict[str, Any] | None = None
+        state = output_state(self.checkpoint.world_dir)
         with self.lock:
             job = self.job()
             if job is None:
@@ -745,9 +811,11 @@ class JobHandle:
             job["logs"].append(log_line)
             job["failure"] = classify_failure(error, kind=job.get("kind", ""))
             job["outputs"] = dict(job.get("outputs") or {})
-            job["outputs"]["state"] = output_state(self.checkpoint.world_dir)
+            job["outputs"]["state"] = state
             job["status"] = "cancelled"
-            self.checkpoint.write(job, force=True)
+            cp_snapshot = dict(job)
+        if cp_snapshot is not None:
+            self.checkpoint.write(cp_snapshot, force=True)
         self.registry.release(self.world_id)
 
     def fail(self, error: BaseException, current_step: str | None = None, *,
@@ -755,6 +823,8 @@ class JobHandle:
              clear_atlas_phase: bool = False, world_unchanged: bool = False) -> None:
         """``world_unchanged``: the rebuild failed after it began writing, and
         its world's files were put back as they were (world/publication.py)."""
+        cp_snapshot: dict[str, Any] | None = None
+        state = output_state(self.checkpoint.world_dir)
         with self.lock:
             job = self.job()
             if job is None:
@@ -772,9 +842,11 @@ class JobHandle:
             if clear_atlas_phase:
                 job["atlas_phase"] = False
             job["outputs"] = dict(job.get("outputs") or {})
-            job["outputs"]["state"] = output_state(self.checkpoint.world_dir)
+            job["outputs"]["state"] = state
             job["status"] = "failed"
-            self.checkpoint.write(job, force=True)
+            cp_snapshot = dict(job)
+        if cp_snapshot is not None:
+            self.checkpoint.write(cp_snapshot, force=True)
         self.registry.release(self.world_id)
 
 
@@ -1122,11 +1194,13 @@ class JobRegistry:
             snapshot["log_total"] = len(logs)
             snapshot["logs"] = logs[since:] if since <= len(logs) else logs
             snapshot["log_from"] = since if since <= len(logs) else 0
-            if (snapshot.get("status") == "running"
-                    and snapshot.get("started_at")):
+            running_with_start = (snapshot.get("status") == "running"
+                                  and bool(snapshot.get("started_at")))
+            if running_with_start:
                 snapshot["elapsed"] = round(
                     time.time() - snapshot["started_at"], 1)
-                snapshot["worker"] = worker_health(snapshot)
+        if running_with_start:
+            snapshot["worker"] = worker_health(snapshot)
         return sidecars(self.with_queue(snapshot))
 
     def _refresh_estimate(self, world_id: str, job: dict[str, Any]) -> None:
@@ -1234,8 +1308,9 @@ class JobRegistry:
                     job["eta"] = round(max(0.0, total - elapsed))
                 else:
                     job["eta"] = None
-                if checkpoint is not None:
-                    checkpoint.write(job)
+                cp_snapshot = dict(job) if checkpoint is not None else None
+            if checkpoint is not None and cp_snapshot is not None:
+                checkpoint.write(cp_snapshot)
             # A machine out of memory gets back what the build holds freed,
             # at a report, between steps (world/allocator.relieve).
             from .allocator import relieve
@@ -1377,6 +1452,7 @@ class JobRegistry:
 
         @allocation_scope()
         def run() -> None:
+            _enter_background_job()
             try:
                 if spec.memory_class == HIGH_MEMORY:
                     _release_read_caches()
@@ -1395,6 +1471,7 @@ class JobRegistry:
                 # percentage for as long as the app stayed open.
                 handle.fail(error, Text("Failed: {error}", error=str(error or type(error).__name__)))
             finally:
+                _leave_background_job()
                 self.release(spec.world_id)
 
         threading.Thread(target=run, name=f"cartovox-generation-{spec.world_id}",

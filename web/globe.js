@@ -1649,8 +1649,11 @@ class PlanetGlobe {
     requestAnimationFrame(() => this.animate());
     /* A hidden globe is not a cheap globe: this spins a sphere and redraws a
        WebGL scene sixty times a second whether or not anyone can see it.
-       When the planet is put away, stop. */
-    if (!this.canvas?.offsetParent || document.hidden) {
+       When the planet is put away, or covered by the fullscreen build modal,
+       stop rendering. */
+    const genModal = document.getElementById('generation-modal');
+    if (!this.canvas?.offsetParent || document.hidden
+        || (genModal && !genModal.classList.contains('hidden'))) {
       this._drawnKey = '';
       return;
     }
@@ -1660,7 +1663,10 @@ class PlanetGlobe {
     // Only turning by itself (the spin, or turning to the open map's place):
     // drawn at most SPIN_FPS times a second, so the map beside it keeps the
     // rest of the frame. A drag, a fling and a zoom are drawn every frame.
+    // While a world build or rebuild runs, pause passive spin once the first
+    // frame is drawn so WebGL never stalls UI switches or settings dialogs.
     const handled = this.isDragging || this.fling || this.zoomTarget != null;
+    if (!handled && document.body?.dataset?.buildActive === '1' && this._drawnKey) return;
     const step = Math.min(100, now - (this._turnedAt ?? now - 100));
     const fps = this.options.fps || SPIN_FPS;
     if (!handled && (this.isRotating || this.placeTarget || this.parallax) && step < 1000 / fps - 2) return;

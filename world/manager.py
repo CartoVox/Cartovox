@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 import time
 from collections.abc import Mapping
 from typing import Any, Dict, List, Optional
@@ -133,10 +134,31 @@ def saved_world_seed(world_dir: str) -> int | None:
         return None
 
 
-def _summary_facts(world_dir: str, shared: bool = False) -> Dict[str, Any]:
+_SUMMARY_FACTS_LOCK = threading.Lock()
+_SUMMARY_FACTS_CACHE: Dict[str, tuple[tuple[int, int], Dict[str, Any]]] = {}
+
+
+def _summary_stat(world_dir: str) -> Optional[tuple[int, int]]:
+    try:
+        st = os.stat(os.path.join(world_dir, "world_summary.json"))
+        return (int(st.st_mtime_ns), int(st.st_size))
+    except OSError:
+        return None
+
+
+def _summary_facts(world_dir: str, shared: bool = False, *,
+                   include_summary: bool = True) -> Dict[str, Any]:
     # The world record reads the summary every opening route reads too: it
     # takes the one parsed, frozen copy they share (world/manifest.py
-    # shared_document). The Library's index reads each world's once.
+    # shared_document). The Library's index reads each world's once per
+    # (mtime_ns, size) change so GET /api/worlds never re-parses multi-MB JSON.
+    sig = _summary_stat(world_dir)
+    cache_key = os.path.realpath(world_dir)
+    if not include_summary and sig is not None:
+        with _SUMMARY_FACTS_LOCK:
+            hit = _SUMMARY_FACTS_CACHE.get(cache_key)
+            if hit is not None and hit[0] == sig:
+                return dict(hit[1])
     path = os.path.join(world_dir, "world_summary.json")
     summary = (read_shared_json(path, {}) if shared else read_json(path, {})) or {}
     if not isinstance(summary, dict):
@@ -190,22 +212,49 @@ def _summary_facts(world_dir: str, shared: bool = False) -> Dict[str, Any]:
             "highest_peak_m": round(planet.get("highest_point_m", 0)),
             "deepest_trench_m": round(planet.get("deepest_point_m", 0)),
         })
-    return {
+    light = {
         "name": name,
         **({"stats": stats} if stats else {}),
-        "summary": summary,
     }
+    if sig is not None:
+        with _SUMMARY_FACTS_LOCK:
+            if len(_SUMMARY_FACTS_CACHE) >= 256:
+                _SUMMARY_FACTS_CACHE.clear()
+            _SUMMARY_FACTS_CACHE[cache_key] = (sig, light)
+    if not include_summary:
+        return light
+    return {**light, "summary": summary}
 
 
 def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
                     include_summary: bool = False, *, worlds_root: Optional[str] = None,
-                    read_summary: bool = True) -> Dict[str, Any]:
+                    read_summary: bool = True, live_job: bool = False) -> Dict[str, Any]:
     world_dir = os.path.join(worlds_root or worlds_dir(), world_id)
     cached = dict(cached or {})
     manifest = load_manifest(world_dir)
     # ``read_summary=False``: the name and figures the Library's index keeps
     # (``cached``), without parsing the summary (the world record's head).
-    facts = _summary_facts(world_dir, shared=include_summary) if read_summary else {}
+    # When a build/rebuild job is actively writing into this world folder,
+    # reuse the last cached summary facts & disk size so Library listings never
+    # walk a mutating folder or re-parse half-written multi-MB summaries.
+    summary_sig = _summary_stat(world_dir) if read_summary and not live_job else None
+    if not read_summary:
+        facts = {}
+    elif live_job and isinstance(cached.get("stats"), dict):
+        facts = {
+            "name": cached.get("summary_name") or cached.get("name"),
+            "stats": cached.get("stats"),
+        }
+    elif (not include_summary and summary_sig is not None
+          and cached.get("summary_stat") == [summary_sig[0], summary_sig[1]]
+          and isinstance(cached.get("stats"), dict)):
+        facts = {
+            "name": cached.get("summary_name") or cached.get("name"),
+            "stats": cached.get("stats"),
+        }
+    else:
+        facts = _summary_facts(world_dir, shared=include_summary,
+                               include_summary=include_summary)
 
     # The seed is a fact, not a preference, so the world's own files outrank
     # the cache. A manifest wins only because migration copies the same value
@@ -326,16 +375,38 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
             f"/api/worlds/{encoded}/map-thumbnail?file=01_relief.png&opening=1")
     # What its continent and region maps take on disk, and the world with
     # them; None for a world with neither (world/storage.py).
-    from .storage import map_disk_use, world_disk_use
-    entry["map_disk"] = map_disk_use(world_dir)
-    # The whole world's size on disk, for the Library's size sort; the
-    # index keeps it (disk_use) so a listing does not walk every world each
-    # time, and never writes it into the world's own manifest.
-    entry["disk_use"] = world_disk_use(
-        world_dir, cached.get("disk_use"),
-        measured=(entry["map_disk"] or {}).get("world"))
-    entry["disk_bytes"] = entry["disk_use"]["bytes"]
+    if live_job and isinstance(cached.get("disk_use"), dict):
+        entry["map_disk"] = cached.get("map_disk")
+        entry["disk_use"] = cached["disk_use"]
+        entry["disk_bytes"] = entry["disk_use"].get("bytes", 0)
+    else:
+        from .storage import map_disk_use, world_disk_use
+        entry["map_disk"] = map_disk_use(world_dir)
+        # The whole world's size on disk, for the Library's size sort; the
+        # index keeps it (disk_use) so a listing does not walk every world each
+        # time, and never writes it into the world's own manifest.
+        entry["disk_use"] = world_disk_use(
+            world_dir, cached.get("disk_use"),
+            measured=(entry["map_disk"] or {}).get("world"))
+        entry["disk_bytes"] = entry["disk_use"]["bytes"]
+    if summary_sig is not None:
+        entry["summary_stat"] = [summary_sig[0], summary_sig[1]]
+        if facts.get("name"):
+            entry["summary_name"] = facts["name"]
+    elif live_job and "summary_stat" in cached:
+        entry["summary_stat"] = cached["summary_stat"]
+        if cached.get("summary_name"):
+            entry["summary_name"] = cached["summary_name"]
     return entry
+
+
+def _live_job_ids() -> set[str]:
+    try:
+        from .jobs import REGISTRY
+        with REGISTRY.lock:
+            return REGISTRY.live_world_ids()
+    except Exception:
+        return set()
 
 
 def rebuild_index(worlds_root: Optional[str] = None) -> Dict[str, Any]:
@@ -345,16 +416,21 @@ def rebuild_index(worlds_root: Optional[str] = None) -> Dict[str, Any]:
     simulation, so a folder without one is not a saved world.
     """
     root = worlds_root or worlds_dir()
-    previous = {item.get("id"): item for item in get_index(root).get("worlds", [])}
+    index_data = get_index(root)
+    previous_list = index_data.get("worlds", [])
+    previous = {item.get("id"): item for item in previous_list if isinstance(item, dict)}
+    live_ids = _live_job_ids()
     entries = []
     for name in sorted(os.listdir(root)):
         if name.startswith(".") or name == "index.json":
             continue
         path = os.path.join(root, name)
         if os.path.isdir(path) and load_manifest(path):
-            entries.append(_entry_from_dir(name, previous.get(name), worlds_root=root))
+            entries.append(_entry_from_dir(name, previous.get(name), worlds_root=root,
+                                           live_job=name in live_ids))
     data = {"schema_version": 1, "rebuilt_at": int(time.time()), "worlds": entries}
-    save_index(data, root)
+    if entries != previous_list or not os.path.isfile(os.path.join(root, "index.json")):
+        save_index(data, root)
     return data
 
 

@@ -23,6 +23,7 @@ from __future__ import annotations
 import ctypes
 import os
 import sys
+import threading
 import time
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
@@ -35,6 +36,8 @@ MEASURE = {"win32": "private working set", "darwin": "physical footprint",
            "linux": "resident, not shared"}
 
 _CACHE: Tuple[float, Optional[Dict[str, Any]]] = (0.0, None)
+_CACHE_LOCK = threading.Lock()
+_REFRESHING = False
 _TTL_SECONDS = 2.0
 
 
@@ -330,19 +333,43 @@ def measure() -> Dict[str, Any]:
     }
 
 
+def _measure_safe() -> Dict[str, Any]:
+    try:
+        return measure()
+    except Exception:  # noqa: BLE001 - a memory reading never fails a status poll
+        return {"app_bytes": None, "worker_bytes": None, "window_bytes": None,
+                "helper_count": 0, "processes": 0, "measure": MEASURE.get(sys.platform, "")}
+
+
+def _refresh_cache_background() -> None:
+    global _CACHE, _REFRESHING
+    try:
+        reading = _measure_safe()
+        with _CACHE_LOCK:
+            _CACHE = (time.monotonic(), reading)
+    finally:
+        with _CACHE_LOCK:
+            _REFRESHING = False
+
+
 def measure_cached() -> Dict[str, Any]:
     """``measure()``, re-read at most every couple of seconds: every open
     dashboard polls the job status about once a second, and listing every
-    process on the machine is not free."""
-    global _CACHE
+    process on the machine is not free. Once a first reading exists, refreshes
+    run on a background thread so status polls never block on OS process scans."""
+    global _CACHE, _REFRESHING
     now = time.monotonic()
-    stamp, reading = _CACHE
-    if reading is not None and now - stamp < _TTL_SECONDS:
-        return reading
-    try:
-        reading = measure()
-    except Exception:  # noqa: BLE001 - a memory reading never fails a status poll
-        reading = {"app_bytes": None, "worker_bytes": None, "window_bytes": None,
-                   "helper_count": 0, "processes": 0, "measure": MEASURE.get(sys.platform, "")}
-    _CACHE = (now, reading)
+    with _CACHE_LOCK:
+        stamp, reading = _CACHE
+        if reading is not None and now - stamp < _TTL_SECONDS:
+            return reading
+        if reading is not None:
+            if not _REFRESHING:
+                _REFRESHING = True
+                threading.Thread(target=_refresh_cache_background,
+                                 name="cartovox-app-memory", daemon=True).start()
+            return reading
+    reading = _measure_safe()
+    with _CACHE_LOCK:
+        _CACHE = (time.monotonic(), reading)
     return reading

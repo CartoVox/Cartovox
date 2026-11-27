@@ -661,6 +661,8 @@
       return node.nodeType === 1 && (node.matches(CARRIES_HINTS) || Boolean(node.querySelector(CARRIES_HINTS)));
     }
 
+    const LIVE_TELEMETRY_SELECTOR = '#generation-clock, #generation-step-text, #generation-log-terminal, #generation-progress-bar, #generation-health, #build-time-left, #generation-stage-list, #job-dock';
+
     function mayChangeHints(record, seen) {
       if (record.type === 'childList'
           && (Array.from(record.addedNodes).some(carriesHints) || Array.from(record.removedNodes).some(carriesHints))) {
@@ -670,6 +672,7 @@
       if (!target || !target.isConnected) return true;
       if (seen.has(target)) return false;
       seen.add(target);
+      if (target.closest(LIVE_TELEMETRY_SELECTOR)) return false;
       if (target.closest(NOTE_SELECTOR) || target.querySelector(NOTE_SELECTOR)) return true;
       if (hasNoteChild(target)) return true;
       for (let node = target; node && node !== doc.documentElement; node = node.parentElement) {
