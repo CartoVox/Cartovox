@@ -1899,12 +1899,12 @@
                       data-keyword-kind="${escapeHtml(key)}" data-keyword-index="${index}">
                 <span class="thesis-vocabulary-phrases">${row.phrases
                   .map(phrase => `<code>${escapeHtml(phrase)}</code>`).join(' ')}</span>
-                <small>${escapeHtml(row.reads_as || '')}</small>
+                <small data-i18n="${escapeHtml(row.reads_as || '')}">${escapeHtml(t(row.reads_as || ''))}</small>
               </button>
             </li>` : `<li data-vocabulary-row>
               <span class="thesis-vocabulary-phrases">${row.phrases
                 .map(phrase => `<code>${escapeHtml(phrase)}</code>`).join(' ')}</span>
-              <small>${escapeHtml(row.reads_as || '')}</small>
+              <small data-i18n="${escapeHtml(row.reads_as || '')}">${escapeHtml(t(row.reads_as || ''))}</small>
             </li>`).join('')}</ul>
           </details>`;
         };
@@ -1988,7 +1988,7 @@
         return `
           <div class="thesis-keyword-head">
             <strong>${t('{phrase} reads as {reading}', { phrase: `“${escapeHtml(evidence || data.phrases?.[0] || '')}”`,
-              reading: escapeHtml(data.reads_as || '') })}</strong>
+              reading: escapeHtml(t(data.reads_as || '')) })}</strong>
             <button type="button" class="text-btn" data-keyword-close data-i18n="Close">Close</button>
           </div>
           ${data.changes_shape ? `<div class="thesis-keyword-pair">

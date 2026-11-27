@@ -724,3 +724,12 @@ def test_every_genre_start_asks_for_a_different_world():
                                        for cue in B.read_thesis(genre["thesis"])["cues"])
                 for genre in B.GENRE_STARTS}
     assert len(set(readings.values())) == len(readings)
+
+
+def test_every_vocabulary_reading_has_all_five_translations():
+    from world.ui_text import catalog, filed
+    words = B.vocabulary()
+    readings = {filed(row["reads_as"]) for group in ("brief", "planet", "settings", "numbers",
+                "switches", "places", "unsupported", "rules") for row in words[group]}
+    for lang in ("de", "fr", "es", "pt", "pl"):
+        assert not readings.difference(catalog(lang)), lang

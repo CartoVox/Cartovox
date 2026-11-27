@@ -151,12 +151,29 @@ def _inn(speaker, rng, record: Mapping[str, Any], parts: Sequence[Mapping[str, A
     return {"name": sign, "native": record["stem"]}
 
 
+def _localized_gloss(record, words):
+    """Read the two roots in their grammatical roles, preserving authored words."""
+    if not words:
+        return record.get("gloss", "")
+    from .names import _first_sense, _strip_grammar
+    senses = [_strip_grammar(_first_sense(root["meaning"])) for root in record.get("roots", ())]
+    senses = [sense for sense in senses if sense and sense != "the"]
+    if not senses:
+        return record.get("gloss", "")
+    first, last = senses[0], senses[-1]
+    head = words.get(last + "|forge-root", last)
+    if first == last:
+        return head
+    modifier = words.get(first + "|forge-modifier", first)
+    return f"{head} {modifier}"
+
+
 def forge(world_dir: str, *, tongue: str = "", realm: str = "", kind: str = "person",
           count: int = DEFAULT_COUNT, batch: int = 0, starts: str = "", contains: str = "",
           max_letters: int = 0, meaning: str = "", exclude: Iterable[str] = (),
           seed: Optional[int] = None, salt: str = "", summary: Optional[Mapping[str, Any]] = None,
           lore: Optional[Mapping[str, Any]] = None, taken: Optional[set] = None,
-          gender: str = "") -> Dict[str, Any]:
+          gender: str = "", language: str = "en") -> Dict[str, Any]:
     """A batch of ``count`` names of ``kind`` in a tongue.
 
     ``realm`` (a lore realm id) gives its people's tongue when ``tongue`` is
@@ -192,6 +209,9 @@ def forge(world_dir: str, *, tongue: str = "", realm: str = "", kind: str = "per
         str(name).casefold() for name in exclude}
     starts_fold = str(starts or "").strip().casefold()
     contains_fold = str(contains or "").strip().casefold()
+    from .names import _strip_grammar
+    from .ui_text import catalog as interface_words
+    words = interface_words(language)
     meaning_fold = str(meaning or "").strip().casefold()
     max_letters = max(0, int(max_letters or 0))
     label, domain = KINDS[kind]
@@ -238,13 +258,13 @@ def forge(world_dir: str, *, tongue: str = "", realm: str = "", kind: str = "per
                 continue
             if max_letters and len(letters) > max_letters:
                 continue
-            gloss = re.sub(r"\bof of\b", "of", str(record.get("gloss") or ""))
+            gloss = re.sub(r"\bof of\b", "of", str(_localized_gloss(record, words) or ""))
             if meaning_fold and meaning_fold not in gloss.casefold():
                 continue
             taken.add(stem.casefold())
             row = {"name": word, "stem": stem, "say": record.get("say") or "", "ipa": record.get("ipa") or "",
                    "meaning": gloss,
-                   "roots": [{"form": root.get("form"), "meaning": root.get("meaning")}
+                   "roots": [{"form": root.get("form"), "meaning": words.get(_strip_grammar(root.get("meaning") or "") + "|forge-root", root.get("meaning"))}
                              for root in record.get("roots") or []]}
             if kind == "family":
                 row["house"] = f"House {stem}"

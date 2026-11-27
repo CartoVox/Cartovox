@@ -49,7 +49,8 @@ def _forge(world_dir: str, query: Query, summary=None, lore=None):
                  contains=(query_value(query, "contains", "") or "")[:12],
                  max_letters=_int(query, "max_letters", 0),
                  meaning=(query_value(query, "meaning", "") or "")[:40], exclude=exclude,
-                 summary=summary, lore=lore, gender=(query_value(query, "gender", "") or "").strip())
+                 summary=summary, lore=lore, language=query_value(query, "language", "en"),
+                 gender=(query_value(query, "gender", "") or "").strip())
 
 
 def get_name_forge(_world_id: str, world_dir: str, query: Query,

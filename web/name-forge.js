@@ -37,6 +37,7 @@
   function queryFor(choice, extra = {}) {
     const params = new URLSearchParams();
     const values = { kind: choice.kind || 'person', count: choice.count || 20, batch: choice.batch || 0, ...extra };
+    if (choice.language) values.language = choice.language;
     if (choice.tongue) values.tongue = choice.tongue;
     for (const key of ['starts', 'contains', 'meaning']) if (choice[key]) values[key] = choice[key];
     // A given name's form (world/given_forms.py); any form when unset.
@@ -172,6 +173,7 @@
 
   function choice() {
     return {
+      language: host?.ownerDocument?.documentElement?.lang || 'en',
       tongue: node('name-forge-tongue')?.value || '',
       kind: node('name-forge-kind')?.value || 'person',
       starts: node('name-forge-starts')?.value.trim() || '',
@@ -335,7 +337,7 @@
     try {
       const response = await view.fetch(`/api/worlds/${encodeURIComponent(view.worldId)}/manuscript`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'create_character', name: row.name, fields, summary: row.meaning ? `Their name means “${row.meaning}”.` : '' }),
+        body: JSON.stringify({ action: 'create_character', name: row.name, fields, summary: row.meaning ? t('Their name means “{meaning}”.', { meaning: row.meaning }) : '' }),
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok || !body.character) throw new Error(body.error || t('The character page could not be made.'));

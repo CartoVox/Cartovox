@@ -79,3 +79,30 @@ def test_unknown_kinds_and_tongues_are_refused_and_the_csv_has_every_name(tmp_pa
     batch = name_forge.forge(world, tongue="vahlen", kind="ship", count=4)
     lines = name_forge.names_csv(batch).strip().splitlines()
     assert lines[0].startswith("name,native,say") and len(lines) == 5
+
+
+def test_every_builtin_root_has_both_grammatical_forms():
+    from world.names import FAMILIES, _first_sense, _strip_grammar
+    from world.ui_text import catalog
+    senses = {_strip_grammar(_first_sense(root["meaning"])) for family in FAMILIES.values()
+              for bank in ("prefixes", "stems", "suffixes") for root in family[bank]}
+    record = {"gloss": "realm of the wyrm", "roots": [{"meaning": "wyrm"}, {"meaning": "realm"}]}
+    assert name_forge._localized_gloss(record, {}) == record["gloss"]
+    for lang, expected in (("de", "Reich des Lindwurms"), ("fr", "royaume du dragon-serpent"),
+                           ("es", "reino del dragón serpentino"), ("pt", "reino do dragão-serpente"),
+                           ("pl", "królestwo żmija")):
+        words = catalog(lang)
+        assert all(sense + suffix in words for sense in senses
+                   for suffix in ("|forge-root", "|forge-modifier"))
+        assert name_forge._localized_gloss(record, words) == expected
+
+
+def test_language_changes_meanings_and_filters_without_changing_names(tmp_path):
+    world = small_world(tmp_path)
+    def batch(**kwargs):
+        return name_forge.forge(world, tongue="motu", kind="town", count=8, **kwargs)["names"]
+    english, german = batch(), batch(language="de")
+    assert [row["name"] for row in english] == [row["name"] for row in german]
+    assert german[0]["meaning"] != english[0]["meaning"]
+    matches = batch(language="de", meaning=german[0]["meaning"])
+    assert matches and all(german[0]["meaning"] in row["meaning"] for row in matches)
