@@ -68,7 +68,7 @@ def test_every_division_style_control_reaches_the_exported_recipe(atlas_page, at
         # Plain words, not the recipe's keys.
         labels = page.locator(f'label:has({selector})')
         assert [text.strip() for text in labels.all_inner_texts()] == [
-            'Visible', 'Fill color', 'Boundary color', 'Fill opacity', 'Boundary width']
+            'Visible', 'Fill colour', 'Boundary colour', 'Fill opacity', 'Boundary width']
         control('fill').fill('#ff0000')
         opacity = control('opacity')
         opacity.fill('0.9'); opacity.press('Tab')
