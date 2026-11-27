@@ -219,7 +219,10 @@
       fresh = digest.session?.id || '';
       const panel = host()?.querySelector('.living-world-digest');
       if (panel) panel.open = true;
-      return digest.days ? t('{count} days passed in the world since the last session.', {count: digest.days}) : '';
+      if (!digest.days) return '';
+      return digest.days === 1
+        ? t('One day passed in the world since the last session.')
+        : t('{count} days passed in the world since the last session.', {count: digest.days});
     }
 
     return {render, wire, showDigest};
