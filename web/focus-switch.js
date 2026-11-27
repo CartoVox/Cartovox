@@ -62,7 +62,12 @@
       host.setAttribute('data-tip-name', `${t('Workspace focus')}: ${shown}`);
       twin.textContent = shown;
       const words = twin.getBoundingClientRect().width;
-      if (!words) return;
+      // Hidden (a narrow window), the name cannot be measured: forget the
+      // last name's width, or a focus changed meanwhile shows in it.
+      if (!words) {
+        delete host.dataset.width;
+        return;
+      }
       const style = win.getComputedStyle(select);
       const frame = ['paddingLeft', 'paddingRight', 'borderLeftWidth', 'borderRightWidth']
         .reduce((sum, key) => sum + (parseFloat(style[key]) || 0), 0);
