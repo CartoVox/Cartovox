@@ -118,6 +118,32 @@ def test_the_lexicon_filters_roots_and_says_what_was_changed():
     assert "a setting changed" in out["whole"]
 
 
+def test_lexicon_renders_speaker_buttons_on_roots():
+    out = _node("""
+      globalThis.CartoVoxTongueVoice = require('./web/tongue-voice.js');
+      const L = require('./web/lexicon.js');
+      const host = { innerHTML: '', querySelector: () => null, addEventListener() {} };
+      const ctrl = L.create({
+        document: { getElementById: () => host },
+        state: { activeWorldId: 'w1', activeWorldData: { id: 'w1' } },
+        fetch: () => Promise.resolve({ ok: true, json: () => Promise.resolve({}) }),
+      });
+      ctrl.adopt({
+        families: [{
+          id: 'vahlen', label: 'Vahlen', blurb: 'Northern', counts: { names: 2, used: 1, changed: 0 },
+          roots: [{ key: 'ost', form: 'ost', meaning: 'east', say: 'ohst', ipa: '/ost/',
+                    part: 'noun', roles: ['prefix'], uses: [{ id: 'cities:C1', name: 'Ostara' }] }],
+        }],
+      }, 'w1');
+      ctrl.select('ost');
+      console.log(JSON.stringify({ html: host.innerHTML }));
+    """)
+    assert 'data-tongue-voice="ost"' in out["html"]
+    assert 'data-tongue-voice-tongue="vahlen"' in out["html"]
+    assert 'data-tongue-voice-ipa="/ost/"' in out["html"]
+    assert out["html"].count('class="tongue-voice-btn"') == 2
+
+
 def test_the_lexicon_table_says_how_each_root_is_said_and_its_part_of_speech():
     out = _node("""
       const L = require('./web/lexicon.js');

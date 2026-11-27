@@ -177,13 +177,23 @@
 
     /* ---- markup ---- */
 
+    function voiceButton(row, current = family()) {
+      return globalThis.CartoVoxTongueVoice?.buttonHtml?.({
+        text: row.form,
+        tongue: current?.id || '',
+        ipa: row.ipa || '',
+        name: title(row.form),
+      }) || '';
+    }
+
     function rootRow(row) {
       const marks = flags(row).map(([kind, text]) =>
         `<span class="lexicon-flag is-${kind}">${escapeHtml(text)}</span>`).join('');
+      const voice = voiceButton(row);
       return `<tr class="lexicon-row${row.key === ui.selected ? ' is-selected' : ''}" data-lexicon-row="${escapeHtml(row.key)}">
           <td class="lexicon-form"><button type="button" data-lexicon-select="${escapeHtml(row.key)}"
               aria-label="${escapeHtml(title(row.form))}, ${escapeHtml(row.meaning)}">${escapeHtml(title(row.form))}</button>${marks}</td>
-          <td class="lexicon-said" data-i18n-ignore>${row.ipa ? `<span title="${escapeHtml(row.ipa)}">${escapeHtml(row.say || '')}</span>` : escapeHtml(row.say || '')}</td>
+          <td class="lexicon-said" data-i18n-ignore>${voice}${row.ipa ? `<span title="${escapeHtml(row.ipa)}">${escapeHtml(row.say || '')}</span>` : escapeHtml(row.say || '')}</td>
           <td class="lexicon-part">${PARTS[row.part] ? `<span data-i18n="${PARTS[row.part]}">${PARTS[row.part]}</span>` : ''}</td>
           <td class="lexicon-meaning">${escapeHtml(row.meaning)}</td>
           <td class="lexicon-role">${escapeHtml(row.roles.map(role => (ROLE_SHORT[role] ? t(ROLE_SHORT[role]) : role)).join(' · '))}</td>
@@ -224,7 +234,7 @@
       const names = (row.uses || []).slice(0, 60).map(use =>
         `<li><button type="button" data-lexicon-open="${escapeHtml(use.id)}" title="${escapeHtml(t('Open {name}', { name: use.name }))}">${escapeHtml(use.name)}</button></li>`).join('');
       return `<aside class="lexicon-detail" aria-label="${escapeHtml(title(row.form))}">
-          <h3>${escapeHtml(title(row.form))}</h3>
+          <h3>${escapeHtml(title(row.form))} ${voiceButton(row, current)}</h3>
           <p class="side-note">${escapeHtml(current.label)} · ${escapeHtml(row.roles.map(role => ui.data?.roles?.[role] || role).join('; '))}${row.tags?.length ? ` · ${escapeHtml(t('about {topics}', { topics: row.tags.join(', ') }))}` : ''}</p>
           <div class="lexicon-inline">
             <label data-i18n="Meaning">Meaning <input type="text" data-lexicon-field="meaning" value="${escapeHtml(row.meaning)}"
