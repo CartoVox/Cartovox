@@ -1615,6 +1615,9 @@ class PlanetGlobe {
 
   dispose() {
     this.disposed = true;
+    clearTimeout(this._wakeTimer);
+    this._shownObserver?.disconnect();
+    if (this._visibilityWake) document.removeEventListener('visibilitychange', this._visibilityWake);
     this.renderer?.dispose();
     this.renderer?.forceContextLoss?.();
     this.renderer = null;
@@ -1644,19 +1647,48 @@ class PlanetGlobe {
     ].join('|');
   }
 
+  /* Hidden, the loop sleeps rather than ask for every frame: a pending
+     animation frame keeps the page drawing sixty times a second even when
+     nothing on it changes, on every tab the planet is not on. It wakes when
+     the canvas is shown (it gets its box back), when the window is, and
+     four times a second otherwise: the build modal closing has no event. */
+  _sleep() {
+    if (this._asleep) return;
+    this._asleep = true;
+    this._wake = this._wake || (() => {
+      if (!this._asleep || this.disposed) return;
+      this._asleep = false;
+      clearTimeout(this._wakeTimer);
+      requestAnimationFrame(() => this.animate());
+    });
+    if (!this._shownObserver && typeof ResizeObserver === 'function' && this.canvas) {
+      // Shown again, the canvas gets its box back; hidden, it has none.
+      this._shownObserver = new ResizeObserver(() => {
+        if (this.canvas?.offsetParent) this._wake();
+      });
+      this._shownObserver.observe(this.canvas);
+    }
+    if (!this._visibilityWake) {
+      this._visibilityWake = () => { if (!document.hidden) this._wake(); };
+      document.addEventListener('visibilitychange', this._visibilityWake);
+    }
+    this._wakeTimer = setTimeout(this._wake, 250);
+  }
+
   animate() {
     if (this.disposed) return;
-    requestAnimationFrame(() => this.animate());
     /* A hidden globe is not a cheap globe: this spins a sphere and redraws a
        WebGL scene sixty times a second whether or not anyone can see it.
        When the planet is put away, or covered by the fullscreen build modal,
-       stop rendering. */
+       stop rendering, and sleep until it may be seen again (_sleep). */
     const genModal = document.getElementById('generation-modal');
     if (!this.canvas?.offsetParent || document.hidden
         || (genModal && !genModal.classList.contains('hidden'))) {
       this._drawnKey = '';
+      this._sleep();
       return;
     }
+    requestAnimationFrame(() => this.animate());
     // A spinning globe's frames are being drawn (turntable): hold still.
     if (this.turntableActive) return;
     const now = performance.now();
