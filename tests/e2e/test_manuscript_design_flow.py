@@ -38,7 +38,7 @@ def test_manuscript_design_survives_reload_and_print(atlas_page, tmp_path):
     editor = page.locator('.manuscript-prose')
     editor.wait_for(state='visible')
     # Place one paragraph and preserve its Markdown layout hints.
-    editor.click()
+    editor.get_by_text('A paragraph beside the sea.', exact=True).click()
     open_more_menu(page)
     page.locator('.ms-layout-menu > summary').click()
     page.locator('[data-format="align-right"]').click()

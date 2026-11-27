@@ -73,9 +73,9 @@ def test_chapter_guide_inserts_caption_reads_and_exports_saved_book(atlas_page, 
     guide(page,'chapter','chapter-open')
     expect(page.locator('#manuscript-book-select')).to_be_focused()
     page.locator('#manuscript-book-select').select_option('Guide book')
-    page.locator('.manuscript-prose').click()
     if page.locator('#write-chapters-toggle').get_attribute('aria-expanded') == 'true':
         page.locator('#write-chapters-toggle').click()
+    page.locator('.manuscript-prose').get_by_text('The road follows the river.', exact=True).click()
     guide(page,'chapter','chapter-open')
     expect(page.locator('#manuscript-book-select')).to_be_focused()
     guide(page,'chapter','chapter-map')

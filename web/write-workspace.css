@@ -1041,6 +1041,10 @@ body.write-workspace-ready {
 @media (max-width: 620px) {
 @layer workspaces {
 
+  /* With Chapters open the first line must fit between the toolbar and status. */
+  #app .write-desk > .manuscript-editor-pane { padding-top: var(--space-1); }
+  #app .write-desk .manuscript-prose { padding-top: var(--space-2); }
+
   :where(body.write-workspace-ready) #tab-manuscript .write-status {
     gap: var(--space-2);
     padding-left: var(--space-3);
@@ -1223,8 +1227,19 @@ body.manuscript-focus #app #manuscript-main.side-open .manuscript-body { grid-te
      specialised rows (the Outline owns the page, manuscript-scenes.css). */
   #app #manuscript-layout:not(.has-collapsed-sidebar):not(.ms-brew-open):not(.ms-reading):not(
     :has(#manuscript-main.ms-outline-open)) {
-    grid-template-rows: minmax(200px, 30vh) minmax(0, 1fr);
+    grid-template-rows: clamp(180px, 22vh, 240px) minmax(0, 1fr);
   }
+  /* Put the existing fold button beside Book and Manage. The first chapter
+     and the first line of prose can then both stay visible on a phone. */
+  #app .manuscript-rail:not(.is-panel-collapsed) { position: relative; }
+  #app .manuscript-rail:not(.is-panel-collapsed) > .panel-collapse-bar {
+    position: absolute; inset-block-start: var(--space-1); inset-inline-end: var(--space-2);
+    z-index: 1; width: auto; min-height: 0; margin: 0; padding: 0; border: 0;
+  }
+  #app .manuscript-rail:not(.is-panel-collapsed) .write-rail-book-menu:not(.is-inline) {
+    margin-inline-end: calc(var(--control-h) + var(--space-1));
+  }
+  #app .manuscript-rail .write-rail-book > label > span { padding-inline-end: var(--control-h); }
   /* The tab already names the Manuscript: its heading gave that row to a
      title, and on a phone the chapters began below the row's edge, under
      the panel bar. The row now opens on the book and its chapters. */
