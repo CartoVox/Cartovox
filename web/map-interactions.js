@@ -299,6 +299,12 @@
       }
 
       function handleDetailResize() {
+        // Hidden with its tab, the plate has no box and nothing to sharpen.
+        // Asked anyway, the tiles waited five seconds for a layout at 50 ms
+        // (and the map's names six at 160 ms), then dropped the sharp tiles
+        // the map came back to. The observer fires again when it is shown.
+        const image = elements.activeMapImg;
+        if (image?.getClientRects && image.getClientRects().length === 0) return;
         context.scheduleAutoMapDetail?.();
       }
 
