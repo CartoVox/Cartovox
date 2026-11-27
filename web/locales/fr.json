@@ -31895,7 +31895,7 @@
     "{count} roads": "{count} routes",
     "{count} roads routed on it": "{count} routes tracées dessus",
     "{count} rooms. Game-master lines are drawn from {tables}.": "{count} salles. Les lignes du MJ sont tirées de {tables}.",
-    "{count} rooms. Its world has no encounter, loot or hazard roll tables yet: make them under Campaign › Roll tables and press New draws. Until then the lines are dungeon prompts.": "{count} salles. Son monde n’a pas encore de tables aléatoires de rencontres, de butin ou de dangers : créez-les dans Campagne › Tables aléatoires, puis appuyez sur Nouveaux tirages. D’ici là, les lignes sont des suggestions de donjon.",
+    "{count} rooms. Its world has no encounter, loot or hazard roll tables yet: make them under Campaign › Roll tables and press New draws. Until then the lines are dungeon prompts.": "{count} salles. Son monde n’a pas encore de tables aléatoires de rencontres, de butin ou de dangers : créez-les dans Campagne › Tables aléatoires, puis appuyez sur Nouveaux tirages. D’ici là, les lignes sont des suggestions de donjon.",
     "{count} rooms. Link the scene to a world with encounter, loot and hazard roll tables to draw from them; until then the lines are dungeon prompts.": "{count} salles. Liez la scène à un monde doté de tables de rencontres, de butin et de dangers pour y tirer ; d’ici là, les lignes sont des idées de donjon.",
     "{count} roots": "{count} racines",
     "{count} route legs · {distance}": "{count} étapes · {distance}",
