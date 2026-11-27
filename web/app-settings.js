@@ -1452,7 +1452,8 @@
         note.textContent = prefs.appearance.theme === 'system'
           ? t('Currently {theme}', { theme: t(controller.resolvedTheme() === 'atlas-light'
             ? 'Atlas Day' : 'Atlas Dark') })
-          : '';
+          // Unchosen, it still says what it is, as every other theme does.
+          : t('Light or dark, as your computer is set');
       }
     }
 
