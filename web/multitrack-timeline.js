@@ -111,6 +111,9 @@
     }
 
     function syncLinkSelectors() {
+      // Each entry is prefixed with its track's name, not the track's id.
+      const laneNames = new Map((data.swimlanes || []).map(lane => [lane.id, t(lane.label)]));
+      const none = !(data.items || []).length;
       for (const sel of [linkSource, linkTarget]) {
         if (!sel) continue;
         const prev = sel.value;
@@ -118,10 +121,17 @@
         for (const item of data.items || []) {
           const opt = doc.createElement('option');
           opt.value = item.id;
-          opt.textContent = `[${item.lane}] ${item.title}`;
+          opt.textContent = `${laneNames.get(item.lane) || item.lane} · ${item.title}`;
           sel.append(opt);
         }
         if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+        sel.disabled = none;
+      }
+      // Two empty lists cannot be linked; say why instead of offering it.
+      if (addLinkBtn) {
+        addLinkBtn.disabled = none;
+        if (none) addLinkBtn.dataset.disabledReason = t('Nothing on the tracks has a year yet.');
+        else delete addLinkBtn.dataset.disabledReason;
       }
     }
 
@@ -237,6 +247,15 @@
         );
       }
 
+      // Undated eras and events (a lore draft's "Early settlement") have no
+      // place on a year axis; an empty board says how to fill it.
+      if (!(data.items || []).some(item => laneIndex.has(item.lane))) {
+        // Centred on the first four tracks: the board scrolls below them.
+        const cy = headerH + (Math.min(Math.max(1, lanes.length), 4) * laneH) / 2;
+        parts.push(`<rect class="mt-empty-plate" x="${labelW + 40}" y="${cy - 34}" width="${plotW - 80}" height="62" rx="4"/>`);
+        parts.push(`<text class="mt-empty" x="${labelW + plotW / 2}" y="${cy - 8}" text-anchor="middle">${esc(t('Nothing on these tracks has a year yet.'))}</text>`);
+        parts.push(`<text class="mt-empty-hint" x="${labelW + plotW / 2}" y="${cy + 14}" text-anchor="middle">${esc(t('Give an era or event a year in Chronicle › Edit, or a character a birth year, and it appears here.'))}</text>`);
+      }
       svg.innerHTML = parts.join('');
     }
 

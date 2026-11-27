@@ -11742,7 +11742,6 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
   border: 1px solid var(--line-strong); border-radius: var(--r-md);
   background: var(--bg-panel); color: var(--ink);
 }
-.dynasty-dialog .panel-title-row h3 { margin: 0; font-family: var(--display); font-size: var(--text-lg); font-weight: 500; letter-spacing: .02em; }
 .dynasty-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--space-3); margin-top: var(--space-2); }
 .dynasty-stage-col { display: grid; gap: var(--space-2); align-content: start; }
 .dynasty-canvas-wrap {
@@ -11800,6 +11799,9 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .mt-lane-bg.is-alt { fill: var(--bg-panel); }
 .mt-axis-label, .mt-lane-label { fill: var(--ink-2); font-size: var(--text-xs); }
 .mt-lane-label { font-weight: 600; }
+.mt-empty-plate { fill: var(--bg-panel); stroke: var(--line); }
+.mt-empty { fill: var(--ink); font-family: var(--serif); font-size: var(--text-md); }
+.mt-empty-hint { fill: var(--ink-3); font-size: var(--text-xs); }
 .mt-item rect { fill: var(--bg-raised); stroke: var(--accent); stroke-width: 1.4; }
 .mt-item.is-flagged rect { stroke: var(--danger); stroke-width: 2; }
 .mt-item text { fill: var(--ink); font-size: var(--text-2xs); }
