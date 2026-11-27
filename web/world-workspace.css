@@ -2096,6 +2096,13 @@ body.world-workspace-ready[data-world-state="preview"] #app #tab-studio
 #app #map-viewport > .world-tool-drawer > :is(.explorer-panel-head, .cell-inspector-head) strong {
   font-size: var(--world-drawer-heading);
 }
+/* A section heading inside a tool panel reads the same in every tool: the
+   drawer's heading size, semibold, in sentence case. The Advisor's and
+   Regions' small capitals were set as eyebrows but grew to this size, and
+   the Labs' h5 were bold, World facts' semibold. */
+#app #map-viewport .world-drawer-body :is(h3, h4, h5, h6) {
+  color: var(--dock-ink); font-weight: 600; letter-spacing: 0; text-transform: none;
+}
 #app #map-viewport > .world-tool-drawer > :is(.explorer-panel-head, .cell-inspector-head) .btn,
 :where(body.world-workspace-ready) #tab-studio #map-viewport > .world-tool-drawer .world-tool-pin {
   font-size: var(--world-drawer-text);

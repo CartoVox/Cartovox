@@ -118,10 +118,12 @@
 #app .regions-danger { color: var(--dock-warning); }
 
 #app .regions-section { display: grid; gap: var(--space-2); }
+/* Section headings, the folding one included, read as every tool
+   panel's do (world-workspace.css): semibold, sentence case. */
 #app .regions-section h4,
 #app .regions-natural summary {
-  margin: 0; color: var(--dock-ink-3); cursor: default;
-  font: 650 var(--text-xs)/1.3 var(--sans); letter-spacing: .08em; text-transform: uppercase;
+  margin: 0; color: var(--dock-ink); cursor: default;
+  font: 600 var(--world-drawer-heading, var(--text-md))/1.3 var(--sans); letter-spacing: 0; text-transform: none;
 }
 #app .regions-natural summary { cursor: pointer; }
 #app .regions-natural > .side-note { margin: var(--space-1) 0; }
