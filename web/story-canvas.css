@@ -87,7 +87,8 @@
 .sc-md .sc-md-h3 { font-weight: 700; }
 .sc-md code { font-family: var(--mono); font-size: .92em; }
 .sc-wiki { text-decoration: underline dotted; }
-.sc-placeholder { opacity: .55; font-style: italic; }
+/* .8, not lighter: the prompt must stay legible on every note colour (4.5:1). */
+.sc-placeholder { opacity: .8; font-style: italic; }
 .sc-picture { flex: 1 1 auto; min-height: 0; width: 100%; object-fit: cover; background-repeat: no-repeat; display: block; }
 .sc-gone { display: grid; place-items: center; text-align: center; font-style: italic; opacity: .7; }
 .sc-caption { font-weight: 700; padding: 0 var(--space-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

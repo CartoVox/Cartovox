@@ -632,7 +632,7 @@
     const label = card.type === 'frame' ? (card.title || t('Frame'))
       : card.type === 'note' ? t('Sticky note') : (card.title || refOf(card)?.name || card.label || t('Card'));
     const handles = editable()
-      ? `<span class="sc-knob" data-sc-knob title="${esc(t('Drag to another card to tie a red string'))}"></span><span class="sc-resize" data-sc-resize aria-hidden="true"></span>` : '';
+      ? `<span class="sc-knob" data-sc-knob aria-hidden="true" title="${esc(t('Drag to another card to tie a red string'))}"></span><span class="sc-resize" data-sc-resize aria-hidden="true"></span>` : '';
     const badge = card.hidden && !s.playerView && !s.forced ? `<span class="sc-gm">${esc(t('GM only'))}</span>` : '';
     const inner = card.type === 'frame'
       ? `<span class="sc-frame-title">${esc(card.title || '')}</span>` : `<div class="sc-card-inner">${cardBody(card)}</div>`;
@@ -1095,6 +1095,13 @@
       return;
     }
     const key = event.key.toLowerCase();
+    // The board's keys belong to the board. On a button, a menu or a tab,
+    // Space and Enter press it and the arrows move between them: Space was
+    // taken for panning everywhere in the dialog, so no button could be
+    // pressed with it, and Delete on a toolbar button deleted the cards.
+    const control = event.target?.closest?.('button, a[href], summary, [role="tab"], [role="menuitem"]');
+    if (control && (event.key === ' ' || event.key === 'Enter' || event.key.startsWith('Arrow')
+        || event.key === 'Delete' || event.key === 'Backspace')) return;
     if (event.key === ' ') {
       s.space = true;
       node('story-canvas-stage').classList.add('is-grab');

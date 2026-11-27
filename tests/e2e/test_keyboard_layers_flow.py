@@ -81,7 +81,21 @@ def test_a_dialog_opened_from_a_menu_gives_focus_back_to_the_menu(atlas_page):
     page.keyboard.press('Enter')
     canvas = page.locator('#story-canvas')
     expect(canvas).to_be_visible()
-    page.keyboard.press('Escape')
+    # Space presses a button here as anywhere: the board's own Space (to
+    # pan) took it from every button in the dialog.
+    first = canvas.locator('[data-sc-first]')
+    if first.count():
+        first.focus()
+        page.keyboard.press('Space')
+        expect(first).to_have_count(0)
+    cards = canvas.locator('[data-sc-card]')
+    before = cards.count()
+    canvas.get_by_role('button', name='Sticky note', exact=True).focus()
+    page.keyboard.press('Space')
+    expect(cards).to_have_count(before + 1)
+    # Escape leaves the new note's text, lets go of the note, then closes.
+    for _ in range(3):
+        page.keyboard.press('Escape')
     expect(canvas).to_be_hidden()
     # The story canvas button is in Book tools, which closed behind it.
     expect(page.locator('#write-book-menu > summary')).to_be_focused()
