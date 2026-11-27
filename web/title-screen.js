@@ -531,6 +531,14 @@
           .observe(root, { attributes: true, attributeFilter: ['data-title-welcome'] });
       }
       win.addEventListener('cartovox:world-opened', noteOpened);
+      // Continue's saved line is written in the language of the moment it
+      // was read (its data-i18n is removed for the date): a language chosen
+      // from the title's own Settings door left it in the old one.
+      win.addEventListener('atlas:interface-language-changed', () => {
+        if (!summary) return;
+        summary = context.continueWorld();
+        renderContinue();
+      });
       if (shown()) {
         renderContinue();
         watchNavigation();
