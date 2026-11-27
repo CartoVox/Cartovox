@@ -590,7 +590,9 @@
           // Detail preview waits for a rectangle drawn on the map, so the
           // menu over the map gets out of the way, as the second link to it
           // under Sharpen as I zoom did before it went (UI audit 1.1).
-          listen(node('btn-map-hd'), 'click', () => {
+          // Found among the aids: they now sit in the row, which is not in
+          // the page yet, so the document cannot find them by id.
+          listen(aids.find(button => button.id === 'btn-map-hd'), 'click', () => {
             const menu = node('map-view-menu');
             if (menu) menu.open = false;
           });

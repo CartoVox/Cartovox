@@ -131,8 +131,9 @@ def test_manual_detail_filters_projection_fallback_and_refinement(atlas_page):
     page.evaluate('selectMapView("relief")')
     page.wait_for_function(READY, timeout=90_000)
     # Detail preview is the Map aids cell; the second link to it under
-    # Sharpen as I zoom went (UI audit 1.1).
-    page.locator('#map-view-menu > summary').click()
+    # Sharpen as I zoom went (UI audit 1.1). Map appearance is still open
+    # from the Detail select above.
+    assert page.locator('#map-view-menu').evaluate('(el)=>el.open')
     page.locator('#btn-map-hd').click()
     assert not page.locator('#map-view-menu').evaluate('(el)=>el.open')
     # Asking for richer terrain starts the existing selection flow; it does
