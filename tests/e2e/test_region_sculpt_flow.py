@@ -93,9 +93,9 @@ SEED = 101
 def _journey(atlas_page, worlds, before):
     from world import region_sculpt as rsc
     page = atlas_page.page
-    # At epoch 199 the first coast consists of peninsulas. The second site
-    # (18.0774 N, 11.2166 E) includes an 89-cell island clear of the edge.
-    _region_world(atlas_page, BRIEF, seed=SEED, site_index=1)
+    # At epoch 215 the first site (44.4814 N, 108.8538 E) contains a
+    # 151-cell island. The second site's island meets the region edge.
+    _region_world(atlas_page, BRIEF, seed=SEED, site_index=0)
     world_dir = next(path for path in worlds.iterdir() if path.is_dir() and path.name not in before)
     rid = page.evaluate("() => AtlasContinentMaps.instance.current().region")
     world_before = _elevation(world_dir)
@@ -197,6 +197,9 @@ def _islet(world_dir, rid):
     count, labels = cv2.connectedComponents(land, connectivity=4)
     sizes = np.bincount(labels.ravel())
     open_sea = cv2.erode(((z <= 0) & known).astype(np.uint8), np.ones((41, 41), np.uint8)) > 0
+    # The destination and its inspection window must both fit inside the map.
+    open_sea[:40] = open_sea[-40:] = False
+    open_sea[:, :40] = open_sea[:, -40:] = False
     sea_rows, sea_cols = np.nonzero(open_sea)
     seen = []
     for k in np.argsort(sizes):
