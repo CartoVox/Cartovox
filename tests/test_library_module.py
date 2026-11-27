@@ -327,9 +327,9 @@ def test_continue_leads_with_the_world_last_open_or_last_saved():
           };
         }
         const worlds = [
-          {id: 'old', name: 'Old', ready: true, updated_at: 100, stats: {}},
-          {id: 'new', name: 'New <one>', ready: true, updated_at: 300, stats: {}},
-          {id: 'busy', name: 'Busy', project_status: 'generating', updated_at: 900, stats: {}},
+          {id: 'old', name: 'Old', ready: true, updated_at: 1700000100, stats: {}},
+          {id: 'new', name: 'New <one>', ready: true, updated_at: 1700000300, stats: {}},
+          {id: 'busy', name: 'Busy', project_status: 'generating', updated_at: 1700000900, stats: {}},
         ];
         const run = state => {
           const node = section();
