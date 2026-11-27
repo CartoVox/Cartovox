@@ -61,6 +61,8 @@
     const ancSaveBtn = doc.getElementById('series-anchor-save');
     const ancList = doc.getElementById('series-anchor-list');
     const statusEl = doc.getElementById('series-hub-status');
+    // The chart's short stand-in while a series has fewer than two worlds.
+    const waitingEl = doc.getElementById('series-diagram-waiting');
 
     let data = { series: [], available_worlds: [], styles: [] };
     let activeId = '';
@@ -115,9 +117,19 @@
       if (!svgEl) return;
       svgEl.setAttribute('viewBox', '0 0 1000 600');
       if (!ser) {
+        svgEl.removeAttribute('hidden');
+        if (waitingEl) waitingEl.hidden = true;
         svgEl.innerHTML = `<text x="500" y="300" text-anchor="middle" class="series-svg-empty">${esc(t('Create a series to chart routes between worlds.'))}</text>`;
         return;
       }
+      // A route needs two worlds. Until then the chart is a short line
+      // saying so, not 600 units of empty grid that pushed the route and
+      // calendar-anchor controls below a laptop's fold (owner, 27 Nov).
+      const waiting = (ser.worlds || []).length < 2;
+      // An <svg> has no hidden property; the attribute is what hides it.
+      svgEl.toggleAttribute('hidden', waiting);
+      if (waitingEl) waitingEl.hidden = !waiting;
+      if (waiting) return;
       const pos = ser.positions || {};
       const byId = new Map((ser.world_cards || []).map(w => [w.id, w]));
       const parts = [`<rect class="series-svg-bg is-${esc(ser.style)}" x="0" y="0" width="1000" height="600"/>`];

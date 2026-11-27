@@ -13176,6 +13176,8 @@ body.flat-sculpt-placing #app #map-viewport { cursor: crosshair; }
   border: 1px solid var(--line-strong); border-radius: var(--r-md);
   background: var(--bg-panel); color: var(--ink);
 }
+/* The same scrim as App settings behind the hub (app-settings.css). */
+.series-dialog::backdrop { background: var(--overlay-scrim); }
 .series-crosslink-dialog {
   width: min(560px, 92vw); max-height: 84vh; padding: var(--space-4);
   border: 1px solid var(--line-strong); border-radius: var(--r-md);
@@ -13189,6 +13191,10 @@ body.flat-sculpt-placing #app #map-viewport { cursor: crosshair; }
 .series-world-card { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg); }
 .series-diagram-wrap { border: 1px solid var(--line); border-radius: var(--r-sm); overflow: hidden; background: var(--bg); }
 .series-diagram-svg { display: block; width: 100%; height: auto; }
+.series-diagram-svg[hidden] { display: none; }
+/* A route needs two worlds: until then the chart is one short line, not
+   600 units of empty grid over the route and anchor controls (owner, 27 Nov). */
+.series-diagram-waiting { margin: 0; padding: var(--space-3); color: var(--ink-2); font-size: var(--text-sm); text-align: center; }
 .series-svg-bg { fill: var(--bg); }
 .series-svg-grid, .series-svg-ring { fill: none; stroke: var(--line); stroke-width: 1; }
 .series-svg-route { fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-dasharray: 6 4; }

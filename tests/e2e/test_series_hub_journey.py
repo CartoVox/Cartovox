@@ -29,7 +29,15 @@ def test_series_hub_create_link_world_and_export_svg(atlas_page):
     page.locator("#series-add-world-btn").click()
     expect(page.locator("#series-world-cards")).not_to_be_empty(timeout=15_000)
     page.locator("#series-diagram-style").select_option("planar_transit")
-    expect(page.locator("#series-diagram-svg .series-svg-node")).to_have_count(1, timeout=15_000)
+    # With one world there is no route to chart: a short line stands in for
+    # the diagram, so the route and calendar-anchor controls stay in view at
+    # 1280 x 800 (owner, 27 Nov).
+    expect(page.locator("#series-diagram-waiting")).to_be_visible(timeout=15_000)
+    expect(page.locator("#series-diagram-svg")).to_be_hidden()
+    assert page.locator("#series-diagram-waiting").bounding_box()["height"] < 120
+    # The hub dims the page behind it, as App settings does.
+    assert dialog.evaluate(
+        "el => getComputedStyle(el, '::backdrop').backgroundColor") not in ("rgba(0, 0, 0, 0)", "transparent")
 
     # Export SVG diagram downloads cleanly.
     with page.expect_download(timeout=30_000) as dl_info:
