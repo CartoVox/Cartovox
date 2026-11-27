@@ -66,8 +66,9 @@ def test_registries_are_unique_governed_and_match_examples():
     # closer-map sheet and its tilt (large-map/sheet, large-map/oblique) and
     # regions of your own (own-regions) 59; 1.0.2's campaign war animator
     # (campaign-war, f7c5c505a) 62; the Cataclysm Lab's Chronicle entry
-    # (cataclysm/chronicle) 63.
-    assert len(world_patterns) == len(set(world_patterns)) == 63
+    # (cataclysm/chronicle) 63; story canvases (story-canvases, 81ff08f7f) 64.
+    assert len(world_patterns) == len(set(world_patterns)) == 64
+    assert "/api/worlds/{world_id}/story-canvases" in world_patterns
     assert "/api/worlds/{world_id}/campaign-war" in world_patterns
     assert "/api/worlds/{world_id}/map-sketches" in world_patterns
     assert "/api/worlds/{world_id}/render-studio/flyover" in world_patterns
