@@ -380,14 +380,12 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
         entry["disk_use"] = cached["disk_use"]
         entry["disk_bytes"] = entry["disk_use"].get("bytes", 0)
     else:
-        from .storage import map_disk_use, world_disk_use
-        entry["map_disk"] = map_disk_use(world_dir)
+        from .storage import library_disk_use
         # The whole world's size on disk, for the Library's size sort; the
         # index keeps it (disk_use) so a listing does not walk every world each
         # time, and never writes it into the world's own manifest.
-        entry["disk_use"] = world_disk_use(
-            world_dir, cached.get("disk_use"),
-            measured=(entry["map_disk"] or {}).get("world"))
+        entry["map_disk"], entry["disk_use"] = library_disk_use(
+            world_dir, cached.get("map_disk"), cached.get("disk_use"))
         entry["disk_bytes"] = entry["disk_use"]["bytes"]
     if summary_sig is not None:
         entry["summary_stat"] = [summary_sig[0], summary_sig[1]]

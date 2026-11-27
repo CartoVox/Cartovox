@@ -295,6 +295,34 @@ def _disk_stamp(world_dir: str) -> str:
     return hashlib.sha1("\n".join(sorted(rows)).encode("utf-8")).hexdigest()[:16]
 
 
+def library_disk_use(world_dir: str, cached_map: dict[str, Any] | None = None,
+                     cached_use: dict[str, Any] | None = None
+                     ) -> tuple[dict[str, int] | None, dict[str, Any]]:
+    """:func:`map_disk_use` and :func:`world_disk_use` for one Library
+    listing, as ``(map_disk, disk_use)``, reusing the index's last records.
+
+    A world with continent or region maps (and every world keeps its
+    continents' outlines in ``continents/``) was walked whole on each
+    listing to total the world beside them: some 1,500 files a Sketch world,
+    and every world on the shelf, each time the Library was shown. The map
+    folders are still walked, so a built or removed map is seen at once; the
+    whole world is walked again only when they or the folder's fingerprint
+    (:func:`_disk_stamp`) changed, as :func:`world_disk_use` already decides
+    for a world without maps."""
+    maps = {key: (_directory_size(os.path.join(world_dir, name))[0]
+                  if os.path.isdir(os.path.join(world_dir, name)) else 0)
+            for key, name in MAP_DIRS.items()}
+    has_maps = any(maps.values())
+    stamp = _disk_stamp(world_dir)
+    same = (isinstance(cached_use, dict) and cached_use.get("stamp") == stamp
+            and isinstance(cached_use.get("bytes"), int)
+            and (not has_maps or (isinstance(cached_map, dict) and all(
+                cached_map.get(key) == maps[key] for key in MAP_DIRS))))
+    total = cached_use["bytes"] if same else _directory_size(world_dir)[0]
+    map_disk = {**maps, "world": int(total)} if has_maps else None
+    return map_disk, {"bytes": int(total), "stamp": stamp}
+
+
 def world_disk_use(world_dir: str, cached: dict[str, Any] | None = None,
                    *, measured: int | None = None) -> dict[str, Any]:
     """What the whole world takes on disk, for the Library's size sort, as

@@ -391,6 +391,36 @@ def test_storage_module_previews_before_removing_and_never_sends_project_categor
     assert "rebuild" in payload["status"]
 
 
+def test_a_world_with_map_folders_is_walked_whole_only_when_they_change(tmp_path):
+    """Every world keeps its continents' outlines in continents/, so the
+    Library walked each whole world on each listing to total it beside its
+    maps. The map folders are still totalled each time; the whole world
+    only when they or the folder's fingerprint changed."""
+    world = _world(tmp_path)
+    (world / "continents" / "1").mkdir(parents=True)
+    (world / "continents" / "1" / "continent.json").write_text("{}" * 50)
+    walked = sum(path.stat().st_size for path in world.rglob("*") if path.is_file())
+    maps, use = storage.library_disk_use(str(world))
+    assert maps == {"continents": 100, "regions": 0, "world": walked}
+    assert use["bytes"] == walked
+    assert storage.library_disk_use(str(world), maps, use) == (maps, use)
+    whole = []
+    real = storage._directory_size
+
+    def counting(path):
+        whole.append(path == str(world))
+        return real(path)
+
+    with patch.object(storage, "_directory_size", side_effect=counting):
+        storage.library_disk_use(str(world), maps, use)
+    assert whole == [False]
+    # A deeper change inside a map folder is seen at once, with the world's total.
+    (world / "continents" / "1" / "tiles").mkdir()
+    (world / "continents" / "1" / "tiles" / "0.png").write_bytes(b"x" * 700)
+    again, use_again = storage.library_disk_use(str(world), maps, use)
+    assert again["continents"] == 800 and again["world"] == walked + 700 == use_again["bytes"]
+
+
 def test_a_worlds_size_on_disk_is_cached_by_the_library_until_it_changes(tmp_path):
     """The Library's size sort: the total is walked once, kept in the Library's
     index with a fingerprint of the folder, and walked again only when a file
