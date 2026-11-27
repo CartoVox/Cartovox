@@ -736,11 +736,37 @@ def territory_in_force(campaign: Mapping[str, Any], day: int | None = None) -> l
             if row["from_day"] <= today and (row["until_day"] is None or today < row["until_day"])]
 
 
+#: realpath of a world_summary.json -> (its stat stamp, its names and cradles).
+_SUMMARY_NAMES: Dict[str, tuple] = {}
+
+
+def summary_names(world_dir: str) -> Dict[str, Any]:
+    """The ``names`` and ``cradles`` of the world's summary, parsed once per
+    version of the file. Every campaign read and save dates its clock in a
+    culture's calendar and colours its realms from these, and parsing the
+    whole summary (10 MB on a Sketch world) three times was most of the half
+    second a Next day took. Shared with the next caller: read it, never
+    change it (a deep copy of the names cost most of what the cache saved)."""
+    from .freshness import stat_stamp
+    path = os.path.realpath(os.path.join(world_dir, "world_summary.json"))
+    stamp = stat_stamp(path)
+    held = _SUMMARY_NAMES.get(path)
+    if held is None or held[0] != stamp:
+        summary = read_json(path, {}) or {}
+        if not isinstance(summary, Mapping):
+            summary = {}
+        if len(_SUMMARY_NAMES) >= 8:
+            _SUMMARY_NAMES.clear()
+        held = _SUMMARY_NAMES[path] = (stamp, {"names": summary.get("names") or {},
+                                               "cradles": summary.get("cradles") or []})
+    return dict(held[1])
+
+
 def world_realms(world_dir: str) -> list:
     """The world's realms as the map colours them: key, name and colour."""
     from .nations import author_colours
     from .styles import realm_colour_hex
-    summary = read_json(os.path.join(world_dir, "world_summary.json"), {}) or {}
+    summary = summary_names(world_dir)
     author = author_colours(world_dir, summary=summary)
     names = ((summary.get("names") or {}).get("realms") or {}) if isinstance(summary, Mapping) else {}
     rows = []

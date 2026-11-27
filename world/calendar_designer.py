@@ -465,7 +465,11 @@ def cultures(world_dir: str) -> List[Dict[str, Any]]:
     # A lore save has just written the summary and said what it holds of
     # these (the names and the cradles): parsing 10 MB again for them was a
     # tenth of the save.
-    summary = written_part(path) or read_json(path, {}) or {}
+    summary = written_part(path)
+    if summary is None:
+        from .campaign import summary_names
+        summary = summary_names(world_dir)
+    summary = summary or {}
     names = summary.get("names") or {}
     languages = names.get("languages") or {}
     hearths = summary.get("cradles") or []
