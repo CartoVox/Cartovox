@@ -1381,6 +1381,8 @@ controls();
 const savedList=refreshSaved(params.get('city')||state.placeId);
 if(params.get('city'))await open(params.get('city'));
 else if(state.worldId&&state.placeId)await openFromWorld();
+// The command palette's world search opens a city at one of its streets, inns or shops.
+if(params.get('find')&&state.doc)await gazetteer.show(params.get('find'),params.get('near')||'');
 else if(params.get('scene'))await planOldScene(params.get('scene'));
 else if(state.worldId){
  await listPlaces();

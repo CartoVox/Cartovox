@@ -163,6 +163,7 @@ Object.defineProperties(appServices, {
   geologicHistoryDomain: { get: () => geologicHistoryDomain },
   workspaceNavigationDomain: { get: () => workspaceNavigationDomain },
   embeddedPagesDomain: { get: () => embeddedPagesDomain },
+  savedMapViewsDomain: { get: () => savedMapViewsDomain },
   galleryDomain: { get: () => galleryDomain },
   exampleWorldDomain: { get: () => exampleWorldDomain },
   planetClassificationDomain: { get: () => planetClassificationDomain },

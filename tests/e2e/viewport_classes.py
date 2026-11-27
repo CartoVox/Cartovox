@@ -395,6 +395,7 @@ LOGIC = frozenset({
     "test_family_tree_flow.py",
     "test_feature_lettering_flow.py",
     "test_feature_search_flow.py",
+    "test_omni_search_flow.py",
     "test_flythrough_flow.py",
     "test_focus_through_work_flow.py",
     "test_framed_import_flow.py",

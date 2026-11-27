@@ -418,20 +418,114 @@
     }
     function placeCommands() {
       if (places.world !== activeWorld()) return [];
-      return places.rows.map(row => ({
-        id: `place:${row.id}`, group: row.kind === 'species' ? 'Species' : 'Place', label: row.name,
-        purpose: row.subtitle || '',
-        hint: row.kind_label || '',
-        keywords: row.search || '',
-        needsWorld: true,
-        run: () => {
-          if (row.kind === 'species') {
-            if (typeof appActions !== 'undefined') appActions.openGazetteerEntry(row.id);
-            return;
-          }
-          go('studio'); after(() => g('focusCoordinate')?.(row.lat, row.lon), 120);
-        },
-      }));
+      return places.rows.map(row => {
+        const located = row.kind !== 'species' && Number.isFinite(row.lat) && Number.isFinite(row.lon);
+        return {
+          id: `place:${row.id}`, group: row.kind === 'species' ? 'Species' : 'Place', label: row.name,
+          purpose: row.subtitle || '',
+          hint: row.kind_label || '',
+          keywords: row.search || '',
+          needsWorld: true,
+          preview: { kind: row.kind_label, title: row.name, subtitle: row.subtitle, lat: row.lat, lon: row.lon },
+          run: () => (located ? showPlace(row.lat, row.lon) : openDossier(row.id)),
+          runLabel: located ? 'Show on map' : 'Open',
+          // ⇧↵ opens its page in the Compendium; ↵ flies the map there.
+          alt: located ? () => openDossier(row.id) : null,
+          altLabel: 'Open its page',
+        };
+      });
+    }
+    function showPlace(lat, lon) { go('studio'); after(() => g('focusCoordinate')?.(lat, lon), 120); }
+    function openDossier(id) {
+      if (typeof appActions !== 'undefined') appActions.openGazetteerEntry(id);
+    }
+
+    /* Everything else the open world holds, searched by the server
+       (world/omni_search.py): the author's chapters at the passage, the
+       Chronicle's events, the Underworld, the streets, inns and shops of
+       their cities, characters, lore, saved views and story canvases. Asked
+       a moment after the typing stops, the earlier question cancelled, so
+       the commands above answer at once and these join them. */
+    const FOUND_GROUPS = Object.freeze({
+      places: 'Place', species: 'Species', underworld: 'Underworld', city: 'In the cities',
+      characters: 'Character', realms: 'Realms and peoples', faiths: 'Faith', magic: 'Magic or law',
+      factions: 'Faction', lore: 'Your lore', chronicle: 'Chronicle', manuscript: 'Manuscript',
+      views: 'Saved view', canvases: 'Story canvas',
+    });
+    const FOUND_DELAY_MS = 110;
+    let found = { query: '', world: null, rows: [], busy: false };
+    let foundTimer = 0;
+    let foundAbort = null;
+    let foundTicket = 0;
+    function askWorld(query) {
+      win.clearTimeout(foundTimer);
+      foundAbort?.abort?.();
+      foundAbort = null;
+      const world = activeWorld();
+      const words = String(query || '').trim();
+      const ticket = ++foundTicket;
+      if (!world || normal(words).length < 2) {
+        found = { query: words, world, rows: [], busy: false };
+        return;
+      }
+      // A query that only grows keeps the answers it had until the new ones
+      // come, so the list does not blink at every letter.
+      const keep = found.world === world && found.query && words.startsWith(found.query);
+      found = { query: words, world, rows: keep ? found.rows : [], busy: true };
+      foundTimer = win.setTimeout(() => {
+        const controller = typeof win.AbortController === 'function' ? new win.AbortController() : null;
+        foundAbort = controller;
+        const address = `/api/worlds/${encodeURIComponent(world)}/omni-search?${new URLSearchParams({ q: words, limit: '40' })}`;
+        Promise.resolve(win.fetch(address, controller ? { signal: controller.signal } : {}))
+          .then(response => (response?.ok ? response.json() : null))
+          .then(data => {
+            if (ticket !== foundTicket) return;
+            found = { query: words, world, rows: Array.isArray(data?.results) ? data.results : [], busy: false };
+            if (palette && !palette.hidden) render({ keepCursor: true });
+          })
+          .catch(() => {
+            if (ticket !== foundTicket) return;
+            found = { ...found, busy: false };
+            if (palette && !palette.hidden) render({ keepCursor: true });
+          });
+      }, FOUND_DELAY_MS);
+    }
+    /* Read the world's search as the palette opens (once a world), so the
+       first word typed is answered at once. */
+    let warmed = null;
+    function warmWorld() {
+      const world = activeWorld();
+      if (!world || warmed === world) return;
+      warmed = world;
+      Promise.resolve(win.fetch(`/api/worlds/${encodeURIComponent(world)}/omni-search?warm=1`))
+        .catch(() => { warmed = null; });
+    }
+    function foundCommands() {
+      if (!found.rows.length || found.world !== activeWorld()) return [];
+      return found.rows.map(row => {
+        const target = row.open || {};
+        const located = Number.isFinite(row.lat) && Number.isFinite(row.lon);
+        // A place flies the map there, as the gazetteer's rows always have;
+        // anything else opens where it is kept.
+        const place = target.type === 'gazetteer' && located;
+        return {
+          id: `find:${row.id}`, group: FOUND_GROUPS[row.group] || 'Your lore', label: row.title,
+          purpose: row.subtitle || '', hint: row.kind_label || '',
+          found: Number(row.quality) || 1, needsWorld: true,
+          gazetteerId: target.type === 'gazetteer' ? target.id : '',
+          preview: { kind: row.kind_label, title: row.title, subtitle: row.subtitle, snippet: row.snippet,
+            lat: row.lat, lon: row.lon, near: row.near },
+          run: () => (place ? showPlace(row.lat, row.lon) : openFound(target)),
+          runLabel: place ? 'Show on map' : 'Open',
+          alt: place ? () => openFound(target) : located ? () => showPlace(row.lat, row.lon) : null,
+          altLabel: place ? 'Open its page' : 'Show on map',
+        };
+      });
+    }
+    function openFound(target) {
+      if (typeof appActions === 'undefined') return null;
+      if (target.type === 'gazetteer') return appActions.openGazetteerEntry(target.id);
+      return appActions.openSearchResult?.(target);
     }
 
     /* The tools this author has never used (untried-tools.js): after the
@@ -480,7 +574,7 @@
        the globe. A section's name is said part by part ("Welt · Karte"). */
     function said(cmd) {
       // A world's or a place's name is the author's, never a message.
-      if (cmd.id.startsWith('world:') || cmd.id.startsWith('place:')) return cmd;
+      if (cmd.id.startsWith('world:') || cmd.id.startsWith('place:') || cmd.id.startsWith('find:')) return cmd;
       const parts = String(cmd.label).split(' · ');
       const words = parts.length === 2 && cmd.id.startsWith('go:')
         ? parts.map(part => uiText(part)).join(' · ') : uiText(cmd.label);
@@ -523,6 +617,8 @@
        offered as reachable. */
     let appInert = null;
     let paletteBox = null;
+    let preview = null;
+    let footStatus = null;
     function ensurePalette() {
       if (palette) return palette;
       palette = doc.createElement('div');
@@ -559,15 +655,37 @@
       list.setAttribute('aria-label', uiText('Results'));
       const foot = doc.createElement('div');
       foot.className = 'cmdk-foot';
-      foot.textContent = uiText('↑↓ move · ↵ run · ⌘K anywhere');
-      box.append(head, list, foot);
+      const keys = doc.createElement('span');
+      keys.textContent = uiText('↑↓ move · ↵ run · ⌘K anywhere');
+      // Whether the world's own search is still answering.
+      footStatus = doc.createElement('span');
+      footStatus.className = 'cmdk-foot-status';
+      footStatus.setAttribute('role', 'status');
+      foot.append(keys, footStatus);
+      // The answer under the cursor, at more length: what it is, the words
+      // around the match and, for a place, where it lies on the world.
+      preview = doc.createElement('aside');
+      preview.className = 'cmdk-preview';
+      preview.hidden = true;
+      preview.setAttribute('aria-label', uiText('Preview'));
+      preview.addEventListener('click', event => {
+        const action = event.target.closest('[data-preview-action]')?.dataset.previewAction;
+        if (action) runCursor({ alt: action === 'alt' });
+      });
+      const body = doc.createElement('div');
+      body.className = 'cmdk-body';
+      body.append(list, preview);
+      box.append(head, body, foot);
       palette.appendChild(box);
       palette.addEventListener('click', event => { if (event.target === palette) closePalette(); });
-      input.addEventListener('input', () => render());
+      input.addEventListener('input', () => {
+        askWorld(input.value);
+        render();
+      });
       input.addEventListener('keydown', event => {
         if (event.key === 'ArrowDown') { event.preventDefault(); move(1); }
         else if (event.key === 'ArrowUp') { event.preventDefault(); move(-1); }
-        else if (event.key === 'Enter') { event.preventDefault(); runCursor(); }
+        else if (event.key === 'Enter') { event.preventDefault(); runCursor({ alt: event.shiftKey }); }
         else if (event.key === 'Escape') { event.preventDefault(); closePalette(); }
       });
       // Tab has nowhere to go but the field: the answers are reached with
@@ -619,8 +737,12 @@
       // and tools (command-features.js weigh).
       const weigh = features()?.weigh || ((_query, _group, value) => value);
       let untriedShown = 0;
-      const scored = all.map(cmd => {
-        let value = typed ? weigh(query, cmd.group, rank(query, cmd)) : 0;
+      // A place the world's search found is listed once, as it found it.
+      const answered = typed ? foundCommands().map(said) : [];
+      const shadowed = new Set(answered.filter(cmd => cmd.gazetteerId).map(cmd => `place:${cmd.gazetteerId}`));
+      const pool = shadowed.size ? all.filter(cmd => !shadowed.has(cmd.id)) : all;
+      const scored = [...pool, ...answered].map(cmd => {
+        let value = typed ? weigh(query, cmd.group, cmd.found ?? rank(query, cmd)) : 0;
         if (!typed) {
           const idx = recent.indexOf(cmd.id);
           // Three tools not yet tried lead an empty palette after the recent
@@ -634,7 +756,7 @@
         return { cmd, value };
       }).filter(row => row.value > 0);
       scored.sort((a, b) => b.value - a.value);
-      const kept = scored.slice(0, typed ? 40 : 18);
+      const kept = scored.slice(0, typed ? 60 : 18);
       // One heading per group: groups appear in order of their best match,
       // and each keeps its own matches together under it.
       const groupOf = row => (!typed && recent.includes(row.cmd.id) ? 'Recent' : row.cmd.group);
@@ -680,7 +802,9 @@
       items = found.map(row => row.cmd);
       cursor = Math.max(0, was ? items.findIndex(cmd => cmd.id === was) : 0);
       list.replaceChildren();
+      if (footStatus) footStatus.textContent = found.busy && hasWorld ? uiText('Searching this world…') : '';
       if (!items.length) {
+        paintPreview(null);
         const empty = doc.createElement('div');
         empty.className = 'cmdk-empty';
         empty.setAttribute('role', 'status');
@@ -757,19 +881,126 @@
           input.setAttribute('aria-activedescendant', row.id);
         }
       });
+      paintPreview(items[cursor]);
+    }
+
+    /* A small picture of the world to put a place on: the first of its
+       whole-world maps that has one (map-catalog.js thumbnailUrl). */
+    function worldPicture() {
+      const views = Array.isArray(appState().mapCatalog) ? appState().mapCatalog : [];
+      const thumbnail = globalThis.AtlasMapCatalog?.thumbnailUrl;
+      if (!thumbnail || !activeWorld()) return '';
+      for (const id of ['relief', 'biomes', 'political', 'realms']) {
+        const view = views.find(row => row.id === id && row.available !== false);
+        const url = view ? thumbnail(activeWorld(), view) : '';
+        if (url) return url;
+      }
+      return '';
+    }
+    /* Text with its matched words marked, built as nodes (never markup). */
+    function markedText(parent, text, marks) {
+      let at = 0;
+      for (const [start, end] of (Array.isArray(marks) ? marks : [])) {
+        if (!(start >= at && end > start && end <= text.length)) continue;
+        if (start > at) parent.append(doc.createTextNode(text.slice(at, start)));
+        const mark = doc.createElement('mark');
+        mark.textContent = text.slice(start, end);
+        parent.append(mark);
+        at = end;
+      }
+      if (at < text.length) parent.append(doc.createTextNode(text.slice(at)));
+    }
+    function paintPreview(cmd) {
+      if (!preview) return;
+      const shown = items.some(item => item.preview);
+      paletteBox.classList.toggle('has-preview', shown);
+      preview.hidden = !shown;
+      preview.replaceChildren();
+      if (!shown || !cmd) return;
+      const info = cmd.preview || { title: cmd.said || cmd.label, subtitle: cmd.purpose || '', kind: cmd.hint || cmd.group };
+      const kind = doc.createElement('small');
+      kind.className = 'cmdk-preview-kind';
+      kind.textContent = uiText(info.kind || cmd.group);
+      const title = doc.createElement('strong');
+      title.className = 'cmdk-preview-title';
+      title.textContent = info.title || cmd.said || cmd.label;
+      preview.append(kind, title);
+      if (info.subtitle) {
+        const line = doc.createElement('span');
+        line.className = 'cmdk-preview-line';
+        line.textContent = info.subtitle;
+        preview.append(line);
+      }
+      if (info.near) {
+        const near = doc.createElement('small');
+        near.className = 'cmdk-preview-near';
+        near.textContent = uiText('A close spelling of what you typed');
+        preview.append(near);
+      }
+      // A thing with no text of its own has only its line, shown above.
+      if (info.snippet?.text && info.snippet.text !== info.subtitle) {
+        const snippet = doc.createElement('p');
+        snippet.className = 'cmdk-preview-snippet';
+        markedText(snippet, String(info.snippet.text), info.snippet.marks);
+        preview.append(snippet);
+      }
+      const picture = cmd.thumb || (Number.isFinite(info.lat) && Number.isFinite(info.lon) ? worldPicture() : '');
+      if (picture) {
+        const frame = doc.createElement('span');
+        frame.className = 'cmdk-preview-map';
+        frame.setAttribute('aria-hidden', 'true');
+        const image = doc.createElement('img');
+        image.alt = '';
+        image.decoding = 'async';
+        image.addEventListener('error', () => frame.remove(), { once: true });
+        image.src = picture;
+        frame.append(image);
+        if (!cmd.thumb) {
+          // The world's pictures are drawn plate carrée: longitude across,
+          // latitude down.
+          const dot = doc.createElement('span');
+          dot.className = 'cmdk-preview-dot';
+          dot.style.left = `${((info.lon + 180) / 360) * 100}%`;
+          dot.style.top = `${((90 - info.lat) / 180) * 100}%`;
+          frame.append(dot);
+        }
+        preview.append(frame);
+      }
+      const actions = doc.createElement('div');
+      actions.className = 'cmdk-preview-actions';
+      const action = (name, words, key) => {
+        const button = doc.createElement('button');
+        button.type = 'button';
+        button.tabIndex = -1;
+        button.className = 'btn btn-ghost btn-sm';
+        button.dataset.previewAction = name;
+        button.textContent = uiText(words);
+        const kbd = doc.createElement('kbd');
+        kbd.textContent = key;
+        kbd.setAttribute('aria-hidden', 'true');
+        button.append(' ', kbd);
+        actions.append(button);
+      };
+      action('run', cmd.runLabel || 'Open', '↵');
+      if (cmd.alt) action('alt', cmd.altLabel || 'Show on map', '⇧↵');
+      preview.append(actions);
     }
     function move(delta) {
       if (!items.length) return;
       cursor = (cursor + delta + items.length) % items.length;
       paintCursor();
     }
-    function runCursor() {
+    function runCursor({ alt = false } = {}) {
       const cmd = items[cursor];
       if (!cmd) return;
+      const run = alt && cmd.alt ? cmd.alt : cmd.run;
       closePalette();
       if (chipMenu) chipMenu.hidden = true;
-      if (cmd.id !== 'settings:find') remember(cmd.id);
-      try { cmd.run(); } catch (_error) { /* a command that fails leaves the desk as it was */ }
+      // The world's search answers one question; its rows are not kept as recent.
+      if (cmd.id !== 'settings:find' && !cmd.id.startsWith('find:')) remember(cmd.id);
+      try {
+        Promise.resolve(run()).catch(() => { /* a command that fails leaves the desk as it was */ });
+      } catch (_error) { /* a command that fails leaves the desk as it was */ }
     }
 
     /* Under the ask bar when opened from it, so the palette grows out of
@@ -782,7 +1013,8 @@
         paletteBox.style.marginInlineStart = '';
         return;
       }
-      const width = Math.min(Math.max(rect.width, 640), win.innerWidth - 32);
+      // Room beside the answers for the preview, when a world is open.
+      const width = Math.min(Math.max(rect.width, activeWorld() ? 880 : 640), win.innerWidth - 32);
       const left = Math.min(Math.max(16, rect.right - width), win.innerWidth - width - 16);
       palette.classList.add('is-anchored');
       palette.style.paddingTop = `${Math.round(rect.top)}px`;
@@ -793,6 +1025,7 @@
       const origin = doc.activeElement;
       ensurePalette();
       ensurePlaces();
+      warmWorld();
       await Promise.all([ensureWorlds(), ensureFeatures()]);
       all = catalogue();
       placePalette(anchor);
@@ -809,6 +1042,7 @@
       }
       paletteReturnFocus = origin;
       input.value = typeof seed === 'string' ? seed : '';
+      askWorld(input.value);
       render();
       // Focus is inside the dialog the moment it shows: a screen reader
       // takes the dialog holding focus as the one that is open.
@@ -816,6 +1050,7 @@
     }
     function closePalette() {
       if (!palette || palette.hidden) return;
+      askWorld('');
       palette.hidden = true;
       doc.body.classList.remove('cmdk-open');
       const app = doc.getElementById('app');

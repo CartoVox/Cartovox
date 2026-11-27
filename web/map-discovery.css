@@ -197,6 +197,41 @@ body.cmdk-open #app .context-nav-slot > .ask-bar { border-color: var(--accent-li
 .cmdk-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .cmdk-thumb.is-missing img { display: none; }
 
+/* The answers and, beside them, a preview of the one under the cursor:
+   what it is, the words around the match and where a place lies. */
+.cmdk-body { display: flex; flex: 1 1 auto; min-height: 0; }
+.cmdk-body > .cmdk-list { flex: 1 1 auto; min-width: 0; }
+.cmdk-box.has-preview { width: min(880px, 100%); }
+.cmdk-preview {
+  flex: 0 0 248px; min-width: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: var(--space-2);
+  padding: var(--space-3); border-inline-start: 1px solid var(--rule);
+  background: var(--sheet-2); color: var(--ink-2);
+}
+.cmdk-preview[hidden] { display: none; }
+.cmdk-preview-kind { color: var(--ink-3); font: 400 var(--text-xs)/1.3 var(--mono); letter-spacing: .04em; text-transform: uppercase; }
+.cmdk-preview-title { color: var(--ink); font-size: var(--text-base); font-weight: 600; overflow-wrap: anywhere; }
+.cmdk-preview-line { color: var(--ink-3); font-size: var(--text-xs); line-height: 1.4; overflow-wrap: anywhere; }
+.cmdk-preview-near { color: var(--ink-3); font-size: var(--text-xs); font-style: italic; }
+.cmdk-preview-snippet { margin: 0; font-size: var(--text-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.cmdk-preview-snippet mark { background: var(--accent-dim); color: var(--ink); padding: 0 1px; }
+.cmdk-preview-map {
+  position: relative; display: block; width: 100%; aspect-ratio: 2 / 1; overflow: hidden;
+  border: 1px solid var(--rule-2); background: var(--sheet);
+}
+.cmdk-preview-map img { display: block; width: 100%; height: 100%; object-fit: fill; }
+.cmdk-preview-dot {
+  position: absolute; width: 10px; height: 10px; border-radius: 50%;
+  border: 2px solid var(--sheet); background: var(--accent); transform: translate(-50%, -50%);
+}
+.cmdk-preview-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: auto; }
+.cmdk-preview-actions kbd { color: var(--ink-3); font: 400 var(--text-xs)/1 var(--mono); }
+.cmdk-foot { display: flex; justify-content: space-between; gap: var(--space-3); }
+.cmdk-foot-status { color: var(--ink-3); }
+@media (max-width: 820px) {
+  .cmdk-preview { display: none; }
+}
+
 /* The shortcut sheet (1.0 polish item 45): ten keys open, the rest folded
    by where they work, each fold saying how many keys it holds. */
 .cmdk-cheat-fold { border-top: 1px solid var(--rule); }

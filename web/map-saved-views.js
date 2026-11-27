@@ -180,8 +180,19 @@
       listen(node('saved-map-cancel'), 'click', cancelRename);
       listen(node('saved-map-list'), 'click', act);
     }
+    /* Show one saved view by its id, without the shelf (the command
+       palette's world search finds views by name). */
+    async function openSaved(id) {
+      const worldId = state.activeWorldId;
+      if (!worldId) return false;
+      const result = await readResponse(await request(`/api/worlds/${encodeURIComponent(worldId)}/map-views`));
+      const view = result.views.find(row => row.id === id);
+      if (!view || state.activeWorldId !== worldId) return false;
+      await restore(view, () => state.activeWorldId === worldId);
+      return state.activeWorldId === worldId;
+    }
     function dispose() { generation += 1; for (const remove of listeners.splice(0)) remove(); initialized = false; }
-    return {init, dispose, open};
+    return {init, dispose, open, openSaved};
   }
   return {create};
 }));

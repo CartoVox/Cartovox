@@ -163,10 +163,26 @@ export function createGazetteer(ctx){
   try{const answer=await read();return answer?gazetteerMarkdown(answer,editor.doc.header.name,t,number):null;}
   catch{return null;}
  }
+ /** Open the panel searched for one name and fly to it: the entry of that title whose line is
+  `near` (its line as the saved gazetteer.md wrote it), else the first of that title, else the
+  first match. The command palette's world search opens a street, inn or shop this way. */
+ async function show(name,near=''){
+  const query=String(name||'').trim();
+  if(!query||panel.hidden)return false;
+  search.value=query;
+  panel.open=true;
+  try{await read();}catch{return false;}
+  render();
+  const found=(result?.entries||[]).filter(e=>entryMatches(e,query,key=>t(key)));
+  const titled=found.filter(e=>entryTitle(e,t)===query);
+  const pick=titled.find(e=>entryDetail(e,t,number)===near)||titled[0]||found[0];
+  if(pick)flyTo(pick);
+  return Boolean(pick);
+ }
  let typing=null;
  search.addEventListener('input',()=>{clearTimeout(typing);typing=setTimeout(render,120);});
  panel.addEventListener('toggle',()=>{if(panel.open)refresh();});
  node('city-gazetteer-md').addEventListener('click',()=>download('md'));
  node('city-gazetteer-csv').addEventListener('click',()=>download('csv'));
- return {refresh,read,forSave,flyTo,get result(){return result;},markStale(){stale=true;}};
+ return {refresh,read,forSave,flyTo,show,get result(){return result;},markStale(){stale=true;}};
 }

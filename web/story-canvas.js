@@ -860,6 +860,19 @@
     applyView();
   }
 
+  /* Centre one card at full size and select it. */
+  function focusCard(id) {
+    const card = shownBoard().cards.find(row => row.id === id);
+    const stage = node('story-canvas-stage');
+    if (!card || !stage) return false;
+    const width = stage.clientWidth || 900, height = stage.clientHeight || 600;
+    s.view = {zoom: 1, x: width / 2 - (card.x + card.w / 2), y: height / 2 - (card.y + card.h / 2)};
+    s.selection = new Set([card.id]);
+    applyView();
+    render();
+    return true;
+  }
+
   function onPointerDown(event) {
     if (!s?.work && !event.target.closest('[data-sc-first]')) return;
     const stage = node('story-canvas-stage');
@@ -1567,11 +1580,14 @@
     status(t('Opening…'));
     try {
       await loadList();
+      // The palette's world search opens the board it found.
+      if (options.board && s.boards.some(board => board.id === String(options.board))) s.boardId = String(options.board);
       if (!s.boards.some(board => board.id === s.boardId)) {
         s.boardId = [...s.boards].sort((a, b) => (b.updated || 0) - (a.updated || 0))[0]?.id || '';
       }
       drawBoardList();
       await loadBoard(s.boardId);
+      if (options.card) focusCard(String(options.card));
       status(s.forced ? t('Player view: what the players see. Nothing can be changed here.') : '');
     } catch (error) {
       render();

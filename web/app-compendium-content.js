@@ -220,6 +220,60 @@
         return services.gazetteerDomain.show(id);
       }
 
+      /* Where one of the command palette's world-search answers is kept
+         (world/omni_search.py `open`): a chapter at its passage, a Chronicle
+         event or era, a saved view, a story canvas at its card, or a city in
+         the city builder at its street, inn or shop. */
+      async function openSearchResult(target = {}) {
+        const worldId = state.activeWorldId;
+        if (!worldId) return false;
+        const still = () => state.activeWorldId === worldId;
+        if (target.type === 'gazetteer') return openGazetteerEntry(target.id);
+        if (target.type === 'chapter') {
+          await services.workspaceAssets.ensure('manuscript');
+          if (!still() || !await services.manuscriptDomain.flush()) return false;
+          if (!await services.manuscriptDomain.load({ force: true }) || !still()) return false;
+          await actions.switchTab('manuscript');
+          if (!await services.manuscriptDomain.openChapter(target.book, target.chapter) || !still()) return false;
+          if (target.scene) services.manuscriptDomain.selectScene(target.scene, { reveal: true });
+          const surface = services.manuscriptDomain.surface?.();
+          if (target.find && surface?.findNext) {
+            // The passage: that word's match, counted as Find counts them.
+            const word = String(target.find).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const pattern = new RegExp(`(?<![\\p{L}\\p{N}_])${word}`, 'giu');
+            const times = Math.max(0, Math.min(Number(target.occurrence) || 0, 5000));
+            for (let i = 0; i <= times; i += 1) surface.findNext(pattern, { fromStart: i === 0 });
+          }
+          return true;
+        }
+        if (target.type === 'chronicle') {
+          await services.workspaceAssets.ensure('chronicle');
+          if (!still()) return false;
+          if (target.event) await services.chronicleDomain.openEvent(target.event, target.branch || 'canon');
+          else if (Number.isFinite(target.year)) await services.chronicleDomain.openYear(target.year, target.branch || 'canon');
+          if (still()) await actions.switchTab('chronicle');
+          return still();
+        }
+        if (target.type === 'view') {
+          await actions.switchTab('studio');
+          return still() && services.savedMapViewsDomain.openSaved(target.id);
+        }
+        if (target.type === 'canvas') {
+          await services.workspaceAssets.ensure('story-canvas');
+          if (!still()) return false;
+          return window.AtlasStoryCanvas.open({
+            document, worldId, from: 'write', player: Boolean(state.campaignPlayerMode),
+            openEntry: id => openGazetteerEntry(id), board: target.board, card: target.card,
+          });
+        }
+        if (target.type === 'city') {
+          const query = { world_id: worldId, place: String(target.place || ''), find: String(target.find || '') };
+          if (target.near) query.near = String(target.near);
+          return services.embeddedPagesDomain.open(`/city-builder.html?${new URLSearchParams(query).toString()}`);
+        }
+        return false;
+      }
+
       function setupCodexBrowser() {
         return services.codexBrowserDomain.init();
       }
@@ -345,6 +399,7 @@
         composeCodexBrowserDomain,
         composeGazetteerDomain,
         openGazetteerEntry,
+        openSearchResult,
         setupCodexBrowser,
         renderActiveCodexView,
         openCodexArticle,
