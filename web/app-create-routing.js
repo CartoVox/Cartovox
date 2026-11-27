@@ -130,9 +130,12 @@
         // Start cards dispatch before the workspace's scripts have arrived.
         document.addEventListener('atlas:create-choice', event => {
           const choice = event.detail?.choice;
-          services.createRoutingDomain.ensure().then(() => carryCreateChoice(choice))
-            .catch(error => actions.announceInteraction('failed',
-              t('Workspace could not open'), error.message, t('Open it again to retry.')));
+          services.createRoutingDomain.ensure()
+            .then(() => {
+              actions.clearWorkspaceFailure?.('explorer');
+              return carryCreateChoice(choice);
+            })
+            .catch(error => actions.announceWorkspaceFailure(error, 'explorer'));
         });
       }
 

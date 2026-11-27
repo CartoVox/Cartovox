@@ -64,9 +64,12 @@
             const pending = services.workspaceAssets.prepareTab(tabId);
             if (!pending) return null;
             const end = InteractionState?.activity?.(document);
-            return pending.finally(() => end?.());
+            return pending.then(() => clearWorkspaceFailure(tabId), error => {
+              error.workspaceTab = tabId;
+              throw error;
+            }).finally(() => end?.());
           },
-          onLoadError: error => announceInteraction('failed', 'Workspace could not open', error.message, 'Open it again to retry.'),
+          onLoadError: announceWorkspaceFailure,
           onTabShown: tabId => {
             // The World workspace is a choice of the world it holds: the
             // app's quiet reopen of the last one shows from here on.
@@ -326,6 +329,25 @@
 
       function announceInteraction(kind, title, detail = '', recovery = '') {
         return InteractionState?.notify?.(document, { kind, title, detail, recovery });
+      }
+
+      /* One message for a workspace that did not open, said once (the
+         loader's own sentence may already say to open it again), and taken
+         away when that workspace opens after all. */
+      let workspaceFailure = null;
+      function announceWorkspaceFailure(error, tabId = error?.workspaceTab) {
+        workspaceFailure?.row?.remove();
+        const retry = 'Open it again to retry.';
+        const detail = String(error?.message || '');
+        const repeats = detail.endsWith(retry) || detail.endsWith(t(retry));
+        const row = announceInteraction('failed', 'Workspace could not open', detail, repeats ? '' : retry);
+        workspaceFailure = row ? { row, tabId } : null;
+      }
+
+      function clearWorkspaceFailure(tabId) {
+        if (!workspaceFailure || (workspaceFailure.tabId && tabId && workspaceFailure.tabId !== tabId)) return;
+        workspaceFailure.row.remove();
+        workspaceFailure = null;
       }
 
       function trackWork(task, options = {}) {
@@ -618,6 +640,8 @@
         renderProductState,
         openAppFile,
         announceInteraction,
+        announceWorkspaceFailure,
+        clearWorkspaceFailure,
         trackWork,
         setupDelegatedActions,
         requestConfirmation,

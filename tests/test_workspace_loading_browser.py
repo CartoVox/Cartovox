@@ -155,21 +155,42 @@ def test_render_details_load_their_controller_on_first_open(page):
     assert requested_scripts(page).count('/render-studio.js') == 1
 
 
-def test_failed_workspace_asset_can_be_retried_from_its_tab(page):
+def _failing(times):
+    """A route that drops a file's first ``times`` requests: the loader
+    asks for a dropped file once more by itself, so a workspace fails only
+    when both requests are dropped."""
     failures = []
-    def fail_once(route):
-        if not failures:
+
+    def route_once(route):
+        if len(failures) < times:
             failures.append(True)
             route.abort()
         else:
             route.continue_()
-    page.route('**/manuscript-store.js*', fail_once)
+    return route_once
+
+
+def test_failed_workspace_asset_can_be_retried_from_its_tab(page):
+    page.route('**/manuscript-store.js*', _failing(2))
     page.evaluate("switchTab('manuscript')")
     page.wait_for_function("document.body.innerText.includes('Workspace could not open')")
     assert not page.evaluate("workspaceAssets.isLoaded('manuscript')")
+    # The loader's sentence already says to open it again; the message does
+    # not say it twice.
+    notice = page.locator('.interaction-notice.is-failed')
+    assert notice.inner_text().count('Open it again to retry.') == 1
     page.evaluate("switchTab('manuscript')")
     page.wait_for_selector('#tab-manuscript.active')
     assert page.evaluate('typeof AtlasManuscript.create') == 'function'
+    # Opened after all, it takes its failure message away.
+    assert notice.count() == 0
+
+
+def test_one_dropped_workspace_file_is_fetched_again_without_a_message(page):
+    page.route('**/manuscript-store.js*', _failing(1))
+    page.evaluate("switchTab('manuscript')")
+    page.wait_for_selector('#tab-manuscript.active')
+    assert page.locator('.interaction-notice.is-failed').count() == 0
 
 
 def test_canvas_modules_draw_and_restore_in_the_actual_browser(page):
@@ -228,13 +249,7 @@ def test_later_navigation_wins_while_heavy_workspace_is_loading(page, workspace)
 
 
 def test_failed_world_dependency_can_be_retried_without_opening_create(page):
-    failures=[]
-    def fail_once(route):
-        if not failures:
-            failures.append(True);route.abort()
-        else:
-            route.continue_()
-    page.route('**/vendor/three.min.js*',fail_once)
+    page.route('**/vendor/three.min.js*', _failing(2))
     page.evaluate("switchTab('studio')")
     page.wait_for_function("document.body.innerText.includes('Workspace could not open')")
     assert not page.evaluate("workspaceAssets.isLoaded('world')")
@@ -252,16 +267,7 @@ def test_export_assets_stay_deferred_in_create_and_retry_on_first_world_open(pag
     page.wait_for_selector('#tab-explorer.active')
     assert '/map-exports.js' not in requested_scripts(page)
     assert '/map-view-picture.js' not in requested_scripts(page)
-    failures = []
-
-    def fail_once(route):
-        if not failures:
-            failures.append(True)
-            route.abort()
-        else:
-            route.continue_()
-
-    page.route('**/map-exports.js*', fail_once)
+    page.route('**/map-exports.js*', _failing(2))
     page.evaluate("switchTab('studio')")
     page.wait_for_function("document.body.innerText.includes('Workspace could not open')")
     assert not page.evaluate("workspaceAssets.isLoaded('world')")
@@ -360,14 +366,7 @@ def test_cold_library_backup_chooser_cancel_asset_retry_and_warm_reimport_preser
     assert not page.evaluate("workspaceAssets.isLoaded('world')")
     assert '/map-exports.js' not in requested_scripts(page)
 
-    failures = []
-    def fail_once(route):
-        if not failures:
-            failures.append(True)
-            route.abort()
-        else:
-            route.continue_()
-    page.route('**/map-exports.js*', fail_once)
+    page.route('**/map-exports.js*', _failing(2))
     with page.expect_file_chooser() as chooser:
         page.locator('#btn-import-project').click()
     chooser.value.set_files(backup)

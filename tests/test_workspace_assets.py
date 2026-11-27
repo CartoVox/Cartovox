@@ -52,15 +52,29 @@ def test_dependencies_and_simultaneous_loads_initialize_once():
 def test_failed_load_retries_only_missing_assets():
     result=run("""
       const first=assets.ensure('write').catch(error=>error.message);
-      live[0].onload(); await tick(); live[1].onerror();
+      live[0].onload(); await tick(); live[1].onerror(); await tick(); live[2].onerror();
       const failure=await first;
       const second=assets.ensure('write'); await tick();
-      live[2].onload(); await second;
+      live[3].onload(); await second;
       return {failure,appended,removed:live[1].removed,loaded:assets.isLoaded('write')};
     """)
     assert 'retry' in result['failure']
-    assert result['appended'] == ['/first.js','/second.js','/second.js']
+    assert result['appended'] == ['/first.js','/second.js','/second.js','/second.js']
     assert result['removed'] and result['loaded']
+
+
+@pytest.mark.skipif(not NODE, reason='node is required for workspace loader checks')
+def test_one_dropped_script_is_asked_for_again_before_the_workspace_fails():
+    """One dropped answer among Manuscript's files stopped the workspace and
+    asked the reader to open it again."""
+    result=run("""
+      const opening=assets.ensure('write');
+      live[0].onload(); await tick(); live[1].onerror(); await tick();
+      const retried=live[2].src; live[2].onload(); await opening;
+      return {appended, retried:new URL(retried).search, loaded:assets.isLoaded('write')};
+    """)
+    assert result == {'appended': ['/first.js', '/second.js', '/second.js'],
+                      'retried': '?retry=1', 'loaded': True}
 
 
 @pytest.mark.skipif(not NODE, reason='node is required for workspace loader checks')

@@ -58,18 +58,31 @@
         return Promise.reject(new Error('Workspace assets must belong to this application.'));
       }
       if (scripts.has(url.href)) return scripts.get(url.href);
-      const pending = new Promise((resolve, reject) => {
+      // A file that does not arrive is asked for once more before the
+      // workspace gives up: one dropped answer among a workspace's twenty
+      // files stopped the rest, left their read-ahead copies unused, and
+      // asked the reader to open it again to get what a second request gets.
+      // The second request names itself, so a failed read-ahead copy of the
+      // first cannot answer it.
+      const again = new URL(url.href);
+      again.searchParams.set('retry', '1');
+      const attempt = (retries) => new Promise((resolve, reject) => {
         const tag = doc.createElement('script');
-        tag.src = url.href;
+        tag.src = retries > 0 ? url.href : again.href;
         tag.async = false;
         tag.onload = () => resolve();
         tag.onerror = () => {
-          scripts.delete(url.href);
           tag.remove();
+          if (retries > 0) {
+            resolve(attempt(retries - 1));
+            return;
+          }
+          scripts.delete(url.href);
           reject(new Error(t('Could not load this workspace. Open it again to retry.')));
         };
         doc.head.appendChild(tag);
       });
+      const pending = attempt(1);
       scripts.set(url.href, pending);
       return pending;
     }
