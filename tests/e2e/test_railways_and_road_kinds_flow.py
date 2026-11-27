@@ -98,7 +98,8 @@ def test_a_rail_line_and_a_causeway_are_drawn_built_and_travelled(atlas_page, tm
     atlas_page.wait_for_map_ready()
 
     # 1. The Road tool's Kind select: every kind of road, two railway lines
-    #    and the sea lane, each label whole on one line.
+    #    the sea lane, and the canal and dam waterworks (1.0.2), each label
+    #    whole on one line.
     raise_sculptor(page)
     page.get_by_label('Sculpt tool', exact=True).select_option('road')
     page.locator("#editor-road-control").wait_for(state="visible")
@@ -106,7 +107,7 @@ def test_a_rail_line_and_a_causeway_are_drawn_built_and_travelled(atlas_page, tm
     assert page.locator('label[for="editor-road-class"]').inner_text().strip() == "Kind"
     values = kind.evaluate("el => [...el.options].map(o => o.value)")
     assert values == ["royal", "trunk", "spur", "cart", "pass", "causeway", "track",
-                      "footpath", "old", "mainline", "branch", "sea_lane"]
+                      "footpath", "old", "mainline", "branch", "sea_lane", "canal", "dam"]
     labels = kind.evaluate("el => [...el.options].map(o => o.textContent.trim())")
     assert all("…" not in label and len(label) <= 12 for label in labels), labels
     # The closed select shows its whole label (no clipping).
