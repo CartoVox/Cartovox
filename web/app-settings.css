@@ -83,7 +83,9 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
 
 .app-settings-body {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
+  /* The rail grows with the text size, so its names and its search keep
+     their room at the largest text. */
+  grid-template-columns: calc(200px * var(--text-scale, 1)) minmax(0, 1fr);
   min-height: 0;
   border-top: 1px solid var(--line);
 }
@@ -107,6 +109,10 @@ body.campaign-player-presenting .app-settings-backdrop { display: none !importan
   font: 600 var(--text-base)/1.3 var(--sans);
   text-align: left;
   cursor: pointer;
+  /* A one-word section name ("Erstellungsvorgaben") breaks where its
+     language allows at the largest text size rather than leaving the rail. */
+  hyphens: auto;
+  overflow-wrap: anywhere;
 }
 .app-settings-tab:hover { background: var(--bg-hover); color: var(--ink); }
 .app-settings-tab::before { content: ''; flex: none; width: 16px; height: 16px; background: currentColor; mask: var(--settings-tab-icon) center / contain no-repeat; }

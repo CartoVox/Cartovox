@@ -118,14 +118,19 @@
     return `${localDecimal(groupDecimal(unsignedZero(Number(measurement).toFixed(digits).replace(/\.0+$/, ''))))}${suffix}`;
   }
 
+  // Interface words in the reader's language (web/interface-language.js),
+  // English when no catalogue has loaded.
+  const say = (key, values) => globalThis.AtlasInterfaceLanguage?.t?.(key, values)
+    ?? key.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
+
   function duration(seconds) {
     const total = Math.max(0, Math.round(seconds));
-    if (total < 60) return `${total}s`;
+    if (total < 60) return say('{seconds}s', { seconds: total });
     const minutes = Math.floor(total / 60);
     if (minutes < 60) {
-      return `${minutes}m ${String(total % 60).padStart(2, '0')}s`;
+      return say('{minutes}m {seconds}s', { minutes, seconds: String(total % 60).padStart(2, '0') });
     }
-    return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
+    return say('{hours}h {minutes}m', { hours: Math.floor(minutes / 60), minutes: String(minutes % 60).padStart(2, '0') });
   }
 
   function bytes(amount) {
@@ -138,11 +143,11 @@
 
   function expiry(entry, locale) {
     const days = Number(entry?.expires_in_days);
-    if (!Number.isFinite(days)) return 'expiry unknown';
-    if (days <= 0) return 'expires today';
-    if (days === 1) return 'expires tomorrow';
+    if (!Number.isFinite(days)) return say('expiry unknown', {});
+    if (days <= 0) return say('expires today', {});
+    if (days === 1) return say('expires tomorrow', {});
     const on = new Date(Number(entry.expires_at) * 1000);
-    return `expires in ${days} days · ${on.toLocaleDateString(locale)}`;
+    return say('expires in {days} days · {date}', { days, date: on.toLocaleDateString(locale ?? dateLocale()) });
   }
 
   /* The locale a date is written in: the interface language

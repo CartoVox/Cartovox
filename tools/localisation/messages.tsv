@@ -33778,3 +33778,10 @@ Did anything in the world suggest a story to you?	Hat dich etwas in der Welt auf
 Places of power, the chronicle	Orte der Macht, die Chronik	Lieux de pouvoir, la chronique	Lugares de poder, la crónica	Lugares de poder, a crónica	Miejsca mocy, kronika
 What did you look for and not find?	Was hast du gesucht und nicht gefunden?	Qu’avez-vous cherché sans le trouver ?	¿Qué buscaste y no encontraste?	O que procurou e não encontrou?	Czego szukano i nie znaleziono?
 Reports are written beside your world and never sent anywhere.	Berichte werden neben deiner Welt gespeichert und nirgendwohin gesendet.	Les rapports sont écrits à côté de votre monde et ne sont jamais envoyés nulle part.	Los informes se escriben junto a tu mundo y nunca se envían a ningún sitio.	Os relatórios são escritos junto ao seu mundo e nunca são enviados para lado nenhum.	Raporty są zapisywane obok twojego świata i nigdy nigdzie nie są wysyłane.
+{seconds}s	{seconds} s	{seconds} s	{seconds} s	{seconds} s	{seconds} s
+{minutes}m {seconds}s	{minutes} min {seconds} s	{minutes} min {seconds} s	{minutes} min {seconds} s	{minutes} min {seconds} s	{minutes} min {seconds} s
+{hours}h {minutes}m	{hours} h {minutes} min	{hours} h {minutes} min	{hours} h {minutes} min	{hours} h {minutes} min	{hours} godz. {minutes} min
+expiry unknown	Ablauf unbekannt	échéance inconnue	caducidad desconocida	prazo desconhecido	termin nieznany
+expires today	läuft heute ab	expire aujourd’hui	caduca hoy	expira hoje	wygasa dziś
+expires tomorrow	läuft morgen ab	expire demain	caduca mañana	expira amanhã	wygasa jutro
+expires in {days} days · {date}	läuft in {days} Tagen ab · {date}	expire dans {days} jours · {date}	caduca en {days} días · {date}	expira dentro de {days} dias · {date}	wygasa za {days} {days|one:dzień|few:dni|many:dni|other:dnia} · {date}

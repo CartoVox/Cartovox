@@ -1129,7 +1129,44 @@
         openPalette({ anchor: askBar, seed: event.key });
       });
       slot.insertBefore(askBar, chip && chip.parentNode === slot ? chip : null);
+      watchSlot();
       return askBar;
+    }
+    /* The section bar's right end (ask bar, focus, world chip) sits beside
+       the workspace's tabs. In German or Polish, at 1024 px or with the
+       largest text, the three did not fit the room the tabs left and
+       spilled leftwards over them. Where they do not fit, the focus switch
+       steps out first (it is in App settings and the palette too), then the
+       ask bar keeps only its icon and key; its accessible name is whole. */
+    let slotObserver = null;
+    const watched = new WeakSet();
+    function fitSlot() {
+      const slot = askBar?.parentElement;
+      if (!slot || !slot.isConnected) return;
+      // A part added later (the focus switch) or renamed (the chip) is
+      // watched too, so its arrival or new width fits the bar again.
+      for (const child of slot.children) {
+        if (slotObserver && !watched.has(child)) { watched.add(child); slotObserver.observe(child); }
+      }
+      const needed = () => [...slot.children].reduce((sum, child) => {
+        if (!(child.checkVisibility?.() ?? child.offsetWidth)) return sum;
+        const style = win.getComputedStyle(child);
+        return sum + child.getBoundingClientRect().width
+          + (parseFloat(style.marginLeft) || 0) + (parseFloat(style.marginRight) || 0);
+      }, 0);
+      const style = win.getComputedStyle(slot);
+      const room = slot.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+      slot.classList.remove('is-tight', 'is-tighter');
+      if (needed() <= room + 0.5) return;
+      slot.classList.add('is-tight');
+      if (needed() > room + 0.5) slot.classList.add('is-tighter');
+    }
+    function watchSlot() {
+      const slot = askBar?.parentElement;
+      if (!slot || slotObserver || typeof win.ResizeObserver !== 'function') return;
+      slotObserver = new win.ResizeObserver(() => fitSlot());
+      slotObserver.observe(slot);
+      fitSlot();
     }
     function sayAskBar() {
       if (!askBar) return;
@@ -1918,6 +1955,7 @@
       win.addEventListener('atlas:interface-language-changed', () => {
         chip?.querySelector('.world-chip-button')?.setAttribute('data-tip', uiText('Switch world'));
         sayAskBar();
+        fitSlot();
         // The map tools' tips were given their keys before the language
         // loaded, in English; the next pass says them again (from the same
         // base) in the reader's language. Map aids kept "The whole world
@@ -1934,6 +1972,8 @@
       active = false;
       doc.removeEventListener('keydown', onKeydown);
       win.clearInterval(pollTimer);
+      slotObserver?.disconnect();
+      slotObserver = null;
       closePalette();
     }
 
