@@ -1097,6 +1097,7 @@ function renderChronicle() {
     el.summary.textContent = '';
     el.play.disabled = true;
     el.timeline.min = '0'; el.timeline.max = '0'; el.timeline.value = '0';
+    syncChronicleSteps();
     if (el.scale) {
       el.scale.value = 'era';
       InteractionState.setDisabled(el.scale, true);
@@ -1191,6 +1192,7 @@ function renderChronicle() {
     el.play.disabled = data.eras.length < 2;
     if (el.eventsHeading) el.eventsHeading.textContent = t('Events in this era');
   }
+  syncChronicleSteps();
   renderChronicleChanges();
   // An event's end_year is exclusive (the first year it no longer holds),
   // so a one-year event reads "105", not "105–106".
@@ -1392,6 +1394,20 @@ function renderChronicleBranches() {
 }
 
 /* What began and ended between the compared year and the chosen one. */
+/* Previous and Next step along the timeline; at its first or last stop
+   (and with one era, at both) the way that goes nowhere is disabled
+   rather than a click that does nothing. */
+function syncChronicleSteps() {
+  const el = chronicleElements();
+  if (!el.timeline) return;
+  const value = Number(el.timeline.value);
+  document.querySelectorAll?.('[data-chronicle-step]').forEach(button => {
+    const back = Number(button.dataset.chronicleStep) < 0;
+    button.disabled = el.timeline.disabled
+      || (back ? value <= Number(el.timeline.min) : value >= Number(el.timeline.max));
+  });
+}
+
 function renderChronicleChanges() {
   const el = chronicleElements();
   const against = comparison();
@@ -1916,6 +1932,7 @@ function setupChronicle() {
   }));
   listen(el.timeline, 'input', () => {
     stopChroniclePlayback();
+    syncChronicleSteps();
     if (byYear()) state.chronicleYear = Number(el.timeline.value);
     else state.historicalEraIndex = Number(el.timeline.value);
     // Reading on lets go of a selected event or era, never of unsaved work.
