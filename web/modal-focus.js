@@ -25,7 +25,22 @@
    focus goes back to the control that opened it -- or, when that control
    sits in a menu that has since closed, to the menu's own trigger. A panel
    whose Escape means something first declares `data-panel-escape="own"`,
-   or stops the event, as the weather year does while it is enlarged. */
+   or stops the event, as the weather year does while it is enlarged.
+
+   A floating panel chosen from a menu (the World map's Tools, a page's
+   More) opened somewhere the keyboard was not: the menu closed behind the
+   choice and focus sat on its trigger, or on nothing, while the panel stood
+   open at the far end of the page. Focus now goes to the panel itself, so
+   the next Tab is its first control and a screen reader reads its name.
+
+   Native `<dialog>`s (the 1.0.2 studios and labs are built that way) get
+   the browser's own modal, Escape and focus return, with two gaps filled
+   here: Tab off the last control of a modal one fell out of the page
+   instead of wrapping, and closing one that was opened from a menu gave
+   focus back to the menu item, now hidden, which leaves it on nothing; it
+   goes to the menu's trigger instead, as for a floating panel. A
+   non-modal one (`show()`, the journey laboratory's sheets) is a floating
+   panel. Dialogs built in script after start are watched as they arrive. */
 (function (root, factory) {
   'use strict';
   const api = factory();
@@ -46,8 +61,21 @@
     '[contenteditable="true"]',
   ].join(',');
 
+  // What a dialog or panel is, for watching ones built after start.
+  const LAYERS = 'dialog, .modal[role="dialog"], [data-panel="floating"]';
+  const ACTION_MS = 1500;
+
   function isOpen(modal) {
+    if (modal.tagName === 'DIALOG') return modal.open;
     return !modal.classList.contains('hidden') && !modal.hidden;
+  }
+
+  function isNativeModal(dialog) {
+    try {
+      return dialog.tagName === 'DIALOG' && dialog.open && dialog.matches(':modal');
+    } catch (_error) {
+      return false;
+    }
   }
 
   function isLiveRegion(element) {
@@ -61,22 +89,39 @@
     const openers = new Map();    // modal -> element that had focus before it
     const madeInert = new Set();  // elements this module made inert
     let observer = null;
+    let arrivals = null;
     let host = null;
+    // The last few elements focused, newest last: what opened a panel is
+    // the newest of them outside it.
+    const history = [];
+    // When the author last pressed a key or the pointer. A panel opening
+    // with focus on nothing takes focus only just after one, never as the
+    // app restores a panel by itself.
+    let lastAction = 0;
     // The element focused last outside any open modal. A module that moves
     // focus into its modal as it opens has already moved it by the time the
     // modal is seen opening, so the opener has to be remembered beforehand.
     let lastOutside = null;
 
-    const modals = () => [...(host?.querySelectorAll('.modal[role="dialog"]') || [])];
-    const panels = () => [...(host?.querySelectorAll('[data-panel="floating"]') || [])];
+    const modals = () => [...(host?.querySelectorAll('.modal[role="dialog"]:not(dialog)') || [])];
+    // Floating panels, and native dialogs anywhere in the document: a
+    // modal one is the browser's, but its opener is still remembered here.
+    const panels = () => [
+      ...(host?.querySelectorAll('[data-panel="floating"]:not(dialog)') || []),
+      ...doc.querySelectorAll('dialog'),
+    ];
+    const observed = new WeakSet();
     const panelOpeners = new Map(); // floating panel -> the control that opened it
     const panelOpen = new Set();
     const managed = modal => modal.getAttribute('data-modal-manager') !== 'off';
     const active = () => opened[opened.length - 1] || null;
 
     function focusables(modal) {
+      // Tab stops only: a menu item or a roving toolbar button is focusable
+      // but out of the Tab order, and wrapping on it let Tab slip past.
       return [...modal.querySelectorAll(FOCUSABLE)].filter(element =>
-        !element.closest('[hidden], .hidden') && element.getClientRects().length > 0);
+        element.tabIndex >= 0
+        && !element.closest('[hidden], .hidden') && element.getClientRects().length > 0);
     }
 
     /* The dialog the rest of the app is inert behind: the newest managed
@@ -158,6 +203,43 @@
       return canTakeFocus(trigger) ? trigger : null;
     }
 
+    /* Focus left with nowhere to be as a panel opened: on nothing, on a
+       control that has just been hidden, on a menu item, or on the trigger
+       of a menu that closed behind the choice. Focus on anything else -- the
+       map, a toggle beside its panel -- is where the author meant it. */
+    function stranded(panel) {
+      const focused = doc.activeElement;
+      if (!focused || focused === doc.body) return Date.now() - lastAction < ACTION_MS;
+      if (panel.contains(focused)) return false;
+      if (!canTakeFocus(focused)) return true;
+      if (focused.matches?.('[role^="menuitem"]')) return true;
+      const menu = focused.closest?.('details');
+      return Boolean(focused.matches?.('summary') && menu && !menu.open);
+    }
+
+    function enterPanel(panel) {
+      view.requestAnimationFrame?.(() => {
+        if (!isOpen(panel) || !stranded(panel)) return;
+        const first = panel.querySelector('[autofocus]');
+        if (first && canTakeFocus(first)) {
+          first.focus({ preventScroll: true });
+          return;
+        }
+        // The panel itself, so Tab goes on to its first control and a
+        // screen reader hears the panel's name first.
+        if (!panel.hasAttribute('tabindex')) panel.setAttribute('tabindex', '-1');
+        panel.focus({ preventScroll: true });
+      });
+    }
+
+    function openerFor(panel) {
+      for (let index = history.length - 1; index >= 0; index -= 1) {
+        const element = history[index];
+        if (element.isConnected && !panel.contains(element)) return element;
+      }
+      return null;
+    }
+
     function syncPanels() {
       for (const panel of panels()) {
         const nowOpen = isOpen(panel);
@@ -166,8 +248,10 @@
           panelOpen.add(panel);
           const focused = doc.activeElement;
           const opener = focused && focused !== doc.body && !panel.contains(focused)
-            ? focused : lastOutside;
+            ? focused : openerFor(panel);
           if (opener && !panel.contains(opener)) panelOpeners.set(panel, opener);
+          // A modal dialog is focused by the browser as it opens.
+          if (!isNativeModal(panel)) enterPanel(panel);
         } else if (!nowOpen && wasOpen) {
           panelOpen.delete(panel);
           const opener = panelOpeners.get(panel);
@@ -180,12 +264,24 @@
       }
     }
 
+    /* The modal dialog Tab belongs to: the one holding focus, or, when
+       focus has fallen out to the page, the newest one open. */
+    function nativeModal() {
+      const holder = doc.activeElement?.closest?.('dialog');
+      if (holder && isNativeModal(holder)) return holder;
+      const open = [...doc.querySelectorAll('dialog[open]')].filter(isNativeModal);
+      return open[open.length - 1] || null;
+    }
+
     function onPanelEscape(event) {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (active() && isOpen(active())) return;
       const focused = doc.activeElement;
       const panel = panels().find(candidate => isOpen(candidate) && candidate.contains(focused));
       if (!panel || panel.getAttribute('data-panel-escape') === 'own') return;
+      // A modal dialog's Escape is the browser's, and its cancel event is
+      // where a dialog refuses it.
+      if (isNativeModal(panel)) return;
       // A search field's own Escape clears what was typed first.
       if (focused?.matches?.('input[type="search"]') && focused.value) return;
       const close = panel.querySelector('[data-panel-close]');
@@ -219,24 +315,34 @@
     function onFocusIn(event) {
       const target = event.target;
       if (!target || target === doc.body) return;
+      if (history[history.length - 1] !== target) history.push(target);
+      if (history.length > 12) history.shift();
       if (modals().some(modal => isOpen(modal) && modal.contains(target))) return;
       if (panels().some(panel => isOpen(panel) && panel.contains(target))) return;
       lastOutside = target;
     }
 
+    function wrapTab(event, modal) {
+      const items = focusables(modal);
+      if (!items.length) { event.preventDefault(); return; }
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && (doc.activeElement === first || !modal.contains(doc.activeElement))) {
+        event.preventDefault(); last.focus();
+      } else if (!event.shiftKey && (doc.activeElement === last || !modal.contains(doc.activeElement))) {
+        event.preventDefault(); first.focus();
+      }
+    }
+
     function onKeyDown(event) {
       const modal = active();
-      if (!modal || !isOpen(modal)) return;
+      if (!modal || !isOpen(modal)) {
+        const dialog = event.key === 'Tab' && !event.defaultPrevented ? nativeModal() : null;
+        if (dialog && dialog.getAttribute('data-modal-manager') !== 'off') wrapTab(event, dialog);
+        return;
+      }
       if (event.key === 'Tab') {
-        const items = focusables(modal);
-        if (!items.length) { event.preventDefault(); return; }
-        const first = items[0];
-        const last = items[items.length - 1];
-        if (event.shiftKey && (doc.activeElement === first || !modal.contains(doc.activeElement))) {
-          event.preventDefault(); last.focus();
-        } else if (!event.shiftKey && (doc.activeElement === last || !modal.contains(doc.activeElement))) {
-          event.preventDefault(); first.focus();
-        }
+        wrapTab(event, modal);
         return;
       }
       if (event.key !== 'Escape' || event.defaultPrevented) return;
@@ -247,17 +353,96 @@
       close.click();
     }
 
+    function watch(element) {
+      if (observed.has(element)) return;
+      observed.add(element);
+      observer.observe(element, { attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
+    }
+
+    /* Dialogs and panels built in script after start (most of the 1.0.2
+       studios are) are appended to the app or the document body. */
+    function onAdded(records) {
+      let found = false;
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node.nodeType !== 1) continue;
+          const layers = node.matches(LAYERS) ? [node] : [];
+          layers.push(...node.querySelectorAll(LAYERS));
+          for (const layer of layers) { watch(layer); found = true; }
+        }
+      }
+      if (found) sync();
+    }
+
+    function onAction() {
+      lastAction = Date.now();
+    }
+
+    /* Tabs move with the arrow keys, Home and End (the WAI-ARIA tabs
+       pattern). A dozen dialogs drew a `role="tablist"` of buttons and left
+       the keys out, so a screen reader announced tabs that did not behave
+       like tabs. A tablist that handles its own keys stops the event first;
+       the rest get the ordinary behaviour here: the next tab is focused and
+       pressed. Only the chosen tab stays in the Tab order once the list has
+       been reached, unless the list sets the order itself. */
+    function tabsOf(list) {
+      return [...list.querySelectorAll('[role="tab"]')].filter(tab =>
+        tab.closest('[role="tablist"]') === list && !tab.disabled
+        && tab.getAttribute('aria-disabled') !== 'true' && tab.getClientRects().length > 0);
+    }
+
+    function rove(list) {
+      const tabs = tabsOf(list);
+      if (!list.hasAttribute('data-tabs-roving')) {
+        // A list whose module already writes tabindex keeps its own order.
+        if (tabs.some(tab => tab.hasAttribute('tabindex'))) return;
+        list.setAttribute('data-tabs-roving', '');
+      }
+      const chosen = tabs.find(tab => tab.getAttribute('aria-selected') === 'true')
+        || tabs.find(tab => tab === doc.activeElement) || tabs[0];
+      for (const tab of tabs) tab.tabIndex = tab === chosen ? 0 : -1;
+    }
+
+    function onTabFocus(event) {
+      const list = event.target?.closest?.('[role="tab"]')?.closest('[role="tablist"]');
+      if (list) rove(list);
+    }
+
+    function onTablistKey(event) {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+      const tab = event.target?.closest?.('[role="tab"]');
+      const list = tab?.closest('[role="tablist"]');
+      if (!list) return;
+      const vertical = list.getAttribute('aria-orientation') === 'vertical';
+      const steps = vertical ? { ArrowDown: 1, ArrowUp: -1 } : { ArrowRight: 1, ArrowLeft: -1 };
+      if (!(event.key in steps) && event.key !== 'Home' && event.key !== 'End') return;
+      const tabs = tabsOf(list);
+      const at = tabs.indexOf(tab);
+      if (at < 0 || tabs.length < 2) return;
+      event.preventDefault();
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+        : (at + steps[event.key] + tabs.length) % tabs.length;
+      tabs[next].focus();
+      if (tabs[next].getAttribute('aria-selected') !== 'true') tabs[next].click();
+      rove(list);
+    }
+
     function init() {
       host = doc.getElementById('app');
       if (!host || observer || !view.MutationObserver) return api;
       observer = new view.MutationObserver(sync);
-      for (const modal of [...modals(), ...panels()]) {
-        observer.observe(modal, { attributes: true, attributeFilter: ['class', 'hidden'] });
-      }
+      for (const modal of [...modals(), ...panels()]) watch(modal);
+      arrivals = new view.MutationObserver(onAdded);
+      arrivals.observe(host, { childList: true });
+      if (doc.body && doc.body !== host) arrivals.observe(doc.body, { childList: true });
+      doc.addEventListener('keydown', onAction, true);
+      doc.addEventListener('pointerdown', onAction, true);
       doc.addEventListener('keydown', onKeyDown);
       doc.addEventListener('keydown', onPanelEscape);
+      doc.addEventListener('keydown', onTablistKey);
       doc.addEventListener('click', onCloseFor);
       doc.addEventListener('focusin', onFocusIn, true);
+      doc.addEventListener('focusin', onTabFocus);
       sync();
       return api;
     }
@@ -265,10 +450,16 @@
     function dispose() {
       observer?.disconnect();
       observer = null;
+      arrivals?.disconnect();
+      arrivals = null;
+      doc.removeEventListener('keydown', onAction, true);
+      doc.removeEventListener('pointerdown', onAction, true);
       doc.removeEventListener('keydown', onKeyDown);
       doc.removeEventListener('keydown', onPanelEscape);
+      doc.removeEventListener('keydown', onTablistKey);
       doc.removeEventListener('click', onCloseFor);
       doc.removeEventListener('focusin', onFocusIn, true);
+      doc.removeEventListener('focusin', onTabFocus);
       panelOpen.clear();
       panelOpeners.clear();
       for (const element of madeInert) element.inert = false;

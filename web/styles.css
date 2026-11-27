@@ -308,6 +308,9 @@ a { color: inherit; text-decoration: none; }
 }
 .skip-link:focus, .skip-link:focus-visible { transform: none; outline: 2px solid var(--ink); outline-offset: 2px; }
 .main-content:focus { outline: none; }
+/* A panel or dialog given focus as it opens (modal-focus.js) is a place to
+   read from, not a control: Tab goes on to its first control. */
+:is([data-panel="floating"], dialog)[tabindex="-1"]:focus { outline: none; }
 
 :focus-visible {
   outline: 2px solid var(--accent);

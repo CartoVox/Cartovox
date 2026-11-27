@@ -46,9 +46,9 @@
     host.innerHTML = `<div class="modal-head realm-dashboard-head"><div><span class="eyebrow" data-i18n="Realm dashboard">${escape(t('Realm dashboard'))}</span>
       <h2 id="realm-dashboard-title"></h2></div>
       <button type="button" class="close-modal" data-panel-close aria-label="${escape(t('Close realm dashboard'))}" data-i18n-attrs="aria-label">&times;</button></div>
-      <div class="realm-dashboard-tabs" role="tablist">${Object.entries(VIEWS).map(([key, [label]]) =>
-        `<button type="button" role="tab" class="btn btn-ghost btn-sm" data-realm-dashboard-view="${key}" data-i18n="${escape(label)}">${escape(t(label))}</button>`).join('')}</div>
-      <div class="modal-body realm-dashboard-body" id="realm-dashboard-body" tabindex="-1"></div>
+      <div class="realm-dashboard-tabs" role="tablist" aria-labelledby="realm-dashboard-title">${Object.entries(VIEWS).map(([key, [label]]) =>
+        `<button type="button" role="tab" class="btn btn-ghost btn-sm" id="realm-dashboard-tab-${key}" aria-controls="realm-dashboard-body" data-realm-dashboard-view="${key}" data-i18n="${escape(label)}">${escape(t(label))}</button>`).join('')}</div>
+      <div class="modal-body realm-dashboard-body" id="realm-dashboard-body" role="tabpanel" tabindex="0"></div>
       <div class="modal-foot realm-dashboard-foot"><span data-i18n="Download">${escape(t('Download'))}</span><span>${FILES.map(([format, label]) =>
         `<button type="button" class="btn btn-ghost btn-sm" data-realm-dashboard-file="${format}" data-i18n="${escape(label)}">${escape(t(label))}</button>`).join('')}</span>
       <p id="realm-dashboard-status" role="status" aria-live="polite"></p></div>`;
@@ -176,9 +176,14 @@
     if (!current) return;
     current.view = view in VIEWS ? view : 'people';
     for (const tab of host.querySelectorAll('[data-realm-dashboard-view]')) {
-      tab.setAttribute('aria-selected', String(tab.dataset.realmDashboardView === current.view));
+      const chosen = tab.dataset.realmDashboardView === current.view;
+      tab.setAttribute('aria-selected', String(chosen));
+      // Only the chosen tab is a Tab stop; the arrow keys move between them.
+      tab.tabIndex = chosen ? 0 : -1;
     }
     const body = host.querySelector('#realm-dashboard-body');
+    // The panel is read as the chosen tab's, and scrolls from the keyboard.
+    body.setAttribute('aria-labelledby', `realm-dashboard-tab-${current.view}`);
     const realm = current;
     if (!realm.data) {
       body.innerHTML = `<p class="cell-loading">${escape(t('Reading the realm…'))}</p>`;

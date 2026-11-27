@@ -1,0 +1,87 @@
+"""Panels and dialogs opened from the keyboard keep the keyboard
+(web/modal-focus.js).
+
+A tool chosen from a menu opened where focus was not, a modal ``<dialog>``
+let Tab fall out of the page, one opened from a menu gave focus back to a
+hidden menu item, and a dozen tablists ignored the arrow keys.
+"""
+from __future__ import annotations
+
+import pytest
+from playwright.sync_api import expect
+
+pytestmark = [pytest.mark.e2e,
+              pytest.mark.viewports('desktop', reason='focus order does not change with the layout')]
+
+INSIDE = "selector => document.querySelector(selector).contains(document.activeElement)"
+
+
+def test_a_tool_chosen_from_the_tools_menu_takes_the_focus_and_gives_it_back(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    trigger = page.locator('#map-tools-menu > summary')
+    trigger.focus()
+    page.keyboard.press('Enter')
+    page.locator('#btn-cataclysm-lab').focus()
+    page.keyboard.press('Enter')
+    panel = page.locator('#cataclysm-lab-panel')
+    expect(panel).to_be_visible()
+    # Focus is in the panel, so Tab goes on to its controls.
+    page.wait_for_function(INSIDE, arg='#cataclysm-lab-panel')
+    page.keyboard.press('Tab')
+    assert page.evaluate(INSIDE, '#cataclysm-lab-panel')
+    page.keyboard.press('Escape')
+    expect(panel).to_be_hidden()
+    expect(trigger).to_be_focused()
+
+
+def test_a_modal_dialog_keeps_tab_and_its_tabs_follow_the_arrow_keys(atlas_page):
+    page = atlas_page.page
+    atlas_page.open_fixture_world()
+    page.wait_for_function('Boolean(globalThis.AtlasRealmDashboard)')
+    page.evaluate("""AtlasRealmDashboard.open({document, worldId: state.activeWorldId,
+      realm: 'C1', name: 'Westreach'})""")
+    dialog = page.locator('#realm-dashboard')
+    expect(dialog).to_be_visible()
+    # Tab and Shift+Tab never fall out of the page.
+    for key in ['Tab'] * 14 + ['Shift+Tab'] * 14:
+        page.keyboard.press(key)
+        assert page.evaluate(INSIDE, '#realm-dashboard'), key
+    tabs = dialog.get_by_role('tab')
+    tabs.first.focus()
+    page.keyboard.press('ArrowRight')
+    expect(tabs.nth(1)).to_be_focused()
+    expect(tabs.nth(1)).to_have_attribute('aria-selected', 'true')
+    page.keyboard.press('End')
+    expect(tabs.last).to_be_focused()
+    page.keyboard.press('Home')
+    expect(tabs.first).to_be_focused()
+    # One Tab stop for the tabs; the next is the panel they show.
+    assert [tabs.nth(i).get_attribute('tabindex') for i in range(tabs.count())].count('0') == 1
+    page.keyboard.press('Tab')
+    expect(dialog.get_by_role('tabpanel')).to_be_focused()
+    page.keyboard.press('Escape')
+    expect(dialog).to_be_hidden()
+
+
+def test_a_dialog_opened_from_a_menu_gives_focus_back_to_the_menu(atlas_page):
+    from e2e.browser_helpers import open_book_menu
+    from world.manuscript import create_book, create_chapter
+    page = atlas_page.page
+    world = atlas_page.server.world_dir
+    if not (world / 'codex' / 'novels' / 'Keys').exists():
+        create_book(str(world), 'Keys')
+        create_chapter(str(world), 'Keys', 'The Ford', markdown='Ilse crossed at dawn.\n')
+    atlas_page.open_fixture_world()
+    atlas_page.open_workspace('write', 'manuscript')
+    page.locator('#manuscript-book-select').select_option('Keys')
+    page.locator('#manuscript-title').filter(has_text='The Ford').wait_for()
+    open_book_menu(page)
+    page.locator('#manuscript-story-canvas').focus()
+    page.keyboard.press('Enter')
+    canvas = page.locator('#story-canvas')
+    expect(canvas).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(canvas).to_be_hidden()
+    # The story canvas button is in Book tools, which closed behind it.
+    expect(page.locator('#write-book-menu > summary')).to_be_focused()
