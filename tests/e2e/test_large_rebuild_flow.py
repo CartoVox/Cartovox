@@ -97,12 +97,9 @@ def test_large_edited_rebuild_download_upload_and_generation(atlas_page, tmp_pat
         # Use the production generation runner, including its large request
         # serializer, instead of copying the payload into the Python driver.
         page.locator('.create-make-option:has(#create-make-full)').click()
+        page.get_by_label('Name this world').fill('Restored large world')
         with page.expect_response('**/api/generate', timeout=240_000) as started:
             page.locator('#btn-generate-full').click()
-            naming = page.locator('#text-input-modal')
-            expect(naming).to_be_visible()
-            naming.locator('#text-input-value').fill('Restored large world')
-            naming.get_by_role('button', name='Build world', exact=True).click()
         assert started.value.ok, started.value.status
         identifier = page.wait_for_function('''source => state.activeJobId
           || (state.activeWorldId !== source && state.activeWorldId)''',
