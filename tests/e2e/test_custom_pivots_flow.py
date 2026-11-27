@@ -89,9 +89,9 @@ def test_side_pivot_nudge_reset_cancel_and_selection_scope(atlas_page,tmp_path):
     reveal(page,'#render-object-list')
     page.locator('#render-object-list').select_option('b')
     assert page.locator('[data-transform-pivot]').count()==0
-    controls(page);reveal(page,'#btn-pivot-selection');page.get_by_role('button',name='Use selection center',exact=True).click()
+    controls(page);reveal(page,'#btn-pivot-selection');page.get_by_role('button',name='Use selection centre',exact=True).click()
     assert float(page.locator('#render-pivot-x').input_value())==pytest.approx(75)
-    reveal(page,'#btn-pivot-canvas');page.get_by_role('button',name='Use canvas center',exact=True).click()
+    reveal(page,'#btn-pivot-canvas');page.get_by_role('button',name='Use canvas centre',exact=True).click()
     assert float(page.locator('#render-pivot-x').input_value())==50
     reveal(page,'#btn-pivot-reset');page.get_by_role('button',name='Reset pivot',exact=True).click()
     assert page.locator('[data-transform-pivot]').count()==0

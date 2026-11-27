@@ -212,7 +212,7 @@ def test_canvas_action_bar_never_covers_the_drawing(atlas_page):
     page.set_viewport_size({'width': atlas_page.viewport['width'], 'height': atlas_page.viewport['height']})
     page.get_by_role('button', name='Stamp: Place the chosen stamp, shape or imported artwork', exact=True).click()
     page.locator('#render-object-kind').select_option('rectangle')
-    bar.get_by_role('button', name='Add at center', exact=True).click()
+    bar.get_by_role('button', name='Add at centre', exact=True).click()
     assert '1 selected' in page.locator('#scene-inspector-summary').inner_text()
 
 

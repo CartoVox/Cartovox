@@ -68,7 +68,7 @@ def test_nested_copy_add_and_individual_transform(atlas_page,tmp_path):
     changed=read_recipe(page,tmp_path,'one.json')['objects']
     assert changed[:3]==original
     assert sum(o['aspect']!=1 for o in changed[3:])==1
-    (reveal(page,'#btn-object-add') or page.get_by_role('button',name='Add at center',exact=True).click())
+    (reveal(page,'#btn-object-add') or page.get_by_role('button',name='Add at centre',exact=True).click())
     added=read_recipe(page,tmp_path,'added.json')['objects'][-1]
     assert added['group_path']==copies[0]['group_path']
     reveal(page,'#btn-object-undo');page.locator('#btn-object-undo').click()
@@ -153,7 +153,7 @@ def test_group_search_locked_feedback_and_independent_duplicate(atlas_page,tmp_p
     page.locator('[data-group-id=table]').click()
     enter(page);select(page,'a');count(page,1)
     # Additions inside a named group inherit its full name path.
-    (reveal(page,'#btn-object-add') or page.get_by_role('button',name='Add at center',exact=True).click())
+    (reveal(page,'#btn-object-add') or page.get_by_role('button',name='Add at centre',exact=True).click())
     added=read_recipe(page,tmp_path,'named-add.json')['objects'][-1]
     assert added['group_names']==['Great hall','Locked tables']
     controls(page)
