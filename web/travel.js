@@ -206,6 +206,13 @@
     return nearest ? { start: origin.id, end: nearest.id, port: ports.length > 0 } : null;
   }
 
+  /* A phrase the world sends in lower case ("ore, tools and worked iron")
+     opening a row, as every other row's name opens. */
+  function sentence(text) {
+    const value = String(text || '');
+    return value ? value.charAt(0).toLocaleUpperCase() + value.slice(1) : value;
+  }
+
   function create(context = {}) {
     const doc = context.document;
     const win = context.window || (typeof window !== 'undefined' ? window : null);
@@ -2060,7 +2067,7 @@
       const markets = result.market_opportunities || [];
       const stops = result.market_stops || [];
       const marketHtml = markets.length ? markets.map(row => `
-        <li><strong>${escapeHtml(row.goods)}</strong><span>${escapeHtml(row.source)} · ${Math.round(row.route_share * 100)}%</span></li>`).join('')
+        <li><strong>${escapeHtml(sentence(t(row.goods)))}</strong><span>${escapeHtml(t(row.source))} · ${Math.round(row.route_share * 100)}%</span></li>`).join('')
         : dated ? '<li><strong data-i18n="Markets are unknown in this year">Markets are unknown in this year</strong><span data-i18n="Current market and trade records are undated.">Current market and trade records are undated.</span></li>'
           : '<li><strong data-i18n="No dominant trade good inferred">No dominant trade good inferred</strong></li>';
       const journalHtml = journalMarkup(result.journal);
