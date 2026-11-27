@@ -69,7 +69,10 @@
       if (sequence !== sideSequence) return null;
       const row = resolveLinkTarget(targets, target);
       if (row?.kind === 'research' && hub.openResearch?.(row.path)) return null;
-      const entryId = gazetteerIdFor(gazetteer, row ? row.title : target);
+      // A generated page is the dossier of the entry filed there; its file
+      // stem ("Aeledors Watch") need not be the entry's name.
+      const entryId = (row?.path && (gazetteer?.entries || []).find(entry => entry.page === row.path)?.id)
+        || gazetteerIdFor(gazetteer, row ? row.title : target);
       if (entryId) {
         await openGazetteerEntry(entryId, { pagePath: row ? row.path : '', sequence, focus: !reveal });
         return view.sidePage;
@@ -276,8 +279,18 @@
         empty.classList?.toggle?.('hidden', Boolean(page));
         if (!page) {
           const mentions = chapterLinks(view.text);
+          // Each page by the name the prose gives it, or its place's own
+          // name: "Aeledor's Watch", not its file's "Aeledors Watch".
+          const named = target => {
+            const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const alias = String(view.text || '').match(new RegExp(`\\[\\[${escaped}(?:#[^\\]|\\n]*)?\\|([^\\]\\n]+)\\]\\]`));
+            if (alias) return alias[1].trim();
+            const path = resolveLinkTarget(view.linkTargets || [], target)?.path;
+            const entry = path && (view.gazetteer?.entries || []).find(row => row.page === path);
+            return entry?.name || target;
+          };
           empty.innerHTML = (mentions.length
-            ? `<p data-i18n="World pages mentioned in this chapter:">World pages mentioned in this chapter:</p><div class="manuscript-mentioned">${mentions.map(target => `<button type="button" class="btn btn-ghost btn-sm" data-world-link="${escapeHtml(target)}">${escapeHtml(target)}</button>`).join('')}</div>`
+            ? `<p data-i18n="World pages mentioned in this chapter:">World pages mentioned in this chapter:</p><div class="manuscript-mentioned">${mentions.map(target => `<button type="button" class="btn btn-ghost btn-sm" data-world-link="${escapeHtml(target)}">${escapeHtml(named(target))}</button>`).join('')}</div>`
             : `<p>${escapeHtml(t('Search the world, or type {link} in the chapter.')).replace('{link}', '<span class="manuscript-wikilink">[[</span>')}</p>`)
             + (view.bookId ? `<p><button type="button" class="btn btn-ghost btn-sm" data-book-paths data-i18n="Paths through the book">${escapeHtml(pathsT('Paths through the book'))}</button></p>` : '')
             + quickStartHtml();
@@ -339,13 +352,16 @@
         body.textContent = '';
         return;
       }
+      // A page's properties block (Obsidian front matter) is the vault's
+      // bookkeeping, not reading: it used to run into the page as prose.
+      const markdown = String(page.markdown || '').replace(/^\uFEFF?---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/, '');
       if (typeof renderMarkdown === 'function') {
         try {
-          renderMarkdown(body, page.markdown);
+          renderMarkdown(body, markdown);
           return;
         } catch (error) { /* fall through to plain text */ }
       }
-      body.textContent = page.markdown;
+      body.textContent = markdown;
     }
 
     /* --- Suggest a name (world/name_forge.py, the name-forge route) -----------
