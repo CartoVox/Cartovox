@@ -540,10 +540,16 @@
           && rect.bottom >= (win.innerHeight || 0) - 2;
         const status = node('write-status')?.getBoundingClientRect?.();
         const bar = panelBar?.getBoundingClientRect?.();
+        // Only the part of the status line inside the desk is kept clear. On
+        // a short phone the toolbar pushes the status below the desk's edge,
+        // and a panel stopping its whole height short of that edge left the
+        // writing toolbar showing in the gap under it.
+        const desk = main?.getBoundingClientRect?.();
+        const statusInside = status && desk
+          ? Math.max(0, Math.min(status.bottom, desk.bottom) - status.top) : status?.height || 0;
         doc.body?.style?.setProperty(
           '--write-sheet-floor', fixed ? `${Math.round(rect.height)}px` : '0px');
-        doc.body?.style?.setProperty(
-          '--write-status-h', status ? `${Math.round(status.height)}px` : '0px');
+        doc.body?.style?.setProperty('--write-status-h', `${Math.round(statusInside)}px`);
         doc.body?.style?.setProperty(
           '--write-panel-bar-h', bar ? `${Math.ceil(bar.height)}px` : '0px');
       }
