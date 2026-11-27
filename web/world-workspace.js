@@ -58,18 +58,10 @@
     /* Reporting a fault with the map is help, not a way of inspecting it:
        it stands in the menu's foot, under every group. */
     const TOOL_FOOTER = Object.freeze(['btn-report-map']);
-    /* The closer maps read alike by name, so each says in a line under its
-       tile what sets it apart (fresh-eyes walkthrough, Delta V16); the tip
-       says it at length. Detail preview, the fifth, is a map aid. Turn view
-       says it is a look, not Map appearance's saved Central meridian (UI
-       audit 1.3). */
-    const TOOL_NOTES = Object.freeze({
-      'btn-turn-world': 'Drag for a look; Fit turns it back',
-      'btn-continents': 'Finer maps, kept with the world',
-      'btn-region-lens': 'A quick look; nothing is kept',
-      'btn-atlas-rectangle': 'Illustrated plates; no new terrain',
-      'btn-saved-child-maps': 'Your notes, pins and routes',
-    });
+    /* No tool carries a line of explanation under its tile: every tool
+       explains itself on hover, the same way across the menu (owner,
+       27 Nov). The table stays so a later exception has one home. */
+    const TOOL_NOTES = Object.freeze({});
     // Membership is explicit: inserting a command cannot shift later tools
     // under another task's heading. The flat adoption list has the same owner.
     const ACTIONS = Object.freeze({

@@ -285,7 +285,9 @@ def test_a_put_away_tool_takes_its_line_and_an_empty_heading_with_it(page, mode)
     page.locator("#map-tools-menu > summary").click()
     before = page.evaluate(TOOL_SECTIONS)
     closer = next(row for row in before if row["title"] == "Closer maps")
-    assert closer["shown"] and closer["tiles"] == 4 and closer["notes"] == [True] * 4
+    # No tile carries a line of its own: every tool explains itself on hover
+    # (owner, 27 Nov).
+    assert closer["shown"] and closer["tiles"] == 4 and closer["notes"] == []
     if mode == "disc":
         page.evaluate("document.body.classList.add('disc-world-open')")
     elif mode == "hidden":
