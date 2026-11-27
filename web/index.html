@@ -833,8 +833,10 @@
                 aria-label="Close tutorial" data-i18n-attrs="aria-label">&times;</button>
       </div>
       <span id="guided-tutorial-progress" class="guided-tutorial-progress"></span>
-      <h3 id="guided-tutorial-title" tabindex="-1"></h3>
-      <p id="guided-tutorial-text"></p>
+      <!-- Read out as each step comes: a step hands focus to its control,
+           so without this a screen reader heard the control and not why. -->
+      <h3 id="guided-tutorial-title" tabindex="-1" aria-live="polite"></h3>
+      <p id="guided-tutorial-text" aria-live="polite"></p>
       <div id="guided-tutorial-paths" class="guided-tutorial-paths hidden" role="group"
            aria-label="Next steps" data-i18n-attrs="aria-label">
         <button type="button" class="btn btn-ghost btn-sm" data-tutorial-path="game-master" data-i18n="For game masters">For game masters</button>

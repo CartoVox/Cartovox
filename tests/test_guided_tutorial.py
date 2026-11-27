@@ -584,3 +584,26 @@ def test_the_search_step_points_at_the_chooser_until_it_is_answered():
     for language in ("de", "fr", "es", "pt", "pl"):
         messages = json.loads((WEB / "locales" / f"{language}.json").read_text(encoding="utf-8"))["messages"]
         assert path["waiting"] in messages and purpose["waiting"] in messages
+
+
+def test_a_step_whose_control_vanishes_under_the_focus_gives_it_to_the_card():
+    out = _run(FOCUS_CARD + """
+      state.activeWorldId = 'w1';
+      document.body = {};
+      const starter = element(['#campaign-starters [data-campaign-starter]']);
+      const next = card['guided-tutorial-next'];
+      next.focus = () => { document.activeElement = next; };
+      // The step focuses its control, which is then hidden before the next
+      // look: focus is on the document.
+      starter.focus = () => { starter.shown = false; document.activeElement = document.body; };
+      tutorial.start('focus-gm');
+      out.lost = document.activeElement === next;
+      // A control still standing keeps the focus it was given.
+      tutorial.close();
+      starter.shown = true;
+      starter.focus = () => { document.activeElement = starter; };
+      tutorial.start('focus-gm');
+      out.kept = document.activeElement === starter;
+    """)
+    assert out["lost"]
+    assert out["kept"]

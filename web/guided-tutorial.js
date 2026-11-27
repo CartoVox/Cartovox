@@ -1185,7 +1185,26 @@
             outlined.scrollIntoView?.({ block: 'nearest', behavior: 'auto' });
           }
           place();
+          keepFocus();
         }, 520);
+      }
+
+      /* A step's control can vanish under the focus it was given: the
+         Manuscript's New book is drawn, focused, then hidden once the books
+         are read, and focus fell to the document. The step's control as it
+         now stands takes it, or else the card's own next button. */
+      function keepFocus() {
+        if (!open) return;
+        const held = doc.activeElement;
+        if (held && held !== doc.body && held.getClientRects?.().length) return;
+        const again = target();
+        if (again && typeof again.focus === 'function') {
+          again.focus({ preventScroll: true });
+          if (doc.activeElement === again) return;
+        }
+        const own = ['guided-tutorial-next', 'guided-tutorial-done', 'guided-tutorial-show']
+          .map(node).find(button => button && !button.classList?.contains('hidden'));
+        own?.focus?.({ preventScroll: true });
       }
 
       function init() {
