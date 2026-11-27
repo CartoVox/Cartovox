@@ -39,12 +39,16 @@
     });
   }
 
-  function triggerDownload(blob, isPdf) {
+  /* A downloaded file is named for what it holds, "Aeledor's Watch — beta
+     review.docx", not one generic name for every chapter; characters a
+     file name cannot hold are left out. */
+  function triggerDownload(blob, isPdf, name = '') {
     const url = globalThis.URL.createObjectURL(blob);
     const a = globalThis.document.createElement('a');
     a.href = url;
-    if (isPdf) a.download = 'full-wrap-cover.pdf';
-    else a.download = 'chapter-beta-review.docx';
+    const base = String(name || '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '').trim();
+    if (isPdf) a.download = base ? `${base} — ${t('full-wrap cover')}.pdf` : 'full-wrap-cover.pdf';
+    else a.download = base ? `${base} — ${t('beta review')}.docx` : 'chapter-beta-review.docx';
     globalThis.document.body.append(a);
     a.click();
     a.remove();
@@ -85,7 +89,22 @@
         opt.textContent = ch.title || ch.file;
         betaChapterSel.append(opt);
       }
+      // The chapter open in the editor is the one being sent out.
+      const open = doc.querySelector('.manuscript-chapter.active')?.dataset?.chapter || '';
+      const match = [...betaChapterSel.options].find(opt => opt.value === open
+        || opt.value.replace(/\.md$/i, '') === open);
+      if (match && bid === (doc.getElementById('manuscript-book-select')?.value || bid)) betaChapterSel.value = match.value;
     }
+
+    // Importing waits for a returned file, and says so.
+    function syncBetaImport() {
+      if (!betaImportBtn) return;
+      const ready = Boolean(betaFileInput?.files?.length);
+      betaImportBtn.disabled = !ready;
+      if (ready) delete betaImportBtn.dataset.disabledReason;
+      else betaImportBtn.dataset.disabledReason = t('Choose a returned .docx file first.');
+    }
+    betaFileInput?.addEventListener('change', syncBetaImport);
 
     async function loadBooksForDialogs() {
       const worldId = activeWorldId();
@@ -115,6 +134,7 @@
       if (!activeWorldId()) return;
       if (!betaDialog.open) betaDialog.showModal();
       if (betaStatus) betaStatus.textContent = '';
+      syncBetaImport();
       try {
         await loadBooksForDialogs();
       } catch (err) {
@@ -140,7 +160,7 @@
           throw new Error(err.error || t('Could not export Word document.'));
         }
         const blob = await res.blob();
-        triggerDownload(blob, false);
+        triggerDownload(blob, false, betaChapterSel?.selectedOptions?.[0]?.textContent || '');
         if (betaStatus) betaStatus.textContent = t('Exported chapter as Word (.docx) for beta review.');
       } catch (err) {
         if (betaStatus) betaStatus.textContent = err.message || t('Could not export Word document.');
@@ -386,7 +406,7 @@
           throw new Error(err.error || t('Could not render cover PDF.'));
         }
         const blob = await res.blob();
-        triggerDownload(blob, true);
+        triggerDownload(blob, true, doc.getElementById('manuscript-book-select')?.selectedOptions?.[0]?.textContent || '');
         if (coverStatus) coverStatus.textContent = t('Downloaded print-ready 300 DPI full-wrap cover PDF.');
       } catch (err) {
         if (coverStatus) coverStatus.textContent = err.message || t('Could not render cover PDF.');
