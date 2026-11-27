@@ -27,6 +27,8 @@
   if (root) root.AtlasMapTasks = api;
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
+  // A map's title in the reader's language, as the full list says it.
+  const t = key => globalThis.AtlasInterfaceLanguage?.t?.(key) ?? key;
   const fallbackEscape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'}[c]));
   const CHOICE_KEY = 'cartovox.mapTaskChoice.v1';
   const RECENT_SHOWN = 4;
@@ -137,7 +139,7 @@
         const selected = view.id === state.activeLayer;
         return `<li><button type="button" class="map-task-view${selected ? ' active' : ''}"
                     data-map-task-view="${escapeHtml(view.id)}" aria-pressed="${selected}">
-                  <span class="map-task-view-title">${escapeHtml(view.title)}</span>
+                  <span class="map-task-view-title">${escapeHtml(t(view.title))}</span>
                   <span class="map-task-view-line" data-i18n="${escapeHtml(line)}">${escapeHtml(line)}</span>
                 </button></li>`;
       }).join('');
@@ -155,7 +157,7 @@
         .slice(0, RECENT_SHOWN);
       box.hidden = !views.length;
       const buttons = views.map(view => `<button type="button" class="map-task-btn map-task-recent-btn"
-                data-map-task-view="${escapeHtml(view.id)}">${escapeHtml(view.title)}</button>`).join('');
+                data-map-task-view="${escapeHtml(view.id)}">${escapeHtml(t(view.title))}</button>`).join('');
       box.innerHTML = views.length
         ? `<span class="map-task-recent-label" data-i18n="Opened lately">Opened lately</span>
            <div class="map-task-row" role="group" aria-label="Opened lately" data-i18n-attrs="aria-label">${buttons}</div>`

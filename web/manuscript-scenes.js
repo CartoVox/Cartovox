@@ -384,7 +384,7 @@
         const selected = dirtyDetails?.history_branch ?? scene.history_branch ?? 'canon';
         const choices = [...(data.history_branches || [{id:'canon',title:t('Canon')}])];
         if (!choices.some(row => row.id === selected)) choices.push({id:selected,title:t('Unavailable history ({branch})', { branch: selected })});
-        historyControl.innerHTML = choices.map(row => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.title)}</option>`).join('');
+        historyControl.innerHTML = choices.map(row => `<option value="${escapeHtml(row.id)}">${escapeHtml(row.id === 'canon' ? t(row.title) : row.title)}</option>`).join('');
         historyControl.value = selected;
       }
       parts.push(`<div class="ms-world-head"><strong>${escapeHtml(data.entry.name)}</strong><span>${escapeHtml(data.entry.kind_label || '')}</span>

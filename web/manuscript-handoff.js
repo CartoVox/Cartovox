@@ -63,9 +63,9 @@
         review = result;
         Text?.applySceneCalendar?.(node('scene-start-day'), node('scene-start-hour'), result.calendar);
         const branch = value('history-branch') || 'canon';
-        const histories = [...(result.history_branches || [{id:'canon',title:'Canon'}])];
-        if (!histories.some(row => row.id === branch)) histories.push({id:branch,title:'Unavailable history'});
-        node('scene-start-history-branch').innerHTML = histories.map(row => `<option value="${escape(row.id)}">${escape(row.title)}</option>`).join('');
+        const histories = [...(result.history_branches || [{id:'canon',title:t('Canon')}])];
+        if (!histories.some(row => row.id === branch)) histories.push({id:branch,title:t('Unavailable history')});
+        node('scene-start-history-branch').innerHTML = histories.map(row => `<option value="${escape(row.id)}">${escape(row.id === 'canon' ? t(row.title) : row.title)}</option>`).join('');
         node('scene-start-history-branch').value = branch;
         node('scene-start-place').textContent = `${result.place.name} · ${result.place.id}`;
         if (keepSelection) {

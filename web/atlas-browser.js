@@ -1231,7 +1231,7 @@
               <span>${escapeHtml(t('{available}/{count} maps ready', { available: pack.available_count, count: pack.view_count }))}</span></summary>
             <div class="pack-view-list">${(pack.views || []).filter(
               view => view.available).map(view =>
-                `<button type="button" data-pack-preview="${escapeHtml(pack.id)}" data-pack-view="${escapeHtml(view.id)}">${escapeHtml(view.title)}</button>`
+                `<button type="button" data-pack-preview="${escapeHtml(pack.id)}" data-pack-view="${escapeHtml(view.id)}">${escapeHtml(t(view.title))}</button>`
             ).join('')}</div>
             <button type="button" class="btn btn-ghost btn-sm pack-apply" data-pack-apply="${escapeHtml(pack.id)}"
                     ${pack.ready ? '' : 'disabled'} data-i18n="Use this reading desk">Use this reading desk</button>
