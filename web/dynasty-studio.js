@@ -159,7 +159,10 @@
       const rulerId = throne?.ruler_id || '';
       const { nodes, edges, width, height } = layoutTree(data.members);
       const byId = new Map(nodes.map(n => [n.id, n]));
-      svgHost.setAttribute('viewBox', `0 0 ${width} ${height}`);
+      /* A small house is drawn at its own size in the middle of the board,
+         not blown up to fill it: one member used to fill the whole canvas. */
+      const boardW = Math.max(width, 720), boardH = Math.max(height, 400);
+      svgHost.setAttribute('viewBox', `${-(boardW - width) / 2} ${-(boardH - height) / 2} ${boardW} ${boardH}`);
 
       const edgeMarkup = edges.map(edge => {
         const a = byId.get(edge.from), b = byId.get(edge.to);
@@ -183,7 +186,8 @@
           .filter(Boolean).join(' ');
         const display = `${n.name}${n.regnal_number ? ` ${n.regnal_number}` : ''}`;
         const houseLine = [n.cadet_house || n.house, n.branch !== 'main' ? `(${n.branch})` : ''].filter(Boolean).join(' ');
-        const reign = (n.reign_start || n.reign_end) ? `r. ${n.reign_start || '?'}–${n.reign_end || 'present'}` : '';
+        const reign = (n.reign_start || n.reign_end)
+          ? t('r. {start}–{end}', { start: n.reign_start || '?', end: n.reign_end || t('present') }) : '';
         const life = [n.born, n.died].filter(Boolean).join('–');
         const meta = [reign, life].filter(Boolean).join(' · ');
         const badge = isRuler ? t('Ruler') : isHeir ? t('Current heir') : '';
@@ -196,6 +200,13 @@
           + '</g>';
       }).join('');
 
+      // An empty house says how to begin, instead of a blank board.
+      if (!nodes.length) {
+        svgHost.setAttribute('viewBox', '0 0 640 240');
+        svgHost.innerHTML = `<text class="dynasty-empty" x="320" y="112" text-anchor="middle">${esc(t('No one in this family yet.'))}</text>`
+          + `<text class="dynasty-empty-hint" x="320" y="140" text-anchor="middle">${esc(t('Add member to begin the tree, then choose a succession law.'))}</text>`;
+        return;
+      }
       svgHost.innerHTML = `<g id="dynasty-viewport" transform="translate(${panX},${panY}) scale(${zoom})">${edgeMarkup}${nodeMarkup}</g>`;
       svgHost.querySelectorAll('[data-dynasty-node]').forEach(el => {
         el.addEventListener('click', () => {
@@ -262,7 +273,8 @@
         const line = (throne.line_of_succession || []).slice(0, 5).map((r, i) => `${i + 1}. ${r.name}`).join(' → ');
         heirEl.textContent = heir
           ? t('Current heir: {name} ({reason}). Line: {line}', { name: heir.name, reason: heir.reason, line })
-          : t('No eligible living heir calculated yet.');
+          : data.members.length ? t('Save the dynasty to work out the heir under this law.')
+            : t('No eligible living heir calculated yet.');
       }
     }
 
@@ -393,6 +405,20 @@
       memberName?.focus?.();
     });
     applyMemberBtn?.addEventListener('click', () => { applyCurrentMemberEdits(); syncAll(); });
+    /* The board shows a change of ruler or law as it is made; the heir the
+       server worked out under the old choice no longer stands until Save. */
+    for (const control of [throneLaw, throneRuler, throneElect]) {
+      control?.addEventListener('change', () => {
+        const throne = activeThrone();
+        throne.law = throneLaw?.value || 'primogeniture';
+        throne.ruler_id = throneRuler?.value || '';
+        throne.elective_heir_id = throneElect?.value || '';
+        delete throne.current_heir;
+        throne.line_of_succession = [];
+        syncThroneForm();
+        renderCanvas();
+      });
+    }
     saveBtn?.addEventListener('click', save);
     exportSvgBtn?.addEventListener('click', () => exportPoster('svg'));
     exportPdfBtn?.addEventListener('click', () => exportPoster('pdf'));

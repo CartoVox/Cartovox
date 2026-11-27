@@ -11742,6 +11742,7 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
   border: 1px solid var(--line-strong); border-radius: var(--r-md);
   background: var(--bg-panel); color: var(--ink);
 }
+.dynasty-dialog .panel-title-row h3 { margin: 0; font-family: var(--display); font-size: var(--text-lg); font-weight: 500; letter-spacing: .02em; }
 .dynasty-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--space-3); margin-top: var(--space-2); }
 .dynasty-stage-col { display: grid; gap: var(--space-2); align-content: start; }
 .dynasty-canvas-wrap {
@@ -11761,6 +11762,8 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
 .dynasty-node.is-ruler rect, .dynasty-node.is-heir rect, .dynasty-node.is-selected rect { stroke: var(--accent); stroke-width: 2.2; }
 .dynasty-node-name { fill: var(--ink); font-size: var(--text-sm); font-weight: 700; }
 .dynasty-node-sub { fill: var(--ink-2); font-size: var(--text-2xs); }
+.dynasty-empty { fill: var(--ink-2); font-family: var(--serif); font-size: var(--text-lg); }
+.dynasty-empty-hint { fill: var(--ink-3); font-size: var(--text-sm); }
 .dynasty-node-badge { fill: var(--accent); font-size: var(--text-2xs); font-weight: 700; text-transform: uppercase; }
 .dynasty-inspector { display: grid; gap: var(--space-2); align-content: start; max-height: 70vh; overflow: auto; }
 .dynasty-fieldset {
@@ -11768,7 +11771,10 @@ input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
   border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-raised);
 }
 .dynasty-fieldset legend { font-size: var(--text-xs); color: var(--ink-2); text-transform: uppercase; letter-spacing: .04em; }
-.dynasty-fieldset label { display: grid; gap: 2px; font-size: var(--text-xs); color: var(--ink-2); }
+.dynasty-fieldset label { display: grid; gap: 2px; font-size: var(--text-xs); color: var(--ink-2); min-width: 0; }
+/* Fields fill their cell: a text box's own width ran Born, Died and the reign
+   fields out past the inspector's edge. */
+.dynasty-fieldset :is(input, select) { width: 100%; min-width: 0; box-sizing: border-box; }
 .dynasty-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: var(--space-2); }
 @media (max-width: 899px) {
   .dynasty-layout { grid-template-columns: minmax(0, 1fr); }
