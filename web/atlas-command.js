@@ -1421,6 +1421,10 @@
       const meta = event.metaKey || event.ctrlKey;
       if (meta && !event.shiftKey && !event.altKey && (event.key === 'k' || event.key === 'K')) {
         event.preventDefault();
+        // A modal <dialog> (the Story canvas, a studio) is in the top layer:
+        // the palette would open behind it and the dialog would take what
+        // was typed for the palette (a canvas turned "s" into a note).
+        if ((!palette || palette.hidden) && doc.querySelector('dialog:modal')) return;
         togglePalette();
         return;
       }
