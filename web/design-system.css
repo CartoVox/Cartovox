@@ -941,6 +941,9 @@
 }
 .icon-btn, #app .icon-btn { border-radius: var(--r); }
 .icon-btn:hover, #app .icon-btn:hover { background: var(--bg-hover); border-color: var(--line-strong); color: var(--ink); }
+/* A close drawn as a × glyph is set at the dialogs' close size, so the
+   settings' × is not a 13px speck beside a dialog's 20px one. */
+.icon-btn[data-panel-close] { font-size: min(var(--text-xl), calc(var(--control-h-sm) * 0.75)); line-height: 1; }
 /* An icon-only removal is the red glyph alone; its tint arrives on hover. */
 .icon-btn.btn-danger { border-color: transparent; color: var(--remove-ink); }
 .icon-btn.btn-danger:hover, .icon-btn.btn-danger:focus-visible { background: var(--remove-tint); border-color: transparent; color: var(--remove-ink); }
