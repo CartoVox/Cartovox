@@ -32,7 +32,7 @@ def test_review_filter_and_selected_proof_follow_each_sheet(atlas_page, tmp_path
     notice = page.locator('#atlas-sheet-status')
     refresh = page.locator('#atlas-sheet-refresh')
     expect(review).to_have_text('Needs review · 2')
-    expect(notice).to_contain_text('Labeled · Needs refresh.')
+    expect(notice).to_contain_text('Labelled · Needs refresh.')
     expect(notice).to_contain_text('saved names have changed')
     expect(refresh).to_have_text('Refresh atlas labels')
     review.click()
@@ -48,7 +48,7 @@ def test_review_filter_and_selected_proof_follow_each_sheet(atlas_page, tmp_path
     expect(cards.first).to_contain_text('Unverified')
     page.screenshot(path=str(tmp_path / 'atlas-sheet-review.png'), full_page=True)
     cards.first.get_by_role('button').click()
-    expect(notice).to_contain_text('Labeled · Unverified.')
+    expect(notice).to_contain_text('Labelled · Unverified.')
     expect(notice).to_contain_text('no verified saved-input record')
     expect(refresh).to_be_visible()
     # Review and category filters compose, and can be cleared directly.
