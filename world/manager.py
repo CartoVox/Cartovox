@@ -401,10 +401,19 @@ def _entry_from_dir(world_id: str, cached: Optional[Dict[str, Any]] = None,
 
 
 def _live_job_ids() -> set[str]:
+    """The worlds a running job owns, for reusing their cached facts. Only a
+    shortcut, so it never waits: putting back a kept version
+    (world/version_update.py put_back) rebuilds the index while it already
+    holds REGISTRY.lock, a plain Lock, and waiting here hung that thread on
+    itself. Busy means "none known", which is the pre-cache behaviour."""
     try:
         from .jobs import REGISTRY
-        with REGISTRY.lock:
+        if not REGISTRY.lock.acquire(blocking=False):
+            return set()
+        try:
             return REGISTRY.live_world_ids()
+        finally:
+            REGISTRY.lock.release()
     except Exception:
         return set()
 

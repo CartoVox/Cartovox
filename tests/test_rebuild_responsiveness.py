@@ -180,3 +180,21 @@ def test_app_memory_measure_cached_refreshes_expired_reading_in_background(monke
     assert elapsed_ms < 25.0
     assert done.wait(timeout=2.0)
     assert app_memory.measure_cached()["app_bytes"] == 200
+
+
+def test_the_index_rebuilds_while_the_caller_holds_the_job_lock(tmp_path):
+    """put_back rebuilds the index inside REGISTRY.lock; the live-job lookup
+    must not wait on a lock its own thread holds."""
+    import threading
+    from world import manager
+    from world.jobs import REGISTRY
+    done = threading.Event()
+
+    def rebuild():
+        with REGISTRY.lock:
+            manager.rebuild_index(str(tmp_path))
+        done.set()
+
+    worker = threading.Thread(target=rebuild, daemon=True)
+    worker.start()
+    assert done.wait(5), "rebuild_index hung on REGISTRY.lock held by its own thread"
