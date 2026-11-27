@@ -545,6 +545,13 @@
         // and a panel stopping its whole height short of that edge left the
         // writing toolbar showing in the gap under it.
         const desk = main?.getBoundingClientRect?.();
+        // Book tools can wrap to the start of a new line at larger text sizes.
+        // Open towards the page so the chapter rail cannot cover its commands.
+        const bookMenu = node('write-book-menu');
+        if (desk && bookMenu) {
+          const trigger = bookMenu.getBoundingClientRect();
+          bookMenu.dataset.alignStart = String(trigger.left - desk.left < desk.right - trigger.right);
+        }
         const statusInside = status && desk
           ? Math.max(0, Math.min(status.bottom, desk.bottom) - status.top) : status?.height || 0;
         doc.body?.style?.setProperty(
@@ -600,6 +607,7 @@
           sizes = new win.ResizeObserver(syncMetrics);
           sizes.observe(node('write-status'));
           if (panelBar) sizes.observe(panelBar);
+          if (node('write-strip')) sizes.observe(node('write-strip'));
           if (node('manuscript-main')) sizes.observe(node('manuscript-main'));
         }
         // One menu at a time, and none of them outlive a click elsewhere.

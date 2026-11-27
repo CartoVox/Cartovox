@@ -291,6 +291,12 @@ body.write-workspace-ready {
   grid-template-columns: minmax(0, 1fr);
 }
 
+@media (min-width: 900px) {
+  #app #write-book-menu[data-align-start="true"] > .write-menu-body {
+    left: 0; right: auto;
+  }
+}
+
 /* The chapter's own actions, beside its name: the pairs sit two to a row,
    the version list and the trash run the width. */
 :where(body.write-workspace-ready) #tab-manuscript .write-chapter .write-menu-body {
