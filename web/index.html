@@ -753,7 +753,7 @@
       </div>
     </header>
 
-    <div class="context-nav-row" aria-label="Current workspace tools" data-i18n-attrs="aria-label">
+    <div role="group" class="context-nav-row" aria-label="Current workspace tools" data-i18n-attrs="aria-label">
       <span id="workspace-context-label" class="workspace-context-label" data-i18n="Library">Library</span>
       <nav class="nav-tabs" aria-label="Workspace sections" data-i18n-attrs="aria-label">
         <button class="tab-btn" data-workspace="create" data-tab="explorer" aria-label="Brief" aria-controls="tab-explorer" title="Describe and shortlist a world" data-i18n-attrs="aria-label title">
@@ -1717,7 +1717,7 @@
                   <div class="brief-field family-rules-field">
                     <span id="brief-family-rules-label" data-i18n="Families it may name in">Families it may name in</span>
                     <small class="side-note" data-i18n="Automatic uses the six classic families. Choose Allowed below, or set a realm’s family, to use the new optional styles.">Automatic uses the six classic families. Choose Allowed below, or set a realm’s family, to use the new optional styles.</small>
-                    <div id="brief-family-rules" class="family-rules-host"
+                    <div id="brief-family-rules" class="family-rules-host" role="group"
                          aria-labelledby="brief-family-rules-label"></div>
                     <select id="brief-family-allowed" class="brief-family-select" multiple hidden
                             aria-label="Allowed language families" data-i18n-attrs="aria-label">
@@ -1812,7 +1812,7 @@
                 Tight limits may leave no matching world. Preview measurements can change at finer detail; the finished world's checks show what held.
                 Imported or drawn maps keep your supplied geography; these checks do not reshape it.</p>
               <section class="brief-limits-editor" aria-label="Supported generation limits" data-i18n-attrs="aria-label">
-                <div class="brief-limit-presets" id="brief-limit-presets" aria-label="Suggested combinations" data-i18n-attrs="aria-label"></div>
+                <div role="group" class="brief-limit-presets" id="brief-limit-presets" aria-label="Suggested combinations" data-i18n-attrs="aria-label"></div>
                 <div class="brief-limit-tools">
                   <section class="brief-limit-tool" aria-labelledby="brief-limit-feature-title">
                     <h3 id="brief-limit-feature-title" data-i18n="Choose a feature">Choose a feature</h3>
@@ -2260,7 +2260,7 @@
             <div class="candidate-board create-frame">
               <div class="candidate-main create-frame-main create-frame-pane">
                 <div id="seed-scan-status" class="scan-status hidden" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><span id="scan-status-text" data-i18n="Looking for worlds that fit…">Looking for worlds that fit…</span></div>
-                <div id="seed-grid" class="card-grid candidate-grid"
+                <div id="seed-grid" class="card-grid candidate-grid" role="region"
                      aria-labelledby="create-candidates-title"><div class="empty-state"><h3 data-i18n="Find worlds for your story">Find worlds for your story</h3><p data-i18n="Choose a search depth above, then find 12 matches. Your recent searches will stay available here.">Choose a search depth above, then find 12 matches. Your recent searches will stay available here.</p></div></div>
                 <!-- Compare: two to six candidates side by side, the same
                      facts in rows. A view of this step, not a tab. -->
@@ -2835,7 +2835,7 @@
             <div class="create-frame import-choices-board">
               <div class="create-frame-main import-choices-main create-frame-pane">
                 <div id="import-choices-status" class="scan-status hidden" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><span id="import-choices-status-text"></span></div>
-                <div id="import-choices-grid" class="card-grid candidate-grid import-choices-grid"
+                <div id="import-choices-grid" class="card-grid candidate-grid import-choices-grid" role="region"
                      aria-labelledby="import-choices-title"></div>
                 <section id="import-choices-compare" class="candidate-compare import-choices-compare" hidden
                          aria-labelledby="import-choices-title">
@@ -3536,7 +3536,7 @@
               </div>
               <div id="map-category-bar" class="map-category-bar" role="tablist"
                    aria-label="Map categories" data-i18n-attrs="aria-label"></div>
-              <div class="layer-strip" aria-label="Map view selector" data-i18n-attrs="aria-label">
+              <div role="group" class="layer-strip" aria-label="Map view selector" data-i18n-attrs="aria-label">
                 <button type="button" id="layer-scroll-prev" class="layer-scroll-btn layer-scroll-prev"
                         aria-label="Show previous map views" title="Previous map views" disabled data-i18n-attrs="aria-label title">
                   <svg class="icon"><use href="#i-chevron"/></svg>
@@ -3557,7 +3557,7 @@
                 </button>
               </div>
             </section>
-            <div id="map-layer-legend" class="map-layer-legend hidden"
+            <div role="group" id="map-layer-legend" class="map-layer-legend hidden"
                  aria-label="Map layer legend" data-i18n-attrs="aria-label"></div>
 
             <!-- The sculptor is a mode, not a permanent toolbar: it only takes
@@ -4216,7 +4216,7 @@
                               aria-pressed="false" title="The map alone, with brush outlines" data-i18n="Map" data-i18n-attrs="title">Map</button>
                     </div>
                   </div>
-                  <div class="sculpt-preview-legend" aria-label="Sculpt preview legend" data-i18n-attrs="aria-label">
+                  <div role="group" class="sculpt-preview-legend" aria-label="Sculpt preview legend" data-i18n-attrs="aria-label">
                     <span class="is-raise" data-i18n="Raise +"><i></i>Raise +</span>
                     <span class="is-lower" data-i18n="Lower −"><i></i>Lower −</span>
                     <span class="is-process" data-i18n="Reshape"><i></i>Reshape</span>
@@ -4414,7 +4414,7 @@
                         <button type="button" id="btn-render-showcase-refresh" class="btn btn-ghost btn-sm" data-i18n="Refresh progress">Refresh progress</button>
                       </div>
                       <p id="render-showcase-cohort-summary" class="side-note" role="status" data-i18n="Open a saved map to read retained reviews across its world and linked scenes.">Open a saved map to read retained reviews across its world and linked scenes.</p>
-                      <div id="render-showcase-cohort-list" class="render-showcase-cohort-list" aria-label="Showcase brief progress" data-i18n-attrs="aria-label"></div>
+                      <div role="group" id="render-showcase-cohort-list" class="render-showcase-cohort-list" aria-label="Showcase brief progress" data-i18n-attrs="aria-label"></div>
                       <p id="render-showcase-next" class="render-showcase-next"></p>
                       <p id="render-showcase-gap" class="side-note"></p>
                     </section>
@@ -4436,7 +4436,7 @@
                       <button type="button" id="btn-render-showcase-apply" class="btn btn-ghost btn-sm" data-i18n="Apply brief setup">Apply brief setup</button>
                     </div>
                     <p id="render-showcase-status" class="side-note" role="status" aria-live="polite" data-i18n="Compare previews when this map is ready for review.">Compare previews when this map is ready for review.</p>
-                    <div id="render-showcase-gallery" class="render-showcase-gallery" aria-label="Art direction comparison" data-i18n-attrs="aria-label"></div>
+                    <div role="group" id="render-showcase-gallery" class="render-showcase-gallery" aria-label="Art direction comparison" data-i18n-attrs="aria-label"></div>
                     <fieldset class="render-showcase-score">
                       <legend data-i18n="Review the chosen preview">Review the chosen preview</legend>
                       <div class="render-row">
@@ -6078,7 +6078,7 @@
                 <p class="side-note" data-i18n="Add a deposit of your own here or from the cell inspector; open a deposit’s card to edit, move or remove it.">Add a deposit of your own here or from the cell inspector; open a deposit’s card to edit, move or remove it.</p>
                 <div id="deposits-editing" class="deposits-editing"></div>
                 <p id="deposits-authoring-status" class="side-note hidden" role="status" aria-live="polite"></p>
-                <div class="deposits-key" aria-label="Deposits key" data-i18n-attrs="aria-label">
+                <div role="group" class="deposits-key" aria-label="Deposits key" data-i18n-attrs="aria-label">
                   <span data-i18n="Metal"><svg class="deposits-key-shape" viewBox="-7 -7 14 14" aria-hidden="true"><path d="M0-5a5 5 0 1 1 0 10a5 5 0 1 1 0-10Z"/></svg>Metal</span>
                   <span data-i18n="Gem"><svg class="deposits-key-shape" viewBox="-7 -7 14 14" aria-hidden="true"><path d="M0-6 5.4 0 0 6-5.4 0Z"/></svg>Gem</span>
                   <span data-i18n="Other"><svg class="deposits-key-shape" viewBox="-7 -7 14 14" aria-hidden="true"><path d="M0-5.6 5.4 4.2H-5.4Z"/></svg>Other</span>
@@ -7240,7 +7240,7 @@
                  data-map-label="Atlas plate">
               <!-- Focusable so its keys work: arrows move, + and − zoom, 0 fits
                    and 1 shows the plate's own pixels (atlas-browser.js). -->
-              <div id="atlas-plate-scroll" class="atlas-plate-scroll" tabindex="0"
+              <div role="region" id="atlas-plate-scroll" class="atlas-plate-scroll" tabindex="0"
                    aria-label="Atlas plate: drag or use the arrow keys to move, + and − to zoom, 0 to fit, 1 for actual pixels"
                    data-i18n-attrs="aria-label">
               <div class="atlas-zoom-wrap" id="atlas-zoom-wrap">
@@ -8319,7 +8319,7 @@
                   </div>
                   <details class="lore-records" open>
                     <summary data-i18n="Recorded events">Recorded events <span id="le-events-count" class="lore-record-count"></span></summary>
-                    <div id="le-events-list" class="lore-record-list" aria-label="Recorded events" data-i18n-attrs="aria-label"></div>
+                    <div role="group" id="le-events-list" class="lore-record-list" aria-label="Recorded events" data-i18n-attrs="aria-label"></div>
                   </details>
                 </div>
 
@@ -8336,7 +8336,7 @@
                   </div>
                   <details class="lore-records" open>
                     <summary data-i18n="Recorded hooks">Recorded hooks <span id="le-hooks-count" class="lore-record-count"></span></summary>
-                    <div id="le-hooks-list" class="lore-record-list" aria-label="Recorded story hooks" data-i18n-attrs="aria-label"></div>
+                    <div role="group" id="le-hooks-list" class="lore-record-list" aria-label="Recorded story hooks" data-i18n-attrs="aria-label"></div>
                   </details>
                 </div>
 
@@ -8636,7 +8636,7 @@
                      page in the markup so the status line keeps following the
                      page; the split grid places it to the right. Each pane's
                      head names its chapter, and the active pane's head is marked. -->
-                <div class="manuscript-beside-pane hidden" id="manuscript-beside-pane" data-pane="beside" aria-label="Chapter open beside" data-i18n-attrs="aria-label">
+                <div role="region" class="manuscript-beside-pane hidden" id="manuscript-beside-pane" data-pane="beside" aria-label="Chapter open beside" data-i18n-attrs="aria-label">
                   <div class="manuscript-pane-head" id="manuscript-beside-head">
                     <select id="manuscript-beside-pick" class="manuscript-pane-pick" aria-label="Chapter open in this pane"  data-i18n-attrs="aria-label"></select>
                     <span class="manuscript-pane-words" id="manuscript-beside-words"></span>
@@ -9142,7 +9142,7 @@
                     <fieldset class="manuscript-style-group" id="manuscript-cover-settings">
                       <legend data-i18n="Cover design">Cover design</legend>
                       <label class="manuscript-side-check" data-i18n="Include a cover page"><input type="checkbox" data-style-key="cover_enabled"> Include a cover page</label>
-                      <div id="manuscript-cover-preview" aria-label="Cover preview" data-i18n-attrs="aria-label"></div>
+                      <div role="region" id="manuscript-cover-preview" aria-label="Cover preview" data-i18n-attrs="aria-label"></div>
                       <!-- The printed book's whole cover, front, spine and back, beside the cover page's design. -->
                       <button type="button" id="btn-open-cover-builder" class="btn btn-ghost btn-sm" title="Front, spine and back for a printed book, sized to its printer and page count" data-i18n="Full-wrap cover builder" data-i18n-attrs="title">Full-wrap cover builder</button>
                       <label><span data-i18n="Cover title">Cover title</span><input data-style-key="cover_title" maxlength="200" placeholder="Use the book name" data-i18n-attrs="placeholder"></label>
@@ -9226,9 +9226,9 @@
                   <button type="button" id="manuscript-edit-cover" class="btn btn-ghost btn-sm" data-i18n="Edit cover">Edit cover</button>
                   <button type="button" id="manuscript-read-print" class="btn btn-primary btn-sm" data-i18n="Print / PDF">Print / PDF</button>
                 </div>
-                <div class="manuscript-read-pages" id="manuscript-read-pages" aria-label="The whole book" data-i18n-ignore></div>
+                <div role="region" class="manuscript-read-pages" id="manuscript-read-pages" aria-label="The whole book" data-i18n-ignore></div>
               </div>
-              <div class="manuscript-insights hidden" id="manuscript-insights" aria-label="Prose insights" data-i18n-attrs="aria-label">
+              <div role="region" class="manuscript-insights hidden" id="manuscript-insights" aria-label="Prose insights" data-i18n-attrs="aria-label">
                 <div class="manuscript-insights-bar">
                   <button type="button" id="manuscript-insights-close" class="btn btn-ghost btn-sm manuscript-view-back" data-i18n="Back to writing"><span class="manuscript-view-back-mark" aria-hidden="true">←</span>Back to writing</button>
                   <div id="manuscript-insights-scope-view" class="manuscript-insights-scope" role="group" aria-label="Insights scope" data-i18n-attrs="aria-label"></div>
@@ -9238,7 +9238,7 @@
                 </div>
                 <div class="manuscript-insights-view" id="manuscript-insights-view"></div>
               </div>
-              <div class="manuscript-diff hidden" id="manuscript-diff" aria-label="Compare versions" data-i18n-attrs="aria-label">
+              <div role="region" class="manuscript-diff hidden" id="manuscript-diff" aria-label="Compare versions" data-i18n-attrs="aria-label">
                 <div class="manuscript-diff-bar">
                   <button type="button" id="manuscript-diff-close" class="btn btn-ghost btn-sm manuscript-view-back" data-i18n="Back to writing"><span class="manuscript-view-back-mark" aria-hidden="true">←</span>Back to writing</button>
                   <label class="manuscript-diff-pick"><span data-i18n="Compare">Compare</span><select id="manuscript-diff-from" aria-label="Earlier version" data-i18n-attrs="aria-label"></select></label>
@@ -9248,7 +9248,7 @@
                 </div>
                 <div class="manuscript-diff-view" id="manuscript-diff-body"></div>
               </div>
-              <div class="manuscript-outline hidden" id="manuscript-outline" aria-label="Book outline" data-i18n-attrs="aria-label">
+              <div role="region" class="manuscript-outline hidden" id="manuscript-outline" aria-label="Book outline" data-i18n-attrs="aria-label">
                 <div class="manuscript-outline-bar">
                   <button type="button" id="manuscript-outline-close" class="btn btn-ghost btn-sm manuscript-view-back" data-i18n="Back to writing"><span class="manuscript-view-back-mark" aria-hidden="true">←</span>Back to writing</button>
                   <div role="group" aria-label="Outline view" data-i18n-attrs="aria-label">
@@ -9539,7 +9539,7 @@
             <span id="gallery-count" class="gallery-count" aria-live="polite"></span>
           </div>
           <p id="gallery-status" class="gallery-status" role="status" aria-live="polite"></p>
-          <div id="gallery-grid" class="gallery-grid" aria-label="Drawn sheets" data-i18n-attrs="aria-label"></div>
+          <div role="group" id="gallery-grid" class="gallery-grid" aria-label="Drawn sheets" data-i18n-attrs="aria-label"></div>
         </div>
       </section>
       <dialog id="vault-sync-dialog" class="vault-sync-dialog" aria-labelledby="vault-sync-title">
@@ -10715,7 +10715,7 @@
             <button type="button" class="btn btn-ghost btn-sm" id="import-viewer-clear" disabled title="Discard every outline" data-i18n="Clear" data-i18n-attrs="title">Clear</button>
           </div>
         </div>
-        <div id="tracing-draft-controls" class="tracing-draft-controls hidden" aria-label="Tracing progress" data-i18n-attrs="aria-label">
+        <div role="group" id="tracing-draft-controls" class="tracing-draft-controls hidden" aria-label="Tracing progress" data-i18n-attrs="aria-label">
           <span id="tracing-draft-status" role="status" data-i18n="Tracing drafts save on this device">Tracing drafts save on this device</span>
           <button type="button" class="btn btn-ghost btn-sm" id="tracing-draft-retry" data-i18n="Save now">Save now</button>
           <button type="button" class="btn btn-ghost btn-sm" id="tracing-draft-download" data-i18n="Save draft file">Save draft file</button>
@@ -12341,7 +12341,7 @@
       <p id="review-status" role="status"></p><button type="button" id="review-reload" class="btn btn-ghost btn-sm" data-i18n="Refresh reports">Refresh reports</button></div>
     <input type="search" id="review-search" aria-label="Find a review item" placeholder="Find a name, sheet, question, or passage…" data-i18n-attrs="aria-label placeholder">
     <p id="review-notice" role="alert"></p>
-    <div class="review-scroll"><div id="review-results"></div><div id="review-coverage" aria-label="Report coverage" data-i18n-attrs="aria-label"></div></div>
+    <div class="review-scroll"><div id="review-results"></div><div id="review-coverage" role="region" aria-label="Report coverage" data-i18n-attrs="aria-label"></div></div>
     <div id="review-pagination" hidden><button type="button" id="review-previous" class="btn btn-ghost btn-sm" data-i18n="Previous">Previous</button><span id="review-page"></span><button type="button" id="review-next" class="btn btn-ghost btn-sm" data-i18n="Next">Next</button></div>
   </dialog>
 
@@ -12403,7 +12403,7 @@
     <div class="saved-map-status-row"><p id="saved-map-status" role="status"></p>
       <button id="saved-map-reload" class="btn btn-ghost btn-sm" type="button" data-i18n="Reload views">Reload views</button>
       <button id="saved-map-tour" class="btn btn-ghost btn-sm" type="button" title="Play these views in order with captions, or download them as a page" data-i18n="World tour" data-i18n-attrs="title">World tour</button></div>
-    <div id="saved-map-list" aria-label="Saved map views" data-i18n-attrs="aria-label"></div>
+    <div role="group" id="saved-map-list" aria-label="Saved map views" data-i18n-attrs="aria-label"></div>
   </dialog>
   </div>
 

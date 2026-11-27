@@ -118,7 +118,7 @@
 <button type="submit" id="scene-create-submit" class="btn btn-primary" disabled data-i18n="Create scene">Create scene</button></form>
 </section>
 <!-- Each way in drawn as a picture (scene-studio.js drawStarterPictures). -->
-<div class="scene-starters" aria-label="Start a scene" data-i18n-attrs="aria-label">
+<div class="scene-starters" role="group" aria-label="Start a scene" data-i18n-attrs="aria-label">
 <article class="scene-starter" aria-labelledby="scene-settlement-title">
 <svg class="scene-starter-picture" data-starter-picture="settlement" viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"></svg>
 <div class="scene-starter-body">
@@ -164,7 +164,7 @@
 <section id="scene-atlas-choices" hidden><label data-i18n="Scene in this Atlas collection">Scene in this Atlas collection<select id="scene-atlas-choice"></select></label><div class="btn-row"><button id="scene-atlas-import-selected" type="button" class="btn btn-secondary" data-i18n="Import selected scene">Import selected scene</button><button id="scene-atlas-cancel" type="button" class="btn btn-ghost" data-i18n="Cancel import">Cancel import</button></div><p class="side-note" data-i18n="Creates a new scene; the original collection travels with its backup.">Creates a new scene; the original collection travels with its backup.</p></section>
 </section>
 <section id="scene-saved" class="scene-saved" aria-labelledby="scene-library-title">
-<header class="scene-library-head"><h2 id="scene-library-title" data-i18n="Your scenes">Your scenes</h2><span id="scene-library-count" class="scene-count" aria-label="Scene count" data-i18n-attrs="aria-label">0</span><p id="scene-library-scope" class="scene-library-scope" hidden></p></header>
+<header class="scene-library-head"><h2 id="scene-library-title" data-i18n="Your scenes">Your scenes</h2><span id="scene-library-count" class="scene-count">0</span><p id="scene-library-scope" class="scene-library-scope" hidden></p></header>
 <div id="scene-list" class="scene-list"></div>
 </section>
 <details class="scene-trash-section"><summary><span data-i18n="Scene trash">Scene trash</span><span id="scene-trash-count" class="scene-count">0</span></summary><div id="scene-trash" class="scene-list"></div></details>
