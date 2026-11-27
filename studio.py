@@ -463,7 +463,15 @@ class StudioHandler(BaseHTTPRequestHandler):
         # are not valid JSON and JSON.parse throws on them, so one stray
         # non-finite float would make the whole response unreadable rather
         # than degrading a single field. Replace them with null instead.
-        body = json.dumps(json_safe(data), allow_nan=False).encode("utf-8")
+        # Almost every answer has none, so it is written as it is first:
+        # walking it in Python to copy it took as long as writing it (a
+        # world record, 1.6 MB at Sketch: 12 ms walked and written, 6 ms
+        # written), and only an answer that does hold one is walked again.
+        try:
+            text = json.dumps(data, allow_nan=False)
+        except ValueError:
+            text = json.dumps(json_safe(data), allow_nan=False)
+        body = text.encode("utf-8")
         response_options = {
             "status": status,
             "cache_control": cache_control,

@@ -38,6 +38,9 @@ def transport_server(request, monkeypatch, tmp_path):
             # Deterministic bytes with little redundancy exercise the savings gate.
             import random
             return handler._send_bytes(random.Random(7).randbytes(4096), 'text/plain')
+        if handler.path == '/api/non-finite-fixture':
+            return handler._send_json({'rows': [1.5, float('nan'), (2, float('inf'))],
+                                       'nested': {'low': float('-inf'), 'ok': 3}})
         if handler.path == '/api/error-fixture':
             return handler._send_json({'error': 'bounded diagnostic ' * 400}, 400)
         if handler.path == '/csp-fixture':
@@ -89,6 +92,16 @@ def test_identity_and_gzip_have_exact_lengths_and_revalidate(transport_server, p
         assert decoded == transport_server[1].read('app.js')[0]
     if path.startswith('/api/'):
         assert json.loads(decoded)['text'].startswith('international 世界')
+
+
+def test_a_non_finite_number_is_sent_as_null(transport_server):
+    # The common answer is written as it is; one holding NaN or an infinity
+    # is copied with them as null, so JSON.parse never meets a bare NaN.
+    response, body = get(transport_server, '/api/non-finite-fixture')
+    assert response.status == 200
+    assert json.loads(body) == {'rows': [1.5, None, [2, None]],
+                                'nested': {'low': None, 'ok': 3}}
+    assert b'NaN' not in body and b'Infinity' not in body
 
 
 @pytest.mark.parametrize('accepts, expected', [
