@@ -185,6 +185,12 @@
    Map workspace instead. */
 #app:not(:has(#tab-travel.active)) > .society-dialog.travel-sheet-panel:not([data-map-anchored]) { display: none; }
 #app:not(:has(#tab-studio.active)) > .society-dialog.travel-sheet-panel[data-map-anchored] { display: none; }
+/* Over the World map it stands above the command bar and the zoom corner
+   (map-dock.js measures them), as Trade flows does. */
+#app:has(#tab-studio.active) > .society-dialog.travel-sheet-panel[data-map-anchored] {
+  bottom: var(--world-dock-window-clearance, var(--space-4));
+  max-height: min(72dvh, calc(100dvh - 96px - var(--world-dock-window-clearance, 0px)));
+}
 .travel-sheet-tabs { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: 0 var(--space-4); }
 .travel-sheet-tabs > button {
   min-height: var(--control-h); padding: var(--space-1) var(--space-3); border: 1px solid var(--line);

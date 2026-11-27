@@ -520,9 +520,15 @@
         // Popovers that must leave the bar's column (phone widths) are
         // fixed to the window, so they need the bar's height in window
         // terms, whatever the bar is holding at this width.
-        host.style.setProperty('--map-dock-clearance', shown
+        const windowClearance = shown
           ? `${Math.max(0, Math.ceil((win.innerHeight || 0) - dockBox.top)) + 8}px`
-          : '8px');
+          : '8px';
+        host.style.setProperty('--map-dock-clearance', windowClearance);
+        // The panels that stand at the window's bottom right beside the map
+        // (Trade flows, the Contagion map) are dialogs outside the map, so
+        // they read it from the page: without it they covered the bar's
+        // Tools button and the zoom corner.
+        doc.documentElement?.style?.setProperty('--world-dock-window-clearance', windowClearance);
         // A floating bar clears what it needs at home, wherever it has been
         // dragged: panels do not resize while the author moves it.
         const dockClearance = !shown ? 0 : box

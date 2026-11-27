@@ -54,6 +54,12 @@
   width: min(420px, calc(100vw - 32px)); max-height: min(72dvh, calc(100dvh - 96px));
   box-shadow: var(--shadow-3); z-index: 40;
 }
+/* On the World map it stands above the command bar and the zoom corner
+   (map-dock.js measures them), not over them. */
+#app:has(#tab-studio.active) > .society-dialog.trade-flows-panel {
+  bottom: var(--world-dock-window-clearance, var(--space-4));
+  max-height: min(72dvh, calc(100dvh - 96px - var(--world-dock-window-clearance, 0px)));
+}
 .trade-flow-overlay {
   position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 3;
 }
