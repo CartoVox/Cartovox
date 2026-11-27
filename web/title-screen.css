@@ -907,7 +907,9 @@
   align-self: end;
   justify-self: end;
   width: min(100% - 2 * var(--space-5), 460px);
-  max-height: calc(100% - 2 * var(--space-5));
+  /* Its top stops below the title's own × (36 px at the corner): reading
+     the notes, the card ran up under it, two closes a hand apart. */
+  max-height: calc(100% - 2 * var(--space-5) - 40px);
   margin: 0 var(--space-5) var(--space-2) 0;
   animation: title-rise 700ms cubic-bezier(.16, .8, .24, 1) 360ms both;
 }
