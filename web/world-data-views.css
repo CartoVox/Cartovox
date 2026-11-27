@@ -7,7 +7,7 @@
 .date-timeline, .date-gantt, .event-calendar, .world-bars { list-style: none; padding: 0; margin: var(--space-3) 0; }
 .date-timeline { border-left: 2px solid var(--accent); padding-left: var(--space-3); }
 .date-timeline li { margin: var(--space-2) 0; }
-.date-event { display: block; width: 100%; text-align: left; background: var(--bg-raised); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 10px; white-space: normal; height: auto; min-height: 44px; }
+.date-event { display: block; width: 100%; text-align: left; background: var(--bg-raised); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r); padding: 10px; white-space: normal; height: auto; min-height: 44px; }
 .date-event:hover, .date-event:focus-visible { border-color: var(--accent); }
 .date-event strong, .date-event small { display: block; overflow-wrap: anywhere; }
 .date-event small { color: var(--ink-2); margin-top: var(--space-1); }

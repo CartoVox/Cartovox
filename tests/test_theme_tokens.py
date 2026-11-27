@@ -1152,11 +1152,13 @@ if __name__ == "__main__":
 #: Corners rounder than the controls' 2px (``--r``), counted over every
 #: sheet. The design is square: 0 on sheets and dialogs, 2px on controls,
 #: 1px on stamps. What is left is drawn content -- map keys and swatches,
-#: story-canvas cards, tabletop tokens and pins -- plus a few cards not yet
-#: folded. A ratchet: lower it when one goes, never raise it for chrome
+#: story-canvas cards, tabletop tokens and pins, the scene player's own
+#: button. A ratchet: lower it when one goes, never raise it for chrome
 #: (Find places, Saved views and the oblique and voxel dialogs used to
-#: round 8-16px, their chips were pills).
-ROUNDED_CORNER_BUDGET = 31
+#: round 8-16px, their chips were pills; the name-meaning and draft cards,
+#: lineage diagram, flag preview, Library continue card and the tabletop's
+#: fields and notes 4-18px).
+ROUNDED_CORNER_BUDGET = 15
 
 
 def test_chrome_corners_stay_square():

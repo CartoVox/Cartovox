@@ -134,7 +134,7 @@ body[data-manuscript-dim] .ProseMirror > :not(.ms-dim) { opacity: 1; }
 .ms-drafting { padding: var(--space-3); }
 .ms-drafting section + section { margin-top: var(--space-5); }
 .ms-draft-list { list-style: none; margin: 0; padding: 0; }
-.ms-draft-list > li { margin: 10px 0; padding: 10px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.ms-draft-list > li { margin: 10px 0; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-lg); overflow-wrap: anywhere; }
 .ms-draft-source { font-size: 11px; opacity: .7; }
 .ms-darling p { margin: 6px 0 10px; white-space: pre-wrap; font-size: 13px; }
 .ms-draft-actions { display: flex; gap: var(--space-1); flex-wrap: wrap; }

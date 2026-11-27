@@ -41,7 +41,7 @@
   margin: 0 auto var(--space-5);
   padding: var(--space-4) var(--space-5) var(--space-3);
   border: 1px solid var(--rule-2);
-  border-radius: 18px 18px 4px 4px;
+  border-radius: var(--r-lg);
   background: var(--sheet-2);
   overflow: hidden;
 }
@@ -460,7 +460,7 @@
   max-width: 100%;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--rule);
-  border-radius: 6px;
+  border-radius: var(--r);
   /* One plain face for the four ways in; each route's colour is its icon,
      and the card takes the tint only under the pointer. */
   background: var(--sheet-2);

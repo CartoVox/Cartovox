@@ -5316,7 +5316,7 @@ h1 .codex-rename-button, h2 .codex-rename-button, h3 .codex-rename-button { marg
 .name-meaning-generate { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 10px 0; }
 .name-meaning-generate .travel-field { flex: 1; min-width: 150px; }
 .name-meaning-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 10px; }
-.name-meaning-card { border: 1px solid var(--line); border-radius: 8px; padding: 10px var(--space-3); display: grid; gap: var(--space-1); align-content: start; }
+.name-meaning-card { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 10px var(--space-3); display: grid; gap: var(--space-1); align-content: start; }
 .name-meaning-card h3 { margin: 0; font-size: var(--text-lg); }
 .name-meaning-card p { margin: 0; font-size: var(--text-base); }
 .name-meaning-say span { color: var(--ink-3); }
@@ -9489,8 +9489,8 @@ body.campaign-player-blocked .campaign-author-tools { display: none; }
 .permanent-light { margin: 0; min-width: 0; }
 .permanent-light p { line-height: 1.45; }
 #permanent-light-map { display: block; width: 100%; height: auto; margin-top: var(--space-2);
-  border: 1px solid var(--line); border-radius: 6px; cursor: crosshair; }
-.thesis-places { margin-block: var(--space-3); padding: var(--space-3); border: 1px solid var(--line); border-radius: 6px; }
+  border: 1px solid var(--line); border-radius: var(--r); cursor: crosshair; }
+.thesis-places { margin-block: var(--space-3); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--r-lg); }
 .thesis-place-row { margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--line); }
 .thesis-place-fields { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: var(--space-2); }
 .thesis-place-fields label { font-size: var(--text-sm); }
@@ -12824,7 +12824,7 @@ body.has-beside-build #map-build-preview { display: none; }
 }
 
 @layer components {
-  .animation-export { padding: var(--space-2); border: 1px solid var(--line); border-radius: 4px; }
+  .animation-export { padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--r-lg); }
   .animation-export summary { cursor: pointer; color: var(--ink); min-height: 24px; }
   .animation-export-options, .animation-export-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block: var(--space-2); }
   .animation-export-options label { display: flex; flex-direction: column; gap: var(--space-1); color: var(--ink); }
@@ -12844,11 +12844,11 @@ body.has-beside-build #map-build-preview { display: none; }
 .authoring-tool-body { display: grid; gap: 10px; padding: 10px 0; min-width: 0; }
 .authoring-tool-body label { display: grid; gap: var(--space-1); min-width: 0; }
 .authoring-tool-body .btn-row { flex-wrap: wrap; }
-.lineage-diagram { overflow: auto; max-height: 420px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-sunken); }
+.lineage-diagram { overflow: auto; max-height: 420px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--bg-sunken); }
 .lineage-diagram svg { display: block; max-width: none; }
 .lineage-diagram [data-tree-node]:focus { outline: none; }
 .lineage-diagram [data-tree-node]:focus rect { stroke: var(--accent); stroke-width: 3px; }
-.flag-preview { min-height: 130px; display: grid; place-items: center; background: var(--bg); padding: 10px; border-radius: 6px; }
+.flag-preview { min-height: 130px; display: grid; place-items: center; background: var(--bg); padding: 10px; border-radius: var(--r-lg); }
 .flag-preview img { display: block; max-width: 100%; width: 280px; max-height: 210px; object-fit: contain; }
 .flag-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
 .flag-controls input[type=color] { width: 100%; min-height: 36px; padding: 2px; }
@@ -13052,7 +13052,7 @@ body.flat-sculpt-placing #app #map-viewport { cursor: crosshair; }
 @layer components {
 /* Who joined an invitation and what they may do (web/invite-grants.js),
    in the tabletop's and the Campaign's invite panels. */
-.invite-grants-everyone { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding: var(--space-2); border: 1px solid var(--line); border-radius: 6px; }
+.invite-grants-everyone { display: grid; gap: var(--space-1); margin: var(--space-2) 0 0; padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--r-lg); }
 .invite-grants-everyone:empty { display: none; }
 .invite-grants-everyone legend { padding: 0 var(--space-1); font-size: var(--text-sm); color: var(--ink-2); }
 .invite-grants-checks { display: grid; gap: var(--space-1); }
