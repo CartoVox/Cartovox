@@ -3875,10 +3875,20 @@ body.create-workspace-ready #app #tab-explorer[data-create-route-state="asking"]
   visibility: hidden;
 }
 
-/* While the chooser is up the search waits for its answer; the brief stays live. */
-:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] .create-stage:not(.create-stage-describe),
-:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] .create-describe-actions {
+/* While the chooser is up the search waits for its answer; the brief stays live.
+   The waiting actions wear the shared disabled look (muted ink, the neutral
+   fill) rather than a fade: a faded brass Search candidates read as a brown
+   primary, louder than the controls that were live. */
+:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] .create-stage:not(.create-stage-describe) {
   opacity: .35;
+}
+:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] .create-describe-actions > .btn {
+  color: var(--state-disabled-ink);
+  box-shadow: none;
+}
+:where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] .create-describe-actions > .btn-primary {
+  border-color: transparent;
+  background-color: var(--state-disabled-fill);
 }
 
 :where(body.create-workspace-ready) #tab-explorer[data-create-route-state="asking"] :is(.create-stage:not(.create-stage-describe), .create-describe-actions) {
