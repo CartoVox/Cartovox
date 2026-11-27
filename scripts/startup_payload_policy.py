@@ -13,7 +13,11 @@ from urllib.parse import unquote, urlsplit
 #: the update card's decision in first-run-tour.js; together about 5 KB that
 #: cannot load later without patching the projection after first paint. New
 #: features still load with their workspace.
-LIBRARY_SCRIPT_BUDGET_BYTES = 2_250_000
+#: Raised to 2,280,000 later the same round (26 Nov): the workspace focus
+#: orders the tabs before first paint, and the Create start list and the
+#: workspace loader's one retry are read by the shell itself; together about
+#: 6 KB. The focus switch and the start cards load after the Library paints.
+LIBRARY_SCRIPT_BUDGET_BYTES = 2_280_000
 WORKSPACE_SCRIPT_TYPE = "application/x-cartovox-workspace"
 EXECUTABLE_SCRIPT_TYPES = frozenset(("", "module", "text/javascript", "application/javascript"))
 
