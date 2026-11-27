@@ -116,7 +116,7 @@
       const world = armed && !armedMap;
       button?.setAttribute('aria-pressed', String(world));
       if (button) button.textContent = world ? t('Choose its place') : t('Hotspot');
-      if (!armedMap) context.hint?.(world ? 'Click the map where the hotspot goes · Escape cancels' : null);
+      if (!armedMap) context.hint?.(world ? t('Click the map where the hotspot goes · Escape cancels') : null);
       context.placingChanged?.();
     }
 
@@ -131,7 +131,7 @@
     function setDrawing(on) {
       drawing = Boolean(on && draft?.shape === 'area');
       if (!draft?.map) {
-        context.hint?.(drawing ? 'Click the map to add points to the outline · Escape stops' : null);
+        context.hint?.(drawing ? t('Click the map to add points to the outline · Escape stops') : null);
       }
       context.placingChanged?.();
     }

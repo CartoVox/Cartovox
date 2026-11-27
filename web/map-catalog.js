@@ -1215,8 +1215,12 @@
           const shortProjection = String(projection?.label || '').split(' (')[0];
           elements.activeMapProjection.textContent = shortProjection
             ? t('Projection · {projection}', { projection: shortProjection }) : t('Projection unavailable');
+          // What the projection keeps and loses, in the reader's language
+          // (world/map_catalog.py PROJECTION_PRESENTATIONS); its kind is
+          // filed under the projection context ("perspective|projection").
+          const opening = text => text.charAt(0).toLocaleUpperCase() + text.slice(1);
           elements.activeMapProjection.title = projection
-            ? `${projection.property}. ${projection.coverage}. ${projection.distortion}`
+            ? `${opening(t(`${projection.property}|projection`))}. ${opening(t(projection.coverage))}. ${t(projection.distortion)}`
             : '';
         }
         if (elements.activeMapEvidenceLimitation) {

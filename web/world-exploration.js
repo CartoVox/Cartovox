@@ -56,6 +56,14 @@
     return row.i18n?.label && said ? said(row.i18n.label, row.label) : t(row.label);
   }
 
+  /* Why a Landmarks layer cannot be ticked. English reads its name in
+     lower case inside the sentence; other languages quote it as shown. */
+  function emptyLayerReason(row) {
+    const name = layerName(row);
+    const english = (globalThis.__atlasInterfaceLanguage?.language?.() || 'en') === 'en';
+    return t('No {layer} are available in this world.', { layer: english ? name.toLowerCase() : name });
+  }
+
   /* The sheet's projection module, when the page has loaded it. */
   const lens = () => globalThis.AtlasMapProjection || null;
 
@@ -768,7 +776,7 @@
         <label>
           <input type="checkbox" data-lore-category="${escapeHtml(category.id)}"
                  ${selected.has(category.id) ? 'checked' : ''}
-                 ${!category.count ? `disabled data-disabled-reason="No ${escapeHtml(layerName(category)).toLowerCase()} are available in this world."`
+                 ${!category.count ? `disabled data-disabled-reason="${escapeHtml(emptyLayerReason(category))}"`
                    : ownMap() && ownMapDraws(category.id) ? `disabled data-disabled-reason="${escapeHtml(t('This map draws its own towns, roads and borders: use the switches on the map.'))}"` : ''}>
           <i class="${category.geometry === 'line' ? 'is-route' : ''}"
              style="--marker-colour:${escapeHtml(category.colour)}"></i>
