@@ -225,7 +225,7 @@
               ${hidden.has(row.id) ? '' : 'checked'}>
             <span class="deposits-swatch" style="--deposit-colour:${escapeHtml(row.colour)}"></span>
             <span>${escapeHtml(row.custom ? row.name : t(row.name))}</span>
-            <small title="${escapeHtml(row.note)}">${row.total ? `${row.worked}/${row.total}` : escapeHtml(t('none'))}</small>
+            <small title="${escapeHtml(row.custom ? row.note : t(row.note))}">${row.total ? `${row.worked}/${row.total}` : escapeHtml(t('none'))}</small>
           </label>`).join('')}
         </fieldset>`;
       }).join('');
