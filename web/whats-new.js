@@ -1,17 +1,18 @@
-/* What's new in CartoVox 1.0.
+/* What's new in CartoVox, written for one version: its edition.
 
-   Shown once to someone who used a Delta build before, the first time 1.0
-   opens (first-run-tour.js decides: a newcomer gets the welcome, a returning
-   author gets this), and from Help, the command palette, the desktop Help
-   menu and the title screen at any time after.
+   The cards say what that version brought (first-run-tour.js holds the
+   edition, WHATS_NEW_EDITION). After an update the small update card
+   offers it with "Take the tour" (update-card.js); it never opens by
+   itself. Help, the command palette, the desktop Help menu and the title
+   screen open it at any time.
 
    A card, not a sheet (the welcome's rule, "onboarding never traps"): the
-   list of what came in 1.0 down the left, one picture and three sentences
-   for the one chosen, and a Show me that opens it on the world that is
-   open. Show me never does the work: it opens the panel, the sheet or the
-   tool and outlines the control to start with. A feature that needs a world
-   says so and offers the Library instead. Its close is in its corner, Skip
-   leaves at any card, and the last card's own path is the author's worlds.
+   list of what came down the left, one picture and three sentences for the
+   one chosen, and a Show me that opens it on the world that is open. Show
+   me never does the work: it opens the panel, the sheet or the tool and
+   outlines the control to start with. A feature that needs a world says so
+   and offers the Library instead. Its close is in its corner, Skip leaves
+   at any card, and the last card's own path is the author's worlds.
 
    It loads on demand (index.html, data-workspace-asset="whats-new"); the
    Library never pays for it. */
@@ -33,11 +34,13 @@
     const POLL_MS = 120;
 
     /* --- the pictures ----------------------------------------------------
-       Real renders from CartoVox where one shows the feature (the city and
-       the village are the city engine's own, tools/build_whats_new_art.py),
-       with the gesture drawn over it in the theme's accent; the night sky
-       is drawn, because a star chart is a drawing. Each overlay is an SVG in a
-       560 x 350 frame laid exactly over its picture. */
+       Real pictures from CartoVox wherever one shows the feature: Discover's
+       own world cards, and renders made with the app on a Sketch world in a
+       sandbox (the Underworld map, a city's Underground and its Explore in
+       3D, a broadsheet and a charter from the Props Studio) in whats-new/.
+       The gesture is drawn over each in the theme's accent; a voice and a
+       board of string are drawn, because they are drawings. Each overlay is
+       an SVG in a 560 x 350 frame laid exactly over its picture. */
     function stars(count, seed) {
       let state = seed;
       const random = () => {
@@ -54,121 +57,200 @@
       return out.join('');
     }
 
-    const FIGURE = [[150, 92], [212, 70], [268, 118], [330, 104], [362, 170], [300, 214], [232, 196]];
+    /* Discover's cards, fanned: [world, x, y, turn]. */
+    const DISCOVER_CARDS = [['tidally-locked', 70, 76, -9], ['waterworld', 340, 76, 9], ['supercontinent', 205, 50, 0]];
+    /* The voice: bar heights of one spoken name. */
+    const VOICE = [8, 18, 34, 52, 40, 22, 30, 58, 70, 46, 24, 12, 26, 44, 36, 18, 10, 6];
+
     const ART = Object.freeze({
-      constellations: () => `<svg viewBox="0 0 560 350" preserveAspectRatio="xMidYMid slice" class="wn-sky" aria-hidden="true">
+      discover: () => `<svg viewBox="0 0 560 350" preserveAspectRatio="xMidYMid slice" class="wn-sky" aria-hidden="true">
           <rect width="560" height="350" class="wn-night"/>
-          <circle cx="280" cy="175" r="160" class="wn-chart"/>
-          <circle cx="280" cy="175" r="104" class="wn-chart wn-faint"/>
-          <path d="M120 175H440M280 15V335" class="wn-chart wn-faint"/>
-          ${stars(150, 1789)}
-          <polyline points="${FIGURE.map(point => point.join(',')).join(' ')}" class="wn-line"/>
-          <path d="M268 118L232 196" class="wn-line"/>
-          ${FIGURE.map(([x, y], index) => `<circle cx="${x}" cy="${y}" r="${index === 4 ? 4.6 : 3.2}" class="wn-bright"/>`).join('')}
-          <circle cx="362" cy="170" r="11" class="wn-ring"/>
-          <path d="M362 170l46 22" class="wn-ink wn-dash"/>
+          ${stars(110, 2311)}
+          ${DISCOVER_CARDS.map(([world, x, y, turn]) => `<g transform="rotate(${turn} ${x + 75} ${y + 200})">
+            <rect x="${x - 4}" y="${y - 4}" width="158" height="211" class="wn-card"/>
+            <image href="assets/discover/${world}/card.webp" x="${x}" y="${y}" width="150" height="203"
+                   preserveAspectRatio="xMidYMid slice"/>
+          </g>`).join('')}
+          <circle cx="508" cy="300" r="14" class="wn-ring"/>
+          <path d="M498 300h20M508 290v20" class="wn-ink"/>
         </svg>`,
-      atlas: () => `<img src="tour/draw.webp" alt="" decoding="async">
+      underworld: () => `<img src="whats-new/underworld.webp" alt="" decoding="async">
         <svg viewBox="0 0 560 350" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <rect x="70" y="62" width="168" height="34" class="wn-select"/>
-          <circle cx="70" cy="62" r="4" class="wn-handle"/><circle cx="238" cy="96" r="4" class="wn-handle"/>
-          <path d="M254 52a12 12 0 1 1 -6 -8" class="wn-ink"/>
-          <circle cx="420" cy="214" r="78" class="wn-loupe"/>
-          <path d="M475 269l38 38" class="wn-ink wn-thick"/>
+          <path d="M0 24C120 14 300 30 560 18" class="wn-ink wn-dash"/>
+          <path d="M156 24V112" class="wn-ink wn-dash"/>
+          <circle cx="156" cy="132" r="20" class="wn-ring"/>
+          <path d="M438 22V150" class="wn-ink wn-dash"/>
+          <circle cx="438" cy="168" r="18" class="wn-ring wn-cold"/>
         </svg>`,
-      regions: () => `<img src="start-region.jpg" alt="" decoding="async">
+      cataclysm: () => `<img src="tour/why.webp" alt="" decoding="async">
         <svg viewBox="0 0 560 350" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <path d="M62 84C120 40 214 48 262 92S318 196 270 244 132 300 84 252 18 136 62 84Z" class="wn-region"/>
-          <path d="M300 120C350 96 430 104 476 140S500 236 446 262 330 250 306 210 268 136 300 120Z" class="wn-region wn-second"/>
-          <circle cx="62" cy="84" r="5" class="wn-handle"/>
-          <path d="M84 252l-22 34" class="wn-ink wn-dash"/>
+          <circle cx="232" cy="150" r="7" class="wn-bright"/>
+          <circle cx="232" cy="150" r="30" class="wn-ring"/>
+          <circle cx="232" cy="150" r="64" class="wn-ring wn-warm"/>
+          <circle cx="232" cy="150" r="104" class="wn-ring wn-cold"/>
+          <path d="M240 140C300 104 372 100 452 70" class="wn-plume"/>
+          <rect x="40" y="306" width="480" height="4" rx="2" class="wn-track"/>
+          <rect x="40" y="306" width="188" height="4" rx="2" class="wn-s1"/>
+          <circle cx="228" cy="308" r="8" class="wn-handle"/>
         </svg>`,
-      biomes: () => `<img src="start-artwork.jpg" alt="" decoding="async">
+      explore3d: () => `<img src="whats-new/explore-3d.webp" alt="" decoding="async">
         <svg viewBox="0 0 560 350" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <rect x="356" y="24" width="180" height="128" rx="2" class="wn-card"/>
-          <rect x="372" y="42" width="22" height="22" class="wn-swatch wn-s1"/>
-          <rect x="372" y="74" width="22" height="22" class="wn-swatch wn-s2"/>
-          <rect x="372" y="106" width="22" height="22" class="wn-swatch wn-s3"/>
-          <path d="M404 53h112M404 85h96M404 117h104" class="wn-rule"/>
-          <rect x="356" y="166" width="180" height="34" rx="2" class="wn-card"/>
-          <path d="M372 183h18m8 0h18m8 0h18m8 0h18m8 0h18" class="wn-code"/>
+          <path d="M60 300C120 230 170 120 280 110S470 150 520 70" class="wn-ink wn-dash"/>
+          <circle cx="60" cy="300" r="6" class="wn-handle"/>
+          <circle cx="280" cy="110" r="6" class="wn-handle"/>
+          <circle cx="520" cy="70" r="6" class="wn-handle"/>
+          <circle cx="500" cy="34" r="12" class="wn-sun"/>
         </svg>`,
-      city: () => `<img src="whats-new/city.webp" alt="" decoding="async">
+      city: () => `<img src="whats-new/underground.webp" alt="" decoding="async">
         <svg viewBox="0 0 560 350" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <path d="M0 0H560V90C420 60 140 60 0 90Z" class="wn-horizon"/>
-          <circle cx="492" cy="42" r="16" class="wn-sun"/>
+          <rect x="384" y="22" width="156" height="112" rx="2" class="wn-card"/>
+          <circle cx="402" cy="44" r="6" class="wn-handle"/>
+          <path d="M416 44h104" class="wn-rule"/>
+          <circle cx="402" cy="70" r="6" class="wn-handle"/>
+          <path d="M416 70h86" class="wn-rule"/>
+          <circle cx="402" cy="96" r="6" class="wn-handle"/>
+          <path d="M416 96h96" class="wn-rule"/>
+          <rect x="396" y="112" width="60" height="10" rx="2" class="wn-s1"/>
+          <circle cx="350" cy="208" r="40" class="wn-loupe"/>
         </svg>`,
-      disc: () => `<img src="start-disc.jpg" alt="" decoding="async">
+      war: () => `<img src="assets/discover/inland-sea/plate.webp" alt="" decoding="async">
         <svg viewBox="0 0 560 350" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <circle cx="280" cy="175" r="62" class="wn-ring wn-warm"/>
-          <circle cx="280" cy="175" r="128" class="wn-ring wn-cold"/>
-          <path d="M280 0V350" class="wn-terminator"/>
-          <path d="M280 0H560V350H280Z" class="wn-night-side"/>
+          <path d="M300 40C290 100 320 150 300 210S318 290 304 330" class="wn-front"/>
+          <path d="M200 120C236 132 262 140 286 150" class="wn-ink wn-thick"/>
+          <path d="M276 138l12 12-16 4" class="wn-ink"/>
+          <path d="M210 250C240 240 262 236 288 232" class="wn-ink wn-dash"/>
+          <path d="M420 96C384 112 352 128 318 150" class="wn-ink wn-cold-ink wn-thick"/>
+          <path d="M330 136l-14 14 18 2" class="wn-ink wn-cold-ink"/>
+          <circle cx="396" cy="236" r="18" class="wn-ring wn-warm"/>
+          <rect x="40" y="306" width="480" height="4" rx="2" class="wn-track"/>
+          <rect x="40" y="306" width="300" height="4" rx="2" class="wn-s1"/>
         </svg>`,
-      flat: () => `<img src="title/starter-world.webp" alt="" decoding="async">
-        <svg viewBox="0 0 560 350" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <rect x="6" y="6" width="548" height="338" class="wn-edge"/>
-          <circle cx="412" cy="92" r="16" class="wn-sun"/>
-          <path d="M412 60v-12M412 136v-12M380 92h-12M456 92h-12" class="wn-ink"/>
-          <path d="M28 318h120M28 312v12M88 314v8M148 312v12" class="wn-scale"/>
+      tongues: () => `<svg viewBox="0 0 560 350" preserveAspectRatio="xMidYMid slice" class="wn-sky" aria-hidden="true">
+          <rect width="560" height="350" class="wn-night"/>
+          ${stars(60, 977)}
+          <path d="M70 160h18l24-20v70l-24-20H70Z" class="wn-bright"/>
+          <path d="M126 152a28 28 0 0 1 0 46M140 138a48 48 0 0 1 0 74" class="wn-ink"/>
+          ${VOICE.map((height, index) => `<rect x="${186 + index * 18}" y="${175 - height / 2}" width="8" height="${height}" rx="4" class="${index > 6 && index < 11 ? 'wn-s1' : 'wn-bar'}"/>`).join('')}
+          <path d="M190 262h22l-8 14M224 262v14m0-7h14M252 262l12 14l12-14M290 262h18v14h-18M320 262l10 14M344 262h22M355 262v14M380 262l12 7-12 7M408 262h18l-18 14h18M440 262v14m10-14v14m-10-7h10" class="wn-glyph"/>
+          <path d="M186 296h290" class="wn-rule"/>
         </svg>`,
-      streets: () => `<img src="whats-new/town.webp" alt="" decoding="async">
+      props: () => `<img src="whats-new/props.webp" alt="" decoding="async">
         <svg viewBox="0 0 560 350" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-          <circle cx="300" cy="182" r="128" class="wn-loupe"/>
+          <circle cx="489" cy="321" r="26" class="wn-ring"/>
+          <path d="M440 258l-20 -30" class="wn-ink wn-dash"/>
+        </svg>`,
+      canvas: () => `<svg viewBox="0 0 560 350" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="560" height="350" class="wn-board"/>
+          <path d="M140 92C200 60 262 70 300 112M150 116C190 210 250 250 324 238M348 114C390 140 420 170 432 214" class="wn-string"/>
+          <rect x="60" y="54" width="120" height="78" rx="2" class="wn-card"/>
+          <image href="start-atlas.jpg" x="66" y="60" width="108" height="66" preserveAspectRatio="xMidYMid slice"/>
+          <rect x="270" y="80" width="112" height="70" rx="2" class="wn-note"/>
+          <path d="M284 100h80M284 116h64M284 132h72" class="wn-rule"/>
+          <rect x="290" y="206" width="124" height="66" rx="2" class="wn-card"/>
+          <circle cx="314" cy="239" r="14" class="wn-s2"/>
+          <path d="M338 230h60M338 248h44" class="wn-rule"/>
+          <rect x="400" y="190" width="104" height="104" rx="2" class="wn-frame"/>
+          <rect x="414" y="214" width="76" height="40" rx="2" class="wn-note wn-faded"/>
+          <circle cx="140" cy="92" r="4" class="wn-pin"/><circle cx="300" cy="112" r="4" class="wn-pin"/>
+          <circle cx="150" cy="116" r="4" class="wn-pin"/><circle cx="324" cy="238" r="4" class="wn-pin"/>
+          <circle cx="348" cy="114" r="4" class="wn-pin"/><circle cx="432" cy="214" r="4" class="wn-pin"/>
+        </svg>`,
+      search: () => `<img src="start-atlas.jpg" alt="" decoding="async">
+        <svg viewBox="0 0 560 350" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect x="120" y="36" width="320" height="172" rx="4" class="wn-card"/>
+          <circle cx="146" cy="62" r="8" class="wn-ring"/>
+          <path d="M152 68l8 8" class="wn-ink"/>
+          <path d="M172 64h120" class="wn-code"/>
+          <path d="M136 88H424" class="wn-rule"/>
+          <rect x="132" y="100" width="296" height="26" rx="2" class="wn-select"/>
+          <path d="M148 113h132M148 147h104M148 177h146" class="wn-rule"/>
+          <rect x="356" y="104" width="62" height="18" rx="2" class="wn-s1"/>
+          <circle cx="384" cy="262" r="16" class="wn-ring"/>
+          <path d="M384 208V246" class="wn-ink wn-dash"/>
+        </svg>`,
+      focus: () => `<img src="tour/example.webp" alt="" decoding="async">
+        <svg viewBox="0 0 560 350" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect x="300" y="30" width="220" height="290" rx="4" class="wn-card"/>
+          ${[0, 1, 2].map(row => `<rect x="316" y="${50 + row * 40}" width="188" height="30" rx="2" class="wn-select"/>
+          <circle cx="334" cy="${65 + row * 40}" r="7" class="wn-s1"/>
+          <path d="M350 ${65 + row * 40}h${110 - row * 16}" class="wn-code"/>`).join('')}
+          <path d="M316 184H504" class="wn-rule"/>
+          ${[0, 1, 2].map(row => `<circle cx="334" cy="${212 + row * 34}" r="6" class="wn-s3"/>
+          <path d="M350 ${212 + row * 34}h${96 - row * 12}" class="wn-rule"/>`).join('')}
+          <circle cx="80" cy="74" r="22" class="wn-ring"/>
+          <path d="M80 52v-10M80 106v-10M58 74h-10M112 74h-10" class="wn-ink"/>
         </svg>`,
     });
 
-    /* --- what 1.0 brings --------------------------------------------------
+    /* --- what this version brings -----------------------------------------
        Each card: its words (catalog messages), its picture, whether Show me
        needs an open world, and the Show me itself. */
     const FEATURES = Object.freeze([
       {
-        id: 'constellations',
-        title: 'Shape the night sky',
-        text: 'Sky & planet’s Night sky layer has Edit constellations: drag stars, add your own, draw lines into figures and name them. Each constellation can carry a story and the name every people gives it.',
-        needsWorld: true,
-      },
-      {
-        id: 'atlas',
-        title: 'Edit the atlas, then zoom in',
-        text: 'On an Atlas plate, Edit labels moves, turns, resizes or hides any name, and Edit plate moves stamps, the frame, the title and the layers. Zoom in and the plate is drawn again in finer detail.',
-        needsWorld: true,
-      },
-      {
-        id: 'regions',
-        title: 'Regions of your own',
-        text: 'Tools › Regions draws a region with a lasso, a polygon or a brush: a West Coast, an old kingdom’s bounds. It is named on the map, found by Find places and has its own page.',
-        needsWorld: true,
-      },
-      {
-        id: 'biomes',
-        title: 'Your own biomes and rules',
-        text: 'Add up to twelve biomes with their own colour, symbol and climate, move the lines between the biomes, and share a whole set of rules as a short code.',
+        id: 'discover',
+        title: 'Discover worlds to build',
+        text: 'Discover, in the side rail and on the title screen, shows 23 hand-picked worlds that play to what CartoVox does best, from a supercontinent to a planet locked to its star. Each has its pictures, its world card and how long it takes to build. Build this world makes the very same world on your computer and keeps it in your Library.',
         needsWorld: false,
+      },
+      {
+        id: 'underworld',
+        title: 'The Underworld beneath every world',
+        text: 'Every world now has an Underworld read from its own rock, water and heat: caverns, tunnels, underground rivers and seas at three depths. The Underworld map, under Terrain, draws it in its own dark style with a key and names. Turn on Underworld portals in Landmarks and routes to see the cenotes, caves and shafts that lead down.',
+        needsWorld: true,
+      },
+      {
+        id: 'cataclysm',
+        title: 'Cataclysm Lab',
+        text: 'In the World map’s Tools, click a place and play a supervolcano, an asteroid, a great earthquake or a rising sea over your world. The tsunami crosses your own seas, the ash drifts on your own winds and the panel lists the towns struck. Nothing changes until you keep it in the Chronicle, and the event exports as an animation.',
+        needsWorld: true,
+      },
+      {
+        id: 'explore3d',
+        title: 'Explore in 3D',
+        text: 'On a continent or region map, Tools › Viewing › Explore in 3D turns the map into ground to fly over; a built city stands in 3D from the city builder’s More menu. Fly with the keys and the mouse, set the time of day and the season, and click a pin for its card. Keep views as you go and export the flight as a video.',
+        needsWorld: true,
       },
       {
         id: 'city',
-        title: 'City builder, round two',
-        text: 'The tilted city has skies, light and seasons of its own, and buildings stand at heights that suit them. A city you build is drawn on the World, continent and region maps as you left it.',
+        title: 'City builder: underground, gazetteer and plots',
+        text: 'Underground, beside the zoom buttons, shows the sewers, cisterns, catacombs and smugglers’ tunnels beneath a city’s streets. The Gazetteer numbers every building along its street and names the inns, the shops and their keepers. You can split, join or reshape a plot by hand, stamp a landmark of your own and pull a building down.',
         needsWorld: false,
       },
       {
-        id: 'disc',
-        title: 'Disc worlds, round two',
-        text: 'Put the warm and cold rings where you want them, watch day and night cross the disc, and read climate charts, profiles and viewsheds on the disc’s own map.',
-        needsWorld: false,
-      },
-      {
-        id: 'flat',
-        title: 'Flat worlds (experimental)',
-        text: 'A world that is a flat map with no planet behind it, with its own sun, winds, rain, rivers and biomes. It is kept in your Library and opens on the World map with a scale in kilometres.',
-        needsWorld: false,
-      },
-      {
-        id: 'streets',
-        title: 'Every town has streets',
-        text: 'Zoom in on any town or village on the World map and its plan fades in at its true size: blocks, houses, square, temple and, where it has them, walls and gates.',
+        id: 'war',
+        title: 'War animator',
+        text: 'A campaign’s War animator tells a war on the map: armies march along the roads and fleets sail the sea lanes, day by day. Frontlines move, sieges count their days and battles flash where they were fought. Play it on the panel, then export it as a video or a GIF.',
         needsWorld: true,
+      },
+      {
+        id: 'tongues',
+        title: 'Tongue studio, and names spoken aloud',
+        text: 'The Compendium’s Tongue studio holds each tongue’s script, its grammar and its family, with every sound change from mother to daughter. A small speaker beside a town’s, river’s, realm’s or character’s name says it in its own tongue. The voice is made on your computer, and each tongue has a voice of its own.',
+        needsWorld: true,
+      },
+      {
+        id: 'props',
+        title: 'Props Studio',
+        text: 'Print in-world props from your world on A4 or Letter: a town’s broadsheet with its news, weather and prices, a sealed royal charter, a wanted poster or a naturalist’s field plate. It also prints a GM screen and cut-and-fold paper standees. Find it in Export › In-world props, in Play’s player exports and under More on a town’s or a character’s page.',
+        needsWorld: true,
+      },
+      {
+        id: 'canvas',
+        title: 'Story canvas',
+        text: 'An endless board for a mystery campaign or a novel’s plot, opened from Play, from Write or from the command palette. Pin notes, cards for your characters, places and lore, crops of your own maps and pictures, and tie them with red string. Hide any card from the players, and export the board as a picture, a PDF or an Obsidian canvas.',
+        needsWorld: true,
+      },
+      {
+        id: 'search',
+        title: 'Search everything',
+        text: 'The command palette, Ctrl or ⌘ K, searches everything in the open world as you type: places, the Underworld, your cities’ streets and shops, characters, lore, Chronicle events and every line of your manuscript. A misspelt name is still found, and a preview shows the words around the match. Enter goes there: a chapter opens at the passage and a place flies the map to it.',
+        needsWorld: false,
+      },
+      {
+        id: 'focus',
+        title: 'Workspace focus',
+        text: 'In App settings, under Workspace & layout, choose Novelist, Game master, Cartographer or Worldbuilder to put that work first. Its tools lead the World map’s Tools menu, its exports lead Export and its sections lead each workspace, with the rest one click away. Nothing is hidden or turned off, and Everything, the default, keeps CartoVox as it was.',
+        needsWorld: false,
       },
     ].map(feature => Object.freeze({ ...feature, art: ART[feature.id] })));
 
@@ -177,7 +259,9 @@
       const win = context.window || {};
       const appState = context.state || (() => null);
       const go = context.switchTab || (() => {});
-      const openAdvanced = context.openAdvancedSettings || (() => {});
+      const selectMapView = context.selectMapView || (() => {});
+      const edition = String(context.edition || '');
+      const focusFallback = context.focusFallback || (() => {});
       const openPage = context.openPage || (() => {});
       const onOwnWorlds = context.onOwnWorlds || (() => go('archive'));
       const onClose = context.onClose || (() => {});
@@ -215,6 +299,15 @@
         const feature = current();
         const last = index === FEATURES.length - 1;
         renderList();
+        const eyebrow = node('whats-new-eyebrow');
+        if (eyebrow) {
+          // Said through t() with the number, and marked live so a language
+          // change says it again (as the title screen's pill is).
+          eyebrow.removeAttribute?.('data-i18n');
+          eyebrow.setAttribute?.('data-i18n-live', '');
+          eyebrow.textContent = edition
+            ? t('What’s new in CartoVox {version}', { version: edition }) : t('What’s new');
+        }
         const title = node('whats-new-title');
         if (title) title.textContent = t(feature.title);
         const text = node('whats-new-text');
@@ -298,86 +391,109 @@
       const visible = selector => [...(doc.querySelectorAll?.(selector) || [])]
         .find(element => !element.hidden && element.getClientRects?.().length) || null;
 
+      /* Opens a world tool from the map's dock, once the World workspace
+         has put its button there. */
+      async function openTool(id, ticket) {
+        go('studio');
+        const button = await until(() => node(id), ticket);
+        button?.click();
+        return button;
+      }
+
       const RUN = {
-        async constellations(ticket) {
+        async discover(ticket) {
+          go('discover');
+          point(await until(() => visible('#discover-grid .discover-card'), ticket));
+        },
+        async underworld(ticket) {
           go('studio');
-          // Sky & planet answers this event once the World workspace is up
-          // (weather-year.js); asked again until it has opened.
-          const opened = await until(() => {
-            if (node('sky-observatory')?.open) return true;
-            doc.dispatchEvent?.(new win.CustomEvent('cartovox:open-sky', { detail: { layer: 'stars' } }));
-            return node('sky-observatory')?.open;
-          }, ticket);
-          if (opened) point(await until(() => visible('#sky-edit-constellations'), ticket));
+          // The map library answers once the world's catalogue is read.
+          await until(() => appState()?.mapCatalog?.some?.(row => row.id === 'underworld'), ticket);
+          selectMapView('underworld');
+          // Landmarks holds the Underworld portals switch.
+          await openTool('btn-lore-overlay', ticket);
+          const portals = await until(() => visible('#lore-overlay-panel [data-lore-category="underworld_portals"]'), ticket);
+          point(portals?.closest?.('label') || portals);
+          portals?.focus?.({ preventScroll: true });
         },
-        async atlas(ticket) {
-          go('atlas');
-          const toggle = await until(() => visible('.atlas-label-toggle, .atlas-plate-toggle'), ticket);
-          point(toggle);
-          const other = visible('.atlas-plate-toggle');
-          if (other && other !== toggle) {
-            other.classList.add('route-highlight');
-            later(() => other.classList.remove('route-highlight'), 2200);
-          }
+        async cataclysm(ticket) {
+          await openTool('btn-cataclysm-lab', ticket);
+          point(await until(() => visible('#btn-cataclysm-pick'), ticket));
         },
-        async regions(ticket) {
-          go('studio');
-          const button = await until(() => node('btn-regions'), ticket);
-          button?.click();
-        },
-        async biomes(ticket) {
-          // On a built world the Climate Lab holds its rules and biomes and
-          // rebuilds under them; before one, Create's Advanced does.
-          if (hasWorld()) {
+        async explore3d(ticket) {
+          // On a continent or region map, its own button; on the World map,
+          // the Continents panel where one is built or opened.
+          if (doc.body?.classList?.contains('continent-map-open')) {
             go('studio');
-            const lab = await until(() => node('btn-climate-lab'), ticket);
-            lab?.click();
+            point(await until(() => node('continent-explore-3d'), ticket));
             return;
           }
-          await openAdvanced({ group: 'RULES OF THE WORLD' });
-          point(await until(() => visible('#custom-biomes-editor .btn, #custom-biomes-editor'), ticket));
+          await openTool('btn-continents', ticket);
+          // Each continent's Build or Open, listed once the drawer has read them.
+          point(await until(() => visible('#continents-body button'), ticket));
         },
         async city() {
           const world = appState()?.activeWorldId;
           openPage(world
-            ? `/city-builder.html?${new URLSearchParams({ world_id: world })}`
+            ? `/city-builder.html?${new URLSearchParams({ world_id: world, start: 'world' })}`
             : '/city-builder.html');
         },
-        async disc(ticket) {
-          go('explorer');
-          const shell = await until(() => win.AtlasCreateWorkspaceController, ticket);
-          shell?.chooseSegment?.('disc');
+        async war(ticket) {
+          go('campaign');
+          // The War animator belongs to a campaign: without one, New campaign.
+          const found = await until(() => visible('#campaign-war-open')
+            || visible('#campaign-empty-action') || visible('#campaign-new'), ticket);
+          if (found?.id === 'campaign-war-open') found.click();
+          else point(found);
         },
-        async flat(ticket) {
-          go('explorer');
-          await until(() => {
-            if (node('flat-world-dialog')?.open) return true;
-            node('btn-flat-world')?.click();
-            return node('flat-world-dialog')?.open;
-          }, ticket);
+        async tongues(ticket) {
+          go('dossier');
+          const studio = await until(() => node('btn-open-tongue-studio'), ticket);
+          studio?.click();
+          point(await until(() => visible('.tongue-voice-btn') || visible('#tongue-studio-tab-script'), ticket));
         },
-        async streets(ticket) {
+        async props(ticket) {
+          // Export › In-world props; the Export menu's script listens once
+          // the World workspace has loaded.
           go('studio');
-          const finder = await until(() => node('btn-place-finder'), ticket);
-          finder?.click();
+          const props = await until(() => win.AtlasPropsStudio && node('btn-dl-props'), ticket);
+          props?.click();
+        },
+        async canvas(ticket) {
+          go('manuscript');
+          const opener = await until(() => node('manuscript-story-canvas'), ticket);
+          opener?.click();
+        },
+        async focus(ticket) {
+          // App settings at Workspace & layout, the choice outlined.
+          await win.atlasAppSettingsSurface?.open?.('workspace');
+          const choice = await until(() => visible('#app-settings input[name="workspace-focus"]:checked')
+            || visible('#app-settings input[name="workspace-focus"]'), ticket);
+          point(choice?.closest?.('fieldset') || choice);
+          choice?.focus?.({ preventScroll: true });
+        },
+        async search(ticket) {
+          const opener = await until(() => node('rail-search'), ticket);
+          opener?.click();
         },
       };
 
       function showMe() {
         const feature = current();
         if (feature.needsWorld && !hasWorld()) {
-          setOpen(false);
+          setOpen(false, { restore: false });
           onOwnWorlds();
           return null;
         }
         showing += 1;
         const ticket = showing;
-        setOpen(false);
+        setOpen(false, { restore: false });
         return Promise.resolve(RUN[feature.id]?.(ticket)).catch(() => {});
       }
 
       /* --- opening and closing ---------------------------------------- */
-      function setOpen(next) {
+      /* `restore` false leaves focus where Show me puts it. */
+      function setOpen(next, { restore = true } = {}) {
         const modal = node('whats-new-modal');
         if (!modal) return;
         const wasOpen = open;
@@ -392,7 +508,17 @@
           return;
         }
         if (!wasOpen) return;
-        if (typeof returnFocus?.focus === 'function' && doc.contains?.(returnFocus)) returnFocus.focus();
+        // Opened from the update card, which has gone, or from the manual,
+        // which closed under it: the fallback has the keys instead of the
+        // page. After the modal manager (modal-focus.js) has let the app out
+        // of inert, or the focus would land on nothing.
+        const opener = returnFocus;
+        if (restore) later(() => {
+          const back = opener && opener !== doc.body && doc.contains?.(opener)
+            && opener.getClientRects?.().length ? opener : null;
+          if (typeof back?.focus === 'function') back.focus();
+          else focusFallback();
+        }, 0);
         returnFocus = null;
         onClose();
       }
@@ -420,12 +546,12 @@
           if (target?.closest?.('#whats-new-back')) { show(index - 1); return; }
           if (target?.closest?.('#whats-new-next')) { show(index + 1); return; }
           if (target?.closest?.('#whats-new-own')) {
-            setOpen(false);
+            setOpen(false, { restore: false });
             onOwnWorlds();
             return;
           }
           // The full release notes open in Settings, over the app.
-          if (target?.closest?.('[data-open-app-settings-section]')) setOpen(false);
+          if (target?.closest?.('[data-open-app-settings-section]')) setOpen(false, { restore: false });
         });
         doc.addEventListener?.('keydown', event => {
           if (!open) return;

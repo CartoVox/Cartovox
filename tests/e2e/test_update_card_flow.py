@@ -2,7 +2,8 @@
 
 A launch whose last-run build is older than this one opens on the title
 screen with the card on it: a few highlights, "See everything new" reading
-every version's notes since in the same card, × and Esc to put it away,
+every version's notes since in the same card, "Take the tour" opening this
+version's What's new when it has not been seen, × and Esc to put it away,
 reachable from the keyboard and never cut off. It is shown once; with the
 title screen turned off it is a notice in the window's corner instead.
 The WebKit check runs the same card in Playwright's WebKit, the engine
@@ -122,6 +123,18 @@ def test_an_update_opens_on_its_card_once(atlas_page):
     assert page.evaluate(CLIPPED) == []
     notice.locator("[data-update-card-close]").click()
     expect(page.locator("#update-card")).to_have_count(0)
+
+    # The 1.0 tour was seen, this version's was not: Take the tour puts the
+    # card away and opens What's new over the title screen, and only then.
+    page = launch_updated(atlas_page)
+    card = page.locator("#update-card")
+    card.locator("[data-update-card-tour]").click()
+    expect(page.locator("#whats-new-modal")).to_be_visible()
+    expect(page.locator("#update-card")).to_have_count(0)
+    expect(page.locator("#whats-new-eyebrow")).to_contain_text(version)
+    assert page.evaluate("key => localStorage.getItem(key)", WHATS_NEW) == version
+    page.keyboard.press("Escape")
+    expect(page.locator("#whats-new-modal")).to_be_hidden()
 
 
 WEBKIT_PROBE = textwrap.dedent("""

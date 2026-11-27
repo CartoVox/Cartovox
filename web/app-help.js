@@ -285,8 +285,18 @@
       }
 
       function setupGuidedTutorials() {
-        // What's new in 1.0 (whats-new.js, on demand): Help, the palette,
-        // the desktop Help menu and the title screen ask for it this way.
+        // What's new (whats-new.js, on demand): Help, the palette, the
+        // desktop Help menu and the title screen ask for it this way. Help's
+        // button names the version its cards are written for, said through
+        // t() and marked live so a language change says it again.
+        const edition = window.CartoVoxFirstRunTour?.WHATS_NEW_EDITION;
+        if (edition) {
+          for (const button of document.querySelectorAll('#manual-modal [data-open-whats-new]')) {
+            button.removeAttribute('data-i18n');
+            button.setAttribute('data-i18n-live', '');
+            button.textContent = t('What’s new in {version}', { version: edition });
+          }
+        }
         document.addEventListener('click', event => {
           const control = event.target.closest?.('[data-open-whats-new]');
           if (!control) return;

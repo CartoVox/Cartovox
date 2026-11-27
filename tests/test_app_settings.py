@@ -112,8 +112,9 @@ STATE_OWNERSHIP = {
         "is a request to be shown the introduction again"),
     "cartovox.whatsNewSeen.v1": (
         "first-run-tour.js", CLEAR,
-        "which release's What's new has been shown, so it shows once. A "
-        "preference reset is a request to be shown the introduction again"),
+        "which version's What's new tour has been shown, so the update card "
+        "offers it once. A preference reset is a request to be shown the "
+        "introduction again"),
     "cartovox.titleTipsOpen.v1": (
         "title-backdrop.js", CLEAR,
         "whether the title screen's tips were left open. A preference reset "

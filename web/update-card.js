@@ -10,7 +10,10 @@
    "## Highlights" section at the top of its notes (desktop/release_notes.py
    reads them out), and "See everything new", which shows in the same card
    the full notes of every version since the one last run, so a skipped
-   version is not lost. On the title screen it sits on the planet's side,
+   version is not lost. When this version has a What's new tour the author
+   has not seen (first-run-tour.js offersTour), "Take the tour" opens it
+   (whats-new.js); the tour never opens by itself after an update, so the
+   two never stack. On the title screen it sits on the planet's side,
    under the planet; with the title screen turned off it waits in a corner
    of the window and holds nothing up. Its close and Esc put it away.
 
@@ -113,10 +116,16 @@
         ? `<ul class="update-card-highlights">${highlights
           .map(line => `<li>${escapeText(t(line))}</li>`).join('')}</ul>`
         : `<p class="update-card-text">${escapeText(t('See what changed since the version you last ran.'))}</p>`;
+      // The tour, when offered, is the first thing to do; the notes follow.
+      const onTour = typeof context.onTour === 'function' ? context.onTour : null;
+      const tour = onTour
+        ? `<button type="button" class="btn btn-primary btn-sm" data-update-card-tour>${escapeText(t('Take the tour'))}</button>`
+        : '';
+      const kind = onTour ? 'btn-ghost' : 'btn-primary';
       // With no notes to read here, the whole archive in Settings.
       const more = notes.length
-        ? `<button type="button" class="btn btn-primary btn-sm" data-update-card-more>${escapeText(t('See everything new'))}</button>`
-        : `<button type="button" class="btn btn-primary btn-sm" data-open-app-settings-section="releases">${escapeText(t('See everything new'))}</button>`;
+        ? `<button type="button" class="btn ${kind} btn-sm" data-update-card-more>${escapeText(t('See everything new'))}</button>`
+        : `<button type="button" class="btn ${kind} btn-sm" data-open-app-settings-section="releases">${escapeText(t('See everything new'))}</button>`;
       card.innerHTML = `
         <div class="update-card-head">
           <div class="update-card-heading">
@@ -130,6 +139,7 @@
           <div class="update-card-summary">${list}</div>
           <div class="update-card-notes" hidden tabindex="-1" aria-label="${escapeText(t('Release notes'))}"></div>
           <div class="update-card-actions">
+            ${tour}
             ${more}
             <button type="button" class="text-btn" data-update-card-back hidden>${escapeText(t('Back to the highlights'))}</button>
           </div>
@@ -138,6 +148,7 @@
       const summary = card.querySelector('.update-card-summary');
       const reader = card.querySelector('.update-card-notes');
       const moreButton = card.querySelector('[data-update-card-more]');
+      const tourButton = card.querySelector('[data-update-card-tour]');
       const backButton = card.querySelector('[data-update-card-back]');
       let filled = false;
 
@@ -174,8 +185,9 @@
         summary.hidden = reading;
         reader.hidden = !reading;
         if (moreButton) moreButton.hidden = reading;
+        if (tourButton) tourButton.hidden = reading;
         backButton.hidden = !reading;
-        (reading ? reader : moreButton)?.focus({ preventScroll: true });
+        (reading ? reader : tourButton || moreButton)?.focus({ preventScroll: true });
         if (reading) reader.scrollTop = 0;
       }
 
@@ -213,7 +225,11 @@
 
       card.addEventListener('click', event => {
         const target = event.target;
-        if (target?.closest?.('[data-update-card-more]')) read(true);
+        if (target?.closest?.('[data-update-card-tour]')) {
+          // The card has said its piece; the tour opens over the app.
+          handle.close();
+          onTour();
+        } else if (target?.closest?.('[data-update-card-more]')) read(true);
         else if (target?.closest?.('[data-update-card-back]')) read(false);
         else if (target?.closest?.('[data-update-card-close]')) handle.close();
         // Settings opens over it; the card has said its piece.

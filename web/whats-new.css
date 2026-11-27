@@ -1,4 +1,4 @@
-/* What's new in 1.0 (whats-new.js) and the empty states of the panels 1.0
+/* What's new (whats-new.js) and the empty states of the panels 1.0
    added (Regions, Edit constellations, Edit labels, Edit plate, Your
    biomes). The What's new card follows the welcome's rule: a card on the
    desk, never a sheet over it, with its close in its own corner. */
@@ -143,6 +143,18 @@
 .whats-new-figure .wn-scale { fill: none; stroke: var(--dock-ink); stroke-width: 2; }
 .whats-new-figure .wn-terminator { stroke: var(--dock-ink); stroke-width: 1; opacity: .2; }
 .whats-new-figure .wn-night-side { fill: color-mix(in srgb, var(--map-scrim) 38%, transparent); }
+.whats-new-figure .wn-plume { fill: none; stroke: var(--dock-ink); stroke-width: 14; stroke-linecap: round; opacity: .28; }
+.whats-new-figure .wn-track { fill: color-mix(in srgb, var(--dock-ink) 40%, transparent); }
+.whats-new-figure .wn-front { fill: none; stroke: var(--danger); stroke-width: 3; stroke-dasharray: 10 6; }
+.whats-new-figure .wn-cold-ink { stroke: var(--dock-ink); }
+.whats-new-figure .wn-bar { fill: var(--dock-ink); opacity: .55; }
+.whats-new-figure .wn-glyph { fill: none; stroke: var(--dock-ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; opacity: .8; }
+.whats-new-figure .wn-board { fill: var(--well); }
+.whats-new-figure .wn-note { fill: color-mix(in srgb, var(--warning) 40%, var(--sheet)); stroke: var(--rule-2); stroke-width: 1; }
+.whats-new-figure .wn-faded { opacity: .7; }
+.whats-new-figure .wn-frame { fill: none; stroke: var(--ink-3); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.whats-new-figure .wn-string { fill: none; stroke: var(--danger); stroke-width: 2; }
+.whats-new-figure .wn-pin { fill: var(--danger); }
 
 @keyframes whats-new-arrive { from { opacity: 0; transform: scale(1.02); } }
 :root[data-motion="reduced"] .whats-new-figure > img { animation: none; }
@@ -158,6 +170,13 @@
     padding: 0 0 var(--space-2);
   }
   .whats-new-item.is-current::before { display: none; }
+}
+/* A phone: ten wrapped titles took half the card and pushed Show me below
+   the fold (a row scrolling sideways would show titles cut at its edge), so
+   the cards are walked with Back, Next and the arrows, and the count says
+   where. */
+@media (max-width: 620px) {
+  #whats-new-modal .whats-new-list { display: none; }
 }
 
 /* --- the empty states of the 1.0 panels --------------------------------- */

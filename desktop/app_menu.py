@@ -117,7 +117,7 @@ MENU = (
         item("Take the Tool Tour", "page:act:tour"),
         item("Your First World in Ten Minutes", "page:act:tutorial"),
         item("Resume the Tutorial", "page:act:tutorial-resume"),
-        item("What’s New in CartoVox 1.0", "page:act:whats-new"),
+        item("What’s New in CartoVox 1.0.2", "page:act:whats-new"),
         item("Keyboard Shortcuts", "page:act:keys"),
         SEPARATOR,
         item("Check for updates", "page:menu:check-updates"),

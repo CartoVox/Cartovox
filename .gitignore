@@ -214,7 +214,7 @@ node_modules/
 !web/assets/create/planets/*.webp
 # The title screen's starter backdrop; tools/build_title_art.py.
 !web/title/*.webp
-# What's new in 1.0: the city engine's own city and village (tools/build_whats_new_art.py).
+# What's new: renders made with the app on a sandbox Sketch world (web/whats-new.js says which).
 !web/whats-new/*.webp
 # Render Studio's art direction cards, each drawn on a real world; tools/build_look_thumbnails.py.
 !web/assets/looks/*.webp

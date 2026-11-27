@@ -56,6 +56,17 @@
     worldbuilder: 'world builder hobbyist planet simulation role mode',
   });
 
+  /* Named for the version its cards are written for (first-run-tour.js),
+     said in the reader's language and found by its words in either. */
+  function whatsNewCommand({ doc, uiText }) {
+    const version = globalThis.CartoVoxFirstRunTour?.WHATS_NEW_EDITION || '';
+    const label = version ? uiText('What’s new in {version}', { version }) : uiText('What’s new');
+    return { id: 'act:whats-new', group: 'Action', label, said: label,
+      hint: 'The features this release brings, each with Show me',
+      keywords: `whats new release notes changes features update tour ${version}`,
+      run: () => doc.querySelector('[data-open-whats-new]')?.click() };
+  }
+
   function actionCommands(context) {
     const { doc, go, after, click, advanced, revealBrief, showCheat, showMessages } = context;
     const settingsTab = name => () => {
@@ -196,11 +207,8 @@
         hint: 'The title screen, with Continue back to this world',
         keywords: 'title screen start menu home main menu splash',
         run: () => doc.querySelector('[data-open-start-screen]')?.click() },
-      /* What came in 1.0 (whats-new.js); Help's button opens it. */
-      { id: 'act:whats-new', group: 'Action', label: 'What’s new in 1.0',
-        hint: 'The features this release brings, each with Show me',
-        keywords: 'whats new release notes changes features 1.0 update',
-        run: () => doc.querySelector('[data-open-whats-new]')?.click() },
+      /* What this version brought (whats-new.js); Help's button opens it. */
+      whatsNewCommand(context),
       { id: 'act:tutorial-resume', group: 'Action', label: 'Resume the tutorial',
         keywords: 'tutorial guide continue',
         run: () => doc.querySelector('[data-start-tutorial="resume"]')?.click() },

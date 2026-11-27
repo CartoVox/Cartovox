@@ -261,7 +261,7 @@
   <link rel="stylesheet" href="rock-editor.css">
   <!-- The title screen: shown over the Library at launch (title-screen.js). -->
   <link rel="stylesheet" href="title-screen.css">
-  <!-- What's new in 1.0 and the empty states of the 1.0 panels. -->
+  <!-- What's new and the empty states of the 1.0 panels. -->
   <link rel="stylesheet" href="whats-new.css">
   <!-- No remote stylesheet or webfont request. Archivo, DM Mono, Newsreader
        and Cinzel are bundled under web/vendor/fonts with their SIL OFL license texts, so
@@ -11267,8 +11267,8 @@
 
     <!-- ===================================================== Manual ==== -->
     <!-- ============================================== What's new ==== -->
-    <!-- What came in 1.0 (whats-new.js, loaded on demand): shown once to an
-         author who used an earlier build, and from Help at any time. A card
+    <!-- What this version brought (whats-new.js, loaded on demand): offered
+         on the update card, and from Help at any time. A card
          like the welcome: the list at left, one picture and a few sentences
          for the one chosen, Show me to open it on the open world, and three
          ways out (the close, Skip, and the author's own worlds). -->
@@ -11277,7 +11277,7 @@
       <div class="modal-content whats-new-content">
         <div class="modal-head">
           <div>
-            <span class="eyebrow" data-i18n="What’s new in CartoVox 1.0">What’s new in CartoVox 1.0</span>
+            <span class="eyebrow" id="whats-new-eyebrow" data-i18n="What’s new">What’s new</span>
             <h2 id="whats-new-title" class="whats-new-title"></h2>
           </div>
           <button type="button" class="close-modal" data-close-whats-new data-panel-close
@@ -11285,7 +11285,7 @@
         </div>
         <div class="modal-body whats-new-body">
           <div class="whats-new-list" id="whats-new-list" role="tablist"
-               aria-label="What’s new in CartoVox 1.0" data-i18n-attrs="aria-label"></div>
+               aria-labelledby="whats-new-eyebrow"></div>
           <div class="whats-new-card" id="whats-new-card" role="tabpanel" aria-labelledby="whats-new-title">
             <div class="whats-new-figure" id="whats-new-figure" aria-hidden="true"></div>
             <p class="whats-new-text" id="whats-new-text"></p>
@@ -11359,7 +11359,7 @@
               <button type="button" class="btn btn-ghost btn-sm" data-start-tutorial="game-master" data-i18n="For game masters">For game masters</button>
               <button type="button" class="btn btn-ghost btn-sm" data-start-tutorial="novelist" data-i18n="For novelists">For novelists</button>
               <button type="button" class="btn btn-ghost btn-sm" data-start-tutorial="map-maker" data-i18n="For map-makers">For map-makers</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-open-whats-new data-i18n="What’s new in 1.0">What’s new in 1.0</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-open-whats-new data-i18n="What’s new">What’s new</button>
             </div>
           </section>
 

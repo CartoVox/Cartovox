@@ -1,8 +1,9 @@
 """After an update: "Updated to CartoVox {version}" (web/update-card.js).
 
 Who gets it is first-run-tour.js's welcomeFor: someone new gets the welcome,
-an author who last ran an earlier build gets the update card (or, the first
-time 1.0 opens, the big What's new), the same build again gets nothing.
+an author who last ran an earlier build gets the update card (with "Take the
+tour" when this version's What's new has not been seen), the same build
+again gets nothing.
 What it lists is every bundled notes file since the build last run, and its
 highlights are the "## Highlights" section kept at the top of those notes.
 """
@@ -43,10 +44,8 @@ def _node(script):
         const document = {{ documentElement: root, getElementById: () => null,
           activeElement: null, addEventListener() {{}}, querySelectorAll: () => [] }};
         const updates = [];
-        const whatsNew = [];
         const make = () => tour.create({{ document, storage,
-          onWhatsNew: version => whatsNew.push(version),
-          onUpdated: (previous, version) => updates.push([previous, version]) }});
+          onUpdated: (previous, version, offer) => updates.push([previous, version, offer.tour]) }});
         {script}
     """)
     result = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=60)
@@ -73,14 +72,14 @@ def test_who_gets_the_card():
         downgrade: ask('1.0.2', '1.0.1'),
         // Nothing to compare against: nothing to say.
         unknown: ask('unknown', '1.0.2'),
-        // A Delta author's first 1.0 gets the big What's new, not the card.
+        // A Delta author updating gets the card too: the tour is offered on it.
         delta: ask('0.9.18', '1.0.2', null),
       }));
     """)
     assert result == {"newcomer": "tour", "same": None, "older": "updated",
                       "skipped": "updated", "tenth": "updated",
                       "downgrade": "returning", "unknown": "returning",
-                      "delta": "whats-new"}
+                      "delta": "updated"}
 
 
 @needs_node
@@ -96,15 +95,15 @@ def test_it_is_offered_once_per_version_and_never_with_the_welcome():
       records.clear();
       const fresh = make();
       const newcomer = fresh.offer('1.0.2');
-      process.stdout.write(JSON.stringify({ offered, welcome, again, updates, whatsNew,
+      process.stdout.write(JSON.stringify({ offered, welcome, again, updates,
         newcomer, newcomerOpen: fresh.isOpen() }));
     """)
     assert result["offered"] is True
     assert result["welcome"] is False
     assert result["again"] is False
-    # The card is told the build last run, so it can list what came since.
-    assert result["updates"] == [["1.0.0", "1.0.2"]]
-    assert result["whatsNew"] == []
+    # The card is told the build last run, so it can list what came since,
+    # and that it offers the tour: the 1.0 tour was seen, 1.0.2's was not.
+    assert result["updates"] == [["1.0.0", "1.0.2", True]]
     assert result["newcomer"] is True and result["newcomerOpen"] is True
 
 
@@ -196,8 +195,11 @@ def test_the_card_is_loaded_on_demand_and_says_everything_through_t():
                      r' data-workspace-asset="update-card"></script>', index)
     shell = (WEB / "app-shell.js").read_text(encoding="utf-8")
     assert "ensure('update-card')" in shell and "onUpdated:" in shell
+    # The tour is offered on the card and never opened by itself after an update.
+    assert "onTour: tour ?" in shell and "onWhatsNew" not in shell
     source = (WEB / "update-card.js").read_text(encoding="utf-8")
     assert "data-panel-close" in source and "t('Close update card')" in source
+    assert "data-update-card-tour" in source and "t('Take the tour')" in source
     # A column sized by a picture is what clipped the welcome on WebKit.
     css = (WEB / "title-screen.css").read_text(encoding="utf-8")
     block = css[css.index(".update-card {"):]

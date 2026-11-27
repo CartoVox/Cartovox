@@ -110,37 +110,29 @@
        Everything). Offered once, ever: a later version's welcome does not
        ask again, because the answer is already in Layout. */
     const TOOLS_OFFERED_KEY = 'cartovox.toolsShownOffered.v1';
-    /* The release whose What's new (whats-new.js) has been shown, so it is
-       shown once. Releases that have one are listed here: an author who
-       used an earlier build gets it in place of the welcome the first time
-       that release opens. */
+    /* What's new (whats-new.js) is written for one version, its edition:
+       the cards say what that version brought. The key holds the edition
+       whose tour has been shown ("1.0" from the 1.0 tour, which was keyed by
+       release), so a later edition is a tour not yet seen. It is offered on
+       the update card ("Take the tour", update-card.js), never opened by
+       itself: after an update the card is the one thing that shows. */
     const WHATS_NEW_KEY = 'cartovox.whatsNewSeen.v1';
-    const WHATS_NEW_RELEASES = Object.freeze(['1.0']);
-
-    /* "1.0.0", "1.0.3" and "1.0" are all release 1.0. */
-    function releaseOf(version) {
-      const match = /^(\d+)\.(\d+)/.exec(String(version || '').trim());
-      return match ? `${Number(match[1])}.${Number(match[2])}` : '';
-    }
+    const WHATS_NEW_EDITION = '1.0.2';
 
     /* What a launch of `version` opens with: the welcome tour for someone
-       new, What's new for an author who has opened an earlier build and has
-       not seen this release's, or nothing. An author who has opened any
-       earlier build is never shown the newcomer's welcome again: 1.0.1 opened
-       it for everyone updating from 1.0 who had read What's new in 1.0. */
+       new, the update card for an author who last ran an earlier build, or
+       nothing. An author who has opened any earlier build is never shown the
+       newcomer's welcome again: 1.0.1 opened it for everyone updating from
+       1.0 who had read What's new in 1.0. */
     function welcomeFor(version, storage) {
       const name = String(version || '').trim();
       if (!name) return null;
       let seen = null;
-      let whatsNew = null;
       try {
         seen = storage ? storage.getItem(SEEN_KEY) : null;
-        whatsNew = storage ? storage.getItem(WHATS_NEW_KEY) : null;
       } catch (_error) { seen = null; }
       if (seen === name) return null;
       if (!seen) return 'tour';
-      const release = releaseOf(name);
-      if (WHATS_NEW_RELEASES.includes(release) && whatsNew !== release) return 'whats-new';
       // Later than the build last run: its card (update-card.js).
       return isNewer(name, seen) ? 'updated' : 'returning';
     }
@@ -152,14 +144,28 @@
       return at >= 0 && x[at] > y[at];
     }
 
+    /* Whether the update card from `previous` to `version` offers the tour:
+       its edition came after the build last run and is not later than this
+       one, and its tour has not been shown yet. Updating from 1.0.2 to a
+       1.0.3 with no tour of its own offers nothing; skipping from 1.0.1
+       straight to 1.0.3 still offers 1.0.2's. */
+    function offersTour(previous, version, storage) {
+      if (!isNewer(WHATS_NEW_EDITION, String(previous || ''))) return false;
+      if (isNewer(WHATS_NEW_EDITION, String(version || ''))) return false;
+      let shown = null;
+      try {
+        shown = storage ? storage.getItem(WHATS_NEW_KEY) : null;
+      } catch (_error) { shown = null; }
+      return shown !== WHATS_NEW_EDITION;
+    }
+
     /* Written without optional chaining on the receiver, for the
        storage-key contract (see markSeen below). */
-    function markWhatsNewSeen(storage, version) {
-      const release = releaseOf(version);
-      if (!storage || !release) return;
+    function markWhatsNewSeen(storage) {
+      if (!storage) return;
       try {
-        storage.setItem(WHATS_NEW_KEY, release);
-      } catch (_error) { /* a blocked store only means it shows again */ }
+        storage.setItem(WHATS_NEW_KEY, WHATS_NEW_EDITION);
+      } catch (_error) { /* a blocked store only means it is offered again */ }
     }
 
     /* The welcome's map: the example world's biome map, baked with its
@@ -182,13 +188,9 @@
       /* Where "Start my own world" leads. The welcome does not know the
          tabs; app.js does, and hands over a function that opens Create. */
       const onOwnWorld = context.onOwnWorld || (() => {});
-      /* A returning author's What's new (whats-new.js, loaded on demand);
-         without it they get the welcome as before. */
-      const onWhatsNew = context.onWhatsNew || null;
+      /* After an update, the small card (update-card.js), told the build
+         last run, this one and whether it offers the tour. */
       const onUpdated = context.onUpdated || null;
-      /* Holds What's new back while the title screen is up: called with the
-         opening, it opens when that has gone. Without it, at once. */
-      const whenClear = context.whenClear || (open => open());
       /* Puts the title screen back up when the welcome is offered with it
          gone (turned off, or left before the version was known): the card
          lives there and nowhere else. */
@@ -467,7 +469,7 @@
           const previous = storage.getItem(SEEN_KEY);
           version = name;
           markSeen();
-          onUpdated(previous, name);
+          onUpdated(previous, name, { tour: offersTour(previous, name, storage) });
           return true;
         }
         if (welcome === 'returning' || welcome === 'updated') {
@@ -479,15 +481,6 @@
           return false;
         }
         version = name;
-        if (welcome === 'whats-new' && typeof onWhatsNew === 'function') {
-          // The welcome for this version is answered by What's new: seen
-          // once it is offered, so the next launch opens on neither.
-          if (cardShown()) setOpen(false);
-          markSeen();
-          markWhatsNewSeen(storage, name);
-          whenClear(() => onWhatsNew(name));
-          return true;
-        }
         if (dismissed) {
           // Already closed, or the title screen already left, before the
           // version was known: that was seeing it.
@@ -573,6 +566,6 @@
                ask, askSuggested, loadWhy, asked: () => asked };
     }
 
-    return { create, SEEN_KEY, TOOLS_OFFERED_KEY, WHATS_NEW_KEY, WHATS_NEW_RELEASES,
-             WELCOME_ATTRIBUTE, WHY_URL, whyLines, plainName, releaseOf, welcomeFor, isNewer, markWhatsNewSeen };
+    return { create, SEEN_KEY, TOOLS_OFFERED_KEY, WHATS_NEW_KEY, WHATS_NEW_EDITION, offersTour,
+             WELCOME_ATTRIBUTE, WHY_URL, whyLines, plainName, welcomeFor, isNewer, markWhatsNewSeen };
   }));

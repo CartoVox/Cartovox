@@ -94,28 +94,8 @@
         }).init();
       }
 
-      /* Whatever opens over the app at launch waits for the title screen
-         (title-screen.js) to go: it is the first thing seen, and a card
-         over it hid the very screen it was showing. */
-      function whenTitleScreenClear(open) {
-        const root = document.documentElement;
-        if (root.getAttribute('data-title-screen') !== 'shown') {
-          open();
-          return;
-        }
-        const observer = new MutationObserver(() => {
-          if (root.getAttribute('data-title-screen') === 'shown') return;
-          observer.disconnect();
-          // After its fade, so the card does not arrive under it.
-          window.setTimeout(open, 280);
-        });
-        observer.observe(root, { attributes: true, attributeFilter: ['data-title-screen'] });
-      }
-
       /* What's new (whats-new.js): loaded the first time it is asked for. */
       let whatsNew = null;
-      // The version What's new is shown for, as the server or desktop said it.
-      let appVersion = '';
       async function openWhatsNew(position = 0) {
         await services.workspaceAssets.ensure('whats-new');
         whatsNew ||= window.CartoVoxWhatsNew.create({
@@ -123,11 +103,18 @@
           window,
           state: () => state,
           switchTab,
-          openAdvancedSettings: options => actions.openAdvancedSettings(options),
+          edition: window.CartoVoxFirstRunTour?.WHATS_NEW_EDITION,
+          selectMapView: view => actions.selectMapView(view),
           // The city builder opens in its own tab, as its links do.
           openPage: href => actions.trackWork(() => services.embeddedPagesDomain.open(href), { notice: false }),
           onOwnWorlds: () => switchTab('archive'),
-          markSeen: () => window.CartoVoxFirstRunTour?.markWhatsNewSeen(localStorage, appVersion || '1.0'),
+          markSeen: () => window.CartoVoxFirstRunTour?.markWhatsNewSeen(localStorage),
+          // Its opener has gone (the update card) or is hidden (the manual):
+          // the title menu, or the rail's Help, has the keys.
+          focusFallback: () => {
+            if (services.titleScreenDomain?.isShown?.()) services.titleScreenDomain.focusMenu();
+            else document.querySelector('.app-header [data-open-manual]')?.focus({ preventScroll: true });
+          },
           setTimeout: (callback, delay) => window.setTimeout(callback, delay),
         }).init();
         whatsNew.open(position);
@@ -141,14 +128,11 @@
           storage: localStorage,
           /* "Start my own world": the brief is where that begins. */
           onOwnWorld: () => switchTab('explorer'),
-          /* A returning author's first launch of a release with a What's new. */
-          onWhatsNew: version => {
-            appVersion = version;
-            openWhatsNew().catch(() => { /* Help still offers it */ });
-          },
-          whenClear: whenTitleScreenClear,
-          onUpdated: (previous, version) => services.workspaceAssets.ensure('update-card')
+          /* After an update, the small card; it offers What's new when this
+             version has a tour the author has not seen. */
+          onUpdated: (previous, version, { tour } = {}) => services.workspaceAssets.ensure('update-card')
             .then(() => window.CartoVoxUpdateCard.open({ document, window, previous, version,
+              onTour: tour ? () => openWhatsNew().catch(() => { /* Help still offers it */ }) : null,
               onClose: ({ hadFocus }) => { if (hadFocus) services.titleScreenDomain?.focusMenu?.(); } }))
             .catch(() => { /* Settings has the notes */ }),
           /* The welcome is a card on the title screen: offered with the title
@@ -255,7 +239,6 @@
           const response = await fetch('/api/app-info');
           if (!response.ok) return;
           const info = await response.json();
-          appVersion = info.version || '';
           services.firstRunTourDomain.offer(info.version || 'unknown');
         } catch (_error) {
           /* No version, no tour: showing it every launch would be worse than

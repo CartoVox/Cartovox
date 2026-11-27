@@ -1,9 +1,11 @@
-"""What's new in 1.0, and a first public release that no longer talks to testers.
+"""What's new in the running version, and a public release that no longer talks to testers.
 
-A returning author's first launch of 1.0 opens What's new (web/whats-new.js)
-in place of the welcome, once; a newcomer gets the welcome. The card follows
-the welcome's rule: a close, a skip and its own path out. And nothing the
-app shows still speaks of Delta builds, testers or access codes.
+What's new (web/whats-new.js) is written for one version, its edition
+(first-run-tour.js WHATS_NEW_EDITION). After an update the update card offers
+it with "Take the tour", once per edition; it never opens by itself, and a
+newcomer gets the welcome. The card follows the welcome's rule: a close, a
+skip and its own path out. And nothing the app shows still speaks of Delta
+builds, testers or access codes.
 """
 import csv
 import json
@@ -44,7 +46,7 @@ def _tour(script):
           removeItem: key => records.delete(key) }};
         const shown = [];
         const make = () => tour.create({{ document, storage,
-          onWhatsNew: version => shown.push(version) }});
+          onUpdated: (previous, version, offer) => shown.push([previous, version, offer.tour]) }});
         {script}
     """)
     result = subprocess.run([NODE, "-e", source], capture_output=True, text=True, timeout=60)
@@ -53,88 +55,82 @@ def _tour(script):
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_whats_new_shows_once_after_an_earlier_build_and_not_to_a_newcomer():
+def test_an_update_offers_the_tour_on_its_card_and_a_newcomer_gets_the_welcome():
     result = _tour("""
-      // Someone new: the welcome, never What's new.
+      // Someone new: the welcome, never the update card.
       const fresh = make();
-      const newcomer = { offered: fresh.offer('1.0.0'), tour: fresh.isOpen(), whatsNew: shown.length };
+      const newcomer = { offered: fresh.offer('1.0.2'), tour: fresh.isOpen(), updates: shown.length };
       fresh.setOpen(false);
-      // A Delta author: What's new instead of the welcome, once.
+      // A Delta author, and an author who read the 1.0 tour: the card, with
+      // Take the tour, and never the welcome.
       records.clear();
       records.set(tour.SEEN_KEY, '0.9.18');
+      const delta = { offered: make().offer('1.0.2'), welcome: false };
+      records.clear();
+      records.set(tour.SEEN_KEY, '1.0.1');
+      records.set(tour.WHATS_NEW_KEY, '1.0');
       const first = make();
-      const returning = { offered: first.offer('1.0.0'), tour: first.isOpen(), whatsNew: shown.slice() };
-      const again = make().offer('1.0.0');
-      const later = { welcome: tour.welcomeFor('1.0.1', storage) };
-      process.stdout.write(JSON.stringify({ newcomer, returning, again, later, shown,
-        seen: records.get(tour.SEEN_KEY), whatsNewSeen: records.get(tour.WHATS_NEW_KEY) }));
+      const returning = { offered: first.offer('1.0.2'), tour: first.isOpen() };
+      const again = make().offer('1.0.2');
+      process.stdout.write(JSON.stringify({ newcomer, delta, returning, again, shown,
+        seen: records.get(tour.SEEN_KEY) }));
     """)
-    assert result["newcomer"] == {"offered": True, "tour": True, "whatsNew": 0}
-    assert result["returning"] == {"offered": True, "tour": False, "whatsNew": ["1.0.0"]}
+    assert result["newcomer"] == {"offered": True, "tour": True, "updates": 0}
+    assert result["returning"] == {"offered": True, "tour": False}
     assert result["again"] is False
-    assert result["shown"] == ["1.0.0"]
-    assert result["seen"] == "1.0.0" and result["whatsNewSeen"] == "1.0"
-    # A later 1.0 build is the same release: its What's new has been seen,
-    # and an author who has opened CartoVox before never gets the newcomer's
-    # welcome again (1.0.1 showed it to everyone updating from 1.0); the
-    # update's own small card says what it brought (update-card.js).
-    assert result["later"] == {"welcome": "updated"}
+    assert result["shown"] == [["0.9.18", "1.0.2", True], ["1.0.1", "1.0.2", True]]
+    assert result["seen"] == "1.0.2"
 
 
 @pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_the_welcome_chooses_by_release_not_by_build():
+def test_the_tour_is_offered_once_per_edition():
     result = _tour("""
-      const ask = (seen, whatsNew, version) => {
+      const ask = (previous, version, shownEdition) => {
         records.clear();
-        if (seen) records.set(tour.SEEN_KEY, seen);
-        if (whatsNew) records.set(tour.WHATS_NEW_KEY, whatsNew);
-        return tour.welcomeFor(version, storage);
+        if (shownEdition) records.set(tour.WHATS_NEW_KEY, shownEdition);
+        return tour.offersTour(previous, version, storage);
       };
-      process.stdout.write(JSON.stringify({
-        releases: ['1.0.0', '1.0.7', '1.0', '0.9.18', '', 'x'].map(tour.releaseOf),
-        newcomer: ask(null, null, '1.0.0'),
-        delta: ask('0.9.17', null, '1.0.0'),
-        same: ask('1.0.0', '1.0', '1.0.0'),
-        blank: ask('0.9.17', null, ''),
-        noRelease: ask('0.9.16', null, '0.9.17'),
-      }));
-    """)
-    assert result["releases"] == ["1.0", "1.0", "1.0", "0.9", "", ""]
-    assert result["newcomer"] == "tour"
-    assert result["delta"] == "whats-new"
-    assert result["same"] is None
-    assert result["blank"] is None
-    # A release without a What's new shows a returning author its update
-    # card, not the big What's new.
-    assert result["noRelease"] == "updated"
-
-
-@pytest.mark.skipif(not NODE, reason="node is required to exercise browser modules")
-def test_whats_new_waits_for_the_title_screen_and_the_welcome_is_on_it():
-    """What's new is a card over the app, so it waits for the title screen
-    to go. The welcome (1.0) is a card on the title screen itself: it opens
-    at once, with nothing held back."""
-    result = _tour("""
-      let release = null;
-      const hold = open => { release = open; };
-      const welcome = tour.create({ document, storage, whenClear: hold });
-      const offered = welcome.offer('1.0.0');
-      const welcomeOpen = welcome.isOpen();
-      const heldWelcome = release !== null;
-      welcome.setOpen(false);
+      const edition = tour.WHATS_NEW_EDITION;
+      const [major, minor, patch] = edition.split('.').map(Number);
+      const before = `${major}.${minor}.${patch - 1}`;
+      const after = `${major}.${minor}.${patch + 1}`;
+      const answers = {
+        update: ask(before, edition, null),
+        // The 1.0 tour was keyed by release: a later edition is still unseen.
+        sawOld: ask(before, edition, '1.0'),
+        sawThis: ask(before, edition, edition),
+        // A later version with no tour of its own offers nothing new...
+        later: ask(edition, after, null),
+        // ...but skipping straight past this one still offers it.
+        skipped: ask(before, after, null),
+        // A build older than the edition has no cards for it.
+        older: ask(`${major}.${minor - 1}.0`, before, null),
+        unknown: ask('unknown', edition, null),
+      };
       records.clear();
-      records.set(tour.SEEN_KEY, '0.9.18');
-      const seenNews = [];
-      const news = tour.create({ document, storage, whenClear: hold,
-        onWhatsNew: version => seenNews.push(version) });
-      news.offer('1.0.0');
-      const before = seenNews.length;
-      release();
-      process.stdout.write(JSON.stringify({ offered, welcomeOpen, heldWelcome, before,
-        after: seenNews.length }));
+      tour.markWhatsNewSeen(storage);
+      process.stdout.write(JSON.stringify({ answers, edition, marked: records.get(tour.WHATS_NEW_KEY) }));
     """)
-    assert result == {"offered": True, "welcomeOpen": True, "heldWelcome": False,
-                      "before": 0, "after": 1}
+    assert result["answers"] == {"update": True, "sawOld": True, "sawThis": False, "later": False,
+                                 "skipped": True, "older": False, "unknown": False}
+    assert result["marked"] == result["edition"]
+
+
+def test_every_label_names_the_version_the_tour_is_written_for():
+    """The tour is rewritten for each version (owner 2026-11-26): its cards,
+    the update card's offer, Help, the palette and the desktop menu all
+    name the running version. A version bump that leaves the tour behind
+    fails here: write its cards, or move the edition on with them."""
+    from desktop.version import APP_VERSION
+    tour = (WEB / "first-run-tour.js").read_text(encoding="utf-8")
+    edition = re.search(r"WHATS_NEW_EDITION = '([\d.]+)'", tour).group(1)
+    assert edition == APP_VERSION
+    menu = (ROOT / "desktop" / "app_menu.py").read_text(encoding="utf-8")
+    assert f'item("What’s New in CartoVox {edition}", "page:act:whats-new")' in menu
+    assert "WHATS_NEW_EDITION" in (WEB / "command-actions.js").read_text(encoding="utf-8")
+    assert "WHATS_NEW_EDITION" in (WEB / "app-help.js").read_text(encoding="utf-8")
+    assert "#manual-modal [data-open-whats-new]" in (WEB / "app-help.js").read_text(encoding="utf-8")
+    assert "What’s new in 1.0<" not in INDEX and "CartoVox 1.0\"" not in INDEX
 
 
 def _whats_new():
@@ -147,22 +143,33 @@ def _whats_new():
 
 
 @pytest.mark.skipif(not NODE, reason="node loads the module")
-def test_every_headline_of_1_0_has_a_card_a_picture_and_words_in_five_languages():
+def test_every_headline_has_a_card_a_picture_and_words_in_five_languages():
     features = _whats_new()
     assert [f["id"] for f in features] == [
-        "constellations", "atlas", "regions", "biomes", "city", "disc", "flat", "streets"]
+        "discover", "underworld", "cataclysm", "explore3d", "city", "war", "tongues", "props",
+        "canvas", "search", "focus"]
     catalogs = {lang: json.loads((WEB / "locales" / f"{lang}.json").read_text(encoding="utf-8"))["messages"]
                 for lang in ("de", "fr", "es", "pt", "pl")}
+    source = (WEB / "whats-new.js").read_text(encoding="utf-8")
     for feature in features:
         for key in (feature["title"], feature["text"]):
             for lang, messages in catalogs.items():
-                assert key in messages, (lang, key)
-        for src in re.findall(r'src="([^"]+)"', feature["art"]):
+                assert key in messages and messages[key] != key, (lang, key)
+        # Three plain sentences.
+        assert len(re.findall(r"[.!?](?:\s|$)", feature["text"])) == 3, feature["id"]
+        for src in re.findall(r'(?:src|href)="([^"$]+)"', feature["art"]):
             assert (WEB / src).is_file(), src
             assert (WEB / src).stat().st_size < 200_000, src
-        assert "<svg" in feature["art"] or "<img" in feature["art"]
+        assert "<svg" in feature["art"]
+        # Every card has a Show me.
+        assert re.search(rf"\n        async {feature['id']}\(", source), feature["id"]
     # The features that act on a world say so; the rest open without one.
-    assert {f["id"] for f in features if f["needsWorld"]} == {"constellations", "atlas", "regions", "streets"}
+    assert {f["id"] for f in features if not f["needsWorld"]} == {"discover", "city", "search", "focus"}
+    # The pictures made for the tour stay small, and every one is used.
+    made = sorted((WEB / "whats-new").glob("*.webp"))
+    assert sum(path.stat().st_size for path in made) <= 400_000
+    for path in made:
+        assert f"whats-new/{path.name}" in source, path.name
 
 
 def test_the_card_never_traps_and_loads_only_when_asked_for():
