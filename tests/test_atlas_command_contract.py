@@ -324,6 +324,50 @@ def test_typed_words_can_be_looked_for_in_app_settings(palette):
     palette.wait_for_function("window.__found === 'gpu acceleration'")
 
 
+def _late_world_answers(palette):
+    """App settings can be searched, and the world's search answers only
+    when the test releases it, as a real one does ~150 ms later."""
+    palette.keyboard.press('Escape')
+    palette.evaluate("""() => {
+      const host = document.createElement('div');
+      host.id = 'app-settings-host';
+      host.settingsSurface = {open: () => Promise.resolve()};
+      document.body.appendChild(host);
+      let release;
+      window.__answered = new Promise(resolve => { release = resolve; });
+      window.__release = release;
+      const rows = Array.from({length: 30}, (_, i) => ({id: 'p' + i, group: 'places',
+        title: 'Matapara ' + i, kind_label: 'Town', open: {type: 'gazetteer', id: 'p' + i}}));
+      window.fetch = url => String(url).includes('/omni-search')
+        ? window.__answered.then(() => ({ok: true, json: () => Promise.resolve({results: rows})}))
+        : Promise.resolve({ok: false, json: () => Promise.resolve({})});
+    }""")
+    palette.locator('#rail-search').click()
+    palette.locator('.cmdk-input').fill('Matapara')
+    palette.locator('[data-cmd-id="settings:find"]').wait_for()
+
+
+def test_late_world_answers_put_the_cursor_on_the_first_row_not_the_settings_offer(palette):
+    """The settings offer was the only row while the world was searched, so
+    the late answers kept the cursor on it, scrolled to the list's end."""
+    _late_world_answers(palette)
+    palette.evaluate('window.__release()')
+    palette.locator('[data-cmd-id="find:p0"]').wait_for()
+    cursor = palette.locator('.cmdk-row.is-cursor')
+    assert cursor.get_attribute('data-cmd-index') == '0'
+    assert cursor.get_attribute('data-cmd-id').startswith('find:')
+    assert palette.evaluate("document.querySelector('.cmdk-list').scrollTop") == 0
+
+
+def test_late_world_answers_keep_a_cursor_the_reader_moved(palette):
+    _late_world_answers(palette)
+    palette.keyboard.press('ArrowUp')
+    chosen = palette.locator('.cmdk-row.is-cursor').get_attribute('data-cmd-id')
+    palette.evaluate('window.__release()')
+    palette.locator('[data-cmd-id="find:p0"]').wait_for()
+    assert palette.locator('.cmdk-row.is-cursor').get_attribute('data-cmd-id') == chosen
+
+
 def test_the_title_stays_plain_cartovox_across_worlds_and_workspaces(palette):
     palette.evaluate("""() => {
       document.title = 'CartoVox';

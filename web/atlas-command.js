@@ -228,6 +228,9 @@
     let list = null;
     let items = [];
     let cursor = 0;
+    // Whether the reader moved the cursor with the arrows since they last
+    // typed: only then does a late answer keep it where they put it.
+    let cursorMoved = false;
     let chip = null;
     let chipMenu = null;
     let askBar = null;
@@ -679,6 +682,7 @@
       palette.appendChild(box);
       palette.addEventListener('click', event => { if (event.target === palette) closePalette(); });
       input.addEventListener('input', () => {
+        cursorMoved = false;
         askWorld(input.value);
         render();
       });
@@ -808,9 +812,13 @@
     function render({ keepCursor = false } = {}) {
       const hasWorld = !!activeWorld();
       const found = search(input.value);
-      const was = keepCursor ? items[cursor]?.id : null;
+      // Late world answers arrive under the typed words; the cursor stays
+      // on the first row unless the reader arrowed somewhere themselves.
+      const was = keepCursor && cursorMoved ? items[cursor]?.id : null;
       items = found.map(row => row.cmd);
-      cursor = Math.max(0, was ? items.findIndex(cmd => cmd.id === was) : 0);
+      const at = was ? items.findIndex(cmd => cmd.id === was) : -1;
+      cursor = Math.max(0, at);
+      if (at < 0) cursorMoved = false;
       list.replaceChildren();
       if (footStatus) footStatus.textContent = found.busy && hasWorld ? uiText('Searching this world…') : '';
       if (!items.length) {
@@ -887,7 +895,9 @@
         row.classList.toggle('is-cursor', on);
         row.setAttribute('aria-selected', String(on));
         if (on) {
-          row.scrollIntoView({ block: 'nearest' });
+          // The first row shows its group heading too.
+          if (cursor === 0) list.scrollTop = 0;
+          else row.scrollIntoView({ block: 'nearest' });
           input.setAttribute('aria-activedescendant', row.id);
         }
       });
@@ -998,6 +1008,7 @@
     function move(delta) {
       if (!items.length) return;
       cursor = (cursor + delta + items.length) % items.length;
+      cursorMoved = true;
       paintCursor();
     }
     function runCursor({ alt = false } = {}) {
