@@ -4601,9 +4601,9 @@
       if (!stage) return;
       const box = stage.getBoundingClientRect();
       placeFind(box);
+      placeResolution();
       placePanels(box);
       placeGridCard();
-      placeResolution();
     }
 
     /* On a phone the scope wraps onto a row of its own under the rail, where
@@ -4656,11 +4656,16 @@
       const readout = el('map-dock-readout');
       const floor = readout?.offsetParent ? Math.min(box.bottom, readout.getBoundingClientRect().top) : box.bottom;
       const bottom = Math.max(8, Math.round(box.bottom - floor + 8));
+      const resolution = narrow && el('continent-resolution')?.getBoundingClientRect();
       for (const id of ['continent-dossier', 'continent-focus', 'continent-export', 'continent-sculpt', 'continent-plates']) {
         const panel = el(id);
         if (!panel || panel.hidden) continue;
-        panel.style.top = `${top}px`;
-        panel.style.maxHeight = `${Math.max(160, Math.round(box.height - top - bottom))}px`;
+        const bounds = resolution?.width > 0 && panel.getBoundingClientRect();
+        const overlapsResolution = bounds
+          && bounds.left < resolution.right && bounds.right > resolution.left;
+        const panelTop = overlapsResolution ? Math.max(top, Math.ceil(resolution.bottom - box.top + 8)) : top;
+        panel.style.top = `${panelTop}px`;
+        panel.style.maxHeight = `${Math.max(160, Math.round(box.height - panelTop - bottom))}px`;
         if (id === 'continent-focus') panel.style.bottom = `${bottom}px`;
       }
       // The World map's cell inspector stands at the map's top left: a fine
