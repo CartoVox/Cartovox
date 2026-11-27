@@ -221,6 +221,12 @@
 /* ========================================================== foundations == */
 
 *, *::before, *::after { box-sizing: border-box; }
+/* Form controls take the app's typeface. The browser gives them its own
+   (Arial at 13.33px), so a button whose class set only a size -- the
+   Journey Lab's route choices, the Atlas key, the Chronicle's dates --
+   drew its words in a generic face beside Archivo. Sizes stay with each
+   component. */
+:where(button, input, select, textarea) { font-family: inherit; }
 }
 
 @layer reset {

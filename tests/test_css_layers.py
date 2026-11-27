@@ -157,3 +157,13 @@ def test_readable_type_and_disabled_warning_states_keep_their_contrast(page, the
     # Disabled never wears a dashed edge: a dashed outline means a drop zone or an
     # empty state, never an action.
     assert all(row['border'] != 'dashed' for row in report[3:]), report
+
+
+def test_form_controls_take_the_apps_typeface():
+    # Browsers give buttons and fields their own face (Arial, 13.33px); a
+    # button whose class set only a size drew its words in it.
+    from pathlib import Path
+    sheet = (Path(__file__).resolve().parents[1] / 'web' / 'styles.css').read_text(encoding='utf-8')
+    reset = sheet[sheet.index('@layer reset {'):]
+    reset = reset[:reset.index('\n}\n')]
+    assert ':where(button, input, select, textarea) { font-family: inherit; }' in reset
