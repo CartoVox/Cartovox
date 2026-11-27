@@ -140,6 +140,14 @@
       'data-map-overlay', 'data-map-filter-action',
     ]);
 
+    /* Beside a map's Colour gradient: the way to the author's own ramps
+       (web/colour-ramp-studio.js), whose saved ramps join its choices. */
+    function rampLink(parameter, escape, t) {
+      if (parameter?.key !== 'palette') return '';
+      return `<button type="button" class="text-btn map-ramp-link" data-colour-ramps-open
+        data-tip="${escape(t('Make colour ramps of your own: they join these choices on this world’s maps.'))}">${escape(t('Edit colour ramps…'))}</button>`;
+    }
+
     function create(context = {}) {
       const target = context.element || null;
       const units = context.units || {};
@@ -644,7 +652,7 @@
                   <select data-map-parameter="${escape(parameter.key)}" aria-label="${escape(t(parameter.label))}">
                     ${(parameter.options || []).map(option => `<option value="${escape(option.key)}"
                       ${option.key === (filter.parameters?.[parameter.key] || parameter.default) ? 'selected' : ''}>${escape(t(option.label))}</option>`).join('')}
-                  </select></label>`).join('')}
+                  </select></label>${rampLink(parameter, escape, t)}`).join('')}
               ${view.id === 'species_ranges' ? '<p class="map-species-note" data-i18n="Compare habitat envelopes from the same saved world. Shared suitability is the lower of both values; difference is first minus second. Scores are indices, not area percentages. These are not observed distributions, history or counts. Land and sea habitats are incomparable; marine envelopes exclude lake surfaces. Wetland species use land-cell envelopes.">Compare habitat envelopes from the same saved world. Shared suitability is the lower of both values; difference is first minus second. Scores are indices, not area percentages. These are not observed distributions, history or counts. Land and sea habitats are incomparable; marine envelopes exclude lake surfaces. Wetland species use land-cell envelopes.</p>' : ''}
               ${variants.length > 1 ? `
                 <div class="map-property-options" role="radiogroup"
@@ -769,7 +777,7 @@
           // A scale with a choice (the colour gradient) is a card, not the
           // folded one-line key: on that line the choice pushed the ramp
           // and its numbers out of sight.
-          const choices = (view.dynamic?.parameters || []).map(parameter=>`<label class="map-property-parameter">${escape(parameter.label)}<select data-map-parameter="${escape(parameter.key)}">${parameter.options.map(option=>`<option value="${escape(option.key)}" ${option.key===(filter.parameters?.[parameter.key] || parameter.default)?'selected':''}>${escape(option.label)}</option>`).join('')}</select></label>`).join('');
+          const choices = (view.dynamic?.parameters || []).map(parameter=>`<label class="map-property-parameter">${escape(parameter.label)}<select data-map-parameter="${escape(parameter.key)}">${parameter.options.map(option=>`<option value="${escape(option.key)}" ${option.key===(filter.parameters?.[parameter.key] || parameter.default)?'selected':''}>${escape(option.label)}</option>`).join('')}</select></label>${rampLink(parameter, escape, t)}`).join('');
           target.innerHTML = `
             <div class="map-property-head">
               <strong data-i18n="Scale">Scale</strong>
@@ -799,7 +807,7 @@
             <div class="map-filter-head">
               ${(view.dynamic.parameters || []).map(parameter=>parameter.control==='range'
                 ? `<label>${escape(parameter.label)}<input type="range" min="0" max="100" step="5" data-map-parameter="${escape(parameter.key)}" value="${escape(filter.parameters?.[parameter.key] || parameter.default)}"><output>${escape(filter.parameters?.[parameter.key] || parameter.default)}%</output></label>`
-                : `<label>${escape(parameter.label)}<select data-map-parameter="${escape(parameter.key)}">${parameter.options.map(option=>`<option value="${escape(option.key)}" ${option.key===(filter.parameters?.[parameter.key] || parameter.default)?'selected':''}>${escape(option.label)}</option>`).join('')}</select></label>`).join('')}
+                : `<label>${escape(parameter.label)}<select data-map-parameter="${escape(parameter.key)}">${parameter.options.map(option=>`<option value="${escape(option.key)}" ${option.key===(filter.parameters?.[parameter.key] || parameter.default)?'selected':''}>${escape(option.label)}</option>`).join('')}</select></label>${rampLink(parameter, escape, t)}`).join('')}
               <div>
                 <strong data-i18n="Visible classes">Visible classes</strong>
                 <span data-map-class-count>${escape(t('{shown} of {count} selected', { shown: shownSelected(view, filter), count: categories.length }))}</span>

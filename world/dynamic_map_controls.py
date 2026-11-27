@@ -933,7 +933,13 @@ def dynamic_map_spec(world_dir: str, view_id: str) -> dict | None:
         spec['reading_note']='Dark coastlines distinguish land from sea. Hover a plate for its saved area, oceanic reference age and rotation. Motion speed is modelled, not measured.'
     if spec.get('mode') in {'scalar','variants'}:
         from .map_palettes import options
-        spec.setdefault('parameters',[]).append(dict(key='palette',label='Colour gradient',default='default',options=options()))
+        # The world's own ramps join the built-in ones where they fit the
+        # units this map's key is read in (world/colour_ramps.py).
+        scales = [scale for scale in [spec.get('value_scale')] + list(spec.get('variants') or []) if scale]
+        units = [str(scale.get('unit') or '') for scale in scales]
+        first = scales[0] if scales else {}
+        spec.setdefault('parameters',[]).append(dict(key='palette',label='Colour gradient',default='default',options=options(
+            world_dir, units, first.get('minimum'), first.get('maximum'))))
     if not presentation["rivers"]:
         # The author switched the rivers off for this world's maps: a data
         # map opens without them too, and its own Rivers box can still

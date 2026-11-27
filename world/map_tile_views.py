@@ -182,8 +182,8 @@ def options(world_dir: str, view: str, *, include=None, rivers=None, lakes=None,
             raise ValueError("season must be one of " + ", ".join(seasons))
     chosen_palette = str(palette or "default")
     if chosen_palette != "default":
-        from .map_palettes import PALETTES
-        if chosen_palette not in PALETTES:
+        from .map_palettes import is_known
+        if not is_known(chosen_palette, world_dir):
             raise ValueError("Unknown colour gradient")
     return {"include": selected,
             "rivers": overlays.get("rivers", False) if rivers is None else bool(rivers),

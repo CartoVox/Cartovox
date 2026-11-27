@@ -314,6 +314,13 @@
       doc.addEventListener?.('cartovox:own-map', () => {
         if (state.mapCatalog.length) renderMapCatalog({reveal: false});
       });
+      // The author saved colour ramps (colour-ramp-studio.js): the maps'
+      // Colour gradient choices are read again with the drawing kept.
+      doc.addEventListener?.('cartovox:colour-ramps-changed', event => {
+        if (event.detail?.worldId === state.activeWorldId) {
+          loadMapCatalog(null, undefined, {keepCurrentDrawing: true}).catch?.(() => {});
+        }
+      });
       function mapTasks() {
         if (!tasks) {
           tasks = (context.mapTasks || win.AtlasMapTasks)?.create({

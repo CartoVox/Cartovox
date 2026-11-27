@@ -2097,7 +2097,7 @@ def render_atlas(grid, cfg, elev, land, hydro, biome_id, canopy, out_path,
         if band or navigation:
             d.line([(pad, H), (W - pad, H)], fill=LETTERING["rule"], width=1)
         if navigation:
-            _navigation(d, W, H, navigation, grid, window, turned)
+            _navigation(d, W, H, navigation, grid, window, turned, rose=getattr(look, "compass_rose", None), image=img)
             if band:
                 d.line([(pad, H + navigation), (W - pad, H + navigation)],
                        fill=LETTERING["rule"], width=1)
@@ -2307,8 +2307,10 @@ def _km_grid(img, grid, W, H, r0, r1, c0, c1, inset=0.0):
         x_km += step
 
 
-def _navigation(draw, width, height, band, grid, window, turned):
-    """A compass and horizontal distance scale at the centre of a closer plate."""
+def _navigation(draw, width, height, band, grid, window, turned, rose=None, image=None):
+    """A compass and horizontal distance scale at the centre of a closer plate.
+    ``rose`` is the author's own design for the compass (world/
+    furniture_designs.py), drawn from the shapes a Render Studio sheet uses."""
     r0, r1, c0, c1 = window.r0, window.r1, window.c0, window.c1
     source_w, source_h = (turned.big_w, turned.big_h) if turned else (width, height)
     north = -np.deg2rad(turned.degrees) if turned else 0.
@@ -2323,9 +2325,13 @@ def _navigation(draw, width, height, band, grid, window, turned):
     km_per_px = np.hypot(east_km * np.cos(north), north_km * np.sin(north))
     font = _font(max(10, int(band * .26)))
     cx, cy, radius = width * .37, height + band * .52, band * .22
-    _compass(draw, cx, cy, radius, north)
-    draw.text((cx + np.sin(north) * radius * 1.53, cy - np.cos(north) * radius * 1.53),
-              "N", fill=INK, font=font, anchor="mm")
+    if rose and image is not None:
+        from .furniture_designs import paint_rose
+        paint_rose(image, cx, cy, radius * 1.15, rose, north, letter=max(9.0, band * .2))
+    else:
+        _compass(draw, cx, cy, radius, north)
+        draw.text((cx + np.sin(north) * radius * 1.53, cy - np.cos(north) * radius * 1.53),
+                  "N", fill=INK, font=font, anchor="mm")
     _scalebar(draw, width * .42, height + band * .66, 1. / km_per_px, width * .24, font)
 
 

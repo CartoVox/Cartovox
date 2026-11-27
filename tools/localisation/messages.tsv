@@ -32952,3 +32952,81 @@ India	Indien	Inde	India	Índia	Indie
 France	Frankreich	France	Francia	França	Francja
 Italy	Italien	Italie	Italia	Itália	Włochy
 Texas	Texas	Texas	Texas	Texas	Teksas
+Give the ramp a name.	Geben Sie dem Verlauf einen Namen.	Donnez un nom au dégradé.	Dé un nombre a la rampa.	Dê um nome à rampa.	Nadaj rampie nazwę.
+A ramp needs 2 to {count} stops.	Ein Verlauf braucht 2 bis {count} Stufen.	Un dégradé a besoin de 2 à {count} arrêts.	Una rampa necesita de 2 a {count} paradas.	Uma rampa precisa de 2 a {count} paragens.	Rampa potrzebuje od 2 do {count} punktów.
+Stops lie between {low} and {high}.	Die Stufen liegen zwischen {low} und {high}.	Les arrêts se situent entre {low} et {high}.	Las paradas van de {low} a {high}.	As paragens ficam entre {low} e {high}.	Punkty leżą między {low} a {high}.
+Each colour is six hexadecimal digits, like #3a7bd5.	Jede Farbe besteht aus sechs Hexadezimalziffern, etwa #3a7bd5.	Chaque couleur compte six chiffres hexadécimaux, comme #3a7bd5.	Cada color son seis dígitos hexadecimales, como #3a7bd5.	Cada cor tem seis dígitos hexadecimais, como #3a7bd5.	Każdy kolor to sześć cyfr szesnastkowych, np. #3a7bd5.
+Stops must rise, each above the one before.	Die Stufen müssen steigen, jede über der vorigen.	Les arrêts doivent monter, chacun au-dessus du précédent.	Las paradas deben subir, cada una por encima de la anterior.	As paragens devem subir, cada uma acima da anterior.	Punkty muszą rosnąć, każdy powyżej poprzedniego.
+A realm palette needs 2 to 32 colours.	Eine Reichspalette braucht 2 bis 32 Farben.	Une palette de royaumes a besoin de 2 à 32 couleurs.	Una paleta de reinos necesita de 2 a 32 colores.	Uma paleta de reinos precisa de 2 a 32 cores.	Paleta krain potrzebuje od 2 do 32 kolorów.
+This file is not a CartoVox colour ramp preset.	Diese Datei ist keine CartoVox-Farbverlaufsvorlage.	Ce fichier n’est pas un préréglage de dégradés CartoVox.	Este archivo no es un ajuste de rampas de color de CartoVox.	Este ficheiro não é uma predefinição de rampas de cor do CartoVox.	Ten plik nie jest ustawieniem ramp kolorów CartoVox.
+The colour ramps could not be saved.	Die Farbverläufe konnten nicht gespeichert werden.	Les dégradés n’ont pas pu être enregistrés.	No se pudieron guardar las rampas de color.	Não foi possível guardar as rampas de cor.	Nie udało się zapisać ramp kolorów.
+Colour ramps	Farbverläufe	Dégradés de couleurs	Rampas de color	Rampas de cor	Rampy kolorów
+Close Colour ramps	Farbverläufe schließen	Fermer Dégradés de couleurs	Cerrar Rampas de color	Fechar Rampas de cor	Zamknij Rampy kolorów
+This world’s colour ramps	Die Farbverläufe dieser Welt	Les dégradés de ce monde	Las rampas de color de este mundo	As rampas de cor deste mundo	Rampy kolorów tego świata
+New ramp	Neuer Verlauf	Nouveau dégradé	Nueva rampa	Nova rampa	Nowa rampa
+Add the ramp	Verlauf hinzufügen	Ajouter le dégradé	Añadir la rampa	Adicionar a rampa	Dodaj rampę
+Export as a preset file	Als Vorlagendatei exportieren	Exporter en fichier de préréglage	Exportar como archivo de ajuste	Exportar como ficheiro de predefinição	Eksportuj jako plik ustawień
+Import a preset file	Vorlagendatei importieren	Importer un fichier de préréglage	Importar un archivo de ajuste	Importar um ficheiro de predefinição	Importuj plik ustawień
+Save to this world	In dieser Welt speichern	Enregistrer dans ce monde	Guardar en este mundo	Guardar neste mundo	Zapisz w tym świecie
+No ramps yet. Choose a kind and add one.	Noch keine Verläufe. Wählen Sie eine Art und fügen Sie einen hinzu.	Aucun dégradé pour l’instant. Choisissez un type et ajoutez-en un.	Aún no hay rampas. Elija un tipo y añada una.	Ainda não há rampas. Escolha um tipo e adicione uma.	Nie ma jeszcze ramp. Wybierz rodzaj i dodaj jedną.
+Stop {number} value ({unit})	Wert von Stufe {number} ({unit})	Valeur de l’arrêt {number} ({unit})	Valor de la parada {number} ({unit})	Valor da paragem {number} ({unit})	Wartość punktu {number} ({unit})
+Stop {number} colour	Farbe von Stufe {number}	Couleur de l’arrêt {number}	Color de la parada {number}	Cor da paragem {number}	Kolor punktu {number}
+Remove stop {number}	Stufe {number} entfernen	Retirer l’arrêt {number}	Quitar la parada {number}	Remover a paragem {number}	Usuń punkt {number}
+Realm colour {number}	Reichsfarbe {number}	Couleur de royaume {number}	Color de reino {number}	Cor de reino {number}	Kolor krainy {number}
+Remove realm colour {number}	Reichsfarbe {number} entfernen	Retirer la couleur de royaume {number}	Quitar el color de reino {number}	Remover a cor de reino {number}	Usuń kolor krainy {number}
+Add a colour	Farbe hinzufügen	Ajouter une couleur	Añadir un color	Adicionar uma cor	Dodaj kolor
+Delete this ramp	Diesen Verlauf löschen	Supprimer ce dégradé	Eliminar esta rampa	Eliminar esta rampa	Usuń tę rampę
+A ramp	Ein Verlauf	Un dégradé	Una rampa	Uma rampa	Rampa
+Saved with this world.	Mit dieser Welt gespeichert.	Enregistré avec ce monde.	Guardado con este mundo.	Guardado com este mundo.	Zapisano z tym światem.
+There are no ramps to export yet.	Es gibt noch keine Verläufe zum Exportieren.	Il n’y a pas encore de dégradé à exporter.	Aún no hay rampas que exportar.	Ainda não há rampas para exportar.	Nie ma jeszcze ramp do eksportu.
+Exported {count} ramps.	{count} Verläufe exportiert.	{count} dégradés exportés.	{count} rampas exportadas.	{count} rampas exportadas.	Wyeksportowano rampy: {count}.
+Added {count} ramps from the file.	{count} Verläufe aus der Datei hinzugefügt.	{count} dégradés ajoutés depuis le fichier.	Se añadieron {count} rampas del archivo.	Adicionadas {count} rampas do ficheiro.	Dodano rampy z pliku: {count}.
+The colour ramps could not be read.	Die Farbverläufe konnten nicht gelesen werden.	Les dégradés n’ont pas pu être lus.	No se pudieron leer las rampas de color.	Não foi possível ler as rampas de cor.	Nie udało się odczytać ramp kolorów.
+The designs could not be saved.	Die Entwürfe konnten nicht gespeichert werden.	Les modèles n’ont pas pu être enregistrés.	No se pudieron guardar los diseños.	Não foi possível guardar os desenhos.	Nie udało się zapisać projektów.
+Compass and border designer	Kompass- und Rahmengestalter	Concepteur de rose des vents et de bordure	Diseñador de rosa de los vientos y borde	Desenhador de rosa dos ventos e moldura	Projektant róży wiatrów i ramki
+Close Compass and border designer	Kompass- und Rahmengestalter schließen	Fermer le concepteur de rose des vents et de bordure	Cerrar el diseñador de rosa de los vientos y borde	Fechar o desenhador de rosa dos ventos e moldura	Zamknij projektanta róży wiatrów i ramki
+Design a	Gestalten:	Concevoir	Diseñar	Desenhar	Projektuj
+Border	Rahmen	Bordure	Borde	Moldura	Ramka
+This world’s designs	Die Entwürfe dieser Welt	Les modèles de ce monde	Los diseños de este mundo	Os desenhos deste mundo	Projekty tego świata
+Use this design	Diesen Entwurf verwenden	Utiliser ce modèle	Usar este diseño	Usar este desenho	Użyj tego projektu
+Keep on this world’s shelf	Im Regal dieser Welt aufbewahren	Garder sur l’étagère de ce monde	Guardar en el estante de este mundo	Guardar na prateleira deste mundo	Zachowaj na półce tego świata
+None kept yet	Noch keiner aufbewahrt	Aucun gardé pour l’instant	Ninguno guardado aún	Nenhum guardado ainda	Jeszcze żadnego
+Your compass rose	Ihre Kompassrose	Votre rose des vents	Su rosa de los vientos	A sua rosa dos ventos	Twoja róża wiatrów
+Your border	Ihr Rahmen	Votre bordure	Su borde	A sua moldura	Twoja ramka
+My compass rose	Meine Kompassrose	Ma rose des vents	Mi rosa de los vientos	A minha rosa dos ventos	Moja róża wiatrów
+My border	Mein Rahmen	Ma bordure	Mi borde	A minha moldura	Moja ramka
+Kept on this world’s shelf as {name}.	Als {name} im Regal dieser Welt aufbewahrt.	Gardé sur l’étagère de ce monde sous le nom {name}.	Guardado en el estante de este mundo como {name}.	Guardado na prateleira deste mundo como {name}.	Zachowano na półce tego świata jako {name}.
+The designs could not be read.	Die Entwürfe konnten nicht gelesen werden.	Les modèles n’ont pas pu être lus.	No se pudieron leer los diseños.	Não foi possível ler os desenhos.	Nie udało się odczytać projektów.
+Use this ramp	Diesen Verlauf verwenden	Utiliser ce dégradé	Usar esta rampa	Usar esta rampa	Użyj tej rampy
+Keep in this world’s ramps	Bei den Verläufen dieser Welt aufbewahren	Garder parmi les dégradés de ce monde	Guardar entre las rampas de este mundo	Guardar nas rampas deste mundo	Zachowaj w rampach tego świata
+Edit colour ramps…	Farbverläufe bearbeiten…	Modifier les dégradés…	Editar rampas de color…	Editar rampas de cor…	Edytuj rampy kolorów…
+Kept in this world’s colour ramps.	Bei den Farbverläufen dieser Welt aufbewahrt.	Gardé parmi les dégradés de ce monde.	Guardado entre las rampas de color de este mundo.	Guardado nas rampas de cor deste mundo.	Zachowano w rampach kolorów tego świata.
+Design your own rose…	Eigene Rose gestalten…	Concevoir votre propre rose…	Diseñar su propia rosa…	Desenhar a sua própria rosa…	Zaprojektuj własną różę…
+Design your own border…	Eigenen Rahmen gestalten…	Concevoir votre propre bordure…	Diseñar su propio borde…	Desenhar a sua própria moldura…	Zaprojektuj własną ramkę…
+The atlas’s compass	Der Kompass des Atlas	La boussole de l’atlas	La brújula del atlas	A bússola do atlas	Kompas atlasu
+This plate’s own rose	Die eigene Rose dieser Tafel	La rose propre à cette planche	La rosa propia de esta lámina	A rosa própria desta prancha	Własna róża tej planszy
+Make colour ramps of your own: they join these choices on this world’s maps.	Eigene Farbverläufe anlegen: Sie kommen zu diesen Auswahlen auf den Karten dieser Welt hinzu.	Créez vos propres dégradés : ils rejoignent ces choix sur les cartes de ce monde.	Cree sus propias rampas de color: se suman a estas opciones en los mapas de este mundo.	Crie as suas próprias rampas de cor: juntam-se a estas opções nos mapas deste mundo.	Utwórz własne rampy kolorów: dołączą do tych wyborów na mapach tego świata.
+Temperature (°C)	Temperatur (°C)	Température (°C)	Temperatura (°C)	Temperatura (°C)	Temperatura (°C)
+Rain (mm a year)	Regen (mm im Jahr)	Pluie (mm par an)	Lluvia (mm al año)	Chuva (mm por ano)	Opady (mm rocznie)
+Any map (0–100%)	Jede Karte (0–100 %)	Toute carte (0–100 %)	Cualquier mapa (0–100 %)	Qualquer mapa (0–100 %)	Dowolna mapa (0–100%)
+Realm palette	Reichspalette	Palette de royaumes	Paleta de reinos	Paleta de reinos	Paleta krain
+Use it in Render Studio, under Colours by height.	Verwenden Sie ihn im Render Studio unter Farben nach Höhe.	Utilisez-le dans Render Studio, sous Couleurs selon l’altitude.	Úsela en Render Studio, en Colores por altura.	Use-a no Render Studio, em Cores por altitude.	Użyj jej w Render Studio, w sekcji Kolory według wysokości.
+It joins the Colour gradient choices of this world’s temperature maps.	Er kommt zu den Farbverlaufs-Auswahlen der Temperaturkarten dieser Welt hinzu.	Il rejoint les choix de dégradé des cartes de température de ce monde.	Se suma a las opciones de degradado de los mapas de temperatura de este mundo.	Junta-se às opções de gradiente dos mapas de temperatura deste mundo.	Dołącza do wyborów gradientu na mapach temperatury tego świata.
+It joins the Colour gradient choices of this world’s maps measured in millimetres.	Er kommt zu den Farbverlaufs-Auswahlen der in Millimetern gemessenen Karten dieser Welt hinzu.	Il rejoint les choix de dégradé des cartes de ce monde mesurées en millimètres.	Se suma a las opciones de degradado de los mapas de este mundo medidos en milímetros.	Junta-se às opções de gradiente dos mapas deste mundo medidos em milímetros.	Dołącza do wyborów gradientu na mapach tego świata mierzonych w milimetrach.
+It joins the Colour gradient choices of every map with a colour scale.	Er kommt zu den Farbverlaufs-Auswahlen jeder Karte mit Farbskala hinzu.	Il rejoint les choix de dégradé de toute carte à échelle de couleurs.	Se suma a las opciones de degradado de todo mapa con escala de color.	Junta-se às opções de gradiente de todos os mapas com escala de cor.	Dołącza do wyborów gradientu na każdej mapie ze skalą kolorów.
+A palette to keep and share: its colours in the order realms take them.	Eine Palette zum Aufbewahren und Teilen: ihre Farben in der Reihenfolge, in der Reiche sie nehmen.	Une palette à garder et partager : ses couleurs dans l’ordre où les royaumes les prennent.	Una paleta para guardar y compartir: sus colores en el orden en que los toman los reinos.	Uma paleta para guardar e partilhar: as suas cores pela ordem em que os reinos as tomam.	Paleta do zachowania i udostępnienia: kolory w kolejności, w jakiej biorą je krainy.
+Plain rules	Einfache Linien	Filets simples	Filetes simples	Filetes simples	Proste linie
+Chequer	Schachbrett	Damier	Ajedrezado	Xadrez	Szachownica
+Vine	Ranke	Vigne	Parra	Videira	Winorośl
+No letters	Keine Buchstaben	Aucune lettre	Sin letras	Sem letras	Bez liter
+North only	Nur Norden	Nord seulement	Solo el norte	Só o norte	Tylko północ
+N, E, S and W	N, O, S und W	N, E, S et O	N, E, S y O	N, E, S e O	N, E, S i W
+Degree ticks	Gradstriche	Graduations en degrés	Marcas de grado	Marcas de grau	Kreski stopni
+Fleur-de-lis for north	Lilie für Norden	Fleur de lys pour le nord	Flor de lis para el norte	Flor-de-lis para o norte	Lilia na północ
+Letters	Buchstaben	Lettres	Letras	Letras	Litery
+Second ink	Zweite Tinte	Seconde encre	Segunda tinta	Segunda tinta	Drugi tusz
+Line weight	Linienstärke	Épaisseur du trait	Grosor de línea	Espessura da linha	Grubość linii
+One rule	Eine Linie	Un filet	Un filete	Um filete	Jedna linia
+Two rules	Zwei Linien	Deux filets	Dos filetes	Dois filetes	Dwie linie
+Band width	Bandbreite	Largeur de la bande	Ancho de la banda	Largura da faixa	Szerokość pasa
+Your own design	Ihr eigener Entwurf	Votre propre modèle	Su propio diseño	O seu próprio desenho	Twój własny projekt

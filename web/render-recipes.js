@@ -189,6 +189,11 @@
           clean[key] = rows.filter(row => value.includes(row));
         } else if (id === 'border' && key === 'inset') {
           clean[key] = number(value, catalog.furniture?.border_inset?.min ?? 0, catalog.furniture?.border_inset?.max ?? 12);
+        } else if ((id === 'compass' || id === 'border') && key === 'custom') {
+          // The author's own rose or border (compass-designer.js); the
+          // server checks each choice (world/furniture_designs.py).
+          if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(t('Unknown layer style option.'));
+          clean[key] = {...value};
         } else if (catalog.line_styles?.[id]?.[key]) {
           // The coastline's and realm borders' line looks (cartography.LINE_STYLES).
           const rule = catalog.line_styles[id][key];
@@ -603,6 +608,16 @@
           }
           field.append(input); controls.append(field);
         });
+        if (id === 'compass' || id === 'border') {
+          // A rose or border of the author's own (compass-designer.js).
+          const own = doc.createElement('button');
+          own.type = 'button';
+          own.className = 'btn btn-ghost btn-sm';
+          own.dataset.compassDesignerOpen = 'routed';
+          own.dataset.furnitureLayer = id;
+          own.textContent = id === 'compass' ? t('Design your own rose…') : t('Design your own border…');
+          controls.append(own);
+        }
         if (id === 'legend') {
           // The rows the shown layers would put in the legend, each one the
           // author may leave out.
@@ -1213,6 +1228,19 @@
         // An emptied cartouche line is left out, so the title falls back to the world's name.
         if (input.type === 'text' && !value.trim()) delete spec[key]; else spec[key] = value;
       }
+      listen(node('render-layers'), 'click', e => {
+        const opener = e.target.closest('[data-furniture-layer]');
+        const designer = globalThis.AtlasCompassDesigner?.instance;
+        if (!opener || !designer) return;
+        const id = opener.dataset.furnitureLayer;
+        const spec = studio.appearance.layer_styles[id] || {};
+        designer.open({kind: id, params: spec.design === 'custom' ? spec.custom : null, trigger: opener, use: params => {
+          const before = settings();
+          Object.assign(studio.appearance.layer_styles[id] ||= {}, {design: 'custom', custom: params});
+          history.record(id === 'compass' ? 'use your own compass rose' : 'use your own border', before, settings());
+          renderLayers(); update();
+        }});
+      });
       listen(node('render-layers'), 'input', e => {
         const input = e.target.closest('[data-layer-style]');
         if (!input || !['number', 'color'].includes(input.type) || input.value === '' || !input.checkValidity()) return;

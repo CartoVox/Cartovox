@@ -448,7 +448,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
         "food-web", "food-web/cascade", "foodways/file", "realm-dashboard", "realm-dashboard/file",
         "calendar", "calendars", "calendars/sheet", "calendars/dates", "calendars/foundry",
         "calendars/calendarium", "sky-dates", "sky-dates/day", "natal-sky",
-        "place-shortlists", "map-measurements", "edits", "sync-safety", "names", "lexicon",
+        "place-shortlists", "map-measurements", "colour-ramps", "furniture-designs", "furniture-designs/preview", "edits", "sync-safety", "names", "lexicon",
         "title-picture", "rebuild-drafts", "story-canvases",
         "manuscript", "manuscript/chapter", "manuscript/history", "manuscript/search",
         "manuscript/text", "manuscript/export", "manuscript/ebook-check", "manuscript/links", "manuscript/glossary",
@@ -460,7 +460,7 @@ PASS_THROUGH: dict[str, frozenset[str]] = {
                                 "codex/zip", "export/story-canvas"}) | ATLAS_EXPORTS,
     "world_mutations": frozenset({
         "observatory", "observatory/constellations", "observatory/constellations/lore",
-        "", "calendars", "bestiary", "wildlife", "food-web", "map-measurements", "presentation", "manuscript", "lore_overrides",
+        "", "calendars", "bestiary", "wildlife", "food-web", "map-measurements", "colour-ramps", "furniture-designs", "presentation", "manuscript", "lore_overrides",
         "lore_overrides/merge", "weather-year/sheet",
         # Renaming in the Naming studio, one name or a batch (P5b).
         "names", "names/batch",

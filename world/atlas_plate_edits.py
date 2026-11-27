@@ -249,6 +249,14 @@ def _plate(raw: Any) -> Dict[str, Any]:
             out["added"] = rows
     if raw.get("compass_scale") is True:
         out["compass_scale"] = True
+    if isinstance(raw.get("compass_rose"), dict):
+        # The author's own rose (world/furniture_designs.py) for the plate's
+        # compass; a damaged one is left out and the plate keeps its own.
+        from .furniture_designs import clean_params
+        try:
+            out["compass_rose"] = clean_params("compass", raw["compass_rose"])
+        except ValueError:
+            pass
     frame = _frame(raw.get("frame"))
     if frame:
         out["frame"] = frame
@@ -537,6 +545,11 @@ class PlateLook:
     @property
     def compass_scale(self) -> bool:
         return self.row.get("compass_scale") is True
+
+    @property
+    def compass_rose(self) -> Optional[dict]:
+        """The author's own rose for the plate's compass, or None for the atlas's."""
+        return self.row.get("compass_rose")
 
     @property
     def palette(self) -> Optional[str]:
@@ -916,6 +929,12 @@ def apply_change(doc: Mapping[str, Any], change: Mapping[str, Any]) -> Tuple[Dic
                     row[name] = text
                 else:
                     row.pop(name, None)
+    elif "compass_rose" in change:
+        from .furniture_designs import clean_params
+        if change["compass_rose"] is None:
+            row.pop("compass_rose", None)
+        else:
+            row["compass_rose"] = clean_params("compass", change["compass_rose"])
     elif "compass_scale" in change:
         if type(change["compass_scale"]) is not bool:
             raise ValueError("Compass and scale bar must be on or off")

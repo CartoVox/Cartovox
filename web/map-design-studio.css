@@ -1,0 +1,70 @@
+/* The map design studios: Colour ramps (web/colour-ramp-studio.js) and the
+   Compass and border designer (web/compass-designer.js). Dialogs of a list
+   beside an editor over a footer of saves; on a narrow window the list
+   stands above the editor rather than clip it. */
+@layer workspaces {
+
+.colour-ramp-studio,
+.compass-designer {
+  width: min(880px, calc(100vw - 32px)); max-width: none;
+  max-height: calc(100dvh - 48px);
+  padding: 0; box-sizing: border-box; overflow: hidden;
+  color: var(--ink); background: var(--bg-raised);
+  border: 1px solid var(--line-strong); border-radius: 0;
+  box-shadow: 0 0 0 100vmax var(--overlay-scrim), var(--shadow-3);
+}
+.colour-ramp-studio[open],
+.compass-designer[open] { display: flex; flex-direction: column; }
+.colour-ramp-studio::backdrop,
+.compass-designer::backdrop { background: transparent; }
+.colour-ramp-studio .modal-head h2,
+.compass-designer .modal-head h2 { margin: 0; }
+.colour-ramp-body,
+.compass-designer-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); gap: var(--space-4); align-items: start;
+}
+.colour-ramp-side,
+.compass-designer-side { display: grid; gap: var(--space-2); align-content: start; }
+.colour-ramp-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-1); }
+.colour-ramp-pick {
+  width: 100%; display: grid; grid-template-columns: 2.5rem minmax(0, 1fr); gap: 2px var(--space-2); align-items: center;
+  padding: var(--space-1) var(--space-2); text-align: left; cursor: pointer;
+  color: var(--ink); background: var(--bg-sunken); border: 1px solid var(--line); border-radius: 0;
+}
+.colour-ramp-pick.is-active { border-color: var(--accent); }
+.colour-ramp-pick small { grid-column: 2; color: var(--ink-3); font-size: var(--text-xs); }
+.colour-ramp-pick span:not(.colour-ramp-chip) { overflow-wrap: anywhere; }
+.colour-ramp-chip { grid-row: span 2; height: 1.5rem; border: 1px solid var(--line); }
+.colour-ramp-new,
+.colour-ramp-name,
+.compass-designer-field { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--ink-2); }
+.colour-ramp-files { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.colour-ramp-import { cursor: pointer; }
+.colour-ramp-editor { display: grid; gap: var(--space-2); align-content: start; min-width: 0; }
+.colour-ramp-editor .side-note { margin: 0; }
+.colour-ramp-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.colour-ramp-row input[type="number"] { width: 7rem; }
+.colour-ramp-swatches { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.colour-ramp-delete { justify-self: start; }
+.colour-ramp-studio .modal-foot,
+.compass-designer .modal-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.colour-ramp-studio .modal-foot p,
+.compass-designer .modal-foot p { margin: 0; color: var(--ink-2); font-size: var(--text-sm); }
+.map-ramp-link { justify-self: start; font-size: var(--text-xs); }
+.render-ramp-library { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-top: var(--space-2); }
+
+.compass-designer-preview {
+  display: grid; place-items: center; min-height: 16rem;
+  background: var(--bg-sunken); border: 1px solid var(--line);
+}
+.compass-designer-preview svg { width: min(100%, 20rem); height: auto; }
+.compass-designer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--space-2); }
+.compass-designer-grid label { display: grid; gap: var(--space-1); font-size: var(--text-sm); color: var(--ink-2); }
+.compass-designer-grid label.is-check { display: flex; align-items: center; }
+
+@media (max-width: 760px) {
+  .colour-ramp-body,
+  .compass-designer-body { grid-template-columns: minmax(0, 1fr); }
+}
+}

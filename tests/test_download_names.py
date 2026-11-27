@@ -329,6 +329,7 @@ COMPUTED_PAGE_NAMES = {
     ("map-view-picture.js", "name"): "fileName() ends '.png'",
     ("render-artwork-library.js", "name"): "'cartovox-artwork-library.json'",
     ("render-structure-library.js", "name"): "'cartovox-structure-library.json' and '.structure-library.json'",
+    ("colour-ramp-studio.js", "name"): "'<world>-colour-ramps.json'",
     ("scene-iso-view.js", "name"): "ends ' isometric <width>px.png'",
     ("scene-hotspots.js", "destination.name"): "an imported attachment's own file name",
     ("tabletop.js", "destination.name"): "an imported attachment's own file name",

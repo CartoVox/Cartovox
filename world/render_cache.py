@@ -54,6 +54,7 @@ SCHEMA_VERSION = 1
 AUTHOR_EDITED_FILES = frozenset({
     "world_lore.json", "weather_sheet.json", "overrides.json",
     "world_features.geojson", "rock_overrides.json", "lore_overrides.json",
+    "colour_ramps.json",
 })
 
 IMMUTABLE = "private, max-age=31536000, immutable"
@@ -331,6 +332,11 @@ def view_files(view_id: str) -> tuple[str, ...]:
     names = [name for name in SCALED_SOURCE_DEPENDENCIES if name != "presentation.json"]
     names.extend(sorted(scaled_view_required_files(view_id)))
     names.extend(SCALED_VIEW_REGISTRY[view_id].get("cache_dependencies") or ())
+    if SCALED_VIEW_REGISTRY[view_id].get("scalar") or SCALED_VIEW_REGISTRY[view_id].get("variants"):
+        # A scalar map may be painted with one of the author's own ramps,
+        # whose colours an edit changes under the same choice.
+        from .colour_ramps import SAVED_FILE as COLOUR_RAMPS
+        names.append(COLOUR_RAMPS)
     return tuple(dict.fromkeys(names))
 
 

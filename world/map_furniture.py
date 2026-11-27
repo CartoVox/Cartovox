@@ -33,11 +33,11 @@ from .ui_text import Figure, Text, say
 #: The designs each piece of furniture offers, the first being the default.
 DESIGNS: Dict[str, Tuple[str, ...]] = {
     "compass": ("simple", "sixteen", "fleur", "nautical", "arrow", "star", "engraved", "wind_rose",
-                "chart"),
+                "chart", "custom"),
     "scale_bar": ("line", "blocks", "ticks", "dual"),
     "cartouche": ("atlas", "engraved", "scroll", "ribbon", "shield"),
     "legend": ("box", "plain", "engraved"),
-    "border": ("single", "double", "atlas", "rope", "greek_key", "corners"),
+    "border": ("single", "double", "atlas", "rope", "greek_key", "corners", "custom"),
     "inset": ("globe", "world"),
 }
 
@@ -52,6 +52,8 @@ DESIGN_LABELS: Dict[str, str] = {
     "box": "Framed box", "plain": "Plain",
     "single": "Single rule", "rope": "Rope", "greek_key": "Greek key",
     "corners": "Corner ornaments",
+    # The author's own (world/furniture_designs.py), drawn from ``custom``.
+    "custom": "Your own design",
     "globe": "Globe", "world": "World map",
 }
 
@@ -145,6 +147,11 @@ def clean_style(layer: str, spec: Mapping[str, Any]) -> Dict[str, Any]:
         if layer != "legend" or spec["columns"] not in (1, 2) or isinstance(spec["columns"], bool):
             raise ValueError("a legend has one or two columns")
         clean["columns"] = int(spec["columns"])
+    if "custom" in spec:
+        if layer not in ("compass", "border"):
+            raise ValueError("only the compass and the border take a design of your own")
+        from .furniture_designs import clean_params
+        clean["custom"] = clean_params(layer, spec["custom"])
     if "inset" in spec:
         value = spec["inset"]
         low, high = BORDER_INSET
@@ -155,7 +162,7 @@ def clean_style(layer: str, spec: Mapping[str, Any]) -> Dict[str, Any]:
     return clean
 
 
-FURNITURE_KEYS = frozenset({"design", "columns", "inset", "omit", *CARTOUCHE_TEXT})
+FURNITURE_KEYS = frozenset({"design", "columns", "inset", "omit", "custom", *CARTOUCHE_TEXT})
 
 
 # ---------------------------------------------------------------------------
@@ -663,7 +670,15 @@ def compass(look: Look, cache: Dict[str, Any]) -> List[Dict[str, Any]]:
                                 look.words(Text(word)), size, face_, ink, "mm", paper, halo))
 
     design = look.design
-    if design == "simple":
+    if design == "custom":
+        from .furniture_designs import rose_ops
+        params = dict(look.spec.get("custom") or {})
+        # The sheet's own ink and paper colour it until the design says.
+        params.setdefault("ink", "#%02x%02x%02x" % ink[:3])
+        params.setdefault("fill", "#%02x%02x%02x" % paper[:3])
+        ops += rose_ops(x, y, r, params, letter=letter, face=face,
+                        words=lambda word: look.words(Text(word)))
+    elif design == "simple":
         for angle in range(0, 360, 45):
             ops += _point_halves(x, y, angle, r * (1 if angle % 90 == 0 else .65), r * .14,
                                  ink, paper, w)
@@ -1367,7 +1382,13 @@ def border(look: Look, plan: Mapping[str, Any], cache: Dict[str, Any]) -> List[D
     def frame(offset: float, stroke: float, colour: Colour = ink):
         return rect(a0 + offset, b0 + offset, a1 - offset, b1 - offset, None, colour, stroke)
 
-    if design == "single":
+    if design == "custom":
+        from .furniture_designs import border_ops
+        params = dict(look.spec.get("custom") or {})
+        params.setdefault("ink", "#%02x%02x%02x" % ink[:3])
+        params.setdefault("fill", "#%02x%02x%02x" % paper[:3])
+        ops += border_ops(a0, b0, a1, b1, band, weight, params)
+    elif design == "single":
         ops.append(frame(0, weight * 1.6))
     elif design == "double":
         ops.append(frame(0, weight * 2.6))

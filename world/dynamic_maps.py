@@ -275,7 +275,7 @@ def paint_view(view_id: str, rgb: np.ndarray, shade: np.ndarray, render_data, sp
             value_scale = auto
         rgb = _paint_scalar(
             rgb, render_data, view_id, land, variant_key or None, spec["map_style"],
-            value_scale=value_scale,palette=palette_key)
+            value_scale=value_scale,palette=palette_key, world_dir=world_dir)
     elif view_id == "resources":
         rgb = _paint_resources(
             rgb, shade, render_data, categories, selected, land)

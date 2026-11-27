@@ -70,6 +70,8 @@ from studio_routes.calendars import (
 from studio_routes.living_world import (
     get_campaign_heard, get_campaign_living, get_campaign_market, get_campaign_since,
 )
+from studio_routes.colour_ramps import get_colour_ramps
+from studio_routes.furniture_designs import get_furniture_design_preview, get_furniture_designs
 from studio_routes.map_measurements import (
     get_beacon_chain, get_cutaway_block, get_map_measurements, get_terrain_profile, get_viewshed,
 )
@@ -324,6 +326,12 @@ WORLD_READ_ROUTES = (
     _world_route("/api/worlds/{world_id}/rebuild-drafts", "rebuild-drafts", get_rebuild_drafts),
     _world_route('/api/worlds/{world_id}/campaigns/invite', 'campaigns/invite', get_campaign_invite),
     _world_route('/api/worlds/{world_id}/map-measurements', 'map-measurements', get_map_measurements),
+    # The author's own colour ramps (world/colour_ramps.py).
+    _world_route('/api/worlds/{world_id}/colour-ramps', 'colour-ramps', get_colour_ramps),
+    # The author's own compass roses and borders (world/furniture_designs.py).
+    _world_route('/api/worlds/{world_id}/furniture-designs', 'furniture-designs', get_furniture_designs),
+    _world_route('/api/worlds/{world_id}/furniture-designs/preview', 'furniture-designs/preview',
+                 get_furniture_design_preview),
     # A flat world's card on the World map (studio_routes/flat_worlds.py).
     _world_route('/api/worlds/{world_id}/flat-world', 'flat-world', _flat_world_card),
     # A flat world's night at a month and hour, laid over its map.

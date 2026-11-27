@@ -90,16 +90,40 @@
         commit(label, clean);
       } catch (error) { message(error.message); render(); }
     }
+    /* The world's own height ramps (colour-ramp-studio.js): one taken as
+       this composition's, this composition's kept as one of them. */
+    const library = () => globalThis.AtlasColourRampStudio?.instance || null;
+    function libraryRow(ramp) {
+      const shelf = library();
+      if (!shelf) return null;
+      const row = element('div', {class: 'render-ramp-library'});
+      const kept = shelf.heightRamps();
+      if (kept.length) {
+        const pick = element('select', {'data-ramp-library': '', 'aria-label': t('This world’s colour ramps')});
+        kept.forEach((item, index) => pick.append(element('option', {value: String(index)}, item.name)));
+        row.append(pick, element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-use': ''}, t('Use this ramp')));
+      }
+      if (ramp) row.append(element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-keep': ''}, t('Keep in this world’s ramps')));
+      row.append(element('button', {type: 'button', class: 'text-btn', 'data-colour-ramps-open': ''}, t('Edit colour ramps…')));
+      return row;
+    }
+    let libraryAsked = false;
     function render() {
       const host = node('render-custom-ramp');
       if (!host || !studio.appearance) return;
       host.replaceChildren();
       const ramp = studio.appearance.custom_ramp;
+      if (!libraryAsked && library()) {
+        libraryAsked = true;
+        library().load().then(() => render()).catch(() => {});
+      }
+      const shelf = libraryRow(ramp);
       if (!ramp) {
         host.append(element('p', {class: 'side-note'}, t('Using the {palette} colours. Edit them height by height to make this composition’s own.', {palette: palette()?.label || t('palette')})));
         const start = element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-start': ''}, t('Edit colours by height'));
         start.disabled = !palette()?.ramp;
         host.append(start);
+        if (shelf) host.append(shelf);
         return;
       }
       for (const key of ['land', 'sea']) {
@@ -128,6 +152,7 @@
         host.append(group);
       }
       host.append(element('button', {type: 'button', class: 'btn btn-ghost btn-sm', 'data-ramp-clear': ''}, t('Use the palette’s colours')));
+      if (shelf) host.append(shelf);
     }
     function copy() {
       const ramp = studio.appearance.custom_ramp;
@@ -137,6 +162,17 @@
       const target = event.target;
       if (target.closest('[data-ramp-start]')) { apply(fromStyle(palette()), 'edit colours by height'); return; }
       if (target.closest('[data-ramp-clear]')) { commit('use the palette colours', null); return; }
+      if (target.closest('[data-ramp-use]')) {
+        const chosen = library()?.heightRamps()[Number(node('render-custom-ramp')?.querySelector('[data-ramp-library]')?.value || 0)];
+        if (chosen) apply(chosen.stops, 'use a world colour ramp');
+        return;
+      }
+      if (target.closest('[data-ramp-keep]') && studio.appearance.custom_ramp) {
+        library()?.keep({name: t('Colours by height'), kind: 'height', stops: copy()})
+          .then(() => { message(t('Kept in this world’s colour ramps.')); render(); })
+          .catch(error => message(error.message));
+        return;
+      }
       const add = target.closest('[data-ramp-add]');
       if (add) { const next = copy(); next[add.dataset.rampAdd] = withStop(next[add.dataset.rampAdd]); apply(next, 'add a colour stop'); return; }
       const remove = target.closest('[data-ramp-remove]');
@@ -159,6 +195,7 @@
     function init() {
       const host = node('render-custom-ramp');
       if (!host || attached === host) return;
+      doc.addEventListener('cartovox:colour-ramps-changed', () => render());
       host.addEventListener('click', onClick);
       host.addEventListener('change', onChange);
       attached = host;

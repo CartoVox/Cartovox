@@ -628,6 +628,34 @@
       return label;
     }
 
+    /* The plate's compass: the atlas's own, or a rose from the world's
+       shelf or designed now (compass-designer.js, world/furniture_designs.py). */
+    function roseControls() {
+      const box = el('div', 'atlas-label-actions');
+      const designer = globalThis.AtlasCompassDesigner?.instance;
+      const own = plateRow().compass_rose || null;
+      const pick = selectInput('compass-rose', [['', t('The atlas’s compass')], ...(own ? [['own', t('This plate’s own rose')]] : [])],
+        own ? 'own' : '', value => { if (!value) save({ plate: view.plate.stem, compass_rose: null }); });
+      pick.setAttribute('aria-label', t('Compass rose'));
+      box.appendChild(field(t('Compass rose'), pick));
+      designer?.designs('compass').then(rows => {
+        for (const row of rows) {
+          const option = el('option', '', row.name);
+          option.value = `shelf:${row.id}`;
+          pick.appendChild(option);
+        }
+        pick.addEventListener('change', () => {
+          const chosen = rows.find(row => `shelf:${row.id}` === pick.value);
+          if (chosen) save({ plate: view.plate.stem, compass_rose: chosen.params });
+        });
+      });
+      if (designer) {
+        box.appendChild(button(t('Design your own rose…'), () => designer.open({ kind: 'compass', params: own,
+          use: params => save({ plate: view.plate.stem, compass_rose: params }) })));
+      }
+      return box;
+    }
+
     function section(title) {
       const node = el('section', 'atlas-label-section');
       node.appendChild(el('h3', '', title));
@@ -764,6 +792,7 @@
       }
       framing.appendChild(checkbox('compass-scale', t('Compass and scale bar'), plateRow().compass_scale === true,
         on => save({ plate: view.plate.stem, compass_scale: on })));
+      if (plateRow().compass_scale === true) framing.appendChild(roseControls());
       const edit = currentFrame();
       if (!edit) {
         framing.appendChild(el('p', 'atlas-label-hint', t('This plate has no recorded frame yet. Redraw it first.')));
