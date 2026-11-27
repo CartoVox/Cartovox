@@ -47,8 +47,18 @@
     let owner = null;
     let returnFocus = null;
 
+    /* Escape closes the gallery and nothing behind it: heard on the window
+       before the map dock's own capture listener can close its menu. */
+    function onEscape(event) {
+      if (event.key !== 'Escape' || !popup?.contains(event.target)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      close();
+    }
+
     function close({ focus = true } = {}) {
       if (!popup) return;
+      win.removeEventListener('keydown', onEscape, true);
       popup.remove();
       popup = null;
       owner?.button?.setAttribute('aria-expanded', 'false');
@@ -140,6 +150,7 @@
       }
       if (!radios().some(radio => radio.tabIndex === 0) && radios()[0]) radios()[0].tabIndex = 0;
       popup.addEventListener('keydown', onKey);
+      win.addEventListener('keydown', onEscape, true);
       // In the top layer where the browser has it, so neither a side
       // panel's scrolling nor an open dialog can hide or clip it.
       const topLayer = typeof popup.showPopover === 'function';
@@ -163,10 +174,6 @@
       } else if (event.key === 'Home' || event.key === 'End') {
         event.preventDefault();
         focusRadio(event.key === 'Home' ? 0 : all.length - 1);
-      } else if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        close();
       } else if (event.key === 'Tab') {
         close({ focus: false });
       }

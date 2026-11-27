@@ -123,7 +123,8 @@
     function catalog() {
       const presentation = state().mapPresentation || {};
       const looks = Object.fromEntries((presentation.style_options || []).map(row => [row.id, row.label]));
-      const shallows = Object.fromEntries((presentation.shallows_options || []).map(row => [row.id, row.label]));
+      // world/map_appearance.py SHALLOWS.
+      const shallows = { glow: 'Shelf glow', soft: 'Soft shallows', flat: 'Flat sea', ripples: 'Ripple lines' };
       return { looks, shallows, directions: {
         adventure: 'Illustrated adventure atlas', engraved: 'Engraved parchment chronicle',
         tabletop: 'Clear tabletop plan', woodcut: 'Woodcut print', watercolour: 'Watercolour wash',
