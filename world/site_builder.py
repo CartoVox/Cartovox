@@ -1633,6 +1633,202 @@ def level_objects(level: Level, look: Mapping[str, str], links: Sequence[Mapping
     return objects
 
 
+def level_lighting(level: Level, kind: str) -> Dict[str, Any]:
+    """Portable light sources for a level (deck lanterns on vessels, braziers
+    and hearths in keeps and dungeons) so Scene Studio and VTT exports carry
+    real lighting without manual placement."""
+    from .map_lighting import MAX_LIGHTS
+    cell, height = sheet_of(level)
+    x_of = lambda c: round(max(1.0, min(99.0, float(c) * cell / 10.0)), 2)
+    y_of = lambda r: round(max(1.0, min(99.0, float(r) * cell / height * 100.0)), 2)
+    radius_pct = lambda cells: round(max(5.0, min(28.0, float(cells) * 100.0 / max(level.cols, 1))), 2)
+
+    lights: List[Dict[str, Any]] = []
+    lit_rooms: Set[str] = set()
+    placed: List[Tuple[float, float]] = []
+
+    def add(name: str, cx: float, cy: float, *, cells: float = 4.0,
+            color: str = '#ffd58a', intensity: float = 0.8, softness: float = 0.72) -> None:
+        if len(lights) >= MAX_LIGHTS:
+            return
+        if any((cx - px) ** 2 + (cy - py) ** 2 < 2.25 for px, py in placed):
+            return
+        placed.append((cx, cy))
+        lights.append({
+            'id': f'site-light-{len(lights) + 1}',
+            'name': name[:80],
+            'x': x_of(cx),
+            'y': y_of(cy),
+            'radius': radius_pct(cells),
+            'intensity': intensity,
+            'softness': softness,
+            'color': color,
+        })
+
+    # 1. Existing braziers and fireplaces placed by _furnish become real lights.
+    for piece in level.pieces:
+        pkind = piece.get('kind')
+        if pkind not in ('brazier', 'fireplace'):
+            continue
+        px, py = float(piece['x']), float(piece['y'])
+        room = level.cells.get((int(math.floor(px)), int(math.floor(py))))
+        if room:
+            lit_rooms.add(room)
+        if pkind == 'fireplace':
+            add(piece.get('name') or 'Hearth', px, py, cells=4.5, color='#ff9e4a', intensity=0.85)
+        else:
+            add(piece.get('name') or 'Brazier', px, py, cells=4.2, color='#ffb85c', intensity=0.82)
+
+    is_vessel = kind in VESSELS
+    # 2. Deck lanterns on ships/airships and braziers/lanterns in unlit rooms.
+    for room, cells in sorted(level.room_cells().items()):
+        if room == 'hall' or room in lit_rooms:
+            continue
+        own = set(cells)
+        c0, r0, c1, r1 = _bbox(cells)
+        w, h = c1 - c0 + 1, r1 - r0 + 1
+        cx, cy = c0 + w / 2.0, r0 + h / 2.0
+        use = level.uses.get(room, '')
+        recipe = USES.get(use, ('', 'empty', False))[1]
+
+        def inside(tx: float, ty: float) -> Tuple[float, float]:
+            if (int(math.floor(tx)), int(math.floor(ty))) in own:
+                return tx, ty
+            best = min(cells, key=lambda pt: (pt[0] + 0.5 - tx) ** 2 + (pt[1] + 0.5 - ty) ** 2)
+            return best[0] + 0.5, best[1] + 0.5
+
+        if is_vessel:
+            if recipe in ('deck', 'guns', 'rowing'):
+                spots = [(c0 + 1.0, cy), (c1, cy)]
+                if w >= 10:
+                    spots.insert(1, (cx, cy))
+                for sx, sy in spots:
+                    px, py = inside(sx, sy)
+                    add('Deck lantern', px, py, cells=4.2, color='#ffd58a', intensity=0.8)
+            elif recipe in ('cabin', 'study', 'mess', 'berth', 'guard', 'workshop', 'kitchen', 'engine'):
+                px, py = inside(cx, cy)
+                add('Cabin lantern', px, py, cells=3.6, color='#ffd58a', intensity=0.78)
+        else:
+            if recipe in ('hall', 'guard', 'solar', 'bed', 'study', 'library', 'observatory',
+                          'shrine', 'sanctum', 'lab', 'armoury', 'vault', 'kitchen', 'well'):
+                px, py = inside(cx, cy)
+                label = 'Brazier' if kind in ('keep', 'tower', 'temple') else 'Wall lantern'
+                colour = '#ffb85c' if label == 'Brazier' else '#ffd58a'
+                add(label, px, py, cells=4.0, color=colour, intensity=0.8)
+            elif recipe in ('mine', 'cell', 'crypt', 'ossuary', 'ruin') and len(cells) >= 12:
+                px, py = inside(cx, cy)
+                add('Wall lantern', px, py, cells=3.4, color='#ffc978', intensity=0.72)
+
+    if not lights and level.cells:
+        first_cell = sorted(level.cells)[len(level.cells) // 2]
+        add('Deck lantern' if is_vessel else 'Brazier',
+            first_cell[0] + 0.5, first_cell[1] + 0.5, cells=4.0,
+            color='#ffd58a' if is_vessel else '#ffb85c', intensity=0.8)
+
+    return {
+        'enabled': bool(lights),
+        'darkness': 0.35 if is_vessel else 0.55,
+        'shade': '#172033',
+        'lights': lights,
+    }
+
+
+_HARBOUR_WORDS = ('harbour', 'harbor', 'port', 'dock', 'wharf', 'pier', 'quay', 'anchorage', 'haven')
+
+
+def harbour_scenes_for(place: Mapping[str, Any], options: Mapping[str, Any]) -> List[Dict[str, str]]:
+    """Existing Scene Studio scenes linked to this port town where a ship can moor."""
+    world_id = str(options.get('world_id') or '')
+    if not world_id or not place.get('port'):
+        return []
+    from . import scene_projects as scenes
+    feature_id = str(options.get('feature_id') or '')
+    article_id = str(options.get('article_id') or '')
+    place_key = article_id.split(':', 1)[-1] if ':' in article_id else feature_id
+    try:
+        rows = scenes.listing(world_id=world_id)['scenes']
+    except (OSError, ValueError):
+        return []
+    matches: List[Tuple[int, float, Dict[str, str]]] = []
+    for row in rows:
+        site_level = row.get('site_level') or {}
+        if isinstance(site_level, Mapping) and site_level.get('kind') in VESSELS:
+            continue
+        link = row.get('link') or {}
+        same_place = (
+            (feature_id and link.get('feature_id') == feature_id)
+            or (article_id and link.get('article_id') == article_id)
+            or (place_key and (
+                link.get('feature_id') == place_key
+                or str(link.get('article_id') or '').split(':', 1)[-1] == place_key
+            ))
+        )
+        if not same_place:
+            continue
+        name = str(row.get('name') or '')
+        lowered = name.lower()
+        harbour_rank = 0 if any(word in lowered for word in _HARBOUR_WORDS) else 1
+        matches.append((harbour_rank, -float(row.get('created_at') or 0.0),
+                        {'id': str(row['id']), 'name': name}))
+    matches.sort(key=lambda item: (item[0], item[1], item[2]['id']))
+    return [item[2] for item in matches]
+
+
+def _moor_in_harbour(moor_scene_id: str, site: Mapping[str, Any], entrance_id: str,
+                     entrance_ref: Mapping[str, Any]) -> Dict[str, Any]:
+    """Place a ship marker and hotspot linking to this vessel inside a port's harbour scene."""
+    from . import map_documents as documents
+    from . import scene_hotspots as hotspots
+    from . import scene_projects as scenes
+    folder = scenes.resolve(moor_scene_id)
+    meta = scenes.metadata(folder)
+    world_id = str((site.get('options') or {}).get('world_id') or '')
+    if world_id and (meta.get('link') or {}).get('world_id') != world_id:
+        raise ValueError('Choose a harbour scene linked to the same world')
+    current = documents.read_document(folder, 'composition')
+    settings = dict(current['settings'])
+    appearance = dict(settings.get('appearance') or {})
+    objects = list(appearance.get('objects') or [])
+    existing_ships = sum(1 for item in objects if isinstance(item, Mapping) and item.get('kind') == 'ship')
+    mx = _round6(max(12.0, min(88.0, 76.0 - (existing_ships % 4) * 12.0)))
+    my = _round6(max(15.0, min(85.0, 72.0 - (existing_ships // 4) * 14.0)))
+    hull = look_of(site['kind']).get('hull') or '#7a5a3a'
+    objects.append({
+        'id': f'site-moored-{entrance_id}',
+        'kind': 'ship',
+        'name': str(site['name'])[:80],
+        'x': mx,
+        'y': my,
+        'size': 10,
+        'angle': 0,
+        'fill': hull,
+        'stroke': '#2e2822',
+        'width': 1,
+        'height': 6,
+    })
+    appearance['objects'] = objects
+    settings['appearance'] = appearance
+    documents.save_document(folder, {
+        'id': 'composition',
+        'revision': current['revision'],
+        'name': current['name'],
+        'settings': settings,
+    })
+    existing_pins = hotspots.read_folder(folder)
+    pins = list(existing_pins.get('pins') or [])
+    pins.append({
+        'id': f'moor-{entrance_id}',
+        'document': 'composition',
+        'label': str(site['name'])[:80],
+        'x': mx,
+        'y': my,
+        'target': dict(entrance_ref),
+        'source_target': None,
+    })
+    hotspots.save(moor_scene_id, {'revision': existing_pins['revision'], 'pins': pins})
+    return {'scene_id': moor_scene_id, 'scene_name': meta['name'], 'x': mx, 'y': my}
+
+
 def preview_svg(level: Level, look: Mapping[str, str], links: Sequence[Mapping[str, Any]], index: int) -> str:
     """A small picture of a level for the review: floors, water, doors,
     walls and the ways up and down."""
@@ -1693,8 +1889,10 @@ def preview(body: Mapping[str, Any]) -> Dict[str, Any]:
     site = plan(body)
     look = look_of(site['kind'])
     rooms = sum(1 for keys in site['keys'] for _ in keys)
+    harbours = harbour_scenes_for(site['place'], site['options']) if site['kind'] in VESSELS else []
     return {'token': fingerprint(site), 'kind': site['kind'], 'label': site['label'], 'name': site['name'],
             'record': _record(site), 'rooms': rooms,
+            'harbour_scenes': harbours,
             'levels': [{'index': index, 'name': level.name, 'rooms': len(site['keys'][index]),
                         'svg': preview_svg(level, look, site['links'], index)}
                        for index, level in enumerate(site['levels'])],
@@ -1752,6 +1950,7 @@ def create(body: Mapping[str, Any]) -> Dict[str, Any]:
             appearance['scene'] = {**appearance.get('scene', {}), 'background': look['background'],
                                    'color': '#3b3128', 'opacity': .25, 'grid': 'square'}
             appearance['objects'] = level_objects(level, look, site['links'], index, names)
+            appearance['lighting'] = level_lighting(level, site['kind'])
             settings['appearance'] = appearance
             documents.save_document(folder, {'id': 'composition', 'revision': current['revision'],
                                              'name': current['name'], 'settings': settings})
@@ -1787,10 +1986,15 @@ def create(body: Mapping[str, Any]) -> Dict[str, Any]:
                 pass
         raise
     root_id = made[entry]
+    moored = None
+    moor_scene_id = _clean_id(body.get('moor_scene_id'), 'harbour scene')
+    if moor_scene_id and site['kind'] in VESSELS:
+        moored = _moor_in_harbour(moor_scene_id, site, root_id, references[entry])
     return {'scene': {**scenes.metadata(scenes.resolve(root_id)), 'id': root_id},
             'url': '/scene-studio.html?scene=' + root_id,
             'levels': [{'index': index, 'id': made[index], 'name': level.name} for index, level in enumerate(levels)],
-            'rooms': sum(len(keys) for keys in site['keys'])}
+            'rooms': sum(len(keys) for keys in site['keys']),
+            'moored': moored}
 
 
 def read(folder) -> Optional[Dict[str, Any]]:

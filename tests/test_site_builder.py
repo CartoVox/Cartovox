@@ -195,3 +195,62 @@ def test_a_place_in_a_world_seeds_the_site_and_its_scenes_link_to_it(tmp_path, m
     assert root['link']['world_id'] == world.name and root['link']['feature_id'] == 'C1'
     child = scenes.metadata(scenes.resolve(made['levels'][0]['id']))
     assert child['link']['world_id'] == world.name  # the levels follow the entrance level's place
+
+
+def test_sites_place_lights_for_vtt_exports(library):
+    from world import map_documents as documents
+    from world import scene_projects as scenes
+    from world.vtt_export import scene_features
+
+    for kind, expected_word in (('galleon', 'lantern'), ('keep', 'brazier')):
+        review = sites.preview({'kind': kind, 'variant': 2})
+        made = sites.create({'kind': kind, 'variant': 2, 'token': review['token']})
+        total_lights = 0
+        names = []
+        for row in made['levels']:
+            doc = documents.read_document(scenes.resolve(row['id']), 'composition')
+            appearance = doc['settings']['appearance']
+            lighting = appearance.get('lighting') or {}
+            assert lighting.get('enabled') is True
+            assert lighting.get('lights')
+            _geojson, _extent, _grid, vtt_lights = scene_features(appearance)
+            assert len(vtt_lights) == len(lighting['lights'])
+            total_lights += len(vtt_lights)
+            names.extend(str(item['name']).lower() for item in lighting['lights'])
+        assert total_lights >= 2
+        assert any(expected_word in name for name in names)
+
+
+def test_ship_at_port_offers_and_executes_moor_in_harbour(tmp_path, monkeypatch):
+    from professionalization_world import build_professionalization_world
+    from world import map_documents as documents
+    from world import scene_hotspots as hotspots
+    from world import scene_projects as scenes
+    from world.manifest import read_json, record_revision
+
+    monkeypatch.setattr(scenes, 'data_root', lambda: str(tmp_path))
+    world = build_professionalization_world(tmp_path / 'worlds')
+    lore = json.loads((world / 'world_lore.json').read_text())
+    # Mark C1 as a port settlement in world_lore.json so read_place sees port=True.
+    for row in lore.get('settlements') or []:
+        if str(row.get('id')) == 'C1':
+            row.setdefault('data', {})['port'] = True
+    (world / 'world_lore.json').write_text(json.dumps(lore))
+    record_revision(str(world), kind='generate', label='fixture',
+                    resolved_config=read_json(str(world / 'world_config.json'), {}))
+
+    harbour = scenes.create('Westhaven Harbour', 'wide',
+                            link={'world_id': world.name, 'feature_id': 'C1'})
+    body = {'kind': 'galleon', 'world_id': world.name, 'feature_id': 'C1', 'variant': 1}
+    review = sites.preview(body)
+    assert any(row['id'] == harbour['id'] for row in review['harbour_scenes'])
+
+    made = sites.create({**body, 'token': review['token'], 'moor_scene_id': harbour['id']})
+    assert made['moored'] and made['moored']['scene_id'] == harbour['id']
+
+    harbour_folder = scenes.resolve(harbour['id'])
+    comp = documents.read_document(harbour_folder, 'composition')
+    ships = [obj for obj in comp['settings']['appearance']['objects'] if obj.get('kind') == 'ship']
+    assert len(ships) == 1 and ships[0]['name'] == review['name']
+    pins = hotspots.read_folder(harbour_folder)['pins']
+    assert any(pin['target'].get('id') == made['scene']['id'] for pin in pins)

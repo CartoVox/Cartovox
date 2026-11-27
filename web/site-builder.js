@@ -158,7 +158,34 @@
     note.textContent = mode
       ? `${t(result.note)} ${t('It sails with Travel’s {mode}: about {km} km a day.', {mode: t(mode.label), km: Math.round(mode.speed_km_day)})}`
       : t(result.note);
-    host.replaceChildren(heading, grid, table, note);
+    const parts = [heading, grid, table, note];
+    const harbours = Array.isArray(result.harbour_scenes) ? result.harbour_scenes : [];
+    if (harbours.length) {
+      const moor = document.createElement('div');
+      moor.className = 'scene-site-moor';
+      const label = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.id = 'scene-site-moor';
+      const text = document.createElement('span');
+      text.textContent = t('Moor it in the port');
+      label.append(box, ' ', text);
+      moor.append(label);
+      if (harbours.length > 1) {
+        const pick = document.createElement('select');
+        pick.id = 'scene-site-moor-scene';
+        pick.setAttribute('aria-label', t('Harbour scene'));
+        for (const row of harbours) pick.append(new Option(row.name, row.id));
+        moor.append(pick);
+      } else {
+        const hint = document.createElement('p');
+        hint.className = 'side-note';
+        hint.textContent = t('Adds a ship marker and hotspot in {scene}.', {scene: harbours[0].name});
+        moor.append(hint);
+      }
+      parts.push(moor);
+    }
+    host.replaceChildren(...parts);
     host.hidden = false;
   }
 
@@ -171,7 +198,7 @@
     say('Laying out the levels…');
     try {
       const result = await call('/api/scenes/site', {...request, action: 'preview'});
-      proposal = {request, token: result.token};
+      proposal = {request, token: result.token, harbourScenes: result.harbour_scenes || []};
       // "What the place suggests" settles on a kind; show which.
       if (request.kind === 'auto') node('scene-site-kind').value = result.kind;
       proposal.request.kind = result.kind;
@@ -185,7 +212,12 @@
     setBusy(true);
     say('Creating the scenes…');
     try {
-      const result = await call('/api/scenes/site', {...proposal.request, token: proposal.token, action: 'create'});
+      const payload = {...proposal.request, token: proposal.token, action: 'create'};
+      if (node('scene-site-moor')?.checked) {
+        const sceneId = node('scene-site-moor-scene')?.value || proposal.harbourScenes?.[0]?.id || '';
+        if (sceneId) payload.moor_scene_id = sceneId;
+      }
+      const result = await call('/api/scenes/site', payload);
       say('Created {levels} scenes with {rooms} numbered rooms. Opening the entrance level…', {levels: result.levels.length, rooms: result.rooms});
       location.assign(result.url);
     } catch (error) { say(error.message); setBusy(false); }
