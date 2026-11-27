@@ -64,3 +64,24 @@
 @layer components {
 #hexcrawl-modal .atlas-pdf-fields:has(#hexcrawl-format) select { width: 100%; min-width: 0; }
 }
+
+@layer components {
+/* The hex key borrows the fields' look but is a fold of its own: a
+   details' content is one box, so in the three-column fields grid the
+   summary wrapped in the first column and every row of the key fell into
+   the narrow second one, its tick boxes stacked over their words. */
+#hexcrawl-modal #hexcrawl-key { display: block; }
+#hexcrawl-key > summary { cursor: pointer; }
+#hexcrawl-key > * + * { margin-top: var(--space-2); }
+#hexcrawl-key > label:not(.check-row) { max-width: 420px; }
+#hexcrawl-key label.check-row,
+#hexcrawl-key .hexmap-colour-row label.check-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+#hexcrawl-key .hexmap-colour-row { max-width: 420px; }
+/* The VTT choices' note reads across the dialog under its two lists, not
+   squeezed into a third column that stretched both lists to its height. */
+#hexcrawl-vtt-source > .side-note { grid-column: 1 / -1; }
+}
