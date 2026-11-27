@@ -122,6 +122,26 @@ def test_a_summary_is_parsed_once_between_scopes_and_threads_and_frozen(tmp_path
     assert type(manifest.read_json(str(big))) is dict
 
 
+def test_the_lore_is_shared_frozen_with_the_readers_that_ask_only(tmp_path):
+    """The lore is held between requests for read_shared_json, but a plain
+    read inside a scope still gets a copy of its own to change."""
+    lore = tmp_path / "world_lore.json"
+    _write(lore, {"realms": [{"id": "realm_1", "name": "Aldmark"}], "pad": "x" * 70000})
+    first = manifest.read_shared_json(str(lore))
+    assert manifest.read_shared_json(str(lore)) is first
+    try:
+        first["realms"][0]["name"] = "Changed"
+    except TypeError:
+        pass
+    else:
+        raise AssertionError("the shared lore was changed in place")
+    with manifest.shared_reads():
+        scoped = manifest.load_json(lore)
+    assert scoped is not first and type(scoped) is dict
+    scoped["realms"][0]["name"] = "Brennholt"
+    assert first["realms"][0]["name"] == "Aldmark"
+
+
 def test_a_named_scope_shares_only_its_files_and_hands_them_back_frozen(tmp_path):
     graph = tmp_path / "hydrology_graph.json"
     lore = tmp_path / "world_lore.json"

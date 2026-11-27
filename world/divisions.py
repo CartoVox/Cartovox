@@ -54,6 +54,7 @@ import numpy as np
 
 from . import provinces
 from .freshness import input_stamp
+from .manifest import read_shared_json
 
 SCHEMA_VERSION = 1
 FILE = "divisions.json"
@@ -902,8 +903,9 @@ def current(world_dir: str, *, solve: bool = True) -> Optional[Dict[str, Any]]:
         geometry = read(root)
     result = None
     if geometry is not None:
-        summary = provinces._read(os.path.join(root, "world_summary.json"), {}) or {}
-        lore = provinces._read(os.path.join(root, "world_lore.json"), {}) or {}
+        # Only read (apply copies every row): the shared, frozen parses.
+        summary = read_shared_json(os.path.join(root, "world_summary.json"), {}) or {}
+        lore = read_shared_json(os.path.join(root, "world_lore.json"), {}) or {}
         named = {row["id"]: row for row in apply(rows_of(geometry), overrides, summary.get("names") or {}, lore)}
         levels = []
         for entry in geometry.get("levels") or []:
@@ -940,7 +942,8 @@ def children(world_dir: str, parent_id: str, lore: Optional[Mapping[str, Any]] =
 def describe(world_dir: str, parent_id: str = "") -> Dict[str, Any]:
     """What the lore editor shows of one division's parts: the depth the
     world is divided to, and each part with its name and what it holds."""
-    lore = provinces._read(os.path.join(world_dir, "world_lore.json"), {}) or {}
+    # Only read: a realm's rows are copied before they are added to.
+    lore = read_shared_json(os.path.join(world_dir, "world_lore.json"), {}) or {}
     divided = current(world_dir)
     rows = children(world_dir, parent_id, lore) if parent_id else []
     parent = None

@@ -530,7 +530,8 @@ DEFERRED_LORE = ("markets", "trade")
 def deferred_lore(world_dir: str) -> Dict[str, Any]:
     """The lore sections the world record left out, as it would have sent them."""
     from .political_maps import held_lore
-    lore = held_lore(world_dir, read_json(os.path.join(world_dir, "world_lore.json")))
+    # Only read: the shared, frozen parse (read_shared_json).
+    lore = held_lore(world_dir, read_shared_json(os.path.join(world_dir, "world_lore.json")))
     if not isinstance(lore, dict):
         return {}
     return {key: lore[key] for key in DEFERRED_LORE if key in lore}
@@ -749,7 +750,9 @@ def _trim_summary(world: Dict[str, Any], summary: Dict[str, Any]) -> None:
 def _attach_lore(world: Dict[str, Any], world_dir: str) -> None:
     """The world's lore as the record carries it, the deferred parts named."""
     from .political_maps import held_lore
-    lore = held_lore(world_dir, read_json(os.path.join(world_dir, "world_lore.json")))
+    # The shared, frozen parse the arms, the campaign forces and the
+    # divisions an open asks for next read too; the record only sends it.
+    lore = held_lore(world_dir, read_shared_json(os.path.join(world_dir, "world_lore.json")))
     if isinstance(lore, dict):
         world["lore"] = {key: value for key, value in lore.items()
                          if key not in DEFERRED_LORE}

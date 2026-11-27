@@ -757,14 +757,21 @@ def frozen_loads(text: str) -> Any:
     return _frozen_list(value) if type(value) is list else value
 
 
-#: Saved documents :func:`shared_document` holds between requests, by name.
-#: A world's summary (13 MB at Sketch) is read by the world record and by
-#: most of the routes a world's opening asks for, each parsing it again
-#: (some 50 ms apiece at Sketch).
-SHARED_DOCUMENTS = frozenset({"world_summary.json"})
-#: How many shared documents are held at once (the newest are kept). One
-#: open world's summary is some 28 MB in memory at Sketch.
-SHARED_DOCUMENT_LIMIT = 2
+#: Saved documents :func:`shared_document` holds between requests, by name,
+#: for the readers that ask for them (:func:`read_shared_json`). A world's
+#: summary (13 MB at Sketch) is read by the world record and by most of the
+#: routes a world's opening asks for, each parsing it again (some 50 ms
+#: apiece at Sketch); its lore (7 MB at Quick) by the record, the arms, the
+#: campaign forces, the divisions and the deferred lore, six parses an open.
+SHARED_DOCUMENTS = frozenset({"world_summary.json", "world_lore.json"})
+#: Of those, the ones every read inside :func:`shared_reads` takes from it
+#: too. The lore is shared only with the readers that ask: the many that
+#: read it inside a scope have not all been checked to leave it unchanged.
+SCOPE_DOCUMENTS = frozenset({"world_summary.json"})
+#: How many shared documents are held at once (the newest are kept): an
+#: open world's summary and lore, and the last one's. One open world's
+#: summary is some 28 MB in memory at Sketch.
+SHARED_DOCUMENT_LIMIT = 4
 _documents: "dict[str, tuple[tuple, Any]]" = {}
 _documents_lock = threading.Lock()
 
@@ -806,7 +813,7 @@ def load_json(path: str | os.PathLike) -> Any:
     only = getattr(_shared, "names", None)
     if only is not None and os.path.basename(path) not in only:
         return json.loads(read_text(path))
-    if os.path.basename(path) in SHARED_DOCUMENTS:
+    if os.path.basename(path) in SCOPE_DOCUMENTS:
         return shared_document(path, stat)
     key = (os.path.realpath(path), stat.st_size, stat.st_mtime_ns, stat.st_ino)
     if key not in cache:

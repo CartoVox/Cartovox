@@ -14,7 +14,7 @@ def _write(path, realm):
 def test_summary_names_parse_once_per_version_of_the_file(tmp_path):
     summary = tmp_path / "world_summary.json"
     _write(summary, "Aldmark")
-    with patch.object(campaign, "read_json", wraps=campaign.read_json) as read:
+    with patch.object(campaign, "read_shared_json", wraps=campaign.read_shared_json) as read:
         first = campaign.summary_names(str(tmp_path))
         second = campaign.summary_names(str(tmp_path))
     assert read.call_count == 1

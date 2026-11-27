@@ -20,7 +20,7 @@ from . import campaign_board
 from . import campaign_fog
 from . import campaign_war
 from . import discovery
-from .manifest import atomic_write_json, read_json
+from .manifest import atomic_write_json, read_json, read_shared_json
 from .ui_text import messages
 
 
@@ -752,7 +752,8 @@ def summary_names(world_dir: str) -> Dict[str, Any]:
     stamp = stat_stamp(path)
     held = _SUMMARY_NAMES.get(path)
     if held is None or held[0] != stamp:
-        summary = read_json(path, {}) or {}
+        # The shared, frozen parse the world's opening reads (read_shared_json).
+        summary = read_shared_json(path, {}) or {}
         if not isinstance(summary, Mapping):
             summary = {}
         if len(_SUMMARY_NAMES) >= 8:
