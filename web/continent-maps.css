@@ -356,10 +356,18 @@ body:not(.continent-map-open) #app .continent-note { display: none; }
   box-shadow: var(--shadow-instrument);
 }
 #app .continent-export-items[hidden] { display: none; }
+/* Rows of the World map's Export size (32px, the reading text), so the
+   two menus under the one button read as the same menu. */
 #app .continent-export-items button {
-  min-height: 24px; padding: var(--space-1) var(--space-2);
-  border: 0; background: none; color: var(--dock-ink); text-align: left;
-  font: 500 var(--text-xs)/1.3 var(--sans); white-space: normal; cursor: pointer;
+  min-height: 32px; padding: var(--space-1) 10px;
+  border: 0; background: none; color: var(--dock-ink-2); text-align: left;
+  font: 400 var(--text-sm)/1.3 var(--sans); white-space: normal; cursor: pointer;
+}
+#app .continent-export-items button:hover,
+#app .continent-export-items button:focus-visible { color: var(--dock-ink); }
+/* The way back to the whole world's exports stands apart from this map's. */
+#app .continent-export-items [data-continent-export="world"] {
+  margin-top: var(--space-1); border-top: 1px solid var(--dock-line);
 }
 #app .continent-export-items button:hover,
 #app .continent-export-items button:focus-visible { background: var(--dock-bg-hover); }
@@ -611,7 +619,10 @@ body.disc-world-open #app .export-disc-note { display: block; }
 }
 #app .continent-plate:hover,
 #app .continent-plate:focus-visible { border-color: var(--dock-accent-hi); }
-#app .continent-plate img { width: 100%; aspect-ratio: 3 / 4; object-fit: contain; background: var(--dock-surface); }
+/* The box is held before the picture comes, so the list does not jump; at
+   the plates' own landscape shape (4:3), not a portrait 3:4 that framed
+   every plate in black bars taller than the plate. */
+#app .continent-plate img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: var(--dock-surface); }
 #app .continent-plate-title { font-weight: 600; overflow-wrap: anywhere; }
 #app .continent-plate-subtitle { color: var(--dock-ink-3); overflow-wrap: anywhere; }
 }
