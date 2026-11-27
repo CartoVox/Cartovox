@@ -1483,7 +1483,12 @@
       const rows = view.figures || [];
       // What each picture is, in the reader's language, not the list's id.
       const KINDS = { map: 'Map', 'city plan': 'City plan', arms: 'Arms', plate: 'Atlas plate' };
-      const option = row => `<option value="${escapeHtml(row.path)}">${escapeHtml(row.kind === 'map' ? t(row.label) : row.label)} · ${escapeHtml(t(KINDS[row.kind] || row.kind))}</option>`;
+      const option = row => {
+        // An older list row may carry no label; its file still names it.
+        const label = String(row.label || row.title || row.path || '');
+        const kind = String(KINDS[row.kind] || row.kind || '');
+        return `<option value="${escapeHtml(row.path)}">${escapeHtml(row.kind === 'map' ? t(label) : label)}${kind ? ` · ${escapeHtml(t(kind))}` : ''}</option>`;
+      };
       select.innerHTML = '<option value="" data-i18n="Insert map">Insert map</option>' + rows.map(option).join('');
       select.disabled = rows.length === 0 || !view.chapter || Boolean(view.conflict || view.draftBusy);
       const cover = el('manuscript-cover-map');
